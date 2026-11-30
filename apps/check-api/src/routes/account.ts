@@ -90,6 +90,17 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   if ("lateAllowed" in b) set("late_allowed", bool(b.lateAllowed) ? 1 : 0);
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
   if ("peersSeeScores" in b) set("peers_see_scores", bool(b.peersSeeScores) ? 1 : 0);
+  if ("groupMode" in b) {
+    const gm = str(b.groupMode, 10);
+    if (!["teacher", "leader", "self"].includes(gm)) fail(400, "分組方式不正確");
+    set("group_mode", gm);
+  }
+  if ("groupCap" in b) {
+    const cap = b.groupCap === null || b.groupCap === "" ? null : Math.round(Number(b.groupCap));
+    if (cap !== null && (!Number.isFinite(cap) || cap < 1 || cap > 200)) fail(400, "每組人數上限要在 1～200");
+    set("group_cap", cap);
+  }
+  if ("showPersonalRank" in b) set("show_personal_rank", bool(b.showPersonalRank) ? 1 : 0);
   if ("retentionUntil" in b) {
     const d = str(b.retentionUntil, 10);
     if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) fail(400, "日期格式不正確");
