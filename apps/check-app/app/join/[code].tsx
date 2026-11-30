@@ -2,7 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { useData } from "@/state/session";
-import { Btn, Card, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { View } from "react-native";
+import { FarmBanner } from "@/farm/ui";
+import { FarmPanel, GameText } from "@/farm/ui";
+import { Sprite } from "@/farm/sprite";
+import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
 
 type Info = { activityId: string; title: string; groupName: string | null; approval: boolean; joined: string | null };
 
@@ -14,17 +18,23 @@ export default function Join() {
   if (!data) return <Screen title="加入作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title="加入作業">
-      <Card>
-        <T bold>{data.title}</T>
-        {data.groupName ? <T small muted>加入「{data.groupName}」</T> : null}
-        {data.approval ? <T small muted>送出後要等管理員核准，核准後會通知你。</T> : null}
-      </Card>
+      <FarmBanner title="居民登記" sub="蓋章，成為農場的一員" scene="gate" />
+      <FarmPanel tone="cream">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Sprite name="sign" px={3} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <GameText size={20}>{data.title}</GameText>
+            {data.groupName ? <T small muted>加入「{data.groupName}」</T> : null}
+          </View>
+        </View>
+        {data.approval ? <T small muted>送出後要等管理員核准（小屋興建中），核准後會通知你。</T> : null}
+      </FarmPanel>
       {data.joined === "active" && !data.groupName ? (
         <Btn flex={false} label="你已經加入了，前往作業" onPress={() => router.replace(`/activity/${data.activityId}`)} />
       ) : (
         <Btn
           flex={false}
-          label={data.joined === "pending" ? "已申請，等待核准" : "加入"}
+          label={data.joined === "pending" ? "已申請，等待核准" : "蓋章加入"}
           disabled={data.joined === "pending"}
           busy={busy}
           onPress={async () => {

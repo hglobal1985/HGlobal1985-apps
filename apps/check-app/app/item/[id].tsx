@@ -12,7 +12,8 @@ import { useData } from "@/state/session";
 import { HarvestOverlay } from "@/farm/harvest";
 import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
-import { Coin, FarmPanel } from "@/farm/ui";
+import { Sprite, Tiled } from "@/farm/sprite";
+import { Coin, Crop, FarmPanel, GameText, type CropState } from "@/farm/ui";
 import { Avatar, Btn, Card, Check, Chip, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
 
 export default function ItemPage() {
@@ -23,8 +24,14 @@ export default function ItemPage() {
 }
 
 function Header({ v }: { v: ItemView }) {
+  const state = (v.role === "student" ? (v.my?.status ?? "none") : "none") as CropState;
   return (
     <Card>
+      {v.role === "student" ? (
+        <Tiled name="soil" px={3} style={{ height: 72, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4 }}>
+          <Crop state={state} size={48} />
+        </Tiled>
+      ) : null}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <T small muted style={{ flex: 1 }}>
           {v.lesson.title}・截止 {dueText(v.lesson.dueAt)}
@@ -33,7 +40,12 @@ function Header({ v }: { v: ItemView }) {
         {v.role === "student" ? <StatusChip status={v.my?.status ?? "none"} points={v.my?.points} late={v.my?.late} /> : <Chip label={MODES[v.item.mode]} />}
       </View>
       <T bold>{itemRule(v.item)}</T>
-      {v.deadlinePassed && v.role === "student" ? <T small muted>{v.lateAllowed ? "已截止，仍可補交（會標示逾期）" : "已截止，不開放補交"}</T> : null}
+      {v.deadlinePassed && v.role === "student" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Sprite name="wilt" px={2} />
+          <T small muted style={{ flex: 1 }}>{v.lateAllowed ? "作物過季了，仍可補交（會標示逾期）" : "作物過季了，不開放補交"}</T>
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -146,14 +158,42 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
           </FarmPanel>
         </Pop>
       ) : null}
-      {my?.status === "returned" ? <Note tone="bad">{`退回重交：${my.comment || my.leaderNote}`}</Note> : null}
+      {my?.status === "returned" ? (
+        <Pop>
+          <FarmPanel tone="red">
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Sprite name="letter" px={3} />
+              <GameText size={18} light>郵差把作物退回來了</GameText>
+            </View>
+            <FarmPanel gap={4}>
+              <T tiny muted>便條</T>
+              <T>{my.comment || my.leaderNote || "請修改後重新送出"}</T>
+            </FarmPanel>
+          </FarmPanel>
+        </Pop>
+      ) : null}
       {my?.status === "leader_ok" ? <Note>{`組長已確認，等老師評分。${my.leaderNote ? `組長：${my.leaderNote}` : ""}`}</Note> : null}
-      {my?.status === "submitted" ? <Note>已送出，等待批改。截止前可以按「收回修改」。</Note> : null}
+      {my?.status === "submitted" ? (
+        <FarmPanel tone="wood">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Sprite name="chest" px={3} />
+            <T style={{ flex: 1 }}>作物已放進出貨箱，等老師批改。截止前可以按「收回修改」。</T>
+          </View>
+        </FarmPanel>
+      ) : null}
       {v.item.mode === "onsite" ? <Note>這一項由老師在課堂現場登錄成績，不需要上傳。</Note> : null}
 
       {v.item.mode !== "onsite" && (
         <>
-          <Section title={`我的繳交${files.length ? `（${files.length}/${LIMITS.entries}）` : ""}`} />
+          <FarmPanel tone="wood" gap={4}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Sprite name="chest" px={3} />
+              <View style={{ flex: 1 }}>
+                <GameText size={18}>我的出貨箱</GameText>
+                <T small muted>{`已放入 ${files.length} / ${LIMITS.entries} 格`}</T>
+              </View>
+            </View>
+          </FarmPanel>
           <FileGrid
             files={files}
             onRemove={

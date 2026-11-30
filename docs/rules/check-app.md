@@ -43,3 +43,5 @@
 - **對照**：分數＝金幣；每堂＝一塊田；作業項目＝作物（未繳＝種子、草稿＝發芽、已送出＝開花、已評分＝結果、退回＝枯黃發芽）；送出作業＝出貨（作物飛進出貨箱）；評分結果＝「出貨結算」。
 - **已取消至尊模式**：`lib/nav-tabs.tsx` 的 `SHOW_MODE_KEY = false`（共用 `bottom-bar.tsx` 讀這個旗標，沒宣告的 App 照舊顯示模式鍵）；`useModeProfile()` 永遠回完整版；「我的」頁已拿掉開關；以前開過至尊模式的人啟動時自動切回。
 - **視覺驗證做法**：`cd apps/check-app && npx expo export --platform web --output-dir <暫存資料夾>`，用 Node 假伺服器（提供 `/api/me`、`/api/home`、`/api/activities/:id`、`/api/items/:id`…的假資料）＋ Playwright（`sessionStorage.check.dev=dev1` 走本機測試登入）截圖。
+- **像素美術（杜杜龍 2026-11-30，學星露谷物語的像素調性、素材全部原創）**：素材在 `src/farm/art.ts`（文字格子畫法，見 `docs/check/farm-design.md`「美術風格」）；顯示用 `Sprite`（`sprite.tsx`，px＝放大倍數，整數）、鋪磚用 `Tiled`；方框／按鈕用 `PixelBox`／`PixelButton`（`pixel-box.tsx`，階梯缺角＋硬陰影）；字用 `GameText`。`kit.tsx` 的 `Card`／`Btn`／`Chip`／`Seg`／`Progress`／`Field` 已全換成像素版，所以全站畫面自動變像素風；**不要**再用圓角膠囊或另畫樣式。新增素材先跑 `scripts/preview-art.mjs` 看過。**不可使用或描摹原作的圖片**。
+- **新增的農場畫面元件**：`scenes.tsx`（`TitleScene` 登入標題畫面）、`tour.tsx`（新手導覽，用 localStorage／SecureStore 記 `check.tour.v1`）、`FarmCelebration`（豐收慶典）、`features/uploads/upload-progress.tsx`（加工機進度；覆蓋共用版）。留言快速短句在 `features/files.tsx` 的 `QUICK`。

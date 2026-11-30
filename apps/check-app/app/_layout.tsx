@@ -16,6 +16,10 @@ import { devSignIn, signIn, webLoginAvailable } from "@/central/auth";
 import { PRIVACY_URL } from "@/central/config";
 import { SessionProvider, useSession } from "@/state/session";
 import { font, useColors } from "@/kit";
+import { PixelBox, PixelButton } from "@/farm/pixel-box";
+import { TitleScene } from "@/farm/scenes";
+import { Sprite } from "@/farm/sprite";
+import { GameText } from "@/farm/ui";
 import { Btn, Field, flashError, Hosts, Loading, T } from "@/kit";
 
 installErrorReporting(); // 共用：前台錯誤自動回報（lib/error-report.ts，與行動大學同一份）；舊版網頁檔案失效時自動重新載入
@@ -74,49 +78,48 @@ function Message({ title, note }: { title: string; note: string }) {
 }
 
 function Login({ deleted }: { deleted: boolean }) {
-  const c = useColors();
   const [busy, setBusy] = useState(false);
   const [dev, setDev] = useState("");
   const canGoogle = webLoginAvailable();
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <View style={{ width: "100%", maxWidth: 360, alignItems: "center", gap: 18 }}>
-        <View style={{ width: 96, height: 96, borderRadius: 26, backgroundColor: c.green, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: c.on, fontSize: 48, fontWeight: "800" }}>✓</Text>
-        </View>
-        <View style={{ alignItems: "center", gap: 4 }}>
-          <Text style={[font.page, { color: c.fg }]}>寰宇繳作業系統</Text>
-          <T small muted>交作業、看批改、組員互相打氣</T>
-        </View>
-        {deleted ? <T small muted style={{ textAlign: "center" }}>你的帳號已刪除。</T> : null}
+    <TitleScene>
+      <PixelBox tone="wood" bw={4} pad={16} gap={12} innerStyle={{ alignItems: "center", gap: 12 }}>
+        <PixelBox tone="cream" bw={3} pad={10} gap={4} style={{ alignSelf: "stretch" }} innerStyle={{ alignItems: "center", gap: 4 }}>
+          <Sprite name="tomato" px={4} />
+          <GameText size={26}>寰宇繳作業系統</GameText>
+          <GameText size={14} style={{ color: "#6e4f30" }}>種下作業，收成成長</GameText>
+        </PixelBox>
+        {deleted ? <GameText size={13}>你的帳號已刪除。</GameText> : null}
         {canGoogle ? (
-          <Btn
-            label="使用 Google 登入"
-            busy={busy}
-            flex={false}
-            onPress={async () => {
-              setBusy(true);
-              try {
-                await signIn();
-              } catch (e) {
-                flashError(e);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
+          <View style={{ alignSelf: "stretch" }}>
+            <PixelButton
+              label="使用 Google 登入"
+              tone="green"
+              disabled={busy}
+              onPress={async () => {
+                setBusy(true);
+                try {
+                  await signIn();
+                } catch (e) {
+                  flashError(e);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </View>
         ) : (
-          <View style={{ width: "100%", gap: 8 }}>
-            <T small muted>本機測試：輸入測試代號登入（admin 開頭＝超級管理員）</T>
+          <View style={{ alignSelf: "stretch", gap: 8 }}>
+            <GameText size={13}>本機測試：輸入測試代號登入（admin 開頭＝超級管理員）</GameText>
             <Field value={dev} onChangeText={setDev} placeholder="例如 admin1、amy" autoCapitalize="none" />
             <Btn label="測試登入" flex={false} disabled={!dev.trim()} onPress={() => devSignIn(dev.trim())} />
           </View>
         )}
-        <T tiny muted style={{ textAlign: "center" }}>和其他寰宇 App 共用同一個帳號；在同一支手機登入過任何一個，就會自動登入。</T>
+        <GameText size={12} style={{ color: "#6e4f30", textAlign: "center" }}>和其他寰宇 App 共用同一個帳號；在同一支手機登入過任何一個，就會自動登入。</GameText>
         <Pressable accessibilityRole="link" onPress={() => (Platform.OS === "web" ? window.open(PRIVACY_URL, "_blank") : Linking.openURL(PRIVACY_URL))} style={{ minHeight: 44, justifyContent: "center" }}>
-          <Text style={{ color: c.green, fontWeight: "700" }}>隱私權政策</Text>
+          <GameText size={14} style={{ color: "#2f6e1f", textDecorationLine: "underline" }}>隱私權政策</GameText>
         </Pressable>
-      </View>
-    </View>
+      </PixelBox>
+    </TitleScene>
   );
 }

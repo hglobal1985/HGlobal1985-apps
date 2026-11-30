@@ -8,6 +8,7 @@ import { useData, useSession } from "@/state/session";
 import { Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 import { Bob } from "@/farm/anim";
 import { F } from "@/farm/palette";
+import { Tour } from "@/farm/tour";
 import { CoinBadge, FarmBanner, FarmPanel, Mci } from "@/farm/ui";
 
 export default function Home() {
@@ -17,6 +18,7 @@ export default function Home() {
   return (
     <Screen title="我的作業" back={false} right={me?.superAdmin ? <Btn small flex={false} label="＋新增作業" onPress={() => setAdding(true)} /> : undefined}>
         <FarmBanner title="我的作業農場" sub="種下作業，收成成長" />
+        <Tour />
         {loading && !data ? <Loading /> : null}
         {error && !data ? <Note tone="bad">{error}</Note> : null}
         {data && !data.length ? <Empty title="目前沒有作業" note="請點作業管理員給你的加入連結，加入後就會出現在這裡。" /> : null}
@@ -78,11 +80,7 @@ function ActivityHero({ a }: { a: ActivityCard }) {
   );
 }
 function Tag({ label }: { label: string }) {
-  return (
-    <View style={{ backgroundColor: F.cream, borderColor: F.woodDark, borderWidth: 2, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
-      <Text style={{ color: F.text, fontSize: 13, fontWeight: "700" }}>{label}</Text>
-    </View>
-  );
+  return <Chip label={label} />;
 }
 
 function NewActivity({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (id: string) => void }) {

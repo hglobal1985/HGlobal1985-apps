@@ -8,7 +8,7 @@ import { dueText, leftText } from "@/format";
 import { useData } from "@/state/session";
 import { Btn, Card, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
 import { F } from "@/farm/palette";
-import { Crop, CoinBadge, FarmField, FarmPanel, type CropState, type FieldLesson } from "@/farm/ui";
+import { Crop, CoinBadge, FarmCelebration, FarmField, FarmPanel, type CropState, type FieldLesson } from "@/farm/ui";
 
 export default function ActivityPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -69,6 +69,7 @@ export default function ActivityPage() {
           ) : null}
         </FarmPanel>
       )}
+      {!teacher && v.lessons.length && v.lessons.every((x) => x.items.length > 0 && x.items.every((i) => i.my?.status === "graded")) ? <FarmCelebration total={v.total} /> : null}
       {!v.lessons.length ? (
         <Empty title="還沒有作業項目" note={v.role === "manager" ? "到右上角「設定」新增每一堂與作業項目。" : "老師還沒出作業。"} />
       ) : (

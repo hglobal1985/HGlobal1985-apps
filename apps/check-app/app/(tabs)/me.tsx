@@ -6,6 +6,9 @@ import { APP_VERSION, INTEGRATED_VERSION, PRIVACY_URL } from "@/central/config";
 import { useFeature } from "@/lib/app-mode";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
+import { Tour } from "@/farm/tour";
+import { FarmBanner } from "@/farm/ui";
+import { useState } from "react";
 import { InstallCard } from "@/ui/install-card";
 import { Avatar, Btn, Card, confirmSheet, flash, flashError, Screen, Section, T } from "@/kit";
 
@@ -13,8 +16,10 @@ export default function MePage() {
   const { me } = useSession();
   const home = useData<ActivityCard[]>("/home");
   const canDelete = useFeature("deleteAccount");
+  const [tour, setTour] = useState(false);
   return (
     <Screen title="我的" back={false}>
+        <FarmBanner title="我的小屋" sub="歡迎回家" />
         <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Avatar name={me?.name || "會員"} url={me?.avatarUrl} sizePx={56} />
           <View style={{ flex: 1 }}>
@@ -51,6 +56,8 @@ export default function MePage() {
             </Card>
           </>
         ) : null}
+        <Btn kind="grey" flex={false} icon="help-circle-outline" label="再看一次新手導覽" onPress={() => setTour(true)} />
+        <Tour forceOpen={tour} onClose={() => setTour(false)} />
         <Section title="通知" />
         <InstallCard />
         <PushCard />

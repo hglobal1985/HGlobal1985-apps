@@ -2,7 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { useData } from "@/state/session";
-import { Btn, Card, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { View } from "react-native";
+import { Bob } from "@/farm/anim";
+import { Sprite } from "@/farm/sprite";
+import { FarmBanner, FarmPanel, GameText } from "@/farm/ui";
+import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
 
 type Info = { role: string; title: string; groupName: string | null; valid: boolean; usedByMe: boolean };
 
@@ -16,18 +20,24 @@ export default function Invite() {
   if (!data) return <Screen title="邀請">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title={title}>
-      <Card>
-        <T bold>{leader ? `你被邀請擔任「${data.title}」${data.groupName ?? ""}的組長` : `你被邀請擔任「${data.title}」的作業老師`}</T>
+      <FarmBanner title={leader ? "小鎮委任狀" : "老師聘書"} sub="郵差送來一封信" scene="mail" />
+      <FarmPanel tone="cream">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Bob px={4}><Sprite name="letter" px={4} /></Bob>
+          <View style={{ flex: 1 }}>
+            <GameText size={17}>{leader ? `你被邀請擔任「${data.title}」${data.groupName ?? ""}的組長` : `你被邀請擔任「${data.title}」的作業老師`}</GameText>
+          </View>
+        </View>
         <T small muted>
           {leader
             ? "接受後你就是這一組的組長：可以分享本組連結邀請組員、核准組員加入、確認或退回組員的作業（不能評分）。"
             : "接受後可以看到這份作業全部學員的繳交，並評分、退回重交。"}
         </T>
-      </Card>
+      </FarmPanel>
       {!data.valid ? <Note tone="bad">{data.usedByMe ? "你已經接受過這個邀請了。" : leader ? "這個組長邀請已失效（7 天內、只能一人使用），請向老師索取新的。" : "這個邀請已失效（24 小時內、只能一人使用）。"}</Note> : null}
       <Btn
         flex={false}
-        label={data.usedByMe ? "前往作業" : "接受"}
+        label={data.usedByMe ? "前往作業" : leader ? "收下委任狀" : "收下聘書"}
         busy={busy}
         disabled={!data.valid && !data.usedByMe}
         onPress={async () => {
