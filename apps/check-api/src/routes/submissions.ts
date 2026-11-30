@@ -1,7 +1,7 @@
 /** 寰宇繳作業系統 API 網址：學員繳交、下載憑證、批改、留言與檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
 import { KINDS, LIMITS, type Kind } from "../contract.ts";
 import type { D1Database } from "../env.ts";
-import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, membership, needActive, needManager, needTeacher, notify, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
+import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, logEvent, membership, needActive, needManager, needTeacher, notify, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
 
 // 學員繳交
 on("GET", "/items/:id", async (c, [id]) => itemView(c, id));
@@ -74,6 +74,7 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
   await c.env.DB.prepare("UPDATE submissions SET status = 'submitted', declared = ?, note = ?, submitted_at = ?, late = ?, leader_note = '', updated_at = ? WHERE id = ?")
     .bind(declared == null ? null : Math.round(declared), str(b.note, 1000), now(), late, now(), s.id)
     .run();
+  await logEvent(c.env.DB, s, "submit", late ? "逾期補交" : "");
   if (leaderReview) {
     const leader = await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND is_leader = 1").bind(item.activity_id, a.m!.groupId).first<Row>();
     if (leader) await notify(c.env.DB, [String(leader.member_id)], "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
@@ -87,6 +88,7 @@ on("POST", "/items/:id/unsubmit", async (c, [id]) => {
   if (!s || !["submitted", "leader_ok"].includes(String(s.status))) fail(400, "這份作業不能收回");
   if (deadlinePassed(lesson.due_at) && !lateOk(item, a.activity)) fail(400, "已經截止，不能收回修改");
   await c.env.DB.prepare("UPDATE submissions SET status = 'draft', updated_at = ? WHERE id = ?").bind(now(), s!.id).run();
+  await logEvent(c.env.DB, s!, "unsubmit");
   return itemView(c, id);
 });
 
@@ -123,6 +125,7 @@ on("POST", "/submissions/:id/leader-ok", async (c, [id], req) => {
   if (!see.leaderOfIt) fail(403, "只有本組組長可以確認");
   if (s!.status !== "submitted") fail(400, "這份作業已不在等你確認");
   await c.env.DB.prepare("UPDATE submissions SET status = 'leader_ok', leader_note = ?, updated_at = ? WHERE id = ?").bind(str((await body(req)).note, 500), now(), id).run();
+  await logEvent(c.env.DB, s!, "leader_ok");
   return { ok: true };
 });
 on("POST", "/items/:id/onsite", async (c, [id], req) => {

@@ -4,6 +4,8 @@ import { KINDS, type Kind } from "@check/contract";
 import { WEB_ORIGIN } from "@/central/config";
 import { dateOnly, mb } from "@/format";
 import { useData } from "@/state/session";
+import { FarmPanel, GameText } from "@/farm/ui";
+import { Sprite } from "@/farm/sprite";
 import { Btn, Card, Empty, Loading, Note, Screen, T } from "@/kit";
 
 type Part = { index: number; files: number; bytes: number; url: string };
@@ -23,6 +25,7 @@ export default function Files() {
   const downloadable = data.files.filter((f) => f.url && f.kind !== "link");
   return (
     <Screen title={all ? "備份全部檔案" : "我的作業備份"}>
+      {!data.purged && data.retentionUntil ? <Warehouse until={data.retentionUntil} /> : null}
       {data.purged ? <Note>檔案已刪除，成績與評語保留。</Note> : data.retentionUntil ? <Note tone="wait">{`檔案預定 ${dateOnly(data.retentionUntil)} 自動刪除，請在那之前下載。`}</Note> : null}
       {zip && !zip.purged && data.files.length ? (
         <Card>
@@ -57,5 +60,21 @@ export default function Files() {
         </Card>
       ))}
     </Screen>
+  );
+}
+
+/** 倉庫清空倒數：檔案自動刪除前還剩幾天（農場風）。 */
+function Warehouse({ until }: { until: string }) {
+  const days = Math.ceil((Date.parse(`${until.slice(0, 10)}T23:59:59+08:00`) - Date.now()) / 86400_000);
+  return (
+    <FarmPanel tone={days <= 7 ? "red" : "wood"}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Sprite name="chest" px={3} />
+        <View style={{ flex: 1 }}>
+          <GameText size={18} light={days <= 7}>{days > 0 ? `倉庫還有 ${days} 天清空` : "倉庫今天清空"}</GameText>
+          <T small style={days <= 7 ? { color: "#fff" } : undefined}>清空前請先下載備份；成績與評語會保留。</T>
+        </View>
+      </View>
+    </FarmPanel>
   );
 }

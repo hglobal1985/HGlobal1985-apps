@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
-import { DEFAULT_KINDS, KINDS, MODES, type ActivitySettings, type ActivityView, type ItemCard, type ItemMode, type Kind, type LessonView } from "@check/contract";
+import { DEFAULT_KINDS, GROUP_MODES, KINDS, MODES, type GroupMode, type ActivitySettings, type ActivityView, type ItemCard, type ItemMode, type Kind, type LessonView } from "@check/contract";
 import { api, API_BASE } from "@/api/client";
 import { accessToken } from "@/central/auth";
 import { itemRule } from "@/features/items";
@@ -18,6 +18,8 @@ export default function Manage() {
   const [lessonEdit, setLessonEdit] = useState<LessonView | "new" | null>(null);
   const [itemEdit, setItemEdit] = useState<{ lessonId: string; item: ItemCard | null } | null>(null);
   const [retention, setRetention] = useState("");
+  const [cap, setCap] = useState("");
+  useEffect(() => setCap(v?.activity.groupCap ? String(v.activity.groupCap) : ""), [v?.activity.groupCap]);
   useEffect(() => setRetention(dateOnly(v?.activity.retentionUntil ?? null)), [v?.activity.retentionUntil]);
   if (!v) return <Screen title="設定">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   if (v.role !== "manager") return <Screen title="設定"><Note tone="bad">只有管理員可以設定</Note></Screen>;
@@ -85,6 +87,19 @@ export default function Manage() {
         <Toggle label="截止後開放補交" note="補交的作業會標示「逾期」；每個項目也可以單獨設定" value={a.lateAllowed} onChange={(x) => patch({ lateAllowed: x })} />
         <Toggle label="自動提醒沒交的人" note="截止前 3 天、1 天各推一次" value={a.autoRemind} onChange={(x) => patch({ autoRemind: x })} />
         <Toggle label="同組組員互看時看得到分數" value={a.peersSeeScores} onChange={(x) => patch({ peersSeeScores: x })} />
+      </Card>
+
+      <Section title="分組方式與小屋" />
+      <Card>
+        <Seg<GroupMode> items={(Object.keys(GROUP_MODES) as GroupMode[]).map((k) => [k, GROUP_MODES[k]])} value={a.groupMode} onChange={(m) => patch({ groupMode: m })} />
+        <T tiny muted>{a.groupMode === "self" ? "學員自己在「選小屋」挑一間還有床位的小屋，選了不能自己換。" : a.groupMode === "leader" ? "老師先建好小屋並邀請屋長（組長），再由屋長邀請組員。" : "由老師在分組頁把學員放進小屋。"}</T>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+          <View style={{ flex: 1 }}>
+            <Field label="每間小屋床位數（人數上限，留空＝不限）" value={cap} onChangeText={(t) => setCap(t.replace(/[^\d]/g, ""))} keyboardType="numeric" placeholder="例如 6" />
+          </View>
+          <Btn small flex={false} label="儲存" onPress={() => patch({ groupCap: cap ? Number(cap) : null })} />
+        </View>
+        <Toggle label="小屋排行顯示個人名次" note="預設不顯示，避免同學互相比較；只顯示各小屋的總金幣" value={a.showPersonalRank} onChange={(x) => patch({ showPersonalRank: x })} />
       </Card>
 
       <Section title="檔案保存" />

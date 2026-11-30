@@ -63,6 +63,7 @@ export default function SubmissionPage() {
         </View>
         <T small muted>{itemRule(v.item)}{s.declared != null ? `・申報 ${s.declared} ${v.item.unit}` : ""}</T>
       </Card>
+      {v.canGrade ? <ShowcaseToggle id={s.id} /> : null}
       <FileGrid files={s.files} />
       {s.note ? <Note>{`說明：${s.note}`}</Note> : null}
       {s.comment && s.status !== "draft" ? <Note tone={s.status === "returned" ? "bad" : "ok"}>{`老師評語：${s.comment}`}</Note> : null}
@@ -84,5 +85,29 @@ export default function SubmissionPage() {
         <Field value={retText} onChangeText={setRetText} placeholder="告訴學員要怎麼改（必填）" multiline />
       </Sheet>
     </Screen>
+  );
+}
+
+/** 老師：把這份作品放進（或拿出）鎮上展覽館。 */
+function ShowcaseToggle({ id }: { id: string }) {
+  const { data, reload } = useData<{ on: boolean }>(`/submissions/${id}/showcase`);
+  if (!data) return null;
+  return (
+    <Btn
+      small
+      flex={false}
+      kind={data.on ? "grey" : "soft"}
+      icon="trophy-outline"
+      label={data.on ? "已在展覽館（點一下撤下）" : "放進鎮上展覽館"}
+      onPress={async () => {
+        try {
+          await api("POST", `/submissions/${id}/showcase`, { on: !data.on });
+          flash(data.on ? "已撤下" : "已放進展覽館", data.on ? undefined : "學員會收到通知");
+          await reload();
+        } catch (e) {
+          flashError(e);
+        }
+      }}
+    />
   );
 }

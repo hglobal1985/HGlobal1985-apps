@@ -136,6 +136,9 @@ export function settings(a: Row): ActivitySettings {
     lateAllowed: !!a.late_allowed,
     autoRemind: !!a.auto_remind,
     peersSeeScores: !!a.peers_see_scores,
+    groupMode: (["teacher", "leader", "self"].includes(String(a.group_mode)) ? a.group_mode : "teacher") as ActivitySettings["groupMode"],
+    groupCap: num(a.group_cap),
+    showPersonalRank: !!a.show_personal_rank,
     retentionUntil: retentionOf(a),
     filesPurgedAt: (a.files_purged_at as string) ?? null,
   };
@@ -471,6 +474,8 @@ export async function canSeeSubmission(c: Ctx, s: Row): Promise<{ a: Access; hid
   const a = await access(c, String(s.activity_id));
   needActive(a);
   if (a.teacher || s.member_id === c.sub) return { a, hideScores: false, leaderOfIt: false };
+  // 展覽館：老師挑選的範例作品，同活動已加入的人都能看（不顯示分數）
+  if (s.status !== "draft" && (await c.env.DB.prepare("SELECT 1 FROM showcase WHERE submission_id = ?").bind(s.id).first())) return { a, hideScores: true, leaderOfIt: false };
   const owner = await membership(c.env.DB, String(s.activity_id), String(s.member_id));
   const sameGroup = !!a.m?.groupId && owner?.groupId === a.m.groupId;
   if (!sameGroup || s.status === "draft") fail(403, "你沒有權限看這份作業");
@@ -701,6 +706,11 @@ export async function queue(c: Ctx, activityId: string): Promise<QueueEntry[]> {
   return out;
 }
 
+/** 農場日誌：記下一份繳交的重要動作（只增不改）。 */
+export async function logEvent(db: D1Database, s: Row, event: string, note = "", points: number | null = null): Promise<void> {
+  await db.prepare("INSERT INTO submission_log (id, submission_id, activity_id, member_id, event, note, points) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(), s.id, s.activity_id, s.member_id, event, note.slice(0, 300), points).run();
+}
+
 export async function grade(c: Ctx, submissionId: string, body: Row): Promise<void> {
   const db = c.env.DB;
   const s = await db.prepare("SELECT * FROM submissions WHERE id = ?").bind(submissionId).first<Row>();
@@ -719,6 +729,7 @@ export async function grade(c: Ctx, submissionId: string, body: Row): Promise<vo
     .prepare("UPDATE submissions SET status = 'graded', approved = ?, score = ?, stars = ?, points = ?, comment = ?, graded_by = ?, graded_at = ?, updated_at = ? WHERE id = ?")
     .bind(card.mode === "count" ? Math.round(g.approved!) : null, g.score, g.stars, points, str(body.comment, 1000), c.sub, now(), now(), submissionId)
     .run();
+  await logEvent(db, s!, "grade", str(body.comment, 300), points);
   await notify(db, [String(s!.member_id)], "老師已評分", `「${card.name}」得 ${points} 分。`, `/item/${card.id}`);
 }
 
@@ -736,6 +747,7 @@ export async function returnSubmission(c: Ctx, submissionId: string, body: Row):
   if (see.a.teacher)
     await db.prepare("UPDATE submissions SET status = 'returned', comment = ?, points = NULL, graded_by = ?, graded_at = NULL, updated_at = ? WHERE id = ?").bind(comment, c.sub, now(), submissionId).run();
   else await db.prepare("UPDATE submissions SET status = 'returned', leader_note = ?, updated_at = ? WHERE id = ?").bind(comment, now(), submissionId).run();
+  await logEvent(db, s!, "return", comment);
   await notify(db, [String(s!.member_id)], "作業被退回重交", `「${item.name}」：${comment}`, `/item/${item.id}`);
 }
 

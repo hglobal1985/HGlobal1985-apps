@@ -30,6 +30,16 @@ const HOUSE: Art = [
   "..kkkkkkkkkkkkkkkkkkkkkkkkkkkk..",
 ].map((r) => r.slice(0, 32).padEnd(32, "."));
 
+/** 彩虹：以 (16,16) 為圓心的半圓，由外而內是 描邊、紅、橘、黃、綠、藍、描邊。 */
+const RAINBOW: Art = Array.from({ length: 16 }, (_, y) =>
+  Array.from({ length: 32 }, (_, x) => {
+    const d = Math.hypot(x + 0.5 - 16, (y + 0.5 - 16) * 1.0);
+    const bands = [[15.5, 16, "k"], [14, 15.5, "r"], [12.5, 14, "o"], [11, 12.5, "y"], [9.5, 11, "g"], [8, 9.5, "u"]] as const;
+    for (const [lo, hi, ch] of bands) if (d >= lo && d < hi && y < 16) return ch;
+    return ".";
+  }).join(""),
+);
+
 const RAW = {
   /** 翻好的田（16×16，可重複貼磚） */
   soil: [
@@ -505,6 +515,72 @@ const RAW = {
     ".kddkbbbbbbkddk.",
     "..kddddddddddk..",
     "...kkkkkkkkkk...",
+    "................",
+  ],
+  /** 小貓（16×14，朝右坐著） */
+  cat: [
+    "................",
+    "..k...k.........",
+    ".kok.kok........",
+    ".koookook.......",
+    ".kokooook.......",
+    ".koopooook......",
+    "..koooooookkk...",
+    "..koooooooookk..",
+    "..kooonnoooookk.",
+    "..koonnnnooookk.",
+    "..koonnnnoooook.",
+    "..kkooooooookk..",
+    "...kkkkkkkkk....",
+    "................",
+  ],
+  /** 兔子（16×16，朝右坐著） */
+  bunny: [
+    "....kk..kk......",
+    "...kwwk.kwwk....",
+    "...kwpk.kwpk....",
+    "...kwpk.kwpk....",
+    "...kwwkkkwwk....",
+    "..kwwwwwwwwwk...",
+    "..kwwkwwwkwwk...",
+    "..kwwwwpwwwwk...",
+    "..kwwwwwwwwwk...",
+    "...kwwwwwwwk.kk.",
+    "..kwwwwwwwwwkwwk",
+    "..kwwwwwwwwwkkk.",
+    "..kwwwwwwwwwk...",
+    "...kkkkkkkkk....",
+    "................",
+    "................",
+  ],
+  /** 小狗（16×14，朝右坐著） */
+  dog: [
+    "................",
+    ".kkk............",
+    "kbbbk..kkkk.....",
+    "kbbbkkkbbbbk....",
+    "kbbbbbbbbbbbk...",
+    ".kbbbbkbbbkbk...",
+    ".kbbbbbbbkkkk...",
+    "..kbbbbnnnnk....",
+    "..kbbbbbnnk.kk..",
+    "..kbbbbbbbbkbbk.",
+    "..kbbbbbbbbbbbk.",
+    "..kbbkkbbbkkbk..",
+    "...kk.k.kk.kk...",
+    "................",
+  ],
+  /** 彩虹（32×16，用半圓色帶算出來） */
+  rainbow: RAINBOW,
+  /** 花圃（16×8，可重複貼） */
+  flowers: [
+    "..p.....y...w...",
+    ".pkp...ykY.wkw..",
+    "..p.....y...w...",
+    "..G...G.G...G...",
+    ".hGh..GhG..hGh..",
+    "..G...G.G...G...",
+    "gggggggggggggggg",
     "................",
   ],
   /** 蘿蔔寶箱用的包裹（14×14，給「送禮提醒」） */

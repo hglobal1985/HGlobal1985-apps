@@ -16,6 +16,7 @@ import "./routes/submissions.ts";
 import "./routes/files.ts";
 import "./routes/system.ts";
 import "./routes/backups.ts";
+import "./routes/farm.ts";
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
 import type { Env } from "./env.ts";
 import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, setPushSoon } from "./core.ts";
@@ -146,6 +147,11 @@ export async function deleteMemberData(env: Env, member: string): Promise<void> 
     db.prepare("DELETE FROM tickets WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM reports WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM reminders_sent WHERE member_id = ?").bind(member),
+    db.prepare("DELETE FROM gifts WHERE from_member = ? OR to_member = ?").bind(member, member),
+    db.prepare("DELETE FROM submission_log WHERE member_id = ?").bind(member),
+    db.prepare("DELETE FROM showcase WHERE submission_id IN (SELECT id FROM submissions WHERE member_id = ?)").bind(member),
+    db.prepare("DELETE FROM coin_ledger WHERE member_id = ?").bind(member),
+    db.prepare("DELETE FROM cosmetics WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM members WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM people WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM push_subs WHERE member_id = ?").bind(member),

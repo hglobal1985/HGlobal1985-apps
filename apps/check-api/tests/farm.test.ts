@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ShopView, ShowcaseEntry, Wallet } from "../src/contract.ts";
+import type { Env } from "../src/env.ts";
+import { createTestDb, memR2 } from "./sqlite-d1.ts";
+
+function setup() {
+  const env: Env = { DB: createTestDb(), FILES: memR2(), DEV_LOGIN: "on" };
+  const call = async <T = Record<string, unknown>,>(who: string, method: string, path: string, body?: unknown) => {
+    const headers: Record<string, string> = { authorization: `Bearer dev:${who}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const res = await handleApi(new Request(`https://check.test/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    const text = await res.text();
+    return { status: res.status, data: (text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text) as T };
+  };
+  return { env, call };
+}
+
+test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店、排行、展覽館、證書", async () => {
+  const { env, call } = setup();
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
+  const due = new Date(Date.now() + 2 * 86400_000).toISOString();
+  const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂", dueAt: due })).data.id;
+  const i1 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
+  const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  for (const s of ["amy", "bob", "cat"]) assert.equal((await call<{ status: string }>(s, "POST", `/join/${code}`)).data.status, "active");
+  const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
+  const g2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 2 組" })).data.id;
+
+  // 分組方式設定與自選小屋
+  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { groupMode: "self" })).status, 403, "只有管理員能改");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { groupMode: "nope" })).status, 400);
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { groupMode: "self", groupCap: 2 })).status, 200);
+  assert.equal((await call("amy", "POST", `/activities/${id}/houses/${g1}/join`)).status, 200);
+  assert.equal((await call("bob", "POST", `/activities/${id}/houses/${g1}/join`)).status, 200);
+  const full = await call("cat", "POST", `/activities/${id}/houses/${g1}/join`);
+  assert.equal(full.status, 400, "住滿了");
+  assert.match(String((full.data as { error: { message: string } }).error.message), /住滿/);
+  assert.equal((await call("cat", "POST", `/activities/${id}/houses/${g2}/join`)).status, 200);
+  assert.equal((await call("amy", "POST", `/activities/${id}/houses/${g2}/join`)).status, 400, "不能自己換小屋");
+  const hv = (await call<HousesView>("amy", "GET", `/activities/${id}/houses`)).data;
+  assert.equal(hv.myGroupId, g1);
+  assert.equal(hv.canPick, false);
+  assert.equal(hv.houses.find((h) => h.id === g1)?.full, true);
+
+  // 送禮：同組、每人每天一次
+  assert.equal((await call("amy", "POST", `/activities/${id}/gifts`, { to: "bob" })).status, 200);
+  assert.equal((await call("amy", "POST", `/activities/${id}/gifts`, { to: "bob" })).status, 429);
+  assert.equal((await call("amy", "POST", `/activities/${id}/gifts`, { to: "cat" })).status, 403, "不同小屋不能送");
+  assert.equal((await call("amy", "POST", `/activities/${id}/gifts`, { to: "amy" })).status, 400);
+  assert.deepEqual((await call<{ sent: string[] }>("amy", "GET", `/activities/${id}/gifts/today`)).data.sent, ["bob"]);
+  const notices = (await call<{ title: string }[]>("bob", "GET", "/notices")).data;
+  assert.ok(notices.some((x) => x.title.includes("小禮物")));
+
+  // 日誌：送出、收回、再送出、評分
+  assert.equal((await call("amy", "POST", `/items/${i1}/entries`, { kind: "text", body: "我的心得" })).status, 200);
+  assert.equal((await call("amy", "POST", `/items/${i1}/submit`, {})).status, 200);
+  assert.equal((await call("amy", "POST", `/items/${i1}/unsubmit`)).status, 200);
+  assert.equal((await call("amy", "POST", `/items/${i1}/submit`, {})).status, 200);
+  const sub = (await call<{ submission: { id: string } }[]>("admin1", "GET", `/activities/${id}/queue`)).data[0].submission.id;
+  assert.equal((await call("admin1", "POST", `/submissions/${sub}/grade`, { comment: "很棒" })).status, 200);
+  const jr = (await call<JournalEntry[]>("amy", "GET", `/items/${i1}/journal`)).data;
+  assert.deepEqual(jr.map((j) => j.event).reverse(), ["submit", "unsubmit", "submit", "grade"]);
+  assert.equal(jr[0].points, 10);
+  assert.equal((await call("cat", "GET", `/submissions/${sub}/journal`)).status, 403, "別組不能看日誌");
+
+  // 任務板與金幣
+  let farm = (await call<FarmView>("amy", "GET", `/activities/${id}/farm`)).data;
+  assert.equal(farm.coins, 0);
+  assert.equal(farm.tasks.find((t) => t.id === "first_submit")?.done, true);
+  assert.equal(farm.tasks.find((t) => t.id === "gift1")?.done, true);
+  assert.equal(farm.tasks.find((t) => t.id === "allgraded")?.done, true, "唯一的項目已評分");
+  assert.equal((await call("amy", "POST", `/activities/${id}/tasks/ontime3/claim`)).status, 400, "沒達成不能領");
+  assert.equal((await call<Wallet>("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).data.coins, 10);
+  assert.equal((await call("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).status, 400, "只能領一次");
+  await call("amy", "POST", `/activities/${id}/tasks/gift1/claim`);
+  await call("amy", "POST", `/activities/${id}/tasks/allgraded/claim`);
+  farm = (await call<FarmView>("amy", "GET", `/activities/${id}/farm`)).data;
+  assert.equal(farm.coins, 65);
+  assert.ok(farm.badges.find((b) => b.id === "fruit")?.done);
+  // 領金幣不影響成績
+  assert.equal((await call<{ total: number }>("amy", "GET", `/activities/${id}`)).data.total, 10);
+
+  // 商店：金幣不夠、買、裝備（小動物只能一隻）、成績不變
+  const shop = (await call<ShopView>("amy", "GET", "/farm/shop")).data;
+  assert.equal(shop.items.length, 5);
+  assert.equal((await call<Wallet>("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).data.coins, 25, "65 - 40");
+  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).status, 400, "不能重複買");
+  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 400, "金幣不夠（25 < 40）");
+  await env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES ('x1', 'amy', 100, 'test', '')").run();
+  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 200);
+  await call("amy", "POST", "/farm/shop/equip", { id: "pet_cat" });
+  const w = (await call<Wallet>("amy", "POST", "/farm/shop/equip", { id: "pet_bunny" })).data;
+  assert.deepEqual(w.equipped, ["pet_bunny"], "換成兔子，貓自動卸下");
+  assert.equal((await call("bob", "POST", "/farm/shop/equip", { id: "pet_cat" })).status, 400, "沒買不能裝備");
+  assert.equal((await call<{ total: number }>("amy", "GET", `/activities/${id}`)).data.total, 10, "買東西不扣成績");
+
+  // 排行：個人名次預設不顯示
+  let rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
+  assert.equal(rank.houses[0].id, g1);
+  assert.equal(rank.houses[0].total, 10);
+  assert.equal(rank.houses[0].rank, 1);
+  assert.equal(rank.houses[0].mine, true);
+  assert.equal(rank.houses[0].fundTotal, 2, "兩位組員 × 一個項目");
+  assert.equal(rank.houses[0].fundDone, 1);
+  assert.equal(rank.personal, null);
+  await call("admin1", "PATCH", `/activities/${id}`, { showPersonalRank: true });
+  rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
+  assert.equal(rank.personal?.[0].name, "amy");
+  assert.ok(rank.personal?.some((p) => p.mine));
+
+  // 展覽館：別組也能看被挑選的作品（不含分數）
+  assert.equal((await call("cat", "GET", `/submissions/${sub}`)).status, 403);
+  assert.equal((await call("amy", "POST", `/submissions/${sub}/showcase`, {})).status, 403, "只有老師能挑");
+  assert.equal((await call("admin1", "POST", `/submissions/${sub}/showcase`, {})).status, 200);
+  const view = await call<{ submission: { points: number | null } }>("cat", "GET", `/submissions/${sub}`);
+  assert.equal(view.status, 200);
+  assert.equal(view.data.submission.points, null, "展覽館不顯示分數");
+  const sc = (await call<ShowcaseEntry[]>("cat", "GET", `/activities/${id}/showcase`)).data;
+  assert.equal(sc.length, 1);
+  assert.equal(sc[0].itemName, "心得");
+  await call("admin1", "POST", `/submissions/${sub}/showcase`, { on: false });
+  assert.equal((await call("cat", "GET", `/submissions/${sub}`)).status, 403, "取消展出後又看不到");
+
+  // 證書：全部評分後才能領；沒評分的學員要等結束
+  const cert = (await call<Certificate>("amy", "GET", `/activities/${id}/certificate`)).data;
+  assert.equal(cert.eligible, true);
+  assert.equal(cert.total, 10);
+  assert.equal(cert.houseName, "第 1 組");
+  assert.equal((await call<Certificate>("bob", "GET", `/activities/${id}/certificate`)).data.eligible, false);
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "closed" });
+  assert.equal((await call<Certificate>("bob", "GET", `/activities/${id}/certificate`)).data.eligible, true);
+
+  // 刪帳號：農場資料一併刪除
+  const { deleteMemberData } = await import("../src/api.ts");
+  await deleteMemberData(env, "amy");
+  assert.equal(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM coin_ledger WHERE member_id = 'amy'").first<{ n: number }>())?.n), 0);
+  assert.equal(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM gifts WHERE from_member = 'amy'").first<{ n: number }>())?.n), 0);
+});

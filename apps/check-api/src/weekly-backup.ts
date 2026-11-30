@@ -11,7 +11,7 @@ import { notify } from "./core.ts";
 import type { Env } from "./env.ts";
 
 export const CHECK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> = {
-  activities: ["id", "title", "summary", "starts_on", "ends_on", "status", "join_approval", "late_allowed", "auto_remind", "peers_see_scores", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
+  activities: ["id", "title", "summary", "starts_on", "ends_on", "status", "join_approval", "late_allowed", "auto_remind", "peers_see_scores", "group_mode", "group_cap", "show_personal_rank", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
   groups: ["id", "activity_id", "name", "position", "created_at"],
   lessons: ["id", "activity_id", "position", "title", "due_at", "created_at"],
   items: ["id", "activity_id", "lesson_id", "position", "name", "note", "mode", "per", "unit", "max_points", "min_count", "points", "full_score", "in_total", "kinds", "late_allowed", "created_at"],
@@ -20,6 +20,10 @@ export const CHECK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> = 
   files: ["id", "submission_id", "kind", "name", "r2_key", "url", "body", "content_type", "size", "position", "created_at"],
   comments: ["id", "submission_id", "member_id", "body", "hidden", "created_at"],
   reports: ["id", "activity_id", "target", "member_id", "reason", "resolved", "created_at"],
+  submission_log: ["id", "submission_id", "activity_id", "member_id", "event", "note", "points", "created_at"],
+  showcase: ["submission_id", "activity_id", "picked_by", "created_at"],
+  coin_ledger: ["id", "member_id", "activity_id", "delta", "reason", "ref", "created_at"],
+  cosmetics: ["member_id", "item_id", "equipped", "bought_at"],
 };
 
 /** 測試用：直接給設定（不連中央）。 */

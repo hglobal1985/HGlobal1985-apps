@@ -1,0 +1,249 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import type { Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
+import { api } from "@/api/client";
+import type { ArtName } from "@/farm/art";
+import { PixelBox } from "@/farm/pixel-box";
+import { Sprite } from "@/farm/sprite";
+import { Bob } from "@/farm/anim";
+import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
+import { useData } from "@/state/session";
+import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
+
+type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert";
+const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
+const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog", deco_rainbow: "rainbow", deco_flowers: "flowers" };
+
+/** 農場中心：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
+export default function FarmCenter() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [tab, setTab] = useState<Tab>("task");
+  const farm = useData<FarmView>(`/activities/${id}/farm`);
+  return (
+    <Screen title="農場中心">
+      <FarmBanner title="農場中心" sub="任務、商店、圖鑑、排行" right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
+      <Seg<Tab> items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"]]} value={tab} onChange={setTab} />
+      {tab === "task" ? <Tasks id={id} farm={farm} /> : null}
+      {tab === "shop" ? <Shop onChange={farm.reload} /> : null}
+      {tab === "book" ? <Book farm={farm.data} /> : null}
+      {tab === "rank" ? <Rank id={id} /> : null}
+      {tab === "show" ? <Showcase id={id} /> : null}
+      {tab === "cert" ? <Cert id={id} /> : null}
+    </Screen>
+  );
+}
+
+function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error: string | null; reload: () => Promise<void> } }) {
+  const v = farm.data;
+  if (!v) return farm.error ? <Note tone="bad">{farm.error}</Note> : <Loading />;
+  return (
+    <>
+      <FarmPanel tone="wood" gap={4}>
+        <GameText size={18}>小鎮任務板</GameText>
+        <T small muted>完成任務領金幣，金幣可以到商店換小動物和風景裝飾。金幣是額外獎勵，不影響你的成績。</T>
+        <T small>連續準時出貨：{v.streak} 堂</T>
+      </FarmPanel>
+      {v.tasks.map((t) => (
+        <FarmPanel key={t.id} tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <GameText size={16}>{t.title}</GameText>
+              <T small muted>{t.note}</T>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Coin size={24} />
+              <GameText size={18}>{`+${t.reward}`}</GameText>
+            </View>
+          </View>
+          <Progress value={t.progress / t.goal} />
+          <T tiny muted>{`${t.progress} / ${t.goal}`}</T>
+          {t.claimed ? (
+            <Chip tone="ok" label="已領取" />
+          ) : (
+            <Btn
+              small
+              flex={false}
+              label={t.done ? "領獎勵" : "還沒完成"}
+              disabled={!t.done}
+              onPress={async () => {
+                try {
+                  await api("POST", `/activities/${id}/tasks/${t.id}/claim`);
+                  flash("領到金幣了！", `+${t.reward}`);
+                  await farm.reload();
+                } catch (e) {
+                  flashError(e);
+                }
+              }}
+            />
+          )}
+        </FarmPanel>
+      ))}
+    </>
+  );
+}
+
+function Shop({ onChange }: { onChange: () => Promise<void> }) {
+  const shop = useData<ShopView>("/farm/shop");
+  const v = shop.data;
+  if (!v) return shop.error ? <Note tone="bad">{shop.error}</Note> : <Loading />;
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    try {
+      await fn();
+      flash(msg);
+      await Promise.all([shop.reload(), onChange()]);
+    } catch (e) {
+      flashError(e);
+    }
+  };
+  return (
+    <>
+      <FarmPanel tone="wood">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Sprite name="farmer" px={3} />
+          <View style={{ flex: 1 }}>
+            <GameText size={18}>外觀商店</GameText>
+            <T small muted>老園丁的小攤子。你有 {v.coins} 枚金幣。</T>
+          </View>
+        </View>
+      </FarmPanel>
+      {v.items.map((x) => (
+        <FarmPanel key={x.id}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ width: 72, alignItems: "center" }}><Bob px={2}><Sprite name={SHOP_ART[x.id] ?? "gift"} px={x.id === "deco_rainbow" ? 2 : 3} /></Bob></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <GameText size={16}>{x.name}</GameText>
+              <T small muted>{x.note}</T>
+              {x.owned ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={16}>{x.price}</GameText></View>}
+            </View>
+          </View>
+          {x.owned ? (
+            <Btn small flex={false} kind={x.equipped ? "grey" : "main"} label={x.equipped ? "卸下" : "使用"} onPress={() => act(() => api("POST", "/farm/shop/equip", { id: x.id, on: !x.equipped }), x.equipped ? "已卸下" : "已換上，回首頁看看")} />
+          ) : (
+            <Btn
+              small
+              flex={false}
+              label={v.coins >= x.price ? "買下" : "金幣不夠"}
+              disabled={v.coins < x.price}
+              onPress={async () => {
+                if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！");
+              }}
+            />
+          )}
+        </FarmPanel>
+      ))}
+    </>
+  );
+}
+
+function Book({ farm }: { farm: FarmView | null }) {
+  if (!farm) return <Loading />;
+  return (
+    <>
+      <T small muted>圖鑑：完成對應的事就會點亮。已收集 {farm.badges.filter((b) => b.done).length} / {farm.badges.length}</T>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {farm.badges.map((b) => (
+          <View key={b.id} style={{ flexBasis: "47%", flexGrow: 1 }}>
+            <PixelBox tone={b.done ? "gold" : "dirt"} bw={2} pad={8} gap={4} innerStyle={{ alignItems: "center", gap: 4 }}>
+              <View style={{ opacity: b.done ? 1 : 0.3 }}><Sprite name={BADGE_ART[b.id] ?? "star"} px={3} /></View>
+              <GameText size={14} light={!b.done}>{b.done ? b.name : "？？？"}</GameText>
+              <Text style={{ fontSize: 12, color: b.done ? "#6e4f30" : "#f2cb90", textAlign: "center", fontWeight: "700" }}>{b.note}</Text>
+            </PixelBox>
+          </View>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function Rank({ id }: { id: string }) {
+  const r = useData<RankView>(`/activities/${id}/ranking`);
+  if (!r.data) return r.error ? <Note tone="bad">{r.error}</Note> : <Loading />;
+  const v = r.data;
+  return (
+    <>
+      <T small muted>小屋排行比的是全組的總金幣（成績分數加總）。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
+      {!v.houses.length ? <Empty title="還沒有小屋" note="老師建好分組後這裡就會出現。" /> : null}
+      {v.houses.map((h) => (
+        <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ width: 36, alignItems: "center" }}><GameText size={24}>{h.rank}</GameText></View>
+            <Sprite name="house" px={1} />
+            <View style={{ flex: 1 }}>
+              <GameText size={16}>{h.name}{h.mine ? "（我的小屋）" : ""}</GameText>
+              <T tiny muted>{h.members} 位居民</T>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={18}>{h.total}</GameText></View>
+          </View>
+          {h.fundTotal ? (
+            <>
+              <Progress value={h.fundDone / h.fundTotal} />
+              <T tiny muted>{`集資包 ${h.fundDone} / ${h.fundTotal} 格`}</T>
+            </>
+          ) : null}
+        </FarmPanel>
+      ))}
+      {v.personal ? (
+        <>
+          <GameText size={16}>個人排行（老師有開放）</GameText>
+          {v.personal.map((p) => (
+            <FarmPanel key={`${p.rank}-${p.name}-${p.mine}`} tone={p.mine ? "gold" : "cream"} gap={0}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <GameText size={18}>{p.rank}</GameText>
+                <T bold style={{ flex: 1 }}>{p.name}{p.mine ? "（我）" : ""}</T>
+                <GameText size={16}>{p.total}</GameText>
+              </View>
+            </FarmPanel>
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Showcase({ id }: { id: string }) {
+  const s = useData<ShowcaseEntry[]>(`/activities/${id}/showcase`);
+  if (!s.data) return s.error ? <Note tone="bad">{s.error}</Note> : <Loading />;
+  return (
+    <>
+      <FarmPanel tone="wood" gap={2}>
+        <GameText size={18}>鎮上展覽館</GameText>
+        <T small muted>老師挑選的好作品，大家可以參觀學習（不顯示分數）。</T>
+      </FarmPanel>
+      {!s.data.length ? <Empty title="展覽館還是空的" note="老師看到很棒的作品，會把它放進來。" /> : null}
+      {s.data.map((e) => (
+        <FarmPanel key={e.submissionId} onPress={() => router.push(`/sub/${e.submissionId}`)}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Sprite name="trophy" px={2} />
+            <View style={{ flex: 1 }}>
+              <GameText size={16}>{e.itemName}</GameText>
+              <T small muted>{`${e.name}・${e.lessonTitle}・${e.files} 個檔案`}</T>
+            </View>
+          </View>
+        </FarmPanel>
+      ))}
+    </>
+  );
+}
+
+function Cert({ id }: { id: string }) {
+  const c = useData<Certificate>(`/activities/${id}/certificate`);
+  if (!c.data) return c.error ? <Note tone="bad">{c.error}</Note> : <Loading />;
+  const v = c.data;
+  if (!v.eligible) return <FarmPanel><View style={{ alignItems: "center", gap: 8 }}><Sprite name="seed" px={4} /><T style={{ textAlign: "center" }}>{v.reason}</T></View></FarmPanel>;
+  return (
+    <PixelBox tone="gold" bw={4} pad={18} gap={8} innerStyle={{ alignItems: "center", gap: 8 }}>
+      <Bob px={4}><Sprite name="trophy" px={6} /></Bob>
+      <GameText size={26}>豐收證書</GameText>
+      <Text style={{ color: "#6e4f30", fontWeight: "700" }}>茲證明</Text>
+      <GameText size={28}>{v.name}</GameText>
+      <Text style={{ color: "#4a2c14", textAlign: "center", lineHeight: 22, fontWeight: "700" }}>在「{v.title}」{v.houseName ? `（${v.houseName}小屋）` : ""}認真種田，{"\n"}一共收成 {v.total} 枚金幣。</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Sprite name="star" px={3} /><Sprite name="tomato" px={3} /><Sprite name="star" px={3} />
+      </View>
+      <Pressable accessibilityRole="button" onPress={() => flash("可以截圖保存", "長按畫面或用手機截圖")}>
+        <Text style={{ color: "#6e4f30", fontSize: 13, fontWeight: "700" }}>頒發日期 {v.issuedOn}</Text>
+      </Pressable>
+    </PixelBox>
+  );
+}
