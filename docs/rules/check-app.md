@@ -34,3 +34,12 @@
 - 「新增通知後背景推播」用 `setPushSoon()` 設定（拆檔後不能跨檔案直接改值）。拆檔時比對過 54 個網址的登記順序與拆檔前完全相同。
 
 - **每週備份（杜杜龍 2026-11-27）**：繳作業系統的永久資料（活動、章節、項目、成員、繳交、檔案中繼資料與文字、留言、檢舉）由 `apps/check-api/src/weekly-backup.ts` 每週備份到 R2 `check` 的 `backups/`；規則見 `docs/rules/member-central.md`「每週備份」。新資料表要備份就加進 `CHECK_BACKUP_TABLES`（預設不備份）；不要把 `invites`、`tickets`、`push_subs`、`people` 加進去。
+
+## 農場遊戲風（杜杜龍 2026-11-30，決定用「一般網頁＋動畫」，不用遊戲引擎）
+- **主題**：繳作業系統改成農場遊戲風，列為「全站統一設計規範的例外」，**只有繳作業系統**用；行動大學與其他 App 不變。完整設計（29 張學生端畫面對照表、哪些做完了、還沒做的）在 `docs/check/farm-design.md`，接手前必讀。
+- **換膚方式**：`apps/check-app/src/theme/tokens.ts` 與 `theme.ts` 蓋掉共用的顏色（農場只有一種配色，不跟手機深色模式走）；共用元件（按鈕、卡片、上拉面板、底部選單）因此自動換色。**不要**去改 `packages/ui` 的顏色。
+- **農場元件**在 `apps/check-app/src/farm/`：`palette.ts`（常用色）、`anim.tsx`（Sway 搖、Bob 浮、Drift 飄、Pop 彈出、拋物線飛行工具、`useReduceMotion`）、`ui.tsx`（FarmPanel 木框面板、Coin／CoinBadge 金幣＝分數、Crop 作物、FarmField 農田、FarmBanner 風景）、`harvest.tsx`（出貨動畫）。圖示一律用 `@expo/vector-icons` 的 MaterialCommunityIcons（先到 glyphMap 確認名稱存在；`coin` 沒有，金幣用 `Coin` 元件）。
+- **動畫規則**：用 React Native 的 `Animated`（`useNativeDriver: true`），不加動畫函式庫；動畫只是加分，不能擋住操作（點一下可跳過）；使用者開了系統「減少動態效果」就不播飛行，只顯示結果（`useReduceMotion`）。遊戲動作一律保留一般按鈕當備用方式。
+- **對照**：分數＝金幣；每堂＝一塊田；作業項目＝作物（未繳＝種子、草稿＝發芽、已送出＝開花、已評分＝結果、退回＝枯黃發芽）；送出作業＝出貨（作物飛進出貨箱）；評分結果＝「出貨結算」。
+- **已取消至尊模式**：`lib/nav-tabs.tsx` 的 `SHOW_MODE_KEY = false`（共用 `bottom-bar.tsx` 讀這個旗標，沒宣告的 App 照舊顯示模式鍵）；`useModeProfile()` 永遠回完整版；「我的」頁已拿掉開關；以前開過至尊模式的人啟動時自動切回。
+- **視覺驗證做法**：`cd apps/check-app && npx expo export --platform web --output-dir <暫存資料夾>`，用 Node 假伺服器（提供 `/api/me`、`/api/home`、`/api/activities/:id`、`/api/items/:id`…的假資料）＋ Playwright（`sessionStorage.check.dev=dev1` 走本機測試登入）截圖。

@@ -44,7 +44,7 @@ export function CoinBadge({ value, label }: { value: number | string; label?: st
 
 /** 作物：種子 → 發芽 → 開花（已送出）→ 結果（老師已通過）。 */
 export type CropState = "none" | "draft" | "submitted" | "leader_ok" | "graded" | "returned";
-export function Crop({ state, size = 26, sway = true, delay = 0 }: { state: CropState; size?: number; sway?: boolean; delay?: number }) {
+export function Crop({ state, size = 26, delay = 0 }: { state: CropState; size?: number; delay?: number }) {
   const m: Record<CropState, { n: string; c: string }> = {
     none: { n: "seed-outline", c: F.dirtDark },
     draft: { n: "sprout", c: F.greenDark },
