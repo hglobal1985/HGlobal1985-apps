@@ -9,19 +9,17 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
+import { PixelButton, type BoxTone } from "@/farm/pixel-box";
+import { FarmPanel } from "@/farm/ui";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typeScale } from "@/theme/tokens";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { Button, type ButtonVariant } from "@/ui/button";
-import { Card as SharedCard } from "@/ui/card";
 import { Check as SharedCheck } from "@/ui/check";
-import { Chips } from "@/ui/chips";
 import { DIM_COLOR } from "@/ui/dim-backdrop";
 import { EmptyState } from "@/ui/empty-state";
 import { FLASH_ICON, FlashHost, showFlash } from "@/ui/flash-notice";
 import { InAppBrowserBanner } from "@/ui/in-app-banner";
 import { NoticeBox } from "@/ui/notice-box";
-import { Pill, type PillTone } from "@/ui/pill";
 import { Screen as SharedScreen } from "@/ui/screen";
 import { Section as SharedSection } from "@/ui/section";
 import { LoadingView } from "@/ui/state-views";
@@ -90,34 +88,43 @@ export function Screen({ children, title, back = true, right, footer }: { childr
 }
 
 export function Card({ children, style, onPress, accent }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accent?: boolean }) {
-  const { c } = useTheme();
   return (
-    <SharedCard onPress={onPress} style={[accent && { backgroundColor: c.accent, borderColor: c.accent }, style]}>
+    <FarmPanel tone={accent ? "green" : "cream"} onPress={onPress} innerStyle={style}>
       {children}
-    </SharedCard>
+    </FarmPanel>
   );
 }
 
+/** 按鈕：像素風（farm/pixel-box.tsx）。取消＝奶油色、主要＝綠、危險＝紅、灰＝木色。 */
 type BtnKind = "main" | "cancel" | "danger" | "grey" | "save" | "soft";
-const VARIANT: Record<BtnKind, ButtonVariant> = { main: "primary", save: "primary", cancel: "cancel", danger: "dangerSolid", grey: "secondary", soft: "secondary" };
-export function Btn({ label, onPress, kind = "main", disabled, busy, icon, flex = true }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; busy?: boolean; icon?: string; flex?: boolean; small?: boolean }) {
-  const b = <Button label={label} onPress={onPress} variant={VARIANT[kind]} disabled={disabled} loading={busy} icon={icon as never} fullWidth={flex} />;
-  return flex ? <View style={{ flex: 1 }}>{b}</View> : b;
+const BTN_TONE: Record<BtnKind, BoxTone> = { main: "green", save: "green", cancel: "cream", danger: "red", grey: "wood", soft: "sky" };
+export function Btn({ label, onPress, kind = "main", disabled, busy, icon, flex = true, small }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; busy?: boolean; icon?: string; flex?: boolean; small?: boolean }) {
+  return <PixelButton label={busy ? "請稍候…" : label} onPress={onPress} tone={BTN_TONE[kind]} disabled={disabled || busy} small={small} flex={flex} icon={icon ? <Ionicons name={icon as never} size={20} color={kind === "cancel" || kind === "grey" || kind === "soft" ? "#3d2412" : "#fff"} /> : undefined} />;
 }
 
 export type ChipTone = "plain" | "ok" | "wait" | "bad" | "gold";
-const PILL: Record<ChipTone, PillTone> = { plain: "neutral", ok: "success", wait: "warning", bad: "danger", gold: "bright" };
+const CHIP: Record<ChipTone, { bg: string; fg: string }> = {
+  plain: { bg: "#fff0c6", fg: "#4a2c14" },
+  ok: { bg: "#bfe58f", fg: "#255f22" },
+  wait: { bg: "#ffd9a0", fg: "#8a4a0c" },
+  bad: { bg: "#f7b8ae", fg: "#8f2227" },
+  gold: { bg: "#f8d35e", fg: "#5e3a1e" },
+};
+/** 標籤／選項：方方的像素小牌子（可以點的選項選中＝綠底）。 */
 export function Chip({ label, tone = "plain", onPress }: { label: string; tone?: ChipTone; onPress?: () => void }) {
-  const { c } = useTheme();
-  if (!onPress) return <Pill label={label} tone={PILL[tone]} />;
-  // 可以點的選項：外觀與共用 Chips（單選圓角選項列）相同；選中＝深綠底白字。
-  const active = tone !== "plain";
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[styles.chip, { backgroundColor: active ? c.accent : c.surface, borderColor: active ? c.accent : c.border }]}>
-      <AppText variant="callout" style={{ color: active ? c.textOnAccent : c.text, fontWeight: "600" }}>
-        {label}
-      </AppText>
+  const active = !!onPress && tone !== "plain";
+  const t = onPress ? (active ? { bg: "#4a9a2c", fg: "#fff" } : CHIP.plain) : CHIP[tone];
+  const box = (
+    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: 2, borderColor: "#6e4322" }}>
+      <Text style={{ fontSize: onPress ? 15 : 13, fontWeight: "800", color: t.fg }}>{label}</Text>
+    </View>
+  );
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}>
+      {box}
     </Pressable>
+  ) : (
+    box
   );
 }
 
@@ -137,9 +144,15 @@ export function Stepper({ value, onChange, label = "", hint = "", unit = "", min
   return <SharedStepper label={label} hint={hint} value={value} min={min} max={max} step={1} unit={unit} onChange={onChange} />;
 }
 
-/** 單選切換：共用 Chips（圓角選項列）。 */
+/** 單選切換：一排像素小牌子，選中的是綠底。 */
 export function Seg<K extends string>({ items, value, onChange }: { items: [K, string][]; value: K; onChange: (k: K) => void }) {
-  return <Chips options={items.map(([key, label]) => ({ key, label }))} value={value} onChange={onChange} />;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {items.map(([key, label]) => (
+        <Chip key={key} label={label} tone={key === value ? "ok" : "plain"} onPress={() => onChange(key)} />
+      ))}
+    </View>
+  );
 }
 
 /** 文字輸入：外觀與共用 Field 一致（有標籤時直接用共用 Field）。 */
@@ -153,7 +166,7 @@ export function Field(props: TextInputProps & { label?: string }) {
         placeholderTextColor={c.textMuted}
         accessibilityLabel={label ?? rest.placeholder}
         {...rest}
-        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: c.border, backgroundColor: c.surface }, style]}
+        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: "#6e4322", backgroundColor: "#fffaf0" }, style]}
       />
     </View>
   );
@@ -173,10 +186,13 @@ export function Note({ children, tone = "plain" }: { children: ReactNode; tone?:
 }
 
 export function Progress({ value, light }: { value: number; light?: boolean }) {
-  const { c } = useTheme();
+  const blocks = 20;
+  const lit = Math.round(Math.max(0, Math.min(1, value)) * blocks);
   return (
-    <View style={{ height: 8, borderRadius: 4, backgroundColor: light ? "rgba(255,255,255,0.25)" : c.border, overflow: "hidden" }}>
-      <View style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, height: "100%", backgroundColor: light ? "#FFD43B" : c.accent, borderRadius: 4 }} />
+    <View style={{ height: 16, backgroundColor: light ? "rgba(46,27,16,0.5)" : "#5e3a1e", borderWidth: 2, borderColor: "#2e1b10", padding: 2, flexDirection: "row", gap: 1 }}>
+      {Array.from({ length: blocks }, (_, i) => (
+        <View key={i} style={{ flex: 1, backgroundColor: i < lit ? (light ? "#f8d35e" : "#74bd3f") : "#7d4d26" }} />
+      ))}
     </View>
   );
 }
@@ -238,6 +254,6 @@ export const goBack = () => (router.canGoBack() ? router.back() : router.replace
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
   chip: { minHeight: minTouch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
-  input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
+  input: { minHeight: minTouch, borderWidth: 3, borderRadius: 0, paddingHorizontal: space.md },
   multiline: { minHeight: 96, paddingTop: space.md, textAlignVertical: "top" },
 });

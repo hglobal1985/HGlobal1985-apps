@@ -6,9 +6,12 @@ import { EdmLightbox } from "@/features/courses/lightbox";
 import { VideoViewer } from "@/ui/video-viewer";
 import type { CommentView, FileView } from "@check/contract";
 import { api, API_BASE, openFile } from "@/api/client";
+import { PixelBox } from "@/farm/pixel-box";
 import { useColors } from "@/kit";
 import { Avatar, Btn, confirmSheet, Field, flash, flashError, Section, Sheet, T } from "@/kit";
 
+/** 快速留言：預設的表情與短句，一點就送出；也可以在下面自己輸入文字。 */
+const QUICK = ["👍 做得好", "🌱 加油", "🎉 太棒了", "💪 很用心", "😊 謝謝"];
 const ICON: Record<FileView["kind"], keyof typeof Ionicons.glyphMap> = { photo: "image-outline", video: "play-circle-outline", file: "document-text-outline", link: "link-outline", text: "create-outline" };
 
 export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f: FileView) => void }) {
@@ -42,10 +45,10 @@ export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f
           accessibilityRole="button"
           accessibilityLabel={`打開 ${f.name}`}
           onPress={() => open(f)}
-          style={{ width: "31%", aspectRatio: 1, borderRadius: 12, backgroundColor: f.kind === "photo" ? c.greenSoft : f.kind === "video" ? c.fg : c.orangeSoft, alignItems: "center", justifyContent: "center", padding: 6, gap: 4 }}
+          style={{ width: "31%", aspectRatio: 1, borderRadius: 0, borderWidth: 3, borderColor: "#6e4322", backgroundColor: f.kind === "photo" ? "#e8cf90" : f.kind === "video" ? "#2e1b10" : "#f2cb90", alignItems: "center", justifyContent: "center", padding: 6, gap: 4 }}
         >
           {f.kind === "photo" && f.url ? (
-            <Image source={{ uri: API_BASE + f.url }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12 }} accessibilityLabel={f.name} />
+            <Image source={{ uri: API_BASE + f.url }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={f.name} />
           ) : (
             <>
               <Ionicons name={ICON[f.kind]} size={28} color={f.kind === "video" ? c.bg : c.greenDark} />
@@ -63,7 +66,7 @@ export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f
               }}
               style={{ position: "absolute", top: 2, right: 2, width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
             >
-              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 24, height: 24, backgroundColor: "#d9443a", borderWidth: 2, borderColor: "#2e1b10", alignItems: "center", justifyContent: "center" }}>
                 <Ionicons name="close" size={16} color="#fff" />
               </View>
             </Pressable>
@@ -86,23 +89,50 @@ export function Comments({ submissionId, comments, onChange, canModerate }: { su
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<CommentView | null>(null);
+  const send = async (body: string) => {
+    setBusy(true);
+    try {
+      await api("POST", `/submissions/${submissionId}/comments`, { body });
+      setText("");
+      flash("已留言", "對方會收到通知");
+      onChange();
+    } catch (e) {
+      flashError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <View style={{ gap: 10 }}>
       <Section title={`留言${comments.length ? `（${comments.length}）` : ""}`} />
       {comments.map((cm) => (
-        <Pressable key={cm.id} onLongPress={() => setMenu(cm)} style={{ flexDirection: "row", gap: 10 }}>
+        <Pressable key={cm.id} onLongPress={() => setMenu(cm)} style={{ flexDirection: cm.mine ? "row-reverse" : "row", gap: 8, alignItems: "flex-start" }}>
           <Avatar name={cm.name} sizePx={30} />
-          <View style={{ flex: 1 }}>
-            <T tiny muted>
+          <PixelBox tone={cm.mine ? "green" : "cream"} bw={2} pad={8} gap={2} style={{ flexShrink: 1, maxWidth: "78%" }}>
+            <T tiny muted={!cm.mine} style={cm.mine ? { color: "#fff" } : undefined}>
               {cm.name}・{cm.roleLabel}
             </T>
-            <T small>{cm.body}</T>
-          </View>
+            <T small style={cm.mine ? { color: "#fff" } : undefined}>{cm.body}</T>
+          </PixelBox>
           <Pressable accessibilityRole="button" accessibilityLabel="更多" onPress={() => setMenu(cm)} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="ellipsis-horizontal" size={18} color="#8a948e" />
           </Pressable>
         </Pressable>
       ))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {QUICK.map((q) => (
+          <Pressable
+            key={q}
+            accessibilityRole="button"
+            accessibilityLabel={`快速留言：${q}`}
+            disabled={busy}
+            onPress={() => void send(q)}
+            style={{ minHeight: 40, paddingHorizontal: 10, justifyContent: "center", backgroundColor: "#fff0c6", borderWidth: 2, borderColor: "#6e4322" }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: "800", color: "#4a2c14" }}>{q}</Text>
+          </Pressable>
+        ))}
+      </View>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>
           <Field value={text} onChangeText={setText} placeholder="寫留言…" multiline style={{ minHeight: 44 }} />
@@ -113,19 +143,7 @@ export function Comments({ submissionId, comments, onChange, canModerate }: { su
           label="送出"
           busy={busy}
           disabled={!text.trim()}
-          onPress={async () => {
-            setBusy(true);
-            try {
-              await api("POST", `/submissions/${submissionId}/comments`, { body: text });
-              setText("");
-              flash("已留言", "對方會收到通知");
-              onChange();
-            } catch (e) {
-              flashError(e);
-            } finally {
-              setBusy(false);
-            }
-          }}
+          onPress={() => void send(text)}
         />
       </View>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title="這則留言" footer={<Btn label="關閉" kind="cancel" onPress={() => setMenu(null)} />}>

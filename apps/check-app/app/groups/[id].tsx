@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import type { PeopleView, Person } from "@check/contract";
 import { api } from "@/api/client";
 import { shareLink } from "@/features/share";
+import { FarmBanner } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T } from "@/kit";
 
@@ -89,6 +90,7 @@ export default function Groups() {
         ) : undefined
       }
     >
+      <FarmBanner title={teacher ? "居民名冊" : "本組小屋"} sub="每個小屋住一組人" />
       {teacher ? (
         <Note>
           建立組別的步驟：①按右上角「＋新增組」並取組名 ②每一組按「邀請組長」，把連結傳給那一組的組長（7 天內有效、只能一人使用）③組長接受後，在這一頁按「分享連結」邀請組員；組員申請由組長或管理員核准。

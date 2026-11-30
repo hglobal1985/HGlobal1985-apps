@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
-import { Animated, Easing, Modal, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Modal, Pressable, Text, useWindowDimensions } from "react-native";
 import { arc, runValue, useReduceMotion } from "./anim";
 import { F } from "./palette";
-import { Coin, Mci } from "./ui";
+import { PixelBox } from "./pixel-box";
+import { Sprite } from "./sprite";
+import { Coin, GameText } from "./ui";
 
 /**
  * 出貨動畫：作物一個個飛進出貨箱 → 箱子彈一下 → 金幣飛向右上角 → 「出貨完成」彈出（農場主題）。
@@ -56,8 +58,8 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
     <Modal transparent visible animationType="fade" onRequestClose={onDone} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel="略過動畫" onPress={onDone} style={{ flex: 1, backgroundColor: "rgba(74,44,20,0.45)" }}>
         {/* 出貨箱 */}
-        <Animated.View style={{ position: "absolute", left: binX - 46, top: binY - 40, transform: [{ scaleY: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] }) }] }}>
-          <Mci name="treasure-chest" size={92} color={F.wood} />
+        <Animated.View style={{ position: "absolute", left: binX - 50, top: binY - 40, transform: [{ scaleY: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] }) }] }}>
+          <Sprite name="chest" px={5} />
         </Animated.View>
         {/* 作物飛進箱子 */}
         {crops.slice(0, n).map((v, i) => {
@@ -80,7 +82,7 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
                 ],
               }}
             >
-              <Mci name="fruit-cherries" size={32} color="#D6342A" />
+              <Sprite name="tomato" px={2} />
             </Animated.View>
           );
         })}
@@ -101,18 +103,16 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
                 transform: [{ translateX: v.interpolate({ inputRange: ax.input, outputRange: ax.out }) }, { translateY: v.interpolate({ inputRange: ay.input, outputRange: ay.out }) }, { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "540deg"] }) }],
               }}
             >
-              <Coin size={22} />
+              <Coin size={24} />
             </Animated.View>
           );
         })}
         {/* 結果 */}
         <Animated.View style={{ position: "absolute", left: 28, right: 28, top: H * 0.16, opacity: banner, transform: [{ scale: banner.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
-          <View style={{ backgroundColor: F.woodShadow, borderRadius: 18, paddingBottom: 5 }}>
-            <View style={{ backgroundColor: F.cream, borderColor: F.woodDark, borderWidth: 4, borderRadius: 16, padding: 16, alignItems: "center", gap: 6 }}>
-              <Text style={{ fontSize: 28, fontWeight: "800", color: F.text, letterSpacing: 2 }}>出貨完成！</Text>
-              <Text style={{ fontSize: 16, color: F.muted, textAlign: "center", lineHeight: 22 }}>{note}</Text>
-            </View>
-          </View>
+          <PixelBox tone="cream" bw={4} pad={16} gap={6} innerStyle={{ alignItems: "center", gap: 6 }}>
+            <GameText size={30} style={{ letterSpacing: 2 }}>出貨完成！</GameText>
+            <Text style={{ fontSize: 16, color: F.muted, textAlign: "center", lineHeight: 22, fontWeight: "700" }}>{note}</Text>
+          </PixelBox>
         </Animated.View>
       </Pressable>
     </Modal>
