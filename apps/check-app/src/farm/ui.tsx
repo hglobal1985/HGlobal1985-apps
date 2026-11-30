@@ -5,6 +5,8 @@ import { Bob, Drift, Sway, useReduceMotion } from "./anim";
 import type { ArtName } from "./art";
 import { F } from "./palette";
 import { PixelBox, type BoxTone } from "./pixel-box";
+import { useData } from "@/state/session";
+import type { Wallet } from "@check/contract";
 import { Sprite, Tiled } from "./sprite";
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -104,7 +106,13 @@ export function FarmField({ lessons, value, onChange }: { lessons: FieldLesson[]
 }
 
 /** 頁面上方的農場風景：像素的天空、太陽、飄動的雲、農舍、樹、柵欄、小雞（純裝飾，不影響操作）。 */
+const PET_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog" };
 export function FarmBanner({ title, sub, right, scene = "home" }: { title: string; sub?: string; right?: ReactNode; scene?: "home" | "mail" | "gate" }) {
+  // 外觀商店買的小動物與風景裝飾（沒買就是小雞、沒有裝飾）
+  const { data: w } = useData<Wallet>("/farm/wallet");
+  const pet = PET_ART[w?.equipped.find((x) => x.startsWith("pet_")) ?? ""] ?? "chick";
+  const rainbow = !!w?.equipped.includes("deco_rainbow");
+  const flowers = !!w?.equipped.includes("deco_flowers");
   return (
     <PixelBox tone="sky" bw={3} pad={0} gap={0} innerStyle={{ gap: 0 }}>
       <View style={{ height: 152, overflow: "hidden", backgroundColor: "#8fd0f0" }} accessible={false}>
@@ -114,11 +122,13 @@ export function FarmBanner({ title, sub, right, scene = "home" }: { title: strin
         <Drift style={{ position: "absolute", top: 70, left: 90 }} dist={30} ms={10000} delay={900}><Sprite name="cloud" px={1} /></Drift>
         <Tiled name="grass" px={3} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 62 }} />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 58, height: 3, backgroundColor: "#4a9a2c" }} />
+        {rainbow ? <Sprite name="rainbow" px={3} style={{ position: "absolute", left: 120, top: 56 }} /> : null}
         <Sprite name="tree" px={3} style={{ position: "absolute", right: 14, bottom: 22 }} />
         {scene === "mail" ? <Sprite name="mailbox" px={4} style={{ position: "absolute", left: 28, bottom: 14 }} /> : <Sprite name="house" px={3} style={{ position: "absolute", left: 10, bottom: 16 }} />}
         <Sprite name="fence" px={3} style={{ position: "absolute", left: 124, bottom: 8 }} />
         <Sprite name="fence" px={3} style={{ position: "absolute", left: 172, bottom: 8 }} />
-        <Bob px={3} style={{ position: "absolute", left: 226, bottom: 6 }}><Sprite name="chick" px={3} /></Bob>
+        {flowers ? [0, 1, 2].map((i) => <Sprite key={i} name="flowers" px={3} style={{ position: "absolute", left: 110 + i * 48, bottom: 0 }} />) : null}
+        <Bob px={3} style={{ position: "absolute", left: 226, bottom: 6 }}><Sprite name={pet} px={3} /></Bob>
         <Sprite name="mailbox" px={2} style={{ position: "absolute", left: 112, bottom: 16 }} />
         <View style={{ position: "absolute", top: 8, left: 12, right: 12, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
           <View style={{ flex: 1 }}>

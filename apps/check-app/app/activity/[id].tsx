@@ -69,6 +69,12 @@ export default function ActivityPage() {
           ) : null}
         </FarmPanel>
       )}
+      {!teacher ? (
+        <View style={{ gap: 8 }}>
+          {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => router.push(`/houses/${id}`)} /> : null}
+          <Btn flex={false} kind="grey" icon="storefront-outline" label="農場中心（任務、商店、排行、展覽館）" onPress={() => router.push(`/farm/${id}`)} />
+        </View>
+      ) : null}
       {!teacher && v.lessons.length && v.lessons.every((x) => x.items.length > 0 && x.items.every((i) => i.my?.status === "graded")) ? <FarmCelebration total={v.total} /> : null}
       {!v.lessons.length ? (
         <Empty title="還沒有作業項目" note={v.role === "manager" ? "到右上角「設定」新增每一堂與作業項目。" : "老師還沒出作業。"} />

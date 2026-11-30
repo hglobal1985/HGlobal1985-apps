@@ -5,7 +5,8 @@ import type { PeopleView, Person } from "@check/contract";
 import { api } from "@/api/client";
 import { shareLink } from "@/features/share";
 import { FarmBanner } from "@/farm/ui";
-import { useData } from "@/state/session";
+import { useData, useSession } from "@/state/session";
+import { Sprite } from "@/farm/sprite";
 import { Avatar, Btn, Card, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T } from "@/kit";
 
 type Act = { label: string; run: () => Promise<unknown>; done: string; confirm?: [string, string]; danger?: boolean };
@@ -17,6 +18,8 @@ export default function Groups() {
   const [who, setWho] = useState<Person | null>(null);
   const [moving, setMoving] = useState<Person | null>(null);
   const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
+  const { me } = useSession();
+  const gifts = useData<{ sent: string[] }>(`/activities/${id}/gifts/today`);
   if (!v) return <Screen title="分組">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const teacher = v.staff.length > 0 || v.canManage;
   const leaderGroup = v.canEditGroupId;
@@ -31,6 +34,25 @@ export default function Groups() {
         {extra ? <T tiny muted>{extra}</T> : null}
       </View>
       {p.total != null ? <T bold>{p.total} 分</T> : null}
+      {!teacher && p.memberId !== me?.memberId && p.role === "student" && p.status === "active" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`送禮物提醒${p.name}`}
+          disabled={gifts.data?.sent.includes(p.memberId)}
+          onPress={async () => {
+            try {
+              await api("POST", `/activities/${id}/gifts`, { to: p.memberId });
+              flash("禮物送出去了", `${p.name} 會收到提醒`);
+              await gifts.reload();
+            } catch (e) {
+              flashError(e);
+            }
+          }}
+          style={{ opacity: gifts.data?.sent.includes(p.memberId) ? 0.4 : 1, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+        >
+          <Sprite name="gift" px={2} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
   const call = async (a: Act) => {

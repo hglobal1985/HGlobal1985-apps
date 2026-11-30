@@ -141,6 +141,7 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
   return (
     <Screen title={v.item.name} footer={footer}>
       <Header v={v} />
+      {my && my.status !== "draft" ? <Btn small flex={false} kind="soft" icon="book-outline" label="農場日誌" onPress={() => router.push(`/journal/${v.item.id}`)} /> : null}
       {my?.status === "graded" ? (
         <Pop>
           <FarmPanel tone="wood">
