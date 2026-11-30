@@ -1,0 +1,22 @@
+/** 農場主題常用色（原創美術；只有繳作業系統使用）。 */
+export const F = {
+  sky: "#8FD0F0",
+  skyLight: "#E4F6FA",
+  grass: "#9ED67E",
+  grassDark: "#6CB84A",
+  dirt: "#B7864F",
+  dirtDark: "#8A5F32",
+  wood: "#C89A5A",
+  woodLight: "#E6BF80",
+  woodDark: "#7A4A2A",
+  woodShadow: "#5A3418",
+  cream: "#FDF0C8",
+  creamLight: "#FFF8E0",
+  red: "#E8553C",
+  gold: "#F2B830",
+  goldDark: "#A07010",
+  green: "#4E9C34",
+  greenDark: "#2F6E1F",
+  text: "#4A2C14",
+  muted: "#6E4F30",
+} as const;

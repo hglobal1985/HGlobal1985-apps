@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
-import { setElder, getElder } from "@/lib/elder-mode";
 import { useSession } from "@/state/session";
-import { flashText } from "@/ui/flash-notice";
 import type { NavTab } from "@/ui/nav-types";
 
 /**
@@ -43,9 +41,6 @@ export function useNavSkin(): { bg: string; fg: string } | null {
   return null;
 }
 
-/** 模式鍵：超派 ⇄ 至尊（字放大、選單改成整頁）。 */
-export function onModeKey(): void {
-  const on = !getElder().on;
-  setElder({ on });
-  flashText(on ? "已切換到至尊模式，字放大、操作更簡單" : "已切換到超派模式");
-}
+/** 繳作業系統已取消至尊模式（杜杜龍 2026-11-30），底部選單不顯示模式鍵。 */
+export const SHOW_MODE_KEY = false;
+export function onModeKey(): void {}

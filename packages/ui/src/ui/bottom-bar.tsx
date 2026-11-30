@@ -6,7 +6,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
 import { getBottomGap, onBottomGap } from "@/lib/bottom-gap";
 import { MODE_PROFILES, useModeProfile } from "@/lib/app-mode";
+import * as NavConfig from "@/lib/nav-tabs";
 import { MODE_PAGE, NAV_TABS, onModeKey, useNavBadges, useNavHidden, useNavSkin, useNavTrack } from "@/lib/nav-tabs";
+
+/** App 在 lib/nav-tabs.tsx 宣告 `export const SHOW_MODE_KEY = false` 就不顯示右邊的模式鍵（繳作業系統已取消至尊模式；沒宣告的 App 照舊顯示）。 */
+const SHOW_MODE_KEY = (NavConfig as { SHOW_MODE_KEY?: boolean }).SHOW_MODE_KEY !== false;
 import { CrownIcon } from "@/features/elder/crown-icon";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
@@ -143,7 +147,7 @@ export function BottomBar() {
       el.style.backgroundColor = old;
     };
   }, [barBg, hidden]);
-  const { peek, fade: peekFade } = useModePeek(!skin && !hidden && profile.key !== "elder");
+  const { peek, fade: peekFade } = useModePeek(SHOW_MODE_KEY && !skin && !hidden && profile.key !== "elder");
   const showElder = profile.key === "elder" || peek;
   if (hidden) return null;
   // 在模式頁時，模式鍵跟其他分頁一樣亮起黃色膠囊。
@@ -187,7 +191,7 @@ export function BottomBar() {
           );
         })}
         {/* 模式鍵（杜杜龍 2026-11-24）：放在最右邊，樣式跟其他分頁一樣；文字與圖示顯示「目前的模式」。特殊配色（書櫃）時不顯示。 */}
-        {skin ? null : (
+        {skin || !SHOW_MODE_KEY ? null : (
           <Pressable
             style={tabStyle}
             accessibilityRole="button"

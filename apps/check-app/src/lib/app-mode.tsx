@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useElderOn } from "@/lib/elder-mode";
 
 /**
  * 繳作業系統的「至尊模式／超派模式」設定檔（共用元件會讀 useModeProfile()）。
@@ -30,7 +29,8 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
 };
 
 export function useModeProfile(): ModeProfile {
-  return MODE_PROFILES[useElderOn() ? "elder" : "super"];
+  // 繳作業系統已取消至尊模式（杜杜龍 2026-11-30）：永遠是完整版。
+  return MODE_PROFILES.super;
 }
 export function useFeature(key: FeatureKey): boolean {
   return useModeProfile().features[key];

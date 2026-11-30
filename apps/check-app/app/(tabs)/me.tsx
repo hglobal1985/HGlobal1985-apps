@@ -3,17 +3,15 @@ import { Linking, Platform, View } from "react-native";
 import type { ActivityCard } from "@check/contract";
 import { deleteAccount, devSignOut, openMemberCenter, signOutAll, webLoginAvailable } from "@/central/auth";
 import { APP_VERSION, INTEGRATED_VERSION, PRIVACY_URL } from "@/central/config";
-import { setElder, useElderOn } from "@/lib/elder-mode";
 import { useFeature } from "@/lib/app-mode";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
 import { InstallCard } from "@/ui/install-card";
-import { Avatar, Btn, Card, confirmSheet, flash, flashError, Screen, Section, T, Toggle } from "@/kit";
+import { Avatar, Btn, Card, confirmSheet, flash, flashError, Screen, Section, T } from "@/kit";
 
 export default function MePage() {
   const { me } = useSession();
   const home = useData<ActivityCard[]>("/home");
-  const elder = useElderOn();
   const canDelete = useFeature("deleteAccount");
   return (
     <Screen title="我的" back={false}>
@@ -56,10 +54,6 @@ export default function MePage() {
         <Section title="通知" />
         <InstallCard />
         <PushCard />
-        <Section title="顯示模式" />
-        <Card>
-          <Toggle label="至尊模式（大字簡易版）" note="字放大、選單改成整頁顯示；和寰宇行動大學的至尊模式相同" value={elder} onChange={(on) => setElder({ on })} />
-        </Card>
         <Section title="帳號" />
         <Card style={{ gap: 10 }}>
           <Btn kind="grey" flex={false} label="編輯會員資料" onPress={() => openMemberCenter().catch(flashError)} />

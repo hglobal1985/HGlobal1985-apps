@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { KINDS, LIMITS, MODES, pointsFor, type ItemView, type Kind } from "@check/contract";
 import { api, upload } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
@@ -9,6 +9,10 @@ import { pickFiles, pickPhotos, pickVideo, takePhoto, type Picked } from "@/feat
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { dueText, leftText } from "@/format";
 import { useData } from "@/state/session";
+import { HarvestOverlay } from "@/farm/harvest";
+import { Pop } from "@/farm/anim";
+import { F } from "@/farm/palette";
+import { Coin, FarmPanel } from "@/farm/ui";
 import { Avatar, Btn, Card, Check, Chip, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
 
 export default function ItemPage() {
@@ -44,6 +48,7 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
   const [progress, setProgress] = useState<{ label: string; pct: number | null } | null>(null);
   const [entry, setEntry] = useState<"link" | "text" | null>(null);
   const [photoMenu, setPhotoMenu] = useState(false);
+  const [harvest, setHarvest] = useState<{ count: number; note: string } | null>(null);
   useEffect(() => {
     if (my?.declared != null) setDeclared(my.declared);
   }, [my?.declared]);
@@ -97,7 +102,8 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
           setBusy(true);
           try {
             set(await api<ItemView>("POST", `/items/${v.item.id}/submit`, { declared, note }));
-            flash("已送出", "老師批改後會通知你");
+            // 送出成功：播「出貨」動畫（作物飛進出貨箱、金幣飛走），動畫結束前仍可點一下跳過
+            setHarvest({ count: files.length, note: v.item.mode === "count" ? `預估 ${pointsFor(v.item, { approved: declared })} 分，老師核定後才算` : "老師批改後會通知你" });
           } catch (e) {
             flashError(e);
           } finally {
@@ -124,7 +130,21 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
     <Screen title={v.item.name} footer={footer}>
       <Header v={v} />
       {my?.status === "graded" ? (
-        <Note tone="ok">{`得分：${my.points} 分${v.item.inTotal ? "" : "（另計，不加入總分）"}${my.stars ? `・${"★".repeat(my.stars)}` : ""}\n${my.comment || "老師沒有留評語"}`}</Note>
+        <Pop>
+          <FarmPanel tone="wood">
+            <T small muted>出貨結算</T>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Coin size={34} />
+              <Text style={{ color: F.text, fontSize: 30, fontWeight: "800" }}>{`+${my.points} 分`}</Text>
+              {my.stars ? <Text style={{ color: F.goldDark, fontSize: 20 }}>{"★".repeat(my.stars)}</Text> : null}
+            </View>
+            {v.item.inTotal ? null : <T small muted>（另計，不加入總分）</T>}
+            <FarmPanel gap={4}>
+              <T tiny muted>老師的便條</T>
+              <T>{my.comment || "老師沒有留評語"}</T>
+            </FarmPanel>
+          </FarmPanel>
+        </Pop>
       ) : null}
       {my?.status === "returned" ? <Note tone="bad">{`退回重交：${my.comment || my.leaderNote}`}</Note> : null}
       {my?.status === "leader_ok" ? <Note>{`組長已確認，等老師評分。${my.leaderNote ? `組長：${my.leaderNote}` : ""}`}</Note> : null}
@@ -186,6 +206,7 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
       {v.isLeader && v.roster ? <Roster v={v} /> : null}
       {my && my.status !== "draft" ? <Comments submissionId={my.id} comments={my.comments} onChange={reload} /> : null}
 
+      <HarvestOverlay show={!!harvest} count={harvest?.count ?? 1} note={harvest?.note ?? ""} onDone={() => setHarvest(null)} />
       <EntrySheet kind={entry} onClose={() => setEntry(null)} itemId={v.item.id} onDone={(d) => { set(d); setEntry(null); }} />
       <Sheet open={photoMenu} onClose={() => setPhotoMenu(false)} title="加照片" footer={<Btn label="取消" kind="cancel" onPress={() => setPhotoMenu(false)} />}>
         <Btn kind="grey" flex={false} icon="images-outline" label="從相簿選（可多選）" onPress={async () => { setPhotoMenu(false); try { await sendPicked(await pickPhotos(room)); } catch (e) { flashError(e); } }} />

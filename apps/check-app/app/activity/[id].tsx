@@ -6,12 +6,12 @@ import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { useData } from "@/state/session";
-import { useColors } from "@/kit";
-import { Btn, Card, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
+import { Btn, Card, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
+import { F } from "@/farm/palette";
+import { Crop, CoinBadge, FarmField, FarmPanel, type CropState, type FieldLesson } from "@/farm/ui";
 
 export default function ActivityPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const c = useColors();
   const { data: v, error } = useData<ActivityView>(`/activities/${id}`);
   const [lesson, setLesson] = useState<string | null>(null);
   useEffect(() => {
@@ -22,6 +22,16 @@ export default function ActivityPage() {
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const teacher = v.role !== "student";
   const l = v.lessons.find((x) => x.id === lesson) ?? v.lessons[0];
+  const fieldLessons: FieldLesson[] = v.lessons.map((x) => ({
+    id: x.id,
+    title: x.title,
+    states: x.items.map((i): CropState => {
+      if (!teacher) return (i.my?.status ?? "none") as CropState;
+      const st = i.stats;
+      if (!st || !st.submitted) return "none";
+      return st.toReview ? "submitted" : st.submitted >= st.students ? "graded" : "draft";
+    }),
+  }));
   const lessonPts = l?.items.reduce((s, i) => s + (i.my?.status === "graded" && i.inTotal ? (i.my.points ?? 0) : 0), 0) ?? 0;
   return (
     <Screen
@@ -43,13 +53,12 @@ export default function ActivityPage() {
           </View>
         </Card>
       ) : (
-        <Card>
-          <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-            <View style={{ flex: 1 }}>
-              <T small muted>我的總分</T>
-              <Text style={{ fontSize: 30, fontWeight: "800", color: c.green }}>{v.total}</Text>
+        <FarmPanel>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <CoinBadge value={v.total} label="我的總分" />
+            <View style={{ flex: 1, alignItems: "flex-end" }}>
+              <T small muted>{v.groupName ? `${v.groupName}${v.isLeader ? "・組長" : ""}` : "尚未分組"}</T>
             </View>
-            <T small muted>{v.groupName ? `${v.groupName}${v.isLeader ? "・組長" : ""}` : "尚未分組"}</T>
           </View>
           <Progress value={v.total / 100} />
           {v.groupId ? (
@@ -58,13 +67,13 @@ export default function ActivityPage() {
               {v.isLeader ? <Btn small label="確認組員作業" onPress={() => router.push(`/review/${id}`)} /> : null}
             </View>
           ) : null}
-        </Card>
+        </FarmPanel>
       )}
       {!v.lessons.length ? (
         <Empty title="還沒有作業項目" note={v.role === "manager" ? "到右上角「設定」新增每一堂與作業項目。" : "老師還沒出作業。"} />
       ) : (
         <>
-          <Seg items={v.lessons.map((x) => [x.id, x.title] as [string, string])} value={l.id} onChange={setLesson} />
+          <FarmField lessons={fieldLessons} value={l.id} onChange={setLesson} />
           <Card style={{ flexDirection: "row", alignItems: "center" }}>
             <View style={{ flex: 1 }}>
               <T small muted>截止 {dueText(l.dueAt)}</T>
@@ -91,13 +100,16 @@ export default function ActivityPage() {
             ) : (
               <View style={{ alignItems: "flex-end" }}>
                 <T tiny muted>本堂得分</T>
-                <Text style={{ fontSize: 22, fontWeight: "800", color: c.green }}>{lessonPts}</Text>
+                <Text style={{ fontSize: 22, fontWeight: "800", color: F.greenDark }}>{lessonPts}</Text>
               </View>
             )}
           </Card>
           {l.items.map((i) => (
             <Card key={i.id} onPress={() => router.push(`/item/${i.id}`)}>
               <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+                <View style={{ width: 30, alignItems: "center", paddingTop: 2 }}>
+                  <Crop state={(teacher ? (i.stats?.submitted ? "submitted" : "none") : (i.my?.status ?? "none")) as CropState} size={26} />
+                </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T bold>{i.name}</T>
                   <T small muted>{itemRule(i)}</T>
