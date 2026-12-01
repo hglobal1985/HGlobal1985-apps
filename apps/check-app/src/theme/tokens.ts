@@ -58,5 +58,30 @@ const garden: Palette = {
   navPillText: "#5A3D22",
 };
 
-export const PALETTES: Record<ThemeId, Palette> = { pixel, garden };
+/** 水彩藍天：淡藍水彩紙桌面、白色紙卡、天藍重點色。 */
+const ocean: Palette = {
+  ...shared.light,
+  background: "#BCD6E6",
+  surface: "#F8FCFF",
+  surfaceMuted: "#E0ECF5",
+  border: "#6A96B0",
+  text: "#2D4559",
+  textMuted: "#587286",
+  textOnAccent: "#FFFFFF",
+  accent: "#3B8FC2",
+  accentSoft: "#DCECF7",
+  accentText: "#27688F",
+  warning: "#A8590C",
+  warningSoft: "#FFE8B8",
+  danger: "#B3261E",
+  dangerSoft: "#FBDAD2",
+  success: "#2F7A52",
+  successSoft: "#D6EFE2",
+  tabBar: "#6A96B0",
+  navBar: "#6A96B0",
+  navPill: "#F8FCFF",
+  navPillText: "#2D4559",
+};
+
+export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean };
 export const colors: Record<ColorScheme, Palette> = { light: pixel, dark: pixel };

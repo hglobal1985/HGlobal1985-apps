@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Bob, Drift, Pop } from "./anim";
 import { Sprite, Tiled } from "./sprite";
-import { useFarmTheme } from "./themes";
+import { useSkin } from "./themes";
 import { Bouquet } from "./vec";
 
 /** 標題畫面：藍天、太陽、飄動的雲、遠方的農舍與樹、柵欄、小雞；children 放在中間的面板位置。 */
 export function TitleScene({ children }: { children: ReactNode }) {
-  if (useFarmTheme() === "garden") {
+  const sk = useSkin();
+  if (sk.paper) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#c9a574", overflow: "hidden" }}>
+      <View style={{ flex: 1, backgroundColor: sk.table, overflow: "hidden" }}>
         <View style={{ alignItems: "center", paddingTop: 36 }}><Bob px={4}><Bouquet size={190} /></Bob></View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
           <Pop style={{ width: "100%", maxWidth: 380 }}>{children}</Pop>

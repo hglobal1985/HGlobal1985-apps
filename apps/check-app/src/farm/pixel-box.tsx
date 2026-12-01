@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
-import { useFarmTheme } from "./themes";
+import { useFarmTheme, useSkin, type ThemeId } from "./themes";
 
 /**
  * 像素風方框：四個角是「階梯狀」的缺角（不是圓角）、深棕外框、裡面上亮下暗的邊、底下一條硬陰影。
@@ -30,7 +30,18 @@ function Notch({ color, n }: { color: string; n: number }) {
 }
 
 // ───────────── 花園手帳風格：紙卡片（圓角、車線、柔和陰影）─────────────
-const PAPER: Record<BoxTone, { fill: string; edge: string; stitch: string }> = {
+type PaperTable = Record<BoxTone, { fill: string; edge: string; stitch: string }>;
+const PAPER_OCEAN: PaperTable = {
+  cream: { fill: "#f8fcff", edge: "#6a96b0", stitch: "#a4c4d8" },
+  wood: { fill: "#e0ecf5", edge: "#6a96b0", stitch: "#a4c4d8" },
+  dirt: { fill: "#7a98ac", edge: "#3f5a6c", stitch: "#a8c0d0" },
+  green: { fill: "#d6efe2", edge: "#5a9a7a", stitch: "#9ac8b0" },
+  gold: { fill: "#e6f2ff", edge: "#4a86b8", stitch: "#8ab4d8" },
+  red: { fill: "#ffe0dc", edge: "#d9806a", stitch: "#e8a898" },
+  blue: { fill: "#d4e8fb", edge: "#5a8ac0", stitch: "#8ab0d8" },
+  sky: { fill: "#e3f0fb", edge: "#7aa0c0", stitch: "#a8c8e0" },
+};
+const PAPER_GARDEN: PaperTable = {
   cream: { fill: "#fff6e0", edge: "#a9854f", stitch: "#d8b878" },
   wood: { fill: "#f0d9a8", edge: "#a9854f", stitch: "#c9a96a" },
   dirt: { fill: "#9a6a42", edge: "#5a3a1c", stitch: "#c89a6a" },
@@ -41,8 +52,8 @@ const PAPER: Record<BoxTone, { fill: string; edge: string; stitch: string }> = {
   sky: { fill: "#dff1e6", edge: "#7aaa90", stitch: "#a8d0b8" },
 };
 const lift = (on: boolean): ViewStyle => (on ? { shadowColor: "#3a2410", shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 } : {});
-function PaperBox({ children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
-  const t = PAPER[tone];
+function PaperBox({ theme, children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { theme: ThemeId; children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
+  const t = (theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
   return (
     <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 1.8, borderRadius: 9, padding: pad, ...lift(shadow) }, style]}>
       <View pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: 4, bottom: 4, borderRadius: 6, borderWidth: 1.2, borderColor: t.stitch, borderStyle: "dashed" }} />
@@ -53,7 +64,7 @@ function PaperBox({ children, tone = "cream", pad = 12, gap = 8, shadow = true, 
 
 export function PixelBox(props: { children?: ReactNode; tone?: BoxTone; bw?: number; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
   const theme = useFarmTheme();
-  return theme === "garden" ? <PaperBox {...props} /> : <PixelBoxImpl {...props} />;
+  return theme !== "pixel" ? <PaperBox theme={theme} {...props} /> : <PixelBoxImpl {...props} />;
 }
 
 function PixelBoxImpl({ children, tone = "cream", bw = 3, pad = 12, gap = 8, shadow = true, style, innerStyle }: { children?: ReactNode; tone?: BoxTone; bw?: number; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
@@ -80,8 +91,9 @@ type BtnProps = { label: string; onPress: () => void; tone?: BoxTone; disabled?:
 
 /** 花園手帳風格的按鈕：主要動作＝玫瑰粉實心；取消＝奶油紙標籤加粉紅虛線；其他＝牛皮紙標籤。 */
 function PaperButton({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: BtnProps) {
-  const solid = tone === "green" ? { bg: "#e0527a", edge: "#b03a62", fg: "#fff" } : tone === "red" ? { bg: "#c8402e", edge: "#8f2a1e", fg: "#fff" } : null;
-  const soft = tone === "cream" ? { bg: "#fff6e0", edge: "#a9854f", fg: "#c83a5a", dash: "#e0527a" } : tone === "gold" ? { bg: "#ffe9a8", edge: "#c9a24a", fg: "#7a5410", dash: "#d8b050" } : tone === "sky" || tone === "blue" ? { bg: "#d4e8fb", edge: "#6a9ac8", fg: "#2f5a80", dash: "#8ab0d8" } : { bg: "#f0d9a8", edge: "#a9854f", fg: "#5a3d22", dash: "#c9a96a" };
+  const sk = useSkin();
+  const solid = tone === "green" ? { bg: sk.accent, edge: sk.accentEdge, fg: "#fff" } : tone === "red" ? { bg: "#c8402e", edge: "#8f2a1e", fg: "#fff" } : null;
+  const soft = tone === "cream" ? { bg: sk.cream, edge: sk.edge, fg: sk.accentEdge, dash: sk.accent } : tone === "gold" ? { bg: "#ffe9a8", edge: "#c9a24a", fg: "#7a5410", dash: "#d8b050" } : tone === "sky" || tone === "blue" ? { bg: "#d4e8fb", edge: "#6a9ac8", fg: "#2f5a80", dash: "#8ab0d8" } : { bg: sk.wood, edge: sk.edge, fg: "#3d3020", dash: sk.stitch };
   const c: { bg: string; edge: string; fg: string; dash?: string } = solid ?? soft;
   return (
     <Pressable
@@ -105,7 +117,7 @@ function PaperButton({ label, onPress, tone = "green", disabled, small, icon, fl
 
 export function PixelButton(props: BtnProps) {
   const theme = useFarmTheme();
-  return theme === "garden" ? <PaperButton {...props} /> : <PixelButtonImpl {...props} />;
+  return theme !== "pixel" ? <PaperButton {...props} /> : <PixelButtonImpl {...props} />;
 }
 
 function PixelButtonImpl({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: BtnProps) {

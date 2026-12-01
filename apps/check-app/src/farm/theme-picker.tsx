@@ -1,14 +1,15 @@
 import { Pressable, Text, View } from "react-native";
 import { PixelBox } from "./pixel-box";
 import { Sprite } from "./sprite";
-import { THEMES, type ThemeId } from "./themes";
+import { skinOf, THEMES, type ThemeId } from "./themes";
 import { GameText } from "./ui";
 
 /** 預覽小圖：用各風格自己的素材（theme 強制指定），所以沒選用的風格也看得到長相。 */
 function Preview({ id }: { id: ThemeId }) {
-  const bg = id === "garden" ? "#c9a574" : "#9ed67e";
+  const sk = skinOf(id);
+  const bg = sk.table;
   return (
-    <View style={{ backgroundColor: bg, borderRadius: id === "garden" ? 8 : 0, borderWidth: 2, borderColor: id === "garden" ? "#a9854f" : "#6e4322", padding: 6, flexDirection: "row", alignItems: "flex-end", gap: 4 }}>
+    <View style={{ backgroundColor: bg, borderRadius: sk.paper ? 8 : 0, borderWidth: 2, borderColor: sk.edge, padding: 6, flexDirection: "row", alignItems: "flex-end", gap: 4 }}>
       {(["seed", "sprout", "flower", "tomato"] as const).map((n) => <Sprite key={n} name={n} px={1.5} theme={id} />)}
       <Sprite name="coin" px={2} theme={id} />
     </View>

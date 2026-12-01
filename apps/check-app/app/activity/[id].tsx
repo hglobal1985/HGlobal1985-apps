@@ -49,9 +49,10 @@ export default function ActivityPage() {
             {v.counts.pendingJoin ? <Chip tone="bad" label={`待核准加入 ${v.counts.pendingJoin}`} /> : null}
             {v.activity.status === "draft" ? <Chip tone="gold" label="草稿：學員還看不到" /> : null}
           </View>
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
             <Btn small label="批改" onPress={() => router.push(`/review/${id}`)} />
             <Btn small kind="grey" label="分組與名單" onPress={() => router.push(`/groups/${id}`)} />
+            <Btn small kind="grey" label="成績總表" onPress={() => router.push(`/scores/${id}`)} />
           </View>
         </Card>
       ) : (

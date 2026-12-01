@@ -7,6 +7,7 @@ import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
+import { useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
@@ -137,7 +138,29 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
 }
 
 function Book({ farm }: { farm: FarmView | null }) {
+  const sk = useSkin();
+  const garden = sk.paper;
   if (!farm) return <Loading />;
+  // 花園手帳：標本冊——每一頁一張貼了紙膠帶的標本卡，收集到的是彩色標本與編號，還沒收集的是虛線空格
+  if (garden)
+    return (
+      <>
+        <T small muted>標本冊：完成對應的事就會貼上一張標本。已收集 {farm.badges.filter((b) => b.done).length} / {farm.badges.length}</T>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {farm.badges.map((b, i) => (
+            <View key={b.id} style={{ flexBasis: "46%", flexGrow: 1 }}>
+              <View style={{ backgroundColor: b.done ? sk.cream : sk.wood, borderRadius: 6, borderWidth: 1.5, borderColor: sk.edge, borderStyle: b.done ? "solid" : "dashed", padding: 10, alignItems: "center", gap: 4, transform: [{ rotate: `${(i % 3 - 1) * 1.2}deg` }] }}>
+                <View style={{ position: "absolute", top: -7, width: 54, height: 14, backgroundColor: sk.accent, opacity: 0.55, borderRadius: 2, transform: [{ rotate: "-3deg" }] }} />
+                <GameText size={11} style={{ color: sk.muted, alignSelf: "flex-start" }}>No.{String(i + 1).padStart(2, "0")}</GameText>
+                <View style={{ opacity: b.done ? 1 : 0.28 }}><Sprite name={BADGE_ART[b.id] ?? "star"} px={3} /></View>
+                <GameText size={14}>{b.done ? b.name : "？？？"}</GameText>
+                <Text style={{ fontSize: 12, color: sk.muted, textAlign: "center", fontWeight: "600" }}>{b.note}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </>
+    );
   return (
     <>
       <T small muted>圖鑑：完成對應的事就會點亮。已收集 {farm.badges.filter((b) => b.done).length} / {farm.badges.length}</T>

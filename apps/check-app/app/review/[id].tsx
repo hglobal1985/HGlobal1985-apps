@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
 import { gradeBody, GradePanel, gradeReady, initialGrade, type GradeInput } from "@/features/grade";
 import { itemRule } from "@/features/items";
+import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 
@@ -25,6 +26,27 @@ export default function Review() {
   useEffect(() => {
     if (e) setG(initialGrade(e.submission));
   }, [e?.submission.id]);
+  // 評分填了還沒按「儲存並下一份」就要離開：先問儲存／放棄／繼續編輯
+  const dirty = !!e && !!teacher && !!g && JSON.stringify(g) !== JSON.stringify(initialGrade(e.submission));
+  useUnsavedPrompt({
+    dirty,
+    save: async () => {
+      if (!e || !g) return true;
+      if (!gradeReady(e.item, g)) {
+        flash("還不能儲存", "分數或星數還沒填完整，請先填好或選「放棄修改」", true);
+        return false;
+      }
+      try {
+        await api("POST", `/submissions/${e.submission.id}/grade`, gradeBody(e.item, g));
+        flash("已儲存評分");
+        return true;
+      } catch (err) {
+        flashError(err);
+        return false;
+      }
+    },
+    discard: () => e && setG(initialGrade(e.submission)),
+  });
   if (!data || teacher === null) return <Screen title="批改">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const total = data.length;
   const next = (sid: string) => setDone((s) => new Set(s).add(sid));
@@ -84,6 +106,7 @@ export default function Review() {
       <Sheet
         open={ret}
         onClose={() => setRet(false)}
+        dirty={!!retText.trim() && retText.trim() !== (g?.comment ?? "").trim()}
         title={`退回 ${s.name} 的作業`}
         footer={
           <>

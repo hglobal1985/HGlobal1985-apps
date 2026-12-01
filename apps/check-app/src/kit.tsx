@@ -8,9 +8,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
-import { ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
+import { choiceSheet, ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
 import { PixelButton, type BoxTone } from "@/farm/pixel-box";
-import { useFarmTheme } from "@/farm/themes";
+import { useSkin } from "@/farm/themes";
 import { FarmPanel } from "@/farm/ui";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typeScale } from "@/theme/tokens";
@@ -113,11 +113,12 @@ const CHIP: Record<ChipTone, { bg: string; fg: string }> = {
 };
 /** 標籤／選項：方方的像素小牌子（可以點的選項選中＝綠底）。 */
 export function Chip({ label, tone = "plain", onPress }: { label: string; tone?: ChipTone; onPress?: () => void }) {
-  const garden = useFarmTheme() === "garden";
+  const sk = useSkin();
+  const garden = sk.paper;
   const active = !!onPress && tone !== "plain";
-  const t = onPress ? (active ? (garden ? { bg: "#e0527a", fg: "#fff" } : { bg: "#4a9a2c", fg: "#fff" }) : CHIP.plain) : CHIP[tone];
+  const t = onPress ? (active ? { bg: sk.accent, fg: "#fff" } : CHIP.plain) : CHIP[tone];
   const box = (
-    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: garden ? 1.6 : 2, borderRadius: garden ? 14 : 0, borderColor: garden ? "#a9854f" : "#6e4322" }}>
+    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: garden ? 1.6 : 2, borderRadius: garden ? 14 : 0, borderColor: sk.edge }}>
       <Text style={{ fontSize: onPress ? 15 : 13, fontWeight: "800", color: t.fg }}>{label}</Text>
     </View>
   );
@@ -160,7 +161,8 @@ export function Seg<K extends string>({ items, value, onChange }: { items: [K, s
 /** 文字輸入：外觀與共用 Field 一致（有標籤時直接用共用 Field）。 */
 export function Field(props: TextInputProps & { label?: string }) {
   const { c } = useTheme();
-  const garden = useFarmTheme() === "garden";
+  const sk = useSkin();
+  const garden = sk.paper;
   const { label, style, ...rest } = props;
   return (
     <View style={{ gap: space.xs }}>
@@ -169,7 +171,7 @@ export function Field(props: TextInputProps & { label?: string }) {
         placeholderTextColor={c.textMuted}
         accessibilityLabel={label ?? rest.placeholder}
         {...rest}
-        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: garden ? "#a9854f" : "#6e4322", borderRadius: garden ? 10 : 0, backgroundColor: "#fffaf0" }, style]}
+        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: sk.edge, borderRadius: garden ? 10 : 0, backgroundColor: "#fffdf8" }, style]}
       />
     </View>
   );
@@ -189,7 +191,8 @@ export function Note({ children, tone = "plain" }: { children: ReactNode; tone?:
 }
 
 export function Progress({ value, light }: { value: number; light?: boolean }) {
-  const garden = useFarmTheme() === "garden";
+  const sk = useSkin();
+  const garden = sk.paper;
   const blocks = 20;
   const lit = Math.round(Math.max(0, Math.min(1, value)) * blocks);
   if (garden) {
@@ -197,7 +200,7 @@ export function Progress({ value, light }: { value: number; light?: boolean }) {
     return (
       <View style={{ flexDirection: "row", gap: 3, alignItems: "center" }}>
         {Array.from({ length: 12 }, (_, i) => (
-          <View key={i} style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? "#ff8fb0" : light ? "rgba(255,246,224,0.5)" : "#e8d8b8", borderWidth: 1.2, borderColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? "#c8406a" : "#cdb88f" }} />
+          <View key={i} style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? sk.petal : light ? "rgba(255,246,224,0.5)" : sk.track, borderWidth: 1.2, borderColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? sk.petalEdge : sk.trackEdge }} />
         ))}
       </View>
     );
@@ -228,11 +231,27 @@ export function Avatar({ name, url, sizePx = 36 }: { name: string; url?: string 
   );
 }
 
-/** 上拉面板：共用 BottomSheet（往下滑收起、上一頁＝關閉）。footer＝一列按鈕（左取消、右儲存）。 */
-export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode }) {
+/**
+ * 上拉面板：共用 BottomSheet（往下滑收起、上一頁＝關閉）。footer＝一列按鈕（左取消、右儲存）。
+ * dirty＝面板裡有寫了還沒送出的內容：往下滑、點背景、瀏覽器上一頁、手機返回手勢（都會走 onClose）會先問
+ * 「放棄內容／繼續編輯」，不會靜默遺失（杜杜龍 2026-11-26 永久指示）；按面板自己的取消鈕仍直接關閉。
+ */
+export function Sheet({ open, onClose, title, children, footer, dirty }: { open: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode; dirty?: boolean }) {
   if (!open) return null;
+  const guarded = async () => {
+    if (!dirty) return onClose();
+    const pick = await choiceSheet({
+      title: "寫的內容還沒送出",
+      message: "要放棄剛剛寫的內容，還是繼續編輯？",
+      options: [
+        { key: "discard", label: "放棄內容並關閉", variant: "dangerSolid" },
+        { key: "stay", label: "繼續編輯", variant: "cancel" },
+      ],
+    });
+    if (pick === "discard") onClose();
+  };
   return (
-    <BottomSheet onClose={onClose}>
+    <BottomSheet onClose={guarded}>
       {title ? <AppText variant="title">{title}</AppText> : null}
       <View style={{ gap: space.md }}>{children}</View>
       {footer ? <View style={styles.row}>{footer}</View> : null}

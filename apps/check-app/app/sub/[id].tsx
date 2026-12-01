@@ -7,6 +7,7 @@ import { Comments, FileGrid } from "@/features/files";
 import { gradeBody, GradePanel, gradeReady, initialGrade, type GradeInput } from "@/features/grade";
 import { itemRule, StatusChip } from "@/features/items";
 import { FarmBanner } from "@/farm/ui";
+import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, Sheet, T } from "@/kit";
 
@@ -23,6 +24,26 @@ export default function SubmissionPage() {
   useEffect(() => {
     if (v) setG(initialGrade(v.submission));
   }, [v?.submission.id, v?.submission.status]);
+  const dirty = !!v && v.canGrade && !!g && JSON.stringify(g) !== JSON.stringify(initialGrade(v.submission));
+  useUnsavedPrompt({
+    dirty,
+    save: async () => {
+      if (!v || !g) return true;
+      if (!gradeReady(v.item, g)) {
+        flash("還不能儲存", "分數或星數還沒填完整，請先填好或選「放棄修改」", true);
+        return false;
+      }
+      try {
+        await api("POST", `/submissions/${v.submission.id}/grade`, gradeBody(v.item, g));
+        flash("已儲存評分");
+        return true;
+      } catch (err) {
+        flashError(err);
+        return false;
+      }
+    },
+    discard: () => v && setG(initialGrade(v.submission)),
+  });
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const s = v.submission;
   const canReturn = v.canGrade || (v.canLeaderReview && s.status === "submitted");
@@ -74,6 +95,7 @@ export default function SubmissionPage() {
       <Sheet
         open={ret}
         onClose={() => setRet(false)}
+        dirty={!!retText.trim()}
         title={`退回 ${s.name} 的作業`}
         footer={
           <>

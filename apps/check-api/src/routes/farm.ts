@@ -5,7 +5,7 @@
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
  */
-import { COSMETICS, TASKS, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
+import { COSMETICS, TASKS, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
 import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, num, on, rid, settings, str } from "../core.ts";
 
@@ -232,6 +232,39 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     personal = ranked.filter((x, i) => i < 10 || x.id === c.sub).map((x) => ({ name: nm.get(x.id)?.name || "學員", total: Math.round(x.total * 10) / 10, rank: x.rank, mine: x.id === c.sub }));
   }
   return { houses, fundLesson: fund ? String(fund.title) : null, personal };
+});
+
+// ───────────── 老師端：成績總表 ─────────────
+on("GET", "/activities/:id/scoreboard", async (c, [id]): Promise<ScoreboardView> => {
+  const a = await access(c, id);
+  needTeacher(a);
+  const db = c.env.DB;
+  const lessons = (await db.prepare("SELECT l.id, l.title, (SELECT COUNT(*) FROM items i WHERE i.lesson_id = l.id AND i.mode != 'onsite') AS n FROM lessons l WHERE l.activity_id = ? ORDER BY l.position").bind(id).all<Row>()).results;
+  const members = (await db.prepare("SELECT m.member_id, g.name AS gname FROM members m LEFT JOIN groups g ON g.id = m.group_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active'").bind(id).all<Row>()).results;
+  const subs = (await db.prepare("SELECT s.member_id, i.lesson_id, s.status, s.points, s.late, i.in_total FROM submissions s JOIN items i ON i.id = s.item_id WHERE s.activity_id = ?").bind(id).all<Row>()).results;
+  const nm = await names(db, members.map((m) => String(m.member_id)));
+  const lessonIdx = new Map(lessons.map((l, i) => [String(l.id), i]));
+  const rows = members.map((m) => {
+    const mine = subs.filter((s) => s.member_id === m.member_id);
+    const per = lessons.map(() => ({ done: 0, graded: 0 }));
+    let total = 0;
+    let late = 0;
+    let waiting = 0;
+    let returned = 0;
+    for (const s of mine) {
+      const li = lessonIdx.get(String(s.lesson_id));
+      const st = String(s.status);
+      if (li != null && (st === "submitted" || st === "leader_ok" || st === "graded")) per[li].done++;
+      if (li != null && st === "graded") per[li].graded++;
+      if (st === "graded" && n(s.in_total)) total += n(s.points);
+      if (st === "submitted" || st === "leader_ok") waiting++;
+      if (st === "returned") returned++;
+      if (n(s.late) && st !== "draft") late++;
+    }
+    return { memberId: String(m.member_id), name: nm.get(String(m.member_id))?.name || "學員", groupName: m.gname ? String(m.gname) : null, total: Math.round(total * 10) / 10, late, waiting, returned, lessons: per };
+  });
+  rows.sort((x, y) => y.total - x.total || x.name.localeCompare(y.name, "zh-Hant"));
+  return { lessons: lessons.map((l) => ({ id: String(l.id), title: String(l.title), itemCount: n(l.n) })), rows };
 });
 
 // ───────────── 鎮上展覽館 ─────────────

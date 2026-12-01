@@ -5,7 +5,7 @@ export type Kind = "photo" | "video" | "file" | "link" | "text";
 export type SubStatus = "draft" | "submitted" | "leader_ok" | "returned" | "graded";
 export type Role = "student" | "teacher" | "manager";
 /** 畫面風格編號（每份作業一個，只有該作業的管理員能指定；前端的風格登錄表在 apps/check-app/src/farm/themes.ts，新增風格兩邊都要加）。 */
-export const THEME_IDS = ["garden", "pixel"] as const;
+export const THEME_IDS = ["garden", "pixel", "ocean"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export type GroupMode = "teacher" | "leader" | "self";
 export const GROUP_MODES: Record<GroupMode, string> = { teacher: "老師指定", leader: "屋長邀請", self: "學員自選" };
@@ -249,6 +249,11 @@ export type Wallet = { coins: number; owned: string[]; equipped: string[] };
 export type ShopView = Wallet & { items: { id: string; name: string; price: number; kind: CosmeticKind; note: string; owned: boolean; equipped: boolean }[] };
 export type HouseCard = { id: string; name: string; count: number; cap: number | null; full: boolean; mine: boolean };
 export type HousesView = { mode: GroupMode; cap: number | null; canPick: boolean; myGroupId: string | null; houses: HouseCard[] };
+/** 老師端「成績總表」：每位學員的總分與各堂完成度（只有老師以上看得到）。 */
+export type ScoreboardView = {
+  lessons: { id: string; title: string; itemCount: number }[];
+  rows: { memberId: string; name: string; groupName: string | null; total: number; late: number; waiting: number; returned: number; lessons: { done: number; graded: number }[] }[];
+};
 export type RankView = {
   houses: { id: string; name: string; total: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean }[];
   fundLesson: string | null;

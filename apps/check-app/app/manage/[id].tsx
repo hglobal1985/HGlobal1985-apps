@@ -188,7 +188,7 @@ function LessonSheet({ activityId, value, onClose, onDone }: { activityId: strin
     }
   };
   return (
-    <Sheet open={!!value} onClose={onClose} title={isNew ? "新增一堂" : "編輯這一堂"} footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} onPress={save} /></>}>
+    <Sheet open={!!value} onClose={onClose} dirty={!!value && (isNew ? !!(title.trim() || due.trim()) : title !== value.title || due !== isoToTwInput(value.dueAt))} title={isNew ? "新增一堂" : "編輯這一堂"} footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} onPress={save} /></>}>
       <Field label="名稱" value={title} onChangeText={setTitle} placeholder="例如：第一堂" />
       <Field label="截止時間（台灣時間）" value={due} onChangeText={setDue} placeholder="2027/01/09 23:59" />
       {!isNew && value ? (
@@ -245,7 +245,7 @@ function ItemSheet({ value, onClose, onDone }: { value: { lessonId: string; item
     </View>
   );
   return (
-    <Sheet open={!!value} onClose={onClose} title={value?.item ? "編輯作業項目" : "新增作業項目"} footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} disabled={!d.name.trim()} onPress={save} /></>}>
+    <Sheet open={!!value} onClose={onClose} dirty={!!value && JSON.stringify(d) !== JSON.stringify(toDraft(value.item))} title={value?.item ? "編輯作業項目" : "新增作業項目"} footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} disabled={!d.name.trim()} onPress={save} /></>}>
       <Field label="項目名稱" value={d.name} onChangeText={(t) => set({ name: t })} placeholder="例如：卸妝乳示範照" />
       <T small bold>評分方式</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
