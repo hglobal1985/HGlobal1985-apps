@@ -5,8 +5,10 @@
  */
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { goBack } from "@/kit";
 import { useSession } from "@/state/session";
 import { Squish } from "./fx";
 import { Sprite } from "./sprite";
@@ -53,12 +55,12 @@ export function OutlinedLabel({ children, size = 12, color = "#fff" }: { childre
 
 export const adaChip = { backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
 
-export function DockButton({ art, label, badge, on, onPress }: { art: ArtName; label: string; badge?: number; on?: boolean; onPress: () => void }) {
+export function DockButton({ art, icon, label, badge, on, onPress }: { art?: ArtName; icon?: ReactNode; label: string; badge?: number; on?: boolean; onPress: () => void }) {
   return (
     <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={badge ? `${label}，${badge} 則新訊息` : label}>
       <View style={{ alignItems: "center", width: 64 }}>
         <View style={[adaChip, { width: 52, height: 52, alignItems: "center", justifyContent: "center", backgroundColor: on ? "#ffd23f" : "#fff2b8" }]}>
-          <Sprite name={art} px={2.4} />
+          {icon ?? (art ? <Sprite name={art} px={2.4} /> : null)}
           {badge ? (
             <View style={{ position: "absolute", top: -9, right: -9, minWidth: 24, height: 24, borderRadius: 12, backgroundColor: "#f0453a", borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
               <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>{badge > 99 ? "99+" : badge}</Text>
@@ -76,7 +78,9 @@ export function AdaDock() {
   const path = usePathname();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top + 4, paddingBottom: 2, paddingRight: 10, flexDirection: "row", justifyContent: "flex-end", gap: 4, backgroundColor: "#a9d8ff", borderBottomWidth: 3, borderBottomColor: INK, zIndex: 40 }}>
+    <View style={{ paddingTop: insets.top + 4, paddingBottom: 2, paddingHorizontal: 10, flexDirection: "row", alignItems: "flex-start", gap: 4, backgroundColor: "#86d374", borderBottomWidth: 3, borderBottomColor: INK, zIndex: 40 }}>
+      {path !== "/" ? <DockButton icon={<Text style={{ fontSize: 34, fontWeight: "900", color: INK, marginTop: -5 }}>‹</Text>} label="返回" onPress={goBack} /> : null}
+      <View style={{ flex: 1 }} />
       <DockButton art="house" label="作業" on={path === "/"} onPress={() => router.navigate("/")} />
       <DockButton art="letter" label="老師回覆" badge={me?.unread ?? 0} on={path === "/notices"} onPress={() => router.navigate("/notices")} />
       {me?.staff ? <DockButton art="tick" label="批改" badge={me.toReview ?? 0} on={path.startsWith("/review")} onPress={() => router.navigate("/review")} /> : null}

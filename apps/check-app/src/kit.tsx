@@ -11,7 +11,7 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, ty
 import { choiceSheet, ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
 import { PixelButton, type BoxTone } from "@/farm/pixel-box";
 import { PetalBar, Squish } from "@/farm/fx";
-import { useSkin } from "@/farm/themes";
+import { useFarmTheme, useSkin } from "@/farm/themes";
 import { FarmPanel } from "@/farm/ui";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typeScale } from "@/theme/tokens";
@@ -72,6 +72,8 @@ export function T({ children, style, muted, bold, small, tiny, numberOfLines }: 
 
 /** 返回工具列：共用 TopBar。 */
 export function TopBar({ title, right }: { title: string; back?: boolean; right?: ReactNode }) {
+  // 美國總部亞達城風格：沒有上方工具列（返回與主要功能都在置頂按鈕列 farm/ada-dock.tsx），頁面自己的右側按鈕才保留
+  if (useFarmTheme() === "ada") return right ? <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 12, paddingTop: 8 }}>{right}</View> : null;
   return <SharedTopBar title={title} right={right} safeTop />;
 }
 
@@ -83,7 +85,7 @@ export function Screen({ children, title, back = true, right, footer }: { childr
   const bar = footer ? <View style={styles.row}>{footer}</View> : undefined;
   if (!back) return <SharedScreen title={title} right={right} footer={bar}>{children}</SharedScreen>;
   return (
-    <SharedScreen header={false} topBar={title !== undefined ? <SharedTopBar title={title} right={right} safeTop /> : undefined} footer={bar} gap={space.md}>
+    <SharedScreen header={false} topBar={title !== undefined ? <TopBar title={title} right={right} /> : undefined} footer={bar} gap={space.md}>
       {children}
     </SharedScreen>
   );
