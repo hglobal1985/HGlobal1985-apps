@@ -12,8 +12,8 @@ import { useData } from "@/state/session";
 import { HarvestOverlay } from "@/farm/harvest";
 import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
-import { Sprite, Tiled } from "@/farm/sprite";
-import { Coin, Crop, FarmPanel, GameText, type CropState } from "@/farm/ui";
+import { Sprite } from "@/farm/sprite";
+import { Coin, Crop, FarmPanel, GameText, SoilBed, type CropState } from "@/farm/ui";
 import { Avatar, Btn, Card, Check, Chip, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
 
 export default function ItemPage() {
@@ -28,9 +28,9 @@ function Header({ v }: { v: ItemView }) {
   return (
     <Card>
       {v.role === "student" ? (
-        <Tiled name="soil" px={3} style={{ height: 72, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4 }}>
+        <SoilBed style={{ height: 72, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4 }}>
           <Crop state={state} size={48} />
-        </Tiled>
+        </SoilBed>
       ) : null}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <T small muted style={{ flex: 1 }}>

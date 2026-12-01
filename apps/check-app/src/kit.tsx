@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
 import { PixelButton, type BoxTone } from "@/farm/pixel-box";
+import { useFarmTheme } from "@/farm/themes";
 import { FarmPanel } from "@/farm/ui";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typeScale } from "@/theme/tokens";
@@ -112,10 +113,11 @@ const CHIP: Record<ChipTone, { bg: string; fg: string }> = {
 };
 /** 標籤／選項：方方的像素小牌子（可以點的選項選中＝綠底）。 */
 export function Chip({ label, tone = "plain", onPress }: { label: string; tone?: ChipTone; onPress?: () => void }) {
+  const garden = useFarmTheme() === "garden";
   const active = !!onPress && tone !== "plain";
-  const t = onPress ? (active ? { bg: "#4a9a2c", fg: "#fff" } : CHIP.plain) : CHIP[tone];
+  const t = onPress ? (active ? (garden ? { bg: "#e0527a", fg: "#fff" } : { bg: "#4a9a2c", fg: "#fff" }) : CHIP.plain) : CHIP[tone];
   const box = (
-    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: 2, borderColor: "#6e4322" }}>
+    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: garden ? 1.6 : 2, borderRadius: garden ? 14 : 0, borderColor: garden ? "#a9854f" : "#6e4322" }}>
       <Text style={{ fontSize: onPress ? 15 : 13, fontWeight: "800", color: t.fg }}>{label}</Text>
     </View>
   );
@@ -158,6 +160,7 @@ export function Seg<K extends string>({ items, value, onChange }: { items: [K, s
 /** 文字輸入：外觀與共用 Field 一致（有標籤時直接用共用 Field）。 */
 export function Field(props: TextInputProps & { label?: string }) {
   const { c } = useTheme();
+  const garden = useFarmTheme() === "garden";
   const { label, style, ...rest } = props;
   return (
     <View style={{ gap: space.xs }}>
@@ -166,7 +169,7 @@ export function Field(props: TextInputProps & { label?: string }) {
         placeholderTextColor={c.textMuted}
         accessibilityLabel={label ?? rest.placeholder}
         {...rest}
-        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: "#6e4322", backgroundColor: "#fffaf0" }, style]}
+        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: garden ? "#a9854f" : "#6e4322", borderRadius: garden ? 10 : 0, backgroundColor: "#fffaf0" }, style]}
       />
     </View>
   );
@@ -186,8 +189,19 @@ export function Note({ children, tone = "plain" }: { children: ReactNode; tone?:
 }
 
 export function Progress({ value, light }: { value: number; light?: boolean }) {
+  const garden = useFarmTheme() === "garden";
   const blocks = 20;
   const lit = Math.round(Math.max(0, Math.min(1, value)) * blocks);
+  if (garden) {
+    // 花園手帳：一排花瓣，亮起的是粉紅色
+    return (
+      <View style={{ flexDirection: "row", gap: 3, alignItems: "center" }}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <View key={i} style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? "#ff8fb0" : light ? "rgba(255,246,224,0.5)" : "#e8d8b8", borderWidth: 1.2, borderColor: i < Math.round(Math.max(0, Math.min(1, value)) * 12) ? "#c8406a" : "#cdb88f" }} />
+        ))}
+      </View>
+    );
+  }
   return (
     <View style={{ height: 16, backgroundColor: light ? "rgba(46,27,16,0.5)" : "#5e3a1e", borderWidth: 2, borderColor: "#2e1b10", padding: 2, flexDirection: "row", gap: 1 }}>
       {Array.from({ length: blocks }, (_, i) => (

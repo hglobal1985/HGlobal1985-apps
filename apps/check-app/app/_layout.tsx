@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { getElder, setElder } from "@/lib/elder-mode";
+import { loadFarmTheme } from "@/farm/themes";
 import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
 import { BottomBar } from "@/ui/bottom-bar";
@@ -30,6 +31,10 @@ export default function Root() {
   useEffect(() => installBottomGap(), []);
   useEffect(() => installWebPullRefresh(), []);
   useEffect(() => installStableScrollbar(), []);
+  // 讀回上次選的畫面風格（farm/themes.ts）
+  useEffect(() => {
+    void loadFarmTheme();
+  }, []);
   // 已取消至尊模式（杜杜龍 2026-11-30）：以前開過的人，自動切回一般版。
   useEffect(() => {
     if (getElder().on) setElder({ on: false });

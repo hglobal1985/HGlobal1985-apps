@@ -1,12 +1,25 @@
 import { Image, Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { ART, type ArtName } from "./art";
 import { artSize, spriteUri } from "./pixel";
+import { type ThemeId, useFarmTheme } from "./themes";
+import { hasVec, Vec } from "./vec";
 
-/** 顯示一張像素素材。px＝每個像素放大幾倍（整數，邊緣才銳利）。 */
-export function Sprite({ name, px = 3, flip, style, label }: { name: ArtName; px?: number; flip?: boolean; style?: StyleProp<ViewStyle>; label?: string }) {
+/**
+ * 顯示一張素材。px＝每個像素格的大小（版面尺寸以像素素材為準，換風格時版面不會跳動）。
+ * 「花園手帳」風格有向量素材就用向量，沒有的用像素素材頂替；theme 可強制指定風格（風格預覽用）。
+ */
+export function Sprite({ name, px = 3, flip, style, label, theme }: { name: ArtName; px?: number; flip?: boolean; style?: StyleProp<ViewStyle>; label?: string; theme?: ThemeId }) {
+  const cur = useFarmTheme();
   const a = ART[name];
   const { w, h } = artSize(a);
   const scale = Math.max(1, Math.round(px));
+  if ((theme ?? cur) === "garden" && hasVec(name)) {
+    return (
+      <View style={[{ transform: flip ? [{ scaleX: -1 }] : undefined }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? "image" : undefined}>
+        <Vec name={name} width={w * px} height={h * px} />
+      </View>
+    );
+  }
   return (
     <View style={style} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? "image" : undefined}>
       <Image
@@ -19,7 +32,7 @@ export function Sprite({ name, px = 3, flip, style, label }: { name: ArtName; px
   );
 }
 
-/** 用一張小磚（草、田）鋪滿一個區塊。 */
+/** 用一張小磚（草、田）鋪滿一個區塊。（像素風專用；花園手帳風用 GardenSoil）*/
 export function Tiled({ name, px = 3, style, children }: { name: ArtName; px?: number; style?: StyleProp<ViewStyle>; children?: React.ReactNode }) {
   const a = ART[name];
   const { w, h } = artSize(a);

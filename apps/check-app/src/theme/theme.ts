@@ -1,6 +1,7 @@
-import { colors, type ColorScheme, type Palette } from "./tokens";
+import { useFarmTheme } from "../farm/themes";
+import { PALETTES, type ColorScheme, type Palette } from "./tokens";
 
-/** 農場主題只有一種配色，不跟手機的深色模式變（見 theme/tokens.ts）。 */
+/** 繳作業系統沒有深色版；顏色跟著目前選的畫面風格走（見 farm/themes.ts）。 */
 export function useTheme(): { scheme: ColorScheme; c: Palette } {
-  return { scheme: "light", c: colors.light };
+  return { scheme: "light", c: PALETTES[useFarmTheme()] };
 }

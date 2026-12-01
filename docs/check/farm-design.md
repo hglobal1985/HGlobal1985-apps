@@ -64,3 +64,13 @@
 - **商品與任務清單**定義在 `contract.ts` 的 `COSMETICS`、`TASKS`（前後端共用）；要新增商品或任務改這裡，任務進度的算法在 `farm.ts` 的 `progressOf`。
 - **展覽館權限**：`canSeeSubmission` 認得 `showcase`，被挑選的作品同活動已加入的人都能看，但一律不顯示分數。
 - 測試：`apps/check-api/tests/farm.test.ts`（完整流程：自選小屋、送禮、日誌、任務、商店、排行、展覽館、證書、刪帳號）。
+
+## 多風格系統（杜杜龍 2026-12-01）
+- **要求**：換新風格時一定要**保留上一款**，學員可在「我的」頁「畫面風格」切換，之後會陸續增加新風格。
+- **目前兩款**：`garden` 花園手帳（預設；牛皮紙桌面、紙卡片車線、玫瑰粉重點色、俯視盆栽、花束與緞帶；對應預覽圖編號 18）、`pixel` 像素農場（原本那款，完整保留）。
+- **選擇只存在這支裝置**（網頁 localStorage、手機 SecureStore，鍵 `check.theme.v1`），不存伺服器；換裝置要重選。
+- **架構**：`farm/themes.ts`＝登錄表 `THEMES`、目前選擇與 `useFarmTheme()`；`theme/tokens.ts` 的 `PALETTES`＝各風格配色（共用元件自動跟著變，因為 `theme/theme.ts` 的 `useTheme()` 讀它）；`farm/pixel-box.tsx` 的 `PixelBox`／`PixelButton`、`farm/ui.tsx` 的 `FarmBanner`／`SoilBed`／`GameText`、`farm/scenes.tsx` 的 `TitleScene`、`kit.tsx` 的 `Chip`／`Progress`／`Field`、上傳進度，各自依風格換長相；素材 `Sprite` 先找該風格的向量素材（`farm/vec.tsx`），沒有就用像素素材頂替（所以新風格可以慢慢補齊素材）。
+- **畫面版型相同、只換外觀**：各風格共用同一套頁面與操作，不為每種風格另寫頁面；預覽圖裡「花壇／花束包裝」那種獨立版型，目前是用同一個版型的外觀去呈現（田＝土壤盆栽格、出貨箱＝紙盒加緞帶）。
+- **新增一款風格**：①`themes.ts` 的 `ThemeId` 與 `THEMES` 加一筆 ②`PALETTES` 加配色 ③上面列的各元件補這個 id 的分支 ④`vec.tsx`（或像素的 `art.ts`）補素材 ⑤到「我的」頁確認預覽卡片出現且兩款來回切換正常。
+- **還沒做**：花園手帳風的「選小屋」「日誌」等頁沒有專屬版型；Tour 的園丁、橫幅的部分裝飾仍用像素素材或簡化版；風格選擇沒有跨裝置同步。
+
