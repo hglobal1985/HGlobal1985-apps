@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { DEFAULT_UI_CONFIG, type CourseDetail, type MuxStats, type Order, type UiConfig } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
@@ -57,7 +57,9 @@ test("統計分析：超級管理員／秘書可看，其他職務要被指定�
   });
   assert.equal((await call("GET", "/admin/stats/mux", { token: student })).status, 403);
   assert.equal((await call("GET", "/admin/stats/mux", { token: pres })).status, 403, "會長預設不能看");
-  const stats = await call<MuxStats>("GET", "/admin/stats/mux", { token: admin });
+  // 月初 1～2 號 Mux 資料還沒結算、程式會算 0；測試把「今天」固定在月中，不受執行日期影響
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-15T12:00:00Z") });
+  const stats = await call<MuxStats>("GET", "/admin/stats/mux", { token: admin }).finally(() => mock.timers.reset());
   assert.equal(stats.status, 200);
   const free = stats.data.blocks.find((b) => b.id === "free_quota")!;
   assert.match(free.stats![0]!.value, /^110 分鐘/, "6000＋600 秒＝110 分鐘");
