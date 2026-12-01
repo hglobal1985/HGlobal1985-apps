@@ -249,6 +249,14 @@ export type Wallet = { coins: number; owned: string[]; equipped: string[] };
 export type ShopView = Wallet & { items: { id: string; name: string; price: number; kind: CosmeticKind; note: string; owned: boolean; equipped: boolean }[] };
 export type HouseCard = { id: string; name: string; count: number; cap: number | null; full: boolean; mine: boolean };
 export type HousesView = { mode: GroupMode; cap: number | null; canPick: boolean; myGroupId: string | null; houses: HouseCard[] };
+/** 老師端「學員個人頁」：一位學員在這份作業的每個項目的繳交狀況。 */
+export type StudentRecords = {
+  memberId: string;
+  name: string;
+  groupName: string | null;
+  total: number;
+  rows: { lessonTitle: string; itemId: string; itemName: string; submissionId: string | null; status: SubStatus | "none"; points: number | null; late: boolean; submittedAt: string | null }[];
+};
 /** 老師端「成績總表」：每位學員的總分與各堂完成度（只有老師以上看得到）。 */
 export type ScoreboardView = {
   lessons: { id: string; title: string; itemCount: number }[];

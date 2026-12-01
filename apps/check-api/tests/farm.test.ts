@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ScoreboardView, ShopView, ShowcaseEntry, Wallet } from "../src/contract.ts";
+import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ScoreboardView, ShopView, StudentRecords, ShowcaseEntry, Wallet } from "../src/contract.ts";
 import type { Env } from "../src/env.ts";
 import { createTestDb, memR2 } from "./sqlite-d1.ts";
 
@@ -188,4 +188,33 @@ test("老師端成績總表與存草稿：只有老師看得到總表；草稿�
   assert.equal(sb.rows[0].lessons[0].done, 1);
   assert.equal(sb.rows[0].lessons[0].graded, 1);
   assert.equal(sb.rows[1].total, 0);
+});
+
+test("老師端進階：全部通過（固定給分／驗收）、學員個人頁", async () => {
+  const { call } = setup();
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
+  const due = new Date(Date.now() + 2 * 86400_000).toISOString();
+  const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂", dueAt: due })).data.id;
+  const fixed = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "開營", mode: "fixed", points: 5, kinds: ["text"] })).data.id;
+  const score = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "簡報", mode: "score", fullScore: 30, kinds: ["text"] })).data.id;
+  const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  for (const s of ["amy", "bob"]) {
+    await call(s, "POST", `/join/${code}`);
+    await call(s, "POST", `/items/${fixed}/entries`, { kind: "text", body: "內容" });
+    await call(s, "POST", `/items/${fixed}/submit`, {});
+  }
+  assert.equal((await call("amy", "POST", `/items/${fixed}/grade-all`, {})).status, 403, "學員不能批次通過");
+  assert.equal((await call("admin1", "POST", `/items/${score}/grade-all`, {})).status, 400, "分數制要逐一評");
+  const r = await call<{ graded: number }>("admin1", "POST", `/items/${fixed}/grade-all`, {});
+  assert.equal(r.data.graded, 2);
+  assert.equal((await call<{ graded: number }>("admin1", "POST", `/items/${fixed}/grade-all`, {})).data.graded, 0, "沒有等批改的就是 0");
+
+  const rec = (await call<StudentRecords>("admin1", "GET", `/activities/${id}/members/amy/records`)).data;
+  assert.equal(rec.total, 5);
+  assert.equal(rec.rows.length, 2);
+  assert.equal(rec.rows[0].status, "graded");
+  assert.equal(rec.rows[1].status, "none");
+  assert.equal((await call("amy", "GET", `/activities/${id}/members/bob/records`)).status, 403, "學員不能看別人的個人頁");
+  assert.equal((await call("admin1", "GET", `/activities/${id}/members/nobody/records`)).status, 404);
 });

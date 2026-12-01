@@ -122,6 +122,17 @@ on("POST", "/submissions/:id/grade", async (c, [id], req) => {
   await grade(c, id, await body(req));
   return { ok: true };
 });
+// 批次通過：「固定給分」「驗收通過」這兩種項目，一次把所有等批改的繳交都評為通過（逐一評分仍可用；不含已退回、草稿）
+on("POST", "/items/:id/grade-all", async (c, [id], req) => {
+  const { item, a } = await loadItem(c, id);
+  needTeacher(a);
+  const card = itemCard(item);
+  if (card.mode !== "fixed" && card.mode !== "pass") fail(400, "只有「固定給分」和「驗收通過」可以一次全部通過");
+  const comment = str((await body(req)).comment, 1000);
+  const waiting = (await c.env.DB.prepare("SELECT id FROM submissions WHERE item_id = ? AND status IN ('submitted','leader_ok')").bind(id).all<Row>()).results;
+  for (const r of waiting) await grade(c, String(r.id), { comment });
+  return { graded: waiting.length };
+});
 on("POST", "/submissions/:id/return", async (c, [id], req) => {
   await returnSubmission(c, id, await body(req));
   return { ok: true };
