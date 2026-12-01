@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { AdaDock } from "@/farm/ada-dock";
+import { AdaDock, useIsFullBleed } from "@/farm/ada-dock";
 import { getElder, setElder } from "@/lib/elder-mode";
 import { CelebrateHost } from "@/farm/fx";
 import { loadFarmTheme, useFarmTheme } from "@/farm/themes";
@@ -59,6 +59,7 @@ function Gate() {
   const path = usePathname();
   const theme = useFarmTheme();
   const insets = useSafeAreaInsets();
+  const bleed = useIsFullBleed();
   if (s.gate === "paused") return <Message title="系統維護中" note="請稍後再回來，造成不便請見諒。" />;
   if (s.gate === "killed") return <Message title="這個 App 已停止服務" note="如有問題請聯絡你的作業管理員。" />;
   if (s.gate === "update") return <Message title="請更新 App" note="目前的版本太舊了，請到 App Store 或 Google Play 更新後再使用。" />;
@@ -67,13 +68,13 @@ function Gate() {
   if (!s.signedIn && !path.startsWith("/auth/")) return <Login deleted={s.deleted} />;
   return (
     <View style={{ flex: 1 }}>
-      {/* 美國總部亞達城風格：沒有底部選單，改成置頂按鈕列（首頁、交誼廳也一樣，全站統一） */}
-      {theme === "ada" ? <AdaDock /> : null}
+      {/* 美國總部亞達城風格：沒有底部選單，改成浮在畫面上的返回／選單按鈕（全站統一，不占版面；非滿版頁面內容自動往下留 54px） */}
       <View style={{ flex: 1 }}>
-        <SafeAreaInsetsContext.Provider value={theme === "ada" ? { ...insets, top: 0 } : insets}>
+        <SafeAreaInsetsContext.Provider value={theme === "ada" && !bleed ? { ...insets, top: insets.top + 54 } : insets}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
         </SafeAreaInsetsContext.Provider>
       </View>
+      {theme === "ada" ? <AdaDock /> : null}
       {/* 底部主選單：共用元件（與行動大學同一個；分頁設定在 src/lib/nav-tabs.tsx）；亞達城風格整個拿掉 */}
       {theme === "ada" ? null : <BottomBar />}
       <CelebrateHost />

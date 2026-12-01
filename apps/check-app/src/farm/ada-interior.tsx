@@ -79,7 +79,7 @@ function Beam({ xml, w, h, delay }: { xml: string; w: number; h: number; delay: 
 }
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
-export function HallInterior({ width, height, coins }: { width: number; height: number; coins?: number }) {
+export function HallInterior({ width, height, coins, top = 8 }: { width: number; height: number; coins?: number; top?: number }) {
   const s = width / W0;
   const H0 = height / s;
   const dy = Math.max(-30, Math.min(160, H0 * 0.27 - 186));
@@ -99,7 +99,7 @@ export function HallInterior({ width, height, coins }: { width: number; height: 
         </View>
       ))}
       {coins !== undefined ? (
-        <View style={{ position: "absolute", left: 10, top: 8 }}>
+        <View style={{ position: "absolute", left: 66, top }}>
           <CoinBadge value={coins} />
         </View>
       ) : null}

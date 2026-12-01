@@ -1,12 +1,13 @@
 /**
- * 「美國總部亞達城」風格的置頂按鈕列（杜杜龍 2026-12-02）：這款風格全站沒有底部選單，
- * 原本底部的「作業」「通知（老師回覆）」「我的」「批改」改成跟首頁「老師回覆」一樣的按鈕（圖示方框＋下方描邊字），
- * 永遠固定在每一頁的最上方。首頁（AdaHome）本身已有同樣功能的按鈕，所以首頁不顯示這一列（AdaHome 用 useAdaHomeFlag 登記）。
+ * 「美國總部亞達城」風格的浮動按鈕（杜杜龍 2026-12-02：頂端的按鈕列太占空間，改成浮在畫面上、不占版面）：
+ * 左上角一顆「返回」，右上角一顆「選單」——按下展開成一排按鈕（作業、老師回覆〔通知〕、批改〔老師才有〕、我的），點旁邊收起。
+ * 每一頁都一樣、位置固定。首頁與交誼廳是滿版場景（useFullBleed 登記），按鈕直接浮在場景上；
+ * 其他頁面的內容會自動往下留出一點空間（根版面把上方安全區加大），避免被按鈕蓋住。
  */
-import { router, usePathname } from "expo-router";
-import { useSyncExternalStore } from "react";
+import { router, useFocusEffect, usePathname } from "expo-router";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { Text, View, type TextStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { goBack } from "@/kit";
 import { useSession } from "@/state/session";
@@ -30,6 +31,21 @@ export function rememberActivity(id: string): void {
     subs.forEach((s) => s());
   }
 }
+let fullBleed = false;
+const setBleed = (v: boolean) => {
+  fullBleed = v;
+  subs.forEach((s) => s());
+};
+/** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間。 */
+export function useFullBleed(): void {
+  useFocusEffect(
+    useCallback(() => {
+      setBleed(true);
+      return () => setBleed(false);
+    }, []),
+  );
+}
+export const useIsFullBleed = (): boolean => useSyncExternalStore(sub, () => fullBleed, () => fullBleed);
 const useLastActivity = (): string | null => useSyncExternalStore(sub, () => lastActivity, () => lastActivity);
 
 /** 外圈深色描邊的字。 */
@@ -66,24 +82,61 @@ export function DockButton({ art, icon, label, badge, on, onPress }: { art?: Art
   );
 }
 
-/**
- * 全站統一的置頂按鈕列（亞達城風格，每一頁都一樣、位置固定）：左邊「返回」（第一層頁面沒有）；
- * 右邊「作業」（回到最近進入的作業首頁，沒有就回清單）、「老師回覆」（通知）、「批改」（老師才有）、「我的」。
- */
+/** 浮動小按鈕（圓角方框＋下方描邊字）。 */
+function FloatBtn({ icon, label, badge, onPress }: { icon: ReactNode; label: string; badge?: number; onPress: () => void }) {
+  return (
+    <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={badge ? `${label}，${badge} 則新訊息` : label}>
+      <View style={{ alignItems: "center", width: 54 }}>
+        <View style={[adaChip, { width: 46, height: 46, alignItems: "center", justifyContent: "center" }]}>
+          {icon}
+          {badge ? (
+            <View style={{ position: "absolute", top: -8, right: -8, minWidth: 22, height: 22, borderRadius: 11, backgroundColor: "#f0453a", borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
+              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 11 }}>{badge > 99 ? "99+" : badge}</Text>
+            </View>
+          ) : null}
+        </View>
+        <OutlinedLabel size={11}>{label}</OutlinedLabel>
+      </View>
+    </Squish>
+  );
+}
+
+/** 全站統一的浮動按鈕：左上「返回」、右上「選單」（展開：作業、老師回覆、批改、我的）。 */
 export function AdaDock() {
   const { me } = useSession();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   const last = useLastActivity();
-  const home = path === "/" || path.startsWith("/activity");
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+  const go = (to: string) => {
+    setOpen(false);
+    router.navigate(to as never);
+  };
+  const unread = me?.unread ?? 0;
+  const review = me?.staff ? me.toReview ?? 0 : 0;
+  const top = insets.top + 6;
   return (
-    <View style={{ paddingTop: insets.top + 4, paddingBottom: 4, paddingHorizontal: 10, flexDirection: "row", alignItems: "flex-start", gap: 4, backgroundColor: "#9ad7ff", borderBottomWidth: 3, borderBottomColor: INK, zIndex: 40 }}>
-      {path !== "/" ? <DockButton icon={<Text style={{ fontSize: 34, fontWeight: "900", color: INK, marginTop: -5 }}>‹</Text>} label="返回" onPress={goBack} /> : null}
-      <View style={{ flex: 1 }} />
-      <DockButton art="house" label="作業" on={home} onPress={() => (last ? router.navigate(`/activity/${last}`) : router.navigate("/"))} />
-      <DockButton art="letter" label="老師回覆" badge={me?.unread ?? 0} on={path === "/notices"} onPress={() => router.navigate("/notices")} />
-      {me?.staff ? <DockButton art="tick" label="批改" badge={me.toReview ?? 0} on={path.startsWith("/review")} onPress={() => router.navigate("/review")} /> : null}
-      <DockButton art="farmer" label="我的" on={path === "/me"} onPress={() => router.navigate("/me")} />
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
+      {path !== "/" ? (
+        <View style={{ position: "absolute", left: 6, top }}>
+          <FloatBtn icon={<Text style={{ fontSize: 32, fontWeight: "900", color: INK, marginTop: -4 }}>‹</Text>} label="返回" onPress={goBack} />
+        </View>
+      ) : null}
+      <View style={{ position: "absolute", right: 6, top }}>
+        <FloatBtn icon={<Text style={{ fontSize: 26, fontWeight: "900", color: INK, marginTop: -2 }}>{open ? "✕" : "☰"}</Text>} label={open ? "收起" : "選單"} badge={open ? 0 : unread + review} onPress={() => setOpen((o) => !o)} />
+      </View>
+      {open ? (
+        <>
+          <Pressable accessibilityLabel="收起選單" onPress={() => setOpen(false)} style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(40,30,50,.28)" }]} />
+          <View style={{ position: "absolute", right: 6, top: top + 66, flexDirection: "row", gap: 2, backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 8, borderBottomRightRadius: 18, borderBottomLeftRadius: 8, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 2 }}>
+            <DockButton art="house" label="作業" onPress={() => go(last ? `/activity/${last}` : "/")} />
+            <DockButton art="letter" label="老師回覆" badge={unread} onPress={() => go("/notices")} />
+            {me?.staff ? <DockButton art="tick" label="批改" badge={review} onPress={() => go("/review")} /> : null}
+            <DockButton art="farmer" label="我的" onPress={() => go("/me")} />
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }
