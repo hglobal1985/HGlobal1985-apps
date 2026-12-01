@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { KINDS, LIMITS, MODES, pointsFor, type ItemView, type Kind } from "@check/contract";
 import { api, upload } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
@@ -16,7 +16,7 @@ import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
 import { Sprite } from "@/farm/sprite";
 import { Coin, Crop, FarmPanel, GameText, SoilBed, type CropState } from "@/farm/ui";
-import { Avatar, Btn, Card, Check, Chip, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
+import { Avatar, Btn, Card, Check, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
 
 export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -332,10 +332,10 @@ function Roster({ v, onsite }: { v: ItemView; onsite?: (m: { memberId: string; n
           list.map((r) => (
             <View key={r.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56 }}>
               <Avatar name={r.name} />
-              <View style={{ flex: 1 }}>
+              <Pressable accessibilityRole={v.role !== "student" ? "button" : undefined} onPress={v.role !== "student" ? () => router.push(`/student/${v.activityId}?m=${encodeURIComponent(r.memberId)}`) : undefined} style={{ flex: 1 }}>
                 <T bold>{r.name}</T>
                 <T tiny muted>{r.groupName ?? "尚未分組"}</T>
-              </View>
+              </Pressable>
               {onsite ? (
                 <Btn small flex={false} kind={r.status === "graded" ? "grey" : "main"} label={r.status === "graded" ? `${r.points} 分` : "登錄"} onPress={() => onsite(r)} />
               ) : r.submissionId && r.status !== "draft" ? (
@@ -380,6 +380,25 @@ function TeacherItem({ v, reload }: { v: ItemView; reload: () => Promise<void> }
     >
       <Header v={v} />
       {v.item.mode === "onsite" ? <Note>這一項由老師現場登錄：點學員右邊的「登錄」輸入分數。</Note> : null}
+      {v.item.mode === "fixed" || v.item.mode === "pass" ? (
+        <Btn
+          flex={false}
+          kind="grey"
+          label={`全部通過（${(v.roster ?? []).filter((r) => r.status === "submitted" || r.status === "leader_ok").length} 份等批改）`}
+          disabled={!(v.roster ?? []).some((r) => r.status === "submitted" || r.status === "leader_ok")}
+          onPress={async () => {
+            const n = (v.roster ?? []).filter((r) => r.status === "submitted" || r.status === "leader_ok").length;
+            if (!(await confirmSheet("全部通過？", `${n} 份等批改的繳交會一次評為通過並通知學員。要退回的請先個別處理。`, "全部通過"))) return;
+            try {
+              const r = await api<{ graded: number }>("POST", `/items/${v.item.id}/grade-all`, {});
+              flash("已全部通過", `${r.graded} 份`);
+              await reload();
+            } catch (e) {
+              flashError(e);
+            }
+          }}
+        />
+      ) : null}
       <Roster v={v} onsite={v.item.mode === "onsite" ? (m) => { setWho(m); setScore(""); } : undefined} />
       <Sheet
         open={!!who}

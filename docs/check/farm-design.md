@@ -88,7 +88,7 @@
 
 **還沒做／待杜杜龍決定**
 1. **「依中心分組」**沒做：中心是 Amway 資料，本 App 規定不保存；中央的串接指令（`/handoff/check`）也沒有提供即時查詢中心的接口。要做得先請中央新增即時查詢，需杜杜龍同意碰中央（`hglobal1985/id`）。
-2. 老師端進階功能（批次評分、匯出成績 CSV、學員個人頁）還沒做；目前批改台、成績總表、分組、提醒、展覽館挑選都有。
+2. 老師端進階（2026-12-01 已做）：作業項目頁「全部通過」（只限固定給分／驗收通過，`POST /items/:id/grade-all`）、成績總表「匯出成績表」（CSV，`lib/export-csv.ts`；網頁下載、手機走分享選單）、學員個人頁（`app/student/[id].tsx?m=`、`GET /activities/:id/members/:mid/records`；成績總表點學員、作業項目頁點學員名字進入）。還沒做：分數制項目的批次評分。
 3. 新風格：還有其他預覽款（水彩、扁平、黏土…）可以日後加。
 4. 全部沒在真手機測過（本機用手機寬度的瀏覽器驗證）。
 
@@ -97,3 +97,5 @@
 **驗證做法（2026-12-01 起更簡單）**：本機真的後端——`apps/check-api/wrangler.local.jsonc`（不提交，內容：`DEV_LOGIN: on`、`DB`／`FILES` 綁定、`alias check:static`）；`cd apps/check-app && npx expo export --platform web`、`node apps/check-api/scripts/embed-static.mjs`、`npx wrangler d1 migrations apply check --local -c wrangler.local.jsonc`、`npx wrangler dev -c wrangler.local.jsonc`；用 `node apps/check-api/scripts/seed-meili.mjs http://localhost:8787 dev:admin1` 建作業，再用 `dev:stu1` 等身分加入、繳交；Playwright（`sessionStorage.check.dev=stu1`、`localStorage.check.theme.v1`、`check.tour.v1=1`）手機寬度截圖。部署：`CLOUDFLARE_API_TOKEN=dummy npm run deploy -w @check/api`，部署後版本網址要等約 30 秒才換成新版。
 
 **對話守則提醒**：杜杜龍是程式新手，回覆用台灣繁體中文白話；不要擅自用 Artifact（要先問）；預覽圖用 SendUserFile 直接傳圖。
+
+**瀏覽其他組別的作業與留言（杜杜龍 2026-12-01 詢問）**：同組組員可互看已送出的作業並留言（分數預設隱藏）；**其他組別的作業不能自由瀏覽**，只有老師挑進「鎮上展覽館」的範例作品，同作業全體學員都能看並留言（不顯示分數）。若杜杜龍要開放「看所有組別」，要改 `core.ts` 的 `canSeeSubmission`，並先決定要不要顯示姓名與分數。

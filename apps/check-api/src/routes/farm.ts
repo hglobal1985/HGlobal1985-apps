@@ -5,7 +5,7 @@
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
  */
-import { COSMETICS, TASKS, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
+import { COSMETICS, TASKS, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
 import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, num, on, rid, settings, str } from "../core.ts";
 
@@ -265,6 +265,25 @@ on("GET", "/activities/:id/scoreboard", async (c, [id]): Promise<ScoreboardView>
   });
   rows.sort((x, y) => y.total - x.total || x.name.localeCompare(y.name, "zh-Hant"));
   return { lessons: lessons.map((l) => ({ id: String(l.id), title: String(l.title), itemCount: n(l.n) })), rows };
+});
+
+on("GET", "/activities/:id/members/:mid/records", async (c, [id, mid]): Promise<StudentRecords> => {
+  const a = await access(c, id);
+  needTeacher(a);
+  const db = c.env.DB;
+  const m = await db.prepare("SELECT m.member_id, g.name AS gname FROM members m LEFT JOIN groups g ON g.id = m.group_id WHERE m.activity_id = ? AND m.member_id = ? AND m.role = 'student'").bind(id, mid).first<Row>();
+  if (!m) fail(404, "找不到這位學員");
+  const items = (await db.prepare("SELECT i.id, i.name, l.title AS lt FROM items i JOIN lessons l ON l.id = i.lesson_id WHERE i.activity_id = ? ORDER BY l.position, i.position").bind(id).all<Row>()).results;
+  const subs = new Map((await db.prepare("SELECT id, item_id, status, points, late, submitted_at FROM submissions WHERE activity_id = ? AND member_id = ?").bind(id, mid).all<Row>()).results.map((r) => [String(r.item_id), r]));
+  const nm = await names(db, [mid]);
+  let total = 0;
+  const rows = items.map((it) => {
+    const s = subs.get(String(it.id));
+    const status = (s ? String(s.status) : "none") as StudentRecords["rows"][number]["status"];
+    if (s && status === "graded") total += n(s.points);
+    return { lessonTitle: String(it.lt), itemId: String(it.id), itemName: String(it.name), submissionId: s ? String(s.id) : null, status, points: s && s.points != null ? n(s.points) : null, late: !!(s && n(s.late)), submittedAt: s?.submitted_at ? String(s.submitted_at) : null };
+  });
+  return { memberId: mid, name: nm.get(mid)?.name || "學員", groupName: m!.gname ? String(m!.gname) : null, total: Math.round(total * 10) / 10, rows };
 });
 
 // ───────────── 鎮上展覽館 ─────────────
