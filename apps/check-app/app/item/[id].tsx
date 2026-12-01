@@ -8,6 +8,7 @@ import { itemRule, StatusChip } from "@/features/items";
 import { pickFiles, pickPhotos, pickVideo, takePhoto, type Picked } from "@/features/upload";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { dueText, leftText } from "@/format";
+import { useApplyTheme } from "@/farm/themes";
 import { useData } from "@/state/session";
 import { HarvestOverlay } from "@/farm/harvest";
 import { Pop } from "@/farm/anim";
@@ -19,6 +20,7 @@ import { Avatar, Btn, Card, Check, Chip, Field, flash, flashError, Loading, Note
 export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload, set } = useData<ItemView>(`/items/${id}`);
+  useApplyTheme(v?.theme);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return v.role === "student" ? <StudentItem v={v} set={set} reload={reload} /> : <TeacherItem v={v} reload={reload} />;
 }

@@ -6,7 +6,6 @@ import { APP_VERSION, INTEGRATED_VERSION, PRIVACY_URL } from "@/central/config";
 import { useFeature } from "@/lib/app-mode";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
-import { ThemePicker } from "@/farm/theme-picker";
 import { Tour } from "@/farm/tour";
 import { FarmBanner } from "@/farm/ui";
 import { useState } from "react";
@@ -28,8 +27,6 @@ export default function MePage() {
             <T tiny muted>{me?.superAdmin ? "超級管理員・" : ""}資料來自會員中心</T>
           </View>
         </Card>
-        <Section title="畫面風格" />
-        <ThemePicker />
         <Section title="我的作業檔案" />
         {(home.data ?? []).filter((a) => !a.pending).map((a) => (
           <Card key={a.id} onPress={() => router.push(`/files/${a.id}`)} style={{ flexDirection: "row", alignItems: "center" }}>

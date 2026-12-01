@@ -4,6 +4,8 @@ import { Platform, View } from "react-native";
 import { DEFAULT_KINDS, GROUP_MODES, KINDS, MODES, type GroupMode, type ActivitySettings, type ActivityView, type ItemCard, type ItemMode, type Kind, type LessonView } from "@check/contract";
 import { api, API_BASE } from "@/api/client";
 import { accessToken } from "@/central/auth";
+import { ThemePicker } from "@/farm/theme-picker";
+import { useApplyTheme } from "@/farm/themes";
 import { itemRule } from "@/features/items";
 import { shareLink } from "@/features/share";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
@@ -18,6 +20,7 @@ export default function Manage() {
   const [lessonEdit, setLessonEdit] = useState<LessonView | "new" | null>(null);
   const [itemEdit, setItemEdit] = useState<{ lessonId: string; item: ItemCard | null } | null>(null);
   const [retention, setRetention] = useState("");
+  useApplyTheme(v?.activity.theme);
   const [cap, setCap] = useState("");
   useEffect(() => setCap(v?.activity.groupCap ? String(v.activity.groupCap) : ""), [v?.activity.groupCap]);
   useEffect(() => setRetention(dateOnly(v?.activity.retentionUntil ?? null)), [v?.activity.retentionUntil]);
@@ -88,6 +91,9 @@ export default function Manage() {
         <Toggle label="自動提醒沒交的人" note="截止前 3 天、1 天各推一次" value={a.autoRemind} onChange={(x) => patch({ autoRemind: x })} />
         <Toggle label="同組組員互看時看得到分數" value={a.peersSeeScores} onChange={(x) => patch({ peersSeeScores: x })} />
       </Card>
+
+      <Section title="畫面風格" />
+      <ThemePicker value={a.theme} onPick={(t) => patch({ theme: t }, "已換風格")} />
 
       <Section title="分組方式與小屋" />
       <Card>

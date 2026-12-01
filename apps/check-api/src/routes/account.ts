@@ -1,5 +1,5 @@
 /** 寰宇繳作業系統 API 網址：我的、首頁、推播、上傳設定（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import type { Me } from "../contract.ts";
+import { THEME_IDS, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
 import { PUSH_SUBJECT, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
@@ -90,6 +90,12 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   if ("lateAllowed" in b) set("late_allowed", bool(b.lateAllowed) ? 1 : 0);
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
   if ("peersSeeScores" in b) set("peers_see_scores", bool(b.peersSeeScores) ? 1 : 0);
+  if ("theme" in b) {
+    // 畫面風格：只有這份作業的管理員能改（上面已 needManager），學員不能切換
+    const th = str(b.theme, 20);
+    if (!(THEME_IDS as readonly string[]).includes(th)) fail(400, "沒有這種畫面風格");
+    set("theme", th);
+  }
   if ("groupMode" in b) {
     const gm = str(b.groupMode, 10);
     if (!["teacher", "leader", "self"].includes(gm)) fail(400, "分組方式不正確");

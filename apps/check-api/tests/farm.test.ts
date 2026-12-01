@@ -29,6 +29,16 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const g2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 2 組" })).data.id;
 
+  // 畫面風格：每份作業一個，只有該作業管理員能改，學員不能切換
+  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "garden", "預設花園手帳");
+  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "pixel" })).status, 403, "學員不能改風格");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "nope" })).status, 400, "沒有這種風格");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "pixel" })).status, 200);
+  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "pixel", "學員看到管理員選的風格");
+  assert.equal((await call<{ theme: string }[]>("amy", "GET", "/home")).data[0].theme, "pixel");
+  assert.equal((await call<{ theme: string }>("amy", "GET", `/items/${i1}`)).data.theme, "pixel");
+  await call("admin1", "PATCH", `/activities/${id}`, { theme: "garden" });
+
   // 分組方式設定與自選小屋
   assert.equal((await call("amy", "PATCH", `/activities/${id}`, { groupMode: "self" })).status, 403, "只有管理員能改");
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { groupMode: "nope" })).status, 400);
