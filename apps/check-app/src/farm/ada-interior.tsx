@@ -82,7 +82,7 @@ function Beam({ xml, w, h, delay }: { xml: string; w: number; h: number; delay: 
 export function HallInterior({ width, height, coins }: { width: number; height: number; coins?: number }) {
   const s = width / W0;
   const H0 = height / s;
-  const dy = Math.max(-40, Math.min(120, H0 * 0.6 - 190 - 40));
+  const dy = Math.max(-30, Math.min(160, H0 * 0.27 - 186));
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy), [H0, dy]);
   const teal = useMemo(() => beamXml("#5fe3c4", 0, H0, dy), [H0, dy]);

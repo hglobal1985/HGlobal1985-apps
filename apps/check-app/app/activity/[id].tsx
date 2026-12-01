@@ -5,6 +5,7 @@ import { KINDS, type ActivityView } from "@check/contract";
 import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
+import { rememberActivity } from "@/farm/ada-dock";
 import { AdaHome } from "@/farm/ada-home";
 import { useApplyTheme } from "@/farm/themes";
 import { LevelBadge } from "@/farm/fx-game";
@@ -18,6 +19,9 @@ export default function ActivityPage() {
   const { data: v, error } = useData<ActivityView>(`/activities/${id}`);
   const [lesson, setLesson] = useState<string | null>(null);
   useApplyTheme(v?.activity.theme);
+  useEffect(() => {
+    if (v?.activity.theme === "ada") rememberActivity(id);
+  }, [v, id]);
   useEffect(() => {
     if (!v || lesson) return;
     const next = v.lessons.find((l) => l.dueAt && Date.parse(l.dueAt) > Date.now()) ?? v.lessons[v.lessons.length - 1];
