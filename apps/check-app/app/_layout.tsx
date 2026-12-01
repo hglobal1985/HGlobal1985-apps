@@ -7,7 +7,7 @@ import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { getElder, setElder } from "@/lib/elder-mode";
 import { CelebrateHost } from "@/farm/fx";
-import { loadFarmTheme } from "@/farm/themes";
+import { loadFarmTheme, useFarmTheme } from "@/farm/themes";
 import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
 import { BottomBar } from "@/ui/bottom-bar";
@@ -56,6 +56,7 @@ function Gate() {
   const s = useSession();
   const c = useColors();
   const path = usePathname();
+  const theme = useFarmTheme();
   if (s.gate === "paused") return <Message title="系統維護中" note="請稍後再回來，造成不便請見諒。" />;
   if (s.gate === "killed") return <Message title="這個 App 已停止服務" note="如有問題請聯絡你的作業管理員。" />;
   if (s.gate === "update") return <Message title="請更新 App" note="目前的版本太舊了，請到 App Store 或 Google Play 更新後再使用。" />;
@@ -68,7 +69,8 @@ function Gate() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
       </View>
       {/* 底部主選單：共用元件（與行動大學同一個；分頁設定在 src/lib/nav-tabs.tsx） */}
-      <BottomBar />
+      {/* 美國總部亞達城風格：作業相關頁面沒有底部選單（我的＝頭像、通知＝老師回覆、其餘功能在交誼廳）；首頁清單、通知、我的、批改仍保留，才回得去 */}
+      {theme === "ada" && !["/", "/notices", "/me", "/review"].includes(path) ? null : <BottomBar />}
       <CelebrateHost />
     </View>
   );

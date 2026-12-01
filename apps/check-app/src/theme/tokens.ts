@@ -108,5 +108,5 @@ const crayon: Palette = {
   navPillText: "#4A3A5A",
 };
 
-export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean, crayon };
+export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean, crayon, ada: crayon };
 export const colors: Record<ColorScheme, Palette> = { light: pixel, dark: pixel };

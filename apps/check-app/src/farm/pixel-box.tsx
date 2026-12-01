@@ -69,7 +69,7 @@ const lift = (on: boolean): ViewStyle => (on ? { shadowColor: "#3a2410", shadowO
 function PaperBox({ theme, children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { theme: ThemeId; children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
   const hand = useSkin().hand;
   const enter = useEnter(hand); // 蠟筆風格：卡片進場時一張接一張彈出來
-  const t = (theme === "crayon" ? PAPER_CRAYON : theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
+  const t = ((theme === "crayon" || theme === "ada") ? PAPER_CRAYON : theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
   if (hand)
     return (
       <Animated.View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 3, padding: pad, ...HAND_RADII, ...handLift(shadow) }, style, enter]}>

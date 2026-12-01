@@ -22,6 +22,7 @@ export const THEMES: { id: ThemeId; name: string; note: string }[] = [
   { id: "pixel", name: "像素農場", note: "16 位元像素風的農場，田地、作物、金幣" },
   { id: "ocean", name: "水彩藍天", note: "淡藍水彩紙、白色紙卡與天藍緞帶，清爽安靜的手帳感" },
   { id: "crayon", name: "蠟筆塗鴉", note: "像小朋友用蠟筆畫在作業簿上：粗線條、歪歪的形狀、斜斜的蠟筆線，原色系，最親切活潑" },
+  { id: "ada", name: "美國總部亞達城", note: "蠟筆手繪的亞達城空拍廣場：交誼廳、地球雕塑與石牆花壇，每堂作業是一塊花圃；沒有底部選單，功能都收進交誼廳（國旗飄揚）" },
 ];
 
 /**
@@ -51,8 +52,12 @@ const SKINS: Record<ThemeId, Skin> = {
   garden: { paper: true, hand: false, table: "#c9a574", edge: "#a9854f", stitch: "#d8b878", cream: "#fff6e0", wood: "#f0d9a8", accent: "#e0527a", accentEdge: "#b03a62", petal: "#ff8fb0", petalEdge: "#c8406a", track: "#e8d8b8", trackEdge: "#cdb88f", muted: "#8a6a44", soil: "#a8723a", soilEdge: "#6a4222", scene: ["#e6f4ea", "#f4fbf6", "#9ec8b0", "#d9c7a3"] },
   ocean: { paper: true, hand: false, table: "#bcd6e6", edge: "#6a96b0", stitch: "#a4c4d8", cream: "#f8fcff", wood: "#e0ecf5", accent: "#3b8fc2", accentEdge: "#27688f", petal: "#8cc8ee", petalEdge: "#3a86b8", track: "#dbe8f1", trackEdge: "#a9c4d6", muted: "#587286", soil: "#8aa8bc", soilEdge: "#4f6e82", scene: ["#e3f0fb", "#f2f9ff", "#9ec0dc", "#cfdde8"] },
   crayon: { paper: true, hand: true, table: "#fff9e0", edge: "#4a3a5a", stitch: "#4a3a5a", cream: "#fffdf0", wood: "#fff2b8", accent: "#ff6f91", accentEdge: "#b8345a", petal: "#6fd070", petalEdge: "#2a8a38", track: "#ffffff", trackEdge: "#4a3a5a", muted: "#7a6a8a", soil: "#d9964a", soilEdge: "#a8662a", scene: ["#a9d6ff", "#e8f4ff", "#4a3a5a", "#6fd070"] },
+  // 美國總部亞達城（2026-12-02）：沿用蠟筆塗鴉的手繪畫法與顏色，首頁與交誼廳另有專屬版面（farm/ada-*.tsx）
+  ada: { paper: true, hand: true, table: "#fff9e0", edge: "#4a3a5a", stitch: "#4a3a5a", cream: "#fffdf0", wood: "#fff2b8", accent: "#ff6f91", accentEdge: "#b8345a", petal: "#6fd070", petalEdge: "#2a8a38", track: "#ffffff", trackEdge: "#4a3a5a", muted: "#7a6a8a", soil: "#d9964a", soilEdge: "#a8662a", scene: ["#a9d6ff", "#e8f4ff", "#4a3a5a", "#6fd070"] },
   pixel: { paper: false, hand: false, table: "#9ed67e", edge: "#6e4322", stitch: "#e6c98a", cream: "#fff0c6", wood: "#e0aa63", accent: "#4a9a2c", accentEdge: "#2c5a1a", petal: "#74bd3f", petalEdge: "#4a9a2c", track: "#5e3a1e", trackEdge: "#2e1b10", muted: "#6e4f30", soil: "#a8692f", soilEdge: "#84511f", scene: ["#8fd0f0", "#a6dcf5", "#7ab8e0", "#9ed67e"] },
 };
+/** 蠟筆系畫法（蠟筆塗鴉、美國總部亞達城）共用同一套向量素材與紙卡配色。 */
+export const crayonLike = (id: ThemeId): boolean => id === "crayon" || id === "ada";
 export const skinOf = (id: ThemeId): Skin => SKINS[id];
 export const DEFAULT_THEME: ThemeId = "garden";
 const KEY = "check.theme.v1";
