@@ -83,5 +83,30 @@ const ocean: Palette = {
   navPillText: "#2D4559",
 };
 
-export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean };
+/** 蠟筆塗鴉：奶油色作業簿紙、深紫墨線、粉紅重點色；底部選單用深紫（白色圖示才看得清楚）。 */
+const crayon: Palette = {
+  ...shared.light,
+  background: "#FFF9E0",
+  surface: "#FFFDF0",
+  surfaceMuted: "#FFF2B8",
+  border: "#4A3A5A",
+  text: "#4A3A5A",
+  textMuted: "#7A6A8A",
+  textOnAccent: "#FFFFFF",
+  accent: "#FF6F91",
+  accentSoft: "#FFE0E8",
+  accentText: "#B8345A",
+  warning: "#A8590C",
+  warningSoft: "#FFE8B8",
+  danger: "#C8261C",
+  dangerSoft: "#FFD8D2",
+  success: "#2A8A38",
+  successSoft: "#D6F2D2",
+  tabBar: "#4A3A5A",
+  navBar: "#4A3A5A",
+  navPill: "#FFD23F",
+  navPillText: "#4A3A5A",
+};
+
+export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean, crayon };
 export const colors: Record<ColorScheme, Palette> = { light: pixel, dark: pixel };

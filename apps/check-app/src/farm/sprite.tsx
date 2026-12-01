@@ -13,10 +13,10 @@ export function Sprite({ name, px = 3, flip, style, label, theme }: { name: ArtN
   const a = ART[name];
   const { w, h } = artSize(a);
   const scale = Math.max(1, Math.round(px));
-  if (skinOf(theme ?? cur).paper && hasVec(name)) {
+  if (skinOf(theme ?? cur).paper && hasVec(name, theme ?? cur)) {
     return (
       <View style={[{ transform: flip ? [{ scaleX: -1 }] : undefined }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? "image" : undefined}>
-        <Vec name={name} width={w * px} height={h * px} />
+        <Vec name={name} width={w * px} height={h * px} theme={theme ?? cur} />
       </View>
     );
   }
