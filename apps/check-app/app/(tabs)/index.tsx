@@ -8,6 +8,7 @@ import { useData, useSession } from "@/state/session";
 import { Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 import { Bob } from "@/farm/anim";
 import { F } from "@/farm/palette";
+import { setFarmTheme } from "@/farm/themes";
 import { Tour } from "@/farm/tour";
 import { CoinBadge, FarmBanner, FarmPanel, Mci } from "@/farm/ui";
 
@@ -29,6 +30,11 @@ export default function Home() {
 }
 
 function ActivityHero({ a }: { a: ActivityCard }) {
+  // 點進這份作業前先換成它的風格，畫面不會先閃一下別的風格
+  const open = () => {
+    setFarmTheme(a.theme);
+    router.push(`/activity/${a.id}`);
+  };
   const teacher = a.role !== "student";
   if (a.pending)
     return (
@@ -41,7 +47,7 @@ function ActivityHero({ a }: { a: ActivityCard }) {
       </FarmPanel>
     );
   return (
-    <FarmPanel tone="wood" onPress={() => router.push(`/activity/${a.id}`)}>
+    <FarmPanel tone="wood" onPress={open}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <T small muted>{[dateOnly(a.startsOn), dateOnly(a.endsOn)].filter(Boolean).join(" – ")}</T>

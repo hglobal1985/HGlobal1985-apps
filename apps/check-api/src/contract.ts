@@ -4,6 +4,9 @@ export type ItemMode = "count" | "fixed" | "pass" | "score" | "stars" | "onsite"
 export type Kind = "photo" | "video" | "file" | "link" | "text";
 export type SubStatus = "draft" | "submitted" | "leader_ok" | "returned" | "graded";
 export type Role = "student" | "teacher" | "manager";
+/** 畫面風格編號（每份作業一個，只有該作業的管理員能指定；前端的風格登錄表在 apps/check-app/src/farm/themes.ts，新增風格兩邊都要加）。 */
+export const THEME_IDS = ["garden", "pixel"] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
 export type GroupMode = "teacher" | "leader" | "self";
 export const GROUP_MODES: Record<GroupMode, string> = { teacher: "老師指定", leader: "屋長邀請", self: "學員自選" };
 
@@ -61,6 +64,7 @@ export type LessonView = { id: string; position: number; title: string; dueAt: s
 
 export type ActivityCard = {
   id: string;
+  theme: ThemeId;
   title: string;
   startsOn: string | null;
   endsOn: string | null;
@@ -92,6 +96,7 @@ export type ActivitySettings = {
   /** 分組方式（杜杜龍 2026-11-30 農場風）：老師指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
   groupMode: GroupMode;
   groupCap: number | null;
+  theme: ThemeId;
   /** 小屋排行榜是否顯示個人名次（預設不顯示）。 */
   showPersonalRank: boolean;
   retentionUntil: string | null;
@@ -137,6 +142,7 @@ export type SubmissionView = {
 
 export type ItemView = {
   activityId: string;
+  theme: ThemeId;
   activityTitle: string;
   item: ItemCard;
   lesson: { id: string; title: string; dueAt: string | null };

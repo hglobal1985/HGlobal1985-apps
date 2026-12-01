@@ -1,9 +1,8 @@
 import { Pressable, Text, View } from "react-native";
 import { PixelBox } from "./pixel-box";
 import { Sprite } from "./sprite";
-import { setFarmTheme, THEMES, type ThemeId, useFarmTheme } from "./themes";
+import { THEMES, type ThemeId } from "./themes";
 import { GameText } from "./ui";
-import { flash } from "@/kit";
 
 /** 預覽小圖：用各風格自己的素材（theme 強制指定），所以沒選用的風格也看得到長相。 */
 function Preview({ id }: { id: ThemeId }) {
@@ -16,25 +15,17 @@ function Preview({ id }: { id: ThemeId }) {
   );
 }
 
-/** 畫面風格選擇（「我的」頁）。之後新增風格只要在 themes.ts 的 THEMES 加一筆，這裡會自動多一張卡片。 */
-export function ThemePicker() {
-  const cur = useFarmTheme();
+/**
+ * 畫面風格選擇（只有作業管理員會看到，放在作業設定頁；學員不能切換）。
+ * 之後新增風格只要在 themes.ts 的 THEMES 加一筆，這裡會自動多一張卡片。
+ */
+export function ThemePicker({ value, onPick }: { value: ThemeId; onPick: (id: ThemeId) => void }) {
   return (
     <View style={{ gap: 10 }}>
       {THEMES.map((t) => {
-        const on = t.id === cur;
+        const on = t.id === value;
         return (
-          <Pressable
-            key={t.id}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={`${t.name}${on ? "，使用中" : ""}`}
-            onPress={() => {
-              if (on) return;
-              setFarmTheme(t.id);
-              flash("已換成「" + t.name + "」");
-            }}
-          >
+          <Pressable key={t.id} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${t.name}${on ? "，使用中" : ""}`} onPress={() => (on ? undefined : onPick(t.id))}>
             <PixelBox tone={on ? "gold" : "cream"} gap={6}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Preview id={t.id} />
@@ -48,7 +39,7 @@ export function ThemePicker() {
           </Pressable>
         );
       })}
-      <Text style={{ fontSize: 12, color: "#8a6a44" }}>風格只記在這支裝置上。之後會陸續增加新風格。</Text>
+      <Text style={{ fontSize: 12, color: "#8a6a44" }}>這份作業的所有學員都會看到這個風格，學員自己不能換。</Text>
     </View>
   );
 }

@@ -5,6 +5,7 @@ import { KINDS, type ActivityView } from "@check/contract";
 import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
+import { useApplyTheme } from "@/farm/themes";
 import { useData } from "@/state/session";
 import { Btn, Card, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
 import { F } from "@/farm/palette";
@@ -14,6 +15,7 @@ export default function ActivityPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error } = useData<ActivityView>(`/activities/${id}`);
   const [lesson, setLesson] = useState<string | null>(null);
+  useApplyTheme(v?.activity.theme);
   useEffect(() => {
     if (!v || lesson) return;
     const next = v.lessons.find((l) => l.dueAt && Date.parse(l.dueAt) > Date.now()) ?? v.lessons[v.lessons.length - 1];
