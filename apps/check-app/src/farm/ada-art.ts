@@ -30,8 +30,13 @@ const rubble = (x: number, y: number, w: number, h: number, sw = 3) => {
 export const petalColors = ["#e8208c", "#ff6fb5", "#a45be0", "#ffffff", "#ffd23f"];
 export const fillOf = (ratio: number): number => (ratio >= 1 ? 1 : ratio >= 0.6 ? 0.7 : ratio > 0 ? 0.35 : 0.06);
 
-/** 不鏽鋼格柵地球：經緯格柵＋北美、南美大陸板＋中軸鐵桿（照亞達城地球雕塑）。 */
-export function globeXml(cx: number, cy: number, r: number, tilt = 13): string {
+/** 地球上的陸地（經度,緯度；照真實地理，美洲在中間：北美在左上、格陵蘭在上、南美在右下）。 */
+const NORTH_AMERICA: [number, number][] = [[-166, 65], [-156, 71], [-141, 70], [-125, 70], [-110, 72], [-95, 72], [-85, 69], [-82, 64], [-92, 60], [-94, 57], [-85, 55], [-79, 52], [-78, 58], [-72, 61], [-64, 60], [-61, 55], [-56, 52], [-66, 47], [-70, 43], [-76, 38], [-76, 34], [-81, 31], [-80, 26], [-82, 26], [-84, 30], [-89, 30], [-94, 29], [-97, 26], [-97, 20], [-92, 18], [-88, 21], [-87, 16], [-83, 15], [-83, 10], [-78, 8], [-80, 7], [-86, 11], [-92, 14], [-97, 16], [-105, 20], [-110, 24], [-112, 29], [-115, 32], [-118, 34], [-122, 37], [-124, 43], [-124, 48], [-128, 51], [-135, 57], [-145, 60], [-153, 58], [-165, 55], [-160, 60]];
+const GREENLAND: [number, number][] = [[-73, 78], [-60, 82], [-30, 83], [-20, 78], [-22, 70], [-40, 65], [-44, 60], [-52, 64], [-56, 70], [-68, 76]];
+const SOUTH_AMERICA: [number, number][] = [[-77, 8], [-72, 12], [-62, 11], [-52, 5], [-50, 0], [-42, -3], [-35, -7], [-38, -14], [-40, -22], [-48, -26], [-53, -34], [-58, -38], [-62, -40], [-65, -45], [-68, -52], [-72, -54], [-74, -47], [-72, -38], [-71, -30], [-70, -18], [-76, -14], [-81, -6], [-80, -1], [-77, 4]];
+
+/** 不鏽鋼格柵地球（照亞達城總部的地球雕塑）：經緯格柵、北美洲與格陵蘭是銀色實心板、南美洲是古銅色板；沒有中軸（旗桿在它前面）。 */
+export function globeXml(cx: number, cy: number, r: number, tilt = 12, centerLon = -72): string {
   const t = (tilt * Math.PI) / 180;
   const pr = (phi: number, lam: number): [number, number, number] => {
     const p = (phi * Math.PI) / 180;
@@ -73,53 +78,67 @@ export function globeXml(cx: number, cy: number, r: number, tilt = 13): string {
   let g = "";
   grid.forEach((pts) => {
     const d = line(pts, false);
-    if (d) g += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round" opacity=".26"/><path d="${d}" fill="none" stroke="#9fb0c2" stroke-width="1.8" stroke-linecap="round" opacity=".5"/>`;
-  });
-  g += `<path d="M${cx} ${cy - r * 1.08}V${cy + r * 1.08}" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M${cx} ${cy - r * 1.08}V${cy + r * 1.08}" stroke="${STEEL}" stroke-width="3.4" stroke-linecap="round"/>`;
-  grid.forEach((pts) => {
-    const d = line(pts, true);
-    if (d) g += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>`;
+    if (d) g += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round" opacity=".24"/><path d="${d}" fill="none" stroke="#9fb0c2" stroke-width="1.6" stroke-linecap="round" opacity=".5"/>`;
   });
   grid.forEach((pts) => {
     const d = line(pts, true);
-    if (d) g += `<path d="${d}" fill="none" stroke="${STEEL}" stroke-width="2.8" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${STEEL_L}" stroke-width="1" stroke-linecap="round" opacity=".9" transform="translate(-.8 -.8)"/>`;
+    if (d) g += `<path d="${d}" fill="none" stroke="${INK}" stroke-width="4.6" stroke-linecap="round"/>`;
+  });
+  grid.forEach((pts) => {
+    const d = line(pts, true);
+    if (d) g += `<path d="${d}" fill="none" stroke="${STEEL}" stroke-width="2.6" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${STEEL_L}" stroke-width="1" stroke-linecap="round" opacity=".9" transform="translate(-.8 -.8)"/>`;
   });
   g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${INK}" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${STEEL}" stroke-width="2"/>`;
-  const plate = (pts: [number, number][]) => {
-    const d = "M" + pts.map(([x, y]) => `${(cx + x * r).toFixed(1)} ${(cy + y * r).toFixed(1)}`).join(" L") + "z";
-    return `<path d="${d}" fill="url(#plate)" stroke="${INK}" stroke-width="3.2" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${STEEL_L}" stroke-width="1.5" stroke-linejoin="round" opacity=".7" transform="translate(-1.5 -1.5)"/>`;
+  // 大陸板：經緯度投影到球面；繞到背面的點就貼在球的邊緣
+  const plate = (poly: [number, number][], fill: string) => {
+    const pts = poly.map(([lon, lat]) => {
+      const [x, y, z] = pr(lat, lon - centerLon);
+      if (z >= 0) return [x, y] as [number, number];
+      const dx = x - cx;
+      const dy = y - cy;
+      const m = Math.hypot(dx, dy) || 1;
+      return [cx + (dx / m) * r * 0.97, cy + (dy / m) * r * 0.97] as [number, number];
+    });
+    const d = "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L") + "z";
+    return `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round" opacity=".55" transform="translate(-1.4 -1.4)"/>`;
   };
-  g += plate([[-0.02, -0.72], [0.18, -0.86], [0.5, -0.8], [0.7, -0.58], [0.82, -0.3], [0.8, 0], [0.7, 0.22], [0.58, 0.34], [0.5, 0.18], [0.4, 0.02], [0.28, -0.1], [0.12, -0.14], [0.02, -0.3], [-0.06, -0.5]]);
-  g += plate([[-0.84, -0.04], [-0.62, -0.14], [-0.34, -0.06], [-0.14, 0.12], [-0.12, 0.3], [-0.24, 0.52], [-0.34, 0.76], [-0.44, 0.7], [-0.52, 0.5], [-0.66, 0.28], [-0.8, 0.12]]);
-  g += plate([[-0.3, -0.66], [-0.14, -0.78], [-0.02, -0.72], [-0.06, -0.58], [-0.2, -0.54]]);
+  g += plate(NORTH_AMERICA, "url(#plate)") + plate(GREENLAND, "url(#plate)") + plate(SOUTH_AMERICA, "url(#bronze)");
   return g;
 }
 
-/** 交誼廳：低矮橫向現代建築——深色出簷屋頂、上層玻璃帷幕、米色橫帶、下層石砌柱＋玻璃窗、中央凸出入口雨遮（照影片）。 */
-function hallXml(x: number, y: number, w: number): string {
-  let g = `<g transform="translate(${x} ${y})">`;
-  g += R(-10, 0, w + 20, 15, "#3a2c36") + R(-2, 15, w + 4, 6, "#7a6470", 2, 2.6) + `<path d="M-10 4H${w + 10}" stroke="#6b5560" stroke-width="1.4"/>`;
-  g += R(0, 21, w, 38, "#4f7b92", 3.2);
-  for (let i = 1; i < w / 11; i += 1) g += `<path d="M${i * 11} 21V59" stroke="#2f4a5a" stroke-width="2"/>`;
-  g += `<path d="M0 34H${w}M0 47H${w}" stroke="#2f4a5a" stroke-width="1.8"/>`;
-  for (let i = 0; i < 4; i += 1) g += `<path d="M${14 + i * (w / 4)} 21L${46 + i * (w / 4)} 21L${30 + i * (w / 4)} 59L${i * (w / 4) - 2} 59z" fill="#fff" opacity=".18"/>`;
-  g += `<path d="M0 59H${w}" stroke="${INK}" stroke-width="3"/>`;
-  g += R(-6, 59, w + 12, 11, "#efe3c8") + R(-6, 70, w + 12, 4, "#c9b894", 2, 2.4);
-  const piers = Math.round(w / 40);
-  g += R(0, 74, w, 50, "#3d6b82", 3.2);
-  for (let i = 0; i <= piers; i += 1) g += rubble(((w - 14) * i) / piers, 74, 14, 50);
-  for (let i = 0; i < piers; i += 1) {
-    const px = ((w - 14) * i) / piers + 14;
-    const pw = (w - 14) / piers - 14;
-    if (Math.abs(px + pw / 2 - w / 2) < 36) continue;
-    g += `<path d="M${px + pw / 2} 74V124M${px} 96H${px + pw}" stroke="#2f4a5a" stroke-width="1.8"/><path d="M${px + 3} 78l${pw * 0.4} 0l-${pw * 0.3} 36l-${pw * 0.2} 0z" fill="#fff" opacity=".16"/>`;
+/** 交誼廳：圓形建築（高角度鳥瞰）——深色金屬屋頂放射接縫、正中央有一個小圓形的突起（天窗塔）、外圈一圈玻璃帷幕與米色橫帶、石砌基座、正面入口。 */
+function roundHallXml(cx: number, cy: number, rx: number, ry: number): string {
+  let g = `<ellipse cx="${cx}" cy="${cy + ry + 8}" rx="${rx + 6}" ry="${ry * 0.34}" fill="#000" opacity=".16"/>`;
+  g += E(cx, cy + 40, rx, ry, "#8a5f44", 3.2); // 石砌基座（磚褐色）
+  g += E(cx, cy + 28, rx, ry, "#4f7b92", 3); // 玻璃帷幕
+  g += E(cx, cy + 15, rx, ry, "#efe3c8", 3); // 米色混凝土橫帶
+  for (let k = 0; k < 44; k += 1) {
+    const a = (k / 44) * Math.PI;
+    const x = cx + Math.cos(a) * (rx - 2);
+    const yy = cy + Math.sin(a) * (ry - 1);
+    g += `<path d="M${x.toFixed(1)} ${(yy + 17).toFixed(1)}V${(yy + 28).toFixed(1)}" stroke="#2f4a5a" stroke-width="1.6"/>`;
+    if (k % 3 === 0) g += `<path d="M${x.toFixed(1)} ${(yy + 30).toFixed(1)}V${(yy + 40).toFixed(1)}" stroke="#5d3f2c" stroke-width="1.4"/>`;
   }
-  g += R(w / 2 - 50, 66, 100, 9, "#4a3a44") + rubble(w / 2 - 46, 75, 6, 49, 2.6) + rubble(w / 2 + 40, 75, 6, 49, 2.6);
-  g += R(w / 2 - 36, 80, 72, 44, "#2b4a5c", 3) + `<path d="M${w / 2} 80V124M${w / 2 - 36} 94H${w / 2 + 36}" stroke="#9fd0e6" stroke-width="2"/><path d="M${w / 2 - 33} 83l22 0l-14 38l-8 0z" fill="#fff" opacity=".2"/>`;
-  g += C(w / 2 - 20, 74, 3, "#fff3c0", 1.6) + C(w / 2 + 20, 74, 3, "#fff3c0", 1.6);
-  g += R(w / 2 - 54, 124, 108, 6, "#efe3c8", 2, 2.6) + R(w / 2 - 62, 130, 124, 6, "#e4d4b0", 2, 2.6) + R(-10, 124, w + 20, 6, "#d9cfb6", 2, 2.6);
-  return g + "</g>";
+  g += E(cx, cy, rx, ry, "#4a4a54", 3.4); // 屋頂外圈
+  for (let k = 0; k < 60; k += 1) {
+    const a = (k / 60) * Math.PI * 2;
+    g += `<path d="M${(cx + Math.cos(a) * rx * 0.46).toFixed(1)} ${(cy + Math.sin(a) * ry * 0.46).toFixed(1)}L${(cx + Math.cos(a) * rx * 0.99).toFixed(1)} ${(cy + Math.sin(a) * ry * 0.99).toFixed(1)}" stroke="#34343c" stroke-width="1.1"/>`;
+  }
+  g += `<path d="M${cx - rx * 0.85} ${cy - ry * 0.1}Q${cx} ${cy - ry * 0.95} ${cx + rx * 0.85} ${cy - ry * 0.1}" fill="none" stroke="#8a8b98" stroke-width="2" opacity=".55"/>`;
+  g += E(cx, cy, rx * 0.46, ry * 0.46, "#5e5f6c", 3); // 內圈台階
+  // 正中央的小圓形（天窗塔）
+  g += E(cx, cy + 9, 38, 17, "#3a3a44", 3) + E(cx, cy + 3, 38, 17, "#8d93a4", 3);
+  for (let k = 0; k < 16; k += 1) {
+    const a = (k / 16) * Math.PI * 2;
+    if (Math.sin(a) > -0.2) g += `<rect x="${(cx + Math.cos(a) * 31 - 3).toFixed(1)}" y="${(cy + 3 + Math.sin(a) * 13 - 3).toFixed(1)}" width="6" height="6" fill="#bfe6f6" stroke="${INK}" stroke-width="1"/>`;
+  }
+  g += E(cx, cy - 2, 26, 11, "#6a6b79", 2.6) + E(cx, cy - 4, 14, 6, "#d6dbe6", 2.2);
+  // 正面入口：雨遮、玻璃雙門、台階
+  const ey = cy + ry + 16;
+  g += R(cx - 46, ey - 10, 92, 12, "#efe3c8", 3) + R(cx - 34, ey + 2, 68, 22, "#2b4a5c", 3) + `<path d="M${cx} ${ey + 2}V${ey + 24}" stroke="#9fd0e6" stroke-width="2"/>` + R(cx - 52, ey + 24, 104, 6, "#e4d4b0", 2, 2.6) + R(cx - 60, ey + 30, 120, 6, "#d9cfb6", 2, 2.6);
+  return g;
 }
+
 
 const bush = (x: number, y: number, s = 1, c = "#3fae4a") => `<g transform="translate(${x} ${y}) scale(${s})">${E(0, 0, 24, 17, c)}${E(-13, 5, 13, 10, "#6fd070", 2.4)}${E(12, 4, 11, 9, "#58bf5c", 2.4)}${C(-6, -5, 3, "#ff6fb5", 1.8)}${C(9, -3, 3, "#ffd23f", 1.8)}</g>`;
 const tree = (x: number, y: number, s = 1, c = "#3fae4a") => `<g transform="translate(${x} ${y}) scale(${s})">${R(-5, 14, 10, 34, "#8a5a34", 2, 2.8)}${E(0, -2, 30, 26, c)}${E(-16, 8, 16, 14, "#7fd27a", 2.4)}${E(14, 4, 14, 12, "#2f8f4a", 2.4)}</g>`;
@@ -128,10 +147,16 @@ const bench = (x: number, y: number) => `${R(x, y, 46, 10, "#d8d0c0", 2, 2.6)}${
 
 export const VIEW_W = 390;
 export const VIEW_H = 590;
-export const HALL = { x: 52, y: 22, w: 276 };
-export const GLOBE = { cx: 195, cy: 250, r: 62 };
-export const PLANTER = { cx: 195, cy: 392, rx: 136, ry: 98 };
-const PLAZA = { cx: 195, cy: 412, rx: 250, ry: 212 };
+/** 交誼廳（圓形建築）的點擊範圍與在畫面上的位置。 */
+export const HALL = { cx: 195, cy: 104, rx: 176, ry: 70, x: 19, y: 34, w: 352, h: 190 };
+export const GLOBE = { cx: 195, cy: 244, r: 62 };
+export const PLANTER = { cx: 195, cy: 420, rx: 136, ry: 98 };
+/** 旗桿：台灣國旗掛在桿頂（旗面是 App 畫面上會飄的元件，不在 SVG 裡）。 */
+export const POLE = { x: 197, top: 62, base: 304 };
+/** 石牌（AMWAY 刻字）在花壇正後方、地球底下。 */
+export const SIGN = { x: 133, y: 290, w: 124, h: 40 };
+const PLAZA = { cx: 195, cy: 440, rx: 250, ry: 212 };
+
 
 export type Wedge = { d: string; hit: string; cx: number; cy: number; mid: number };
 
@@ -162,15 +187,18 @@ export function wedgesOf(n: number): Wedge[] {
 /** 整張廣場（交誼廳、樹、磚地、石牆花壇、地球），fills＝每堂的完成度 0～1（決定花開幾朵、空地還是花）。 */
 export function plazaXml(fills: number[]): string {
   const n = fills.length;
-  const defs = `<defs><linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8eef5"/><stop offset=".45" stop-color="#9fb0c2"/><stop offset="1" stop-color="#6d7f93"/></linearGradient></defs>`;
+  const defs = `<defs><linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef2f8"/><stop offset=".45" stop-color="#a9b8c9"/><stop offset="1" stop-color="#6d7f93"/></linearGradient><linearGradient id="bronze" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c98a"/><stop offset=".5" stop-color="#b8894a"/><stop offset="1" stop-color="#6e4a22"/></linearGradient></defs>`;
   let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}">${defs}`;
-  // 遠景樹林與交誼廳
-  g += `<rect x="0" y="-2" width="390" height="178" fill="#a9d8ff"/>`;
-  g += `<rect x="0" y="108" width="390" height="48" fill="#58bf5c" stroke="${INK}" stroke-width="3"/>`;
-  g += tree(10, 112, 0.9) + tree(36, 124, 0.75, "#58bf5c") + tree(356, 100, 1, "#9b2f3f") + tree(334, 122, 0.8) + hallXml(HALL.x, HALL.y, HALL.w);
-  g += bush(70, 164, 0.8) + bush(122, 168, 0.7, "#2f8f4a") + bush(268, 168, 0.7, "#2f8f4a") + bush(320, 164, 0.8);
-  // 地面與圓形磚廣場（放射狀紅磚，磚縫用虛線畫）
-  g += `<rect x="0" y="158" width="390" height="${VIEW_H - 158}" fill="#d9cdb6" stroke="${INK}" stroke-width="3"/>`;
+  // 草地（高角度鳥瞰：整片都是地面）
+  g += `<rect x="0" y="0" width="390" height="${VIEW_H}" fill="#86d374"/>`;
+  for (let i = 0; i < 46; i += 1) g += `<path d="M${(i * 83) % 390} ${(i * 47) % 560} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  // 左右兩側：光禿的樹、白花灌木、圓形灌木（照空拍影片）
+  const blossom = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})">${E(0, 4, 26, 18, "#f4f0f4")}${E(-12, 0, 14, 11, "#fff", 2.4)}${E(11, 2, 14, 11, "#fbe6ee", 2.4)}${C(-4, -6, 3, "#ffb3cf", 1.6)}${C(8, 5, 3, "#ffb3cf", 1.6)}</g>`;
+  const bare = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 22V0M0 8L-12 -6M0 4L11 -8M0 -2L-6 -14M0 -2L7 -15" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M0 22V0M0 8L-12 -6M0 4L11 -8" stroke="#a88a6a" stroke-width="1.4" fill="none" stroke-linecap="round"/></g>`;
+  g += bare(18, 150, 1.1) + bare(374, 150, 1.1) + blossom(36, 232, 1.0) + blossom(356, 232, 1.0) + bush(22, 300, 0.9, "#4fb04f") + bush(368, 300, 0.9, "#4fb04f") + tree(366, 96, 0.9, "#9b2f3f") + tree(26, 90, 0.8, "#c8503a");
+  // 圓形的交誼廳
+  g += roundHallXml(HALL.cx, HALL.cy, HALL.rx, HALL.ry);
+  // 磚地廣場（放射狀紅磚；十字路連到交誼廳門口）
   g += E(PLAZA.cx, PLAZA.cy, PLAZA.rx, PLAZA.ry, "#c25a40", 3.4);
   for (let k = 1; k < 16; k += 2) {
     const a0 = (k / 16) * Math.PI * 2;
@@ -180,8 +208,8 @@ export function plazaXml(fills: number[]): string {
   }
   [0.62, 0.72, 0.82, 0.9].forEach((r) => (g += `<ellipse cx="${PLAZA.cx}" cy="${PLAZA.cy}" rx="${PLAZA.rx * r}" ry="${PLAZA.ry * r}" fill="none" stroke="#8f3b2c" stroke-width="1.1" stroke-dasharray="7 6" opacity=".7"/>`));
   [0.5, 0.97].forEach((r) => (g += `<ellipse cx="${PLAZA.cx}" cy="${PLAZA.cy}" rx="${PLAZA.rx * r}" ry="${PLAZA.ry * r}" fill="none" stroke="#f0dcb5" stroke-width="7"/><ellipse cx="${PLAZA.cx}" cy="${PLAZA.cy}" rx="${PLAZA.rx * r}" ry="${PLAZA.ry * r}" fill="none" stroke="${INK}" stroke-width="1.6"/>`));
-  g += P("M140 158L250 158L272 214L118 214z", "#dc8f52") + `<path d="M150 170H240M146 186H244M142 202H248" stroke="#a8602d" stroke-width="1.2" stroke-dasharray="7 6"/>`;
-  g += lamp(30, 214, 0.7) + lamp(360, 214, 0.7) + lamp(40, 520, 0.8) + lamp(350, 520, 0.8) + bench(300, 270) + bench(44, 276);
+  g += P("M146 206L244 206L268 262L122 262z", "#dc8f52") + `<path d="M154 218H236M150 232H240M146 246H244" stroke="#a8602d" stroke-width="1.2" stroke-dasharray="7 6"/>`;
+  g += lamp(34, 262, 0.7) + lamp(356, 262, 0.7) + lamp(44, 540, 0.8) + lamp(346, 540, 0.8) + bench(298, 292) + bench(46, 296);
   // 石牆圓花壇
   const { cx, cy, rx, ry } = PLANTER;
   g += E(cx, cy + 26, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 10, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, "#3a7d3a", 3);
@@ -203,11 +231,13 @@ export function plazaXml(fills: number[]): string {
     }
   });
   g += E(cx, cy, rx * 0.18, ry * 0.18, STONE_D) + E(cx, cy - 2, rx * 0.14, ry * 0.14, WATER, 2);
-  // 地球與灌木
-  g += globeXml(GLOBE.cx, GLOBE.cy, GLOBE.r, 14) + R(GLOBE.cx - 12, GLOBE.cy + GLOBE.r + 2, 24, 18, STONE_D, 2, 2.6);
-  g += bush(136, 296, 0.8) + bush(254, 296, 0.8) + bush(166, 302, 0.6, "#2f8f4a") + bush(224, 302, 0.6, "#2f8f4a");
+  // 地球、石牌（AMWAY 刻字）、旗桿
+  g += globeXml(GLOBE.cx, GLOBE.cy, GLOBE.r, 12) + bush(130, 304, 0.8) + bush(260, 304, 0.8);
+  g += rubble(SIGN.x, SIGN.y, SIGN.w, SIGN.h, 3.2) + R(SIGN.x + 8, SIGN.y + 8, SIGN.w - 16, SIGN.h - 16, "#d8cdb0", 2, 2.6) + R(SIGN.x - 8, SIGN.y + SIGN.h - 4, SIGN.w + 16, 8, "#efe3c8", 2, 3);
+  g += `<path d="M${POLE.x} ${POLE.base}V${POLE.top}" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M${POLE.x} ${POLE.base}V${POLE.top}" stroke="#c9ccd6" stroke-width="3.4" stroke-linecap="round"/>` + C(POLE.x, POLE.top - 3, 4.5, "#e8b23a", 2.4);
   return g + "</svg>";
 }
+
 
 /** 小雞（走在花壇上的角色）。 */
 export const chickXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M20 38V43M28 38V43" stroke="#4a3a5a" stroke-width="4.6" stroke-linecap="round"/><path d="M20 38V43M28 38V43" stroke="#f0453a" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="28" r="12.5" fill="#ffd23f" stroke="${INK}" stroke-width="2.4"/><circle cx="24" cy="15.5" r="8.5" fill="#ffd23f" stroke="${INK}" stroke-width="2.4"/><path d="M30 15L37 17.5L30 20z" fill="#ff9a3d" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><circle cx="27.5" cy="13.8" r="1.7" fill="${INK}"/><ellipse cx="17.5" cy="29" rx="5.5" ry="3.8" fill="#e69a00" stroke="${INK}" stroke-width="2" transform="rotate(-20 17.5 29)"/><path d="M22 7.5q1-4 3-1q1-3 3 0" fill="#f0453a" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;

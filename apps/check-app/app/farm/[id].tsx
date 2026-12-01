@@ -8,6 +8,7 @@ import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
+import { HallInterior } from "@/farm/ada-interior";
 import { FlagHall } from "@/farm/ada-flags";
 import { useFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
@@ -27,7 +28,8 @@ export default function FarmCenter() {
   const { width } = useWindowDimensions();
   return (
     <Screen title="交誼廳">
-      <FarmBanner title="交誼廳" sub={ada ? "任務、商店、圖鑑、排行、展覽館、國旗" : "任務、商店、圖鑑、排行"} right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
+      {ada ? <HallInterior width={Math.min(width, 720) - 24} coins={farm.data?.coins} /> : null}
+      {ada ? null : <FarmBanner title="交誼廳" sub={ada ? "任務、商店、圖鑑、排行、展覽館、國旗" : "任務、商店、圖鑑、排行"} right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />}
       <Seg<Tab>
         items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"], ...(ada ? ([["house", "小屋"], ["flag", "國旗"]] as [Tab, string][]) : [])]}
         value={tab}
