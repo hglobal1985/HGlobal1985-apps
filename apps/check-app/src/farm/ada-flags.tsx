@@ -4,8 +4,8 @@
  * ①以旗桿那一側為軸左右翻轉（rotateY，產生布料被風吹的收縮感）②上下微微歪斜（skewY）③一道一道的明暗波紋由旗桿往旗尾移動。
  * 使用者開了系統「減少動態效果」就變成靜止的旗。動畫都用 native driver，所以 60 幾面旗一起飄也不卡。
  */
-import { useEffect, useMemo, useState } from "react";
-import { Animated, Easing, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, ScrollView, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
 import { useReduceMotion } from "./anim";
@@ -115,38 +115,41 @@ export function PoleFlag({ market, width, phase, onPress }: { market: Market; wi
 const tap = (m: Market) => flash(m.name, "安麗市場");
 
 /**
- * 交誼廳的「國旗」分頁：安麗全球市場，一國一面；前三面是美國、台灣、中國（杜杜龍指定的順序），
- * 其餘依地區排列。點旗會跳出國名。
+ * 交誼廳的「國旗」分頁：安麗全球市場，一國一面；前三面是美國、台灣、中國（杜杜龍指定的順序），其餘依地區排列。
+ * 可以手動左右滑動（手機用手指滑、電腦用兩側的 ‹ › 按鈕或滑鼠拖曳／橫向捲動），點旗會跳出國名。
+ * 整條長廊每一國只出現一次。
  */
 export function FlagHall({ width: fallback }: { width: number }) {
   const [measured, setMeasured] = useState(0);
   const width = measured || fallback;
-  const big = AMWAY_MARKETS.slice(0, 3);
-  const rest = AMWAY_MARKETS.slice(3);
-  const cols = width >= 520 ? 5 : 3;
-  const cell = Math.floor((width - 8) / cols);
-  const small = Math.max(54, cell - 26);
-  const bigW = Math.min(150, Math.floor((width - 16) / 3) - 22);
-  return (
-    <View style={{ gap: 14 }} onLayout={(e) => setMeasured(Math.floor(e.nativeEvent.layout.width))}>
-      <View style={{ flexDirection: "row", justifyContent: "space-around", alignItems: "flex-end", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: "#4a3a5a", borderTopLeftRadius: 22, borderTopRightRadius: 10, borderBottomRightRadius: 20, borderBottomLeftRadius: 10, paddingVertical: 12, paddingHorizontal: 6 }}>
-        {big.map((m, i) => (
-          <View key={m.code} style={{ alignItems: "center", gap: 4 }}>
-            <PoleFlag market={m} width={bigW} phase={i * 2} onPress={() => tap(m)} />
-            <View style={{ backgroundColor: "#ffd23f", borderWidth: 2.5, borderColor: "#4a3a5a", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 1 }}>
-              <Text style={{ fontWeight: "900", fontSize: 15, color: "#4a3a5a" }}>{`${i + 1}　${m.name}`}</Text>
-            </View>
-          </View>
-        ))}
+  const ref = useRef<{ scrollTo: (o: { x: number; animated?: boolean }) => void } | null>(null);
+  const x = useRef(0);
+  const step = Math.max(160, width * 0.8);
+  const go = (dir: number) => ref.current?.scrollTo({ x: Math.max(0, x.current + dir * step), animated: true });
+  const flagW = (i: number) => (i < 3 ? 132 : 96);
+  const arrow = (label: string, onPress: () => void, side: "left" | "right") => (
+    <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={side === "left" ? "往左看" : "往右看"} style={{ position: "absolute", [side]: 2, top: 70, zIndex: 3 }}>
+      <View style={{ width: 38, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: "#fffdf0", borderWidth: 3, borderColor: "#4a3a5a", borderRadius: 14 }}>
+        <Text style={{ fontSize: 26, fontWeight: "900", color: "#4a3a5a", marginTop: -3 }}>{label}</Text>
       </View>
-      <Text style={{ fontWeight: "800", color: "#7a6a8a", fontSize: 13, textAlign: "center" }}>{`安麗全球市場 ${AMWAY_MARKETS.length} 國・點旗看國名`}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        {rest.map((m, i) => (
-          <View key={m.code} style={{ width: cell, alignItems: "center", paddingVertical: 8, gap: 3 }}>
-            <PoleFlag market={m} width={small} phase={i + 1} onPress={() => tap(m)} />
-            <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 12, color: "#4a3a5a" }}>{m.name}</Text>
-          </View>
-        ))}
+    </Squish>
+  );
+  return (
+    <View style={{ gap: 10 }} onLayout={(e) => setMeasured(Math.floor(e.nativeEvent.layout.width))}>
+      <Text style={{ fontWeight: "800", color: "#7a6a8a", fontSize: 13, textAlign: "center" }}>{`安麗全球市場 ${AMWAY_MARKETS.length} 國・左右滑動看全部・點旗看國名`}</Text>
+      <View style={{ backgroundColor: "#fff2b8", borderWidth: 3, borderColor: "#4a3a5a", borderTopLeftRadius: 22, borderTopRightRadius: 10, borderBottomRightRadius: 20, borderBottomLeftRadius: 10, paddingVertical: 12 }}>
+        <ScrollView ref={ref as never} horizontal showsHorizontalScrollIndicator onScroll={(e) => (x.current = e.nativeEvent.contentOffset.x)} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: 12, gap: 16, alignItems: "flex-end" }}>
+          {AMWAY_MARKETS.map((m, i) => (
+            <View key={m.code} style={{ alignItems: "center", gap: 4 }}>
+              <PoleFlag market={m} width={flagW(i)} phase={i} onPress={() => tap(m)} />
+              <View style={{ backgroundColor: i < 3 ? "#ffd23f" : "#fffdf0", borderWidth: 2.5, borderColor: "#4a3a5a", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 1 }}>
+                <Text numberOfLines={1} style={{ fontWeight: "900", fontSize: i < 3 ? 15 : 13, color: "#4a3a5a" }}>{i < 3 ? `${i + 1}　${m.name}` : m.name}</Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+        {arrow("‹", () => go(-1), "left")}
+        {arrow("›", () => go(1), "right")}
       </View>
     </View>
   );

@@ -4,7 +4,8 @@ import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AdaDock, useAdaHome } from "@/farm/ada-dock";
 import { getElder, setElder } from "@/lib/elder-mode";
 import { CelebrateHost } from "@/farm/fx";
 import { loadFarmTheme, useFarmTheme } from "@/farm/themes";
@@ -57,6 +58,8 @@ function Gate() {
   const c = useColors();
   const path = usePathname();
   const theme = useFarmTheme();
+  const insets = useSafeAreaInsets();
+  const adaHome = useAdaHome();
   if (s.gate === "paused") return <Message title="系統維護中" note="請稍後再回來，造成不便請見諒。" />;
   if (s.gate === "killed") return <Message title="這個 App 已停止服務" note="如有問題請聯絡你的作業管理員。" />;
   if (s.gate === "update") return <Message title="請更新 App" note="目前的版本太舊了，請到 App Store 或 Google Play 更新後再使用。" />;
@@ -65,12 +68,15 @@ function Gate() {
   if (!s.signedIn && !path.startsWith("/auth/")) return <Login deleted={s.deleted} />;
   return (
     <View style={{ flex: 1 }}>
+      {/* 美國總部亞達城風格：沒有底部選單，改成置頂按鈕列（首頁自己有同樣的按鈕，不畫） */}
+      {theme === "ada" && !adaHome ? <AdaDock /> : null}
       <View style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+        <SafeAreaInsetsContext.Provider value={theme === "ada" && !adaHome ? { ...insets, top: 0 } : insets}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+        </SafeAreaInsetsContext.Provider>
       </View>
-      {/* 底部主選單：共用元件（與行動大學同一個；分頁設定在 src/lib/nav-tabs.tsx） */}
-      {/* 美國總部亞達城風格：作業相關頁面沒有底部選單（我的＝頭像、通知＝老師回覆、其餘功能在交誼廳）；首頁清單、通知、我的、批改仍保留，才回得去 */}
-      {theme === "ada" && !["/", "/notices", "/me", "/review"].includes(path) ? null : <BottomBar />}
+      {/* 底部主選單：共用元件（與行動大學同一個；分頁設定在 src/lib/nav-tabs.tsx）；亞達城風格整個拿掉 */}
+      {theme === "ada" ? null : <BottomBar />}
       <CelebrateHost />
     </View>
   );

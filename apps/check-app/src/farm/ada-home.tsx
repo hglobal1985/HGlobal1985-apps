@@ -20,6 +20,7 @@ import { useSession } from "@/state/session";
 import { butterflyXml, chickXml, cloudXml, fillOf, GLOBE, HALL, plazaXml, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
+import { useAdaHomeFlag } from "./ada-dock";
 import { levelOf, titleOf } from "./fx-game";
 import { Sprite } from "./sprite";
 import { Crop, type CropState } from "./ui";
@@ -95,6 +96,7 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
 }
 
 export function AdaHome({ v }: { v: ActivityView }) {
+  useAdaHomeFlag();
   const { me } = useSession();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
@@ -219,13 +221,6 @@ export function AdaHome({ v }: { v: ActivityView }) {
           {/* 廣場 */}
           <View style={{ width: W, height: plazaH, marginTop: 4 }}>
             <SvgXml xml={xml} width={W} height={plazaH} />
-            {/* 交誼廳：點整棟建築 */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="交誼廳：任務、商店、圖鑑、排行、展覽館、國旗"
-              onPress={() => router.push(`/farm/${v.activity.id}`)}
-              style={{ position: "absolute", left: (HALL.x - 8) * s, top: HALL.y * s, width: (HALL.w + 16) * s, height: 140 * s }}
-            />
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: (HALL.y + 52) * s, alignItems: "center" }}>
               <Hop height={5} pause={1800}>
                 <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -240,6 +235,13 @@ export function AdaHome({ v }: { v: ActivityView }) {
               ))}
               {wedges[idx] ? <AnimatedPath d={wedges[idx].d} fill="none" stroke="#ff6f91" strokeWidth={5} strokeDasharray="9 6" strokeOpacity={pulse} /> : null}
             </Svg>
+            {/* 交誼廳：點整棟建築（要放在花圃點擊層之後，才不會被它蓋住而點不到） */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="交誼廳：任務、商店、圖鑑、排行、展覽館、國旗"
+              onPress={() => router.push(`/farm/${v.activity.id}`)}
+              style={{ position: "absolute", left: (HALL.x - 8) * s, top: HALL.y * s, width: (HALL.w + 16) * s, height: 140 * s }}
+            />
             {/* 堂名牌 */}
             {wedges.map((w, i) => {
               const r = rows[i];
