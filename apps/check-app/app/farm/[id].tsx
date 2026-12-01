@@ -1,9 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import type { ReactNode } from "react";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SvgXml } from "react-native-svg";
 import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
@@ -12,15 +10,15 @@ import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
 import { DockButton } from "@/farm/ada-dock";
-import { AMWAY_MARKETS } from "@/farm/ada-flag-data";
-import { FlagHall } from "@/farm/ada-flags";
+import { FlagGallery } from "@/farm/ada-flags";
+import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { useFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, Sheet, T } from "@/kit";
+import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
 
-type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "flag" | "house";
+type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
 const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog", deco_rainbow: "rainbow", deco_flowers: "flowers" };
 
@@ -58,8 +56,7 @@ function AdaHall({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [panel, setPanel] = useState<Tab | null>(null);
-  const { width } = useWindowDimensions();
-  const buttons: { key: Tab; label: string; art?: ArtName; icon?: ReactNode; badge?: number }[] = [
+  const buttons: { key: Tab; label: string; art: ArtName; badge?: number }[] = [
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", art: "bag" },
     { key: "book", label: "圖鑑", art: "flowers" },
@@ -67,29 +64,37 @@ function AdaHall({ id }: { id: string }) {
     { key: "show", label: "展覽館", art: "sign" },
     { key: "cert", label: "證書", art: "star" },
     { key: "house", label: "小屋", art: "house" },
-    { key: "flag", label: "國旗", icon: <SvgXml xml={AMWAY_MARKETS[1].svg} width={42} height={28} /> },
   ];
   const label = buttons.find((x) => x.key === panel)?.label;
+  // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
+  const go = (path: string) => {
+    setPanel(null);
+    setTimeout(() => router.push(path as never), 320);
+  };
+  const flagH = Math.max(150, Math.round(box.h * 0.4));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
       <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} />
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 14, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 14, paddingHorizontal: 8 }}>
+      {/* 交誼廳首頁：國旗長廊（一整排旗桿，每面都在飄，左右滑動） */}
+      <View style={{ position: "absolute", left: 0, right: 0, top: Math.round(box.h * 0.26), height: flagH }}>
+        <FlagGallery height={flagH} />
+      </View>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon} label={b.label} badge={b.badge || undefined} onPress={() => setPanel(b.key)} />
+            <DockButton art={b.art} label={b.label} badge={b.badge || undefined} onPress={() => setPanel(b.key)} />
           </View>
         ))}
       </View>
-      <Sheet open={panel !== null} onClose={() => setPanel(null)} title={label}>
+      <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
         {panel === "book" ? <Book farm={farm.data} /> : null}
         {panel === "rank" ? <Rank id={id} /> : null}
         {panel === "show" ? <Showcase id={id} /> : null}
         {panel === "cert" ? <Cert id={id} /> : null}
-        {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} /> : null}
-        {panel === "flag" ? <FlagHall width={Math.min(width, 720) - 48} /> : null}
-      </Sheet>
+        {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} go={go} /> : null}
+      </GamePanel>
     </View>
   );
 }
@@ -333,15 +338,15 @@ function Cert({ id }: { id: string }) {
 }
 
 /** 小屋（美國總部亞達城風格：原本首頁上的選小屋、本組名單、確認組員作業，全部搬進交誼廳）。 */
-function MyHouse({ id, v, error }: { id: string; v: ActivityView | null; error: string | null }) {
+function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; error: string | null; go: (path: string) => void }) {
   if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
   return (
     <FarmPanel tone="wood" gap={8}>
       <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
-      {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => router.push(`/houses/${id}`)} /> : null}
-      {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => router.push(`/groups/${id}`)} /> : null}
-      {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => router.push(`/review/${id}`)} /> : null}
-      <Btn flex={false} kind="grey" label="農場日誌" onPress={() => router.push(`/journal/${id}`)} />
+      {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
+      {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
+      {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => go(`/review/${id}`)} /> : null}
+      <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
     </FarmPanel>
   );
 }

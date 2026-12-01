@@ -15,14 +15,14 @@ import { SvgXml } from "react-native-svg";
 import type { ActivityView, ItemCard } from "@check/contract";
 import { StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
-import { Avatar, goBack, Sheet, T } from "@/kit";
+import { afterSheetClose } from "@/lib/sheet-back";
+import { Avatar, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
 import { AMWAY_MARKETS } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flags";
 import { butterflyXml, chickXml, cloudXml, fillOf, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
-import { useAdaHomeFlag } from "./ada-dock";
 import { levelOf, titleOf } from "./fx-game";
 import { Sprite } from "./sprite";
 import { Crop, type CropState } from "./ui";
@@ -116,7 +116,6 @@ function SpinningGlobe({ s }: { s: number }) {
 }
 
 export function AdaHome({ v }: { v: ActivityView }) {
-  useAdaHomeFlag();
   const { me } = useSession();
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
@@ -196,20 +195,17 @@ export function AdaHome({ v }: { v: ActivityView }) {
     setOpen(true);
   };
   const plazaH = Math.round(VIEW_H * s);
-  const unread = me?.unread ?? 0;
   const left = cur ? leftText(cur.dueAt) : "";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#86d374", paddingTop: insets.top + 8 }}>
+    <View style={{ flex: 1, backgroundColor: "#9ad7ff", paddingTop: 8 }}>
+      <Cloud x={20} y={30} w={96} ms={14000} />
+      <Cloud x={240} y={14} w={80} ms={17000} delay={2000} />
+      <Cloud x={130} y={84} w={64} ms={11000} delay={900} />
       <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
         <View>
           {/* 左上：返回、頭像（＝我的）、金幣（總分）、星星 */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10 }}>
-            <Squish onPress={goBack} accessibilityRole="button" accessibilityLabel="回作業清單">
-              <View style={[chip, { width: 40, height: 44, alignItems: "center", justifyContent: "center" }]}>
-                <Text style={{ fontSize: 26, fontWeight: "900", color: INK, marginTop: -3 }}>‹</Text>
-              </View>
-            </Squish>
             <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="我的">
               <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3, paddingLeft: 4, paddingRight: 10 }]}>
                 <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 22, overflow: "hidden" }}>
@@ -308,20 +304,6 @@ export function AdaHome({ v }: { v: ActivityView }) {
                 <SvgXml xml={chickXml} width={38} height={38} />
               </Hop>
             </Animated.View>
-            {/* 右上：老師回覆（通知也在這裡） */}
-            <Squish onPress={() => router.push("/notices")} accessibilityRole="button" accessibilityLabel={`老師回覆，${unread} 則新訊息`} style={{ position: "absolute", right: 8, top: 4 }}>
-              <View style={{ alignItems: "center" }}>
-                <View style={[chip, { width: 56, height: 56, alignItems: "center", justifyContent: "center", backgroundColor: "#fff2b8" }]}>
-                  <Sprite name="letter" px={2.5} />
-                  {unread ? (
-                    <View style={{ position: "absolute", top: -9, right: -9, minWidth: 24, height: 24, borderRadius: 12, backgroundColor: "#f0453a", borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
-                      <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>{unread > 99 ? "99+" : unread}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <OutlinedText size={12}>老師回覆</OutlinedText>
-              </View>
-            </Squish>
           </View>
       </View>
       {/* 底部：目前這堂的資訊＋開始作業（獨立一列，不蓋住花園） */}
@@ -353,7 +335,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
               accessibilityRole="button"
               onPress={() => {
                 setOpen(false);
-                router.push(`/item/${i.id}`);
+                afterSheetClose(() => router.push(`/item/${i.id}`)); // 先等面板退掉自己的瀏覽紀錄再前往，否則會被退回來（點了沒反應）
               }}
               style={[chip, { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 }]}
             >

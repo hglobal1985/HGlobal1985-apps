@@ -1,7 +1,7 @@
 /**
  * 「美國總部亞達城」風格的向量素材（杜杜龍 2026-12-02）：照安麗亞達城總部的照片與空拍影片畫的蠟筆風插畫。
  * 規則同 crayon.ts：用 SVG 文字，不用濾鏡（手機的 SVG 不支援），不用 pattern（改用線條畫磚縫），粗深色外框。
- * 整張廣場的座標系是 390 × 476（手機寬度為準，畫面再等比例縮放）。
+ * 整張廣場的座標系是 390 × 520（手機寬度為準，畫面再等比例縮放）。
  */
 const INK = "#4a3a5a";
 const STONE_D = "#d9c7a6";
@@ -210,15 +210,15 @@ const shrub = (x: number, y: number, r: number) => `${E(x, y + 3, r, r * 0.86, "
 const bench = (x: number, y: number) => `${R(x, y, 34, 8, "#f0ece0", 2, 2.4)}${R(x + 3, y + 8, 5, 6, STONE_D, 1, 1.8)}${R(x + 26, y + 8, 5, 6, STONE_D, 1, 1.8)}`;
 
 export const VIEW_W = 390;
-export const VIEW_H = 476;
+export const VIEW_H = 520;
 /** 交誼廳（八角形建築）的位置與點擊範圍。 */
-export const HALL = { cx: 195, cy: 104, rx: 150, ry: 40, h: 34, x: 38, y: 56, w: 314, h2: 124 };
-export const GLOBE = { cx: 195, cy: 214, r: 42 };
-export const PLANTER = { cx: 195, cy: 352, rx: 132, ry: 76 };
+export const HALL = { cx: 195, cy: 122, rx: 232, ry: 50, h: 36, x: 0, y: 66, w: 390, h2: 150 };
+export const GLOBE = { cx: 195, cy: 262, r: 42 };
+export const PLANTER = { cx: 195, cy: 404, rx: 128, ry: 72 };
 /** 旗桿：台灣國旗掛在桿頂（旗面是 App 畫面上會飄的元件，不在 SVG 裡）。 */
-export const POLE = { x: 238, top: 150, base: 268 };
+export const POLE = { x: 238, top: 190, base: 322 };
 /** 石牌（AMWAY 刻字）在花壇後緣、地球底下。 */
-export const SIGN = { x: 140, y: 254, w: 110, h: 34 };
+export const SIGN = { x: 140, y: 306, w: 110, h: 34 };
 
 export type Wedge = { d: string; hit: string; cx: number; cy: number; mid: number };
 
@@ -249,25 +249,30 @@ export function wedgesOf(n: number): Wedge[] {
 /** 整張廣場（不含地球和旗：地球會轉、旗會飄，各自是獨立元件）。fills＝每堂的完成度 0～1（決定花開幾朵、空地還是花）。 */
 export function plazaXml(fills: number[]): string {
   const n = fills.length;
-  let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}">`;
+  let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad7ff"/><stop offset="1" stop-color="#d6efff"/></linearGradient></defs>`;
   g += `<rect width="${VIEW_W}" height="${VIEW_H}" fill="#86d374"/>`;
-  for (let i = 0; i < 40; i += 1) g += `<path d="M${(i * 83) % 390} ${60 + ((i * 47) % 400)} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  g += `<rect x="-2" y="-2" width="394" height="48" fill="url(#sky)"/>`;
+  for (let i = 0; i < 40; i += 1) g += `<path d="M${(i * 83) % 390} ${70 + ((i * 47) % 430)} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
   // 遠景：廠區灰色屋頂與一排樹
-  g += `<rect x="-4" y="-4" width="398" height="40" fill="#a9b2b8" stroke="${INK}" stroke-width="3"/><path d="M0 18H390M60 -2V36M150 -2V36M250 -2V36M340 -2V36" stroke="#8c969c" stroke-width="1.4"/>`;
-  [10, 46, 82, 120, 160, 232, 270, 308, 346, 380].forEach((x, i) => (g += E(x, 40, 17, 13, i % 3 ? "#3f9a4a" : "#2f8f4a", 2.4)));
-  g += tree(360, 70, 0.75, "#9b2f3f") + tree(30, 72, 0.7, "#c8503a");
-  // 磚地：直向主步道（交誼廳入口到最下面）與橫向步道，淺色鑲邊＋磚縫
-  const brick = (d: string) => P(d, "#c8664a", 3) + `<path d="${d}" fill="none" stroke="#f0dcb5" stroke-width="0"/>`;
-  g += brick("M156 170L234 170L286 476L104 476z");
-  g += brick("M-4 330L394 330L394 376L-4 376z");
-  g += `<path d="M156 170L104 476M234 170L286 476" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 336H394M-4 370H394" stroke="#f0dcb5" stroke-width="6"/>`;
-  for (let y = 184; y < 470; y += 16) g += `<path d="M${156 - (y - 170) * 0.17 + 8} ${y}H${234 + (y - 170) * 0.17 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
-  for (let x = 6; x < 390; x += 16) g += `<path d="M${x} 342V366" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="6 5" opacity=".75"/>`;
-  // 八角形交誼廳
+  g += `<rect x="-4" y="24" width="398" height="24" fill="#a9b2b8" stroke="${INK}" stroke-width="3"/><path d="M0 36H390M60 24V48M150 24V48M250 24V48M340 24V48" stroke="#8c969c" stroke-width="1.4"/>`;
+  [4, 40, 76, 114, 154, 236, 274, 312, 350, 386].forEach((x, i) => (g += E(x, 52, 17, 13, i % 3 ? "#3f9a4a" : "#2f8f4a", 2.4)));
+  g += tree(362, 84, 0.75, "#9b2f3f") + tree(26, 86, 0.7, "#c8503a");
+  // 磚地：直向主步道、橫向步道、建築物前左右兩側的道路（照空拍圖的比例：上窄下寬），淺色鑲邊＋磚縫
+  const road = (d: string, fill: string) => P(d, fill, 3);
+  g += road("M-12 214L52 214L74 430L-30 430z", "#bda98c");
+  g += road("M338 214L402 214L420 430L316 430z", "#bda98c");
+  g += `<path d="M52 214L74 430M338 214L316 430" stroke="#f0dcb5" stroke-width="5"/>`;
+  for (let y = 226; y < 430; y += 14) g += `<path d="M-12 ${y}H${52 + (y - 214) * 0.1}" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/><path d="M${338 - (y - 214) * 0.1} ${y}H402" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/>`;
+  g += road("M152 216L238 216L292 520L98 520z", "#c8664a");
+  g += road("M-4 384L394 384L394 428L-4 428z", "#c8664a");
+  g += `<path d="M152 216L98 520M238 216L292 520" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 390H394M-4 422H394" stroke="#f0dcb5" stroke-width="6"/>`;
+  for (let y = 230; y < 514; y += 16) g += `<path d="M${152 - (y - 216) * 0.18 + 8} ${y}H${238 + (y - 216) * 0.18 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
+  for (let x = 6; x < 390; x += 16) g += `<path d="M${x} 396V418" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="6 5" opacity=".75"/>`;
+  // 八角形交誼廳（比螢幕還寬，左右被畫面裁掉）
   g += hallXml(HALL.cx, HALL.cy, HALL.rx, HALL.ry, HALL.h);
-  // 步道兩側成排的圓形灌木與長椅
-  [28, 60, 92].forEach((x) => (g += shrub(x, 296, 15) + shrub(390 - x, 296, 15) + shrub(x, 408, 15) + shrub(390 - x, 408, 15)));
-  g += bench(14, 380) + bench(342, 380);
+  // 兩條側路與中央步道之間的草地：成排的圓形灌木與長椅
+  [[86, 262], [118, 264], [86, 312], [118, 314]].forEach(([x, y]) => (g += shrub(x, y, 16) + shrub(390 - x, y, 16)));
+  g += bench(2, 440) + bench(354, 440);
   // 石牆圓花壇
   const { cx, cy, rx, ry } = PLANTER;
   g += E(cx, cy + 24, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 9, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, "#3a7d3a", 3);
