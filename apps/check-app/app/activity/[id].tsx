@@ -5,6 +5,7 @@ import { KINDS, type ActivityView } from "@check/contract";
 import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
+import { AdaHome } from "@/farm/ada-home";
 import { useApplyTheme } from "@/farm/themes";
 import { LevelBadge } from "@/farm/fx-game";
 import { useData } from "@/state/session";
@@ -24,6 +25,8 @@ export default function ActivityPage() {
   }, [v, lesson]);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const teacher = v.role !== "student";
+  // 美國總部亞達城（2026-12-02）：學員的首頁是空拍廣場，沒有底部選單，所有功能收進交誼廳
+  if (!teacher && v.activity.theme === "ada") return <AdaHome v={v} />;
   const l = v.lessons.find((x) => x.id === lesson) ?? v.lessons[0];
   const fieldLessons: FieldLesson[] = v.lessons.map((x) => ({
     id: x.id,
@@ -77,7 +80,7 @@ export default function ActivityPage() {
       {!teacher ? (
         <View style={{ gap: 8 }}>
           {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => router.push(`/houses/${id}`)} /> : null}
-          <Btn flex={false} kind="grey" icon="storefront-outline" label="農場中心" onPress={() => router.push(`/farm/${id}`)} />
+          <Btn flex={false} kind="grey" icon="storefront-outline" label="交誼廳" onPress={() => router.push(`/farm/${id}`)} />
         </View>
       ) : null}
       {!teacher && v.lessons.length && v.lessons.every((x) => x.items.length > 0 && x.items.every((i) => i.my?.status === "graded")) ? <FarmCelebration total={v.total} /> : null}

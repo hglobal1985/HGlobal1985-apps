@@ -1,37 +1,46 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import type { Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
-import { useSkin } from "@/farm/themes";
+import { FlagHall } from "@/farm/ada-flags";
+import { useFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
 
-type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert";
+type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "flag" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
 const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog", deco_rainbow: "rainbow", deco_flowers: "flowers" };
 
-/** 農場中心：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
+/** 交誼廳（原「農場中心」，杜杜龍 2026-12-02 統一改名）：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
 export default function FarmCenter() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [tab, setTab] = useState<Tab>("task");
   const farm = useData<FarmView>(`/activities/${id}/farm`);
+  const ada = useFarmTheme() === "ada";
+  const { width } = useWindowDimensions();
   return (
-    <Screen title="農場中心">
-      <FarmBanner title="農場中心" sub="任務、商店、圖鑑、排行" right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
-      <Seg<Tab> items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"]]} value={tab} onChange={setTab} />
+    <Screen title="交誼廳">
+      <FarmBanner title="交誼廳" sub={ada ? "任務、商店、圖鑑、排行、展覽館、國旗" : "任務、商店、圖鑑、排行"} right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
+      <Seg<Tab>
+        items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"], ...(ada ? ([["house", "小屋"], ["flag", "國旗"]] as [Tab, string][]) : [])]}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === "task" ? <Tasks id={id} farm={farm} /> : null}
       {tab === "shop" ? <Shop onChange={farm.reload} /> : null}
       {tab === "book" ? <Book farm={farm.data} /> : null}
       {tab === "rank" ? <Rank id={id} /> : null}
       {tab === "show" ? <Showcase id={id} /> : null}
       {tab === "cert" ? <Cert id={id} /> : null}
+      {tab === "house" ? <MyHouse id={id} /> : null}
+      {tab === "flag" ? <FlagHall width={Math.min(width, 720) - 24} /> : null}
     </Screen>
   );
 }
@@ -271,5 +280,21 @@ function Cert({ id }: { id: string }) {
         <Text style={{ color: "#6e4f30", fontSize: 13, fontWeight: "700" }}>頒發日期 {v.issuedOn}</Text>
       </Pressable>
     </PixelBox>
+  );
+}
+
+/** 小屋（美國總部亞達城風格：原本首頁上的選小屋、本組名單、確認組員作業，全部搬進交誼廳）。 */
+function MyHouse({ id }: { id: string }) {
+  const a = useData<ActivityView>(`/activities/${id}`);
+  const v = a.data;
+  if (!v) return a.error ? <Note tone="bad">{a.error}</Note> : <Loading />;
+  return (
+    <FarmPanel tone="wood" gap={8}>
+      <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
+      {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => router.push(`/houses/${id}`)} /> : null}
+      {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => router.push(`/groups/${id}`)} /> : null}
+      {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => router.push(`/review/${id}`)} /> : null}
+      <Btn flex={false} kind="grey" label="農場日誌" onPress={() => router.push(`/journal/${id}`)} />
+    </FarmPanel>
   );
 }

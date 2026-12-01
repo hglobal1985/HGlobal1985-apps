@@ -41,6 +41,8 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ocean");
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "crayon" })).status, 200, "蠟筆塗鴉");
   assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "crayon");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "ada" })).status, 200, "美國總部亞達城");
+  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ada");
   assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "garden" })).status, 403, "學員仍不能改風格");
   await call("admin1", "PATCH", `/activities/${id}`, { theme: "garden" });
 
