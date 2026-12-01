@@ -8,7 +8,7 @@
  */
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type TextStyle } from "react-native";
+import { Animated, Easing, Platform, Pressable, Text, View, type LayoutChangeEvent, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
@@ -19,7 +19,7 @@ import { Avatar, goBack, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
 import { AMWAY_MARKETS } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flags";
-import { butterflyXml, chickXml, cloudXml, fillOf, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, chickXml, cloudXml, fillOf, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { useAdaHomeFlag } from "./ada-dock";
@@ -97,13 +97,33 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
   );
 }
 
+/** 會轉的地球：每 0.11 秒轉 6 度，約 6.6 秒轉一整圈（360 度）；只重畫地球這一小塊。 */
+function SpinningGlobe({ s }: { s: number }) {
+  const reduce = useReduceMotion();
+  const [lon, setLon] = useState(-72);
+  useEffect(() => {
+    if (reduce) return;
+    const id = setInterval(() => setLon((l) => l + 6), 110);
+    return () => clearInterval(id);
+  }, [reduce]);
+  const xml = useMemo(() => globeSvg(GLOBE.cx, GLOBE.cy, GLOBE.r, lon), [lon]);
+  const box = (GLOBE.r * 2 + 12) * s;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: (GLOBE.cx - GLOBE.r - 6) * s, top: (GLOBE.cy - GLOBE.r - 6) * s }}>
+      <SvgXml xml={xml} width={box} height={box} />
+    </View>
+  );
+}
+
 export function AdaHome({ v }: { v: ActivityView }) {
   useAdaHomeFlag();
   const { me } = useSession();
   const insets = useSafeAreaInsets();
-  const { width: winW } = useWindowDimensions();
-  const W = Math.min(winW, 480);
-  const s = W / VIEW_W;
+  // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
+  const [area, setArea] = useState({ w: 390, h: 520 });
+  const onArea = (e: LayoutChangeEvent) => setArea({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) });
+  const s = Math.max(0.5, Math.min(area.w / VIEW_W, area.h / VIEW_H, 1.5));
+  const W = Math.round(VIEW_W * s);
   const reduce = useReduceMotion();
   const rows: Row[] = useMemo(
     () =>
@@ -175,18 +195,14 @@ export function AdaHome({ v }: { v: ActivityView }) {
     setSel(id);
     setOpen(true);
   };
-  const plazaH = VIEW_H * s;
-  const skyH = 150;
+  const plazaH = Math.round(VIEW_H * s);
   const unread = me?.unread ?? 0;
   const left = cur ? leftText(cur.dueAt) : "";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#86d374" }}>
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: skyH + insets.top, backgroundColor: "#86d374" }} />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 170 + insets.bottom, alignItems: "center" }} showsVerticalScrollIndicator={false}>
-        <View style={{ width: W }}>
-          <Cloud x={W * 0.04} y={60} w={72} ms={9000} />
-          <Cloud x={W * 0.62} y={96} w={58} ms={12000} delay={1500} />
+    <View style={{ flex: 1, backgroundColor: "#86d374", paddingTop: insets.top + 8 }}>
+      <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
+        <View>
           {/* 左上：返回、頭像（＝我的）、金幣（總分）、星星 */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10 }}>
             <Squish onPress={goBack} accessibilityRole="button" accessibilityLabel="回作業清單">
@@ -220,8 +236,11 @@ export function AdaHome({ v }: { v: ActivityView }) {
             <OutlinedText size={29}>{v.activity.title}</OutlinedText>
             <OutlinedText size={13} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
           </View>
-          {/* 廣場 */}
-          <View style={{ width: W, height: plazaH, marginTop: 4 }}>
+        </View>
+      </View>
+      {/* 廣場：占滿標題與底部按鈕之間的空間，等比例縮放，不能上下滑 */}
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} onLayout={onArea}>
+          <View style={{ width: W, height: plazaH }}>
             <SvgXml xml={xml} width={W} height={plazaH} />
             <View pointerEvents="none" style={{ position: "absolute", left: 30 * s, top: (HALL.y + 40) * s }}>
               <Hop height={5} pause={1800}>
@@ -230,6 +249,8 @@ export function AdaHome({ v }: { v: ActivityView }) {
                 </View>
               </Hop>
             </View>
+            <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
+            <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
             {/* 花圃點擊區＋目前這堂的閃爍輪廓 */}
             <Svg width={W} height={plazaH} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} style={{ position: "absolute", left: 0, top: 0 }}>
               {wedges.map((w, i) => (
@@ -242,7 +263,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
               accessibilityRole="button"
               accessibilityLabel="交誼廳：任務、商店、圖鑑、排行、展覽館、國旗"
               onPress={() => router.push(`/farm/${v.activity.id}`)}
-              style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h * s }}
+              style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
             />
             {/* 堂名牌 */}
             {wedges.map((w, i) => {
@@ -280,6 +301,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
             <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
               <WavingFlag market={AMWAY_MARKETS[1]} width={Math.round(72 * s)} phase={2} />
             </View>
+            <SpinningGlobe s={s} />
             <Butterfly w={W} />
             <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
               <Hop height={9} pause={700}>
@@ -301,10 +323,9 @@ export function AdaHome({ v }: { v: ActivityView }) {
               </View>
             </Squish>
           </View>
-        </View>
-      </ScrollView>
-      {/* 底部：目前這堂的資訊＋開始作業 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 12, alignItems: "center", gap: 8 }}>
+      </View>
+      {/* 底部：目前這堂的資訊＋開始作業（獨立一列，不蓋住花園） */}
+      <View style={{ paddingBottom: insets.bottom + 10, paddingTop: 4, alignItems: "center", gap: 6 }}>
         {cur ? (
           <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 5 }]}>
             <Text style={{ fontWeight: "900", color: INK, fontSize: 13 }}>{cur.title}</Text>
@@ -317,8 +338,8 @@ export function AdaHome({ v }: { v: ActivityView }) {
         ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(W - 80, 340) }}>
           <Animated.View style={[{ transform: [{ scale: press }] }, wiggle]}>
-            <View style={{ height: 62, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>
-              <OutlinedText size={26} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始作業" : "看這堂成果"}</OutlinedText>
+            <View style={{ height: 54, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>
+              <OutlinedText size={23} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始作業" : "看這堂成果"}</OutlinedText>
               {cur ? <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800", marginTop: -2 }}>{todo ? `${cur.title}・${todo.name}` : `${cur.title}已全部完成`}</Text> : null}
             </View>
           </Animated.View>

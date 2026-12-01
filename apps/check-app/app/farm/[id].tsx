@@ -1,6 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SvgXml } from "react-native-svg";
 import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
@@ -8,12 +11,14 @@ import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
-import { HallInterior } from "@/farm/ada-interior";
+import { DockButton } from "@/farm/ada-dock";
+import { AMWAY_MARKETS } from "@/farm/ada-flag-data";
 import { FlagHall } from "@/farm/ada-flags";
+import { HallInterior } from "@/farm/ada-interior";
 import { useFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
+import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "flag" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
@@ -22,28 +27,70 @@ const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", 
 /** 交誼廳（原「農場中心」，杜杜龍 2026-12-02 統一改名）：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
 export default function FarmCenter() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return useFarmTheme() === "ada" ? <AdaHall id={id} /> : <ClassicHall id={id} />;
+}
+
+function ClassicHall({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>("task");
   const farm = useData<FarmView>(`/activities/${id}/farm`);
-  const ada = useFarmTheme() === "ada";
-  const { width } = useWindowDimensions();
   return (
     <Screen title="交誼廳">
-      {ada ? <HallInterior width={Math.min(width, 720) - 24} coins={farm.data?.coins} /> : null}
-      {ada ? null : <FarmBanner title="交誼廳" sub={ada ? "任務、商店、圖鑑、排行、展覽館、國旗" : "任務、商店、圖鑑、排行"} right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />}
-      <Seg<Tab>
-        items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"], ...(ada ? ([["house", "小屋"], ["flag", "國旗"]] as [Tab, string][]) : [])]}
-        value={tab}
-        onChange={setTab}
-      />
+      <FarmBanner title="交誼廳" sub="任務、商店、圖鑑、排行" right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
+      <Seg<Tab> items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"]]} value={tab} onChange={setTab} />
       {tab === "task" ? <Tasks id={id} farm={farm} /> : null}
       {tab === "shop" ? <Shop onChange={farm.reload} /> : null}
       {tab === "book" ? <Book farm={farm.data} /> : null}
       {tab === "rank" ? <Rank id={id} /> : null}
       {tab === "show" ? <Showcase id={id} /> : null}
       {tab === "cert" ? <Cert id={id} /> : null}
-      {tab === "house" ? <MyHouse id={id} /> : null}
-      {tab === "flag" ? <FlagHall width={Math.min(width, 720) - 24} /> : null}
     </Screen>
+  );
+}
+
+/**
+ * 美國總部亞達城的交誼廳（杜杜龍 2026-12-02）：所有功能放在同一個畫面、不用上下滑，沒有上方工具列；
+ * 金色大理石牆＋玻璃展板的場景，下方是一排排功能按鈕（樣式同首頁「老師回覆」：圖示方框＋描邊字）；
+ * 按一個功能就從下面拉起面板顯示內容（面板裡才可以捲動）。
+ */
+function AdaHall({ id }: { id: string }) {
+  const farm = useData<FarmView>(`/activities/${id}/farm`);
+  const act = useData<ActivityView>(`/activities/${id}`);
+  const insets = useSafeAreaInsets();
+  const [box, setBox] = useState({ w: 390, h: 640 });
+  const [panel, setPanel] = useState<Tab | null>(null);
+  const { width } = useWindowDimensions();
+  const buttons: { key: Tab; label: string; art?: ArtName; icon?: ReactNode; badge?: number }[] = [
+    { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
+    { key: "shop", label: "商店", art: "bag" },
+    { key: "book", label: "圖鑑", art: "flowers" },
+    { key: "rank", label: "排行", art: "trophy" },
+    { key: "show", label: "展覽館", art: "sign" },
+    { key: "cert", label: "證書", art: "star" },
+    { key: "house", label: "小屋", art: "house" },
+    { key: "flag", label: "國旗", icon: <SvgXml xml={AMWAY_MARKETS[1].svg} width={42} height={28} /> },
+  ];
+  const label = buttons.find((x) => x.key === panel)?.label;
+  return (
+    <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
+      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} />
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 14, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 14, paddingHorizontal: 8 }}>
+        {buttons.map((b) => (
+          <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
+            <DockButton art={b.art} icon={b.icon} label={b.label} badge={b.badge || undefined} onPress={() => setPanel(b.key)} />
+          </View>
+        ))}
+      </View>
+      <Sheet open={panel !== null} onClose={() => setPanel(null)} title={label}>
+        {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
+        {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
+        {panel === "book" ? <Book farm={farm.data} /> : null}
+        {panel === "rank" ? <Rank id={id} /> : null}
+        {panel === "show" ? <Showcase id={id} /> : null}
+        {panel === "cert" ? <Cert id={id} /> : null}
+        {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} /> : null}
+        {panel === "flag" ? <FlagHall width={Math.min(width, 720) - 48} /> : null}
+      </Sheet>
+    </View>
   );
 }
 
@@ -286,10 +333,8 @@ function Cert({ id }: { id: string }) {
 }
 
 /** 小屋（美國總部亞達城風格：原本首頁上的選小屋、本組名單、確認組員作業，全部搬進交誼廳）。 */
-function MyHouse({ id }: { id: string }) {
-  const a = useData<ActivityView>(`/activities/${id}`);
-  const v = a.data;
-  if (!v) return a.error ? <Note tone="bad">{a.error}</Note> : <Loading />;
+function MyHouse({ id, v, error }: { id: string; v: ActivityView | null; error: string | null }) {
+  if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
   return (
     <FarmPanel tone="wood" gap={8}>
       <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
