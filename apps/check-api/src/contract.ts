@@ -5,7 +5,7 @@ export type Kind = "photo" | "video" | "file" | "link" | "text";
 export type SubStatus = "draft" | "submitted" | "leader_ok" | "returned" | "graded";
 export type Role = "student" | "teacher" | "manager";
 /** 畫面風格編號（每份作業一個，只有該作業的管理員能指定；前端的風格登錄表在 apps/check-app/src/farm/themes.ts，新增風格兩邊都要加）。 */
-export const THEME_IDS = ["garden", "pixel", "ocean"] as const;
+export const THEME_IDS = ["garden", "pixel", "ocean", "crayon"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export type GroupMode = "teacher" | "leader" | "self";
 export const GROUP_MODES: Record<GroupMode, string> = { teacher: "老師指定", leader: "屋長邀請", self: "學員自選" };

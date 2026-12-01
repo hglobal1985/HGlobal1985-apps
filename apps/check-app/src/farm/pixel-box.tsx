@@ -41,6 +41,19 @@ const PAPER_OCEAN: PaperTable = {
   blue: { fill: "#d4e8fb", edge: "#5a8ac0", stitch: "#8ab0d8" },
   sky: { fill: "#e3f0fb", edge: "#7aa0c0", stitch: "#a8c8e0" },
 };
+const PAPER_CRAYON: PaperTable = {
+  cream: { fill: "#fffdf0", edge: "#4a3a5a", stitch: "#4a3a5a" },
+  wood: { fill: "#fff2b8", edge: "#4a3a5a", stitch: "#4a3a5a" },
+  dirt: { fill: "#d9964a", edge: "#4a3a5a", stitch: "#4a3a5a" },
+  green: { fill: "#d2f4cc", edge: "#2a8a38", stitch: "#2a8a38" },
+  gold: { fill: "#ffe27a", edge: "#a8661a", stitch: "#a8661a" },
+  red: { fill: "#ffd0c8", edge: "#b8261c", stitch: "#b8261c" },
+  blue: { fill: "#cfe4ff", edge: "#1f5aa8", stitch: "#1f5aa8" },
+  sky: { fill: "#dcefff", edge: "#4a3a5a", stitch: "#4a3a5a" },
+};
+/** 手繪感：四個角圓的大小不一樣，像用手畫出來的框。 */
+const HAND_RADII: ViewStyle = { borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 10 };
+const handLift = (on: boolean): ViewStyle => (on ? { shadowColor: "#4a3a5a", shadowOffset: { width: 3, height: 4 }, shadowOpacity: 0.28, shadowRadius: 0, elevation: 2 } : {});
 const PAPER_GARDEN: PaperTable = {
   cream: { fill: "#fff6e0", edge: "#a9854f", stitch: "#d8b878" },
   wood: { fill: "#f0d9a8", edge: "#a9854f", stitch: "#c9a96a" },
@@ -53,7 +66,14 @@ const PAPER_GARDEN: PaperTable = {
 };
 const lift = (on: boolean): ViewStyle => (on ? { shadowColor: "#3a2410", shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 } : {});
 function PaperBox({ theme, children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { theme: ThemeId; children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
-  const t = (theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
+  const hand = useSkin().hand;
+  const t = (theme === "crayon" ? PAPER_CRAYON : theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
+  if (hand)
+    return (
+      <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 3, padding: pad, ...HAND_RADII, ...handLift(shadow) }, style]}>
+        <View style={[{ gap }, innerStyle]}>{children}</View>
+      </View>
+    );
   return (
     <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 1.8, borderRadius: 9, padding: pad, ...lift(shadow) }, style]}>
       <View pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: 4, bottom: 4, borderRadius: 6, borderWidth: 1.2, borderColor: t.stitch, borderStyle: "dashed" }} />
@@ -95,6 +115,25 @@ function PaperButton({ label, onPress, tone = "green", disabled, small, icon, fl
   const solid = tone === "green" ? { bg: sk.accent, edge: sk.accentEdge, fg: "#fff" } : tone === "red" ? { bg: "#c8402e", edge: "#8f2a1e", fg: "#fff" } : null;
   const soft = tone === "cream" ? { bg: sk.cream, edge: sk.edge, fg: sk.accentEdge, dash: sk.accent } : tone === "gold" ? { bg: "#ffe9a8", edge: "#c9a24a", fg: "#7a5410", dash: "#d8b050" } : tone === "sky" || tone === "blue" ? { bg: "#d4e8fb", edge: "#6a9ac8", fg: "#2f5a80", dash: "#8ab0d8" } : { bg: sk.wood, edge: sk.edge, fg: "#3d3020", dash: sk.stitch };
   const c: { bg: string; edge: string; fg: string; dash?: string } = solid ?? soft;
+  if (sk.hand)
+    // 手繪感按鈕：粗框、不規則圓角、硬陰影，字帶一點深色描邊
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !!disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [{ opacity: disabled ? 0.55 : 1, flex: flex ? 1 : undefined, transform: [{ translateY: pressed ? 3 : 0 }] }, style]}
+      >
+        <View style={{ backgroundColor: c.bg, borderColor: solid ? c.edge : sk.edge, borderWidth: 3, ...HAND_RADII, minHeight: small ? 38 : 50, paddingHorizontal: small ? 14 : 18, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, ...handLift(true) }}>
+          {icon}
+          <Text numberOfLines={1} style={[{ color: c.fg, fontWeight: "800", fontSize: small ? 15 : 17, letterSpacing: 1, ...(solid ? { textShadowColor: c.edge, textShadowOffset: { width: 1.5, height: 1.5 }, textShadowRadius: 0 } : null) }, textStyle]}>
+            {label}
+          </Text>
+        </View>
+      </Pressable>
+    );
   return (
     <Pressable
       accessibilityRole="button"

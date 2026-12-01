@@ -118,7 +118,7 @@ export function Chip({ label, tone = "plain", onPress }: { label: string; tone?:
   const active = !!onPress && tone !== "plain";
   const t = onPress ? (active ? { bg: sk.accent, fg: "#fff" } : CHIP.plain) : CHIP[tone];
   const box = (
-    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: garden ? 1.6 : 2, borderRadius: garden ? 14 : 0, borderColor: sk.edge }}>
+    <View style={{ minHeight: onPress ? 40 : 26, paddingHorizontal: onPress ? 14 : 8, justifyContent: "center", backgroundColor: t.bg, borderWidth: sk.hand ? 2.5 : garden ? 1.6 : 2, borderRadius: sk.hand ? 10 : garden ? 14 : 0, borderColor: sk.edge }}>
       <Text style={{ fontSize: onPress ? 15 : 13, fontWeight: "800", color: t.fg }}>{label}</Text>
     </View>
   );
@@ -171,7 +171,7 @@ export function Field(props: TextInputProps & { label?: string }) {
         placeholderTextColor={c.textMuted}
         accessibilityLabel={label ?? rest.placeholder}
         {...rest}
-        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: sk.edge, borderRadius: garden ? 10 : 0, backgroundColor: "#fffdf8" }, style]}
+        style={[styles.input, typeScale.body, rest.multiline && styles.multiline, { color: c.text, borderColor: sk.edge, borderWidth: sk.hand ? 2.5 : undefined, borderRadius: sk.hand ? 12 : garden ? 10 : 0, backgroundColor: "#fffdf8" }, style]}
       />
     </View>
   );

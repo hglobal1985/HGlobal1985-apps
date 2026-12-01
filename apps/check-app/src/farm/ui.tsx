@@ -10,7 +10,7 @@ import type { Wallet } from "@check/contract";
 import { Sprite, Tiled } from "./sprite";
 import { Banner } from "./vec";
 import { useTheme } from "@/theme/theme";
-import { useSkin } from "./themes";
+import { useFarmTheme, useSkin } from "./themes";
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 export const Mci = ({ name, size = 24, color = F.text }: { name: string; size?: number; color?: string }) => <MaterialCommunityIcons name={name as IconName} size={size} color={color} />;
@@ -165,11 +165,12 @@ export function FarmBanner({ title, sub, right, scene = "home" }: { title: strin
   const rainbow = !!w?.equipped.includes("deco_rainbow");
   const flowers = !!w?.equipped.includes("deco_flowers");
   const sk = useSkin();
+  const themeId = useFarmTheme();
   if (sk.paper) {
     return (
       <PixelBox tone="sky" pad={0} gap={0} innerStyle={{ gap: 0 }}>
         <View style={{ height: 152, overflow: "hidden", borderRadius: 6 }} accessible={false}>
-          <Banner colors={sk.scene} />
+          <Banner colors={sk.scene} theme={themeId} />
           {rainbow ? <Sprite name="rainbow" px={3} style={{ position: "absolute", left: 96, top: 36, opacity: 0.9 }} /> : null}
           {flowers ? [0, 1, 2].map((i) => <Sprite key={i} name="flowers" px={2} style={{ position: "absolute", left: 20 + i * 110, bottom: 2 }} />) : null}
           <Bob px={3} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Bob>
