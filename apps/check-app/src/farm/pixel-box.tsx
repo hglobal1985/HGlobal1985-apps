@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Animated, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { useEnter, usePressSquish, useWiggle } from "./fx";
 import { useFarmTheme, useSkin, type ThemeId } from "./themes";
 
 /**
@@ -67,12 +68,13 @@ const PAPER_GARDEN: PaperTable = {
 const lift = (on: boolean): ViewStyle => (on ? { shadowColor: "#3a2410", shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 } : {});
 function PaperBox({ theme, children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { theme: ThemeId; children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
   const hand = useSkin().hand;
+  const enter = useEnter(hand); // 蠟筆風格：卡片進場時一張接一張彈出來
   const t = (theme === "crayon" ? PAPER_CRAYON : theme === "ocean" ? PAPER_OCEAN : PAPER_GARDEN)[tone];
   if (hand)
     return (
-      <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 3, padding: pad, ...HAND_RADII, ...handLift(shadow) }, style]}>
+      <Animated.View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 3, padding: pad, ...HAND_RADII, ...handLift(shadow) }, style, enter]}>
         <View style={[{ gap }, innerStyle]}>{children}</View>
-      </View>
+      </Animated.View>
     );
   return (
     <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 1.8, borderRadius: 9, padding: pad, ...lift(shadow) }, style]}>
@@ -112,6 +114,8 @@ type BtnProps = { label: string; onPress: () => void; tone?: BoxTone; disabled?:
 /** 花園手帳風格的按鈕：主要動作＝玫瑰粉實心；取消＝奶油紙標籤加粉紅虛線；其他＝牛皮紙標籤。 */
 function PaperButton({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: BtnProps) {
   const sk = useSkin();
+  const press = usePressSquish(sk.hand); // 蠟筆風格：按下「啵」一下（彈簧）
+  const wiggle = useWiggle(sk.hand && tone === "green" && !disabled); // 主要按鈕隔幾秒搖一搖
   const solid = tone === "green" ? { bg: sk.accent, edge: sk.accentEdge, fg: "#fff" } : tone === "red" ? { bg: "#c8402e", edge: "#8f2a1e", fg: "#fff" } : null;
   const soft = tone === "cream" ? { bg: sk.cream, edge: sk.edge, fg: sk.accentEdge, dash: sk.accent } : tone === "gold" ? { bg: "#ffe9a8", edge: "#c9a24a", fg: "#7a5410", dash: "#d8b050" } : tone === "sky" || tone === "blue" ? { bg: "#d4e8fb", edge: "#6a9ac8", fg: "#2f5a80", dash: "#8ab0d8" } : { bg: sk.wood, edge: sk.edge, fg: "#3d3020", dash: sk.stitch };
   const c: { bg: string; edge: string; fg: string; dash?: string } = solid ?? soft;
@@ -124,14 +128,16 @@ function PaperButton({ label, onPress, tone = "green", disabled, small, icon, fl
         accessibilityState={{ disabled: !!disabled }}
         disabled={disabled}
         onPress={onPress}
-        style={({ pressed }) => [{ opacity: disabled ? 0.55 : 1, flex: flex ? 1 : undefined, transform: [{ translateY: pressed ? 3 : 0 }] }, style]}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={[{ opacity: disabled ? 0.55 : 1, flex: flex ? 1 : undefined }, style]}
       >
-        <View style={{ backgroundColor: c.bg, borderColor: solid ? c.edge : sk.edge, borderWidth: 3, ...HAND_RADII, minHeight: small ? 38 : 50, paddingHorizontal: small ? 14 : 18, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, ...handLift(true) }}>
+        <Animated.View style={[{ backgroundColor: c.bg, borderColor: solid ? c.edge : sk.edge, borderWidth: 3, ...HAND_RADII, minHeight: small ? 38 : 50, paddingHorizontal: small ? 14 : 18, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, ...handLift(true) }, wiggle, press.style]}>
           {icon}
           <Text numberOfLines={1} style={[{ color: c.fg, fontWeight: "800", fontSize: small ? 15 : 17, letterSpacing: 1, ...(solid ? { textShadowColor: c.edge, textShadowOffset: { width: 1.5, height: 1.5 }, textShadowRadius: 0 } : null) }, textStyle]}>
             {label}
           </Text>
-        </View>
+        </Animated.View>
       </Pressable>
     );
   return (

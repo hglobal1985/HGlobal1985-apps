@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { useApplyTheme } from "@/farm/themes";
+import { LevelBadge } from "@/farm/fx-game";
 import { useData } from "@/state/session";
 import { Btn, Card, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
 import { F } from "@/farm/palette";
@@ -64,6 +65,7 @@ export default function ActivityPage() {
             </View>
           </View>
           <Progress value={v.total / 100} />
+          <LevelBadge total={v.total} />
           {v.groupId ? (
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Btn small kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => router.push(`/groups/${id}`)} />

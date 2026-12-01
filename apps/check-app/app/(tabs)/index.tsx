@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import type { ActivityCard } from "@check/contract";
 import { api } from "@/api/client";
 import { dateOnly, leftText, parseTw, shortDue } from "@/format";
+import { LevelBadge } from "@/farm/fx-game";
 import { useData, useSession } from "@/state/session";
 import { Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 import { Bob } from "@/farm/anim";
@@ -73,6 +74,7 @@ function ActivityHero({ a }: { a: ActivityCard }) {
             </View>
           </View>
           <Progress value={a.total / 100} />
+          <LevelBadge total={a.total} />
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
             <Tag label={`待繳 ${a.todo}`} />
             {a.returned ? <Tag label={`退回 ${a.returned}`} /> : null}

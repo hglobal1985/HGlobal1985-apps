@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Bob, Drift, Pop } from "./anim";
+import { Floaters, Hop, Twinkle } from "./fx";
 import { Sprite, Tiled } from "./sprite";
 import { useFarmTheme, useSkin } from "./themes";
 import { Bouquet } from "./vec";
@@ -12,7 +13,17 @@ export function TitleScene({ children }: { children: ReactNode }) {
   if (sk.paper) {
     return (
       <View style={{ flex: 1, backgroundColor: sk.table, overflow: "hidden" }}>
-        <View style={{ alignItems: "center", paddingTop: 36 }}><Bob px={4}>{theme === "crayon" ? <Sprite name="tomato" px={11} /> : <Bouquet size={190} />}</Bob></View>
+        {sk.hand ? <Floaters /> : null}
+        <View style={{ alignItems: "center", paddingTop: 36 }}>{theme === "crayon" ? (
+            <View>
+              <Hop height={22} pause={700}><Sprite name="tomato" px={11} /></Hop>
+              <Twinkle size={22} style={{ right: -14, top: 6 }} />
+              <Twinkle size={16} color="#ff6f91" style={{ left: -12, top: 30 }} delay={500} />
+              <Twinkle size={18} color="#3d8bf2" style={{ right: 4, bottom: 40 }} delay={1000} />
+            </View>
+          ) : (
+            <Bob px={4}><Bouquet size={190} /></Bob>
+          )}</View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 20 }}>
           <Pop style={{ width: "100%", maxWidth: 380 }}>{children}</Pop>
         </View>

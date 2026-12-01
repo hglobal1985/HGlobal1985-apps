@@ -7,6 +7,7 @@ import { VideoViewer } from "@/ui/video-viewer";
 import type { CommentView, FileView } from "@check/contract";
 import { api, API_BASE, openFile } from "@/api/client";
 import { PixelBox } from "@/farm/pixel-box";
+import { useSkin } from "@/farm/themes";
 import { useColors } from "@/kit";
 import { Avatar, Btn, confirmSheet, Field, flash, flashError, Section, Sheet, T } from "@/kit";
 
@@ -15,6 +16,7 @@ const QUICK = ["👍 做得好", "🌱 加油", "🎉 太棒了", "💪 很用�
 const ICON: Record<FileView["kind"], keyof typeof Ionicons.glyphMap> = { photo: "image-outline", video: "play-circle-outline", file: "document-text-outline", link: "link-outline", text: "create-outline" };
 
 export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f: FileView) => void }) {
+  const sk = useSkin();
   const c = useColors();
   const [text, setText] = useState<FileView | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
@@ -45,7 +47,7 @@ export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f
           accessibilityRole="button"
           accessibilityLabel={`打開 ${f.name}`}
           onPress={() => open(f)}
-          style={{ width: "31%", aspectRatio: 1, borderRadius: 0, borderWidth: 3, borderColor: "#6e4322", backgroundColor: f.kind === "photo" ? "#e8cf90" : f.kind === "video" ? "#2e1b10" : "#f2cb90", alignItems: "center", justifyContent: "center", padding: 6, gap: 4 }}
+          style={{ width: "31%", aspectRatio: 1, borderRadius: sk.hand ? 14 : 0, borderWidth: 3, borderColor: sk.hand ? sk.edge : "#6e4322", overflow: "hidden", backgroundColor: f.kind === "photo" ? "#e8cf90" : f.kind === "video" ? "#2e1b10" : "#f2cb90", alignItems: "center", justifyContent: "center", padding: 6, gap: 4 }}
         >
           {f.kind === "photo" && f.url ? (
             <Image source={{ uri: API_BASE + f.url }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} accessibilityLabel={f.name} />
@@ -86,6 +88,7 @@ export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f
 }
 
 export function Comments({ submissionId, comments, onChange, canModerate }: { submissionId: string; comments: CommentView[]; onChange: () => void; canModerate?: boolean }) {
+  const sk = useSkin();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<CommentView | null>(null);
@@ -127,7 +130,7 @@ export function Comments({ submissionId, comments, onChange, canModerate }: { su
             accessibilityLabel={`快速留言：${q}`}
             disabled={busy}
             onPress={() => void send(q)}
-            style={{ minHeight: 40, paddingHorizontal: 10, justifyContent: "center", backgroundColor: "#fff0c6", borderWidth: 2, borderColor: "#6e4322" }}
+            style={{ minHeight: 40, paddingHorizontal: 10, justifyContent: "center", backgroundColor: "#fff0c6", borderWidth: sk.hand ? 2.5 : 2, borderColor: sk.hand ? sk.edge : "#6e4322", borderRadius: sk.hand ? 12 : 0 }}
           >
             <Text style={{ fontSize: 14, fontWeight: "800", color: "#4a2c14" }}>{q}</Text>
           </Pressable>

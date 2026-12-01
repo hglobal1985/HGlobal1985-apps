@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Easing, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Bob, Drift, Sway, useReduceMotion } from "./anim";
+import { BannerFx, CropFx, Hop, Squish, StarsRow, Twinkle, useCountUp } from "./fx";
 import type { ArtName } from "./art";
 import { F } from "./palette";
 import { PixelBox, type BoxTone } from "./pixel-box";
@@ -64,10 +65,15 @@ export function Coin({ size = 24, spin }: { size?: number; spin?: boolean }) {
 }
 
 export function CoinBadge({ value, label }: { value: number | string; label?: string }) {
+  const hand = useSkin().hand;
+  const num = useCountUp(typeof value === "number" ? value : 0, hand && typeof value === "number"); // 蠟筆風格：分數從 0 滾上去
   return (
     <PixelBox tone="wood" bw={2} pad={5} gap={0} innerStyle={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
-      <Coin size={24} spin />
-      <GameText size={20}>{value}</GameText>
+      <View>
+        <Coin size={24} spin />
+        {hand ? <Twinkle size={10} style={{ right: -4, top: -4 }} /> : null}
+      </View>
+      <GameText size={20}>{hand && typeof value === "number" ? num : value}</GameText>
       {label ? <Text style={{ color: F.muted, fontSize: 12, fontWeight: "700" }}>{label}</Text> : null}
     </PixelBox>
   );
@@ -80,6 +86,7 @@ export function Crop({ state, size = 32, delay = 0 }: { state: CropState; size?:
   const name = CROP_ART[state] ?? "seed";
   const px = Math.max(1, Math.round(size / 16));
   const s = <Sprite name={name} px={px} />;
+  if (useSkin().hand) return <CropFx state={state} delay={delay}>{s}</CropFx>; // 蠟筆風格：作物各自「活著」
   return state === "graded" || state === "submitted" || state === "leader_ok" ? <Sway delay={delay} deg={3}>{s}</Sway> : s;
 }
 
@@ -95,8 +102,10 @@ export function SoilBed({ children, style, selected }: { children?: ReactNode; s
 export type FieldLesson = { id: string; title: string; states: CropState[]; hint?: string };
 /** 農田：每一堂是一塊翻好的田，田裡的作物＝這堂每個作業項目的狀態。點田就切換到那一堂。 */
 export function FarmField({ lessons, value, onChange }: { lessons: FieldLesson[]; value: string; onChange: (id: string) => void }) {
-  // 花園手帳：花壇總覽——每一堂是一座木框花壇，盆栽排成一列；已開花的數量寫在花壇上
   const sk = useSkin();
+  // 蠟筆塗鴉：每張課程卡固定一樣高（容納 6 個作業、兩排），不管這堂有幾個作業；有三顆星評價與動畫
+  if (sk.hand) return <CrayonField lessons={lessons} value={value} onChange={onChange} />;
+  // 花園手帳：花壇總覽——每一堂是一座木框花壇，盆栽排成一列；已開花的數量寫在花壇上
   if (sk.paper)
     return (
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -173,7 +182,8 @@ export function FarmBanner({ title, sub, right, scene = "home" }: { title: strin
           <Banner colors={sk.scene} theme={themeId} />
           {rainbow ? <Sprite name="rainbow" px={3} style={{ position: "absolute", left: 96, top: 36, opacity: 0.9 }} /> : null}
           {flowers ? [0, 1, 2].map((i) => <Sprite key={i} name="flowers" px={2} style={{ position: "absolute", left: 20 + i * 110, bottom: 2 }} />) : null}
-          <Bob px={3} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Bob>
+          {sk.hand ? <BannerFx /> : null}
+          {sk.hand ? <Hop height={14} pause={500} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Hop> : <Bob px={3} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Bob>}
           <View style={{ position: "absolute", top: 10, left: 14, right: 14, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1, backgroundColor: "rgba(255,246,224,0.9)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", maxWidth: "70%" }}>
               <GameText size={20}>{title}</GameText>
@@ -226,5 +236,50 @@ export function FarmCelebration({ total }: { total: number }) {
       <GameText size={24}>豐收慶典！</GameText>
       <Text style={{ color: F.muted, fontWeight: "700", textAlign: "center" }}>每一塊田都收成了，你一共收了 {total} 枚金幣。</Text>
     </PixelBox>
+  );
+}
+
+const CRAYON_CROP_AREA = 84; // 兩排作物的高度（6 個作業）；每張課程卡一律這個高度
+function CrayonField({ lessons, value, onChange }: { lessons: FieldLesson[]; value: string; onChange: (id: string) => void }) {
+  const sk = useSkin();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      {lessons.map((l, i) => {
+        const on = l.id === value;
+        const total = l.states.length;
+        const filled = l.states.filter((s) => s === "graded" || s === "submitted" || s === "leader_ok").length;
+        const done = total > 0 && l.states.every((s) => s === "graded");
+        const ratio = total ? filled / total : 0;
+        const stars = ratio >= 1 ? 3 : ratio >= 0.6 ? 2 : ratio > 0 ? 1 : 0;
+        const shown: CropState[] = l.states.length ? l.states.slice(0, 6) : ["none"];
+        const card = (
+          <View style={{ height: 146, backgroundColor: on ? sk.wood : sk.cream, borderRadius: 14, borderTopRightRadius: 8, borderBottomLeftRadius: 8, borderWidth: 3, borderColor: on ? sk.accent : sk.edge, overflow: "hidden" }}>
+            <View style={{ height: CRAYON_CROP_AREA, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignContent: "center", paddingHorizontal: 2 }}>
+              {shown.map((s, k) => (
+                <View key={k} style={{ width: 31, height: 40, alignItems: "center", justifyContent: "flex-end" }}>
+                  <Crop state={s} size={32} delay={i * 120 + k * 90} />
+                </View>
+              ))}
+            </View>
+            <View style={{ height: 8, backgroundColor: sk.soil, borderTopWidth: 2.5, borderTopColor: sk.soilEdge }} />
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 1 }}>
+              <GameText size={14} numberOfLines={1}>{l.title}</GameText>
+              <StarsRow stars={stars} size={14} />
+            </View>
+          </View>
+        );
+        return (
+          <Squish key={l.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${l.title}${l.hint ? `，${l.hint}` : ""}`} onPress={() => onChange(l.id)} style={{ flexBasis: "30%", flexGrow: 1, minWidth: 96 }}>
+            {on ? <Hop height={5} pause={1400} delay={i * 90}>{card}</Hop> : card}
+            {done ? (
+              <View style={{ position: "absolute", top: -7, right: -5, backgroundColor: "#d2f4cc", borderRadius: 12, borderWidth: 2.5, borderColor: "#2a8a38", padding: 2 }}>
+                <Sprite name="tick" px={2} />
+                <Twinkle size={13} style={{ right: -6, top: -8 }} />
+              </View>
+            ) : null}
+          </Squish>
+        );
+      })}
+    </View>
   );
 }

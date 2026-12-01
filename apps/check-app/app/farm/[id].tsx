@@ -7,6 +7,7 @@ import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
+import { celebrate } from "@/farm/fx";
 import { useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
@@ -71,6 +72,7 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
                 try {
                   await api("POST", `/activities/${id}/tasks/${t.id}/claim`);
                   flash("領到金幣了！", `+${t.reward}`);
+                  celebrate();
                   await farm.reload();
                 } catch (e) {
                   flashError(e);
@@ -92,6 +94,7 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
     try {
       await fn();
       flash(msg);
+      celebrate();
       await Promise.all([shop.reload(), onChange()]);
     } catch (e) {
       flashError(e);

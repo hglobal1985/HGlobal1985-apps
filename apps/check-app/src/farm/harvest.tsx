@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Modal, Pressable, Text, useWindowDimensions } from "react-native";
 import { arc, runValue, useReduceMotion } from "./anim";
 import { F } from "./palette";
 import { PixelBox } from "./pixel-box";
 import { Sprite } from "./sprite";
+import { Confetti } from "./fx";
 import { useSkin } from "./themes";
 import { Bouquet } from "./vec";
 import { Coin, GameText } from "./ui";
@@ -15,7 +16,10 @@ import { Coin, GameText } from "./ui";
 export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; count: number; note: string; onDone: () => void }) {
   const { width: W, height: H } = useWindowDimensions();
   const reduce = useReduceMotion();
-  const garden = useSkin().paper;
+  const skin = useSkin();
+  const garden = skin.paper;
+  const hand = skin.hand;
+  const [burst, setBurst] = useState(false); // 蠟筆風格：出貨完成時彩帶爆開
   const n = Math.max(1, Math.min(5, count));
   const crops = useRef([...Array(5)].map(() => new Animated.Value(0))).current;
   const coins = useRef([...Array(6)].map(() => new Animated.Value(0))).current;
@@ -29,6 +33,7 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
     alive.current = true;
     if (!show) return;
     [...crops, ...coins, hop, banner].forEach((v) => v.setValue(0));
+    setBurst(false);
     let timer: ReturnType<typeof setTimeout>;
     const finish = (ms: number) => {
       timer = setTimeout(() => alive.current && onDone(), ms);
@@ -48,21 +53,22 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
       await Promise.all(coins.map((v, i) => runValue(v, 620, i * 90, Easing.in(Easing.quad))));
       if (!alive.current) return;
       Animated.timing(banner, { toValue: 1, duration: 480, easing: Easing.out(Easing.back(2)), useNativeDriver: true }).start();
+      if (hand) setBurst(true);
       finish(1700);
     })();
     return () => {
       alive.current = false;
       clearTimeout(timer);
     };
-  }, [show, n, reduce, crops, coins, hop, banner, onDone]);
+  }, [show, n, reduce, hand, crops, coins, hop, banner, onDone]);
 
   if (!show) return null;
   return (
     <Modal transparent visible animationType="fade" onRequestClose={onDone} statusBarTranslucent>
       <Pressable accessibilityRole="button" accessibilityLabel="略過動畫" onPress={onDone} style={{ flex: 1, backgroundColor: "rgba(74,44,20,0.45)" }}>
         {/* 出貨箱（花園手帳＝花束包裝：花一朵朵飛進花束） */}
-        <Animated.View style={{ position: "absolute", left: binX - (garden ? 55 : 50), top: binY - (garden ? 70 : 40), transform: [{ scaleY: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] }) }] }}>
-          {garden ? <Bouquet size={110} /> : <Sprite name="chest" px={5} />}
+        <Animated.View style={{ position: "absolute", left: binX - (garden && !hand ? 55 : 50), top: binY - (garden && !hand ? 70 : 40), transform: [{ scaleY: hop.interpolate({ inputRange: [0, 1], outputRange: [1, hand ? 0.7 : 0.78] }) }, { rotate: hop.interpolate({ inputRange: [0, 1], outputRange: ["0deg", hand ? "-7deg" : "0deg"] }) }] }}>
+          {garden && !hand ? <Bouquet size={110} /> : <Sprite name="chest" px={hand ? 6 : 5} />}
         </Animated.View>
         {/* 作物飛進箱子 */}
         {crops.slice(0, n).map((v, i) => {
@@ -113,10 +119,11 @@ export function HarvestOverlay({ show, count, note, onDone }: { show: boolean; c
         {/* 結果 */}
         <Animated.View style={{ position: "absolute", left: 28, right: 28, top: H * 0.16, opacity: banner, transform: [{ scale: banner.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
           <PixelBox tone="cream" bw={4} pad={16} gap={6} innerStyle={{ alignItems: "center", gap: 6 }}>
-            <GameText size={30} style={{ letterSpacing: 2 }}>{garden ? "花束包好了！" : "出貨完成！"}</GameText>
+            <GameText size={30} style={{ letterSpacing: 2 }}>{garden && !hand ? "花束包好了！" : "出貨完成！"}</GameText>
             <Text style={{ fontSize: 16, color: F.muted, textAlign: "center", lineHeight: 22, fontWeight: "700" }}>{note}</Text>
           </PixelBox>
         </Animated.View>
+        {hand ? <Confetti fire={burst} count={44} /> : null}
       </Pressable>
     </Modal>
   );
