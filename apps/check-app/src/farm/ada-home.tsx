@@ -6,8 +6,8 @@
  * - 到處都會動：雲飄、蝴蝶飛、地球與噴水池閃光、小雞跳跳會走到你選的那一堂、目前這堂的花圃一閃一閃、按鈕彈簧與搖一搖。
  * 只有「美國總部亞達城」風格（theme = ada）的學員會看到；老師、管理員仍用一般頁面。
  */
-import { router } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View, type LayoutChangeEvent, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -102,11 +102,15 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
 function SpinningGlobe({ s }: { s: number }) {
   const reduce = useReduceMotion();
   const [lon, setLon] = useState(-72);
-  useEffect(() => {
-    if (reduce) return;
-    const id = setInterval(() => setLon((l) => l + 6), 110);
-    return () => clearInterval(id);
-  }, [reduce]);
+  // 只有這一頁在最上層時才轉：頁面被別頁蓋住（例如進了交誼廳）還繼續每 0.11 秒更新狀態，會一直打斷新頁面的繪製，
+  // 新頁面（國旗很多）永遠畫不出來——這是「進不了交誼廳」的真正原因之一
+  useFocusEffect(
+    useCallback(() => {
+      if (reduce) return;
+      const id = setInterval(() => setLon((l) => l + 6), 110);
+      return () => clearInterval(id);
+    }, [reduce]),
+  );
   const xml = useMemo(() => globeSvg(GLOBE.cx, GLOBE.cy, GLOBE.r, lon), [lon]);
   const box = (GLOBE.r * 2 + 12) * s;
   return (
@@ -116,16 +120,35 @@ function SpinningGlobe({ s }: { s: number }) {
   );
 }
 
+/**
+ * 首頁外殼：只有這一頁在最上層時才真的畫場景。被別頁蓋住（例如進了交誼廳）時整個場景卸掉——
+ * 場景裡有幾十個持續跑的動畫，繼續留著會一直打斷新頁面的繪製，新頁面（國旗很多）永遠畫不出來，看起來就是「進不去」。
+ */
 export function AdaHome({ v }: { v: ActivityView }) {
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  return focused ? <AdaHomeScene v={v} /> : <View style={{ flex: 1, backgroundColor: "#9ad7ff" }} />;
+}
+
+function AdaHomeScene({ v }: { v: ActivityView }) {
   const { me } = useSession();
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
-  useFullBleed();
+  useFullBleed("home");
   // 整個畫面都是場景（滿版）：場景依螢幕寬度放大到填滿、靠上對齊，下方多出來的草地被切掉或由底部資訊列蓋住；
   // 頭像、金幣、星星、標題與「開始作業」都是浮在場景上的，不占版面
   const [area, setArea] = useState({ w: 390, h: 780 });
-  const onArea = (e: LayoutChangeEvent) => setArea({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) });
-  const s = Math.max(area.w / VIEW_W, (area.h - 40) / VIEW_H);
+  const onArea = (e: LayoutChangeEvent) => {
+    const w = Math.floor(e.nativeEvent.layout.width);
+    const h = Math.floor(e.nativeEvent.layout.height);
+    if (w > 50 && h > 50) setArea({ w, h }); // 頁面被蓋住（隱藏）時量到 0，不要跟著縮成 0 或負數
+  };
+  const s = Math.max(0.5, area.w / VIEW_W, (area.h - 40) / VIEW_H);
   const W = Math.round(VIEW_W * s);
   const offX = Math.round((area.w - W) / 2);
   const reduce = useReduceMotion();
@@ -275,7 +298,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
         </Animated.View>
       </View>
       {/* 浮在場景上方的狀態列（左右各留出浮動按鈕的位置）與標題 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 62, right: 62, top: insets.top + 6 }}>
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 72, top: insets.top + 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="頭像（我的）">
             <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: 3, paddingRight: 8 }]}>

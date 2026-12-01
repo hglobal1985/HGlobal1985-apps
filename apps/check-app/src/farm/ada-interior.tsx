@@ -99,7 +99,7 @@ export function HallInterior({ width, height, coins, top = 8 }: { width: number;
         </View>
       ))}
       {coins !== undefined ? (
-        <View style={{ position: "absolute", left: 66, top }}>
+        <View style={{ position: "absolute", left: 10, top }}>
           <CoinBadge value={coins} />
         </View>
       ) : null}

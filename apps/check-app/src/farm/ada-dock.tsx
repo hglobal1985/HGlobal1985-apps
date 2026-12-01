@@ -1,13 +1,13 @@
 /**
- * 「美國總部亞達城」風格的浮動按鈕（杜杜龍 2026-12-02：頂端的按鈕列太占空間，改成浮在畫面上、不占版面）：
- * 左上角一顆「返回」，右上角一顆「選單」——按下展開成一排按鈕（作業、老師回覆〔通知〕、批改〔老師才有〕、我的），點旁邊收起。
- * 每一頁都一樣、位置固定。首頁與交誼廳是滿版場景（useFullBleed 登記），按鈕直接浮在場景上；
- * 其他頁面的內容會自動往下留出一點空間（根版面把上方安全區加大），避免被按鈕蓋住。
+ * 「美國總部亞達城」風格的浮動按鈕（杜杜龍 2026-12-02）：沒有漢堡選單、沒有返回鈕、沒有「我的」「作業」鈕。
+ * - 花園首頁（與作業清單）：只有右上角一顆「老師回覆」（通知，紅色數字＝未讀）。
+ * - 其他所有頁面與視窗：只有右上角一顆「✕」，按了關閉、回到上一層。
+ * 首頁與交誼廳是滿版場景（useFullBleed 登記），按鈕直接浮在場景上；其他頁面內容自動往下留出空間，避免被蓋住。
  */
 import { router, useFocusEffect, usePathname } from "expo-router";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type TextStyle } from "react-native";
+import { StyleSheet, Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { goBack } from "@/kit";
 import { useSession } from "@/state/session";
@@ -17,6 +17,8 @@ import type { ArtName } from "./art";
 
 const INK = "#4a3a5a";
 let lastActivity: string | null = null;
+/** 從哪一頁按「老師回覆」進信箱的：信箱是分頁，按 ✕ 要回到那一頁（不是分頁清單）。 */
+let mailFrom: string | null = null;
 const subs = new Set<() => void>();
 const sub = (l: () => void) => {
   subs.add(l);
@@ -32,21 +34,37 @@ export function rememberActivity(id: string): void {
   }
 }
 let fullBleed = false;
-const setBleed = (v: boolean) => {
-  fullBleed = v;
+let homeScreen = false;
+let hidden = 0;
+const setBleed = (bleed: boolean, home: boolean) => {
+  fullBleed = bleed;
+  homeScreen = home;
   subs.forEach((s) => s());
 };
-/** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間。 */
-export function useFullBleed(): void {
+/** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間；kind="home" 表示花園首頁（右上顯示老師回覆而不是 ✕）。 */
+export function useFullBleed(kind: "home" | "hall" = "hall"): void {
   useFocusEffect(
     useCallback(() => {
-      setBleed(true);
-      return () => setBleed(false);
-    }, []),
+      setBleed(true, kind === "home");
+      return () => setBleed(false, false);
+    }, [kind]),
   );
 }
 export const useIsFullBleed = (): boolean => useSyncExternalStore(sub, () => fullBleed, () => fullBleed);
-const useLastActivity = (): string | null => useSyncExternalStore(sub, () => lastActivity, () => lastActivity);
+const useIsHomeScreen = (): boolean => useSyncExternalStore(sub, () => homeScreen, () => homeScreen);
+/** 遊戲視窗開著時，浮動按鈕先藏起來（視窗自己有 ✕）。 */
+export function useHideDock(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    hidden += 1;
+    subs.forEach((s) => s());
+    return () => {
+      hidden -= 1;
+      subs.forEach((s) => s());
+    };
+  }, [on]);
+}
+const useDockHidden = (): boolean => useSyncExternalStore(sub, () => hidden > 0, () => hidden > 0);
 
 /** 外圈深色描邊的字。 */
 export function OutlinedLabel({ children, size = 12, color = "#fff" }: { children: string; size?: number; color?: string }) {
@@ -83,11 +101,11 @@ export function DockButton({ art, icon, label, badge, on, onPress }: { art?: Art
 }
 
 /** 浮動小按鈕（圓角方框＋下方描邊字）。 */
-function FloatBtn({ icon, label, badge, onPress }: { icon: ReactNode; label: string; badge?: number; onPress: () => void }) {
+function FloatBtn({ icon, label, badge, onPress, tone }: { icon: ReactNode; label: string; badge?: number; onPress: () => void; tone?: "close" }) {
   return (
     <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={badge ? `${label}，${badge} 則新訊息` : label}>
-      <View style={{ alignItems: "center", width: 54 }}>
-        <View style={[adaChip, { width: 46, height: 46, alignItems: "center", justifyContent: "center" }]}>
+      <View style={{ alignItems: "center", width: 58 }}>
+        <View style={[adaChip, { width: 48, height: 48, alignItems: "center", justifyContent: "center" }, tone === "close" ? { backgroundColor: "#ff6f91", borderColor: "#b8345a" } : null]}>
           {icon}
           {badge ? (
             <View style={{ position: "absolute", top: -8, right: -8, minWidth: 22, height: 22, borderRadius: 11, backgroundColor: "#f0453a", borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
@@ -101,42 +119,29 @@ function FloatBtn({ icon, label, badge, onPress }: { icon: ReactNode; label: str
   );
 }
 
-/** 全站統一的浮動按鈕：左上「返回」、右上「選單」（展開：作業、老師回覆、批改、我的）。 */
+/** 全站統一的浮動按鈕：花園首頁與作業清單＝「老師回覆」；其他頁面＝「✕ 關閉」（都在右上角）。 */
 export function AdaDock() {
   const { me } = useSession();
   const path = usePathname();
   const insets = useSafeAreaInsets();
-  const last = useLastActivity();
-  const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [path]);
-  const go = (to: string) => {
-    setOpen(false);
-    router.navigate(to as never);
-  };
+  const home = useIsHomeScreen();
+  const hide = useDockHidden();
+  if (hide) return null;
   const unread = me?.unread ?? 0;
-  const review = me?.staff ? me.toReview ?? 0 : 0;
   const top = insets.top + 6;
+  const showMail = home || path === "/";
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
-      {path !== "/" ? (
-        <View style={{ position: "absolute", left: 6, top }}>
-          <FloatBtn icon={<Text style={{ fontSize: 32, fontWeight: "900", color: INK, marginTop: -4 }}>‹</Text>} label="返回" onPress={goBack} />
-        </View>
-      ) : null}
       <View style={{ position: "absolute", right: 6, top }}>
-        <FloatBtn icon={<Text style={{ fontSize: 26, fontWeight: "900", color: INK, marginTop: -2 }}>{open ? "✕" : "☰"}</Text>} label={open ? "收起" : "選單"} badge={open ? 0 : unread + review} onPress={() => setOpen((o) => !o)} />
+        {showMail ? (
+          <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="老師回覆" badge={unread} onPress={() => {
+            mailFrom = path;
+            router.push("/notices");
+          }} />
+        ) : (
+          <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => (path === "/notices" && mailFrom ? router.replace(mailFrom as never) : goBack())} />
+        )}
       </View>
-      {open ? (
-        <>
-          <Pressable accessibilityLabel="收起選單" onPress={() => setOpen(false)} style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(40,30,50,.28)" }]} />
-          <View style={{ position: "absolute", right: 6, top: top + 66, flexDirection: "row", gap: 2, backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 8, borderBottomRightRadius: 18, borderBottomLeftRadius: 8, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 2 }}>
-            <DockButton art="house" label="作業" onPress={() => go(last ? `/activity/${last}` : "/")} />
-            <DockButton art="letter" label="老師回覆" badge={unread} onPress={() => go("/notices")} />
-            {me?.staff ? <DockButton art="tick" label="批改" badge={review} onPress={() => go("/review")} /> : null}
-            <DockButton art="farmer" label="我的" onPress={() => go("/me")} />
-          </View>
-        </>
-      ) : null}
     </View>
   );
 }

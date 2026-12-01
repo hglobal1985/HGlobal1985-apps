@@ -10,7 +10,7 @@ import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
 import { DockButton, useFullBleed } from "@/farm/ada-dock";
-import { FlagGallery } from "@/farm/ada-flags";
+import { FlagLines } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { useFarmTheme, useSkin } from "@/farm/themes";
@@ -72,13 +72,17 @@ function AdaHall({ id }: { id: string }) {
     setPanel(null);
     setTimeout(() => router.push(path as never), 320);
   };
-  const flagH = Math.max(150, Math.round(box.h * 0.38));
+  const flagH = Math.round(box.h * 0.62);
   return (
-    <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
+    <View style={{ flex: 1 }} onLayout={(e) => {
+        const w = Math.floor(e.nativeEvent.layout.width);
+        const h = Math.floor(e.nativeEvent.layout.height);
+        if (w > 50 && h > 50) setBox({ w, h });
+      }}>
       <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} />
-      {/* 交誼廳首頁：國旗長廊（一整排旗桿，每面都在飄，左右滑動） */}
-      <View style={{ position: "absolute", left: 0, right: 0, top: Math.round(box.h * 0.26), height: flagH }}>
-        <FlagGallery height={flagH} />
+      {/* 交誼廳首頁：兩側的國旗長廊（左右各一排旗桿由近到遠，61 國一國一面，每面都在飄） */}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: Math.round(box.h * 0.1), height: flagH }}>
+        <FlagLines width={box.w} height={flagH} />
       </View>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
