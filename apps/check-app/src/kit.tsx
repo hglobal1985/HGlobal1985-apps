@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { choiceSheet, ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
 import { PixelButton, type BoxTone } from "@/farm/pixel-box";
+import { PetalBar, Squish } from "@/farm/fx";
 import { useSkin } from "@/farm/themes";
 import { FarmPanel } from "@/farm/ui";
 import { useTheme } from "@/theme/theme";
@@ -123,9 +124,13 @@ export function Chip({ label, tone = "plain", onPress }: { label: string; tone?:
     </View>
   );
   return onPress ? (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}>
-      {box}
-    </Pressable>
+    sk.hand ? (
+      <Squish accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}>{box}</Squish>
+    ) : (
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}>
+        {box}
+      </Pressable>
+    )
   ) : (
     box
   );
@@ -195,6 +200,7 @@ export function Progress({ value, light }: { value: number; light?: boolean }) {
   const garden = sk.paper;
   const blocks = 20;
   const lit = Math.round(Math.max(0, Math.min(1, value)) * blocks);
+  if (sk.hand) return <PetalBar value={value} light={light} track={sk.track} trackEdge={sk.trackEdge} lit={sk.petal} litEdge={sk.petalEdge} />;
   if (garden) {
     // 花園手帳：一排花瓣，亮起的是粉紅色
     return (

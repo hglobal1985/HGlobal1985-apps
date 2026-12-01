@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { getElder, setElder } from "@/lib/elder-mode";
+import { CelebrateHost } from "@/farm/fx";
 import { loadFarmTheme } from "@/farm/themes";
 import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
@@ -68,6 +69,7 @@ function Gate() {
       </View>
       {/* 底部主選單：共用元件（與行動大學同一個；分頁設定在 src/lib/nav-tabs.tsx） */}
       <BottomBar />
+      <CelebrateHost />
     </View>
   );
 }
