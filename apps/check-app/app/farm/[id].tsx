@@ -9,7 +9,7 @@ import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
-import { DockButton } from "@/farm/ada-dock";
+import { DockButton, useFullBleed } from "@/farm/ada-dock";
 import { FlagGallery } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
@@ -51,6 +51,7 @@ function ClassicHall({ id }: { id: string }) {
  * 按一個功能就從下面拉起面板顯示內容（面板裡才可以捲動）。
  */
 function AdaHall({ id }: { id: string }) {
+  useFullBleed();
   const farm = useData<FarmView>(`/activities/${id}/farm`);
   const act = useData<ActivityView>(`/activities/${id}`);
   const insets = useSafeAreaInsets();
@@ -71,10 +72,10 @@ function AdaHall({ id }: { id: string }) {
     setPanel(null);
     setTimeout(() => router.push(path as never), 320);
   };
-  const flagH = Math.max(150, Math.round(box.h * 0.4));
+  const flagH = Math.max(150, Math.round(box.h * 0.38));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) })}>
-      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} />
+      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} />
       {/* 交誼廳首頁：國旗長廊（一整排旗桿，每面都在飄，左右滑動） */}
       <View style={{ position: "absolute", left: 0, right: 0, top: Math.round(box.h * 0.26), height: flagH }}>
         <FlagGallery height={flagH} />

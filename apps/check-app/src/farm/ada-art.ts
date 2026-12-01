@@ -1,7 +1,7 @@
 /**
  * 「美國總部亞達城」風格的向量素材（杜杜龍 2026-12-02）：照安麗亞達城總部的照片與空拍影片畫的蠟筆風插畫。
  * 規則同 crayon.ts：用 SVG 文字，不用濾鏡（手機的 SVG 不支援），不用 pattern（改用線條畫磚縫），粗深色外框。
- * 整張廣場的座標系是 390 × 520（手機寬度為準，畫面再等比例縮放）。
+ * 整張廣場的座標系是 390 × 640（手機寬度為準，畫面再等比例縮放）。
  */
 const INK = "#4a3a5a";
 const STONE_D = "#d9c7a6";
@@ -210,7 +210,7 @@ const shrub = (x: number, y: number, r: number) => `${E(x, y + 3, r, r * 0.86, "
 const bench = (x: number, y: number) => `${R(x, y, 34, 8, "#f0ece0", 2, 2.4)}${R(x + 3, y + 8, 5, 6, STONE_D, 1, 1.8)}${R(x + 26, y + 8, 5, 6, STONE_D, 1, 1.8)}`;
 
 export const VIEW_W = 390;
-export const VIEW_H = 520;
+export const VIEW_H = 640;
 /** 交誼廳（八角形建築）的位置與點擊範圍。 */
 export const HALL = { cx: 195, cy: 122, rx: 232, ry: 50, h: 36, x: 0, y: 66, w: 390, h2: 150 };
 export const GLOBE = { cx: 195, cy: 262, r: 42 };
@@ -252,7 +252,7 @@ export function plazaXml(fills: number[]): string {
   let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad7ff"/><stop offset="1" stop-color="#d6efff"/></linearGradient></defs>`;
   g += `<rect width="${VIEW_W}" height="${VIEW_H}" fill="#86d374"/>`;
   g += `<rect x="-2" y="-2" width="394" height="48" fill="url(#sky)"/>`;
-  for (let i = 0; i < 40; i += 1) g += `<path d="M${(i * 83) % 390} ${70 + ((i * 47) % 430)} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  for (let i = 0; i < 40; i += 1) g += `<path d="M${(i * 83) % 390} ${70 + ((i * 47) % 560)} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
   // 遠景：廠區灰色屋頂與一排樹
   g += `<rect x="-4" y="24" width="398" height="24" fill="#a9b2b8" stroke="${INK}" stroke-width="3"/><path d="M0 36H390M60 24V48M150 24V48M250 24V48M340 24V48" stroke="#8c969c" stroke-width="1.4"/>`;
   [4, 40, 76, 114, 154, 236, 274, 312, 350, 386].forEach((x, i) => (g += E(x, 52, 17, 13, i % 3 ? "#3f9a4a" : "#2f8f4a", 2.4)));
@@ -263,16 +263,17 @@ export function plazaXml(fills: number[]): string {
   g += road("M338 214L402 214L420 430L316 430z", "#bda98c");
   g += `<path d="M52 214L74 430M338 214L316 430" stroke="#f0dcb5" stroke-width="5"/>`;
   for (let y = 226; y < 430; y += 14) g += `<path d="M-12 ${y}H${52 + (y - 214) * 0.1}" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/><path d="M${338 - (y - 214) * 0.1} ${y}H402" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/>`;
-  g += road("M152 216L238 216L292 520L98 520z", "#c8664a");
+  g += road("M152 216L238 216L313 640L77 640z", "#c8664a");
   g += road("M-4 384L394 384L394 428L-4 428z", "#c8664a");
-  g += `<path d="M152 216L98 520M238 216L292 520" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 390H394M-4 422H394" stroke="#f0dcb5" stroke-width="6"/>`;
-  for (let y = 230; y < 514; y += 16) g += `<path d="M${152 - (y - 216) * 0.18 + 8} ${y}H${238 + (y - 216) * 0.18 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
+  g += `<path d="M152 216L77 640M238 216L313 640" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 390H394M-4 422H394" stroke="#f0dcb5" stroke-width="6"/>`;
+  for (let y = 230; y < 636; y += 16) g += `<path d="M${152 - (y - 216) * 0.178 + 8} ${y}H${238 + (y - 216) * 0.178 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
   for (let x = 6; x < 390; x += 16) g += `<path d="M${x} 396V418" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="6 5" opacity=".75"/>`;
   // 八角形交誼廳（比螢幕還寬，左右被畫面裁掉）
   g += hallXml(HALL.cx, HALL.cy, HALL.rx, HALL.ry, HALL.h);
   // 兩條側路與中央步道之間的草地：成排的圓形灌木與長椅
   [[86, 262], [118, 264], [86, 312], [118, 314]].forEach(([x, y]) => (g += shrub(x, y, 16) + shrub(390 - x, y, 16)));
   g += bench(2, 440) + bench(354, 440);
+  [[60, 560], [92, 566], [60, 604], [92, 610]].forEach(([x, y]) => (g += shrub(x, y, 16) + shrub(390 - x, y, 16)));
   // 石牆圓花壇
   const { cx, cy, rx, ry } = PLANTER;
   g += E(cx, cy + 24, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 9, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, "#3a7d3a", 3);

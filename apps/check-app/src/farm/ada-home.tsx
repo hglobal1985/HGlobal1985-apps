@@ -16,6 +16,7 @@ import type { ActivityView, ItemCard } from "@check/contract";
 import { StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { afterSheetClose } from "@/lib/sheet-back";
+import { useFullBleed } from "./ada-dock";
 import { Avatar, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
 import { AMWAY_MARKETS } from "./ada-flag-data";
@@ -119,10 +120,14 @@ export function AdaHome({ v }: { v: ActivityView }) {
   const { me } = useSession();
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
-  const [area, setArea] = useState({ w: 390, h: 520 });
+  useFullBleed();
+  // 整個畫面都是場景（滿版）：場景依螢幕寬度放大到填滿、靠上對齊，下方多出來的草地被切掉或由底部資訊列蓋住；
+  // 頭像、金幣、星星、標題與「開始作業」都是浮在場景上的，不占版面
+  const [area, setArea] = useState({ w: 390, h: 780 });
   const onArea = (e: LayoutChangeEvent) => setArea({ w: Math.floor(e.nativeEvent.layout.width), h: Math.floor(e.nativeEvent.layout.height) });
-  const s = Math.max(0.5, Math.min(area.w / VIEW_W, area.h / VIEW_H, 1.5));
+  const s = Math.max(area.w / VIEW_W, (area.h - 40) / VIEW_H);
   const W = Math.round(VIEW_W * s);
+  const offX = Math.round((area.w - W) / 2);
   const reduce = useReduceMotion();
   const rows: Row[] = useMemo(
     () =>
@@ -197,119 +202,112 @@ export function AdaHome({ v }: { v: ActivityView }) {
   const plazaH = Math.round(VIEW_H * s);
   const left = cur ? leftText(cur.dueAt) : "";
 
+  const lb = Math.min(1.12, Math.max(0.85, s)); // 堂名牌的字大小跟著場景放大一點，但不要太大
   return (
-    <View style={{ flex: 1, backgroundColor: "#9ad7ff", paddingTop: 8 }}>
-      <Cloud x={20} y={30} w={96} ms={14000} />
-      <Cloud x={240} y={14} w={80} ms={17000} delay={2000} />
-      <Cloud x={130} y={84} w={64} ms={11000} delay={900} />
-      <View style={{ width: "100%", maxWidth: 480, alignSelf: "center" }}>
-        <View>
-          {/* 左上：返回、頭像（＝我的）、金幣（總分）、星星 */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10 }}>
-            <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="我的">
-              <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 3, paddingLeft: 4, paddingRight: 10 }]}>
-                <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 22, overflow: "hidden" }}>
-                  <Avatar name={me?.name ?? "我"} url={me?.avatarUrl} sizePx={38} />
-                </View>
-                <View>
-                  <Text style={{ fontSize: 13, fontWeight: "900", color: INK }}>{`Lv${lv}`}</Text>
-                  <View style={{ width: 54, height: 9, borderRadius: 5, borderWidth: 2, borderColor: INK, backgroundColor: "#fff", overflow: "hidden", marginTop: 2 }}>
-                    <View style={{ width: `${Math.round(into * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
-                  </View>
+    <View style={{ flex: 1, backgroundColor: "#9ad7ff", overflow: "hidden" }} onLayout={onArea}>
+      <Cloud x={20} y={40} w={96} ms={14000} />
+      <Cloud x={area.w * 0.62} y={20} w={80} ms={17000} delay={2000} />
+      {/* 場景 */}
+      <View style={{ position: "absolute", left: offX, top: 40, width: W, height: plazaH }}>
+        <SvgXml xml={xml} width={W} height={plazaH} />
+        <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
+        <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
+        <View pointerEvents="none" style={{ position: "absolute", left: 24 * s, top: (HALL.y + 24) * s }}>
+          <Hop height={5} pause={1800}>
+            <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1 }}>
+              <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>交誼廳</Text>
+            </View>
+          </Hop>
+        </View>
+        {/* 花圃點擊區＋目前這堂的閃爍輪廓 */}
+        <Svg width={W} height={plazaH} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} style={{ position: "absolute", left: 0, top: 0 }}>
+          {wedges.map((w, i) => (
+            <Path key={rows[i]?.id ?? i} d={w.hit} fill="#000" fillOpacity={0.001} onPress={() => rows[i] && pick(rows[i].id)} />
+          ))}
+          {wedges[idx] ? <AnimatedPath d={wedges[idx].d} fill="none" stroke="#ff6f91" strokeWidth={5} strokeDasharray="9 6" strokeOpacity={pulse} /> : null}
+        </Svg>
+        {/* 交誼廳：點整棟建築（要放在花圃點擊層之後，才不會被它蓋住而點不到） */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="交誼廳：國旗、任務、商店、圖鑑、排行、展覽館"
+          onPress={() => router.push(`/farm/${v.activity.id}`)}
+          style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
+        />
+        {/* 堂名牌 */}
+        {wedges.map((w, i) => {
+          const r = rows[i];
+          if (!r) return null;
+          const on = i === idx;
+          const compact = n >= 10;
+          return (
+            <Pressable
+              key={r.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.title}，${r.stars} 顆星`}
+              accessibilityState={{ selected: on }}
+              onPress={() => pick(r.id)}
+              style={{ position: "absolute", left: w.cx * s - 42 * lb, top: w.cy * s - 14 * lb, width: 84 * lb, alignItems: "center" }}
+            >
+              <View style={{ backgroundColor: on ? "#ff6f91" : "#fff2b8", borderWidth: 2.5, borderColor: on ? "#b8345a" : INK, borderTopLeftRadius: 12, borderTopRightRadius: 6, borderBottomRightRadius: 12, borderBottomLeftRadius: 6, paddingHorizontal: compact ? 6 : 8 }}>
+                <Text style={{ fontSize: (n > 8 ? 10 : 11.5) * lb, fontWeight: "900", color: on ? "#fff" : INK }}>{compact ? String(i + 1) : r.title}</Text>
+              </View>
+              {compact ? null : <StarsRow stars={r.stars} size={(n > 6 ? 9 : 11) * lb} />}
+            </Pressable>
+          );
+        })}
+        {/* 地球（會轉）、閃光、石牌文字、旗桿上的台灣國旗、蝴蝶、小雞 */}
+        <SpinningGlobe s={s} />
+        <Twinkle size={16} color="#ffffff" delay={0} style={{ left: (GLOBE.cx - 30) * s, top: (GLOBE.cy - 36) * s }} />
+        <Twinkle size={12} color="#ffffff" delay={900} style={{ left: (GLOBE.cx + 22) * s, top: (GLOBE.cy - 4) * s }} />
+        <Twinkle size={12} color="#9fd0e6" delay={400} style={{ left: (PLANTER.cx - 12) * s, top: (PLANTER.cy - 12) * s }} />
+        <Twinkle size={10} color="#9fd0e6" delay={1300} style={{ left: (PLANTER.cx + 9) * s, top: (PLANTER.cy + 2) * s }} />
+        <View pointerEvents="none" style={{ position: "absolute", left: SIGN.x * s, top: (SIGN.y + 9) * s, width: SIGN.w * s, height: (SIGN.h - 18) * s, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), fontSize: 13 * s, letterSpacing: 3 * s, fontWeight: "600", color: "#7a6e58", textShadowColor: "#fffdf0", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }}>AMWAY</Text>
+        </View>
+        <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
+          <WavingFlag market={AMWAY_MARKETS[1]} width={Math.round(72 * s)} phase={2} />
+        </View>
+        <Butterfly w={W} />
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
+          <Hop height={9} pause={700}>
+            <SvgXml xml={chickXml} width={38} height={38} />
+          </Hop>
+        </Animated.View>
+      </View>
+      {/* 浮在場景上方的狀態列（左右各留出浮動按鈕的位置）與標題 */}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 62, right: 62, top: insets.top + 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="頭像（我的）">
+            <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: 3, paddingRight: 8 }]}>
+              <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 20, overflow: "hidden" }}>
+                <Avatar name={me?.name ?? "我"} url={me?.avatarUrl} sizePx={32} />
+              </View>
+              <View>
+                <Text style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`Lv${lv}`}</Text>
+                <View style={{ width: 44, height: 8, borderRadius: 4, borderWidth: 2, borderColor: INK, backgroundColor: "#fff", overflow: "hidden", marginTop: 1 }}>
+                  <View style={{ width: `${Math.round(into * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
                 </View>
               </View>
-            </Squish>
-            <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 5 }]}>
-              <Sprite name="coin" px={1.5} />
-              <Text style={{ fontSize: 17, fontWeight: "900", color: INK }}>{v.total}</Text>
             </View>
-            <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 9, paddingVertical: 5, flex: 1, justifyContent: "center" }]}>
-              <Sprite name="star" px={1.5} />
-              <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>{`${starsAll}／${n * 3}`}</Text>
-            </View>
+          </Squish>
+          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4 }]}>
+            <Sprite name="coin" px={1.3} />
+            <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>{v.total}</Text>
           </View>
-          <View style={{ alignItems: "center", marginTop: 6, gap: 2 }}>
-            <OutlinedText size={29}>{v.activity.title}</OutlinedText>
-            <OutlinedText size={13} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
+          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4, flex: 1, justifyContent: "center" }]}>
+            <Sprite name="star" px={1.3} />
+            <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{`${starsAll}／${n * 3}`}</Text>
           </View>
         </View>
+        <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
+          <OutlinedText size={22}>{v.activity.title}</OutlinedText>
+          <OutlinedText size={11} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
+        </View>
       </View>
-      {/* 廣場：占滿標題與底部按鈕之間的空間，等比例縮放，不能上下滑 */}
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} onLayout={onArea}>
-          <View style={{ width: W, height: plazaH }}>
-            <SvgXml xml={xml} width={W} height={plazaH} />
-            <View pointerEvents="none" style={{ position: "absolute", left: 30 * s, top: (HALL.y + 40) * s }}>
-              <Hop height={5} pause={1800}>
-                <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>交誼廳</Text>
-                </View>
-              </Hop>
-            </View>
-            <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
-            <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
-            {/* 花圃點擊區＋目前這堂的閃爍輪廓 */}
-            <Svg width={W} height={plazaH} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} style={{ position: "absolute", left: 0, top: 0 }}>
-              {wedges.map((w, i) => (
-                <Path key={rows[i]?.id ?? i} d={w.hit} fill="#000" fillOpacity={0.001} onPress={() => rows[i] && pick(rows[i].id)} />
-              ))}
-              {wedges[idx] ? <AnimatedPath d={wedges[idx].d} fill="none" stroke="#ff6f91" strokeWidth={5} strokeDasharray="9 6" strokeOpacity={pulse} /> : null}
-            </Svg>
-            {/* 交誼廳：點整棟建築（要放在花圃點擊層之後，才不會被它蓋住而點不到） */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="交誼廳：任務、商店、圖鑑、排行、展覽館、國旗"
-              onPress={() => router.push(`/farm/${v.activity.id}`)}
-              style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
-            />
-            {/* 堂名牌 */}
-            {wedges.map((w, i) => {
-              const r = rows[i];
-              if (!r) return null;
-              const on = i === idx;
-              const compact = n >= 10;
-              return (
-                <Pressable
-                  key={r.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${r.title}，${r.stars} 顆星`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() => pick(r.id)}
-                  style={{ position: "absolute", left: w.cx * s - 42, top: w.cy * s - 14, width: 84, alignItems: "center" }}
-                >
-                  <View style={{ backgroundColor: on ? "#ff6f91" : "#fff2b8", borderWidth: 2.5, borderColor: on ? "#b8345a" : INK, borderTopLeftRadius: 12, borderTopRightRadius: 6, borderBottomRightRadius: 12, borderBottomLeftRadius: 6, paddingHorizontal: compact ? 7 : n > 6 ? 6 : 9 }}>
-                    <Text style={{ fontSize: n > 8 ? 10.5 : 12, fontWeight: "900", color: on ? "#fff" : INK }}>{compact ? String(i + 1) : r.title}</Text>
-                  </View>
-                  {compact ? null : <StarsRow stars={r.stars} size={n > 6 ? 10 : 12} />}
-                </Pressable>
-              );
-            })}
-            {/* 地球與噴水池的閃光、蝴蝶、小雞 */}
-            <Twinkle size={16} color="#ffffff" delay={0} style={{ left: (GLOBE.cx - 34) * s, top: (GLOBE.cy - 40) * s }} />
-            <Twinkle size={12} color="#ffffff" delay={900} style={{ left: (GLOBE.cx + 26) * s, top: (GLOBE.cy - 6) * s }} />
-            <Twinkle size={13} color="#ffffff" delay={1700} style={{ left: (GLOBE.cx - 6) * s, top: (GLOBE.cy + 30) * s }} />
-            <Twinkle size={12} color="#9fd0e6" delay={400} style={{ left: (PLANTER.cx - 12) * s, top: (PLANTER.cy - 12) * s }} />
-            <Twinkle size={10} color="#9fd0e6" delay={1300} style={{ left: (PLANTER.cx + 9) * s, top: (PLANTER.cy + 2) * s }} />
-            {/* 石牌上的 AMWAY 刻字 */}
-            <View pointerEvents="none" style={{ position: "absolute", left: SIGN.x * s, top: (SIGN.y + 9) * s, width: SIGN.w * s, height: (SIGN.h - 18) * s, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), fontSize: 13 * s, letterSpacing: 3 * s, fontWeight: "600", color: "#7a6e58", textShadowColor: "#fffdf0", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }}>AMWAY</Text>
-            </View>
-            {/* 旗桿頂的台灣國旗（飄揚） */}
-            <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
-              <WavingFlag market={AMWAY_MARKETS[1]} width={Math.round(72 * s)} phase={2} />
-            </View>
-            <SpinningGlobe s={s} />
-            <Butterfly w={W} />
-            <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
-              <Hop height={9} pause={700}>
-                <SvgXml xml={chickXml} width={38} height={38} />
-              </Hop>
-            </Animated.View>
-          </View>
-      </View>
-      {/* 底部：目前這堂的資訊＋開始作業（獨立一列，不蓋住花園） */}
-      <View style={{ paddingBottom: insets.bottom + 10, paddingTop: 4, alignItems: "center", gap: 6 }}>
+      {/* 底部：目前這堂的資訊＋開始作業（浮在草地上，場景已把重要的花園留在它上方） */}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, alignItems: "center", gap: 6 }}>
         {cur ? (
-          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 5 }]}>
+          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 4 }]}>
             <Text style={{ fontWeight: "900", color: INK, fontSize: 13 }}>{cur.title}</Text>
             <Text style={{ fontWeight: "800", color: INK, fontSize: 13 }}>{left || (cur.dueAt ? dueText(cur.dueAt) : "沒有截止時間")}</Text>
             <Text style={{ fontWeight: "800", color: INK, fontSize: 13 }}>
@@ -318,7 +316,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
             <StarsRow stars={cur.stars} size={14} />
           </View>
         ) : null}
-        <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(W - 80, 340) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
           <Animated.View style={[{ transform: [{ scale: press }] }, wiggle]}>
             <View style={{ height: 54, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>
               <OutlinedText size={23} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始作業" : "看這堂成果"}</OutlinedText>
