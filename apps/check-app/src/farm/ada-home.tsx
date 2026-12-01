@@ -8,7 +8,7 @@
  */
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Pressable, ScrollView, Text, useWindowDimensions, View, type TextStyle } from "react-native";
+import { Animated, Easing, Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
@@ -17,7 +17,9 @@ import { StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { Avatar, goBack, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
-import { butterflyXml, chickXml, cloudXml, fillOf, GLOBE, HALL, plazaXml, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { AMWAY_MARKETS } from "./ada-flag-data";
+import { WavingFlag } from "./ada-flags";
+import { butterflyXml, chickXml, cloudXml, fillOf, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { useAdaHomeFlag } from "./ada-dock";
@@ -174,13 +176,13 @@ export function AdaHome({ v }: { v: ActivityView }) {
     setOpen(true);
   };
   const plazaH = VIEW_H * s;
-  const skyH = 150 + (HALL.y + 38) * s;
+  const skyH = 150;
   const unread = me?.unread ?? 0;
   const left = cur ? leftText(cur.dueAt) : "";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#d9cdb6" }}>
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: skyH + insets.top, backgroundColor: "#a9d8ff" }} />
+    <View style={{ flex: 1, backgroundColor: "#86d374" }}>
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: skyH + insets.top, backgroundColor: "#86d374" }} />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 170 + insets.bottom, alignItems: "center" }} showsVerticalScrollIndicator={false}>
         <View style={{ width: W }}>
           <Cloud x={W * 0.04} y={60} w={72} ms={9000} />
@@ -221,7 +223,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
           {/* 廣場 */}
           <View style={{ width: W, height: plazaH, marginTop: 4 }}>
             <SvgXml xml={xml} width={W} height={plazaH} />
-            <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: (HALL.y + 52) * s, alignItems: "center" }}>
+            <View pointerEvents="none" style={{ position: "absolute", left: 30 * s, top: (HALL.y + 40) * s }}>
               <Hop height={5} pause={1800}>
                 <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>交誼廳</Text>
@@ -240,7 +242,7 @@ export function AdaHome({ v }: { v: ActivityView }) {
               accessibilityRole="button"
               accessibilityLabel="交誼廳：任務、商店、圖鑑、排行、展覽館、國旗"
               onPress={() => router.push(`/farm/${v.activity.id}`)}
-              style={{ position: "absolute", left: (HALL.x - 8) * s, top: HALL.y * s, width: (HALL.w + 16) * s, height: 140 * s }}
+              style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h * s }}
             />
             {/* 堂名牌 */}
             {wedges.map((w, i) => {
@@ -268,8 +270,16 @@ export function AdaHome({ v }: { v: ActivityView }) {
             <Twinkle size={16} color="#ffffff" delay={0} style={{ left: (GLOBE.cx - 34) * s, top: (GLOBE.cy - 40) * s }} />
             <Twinkle size={12} color="#ffffff" delay={900} style={{ left: (GLOBE.cx + 26) * s, top: (GLOBE.cy - 6) * s }} />
             <Twinkle size={13} color="#ffffff" delay={1700} style={{ left: (GLOBE.cx - 6) * s, top: (GLOBE.cy + 30) * s }} />
-            <Twinkle size={12} color="#9fd0e6" delay={400} style={{ left: 183 * s, top: 380 * s }} />
-            <Twinkle size={10} color="#9fd0e6" delay={1300} style={{ left: 204 * s, top: 394 * s }} />
+            <Twinkle size={12} color="#9fd0e6" delay={400} style={{ left: (PLANTER.cx - 12) * s, top: (PLANTER.cy - 12) * s }} />
+            <Twinkle size={10} color="#9fd0e6" delay={1300} style={{ left: (PLANTER.cx + 9) * s, top: (PLANTER.cy + 2) * s }} />
+            {/* 石牌上的 AMWAY 刻字 */}
+            <View pointerEvents="none" style={{ position: "absolute", left: SIGN.x * s, top: (SIGN.y + 9) * s, width: SIGN.w * s, height: (SIGN.h - 18) * s, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), fontSize: 13 * s, letterSpacing: 3 * s, fontWeight: "600", color: "#7a6e58", textShadowColor: "#fffdf0", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }}>AMWAY</Text>
+            </View>
+            {/* 旗桿頂的台灣國旗（飄揚） */}
+            <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
+              <WavingFlag market={AMWAY_MARKETS[1]} width={Math.round(72 * s)} phase={2} />
+            </View>
             <Butterfly w={W} />
             <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
               <Hop height={9} pause={700}>
