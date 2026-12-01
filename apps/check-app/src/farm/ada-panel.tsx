@@ -6,6 +6,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { ReactNode } from "react";
 import { useBackToClose } from "@/lib/back-close";
+import { useHideDock } from "./ada-dock";
 import { Squish } from "./fx";
 import { OutlinedLabel } from "./ada-dock";
 
@@ -13,6 +14,7 @@ const INK = "#4a3a5a";
 
 export function GamePanel({ open, title, onClose, children }: { open: boolean; title?: string; onClose: () => void; children: ReactNode }) {
   useBackToClose(onClose, open);
+  useHideDock(open);
   if (!open) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 60 }]}>
