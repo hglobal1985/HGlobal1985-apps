@@ -8,7 +8,7 @@ import { useData, useSession } from "@/state/session";
 import { Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 import { Bob } from "@/farm/anim";
 import { F } from "@/farm/palette";
-import { setFarmTheme } from "@/farm/themes";
+import { setFarmTheme, ThemeScope } from "@/farm/themes";
 import { Tour } from "@/farm/tour";
 import { CoinBadge, FarmBanner, FarmPanel, Mci } from "@/farm/ui";
 
@@ -23,7 +23,7 @@ export default function Home() {
         {loading && !data ? <Loading /> : null}
         {error && !data ? <Note tone="bad">{error}</Note> : null}
         {data && !data.length ? <Empty title="目前沒有作業" note="請點作業管理員給你的加入連結，加入後就會出現在這裡。" /> : null}
-        {data?.map((a) => <ActivityHero key={a.id} a={a} />)}
+        {data?.map((a) => <ThemeScope key={a.id} theme={a.theme}><ActivityHero a={a} /></ThemeScope>)}
       <NewActivity open={adding} onClose={() => setAdding(false)} onDone={(id) => { setAdding(false); router.push(`/manage/${id}`); }} />
     </Screen>
   );
@@ -99,6 +99,7 @@ function NewActivity({ open, onClose, onDone }: { open: boolean; onClose: () => 
     <Sheet
       open={open}
       onClose={onClose}
+      dirty={!!(title.trim() || start.trim() || end.trim())}
       title="新增作業"
       footer={
         <>

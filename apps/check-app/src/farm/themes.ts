@@ -11,7 +11,7 @@
  *    各補這個 id 的分支；素材放 farm/vec.tsx（向量）或 farm/art.ts（像素），沒畫的素材會自動用像素風素材頂替。
  * 風格存在伺服器（activities.theme，後端 THEME_IDS 也要加）；這支裝置只記「最近用過的風格」避免開啟時閃一下。
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { THEME_IDS, type ThemeId } from "@check/contract";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -20,7 +20,37 @@ export type { ThemeId };
 export const THEMES: { id: ThemeId; name: string; note: string }[] = [
   { id: "garden", name: "花園手帳", note: "牛皮紙桌面、包裝紙與緞帶、紙卡片，種花的溫暖手作感" },
   { id: "pixel", name: "像素農場", note: "16 位元像素風的農場，田地、作物、金幣" },
+  { id: "ocean", name: "水彩藍天", note: "淡藍水彩紙、白色紙卡與天藍緞帶，清爽安靜的手帳感" },
 ];
+
+/**
+ * 「紙卡系」風格（花園手帳、水彩藍天）共用同一套畫法（圓角紙卡、車線、向量素材），只是換顏色；
+ * 這裡集中放各風格的顏色，元件用 useSkin() 讀，不要在元件裡寫死顏色。像素農場是另一套畫法（paper＝false）。
+ */
+export type Skin = {
+  paper: boolean;
+  table: string; // 桌面（頁面底色）
+  edge: string; // 紙卡邊
+  stitch: string; // 車線
+  cream: string; // 紙卡底
+  wood: string; // 次要紙卡底
+  accent: string; // 主要按鈕／選中
+  accentEdge: string;
+  petal: string; // 進度條亮起
+  petalEdge: string;
+  track: string; // 進度條底
+  trackEdge: string;
+  muted: string; // 次要文字
+  soil: string; // 花壇木板
+  soilEdge: string;
+  scene: [string, string, string, string]; // 溫室橫幅：背景、玻璃、玻璃線、地板
+};
+const SKINS: Record<ThemeId, Skin> = {
+  garden: { paper: true, table: "#c9a574", edge: "#a9854f", stitch: "#d8b878", cream: "#fff6e0", wood: "#f0d9a8", accent: "#e0527a", accentEdge: "#b03a62", petal: "#ff8fb0", petalEdge: "#c8406a", track: "#e8d8b8", trackEdge: "#cdb88f", muted: "#8a6a44", soil: "#a8723a", soilEdge: "#6a4222", scene: ["#e6f4ea", "#f4fbf6", "#9ec8b0", "#d9c7a3"] },
+  ocean: { paper: true, table: "#bcd6e6", edge: "#6a96b0", stitch: "#a4c4d8", cream: "#f8fcff", wood: "#e0ecf5", accent: "#3b8fc2", accentEdge: "#27688f", petal: "#8cc8ee", petalEdge: "#3a86b8", track: "#dbe8f1", trackEdge: "#a9c4d6", muted: "#587286", soil: "#8aa8bc", soilEdge: "#4f6e82", scene: ["#e3f0fb", "#f2f9ff", "#9ec0dc", "#cfdde8"] },
+  pixel: { paper: false, table: "#9ed67e", edge: "#6e4322", stitch: "#e6c98a", cream: "#fff0c6", wood: "#e0aa63", accent: "#4a9a2c", accentEdge: "#2c5a1a", petal: "#74bd3f", petalEdge: "#4a9a2c", track: "#5e3a1e", trackEdge: "#2e1b10", muted: "#6e4f30", soil: "#a8692f", soilEdge: "#84511f", scene: ["#8fd0f0", "#a6dcf5", "#7ab8e0", "#9ed67e"] },
+};
+export const skinOf = (id: ThemeId): Skin => SKINS[id];
 export const DEFAULT_THEME: ThemeId = "garden";
 const KEY = "check.theme.v1";
 
@@ -70,7 +100,20 @@ const subscribe = (l: () => void) => {
     listeners.delete(l);
   };
 };
-export const useFarmTheme = (): ThemeId => useSyncExternalStore(subscribe, getFarmTheme, getFarmTheme);
+const ScopeCtx = createContext<ThemeId | null>(null);
+/**
+ * 把一小塊畫面固定成某個風格（不管全站目前用哪一款）：首頁的每張作業卡用它，各自顯示自己那份作業的風格，
+ * 學員同時在不同風格的作業時不會全部跟著「最後進入的那份」。裡面所有農場元件與顏色都會跟著這個風格。
+ */
+export function ThemeScope({ theme, children }: { theme: ThemeId; children: ReactNode }) {
+  return createElement(ScopeCtx.Provider, { value: valid(theme) ? theme : null }, children);
+}
+export const useSkin = (): Skin => SKINS[useFarmTheme()];
+export const useFarmTheme = (): ThemeId => {
+  const scoped = useContext(ScopeCtx);
+  const global = useSyncExternalStore(subscribe, getFarmTheme, getFarmTheme);
+  return scoped ?? global;
+};
 
 /** 進入某份作業（或作業項目）時，把畫面風格換成該作業的風格。theme 還沒載入（undefined）就不動。 */
 export function useApplyTheme(theme: ThemeId | undefined): void {

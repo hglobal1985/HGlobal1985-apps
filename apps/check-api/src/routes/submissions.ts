@@ -81,6 +81,14 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
   }
   return itemView(c, id);
 });
+// 存草稿：只存「申報數量」與「給老師的說明」，不改狀態（離開頁面前「儲存」用）
+on("POST", "/items/:id/draft", async (c, [id], req) => {
+  const b = await body(req);
+  const { item, s } = await editableSubmission(c, id);
+  const declared = itemCard(item).mode === "count" && b.declared != null ? Math.max(0, Math.min(1000, Math.round(num(b.declared) ?? 0))) : null;
+  await c.env.DB.prepare("UPDATE submissions SET declared = ?, note = ?, updated_at = ? WHERE id = ?").bind(declared, str(b.note, 1000), now(), s.id).run();
+  return itemView(c, id);
+});
 on("POST", "/items/:id/unsubmit", async (c, [id]) => {
   const { item, lesson, a } = await loadItem(c, id);
   needActive(a);

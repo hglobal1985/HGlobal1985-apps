@@ -214,6 +214,7 @@ function RenameSheet({ value, onClose, onDone }: { value: { id: string; name: st
     <Sheet
       open={!!value}
       onClose={onClose}
+      dirty={name.trim() !== (value?.name ?? "").trim()}
       title="改組名"
       footer={
         <>

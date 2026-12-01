@@ -9,19 +9,21 @@ import { useData } from "@/state/session";
 import type { Wallet } from "@check/contract";
 import { Sprite, Tiled } from "./sprite";
 import { Banner } from "./vec";
-import { useFarmTheme } from "./themes";
+import { useTheme } from "@/theme/theme";
+import { useSkin } from "./themes";
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 export const Mci = ({ name, size = 24, color = F.text }: { name: string; size?: number; color?: string }) => <MaterialCommunityIcons name={name as IconName} size={size} color={color} />;
 
 /** 遊戲字：深棕字、帶一格硬陰影（像素遊戲常見的字）。light＝淺色字＋深色陰影，放在深色底上用。 */
 export function GameText({ children, size = 16, light, style, numberOfLines }: { children: ReactNode; size?: number; light?: boolean; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
-  const garden = useFarmTheme() === "garden";
+  const garden = useSkin().paper;
+  const { c } = useTheme();
   return (
     <Text
       numberOfLines={numberOfLines}
       style={[
-        { color: light ? "#fff6d8" : F.text, fontSize: size, fontWeight: "800", letterSpacing: 0.5 },
+        { color: light ? "#fff6d8" : garden ? c.text : F.text, fontSize: size, fontWeight: "800", letterSpacing: 0.5 },
         // 像素風：一格硬陰影；花園手帳：不加陰影，淺色字用柔和的深色暈邊
         garden ? (light ? { textShadowColor: "rgba(90,61,34,0.7)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } : null) : { textShadowColor: light ? "#3d2412" : "rgba(255,240,200,0.9)", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
         style,
@@ -83,8 +85,9 @@ export function Crop({ state, size = 32, delay = 0 }: { state: CropState; size?:
 
 /** 田地底：像素風＝翻好的田磚；花園手帳＝圓角的深色土壤紙卡。 */
 export function SoilBed({ children, style, selected }: { children?: ReactNode; style?: StyleProp<ViewStyle>; selected?: boolean }) {
-  if (useFarmTheme() === "garden") {
-    return <View style={[{ backgroundColor: "#8a5a34", borderRadius: 10, borderWidth: 2, borderColor: selected ? "#e0527a" : "#5a3a1c", borderStyle: selected ? "dashed" : "solid", overflow: "hidden" }, style]}>{children}</View>;
+  const sk = useSkin();
+  if (sk.paper) {
+    return <View style={[{ backgroundColor: "#8a5a34", borderRadius: 10, borderWidth: 2, borderColor: selected ? sk.accent : "#5a3a1c", borderStyle: selected ? "dashed" : "solid", overflow: "hidden" }, style]}>{children}</View>;
   }
   return <Tiled name="soil" px={3} style={style}>{children}</Tiled>;
 }
@@ -92,6 +95,38 @@ export function SoilBed({ children, style, selected }: { children?: ReactNode; s
 export type FieldLesson = { id: string; title: string; states: CropState[]; hint?: string };
 /** 農田：每一堂是一塊翻好的田，田裡的作物＝這堂每個作業項目的狀態。點田就切換到那一堂。 */
 export function FarmField({ lessons, value, onChange }: { lessons: FieldLesson[]; value: string; onChange: (id: string) => void }) {
+  // 花園手帳：花壇總覽——每一堂是一座木框花壇，盆栽排成一列；已開花的數量寫在花壇上
+  const sk = useSkin();
+  if (sk.paper)
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {lessons.map((l, i) => {
+          const on = l.id === value;
+          const bloom = l.states.filter((s) => s === "graded" || s === "submitted" || s === "leader_ok").length;
+          const done = l.states.length > 0 && l.states.every((s) => s === "graded");
+          return (
+            <Pressable key={l.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${l.title}${l.hint ? `，${l.hint}` : ""}`} onPress={() => onChange(l.id)} style={{ flexBasis: "30%", flexGrow: 1, minWidth: 96 }}>
+              <View style={{ backgroundColor: on ? sk.wood : sk.cream, borderRadius: 10, borderWidth: 2, borderColor: on ? sk.accent : sk.edge, paddingTop: 6, overflow: "hidden", transform: [{ translateY: on ? -2 : 0 }] }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-end", minHeight: 52, paddingHorizontal: 4 }}>
+                  {l.states.length ? l.states.slice(0, 4).map((s, k) => <Crop key={k} state={s} size={32} delay={i * 120 + k * 80} />) : <Crop state="none" size={32} />}
+                </View>
+                {/* 木框花壇：花盆底下的木板 */}
+                <View style={{ height: 10, backgroundColor: sk.soil, borderTopWidth: 2, borderTopColor: sk.soilEdge }} />
+                <View style={{ paddingVertical: 4, alignItems: "center" }}>
+                  <GameText size={14} numberOfLines={1}>{l.title}</GameText>
+                  <Text style={{ fontSize: 11, color: sk.muted, fontWeight: "700" }}>{bloom}／{l.states.length || 0} 開花</Text>
+                </View>
+              </View>
+              {done ? (
+                <View style={{ position: "absolute", top: -6, right: -4, backgroundColor: "#e1f0cc", borderRadius: 12, borderWidth: 2, borderColor: "#3f7a2a", padding: 2 }}>
+                  <Sprite name="tick" px={2} />
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    );
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
       {lessons.map((l, i) => {
@@ -129,11 +164,12 @@ export function FarmBanner({ title, sub, right, scene = "home" }: { title: strin
   const pet = PET_ART[w?.equipped.find((x) => x.startsWith("pet_")) ?? ""] ?? "chick";
   const rainbow = !!w?.equipped.includes("deco_rainbow");
   const flowers = !!w?.equipped.includes("deco_flowers");
-  if (useFarmTheme() === "garden") {
+  const sk = useSkin();
+  if (sk.paper) {
     return (
       <PixelBox tone="sky" pad={0} gap={0} innerStyle={{ gap: 0 }}>
         <View style={{ height: 152, overflow: "hidden", borderRadius: 6 }} accessible={false}>
-          <Banner />
+          <Banner colors={sk.scene} />
           {rainbow ? <Sprite name="rainbow" px={3} style={{ position: "absolute", left: 96, top: 36, opacity: 0.9 }} /> : null}
           {flowers ? [0, 1, 2].map((i) => <Sprite key={i} name="flowers" px={2} style={{ position: "absolute", left: 20 + i * 110, bottom: 2 }} />) : null}
           <Bob px={3} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Bob>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ShopView, ShowcaseEntry, Wallet } from "../src/contract.ts";
+import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ScoreboardView, ShopView, ShowcaseEntry, Wallet } from "../src/contract.ts";
 import type { Env } from "../src/env.ts";
 import { createTestDb, memR2 } from "./sqlite-d1.ts";
 
@@ -37,6 +37,8 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "pixel", "學員看到管理員選的風格");
   assert.equal((await call<{ theme: string }[]>("amy", "GET", "/home")).data[0].theme, "pixel");
   assert.equal((await call<{ theme: string }>("amy", "GET", `/items/${i1}`)).data.theme, "pixel");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "ocean" })).status, 200, "水彩藍天");
+  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ocean");
   await call("admin1", "PATCH", `/activities/${id}`, { theme: "garden" });
 
   // 分組方式設定與自選小屋
@@ -148,4 +150,42 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   await deleteMemberData(env, "amy");
   assert.equal(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM coin_ledger WHERE member_id = 'amy'").first<{ n: number }>())?.n), 0);
   assert.equal(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM gifts WHERE from_member = 'amy'").first<{ n: number }>())?.n), 0);
+});
+
+test("老師端成績總表與存草稿：只有老師看得到總表；草稿只存說明與申報數量、不改狀態", async () => {
+  const { call } = setup();
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
+  const due = new Date(Date.now() + 2 * 86400_000).toISOString();
+  const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂", dueAt: due })).data.id;
+  const i1 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
+  const i2 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "撥筋", mode: "count", per: 2, unit: "人", kinds: ["text"] })).data.id;
+  const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  for (const s of ["amy", "bob"]) await call(s, "POST", `/join/${code}`);
+
+  // 存草稿：說明與申報數量存起來，狀態仍是草稿，之後送出不受影響
+  const d = await call<{ my: { status: string; note: string; declared: number | null } }>("amy", "POST", `/items/${i2}/draft`, { declared: 3, note: "還沒寫完" });
+  assert.equal(d.status, 200);
+  assert.equal(d.data.my.status, "draft");
+  assert.equal(d.data.my.note, "還沒寫完");
+  assert.equal(d.data.my.declared, 3);
+  assert.equal((await call("admin1", "POST", `/items/${i2}/draft`, { note: "x" })).status, 403, "老師不用交作業");
+
+  await call("amy", "POST", `/items/${i1}/entries`, { kind: "text", body: "我的心得" });
+  assert.equal((await call("amy", "POST", `/items/${i1}/submit`, {})).status, 200);
+  assert.equal((await call("amy", "POST", `/items/${i1}/draft`, { note: "已送出不能存草稿" })).status, 400);
+  const sub = (await call<{ roster: { memberId: string; submissionId: string | null }[] }>("admin1", "GET", `/items/${i1}`)).data.roster!.find((r) => r.memberId === "amy")!;
+  assert.equal((await call("admin1", "POST", `/submissions/${sub.submissionId}/grade`, { comment: "好" })).status, 200);
+
+  // 成績總表
+  assert.equal((await call("amy", "GET", `/activities/${id}/scoreboard`)).status, 403, "學員看不到總表");
+  const sb = (await call<ScoreboardView>("admin1", "GET", `/activities/${id}/scoreboard`)).data;
+  assert.equal(sb.lessons.length, 1);
+  assert.equal(sb.lessons[0].itemCount, 2);
+  assert.equal(sb.rows.length, 2);
+  assert.equal(sb.rows[0].name, "amy", "分數高的排前面");
+  assert.equal(sb.rows[0].total, 10);
+  assert.equal(sb.rows[0].lessons[0].done, 1);
+  assert.equal(sb.rows[0].lessons[0].graded, 1);
+  assert.equal(sb.rows[1].total, 0);
 });

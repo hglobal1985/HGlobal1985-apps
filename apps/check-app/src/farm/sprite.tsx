@@ -1,7 +1,7 @@
 import { Image, Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { ART, type ArtName } from "./art";
 import { artSize, spriteUri } from "./pixel";
-import { type ThemeId, useFarmTheme } from "./themes";
+import { skinOf, type ThemeId, useFarmTheme } from "./themes";
 import { hasVec, Vec } from "./vec";
 
 /**
@@ -13,7 +13,7 @@ export function Sprite({ name, px = 3, flip, style, label, theme }: { name: ArtN
   const a = ART[name];
   const { w, h } = artSize(a);
   const scale = Math.max(1, Math.round(px));
-  if ((theme ?? cur) === "garden" && hasVec(name)) {
+  if (skinOf(theme ?? cur).paper && hasVec(name)) {
     return (
       <View style={[{ transform: flip ? [{ scaleX: -1 }] : undefined }, style]} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? "image" : undefined}>
         <Vec name={name} width={w * px} height={h * px} />

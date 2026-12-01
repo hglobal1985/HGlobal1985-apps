@@ -7,7 +7,7 @@ import type { NavTab } from "@/ui/nav-types";
  * 「批改」只給老師、管理員、組長看（useNavHidden）。
  */
 export const NAV_TABS: NavTab[] = [
-  { key: "home", href: "/", title: "作業", icon: "document-text-outline", active: "document-text", match: (p) => p === "/" || p.startsWith("/activity") || p.startsWith("/item") || p.startsWith("/sub/") || p.startsWith("/manage") || p.startsWith("/groups") || p.startsWith("/join") },
+  { key: "home", href: "/", title: "作業", icon: "document-text-outline", active: "document-text", match: (p) => p === "/" || p.startsWith("/activity") || p.startsWith("/item") || p.startsWith("/sub/") || p.startsWith("/manage") || p.startsWith("/groups") || p.startsWith("/scores") || p.startsWith("/join") },
   { key: "review", href: "/review", title: "批改", icon: "checkmark-done-outline", active: "checkmark-done", match: (p) => p.startsWith("/review") },
   { key: "notices", href: "/notices", title: "通知", icon: "notifications-outline", active: "notifications", match: (p) => p === "/notices" },
   { key: "me", href: "/me", title: "我的", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/me" || p.startsWith("/files") || p.startsWith("/settings") },

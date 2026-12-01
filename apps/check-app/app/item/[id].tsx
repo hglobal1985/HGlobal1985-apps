@@ -9,6 +9,7 @@ import { pickFiles, pickPhotos, pickVideo, takePhoto, type Picked } from "@/feat
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { dueText, leftText } from "@/format";
 import { useApplyTheme } from "@/farm/themes";
+import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { HarvestOverlay } from "@/farm/harvest";
 import { Pop } from "@/farm/anim";
@@ -66,6 +67,26 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
   useEffect(() => {
     if (my?.declared != null) setDeclared(my.declared);
   }, [my?.declared]);
+  // 離開前的保護：「給老師的說明」與申報數量還沒存（照片、檔案一選就即時上傳，不算）。申報數量被照片自動加上去的不算修改。
+  const savedDeclared = Math.max(my?.declared ?? 0, v.item.mode === "count" ? files.length : 0);
+  const dirty = v.canEdit && (note.trim() !== (my?.note ?? "").trim() || (v.item.mode === "count" && declared !== savedDeclared));
+  useUnsavedPrompt({
+    dirty,
+    save: async () => {
+      try {
+        set(await api<ItemView>("POST", `/items/${v.item.id}/draft`, { declared, note }));
+        flash("已儲存草稿");
+        return true;
+      } catch (e) {
+        flashError(e);
+        return false;
+      }
+    },
+    discard: () => {
+      setNote(my?.note ?? "");
+      setDeclared(savedDeclared);
+    },
+  });
   const needsConsent = files.some((f) => f.kind === "photo" || f.kind === "video");
   const room = LIMITS.entries - files.length;
 
@@ -267,6 +288,7 @@ function EntrySheet({ kind, onClose, itemId, onDone }: { kind: "link" | "text" |
     <Sheet
       open={!!kind}
       onClose={onClose}
+      dirty={!!a.trim()}
       title={kind === "link" ? "貼上連結" : "寫文字心得"}
       footer={
         <>
