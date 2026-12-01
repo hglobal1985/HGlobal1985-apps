@@ -3,6 +3,7 @@ import { Animated, Easing, View } from "react-native";
 import { useReduceMotion } from "@/farm/anim";
 import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
+import { useFarmTheme } from "@/farm/themes";
 import { GameText } from "@/farm/ui";
 
 /**
@@ -26,6 +27,7 @@ export function UploadProgress({ label, pct, detail }: { label: string; pct: num
     return () => a.stop();
   }, [pct, run, reduce]);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  const garden = useFarmTheme() === "garden";
   const blocks = 20;
   const lit = pct === null ? 0 : Math.round((Math.max(0, Math.min(100, pct)) / 100) * blocks);
   return (
@@ -37,11 +39,11 @@ export function UploadProgress({ label, pct, detail }: { label: string; pct: num
         </View>
         <GameText size={16}>{pct === null ? (detail ?? "處理中…") : `${pct}%`}</GameText>
       </View>
-      <View style={{ height: 18, backgroundColor: "#5e3a1e", padding: 3, flexDirection: "row", gap: 2, overflow: "hidden" }}>
+      <View style={{ height: garden ? 14 : 18, backgroundColor: garden ? "#e8d8b8" : "#5e3a1e", borderRadius: garden ? 7 : 0, borderWidth: garden ? 1.2 : 0, borderColor: "#cdb88f", padding: garden ? 0 : 3, flexDirection: "row", gap: garden ? 0 : 2, overflow: "hidden" }}>
         {pct === null ? (
-          <Animated.View style={{ position: "absolute", top: 3, bottom: 3, width: "30%", backgroundColor: "#74bd3f", left: run.interpolate({ inputRange: [0, 1], outputRange: ["-30%", "100%"] }) }} />
+          <Animated.View style={{ position: "absolute", top: garden ? 0 : 3, bottom: garden ? 0 : 3, width: "30%", backgroundColor: garden ? "#ff8fb0" : "#74bd3f", left: run.interpolate({ inputRange: [0, 1], outputRange: ["-30%", "100%"] }) }} />
         ) : (
-          Array.from({ length: blocks }, (_, i) => <View key={i} style={{ flex: 1, backgroundColor: i < lit ? "#74bd3f" : "#7d4d26" }} />)
+          garden ? <View style={{ width: `${pct}%`, backgroundColor: "#ff8fb0" }} /> : Array.from({ length: blocks }, (_, i) => <View key={i} style={{ flex: 1, backgroundColor: i < lit ? "#74bd3f" : "#7d4d26" }} />)
         )}
       </View>
       {pct !== null && detail ? <GameText size={12}>{detail}</GameText> : null}

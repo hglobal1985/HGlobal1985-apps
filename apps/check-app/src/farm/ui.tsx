@@ -8,16 +8,24 @@ import { PixelBox, type BoxTone } from "./pixel-box";
 import { useData } from "@/state/session";
 import type { Wallet } from "@check/contract";
 import { Sprite, Tiled } from "./sprite";
+import { Banner } from "./vec";
+import { useFarmTheme } from "./themes";
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 export const Mci = ({ name, size = 24, color = F.text }: { name: string; size?: number; color?: string }) => <MaterialCommunityIcons name={name as IconName} size={size} color={color} />;
 
 /** 遊戲字：深棕字、帶一格硬陰影（像素遊戲常見的字）。light＝淺色字＋深色陰影，放在深色底上用。 */
 export function GameText({ children, size = 16, light, style, numberOfLines }: { children: ReactNode; size?: number; light?: boolean; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
+  const garden = useFarmTheme() === "garden";
   return (
     <Text
       numberOfLines={numberOfLines}
-      style={[{ color: light ? "#fff6d8" : F.text, fontSize: size, fontWeight: "800", letterSpacing: 0.5, textShadowColor: light ? "#3d2412" : "rgba(255,240,200,0.9)", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }, style]}
+      style={[
+        { color: light ? "#fff6d8" : F.text, fontSize: size, fontWeight: "800", letterSpacing: 0.5 },
+        // 像素風：一格硬陰影；花園手帳：不加陰影，淺色字用柔和的深色暈邊
+        garden ? (light ? { textShadowColor: "rgba(90,61,34,0.7)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } : null) : { textShadowColor: light ? "#3d2412" : "rgba(255,240,200,0.9)", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -73,6 +81,14 @@ export function Crop({ state, size = 32, delay = 0 }: { state: CropState; size?:
   return state === "graded" || state === "submitted" || state === "leader_ok" ? <Sway delay={delay} deg={3}>{s}</Sway> : s;
 }
 
+/** 田地底：像素風＝翻好的田磚；花園手帳＝圓角的深色土壤紙卡。 */
+export function SoilBed({ children, style, selected }: { children?: ReactNode; style?: StyleProp<ViewStyle>; selected?: boolean }) {
+  if (useFarmTheme() === "garden") {
+    return <View style={[{ backgroundColor: "#8a5a34", borderRadius: 10, borderWidth: 2, borderColor: selected ? "#e0527a" : "#5a3a1c", borderStyle: selected ? "dashed" : "solid", overflow: "hidden" }, style]}>{children}</View>;
+  }
+  return <Tiled name="soil" px={3} style={style}>{children}</Tiled>;
+}
+
 export type FieldLesson = { id: string; title: string; states: CropState[]; hint?: string };
 /** 農田：每一堂是一塊翻好的田，田裡的作物＝這堂每個作業項目的狀態。點田就切換到那一堂。 */
 export function FarmField({ lessons, value, onChange }: { lessons: FieldLesson[]; value: string; onChange: (id: string) => void }) {
@@ -84,11 +100,11 @@ export function FarmField({ lessons, value, onChange }: { lessons: FieldLesson[]
         return (
           <Pressable key={l.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${l.title}${l.hint ? `，${l.hint}` : ""}`} onPress={() => onChange(l.id)} style={{ flexBasis: "30%", flexGrow: 1, minWidth: 96 }}>
             <PixelBox tone={on ? "gold" : "wood"} bw={2} pad={4} gap={4} style={{ transform: [{ translateY: on ? -2 : 0 }] }}>
-              <Tiled name="soil" px={3} style={{ minHeight: 66, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4, paddingTop: 4 }}>
+              <SoilBed selected={on} style={{ minHeight: 66, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4, paddingTop: 4 }}>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", maxWidth: 150 }}>
                   {l.states.length ? l.states.slice(0, 4).map((s, k) => <Crop key={k} state={s} size={32} delay={i * 120 + k * 80} />) : <Crop state="none" size={32} />}
                 </View>
-              </Tiled>
+              </SoilBed>
               <GameText size={14} numberOfLines={1} style={{ textAlign: "center" }}>{l.title}</GameText>
             </PixelBox>
             {done ? (
@@ -113,6 +129,25 @@ export function FarmBanner({ title, sub, right, scene = "home" }: { title: strin
   const pet = PET_ART[w?.equipped.find((x) => x.startsWith("pet_")) ?? ""] ?? "chick";
   const rainbow = !!w?.equipped.includes("deco_rainbow");
   const flowers = !!w?.equipped.includes("deco_flowers");
+  if (useFarmTheme() === "garden") {
+    return (
+      <PixelBox tone="sky" pad={0} gap={0} innerStyle={{ gap: 0 }}>
+        <View style={{ height: 152, overflow: "hidden", borderRadius: 6 }} accessible={false}>
+          <Banner />
+          {rainbow ? <Sprite name="rainbow" px={3} style={{ position: "absolute", left: 96, top: 36, opacity: 0.9 }} /> : null}
+          {flowers ? [0, 1, 2].map((i) => <Sprite key={i} name="flowers" px={2} style={{ position: "absolute", left: 20 + i * 110, bottom: 2 }} />) : null}
+          <Bob px={3} style={{ position: "absolute", right: 8, bottom: 22 }}><Sprite name={pet} px={2} /></Bob>
+          <View style={{ position: "absolute", top: 10, left: 14, right: 14, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+            <View style={{ flex: 1, backgroundColor: "rgba(255,246,224,0.9)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", maxWidth: "70%" }}>
+              <GameText size={20}>{title}</GameText>
+              {sub ? <GameText size={12} style={{ color: F.muted }}>{sub}</GameText> : null}
+            </View>
+            {right}
+          </View>
+        </View>
+      </PixelBox>
+    );
+  }
   return (
     <PixelBox tone="sky" bw={3} pad={0} gap={0} innerStyle={{ gap: 0 }}>
       <View style={{ height: 152, overflow: "hidden", backgroundColor: "#8fd0f0" }} accessible={false}>

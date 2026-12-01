@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { useFarmTheme } from "./themes";
 
 /**
  * 像素風方框：四個角是「階梯狀」的缺角（不是圓角）、深棕外框、裡面上亮下暗的邊、底下一條硬陰影。
@@ -28,7 +29,34 @@ function Notch({ color, n }: { color: string; n: number }) {
   );
 }
 
-export function PixelBox({ children, tone = "cream", bw = 3, pad = 12, gap = 8, shadow = true, style, innerStyle }: { children?: ReactNode; tone?: BoxTone; bw?: number; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
+// ───────────── 花園手帳風格：紙卡片（圓角、車線、柔和陰影）─────────────
+const PAPER: Record<BoxTone, { fill: string; edge: string; stitch: string }> = {
+  cream: { fill: "#fff6e0", edge: "#a9854f", stitch: "#d8b878" },
+  wood: { fill: "#f0d9a8", edge: "#a9854f", stitch: "#c9a96a" },
+  dirt: { fill: "#9a6a42", edge: "#5a3a1c", stitch: "#c89a6a" },
+  green: { fill: "#d6efc4", edge: "#6a9a4a", stitch: "#9ac47a" },
+  gold: { fill: "#ffe9a8", edge: "#c9a24a", stitch: "#e0c070" },
+  red: { fill: "#ffd9d0", edge: "#d9805a", stitch: "#e8a890" },
+  blue: { fill: "#d4e8fb", edge: "#6a9ac8", stitch: "#9ac0e0" },
+  sky: { fill: "#dff1e6", edge: "#7aaa90", stitch: "#a8d0b8" },
+};
+const lift = (on: boolean): ViewStyle => (on ? { shadowColor: "#3a2410", shadowOffset: { width: 2, height: 4 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 } : {});
+function PaperBox({ children, tone = "cream", pad = 12, gap = 8, shadow = true, style, innerStyle }: { children?: ReactNode; tone?: BoxTone; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
+  const t = PAPER[tone];
+  return (
+    <View style={[{ backgroundColor: t.fill, borderColor: t.edge, borderWidth: 1.8, borderRadius: 9, padding: pad, ...lift(shadow) }, style]}>
+      <View pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: 4, bottom: 4, borderRadius: 6, borderWidth: 1.2, borderColor: t.stitch, borderStyle: "dashed" }} />
+      <View style={[{ gap }, innerStyle]}>{children}</View>
+    </View>
+  );
+}
+
+export function PixelBox(props: { children?: ReactNode; tone?: BoxTone; bw?: number; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
+  const theme = useFarmTheme();
+  return theme === "garden" ? <PaperBox {...props} /> : <PixelBoxImpl {...props} />;
+}
+
+function PixelBoxImpl({ children, tone = "cream", bw = 3, pad = 12, gap = 8, shadow = true, style, innerStyle }: { children?: ReactNode; tone?: BoxTone; bw?: number; pad?: number; gap?: number; shadow?: boolean; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle> }) {
   const t = TONES[tone];
   const ink = Math.max(2, bw - 1);
   return (
@@ -48,7 +76,39 @@ export function PixelBox({ children, tone = "cream", bw = 3, pad = 12, gap = 8, 
 }
 
 /** 像素風按鈕：階梯缺角、按下去往下沉一格；深色按鈕白字帶硬陰影、淺色按鈕深棕字。 */
-export function PixelButton({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: { label: string; onPress: () => void; tone?: BoxTone; disabled?: boolean; small?: boolean; icon?: ReactNode; flex?: boolean; style?: StyleProp<ViewStyle>; textStyle?: StyleProp<TextStyle> }) {
+type BtnProps = { label: string; onPress: () => void; tone?: BoxTone; disabled?: boolean; small?: boolean; icon?: ReactNode; flex?: boolean; style?: StyleProp<ViewStyle>; textStyle?: StyleProp<TextStyle> };
+
+/** 花園手帳風格的按鈕：主要動作＝玫瑰粉實心；取消＝奶油紙標籤加粉紅虛線；其他＝牛皮紙標籤。 */
+function PaperButton({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: BtnProps) {
+  const solid = tone === "green" ? { bg: "#e0527a", edge: "#b03a62", fg: "#fff" } : tone === "red" ? { bg: "#c8402e", edge: "#8f2a1e", fg: "#fff" } : null;
+  const soft = tone === "cream" ? { bg: "#fff6e0", edge: "#a9854f", fg: "#c83a5a", dash: "#e0527a" } : tone === "gold" ? { bg: "#ffe9a8", edge: "#c9a24a", fg: "#7a5410", dash: "#d8b050" } : tone === "sky" || tone === "blue" ? { bg: "#d4e8fb", edge: "#6a9ac8", fg: "#2f5a80", dash: "#8ab0d8" } : { bg: "#f0d9a8", edge: "#a9854f", fg: "#5a3d22", dash: "#c9a96a" };
+  const c: { bg: string; edge: string; fg: string; dash?: string } = solid ?? soft;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [{ opacity: disabled ? 0.55 : 1, flex: flex ? 1 : undefined, transform: [{ translateY: pressed ? 2 : 0 }] }, style]}
+    >
+      <View style={{ backgroundColor: c.bg, borderColor: c.edge, borderWidth: 2, borderRadius: small ? 16 : 10, minHeight: small ? 38 : 50, paddingHorizontal: small ? 14 : 18, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, ...lift(true) }}>
+        {c.dash ? <View pointerEvents="none" style={{ position: "absolute", left: 5, right: 5, top: 5, bottom: 5, borderRadius: small ? 11 : 6, borderWidth: 1.4, borderColor: c.dash, borderStyle: "dashed" }} /> : null}
+        {icon}
+        <Text numberOfLines={1} style={[{ color: c.fg, fontWeight: "800", fontSize: small ? 15 : 17, letterSpacing: 1 }, textStyle]}>
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+export function PixelButton(props: BtnProps) {
+  const theme = useFarmTheme();
+  return theme === "garden" ? <PaperButton {...props} /> : <PixelButtonImpl {...props} />;
+}
+
+function PixelButtonImpl({ label, onPress, tone = "green", disabled, small, icon, flex, style, textStyle }: BtnProps) {
   const t = TONES[tone];
   const bw = 3;
   const lightFill = tone === "cream" || tone === "gold" || tone === "wood" || tone === "sky";
