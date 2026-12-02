@@ -75,6 +75,7 @@ test("後花園：位置公開、分數有限制、優秀作品有記號、當�
   assert.equal(me.picks.length, 1, "優秀作品有記號");
   assert.equal(me.picks[0].submissionId, sub);
   assert.equal(me.crops, "g");
+  assert.equal(me.country, null, "沒有國家資料時為 null");
   assert.equal(r0.data.members.find((m) => m.memberId === "bob")!.total, null, "別人的分數不給（作業沒開同組互看分數）");
   assert.notEqual(me.total, null, "自己的分數給");
   assert.equal((await call<GardenView>("admin1", "GET", `/activities/${id}/garden`)).data.members.every((m) => m.total !== null), true, "老師看得到分數");

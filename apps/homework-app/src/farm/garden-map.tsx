@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { GARDEN_CELL, gardenLayout, type GardenMember } from "@homework/contract";
-import { FLAG_SVG } from "./ada-flag-svgs";
+import { FLAG_RATIO, FLAG_SVG } from "./ada-flag-svgs";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
 
@@ -18,7 +18,7 @@ const TILE = 134; // 一座花園畫多大（世界像素）；格子 GARDEN_CEL
 const MIN_Z = 0.12;
 const MAX_Z = 2.4;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-// 地球四周的萬國旗（只畫 12 面當裝飾；不代表任何人的國籍）
+// 地球四周的萬國旗（只畫 12 面當裝飾；每座花園自己的國旗另外掛在花園上）
 const RING_FLAGS = ["TW", "US", "JP", "KR", "CN", "MY", "SG", "TH", "VN", "PH", "AU", "NZ"];
 const PLAZA_R = 150;
 
@@ -38,6 +38,15 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
   return (
     <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}的花園，第 ${m.pos} 名${gold ? "，有優秀作品" : ""}`} style={{ position: "absolute", left: x - TILE / 2, top: y - TILE / 2, width: TILE, height: TILE + 30 }}>
       <SvgXml xml={xml} width={TILE} height={TILE} />
+      {/* 國旗（杜杜龍 2026-12-02 開放：依安麗會員編號開頭的國家）：花園左上角插一根旗桿 */}
+      {m.country && FLAG_SVG[m.country] ? (
+        <View pointerEvents="none" style={{ position: "absolute", left: 4, top: 2, width: 52, height: 52 }}>
+          <View style={{ position: "absolute", left: 0, top: 0, width: 3, height: 50, borderRadius: 2, backgroundColor: "#d9dee6", borderWidth: 1, borderColor: INK }} />
+          <View style={{ position: "absolute", left: 4, top: 1, width: 38, height: 38 / (FLAG_RATIO[m.country] ?? 1.5), borderWidth: 1.5, borderColor: INK }}>
+            <SvgXml xml={FLAG_SVG[m.country]} width={35} height={35 / (FLAG_RATIO[m.country] ?? 1.5)} preserveAspectRatio="none" />
+          </View>
+        </View>
+      ) : null}
       {/* 名次牌：左下角圓牌＋升降箭頭 */}
       <View style={{ position: "absolute", left: 2, top: TILE - 34, flexDirection: "row", alignItems: "center", gap: 2 }}>
         <View style={{ minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 5, backgroundColor: m.pos <= 3 ? "#ffc928" : "#fff2b8", borderWidth: 3, borderColor: INK, alignItems: "center", justifyContent: "center" }}>

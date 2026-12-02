@@ -19,7 +19,7 @@ import { AppText } from "@/ui";
  * 歸類：教育中心＝centerCourse；其餘看課程的 zone（hglobal／amway_material／amway_brand）。
  * 顏色與 courses-view.tsx 的 ZONE_PALETTE 相同（綠、紅、黃、藍）；改那邊的顏色這裡要一起改。
  */
-export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album";
+export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album" | "homework";
 
 export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard"; unit: string };
 export const ELDER_ZONES: ElderZoneDef[] = [
@@ -33,7 +33,7 @@ export const ELDER_ZONES: ElderZoneDef[] = [
 export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", icon: "images", unit: "張照片" };
 
 /** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
-export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "hglobal", label: "繳作業", icon: "clipboard", unit: "" };
+export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
 
 export const elderZoneOf = (x: CourseSummary): ElderZone => (x.centerCourse ? "centers" : x.zone);
 
@@ -43,6 +43,7 @@ const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: stri
   amway_material: { light: { bg: "#FFF3C4", fg: "#5A4300" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
   amway_brand: { light: { bg: "#DCEBFA", fg: "#0F3D6E" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
   album: { light: { bg: "#EBDDF7", fg: "#4B2C7A" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
+  homework: { light: { bg: "#E3E5E8", fg: "#3A3F47" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
 };
 
 export function useZoneLook(zone: ElderZone) {
