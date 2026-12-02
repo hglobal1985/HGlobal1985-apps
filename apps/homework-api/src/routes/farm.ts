@@ -1,5 +1,5 @@
 /**
- * 寰宇繳作業系統 API 網址：農場遊戲風的功能（杜杜龍 2026-11-30）——自選小屋、送禮提醒、農場日誌、
+ * 寰宇繳作業系統 API 網址：花園遊戲風的功能（杜杜龍 2026-11-30）——自選小屋、送禮提醒、花園日誌、
  * 小屋排行與集資包、鎮上展覽館、任務板、金幣與外觀商店、豐收證書。這個檔被載入時就把網址登記進路由表。
  *
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
@@ -69,7 +69,7 @@ async function statsOf(db: D1Database, activityId: string, sub: string): Promise
     q("SELECT COUNT(*) AS n FROM comments c JOIN submissions s ON s.id = c.submission_id WHERE s.activity_id = ? AND c.member_id = ? AND c.hidden = 0", activityId, sub),
     q("SELECT COUNT(*) AS n FROM submissions WHERE activity_id = ? AND member_id = ?", activityId, sub),
   ]);
-  // 連續出貨：依堂次由前往後，每一堂「全部項目都準時送出」算一次；已截止卻沒交齊就中斷；還沒截止的先不算也不中斷。
+  // 連續準時交齊：依堂次由前往後，每一堂「全部項目都準時送出」算一次；已截止卻沒交齊就中斷；還沒截止的先不算也不中斷。
   const lessons = (await db.prepare("SELECT id, due_at FROM lessons WHERE activity_id = ? ORDER BY position").bind(activityId).all<Row>()).results;
   const rows = (await db.prepare("SELECT i.lesson_id, i.id AS item_id, s.late, s.status, s.submitted_at FROM items i LEFT JOIN submissions s ON s.item_id = i.id AND s.member_id = ? WHERE i.activity_id = ? AND i.mode != 'onsite'").bind(sub, activityId).all<Row>()).results;
   let streak = 0;
@@ -101,7 +101,7 @@ on("GET", "/activities/:id/farm", async (c, [id]): Promise<FarmView> => {
     { id: "flower", name: "第一朵花", note: "送出第 1 份作業", done: st.submitted >= 1 },
     { id: "fruit", name: "第一顆果實", note: "第 1 份作業被評分", done: st.graded >= 1 },
     { id: "star5", name: "五星農夫", note: "得到 5 顆星", done: st.fiveStars >= 1 },
-    { id: "streak", name: "連續出貨", note: "連續 3 堂準時交齊", done: st.streak >= 3 },
+    { id: "streak", name: "連續準時交齊", note: "連續 3 堂準時交齊", done: st.streak >= 3 },
     { id: "friend", name: "好鄰居", note: "送過組員小禮物", done: st.gifts >= 1 },
     { id: "chatty", name: "話匣子", note: "留言 3 次", done: st.comments >= 3 },
     { id: "all", name: "整片收成", note: "全部作業都被評分", done: st.items > 0 && st.graded >= st.items },
@@ -182,7 +182,7 @@ on("POST", "/activities/:id/gifts", async (c, [id], req) => {
   return { ok: true };
 });
 
-// ───────────── 農場日誌 ─────────────
+// ───────────── 花園日誌 ─────────────
 async function journalOf(c: Ctx, s: Row): Promise<JournalEntry[]> {
   const see = await canSeeSubmission(c, s);
   const rows = (await c.env.DB.prepare("SELECT * FROM submission_log WHERE submission_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100").bind(s.id).all<Row>()).results;

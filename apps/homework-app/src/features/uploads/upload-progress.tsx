@@ -7,7 +7,7 @@ import { useSkin } from "@/farm/themes";
 import { GameText } from "@/farm/ui";
 
 /**
- * 上傳／轉存進度（農場主題「加工機」）：齒輪轉動＋一格一格的像素進度條。
+ * 上傳／轉存進度（花園主題「加工機」）：齒輪轉動＋一格一格的像素進度條。
  * 與共用版（packages/ui 的 upload-progress）介面相同；@/ 先找 App 自己的，所以繳作業系統用這份。
  */
 export function UploadProgress({ label, pct, detail }: { label: string; pct: number | null; detail?: string }) {

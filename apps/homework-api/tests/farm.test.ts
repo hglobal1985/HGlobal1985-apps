@@ -17,7 +17,7 @@ function setup() {
   return { env, call };
 }
 
-test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店、排行、展覽館、證書", async () => {
+test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店、排行、展覽館、證書", async () => {
   const { env, call } = setup();
   const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
   const due = new Date(Date.now() + 2 * 86400_000).toISOString();
@@ -29,7 +29,7 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const g2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 2 組" })).data.id;
 
-  // 佈景主題：目前只有「美國總部亞達城」；舊風格（花園手帳、像素農場、水彩藍天、蠟筆塗鴉）已永久刪除，舊資料一律當亞達城
+  // 佈景主題：目前只有「美國總部亞達城」；舊風格（花園手帳、像素花園、水彩藍天、蠟筆塗鴉）已永久刪除，舊資料一律當亞達城
   assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ada", "預設亞達城");
   assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "ada" })).status, 403, "學員不能改佈景主題");
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "nope" })).status, 400, "沒有這種佈景主題");
@@ -142,7 +142,7 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   await call("admin1", "PATCH", `/activities/${id}`, { status: "closed" });
   assert.equal((await call<Certificate>("bob", "GET", `/activities/${id}/certificate`)).data.eligible, true);
 
-  // 刪帳號：農場資料一併刪除
+  // 刪帳號：花園資料一併刪除
   const { deleteMemberData } = await import("../src/api.ts");
   await deleteMemberData(env, "amy");
   assert.equal(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM coin_ledger WHERE member_id = 'amy'").first<{ n: number }>())?.n), 0);

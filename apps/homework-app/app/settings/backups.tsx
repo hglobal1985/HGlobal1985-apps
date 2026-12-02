@@ -7,7 +7,7 @@ import { Screen } from "@/kit";
 export default function BackupsPage() {
   return (
     <Screen title="備份還原">
-      <PageHead title="倉庫" sub="每週一次，把整座農場收進倉庫" />
+      <PageHead title="倉庫" sub="每週一次，把整座花園收進倉庫" />
       <BackupRestorePanel request={(method, path, body) => api(method, path, body)} />
     </Screen>
   );

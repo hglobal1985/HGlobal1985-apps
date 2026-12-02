@@ -63,13 +63,13 @@ export default function Files() {
   );
 }
 
-/** 倉庫清空倒數：檔案自動刪除前還剩幾天（農場風）。 */
+/** 倉庫清空倒數：檔案自動刪除前還剩幾天（花園風）。 */
 function Warehouse({ until }: { until: string }) {
   const days = Math.ceil((Date.parse(`${until.slice(0, 10)}T23:59:59+08:00`) - Date.now()) / 86400_000);
   return (
     <FarmPanel tone={days <= 7 ? "red" : "wood"}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Sprite name="chest" px={3} />
+        <Sprite name="letter" px={3} />
         <View style={{ flex: 1 }}>
           <GameText size={18} light={days <= 7}>{days > 0 ? `倉庫還有 ${days} 天清空` : "倉庫今天清空"}</GameText>
           <T small style={days <= 7 ? { color: "#fff" } : undefined}>清空前請先下載備份；成績與評語會保留。</T>

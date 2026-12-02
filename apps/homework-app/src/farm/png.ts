@@ -1,6 +1,6 @@
 /**
  * 極小的 PNG 編碼器（不壓縮、不依賴任何套件）：把像素格子轉成 data:image/png，
- * 讓農場的像素美術在網頁與手機都用同一份程式畫（放大用整數倍，邊緣保持銳利）。
+ * 讓花園的像素美術在網頁與手機都用同一份程式畫（放大用整數倍，邊緣保持銳利）。
  */
 let CRC: Uint32Array | null = null;
 function crc32(b: Uint8Array): number {

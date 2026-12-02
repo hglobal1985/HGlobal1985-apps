@@ -717,7 +717,7 @@ export async function queue(c: Ctx, activityId: string): Promise<QueueEntry[]> {
   return out;
 }
 
-/** 農場日誌：記下一份繳交的重要動作（只增不改）。 */
+/** 花園日誌：記下一份繳交的重要動作（只增不改）。 */
 export async function logEvent(db: D1Database, s: Row, event: string, note = "", points: number | null = null): Promise<void> {
   await db.prepare("INSERT INTO submission_log (id, submission_id, activity_id, member_id, event, note, points) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(), s.id, s.activity_id, s.member_id, event, note.slice(0, 300), points).run();
 }

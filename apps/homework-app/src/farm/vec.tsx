@@ -31,8 +31,6 @@ function pot(stage: "seed" | "sprout" | "bud" | "bloom" | "gold" | "wilt"): stri
 const star = (c: string, st: string) => `<path d="M20 4 l4.6 10 l11 1.2 l-8.2 7.4 l2.4 10.8 l-9.8 -5.6 l-9.8 5.6 l2.4 -10.8 l-8.2 -7.4 l11 -1.2z" fill="${c}" stroke="${st}" stroke-width="1.6" stroke-linejoin="round"/>`;
 const wrap = (vb: string, inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`;
 
-/** 紙盒（出貨箱，60×48）：牛皮紙盒加粉紅緞帶。 */
-const box = wrap("0 0 60 48", `<ellipse cx="30" cy="44" rx="24" ry="3" fill="#000" opacity="0.15"/><path d="M8 18 L30 8 L52 18 L52 40 L30 46 L8 40z" fill="#d9ad74" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M8 18 L30 28 L52 18" fill="none" stroke="${INK}" stroke-width="2"/><path d="M30 28 V46" stroke="${INK}" stroke-width="2"/><path d="M30 8 L30 28" stroke="#e0527a" stroke-width="6"/><path d="M19 13 L41 23" stroke="#e0527a" stroke-width="0"/><path d="M30 10 q-10 -8 -14 -2 q4 8 14 2z M30 10 q10 -8 14 -2 q-4 8 -14 2z" fill="#ff8fb0" stroke="#b03a62" stroke-width="1.5"/><circle cx="30" cy="10" r="3" fill="#e0527a" stroke="#b03a62" stroke-width="1.2"/>`);
 const gift = wrap("0 0 40 40", `<rect x="5" y="14" width="30" height="22" rx="3" fill="#bfe3ff" stroke="${INK}" stroke-width="2"/><rect x="3" y="9" width="34" height="8" rx="2" fill="#ffd0dc" stroke="${INK}" stroke-width="2"/><path d="M20 9 V36" stroke="#e0527a" stroke-width="5"/><path d="M20 9 q-9 -8 -12 -2 q3 7 12 2z M20 9 q9 -8 12 -2 q-3 7 -12 2z" fill="#ff8fb0" stroke="#b03a62" stroke-width="1.4"/>`);
 const letter = wrap("0 0 40 30", `<rect x="3" y="3" width="34" height="24" rx="3" fill="#fff6e0" stroke="${INK}" stroke-width="2"/><path d="M3 5 L20 18 L37 5" fill="none" stroke="${INK}" stroke-width="2"/><path d="M20 21 q-6 -6 -3 -9 q3 -2 3 1 q0 -3 3 -1 q3 3 -3 9z" fill="#e0527a"/>`);
 const trophy = wrap("0 0 40 40", `<path d="M10 6 h20 v10 q0 10 -10 12 q-10 -2 -10 -12z" fill="#ffd23a" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M10 9 q-8 0 -6 8 q2 5 8 5 M30 9 q8 0 6 8 q-2 5 -8 5" fill="none" stroke="${INK}" stroke-width="2"/><rect x="17" y="28" width="6" height="5" fill="#e0a21e" stroke="${INK}" stroke-width="1.6"/><rect x="11" y="33" width="18" height="5" rx="1" fill="#a9854f" stroke="${INK}" stroke-width="1.6"/><path d="M14 9 v10" stroke="#fff" stroke-width="2.5" opacity="0.6" stroke-linecap="round"/>`);
@@ -55,7 +53,7 @@ const house = wrap("0 0 64 56", `<ellipse cx="32" cy="53" rx="26" ry="3" fill="#
 const COIN = wrap("0 0 32 32", blossom(16, 16, 13, "#ff9ec7", "#c8406a"));
 export const VEC: Partial<Record<ArtName, string>> = {
   seed: pot("seed"), sprout: pot("sprout"), flower: pot("bud"), flowerGold: pot("gold"), tomato: pot("bloom"), wilt: pot("wilt"),
-  coin: COIN, chest: box, gift, letter, trophy, tick, gear, heart, drop, sign, bag, farmer, house,
+  coin: COIN, gift, letter, trophy, tick, gear, heart, drop, sign, bag, farmer, house,
   star: wrap("0 0 40 40", star("#ffd95e", "#c98a00")),
   cat: pet("cat"), bunny: pet("bunny"), dog: pet("dog"), rainbow, flowers,
 };
