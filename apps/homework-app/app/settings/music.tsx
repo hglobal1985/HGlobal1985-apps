@@ -27,7 +27,7 @@ export default function MusicPage() {
       await upload(`/admin/music?title=${encodeURIComponent(title)}`, new Blob([raw], { type }));
       reloadMusic();
       await reload();
-      flash("已新增音樂", "所有人會隨機播放，音量是原曲的 20%");
+      flash("已新增音樂", "所有人會隨機播放，音量是原曲的 5%");
     } catch (e) {
       flashError(e);
     } finally {

@@ -246,3 +246,5 @@
 - **背景音樂音量改為原曲的 5%（杜杜龍 2026-12-02，取代上面所有「20%、再降」的說法）**：`lib/sound.ts` 的 `BGM_VOLUME = BGM_GAIN = 0.05`，直接當振幅比例（先前連降三次實際只剩約 1.2%，太小聲）。要再調只改 `BGM_VOLUME`。
 
 - **登入逾時修正與登入卡片小花（杜杜龍 2026-12-02 回報：每次登入登出常出現「登入逾時，請再試一次」）**：原因＝登入進行中的暫存（`central/auth.ts` 的 `K.pending`／`K.back`）只放 `sessionStorage`，從 Google／會員中心回來若不是原分頁（手機分頁被回收、換視窗）就找不到；另有 10 分鐘限制；共用登入檢查（`ssoCheck`）還可能蓋掉剛按下登入的暫存。現改：一律 `putTemp`／`takeTemp`（分頁暫存＋localStorage，與行動大學同一做法）、取消 10 分鐘限制（只驗證 state）、登入進行中 `ssoCheck` 不再導去檢查、其實已登入就不顯示錯誤（`state/session.tsx`）。登入卡片上方原本的紅番茄改成與頁首同一朵紫錐花（`loginFlowerXml`，72px）。
+
+- **所有一句話提示改用 GameDialog（杜杜龍 2026-12-02，截圖「買到了！…」是共用白色小卡片、風格不對）**：`apps/homework-app/src/ui/flash-notice.tsx` 蓋掉共用的同名檔（`@/` 先找 App 自己的 src），`flash`／`flashError`／`flashText`／`showFlash`（含共用元件裡呼叫的）全部改顯示 `GameDialog`（✅／⚠️＋標題＋說明＋「好」鈕）；成功 2.5 秒自動關、失敗要按「好」或點遮罩。`FlashHost` 在 `kit.tsx` 的 `Hosts`。**新增提示一律呼叫 `flash()`／`flashText()`，不要再做白色小卡片。**

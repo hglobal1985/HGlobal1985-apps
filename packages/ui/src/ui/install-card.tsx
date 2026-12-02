@@ -11,7 +11,7 @@ import { AppText } from "./text";
 import { Icon } from "./icon";
 import { Button } from "./button";
 import { BottomSheet } from "./bottom-sheet";
-import { flashText } from "./flash-notice";
+import { flashText } from "@/ui/flash-notice";
 
 /** 與 App 內建瀏覽器警示條同一組紅色（in-app-banner.tsx）。 */
 const RED = "#B3261E";
