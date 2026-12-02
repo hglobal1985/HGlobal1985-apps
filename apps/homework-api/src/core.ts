@@ -414,10 +414,10 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
   const passed = deadlinePassed(lesson.due_at);
   const late = lateOk(item, a.activity);
   const mineRow = await db.prepare("SELECT * FROM submissions WHERE item_id = ? AND member_id = ?").bind(itemId, c.sub).first<Row>();
-  const my = mineRow && !a.teacher ? await submissionView(c, mineRow, { hideScores: false, withComments: true }) : null;
+  const my = mineRow ? await submissionView(c, mineRow, { hideScores: false, withComments: true }) : null;
   const purged = !!a.activity.files_purged_at;
   const status = (mineRow?.status as SubStatus) ?? null;
-  const canEdit = !a.teacher && card.mode !== "onsite" && !purged && (status === null || status === "draft" || status === "returned") && (!passed || late) && a.activity.status !== "closed";
+  const canEdit = card.mode !== "onsite" && !purged && (status === null || status === "draft" || status === "returned") && (!passed || late) && a.activity.status !== "closed";
   const view: ItemView = {
     activityId: String(a.activity.id),
     theme: settings(a.activity).theme,
@@ -498,7 +498,6 @@ export async function mySubmission(c: Ctx, item: Row): Promise<Row> {
 export async function editableSubmission(c: Ctx, itemId: string) {
   const v = await loadItem(c, itemId);
   needActive(v.a);
-  if (v.a.teacher) fail(403, "老師不用交作業");
   if (v.item.mode === "onsite") fail(400, "這一項由老師現場登錄，不需要上傳");
   if (v.a.activity.files_purged_at) fail(400, "這份作業的檔案已刪除，不能再繳交");
   if (v.a.activity.status === "closed") fail(400, "這份作業已結束");
@@ -688,7 +687,7 @@ export async function queue(c: Ctx, activityId: string): Promise<QueueEntry[]> {
   const db = c.env.DB;
   let rows: Row[];
   if (a.teacher) {
-    rows = (await db.prepare("SELECT s.* FROM submissions s WHERE s.activity_id = ? AND s.status IN ('submitted','leader_ok') ORDER BY s.submitted_at").bind(activityId).all<Row>()).results;
+    rows = (await db.prepare("SELECT s.* FROM submissions s JOIN members m ON m.activity_id = s.activity_id AND m.member_id = s.member_id AND m.role = 'student' WHERE s.activity_id = ? AND s.status IN ('submitted','leader_ok') ORDER BY s.submitted_at").bind(activityId).all<Row>()).results;
   } else if (a.m?.isLeader && a.m.groupId) {
     rows = (
       await db

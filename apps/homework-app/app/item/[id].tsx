@@ -22,15 +22,17 @@ export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload, set } = useData<ItemView>(`/items/${id}`);
   useApplyTheme(v?.theme);
+  const [mine, setMine] = useState(false);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
-  return v.role === "student" ? <StudentItem v={v} set={set} reload={reload} /> : <TeacherItem v={v} reload={reload} />;
+  // 老師、管理員、組長、學員都能上傳自己的作業（杜杜龍 2026-12-02）；老師另有「批改名單」畫面（切換鈕）
+  return v.role === "student" || mine ? <StudentItem v={v} set={set} reload={reload} onTeacher={v.role === "student" ? undefined : () => setMine(false)} /> : <TeacherItem v={v} reload={reload} onMine={() => setMine(true)} />;
 }
 
-function Header({ v }: { v: ItemView }) {
-  const state = (v.role === "student" ? (v.my?.status ?? "none") : "none") as CropState;
+function Header({ v, own = true }: { v: ItemView; own?: boolean }) {
+  const state = (own ? (v.my?.status ?? "none") : "none") as CropState;
   return (
     <Card>
-      {v.role === "student" ? (
+      {own ? (
         <SoilBed style={{ height: 72, alignItems: "center", justifyContent: "flex-end", paddingBottom: 4 }}>
           <Crop state={state} size={48} />
         </SoilBed>
@@ -40,10 +42,10 @@ function Header({ v }: { v: ItemView }) {
           {v.lesson.title}・截止 {dueText(v.lesson.dueAt)}
           {v.lesson.dueAt ? `（${leftText(v.lesson.dueAt)}）` : ""}
         </T>
-        {v.role === "student" ? <StatusChip status={v.my?.status ?? "none"} points={v.my?.points} late={v.my?.late} /> : <Chip label={MODES[v.item.mode]} />}
+        {own ? <StatusChip status={v.my?.status ?? "none"} points={v.my?.points} late={v.my?.late} /> : <Chip label={MODES[v.item.mode]} />}
       </View>
       <T bold>{itemRule(v.item)}</T>
-      {v.deadlinePassed && v.role === "student" ? (
+      {v.deadlinePassed && own ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Sprite name="wilt" px={2} />
           <T small muted style={{ flex: 1 }}>{v.lateAllowed ? "作物過季了，仍可補交（會標示逾期）" : "作物過季了，不開放補交"}</T>
@@ -53,7 +55,7 @@ function Header({ v }: { v: ItemView }) {
   );
 }
 
-function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => void; reload: () => Promise<void> }) {
+function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: ItemView) => void; reload: () => Promise<void>; onTeacher?: () => void }) {
   const my = v.my;
   const files = my?.files ?? [];
   const [declared, setDeclared] = useState(my?.declared ?? 0);
@@ -163,6 +165,7 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
   ) : undefined;
   return (
     <Screen title={v.item.name} footer={footer}>
+      {onTeacher ? <Btn small flex={false} kind="grey" label="看繳交名單" onPress={onTeacher} /> : null}
       <Header v={v} />
       {my && my.status !== "draft" ? <Btn small flex={false} kind="soft" icon="book-outline" label="農場日誌" onPress={() => router.push(`/journal/${v.item.id}`)} /> : null}
       {my?.status === "graded" ? (
@@ -267,7 +270,7 @@ function StudentItem({ v, set, reload }: { v: ItemView; set: (d: ItemView) => vo
           </Card>
         </>
       ) : null}
-      {v.isLeader && v.roster ? <Roster v={v} /> : null}
+      {v.isLeader && v.roster && v.role === "student" ? <Roster v={v} /> : null}
       {my && my.status !== "draft" ? <Comments submissionId={my.id} comments={my.comments} onChange={reload} /> : null}
 
       <HarvestOverlay show={!!harvest} count={harvest?.count ?? 1} note={harvest?.note ?? ""} onDone={() => setHarvest(null)} />
@@ -353,7 +356,7 @@ function Roster({ v, onsite }: { v: ItemView; onsite?: (m: { memberId: string; n
   );
 }
 
-function TeacherItem({ v, reload }: { v: ItemView; reload: () => Promise<void> }) {
+function TeacherItem({ v, reload, onMine }: { v: ItemView; reload: () => Promise<void>; onMine: () => void }) {
   const [who, setWho] = useState<{ memberId: string; name: string } | null>(null);
   const [score, setScore] = useState("");
   const [busy, setBusy] = useState(false);
@@ -374,11 +377,11 @@ function TeacherItem({ v, reload }: { v: ItemView; reload: () => Promise<void> }
               }
             }}
           />
-          {v.item.mode !== "onsite" ? <Btn label="開始批改" onPress={() => router.push(`/review/${v.activityId}`)} /> : null}
         </>
       }
     >
-      <Header v={v} />
+      {v.item.mode !== "onsite" ? <Btn small flex={false} icon="cloud-upload-outline" label="上傳我的作業" onPress={onMine} /> : null}
+      <Header v={v} own={false} />
       {v.item.mode === "onsite" ? <Note>這一項由老師現場登錄：點學員右邊的「登錄」輸入分數。</Note> : null}
       {v.item.mode === "fixed" || v.item.mode === "pass" ? (
         <Btn
