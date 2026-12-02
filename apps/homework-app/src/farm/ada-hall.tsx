@@ -198,7 +198,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
               </View>
             </View>
             {(teacher || a.isLeader || a.isVice) ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {/* 批改的唯一入口（杜杜龍 2026-12-02）：老師、管理員、組長都從這顆按鈕進批改台 */}
                 <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
                 {teacher ? <Btn small flex={false} kind="grey" label="名單與成績" onPress={() => go(`/scores/${a.id}`)} /> : null}
@@ -218,7 +218,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
           </View>
         </FarmPanel>
       ))}
-      {me?.superAdmin ? <Btn flex={false} icon="add-circle-outline" label="新增作業" onPress={() => setAdding(true)} /> : null}
+      {me?.superAdmin ? <Btn flex={false} icon="add-circle-outline" label="新增課程" onPress={() => setAdding(true)} /> : null}
       <NewActivity open={adding} onClose={() => setAdding(false)} onDone={(nid) => { setAdding(false); go(`/manage/${nid}`); }} />
     </>
   );
