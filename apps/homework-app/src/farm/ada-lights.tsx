@@ -1,17 +1,17 @@
 /**
  * 四大基石展板的投射燈（杜杜龍 2026-12-02 打掉重寫）。
  * - 點展板：換下一個狀態（關燈＋11 種顏色，共 12 種循環）。
- * - 燈亮著時，光束頂端有一顆「圓形把手」：用手指（或滑鼠）抓住把手拖，光束頂端就 1:1 跟著手指走（左右＝偏角、上下＝長短）。
- *   只有把手可以拖、展板本身只負責「點一下換色」，兩件事不會互相搶手勢；把手的觸控範圍比看到的大。
+ * - 光束頂端有一顆「圓形把手」：剛進來時顯示；抓住把手（或直接在展板上）拖，光束頂端就 1:1 跟著手指走，
+ *   角度與長度完全不受限制，整個畫面任何位置都能照（只限制不要拖出畫面外）。拖完把手自動隱藏，下次一開始拖曳時再出現。
  * - 四盞燈各自呼吸（明暗起伏），節奏快慢不一，不會同時亮暗。
  * - 顏色與角度記住最後的設定（拖曳時延後 0.5 秒才存，不卡）。
  */
 import * as SecureStore from "expo-secure-store";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Platform, Pressable, View } from "react-native";
+import { Animated, Easing, PanResponder, Platform, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useReduceMotion } from "./anim";
-import { PANELS } from "./ada-panels";
+import { PANELS, W0 } from "./ada-panels";
 import { nextScope } from "./svg-ids";
 
 const INK = "#4a3a5a";
@@ -20,12 +20,11 @@ const BEAM_COLORS = ["", "#ff1230", "#ff7a00", "#ffee00", "#8dff00", "#00ff6a", 
 /** 四盞燈的呼吸週期（毫秒，單程）與起始延遲：有快有慢、不同步。 */
 const BREATH: { ms: number; delay: number }[] = [{ ms: 1100, delay: 0 }, { ms: 2600, delay: 700 }, { ms: 1700, delay: 1500 }, { ms: 3400, delay: 300 }];
 const LIGHT_KEY = "check.hall.lights";
-type Aim = { c: number; ax: number; ay: number }; // c＝顏色編號、ax＝左右偏角、ay＝光束長度倍率
-const AIM0: Aim = { c: 0, ax: 0, ay: 1 };
-const MAX_DX = 90; // 光束頂端左右最多偏多少（場景座標）
+type Aim = { c: number; tx: number; ty: number }; // c＝顏色編號；(tx, ty)＝光束頂端相對燈座中心的位置（場景座標，tx 向右、ty 向上，任意方向）
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const nextColor = (c: number) => (c + 1 + Math.floor(Math.random() * (BEAM_COLORS.length - 1))) % BEAM_COLORS.length; // 隨機換到不同的狀態（含關燈）
 
+const defaultAim = (i: number): Aim => ({ c: 0, tx: 0, ty: PANELS[i]!.h - 20 });
 const save = (a: Aim[]) => {
   try {
     const v = JSON.stringify(a);
@@ -38,16 +37,22 @@ const save = (a: Aim[]) => {
 const load = async (): Promise<Aim[] | null> => {
   try {
     const v = Platform.OS === "web" ? window.localStorage.getItem(LIGHT_KEY) : await SecureStore.getItemAsync(LIGHT_KEY);
-    const a = v ? (JSON.parse(v) as Aim[]) : null;
-    return Array.isArray(a) && a.length === PANELS.length ? a.map((x) => ({ c: clamp(Number(x.c) || 0, 0, BEAM_COLORS.length - 1), ax: Number(x.ax) || 0, ay: clamp(Number(x.ay) || 1, 0.35, 1.45) })) : null;
+    const a = v ? (JSON.parse(v) as { c?: number; tx?: number; ty?: number; ax?: number; ay?: number }[]) : null;
+    if (!Array.isArray(a) || a.length !== PANELS.length) return null;
+    return a.map((x, i) => {
+      const c = clamp(Number(x.c) || 0, 0, BEAM_COLORS.length - 1);
+      // 舊版存的是偏角 ax／長度倍率 ay，換算成頂端位置
+      if (typeof x.tx === "number" && typeof x.ty === "number") return { c, tx: x.tx, ty: x.ty };
+      const ay = clamp(Number(x.ay) || 1, 0.35, 1.45);
+      return { c, tx: (Number(x.ax) || 0) * ay, ty: (PANELS[i]!.h - 20) * ay };
+    });
   } catch {
     return null;
   }
 };
-
 /** 四盞燈的總管：載入／儲存設定，把每片展板的燈交給 Light。 */
 export function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number; width: number; height: number; zr: { current: number } }) {
-  const [aims, setAims] = useState<Aim[]>(() => PANELS.map(() => AIM0));
+  const [aims, setAims] = useState<Aim[]>(() => PANELS.map((_, i) => defaultAim(i)));
   const loaded = useRef(false);
   useEffect(() => {
     void load().then((a) => {
@@ -72,15 +77,15 @@ export function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number
 
 const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange }: { i: number; s: number; dy: number; width: number; height: number; zr: { current: number }; aim: Aim; onChange: (i: number, f: (a: Aim) => Aim) => void }) {
   const p = PANELS[i]!;
-  const L = p.h - 20; // 光束長度的基準
   const baseY = p.y + dy + p.h - 8; // 燈座的高度
   const cx = p.x + p.w / 2;
+  const sceneH = height / s;
   const on = aim.c !== 0;
   const color = BEAM_COLORS[aim.c] || "#fff";
   const gid = useMemo(() => `beam-${nextScope()}`, []);
-  const len = L * aim.ay;
-  const tipX = cx + aim.ax * aim.ay;
-  const tipY = baseY - len;
+  const tipX = cx + aim.tx;
+  const tipY = baseY - aim.ty;
+  const len = Math.max(24, Math.hypot(aim.tx, aim.ty));
 
   // 各自的呼吸（快慢不同）
   const reduce = useReduceMotion();
@@ -96,43 +101,63 @@ const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange }
     };
   }, [breathe, i, on, reduce]);
 
-  // 抓住把手拖：光束頂端 1:1 跟著手指
+  // 拖曳：展板上或把手上都能拖，光束頂端 1:1 跟著手指；拖的時候顯示把手，放開就隱藏
+  const [handle, setHandle] = useState(true);
   const cur = useRef(aim);
   cur.current = aim;
-  const start = useRef({ dx: 0, len: 0 });
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          start.current = { dx: cur.current.ax * cur.current.ay, len: L * cur.current.ay };
-        },
-        onPanResponderMove: (_, g) => {
-          const k = s * (zr.current || 1); // 場景座標換算成畫面像素（含國旗前進時的放大）
-          const ay = clamp((start.current.len - g.dy / k) / L, 0.35, 1.45);
-          const dx = clamp(start.current.dx + g.dx / k, -MAX_DX, MAX_DX);
-          onChange(i, (a) => ({ ...a, ax: dx / ay, ay }));
-        },
-      }),
-    [L, i, onChange, s, zr],
-  );
+  const start = useRef({ tx: 0, ty: 0 });
+  const moved = useRef(false);
+  const makePan = (tapChangesColor: boolean) =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        moved.current = false;
+        start.current = { tx: cur.current.tx, ty: cur.current.ty };
+      },
+      onPanResponderMove: (_, g) => {
+        if (!moved.current && Math.abs(g.dx) < 3 && Math.abs(g.dy) < 3) return;
+        const first = !moved.current;
+        moved.current = true;
+        setHandle(true);
+        const k = s * (zr.current || 1); // 場景座標換算成畫面像素（含國旗前進時的放大）
+        // 頂端位置：只限制不要拖出畫面，角度與距離不設限
+        const x = clamp(cx + start.current.tx + g.dx / k, 0, W0);
+        const y = clamp(baseY - start.current.ty + g.dy / k, 0, sceneH);
+        onChange(i, (a) => ({ c: a.c === 0 && first ? 1 + Math.floor(Math.random() * (BEAM_COLORS.length - 1)) : a.c, tx: x - cx, ty: baseY - y }));
+      },
+      onPanResponderRelease: () => {
+        if (moved.current) setHandle(false);
+        else if (tapChangesColor) {
+          setHandle(true);
+          onChange(i, (a) => ({ ...a, c: nextColor(a.c) }));
+        }
+      },
+      onPanResponderTerminate: () => {
+        if (moved.current) setHandle(false);
+      },
+    });
+  const bodyPan = useMemo(() => makePan(true), [i, s, cx, baseY, sceneH]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handlePan = useMemo(() => makePan(false), [i, s, cx, baseY, sceneH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const beam = (k: number) => {
     const lx = p.x + p.w * k;
-    const tx = lx + aim.ax * aim.ay; // 偏角：越長偏越多
+    const tx = lx + aim.tx;
     const spread = p.w * 0.2 + len * 0.16;
-    return `M${lx - 4} ${baseY}L${tx - spread} ${tipY}L${tx + spread} ${tipY}L${lx + 4} ${baseY}z`;
+    const nx = (-aim.ty / len) * spread; // 光束寬度的方向＝和光束方向垂直（任何角度都對）
+    const ny = (-aim.tx / len) * spread;
+    return `M${lx - 4} ${baseY}L${tx + nx} ${tipY + ny}L${tx - nx} ${tipY - ny}L${lx + 4} ${baseY}z`;
   };
   const web = Platform.OS === "web";
+  const webStyle = (cursor: string) => (web ? { touchAction: "none", cursor, userSelect: "none" } : null) as object;
   return (
     <>
       {on ? (
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, opacity: breathe }}>
-          <Svg width={width} height={height} viewBox={`0 0 ${width / s} ${height / s}`}>
+          <Svg width={width} height={height} viewBox={`0 0 ${W0} ${sceneH}`}>
             <Defs>
-              <LinearGradient id={gid} x1="0" y1="1" x2="0" y2="0">
+              <LinearGradient id={gid} gradientUnits="userSpaceOnUse" x1={cx} y1={baseY} x2={tipX} y2={tipY}>
                 <Stop offset="0" stopColor={color} stopOpacity={0.95} />
                 <Stop offset="1" stopColor={color} stopOpacity={0.12} />
               </LinearGradient>
@@ -142,21 +167,20 @@ const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange }
           </Svg>
         </Animated.View>
       ) : null}
-      {/* 展板本身：點一下換顏色 */}
-      <Pressable
+      {/* 展板本身：點一下換顏色、拖曳調整光束 */}
+      <View
+        {...bodyPan.panHandlers}
         accessibilityRole="button"
-        accessibilityLabel={`${p.word}展板投射燈：點一下換顏色`}
-        onPress={() => onChange(i, (a) => ({ ...a, c: nextColor(a.c) }))}
-        style={[{ position: "absolute", left: p.x * s, top: (p.y + dy) * s, width: p.w * s, height: p.h * s }, (web ? { cursor: "pointer", userSelect: "none" } : null) as object]}
+        accessibilityLabel={`${p.word}展板投射燈：點一下換顏色，拖曳調整光束`}
+        style={[{ position: "absolute", left: p.x * s, top: (p.y + dy) * s, width: p.w * s, height: p.h * s }, webStyle("pointer")]}
       />
-      {/* 把手：只有燈亮著才出現；觸控範圍比圓點大一圈 */}
-      {on ? (
+      {/* 把手：燈亮著、而且剛進來或正在拖曳時才出現；觸控範圍比圓點大一圈 */}
+      {on && handle ? (
         <View
-          {...pan.panHandlers}
+          {...handlePan.panHandlers}
           accessibilityRole="adjustable"
           accessibilityLabel={`${p.word}投射燈把手：拖曳調整光束`}
-          {...(web ? { dataSet: { noPullRefresh: "" } } : {})}
-          style={[{ position: "absolute", left: tipX * s - 26, top: tipY * s - 26, width: 52, height: 52, alignItems: "center", justifyContent: "center" }, (web ? { touchAction: "none", cursor: "grab", userSelect: "none" } : null) as object]}
+          style={[{ position: "absolute", left: tipX * s - 26, top: tipY * s - 26, width: 52, height: 52, alignItems: "center", justifyContent: "center" }, webStyle("grab")]}
         >
           <View pointerEvents="none" style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: color, borderWidth: 3, borderColor: INK, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }} />
         </View>

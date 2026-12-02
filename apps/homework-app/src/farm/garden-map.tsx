@@ -8,7 +8,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
 import { ScopedSvgXml } from "./svg-ids";
-import { GARDEN_CELL, gardenLayout, type GardenMember } from "@homework/contract";
+import { GARDEN_CELL, gardenLayout, type GardenMember, type GardenTeacher } from "@homework/contract";
+import { Avatar } from "@/kit";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
 
@@ -33,6 +34,42 @@ function SpinGlobe() {
     <View pointerEvents="none" style={{ position: "absolute", left: -112, top: -112, width: 224, height: 224 }}>
       <ScopedSvgXml xml={xml} width={224} height={224} />
     </View>
+  );
+}
+
+/**
+ * 老師與管理員（杜杜龍 2026-12-02）：不排名、沒有花園縮圖，在地球上方的空白處、和廣場圓形邊緣重疊的位置排成一列，
+ * 只顯示頭像、名字和獎銜（獎銜是 Amway 資料，只有本人看得到自己的）；人多時一列放 5 位，往上多排幾列。
+ */
+function Teachers({ teachers }: { teachers: GardenTeacher[] }) {
+  if (!teachers.length) return null;
+  const PER_ROW = 5;
+  const W = 124;
+  return (
+    <>
+      {teachers.map((t, i) => {
+        const row = Math.floor(i / PER_ROW);
+        const inRow = Math.min(PER_ROW, teachers.length - row * PER_ROW);
+        const col = i % PER_ROW;
+        const x = (col - (inRow - 1) / 2) * W;
+        const y = -PLAZA_R + 6 - row * 118;
+        return (
+          <View key={t.memberId} pointerEvents="none" style={{ position: "absolute", left: x - W / 2, top: y - 40, width: W, alignItems: "center" }}>
+            <View style={{ borderWidth: 4, borderColor: INK, borderRadius: 34, overflow: "hidden", backgroundColor: "#fff" }}>
+              <Avatar name={t.name} url={t.avatarUrl} sizePx={56} />
+            </View>
+            <View style={{ marginTop: 2, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: W }}>
+              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{t.name}</Text>
+            </View>
+            {t.rank ? (
+              <View style={{ marginTop: 2, backgroundColor: "#ffb347", borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 6 }}>
+                <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "900", color: INK }}>{t.rank}</Text>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </>
   );
 }
 
@@ -61,6 +98,11 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
         </View>
         {m.prevPos != null && m.prevPos !== m.pos ? <Text style={{ fontSize: 16, fontWeight: "900", color: m.pos < m.prevPos ? "#2f9e44" : "#e03131" }}>{m.pos < m.prevPos ? "▲" : "▼"}</Text> : null}
       </View>
+      {m.isLeader || m.isVice ? (
+        <View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0, backgroundColor: m.isLeader ? "#ffc928" : "#9ae6a0", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1 }}>
+          <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{m.isLeader ? "組長" : "副組長"}</Text>
+        </View>
+      ) : null}
       {lod >= 1 ? (
         <View style={{ position: "absolute", left: -10, right: -10, top: TILE - 6, alignItems: "center" }} pointerEvents="none">
           <View style={{ backgroundColor: m.mine ? "#3d8bf2" : "rgba(255,253,240,.94)", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: TILE + 20 }}>
@@ -75,11 +117,11 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
 
 export type GardenMapHandle = { zoomBy: (f: number) => void; goTo: (x: number, y: number, z?: number) => void };
 
-export function GardenMap({ members, mineId, selected, onPick, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
+export function GardenMap({ members, teachers = [], mineId, selected, onPick, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; teachers?: GardenTeacher[]; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
   const layout = useMemo(() => gardenLayout(members.length), [members.length]);
   const places = useMemo(() => members.map((m, i) => ({ m, ...layout[i] })), [members, layout]);
   const mine = places.find((p) => p.m.memberId === mineId) ?? null;
-  const maxR = useMemo(() => Math.max(PLAZA_R + 40, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout]);
+  const maxR = useMemo(() => Math.max(PLAZA_R + 40 + Math.ceil(teachers.length / 5) * 118, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout, teachers.length]);
 
   // 視角：世界座標 (0,0)＝地球。tx、ty＝世界原點在螢幕上的位置；z＝放大倍率。
   const startView = useMemo<View3>(() => {
@@ -190,7 +232,6 @@ export function GardenMap({ members, mineId, selected, onPick, size, controlRef,
     <View
       ref={box}
       {...pan.panHandlers}
-      {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
       style={[{ width: size.w, height: size.h, overflow: "hidden", backgroundColor: "#5fb04e" }, (Platform.OS === "web" ? { touchAction: "none" } : null) as object]}
     >
       <View style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.z }], transformOrigin: "0px 0px" } as object}>
@@ -198,6 +239,7 @@ export function GardenMap({ members, mineId, selected, onPick, size, controlRef,
           <ScopedSvgXml xml={bgXml} width={2 * maxR} height={2 * maxR} />
         </View>
         <SpinGlobe />
+        <Teachers teachers={teachers} />
         {visible.map((p) => (
           <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} selected={selected === p.m.memberId} onPick={onPick} />
         ))}

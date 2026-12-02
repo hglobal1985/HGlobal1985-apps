@@ -15,7 +15,7 @@ export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>>
   groups: ["id", "activity_id", "name", "position", "created_at"],
   lessons: ["id", "activity_id", "position", "title", "due_at", "created_at"],
   items: ["id", "activity_id", "lesson_id", "position", "name", "note", "mode", "per", "unit", "max_points", "min_count", "points", "full_score", "in_total", "kinds", "late_allowed", "created_at"],
-  members: ["activity_id", "member_id", "role", "status", "group_id", "is_leader", "joined_at"],
+  members: ["activity_id", "member_id", "role", "status", "group_id", "is_leader", "is_vice", "joined_at"],
   submissions: ["id", "item_id", "activity_id", "member_id", "status", "declared", "approved", "note", "points", "score", "stars", "comment", "leader_note", "graded_by", "graded_at", "submitted_at", "late", "updated_at"],
   files: ["id", "submission_id", "kind", "name", "r2_key", "url", "body", "content_type", "size", "position", "created_at"],
   comments: ["id", "submission_id", "member_id", "body", "hidden", "created_at"],

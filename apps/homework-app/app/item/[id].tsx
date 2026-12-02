@@ -270,7 +270,7 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
           </Card>
         </>
       ) : null}
-      {v.isLeader && v.roster && v.role === "student" ? <Roster v={v} /> : null}
+      {(v.isLeader || v.isVice) && v.roster && v.role === "student" ? <Roster v={v} /> : null}
       {my && my.status !== "draft" ? <Comments submissionId={my.id} comments={my.comments} onChange={reload} /> : null}
 
       <HarvestOverlay show={!!harvest} count={harvest?.count ?? 1} note={harvest?.note ?? ""} onDone={() => setHarvest(null)} />

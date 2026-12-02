@@ -7,7 +7,8 @@ import { accessToken } from "@/central/auth";
 import { ThemePicker } from "@/farm/theme-picker";
 import { useApplyTheme } from "@/farm/themes";
 import { itemRule } from "@/features/items";
-import { shareLink } from "@/features/share";
+import { courseLabel, shareLink } from "@/features/share";
+import { DateSelect } from "@/ui/date-select";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
 import { useData } from "@/state/session";
 import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle } from "@/kit";
@@ -20,9 +21,17 @@ export default function Manage() {
   const [lessonEdit, setLessonEdit] = useState<LessonView | "new" | null>(null);
   const [itemEdit, setItemEdit] = useState<{ lessonId: string; item: ItemCard | null } | null>(null);
   const [retention, setRetention] = useState("");
+  const [name, setName] = useState("");
+  const [startsOn, setStartsOn] = useState("");
+  const [endsOn, setEndsOn] = useState("");
   useApplyTheme(v?.activity.theme);
   const [cap, setCap] = useState("");
   useEffect(() => setCap(v?.activity.groupCap ? String(v.activity.groupCap) : ""), [v?.activity.groupCap]);
+  useEffect(() => {
+    setName(v?.activity.title ?? "");
+    setStartsOn(v?.activity.startsOn ?? "");
+    setEndsOn(v?.activity.endsOn ?? "");
+  }, [v?.activity.title, v?.activity.startsOn, v?.activity.endsOn]);
   useEffect(() => setRetention(dateOnly(v?.activity.retentionUntil ?? null)), [v?.activity.retentionUntil]);
   if (!v) return <Screen title="設定">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   if (v.role !== "manager") return <Screen title="設定"><Note tone="bad">只有管理員可以設定</Note></Screen>;
@@ -38,6 +47,15 @@ export default function Manage() {
   };
   return (
     <Screen title={`設定・${a.title}`}>
+      <Section title="課程名稱與日期" />
+      <Card>
+        <Field label="課程名稱" value={name} onChangeText={setName} maxLength={60} />
+        <DateSelect label="開始日期" value={startsOn} onChange={setStartsOn} />
+        <DateSelect label="結束日期" value={endsOn} onChange={setEndsOn} defaultValue={startsOn} />
+        <Btn small flex={false} label="儲存名稱與日期" disabled={!name.trim() || (name.trim() === a.title && startsOn === (a.startsOn ?? "") && endsOn === (a.endsOn ?? ""))} onPress={() => patch({ title: name.trim(), startsOn, endsOn })} />
+        <T tiny muted>分享連結上的課程名稱與日期會跟著更新。</T>
+      </Card>
+
       <Section title="狀態" />
       <Card>
         <Seg items={[["draft", "草稿"], ["open", "開放中"], ["closed", "已結束"]]} value={a.status} onChange={async (s) => {
@@ -49,13 +67,9 @@ export default function Manage() {
 
       <Section title="學員加入" />
       <Card>
-        <T small muted>學員點這個連結登入，就會申請加入這份作業。</T>
+        <T small muted>學員點這個連結登入，就會申請加入這份作業；連結永遠有效，不會過期。</T>
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, `請點連結加入「${a.title}」`)} />
-          <Btn small kind="grey" label="重新產生" onPress={async () => {
-            if (!(await confirmSheet("重新產生加入連結？", "舊的連結會立刻失效。", "重新產生", true, true))) return;
-            try { await api("POST", `/activities/${id}/join-code`); flash("已重新產生"); await reload(); } catch (e) { flashError(e); }
-          }} />
+          <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, `請點連結加入「${courseLabel(a)}」`)} />
         </View>
         <Toggle label="加入要管理員核准" value={a.joinApproval} onChange={(x) => patch({ joinApproval: x })} />
         <Btn small flex={false} kind="grey" label={`分組與名單${v.counts.pendingJoin ? `（${v.counts.pendingJoin} 人待核准）` : ""}`} onPress={() => router.push(`/groups/${id}`)} />

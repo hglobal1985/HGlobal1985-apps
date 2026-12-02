@@ -16,7 +16,7 @@ import { BottomBar } from "@/ui/bottom-bar";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
 import { installSound } from "@/lib/sound";
-import { installWebPullRefresh } from "@/lib/web-pull-refresh";
+import { installNoPullRefresh } from "@/lib/no-pull-refresh";
 import { devSignIn, signIn, webLoginAvailable } from "@/central/auth";
 import { PRIVACY_URL } from "@/central/config";
 import { SessionProvider, useSession } from "@/state/session";
@@ -34,7 +34,7 @@ export default function Root() {
   useEffect(() => installNoPageZoom(), []);
   useEffect(() => installBottomGap(), []);
   useEffect(() => installBrowserNavLock(), []);
-  useEffect(() => installWebPullRefresh(), []);
+  useEffect(() => installNoPullRefresh(), []); // 網頁禁止下拉重新整理（杜杜龍 2026-12-02）
   useEffect(() => installStableScrollbar(), []);
   useEffect(() => installSound(), []); // 全站點擊／滑動音效與背景音樂（lib/sound.ts）
   // 讀回上次選的畫面風格（farm/themes.ts）

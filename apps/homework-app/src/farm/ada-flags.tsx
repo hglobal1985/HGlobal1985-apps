@@ -186,7 +186,6 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
     <View
       ref={box}
       {...pan.panHandlers}
-      {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
       style={[{ width, height }, (Platform.OS === "web" ? { touchAction: "none" } : null) as object]}
     >
       {shown.map(({ m, r, side }) => {

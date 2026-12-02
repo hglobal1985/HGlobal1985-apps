@@ -6,7 +6,8 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
-import type { GardenMember, GardenPick, GardenView } from "../contract.ts";
+import { ownRankLabel } from "../central.ts";
+import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
 import { type Row, access, needActive, on, settings } from "../core.ts";
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -21,7 +22,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
 
   const people = (
     await db
-      .prepare("SELECT m.member_id, m.joined_at, m.group_id, g.name AS gname, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN groups g ON g.id = m.group_id LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active'")
+      .prepare("SELECT m.member_id, m.joined_at, m.group_id, m.is_leader, m.is_vice, g.name AS gname, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN groups g ON g.id = m.group_id LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active'")
       .bind(id)
       .all<Row>()
   ).results;
@@ -84,6 +85,8 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         total: mine || scoresVisible ? Math.round((totals.get(mid) ?? 0) * 10) / 10 : null,
         mine,
         groupName: p.gname ? String(p.gname) : null,
+        isLeader: !!p.is_leader,
+        isVice: !!p.is_vice,
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,
         decos: cs.filter((x) => x.startsWith("deco_")),
@@ -91,5 +94,14 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       };
     })
     .sort((x, y) => x.pos - y.pos);
-  return { day, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
+  // 老師與管理員（可能很多位）：不排名、沒有花園縮圖，只在地球上方顯示頭像、名字與獎銜（獎銜是 Amway 資料，只有本人看得到自己的）
+  const staff = (
+    await db
+      .prepare("SELECT m.member_id, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role IN ('teacher', 'manager') AND m.status = 'active' ORDER BY m.joined_at")
+      .bind(id)
+      .all<Row>()
+  ).results;
+  const ownRank = c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token);
+  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: String(t.member_id) === c.sub ? ownRank : null }));
+  return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
 });
