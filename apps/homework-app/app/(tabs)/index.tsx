@@ -41,7 +41,7 @@ export default function Entry() {
       {error && !data ? <Note tone="bad">{error}</Note> : null}
       {data && !pick && last !== undefined ? (
         <>
-          <Empty title="目前沒有作業" note="請點作業管理員給你的加入連結，加入後就會直接進到交誼廳。" />
+          <Empty title="目前沒有作業" note="請點助教給你的加入連結，加入後就會直接進到交誼廳。" />
           <Btn kind="grey" flex={false} label="我的" onPress={() => router.push("/me")} />
         </>
       ) : null}

@@ -125,7 +125,7 @@ test("美力之星：出作業、加入、分組、繳交、組長確認、老�
   // 通知
   const notes = (await call<{ title: string }[]>("bob", "GET", "/notices")).data;
   assert.ok(notes.some((n) => n.title === "作業被退回重交"));
-  assert.ok(notes.some((n) => n.title === "老師已評分"));
+  assert.ok(notes.some((n) => n.title === "班主任已評分"));
 
   // 檔案只能用短效憑證讀取，別組拿不到憑證
   const fileId = bobPhoto.my!.files[0].id;

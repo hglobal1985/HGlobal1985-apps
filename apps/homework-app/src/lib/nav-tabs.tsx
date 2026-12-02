@@ -4,7 +4,7 @@ import type { NavTab } from "@/ui/nav-types";
 
 /**
  * 繳作業系統的底部主選單設定（外觀與動畫是共用元件 packages/ui/src/ui/bottom-bar.tsx，與行動大學同一個）。
- * 「批改」只給老師、管理員、組長看（useNavHidden）。
+ * 「批改」只給班主任、助教、組長看（useNavHidden）。
  */
 export const NAV_TABS: NavTab[] = [
   { key: "home", href: "/", title: "作業", icon: "document-text-outline", active: "document-text", match: (p) => p === "/" || p.startsWith("/activity") || p.startsWith("/item") || p.startsWith("/sub/") || p.startsWith("/manage") || p.startsWith("/groups") || p.startsWith("/scores") || p.startsWith("/student") || p.startsWith("/join") },

@@ -8,8 +8,8 @@ import { flushNoticePushes } from "../../../packages/server-shared/src/notice-pu
 /**
  * 寰宇繳作業系統 API（/api/…）。每個請求都在這裡驗證身分與權限；前端隱藏按鈕不算權限控制。
  * 權限：
- * - 活動管理員＝中央超級管理員，或在這個活動被設為 manager 的人。
- * - 老師＝活動管理員，或在這個活動被設為 teacher 的人。只有老師能評分。
+ * - 助教＝中央超級管理員，或在這個活動被設為 manager 的人。
+ * - 班主任＝助教，或在這個活動被設為 teacher 的人。只有班主任能評分。
  * - 組長：看自己這組全部（含分數）、確認或退回組員作業、留言、編自己這組；不能評分、不能指定組長。
  * - 學員：交自己的作業；看同組已送出的作業（分數預設看不到）。
  */
@@ -86,22 +86,23 @@ export async function access(c: Ctx, activityId: string): Promise<Access> {
   if (!activity) fail(404, "找不到這份作業");
   const m = await membership(c.env.DB, activityId, c.sub);
   const sa = await superAdmin(c);
-  const manager = sa || (m?.role === "manager" && m.status === "active");
-  const teacher = manager || (m?.role === "teacher" && m.status === "active");
+  // 班主任與助教的權限完全一樣（杜杜龍 2026-12-02），各自可以有多位；role 保留實際身分給畫面顯示稱呼
+  const manager = sa || ((m?.role === "manager" || m?.role === "teacher") && m.status === "active");
+  const teacher = manager;
   if (!teacher) {
     if (!m) fail(403, "你還沒加入這份作業");
     if (activity!.status === "draft") fail(403, "這份作業還沒開放");
   }
-  return { activity: activity!, m, role: manager ? "manager" : teacher ? "teacher" : "student", manager, teacher, active: teacher || m?.status === "active" };
+  return { activity: activity!, m, role: sa ? "manager" : manager ? (m!.role as "manager" | "teacher") : "student", manager, teacher, active: teacher || m?.status === "active" };
 }
 export const needActive = (a: Access) => {
   if (!a.active) fail(403, "你還沒有加入這份作業");
 };
 export const needTeacher = (a: Access) => {
-  if (!a.teacher) fail(403, "只有老師可以做這件事");
+  if (!a.teacher) fail(403, "只有班主任可以做這件事");
 };
 export const needManager = (a: Access) => {
-  if (!a.manager) fail(403, "只有管理員可以做這件事");
+  if (!a.manager) fail(403, "只有班主任或助教可以做這件事");
 };
 
 // ───────────── 資料轉換 ─────────────
@@ -156,7 +157,6 @@ export function settings(a: Row): ActivitySettings {
     status: a.status as ActivitySettings["status"],
     joinCode: String(a.join_code),
     joinPassword: a.join_password ? String(a.join_password) : null,
-    groupRewardMode: a.group_reward_mode === "avg" ? "avg" : "sum",
     lateAllowed: !!a.late_allowed,
     autoRemind: !!a.auto_remind,
     peersSeeScores: !!a.peers_see_scores,
@@ -187,7 +187,7 @@ export function fileView(r: Row): FileView {
   if (r.kind === "text") f.body = String(r.body ?? "");
   return f;
 }
-export const ROLE_LABEL: Record<string, string> = { student: "學員", teacher: "老師", manager: "管理員", leader: "組長" };
+export const ROLE_LABEL: Record<string, string> = { student: "學員", teacher: "班主任", manager: "助教", leader: "組長" };
 
 export async function submissionView(c: Ctx, s: Row, opts: { hideScores: boolean; withComments: boolean }): Promise<SubmissionView> {
   const db = c.env.DB;
@@ -217,7 +217,7 @@ export async function submissionView(c: Ctx, s: Row, opts: { hideScores: boolean
       id: String(r.id),
       memberId: String(r.member_id),
       name: nameOr(nm, String(r.member_id)),
-      roleLabel: ROLE_LABEL[roles.get(String(r.member_id)) ?? "manager"] ?? "管理員",
+      roleLabel: ROLE_LABEL[roles.get(String(r.member_id)) ?? "manager"] ?? "助教",
       body: String(r.body),
       createdAt: String(r.created_at),
       mine: r.member_id === c.sub,
@@ -256,7 +256,7 @@ export async function totalOf(db: D1Database, activityId: string, sub: string): 
 }
 
 /**
- * 通知這門課程的老師與管理員（作業流程：學員繳交 → 先通知組長 → 組長確認 OK 後才通知老師審核與評分；沒有組長的組或沒分組的學員，送出就直接通知老師）。
+ * 通知這門課程的班主任與助教（作業流程：學員繳交 → 先通知組長 → 組長確認 OK 後才通知班主任審核與評分；沒有組長的組或沒分組的學員，送出就直接通知班主任）。
  */
 export async function notifyTeachers(db: D1Database, activityId: string, title: string, body: string, link: string): Promise<void> {
   const ids = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND role IN ('teacher', 'manager') AND status = 'active'").bind(activityId).all<Row>()).results.map((r) => String(r.member_id));
@@ -488,7 +488,7 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
       view.peers.push({ submissionId: String(r.id), memberId: String(r.member_id), name: nameOr(nm, String(r.member_id)), files: fs.length, kinds: [...new Set(fs.map((f) => f.kind as Kind))] });
     }
   }
-  // 名單（老師：全部；組長：自己這組）
+  // 名單（班主任：全部；組長：自己這組）
   if (a.teacher || a.m?.isLeader || a.m?.isVice) {
     const ms = (
       await db
@@ -514,12 +514,12 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
   return view;
 }
 
-/** 讀一份繳交（老師全部、組長自己這組、同組組員只能看已送出且預設看不到分數、本人）。 */
+/** 讀一份繳交（班主任全部、組長自己這組、同組組員只能看已送出且預設看不到分數、本人）。 */
 export async function canSeeSubmission(c: Ctx, s: Row): Promise<{ a: Access; hideScores: boolean; leaderOfIt: boolean }> {
   const a = await access(c, String(s.activity_id));
   needActive(a);
   if (a.teacher || s.member_id === c.sub) return { a, hideScores: false, leaderOfIt: false };
-  // 展覽館：老師挑選的範例作品，同活動已加入的人都能看（不顯示分數）
+  // 展覽館：班主任挑選的範例作品，同活動已加入的人都能看（不顯示分數）
   if (s.status !== "draft" && (await c.env.DB.prepare("SELECT 1 FROM showcase WHERE submission_id = ?").bind(s.id).first())) return { a, hideScores: true, leaderOfIt: false };
   const owner = await membership(c.env.DB, String(s.activity_id), String(s.member_id));
   const sameGroup = !!a.m?.groupId && owner?.groupId === a.m.groupId;
@@ -540,12 +540,12 @@ export async function mySubmission(c: Ctx, item: Row): Promise<Row> {
 export async function editableSubmission(c: Ctx, itemId: string) {
   const v = await loadItem(c, itemId);
   needActive(v.a);
-  if (v.item.mode === "onsite") fail(400, "這一項由老師現場登錄，不需要上傳");
+  if (v.item.mode === "onsite") fail(400, "這一項由班主任現場登錄，不需要上傳");
   if (v.a.activity.files_purged_at) fail(400, "這份作業的檔案已刪除，不能再繳交");
   if (v.a.activity.status === "closed") fail(400, "這份作業已結束");
   if (deadlinePassed(v.lesson.due_at) && !lateOk(v.item, v.a.activity)) fail(400, "已經截止，這一項不開放補交");
   const s = await mySubmission(c, v.item);
-  if (!["draft", "returned"].includes(String(s.status))) fail(400, s.status === "graded" ? "老師已評分，不能再修改" : "已經送出，要修改請先按「收回修改」");
+  if (!["draft", "returned"].includes(String(s.status))) fail(400, s.status === "graded" ? "班主任已評分，不能再修改" : "已經送出，要修改請先按「收回修改」");
   return { ...v, s };
 }
 
@@ -675,7 +675,7 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       needManager(a);
       const role = str(body.role, 10);
       if (!["student", "teacher", "manager"].includes(role)) fail(400, "身分不正確");
-      if (memberId === c.sub && role !== "manager" && !(await superAdmin(c))) fail(400, "不能把自己的管理員身分拿掉");
+      if (memberId === c.sub && role === "student" && !(await superAdmin(c))) fail(400, "不能把自己的班主任或助教身分拿掉");
       await db.prepare("UPDATE members SET role = ?, group_id = CASE WHEN ? = 'student' THEN group_id ELSE NULL END, is_leader = CASE WHEN ? = 'student' THEN is_leader ELSE 0 END, is_vice = CASE WHEN ? = 'student' THEN is_vice ELSE 0 END WHERE activity_id = ? AND member_id = ?").bind(role, role, role, role, activityId, memberId).run();
       return;
     }
@@ -688,7 +688,7 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       }
       if (!a.teacher) {
         // 組長：只能把「還沒分組」的人拉進自己這組，或把自己組的人移出
-        if (!leaderGroup) fail(403, "只有老師或組長可以分組");
+        if (!leaderGroup) fail(403, "只有班主任或組長可以分組");
         const pullIn = !target!.group_id && groupId === leaderGroup;
         const moveOut = target!.group_id === leaderGroup && groupId === null && memberId !== c.sub;
         if (!pullIn && !moveOut) fail(403, "組長只能把還沒分組的人拉進本組，或把組員移出");
@@ -707,8 +707,8 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       return;
     }
     case "vice": {
-      // 副組長：老師、管理員或本組組長可以指定／取消（一組可有多位）；組長本人不能同時是副組長
-      if (!(a.teacher || (a.m?.isLeader && target!.group_id && target!.group_id === a.m.groupId))) fail(403, "只有老師或本組組長可以指定副組長");
+      // 副組長：班主任、助教或本組組長可以指定／取消（一組可有多位）；組長本人不能同時是副組長
+      if (!(a.teacher || (a.m?.isLeader && target!.group_id && target!.group_id === a.m.groupId))) fail(403, "只有班主任或本組組長可以指定副組長");
       if (target!.role !== "student" || !target!.group_id) fail(400, "請先把他分到某一組");
       if (target!.is_leader) fail(400, "他已經是組長了");
       const on = body.on === true;
@@ -773,7 +773,7 @@ export async function grade(c: Ctx, submissionId: string, body: Row): Promise<vo
     .bind(card.mode === "count" ? Math.round(g.approved!) : null, g.score, g.stars, points, str(body.comment, 1000), c.sub, now(), now(), submissionId)
     .run();
   await logEvent(db, s!, "grade", str(body.comment, 300), points);
-  await notify(db, [String(s!.member_id)], "老師已評分", `「${card.name}」得 ${points} 分。`, `/item/${card.id}`);
+  await notify(db, [String(s!.member_id)], "班主任已評分", `「${card.name}」得 ${points} 分。`, `/item/${card.id}`);
 }
 
 export async function returnSubmission(c: Ctx, submissionId: string, body: Row): Promise<void> {
@@ -781,7 +781,7 @@ export async function returnSubmission(c: Ctx, submissionId: string, body: Row):
   const s = await db.prepare("SELECT * FROM submissions WHERE id = ?").bind(submissionId).first<Row>();
   if (!s) fail(404, "找不到這份作業");
   const see = await canSeeSubmission(c, s!);
-  if (!see.a.teacher && !see.leaderOfIt) fail(403, "只有老師或組長可以退回");
+  if (!see.a.teacher && !see.leaderOfIt) fail(403, "只有班主任或組長可以退回");
   if (!see.a.teacher && s!.status !== "submitted") fail(400, "這份作業已不在等你確認");
   if (!["submitted", "leader_ok", "graded"].includes(String(s!.status))) fail(400, "這份作業還沒送出");
   const comment = str(body.comment, 1000);

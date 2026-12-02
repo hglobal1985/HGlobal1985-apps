@@ -1,12 +1,12 @@
 /**
  * 實體獎勵（杜杜龍 2026-12-02）：作業項目與組別獎勵可以設定「獎金（自訂金額）、禮物、貼紙」，和遊戲裡的虛擬獎勵（金幣、任務）分開。
- * 全 App 顯示與編輯實體獎勵一律用這個檔：RewardChips（顯示）、RewardEditor（輸入欄位）、GroupRewardSheet（老師設定組別獎勵）。
+ * 全 App 顯示與編輯實體獎勵一律用這個檔：RewardChips（顯示）、RewardEditor（輸入欄位）、GroupRewardSheet（班主任設定組別獎勵）。
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { hasReward, type GroupRewardRow, type PhysicalReward } from "@homework/contract";
 import { api } from "@/api/client";
-import { Btn, Chip, Field, flash, flashError, Seg, Sheet, T } from "@/kit";
+import { Btn, Chip, Field, flash, flashError, Sheet, T } from "@/kit";
 
 export const rewardLabels = (r: PhysicalReward | null | undefined): string[] => {
   if (!r) return [];
@@ -45,11 +45,11 @@ export function RewardEditor({ value, onChange }: { value: RewardDraft; onChange
 }
 
 /**
- * 老師設定組別獎勵：排名方式（各組成員總分加總／平均）＋第幾名的組別（每位成員）得到什麼。
- * 名次可以新增到最多 10 個；整個名次三樣都空白就等於不設。實際發放（轉帳、寄禮物）在 App 外由老師處理。
+ * 班主任設定組別獎勵：排名方式（各組成員總分加總／平均）＋第幾名的組別（每位成員）得到什麼。
+ * 名次可以新增到最多 10 個；整個名次三樣都空白就等於不設。實際發放（轉帳、寄禮物）在 App 外由班主任處理。
  */
-export function GroupRewardSheet({ open, id, mode, rewards, onClose, onDone }: { open: boolean; id: string; mode: "sum" | "avg"; rewards: GroupRewardRow[]; onClose: () => void; onDone: () => void }) {
-  const init = () => ({ mode, rows: (rewards.length ? rewards : [{ rank: 1, reward: { cash: null, gift: "", sticker: "" } }]).map((r) => ({ rank: r.rank, d: toRewardDraft(r.reward) })) });
+export function GroupRewardSheet({ open, id, rewards, onClose, onDone }: { open: boolean; id: string; rewards: GroupRewardRow[]; onClose: () => void; onDone: () => void }) {
+  const init = () => ({ rows: (rewards.length ? rewards : [{ rank: 1, reward: { cash: null, gift: "", sticker: "" } }]).map((r) => ({ rank: r.rank, d: toRewardDraft(r.reward) })) });
   const [st, setSt] = useState(init);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -59,7 +59,7 @@ export function GroupRewardSheet({ open, id, mode, rewards, onClose, onDone }: {
   const save = async () => {
     setBusy(true);
     try {
-      await api("PUT", `/activities/${id}/group-rewards`, { mode: st.mode, rewards: st.rows.map((r) => ({ rank: r.rank, ...rewardBody(r.d) })) });
+      await api("PUT", `/activities/${id}/group-rewards`, { rewards: st.rows.map((r) => ({ rank: r.rank, ...rewardBody(r.d) })) });
       flash("已儲存組別獎勵");
       onClose();
       onDone();
@@ -72,10 +72,7 @@ export function GroupRewardSheet({ open, id, mode, rewards, onClose, onDone }: {
   const nextRank = Math.min(10, Math.max(0, ...st.rows.map((r) => r.rank)) + 1);
   return (
     <Sheet open={open} onClose={onClose} dirty={dirty} title="組別獎勵" footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} onPress={save} /></>}>
-      <T small muted>課程結束時，依排名給前幾名的組別，每位成員各得一份。實際發放（轉帳、寄禮物）請在 App 外處理。</T>
-      <T small bold>排名方式</T>
-      <Seg<"sum" | "avg"> items={[["sum", "成員總分加總"], ["avg", "成員平均分數"]]} value={st.mode} onChange={(m) => setSt((s) => ({ ...s, mode: m }))} />
-      <T tiny muted>人數不同的組別，用「平均」比較公平。</T>
+      <T small muted>個人分數是成員成績加總，整組分數是「全組成員的平均分數」；課程結束時依整組平均排名，給前幾名的組別，每位成員各得一份。實際發放（轉帳、寄禮物）請在 App 外處理。</T>
       {st.rows.map((r, i) => (
         <View key={r.rank} style={{ gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

@@ -12,7 +12,7 @@ const EV: Record<JournalEntry["event"], { label: string; art: ArtName }> = {
   unsubmit: { label: "把作物拿回來修改（收回）", art: "sprout" },
   return: { label: "郵差把作物退回來了", art: "wilt" },
   leader_ok: { label: "屋長檢查過了（組長確認）", art: "flowerGold" },
-  grade: { label: "老師評分，作物結果了", art: "tomato" },
+  grade: { label: "班主任評分，作物結果了", art: "tomato" },
 };
 
 /** 花園日誌：這一項作業的每一次送出、收回、退回與評分（杜杜龍 2026-11-30；id＝作業項目編號，看自己的）。 */

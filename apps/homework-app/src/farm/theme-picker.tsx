@@ -17,7 +17,7 @@ function Preview({ id }: { id: ThemeId }) {
 }
 
 /**
- * 佈景主題選擇（只有作業管理員會看到，放在作業設定頁；學員不能切換）。
+ * 佈景主題選擇（只有助教會看到，放在作業設定頁；學員不能切換）。
  * 之後新增佈景主題只要在 themes.ts 的 THEMES 加一筆，這裡會自動多一張卡片。
  */
 export function ThemePicker({ value, onPick }: { value: ThemeId; onPick: (id: ThemeId) => void }) {

@@ -19,7 +19,7 @@ const MIN_Z = 0.12;
 const MAX_Z = 2.4;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const PLAZA_R = 150;
-/** 頭像大小（世界像素）：老師與縮小時的同學頭像一樣大（杜杜龍 2026-12-02）。 */
+/** 頭像大小（世界像素）：班主任與縮小時的同學頭像一樣大（杜杜龍 2026-12-02）。 */
 const AV = 56;
 
 type View3 = { tx: number; ty: number; z: number };
@@ -40,10 +40,10 @@ function SpinGlobe() {
 }
 
 /**
- * 老師與管理員（杜杜龍 2026-12-02）：不排名、沒有花園縮圖，在地球上方的空白處、和廣場圓形邊緣重疊的位置排成一列，
+ * 班主任與助教（杜杜龍 2026-12-02）：不排名、沒有花園縮圖，在地球上方的空白處、和廣場圓形邊緣重疊的位置排成一列，
  * 只顯示頭像、名字和獎銜（獎銜是 Amway 資料，只有本人看得到自己的）；人多時一列放 5 位，往上多排幾列。
  */
-/** 老師專屬的小皇冠（金色三尖冠＋三顆寶石，畫在頭像上方）。 */
+/** 班主任專屬的小皇冠（金色三尖冠＋三顆寶石，畫在頭像上方）。 */
 const CROWN_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><path d="M4 26 L2 8 L14 17 L24 3 L34 17 L46 8 L44 26 Z" fill="#ffd23a" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><rect x="4" y="25" width="40" height="6" rx="2" fill="#ffb300" stroke="#4a3a5a" stroke-width="3"/><circle cx="24" cy="16" r="3" fill="#ff4d6d" stroke="#4a3a5a" stroke-width="1.6"/><circle cx="13" cy="21" r="2.2" fill="#4dabf7" stroke="#4a3a5a" stroke-width="1.4"/><circle cx="35" cy="21" r="2.2" fill="#69db7c" stroke="#4a3a5a" stroke-width="1.4"/></svg>`;
 
 function Teachers({ teachers, selected, onPick }: { teachers: GardenTeacher[]; selected: string | null; onPick: (t: GardenTeacher) => void }) {
@@ -59,7 +59,7 @@ function Teachers({ teachers, selected, onPick }: { teachers: GardenTeacher[]; s
         const x = (col - (inRow - 1) / 2) * W;
         const y = -PLAZA_R + 6 - row * 140;
         return (
-          <Pressable key={t.memberId} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`${t.name}老師，點一下看資訊`} style={{ position: "absolute", left: x - W / 2, top: y - 62, width: W, alignItems: "center" }}>
+          <Pressable key={t.memberId} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`${t.name}班主任，點一下看資訊`} style={{ position: "absolute", left: x - W / 2, top: y - 62, width: W, alignItems: "center" }}>
             <View style={{ marginBottom: -8, zIndex: 2 }}>
               <ScopedSvgXml xml={CROWN_XML} width={44} height={30} />
             </View>
@@ -67,7 +67,7 @@ function Teachers({ teachers, selected, onPick }: { teachers: GardenTeacher[]; s
               <Avatar name={t.name} url={t.avatarUrl} sizePx={AV} />
             </View>
             <View style={{ marginTop: 2, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: W }}>
-              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{`${t.name} 老師`}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{`${t.name} 班主任`}</Text>
             </View>
             {t.rank ? (
               <View style={{ marginTop: 2, backgroundColor: "#ffb347", borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 6 }}>
@@ -96,7 +96,7 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
   const xml = useMemo(() => (lod ? gardenSvg(m) : ""), [m, lod]);
   const gold = m.picks.length > 0;
   if (lod === 0) {
-    // 縮很小：改用他的頭像（尺寸與老師的頭像一樣大；金邊＝有優秀作品、藍邊＝我，粉紅環＝選中），名字仍然顯示（杜杜龍 2026-12-02）
+    // 縮很小：改用他的頭像（尺寸與班主任的頭像一樣大；金邊＝有優秀作品、藍邊＝我，粉紅環＝選中），名字仍然顯示（杜杜龍 2026-12-02）
     const d = AV + 8;
     return (
       <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，第 ${m.pos} 名`} style={{ position: "absolute", left: x - 90, top: y - d / 2, width: 180, alignItems: "center" }}>
@@ -138,7 +138,7 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
 
 export type GardenMapHandle = { zoomBy: (f: number) => void; goTo: (x: number, y: number, z?: number) => void };
 
-export function GardenMap({ members, teachers = [], mineId, selected, onPick, onPickTeacher, onBackground, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; teachers?: GardenTeacher[]; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; /** 點老師頭像（選中的編號與同學共用 selected）。 */ onPickTeacher?: (t: GardenTeacher) => void; /** 點地圖空白處。 */ onBackground?: () => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
+export function GardenMap({ members, teachers = [], mineId, selected, onPick, onPickTeacher, onBackground, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; teachers?: GardenTeacher[]; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; /** 點班主任頭像（選中的編號與同學共用 selected）。 */ onPickTeacher?: (t: GardenTeacher) => void; /** 點地圖空白處。 */ onBackground?: () => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
   const layout = useMemo(() => gardenLayout(members.length), [members.length]);
   const places = useMemo(() => members.map((m, i) => ({ m, ...layout[i] })), [members, layout]);
   const mine = places.find((p) => p.m.memberId === mineId) ?? null;

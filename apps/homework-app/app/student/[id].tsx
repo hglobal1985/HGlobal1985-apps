@@ -7,7 +7,7 @@ import { Coin, PageHead, FarmPanel } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Chip, Loading, Note, Screen, T } from "@/kit";
 
-/** 學員個人頁（老師端）：這位學員每個作業項目的繳交狀況，點一項看內容、評分。 */
+/** 學員個人頁（班主任端）：這位學員每個作業項目的繳交狀況，點一項看內容、評分。 */
 export default function StudentPage() {
   const { id, m } = useLocalSearchParams<{ id: string; m: string }>();
   const act = useData<ActivityView>(`/activities/${id}`);

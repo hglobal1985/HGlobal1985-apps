@@ -20,7 +20,7 @@ on("PATCH", "/groups/:id", async (c, [id], req) => {
   const g = await c.env.DB.prepare("SELECT * FROM groups WHERE id = ?").bind(id).first<Row>();
   if (!g) fail(404, "找不到這一組");
   const a = await access(c, String(g!.activity_id));
-  if (!a.teacher && !((a.m?.isLeader || a.m?.isVice) && a.m.groupId === id)) fail(403, "只有老師或本組組長可以改組名");
+  if (!a.teacher && !((a.m?.isLeader || a.m?.isVice) && a.m.groupId === id)) fail(403, "只有班主任或本組組長可以改組名");
   const name = str((await body(req)).name, 30);
   if (!name) fail(400, "請填組名");
   await c.env.DB.prepare("UPDATE groups SET name = ? WHERE id = ?").bind(name, id).run();

@@ -4,11 +4,11 @@ export type ItemMode = "count" | "fixed" | "pass" | "score" | "stars" | "onsite"
 export type Kind = "photo" | "video" | "file" | "link" | "text";
 export type SubStatus = "draft" | "submitted" | "leader_ok" | "returned" | "graded";
 export type Role = "student" | "teacher" | "manager";
-/** 佈景主題編號（原「畫面風格」，杜杜龍 2026-12-02 更名；每份作業一個，只有該作業的管理員能指定；前端登錄表在 apps/homework-app/src/farm/themes.ts，新增佈景主題兩邊都要加）。目前只保留「美國總部亞達城」，其餘舊風格已永久刪除。 */
+/** 佈景主題編號（原「畫面風格」，杜杜龍 2026-12-02 更名；每份作業一個，只有該作業的助教能指定；前端登錄表在 apps/homework-app/src/farm/themes.ts，新增佈景主題兩邊都要加）。目前只保留「美國總部亞達城」，其餘舊風格已永久刪除。 */
 export const THEME_IDS = ["ada"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export type GroupMode = "teacher" | "leader" | "self";
-export const GROUP_MODES: Record<GroupMode, string> = { teacher: "老師指定", leader: "屋長邀請", self: "學員自選" };
+export const GROUP_MODES: Record<GroupMode, string> = { teacher: "班主任指定", leader: "屋長邀請", self: "學員自選" };
 
 export const MODES: Record<ItemMode, string> = {
   count: "每件計分",
@@ -16,7 +16,7 @@ export const MODES: Record<ItemMode, string> = {
   pass: "通過／重交",
   score: "分數",
   stars: "5 顆星",
-  onsite: "老師登錄",
+  onsite: "班主任登錄",
 };
 export const KINDS: Record<Kind, string> = { photo: "照片", video: "短影片", file: "檔案", link: "連結", text: "文字" };
 export const STATUS_LABEL: Record<SubStatus | "none", string> = {
@@ -65,7 +65,7 @@ export type ItemCard = {
   reward: PhysicalReward;
   /** 學員自己的狀態。 */
   my?: { status: SubStatus; points: number | null; late: boolean } | null;
-  /** 老師看到的統計。 */
+  /** 班主任看到的統計。 */
   stats?: { submitted: number; toReview: number; graded: number; students: number };
 };
 
@@ -120,12 +120,10 @@ export type ActivitySettings = {
   joinCode: string;
   /** 加入密碼（3～12 位數字；null＝沒設，不能從課程清單加入）。只有已加入這門課程的人看得到。 */
   joinPassword: string | null;
-  /** 組別獎勵排名方式：sum＝成員總分加總、avg＝平均。 */
-  groupRewardMode: "sum" | "avg";
   lateAllowed: boolean;
   autoRemind: boolean;
   peersSeeScores: boolean;
-  /** 分組方式（杜杜龍 2026-11-30 花園風）：老師指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
+  /** 分組方式（杜杜龍 2026-11-30 花園風）：班主任指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
   groupMode: GroupMode;
   groupCap: number | null;
   /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
@@ -195,7 +193,7 @@ export type ItemView = {
   my: SubmissionView | null;
   /** 同組已送出的作業（看不到分數，除非活動開放）。 */
   peers: { submissionId: string; memberId: string; name: string; files: number; kinds: Kind[] }[];
-  /** 老師、組長看到的名單。 */
+  /** 班主任、組長看到的名單。 */
   roster?: { memberId: string; name: string; groupName: string | null; status: SubStatus | "none"; submissionId: string | null; points: number | null; late: boolean }[];
 };
 
@@ -209,7 +207,7 @@ export type Notice = { id: string; title: string; body: string; link: string; re
 /** 通知頁「行動大學」分頁（向行動大學即時讀指定類別的通知，不存副本；杜杜龍 2026-11-28）。available＝false：沒設定或暫時讀不到。 */
 export type LearnNotices = { available: boolean; origin: string; categories: string[]; notices: Notice[] };
 
-/** staff＝在任何一份作業是老師、管理員或組長（底部選單顯示「批改」）；toReview＝等他處理的作業份數。 */
+/** staff＝在任何一份作業是班主任、助教或組長（底部選單顯示「批改」）；toReview＝等他處理的作業份數。 */
 /** 「我的」頁的個人資訊（杜杜龍 2026-12-02）：暱稱、中心、獎銜、安麗會員編號、上手白金、上手鑽石；沒有或讀不到都是 null。 */
 export type MyProfile = { nickname: string; center: string | null; rank: string | null; memberNo: string | null; uplinePlatinum: string | null; uplineDiamond: string | null };
 export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null; /** 安麗會員編號開頭的國家代碼（ISO 兩碼；即時讀、不存資料庫；沒有為 null）。 */ country: string | null; /** 「我的」頁顯示的個人資料（本人的，即時向中央讀、不存資料庫）。 */ profile: MyProfile };
@@ -223,7 +221,7 @@ export const DEFAULT_KINDS: Record<ItemMode, Kind[]> = {
   onsite: [],
 };
 
-/** 依計分方式算出得分（老師核定的件數、分數、星數）。 */
+/** 依計分方式算出得分（班主任核定的件數、分數、星數）。 */
 export function pointsFor(
   item: Pick<ItemCard, "mode" | "per" | "maxPoints" | "points" | "fullScore">,
   g: { approved?: number | null; score?: number | null; stars?: number | null },
@@ -260,7 +258,7 @@ export function ruleText(i: Pick<ItemCard, "mode" | "per" | "unit" | "maxPoints"
     case "stars":
       return `5 顆星・1 星 ${n(i.per ?? 1)} 分`;
     case "onsite":
-      return `老師現場登錄・0～${n(i.fullScore ?? 100)}` + (i.inTotal ? "" : "（另計）");
+      return `班主任現場登錄・0～${n(i.fullScore ?? 100)}` + (i.inTotal ? "" : "（另計）");
   }
 }
 
@@ -358,7 +356,7 @@ export const TASKS: { id: string; title: string; note: string; reward: number; g
   { id: "streak3", title: "連續準時交齊", note: "連續 3 堂課都準時交齊", reward: 30, goal: 3 },
   { id: "gift1", title: "好鄰居", note: "送組員 1 份小禮物（提醒他交作業）", reward: 5, goal: 1 },
   { id: "comment3", title: "話匣子", note: "留言鼓勵別人 3 次", reward: 10, goal: 3 },
-  { id: "graded5", title: "豐收季", note: "5 份作業被老師評分", reward: 30, goal: 5 },
+  { id: "graded5", title: "豐收季", note: "5 份作業被班主任評分", reward: 30, goal: 5 },
   { id: "allgraded", title: "整片收成", note: "全部作業都被評分", reward: 50, goal: 1 },
 ];
 export type FarmTask = { id: string; title: string; note: string; reward: number; progress: number; goal: number; done: boolean; claimed: boolean };
@@ -369,7 +367,7 @@ export type ShopItem = { id: string; name: string; /** 現在的售價（已含�
 export type ShopView = Wallet & { items: ShopItem[]; /** 超級管理員：點商品可以改定價。 */ canEdit: boolean; /** 特價是哪一天（台北日期，每天更換）。 */ dealDay: string };
 export type HouseCard = { id: string; name: string; count: number; cap: number | null; full: boolean; mine: boolean };
 export type HousesView = { mode: GroupMode; cap: number | null; canPick: boolean; myGroupId: string | null; houses: HouseCard[] };
-/** 老師端「學員個人頁」：一位學員在這份作業的每個項目的繳交狀況。 */
+/** 班主任端「學員個人頁」：一位學員在這份作業的每個項目的繳交狀況。 */
 export type StudentRecords = {
   memberId: string;
   name: string;
@@ -377,7 +375,7 @@ export type StudentRecords = {
   total: number;
   rows: { lessonTitle: string; itemId: string; itemName: string; submissionId: string | null; status: SubStatus | "none"; points: number | null; late: boolean; submittedAt: string | null }[];
 };
-/** 老師端「成績總表」：每位學員的總分與各堂完成度（只有老師以上看得到）。 */
+/** 班主任端「成績總表」：每位學員的總分與各堂完成度（只有班主任以上看得到）。 */
 export type ScoreboardView = {
   lessons: { id: string; title: string; itemCount: number }[];
   rows: { memberId: string; name: string; groupName: string | null; total: number; late: number; waiting: number; returned: number; lessons: { done: number; graded: number }[] }[];
@@ -387,12 +385,11 @@ export type GroupRewardRow = { rank: number; reward: PhysicalReward };
 /** 公開的課程清單／搜尋結果（所有登入的會員都看得到；不含名單、成績）。 */
 export type ExploreCard = { id: string; shortNo: number; title: string; summary: string; host: string | null; startsOn: string | null; endsOn: string | null; status: "open" | "closed"; joined: boolean; hasPassword: boolean; lessons: number; students: number };
 /** 公開的課程內容：每一堂、每個作業項目與規則、實體獎勵、組別獎勵；沒有任何人的資料。 */
-export type ExploreView = ExploreCard & { periodUnit: PeriodUnit; lessonsDetail: LessonView[]; groupRewardMode: "sum" | "avg"; groupRewards: GroupRewardRow[] };
+export type ExploreView = ExploreCard & { periodUnit: PeriodUnit; lessonsDetail: LessonView[]; groupRewards: GroupRewardRow[] };
 export type RankView = {
-  /** 組別獎勵排名方式與獎勵（沒設就空陣列）。 */
-  rewardMode: "sum" | "avg";
+  /** 組別獎勵（沒設就空陣列）：依各組「成員平均分數」排名（個人分數是加總，整組是平均）。 */
   groupRewards: GroupRewardRow[];
-  houses: { id: string; name: string; total: number; /** 排名用的分數（依 rewardMode：加總或平均）。 */ score: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean; /** 這組得到的獎勵（沒有就 null）。 */ reward: PhysicalReward | null; /** 老師才有：這組的成員名字。 */ memberNames?: string[] }[];
+  houses: { id: string; name: string; total: number; /** 排名用的分數＝全組成員分數加總÷人數（平均）。 */ score: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean; /** 這組得到的獎勵（沒有就 null）。 */ reward: PhysicalReward | null; /** 班主任才有：這組的成員名字。 */ memberNames?: string[] }[];
   fundLesson: string | null;
   personal: { name: string; total: number; rank: number; mine: boolean }[] | null;
 };
@@ -401,7 +398,7 @@ export type ShowcaseEntry = { submissionId: string; name: string; itemName: stri
 export type Certificate = { eligible: boolean; reason: string; name: string; title: string; total: number; houseName: string | null; issuedOn: string };
 
 // ───────────── 後花園（杜杜龍 2026-12-02） ─────────────
-/** 老師標記的優秀作品（原展覽館）：後花園裡有明顯記號，點了看作品。 */
+/** 班主任標記的優秀作品（原展覽館）：後花園裡有明顯記號，點了看作品。 */
 export type GardenPick = { submissionId: string; itemName: string; lessonTitle: string };
 /** 一位同學的花園。crops＝每個作業項目一個字：g 已評分、s 已送出、d 草稿、r 退回、n 還沒開始（依堂次、項目順序）。 */
 export type GardenMember = {
@@ -412,7 +409,7 @@ export type GardenMember = {
   pos: number;
   /** 前一天結算時的位置（沒有紀錄為 null）；pos 比它小＝上升。 */
   prevPos: number | null;
-  /** 總分：只有老師、本人，或作業設定「同組互看分數」開著時才給（排名位置一律公開）。 */
+  /** 總分：只有班主任、本人，或作業設定「同組互看分數」開著時才給（排名位置一律公開）。 */
   total: number | null;
   mine: boolean;
   groupName: string | null;
@@ -430,7 +427,7 @@ export type GardenMember = {
   decos: string[];
   picks: GardenPick[];
 };
-/** 後花園的老師／管理員：不排名，只顯示頭像、名字、獎銜（獎銜只有本人看得到自己的，其他人為 null）。 */
+/** 後花園的班主任／助教：不排名，只顯示頭像、名字、獎銜（獎銜只有本人看得到自己的，其他人為 null）。 */
 export type GardenTeacher = { memberId: string; name: string; avatarUrl: string | null; rank: string | null };
 export type GardenView = { day: string; teachers: GardenTeacher[]; lessons: { title: string; items: number }[]; scoresVisible: boolean; members: GardenMember[] };
 
@@ -456,7 +453,7 @@ export function gardenLayout(count: number): { x: number; y: number; ring: numbe
   return out;
 }
 
-/** 遊戲背景音樂（超級管理員在「管理員」頁新增，所有人隨機播放）。 */
+/** 遊戲背景音樂（超級管理員在「助教」頁新增，所有人隨機播放）。 */
 export type MusicTrack = { id: string; title: string; size: number };
 
 // ───────────── 等級（杜杜龍 2026-12-02）：跨課程累積、無上限；規則由超級管理員在「我的」頁›管理›等級規則調整 ─────────────

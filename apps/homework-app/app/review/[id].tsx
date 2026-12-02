@@ -9,7 +9,7 @@ import { itemRule } from "@/features/items";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 
-/** 批改台：一份一份往下批（老師評分；組長確認或退回）。 */
+/** 批改台：一份一份往下批（班主任評分；組長確認或退回）。 */
 export default function Review() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const act = useData<ActivityView>(`/activities/${id}`);
@@ -55,7 +55,7 @@ export default function Review() {
           {teacher ? (
             <Btn label="批改完成" busy={busy} disabled={!g || !gradeReady(e.item, g)} onPress={() => run(() => api("POST", `/submissions/${s.id}/grade`, gradeBody(e.item, g!)), "已儲存", `${s.name}，下一份`)} />
           ) : (
-            <Btn label="確認沒問題" busy={busy} onPress={() => run(() => api("POST", `/submissions/${s.id}/leader-ok`, { note: "" }), "已確認", "交給老師評分")} />
+            <Btn label="確認沒問題" busy={busy} onPress={() => run(() => api("POST", `/submissions/${s.id}/leader-ok`, { note: "" }), "已確認", "交給班主任評分")} />
           )}
         </>
       }
@@ -74,9 +74,9 @@ export default function Review() {
       <FileGrid files={s.files} owner={s.name} />
       {s.note ? <Note>{`學員說明：${s.note}`}</Note> : null}
       {s.status === "leader_ok" ? <Note tone="ok">{`組長已確認${s.leaderNote ? `：${s.leaderNote}` : ""}`}</Note> : null}
-      {teacher && g ? <GradePanel item={e.item} sub={s} value={g} onChange={setG} /> : <Note>組長只能確認或退回，分數由老師評。</Note>}
+      {teacher && g ? <GradePanel item={e.item} sub={s} value={g} onChange={setG} /> : <Note>組長只能確認或退回，分數由班主任評。</Note>}
       <Card>
-        <Comments submissionId={s.id} comments={s.comments} onChange={reload} canModerate={act.data?.role === "manager"} />
+        <Comments submissionId={s.id} comments={s.comments} onChange={reload} canModerate={!!act.data && act.data.role !== "student"} />
       </Card>
       <Sheet
         open={ret}

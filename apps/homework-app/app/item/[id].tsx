@@ -24,7 +24,7 @@ export default function ItemPage() {
   useApplyTheme(v?.theme);
   const [mine, setMine] = useState(false);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
-  // 老師、管理員、組長、學員都能上傳自己的作業（杜杜龍 2026-12-02）；老師另有「批改名單」畫面（切換鈕）
+  // 班主任、助教、組長、學員都能上傳自己的作業（杜杜龍 2026-12-02）；班主任另有「批改名單」畫面（切換鈕）
   return v.role === "student" || mine ? <StudentItem v={v} set={set} reload={reload} onTeacher={v.role === "student" ? undefined : () => setMine(false)} /> : <TeacherItem v={v} reload={reload} onMine={() => setMine(true)} />;
 }
 
@@ -68,7 +68,7 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
   useEffect(() => {
     if (my?.declared != null) setDeclared(my.declared);
   }, [my?.declared]);
-  // 離開前的保護：「給老師的說明」與申報數量還沒存（照片、檔案一選就即時上傳，不算）。申報數量被照片自動加上去的不算修改。
+  // 離開前的保護：「給班主任的說明」與申報數量還沒存（照片、檔案一選就即時上傳，不算）。申報數量被照片自動加上去的不算修改。
   const savedDeclared = Math.max(my?.declared ?? 0, v.item.mode === "count" ? files.length : 0);
   const dirty = v.canEdit && (note.trim() !== (my?.note ?? "").trim() || (v.item.mode === "count" && declared !== savedDeclared));
   useUnsavedPrompt({
@@ -137,7 +137,7 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
           setBusy(true);
           try {
             set(await api<ItemView>("POST", `/items/${v.item.id}/submit`, { declared, note }));
-            flash("已送出", v.item.mode === "count" ? `預估 ${pointsFor(v.item, { approved: declared })} 分，老師核定後才算` : "老師批改後會通知你");
+            flash("已送出", v.item.mode === "count" ? `預估 ${pointsFor(v.item, { approved: declared })} 分，班主任核定後才算` : "班主任批改後會通知你");
           } catch (e) {
             flashError(e);
           } finally {
@@ -176,8 +176,8 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
             </View>
             {v.item.inTotal ? null : <T small muted>（另計，不加入總分）</T>}
             <FarmPanel gap={4}>
-              <T tiny muted>老師的便條</T>
-              <T>{my.comment || "老師沒有留評語"}</T>
+              <T tiny muted>班主任的便條</T>
+              <T>{my.comment || "班主任沒有留評語"}</T>
             </FarmPanel>
           </FarmPanel>
         </Pop>
@@ -196,11 +196,11 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
           </FarmPanel>
         </Pop>
       ) : null}
-      {my?.status === "leader_ok" ? <Note>{`組長已確認，等老師評分。${my.leaderNote ? `組長：${my.leaderNote}` : ""}`}</Note> : null}
+      {my?.status === "leader_ok" ? <Note>{`組長已確認，等班主任評分。${my.leaderNote ? `組長：${my.leaderNote}` : ""}`}</Note> : null}
       {my?.status === "submitted" ? (
-        <Note>已送出，等老師批改。截止前可以按「收回修改」。</Note>
+        <Note>已送出，等班主任批改。截止前可以按「收回修改」。</Note>
       ) : null}
-      {v.item.mode === "onsite" ? <Note>這一項由老師在課堂現場登錄成績，不需要上傳。</Note> : null}
+      {v.item.mode === "onsite" ? <Note>這一項由班主任在課堂現場登錄成績，不需要上傳。</Note> : null}
 
       {v.item.mode !== "onsite" && (
         <>
@@ -233,10 +233,10 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
               </T>
               {v.item.mode === "count" ? (
                 <Card>
-                  <Stepper label={`我完成的${v.item.unit}數`} hint={`預估 ${pointsFor(v.item, { approved: declared })} 分，老師核定後才算`} unit={v.item.unit} value={declared} onChange={setDeclared} />
+                  <Stepper label={`我完成的${v.item.unit}數`} hint={`預估 ${pointsFor(v.item, { approved: declared })} 分，班主任核定後才算`} unit={v.item.unit} value={declared} onChange={setDeclared} />
                 </Card>
               ) : null}
-              <Field value={note} onChangeText={setNote} placeholder="給老師的說明（選填）" multiline />
+              <Field value={note} onChangeText={setNote} placeholder="給班主任的說明（選填）" multiline />
             </>
           ) : null}
         </>
@@ -363,7 +363,7 @@ function TeacherItem({ v, reload, onMine }: { v: ItemView; reload: () => Promise
     >
       {v.item.mode !== "onsite" ? <Btn small flex={false} icon="cloud-upload-outline" label="上傳我的作業" onPress={onMine} /> : null}
       <Header v={v} own={false} />
-      {v.item.mode === "onsite" ? <Note>這一項由老師現場登錄：點學員右邊的「登錄」輸入分數。</Note> : null}
+      {v.item.mode === "onsite" ? <Note>這一項由班主任現場登錄：點學員右邊的「登錄」輸入分數。</Note> : null}
       {v.item.mode === "fixed" || v.item.mode === "pass" ? (
         <Btn
           flex={false}

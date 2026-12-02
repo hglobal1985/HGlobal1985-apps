@@ -3,7 +3,7 @@
  * 小屋排行與集資包、優秀作品（原展覽館）、任務板、金幣與外觀商店、豐收證書。這個檔被載入時就把網址登記進路由表。
  *
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
- * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
+ * 不保存任何 Amway 資料（分組方式只有班主任指定、屋長邀請、學員自選，沒有「依中心」）。
  */
 import { COSMETICS, DECO_SCALE, SHOP_PRICE_LIMITS, type DecoLayout, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type PhysicalReward, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
@@ -206,7 +206,7 @@ on("GET", "/activities/:id/houses", async (c, [id]) => housesOf(c, id));
 on("POST", "/activities/:id/houses/:gid/join", async (c, [id, gid]) => {
   const v = await housesOf(c, id);
   if (v.mode !== "self") fail(400, "這份作業不是學員自選小屋");
-  if (v.myGroupId) fail(400, "你已經住進小屋了，要換請找老師");
+  if (v.myGroupId) fail(400, "你已經住進小屋了，要換請找班主任");
   if (!v.canPick) fail(403, "現在不能選小屋");
   const h = v.houses.find((x) => x.id === gid);
   if (!h) return fail(404, "找不到這間小屋");
@@ -286,13 +286,12 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     itemCount = n((await db.prepare("SELECT COUNT(*) AS n FROM items WHERE lesson_id = ? AND mode != 'onsite'").bind(fund.id).first<Row>())?.n);
     for (const r of (await db.prepare("SELECT s.member_id, s.item_id FROM submissions s JOIN items i ON i.id = s.item_id WHERE i.lesson_id = ? AND i.mode != 'onsite' AND s.submitted_at IS NOT NULL AND s.status NOT IN ('draft', 'returned')").bind(fund.id).all<Row>()).results) done.add(`${r.member_id}|${r.item_id}`);
   }
-  // 排名方式：sum＝成員總分加總（預設）、avg＝平均（人數不同的組比較公平）；有設組別獎勵就依名次附上獎勵
-  const mode = a.activity.group_reward_mode === "avg" ? "avg" : "sum";
+  // 個人分數是加總，整組分數是平均（杜杜龍 2026-12-02，人數不同的組才公平）；有設組別獎勵就依名次附上獎勵
   const rewards = await groupRewardsOf(db, id);
   const houses = groups.map((g) => {
     const ms = members.filter((m) => m.group_id === g.id).map((m) => String(m.member_id));
     const total = Math.round(ms.reduce((t, m) => t + (totals.get(m) ?? 0), 0) * 10) / 10;
-    const score = mode === "avg" ? (ms.length ? Math.round((total / ms.length) * 10) / 10 : 0) : total;
+    const score = ms.length ? Math.round((total / ms.length) * 10) / 10 : 0;
     return { id: String(g.id), name: String(g.name), total, score, members: ms.length, fundDone: ms.reduce((t, m) => t + [...done].filter((k) => k.startsWith(`${m}|`)).length, 0), fundTotal: ms.length * itemCount, rank: 0, mine: g.id === a.m?.groupId, reward: null as PhysicalReward | null, memberIds: ms };
   });
   houses.sort((x, y) => y.score - x.score);
@@ -312,10 +311,10 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     const ranked = list.map((x, i) => ({ ...x, rank: i > 0 && list[i - 1].total === x.total ? last : (last = i + 1) }));
     personal = ranked.filter((x, i) => i < 10 || x.id === c.sub).map((x) => ({ name: nm.get(x.id)?.name || "學員", total: Math.round(x.total * 10) / 10, rank: x.rank, mine: x.id === c.sub }));
   }
-  return { rewardMode: mode, groupRewards: rewards, houses: houseOut, fundLesson: fund ? String(fund.title) : null, personal };
+  return { groupRewards: rewards, houses: houseOut, fundLesson: fund ? String(fund.title) : null, personal };
 });
 
-// ───────────── 老師端：成績總表 ─────────────
+// ───────────── 班主任端：成績總表 ─────────────
 on("GET", "/activities/:id/scoreboard", async (c, [id]): Promise<ScoreboardView> => {
   const a = await access(c, id);
   needTeacher(a);
@@ -386,7 +385,7 @@ on("POST", "/submissions/:id/showcase", async (c, [id], req) => {
   if (want) {
     if (s.status === "draft") fail(400, "還沒送出的作業不能展出");
     await c.env.DB.prepare("INSERT INTO showcase (submission_id, activity_id, picked_by) VALUES (?, ?, ?) ON CONFLICT(submission_id) DO NOTHING").bind(id, s.activity_id, c.sub).run();
-    await notify(c.env.DB, [String(s.member_id)], "🏆 你的作品被標為優秀作品", "老師把你的作品標為優秀作品，後花園裡你的花園會出現金星。", `/activity/${s.activity_id}`);
+    await notify(c.env.DB, [String(s.member_id)], "🏆 你的作品被標為優秀作品", "班主任把你的作品標為優秀作品，後花園裡你的花園會出現金星。", `/activity/${s.activity_id}`);
   } else await c.env.DB.prepare("DELETE FROM showcase WHERE submission_id = ?").bind(id).run();
   return { ok: true, on: want };
 });

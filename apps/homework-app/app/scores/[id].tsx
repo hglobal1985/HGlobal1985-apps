@@ -7,7 +7,7 @@ import { exportCsv } from "@/lib/export-csv";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
 
-/** 成績總表（老師端）：每位學員的總分、各堂完成度、待批改與退回，點一位學員看他最需要處理的作業。 */
+/** 成績總表（班主任端）：每位學員的總分、各堂完成度、待批改與退回，點一位學員看他最需要處理的作業。 */
 export default function Scores() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const act = useData<ActivityView>(`/activities/${id}`);

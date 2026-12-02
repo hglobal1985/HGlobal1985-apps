@@ -1,7 +1,7 @@
 /**
  * 後花園（杜杜龍 2026-12-02，原「展覽館」）：整頁就是花園地圖，同一份作業的同學都在上面，不用點進去；
  * 可左右上下拖曳、放大縮小，分數高的花園最靠近中央的地球與萬國旗，一圈一圈往外擴張。
- * 老師標記的優秀作品在那位同學的花園有發光金星，點花園再點作品就能看。
+ * 班主任標記的優秀作品在那位同學的花園有發光金星，點花園再點作品就能看。
  */
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -62,7 +62,7 @@ export default function GardenPage() {
   const selected = members.find((m) => m.memberId === sel) ?? null;
   const layout = gardenLayout(members.length);
   const posOf = (m: GardenMember) => layout[members.indexOf(m)] ?? { x: 0, y: 0 };
-  // 老師的獎銜來自整批預載的 cards（後端的地圖資料不等中央查詢）
+  // 班主任的獎銜來自整批預載的 cards（後端的地圖資料不等中央查詢）
   const teachersMerged = (g.data?.teachers ?? []).map((t) => ({ ...t, rank: cards.data?.[t.memberId]?.rank ?? t.rank }));
   const selectedT = teachersMerged.find((t) => t.memberId === selT) ?? null;
   const onPick = useCallback((m: GardenMember | null) => {
@@ -179,7 +179,7 @@ function DetailCard({ m, info, loading, showScore, onClose, top }: { m: GardenMe
       </View>
       {m.picks.length ? (
         <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 13, fontWeight: "900", color: "#b8860b" }}>★ 老師標記的優秀作品（點一下欣賞）</Text>
+          <Text style={{ fontSize: 13, fontWeight: "900", color: "#b8860b" }}>★ 班主任標記的優秀作品（點一下欣賞）</Text>
           {m.picks.map((p) => (
             <Pressable key={p.submissionId} onPress={() => router.push(`/sub/${p.submissionId}` as never)} accessibilityRole="button" accessibilityLabel={`欣賞作品：${p.itemName}`} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 10 }}>
               <Text style={{ fontSize: 20 }}>🏆</Text>
@@ -193,7 +193,7 @@ function DetailCard({ m, info, loading, showScore, onClose, top }: { m: GardenMe
   );
 }
 
-/** 老師的資訊卡（點老師頭像；規格同學員：頭像、名字、獎銜、中心）。 */
+/** 班主任的資訊卡（點班主任頭像；規格同學員：頭像、名字、獎銜、中心）。 */
 function TeacherCard({ t, info, loading, onClose, top }: { t: GardenTeacher; info?: { rank: string | null; center: string | null }; loading: boolean; onClose: () => void; top: number }) {
   const merged = { rank: t.rank ?? info?.rank ?? null, center: info?.center ?? null };
   return (
@@ -203,8 +203,8 @@ function TeacherCard({ t, info, loading, onClose, top }: { t: GardenTeacher; inf
           <Avatar name={t.name} url={t.avatarUrl} sizePx={52} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <NameRow name={`${t.name} 老師`} rank={merged.rank} />
-          <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>👑 老師</Text>
+          <NameRow name={`${t.name} 班主任`} rank={merged.rank} />
+          <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>👑 班主任</Text>
           <Badges info={merged} loading={loading && !merged.rank} />
         </View>
       </View>

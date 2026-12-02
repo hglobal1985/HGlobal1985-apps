@@ -11,7 +11,7 @@ import { useData } from "@/state/session";
 import { Btn, Card, Screen, Section, Stepper, T } from "@/kit";
 
 const FIELDS: { key: keyof LevelRules; label: string; hint: string; unit: string }[] = [
-  { key: "pointXp", label: "每得 1 分", hint: "老師評分後，每 1 分換多少經驗", unit: "經驗" },
+  { key: "pointXp", label: "每得 1 分", hint: "班主任評分後，每 1 分換多少經驗", unit: "經驗" },
   { key: "submitXp", label: "每繳交 1 項作業", hint: "送出就算，不用等評分", unit: "經驗" },
   { key: "firstStep", label: "Lv1 升 Lv2 需要", hint: "第一級的升級門檻（越小越容易）", unit: "經驗" },
   { key: "stepGrow", label: "之後每一級多", hint: "每升一級，下一級的門檻多多少（0＝每級一樣）", unit: "經驗" },

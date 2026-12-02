@@ -64,7 +64,7 @@ on("GET", "/activities/:id/files", async (c, [id], req) => {
   return { retentionUntil: retentionOf(a.activity), purged: !!a.activity.files_purged_at, files: out };
 });
 // 一鍵下載備份（杜杜龍 2026-11-27）：整份作業打包成 ZIP 壓縮檔，每包最多 400MB（太大自動分包，每包各自下載）。
-// 學員下載自己的；老師以上可以下載全部（依「課程／作業項目／學員」分資料夾）。文字作業存成 .txt，連結收在「連結.txt」。
+// 學員下載自己的；班主任以上可以下載全部（依「課程／作業項目／學員」分資料夾）。文字作業存成 .txt，連結收在「連結.txt」。
 export const ZIP_PART_BYTES = 400 * 1024 * 1024;
 export type BackupRow = { id: string; kind: string; name: string; size: number; r2_key: string | null; url: string | null; body: string | null; created_at: string; member_id: string; item_name: string; lesson_title: string; lesson_pos: number; item_pos: number };
 export async function backupParts(db: D1Database, activityId: string, member: string | null): Promise<{ rows: BackupRow[]; parts: BackupRow[][]; extras: BackupRow[] }> {

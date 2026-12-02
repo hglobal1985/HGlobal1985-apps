@@ -3,7 +3,7 @@
  * 排程（每小時 07 分）呼叫；中央設定的星期、台北 03:00 點的那一次，把永久資料匯出到 R2（bucket `check`）的 backups/<日期>/，同一天只做一次。
  * 資料表與欄位明確列在 HOMEWORK_BACKUP_TABLES；新資料表預設不備份（tests/weekly-backup.test.ts 會檢查欄位真的存在、沒有敏感欄位）。
  * 不含：登入與暫存（tickets、zip_tickets）、推播訂閱（push_subs）、邀請碼（invites）、中央快取（people）、通知與提醒紀錄、作業檔案本體（files 只備份中繼資料與文字內容，檔案本來就在 R2）。
- * 失敗時寫日誌；這個 App 沒有存「超級管理員」名單（只能用本人 Token 即時問中央），所以站內通知發給各活動的管理員（role = manager）。
+ * 失敗時寫日誌；這個 App 沒有存「超級管理員」名單（只能用本人 Token 即時問中央），所以站內通知發給各活動的助教（role = manager）。
  */
 import { runWeeklyBackup, taipeiNow, type BackupBucket, type BackupConfig, type BackupDb } from "../../../packages/server-shared/src/weekly-backup.ts";
 import { APP_ID, fetchEcoBackupConfig } from "./central.ts";
@@ -11,7 +11,7 @@ import { notify } from "./core.ts";
 import type { Env } from "./env.ts";
 
 export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> = {
-  activities: ["id", "short_no", "host", "period_unit", "title", "summary", "starts_on", "ends_on", "status", "late_allowed", "auto_remind", "peers_see_scores", "theme", "group_mode", "group_cap", "show_personal_rank", "group_reward_mode", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
+  activities: ["id", "short_no", "host", "period_unit", "title", "summary", "starts_on", "ends_on", "status", "late_allowed", "auto_remind", "peers_see_scores", "theme", "group_mode", "group_cap", "show_personal_rank", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
   groups: ["id", "activity_id", "name", "position", "created_at"],
   lessons: ["id", "activity_id", "position", "title", "due_at", "created_at"],
   items: ["id", "activity_id", "lesson_id", "position", "name", "note", "mode", "per", "unit", "max_points", "min_count", "points", "full_score", "in_total", "kinds", "late_allowed", "reward_cash", "reward_gift", "reward_sticker", "created_at"],
@@ -42,7 +42,7 @@ export async function runHomeworkBackup(env: Env, now: Date, config?: BackupConf
     config: cfg,
     now,
     onFailure: async ({ date }) => {
-      const managers = (await db.prepare("SELECT DISTINCT member_id FROM members WHERE role = 'manager' AND status = 'active'").all<{ member_id: string }>()).results.map((r) => r.member_id);
+      const managers = (await db.prepare("SELECT DISTINCT member_id FROM members WHERE role IN ('manager', 'teacher') AND status = 'active'").all<{ member_id: string }>()).results.map((r) => r.member_id);
       await notify(db, managers, "每週備份失敗", `${date} 的每週備份沒有完成，請盡快請開發人員檢查（備份只存在 R2，不會影響使用）。`, "/");
     },
   });
