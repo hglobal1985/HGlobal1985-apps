@@ -181,10 +181,11 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
               </View>
               <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
             </View>
-            {teacher && !a.pending ? (
+            {(teacher || a.isLeader) && !a.pending ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
+                {/* 批改的唯一入口（杜杜龍 2026-12-02）：老師、管理員、組長都從這顆按鈕進批改台 */}
                 <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
-                <Btn small flex={false} kind="grey" label="名單與成績" onPress={() => go(`/activity/${a.id}`)} />
+                {teacher ? <Btn small flex={false} kind="grey" label="名單與成績" onPress={() => go(`/scores/${a.id}`)} /> : null}
                 {a.role === "manager" ? <Btn small flex={false} kind="grey" label="設定" onPress={() => go(`/manage/${a.id}`)} /> : null}
               </View>
             ) : null}
@@ -419,7 +420,6 @@ function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; err
         <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
         {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
         {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
-        {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => go(`/review/${id}`)} /> : null}
         <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
       </FarmPanel>
       <ShareSection id={id} v={v} />

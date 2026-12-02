@@ -166,7 +166,7 @@ test("老師端成績總表與存草稿：只有老師看得到總表；草稿�
   assert.equal(d.data.my.status, "draft");
   assert.equal(d.data.my.note, "還沒寫完");
   assert.equal(d.data.my.declared, 3);
-  assert.equal((await call("admin1", "POST", `/items/${i2}/draft`, { note: "x" })).status, 403, "老師不用交作業");
+  assert.equal((await call("admin1", "POST", `/items/${i2}/draft`, { note: "x" })).status, 200, "老師也能上傳自己的作業（杜杜龍 2026-12-02）");
 
   await call("amy", "POST", `/items/${i1}/entries`, { kind: "text", body: "我的心得" });
   assert.equal((await call("amy", "POST", `/items/${i1}/submit`, {})).status, 200);
