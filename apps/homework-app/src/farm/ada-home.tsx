@@ -26,7 +26,6 @@ import { WavingFlag } from "./ada-flag-wave";
 import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
-import { levelOf, titleOf } from "./fx-game";
 import { Sprite } from "./sprite";
 import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
@@ -175,7 +174,6 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const cur = rows[idx];
   const wedges = useMemo(() => wedgesOf(n), [n]);
   const xml = useMemo(() => plazaXml(rows.map((r) => r.states)), [rows]);
-  const lv = levelOf(v.total);
 
   // 目前這堂的花圃輪廓一閃一閃
   const pulse = useRef(new Animated.Value(0.35)).current;

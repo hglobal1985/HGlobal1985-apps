@@ -14,10 +14,11 @@ const INK = "#4a3a5a";
 const W0 = 390;
 /** 玻璃展板：x、y、寬、高（越右邊越近、越大，照照片的透視）與上面的字。 */
 const PANELS: { x: number; y: number; w: number; h: number; word: string; size: number }[] = [
-  { x: 20, y: 80, w: 64, h: 112, word: "FREEDOM", size: 8 },
-  { x: 104, y: 68, w: 72, h: 124, word: "FAMILY", size: 9.5 },
-  { x: 198, y: 54, w: 82, h: 138, word: "HOPE", size: 12 },
-  { x: 298, y: 34, w: 90, h: 158, word: "REWARD", size: 14 },
+  // 左右各留 18 的邊（杜杜龍 2026-12-02：以前右邊貼邊、整排沒置中）
+  { x: 18, y: 80, w: 60, h: 112, word: "FREEDOM", size: 7.6 },
+  { x: 96, y: 68, w: 70, h: 124, word: "FAMILY", size: 9.2 },
+  { x: 186, y: 54, w: 80, h: 138, word: "HOPE", size: 11.6 },
+  { x: 286, y: 34, w: 86, h: 158, word: "REWARD", size: 13.4 },
 ];
 
 /** 場景高度 H0（座標系寬 390）：玻璃展板底部的黑色基座在 ledge 這條線上，下面是地板；ledge 愈低，上方牆面愈高。 */
@@ -90,14 +91,16 @@ function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number; width
     });
   }, []);
   useEffect(() => {
-    if (loaded.current) saveLights(aims);
+    if (!loaded.current) return;
+    const t = setTimeout(() => saveLights(aims), 500); // 拖曳時不要每一格都寫入儲存空間（會卡）
+    return () => clearTimeout(t);
   }, [aims]);
   // 呼吸：明暗慢慢起伏（只改亮度，不會關燈）
   const breathe = useRef(new Animated.Value(1)).current;
   const reduce = useReduceMotion();
   useEffect(() => {
     if (reduce) return;
-    const a = Animated.loop(Animated.sequence([Animated.timing(breathe, { toValue: 0.55, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(breathe, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
+    const a = Animated.loop(Animated.sequence([Animated.timing(breathe, { toValue: 0.25, duration: 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(breathe, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
     a.start();
     return () => a.stop();
   }, [breathe, reduce]);
@@ -142,42 +145,48 @@ function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number; width
 function PanelTouch({ s, zr, x, y, w, h, word, aim, onAim }: { s: number; zr: React.MutableRefObject<number>; x: number; y: number; w: number; h: number; word: string; aim: Aim; onAim: (f: (a: Aim) => Aim) => void }) {
   const cur = useRef(aim);
   cur.current = aim;
-  const base = useRef({ tx: 0, ty: 0 }); // 開始拖曳時光束頂端（相對底部）的位置
+  const down = useRef({ x: 0, y: 0 }); // 按下去的位置（觸控區內的畫面像素）
   const dragged = useRef(false);
   const L = h - 20;
+  const PAD_X = 12;
+  const PAD_TOP = 44;
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false, // 拖到一半不被別的手勢（上下頁、下拉重新整理）搶走
-        onPanResponderGrant: () => {
+        onPanResponderGrant: (e) => {
           dragged.current = false;
-          const a = cur.current;
-          base.current = { tx: a.ax * a.ay, ty: a.ay * L };
+          down.current = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
         },
         onPanResponderMove: (_, g) => {
-          if (!dragged.current && Math.abs(g.dx) < 4 && Math.abs(g.dy) < 4) return;
+          if (!dragged.current && Math.abs(g.dx) < 3 && Math.abs(g.dy) < 3) return;
           const first = !dragged.current;
           dragged.current = true;
+          // 光束的頂端直接對準手指（絕對位置，不是相對移動）：手指在哪、光就照到哪
           const k = s * (zr.current || 1);
-          const ay = Math.max(0.35, Math.min(1.45, (base.current.ty - g.dy / k) / L));
-          const ax = Math.max(-70, Math.min(70, (base.current.tx + g.dx / k) / ay));
-          onAim((a) => ({ c: a.c === 0 && first ? randomOther(0, BEAM_COLORS.length) || 1 : a.c, ax, ay }));
+          const bx = x - PAD_X + (down.current.x + g.dx) / k; // 手指在場景座標的位置
+          const by = y - PAD_TOP + (down.current.y + g.dy) / k;
+          const baseX = x + w / 2;
+          const baseY = y + h - 8;
+          const ay = Math.max(0.35, Math.min(1.45, (baseY - by) / L));
+          const ax = Math.max(-70, Math.min(70, (bx - baseX) / ay));
+          onAim((a) => ({ c: a.c === 0 && first ? 1 + Math.floor(Math.random() * (BEAM_COLORS.length - 1)) : a.c, ax, ay }));
         },
         onPanResponderRelease: () => {
           if (!dragged.current) onAim((a) => ({ ...a, c: randomOther(a.c, BEAM_COLORS.length) }));
         },
       }),
-    [L, onAim, s, zr],
+    [L, h, onAim, s, w, x, y, zr],
   );
   return (
     <View
       {...pan.panHandlers}
       accessibilityRole="button"
-      accessibilityLabel={`${word}展板投射燈：點一下換顏色，拖曳調整光束`}
+      accessibilityLabel={`${word}展板投射燈：點一下換顏色，拖曳讓光照到手指的位置`}
       {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
-      style={[{ position: "absolute", left: (x - 8) * s, top: (y - 30) * s, width: (w + 16) * s, height: (h + 30) * s }, (Platform.OS === "web" ? { touchAction: "none", cursor: "grab", userSelect: "none" } : null) as object]}
+      style={[{ position: "absolute", left: (x - PAD_X) * s, top: (y - PAD_TOP) * s, width: (w + PAD_X * 2) * s, height: (h + PAD_TOP) * s }, (Platform.OS === "web" ? { touchAction: "none", cursor: "grab", userSelect: "none" } : null) as object]}
     />
   );
 }

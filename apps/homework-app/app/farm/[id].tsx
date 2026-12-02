@@ -57,7 +57,7 @@ function AdaHall({ id }: { id: string }) {
     { key: "cert", label: "證書", art: "star" },
     { key: "house", label: "小屋", art: "house" },
   ];
-  const label = panel === "switch" ? "選擇作業" : buttons.find((x) => x.key === panel)?.label;
+  const label = panel === "switch" ? "選擇課程" : buttons.find((x) => x.key === panel)?.label;
   // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
   const go = (path: string) => {
     setPanel(null);
@@ -77,9 +77,9 @@ function AdaHall({ id }: { id: string }) {
     const t = setTimeout(() => setFlagsOn(true), 0);
     return () => clearTimeout(t);
   }, []);
-  // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換作業（顯示目前作業名稱）
+  // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換課程（顯示目前作業名稱）
   const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
-  const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換作業」的字、作業名牌同高（切齊）
+  const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換課程」的字、作業名牌同高（切齊）
   const act0 = act.data?.activity.title ?? "";
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
@@ -128,19 +128,19 @@ function AdaHall({ id }: { id: string }) {
   );
 }
 
-/** 中央的大金色圓鈕＝切換作業；下面一條小牌子寫著目前作業名稱。 */
+/** 中央的大金色圓鈕＝切換課程；下面一條小牌子寫著目前作業名稱。 */
 function SwitchHub({ x, y, title, onPress }: { x: number; y: number; title: string; onPress: () => void }) {
   return (
     <View style={{ position: "absolute", left: x - 70, top: y - 46, width: 140, alignItems: "center" }} pointerEvents="box-none">
-      <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={`切換作業，目前是${title || "這份作業"}`}>
+      <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={`切換課程，目前是${title || "這份作業"}`}>
         <View style={{ alignItems: "center" }}>
           <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: "#ffc928", borderWidth: 4, borderColor: "#4a3a5a", alignItems: "center", justifyContent: "center", shadowColor: "#ffe27a", shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 }}>
             <View style={{ position: "absolute", top: 6, left: 14, width: 34, height: 14, borderRadius: 7, backgroundColor: "rgba(255,255,255,.55)" }} />
             <Mci name="book-open-page-variant" size={46} color="#4a3a5a" />
           </View>
-          <OutlinedLabel size={14}>切換作業</OutlinedLabel>
+          <OutlinedLabel size={14}>切換課程</OutlinedLabel>
           <View style={{ marginTop: 3, maxWidth: 170, backgroundColor: "rgba(74,58,90,.92)", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2 }}>
-            <Text numberOfLines={1} style={{ color: "#ffe27a", fontWeight: "900", fontSize: 11 }}>{title || "選擇作業"}</Text>
+            <Text numberOfLines={1} style={{ color: "#ffe27a", fontWeight: "900", fontSize: 11 }}>{title || "選擇課程"}</Text>
           </View>
         </View>
       </Squish>
@@ -148,7 +148,7 @@ function SwitchHub({ x, y, title, onPress }: { x: number; y: number; title: stri
   );
 }
 
-/** 「切換作業」視窗：列出我所有的作業，點一門就換成那門作業的交誼廳（金幣、任務、小屋、排行都跟著換）。老師／管理員還有批改與管理入口。 */
+/** 「切換課程」視窗：列出我所有的作業，點一門就換成那門作業的交誼廳（金幣、任務、小屋、排行都跟著換）。老師／管理員還有批改與管理入口。 */
 function SwitchActivity({ current, go, onClose }: { current: string; go: (path: string) => void; onClose: () => void }) {
   const { me } = useSession();
   const home = useData<ActivityCard[]>("/home");
