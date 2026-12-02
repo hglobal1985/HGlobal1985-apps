@@ -117,9 +117,17 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal(dog.items.find((x) => x.id === "pet_dog")!.basePrice, 50, "改價後定價是 50");
   await call("admin1", "PUT", "/admin/shop/price", { id: "pet_dog", price: null });
   assert.equal((await call<ShopView>("admin1", "GET", "/farm/shop")).data.items.find((x) => x.id === "pet_dog")!.basePrice, 25, "還原預設定價");
+  // 擺設配置：買過的裝飾可以記住位置與大小（位置限制在螢幕內 0～1、大小 0.5～3）；小動物不行
+  assert.equal((await call("amy", "PUT", "/farm/layout", { id: "deco_balloon", x: 0.5, y: 0.5, s: 1 })).status, 400, "沒買不能擺");
+  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "deco_balloon" })).status, 200);
+  assert.equal((await call("amy", "PUT", "/farm/layout", { id: "pet_cat", x: 0.5, y: 0.5, s: 1 })).status, 404, "小動物不能擺");
+  const lay = (await call<Record<string, { x: number; y: number; s: number }>>("amy", "PUT", "/farm/layout", { id: "deco_balloon", x: 1.7, y: -3, s: 9 })).data;
+  assert.deepEqual(lay.deco_balloon, { x: 1, y: 0, s: 3 }, "超出範圍會夾回螢幕內與大小上限");
+  assert.deepEqual((await call("amy", "GET", "/farm/layout")).data, lay);
+  assert.deepEqual((await call("bob", "GET", "/farm/layout")).data, {}, "別人的配置不受影響");
   await call("amy", "POST", "/farm/shop/equip", { id: "pet_cat" });
   const w = (await call<Wallet>("amy", "POST", "/farm/shop/equip", { id: "pet_bunny" })).data;
-  assert.deepEqual(w.equipped, ["pet_bunny"], "換成兔子，貓自動卸下");
+  assert.deepEqual(w.equipped.filter((x) => x.startsWith("pet_")), ["pet_bunny"], "換成兔子，貓自動卸下");
   assert.equal((await call("bob", "POST", "/farm/shop/equip", { id: "pet_cat" })).status, 400, "沒買不能裝備");
   assert.equal((await call<{ total: number }>("amy", "GET", `/activities/${id}`)).data.total, 10, "買東西不扣成績");
 

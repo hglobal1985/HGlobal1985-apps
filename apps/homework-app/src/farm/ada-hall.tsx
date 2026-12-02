@@ -21,7 +21,8 @@ import { HallInterior } from "@/farm/ada-interior";
 import { setFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { prefetch, useData, useSession } from "@/state/session";
-import { Avatar, Btn, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Progress, Sheet, T } from "@/kit";
+import { GameDialog } from "@/lib/game-dialog";
+import { Avatar, Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
@@ -264,6 +265,7 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
   const shop = useData<ShopView>("/farm/shop");
   const [cat, setCat] = useState<ShopCat | "全部" | "特價">("全部");
   const [edit, setEdit] = useState<ShopItem | null>(null);
+  const [buying, setBuying] = useState<ShopItem | null>(null); // 購買確認視窗（共用 GameDialog）
   const [priceText, setPriceText] = useState("");
   const v = shop.data;
   if (!v) return shop.error ? <Note tone="bad">{shop.error}</Note> : <Loading />;
@@ -280,7 +282,7 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
   const tap = async (x: ShopItem) => {
     if (x.owned) return flash("已經在你的花園了", "買過的商品會自動出現在所有課程的中央花園");
     if (v.coins < x.price) return flash("金幣不夠", `需要 ${x.price} 枚，你有 ${v.coins} 枚`, true);
-    if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！已自動放進所有課程的花園");
+    setBuying(x);
   };
   const saveEdit = async (price: number | null) => {
     if (!edit) return;
@@ -345,6 +347,17 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
           {Array.from({ length: 3 - row.length }, (_, k) => <View key={`sp${k}`} style={{ flex: 1 }} />)}
         </View>
       ))}
+      <GameDialog
+        open={!!buying}
+        emoji={buying?.emoji ?? "🛍️"}
+        title={`買下「${buying?.name ?? ""}」？`}
+        message={buying ? `會用掉 ${buying.price} 枚金幣（不影響成績）。買下後自動放進你所有課程的花園。` : undefined}
+        onClose={() => setBuying(null)}
+        actions={[
+          { label: "買下", onPress: () => { const x = buying; setBuying(null); if (x) void act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！已自動放進所有課程的花園"); } },
+          { label: "再想想", onPress: () => setBuying(null), tone: "cancel" },
+        ]}
+      />
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit ? `修改「${edit.name}」定價` : undefined} dirty={!!edit && priceText !== String(edit.basePrice)} footer={<Btn label="儲存定價" onPress={() => void saveEdit(Number(priceText))} disabled={!/^\d{1,4}$/.test(priceText) || Number(priceText) < 1} />}>
         <Field label="定價（枚金幣，1～9999）" value={priceText} onChangeText={(t) => setPriceText(t.replace(/[^\d]/g, ""))} keyboardType="numeric" maxLength={4} />
         <T small muted>今日特價會在這個定價上打折。</T>

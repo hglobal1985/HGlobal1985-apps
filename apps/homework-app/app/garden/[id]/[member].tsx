@@ -29,5 +29,5 @@ export default function MemberGarden() {
     return { ...l, items: items as never };
   });
   const v = { ...act.data, lessons, total: 0 } as ActivityView;
-  return <AdaHome v={v} guest={{ name: m.name, avatarUrl: m.avatarUrl, level: m.level, rank: null, pets: m.pets, decos: m.decos }} />;
+  return <AdaHome v={v} guest={{ memberId: m.memberId, name: m.name, avatarUrl: m.avatarUrl, level: m.level, rank: null, pets: m.pets, decos: m.decos }} />;
 }

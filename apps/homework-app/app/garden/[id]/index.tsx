@@ -112,17 +112,29 @@ function CardShell({ top, onClose, children }: { top: number; onClose: () => voi
     </Pressable>
   );
 }
+/** 名字在左、獎銜在右同一行：名字一定完整顯示，空間不夠時獎銜縮短、太長用「…」（杜杜龍 2026-12-02）。 */
+function NameRow({ name, rank }: { name: string; rank?: string | null }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Text style={{ flexShrink: 0, fontSize: 18, fontWeight: "900", color: INK }}>{name}</Text>
+      {rank ? (
+        <View style={{ flexShrink: 1, minWidth: 0, backgroundColor: "#ffb347", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}>
+          <Text numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 11, fontWeight: "900", color: INK }}>{rank}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 /** 獎銜與中心的標籤列（整批資料還沒載好時顯示「載入中」）。 */
 function Badges({ info, loading }: { info?: { rank: string | null; center: string | null }; loading: boolean }) {
-  if (info?.rank || info?.center) {
+  if (info?.center) {
     return (
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
-        {info.rank ? badge(info.rank, "#ffb347") : null}
         {info.center ? badge(info.center, "#cfe4ff") : null}
       </View>
     );
   }
-  return loading ? <Text style={{ fontSize: 11, fontWeight: "700", color: INK, opacity: 0.6 }}>獎銜與中心載入中…</Text> : null;
+  return loading && !info?.rank ? <Text style={{ fontSize: 11, fontWeight: "700", color: INK, opacity: 0.6 }}>獎銜與中心載入中…</Text> : null;
 }
 
 /** 點花園後浮出的詳細卡：名次升降、分數（有權限才顯示）、等級、獎銜與中心、陪伴的小動物與裝飾、優秀作品。 */
@@ -136,7 +148,7 @@ function DetailCard({ m, info, loading, showScore, onClose, top }: { m: GardenMe
           <Avatar name={m.name} url={m.avatarUrl} sizePx={52} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "900", color: INK, textAlign: "left" }}>{m.mine ? `我・${m.name}` : m.name}</Text>
+          <NameRow name={m.mine ? `我・${m.name}` : m.name} rank={info?.rank} />
           <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>
             {`第 ${m.pos} 名`}
             {trend ? <Text style={{ color: m.pos < (m.prevPos ?? 0) ? "#2f9e44" : "#e03131" }}>{`　${trend}`}</Text> : null}
@@ -175,7 +187,7 @@ function TeacherCard({ t, info, loading, onClose, top }: { t: GardenTeacher; inf
           <Avatar name={t.name} url={t.avatarUrl} sizePx={52} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "900", color: INK, textAlign: "left" }}>{`${t.name} 老師`}</Text>
+          <NameRow name={`${t.name} 老師`} rank={merged.rank} />
           <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>👑 老師</Text>
           <Badges info={merged} loading={loading && !merged.rank} />
         </View>
