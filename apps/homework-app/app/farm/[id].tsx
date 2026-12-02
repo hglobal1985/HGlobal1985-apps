@@ -173,10 +173,10 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
   const open = (a: ActivityCard) => {
     if (a.pending) return flash("還在等核准", "管理員核准後就能進入");
-    // 點一門作業＝進那門作業的中央花園（後花園地圖，杜杜龍 2026-12-02）；要回交誼廳按花園右上角的 ✕
+    // 點一門作業＝進那門作業的「中央花園」（藍天、建築物、一塊塊花圃那一頁，杜杜龍 2026-12-02）；點建築物回交誼廳
     setFarmTheme(a.theme);
     onClose();
-    setTimeout(() => router.replace((a.theme === "ada" ? `/garden/${a.id}` : `/activity/${a.id}`) as never), 320);
+    setTimeout(() => router.replace(`/activity/${a.id}` as never), 320);
   };
   const statusText = (a: ActivityCard) => (a.pending ? "等核准" : a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
   return (
@@ -196,7 +196,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
                   {[statusText(a), teacher ? (a.role === "manager" ? "管理員" : "老師") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
                 </T>
               </View>
-              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進花園" : "進花園"} />
+              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
             </View>
             {teacher && !a.pending ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
