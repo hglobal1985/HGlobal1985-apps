@@ -288,8 +288,6 @@ export type GardenMember = {
   /** 總分：只有老師、本人，或作業設定「同組互看分數」開著時才給（排名位置一律公開）。 */
   total: number | null;
   mine: boolean;
-  /** 安麗會員編號開頭的國家代碼（ISO 兩碼；杜杜龍 2026-12-02 開放顯示，沒有為 null）：花園掛這個國家的國旗。 */
-  country: string | null;
   groupName: string | null;
   crops: string;
   pet: string | null;

@@ -69,7 +69,6 @@ function AdaHall({ id }: { id: string }) {
   const buttons: { key: HallKey; label: string; art: ArtName; badge?: number }[] = [
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", art: "bag" },
-    { key: "book", label: "圖鑑", art: "flowers" },
     { key: "garden", label: "後花園", art: "sign" },
     { key: "rank", label: "排行", art: "trophy" },
     { key: "cert", label: "證書", art: "star" },
@@ -84,10 +83,10 @@ function AdaHall({ id }: { id: string }) {
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
   const R = Math.min(box.w / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
   const sc = box.w / 390;
-  const DOWN = 56; // 國名標籤移到旗子中間後空出來的高度：整組四大基石展板往下移
+  const DOWN = -12; // 四大基石展板往上提（杜杜龍 2026-12-02：騰出下方空間給國旗與按鈕）
   const flagTop = Math.round(box.h * 0.27 + 18 * sc + DOWN); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
   // 弧形按鈕最上緣以上才是國旗走廊（國名標籤在走廊裡，不能被按鈕蓋住；杜杜龍 2026-12-02 回報 Mac 瀏覽器國名被遮）
-  const flagH = Math.max(150, Math.round(box.h - insets.bottom - (136 + R) - flagTop)); // 到弧形按鈕最上緣為止
+  const flagH = Math.max(150, Math.round(box.h - insets.bottom - (106 + R) - flagTop)); // 到弧形按鈕最上緣為止
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
   const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
@@ -97,6 +96,7 @@ function AdaHall({ id }: { id: string }) {
   }, []);
   // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換作業（顯示目前作業名稱）
   const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
+  const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換作業」的字、作業名牌同高（切齊）
   const act0 = act.data?.activity.title ?? "";
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
@@ -115,7 +115,7 @@ function AdaHall({ id }: { id: string }) {
       {buttons.map((b, i) => {
         const a = Math.PI - (Math.PI / (buttons.length - 1)) * i;
         const x = hubC.x + R * Math.cos(a);
-        const y = hubC.y - R * Math.sin(a);
+        const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
             <DockButton art={b.art} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
@@ -125,9 +125,18 @@ function AdaHall({ id }: { id: string }) {
       <SwitchHub x={hubC.x} y={hubC.y} title={act0} onPress={() => setPanel("switch")} />
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
-        {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
+        {panel === "task" ? (
+          <>
+            <Tasks id={id} farm={farm} />
+            {/* 圖鑑併進任務（杜杜龍 2026-12-02）：完成對應的事就點亮，任務的獎勵幣在上面領取 */}
+            <FarmPanel tone="wood" gap={2}>
+              <GameText size={18}>圖鑑</GameText>
+              <T small muted>完成對應的事就會點亮；任務的獎勵幣在上面「領取」。</T>
+            </FarmPanel>
+            <Book farm={farm.data} />
+          </>
+        ) : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
-        {panel === "book" ? <Book farm={farm.data} /> : null}
         {panel === "rank" ? <Rank id={id} /> : null}
         {panel === "cert" ? <Cert id={id} /> : null}
         {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} go={go} /> : null}
@@ -164,10 +173,10 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
   const open = (a: ActivityCard) => {
     if (a.pending) return flash("還在等核准", "管理員核准後就能進入");
-    if (a.id === current) return onClose();
+    // 點一門作業＝進那門作業的中央花園（後花園地圖，杜杜龍 2026-12-02）；要回交誼廳按花園右上角的 ✕
     setFarmTheme(a.theme);
     onClose();
-    setTimeout(() => router.replace((a.theme === "ada" ? `/farm/${a.id}` : `/activity/${a.id}`) as never), 320);
+    setTimeout(() => router.replace((a.theme === "ada" ? `/garden/${a.id}` : `/activity/${a.id}`) as never), 320);
   };
   const statusText = (a: ActivityCard) => (a.pending ? "等核准" : a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
   return (
@@ -187,7 +196,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
                   {[statusText(a), teacher ? (a.role === "manager" ? "管理員" : "老師") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
                 </T>
               </View>
-              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前" : "進入"} />
+              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進花園" : "進花園"} />
             </View>
             {teacher && !a.pending ? (
               <View style={{ flexDirection: "row", gap: 8 }}>

@@ -13,7 +13,6 @@ import { Squish } from "@/farm/fx";
 import { levelOf, titleOf } from "@/farm/fx-game";
 import { GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { gardenLayout } from "@homework/contract";
-import { AMWAY_MARKETS } from "@/farm/ada-flag-data";
 import { useApplyTheme } from "@/farm/themes";
 import { useData } from "@/state/session";
 import { Avatar, Empty, Loading, Note } from "@/kit";
@@ -111,7 +110,7 @@ function DetailCard({ m, showScore, onClose, bottom }: { m: GardenMember; showSc
             {showScore && m.total != null ? `　${m.total} 分` : ""}
           </Text>
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
-            {[AMWAY_MARKETS.find((k) => k.code === m.country)?.name ?? "", lv != null ? `花園 Lv${lv}・${titleOf(lv)}` : "", m.groupName ?? "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
+            {[lv != null ? `花園 Lv${lv}・${titleOf(lv)}` : "", m.groupName ?? "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="收起" hitSlop={10} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: "#ff6f91", borderWidth: 3, borderColor: "#b8345a", alignItems: "center", justifyContent: "center" }}>

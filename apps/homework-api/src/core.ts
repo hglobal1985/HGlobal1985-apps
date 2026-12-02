@@ -67,9 +67,9 @@ export async function refreshPerson(c: Ctx): Promise<void> {
   const p = await ownProfile(c.sub, c.token);
   if (!p) return;
   await c.env.DB.prepare(
-    "INSERT INTO people (member_id, display_name, avatar_url, stale, updated_at, legal_name, country) VALUES (?, ?, ?, 0, ?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET display_name = excluded.display_name, avatar_url = excluded.avatar_url, stale = 0, updated_at = excluded.updated_at, legal_name = excluded.legal_name, country = COALESCE(excluded.country, people.country)",
+    "INSERT INTO people (member_id, display_name, avatar_url, stale, updated_at, legal_name) VALUES (?, ?, ?, 0, ?, ?) ON CONFLICT(member_id) DO UPDATE SET display_name = excluded.display_name, avatar_url = excluded.avatar_url, stale = 0, updated_at = excluded.updated_at, legal_name = excluded.legal_name",
   )
-    .bind(c.sub, p.name, p.avatarUrl, now(), p.legalName, p.country)
+    .bind(c.sub, p.name, p.avatarUrl, now(), p.legalName)
     .run();
 }
 

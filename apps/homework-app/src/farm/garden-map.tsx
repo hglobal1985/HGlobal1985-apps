@@ -9,7 +9,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { GARDEN_CELL, gardenLayout, type GardenMember } from "@homework/contract";
-import { FLAG_RATIO, FLAG_SVG } from "./ada-flag-svgs";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
 
@@ -18,11 +17,24 @@ const TILE = 134; // 一座花園畫多大（世界像素）；格子 GARDEN_CEL
 const MIN_Z = 0.12;
 const MAX_Z = 2.4;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-// 地球四周的萬國旗（只畫 12 面當裝飾；每座花園自己的國旗另外掛在花園上）
-const RING_FLAGS = ["TW", "US", "JP", "KR", "CN", "MY", "SG", "TH", "VN", "PH", "AU", "NZ"];
 const PLAZA_R = 150;
 
 type View3 = { tx: number; ty: number; z: number };
+
+/** 中央的不鏽鋼地球：一直慢慢旋轉（每 0.12 秒轉一點）；沒有任何國旗（杜杜龍 2026-12-02）。 */
+function SpinGlobe() {
+  const [lon, setLon] = useState(120);
+  useEffect(() => {
+    const t = setInterval(() => setLon((v) => (v + 3) % 360), 120);
+    return () => clearInterval(t);
+  }, []);
+  const xml = useMemo(() => globeSvg(0, 0, 100, lon), [lon]);
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: -112, top: -112, width: 224, height: 224 }}>
+      <SvgXml xml={xml} width={224} height={224} />
+    </View>
+  );
+}
 
 /** 單座花園（memo：地圖移動時不重畫）。 */
 const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; selected: boolean; onPick: (m: GardenMember) => void }) {
@@ -32,21 +44,16 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
     // 縮很小：色點（金邊＝有優秀作品、藍＝我）
     const d = 46;
     return (
-      <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，第 ${m.pos} 名`} style={{ position: "absolute", left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, backgroundColor: m.mine ? "#3d8bf2" : "#e8dcc4", borderWidth: gold ? 8 : 5, borderColor: gold ? "#ffc928" : INK }} />
+      <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，第 ${m.pos} 名`} style={{ position: "absolute", left: x - 90, top: y - d / 2, width: 180, alignItems: "center" }}>
+        <View style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: m.mine ? "#3d8bf2" : "#e8dcc4", borderWidth: gold ? 8 : 5, borderColor: gold ? "#ffc928" : INK }} />
+        {/* 名字跟著地圖一起縮小（杜杜龍 2026-12-02：縮小時名字也要在） */}
+        <Text numberOfLines={1} style={{ marginTop: 4, fontSize: 30, fontWeight: "900", color: m.mine ? "#1d4f9c" : INK, textShadowColor: "#fffdf0", textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</Text>
+      </Pressable>
     );
   }
   return (
     <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}的花園，第 ${m.pos} 名${gold ? "，有優秀作品" : ""}`} style={{ position: "absolute", left: x - TILE / 2, top: y - TILE / 2, width: TILE, height: TILE + 30 }}>
       <SvgXml xml={xml} width={TILE} height={TILE} />
-      {/* 國旗（杜杜龍 2026-12-02 開放：依安麗會員編號開頭的國家）：花園左上角插一根旗桿 */}
-      {m.country && FLAG_SVG[m.country] ? (
-        <View pointerEvents="none" style={{ position: "absolute", left: 4, top: 2, width: 52, height: 52 }}>
-          <View style={{ position: "absolute", left: 0, top: 0, width: 3, height: 50, borderRadius: 2, backgroundColor: "#d9dee6", borderWidth: 1, borderColor: INK }} />
-          <View style={{ position: "absolute", left: 4, top: 1, width: 38, height: 38 / (FLAG_RATIO[m.country] ?? 1.5), borderWidth: 1.5, borderColor: INK }}>
-            <SvgXml xml={FLAG_SVG[m.country]} width={35} height={35 / (FLAG_RATIO[m.country] ?? 1.5)} preserveAspectRatio="none" />
-          </View>
-        </View>
-      ) : null}
       {/* 名次牌：左下角圓牌＋升降箭頭 */}
       <View style={{ position: "absolute", left: 2, top: TILE - 34, flexDirection: "row", alignItems: "center", gap: 2 }}>
         <View style={{ minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 5, backgroundColor: m.pos <= 3 ? "#ffc928" : "#fff2b8", borderWidth: 3, borderColor: INK, alignItems: "center", justifyContent: "center" }}>
@@ -54,7 +61,7 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
         </View>
         {m.prevPos != null && m.prevPos !== m.pos ? <Text style={{ fontSize: 16, fontWeight: "900", color: m.pos < m.prevPos ? "#2f9e44" : "#e03131" }}>{m.pos < m.prevPos ? "▲" : "▼"}</Text> : null}
       </View>
-      {lod === 2 ? (
+      {lod >= 1 ? (
         <View style={{ position: "absolute", left: -10, right: -10, top: TILE - 6, alignItems: "center" }} pointerEvents="none">
           <View style={{ backgroundColor: m.mine ? "#3d8bf2" : "rgba(255,253,240,.94)", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: TILE + 20 }}>
             <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: m.mine ? "#fff" : INK }}>{m.mine ? `我・${m.name}` : m.name}</Text>
@@ -173,7 +180,6 @@ export function GardenMap({ members, mineId, selected, onPick, size, controlRef,
   }, [places, q.tx, q.ty, q.z, size.h, size.w]);
 
   // 背景：地球雕塑、石磚廣場、萬國旗圈、每一圈的淡淡環線（一張 SVG）
-  const globe = useMemo(() => globeSvg(0, 0, 70, 120), []);
   const ringsXml = useMemo(() => {
     const rs = [...new Set(layout.map((p) => Math.round(Math.hypot(p.x, p.y))))];
     return rs.map((r) => `<circle r="${r}" fill="none" stroke="#2f7a3a" stroke-width="3" stroke-dasharray="3 14" stroke-linecap="round" opacity=".38"/>`).join("");
@@ -191,19 +197,7 @@ export function GardenMap({ members, mineId, selected, onPick, size, controlRef,
         <View pointerEvents="none" style={{ position: "absolute", left: -maxR, top: -maxR, width: 2 * maxR, height: 2 * maxR }}>
           <SvgXml xml={bgXml} width={2 * maxR} height={2 * maxR} />
         </View>
-        {/* 萬國旗圈（裝飾） */}
-        {RING_FLAGS.map((c, i) => {
-          const a = (i / RING_FLAGS.length) * Math.PI * 2 - Math.PI / 2;
-          const w = 46;
-          return FLAG_SVG[c] ? (
-            <View key={c} pointerEvents="none" style={{ position: "absolute", left: Math.cos(a) * 112 - w / 2, top: Math.sin(a) * 112 - 18, width: w, height: 31, borderWidth: 2, borderColor: INK }}>
-              <SvgXml xml={FLAG_SVG[c]} width={w - 4} height={27} preserveAspectRatio="none" />
-            </View>
-          ) : null;
-        })}
-        <View pointerEvents="none" style={{ position: "absolute", left: -82, top: -82, width: 164, height: 164 }}>
-          <SvgXml xml={globe} width={164} height={164} />
-        </View>
+        <SpinGlobe />
         {visible.map((p) => (
           <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} selected={selected === p.m.memberId} onPick={onPick} />
         ))}

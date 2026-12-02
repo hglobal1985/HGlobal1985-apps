@@ -21,7 +21,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
 
   const people = (
     await db
-      .prepare("SELECT m.member_id, m.joined_at, m.group_id, g.name AS gname, p.display_name, p.legal_name, p.avatar_url, p.country FROM members m LEFT JOIN groups g ON g.id = m.group_id LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active'")
+      .prepare("SELECT m.member_id, m.joined_at, m.group_id, g.name AS gname, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN groups g ON g.id = m.group_id LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active'")
       .bind(id)
       .all<Row>()
   ).results;
@@ -83,7 +83,6 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         prevPos: prev.get(mid) ?? null,
         total: mine || scoresVisible ? Math.round((totals.get(mid) ?? 0) * 10) / 10 : null,
         mine,
-        country: /^[A-Z]{2}$/.test(String(p.country ?? "")) ? String(p.country) : null,
         groupName: p.gname ? String(p.gname) : null,
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,

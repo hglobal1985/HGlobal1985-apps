@@ -65,21 +65,16 @@ async function callCentral(token: string, path: string, init: RequestInit = {}):
 }
 
 /** 會員本人的顯示名稱與頭像（用本人的 Token 讀；給老師、組員顯示用）。讀不到回 undefined。 */
-export async function ownProfile(sub: string, token: string): Promise<{ name: string; legalName: string; country: string | null; avatarUrl: string | null } | undefined> {
+export async function ownProfile(sub: string, token: string): Promise<{ name: string; legalName: string; avatarUrl: string | null } | undefined> {
   return cached(`profile:${sub}`, 600_000, async () => {
     const res = await callCentral(token, "/v1/me/profile");
     if (!res?.ok) return undefined;
     const b = (await res.json()) as { fields?: Record<string, { value?: unknown }>; avatar?: { url?: unknown } };
-    // 會員編號開頭的國家代碼（杜杜龍 2026-12-02 開放：後花園顯示每位同學的國旗；只存兩碼國家，不存編號）
-    const mv = b.fields?.member_number?.value;
-    const mf = (Array.isArray(mv) ? mv[0] : mv) as { country?: unknown; number?: unknown } | string | undefined;
-    const mraw = typeof mf === "string" ? mf : typeof mf?.country === "string" && mf.country ? mf.country : typeof mf?.number === "string" ? mf.number : "";
-    const cm = mraw.trim().toUpperCase().match(/^[A-Z]{2}/);
     const v = b.fields?.display_name?.value;
     const a = typeof b.avatar?.url === "string" ? b.avatar.url : "";
     const avatarUrl = a.startsWith("/") ? `${CENTRAL}${a}` : /^https:\/\//.test(a) ? a : null;
     const lg = b.fields?.legal_name?.value;
-    return { name: typeof v === "string" ? v.trim().slice(0, 60) : "", legalName: typeof lg === "string" ? lg.trim().slice(0, 60) : "", country: cm ? cm[0] : null, avatarUrl };
+    return { name: typeof v === "string" ? v.trim().slice(0, 60) : "", legalName: typeof lg === "string" ? lg.trim().slice(0, 60) : "", avatarUrl };
   });
 }
 

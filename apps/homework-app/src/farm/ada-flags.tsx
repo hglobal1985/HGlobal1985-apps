@@ -28,7 +28,7 @@ const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
 const opacityOf = (d: number) => (d < 0 ? clamp((1 + d / PASS) / 0.35, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));
 const blurOf = (d: number) => (d < 0 ? clamp(-d * 2.2, 0, 3) : 0);
 /** 遠方景深（杜杜龍 2026-12-02）：越遠越模糊（螢幕上的模糊半徑，像素）；近的兩排清楚，之後逐排變糊，最遠約 2 像素。 */
-const farBlurOf = (d: number) => (d > 1.6 ? clamp((d - 1.6) * 0.3, 0, 2.2) : 0);
+const farBlurOf = (d: number) => (d > 2.4 ? clamp((d - 2.4) * 0.1, 0, 0.8) : 0); // 輕微：遠方要清楚一些（杜杜龍 2026-12-02：之前太糊）
 const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
 type Pole = { m: Market; r: number; side: 0 | 1 };
@@ -61,7 +61,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
   const raf = useRef<number | null>(null);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const STEP = Math.max(90, height * 0.3); // 放手後的滑行速度換算（維持原本的慣性）
-  const DRAG = STEP * 1.7; // 手指按住拖動時，多少像素＝前進一排（比慣性換算慢一點）
+  const DRAG = STEP * 3.4; // 手指按住拖動時，多少像素＝前進一排（比慣性換算慢一點）
   const set = useCallback(
     (v: number) => {
       posRef.current = v;
@@ -101,14 +101,14 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
   const fling = useCallback(
     (v0: number) => {
       stop();
-      let v = clamp(v0 * 1.5, -16, 16);
+      let v = clamp(v0 * 0.7, -7, 7); // 放手後的滑行不要太衝（杜杜龍 2026-12-02：滑動太靈敏）
       let last = Date.now();
       const tick = () => {
         const now = Date.now();
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
         let p = posRef.current + v * dt;
-        v *= Math.exp(-dt * 1.5);
+        v *= Math.exp(-dt * 2.6);
         if (p < 0 || p > ROWS - 1) {
           p = clamp(p, 0, ROWS - 1);
           v = 0;
@@ -151,7 +151,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       stop();
-      set(clamp(posRef.current + e.deltaY / (STEP * 1.4), -0.3, ROWS - 0.7));
+      set(clamp(posRef.current + e.deltaY / (STEP * 3.2), -0.3, ROWS - 0.7));
       clearTimeout(timer);
       timer = setTimeout(() => glide(posRef.current, 520), 300);
     };
@@ -223,7 +223,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
           <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, width - 190) }}>
             <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 200) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-              <Text style={[engraved, { fontSize: 17, color: "#573a10", textShadowOffset: { width: 0, height: 1 } }]}>安麗官網</Text>
+              <Text style={{ fontSize: 17, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
               <SvgXml xml={LINK_ICON} width={19} height={19} />
             </View>
           </Pressable>

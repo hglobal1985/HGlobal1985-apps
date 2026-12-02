@@ -4,6 +4,7 @@ import type { ActivityCard } from "@homework/contract";
 import { deleteAccount, devSignOut, openMemberCenter, signOutAll, webLoginAvailable } from "@/central/auth";
 import { APP_VERSION, INTEGRATED_VERSION, PRIVACY_URL } from "@/central/config";
 import { useFeature } from "@/lib/app-mode";
+import { setSoundOn, useSoundOn } from "@/lib/sound";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
 import { Tour } from "@/farm/tour";
@@ -16,6 +17,7 @@ export default function MePage() {
   const home = useData<ActivityCard[]>("/home");
   const canDelete = useFeature("deleteAccount");
   const [tour, setTour] = useState(false);
+  const sound = useSoundOn();
   return (
     <Screen title="我的" back={false}>
         {/* 個人資訊（杜杜龍 2026-12-02）：頭像＋暱稱、中心、獎銜、安麗編號、上手白金、上手鑽石；整張點一下直接到中央會員中心。上方的動畫橫幅已移除。 */}
@@ -73,6 +75,11 @@ export default function MePage() {
         ) : null}
         <Btn kind="grey" flex={false} icon="help-circle-outline" label="再看一次新手導覽" onPress={() => setTour(true)} />
         <Tour forceOpen={tour} onClose={() => setTour(false)} />
+        <Section title="音樂與音效" />
+        <Card>
+          <Btn kind="grey" flex={false} label={sound ? "音樂與音效：開（點一下關閉）" : "音樂與音效：關（點一下開啟）"} onPress={() => setSoundOn(!sound)} />
+          <T tiny muted>點擊與滑動有輕輕的音效，背景有輕鬆的音樂；網頁版第一次點畫面後開始播放。</T>
+        </Card>
         <Section title="通知" />
         <InstallCard />
         <PushCard />
