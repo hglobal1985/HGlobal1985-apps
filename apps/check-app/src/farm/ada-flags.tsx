@@ -37,7 +37,7 @@ const openSite = (m: Market) => {
   else void Linking.openURL(m.url);
 };
 
-export function FlagDepth({ width, height, zoom }: { width: number; height: number; zoom?: Animated.Value }) {
+export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number }) {
   const [pos, setPos] = useState(0);
   const posRef = useRef(0);
   const raf = useRef<number | null>(null);
@@ -160,7 +160,8 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
         const d = r - pos;
         const k = scaleOf(d);
         const kx = d < 0 ? 1 + (k - 1) * 0.5 : k; // 走過身邊的旗，橫向只往外推一半，才不會一下子全跑出畫面
-        const baseY = yh + (yb - yh) * (d >= 0 ? clamp((k - kFar) / (1 - kFar), 0, 1) : k);
+        // 走過身邊的旗子：旗桿底部一路往下，消失點貼在螢幕最底端（bottomGap＝這塊區域下緣到螢幕底的距離）
+        const baseY = d >= 0 ? yh + (yb - yh) * clamp((k - kFar) / (1 - kFar), 0, 1) : yb + (height + bottomGap - yb) * clamp(-d / PASS, 0, 1);
         const tier = tierOf(d);
         const left = side === 0;
         const poleX = left ? cx - (cx - 14) * kx : cx + (cx - 14) * kx;

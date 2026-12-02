@@ -104,7 +104,7 @@ function AdaHall({ id }: { id: string }) {
       {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
       {flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-          <FlagDepth width={box.w} height={flagH} zoom={zoom} />
+          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} />
         </View>
       ) : null}
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
