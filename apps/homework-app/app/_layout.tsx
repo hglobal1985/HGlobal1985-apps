@@ -24,7 +24,8 @@ import { SessionProvider, useSession } from "@/state/session";
 import { font, useColors } from "@/kit";
 import { PixelBox, PixelButton } from "@/farm/pixel-box";
 import { TitleScene } from "@/farm/scenes";
-import { Sprite } from "@/farm/sprite";
+import { loginFlowerXml } from "@/farm/login-flower";
+import { ScopedSvgXml } from "@/farm/svg-ids";
 import { GameText } from "@/farm/ui";
 import { Btn, Field, flashError, Hosts, Loading, T } from "@/kit";
 
@@ -106,7 +107,7 @@ function Login({ deleted }: { deleted: boolean }) {
     <TitleScene>
       <PixelBox tone="wood" bw={4} pad={16} gap={12} innerStyle={{ alignItems: "center", gap: 12 }}>
         <PixelBox tone="cream" bw={3} pad={10} gap={4} style={{ alignSelf: "stretch" }} innerStyle={{ alignItems: "center", gap: 4 }}>
-          <Sprite name="tomato" px={4} />
+          <ScopedSvgXml xml={loginFlowerXml} width={72} height={72} />
           <GameText size={26}>寰宇繳作業系統</GameText>
           <GameText size={14} style={{ color: "#6e4f30" }}>種下作業，收成成長</GameText>
         </PixelBox>

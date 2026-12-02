@@ -20,6 +20,28 @@ export { CentralError };
 const central = createCentralRequest(CENTRAL_URL);
 
 // ───── 儲存 ─────
+/**
+ * 「登入進行中」的暫存（杜杜龍 2026-12-02 回報：每次登入登出常出現「登入逾時」）：
+ * 原本只放分頁暫存 sessionStorage，跳去 Google／會員中心再回來時若不是原本那個分頁（手機分頁被回收、換視窗）就找不到而報「逾時」。
+ * 現在同時寫分頁暫存與 localStorage，讀完兩邊都清（與行動大學同一做法）。
+ */
+function putTemp(key: string, value: string): void {
+  try { globalThis.sessionStorage?.setItem(key, value); } catch { /* 沒關係 */ }
+  try { globalThis.localStorage?.setItem(key, value); } catch { /* 沒關係 */ }
+}
+function peekTemp(key: string): string | null {
+  try {
+    return globalThis.sessionStorage?.getItem(key) ?? globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+function takeTemp(key: string): string | null {
+  let v: string | null = null;
+  try { v = globalThis.sessionStorage?.getItem(key) ?? null; globalThis.sessionStorage?.removeItem(key); } catch { /* 沒關係 */ }
+  try { v = v ?? globalThis.localStorage?.getItem(key) ?? null; globalThis.localStorage?.removeItem(key); } catch { /* 沒關係 */ }
+  return v;
+}
 const ss = () => {
   try {
     return globalThis.sessionStorage;
@@ -168,7 +190,7 @@ export const webLoginAvailable = () => !web || location.origin === WEB_ORIGIN;
 export async function signIn(): Promise<boolean> {
   const { startUrl, pending } = await startRelay("login");
   if (web) {
-    ss()?.setItem(K.pending, JSON.stringify(pending));
+    putTemp(K.pending, JSON.stringify(pending));
     location.assign(startUrl);
     return false;
   }
@@ -207,11 +229,12 @@ export async function handleWebReturn(): Promise<{ back: string } | null> {
   if (!hash) return null;
   const q = new URLSearchParams(hash);
   history.replaceState(null, "", location.pathname + location.search);
-  if (q.get("sso_adopted")) return { back: ss()?.getItem(K.back) ?? "/" };
-  const raw = ss()?.getItem(K.pending);
-  ss()?.removeItem(K.pending);
-  const pending = raw ? (JSON.parse(raw) as Pending) : null;
-  if (!pending || pending.state !== q.get("state") || Date.now() - pending.created > 600_000) throw new CentralError(400, "state", "登入逾時，請再試一次");
+  if (q.get("sso_adopted")) return { back: takeTemp(K.back) ?? "/" };
+  const raw = takeTemp(K.pending);
+  let pending: Pending | null = null;
+  try { pending = raw ? (JSON.parse(raw) as Pending) : null; } catch { /* 壞掉的暫存當作沒有 */ }
+  // 不再限制登入要在幾分鐘內完成（杜杜龍 2026-11-21 取消登入逾時）；只驗證 state 相符，一次性 nonce 由會員中心判斷
+  if (!pending || pending.state !== q.get("state")) throw new CentralError(400, "state", "登入逾時，請再試一次");
   if (pending.purpose === "sso") {
     if (q.get("sso_none")) {
       if (memberId) await clearLocal();
@@ -237,7 +260,7 @@ export async function handleWebReturn(): Promise<{ back: string } | null> {
   if (sso) {
     try {
       const { code } = await central<{ code: string }>("/v1/auth/sso/web-code", "POST", { sso_token: sso });
-      ss()?.setItem(K.back, pending.back);
+      putTemp(K.back, pending.back);
       location.assign(`${CENTRAL_URL}/auth/sso/adopt?c=${code}&app_id=${APP_ID}&return=${encodeURIComponent(webReturn)}`);
       return { back: "" };
     } catch {
@@ -257,10 +280,11 @@ export async function ssoCheck(): Promise<boolean> {
     if (!webLoginAvailable() || location.pathname.startsWith("/auth/")) return false;
     const last = Number(ss()?.getItem(K.ssoCheckAt) ?? 0);
     if (Date.now() - last < 300_000) return false;
+    if (peekTemp(K.pending)) return false; // 正在登入中：不要再導去檢查，免得蓋掉登入的暫存（會變成「登入逾時」）
     ss()?.setItem(K.ssoCheckAt, String(Date.now()));
     try {
       const { startUrl, pending } = await startRelay("sso");
-      ss()?.setItem(K.pending, JSON.stringify(pending));
+      putTemp(K.pending, JSON.stringify(pending));
       location.assign(startUrl);
       return true;
     } catch {

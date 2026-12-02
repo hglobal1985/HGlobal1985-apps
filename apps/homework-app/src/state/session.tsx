@@ -63,14 +63,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // 啟動檢查（維護／停用／版本）與還原登入同時進行，不再一個等一個（原本多等一趟往中央的來回，進 App 慢的原因之一）
       const cfg = appConfig();
       let back: string | null = null;
+      let loginErr: string | null = null;
       try {
         const r = await handleWebReturn();
         if (r?.back === "") return; // 正在導向中央（共用登入）
         back = r?.back ?? null;
       } catch (e) {
-        flash((e as Error).message, undefined, true);
+        loginErr = (e as Error).message;
       }
       const ok = restoreDev() || (await restore());
+      if (loginErr && !ok) flash(loginErr, undefined, true); // 其實已經登入就不顯示錯誤（例如重複回傳）
       const status = await cfg;
       if (!alive) return;
       setGate(gateOf(status));
