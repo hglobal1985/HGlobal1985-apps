@@ -7,14 +7,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COSMETICS, levelIcon, levelTitle, type GardenMember, type GardenView } from "@homework/contract";
+import { COSMETICS, levelIcon, levelTitle, type GardenMember, type GardenTeacher, type GardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
 import { GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { gardenLayout } from "@homework/contract";
 import { useApplyTheme } from "@/farm/themes";
 import { useData } from "@/state/session";
-import { Avatar, Empty, Loading, Note } from "@/kit";
+import { Avatar, Empty, flash, Loading, Note } from "@/kit";
 
 const INK = "#4a3a5a";
 const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
@@ -35,6 +35,9 @@ export default function GardenPage() {
   useApplyTheme("ada");
   const insets = useSafeAreaInsets();
   const g = useData<GardenView>(`/activities/${id}/garden`);
+  // 獎銜與中心整批一開頁就載入（資訊卡立刻有資料；杜杜龍 2026-12-02：以前點了才查，很慢又時有時無）
+  const cards = useData<Record<string, { rank: string | null; center: string | null }>>(`/activities/${id}/garden/cards`);
+  const [selT, setSelT] = useState<string | null>(null);
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [sel, setSel] = useState<string | null>(null);
   const [view, setView] = useState<View3>({ tx: 0, ty: 0, z: 1 });
@@ -44,7 +47,19 @@ export default function GardenPage() {
   const selected = members.find((m) => m.memberId === sel) ?? null;
   const layout = gardenLayout(members.length);
   const posOf = (m: GardenMember) => layout[members.indexOf(m)] ?? { x: 0, y: 0 };
-  const onPick = useCallback((m: GardenMember | null) => setSel((cur) => (m && cur === m.memberId ? null : (m?.memberId ?? null))), []);
+  const selectedT = g.data?.teachers.find((t) => t.memberId === selT) ?? null;
+  const onPick = useCallback((m: GardenMember | null) => {
+    setSelT(null);
+    setSel((cur) => (m && cur === m.memberId ? null : (m?.memberId ?? null)));
+  }, []);
+  const onPickTeacher = useCallback((t: GardenTeacher) => {
+    setSel(null);
+    setSelT((cur) => (cur === t.memberId ? null : t.memberId));
+  }, []);
+  const closeCard = useCallback(() => {
+    setSel(null);
+    setSelT(null);
+  }, []);
   // 選了花園就把它移到畫面中間（卡片在下方，所以稍微偏上）
   useEffect(() => {
     if (selected) ctl.current?.goTo(posOf(selected).x, posOf(selected).y);
@@ -57,20 +72,21 @@ export default function GardenPage() {
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}><Empty title="後花園還沒有人" note="同學加入這份作業後，花園就會出現在地球四周。" /></View>
       ) : (
         <>
-          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} onView={setView} />
+          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel ?? selT} onPick={onPick} onPickTeacher={onPickTeacher} onBackground={closeCard} size={box} controlRef={ctl} onView={setView} />
           {/* 右下：進入花園（回中央花園）、我的花園（地圖移到我的花園）；已刪除放大縮小鈕（雙指或滾輪縮放） */}
           <View style={{ position: "absolute", right: 8, bottom: insets.bottom + 14, gap: 8, alignItems: "flex-end" }}>
             {/* 進入花園：有點選某位同學就進他的個人花園（唯讀），沒有點選或點到自己就進我的中央花園 */}
-            <RoundBtn label="進入花園" wide a11y="進入點選的花園" onPress={() => router.push((selected && !selected.mine ? `/garden/${id}/${selected.memberId}` : `/activity/${id}`) as never)} />
+            <RoundBtn label="參觀他的花園" wide a11y="參觀點選的同學的花園" onPress={() => (selected ? router.push((selected.mine ? `/activity/${id}` : `/garden/${id}/${selected.memberId}`) as never) : flash("先點一座同學的花園", "點了花園再按「參觀他的花園」"))} />
             {mine ? <RoundBtn label="我的花園" wide a11y="回到我的花園" onPress={() => { setSel(null); ctl.current?.goTo(posOf(mine).x, posOf(mine).y, 1); }} /> : null}
           </View>
           {/* 小地圖（左下） */}
           <View style={{ position: "absolute", left: 8, bottom: insets.bottom + 14 }}>
             <MiniMap members={members} view={view} size={box} onGo={(x, y) => ctl.current?.goTo(x, y)} />
           </View>
-          {selected ? <DetailCard id={id} m={selected} showScore={g.data.scoresVisible || selected.mine} onClose={() => setSel(null)} top={insets.top + 8} /> : null}
+          {selected ? <DetailCard m={selected} info={cards.data?.[selected.memberId]} loading={!cards.data && !cards.error} showScore={g.data.scoresVisible || selected.mine} onClose={closeCard} top={insets.top + 8} /> : null}
+          {selectedT ? <TeacherCard t={selectedT} info={cards.data?.[selectedT.memberId]} loading={!cards.data && !cards.error} onClose={closeCard} top={insets.top + 8} /> : null}
           {/* 沒有人被選時的小提示 */}
-          {!selected ? (
+          {!selected && !selectedT ? (
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 4, alignItems: "center" }}>
               <Text style={{ fontSize: 11, fontWeight: "900", color: "#fff", textShadowColor: INK, textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }}>拖曳移動・雙指縮放・點花園看詳細</Text>
             </View>
@@ -81,47 +97,61 @@ export default function GardenPage() {
   );
 }
 
-/** 點花園後浮出的詳細卡：名次升降、分數（有權限才顯示）、陪伴的小動物與裝飾、優秀作品（點了看作品）。本人的頭像點了到「我的」。 */
-function DetailCard({ id, m, showScore, onClose, top }: { id: string; m: GardenMember; showScore: boolean; onClose: () => void; top: number }) {
-  // 獎銜與中心來自會員中心（需要杜杜龍在中央「平台設定」勾選；沒有就不顯示）
-  const info = useData<{ rank: string | null; center: string | null }>(`/activities/${id}/garden/${m.memberId}/profile`).data;
+const badge = (text: string, bg: string) => (
+  <View style={{ backgroundColor: bg, borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}>
+    <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "900", color: INK }}>{text}</Text>
+  </View>
+);
+/** 資訊卡外框：靠左對齊（右邊留給返回鈕）、沒有 ✕——點卡片任何地方就收起（杜杜龍 2026-12-02）。 */
+function CardShell({ top, onClose, children }: { top: number; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="資訊卡，點一下收起" style={[chip, { position: "absolute", left: 8, right: 76, top, padding: 10, gap: 8, maxHeight: 300, alignItems: "stretch" }]}>
+      {children}
+    </Pressable>
+  );
+}
+/** 獎銜與中心的標籤列（整批資料還沒載好時顯示「載入中」）。 */
+function Badges({ info, loading }: { info?: { rank: string | null; center: string | null }; loading: boolean }) {
+  if (info?.rank || info?.center) {
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
+        {info.rank ? badge(info.rank, "#ffb347") : null}
+        {info.center ? badge(info.center, "#cfe4ff") : null}
+      </View>
+    );
+  }
+  return loading ? <Text style={{ fontSize: 11, fontWeight: "700", color: INK, opacity: 0.6 }}>獎銜與中心載入中…</Text> : null;
+}
+
+/** 點花園後浮出的詳細卡：名次升降、分數（有權限才顯示）、等級、獎銜與中心、陪伴的小動物與裝飾、優秀作品。 */
+function DetailCard({ m, info, loading, showScore, onClose, top }: { m: GardenMember; info?: { rank: string | null; center: string | null }; loading: boolean; showScore: boolean; onClose: () => void; top: number }) {
   const names = (ids: string[]) => ids.map((x) => COSMETICS.find((c) => c.id === x)?.name).filter(Boolean).join("、");
   const trend = m.prevPos == null || m.prevPos === m.pos ? null : m.pos < m.prevPos ? `▲ 上升 ${m.prevPos - m.pos} 名` : `▼ 下降 ${m.pos - m.prevPos} 名`;
   return (
-    <View style={[chip, { position: "absolute", left: 72, right: 72, top, padding: 10, gap: 8, maxHeight: 300 }]}>
+    <CardShell top={top} onClose={onClose}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Pressable onPress={m.mine ? () => router.push("/me") : undefined} accessibilityRole={m.mine ? "button" : undefined} accessibilityLabel={m.mine ? "我的頭像，前往我的" : `${m.name}的頭像`}>
-          <View style={{ borderWidth: 3, borderColor: m.mine ? "#3d8bf2" : INK, borderRadius: 30, overflow: "hidden" }}>
-            <Avatar name={m.name} url={m.avatarUrl} sizePx={52} />
-          </View>
-        </Pressable>
+        <View style={{ borderWidth: 3, borderColor: m.mine ? "#3d8bf2" : INK, borderRadius: 30, overflow: "hidden" }}>
+          <Avatar name={m.name} url={m.avatarUrl} sizePx={52} />
+        </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "900", color: INK }}>{m.mine ? `我・${m.name}` : m.name}</Text>
-          <Text style={{ fontSize: 13, fontWeight: "800", color: INK }}>
+          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "900", color: INK, textAlign: "left" }}>{m.mine ? `我・${m.name}` : m.name}</Text>
+          <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>
             {`第 ${m.pos} 名`}
             {trend ? <Text style={{ color: m.pos < (m.prevPos ?? 0) ? "#2f9e44" : "#e03131" }}>{`　${trend}`}</Text> : null}
             {showScore && m.total != null ? `　${m.total} 分` : ""}
           </Text>
           <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`${levelIcon(m.level)} Lv${m.level}・${levelTitle(m.level)}`}</Text>
-          {info?.rank || info?.center ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
-              {info.rank ? <View style={{ backgroundColor: "#ffb347", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}><Text style={{ fontSize: 11, fontWeight: "900", color: INK }}>{info.rank}</Text></View> : null}
-              {info.center ? <View style={{ backgroundColor: "#cfe4ff", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}><Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "900", color: INK }}>{info.center}</Text></View> : null}
-            </View>
-          ) : null}
+          <Badges info={info} loading={loading} />
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
             {[m.groupName ?? "", m.isLeader ? "組長" : m.isVice ? "副組長" : "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>
         </View>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="收起" hitSlop={10} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: "#ff6f91", borderWidth: 3, borderColor: "#b8345a", alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 18, fontWeight: "900", color: "#fff" }}>✕</Text>
-        </Pressable>
       </View>
       {m.picks.length ? (
         <View style={{ gap: 6 }}>
           <Text style={{ fontSize: 13, fontWeight: "900", color: "#b8860b" }}>★ 老師標記的優秀作品（點一下欣賞）</Text>
           {m.picks.map((p) => (
-            <Pressable key={p.submissionId} onPress={() => router.push(`/sub/${p.submissionId}` as never)} accessibilityRole="button" accessibilityLabel={`欣賞作品：${p.itemName}`} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff3a8", borderWidth: 3, borderColor: INK, borderRadius: 14, paddingHorizontal: 10 }}>
+            <Pressable key={p.submissionId} onPress={() => router.push(`/sub/${p.submissionId}` as never)} accessibilityRole="button" accessibilityLabel={`欣賞作品：${p.itemName}`} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 10 }}>
               <Text style={{ fontSize: 20 }}>🏆</Text>
               <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, fontWeight: "900", color: INK }}>{`${p.itemName}・${p.lessonTitle}`}</Text>
               <Text style={{ fontSize: 18, fontWeight: "900", color: INK }}>›</Text>
@@ -129,6 +159,25 @@ function DetailCard({ id, m, showScore, onClose, top }: { id: string; m: GardenM
           ))}
         </View>
       ) : null}
-    </View>
+    </CardShell>
+  );
+}
+
+/** 老師的資訊卡（點老師頭像；規格同學員：頭像、名字、獎銜、中心）。 */
+function TeacherCard({ t, info, loading, onClose, top }: { t: GardenTeacher; info?: { rank: string | null; center: string | null }; loading: boolean; onClose: () => void; top: number }) {
+  const merged = { rank: t.rank ?? info?.rank ?? null, center: info?.center ?? null };
+  return (
+    <CardShell top={top} onClose={onClose}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ borderWidth: 3, borderColor: "#ffb300", borderRadius: 30, overflow: "hidden" }}>
+          <Avatar name={t.name} url={t.avatarUrl} sizePx={52} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "900", color: INK, textAlign: "left" }}>{`${t.name} 老師`}</Text>
+          <Text style={{ fontSize: 13, fontWeight: "800", color: INK, textAlign: "left" }}>👑 老師</Text>
+          <Badges info={merged} loading={loading && !merged.rank} />
+        </View>
+      </View>
+    </CardShell>
   );
 }

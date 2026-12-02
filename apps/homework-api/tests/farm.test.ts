@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
+import { COSMETICS, DEAL_COUNT, dealsOf, dealPrice } from "../src/contract.ts";
 import type { Certificate, FarmView, HousesView, JournalEntry, RankView, ScoreboardView, ShopView, StudentRecords, ShowcaseEntry, Wallet } from "../src/contract.ts";
 import type { Env } from "../src/env.ts";
 import { createTestDb, memR2 } from "./sqlite-d1.ts";
@@ -94,12 +95,28 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
 
   // 商店：金幣不夠、買、裝備（小動物只能一隻）、成績不變
   const shop = (await call<ShopView>("amy", "GET", "/farm/shop")).data;
-  assert.equal(shop.items.length, 5);
-  assert.equal((await call<Wallet>("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).data.coins, 25, "65 - 40");
+  assert.equal(shop.items.length, COSMETICS.length);
+  assert.ok(COSMETICS.length >= 55, "商店至少 55 件（原本 5 件＋新增 50 件）");
+  assert.equal(shop.items.filter((x) => x.discount !== null).length, DEAL_COUNT, "每天固定有特價商品");
+  assert.ok(shop.items.every((x) => x.discount === null || (x.discount >= 4 && x.discount <= 9)), "特價是 4～9 折");
+  assert.equal(shop.canEdit, false, "一般學員不能改價");
+  const price = async (sid: string) => (await call<ShopView>("amy", "GET", "/farm/shop")).data.items.find((x) => x.id === sid)!.price;
+  const catPrice = await price("pet_cat");
+  assert.equal((await call<Wallet>("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).data.coins, 65 - catPrice, "扣的是畫面上的價格（含特價）");
   assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).status, 400, "不能重複買");
-  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 400, "金幣不夠（25 < 40）");
-  await env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES ('x1', 'amy', 100, 'test', '')").run();
+  await env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES ('x0', 'amy', -1000, 'test0', '')").run();
+  assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 400, "金幣不夠");
+  await env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES ('x1', 'amy', 1100, 'test', '')").run();
   assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 200);
+  // 超級管理員改價；一般人不行
+  assert.equal((await call("amy", "PUT", "/admin/shop/price", { id: "pet_dog", price: 3 })).status, 403);
+  assert.equal((await call("admin1", "PUT", "/admin/shop/price", { id: "pet_dog", price: 0 })).status, 400, "價格要 1 以上");
+  assert.equal((await call("admin1", "PUT", "/admin/shop/price", { id: "pet_dog", price: 50 })).status, 200);
+  const dog = (await call<ShopView>("admin1", "GET", "/farm/shop")).data;
+  assert.equal(dog.canEdit, true);
+  assert.equal(dog.items.find((x) => x.id === "pet_dog")!.basePrice, 50, "改價後定價是 50");
+  await call("admin1", "PUT", "/admin/shop/price", { id: "pet_dog", price: null });
+  assert.equal((await call<ShopView>("admin1", "GET", "/farm/shop")).data.items.find((x) => x.id === "pet_dog")!.basePrice, 25, "還原預設定價");
   await call("amy", "POST", "/farm/shop/equip", { id: "pet_cat" });
   const w = (await call<Wallet>("amy", "POST", "/farm/shop/equip", { id: "pet_bunny" })).data;
   assert.deepEqual(w.equipped, ["pet_bunny"], "換成兔子，貓自動卸下");
@@ -214,4 +231,20 @@ test("老師端進階：全部通過（固定給分／驗收）、學員個人�
   assert.equal(rec.rows[1].status, "none");
   assert.equal((await call("amy", "GET", `/activities/${id}/members/bob/records`)).status, 403, "學員不能看別人的個人頁");
   assert.equal((await call("admin1", "GET", `/activities/${id}/members/nobody/records`)).status, 404);
+});
+
+test("商店特價：同一天固定、4～9 折、隔天換一批；價格四捨五入至少 1 枚", () => {
+  const ids = COSMETICS.map((x) => x.id);
+  const a = dealsOf("2026-12-03", ids);
+  assert.equal(a.size, DEAL_COUNT);
+  assert.deepEqual([...dealsOf("2026-12-03", ids)], [...a], "同一天結果一樣");
+  assert.ok([...a.values()].every((z) => z >= 4 && z <= 9));
+  const days = new Set(Array.from({ length: 10 }, (_, i) => [...dealsOf(`2026-12-${10 + i}`, ids).keys()].join()));
+  assert.ok(days.size > 5, "每天挑的商品不一樣");
+  assert.equal(dealPrice(10, 4), 4);
+  assert.equal(dealPrice(1, 4), 1, "至少 1 枚");
+  assert.equal(dealPrice(15, 9), 14);
+  assert.equal(new Set(ids).size, ids.length, "商品編號不重複");
+  assert.ok(COSMETICS.every((x) => x.price >= 6 && x.price <= 45), "全部商品都便宜（6～45 枚）");
+  assert.ok(COSMETICS.every((x) => x.id.startsWith(x.kind === "pet" ? "pet_" : "deco_")), "編號前綴對應類型（後花園依前綴判斷小動物與裝飾）");
 });

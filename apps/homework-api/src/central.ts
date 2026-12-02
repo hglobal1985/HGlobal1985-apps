@@ -41,9 +41,23 @@ export const lookupContactEmails = serviceClient.lookupContactEmails;
  * 要杜杜龍在中央「平台設定」替這款 App 勾選 rank、education_center；沒勾或讀不到就是 null（畫面不顯示）。只放記憶體 10 分鐘，不寫資料庫與日誌。
  */
 export async function memberCardInfo(secret: string | undefined, sub: string): Promise<{ rank: string | null; center: string | null }> {
-  const hit = memo.get(`cardinfo:${sub}`);
-  if (hit && hit.until > Date.now()) return hit.value as { rank: string | null; center: string | null };
-  const got = (await serviceClient.lookupMembers(secret, [sub], ["rank", "education_center"], "display")).get(sub);
+  return (await memberCardInfos(secret, [sub])).get(sub) ?? { rank: null, center: null };
+}
+/**
+ * 一批會員的獎銜與中心（杜杜龍 2026-12-02：後花園點同學的資訊卡不能等很久，也不能時有時無）：後花園一開就整批查好（一次 members/lookup，最多 100 人一包），
+ * 記憶體快取 10 分鐘；整批都沒回應（逾時、中央暫時忙碌）時立刻再試一次。查不到的人這次不快取，下次再查。
+ */
+export async function memberCardInfos(secret: string | undefined, subs: string[]): Promise<Map<string, { rank: string | null; center: string | null }>> {
+  const out = new Map<string, { rank: string | null; center: string | null }>();
+  const todo: string[] = [];
+  for (const sub of new Set(subs)) {
+    const hit = memo.get(`cardinfo:${sub}`);
+    if (hit && hit.until > Date.now()) out.set(sub, hit.value as { rank: string | null; center: string | null });
+    else todo.push(sub);
+  }
+  if (!todo.length) return out;
+  let got = await serviceClient.lookupMembers(secret, todo, ["rank", "education_center"], "display");
+  if (!got.size && secret) got = await serviceClient.lookupMembers(secret, todo, ["rank", "education_center"], "display");
   const text = (v: unknown): string | null => {
     const raw = v && typeof v === "object" && "value" in v ? (v as { value?: unknown }).value : v;
     const first = Array.isArray(raw) ? raw[0] : raw;
@@ -51,10 +65,17 @@ export async function memberCardInfo(secret: string | undefined, sub: string): P
     const c = t.trim().slice(0, 40);
     return c && c !== "無" && c !== "none" ? c : null;
   };
-  const f = (got?.fields ?? {}) as Record<string, unknown>;
-  const rankLabel = typeof got?.rank_label === "string" && got.rank_label ? got.rank_label.slice(0, 20) : null;
-  const out = { rank: rankLabel, center: text(f.education_center) };
-  if (got) memo.set(`cardinfo:${sub}`, { value: out, until: Date.now() + 600_000 });
+  for (const sub of todo) {
+    const m = got.get(sub);
+    const f = (m?.fields ?? {}) as Record<string, unknown>;
+    const rankLabel = typeof m?.rank_label === "string" && m.rank_label ? m.rank_label.slice(0, 20) : null;
+    const v = { rank: rankLabel, center: text(f.education_center) };
+    if (m) {
+      if (memo.size > 5000) memo.clear();
+      memo.set(`cardinfo:${sub}`, { value: v, until: Date.now() + 600_000 });
+    }
+    out.set(sub, v);
+  }
   return out;
 }
 /**

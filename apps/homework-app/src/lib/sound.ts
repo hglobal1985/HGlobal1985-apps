@@ -1,12 +1,13 @@
 /**
  * 音效與背景音樂（杜杜龍 2026-12-02：整個 App 點擊和滑動都要有音效，始終播放輕鬆歡樂的背景音樂）。
- * 全部用瀏覽器的 Web Audio 現場合成（沒有任何音檔、不用下載）：
+ * 音效用瀏覽器的 Web Audio 現場合成（沒有音檔、不用下載）：
  * - 點一下＝輕輕的「啵」；滑動國旗＝轉盤「搭答答」（拖曳的「咻」聲已移除）。
- * - 背景音樂＝C 大調五聲音階的輕快旋律＋和弦＋低音＋輕輕的節拍，C－Am－F－G 一直循環，音量很小。
+ * - 背景音樂只播超級管理員上傳的音樂；**舊的合成電子音樂（MIDI 風）已永久移除**（杜杜龍 2026-12-02），沒有音樂時就安靜。
  * - 瀏覽器規定要「第一次點畫面」之後才能出聲；之後一直播放，切到別的分頁／鎖屏就暫停。
  * - 右上角有喇叭鈕（「我的」頁也有開關），可以關掉；記住在這支裝置上（localStorage 鍵 homework.sound）。
  * - 杜杜龍 2026-12-02：超級管理員在「管理員」頁上傳的音樂（R2）優先，所有人隨機播放（播完隨機換下一首、不連續重複），
- *   音量固定為原曲的 20%（BGM_VOLUME，依人耳響度換算成振幅）；一首都沒有、或讀取失敗時才退回上面現場合成的音樂。
+ *   音量固定為原曲的 20% 再降 30%（BGM_VOLUME、BGM_GAIN，依人耳響度換算成振幅）；音效音量不變。
+ * - 切換任何頁面音樂都不中斷（杜杜龍 2026-12-02）：播放器是全站唯一一份，每 2 秒有看門狗檢查——被瀏覽器暫停、被打斷、曲目讀取失敗都會自動接回去。
  * 目前只有網頁版會出聲（手機 App 版要另外加音檔，見 docs/rules/homework-app.md）。
  */
 import { useSyncExternalStore } from "react";
@@ -33,11 +34,8 @@ const sub = (l: () => void) => (subs.add(l), () => void subs.delete(l));
 export const useMusicOn = (): boolean => useSyncExternalStore(sub, () => on, () => on);
 export const useSfxOn = (): boolean => useSyncExternalStore(sub, () => sfxOn, () => sfxOn);
 
-type Ctx = { ac: AudioContext; master: GainNode; bgm: GainNode; sfx: GainNode };
+type Ctx = { ac: AudioContext; master: GainNode; sfx: GainNode };
 let C: Ctx | null = null;
-let timer: ReturnType<typeof setInterval> | null = null;
-let nextBeat = 0;
-let beatNo = 0;
 
 /** 現場做一個音：頻率、開始時間、長度、音色、音量。 */
 function tone(dest: AudioNode, ac: AudioContext, f: number, t: number, dur: number, type: OscillatorType, vol: number): void {
@@ -52,46 +50,6 @@ function tone(dest: AudioNode, ac: AudioContext, f: number, t: number, dur: numb
   o.start(t);
   o.stop(t + dur + 0.05);
 }
-const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
-// 和弦（C Am F G）的低音與和弦音（MIDI）
-const CHORDS: { bass: number; notes: number[] }[] = [
-  { bass: 36, notes: [60, 64, 67] },
-  { bass: 33, notes: [57, 60, 64] },
-  { bass: 41, notes: [57, 60, 65] },
-  { bass: 43, notes: [59, 62, 67] },
-];
-// 旋律（C 大調五聲音階，每小節 8 個八分音符；0＝休息）：輕快、上揚
-const PENTA = [72, 74, 76, 79, 81, 84];
-const MELODY = [
-  [3, 0, 4, 3, 2, 0, 1, 2], [2, 3, 0, 4, 3, 0, 2, 1],
-  [3, 0, 5, 4, 3, 0, 2, 3], [4, 3, 2, 0, 1, 2, 0, 0],
-  [1, 2, 3, 0, 3, 4, 0, 3], [2, 0, 1, 2, 3, 0, 2, 0],
-  [3, 4, 5, 0, 5, 4, 3, 0], [4, 3, 2, 1, 2, 0, 0, 0],
-];
-const BEAT = 60 / 104; // 每拍秒數（約 104 BPM）
-
-function scheduleBgm(): void {
-  if (!C || !on) return;
-  const { ac, bgm } = C;
-  while (nextBeat < ac.currentTime + 0.6) {
-    const bar = Math.floor(beatNo / 4) % 8; // 8 小節一輪
-    const chord = CHORDS[bar % 4];
-    const inBar = beatNo % 4;
-    const t = nextBeat;
-    if (inBar === 0) chord.notes.forEach((n) => tone(bgm, ac, hz(n), t, BEAT * 3.6, "triangle", 0.05)); // 和弦鋪底
-    if (inBar === 0 || inBar === 2) tone(bgm, ac, hz(chord.bass), t, BEAT * 1.6, "sine", 0.13); // 低音
-    // 這一拍的兩個八分音符旋律
-    for (let h = 0; h < 2; h += 1) {
-      const deg = MELODY[bar][inBar * 2 + h];
-      if (deg) tone(bgm, ac, hz(PENTA[deg - 1]), t + h * (BEAT / 2), BEAT * 0.45, "square", 0.035);
-    }
-    // 輕輕的節拍（每拍一下很短的高音）
-    tone(bgm, ac, 1800, t + BEAT / 2, 0.03, "triangle", inBar % 2 ? 0.02 : 0.012);
-    nextBeat += BEAT;
-    beatNo += 1;
-  }
-}
-
 function ensure(): Ctx | null {
   if (Platform.OS !== "web" || typeof window === "undefined") return null;
   if (C) return C;
@@ -101,20 +59,17 @@ function ensure(): Ctx | null {
   const master = ac.createGain();
   master.gain.value = 0.55;
   master.connect(ac.destination);
-  const bgm = ac.createGain();
-  bgm.gain.value = 0.5;
-  bgm.connect(master);
   const sfx = ac.createGain();
   sfx.gain.value = 0.9;
   sfx.connect(master);
-  C = { ac, master, bgm, sfx };
+  C = { ac, master, sfx };
   return C;
 }
 
 /** 背景音樂音量＝原曲的 20%（杜杜龍 2026-12-02）。 */
 export const BGM_VOLUME = 0.2;
 /** 人耳的響度大約跟振幅的 0.6 次方成正比，所以「聽起來只有原曲的 20%」要把振幅降到約 7%（單純乘 0.2 聽起來仍有約 38%，太大聲；杜杜龍 2026-12-02 回報）。 */
-const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6) * 0.5; // 再降一半（杜杜龍 2026-12-02：聽起來仍然太大聲）
+const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6) * 0.5 * 0.7; // 再降一半、再降 30%（杜杜龍 2026-12-02：聽起來仍然太大聲）
 let tracks: MusicTrack[] | null = null; // null＝還沒讀過
 let loading = false;
 let audio: HTMLAudioElement | null = null;
@@ -146,6 +101,7 @@ async function playRandom(c: Ctx): Promise<void> {
   if (!audio) {
     audio = new Audio();
     audio.addEventListener("ended", () => void playRandom(c).catch(() => undefined));
+    audio.addEventListener("error", () => void playRandom(c).catch(() => undefined)); // 這首讀不到就換下一首
     // 用 Web Audio 控音量（iPhone 的 <audio> 不能調音量）：原曲 × 20%，不經過其他音效的總音量
     audioGain = c.ac.createGain();
     audioGain.gain.value = BGM_GAIN;
@@ -168,29 +124,24 @@ function startBgm(): void {
     loading = true;
     void api<{ tracks: MusicTrack[] }>("GET", "/music")
       .then((r) => (tracks = r.tracks))
-      .catch(() => (tracks = null)) // 還沒登入或讀不到：這次先用合成音樂，下次點畫面再試
+      .catch(() => (tracks = null)) // 還沒登入或讀不到：下次點畫面或看門狗再試
       .finally(() => {
         loading = false;
-        if (tracks?.length) {
-          stopSynth();
-          void playRandom(c).catch(() => undefined);
-        }
+        if (tracks?.length) void playRandom(c).catch(() => undefined);
       });
+    return;
   }
-  if (tracks?.length) return;
-  if (!timer) {
-    nextBeat = c.ac.currentTime + 0.1;
-    timer = setInterval(scheduleBgm, 150);
-    scheduleBgm();
-  }
-}
-function stopSynth(): void {
-  if (timer) clearInterval(timer);
-  timer = null;
+  if (tracks.length) void playRandom(c).catch(() => undefined);
 }
 function stopBgm(): void {
-  stopSynth();
   audio?.pause();
+}
+/** 看門狗：每 2 秒確認音樂還在播（開著、頁面看得到、沒被瀏覽器暫停就接回去）。換頁、畫面很忙、瀏覽器自動暫停都不會讓音樂永久斷掉。 */
+function watchdog(): void {
+  if (!on || typeof document === "undefined" || document.hidden || !C) return;
+  if (C.ac.state === "suspended") void C.ac.resume().catch(() => undefined);
+  if (audio && audio.paused && !audio.ended) void audio.play().catch(() => undefined);
+  else if (!audio || audio.ended) startBgm();
 }
 
 /** 點一下的「啵」。 */
@@ -263,7 +214,9 @@ export function installSound(): () => void {
   };
   window.addEventListener("pointerdown", onDown, true);
   document.addEventListener("visibilitychange", onVis);
+  const dog = setInterval(watchdog, 2000);
   return () => {
+    clearInterval(dog);
     window.removeEventListener("pointerdown", onDown, true);
     document.removeEventListener("visibilitychange", onVis);
     stopBgm();

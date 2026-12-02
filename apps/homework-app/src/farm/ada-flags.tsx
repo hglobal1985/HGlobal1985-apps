@@ -53,11 +53,21 @@ const openSite = (m: Market) => {
 
 export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
   // 第一面旗＝安麗會員編號開頭的國家（杜杜龍 2026-12-02：要「排在第一個位置」，不是從中間開始；找不到就台灣），其餘依原順序接在後面
+  // 每次進入交誼廳，國旗順序都是隨機（洗牌一次、停留期間不變）；只有會員本人的國家永遠排第一支（杜杜龍 2026-12-02）
+  const shuffled = useRef<Market[] | null>(null);
+  if (!shuffled.current) {
+    const a = [...AMWAY_MARKETS];
+    for (let i = a.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j]!, a[i]!];
+    }
+    shuffled.current = a;
+  }
   const list = useMemo(() => {
     const code = (country || "TW").toUpperCase();
-    const i = AMWAY_MARKETS.findIndex((m) => m.code === code);
-    const k = i >= 0 ? i : AMWAY_MARKETS.findIndex((m) => m.code === "TW");
-    return k > 0 ? [AMWAY_MARKETS[k]!, ...AMWAY_MARKETS.slice(0, k), ...AMWAY_MARKETS.slice(k + 1)] : AMWAY_MARKETS;
+    const all = shuffled.current!;
+    const own = all.find((m) => m.code === code) ?? all.find((m) => m.code === "TW")!;
+    return [own, ...all.filter((m) => m !== own)];
   }, [country]);
   const POLES = useMemo(() => polesOf(list), [list]);
   const first = 0;

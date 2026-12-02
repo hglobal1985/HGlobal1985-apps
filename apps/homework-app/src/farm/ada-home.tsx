@@ -23,7 +23,7 @@ import type { Wallet } from "@homework/contract";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
-import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, cloudSoftXml, globeSvg, GLOBE, HALL, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, StarsRow, Twinkle, useWiggle } from "./fx";
 import { Sprite } from "./sprite";
@@ -78,8 +78,9 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
     return () => a.stop();
   }, [v, ms, delay, reduce]);
   return (
-    <Animated.View pointerEvents="none" style={{ position: "absolute", left: x, top: y, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 46] }) }] }}>
-      <ScopedSvgXml xml={cloudXml} width={w} height={w * 0.47} />
+    // 雲：模糊＋淡化（杜杜龍 2026-12-02）；網頁加 CSS 模糊，手機靠羽化的白邊
+    <Animated.View pointerEvents="none" style={[{ position: "absolute", left: x, top: y, opacity: 0.55, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 46] }) }] }, (Platform.OS === "web" ? { filter: "blur(1.6px)" } : null) as object]}>
+      <ScopedSvgXml xml={cloudSoftXml} width={w * 1.4} height={w * 0.87} />
     </Animated.View>
   );
 }
@@ -221,7 +222,6 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   const lb = Math.min(1.12, Math.max(0.85, s)); // 堂名牌的字大小跟著場景放大一點，但不要太大
   return (
     <View style={{ flex: 1, backgroundColor: "#9ad7ff", overflow: "hidden" }} onLayout={onArea}>
-      <Cloud x={area.w * 0.62} y={20} w={80} ms={17000} delay={2000} />
       {/* 場景 */}
       <View style={{ position: "absolute", left: offX, top: 40, width: W, height: plazaH }}>
         <ScopedSvgXml xml={xml} width={W} height={plazaH} />

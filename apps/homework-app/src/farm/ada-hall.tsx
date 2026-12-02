@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ActivityCard, ActivityView, Certificate, FarmView, PeopleView, RankView, ShopView } from "@homework/contract";
+import { SHOP_CATS, type ActivityCard, type ActivityView, type Certificate, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
@@ -21,7 +21,7 @@ import { HallInterior } from "@/farm/ada-interior";
 import { setFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
-import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, T } from "@/kit";
+import { Avatar, Btn, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Progress, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
@@ -49,11 +49,11 @@ export function CourseHall({ id }: { id: string }) {
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", icon: "shop" },
     { key: "garden", label: "後花園", icon: "garden" },
+    { key: "house", label: "小屋", icon: "cabin" }, // 小屋排在後花園右邊（杜杜龍 2026-12-02）
     { key: "rank", label: "排行", art: "trophy" },
     { key: "cert", label: "證書", art: "star" },
-    { key: "house", label: "小屋", icon: "cabin" },
   ];
-  const label = panel === "switch" ? "選擇課程" : buttons.find((x) => x.key === panel)?.label;
+  const label = panel === "switch" ? "我要交作業" : buttons.find((x) => x.key === panel)?.label;
   // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
   const go = (path: string) => {
     setPanel(null);
@@ -73,7 +73,7 @@ export function CourseHall({ id }: { id: string }) {
     const t = setTimeout(() => setFlagsOn(true), 0);
     return () => clearTimeout(t);
   }, []);
-  // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換課程（顯示目前作業名稱）
+  // B 款：六顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝我要交作業（選課程）
   const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
   const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換課程」的字、作業名牌同高（切齊）
   const act0 = act.data?.activity.title ?? "";
@@ -101,7 +101,7 @@ export function CourseHall({ id }: { id: string }) {
           </View>
         );
       })}
-      <SwitchHub x={hubC.x} y={hubC.y} title={act0} onPress={() => setPanel("switch")} />
+      <SwitchHub x={hubC.x} y={hubC.y} onPress={() => setPanel("switch")} />
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
         {panel === "task" ? (
@@ -124,20 +124,17 @@ export function CourseHall({ id }: { id: string }) {
   );
 }
 
-/** 中央的大金色圓鈕＝切換課程；下面一條小牌子寫著目前作業名稱。 */
-function SwitchHub({ x, y, title, onPress }: { x: number; y: number; title: string; onPress: () => void }) {
+/** 中央的大金色圓鈕＝我要交作業（杜杜龍 2026-12-02：原「切換課程」；按鈕下方不再顯示課程名稱）；點了選要交哪一門作業。 */
+function SwitchHub({ x, y, onPress }: { x: number; y: number; onPress: () => void }) {
   return (
     <View style={{ position: "absolute", left: x - 70, top: y - 46, width: 140, alignItems: "center" }} pointerEvents="box-none">
-      <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={`切換課程，目前是${title || "這份作業"}`}>
+      <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel="我要交作業，選擇要交的課程">
         <View style={{ alignItems: "center" }}>
           <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: "#ffc928", borderWidth: 4, borderColor: "#4a3a5a", alignItems: "center", justifyContent: "center", shadowColor: "#ffe27a", shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 }}>
             <View style={{ position: "absolute", top: 6, left: 14, width: 34, height: 14, borderRadius: 7, backgroundColor: "rgba(255,255,255,.55)" }} />
             <Mci name="book-open-page-variant" size={46} color="#4a3a5a" />
           </View>
-          <OutlinedLabel size={14}>切換課程</OutlinedLabel>
-          <View style={{ marginTop: 3, maxWidth: 170, backgroundColor: "rgba(74,58,90,.92)", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2 }}>
-            <Text numberOfLines={1} style={{ color: "#ffe27a", fontWeight: "900", fontSize: 11 }}>{title || "選擇課程"}</Text>
-          </View>
+          <OutlinedLabel size={14}>我要交作業</OutlinedLabel>
         </View>
       </Squish>
     </View>
@@ -203,6 +200,11 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
         <T small muted>完成任務領金幣，金幣可以到商店換小動物和風景裝飾。金幣是額外獎勵，不影響你的成績。</T>
         <T small>連續準時交作業：{v.streak} 堂</T>
       </FarmPanel>
+      <FarmPanel gap={4}>
+        <GameText size={16}>經驗值與金幣怎麼來？</GameText>
+        <T small>經驗值（升等級）：老師每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
+        <T small>金幣（買商店東西）：只有完成下面的任務、按「領獎勵」才會拿到，每個任務每門課只能領一次；買東西花的是金幣，不影響成績和等級。</T>
+      </FarmPanel>
       {v.tasks.map((t) => (
         <FarmPanel key={t.id} tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -243,8 +245,18 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
   );
 }
 
+/** 商店有素材畫的幾件（其餘用表情符號圖）。 */
+function ShopPic({ x }: { x: ShopItem }) {
+  const art = SHOP_ART[x.id];
+  return art ? <Sprite name={art} px={x.id === "deco_rainbow" ? 1.6 : 2.4} /> : <Text style={{ fontSize: 38 }}>{x.emoji}</Text>;
+}
+
+/** 外觀商店（杜杜龍 2026-12-02）：一列 3 個商品、分類篩選、每天隨機 4～9 折特價；超級管理員點價格可直接改定價。 */
 function Shop({ onChange }: { onChange: () => Promise<void> }) {
   const shop = useData<ShopView>("/farm/shop");
+  const [cat, setCat] = useState<ShopCat | "全部" | "特價">("全部");
+  const [edit, setEdit] = useState<ShopItem | null>(null);
+  const [priceText, setPriceText] = useState("");
   const v = shop.data;
   if (!v) return shop.error ? <Note tone="bad">{shop.error}</Note> : <Loading />;
   const act = async (fn: () => Promise<unknown>, msg: string) => {
@@ -257,6 +269,25 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
       flashError(e);
     }
   };
+  const tap = async (x: ShopItem) => {
+    if (x.owned) return act(() => api("POST", "/farm/shop/equip", { id: x.id, on: !x.equipped }), x.equipped ? "已卸下" : "已換上，回首頁看看");
+    if (v.coins < x.price) return flash("金幣不夠", `需要 ${x.price} 枚，你有 ${v.coins} 枚`, true);
+    if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！");
+  };
+  const saveEdit = async (price: number | null) => {
+    if (!edit) return;
+    try {
+      await api("PUT", "/admin/shop/price", { id: edit.id, price });
+      flash("已更新定價", price === null ? "已還原預設定價" : `${edit.name}：${price} 枚`);
+      setEdit(null);
+      await shop.reload();
+    } catch (e) {
+      flashError(e);
+    }
+  };
+  const list = v.items.filter((x) => (cat === "全部" ? true : cat === "特價" ? x.discount !== null : x.cat === cat));
+  const rows: ShopItem[][] = [];
+  for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
   return (
     <>
       <FarmPanel tone="wood">
@@ -264,35 +295,53 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
           <Sprite name="farmer" px={3} />
           <View style={{ flex: 1 }}>
             <GameText size={18}>外觀商店</GameText>
-            <T small muted>老園丁的小攤子。你有 {v.coins} 枚金幣。</T>
+            <T small muted>老園丁的小攤子。你有 {v.coins} 枚金幣。每天都有 4～9 折的特價商品，隔天換一批。</T>
           </View>
         </View>
       </FarmPanel>
-      {v.items.map((x) => (
-        <FarmPanel key={x.id}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ width: 72, alignItems: "center" }}><Bob px={2}><Sprite name={SHOP_ART[x.id] ?? "gift"} px={x.id === "deco_rainbow" ? 2 : 3} /></Bob></View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <GameText size={16}>{x.name}</GameText>
-              <T small muted>{x.note}</T>
-              {x.owned ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={16}>{x.price}</GameText></View>}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {(["全部", "特價", ...SHOP_CATS] as const).map((k) => (
+          <Chip key={k} label={k === "特價" ? "🔥 今日特價" : k} tone={cat === k ? "gold" : "plain"} onPress={() => setCat(k)} />
+        ))}
+      </View>
+      {v.canEdit ? <T tiny muted>超級管理員：點商品的價格可以直接修改定價。</T> : null}
+      {!list.length ? <Empty title="這個分類沒有商品" /> : null}
+      {rows.map((row, ri) => (
+        <View key={ri} style={{ flexDirection: "row", gap: 8 }}>
+          {row.map((x) => (
+            <View key={x.id} style={{ flex: 1 }}>
+              <FarmPanel tone={x.owned ? "gold" : x.discount ? "wood" : "cream"} gap={4} onPress={() => void tap(x)}>
+                <View style={{ alignItems: "center", gap: 2 }}>
+                  {x.discount ? (
+                    <View style={{ position: "absolute", right: -4, top: -4, zIndex: 2, backgroundColor: "#f0453a", borderRadius: 8, borderWidth: 2, borderColor: "#fff", paddingHorizontal: 5 }}>
+                      <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>{`${x.discount}折`}</Text>
+                    </View>
+                  ) : null}
+                  <View style={{ height: 52, justifyContent: "center" }}><ShopPic x={x} /></View>
+                  <GameText size={13}>{x.name}</GameText>
+                  {x.owned ? (
+                    <Chip tone={x.equipped ? "ok" : "plain"} label={x.equipped ? "使用中" : "已擁有"} />
+                  ) : (
+                    <Pressable accessibilityRole={v.canEdit ? "button" : undefined} accessibilityLabel={v.canEdit ? `修改${x.name}的定價` : undefined} disabled={!v.canEdit} onPress={() => { setEdit(x); setPriceText(String(x.basePrice)); }} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 3, minHeight: 28 }}>
+                      <Coin size={18} />
+                      <GameText size={15}>{x.price}</GameText>
+                      {x.discount ? <Text style={{ fontSize: 11, color: "#8a7a6a", textDecorationLine: "line-through", fontWeight: "700" }}>{x.basePrice}</Text> : null}
+                      {v.canEdit ? <Mci name="pencil" size={13} color="#6e4f30" /> : null}
+                    </Pressable>
+                  )}
+                  <T tiny muted style={{ textAlign: "center" }}>{x.owned ? (x.equipped ? "點一下卸下" : "點一下使用") : v.coins >= x.price ? "點一下買下" : "金幣不夠"}</T>
+                </View>
+              </FarmPanel>
             </View>
-          </View>
-          {x.owned ? (
-            <Btn small flex={false} kind={x.equipped ? "grey" : "main"} label={x.equipped ? "卸下" : "使用"} onPress={() => act(() => api("POST", "/farm/shop/equip", { id: x.id, on: !x.equipped }), x.equipped ? "已卸下" : "已換上，回首頁看看")} />
-          ) : (
-            <Btn
-              small
-              flex={false}
-              label={v.coins >= x.price ? "買下" : "金幣不夠"}
-              disabled={v.coins < x.price}
-              onPress={async () => {
-                if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！");
-              }}
-            />
-          )}
-        </FarmPanel>
+          ))}
+          {Array.from({ length: 3 - row.length }, (_, k) => <View key={`sp${k}`} style={{ flex: 1 }} />)}
+        </View>
       ))}
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit ? `修改「${edit.name}」定價` : undefined} dirty={!!edit && priceText !== String(edit.basePrice)} footer={<Btn label="儲存定價" onPress={() => void saveEdit(Number(priceText))} disabled={!/^\d{1,4}$/.test(priceText) || Number(priceText) < 1} />}>
+        <Field label="定價（枚金幣，1～9999）" value={priceText} onChangeText={(t) => setPriceText(t.replace(/[^\d]/g, ""))} keyboardType="numeric" maxLength={4} />
+        <T small muted>今日特價會在這個定價上打折。</T>
+        <Btn flex={false} kind="grey" label="還原預設定價" onPress={() => void saveEdit(null)} />
+      </Sheet>
     </>
   );
 }
@@ -408,6 +457,7 @@ function Cert({ id }: { id: string }) {
 
 /** 小屋（美國總部亞達城風格：選小屋、本組名單、確認組員作業、花園日誌，以及所有「分享」功能集中在這裡；杜杜龍 2026-12-02）。 */
 function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; error: string | null; go: (path: string) => void }) {
+  const people = useData<PeopleView>(`/activities/${id}/people`);
   if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
   return (
     <>
@@ -417,14 +467,59 @@ function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; err
         {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader || v.isVice ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
         <Btn flex={false} kind="grey" label="花園日誌" onPress={() => go(`/journal/${id}`)} />
       </FarmPanel>
-      <ShareSection id={id} v={v} />
+      <Roster people={people} mineGroupId={v.groupId} />
+      <ShareSection id={id} v={v} people={people} />
+    </>
+  );
+}
+
+/** 詳細分組名單（杜杜龍 2026-12-02）：老師與管理員看得到全部小屋（每位成員、組長、副組長、目前總分）、尚未分組的人與老師；學員只看得到自己這一組。 */
+function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; error: string | null }; mineGroupId: string | null }) {
+  const p = people.data;
+  if (!p) return people.error ? <Note tone="bad">{people.error}</Note> : <Loading />;
+  const row = (m: Person) => (
+    <View key={m.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 }}>
+      <Avatar name={m.name} url={m.avatarUrl} sizePx={32} />
+      <T bold style={{ flex: 1 }}>{m.name}</T>
+      {m.isLeader ? <Chip tone="gold" label="組長" /> : m.isVice ? <Chip tone="ok" label="副組長" /> : null}
+      {m.total != null ? <T small muted>{`${m.total} 分`}</T> : null}
+    </View>
+  );
+  const lead = (g: GroupView) => [...g.members].sort((a, b) => Number(b.isLeader) - Number(a.isLeader) || Number(b.isVice) - Number(a.isVice));
+  return (
+    <>
+      <FarmPanel tone="wood" gap={2}>
+        <GameText size={18}>{mineGroupId && p.groups.length === 1 ? "本組名單" : "全部小屋的分組名單"}</GameText>
+        <T small muted>{p.groups.length ? `${p.groups.length} 間小屋・${p.groups.reduce((n, g) => n + g.members.length, 0)} 位學員` : "老師建好分組後這裡就會出現。"}</T>
+      </FarmPanel>
+      {p.groups.map((g) => (
+        <FarmPanel key={g.id} tone={g.id === mineGroupId ? "gold" : "cream"} gap={4}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <GameText size={16}>{g.name}</GameText>
+            {g.id === mineGroupId ? <Chip tone="ok" label="我的小屋" /> : null}
+            <T small muted style={{ marginLeft: "auto" }}>{`${g.members.length} 人`}</T>
+          </View>
+          {g.members.length ? lead(g).map(row) : <T small muted>還沒有人加入。</T>}
+        </FarmPanel>
+      ))}
+      {p.unassigned.length ? (
+        <FarmPanel gap={4}>
+          <GameText size={16}>{`尚未分組（${p.unassigned.length} 人）`}</GameText>
+          {p.unassigned.map(row)}
+        </FarmPanel>
+      ) : null}
+      {p.staff.length ? (
+        <FarmPanel gap={4}>
+          <GameText size={16}>老師與管理員</GameText>
+          {p.staff.map(row)}
+        </FarmPanel>
+      ) : null}
     </>
   );
 }
 
 /** 分享：組長發送分組連結（邀請組員）、管理員邀請組長／老師、分享作業加入連結——全部集中在小屋（杜杜龍 2026-12-02）。 */
-function ShareSection({ id, v }: { id: string; v: ActivityView }) {
-  const people = useData<PeopleView>(`/activities/${id}/people`);
+function ShareSection({ id, v, people }: { id: string; v: ActivityView; people: { data: PeopleView | null; error: string | null } }) {
   const p = people.data;
   if (!p) return people.error ? <Note tone="bad">{people.error}</Note> : <Loading />;
   const groups = p.groups.filter((g) => p.canManage || p.canEditGroupId === g.id);
