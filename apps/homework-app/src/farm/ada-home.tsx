@@ -25,7 +25,7 @@ import { DecoLayer, defaultSpots } from "./ada-decos";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
-import { butterflyXml, cloudSoftXml, globeSvg, GLOBE, HALL, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, cloudSoftXml, globeSvg, GLOBE, HALL, HALL_VIEW, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, StarsRow, Twinkle, useWiggle } from "./fx";
 import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
@@ -39,8 +39,12 @@ const doorXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 104"><p
 type Row = { id: string; title: string; items: ItemCard[]; states: CropState[]; ratio: number; stars: number; pts: number; dueAt: string | null };
 
 /** 蝴蝶：繞著花壇慢慢飛。 */
+const BUTTERFLY_SAY = ["拍拍翅膀～", "花園好香！", "來追我呀！", "今天心情好好", "找到花蜜了！", "別抓我～"];
 function Butterfly({ w }: { w: number }) {
   const v = useRef(new Animated.Value(0)).current;
+  const [say, setSay] = useState("");
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(sayTimer.current), []);
   const reduce = useReduceMotion();
   useEffect(() => {
     if (reduce) return;
@@ -51,7 +55,7 @@ function Butterfly({ w }: { w: number }) {
   const k = [0, 0.2, 0.4, 0.6, 0.8, 1];
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents="box-none"
       style={{
         position: "absolute",
         left: 0,
@@ -63,9 +67,27 @@ function Butterfly({ w }: { w: number }) {
         ],
       }}
     >
-      <Hop height={4} pause={0}>
-        <ScopedSvgXml xml={butterflyXml} width={26} height={21} />
-      </Hop>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="蝴蝶，點一下互動"
+        hitSlop={14}
+        onPress={() => {
+          setSay(BUTTERFLY_SAY[Math.floor(Math.random() * BUTTERFLY_SAY.length)]!);
+          clearTimeout(sayTimer.current);
+          sayTimer.current = setTimeout(() => setSay(""), 1600);
+        }}
+      >
+        <Hop height={4} pause={0}>
+          <ScopedSvgXml xml={butterflyXml} width={26} height={21} />
+        </Hop>
+        {say ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: -22, top: -30, minWidth: 80, alignItems: "center" }}>
+            <View style={{ backgroundColor: "#fffdf0", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: "900", color: INK }}>{say}</Text>
+            </View>
+          </View>
+        ) : null}
+      </Pressable>
     </Animated.View>
   );
 }
@@ -240,16 +262,14 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
           ))}
           {wedges[idx] ? <AnimatedPath d={wedges[idx].d} fill="none" stroke="#ff6f91" strokeWidth={5} strokeDasharray="9 6" strokeOpacity={pulse} /> : null}
         </Svg>
-        {/* 進入交誼廳：一道大門放在建築左側（不被地球與國旗擋住），門底貼在地平線上；只有點門或「進入交誼廳」標題才會進去，點建築本身沒有反應（杜杜龍 2026-12-02） */}
-        <View style={{ position: "absolute", left: Math.max(2 - offX, W * 0.13 - 62), top: (HALL.y + HALL.h2) * s - 104 * lb - 28, width: 124, alignItems: "center" }}>
-          <Hop height={5} pause={1800}>
-            <Pressable accessibilityRole="button" accessibilityLabel="進入交誼廳" onPress={() => (guest ? undefined : router.push(hallHref(v.activity.id)))} hitSlop={8} style={{ alignItems: "center" }}>
-              <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: "900", color: INK, lineHeight: 20 }}>進入交誼廳</Text>
-              </View>
-              <ScopedSvgXml xml={doorXml} width={72 * lb} height={104 * lb} />
-            </Pressable>
-          </Hop>
+        {/* 進入交誼廳：一道大門放在建築左側（不被地球與國旗擋住），門底貼在地平線上；門加標題的整體高度不超過二樓（牆面高度 h3，杜杜龍 2026-12-02）；只有點門或標題才會進去，點建築本身沒有反應 */}
+        <View style={{ position: "absolute", left: Math.max(2 - offX, W * 0.12 - 40), top: (HALL.y + HALL.h2) * s - HALL_VIEW.h3 * s, width: 80, height: HALL_VIEW.h3 * s, justifyContent: "flex-end", alignItems: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="進入交誼廳" onPress={() => (guest ? undefined : router.push(hallHref(v.activity.id)))} hitSlop={10} style={{ alignItems: "center" }}>
+            <View style={{ backgroundColor: "#ffd23f", borderWidth: 2, borderColor: INK, borderRadius: 8, paddingHorizontal: 5 }}>
+              <Text style={{ fontSize: 9, fontWeight: "900", color: INK, lineHeight: 12 }}>進入交誼廳</Text>
+            </View>
+            <ScopedSvgXml xml={doorXml} width={HALL_VIEW.h3 * s * 0.58 * 0.69} height={HALL_VIEW.h3 * s * 0.58} />
+          </Pressable>
         </View>
         {/* 堂名牌 */}
         {wedges.map((w, i) => {

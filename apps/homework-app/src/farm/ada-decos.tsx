@@ -4,8 +4,8 @@
  * - 最後的位置與大小記在伺服器（PUT /farm/layout，存螢幕內的比例位置），該會員所有課程通用；擺設永遠被夾在螢幕範圍內。
  * - 沒擺過的用預設位置（天空類在天空、其他在草地）。參觀別人的花園時只看、不能動。
  */
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, PanResponder, Pressable, Text, View } from "react-native";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Animated, PanResponder, Platform, Pressable, Text, View } from "react-native";
 import type { DecoLayout } from "@homework/contract";
 import { DECO_SCALE } from "@homework/contract";
 import { ART, type ArtName } from "./art";
@@ -53,42 +53,45 @@ const Item = memo(function Item({ def, area, pos, selected, editable, onSelect, 
   const left = clamp(pos.x * area.w - w / 2, 0, Math.max(0, area.w - w));
   const top = clamp(pos.y * area.h - h / 2, 0, Math.max(0, area.h - h));
   const pop = useRef(new Animated.Value(1)).current;
+  // 拖曳時只動 Animated 的位移（不重畫整個花園），放開才把最終位置交給上層存起來——這樣拖曳才會順
+  const drag = useRef(new Animated.ValueXY()).current;
   const live = useRef({ pos, area, w, h, left, top });
   live.current = { pos, area, w, h, left, top };
-  const start = useRef({ left: 0, top: 0 });
+  useLayoutEffect(() => {
+    drag.setValue({ x: 0, y: 0 }); // 新的位置已經畫上去，位移歸零
+  }, [left, top, drag]);
   const bounce = () => Animated.sequence([Animated.timing(pop, { toValue: 1.3, duration: 110, useNativeDriver: true }), Animated.spring(pop, { toValue: 1, friction: 3, tension: 200, useNativeDriver: true })]).start();
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => editable,
-        onMoveShouldSetPanResponder: () => editable,
-        onPanResponderGrant: () => {
-          start.current = { left: live.current.left, top: live.current.top };
-        },
-        onPanResponderMove: (_e, g) => {
-          const l = live.current;
-          if (Math.abs(g.dx) + Math.abs(g.dy) < 6) return;
-          const nl = clamp(start.current.left + g.dx, 0, Math.max(0, l.area.w - l.w));
-          const nt = clamp(start.current.top + g.dy, 0, Math.max(0, l.area.h - l.h));
-          onMove({ x: (nl + l.w / 2) / l.area.w, y: (nt + l.h / 2) / l.area.h, s: l.pos.s }, false);
-        },
-        onPanResponderRelease: (_e, g) => {
-          const l = live.current;
-          if (Math.abs(g.dx) + Math.abs(g.dy) < 6) {
-            bounce();
-            onSelect();
-            return;
-          }
-          const nl = clamp(start.current.left + g.dx, 0, Math.max(0, l.area.w - l.w));
-          const nt = clamp(start.current.top + g.dy, 0, Math.max(0, l.area.h - l.h));
-          onMove({ x: (nl + l.w / 2) / l.area.w, y: (nt + l.h / 2) / l.area.h, s: l.pos.s }, true);
-        },
-      }),
-    [editable, onMove, onSelect, pop],
-  );
+  const pan = useMemo(() => {
+    const off = (g: { dx: number; dy: number }) => {
+      const l = live.current;
+      return { x: clamp(g.dx, -l.left, Math.max(0, l.area.w - l.w) - l.left), y: clamp(g.dy, -l.top, Math.max(0, l.area.h - l.h) - l.top) };
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => editable,
+      onMoveShouldSetPanResponder: () => editable,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_e, g) => {
+        if (Math.abs(g.dx) + Math.abs(g.dy) < 4) return;
+        drag.setValue(off(g));
+      },
+      onPanResponderRelease: (_e, g) => {
+        const l = live.current;
+        if (Math.abs(g.dx) + Math.abs(g.dy) < 6) {
+          drag.setValue({ x: 0, y: 0 });
+          bounce();
+          onSelect();
+          return;
+        }
+        const o = off(g);
+        onMove({ x: (l.left + o.x + l.w / 2) / l.area.w, y: (l.top + o.y + l.h / 2) / l.area.h, s: l.pos.s }, true);
+      },
+      onPanResponderTerminate: () => drag.setValue({ x: 0, y: 0 }),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editable, drag, onMove, onSelect]);
   const a = ART_OF[def.id];
   return (
-    <Animated.View {...pan.panHandlers} accessibilityRole="button" accessibilityLabel={`擺設，點一下互動，拖曳移動`} style={{ position: "absolute", left, top, width: w, height: h, alignItems: "center", justifyContent: "center", transform: [{ scale: pop }], zIndex: selected ? 5 : 1, borderWidth: selected ? 2 : 0, borderStyle: "dashed", borderColor: "#ff6f91", borderRadius: 10 }}>
+    <Animated.View {...pan.panHandlers} accessibilityRole="button" accessibilityLabel={`擺設，點一下互動，拖曳移動`} style={[{ position: "absolute", left, top, width: w, height: h, alignItems: "center", justifyContent: "center", transform: [{ translateX: drag.x }, { translateY: drag.y }, { scale: pop }], zIndex: selected ? 5 : 1, borderWidth: selected ? 2 : 0, borderStyle: "dashed", borderColor: "#ff6f91", borderRadius: 10 }, (Platform.OS === "web" ? { touchAction: "none", cursor: "grab", userSelect: "none" } : null) as object]}>
       {a ? <Sprite name={a.name} px={a.px * pos.s} /> : <Text style={{ fontSize: 34 * pos.s, lineHeight: EMOJI_BOX * pos.s }}>{def.emoji}</Text>}
     </Animated.View>
   );
