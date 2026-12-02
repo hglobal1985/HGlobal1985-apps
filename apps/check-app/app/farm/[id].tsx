@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
@@ -10,7 +10,7 @@ import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
 import { DockButton, useFullBleed } from "@/farm/ada-dock";
-import { FlagLines } from "@/farm/ada-flags";
+import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { useFarmTheme, useSkin } from "@/farm/themes";
@@ -72,7 +72,16 @@ function AdaHall({ id }: { id: string }) {
     setPanel(null);
     setTimeout(() => router.push(path as never), 320);
   };
-  const flagH = Math.round(box.h * 0.62);
+  // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
+  const sc = box.w / 390;
+  const flagTop = Math.round(box.h * 0.27 + 18 * sc);
+  const flagH = Math.max(160, Math.round(box.h - insets.bottom - 10 - 160 - flagTop));
+  // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
+  const [flagsOn, setFlagsOn] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFlagsOn(true), 0);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
         const w = Math.floor(e.nativeEvent.layout.width);
@@ -80,10 +89,12 @@ function AdaHall({ id }: { id: string }) {
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
       <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} />
-      {/* 交誼廳首頁：兩側的國旗長廊（左右各一排旗桿由近到遠，61 國一國一面，每面都在飄） */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: Math.round(box.h * 0.1), height: flagH }}>
-        <FlagLines width={box.w} height={flagH} />
-      </View>
+      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
+      {flagsOn ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
+          <FlagDepth width={box.w} height={flagH} />
+        </View>
+      ) : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
