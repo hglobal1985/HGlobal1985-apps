@@ -99,7 +99,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         groupName: p.gname ? String(p.gname) : null,
         isLeader: !!p.is_leader,
         isVice: !!p.is_vice,
-        level: levelInfo(xp.get(mid) ?? 0, rules).level,
+        ...((li) => ({ level: li.level, levelInto: li.into, levelNeed: li.need }))(levelInfo(xp.get(mid) ?? 0, rules)),
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,
         pets: cs.filter((x) => x.startsWith("pet_")),
