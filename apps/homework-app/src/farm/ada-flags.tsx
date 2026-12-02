@@ -83,7 +83,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
       posRef.current = v;
       setPos(v);
       // 四大基石展板：前進時整體平順地放大（最多約 26%）。不加來回晃動的成分：快速滑行時晃動會變成抖動
-      zoom?.setValue(1 + 0.26 * clamp(v / (ROWS - 1), 0, 1));
+      zoom?.setValue(1 + 0.65 * clamp(v / (ROWS - 1), 0, 1));
     },
     [zoom],
   );

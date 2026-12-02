@@ -76,7 +76,7 @@ function Gate() {
     <View style={{ flex: 1 }}>
       {/* 美國總部亞達城風格：沒有底部選單，改成浮在畫面上的返回／選單按鈕（全站統一，不占版面；非滿版頁面內容自動往下留 54px） */}
       <View style={{ flex: 1 }}>
-        <SafeAreaInsetsContext.Provider value={theme === "ada" && !bleed ? { ...insets, top: insets.top + 74 } : insets}>
+        <SafeAreaInsetsContext.Provider value={theme === "ada" && !bleed ? { ...insets, top: insets.top + 6 } : insets}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
         </SafeAreaInsetsContext.Provider>
       </View>

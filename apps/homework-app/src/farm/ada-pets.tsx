@@ -10,7 +10,8 @@ import type { ArtName } from "./art";
 import { useReduceMotion } from "./anim";
 import { Sprite } from "./sprite";
 
-export type PetKind = "chick" | ArtName;
+/** "chick"＝預設小雞、ArtName＝有像素素材的小動物、"emoji:🐹"＝商店新增的小動物（表情符號）。 */
+export type PetKind = string;
 const SAY: Record<string, string[]> = {
   chick: ["嗶嗶！", "咕咕～", "今天也加油！"],
   cat: ["喵～", "呼嚕呼嚕", "摸摸我！"],
@@ -63,7 +64,7 @@ function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY:
   }, [wander, reduce, seed, pos, hop]);
 
   const poke = () => {
-    const words = SAY[kind] ?? SAY.chick;
+    const words = SAY[kind] ?? SAY.chick!;
     setSay(words[Math.floor(Math.random() * words.length)]);
     clearTimeout(bubble.current);
     bubble.current = setTimeout(() => setSay(""), 1500);
@@ -74,7 +75,7 @@ function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY:
     <Animated.View style={{ position: "absolute", left: 0, top: 0, transform: pos.getTranslateTransform() }} pointerEvents="box-none">
       <Pressable onPress={poke} hitSlop={8} accessibilityRole="button" accessibilityLabel="小動物，點一下互動">
         <Animated.View style={{ transform: [{ translateY: hop }, { scaleX: face }] }}>
-          {kind === "chick" ? <SvgXml xml={chickXml} width={size} height={size} /> : <Sprite name={kind} px={2.4} />}
+          {kind === "chick" ? <SvgXml xml={chickXml} width={size} height={size} /> : kind.startsWith("emoji:") ? <Text style={{ fontSize: 32 }}>{kind.slice(6)}</Text> : <Sprite name={kind as ArtName} px={2.4} />}
         </Animated.View>
         {say ? (
           <View pointerEvents="none" style={{ position: "absolute", left: -14, top: -30, minWidth: 66, alignItems: "center" }}>

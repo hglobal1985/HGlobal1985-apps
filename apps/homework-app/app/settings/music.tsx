@@ -10,7 +10,7 @@ import type { MusicTrack } from "../../../homework-api/src/contract";
 
 const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
 
-/** 背景音樂（超級管理員）：新增的音樂存在 R2，所有人在遊戲裡隨機播放，音量固定為原曲的 20% 再降 30%。 */
+/** 背景音樂（超級管理員）：新增的音樂存在 R2，所有人在遊戲裡隨機播放，音量固定為原曲的 20% 再降 30%、再降 50%。 */
 export default function MusicPage() {
   const { data, reload } = useData<{ tracks: MusicTrack[] }>("/music");
   const { me } = useSession();
@@ -48,7 +48,7 @@ export default function MusicPage() {
   return (
     <Screen title="背景音樂">
       {me && me.superAdmin === false ? <Note tone="wait">只有超級管理員可以新增或刪除音樂。</Note> : null}
-      <Note>遊戲裡的背景音樂會從這份清單隨機播放，音量固定為原曲的 20% 再降 30%。支援 m4a、mp3、aac、ogg、wav，每首上限 20 MB。</Note>
+      <Note>遊戲裡的背景音樂會從這份清單隨機播放，音量固定為原曲的 20% 再降 30%、再降 50%。支援 m4a、mp3、aac、ogg、wav，每首上限 20 MB。</Note>
       <Btn icon="musical-notes-outline" label={busy ? "上傳中…" : "新增音樂"} busy={busy} disabled={busy} onPress={() => void add()} />
       <Section title={`音樂清單（${data?.tracks.length ?? 0} 首）`} />
       {!data ? (

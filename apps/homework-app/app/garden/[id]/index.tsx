@@ -47,7 +47,9 @@ export default function GardenPage() {
   const selected = members.find((m) => m.memberId === sel) ?? null;
   const layout = gardenLayout(members.length);
   const posOf = (m: GardenMember) => layout[members.indexOf(m)] ?? { x: 0, y: 0 };
-  const selectedT = g.data?.teachers.find((t) => t.memberId === selT) ?? null;
+  // 老師的獎銜來自整批預載的 cards（後端的地圖資料不等中央查詢）
+  const teachersMerged = (g.data?.teachers ?? []).map((t) => ({ ...t, rank: cards.data?.[t.memberId]?.rank ?? t.rank }));
+  const selectedT = teachersMerged.find((t) => t.memberId === selT) ?? null;
   const onPick = useCallback((m: GardenMember | null) => {
     setSelT(null);
     setSel((cur) => (m && cur === m.memberId ? null : (m?.memberId ?? null)));
@@ -72,7 +74,7 @@ export default function GardenPage() {
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}><Empty title="後花園還沒有人" note="同學加入這份作業後，花園就會出現在地球四周。" /></View>
       ) : (
         <>
-          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel ?? selT} onPick={onPick} onPickTeacher={onPickTeacher} onBackground={closeCard} size={box} controlRef={ctl} onView={setView} />
+          <GardenMap members={members} teachers={teachersMerged} mineId={mine?.memberId ?? null} selected={sel ?? selT} onPick={onPick} onPickTeacher={onPickTeacher} onBackground={closeCard} size={box} controlRef={ctl} onView={setView} />
           {/* 右下：進入花園（回中央花園）、我的花園（地圖移到我的花園）；已刪除放大縮小鈕（雙指或滾輪縮放） */}
           <View style={{ position: "absolute", right: 8, bottom: insets.bottom + 14, gap: 8, alignItems: "flex-end" }}>
             {/* 進入花園：有點選某位同學就進他的個人花園（唯讀），沒有點選或點到自己就進我的中央花園 */}
@@ -143,7 +145,7 @@ function DetailCard({ m, info, loading, showScore, onClose, top }: { m: GardenMe
           <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`${levelIcon(m.level)} Lv${m.level}・${levelTitle(m.level)}`}</Text>
           <Badges info={info} loading={loading} />
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
-            {[m.groupName ?? "", m.isLeader ? "組長" : m.isVice ? "副組長" : "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
+            {[m.groupName ?? "", m.isLeader ? "組長" : m.isVice ? "副組長" : "", m.pets.length ? `陪伴：${names(m.pets)}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>
         </View>
       </View>

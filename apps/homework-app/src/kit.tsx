@@ -73,9 +73,25 @@ export function T({ children, style, muted, bold, small, tiny, numberOfLines }: 
 
 /** 返回工具列：共用 TopBar。 */
 export function TopBar({ title, right }: { title: string; back?: boolean; right?: ReactNode }) {
-  // 美國總部亞達城風格：沒有上方工具列（返回與主要功能都在置頂按鈕列 farm/ada-dock.tsx），頁面自己的右側按鈕才保留
-  if (useFarmTheme() === "ada") return right ? <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingLeft: 12, paddingRight: 76, paddingTop: 8 }}>{right}</View> : null;
+  // 美國總部亞達城風格：沒有上方工具列。右上角有浮動返回鈕（高約 64），所以頁面標題放在同一條高度裡（左邊、右邊留 76 給返回鈕），
+  // 不再留一大塊空白（杜杜龍 2026-12-02）；頁面自己的右側按鈕緊貼標題右邊。
+  if (useFarmTheme() === "ada") {
+    return <AdaTitleBand title={title} right={right} />;
+  }
   return <SharedTopBar title={title} right={right} safeTop />;
+}
+
+/** 亞達城風格頁面最上方的標題帶：高度與浮動返回鈕同高，標題在左。 */
+function AdaTitleBand({ title, right }: { title: string; right?: ReactNode }) {
+  const top = useSafeAreaInsets().top; // 已含根版面加的 6px
+  return (
+    <View style={{ paddingTop: top, minHeight: top + 62, paddingLeft: 16, paddingRight: 76, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flex: 1, minHeight: 56, justifyContent: "center" }}>
+        {title ? <Text accessibilityRole="header" numberOfLines={2} style={{ fontSize: 24, fontWeight: "900", color: "#4a3a5a" }}>{title}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
 }
 
 /**
@@ -84,13 +100,10 @@ export function TopBar({ title, right }: { title: string; back?: boolean; right?
  */
 export function Screen({ children, title, back = true, right, footer }: { children: ReactNode; title?: string; back?: boolean; right?: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const bar = footer ? <View style={styles.row}>{footer}</View> : undefined;
-  // 亞達城沒有上方工具列：共用 Screen 在 header=false 時不會替頂端的浮動 ✕ 鈕留位置，這裡補一段空白，頁面最上面的按鈕才不會被 ✕ 蓋住（杜杜龍 2026-12-02）
-  const topSpace = useSafeAreaInsets().top;
-  const lead = useFarmTheme() === "ada" && !right ? <View style={{ height: Math.max(0, topSpace - 16) }} /> : null;
+  const ada = useFarmTheme() === "ada";
   if (!back) return <SharedScreen title={title} right={right} footer={bar}>{children}</SharedScreen>;
   return (
-    <SharedScreen header={false} topBar={title !== undefined ? <TopBar title={title} right={right} /> : undefined} footer={bar} gap={space.md}>
-      {lead}
+    <SharedScreen header={false} topBar={title !== undefined || ada ? <TopBar title={title ?? ""} right={right} /> : undefined} footer={bar} gap={space.md}>
       {children}
     </SharedScreen>
   );
