@@ -22,7 +22,7 @@ briefing() {
   git rev-parse --git-dir >/dev/null 2>&1 || return 0
   timeout 40 git fetch origin --prune --quiet 2>/dev/null
   echo "【開工簡報】"
-  for app in "行動大學|https://learn.hglobal1985.com/api/v2/version" "繳作業系統|https://check.hglobal1985.com/api/version"; do
+  for app in "行動大學|https://learn.hglobal1985.com/api/v2/version" "繳作業系統|https://homework.hglobal1985.com/api/version"; do
     name=${app%%|*}; url=${app#*|}
     sha=$(curl -s -m 5 "$url" 2>/dev/null | grep -o '"sha":"[0-9a-f]*"' | cut -d'"' -f4)
     if [ -n "$sha" ]; then

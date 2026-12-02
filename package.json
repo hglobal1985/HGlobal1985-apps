@@ -6,8 +6,8 @@
   "workspaces": [
     "apps/launch",
     "apps/mobile",
-    "apps/check-api",
-    "apps/check-app",
+    "apps/homework-api",
+    "apps/homework-app",
     "packages/ui"
   ],
   "devDependencies": {

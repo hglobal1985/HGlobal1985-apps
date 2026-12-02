@@ -65,7 +65,7 @@ const ls = (): Storage | undefined => {
 };
 
 /**
- * 登入憑證保存處。lockName＝跨分頁換發鎖的名字（每款 App 不同，例如 "hglobal.check.refresh"）。
+ * 登入憑證保存處。lockName＝跨分頁換發鎖的名字（每款 App 不同，例如 "hglobal.homework.refresh"）。
  * 鍵名由各 App 自己決定（改鍵名會讓已登入的人被登出，所以既有 App 沿用原本的鍵名）。
  */
 export function createTokenVault(lockName: string) {

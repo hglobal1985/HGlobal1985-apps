@@ -1,5 +1,5 @@
 /**
- * 中央會員串接的伺服器共用驗證（行動大學 apps/launch 與寰宇繳作業系統 apps/check-api 共用同一份；杜杜龍 2026-11-27）。
+ * 中央會員串接的伺服器共用驗證（行動大學 apps/launch 與寰宇繳作業系統 apps/homework-api 共用同一份；杜杜龍 2026-11-27）。
  * - Access Token：RS256、typ=at+jwt、iss/aud＝中央網址、app_id＝這個 App、exp／nbf；會員主鍵只用 sub。
  * - Webhook：X-HG-Signature＝v1=HMAC-SHA256(金鑰, `${時間戳}.${原始內容}`)，常數時間比對、時間窗 5 分鐘。
  * 日誌不得出現 Token、信箱、姓名。

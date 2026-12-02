@@ -63,7 +63,7 @@ export type {
   MuxAsset,
   MuxAssetPage,
   Notice,
-  CheckNotices,
+  HomeworkNotices,
   NoticeCategory,
   CentralReview,
   CentralReviews,
