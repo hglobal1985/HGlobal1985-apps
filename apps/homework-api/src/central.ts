@@ -78,30 +78,6 @@ export async function memberCardInfos(secret: string | undefined, subs: string[]
   }
   return out;
 }
-/**
- * 一批會員的獎銜中文名稱（杜杜龍 2026-12-02 核准顯示老師的獎銜；用服務金鑰向中央 members/lookup 讀 rank_label，use=display）。
- * 要杜杜龍在中央「平台設定」替這款 App 勾選 rank；沒勾、沒設服務金鑰或讀不到就回空表（畫面不顯示獎銜）。只放記憶體 10 分鐘，不寫資料庫與日誌。
- */
-export async function memberRankLabels(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const todo: string[] = [];
-  for (const sub of new Set(subs)) {
-    const hit = memo.get(`ranklabel:${sub}`);
-    if (hit && hit.until > Date.now()) {
-      if (typeof hit.value === "string") out.set(sub, hit.value);
-    } else todo.push(sub);
-  }
-  if (todo.length) {
-    const got = await serviceClient.lookupMembers(secret, todo, ["rank"], "display");
-    for (const sub of todo) {
-      const label = got.get(sub)?.rank_label;
-      const v = typeof label === "string" && label ? label.slice(0, 20) : null;
-      if (got.size) memo.set(`ranklabel:${sub}`, { value: v, until: Date.now() + 600_000 });
-      if (v) out.set(sub, v);
-    }
-  }
-  return out;
-}
 
 let lastCenters: string[] = [];
 /**

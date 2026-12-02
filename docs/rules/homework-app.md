@@ -252,3 +252,5 @@
 - **第一次按「參觀他的花園」不再空白（杜杜龍 2026-12-02 回報）**：原因＝個人花園頁（`app/garden/[id]/[member].tsx`）網頁版用到才下載程式檔，加上 `/activities/:id` 作業資料沒預讀。後花園（`app/garden/[id]/index.tsx`）現在一進來就 `prefetch('/activities/:id')`、0.6 秒後 `router.prefetch` 個人花園頁，點選同學時預讀他的 `/garden/:member/country`；個人花園頁讀取失敗會顯示錯誤而不是一直轉圈。新增「從 A 頁進到比較重的 B 頁」都照做預先載入。
 
 - **後花園：組長標籤與優秀作品星星（杜杜龍 2026-12-02）**：①組長／副組長標籤（`garden-map.tsx` 的 `RoleBadge`）放在**名字右邊同一列**（名字膠囊內、縮小時的名字旁），不再浮在花園右上角。②優秀作品（老師標記）**一件一顆金星**，環繞在花園外圈（`garden-art.ts`，半徑 64），**最多一圈**：星星太多就自動縮小（上限外半徑 8，依一圈放得下的間距縮小），不寫件數、不疊第二圈。
+
+- **全面檢查與清理（杜杜龍 2026-12-02 睡前授權）**：①刪除沒人用的程式（`shortDue`、`isSignedIn`、`modeName`、`ModeGate`、`runValue`、`cloudXml`、後端 `memberRankLabels`、`activities.ts` 沒用到的匯入）；②舊名稱「展覽館／鎮上展覽館」在畫面與通知改成「優秀作品」（老師按鈕「標為優秀作品」、通知「你的作品被標為優秀作品」；網址 `/showcase` 與資料表 `showcase` 名稱不改）；「切換課程」提示改「我要交作業」；③新共用元件：`RoleTag`（`kit.tsx`，組長／副組長標籤，名單與分組頁共用，放名字右邊）、`useGradeForm`（`features/grade.tsx`，評分表單狀態＋離開保護，批改台與單份作業頁共用）；④後端 `itemView` 同組組員檔案種類改一次查完（原本每人一次）。**新增程式前先找 `kit.tsx`／`features/` 有沒有現成的，不要複製貼上；用 `tsc --noEmit --noUnusedLocals` 檢查沒用到的匯入。**

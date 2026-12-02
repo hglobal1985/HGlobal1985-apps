@@ -115,7 +115,6 @@ export async function restore(): Promise<boolean> {
 }
 
 export const currentMember = () => memberId;
-export const isSignedIn = () => !!memberId;
 
 /** 換發（加鎖）。成功回 true；被撤銷或失效就清掉登入回 false。 */
 const withRefreshLock = vault.withLock;

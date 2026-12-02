@@ -1,6 +1,6 @@
 /** 寰宇繳作業系統 API 網址：作業活動、堂與項目、加入（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import { AUTO_PERIOD_TITLE, DEFAULT_KINDS, KINDS, periodLabel, pointsFor, type ItemMode } from "../contract.ts";
-import { type Ctx, type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str, superAdmin } from "../core.ts";
+import { DEFAULT_KINDS, KINDS, periodLabel, pointsFor, type ItemMode } from "../contract.ts";
+import { type Ctx, type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str } from "../core.ts";
 
 // 堂與項目
 on("POST", "/activities/:id/lessons", async (c, [id], req) => {

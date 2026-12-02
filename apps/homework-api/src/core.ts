@@ -452,8 +452,17 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
         .all<Row>()
     ).results;
     const nm = await names(db, rows.map((r) => String(r.member_id)));
+    // 一次讀完同組所有人的檔案種類（原本每位組員查一次）
+    const kindsBy = new Map<string, Row[]>();
+    for (let i = 0; i < rows.length; i += 90) {
+      const part = rows.slice(i, i + 90);
+      for (const f of (await db.prepare(`SELECT submission_id, kind FROM files WHERE submission_id IN (${part.map(() => "?").join(",")})`).bind(...part.map((r) => r.id)).all<Row>()).results) {
+        const k = String(f.submission_id);
+        kindsBy.set(k, [...(kindsBy.get(k) ?? []), f]);
+      }
+    }
     for (const r of rows) {
-      const fs = (await db.prepare("SELECT kind FROM files WHERE submission_id = ?").bind(r.id).all<Row>()).results;
+      const fs = kindsBy.get(String(r.id)) ?? [];
       view.peers.push({ submissionId: String(r.id), memberId: String(r.member_id), name: nameOr(nm, String(r.member_id)), files: fs.length, kinds: [...new Set(fs.map((f) => f.kind as Kind))] });
     }
   }

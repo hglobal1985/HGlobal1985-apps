@@ -1,13 +1,12 @@
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import type { ItemCard, SubmissionView } from "@homework/contract";
 import { api } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
-import { gradeBody, GradePanel, gradeReady, initialGrade, type GradeInput } from "@/features/grade";
+import { gradeBody, GradePanel, gradeReady, useGradeForm } from "@/features/grade";
 import { itemRule, StatusChip } from "@/features/items";
 import { PageHead } from "@/farm/ui";
-import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, Sheet, T } from "@/kit";
 
@@ -17,33 +16,10 @@ type V = { submission: SubmissionView; item: ItemCard; canGrade: boolean; canLea
 export default function SubmissionPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload } = useData<V>(`/submissions/${id}`);
-  const [g, setG] = useState<GradeInput | null>(null);
   const [busy, setBusy] = useState(false);
   const [ret, setRet] = useState(false);
   const [retText, setRetText] = useState("");
-  useEffect(() => {
-    if (v) setG(initialGrade(v.submission));
-  }, [v?.submission.id, v?.submission.status]);
-  const dirty = !!v && v.canGrade && !!g && JSON.stringify(g) !== JSON.stringify(initialGrade(v.submission));
-  useUnsavedPrompt({
-    dirty,
-    save: async () => {
-      if (!v || !g) return true;
-      if (!gradeReady(v.item, g)) {
-        flash("還不能儲存", "分數或星數還沒填完整，請先填好或選「放棄修改」", true);
-        return false;
-      }
-      try {
-        await api("POST", `/submissions/${v.submission.id}/grade`, gradeBody(v.item, g));
-        flash("已儲存評分");
-        return true;
-      } catch (err) {
-        flashError(err);
-        return false;
-      }
-    },
-    discard: () => v && setG(initialGrade(v.submission)),
-  });
+  const [g, setG] = useGradeForm(v, !!v?.canGrade);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const s = v.submission;
   const canReturn = v.canGrade || (v.canLeaderReview && s.status === "submitted");
@@ -110,7 +86,7 @@ export default function SubmissionPage() {
   );
 }
 
-/** 老師：把這份作品放進（或拿出）鎮上展覽館。 */
+/** 老師：把這份作品標記（或取消）為優秀作品（後花園裡會顯示金星）。 */
 function ShowcaseToggle({ id }: { id: string }) {
   const { data, reload } = useData<{ on: boolean }>(`/submissions/${id}/showcase`);
   if (!data) return null;
@@ -120,11 +96,11 @@ function ShowcaseToggle({ id }: { id: string }) {
       flex={false}
       kind={data.on ? "grey" : "soft"}
       icon="trophy-outline"
-      label={data.on ? "已在展覽館（點一下撤下）" : "放進鎮上展覽館"}
+      label={data.on ? "已標為優秀作品（點一下取消）" : "標為優秀作品"}
       onPress={async () => {
         try {
           await api("POST", `/submissions/${id}/showcase`, { on: !data.on });
-          flash(data.on ? "已撤下" : "已放進展覽館", data.on ? undefined : "學員會收到通知");
+          flash(data.on ? "已取消優秀標記" : "已標為優秀作品", data.on ? undefined : "學員會收到通知");
           await reload();
         } catch (e) {
           flashError(e);
