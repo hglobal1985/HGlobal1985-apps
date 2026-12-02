@@ -6,7 +6,7 @@ import { api } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
 import { gradeBody, GradePanel, gradeReady, initialGrade, type GradeInput } from "@/features/grade";
 import { itemRule, StatusChip } from "@/features/items";
-import { FarmBanner } from "@/farm/ui";
+import { PageHead } from "@/farm/ui";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, Sheet, T } from "@/kit";
@@ -75,7 +75,7 @@ export default function SubmissionPage() {
         ) : undefined
       }
     >
-      <FarmBanner title={`${s.name} 的小屋`} sub="來拜訪，留句話打氣" />
+      <PageHead title={`${s.name} 的小屋`} sub="來拜訪，留句話打氣" />
       <Card>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Avatar name={s.name} />

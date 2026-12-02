@@ -168,22 +168,3 @@ function build(name: string, prims: Prim[], seed: number): string {
 }
 
 export const CRAYON: Partial<Record<ArtName, string>> = Object.fromEntries(Object.entries(ELEMENTS).map(([k, v], i) => [k, build(k, v!, 11 + i * 7)]));
-export const hasCrayon = (name: ArtName): boolean => !!CRAYON[name];
-
-/** 橫幅：藍天、太陽、小山丘、一棵粉紅果樹、白雲（360×152）。 */
-export function crayonBannerXml(): string {
-  const r = rng(99);
-  const hill = (d: string, fill: string, st: string) => `<path d="${d}" fill="${fill}" stroke="${st}" stroke-width="3" stroke-linejoin="round"/>`;
-  const rays = Array.from({ length: 10 }, (_, i) => {
-    const a = (i / 10) * 6.2832;
-    return `M${f(300 + 24 * Math.cos(a))} ${f(34 + 24 * Math.sin(a))}L${f(300 + 33 * Math.cos(a))} ${f(34 + 33 * Math.sin(a))}`;
-  }).join("");
-  const hatchSky = Array.from({ length: 16 }, (_, i) => `M${i * 24 - 20} 100L${i * 24 + 30} 20`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 152"><rect width="360" height="152" fill="#a9d6ff"/><path d="${hatchSky}" stroke="#8cc4f5" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
-<path d="${wobEllipse(r, 300, 34, 17, 17)}" fill="#ffd23f" stroke="#e69a00" stroke-width="3"/><path d="${rays}" stroke="#e69a00" stroke-width="3" stroke-linecap="round"/>
-<path d="M30 36 q10-16 24-2 q12-14 26 2 q10-2 8 8 q-30 8-58 0 q-8-2 0-8z" fill="#fff" stroke="#8fb0d8" stroke-width="2.6" stroke-linejoin="round"/>
-${hill("M-6 112 Q50 76 120 104 T250 98 T366 108 V160 H-6Z", "#47b350", "#2a8a38")}${hill("M-6 134 Q80 112 170 132 T366 128 V160 H-6Z", "#6fd070", "#2a8a38")}
-<rect x="230" y="70" width="8" height="38" rx="3" fill="#d9964a" stroke="#a8662a" stroke-width="2.6"/>
-<path d="${wobEllipse(r, 234, 58, 21, 19)}" fill="#ff6f91" stroke="#b8345a" stroke-width="3"/><path d="${wobEllipse(r, 226, 64, 8, 7, 8)}" fill="#ff9ab4" opacity=".9"/>
-<path d="M30 120 L36 112 M58 126 L64 118 M96 118 L102 110" stroke="#2a8a38" stroke-width="2.4" stroke-linecap="round"/></svg>`;
-}

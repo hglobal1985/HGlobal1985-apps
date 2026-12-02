@@ -5,7 +5,7 @@ import { useData } from "@/state/session";
 import { View } from "react-native";
 import { Bob } from "@/farm/anim";
 import { Sprite } from "@/farm/sprite";
-import { FarmBanner, FarmPanel, GameText } from "@/farm/ui";
+import { PageHead, FarmPanel, GameText } from "@/farm/ui";
 import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
 
 type Info = { role: string; title: string; groupName: string | null; valid: boolean; usedByMe: boolean };
@@ -20,7 +20,7 @@ export default function Invite() {
   if (!data) return <Screen title="邀請">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title={title}>
-      <FarmBanner title={leader ? "小鎮委任狀" : "老師聘書"} sub="郵差送來一封信" scene="mail" />
+      <PageHead title={leader ? "小鎮委任狀" : "老師聘書"} sub="郵差送來一封信" />
       <FarmPanel tone="cream">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Bob px={4}><Sprite name="letter" px={4} /></Bob>

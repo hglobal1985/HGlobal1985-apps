@@ -23,12 +23,16 @@ const waveY = (u: number, t: number) => {
   return (Math.sin(ph) * 6.5 + Math.sin(ph * 2.1 + 1) * 1.3) * Math.pow(u, 1.15);
 };
 // 陰影（波谷的暗面）：深色、加強（杜杜龍 2026-12-02：以前太不明顯）；交誼廳與中央花園都用這個元件，所以一起變
-const waveShade = (u: number, t: number) => Math.min(0.7, 0.16 + 0.5 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.45 + u));
+const waveShade = (u: number, t: number, soft = false) => {
+  const dip = Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K));
+  // soft（交誼廳）：陰影範圍窄（只在波谷最深處）、顏色淡；一般（中央花園）：範圍寬、顏色深
+  return soft ? 0.03 + 0.2 * Math.pow(dip, 3) * (0.5 + u * 0.5) : Math.min(0.7, 0.16 + 0.5 * dip * (0.45 + u));
+};
 
 /** 一面隨風飄動的國旗（3:2）；memo：外層位置每格都在變，旗面本身不用跟著重畫。 */
-export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean }) {
+export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true, soft = false }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean; soft?: boolean }) {
   // animated＝false：只畫靜止的一格（交誼廳只讓正在檢視的那一排飄動，其他排不吃效能）
-  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} />;
+  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} />;
 });
 
 // ───────── 網頁版：canvas ─────────
@@ -62,7 +66,7 @@ function loop(now: number) {
   loopId = live.size ? requestAnimationFrame(loop) : 0;
 }
 
-function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
+function CanvasFlag({ market, width, phase, anchor, animated, soft }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean; soft: boolean }) {
   const height = Math.round(width / market.ratio);
   const margin = Math.ceil(height * 0.14); // 上下留給波浪起伏的空間
   const ref = useRef<unknown>(null);
@@ -98,7 +102,7 @@ function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market
       const g = ctx.createLinearGradient(0, 0, width * dpr, 0);
       for (let q = 0; q <= 10; q += 1) {
         const x = q / 10;
-        g.addColorStop(x, `rgba(6,6,32,${waveShade(anchor === "left" ? x : 1 - x, t).toFixed(3)})`);
+        g.addColorStop(x, `rgba(6,6,32,${waveShade(anchor === "left" ? x : 1 - x, t, soft).toFixed(3)})`);
       }
       ctx.globalCompositeOperation = "source-atop";
       ctx.fillStyle = g;
@@ -162,7 +166,7 @@ function useWind(on: boolean): Animated.Value {
 const KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
 const stripCount = (w: number) => (w >= 56 ? 8 : w >= 34 ? 5 : 4);
 
-function NativeClothFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
+function NativeClothFlag({ market, width, phase, anchor, animated, soft }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean; soft: boolean }) {
   const clock = useWind(animated);
   const height = Math.round(width / market.ratio);
   const n = stripCount(width);
@@ -173,7 +177,7 @@ function NativeClothFlag({ market, width, phase, anchor, animated }: { market: M
       {Array.from({ length: n }, (_, i) => {
         const u = anchor === "left" ? (i + 0.5) / n : 1 - (i + 0.5) / n;
         const ty = !animated ? (waveY(u, off) / 100) * height : clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
-        const sh = !animated ? waveShade(u, off) : clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
+        const sh = !animated ? waveShade(u, off, soft) : clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off, soft)) });
         return (
           <Animated.View key={i} style={{ position: "absolute", left: i * sw, top: 0, width: sw + 0.7, height, overflow: "hidden", transform: [{ translateY: ty }] }}>
             <View style={{ position: "absolute", left: -(i * sw), top: 2, width, height: height - 4 }}>

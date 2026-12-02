@@ -1,12 +1,12 @@
 /**
- * 進 App 的第一頁（杜杜龍 2026-12-02）：原本的「我的作業」頁已刪除。
- * 有作業就直接進「上次進入的作業」的交誼廳（亞達城風格；其他風格進它的作業首頁）；多門作業在交誼廳裡用「切換作業」選。
- * 沒有作業（還沒加入、或等核准）才停在這裡，說明怎麼加入。
+ * 進 App 的第一頁，網址就是 `/`（杜杜龍 2026-12-02）：直接顯示「上次進入的課程」的交誼廳（網址不變）；多門課程在交誼廳裡用「切換課程」選。
+ * 沒有課程（還沒加入、或等核准）才停在這裡，說明怎麼加入。
  */
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import type { ActivityCard } from "@homework/contract";
-import { getLastActivity } from "@/farm/ada-dock";
+import { getLastActivity, noteCourse } from "@/farm/ada-dock";
+import { CourseHall } from "@/farm/ada-hall";
 import { setFarmTheme } from "@/farm/themes";
 import { NewActivity } from "@/features/new-activity";
 import { useData, useSession } from "@/state/session";
@@ -27,18 +27,18 @@ export default function Entry() {
     void getLastActivity().then(setLast);
   }, []);
   const pick = data && last !== undefined ? pickActivity(data, last) : null;
-  // 每次回到這一頁都直接送進交誼廳（不留「我的作業」清單）
-  useFocusEffect(
-    useCallback(() => {
-      if (!pick) return;
+  // 第一頁（網址就是 /）：直接在這裡畫「上次進入的課程」的交誼廳，網址不變（杜杜龍 2026-12-02）
+  useEffect(() => {
+    if (pick) {
       setFarmTheme(pick.theme);
-      router.replace((pick.theme === "ada" ? `/farm/${pick.id}` : `/activity/${pick.id}`) as never);
-    }, [pick]),
-  );
+      noteCourse(pick.id, pick.shortNo);
+    }
+  }, [pick]);
+  if (pick) return <CourseHall id={pick.id} />;
   const waiting = (data ?? []).filter((a) => a.pending);
   return (
     <Screen title="寰宇繳作業系統" back={false} right={me?.superAdmin ? <Btn small flex={false} label="＋新增作業" onPress={() => setAdding(true)} /> : undefined}>
-      {(loading && !data) || (data && last === undefined) || pick ? <Loading /> : null}
+      {(loading && !data) || (data && last === undefined) ? <Loading /> : null}
       {error && !data ? <Note tone="bad">{error}</Note> : null}
       {data && !pick && last !== undefined ? (
         <>

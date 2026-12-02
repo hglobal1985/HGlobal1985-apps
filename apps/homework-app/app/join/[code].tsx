@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { useData } from "@/state/session";
 import { View } from "react-native";
-import { FarmBanner } from "@/farm/ui";
+import { PageHead } from "@/farm/ui";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { Sprite } from "@/farm/sprite";
 import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
@@ -18,7 +18,7 @@ export default function Join() {
   if (!data) return <Screen title="加入作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title="加入作業">
-      <FarmBanner title="居民登記" sub="蓋章，成為農場的一員" scene="gate" />
+      <PageHead title="居民登記" sub="蓋章，成為農場的一員" />
       <FarmPanel tone="cream">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Sprite name="sign" px={3} />

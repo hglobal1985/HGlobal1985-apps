@@ -4,7 +4,7 @@
  * 最遠端的旗子一路排到「四大基石展板」底座，跟展板黏在一起。放開手後會長長地滑行再停到整對旗子；滑動時四大基石展板跟著微微放大縮小（zoom），營造整體景深。
  * 下方顯示目前這對的國名，**點國名開啟該國的安麗官方網站**（網址來自 ada-flag-data.ts）；不顯示編號與總數，也沒有上下箭頭鈕。點遠處的旗子會走到它面前，點最近的旗子顯示國名。
  * 只畫眼前的十來對（不是全部 61 面），所以不卡、也不會因為一次畫太多而讓進交誼廳時整頁空白。
- * 位置用「透視縮放」算：第 d 排的縮放 k＝1／(1＋0.5d)，旗桿底部沿著兩條往中間收斂的線排列；旗面依遠近用不同寬度（近 76、中 46、遠 30）。
+ * 位置用「透視縮放」算：第 d 排的縮放 k＝1／(1＋0.5d)，旗桿底部沿著兩條往中間收斂的線排列；旗面依遠近用不同寬度（近 104、中 62、遠 40）。
  */
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { playTick } from "@/lib/sound";
 
 const INK = "#4a3a5a";
 const ROWS = AMWAY_MARKETS.length; // 一排＝一個國家，左右兩邊是同一面旗
-const FLAG_W = 76; // 最近那一面旗的寬度（像素）
+const FLAG_W = 104; // 最近那一面旗的寬度（像素；杜杜龍 2026-12-02 要放大）
 const K = 0.5; // 透視強度：愈大，遠近縮放愈明顯
 const FAR = Platform.OS === "web" ? 11 : 8; // 看得到前方幾排（超過就不畫）
 const PASS = 1.4; // 走過身邊後還看得到幾排（巨大模糊的那一段）
@@ -30,7 +30,7 @@ const opacityOf = (d: number) => (d < 0 ? clamp((1 + d / PASS) / 0.35, 0, 1) * 0
 const blurOf = (d: number) => (d < 0 ? clamp(-d * 2.2, 0, 3) : 0);
 /** 遠方景深（杜杜龍 2026-12-02）：越遠越模糊（螢幕上的模糊半徑，像素）；近的兩排清楚，之後逐排變糊，最遠約 2 像素。 */
 const farBlurOf = (d: number) => (d > 2.4 ? clamp((d - 2.4) * 0.1, 0, 0.8) : 0); // 輕微：遠方要清楚一些（杜杜龍 2026-12-02：之前太糊）
-const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
+const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 62 : 40);
 
 type Pole = { m: Market; r: number; side: 0 | 1 };
 /** 每個國家一排：左右兩邊各插一面一樣的旗。 */
@@ -220,7 +220,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
               style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round(FLAG_W / m.ratio), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
             >
               <View style={{ position: "absolute", [left ? "left" : "right"]: 0, top: 0, width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
-                <WavingFlag market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
+                <WavingFlag soft market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
               </View>
             </Squish>
           </View>

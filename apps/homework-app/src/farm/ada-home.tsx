@@ -8,24 +8,24 @@
  */
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, Text, View, type LayoutChangeEvent, type TextStyle } from "react-native";
+import { Animated, Easing, Platform, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { SvgXml } from "react-native-svg";
+import { ScopedSvgXml } from "./svg-ids";
 import type { ActivityView, ItemCard } from "@homework/contract";
 import { StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { afterSheetClose } from "@/lib/sheet-back";
-import { useFullBleed } from "./ada-dock";
-import { Avatar, Sheet, T } from "@/kit";
-import { useData, useSession } from "@/state/session";
+import { hallHref, useFullBleed } from "./ada-dock";
+import { Sheet, T } from "@/kit";
+import { useData } from "@/state/session";
 import type { Wallet } from "@homework/contract";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
 import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
-import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
+import { Hop, StarsRow, Twinkle, useWiggle } from "./fx";
 import { Sprite } from "./sprite";
 import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
@@ -61,7 +61,7 @@ function Butterfly({ w }: { w: number }) {
       }}
     >
       <Hop height={4} pause={0}>
-        <SvgXml xml={butterflyXml} width={26} height={21} />
+        <ScopedSvgXml xml={butterflyXml} width={26} height={21} />
       </Hop>
     </Animated.View>
   );
@@ -79,7 +79,7 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
   }, [v, ms, delay, reduce]);
   return (
     <Animated.View pointerEvents="none" style={{ position: "absolute", left: x, top: y, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 46] }) }] }}>
-      <SvgXml xml={cloudXml} width={w} height={w * 0.47} />
+      <ScopedSvgXml xml={cloudXml} width={w} height={w * 0.47} />
     </Animated.View>
   );
 }
@@ -101,7 +101,7 @@ function SpinningGlobe({ s }: { s: number }) {
   const box = (GLOBE.r * 2 + 12) * s;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: (GLOBE.cx - GLOBE.r - 6) * s, top: (GLOBE.cy - GLOBE.r - 6) * s }}>
-      <SvgXml xml={xml} width={box} height={box} />
+      <ScopedSvgXml xml={xml} width={box} height={box} />
     </View>
   );
 }
@@ -122,7 +122,6 @@ export function AdaHome({ v }: { v: ActivityView }) {
 }
 
 function AdaHomeScene({ v }: { v: ActivityView }) {
-  const { me } = useSession();
   // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
   const wallet = useData<Wallet>("/farm/wallet").data;
   const pets: PetKind[] = ["chick", ...(["pet_cat", "pet_bunny", "pet_dog"] as const).filter((id) => wallet?.owned.includes(id)).map((id): PetKind => (id === "pet_cat" ? "cat" : id === "pet_bunny" ? "bunny" : "dog"))];
@@ -192,7 +191,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
     if (Platform.OS !== "web") return;
     const t = setTimeout(() => {
       try {
-        router.prefetch(`/farm/${v.activity.id}`);
+        router.prefetch(hallHref(v.activity.id));
       } catch {
         /* 預先載入失敗不影響使用 */
       }
@@ -223,7 +222,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
       <Cloud x={area.w * 0.62} y={20} w={80} ms={17000} delay={2000} />
       {/* 場景 */}
       <View style={{ position: "absolute", left: offX, top: 40, width: W, height: plazaH }}>
-        <SvgXml xml={xml} width={W} height={plazaH} />
+        <ScopedSvgXml xml={xml} width={W} height={plazaH} />
         <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
         <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
         <View pointerEvents="none" style={{ position: "absolute", left: 24 * s, top: (HALL.y + 50) * s }}>
@@ -244,7 +243,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="交誼廳：國旗、任務、商店、圖鑑、排行、展覽館"
-          onPress={() => router.push(`/farm/${v.activity.id}`)}
+          onPress={() => router.push(hallHref(v.activity.id))}
           style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
         />
         {/* 堂名牌 */}

@@ -5,7 +5,7 @@ import type { LearnNotices, Notice } from "@homework/contract";
 import { api } from "@/api/client";
 import { Bob } from "@/farm/anim";
 import { Sprite } from "@/farm/sprite";
-import { FarmBanner } from "@/farm/ui";
+import { PageHead } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Btn, Card, Chip, Empty, Loading, Screen, Seg, T } from "@/kit";
 
@@ -38,7 +38,7 @@ export default function Notices() {
   };
   return (
     <Screen title="信箱" back={false} right={data?.some((n) => !n.read) ? <Btn small flex={false} kind="grey" label="全部已讀" onPress={async () => { await api("POST", tab === "learn" ? "/notices/learn/read" : "/notices/read", tab === "learn" ? { categories: cats } : {}); await reload(); void reloadMe(); }} /> : undefined}>
-        <FarmBanner title="我的信箱" sub={data?.some((n) => !n.read) ? "有新信件喔！" : "目前沒有新信"} scene="mail" />
+        <PageHead title="我的信箱" sub={data?.some((n) => !n.read) ? "有新信件喔！" : "目前沒有新信"} />
         <Seg items={[["homework", "作業"], ["learn", "行動大學"]]} value={tab} onChange={setTab} />
         {tab === "learn" ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

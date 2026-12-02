@@ -11,7 +11,7 @@
  *    各補這個 id 的分支；素材放 farm/vec.tsx（向量）或 farm/art.ts（像素），沒畫的素材會自動用像素風素材頂替。
  * 風格存在伺服器（activities.theme，後端 THEME_IDS 也要加）；這支裝置只記「最近用過的風格」避免開啟時閃一下。
  */
-import { createContext, createElement, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { THEME_IDS, type ThemeId } from "@homework/contract";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -105,9 +105,6 @@ const ScopeCtx = createContext<ThemeId | null>(null);
  * 把一小塊畫面固定成某個風格（不管全站目前用哪一款）：首頁的每張作業卡用它，各自顯示自己那份作業的風格，
  * 學員同時在不同風格的作業時不會全部跟著「最後進入的那份」。裡面所有農場元件與顏色都會跟著這個風格。
  */
-export function ThemeScope({ theme, children }: { theme: ThemeId; children: ReactNode }) {
-  return createElement(ScopeCtx.Provider, { value: valid(theme) ? theme : null }, children);
-}
 export const useSkin = (): Skin => SKINS[useFarmTheme()];
 export const useFarmTheme = (): ThemeId => {
   const scoped = useContext(ScopeCtx);

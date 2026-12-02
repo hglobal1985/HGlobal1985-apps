@@ -126,6 +126,7 @@ export function itemCard(r: Row): ItemCard {
 export function settings(a: Row): ActivitySettings {
   return {
     id: String(a.id),
+    shortNo: Number(a.short_no) || 0,
     title: String(a.title),
     summary: String(a.summary ?? ""),
     startsOn: (a.starts_on as string) ?? null,
@@ -319,6 +320,7 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
     const group = a.group_id ? await db.prepare("SELECT name FROM groups WHERE id = ?").bind(a.group_id).first<Row>() : null;
     const card: ActivityCard = {
       id: String(a.id),
+      shortNo: Number(a.short_no) || 0,
       theme: ((THEME_IDS as readonly string[]).includes(String(a.theme)) ? a.theme : "ada") as ThemeId,
       title: String(a.title),
       startsOn: (a.starts_on as string) ?? null,

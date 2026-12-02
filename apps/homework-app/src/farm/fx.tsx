@@ -13,10 +13,6 @@ import { useSkin } from "./themes";
 const INK = "#4a3a5a";
 const starXml = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1.5l2.7 7.3 7.6.4-6 4.7 2.1 7.4L12 17.3 5.6 21.3l2.1-7.4-6-4.7 7.6-.4z" fill="${fill}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 const heartXml = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22"><path d="M12 20C3 13.5 1.5 8 5 4.5 8 2 11 3.5 12 6.5 13 3.5 16 2 19 4.5 22.5 8 21 13.5 12 20z" fill="${fill}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
-const butterflyXml = (a: string, b: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 24"><path d="M15 12 C8 -2 -2 2 3 11 C-1 17 8 24 15 13z" fill="${a}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M15 12 C22 -2 32 2 27 11 C31 17 22 24 15 13z" fill="${b}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/><path d="M15 6 V19" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
-const beeXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 22"><ellipse cx="9" cy="6" rx="6" ry="4" fill="#fff" stroke="${INK}" stroke-width="1.3"/><ellipse cx="16" cy="5" rx="6" ry="4" fill="#fff" stroke="${INK}" stroke-width="1.3"/><ellipse cx="15" cy="14" rx="11" ry="7" fill="#ffd23f" stroke="${INK}" stroke-width="1.7"/><path d="M12 8 V20 M18 8 V20" stroke="${INK}" stroke-width="2.4"/><circle cx="24" cy="12" r="1.5" fill="${INK}"/></svg>`;
-const cloudXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 28"><path d="M8 24 q-7-1-6-8 q1-6 8-5 q2-8 11-7 q8 0 10 6 q9-2 12 5 q2 8-6 9z" fill="#fff" stroke="#8fb0d8" stroke-width="2" stroke-linejoin="round"/></svg>`;
-
 /** 用一個 0→1 的值慢慢循環。 */
 function useLoopValue(ms: number, opts: { yoyo?: boolean; delay?: number; pause?: number } = {}) {
   const { yoyo = true, delay = 0, pause = 0 } = opts;
@@ -119,26 +115,6 @@ export function useWiggle(enabled: boolean, delay = 0) {
     return () => a.stop();
   }, [v, enabled, delay, reduce]);
   return enabled ? { transform: [{ rotate: v.interpolate({ inputRange: [-1, 1], outputRange: ["-2.4deg", "2.4deg"] }) }, { scale: v.interpolate({ inputRange: [-1, 0, 1], outputRange: [1.03, 1, 1.03] }) }] } : undefined;
-}
-
-/** 數字從 0 滾到目標值。 */
-export function useCountUp(value: number, enabled: boolean, ms = 1100): number {
-  const [n, setN] = useState(enabled ? 0 : value);
-  const reduce = useReduceMotion();
-  useEffect(() => {
-    if (!enabled || reduce || !Number.isFinite(value)) {
-      setN(value);
-      return;
-    }
-    const v = new Animated.Value(0);
-    const id = v.addListener(({ value: x }) => setN(Math.round(x * 10) / 10));
-    Animated.timing(v, { toValue: value, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(() => setN(value));
-    return () => {
-      v.removeListener(id);
-      v.stopAnimation();
-    };
-  }, [value, enabled, reduce, ms]);
-  return n;
 }
 
 /** 角色／道具「跳一跳」：蹲下、彈起、落地壓扁。 */
@@ -260,36 +236,6 @@ function Floater({ left, ms, delay, heart, color, size }: { left: `${number}%`; 
   return (
     <Animated.View style={{ position: "absolute", left, bottom: -30, opacity: v.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -640] }) }, { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, 14, 0, -14, 0] }) }, { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["-20deg", "25deg"] }) }] }}>
       <SvgXml xml={heart ? heartXml(color) : starXml(color)} width={size} height={size} />
-    </Animated.View>
-  );
-}
-
-/** 橫幅上的氣氛動畫：太陽光暈一脹一縮、雲飄過、蝴蝶與蜜蜂飛來飛去（不擋操作）。 */
-export function BannerFx() {
-  return (
-    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, overflow: "hidden" }}>
-      <SunGlow />
-      <FlyAcross xml={cloudXml} w={62} h={29} top={20} ms={14000} delay={0} from={-70} to={400} bob={3} />
-      <FlyAcross xml={cloudXml} w={44} h={20} top={58} ms={19000} delay={4000} from={-60} to={400} bob={2} />
-      <FlyAcross xml={butterflyXml("#ff9ab4", "#ffd23f")} w={26} h={21} top={78} ms={9000} delay={800} from={-30} to={400} bob={14} flap />
-      <FlyAcross xml={butterflyXml("#9ad0ff", "#b07cff")} w={22} h={18} top={96} ms={12000} delay={5200} from={400} to={-30} bob={11} flap />
-      <FlyAcross xml={beeXml} w={24} h={18} top={52} ms={7600} delay={2600} from={-30} to={400} bob={10} flap fast />
-    </View>
-  );
-}
-function SunGlow() {
-  const v = useLoopValue(1100);
-  return <Animated.View style={{ position: "absolute", right: 14, top: 10, width: 56, height: 56, borderRadius: 28, backgroundColor: "rgba(255,210,63,0.5)", transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.5] }) }], opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0.15] }) }} />;
-}
-function FlyAcross({ xml, w, h, top, ms, delay, from, to, bob, flap, fast }: { xml: string; w: number; h: number; top: number; ms: number; delay: number; from: number; to: number; bob: number; flap?: boolean; fast?: boolean }) {
-  const x = useLoopValue(ms, { yoyo: false, delay });
-  const y = useLoopValue(fast ? 380 : 900, { delay });
-  const wing = useLoopValue(fast ? 70 : 150);
-  return (
-    <Animated.View style={{ position: "absolute", left: 0, top, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [from, to] }) }, { translateY: y.interpolate({ inputRange: [0, 1], outputRange: [-bob, bob] }) }, { scaleX: to < from ? -1 : 1 }] }}>
-      <Animated.View style={flap ? { transform: [{ scaleX: wing.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }) }] } : undefined}>
-        <SvgXml xml={xml} width={w} height={h} />
-      </Animated.View>
     </Animated.View>
   );
 }

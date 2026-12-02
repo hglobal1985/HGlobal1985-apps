@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import type { ActivityView, ScoreboardView } from "@homework/contract";
 import { useApplyTheme } from "@/farm/themes";
-import { Coin, FarmBanner, FarmPanel } from "@/farm/ui";
+import { Coin, PageHead, FarmPanel } from "@/farm/ui";
 import { exportCsv } from "@/lib/export-csv";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
@@ -39,7 +39,7 @@ export default function Scores() {
         </>
       }
     >
-      <FarmBanner title="成績總表" sub={`${v.rows.length} 位學員・共 ${v.lessons.length} 堂`} />
+      <PageHead title="成績總表" sub={`${v.rows.length} 位學員・共 ${v.lessons.length} 堂`} />
       {!v.rows.length ? <Empty title="還沒有學員" note="學員加入作業後會出現在這裡。" /> : null}
       {v.rows.map((r, i) => {
         const done = r.lessons.reduce((t, l) => t + l.done, 0);

@@ -1,8 +1,8 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ActivityCard, ActivityView, Certificate, FarmView, PeopleView, RankView, ShopView, ShowcaseEntry } from "@homework/contract";
+import type { ActivityCard, ActivityView, Certificate, FarmView, PeopleView, RankView, ShopView } from "@homework/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
@@ -17,20 +17,14 @@ import { AdaTopBar } from "@/farm/ada-topbar";
 import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
-import { setFarmTheme, useFarmTheme, useSkin } from "@/farm/themes";
-import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText, Mci } from "@/farm/ui";
+import { setFarmTheme, useSkin } from "@/farm/themes";
+import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
-import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
+import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
 const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog", deco_rainbow: "rainbow", deco_flowers: "flowers" };
-
-/** 交誼廳（原「農場中心」，杜杜龍 2026-12-02 統一改名）：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
-export default function FarmCenter() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <AdaHall id={id} />;
-}
 
 /**
  * 美國總部亞達城的交誼廳（杜杜龍 2026-12-02）：所有功能放在同一個畫面、不用上下滑，沒有上方工具列；
@@ -40,7 +34,8 @@ export default function FarmCenter() {
 /** 一組功能鈕的順序（B 款弧形排列，杜杜龍 2026-12-02；展覽館改名「後花園」，是整頁地圖，不開視窗）。 */
 type HallKey = Exclude<Tab, "show"> | "garden";
 
-function AdaHall({ id }: { id: string }) {
+/** 一門課程的交誼廳（網址是 `/` 或 `/<課程編號>`，見 app/[n].tsx 與 app/(tabs)/index.tsx）。 */
+export function CourseHall({ id }: { id: string }) {
   useFullBleed();
   const { me } = useSession();
   const farm = useData<FarmView>(`/activities/${id}/farm`);
