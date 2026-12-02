@@ -4,7 +4,7 @@
 
 ## 現況（已全部合併、部署）
 - 正式站：https://homework.hglobal1985.com ；版本網址 `GET /api/version`（`sha`）。最新部署版本 `d120af9`。
-- 程式：`apps/homework-api`（Worker `check`）、`apps/homework-app`（Expo，網頁／手機共用）。
+- 程式：`apps/homework-api`（Worker `homework`）、`apps/homework-app`（Expo，網頁／手機共用）。
 - 風格：「美國總部亞達城（ada）」遊戲風。主要畫面：大花園（`src/farm/ada-home.tsx`）、交誼廳（`app/farm/[id].tsx`＋`ada-flags.tsx` 國旗走廊＋`ada-interior.tsx` 四大基石看板與投射燈）、小動物（`ada-pets.tsx`）、共用頂部列（`ada-topbar.tsx`）。
 - 最近完成（2026-12-02）：61 國官方旗樣（`ada-flag-svgs.ts` 產生檔，勿手改、勿用 svgo 降精度）；交誼廳第一面旗＝安麗會員編號開頭國家（`/me.country`，即時讀、不存資料庫）；投射燈每次點擊隨機 12 態（含關燈）、高飽和色；刻字木紋國名；鎖瀏覽器上下頁；小動物同時在花園走動。
 
