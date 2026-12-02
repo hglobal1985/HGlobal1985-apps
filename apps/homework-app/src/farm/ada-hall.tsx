@@ -454,7 +454,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
               onPress={() =>
                 run(async () => {
                   const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
-                  await shareLink(`/invite/${r.code}`, joinText("組長", courseLabel(v.activity, g.name), "（7 天內有效，只能一人使用）"));
+                  await shareLink(`/${r.code}`, joinText("組長", courseLabel(v.activity, g.name), "（7 天內有效，只能一人使用）"));
                 })
               }
             />
@@ -470,7 +470,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
           onPress={() =>
             run(async () => {
               const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-              await shareLink(`/invite/${r.code}`, joinText("老師", courseLabel(v.activity), "（24 小時內有效，只能一人使用）"));
+              await shareLink(`/${r.code}`, joinText("老師", courseLabel(v.activity), "（24 小時內有效，只能一人使用）"));
             })
           }
         />

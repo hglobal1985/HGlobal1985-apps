@@ -12,7 +12,7 @@ type Info = { activityId: string; title: string; groupName: string | null; appro
 
 /** 加入連結（作業或分組）。 */
 export default function Join() {
-  // 網址是 /join/<課程編號>（或 /join/<課程編號>/<組別編號>）；邀請同理（/invite/1、/invite/1/2、/invite/1/manager）
+  // 網址是 /join/<課程編號>（或 /join/<課程編號>/<組別編號>）；邀請另有 /lead、/teach、/admin（見 features/invite-page.tsx）
   const { slug } = useLocalSearchParams<{ slug: string[] | string }>();
   const code = (Array.isArray(slug) ? slug : [slug]).join("/");
   const { data, error } = useData<Info>(`/join/${code}`);

@@ -17,9 +17,12 @@ test("簡易數字代碼、副組長、後花園老師與組長標示、日期�
   assert.equal(a.joinCode, "1");
   const gid = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const inv = (await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "leader", groupId: gid })).data.code;
-  assert.equal(inv, "1/1", "組長邀請 /invite/1/1");
-  assert.equal((await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "teacher" })).data.code, "1", "老師邀請 /invite/1");
-  assert.equal((await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "manager" })).data.code, "1/manager");
+  assert.match(inv, /^lead\/1\/1-\d{3}$/, "組長邀請 /lead/1/1-亂數3位");
+  assert.match((await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "teacher" })).data.code, /^teach\/1-\d{3}$/, "老師邀請 /teach/1-亂數3位");
+  const mg = (await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "manager" })).data.code;
+  assert.match(mg, /^admin\/1-\d{3}$/);
+  assert.equal((await call("amy", "GET", `/invite/${encodeURIComponent(mg)}`)).status, 200);
+  assert.equal((await call("amy", "GET", `/invite/${encodeURIComponent("admin/1-000")}`)).status, 404, "猜錯亂數就找不到");
   assert.equal((await call<{ groupName: string }>("amy", "GET", "/join/1/1")).data.groupName, "第 1 組");
   assert.equal((await call("amy", "GET", "/join/1/9")).status, 404);
   // 日期驗證
