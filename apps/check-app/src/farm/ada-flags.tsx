@@ -39,15 +39,42 @@ function useWind(): Animated.Value {
 const KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
 const shadeXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#101030" stop-opacity=".0"/><stop offset=".35" stop-color="#101030" stop-opacity=".18"/><stop offset=".6" stop-color="#ffffff" stop-opacity=".14"/><stop offset="1" stop-color="#101030" stop-opacity=".3"/></linearGradient></defs><rect width="100" height="60" fill="url(#s)"/></svg>`;
 
-/** 網頁版的 CSS 關鍵影格：旗面左右翻動、歪斜、一縮一放、輕輕上下浮動。 */
-const WEB_KEYS: Record<string, { transform: string }> = Object.fromEntries(
-  Array.from({ length: 13 }, (_, i) => {
-    const t = i / 12;
-    const th = Math.PI * 2 * t;
-    return [`${Math.round(t * 100)}%`, { transform: `perspective(520px) translateY(${(Math.sin(th + 0.6) * 2.2).toFixed(2)}px) rotateY(${(Math.sin(th) * 24 + Math.sin(th * 2.3) * 6).toFixed(2)}deg) skewY(${(Math.sin(th + 1.1) * 5).toFixed(2)}deg) scaleX(${(0.93 + 0.07 * Math.cos(th)).toFixed(3)})` }];
-  }),
-);
-const WEB_SHADE: Record<string, { opacity: number }> = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`${Math.round((i / 12) * 100)}%`, { opacity: 0.35 + 0.65 * Math.max(0, Math.sin(Math.PI * 2 * (i / 12))) }]));
+/**
+ * 柔軟布料的飄揚（杜杜龍 2026-12-02）：旗面切成 5～10 條細直條，每條上下浮動的相位順著旗面「從旗桿傳到旗尾」，
+ * 靠旗桿的地方幾乎不動、愈到旗尾起伏愈大，像布被風吹出一道道波浪；每條再疊一層明暗，波峰亮、波谷暗，更像有皺褶的布。
+ * 起伏用「自己高度的百分比」，所以所有大小的旗共用同一份關鍵影格。
+ */
+const stripCount = (w: number) => (w >= 56 ? 10 : w >= 34 ? 7 : 5);
+const WAVE_K = 3.6; // 旗面上一個波長佔多少弧度
+const waveY = (u: number, t: number) => {
+  const ph = Math.PI * 2 * t - u * WAVE_K;
+  return (Math.sin(ph) * 7 + Math.sin(ph * 2.1 + 1) * 1.6) * Math.pow(u, 1.15); // 單位：旗高的 %
+};
+const waveShade = (u: number, t: number) => 0.08 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
+const webCache = new Map<string, { move: Record<string, object>; shade: Record<string, object> }>();
+function webKeys(n: number, i: number) {
+  const key = `${n}-${i}`;
+  let c = webCache.get(key);
+  if (!c) {
+    const u = (i + 0.5) / n;
+    const frames = Array.from({ length: 17 }, (_, j) => j / 16);
+    c = {
+      move: Object.fromEntries(frames.map((t) => [`${Math.round(t * 100)}%`, { transform: `translateY(${waveY(u, t).toFixed(2)}%)` }])),
+      shade: Object.fromEntries(frames.map((t) => [`${Math.round(t * 100)}%`, { opacity: Number(waveShade(u, t).toFixed(3)) }])),
+    };
+    webCache.set(key, c);
+  }
+  return c;
+}
+const svgUri = new Map<string, string>();
+const uriOf = (m: Market) => {
+  let u = svgUri.get(m.code);
+  if (!u) {
+    u = `url("data:image/svg+xml;utf8,${encodeURIComponent(m.svg)}")`;
+    svgUri.set(m.code, u);
+  }
+  return u;
+};
 
 /** 一面隨風飄動的國旗（3:2，旗桿在左邊）。 */
 export function WavingFlag({ market, width, phase = 0 }: { market: Market; width: number; phase?: number }) {
@@ -58,37 +85,83 @@ export function WavingFlag({ market, width, phase = 0 }: { market: Market; width
 function WebFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
   const height = Math.round((width * 2) / 3);
   const delay = `${(-(phase * 0.173 * 2.4) % 2.4).toFixed(2)}s`;
+  const n = stripCount(width);
+  const sw = width / n;
+  const shaded = width >= 34;
+  const anim = (kf: object) => ({ animationKeyframes: kf, animationDuration: "2.4s", animationDelay: delay, animationIterationCount: "infinite", animationTimingFunction: "linear" });
   return (
-    <View
-      style={
-        {
-          width,
-          height,
-          borderWidth: 2,
-          borderColor: "#4a3a5a",
-          borderTopRightRadius: 4,
-          borderBottomRightRadius: 3,
-          overflow: "hidden",
-          backgroundColor: "#fff",
-          transformOrigin: "left center",
-          animationKeyframes: WEB_KEYS,
-          animationDuration: "2.4s",
-          animationDelay: delay,
-          animationIterationCount: "infinite",
-          animationTimingFunction: "linear",
-          willChange: "transform",
-        } as object
-      }
-    >
-      <SvgXml xml={market.svg} width={width - 4} height={height - 4} preserveAspectRatio="none" />
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, animationKeyframes: WEB_SHADE, animationDuration: "2.4s", animationDelay: delay, animationIterationCount: "infinite", animationTimingFunction: "linear" } as object}>
-        <SvgXml xml={shadeXml} width={width} height={height} preserveAspectRatio="none" />
-      </View>
+    <View style={{ width, height }} pointerEvents="none">
+      {Array.from({ length: n }, (_, i) => {
+        const k = webKeys(n, i);
+        return (
+          <View
+            key={i}
+            style={
+              {
+                position: "absolute",
+                left: i * sw,
+                top: 0,
+                width: sw + 0.7,
+                height,
+                borderTopWidth: 2,
+                borderBottomWidth: 2,
+                borderLeftWidth: i === 0 ? 2 : 0,
+                borderRightWidth: i === n - 1 ? 2 : 0,
+                borderColor: "#4a3a5a",
+                backgroundColor: "#fff",
+                backgroundImage: uriOf(market),
+                backgroundSize: `${width}px ${height - 4}px`,
+                backgroundPosition: `${-(i * sw)}px 0px`,
+                backgroundRepeat: "no-repeat",
+                willChange: "transform",
+                ...anim(k.move),
+              } as object
+            }
+          >
+            {shaded ? <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", ...anim(k.shade) } as object} /> : null}
+          </View>
+        );
+      })}
     </View>
   );
 }
 
 function NativeFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
+  if (width < 40) return <NativeSimpleFlag market={market} width={width} phase={phase} />;
+  return <NativeClothFlag market={market} width={width} phase={phase} />;
+}
+
+/** 手機：旗面切條，每條的 translateY 跟著共用的風時鐘，相位順著旗面傳遞。 */
+function NativeClothFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
+  const clock = useWind();
+  const height = Math.round((width * 2) / 3);
+  const n = stripCount(width);
+  const sw = width / n;
+  const off = phase * 0.173;
+  return (
+    <View style={{ width, height }} pointerEvents="none">
+      {Array.from({ length: n }, (_, i) => {
+        const u = (i + 0.5) / n;
+        const ty = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
+        const sh = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
+        return (
+          <Animated.View key={i} style={{ position: "absolute", left: i * sw, top: 0, width: sw + 0.7, height, overflow: "hidden", transform: [{ translateY: ty }] }}>
+            <View style={{ position: "absolute", left: -(i * sw), top: 2, width, height: height - 4 }}>
+              <SvgXml xml={market.svg} width={width} height={height - 4} preserveAspectRatio="none" />
+            </View>
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, height: 2, backgroundColor: "#4a3a5a" }} />
+            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: "#4a3a5a" }} />
+            {i === 0 ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
+            {i === n - 1 ? <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
+            <Animated.View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", opacity: sh }} />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+function NativeSimpleFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
   const clock = useWind();
   const height = Math.round((width * 2) / 3);
   const tf = useMemo(() => {
