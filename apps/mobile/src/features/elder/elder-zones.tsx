@@ -21,7 +21,7 @@ import { AppText } from "@/ui";
  */
 export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album";
 
-export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images"; unit: string };
+export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard"; unit: string };
 export const ELDER_ZONES: ElderZoneDef[] = [
   { id: "hglobal", label: "寰宇課程活動", icon: "library", unit: "項教材" },
   { id: "centers", label: "寰宇教育中心", icon: "business", unit: "項教材" },
@@ -31,6 +31,9 @@ export const ELDER_ZONES: ElderZoneDef[] = [
 
 /** 第五大分類「相簿」（杜杜龍 2026-11-25）：不是課程分類，點開前往 /albums；數量＝全站相簿照片數。 */
 export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", icon: "images", unit: "張照片" };
+
+/** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
+export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "hglobal", label: "繳作業", icon: "clipboard", unit: "" };
 
 export const elderZoneOf = (x: CourseSummary): ElderZone => (x.centerCourse ? "centers" : x.zone);
 
@@ -63,18 +66,18 @@ function FitTitle({ text, color }: { text: string; color: string }) {
 }
 
 /** 一欄四張大卡之一：圖示、名稱、數量、箭頭；整張可點。 */
-export function ElderZoneCard({ zone, count, onPress }: { zone: ElderZoneDef; count: number; onPress: () => void }) {
+export function ElderZoneCard({ zone, count, onPress, sub, external }: { zone: ElderZoneDef; count: number; onPress: () => void; /** 取代「數量＋單位」的副標（外部連結用）。 */ sub?: string; /** 外部連結：右邊箭頭改成外開圖示。 */ external?: boolean }) {
   const look = useZoneLook(zone.id);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${zone.label}，${count} ${zone.unit}`} onPress={onPress} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, borderRadius: 20, padding: space.lg, backgroundColor: look.bg, opacity: pressed ? 0.85 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${zone.label}，${sub}` : `${zone.label}，${count} ${zone.unit}`} onPress={onPress} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, borderRadius: 20, padding: space.lg, backgroundColor: look.bg, opacity: pressed ? 0.85 : 1 }]}>
       <Ionicons name={zone.icon} size={36} color={look.fg} {...({ uiOnly: true } as object)} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <FitTitle text={zone.label} color={look.fg} />
         <AppText variant="callout" style={{ color: look.fg, fontWeight: "700" }}>
-          {`${count} ${zone.unit}`}
+          {sub ?? `${count} ${zone.unit}`}
         </AppText>
       </View>
-      <Ionicons name="chevron-forward" size={30} color={look.fg} {...({ uiOnly: true } as object)} />
+      <Ionicons name={external ? "open-outline" : "chevron-forward"} size={30} color={look.fg} {...({ uiOnly: true } as object)} />
     </Pressable>
   );
 }

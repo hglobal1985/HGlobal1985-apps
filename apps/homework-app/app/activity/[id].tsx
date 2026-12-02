@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { KINDS, type ActivityView } from "@homework/contract";
@@ -6,7 +6,6 @@ import { api } from "@/api/client";
 import { itemRule, StatusChip } from "@/features/items";
 import { dueText, leftText } from "@/format";
 import { rememberActivity } from "@/farm/ada-dock";
-import { AdaHome } from "@/farm/ada-home";
 import { useApplyTheme } from "@/farm/themes";
 import { LevelBadge } from "@/farm/fx-game";
 import { useData } from "@/state/session";
@@ -29,8 +28,8 @@ export default function ActivityPage() {
   }, [v, lesson]);
   if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const teacher = v.role !== "student";
-  // 美國總部亞達城（2026-12-02）：學員的首頁是空拍廣場，沒有底部選單，所有功能收進交誼廳
-  if (!teacher && v.activity.theme === "ada") return <AdaHome v={v} />;
+  // 美國總部亞達城（2026-12-02）：學員的首頁就是交誼廳（空拍廣場已移除）；沒有底部選單，所有功能收進交誼廳
+  if (!teacher && v.activity.theme === "ada") return <Redirect href={`/farm/${id}` as never} />;
   const l = v.lessons.find((x) => x.id === lesson) ?? v.lessons[0];
   const fieldLessons: FieldLesson[] = v.lessons.map((x) => ({
     id: x.id,

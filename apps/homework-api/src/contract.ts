@@ -170,7 +170,9 @@ export type Notice = { id: string; title: string; body: string; link: string; re
 export type LearnNotices = { available: boolean; origin: string; categories: string[]; notices: Notice[] };
 
 /** staff＝在任何一份作業是老師、管理員或組長（底部選單顯示「批改」）；toReview＝等他處理的作業份數。 */
-export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null; /** 安麗會員編號開頭的國家代碼（ISO 兩碼；即時讀、不存資料庫；沒有為 null）。 */ country: string | null };
+/** 「我的」頁的個人資訊（杜杜龍 2026-12-02）：暱稱、中心、獎銜、安麗會員編號、上手白金、上手鑽石；沒有或讀不到都是 null。 */
+export type MyProfile = { nickname: string; center: string | null; rank: string | null; memberNo: string | null; uplinePlatinum: string | null; uplineDiamond: string | null };
+export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null; /** 安麗會員編號開頭的國家代碼（ISO 兩碼；即時讀、不存資料庫；沒有為 null）。 */ country: string | null; /** 「我的」頁顯示的個人資料（本人的，即時向中央讀、不存資料庫）。 */ profile: MyProfile };
 
 export const DEFAULT_KINDS: Record<ItemMode, Kind[]> = {
   count: ["photo", "video", "text"],
@@ -270,3 +272,48 @@ export type RankView = {
 export type JournalEntry = { id: string; event: "submit" | "unsubmit" | "return" | "leader_ok" | "grade"; note: string; points: number | null; createdAt: string };
 export type ShowcaseEntry = { submissionId: string; name: string; itemName: string; lessonTitle: string; files: number; picked: boolean };
 export type Certificate = { eligible: boolean; reason: string; name: string; title: string; total: number; houseName: string | null; issuedOn: string };
+
+// ───────────── 後花園（杜杜龍 2026-12-02） ─────────────
+/** 老師標記的優秀作品（原展覽館）：後花園裡有明顯記號，點了看作品。 */
+export type GardenPick = { submissionId: string; itemName: string; lessonTitle: string };
+/** 一位同學的花園。crops＝每個作業項目一個字：g 已評分、s 已送出、d 草稿、r 退回、n 還沒開始（依堂次、項目順序）。 */
+export type GardenMember = {
+  memberId: string;
+  name: string;
+  avatarUrl: string | null;
+  /** 位置編號（每天結算一次）：1＝最靠近中央。 */
+  pos: number;
+  /** 前一天結算時的位置（沒有紀錄為 null）；pos 比它小＝上升。 */
+  prevPos: number | null;
+  /** 總分：只有老師、本人，或作業設定「同組互看分數」開著時才給（排名位置一律公開）。 */
+  total: number | null;
+  mine: boolean;
+  groupName: string | null;
+  crops: string;
+  pet: string | null;
+  decos: string[];
+  picks: GardenPick[];
+};
+export type GardenView = { day: string; lessons: { title: string; items: number }[]; scoresVisible: boolean; members: GardenMember[] };
+
+/**
+ * 花園地圖排版（App 與測試共用）：地球在中央（0,0），第 1 名最靠近，一圈一圈往外擴張；每一圈放得下幾座花園由圈的周長決定。
+ * 回傳每個位置（pos 從 1 開始）的世界座標，單位像素（花園格子大小 GARDEN_CELL）。
+ */
+export const GARDEN_CELL = 150;
+export function gardenLayout(count: number): { x: number; y: number; ring: number }[] {
+  const out: { x: number; y: number; ring: number }[] = [];
+  let ring = 1;
+  while (out.length < count) {
+    const r = GARDEN_CELL * (1.65 + (ring - 1) * 1.0); // 第一圈要離開中央廣場（地球與萬國旗）
+    const cap = Math.max(5, Math.floor((2 * Math.PI * r) / GARDEN_CELL));
+    const n = Math.min(cap, count - out.length);
+    const off = ring * 0.55; // 每圈錯開一點角度，看起來不呆板
+    for (let i = 0; i < n; i += 1) {
+      const a = off + (i / cap) * Math.PI * 2 - Math.PI / 2;
+      out.push({ x: Math.round(Math.cos(a) * r), y: Math.round(Math.sin(a) * r), ring });
+    }
+    ring += 1;
+  }
+  return out;
+}

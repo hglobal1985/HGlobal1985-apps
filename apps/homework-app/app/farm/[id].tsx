@@ -2,20 +2,23 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@homework/contract";
+import type { ActivityCard, ActivityView, Certificate, FarmView, PeopleView, RankView, ShopView, ShowcaseEntry } from "@homework/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
-import { DockButton, useFullBleed } from "@/farm/ada-dock";
+import { DockButton, OutlinedLabel, rememberActivity, useFullBleed } from "@/farm/ada-dock";
+import { Squish } from "@/farm/fx";
+import { NewActivity } from "@/features/new-activity";
+import { shareLink } from "@/features/share";
 import { AdaTopBar } from "@/farm/ada-topbar";
 import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
-import { useFarmTheme, useSkin } from "@/farm/themes";
-import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
+import { setFarmTheme, useFarmTheme, useSkin } from "@/farm/themes";
+import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
 
@@ -51,6 +54,9 @@ function ClassicHall({ id }: { id: string }) {
  * 金色大理石牆＋玻璃展板的場景，下方是一排排功能按鈕（樣式同首頁「老師回覆」：圖示方框＋描邊字）；
  * 按一個功能就從下面拉起面板顯示內容（面板裡才可以捲動）。
  */
+/** 一組功能鈕的順序（B 款弧形排列，杜杜龍 2026-12-02；展覽館改名「後花園」，是整頁地圖，不開視窗）。 */
+type HallKey = Exclude<Tab, "show"> | "garden";
+
 function AdaHall({ id }: { id: string }) {
   useFullBleed();
   const { me } = useSession();
@@ -58,17 +64,18 @@ function AdaHall({ id }: { id: string }) {
   const act = useData<ActivityView>(`/activities/${id}`);
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 390, h: 640 });
-  const [panel, setPanel] = useState<Tab | null>(null);
-  const buttons: { key: Tab; label: string; art: ArtName; badge?: number }[] = [
+  const [panel, setPanel] = useState<HallKey | "switch" | null>(null);
+  useEffect(() => rememberActivity(id), [id]);
+  const buttons: { key: HallKey; label: string; art: ArtName; badge?: number }[] = [
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", art: "bag" },
     { key: "book", label: "圖鑑", art: "flowers" },
+    { key: "garden", label: "後花園", art: "sign" },
     { key: "rank", label: "排行", art: "trophy" },
-    { key: "show", label: "展覽館", art: "sign" },
     { key: "cert", label: "證書", art: "star" },
     { key: "house", label: "小屋", art: "house" },
   ];
-  const label = buttons.find((x) => x.key === panel)?.label;
+  const label = panel === "switch" ? "選擇作業" : buttons.find((x) => x.key === panel)?.label;
   // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
   const go = (path: string) => {
     setPanel(null);
@@ -86,6 +93,10 @@ function AdaHall({ id }: { id: string }) {
     const t = setTimeout(() => setFlagsOn(true), 0);
     return () => clearTimeout(t);
   }, []);
+  // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換作業（顯示目前作業名稱）
+  const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
+  const R = Math.min(box.w / 2 - 40, 150);
+  const act0 = act.data?.activity.title ?? "";
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
         const w = Math.floor(e.nativeEvent.layout.width);
@@ -93,31 +104,103 @@ function AdaHall({ id }: { id: string }) {
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
       <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
-      <AdaTopBar title={act.data?.activity.title ?? ""} total={act.data?.total} showTitle={false} />
+      <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
       {/* 國旗在最底層：走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
-      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
       {flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
           <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
         </View>
       ) : null}
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
-        {buttons.map((b) => (
-          <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
-            <DockButton art={b.art} label={b.label} badge={b.badge || undefined} onPress={() => setPanel(b.key)} />
+      {buttons.map((b, i) => {
+        const a = Math.PI - (Math.PI / (buttons.length - 1)) * i;
+        const x = hubC.x + R * Math.cos(a);
+        const y = hubC.y - R * Math.sin(a);
+        return (
+          <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
+            <DockButton art={b.art} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
           </View>
-        ))}
-      </View>
+        );
+      })}
+      <SwitchHub x={hubC.x} y={hubC.y} title={act0} onPress={() => setPanel("switch")} />
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
+        {panel === "switch" ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
         {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
         {panel === "book" ? <Book farm={farm.data} /> : null}
         {panel === "rank" ? <Rank id={id} /> : null}
-        {panel === "show" ? <Showcase id={id} /> : null}
         {panel === "cert" ? <Cert id={id} /> : null}
         {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} go={go} /> : null}
       </GamePanel>
     </View>
+  );
+}
+
+/** 中央的大金色圓鈕＝切換作業；下面一條小牌子寫著目前作業名稱。 */
+function SwitchHub({ x, y, title, onPress }: { x: number; y: number; title: string; onPress: () => void }) {
+  return (
+    <View style={{ position: "absolute", left: x - 70, top: y - 46, width: 140, alignItems: "center" }} pointerEvents="box-none">
+      <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={`切換作業，目前是${title || "這份作業"}`}>
+        <View style={{ alignItems: "center" }}>
+          <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: "#ffc928", borderWidth: 4, borderColor: "#4a3a5a", alignItems: "center", justifyContent: "center", shadowColor: "#ffe27a", shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 }}>
+            <View style={{ position: "absolute", top: 6, left: 14, width: 34, height: 14, borderRadius: 7, backgroundColor: "rgba(255,255,255,.55)" }} />
+            <Mci name="book-open-page-variant" size={46} color="#4a3a5a" />
+          </View>
+          <OutlinedLabel size={14}>切換作業</OutlinedLabel>
+          <View style={{ marginTop: 3, maxWidth: 170, backgroundColor: "rgba(74,58,90,.92)", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2 }}>
+            <Text numberOfLines={1} style={{ color: "#ffe27a", fontWeight: "900", fontSize: 11 }}>{title || "選擇作業"}</Text>
+          </View>
+        </View>
+      </Squish>
+    </View>
+  );
+}
+
+/** 「切換作業」視窗：列出我所有的作業，點一門就換成那門作業的交誼廳（金幣、任務、小屋、排行都跟著換）。老師／管理員還有批改與管理入口。 */
+function SwitchActivity({ current, go, onClose }: { current: string; go: (path: string) => void; onClose: () => void }) {
+  const { me } = useSession();
+  const home = useData<ActivityCard[]>("/home");
+  const [adding, setAdding] = useState(false);
+  if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
+  const open = (a: ActivityCard) => {
+    if (a.pending) return flash("還在等核准", "管理員核准後就能進入");
+    if (a.id === current) return onClose();
+    setFarmTheme(a.theme);
+    onClose();
+    setTimeout(() => router.replace((a.theme === "ada" ? `/farm/${a.id}` : `/activity/${a.id}`) as never), 320);
+  };
+  const statusText = (a: ActivityCard) => (a.pending ? "等核准" : a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
+  return (
+    <>
+      {!home.data.length ? <Empty title="還沒有作業" note="請點作業管理員給你的加入連結。" /> : null}
+      {home.data.map((a) => {
+        const teacher = a.role !== "student";
+        return (
+          <FarmPanel key={a.id} tone={a.id === current ? "wood" : undefined} onPress={() => open(a)} gap={6}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "#7fd1ff", borderWidth: 3, borderColor: "#4a3a5a", alignItems: "center", justifyContent: "center" }}>
+                <Mci name="book-open-page-variant" size={26} color="#4a3a5a" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <GameText size={16}>{a.title}</GameText>
+                <T small muted>
+                  {[statusText(a), teacher ? (a.role === "manager" ? "管理員" : "老師") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
+                </T>
+              </View>
+              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前" : "進入"} />
+            </View>
+            {teacher && !a.pending ? (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
+                <Btn small flex={false} kind="grey" label="名單與成績" onPress={() => go(`/activity/${a.id}`)} />
+                {a.role === "manager" ? <Btn small flex={false} kind="grey" label="設定" onPress={() => go(`/manage/${a.id}`)} /> : null}
+              </View>
+            ) : null}
+          </FarmPanel>
+        );
+      })}
+      {me?.superAdmin ? <Btn flex={false} icon="add-circle-outline" label="新增作業" onPress={() => setAdding(true)} /> : null}
+      <NewActivity open={adding} onClose={() => setAdding(false)} onDone={(nid) => { setAdding(false); go(`/manage/${nid}`); }} />
+    </>
   );
 }
 
@@ -359,16 +442,76 @@ function Cert({ id }: { id: string }) {
   );
 }
 
-/** 小屋（美國總部亞達城風格：原本首頁上的選小屋、本組名單、確認組員作業，全部搬進交誼廳）。 */
+/** 小屋（美國總部亞達城風格：選小屋、本組名單、確認組員作業、農場日誌，以及所有「分享」功能集中在這裡；杜杜龍 2026-12-02）。 */
 function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; error: string | null; go: (path: string) => void }) {
   if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
   return (
-    <FarmPanel tone="wood" gap={8}>
-      <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
-      {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
-      {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
-      {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => go(`/review/${id}`)} /> : null}
-      <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
+    <>
+      <FarmPanel tone="wood" gap={8}>
+        <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
+        {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
+        {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
+        {v.groupId && v.isLeader ? <Btn flex={false} label="確認組員作業" onPress={() => go(`/review/${id}`)} /> : null}
+        <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
+      </FarmPanel>
+      <ShareSection id={id} v={v} />
+    </>
+  );
+}
+
+/** 分享：組長發送分組連結（邀請組員）、管理員邀請組長／老師、分享作業加入連結——全部集中在小屋（杜杜龍 2026-12-02）。 */
+function ShareSection({ id, v }: { id: string; v: ActivityView }) {
+  const people = useData<PeopleView>(`/activities/${id}/people`);
+  const p = people.data;
+  if (!p) return people.error ? <Note tone="bad">{people.error}</Note> : <Loading />;
+  const groups = p.groups.filter((g) => p.canManage || p.canEditGroupId === g.id);
+  const joinCode = (v.activity as { joinCode?: string }).joinCode;
+  if (!groups.length && !p.canManage) return null;
+  const run = async (f: () => Promise<void>) => {
+    try {
+      await f();
+    } catch (e) {
+      flashError(e);
+    }
+  };
+  return (
+    <FarmPanel gap={8}>
+      <GameText size={18}>分享連結</GameText>
+      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, `請點連結加入「${v.activity.title}」`))} /> : null}
+      {groups.map((g) => (
+        <View key={g.id} style={{ gap: 6 }}>
+          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${g.name}」`))} /> : null}
+          {p.canManage ? (
+            <Btn
+              flex={false}
+              kind="grey"
+              icon="person-add-outline"
+              label={g.members.some((m) => m.isLeader) ? `「${g.name}」換組長（邀請連結）` : `邀請「${g.name}」的組長`}
+              onPress={() =>
+                run(async () => {
+                  const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
+                  await shareLink(`/invite/${r.code}`, `邀請你擔任「${g.name}」的組長（7 天內有效）`);
+                })
+              }
+            />
+          ) : null}
+        </View>
+      ))}
+      {p.canManage ? (
+        <Btn
+          flex={false}
+          kind="grey"
+          icon="school-outline"
+          label="產生老師邀請連結"
+          onPress={() =>
+            run(async () => {
+              const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
+              await shareLink(`/invite/${r.code}`, "邀請你擔任作業老師（24 小時內有效）");
+            })
+          }
+        />
+      ) : null}
+      {!p.canManage ? <T small muted>組員點這個連結登入，就會申請加入你這一組；申請後到「本組名單」核准。</T> : <T small muted>老師邀請連結 24 小時有效、只能一人使用；組長邀請連結 7 天有效。</T>}
     </FarmPanel>
   );
 }

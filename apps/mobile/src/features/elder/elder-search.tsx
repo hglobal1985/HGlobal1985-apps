@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FlatList, Image, ScrollView, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Image, Linking, ScrollView, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { resolveUrl, type AlbumsResponse, type CourseSummary } from "@/api/client";
 import { SceneHits, useSceneSearch } from "@/features/courses/scene-hits";
@@ -23,7 +23,7 @@ import { ElderInvite, ElderSeriesHead } from "./elder-heads";
 import { centerKeyOf, centerTitle, eventDays } from "@/features/format";
 import { lessonHref } from "@/lib/lesson-href";
 import type { ChapterItem } from "@/features/courses/chapter-list";
-import { ELDER_ALBUM_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
+import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
 import { onHomeReset } from "@/lib/home-reset";
 import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
@@ -191,6 +191,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
                   <ElderZoneCard key={z.id} zone={z} count={itemsOf(z.id).reduce((n, x) => n + x.count, 0)} onPress={() => (setSub(null), setZone(z.id))} />
                 ))}
                 <ElderAlbumCard />
+                <ElderHomeworkCard />
               </View>
             ) : key ? (
               // 其他項目放進「可捲動」的清單裡（杜杜龍 2026-11-25：放在固定的上半部，項目一多就佔滿畫面、清單捲不動）。
@@ -484,6 +485,16 @@ const styles = StyleSheet.create({
   thumb: { borderRadius: radius.md, overflow: "hidden" },
   tag: { alignSelf: "flex-start", borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 2 },
 });
+
+/** 相簿下方的「繳作業」卡（杜杜龍 2026-12-02）：開新視窗到寰宇繳作業系統（與超派模式課程頁同一個連結）。 */
+function ElderHomeworkCard() {
+  const open = () => {
+    const url = "https://homework.hglobal1985.com";
+    if (Platform.OS === "web" && typeof window !== "undefined") window.open(url, "_blank", "noopener");
+    else void Linking.openURL(url).catch(() => flashText("無法開啟連結"));
+  };
+  return <ElderZoneCard zone={ELDER_HOMEWORK_ZONE} count={0} sub="在新視窗開啟" external onPress={open} />;
+}
 
 /** 第五大分類「相簿」卡（杜杜龍 2026-11-25）：與四個分類同款，點開前往相簿專區（/albums）。 */
 function ElderAlbumCard() {
