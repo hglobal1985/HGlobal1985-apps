@@ -206,3 +206,6 @@
 - **音樂**：舊的合成電子音樂永久移除；音量再降 30%（`BGM_GAIN`）；`watchdog()` 每 2 秒確保音樂不中斷。
 - **商店**：一列 3 件、分類篩選；`COSMETICS` 共 55 件（`pet_`／`deco_` 前綴，`cat` 分類、`emoji` 圖）；全面調降價格；每天（台北日期）隨機 6 件 4～9 折（`dealsOf`、`dealPrice`）；超級管理員點價格可改定價（`PUT /admin/shop/price`，存 `app_settings.shop_prices`）。新增商品只改 `contract.ts` 的 `COSMETICS`。
 - **照片詳細資訊**：共用看圖程式 `LightboxItem.details` 有給就顯示驚嘆號鈕（`DetailsPanel`）；繳作業系統帶檔名、大小、格式、上傳時間、繳交者。批改台按鈕叫「批改完成」。
+
+## 新版本自動提示（杜杜龍 2026-12-02）
+- 網頁版開啟時記下 `GET /api/version` 的 `sha`，每 60 秒與回到前景時再查；編號變了就在畫面正中央跳出不能關閉的大視窗「有新版本囉！」，點「立即更新」重新載入（`src/lib/update-prompt.tsx`，掛在根版面）。查詢失敗不打擾。手機 App 版不適用。新增獨立 App 也要照做。
