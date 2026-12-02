@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 
 /**
  * 繳作業系統的「至尊模式／超派模式」設定檔（共用元件會讀 useModeProfile()）。
@@ -34,7 +33,4 @@ export function useModeProfile(): ModeProfile {
 }
 export function useFeature(key: FeatureKey): boolean {
   return useModeProfile().features[key];
-}
-export function ModeGate({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
-  return useFeature(feature) ? <>{children}</> : null;
 }

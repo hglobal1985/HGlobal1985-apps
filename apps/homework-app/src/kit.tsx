@@ -286,6 +286,13 @@ export function Sheet({ open, onClose, title, children, footer, dirty }: { open:
   );
 }
 
+/** 組長／副組長標籤（杜杜龍 2026-12-02：一律放在名字右邊同一列；名單、分組、後花園共用同一種樣子）。 */
+export function RoleTag({ isLeader, isVice }: { isLeader?: boolean; isVice?: boolean }) {
+  if (isLeader) return <Chip tone="gold" label="組長" />;
+  if (isVice) return <Chip tone="ok" label="副組長" />;
+  return null;
+}
+
 /** 需要確認的動作：共用底部確認面板。 */
 /** typeOk＝高度危險動作：要輸入 ok 才能按確定（杜杜龍 2026-11-28 全生態系統規定）。 */
 export const confirmSheet = (title: string, message: string, ok: string, danger = false, typeOk = false) => sharedConfirm({ title, message, confirmLabel: ok, danger: danger || typeOk, typeOk });

@@ -1,6 +1,6 @@
 /**
  * 寰宇繳作業系統 API 網址：花園遊戲風的功能（杜杜龍 2026-11-30）——自選小屋、送禮提醒、花園日誌、
- * 小屋排行與集資包、鎮上展覽館、任務板、金幣與外觀商店、豐收證書。這個檔被載入時就把網址登記進路由表。
+ * 小屋排行與集資包、優秀作品（原展覽館）、任務板、金幣與外觀商店、豐收證書。這個檔被載入時就把網址登記進路由表。
  *
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
@@ -356,7 +356,7 @@ on("GET", "/activities/:id/members/:mid/records", async (c, [id, mid]): Promise<
   return { memberId: mid, name: nm.get(mid)?.name || "學員", groupName: m!.gname ? String(m!.gname) : null, total: Math.round(total * 10) / 10, rows };
 });
 
-// ───────────── 鎮上展覽館 ─────────────
+// ───────────── 優秀作品（原展覽館）─────────────
 on("GET", "/activities/:id/showcase", async (c, [id]): Promise<ShowcaseEntry[]> => {
   const a = await access(c, id);
   needActive(a);
@@ -375,7 +375,7 @@ on("POST", "/submissions/:id/showcase", async (c, [id], req) => {
   if (want) {
     if (s.status === "draft") fail(400, "還沒送出的作業不能展出");
     await c.env.DB.prepare("INSERT INTO showcase (submission_id, activity_id, picked_by) VALUES (?, ?, ?) ON CONFLICT(submission_id) DO NOTHING").bind(id, s.activity_id, c.sub).run();
-    await notify(c.env.DB, [String(s.member_id)], "🏆 你的作品被選進展覽館", "老師把你的作品放進鎮上展覽館，讓大家觀摩學習。", `/activity/${s.activity_id}`);
+    await notify(c.env.DB, [String(s.member_id)], "🏆 你的作品被標為優秀作品", "老師把你的作品標為優秀作品，後花園裡你的花園會出現金星。", `/activity/${s.activity_id}`);
   } else await c.env.DB.prepare("DELETE FROM showcase WHERE submission_id = ?").bind(id).run();
   return { ok: true, on: want };
 });

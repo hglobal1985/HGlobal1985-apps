@@ -67,13 +67,6 @@ export function Pop({ children, delay = 0, style }: { children: ReactNode; delay
   return <Animated.View style={[{ opacity: v.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }), transform: [{ scale: v }] }, style]}>{children}</Animated.View>;
 }
 
-/** 一個值從 0 跑到 1（給拋物線飛行用）。 */
-export function runValue(v: Animated.Value, ms: number, delay = 0, easing: (t: number) => number = Easing.inOut(Easing.sin)): Promise<void> {
-  return new Promise((res) => {
-    Animated.timing(v, { toValue: 1, duration: ms, delay, easing, useNativeDriver: true }).start(() => res());
-  });
-}
-
 /** 把起點到終點的拋物線切成幾個點，給 Animated 的 interpolate 用。 */
 export function arc(from: number, to: number, lift: number, steps = 8) {
   const input: number[] = [];

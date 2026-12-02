@@ -14,7 +14,7 @@ export default function CoursePage() {
   const { data, error } = useData<ActivityCard[]>("/home");
   if (!data) return <Screen title="課程">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const a = /^\d{1,9}$/.test(n) ? data.find((x) => x.shortNo === Number(n)) : data.find((x) => x.id === n);
-  if (!a) return <Screen title="課程"><Empty title="找不到這門課程" note="請確認網址，或到首頁用「切換課程」選擇你加入的課程。" /></Screen>;
+  if (!a) return <Screen title="課程"><Empty title="找不到這門課程" note="請確認網址，或到首頁用「我要交作業」選擇你加入的課程。" /></Screen>;
   noteCourse(a.id, a.shortNo);
   return <CourseHall id={a.id} />;
 }

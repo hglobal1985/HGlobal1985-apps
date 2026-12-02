@@ -22,7 +22,7 @@ import { setFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { prefetch, useData, useSession } from "@/state/session";
 import { GameDialog } from "@/lib/game-dialog";
-import { Avatar, Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Sheet, T } from "@/kit";
+import { Avatar, Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, RoleTag, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 const BADGE_ART: Record<string, ArtName> = { seed: "seed", flower: "flower", fruit: "tomato", star5: "star", streak: "flowerGold", friend: "gift", chatty: "letter", all: "trophy" };
@@ -548,8 +548,9 @@ function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; er
   const row = (m: Person) => (
     <View key={m.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 }}>
       <Avatar name={m.name} url={m.avatarUrl} sizePx={32} />
-      <T bold style={{ flex: 1 }}>{m.name}</T>
-      {m.isLeader ? <Chip tone="gold" label="組長" /> : m.isVice ? <Chip tone="ok" label="副組長" /> : null}
+      <T bold style={{ flexShrink: 1 }}>{m.name}</T>
+      <RoleTag isLeader={m.isLeader} isVice={m.isVice} />
+      <View style={{ flex: 1 }} />
       {m.total != null ? <T small muted>{`${m.total} 分`}</T> : null}
     </View>
   );

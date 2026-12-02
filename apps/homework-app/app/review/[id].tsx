@@ -1,12 +1,11 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import type { ActivityView, QueueEntry } from "@homework/contract";
 import { api } from "@/api/client";
 import { Comments, FileGrid } from "@/features/files";
-import { gradeBody, GradePanel, gradeReady, initialGrade, type GradeInput } from "@/features/grade";
+import { gradeBody, GradePanel, gradeReady, useGradeForm } from "@/features/grade";
 import { itemRule } from "@/features/items";
-import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Card, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
 
@@ -16,37 +15,14 @@ export default function Review() {
   const act = useData<ActivityView>(`/activities/${id}`);
   const { data, error, reload } = useData<QueueEntry[]>(`/activities/${id}/queue`);
   const [done, setDone] = useState<Set<string>>(new Set());
-  const [g, setG] = useState<GradeInput | null>(null);
   const [busy, setBusy] = useState(false);
   const [ret, setRet] = useState(false);
   const [retText, setRetText] = useState("");
   const list = (data ?? []).filter((e) => !done.has(e.submission.id));
   const e = list[0];
   const teacher = act.data ? act.data.role !== "student" : null;
-  useEffect(() => {
-    if (e) setG(initialGrade(e.submission));
-  }, [e?.submission.id]);
-  // 評分填了還沒按「批改完成」就要離開：先問儲存／放棄／繼續編輯
-  const dirty = !!e && !!teacher && !!g && JSON.stringify(g) !== JSON.stringify(initialGrade(e.submission));
-  useUnsavedPrompt({
-    dirty,
-    save: async () => {
-      if (!e || !g) return true;
-      if (!gradeReady(e.item, g)) {
-        flash("還不能儲存", "分數或星數還沒填完整，請先填好或選「放棄修改」", true);
-        return false;
-      }
-      try {
-        await api("POST", `/submissions/${e.submission.id}/grade`, gradeBody(e.item, g));
-        flash("已儲存評分");
-        return true;
-      } catch (err) {
-        flashError(err);
-        return false;
-      }
-    },
-    discard: () => e && setG(initialGrade(e.submission)),
-  });
+  // 評分填了還沒按「批改完成」就要離開：先問儲存／放棄／繼續編輯（useGradeForm）
+  const [g, setG] = useGradeForm(e ?? null, !!teacher);
   if (!data || teacher === null) return <Screen title="批改">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const total = data.length;
   const next = (sid: string) => setDone((s) => new Set(s).add(sid));

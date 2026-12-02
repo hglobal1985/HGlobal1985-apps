@@ -7,7 +7,7 @@ import { courseLabel, joinText, shareLink } from "@/features/share";
 import { PageHead } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Sprite } from "@/farm/sprite";
-import { Avatar, Btn, Card, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T } from "@/kit";
+import { Avatar, Btn, Card, RoleTag, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T } from "@/kit";
 
 type Act = { label: string; run: () => Promise<unknown>; done: string; confirm?: [string, string]; danger?: boolean };
 
@@ -30,8 +30,7 @@ export default function Groups() {
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
           <T bold>{p.name}</T>
-          {p.isLeader ? <Chip tone="gold" label="組長" /> : null}
-          {p.isVice ? <Chip tone="ok" label="副組長" /> : null}
+          <RoleTag isLeader={p.isLeader} isVice={p.isVice} />
         </View>
         {extra ? <T tiny muted>{extra}</T> : null}
       </View>

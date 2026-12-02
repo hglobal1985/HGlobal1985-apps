@@ -5,10 +5,6 @@ export function dueText(iso: string | null): string {
   const d = tw(iso);
   return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
-export function shortDue(iso: string): string {
-  const d = tw(iso);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-}
 export function leftText(iso: string | null): string {
   if (!iso) return "";
   const ms = Date.parse(iso) - Date.now();
