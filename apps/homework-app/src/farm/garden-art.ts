@@ -59,12 +59,15 @@ export function gardenSvg(m: GardenMember): string {
   if (!L) g += `<path d="M-14 6q14 -16 28 0" fill="none" stroke="#6e4521" stroke-width="3" stroke-linecap="round" opacity=".5"/>`;
   if (m.pet) g += pet(m.pet);
   if (m.picks.length) {
-    // 優秀作品：右上角一顆發光的金星（光暈＋放射線＋星）；超過一件在星裡寫件數
-    g += `<g transform="translate(46 -46)"><circle r="21" fill="#ffe27a" opacity=".55"/><circle r="15" fill="#fff3a8" opacity=".8"/>`;
-    for (let i = 0; i < 8; i += 1) g += `<path d="M0 -19L0 -25" stroke="#ffc928" stroke-width="2.6" stroke-linecap="round" transform="rotate(${i * 45})"/>`;
-    g += `<path d="M0 -13L4 -4.5L13 -4L6 2.5L8.5 11.5L0 6.5L-8.5 11.5L-6 2.5L-13 -4L-4 -4.5Z" fill="#ffc928" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
-    if (m.picks.length > 1) g += `<circle cx="10" cy="-11" r="6.5" fill="#f0453a" stroke="#fff" stroke-width="1.6"/><text x="10" y="-8" text-anchor="middle" font-size="9" font-weight="900" fill="#fff" font-family="sans-serif">${m.picks.length}</text>`;
-    g += `</g>`;
+    // 優秀作品（杜杜龍 2026-12-02）：一件一顆金星，環繞在花園外圈，最多一圈；星星太多就自動縮小（不疊成第二圈）
+    const n = m.picks.length;
+    const R = 64;
+    const rs = Math.min(8, ((2 * Math.PI * R) / n) * 0.46); // 星星外半徑：依一圈放得下的間距縮小
+    const k = rs / 13;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      g += `<g transform="translate(${(Math.cos(a) * R).toFixed(1)} ${(Math.sin(a) * R).toFixed(1)}) scale(${k.toFixed(3)})"><path d="M0 -13L4 -4.5L13 -4L6 2.5L8.5 11.5L0 6.5L-8.5 11.5L-6 2.5L-13 -4L-4 -4.5Z" fill="#ffc928" stroke="${INK}" stroke-width="${Math.max(2, 1.2 / k).toFixed(2)}" stroke-linejoin="round"/></g>`;
+    }
   }
   return g + "</svg>";
 }

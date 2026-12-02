@@ -250,3 +250,5 @@
 - **所有一句話提示改用 GameDialog（杜杜龍 2026-12-02，截圖「買到了！…」是共用白色小卡片、風格不對）**：`apps/homework-app/src/ui/flash-notice.tsx` 蓋掉共用的同名檔（`@/` 先找 App 自己的 src），`flash`／`flashError`／`flashText`／`showFlash`（含共用元件裡呼叫的）全部改顯示 `GameDialog`（✅／⚠️＋標題＋說明＋「好」鈕）；成功 2.5 秒自動關、失敗要按「好」或點遮罩。`FlashHost` 在 `kit.tsx` 的 `Hosts`。**新增提示一律呼叫 `flash()`／`flashText()`，不要再做白色小卡片。**
 
 - **第一次按「參觀他的花園」不再空白（杜杜龍 2026-12-02 回報）**：原因＝個人花園頁（`app/garden/[id]/[member].tsx`）網頁版用到才下載程式檔，加上 `/activities/:id` 作業資料沒預讀。後花園（`app/garden/[id]/index.tsx`）現在一進來就 `prefetch('/activities/:id')`、0.6 秒後 `router.prefetch` 個人花園頁，點選同學時預讀他的 `/garden/:member/country`；個人花園頁讀取失敗會顯示錯誤而不是一直轉圈。新增「從 A 頁進到比較重的 B 頁」都照做預先載入。
+
+- **後花園：組長標籤與優秀作品星星（杜杜龍 2026-12-02）**：①組長／副組長標籤（`garden-map.tsx` 的 `RoleBadge`）放在**名字右邊同一列**（名字膠囊內、縮小時的名字旁），不再浮在花園右上角。②優秀作品（老師標記）**一件一顆金星**，環繞在花園外圈（`garden-art.ts`，半徑 64），**最多一圈**：星星太多就自動縮小（上限外半徑 8，依一圈放得下的間距縮小），不寫件數、不疊第二圈。
