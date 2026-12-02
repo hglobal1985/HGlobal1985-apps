@@ -82,10 +82,12 @@ function AdaHall({ id }: { id: string }) {
     setTimeout(() => router.push(path as never), 320);
   };
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
+  const R = Math.min(box.w / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
   const sc = box.w / 390;
   const DOWN = 56; // 國名標籤移到旗子中間後空出來的高度：整組四大基石展板往下移
   const flagTop = Math.round(box.h * 0.27 + 18 * sc + DOWN); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
-  const flagH = Math.max(160, Math.round(box.h - insets.bottom - 10 - 160 - flagTop));
+  // 弧形按鈕最上緣以上才是國旗走廊（國名標籤在走廊裡，不能被按鈕蓋住；杜杜龍 2026-12-02 回報 Mac 瀏覽器國名被遮）
+  const flagH = Math.max(150, Math.round(box.h - insets.bottom - (136 + R) - flagTop)); // 到弧形按鈕最上緣為止
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
   const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
@@ -95,7 +97,6 @@ function AdaHall({ id }: { id: string }) {
   }, []);
   // B 款：七顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝切換作業（顯示目前作業名稱）
   const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
-  const R = Math.min(box.w / 2 - 40, 150);
   const act0 = act.data?.activity.title ?? "";
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
