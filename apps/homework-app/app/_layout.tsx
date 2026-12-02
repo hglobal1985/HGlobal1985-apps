@@ -16,6 +16,7 @@ import { BottomBar } from "@/ui/bottom-bar";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
 import { installSound } from "@/lib/sound";
+import { UpdatePrompt } from "@/lib/update-prompt";
 import { installNoPullRefresh } from "@/lib/no-pull-refresh";
 import { devSignIn, signIn, webLoginAvailable } from "@/central/auth";
 import { PRIVACY_URL } from "@/central/config";
@@ -51,6 +52,7 @@ export default function Root() {
         <SessionProvider>
           <StatusBar style="auto" />
           <Gate />
+          <UpdatePrompt />
         </SessionProvider>
       </Hosts>
     </SafeAreaProvider>
