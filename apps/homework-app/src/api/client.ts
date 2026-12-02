@@ -39,6 +39,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   return (await res.json()) as T;
 }
 
+/** 下載一個檔案（音樂等，需要登入憑證所以不能直接丟給 <audio src>）。 */
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await send(path, { method: "GET" })).blob();
+}
+
 /** 上傳檔案（回報進度 0～1）。網頁用 XMLHttpRequest 才拿得到進度。 */
 export async function upload<T>(path: string, data: Blob, onProgress?: (p: number) => void): Promise<T> {
   const token = await accessToken();

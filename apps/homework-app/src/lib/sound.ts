@@ -5,10 +5,14 @@
  * - 背景音樂＝C 大調五聲音階的輕快旋律＋和弦＋低音＋輕輕的節拍，C－Am－F－G 一直循環，音量很小。
  * - 瀏覽器規定要「第一次點畫面」之後才能出聲；之後一直播放，切到別的分頁／鎖屏就暫停。
  * - 右上角有喇叭鈕（「我的」頁也有開關），可以關掉；記住在這支裝置上（localStorage 鍵 homework.sound）。
+ * - 杜杜龍 2026-12-02：超級管理員在「管理員」頁上傳的音樂（R2）優先，所有人隨機播放（播完隨機換下一首、不連續重複），
+ *   音量固定為原曲的 20%（BGM_VOLUME）；一首都沒有、或讀取失敗時才退回上面現場合成的音樂。
  * 目前只有網頁版會出聲（手機 App 版要另外加音檔，見 docs/rules/homework-app.md）。
  */
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
+import { api, apiBlob } from "@/api/client";
+import type { MusicTrack } from "../../../homework-api/src/contract";
 
 const KEY = "homework.sound";
 let on = true;
@@ -98,19 +102,84 @@ function ensure(): Ctx | null {
   return C;
 }
 
+/** 背景音樂音量＝原曲的 20%（杜杜龍 2026-12-02）。 */
+export const BGM_VOLUME = 0.2;
+let tracks: MusicTrack[] | null = null; // null＝還沒讀過
+let loading = false;
+let audio: HTMLAudioElement | null = null;
+let audioGain: GainNode | null = null;
+let lastTrack = "";
+const blobUrls = new Map<string, string>();
+
+/** 重新讀音樂清單（管理員新增／刪除後呼叫）。 */
+export function reloadMusic(): void {
+  tracks = null;
+  if (audio) {
+    audio.pause();
+    audio = null;
+  }
+  if (on) startBgm();
+}
+
+async function playRandom(c: Ctx): Promise<void> {
+  if (!tracks?.length) return;
+  const pool = tracks.length > 1 ? tracks.filter((t) => t.id !== lastTrack) : tracks;
+  const t = pool[Math.floor(Math.random() * pool.length)]!;
+  lastTrack = t.id;
+  let url = blobUrls.get(t.id);
+  if (!url) {
+    url = URL.createObjectURL(await apiBlob(`/music/${t.id}/file`));
+    blobUrls.set(t.id, url);
+  }
+  if (!on || !tracks) return;
+  if (!audio) {
+    audio = new Audio();
+    audio.addEventListener("ended", () => void playRandom(c).catch(() => undefined));
+    // 用 Web Audio 控音量（iPhone 的 <audio> 不能調音量）：原曲 × 20%，不經過其他音效的總音量
+    audioGain = c.ac.createGain();
+    audioGain.gain.value = BGM_VOLUME;
+    c.ac.createMediaElementSource(audio).connect(audioGain).connect(c.ac.destination);
+  }
+  audio.src = url;
+  await audio.play();
+}
+
 function startBgm(): void {
   const c = ensure();
   if (!c || !on) return;
   void c.ac.resume();
+  if (audio && !audio.ended) {
+    void audio.play().catch(() => undefined);
+    return;
+  }
+  if (tracks === null) {
+    if (loading) return;
+    loading = true;
+    void api<{ tracks: MusicTrack[] }>("GET", "/music")
+      .then((r) => (tracks = r.tracks))
+      .catch(() => (tracks = null)) // 還沒登入或讀不到：這次先用合成音樂，下次點畫面再試
+      .finally(() => {
+        loading = false;
+        if (tracks?.length) {
+          stopSynth();
+          void playRandom(c).catch(() => undefined);
+        }
+      });
+  }
+  if (tracks?.length) return;
   if (!timer) {
     nextBeat = c.ac.currentTime + 0.1;
     timer = setInterval(scheduleBgm, 150);
     scheduleBgm();
   }
 }
-function stopBgm(): void {
+function stopSynth(): void {
   if (timer) clearInterval(timer);
   timer = null;
+}
+function stopBgm(): void {
+  stopSynth();
+  audio?.pause();
 }
 
 /** 點一下的「啵」。 */

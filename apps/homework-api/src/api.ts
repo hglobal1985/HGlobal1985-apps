@@ -18,6 +18,7 @@ import "./routes/system.ts";
 import "./routes/backups.ts";
 import "./routes/farm.ts";
 import "./routes/garden.ts";
+import "./routes/music.ts";
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
 import type { Env } from "./env.ts";
 import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, setPushSoon } from "./core.ts";

@@ -101,14 +101,16 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
   const fling = useCallback(
     (v0: number) => {
       stop();
-      let v = clamp(v0 * 0.7, -7, 7); // 放手後的滑行不要太衝（杜杜龍 2026-12-02：滑動太靈敏）
+      // 放手後的滑行不要太衝（杜杜龍 2026-12-02：滑動太靈敏）；但快速用力滑時要加速（杜杜龍 2026-12-02）：超過 3 排／秒的部分放大，最快約 24 排／秒
+      const fast = Math.max(0, Math.abs(v0) - 3);
+      let v = clamp((Math.sign(v0) * (Math.min(Math.abs(v0), 3) + fast * 2.2)) * 0.7, -24, 24);
       let last = Date.now();
       const tick = () => {
         const now = Date.now();
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
         let p = posRef.current + v * dt;
-        v *= Math.exp(-dt * 2.6);
+        v *= Math.exp(-dt * (Math.abs(v) > 7 ? 1.7 : 2.6)); // 快的時候摩擦力小，滑得更遠
         if (p < 0 || p > ROWS - 1) {
           p = clamp(p, 0, ROWS - 1);
           v = 0;
@@ -151,7 +153,8 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       stop();
-      set(clamp(posRef.current + e.deltaY / (STEP * 3.2), -0.3, ROWS - 0.7));
+      const dy = Math.abs(e.deltaY);
+      set(clamp(posRef.current + (Math.sign(e.deltaY) * (dy + Math.max(0, dy - 120) * 1.5)) / (STEP * 3.2), -0.3, ROWS - 0.7)); // 用力滾（單次 120 以上）加速
       clearTimeout(timer);
       timer = setTimeout(() => glide(posRef.current, 520), 300);
     };
@@ -218,7 +221,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
         );
       })}
       {/* 國名標籤：放在最近這一對旗子中間、同一列。款式①刻字木紋（杜杜龍 2026-12-02 選定）：沒有方框，字像刻在木地板上；點它開啟該國的安麗官方網站 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 3, alignItems: "center" }}>
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 17, alignItems: "center" }}>
         {cur ? (
           <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, width - 190) }}>
             <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 200) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>

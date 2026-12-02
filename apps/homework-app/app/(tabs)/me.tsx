@@ -64,6 +64,13 @@ export default function MePage() {
               </View>
               <T muted>›</T>
             </Card>
+            <Card onPress={() => router.push("/settings/music")} style={{ flexDirection: "row", alignItems: "center" }}>
+              <View style={{ flex: 1 }}>
+                <T bold>背景音樂</T>
+                <T tiny muted>新增遊戲背景音樂，所有人隨機播放（音量原曲的 20%）</T>
+              </View>
+              <T muted>›</T>
+            </Card>
             <Card onPress={() => router.push("/settings/backups")} style={{ flexDirection: "row", alignItems: "center" }}>
               <View style={{ flex: 1 }}>
                 <T bold>備份還原</T>
