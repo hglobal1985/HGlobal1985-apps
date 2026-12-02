@@ -1,6 +1,6 @@
 /**
  * 「美國總部亞達城」風格的浮動按鈕（杜杜龍 2026-12-02）：沒有漢堡選單、沒有返回鈕、沒有「我的」「作業」鈕。
- * - 花園首頁（與作業清單）：只有右上角一顆「老師回覆」（通知，紅色數字＝未讀）。
+ * - 花園首頁（與作業清單）：只有右上角一顆「班主任回覆」（通知，紅色數字＝未讀）。
  * - 其他所有頁面與視窗：只有右上角一顆「✕」，按了關閉、回到上一層。
  * 首頁與交誼廳是滿版場景（useFullBleed 登記），按鈕直接浮在場景上；其他頁面內容自動往下留出空間，避免被蓋住。
  */
@@ -19,7 +19,7 @@ import type { ArtName } from "./art";
 
 const INK = "#4a3a5a";
 let lastActivity: string | null = null;
-/** 從哪一頁按「老師回覆」進信箱的：信箱是分頁，按 ✕ 要回到那一頁（不是分頁清單）。 */
+/** 從哪一頁按「班主任回覆」進信箱的：信箱是分頁，按 ✕ 要回到那一頁（不是分頁清單）。 */
 let mailFrom: string | null = null;
 const subs = new Set<() => void>();
 const sub = (l: () => void) => {
@@ -69,7 +69,7 @@ const syncBleed = () => {
   fullBleed = bleedOwners.size > 0;
   subs.forEach((s) => s());
 };
-/** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間；kind="home" 表示花園首頁（右上顯示老師回覆而不是 ✕）。 */
+/** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間；kind="home" 表示花園首頁（右上顯示班主任回覆而不是 ✕）。 */
 export function useFullBleed(): void {
   useFocusEffect(
     useCallback(() => {
@@ -160,7 +160,7 @@ function track(path: string): void {
   else trail.push(path);
   if (trail.length > 40) trail.shift();
 }
-/** 交誼廳的網址：`/`（上次的課程）或 `/<課程編號>`；其他單一段的網址是固定頁面（我的、老師回覆、批改分頁）。 */
+/** 交誼廳的網址：`/`（上次的課程）或 `/<課程編號>`；其他單一段的網址是固定頁面（我的、班主任回覆、批改分頁）。 */
 const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review)$/.test(p));
 /** 頁面的簡稱（四個字以內）。 */
 export function pageName(p: string): string {
@@ -170,7 +170,7 @@ export function pageName(p: string): string {
   if (p.startsWith("/garden/")) return "他的花園";
   if (p.startsWith("/item/")) return "作業";
   if (p.startsWith("/me")) return "我的";
-  if (p.startsWith("/notices")) return "老師回覆";
+  if (p.startsWith("/notices")) return "班主任回覆";
   if (p.startsWith("/review")) return "批改";
   if (p.startsWith("/groups")) return "分組名單";
   if (p.startsWith("/houses")) return "選小屋";
@@ -184,7 +184,7 @@ export function pageName(p: string): string {
   return "交誼廳";
 }
 
-/** 頂端個人資訊卡（AdaTopBar）有沒有在畫面上：有的話「老師回覆」鈕放在它右邊，沒有就由 AdaDock 放在左上角。 */
+/** 頂端個人資訊卡（AdaTopBar）有沒有在畫面上：有的話「班主任回覆」鈕放在它右邊，沒有就由 AdaDock 放在左上角。 */
 let topBars = 0;
 const useHasTopBar = (): boolean => useSyncExternalStore(sub, () => topBars > 0, () => topBars > 0);
 export function useRegisterTopBar(): void {
@@ -198,12 +198,12 @@ export function useRegisterTopBar(): void {
   }, []);
 }
 
-/** 「老師回覆」鈕（永遠顯示，杜杜龍 2026-12-02：放在左上角個人資訊卡的右邊；沒有資訊卡的頁面放在左上角）。 */
+/** 「班主任回覆」鈕（永遠顯示，杜杜龍 2026-12-02：放在左上角個人資訊卡的右邊；沒有資訊卡的頁面放在左上角）。 */
 export function MailButton() {
   const { me } = useSession();
   const path = usePathname();
   return (
-    <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="老師回覆" badge={me?.unread ?? 0} onPress={() => {
+    <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="班主任回覆" badge={me?.unread ?? 0} onPress={() => {
       mailFrom = path;
       router.push("/notices");
     }} />
@@ -212,7 +212,7 @@ export function MailButton() {
 
 /**
  * 全站統一的浮動按鈕：右上角永遠是「✕ 關閉」（杜杜龍 2026-12-02：任何頁面都要能離開，從後花園進學員花園後不能回不去）；
- * 「老師回覆」永遠顯示在左上角（個人資訊卡的右邊；沒有資訊卡的頁面由這裡放）。
+ * 「班主任回覆」永遠顯示在左上角（個人資訊卡的右邊；沒有資訊卡的頁面由這裡放）。
  */
 export function AdaDock() {
   const path = usePathname();
@@ -225,7 +225,7 @@ export function AdaDock() {
   // 交誼廳是起點，沒有地方可以返回，所以不顯示返回鈕（杜杜龍 2026-12-02：「關閉」會誤導）
   const hall = isHallPath(path);
   const garden = /^\/garden\/([^/]+)$/.exec(path);
-  // 會回到哪一頁：後花園地圖＝交誼廳、信箱＝按「老師回覆」之前的那一頁、其他＝瀏覽軌跡的上一頁（沒有就回交誼廳）
+  // 會回到哪一頁：後花園地圖＝交誼廳、信箱＝按「班主任回覆」之前的那一頁、其他＝瀏覽軌跡的上一頁（沒有就回交誼廳）
   const target = garden ? hallHref(garden[1]!) : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>

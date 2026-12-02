@@ -2,7 +2,7 @@
  * 亞達城的「頂端工具列」元件（杜杜龍 2026-12-02）：花園首頁與交誼廳共用，永遠在最上面、位置與長相完全相同。
  * - 左邊：頭像＋獎銜（橘色小標）＋暱稱＋等級條（按了直接進「我的」）；沒有金幣、沒有星星數。
  * - 中間置中：作業大標題＋「Lv・稱號」這一組只在中央大花園（首頁）顯示，交誼廳等其他頁面不顯示（showTitle＝false）。
- * - 右邊的按鈕由 AdaDock 負責（花園首頁＝老師回覆，其他頁＝關閉 ✕），這裡只為它留位置。
+ * - 右邊的按鈕由 AdaDock 負責（花園首頁＝班主任回覆，其他頁＝關閉 ✕），這裡只為它留位置。
  */
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -34,7 +34,7 @@ export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: I
 
 /**
  * 個人資訊卡元件（杜杜龍 2026-12-02）：不論是自己、參觀別人的花園、任何頁面，顯示都一樣——
- * 頭像＋獎銜（橘色小標）＋暱稱＋「花園等級＋稱號」＋經驗值進度條；高度固定 48（與「老師回覆」鈕同高）。
+ * 頭像＋獎銜（橘色小標）＋暱稱＋「花園等級＋稱號」＋經驗值進度條；高度固定 48（與「班主任回覆」鈕同高）。
  */
 export function ProfileCard({ name, avatarUrl, level, progress, rank, onPress, label }: { name: string; avatarUrl?: string | null; level: number; /** 這一級的經驗值進度 0～1。 */ progress: number; rank?: string | null; onPress?: () => void; label?: string }) {
   return (

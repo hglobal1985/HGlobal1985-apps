@@ -191,7 +191,7 @@ export function Comments({ submissionId, comments, onChange, canModerate }: { su
               setMenu(null);
               try {
                 await api("POST", "/reports", { target: `comment:${m.id}`, reason: "" });
-                flash("已檢舉", "管理員會處理");
+                flash("已檢舉", "助教會處理");
               } catch (e) {
                 flashError(e);
               }

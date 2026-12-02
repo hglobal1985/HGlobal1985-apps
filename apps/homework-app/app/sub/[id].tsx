@@ -12,7 +12,7 @@ import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, She
 
 type V = { submission: SubmissionView; item: ItemCard; canGrade: boolean; canLeaderReview: boolean };
 
-/** 看一份繳交（老師可評分；組長可確認或退回；同組組員只能看）。 */
+/** 看一份繳交（班主任可評分；組長可確認或退回；同組組員只能看）。 */
 export default function SubmissionPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload } = useData<V>(`/submissions/${id}`);
@@ -63,7 +63,7 @@ export default function SubmissionPage() {
       {v.canGrade ? <ShowcaseToggle id={s.id} /> : null}
       <FileGrid files={s.files} owner={s.name} />
       {s.note ? <Note>{`說明：${s.note}`}</Note> : null}
-      {s.comment && s.status !== "draft" ? <Note tone={s.status === "returned" ? "bad" : "ok"}>{`老師評語：${s.comment}`}</Note> : null}
+      {s.comment && s.status !== "draft" ? <Note tone={s.status === "returned" ? "bad" : "ok"}>{`班主任評語：${s.comment}`}</Note> : null}
       {v.canGrade && g ? <GradePanel item={v.item} sub={s} value={g} onChange={setG} /> : null}
       <Card>
         <Comments submissionId={s.id} comments={s.comments} onChange={reload} canModerate={v.canGrade} />
@@ -86,7 +86,7 @@ export default function SubmissionPage() {
   );
 }
 
-/** 老師：把這份作品標記（或取消）為優秀作品（後花園裡會顯示金星）。 */
+/** 班主任：把這份作品標記（或取消）為優秀作品（後花園裡會顯示金星）。 */
 function ShowcaseToggle({ id }: { id: string }) {
   const { data, reload } = useData<{ on: boolean }>(`/submissions/${id}/showcase`);
   if (!data) return null;

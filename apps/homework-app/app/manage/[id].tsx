@@ -16,7 +16,7 @@ import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
 import { useData, useSession } from "@/state/session";
 import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle } from "@/kit";
 
-/** 管理：作業設定、每一堂與作業項目、加入連結、檔案保存。只有管理員。 */
+/** 管理：作業設定、每一堂與作業項目、加入連結、檔案保存。只有助教。 */
 export default function Manage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload } = useData<ActivityView>(`/activities/${id}`);
@@ -41,7 +41,7 @@ export default function Manage() {
   }, [v?.activity.title, v?.activity.startsOn, v?.activity.endsOn]);
   useEffect(() => setRetention(dateOnly(v?.activity.retentionUntil ?? null)), [v?.activity.retentionUntil]);
   if (!v) return <Screen title="設定">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
-  if (v.role !== "manager") return <Screen title="設定"><Note tone="bad">只有管理員可以設定</Note></Screen>;
+  if (v.role === "student") return <Screen title="設定"><Note tone="bad">只有助教可以設定</Note></Screen>;
   const a = v.activity;
   const patch = async (body: Partial<Record<keyof ActivitySettings, unknown>>, msg = "已儲存") => {
     try {
@@ -100,7 +100,7 @@ export default function Manage() {
           if (s === "open" && a.status === "draft" && !(await confirmSheet("開放給學員？", "已加入的學員會收到通知，可以開始交作業。", "開放"))) return;
           await patch({ status: s }, s === "open" ? "已開放" : "已儲存");
         }} />
-        <T tiny muted>草稿只有老師、管理員看得到；已結束就不能再交。</T>
+        <T tiny muted>草稿只有班主任、助教看得到；已結束就不能再交。</T>
       </Card>
 
       <Section title="學員加入" />
@@ -157,7 +157,7 @@ export default function Manage() {
       <Section title="分組方式與小屋" />
       <Card>
         <Seg<GroupMode> items={(Object.keys(GROUP_MODES) as GroupMode[]).map((k) => [k, GROUP_MODES[k]])} value={a.groupMode} onChange={(m) => patch({ groupMode: m })} />
-        <T tiny muted>{a.groupMode === "self" ? "學員自己在「選小屋」挑一間還有床位的小屋，選了不能自己換。" : a.groupMode === "leader" ? "老師先建好小屋並邀請屋長（組長），再由屋長邀請組員。" : "由老師在分組頁把學員放進小屋。"}</T>
+        <T tiny muted>{a.groupMode === "self" ? "學員自己在「選小屋」挑一間還有床位的小屋，選了不能自己換。" : a.groupMode === "leader" ? "班主任先建好小屋並邀請屋長（組長），再由屋長邀請組員。" : "由班主任在分組頁把學員放進小屋。"}</T>
         <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
           <View style={{ flex: 1 }}>
             <Field label="每間小屋床位數（人數上限，留空＝不限）" value={cap} onChangeText={(t) => setCap(t.replace(/[^\d]/g, ""))} keyboardType="numeric" placeholder="例如 6" />

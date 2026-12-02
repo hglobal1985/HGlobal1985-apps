@@ -124,7 +124,7 @@ async function callCentral(token: string, path: string, init: RequestInit = {}):
   }
 }
 
-/** 會員本人的顯示名稱與頭像（用本人的 Token 讀；給老師、組員顯示用）。讀不到回 undefined。 */
+/** 會員本人的顯示名稱與頭像（用本人的 Token 讀；給班主任、組員顯示用）。讀不到回 undefined。 */
 export async function ownProfile(sub: string, token: string): Promise<{ name: string; legalName: string; avatarUrl: string | null } | undefined> {
   return cached(`profile:${sub}`, 600_000, async () => {
     const res = await callCentral(token, "/v1/me/profile");

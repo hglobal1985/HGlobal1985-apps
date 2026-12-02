@@ -17,8 +17,8 @@ export default function Houses() {
   return (
     <Screen title="選小屋">
       <PageHead title="選一間小屋" sub={`分組方式：${GROUP_MODES[v.mode]}`} />
-      {v.myGroupId ? <Note tone="ok">你已經住進小屋了。要換請找老師。</Note> : v.canPick ? <T small muted>點一間還有床位的小屋，就住進去。選了以後不能自己換喔。</T> : <Note>{v.mode === "self" ? "現在不能選小屋。" : "這份作業的分組由老師或屋長安排，不用自己選。"}</Note>}
-      {!v.houses.length ? <Empty title="還沒有小屋" note="老師建好組別後就能選。" /> : null}
+      {v.myGroupId ? <Note tone="ok">你已經住進小屋了。要換請找班主任。</Note> : v.canPick ? <T small muted>點一間還有床位的小屋，就住進去。選了以後不能自己換喔。</T> : <Note>{v.mode === "self" ? "現在不能選小屋。" : "這份作業的分組由班主任或屋長安排，不用自己選。"}</Note>}
+      {!v.houses.length ? <Empty title="還沒有小屋" note="班主任建好組別後就能選。" /> : null}
       {v.houses.map((h) => (
         <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -53,7 +53,7 @@ export default function Houses() {
           ) : null}
         </FarmPanel>
       ))}
-      <PixelBox tone="sky" bw={2} pad={8} gap={0}><T tiny muted>床位數（每間人數上限）由管理員在作業設定裡決定。</T></PixelBox>
+      <PixelBox tone="sky" bw={2} pad={8} gap={0}><T tiny muted>床位數（每間人數上限）由助教在作業設定裡決定。</T></PixelBox>
     </Screen>
   );
 }

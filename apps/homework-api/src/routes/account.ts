@@ -71,7 +71,7 @@ on("POST", "/activities", async (c, _p, req) => {
 });
 /**
  * 複製課程（杜杜龍 2026-12-02）：複製所有課程設定——名稱（加「（複製）」）、日期、各項開關、佈景主題、分組方式、每一堂（含截止時間）、每個作業項目的全部設定、小組（只複製名稱）。
- * 不複製：成員、繳交、檔案、分數、留言、通知。新課程是草稿，複製的人（超級管理員）是管理員；編號與加入網址是新的。
+ * 不複製：成員、繳交、檔案、分數、留言、通知。新課程是草稿，複製的人（超級管理員）是助教；編號與加入網址是新的。
  */
 on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   if (!(await superAdmin(c))) fail(403, "只有超級管理員可以複製課程");
@@ -88,8 +88,8 @@ on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   const lessonMap = new Map<string, string>(lessons.map((l) => [String(l.id), rid()]));
   const st = [
     db
-      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, group_reward_mode, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, src.group_reward_mode ?? "sum", String(shortNo), c.sub, shortNo),
+      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(nid, c.sub),
     ...groups.map((g) => db.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), nid, g.name, g.position, `${shortNo}/${g.short_no}`, g.short_no)),
     ...lessons.map((l) => db.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lessonMap.get(String(l.id)), nid, l.position, l.title, l.due_at ?? null)),
@@ -160,7 +160,7 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
   if ("peersSeeScores" in b) set("peers_see_scores", bool(b.peersSeeScores) ? 1 : 0);
   if ("theme" in b) {
-    // 佈景主題：只有這份作業的管理員能改（上面已 needManager），學員不能切換
+    // 佈景主題：只有這份作業的助教能改（上面已 needManager），學員不能切換
     const th = str(b.theme, 20);
     if (!(THEME_IDS as readonly string[]).includes(th)) fail(400, "沒有這種佈景主題");
     set("theme", th);

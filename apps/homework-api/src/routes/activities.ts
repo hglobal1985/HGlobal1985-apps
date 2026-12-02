@@ -138,7 +138,7 @@ both("GET", "/join", async (c, code) => {
   const a = await c.env.DB.prepare("SELECT id, title, status FROM activities WHERE join_code = ?").bind(code).first<Row>();
   const g = a ? null : await c.env.DB.prepare("SELECT g.id AS gid, g.name, a.id, a.title, a.status FROM groups g JOIN activities a ON a.id = g.activity_id WHERE g.join_code = ?").bind(code).first<Row>();
   const r = a ?? g;
-  if (!r) fail(404, "這個連結已失效，請向管理員索取新連結");
+  if (!r) fail(404, "這個連結已失效，請向助教索取新連結");
   const m = await membership(c.env.DB, String(r!.id), c.sub);
   return { activityId: r!.id, title: r!.title, groupName: g ? g.name : null, joined: m ? m.status : null };
 });
@@ -147,7 +147,7 @@ both("POST", "/join", async (c, code) => {
   const a = await db.prepare("SELECT * FROM activities WHERE join_code = ?").bind(code).first<Row>();
   const g = a ? null : await db.prepare("SELECT * FROM groups WHERE join_code = ?").bind(code).first<Row>();
   const act = a ?? (g ? await db.prepare("SELECT * FROM activities WHERE id = ?").bind(g.activity_id).first<Row>() : null);
-  if (!act) fail(404, "這個連結已失效，請向管理員索取新連結");
+  if (!act) fail(404, "這個連結已失效，請向助教索取新連結");
   if (act!.status === "closed") fail(400, "這份作業已結束");
   const existing = await db.prepare("SELECT * FROM members WHERE activity_id = ? AND member_id = ?").bind(act!.id, c.sub).first<Row>();
   if (!existing || existing.status === "removed") {
@@ -171,7 +171,7 @@ on("POST", "/activities/:id/invites", async (c, [id], req) => {
   const b = await body(req);
   const want = str(b.role, 10);
   if (want === "leader") {
-    // 組長邀請：老師以上可以發，7 天內有效、只能一人使用；接受後直接成為這一組的組長（不用再等核准）
+    // 組長邀請：班主任以上可以發，7 天內有效、只能一人使用；接受後直接成為這一組的組長（不用再等核准）
     needTeacher(a);
     const groupId = str(b.groupId, 40);
     const g = await c.env.DB.prepare("SELECT id FROM groups WHERE id = ? AND activity_id = ?").bind(groupId, id).first<Row>();
@@ -187,7 +187,7 @@ on("POST", "/activities/:id/invites", async (c, [id], req) => {
   }
   needManager(a);
   const role = want === "manager" ? "manager" : "teacher";
-  // 老師邀請 /teach/<課程編號>-<3 位數亂數>、管理員邀請 /admin/<課程編號>-<3 位數亂數>；重新產生就取代上一個（重新計算 24 小時）
+  // 班主任邀請 /teach/<課程編號>-<3 位數亂數>、助教邀請 /admin/<課程編號>-<3 位數亂數>；重新產生就取代上一個（重新計算 24 小時）
   const code = `${role === "manager" ? "admin" : "teach"}/${a.activity.short_no}-${rnd3()}`;
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM invites WHERE activity_id = ? AND role = ? AND group_id IS NULL").bind(id, role),
@@ -204,17 +204,17 @@ on("GET", "/invite/:code", async (c, [code]) => {
 on("POST", "/invite/:code", async (c, [code]) => {
   const db = c.env.DB;
   const inv = await db.prepare("SELECT * FROM invites WHERE code = ?").bind(code).first<Row>();
-  if (!inv || inv.used_by || Date.parse(String(inv.expires_at)) < Date.now()) fail(410, inv?.role === "leader" ? "這個組長邀請已失效（7 天內、只能一人使用），請向老師索取新的" : "這個邀請已失效（24 小時內、只能一人使用）");
+  if (!inv || inv.used_by || Date.parse(String(inv.expires_at)) < Date.now()) fail(410, inv?.role === "leader" ? "這個組長邀請已失效（7 天內、只能一人使用），請向班主任索取新的" : "這個邀請已失效（24 小時內、只能一人使用）");
   const ok = await db.prepare("UPDATE invites SET used_by = ? WHERE code = ? AND used_by IS NULL").bind(c.sub, code).run();
   if (!ok.meta?.changes) fail(410, "這個邀請已被使用");
   if (inv!.role === "leader") {
     const me = await db.prepare("SELECT role FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(inv!.activity_id, c.sub).first<Row>();
     if (me && me.role !== "student") {
       await db.prepare("UPDATE invites SET used_by = NULL WHERE code = ?").bind(code).run();
-      fail(400, "你在這份作業已經是老師或管理員，不能再當組長；請把連結交給要當組長的人");
+      fail(400, "你在這份作業已經是班主任或助教，不能再當組長；請把連結交給要當組長的人");
     }
     const g = await db.prepare("SELECT id, name FROM groups WHERE id = ?").bind(inv!.group_id).first<Row>();
-    if (!g) fail(404, "這一組已被刪除，請向老師索取新的邀請");
+    if (!g) fail(404, "這一組已被刪除，請向班主任索取新的邀請");
     const act = await db.prepare("SELECT title FROM activities WHERE id = ?").bind(inv!.activity_id).first<Row>();
     await db.batch([
       db.prepare("UPDATE members SET is_leader = 0 WHERE activity_id = ? AND group_id = ?").bind(inv!.activity_id, g!.id),
@@ -234,7 +234,7 @@ on("POST", "/invite/:code", async (c, [code]) => {
 
 // ───────────── 課程公開探索與加入密碼（杜杜龍 2026-12-02） ─────────────
 // 所有登入的會員都能看到全部（已開放或已結束）課程的名稱、日期、說明、每一堂與作業項目、獎勵；看不到名單、成績、繳交檔案、留言。
-// 從清單加入要輸入課程密碼（3～12 位數字，管理員在課程設定自訂；沒設＝不能從清單加入）；用加入連結進來的人不用密碼。
+// 從清單加入要輸入課程密碼（3～12 位數字，助教在課程設定自訂；沒設＝不能從清單加入）；用加入連結進來的人不用密碼。
 const exploreCard = (a: Row, joined: boolean, lessons: number, students: number): ExploreCard => ({
   id: String(a.id),
   shortNo: Number(a.short_no) || 0,
@@ -265,11 +265,8 @@ on("GET", "/explore/:id", async (c, [id]): Promise<ExploreView> => {
   const students = Number((await db.prepare("SELECT COUNT(*) AS n FROM members WHERE activity_id = ? AND role = 'student' AND status = 'active'").bind(id).first<Row>())?.n ?? 0);
   const detail: LessonView[] = lessons.map((l) => ({ id: String(l.id), position: Number(l.position), title: String(l.title), dueAt: (l.due_at as string) ?? null, items: items.filter((i) => i.lesson_id === l.id).map(itemCard) }));
   const base = exploreCard(a!, m?.status === "active", lessons.length, students);
-  return { ...base, periodUnit: String(a!.period_unit || "堂") as ExploreView["periodUnit"], lessonsDetail: detail, groupRewardMode: a!.group_reward_mode === "avg" ? "avg" : "sum", groupRewards: await groupRewardsOf(db, id) };
+  return { ...base, periodUnit: String(a!.period_unit || "堂") as ExploreView["periodUnit"], lessonsDetail: detail, groupRewards: await groupRewardsOf(db, id) };
 });
-/** 輸入錯誤太多次暫時鎖住（3 位數密碼只有 1000 種，不鎖很容易被猜中）：10 分鐘內錯 5 次，鎖 10 分鐘。 */
-const WINDOW_MS = 600_000;
-const MAX_FAILS = 5;
 on("POST", "/explore/:id/join", async (c, [id], req) => {
   const db = c.env.DB;
   const a = await db.prepare("SELECT * FROM activities WHERE id = ? AND status IN ('open', 'closed')").bind(id).first<Row>();
@@ -278,35 +275,20 @@ on("POST", "/explore/:id/join", async (c, [id], req) => {
   const m = await membership(db, id, c.sub);
   if (m?.status === "active") return { activityId: id, status: "active" };
   const stored = a!.join_password ? String(a!.join_password) : "";
-  if (!stored) fail(403, "這門課程沒有開放從清單加入，請向老師索取加入連結");
-  const now = Date.now();
-  const at = await db.prepare("SELECT * FROM join_attempts WHERE activity_id = ? AND member_id = ?").bind(id, c.sub).first<Row>();
-  if (at && Number(at.locked_until) > now) fail(429, `密碼輸入錯誤太多次，請 ${Math.ceil((Number(at.locked_until) - now) / 60_000)} 分鐘後再試`);
+  if (!stored) fail(403, "這門課程沒有開放從清單加入，請向班主任索取加入連結");
   const given = str((await body(req)).password, 20);
-  if (!JOIN_PASSWORD_RE.test(given) || given !== stored) {
-    const fresh = !at || now - Number(at.first_at) > WINDOW_MS;
-    const fails = fresh ? 1 : Number(at!.fails) + 1;
-    await db.prepare("INSERT INTO join_attempts (activity_id, member_id, fails, first_at, locked_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(activity_id, member_id) DO UPDATE SET fails = excluded.fails, first_at = excluded.first_at, locked_until = excluded.locked_until")
-      .bind(id, c.sub, fails, fresh ? now : Number(at!.first_at), fails >= MAX_FAILS ? now + WINDOW_MS : 0).run();
-    fail(400, fails >= MAX_FAILS ? "密碼輸入錯誤太多次，請 10 分鐘後再試" : "課程密碼不正確");
-  }
+  if (!JOIN_PASSWORD_RE.test(given) || given !== stored) fail(400, "課程密碼不正確");
   await db.batch([
     db.prepare("INSERT INTO members (activity_id, member_id, role, status, group_id) VALUES (?, ?, 'student', 'active', NULL) ON CONFLICT(activity_id, member_id) DO UPDATE SET status = 'active', role = CASE WHEN members.role IN ('manager', 'teacher') THEN members.role ELSE 'student' END").bind(id, c.sub),
-    db.prepare("DELETE FROM join_attempts WHERE activity_id = ? AND member_id = ?").bind(id, c.sub),
   ]);
   return { activityId: id, status: "active" };
 });
-// 組別獎勵（老師設定）：第幾名的組別，每位成員得到什麼；排名方式（加總／平均）
+// 組別獎勵（班主任／助教設定）：第幾名的組別（以組內成員的平均分數排名），每位成員得到什麼
 on("PUT", "/activities/:id/group-rewards", async (c, [id], req) => {
   needTeacher(await access(c, id));
   const b = await body(req);
   const db = c.env.DB;
   const st: ReturnType<typeof db.prepare>[] = [];
-  if ("mode" in b) {
-    const mode = str(b.mode, 4);
-    if (mode !== "sum" && mode !== "avg") fail(400, "排名方式只能是加總或平均");
-    st.push(db.prepare("UPDATE activities SET group_reward_mode = ? WHERE id = ?").bind(mode, id));
-  }
   if ("rewards" in b) {
     if (!Array.isArray(b.rewards) || b.rewards.length > 10) fail(400, "組別獎勵最多設定 10 個名次");
     const seen = new Set<number>();

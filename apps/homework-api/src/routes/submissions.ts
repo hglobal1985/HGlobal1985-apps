@@ -75,7 +75,7 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
     .bind(declared == null ? null : Math.round(declared), str(b.note, 1000), now(), late, now(), s.id)
     .run();
   await logEvent(c.env.DB, s, "submit", late ? "逾期補交" : "");
-  // 流程（杜杜龍 2026-12-02）：先通知組長（含副組長）確認；組長確認 OK 後才通知老師審核與評分。沒有組長可確認就直接通知老師。
+  // 流程（杜杜龍 2026-12-02）：先通知組長（含副組長）確認；組長確認 OK 後才通知班主任審核與評分。沒有組長可確認就直接通知班主任。
   if (leaderReview) {
     const leaders = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(item.activity_id, a.m!.groupId).all<Row>()).results;
     await notify(c.env.DB, leaders.map((l) => String(l.member_id)), "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
@@ -84,7 +84,7 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
   }
   return itemView(c, id);
 });
-// 存草稿：只存「申報數量」與「給老師的說明」，不改狀態（離開頁面前「儲存」用）
+// 存草稿：只存「申報數量」與「給班主任的說明」，不改狀態（離開頁面前「儲存」用）
 on("POST", "/items/:id/draft", async (c, [id], req) => {
   const b = await body(req);
   const { item, s } = await editableSubmission(c, id);
@@ -113,7 +113,7 @@ on("POST", "/files/:id/ticket", async (c, [id]) => {
   return { url: `/f/${t}` };
 });
 
-// 繳交（老師、組長、同組）
+// 繳交（班主任、組長、同組）
 on("GET", "/submissions/:id", async (c, [id]) => {
   const s = await c.env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(id).first<Row>();
   if (!s) fail(404, "找不到這份作業");
@@ -208,7 +208,7 @@ on("POST", "/reports", async (c, _p, req) => {
   if (!row) fail(404, "找不到檢舉的內容");
   await canSeeSubmission(c, row!);
   await c.env.DB.prepare("INSERT INTO reports (id, activity_id, target, member_id, reason) VALUES (?, ?, ?, ?, ?)").bind(rid(), row!.activity_id, target, c.sub, str(b.reason, 300)).run();
-  const managers = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND role = 'manager' AND status = 'active'").bind(row!.activity_id).all<Row>()).results.map((r) => String(r.member_id));
+  const managers = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND role IN ('manager', 'teacher') AND status = 'active'").bind(row!.activity_id).all<Row>()).results.map((r) => String(r.member_id));
   await notify(c.env.DB, managers, "有人檢舉內容", "請到作業裡查看並處理。", `/item/${row!.item_id}`);
   return { ok: true };
 });

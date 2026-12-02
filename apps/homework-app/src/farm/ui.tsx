@@ -61,7 +61,7 @@ export function Coin({ size = 24, spin }: { size?: number; spin?: boolean }) {
   );
 }
 
-/** 作物：種子 → 發芽 → 開花（已送出）→ 結果（老師已通過）。 */
+/** 作物：種子 → 發芽 → 開花（已送出）→ 結果（班主任已通過）。 */
 export type CropState = "none" | "draft" | "submitted" | "leader_ok" | "graded" | "returned";
 const CROP_ART: Record<CropState, ArtName> = { none: "seed", draft: "sprout", submitted: "flower", leader_ok: "flowerGold", graded: "tomato", returned: "wilt" };
 export function Crop({ state, size = 32, delay = 0 }: { state: CropState; size?: number; delay?: number }) {

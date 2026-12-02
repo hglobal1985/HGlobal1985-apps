@@ -44,7 +44,7 @@ export default function ExplorePage() {
           <Chip label={`${v.lessons} ${v.periodUnit === "個月" ? "個月" : v.periodUnit}`} />
           <Chip label={`${v.students} 位學員`} />
         </View>
-        {v.summary ? <T>{v.summary}</T> : <T small muted>老師還沒有寫課程說明。</T>}
+        {v.summary ? <T>{v.summary}</T> : <T small muted>班主任還沒有寫課程說明。</T>}
       </FarmPanel>
       {v.lessonsDetail.map((l) => (
         <FarmPanel key={l.id} gap={8}>
@@ -62,7 +62,7 @@ export default function ExplorePage() {
       {v.groupRewards.length ? (
         <FarmPanel tone="wood" gap={6}>
           <GameText size={16}>組別獎勵</GameText>
-          <T tiny muted>{v.groupRewardMode === "avg" ? "依各組成員的平均分數排名" : "依各組成員的總分加總排名"}；得獎組別每位成員各得一份。</T>
+          <T tiny muted>依各組成員的平均分數排名；得獎組別每位成員各得一份。</T>
           {v.groupRewards.filter((g) => hasReward(g.reward)).map((g) => (
             <View key={g.rank} style={{ gap: 4 }}>
               <T small bold>{`第 ${g.rank} 名的組別，每人得到`}</T>
@@ -78,12 +78,12 @@ export default function ExplorePage() {
       ) : v.hasPassword ? (
         <FarmPanel tone="gold" gap={8}>
           <GameText size={16}>加入課程</GameText>
-          <Field label="課程密碼（3～12 位數字）" value={pw} onChangeText={(t) => setPw(t.replace(/\D/g, "").slice(0, 12))} keyboardType="numeric" placeholder="向老師索取密碼" maxLength={12} secureTextEntry={false} />
+          <Field label="課程密碼（3～12 位數字）" value={pw} onChangeText={(t) => setPw(t.replace(/\D/g, "").slice(0, 12))} keyboardType="numeric" placeholder="向班主任索取密碼" maxLength={12} secureTextEntry={false} />
           <Btn flex={false} label="加入課程" busy={busy} disabled={pw.length < 3} onPress={join} />
-          <T tiny muted>輸入錯誤太多次會暫時鎖住。也可以請老師給你加入連結，連結不用密碼。</T>
+          <T tiny muted>輸入錯誤太多次會暫時鎖住。也可以請班主任給你加入連結，連結不用密碼。</T>
         </FarmPanel>
       ) : (
-        <Note>這門課程沒有開放從清單加入，請向老師索取加入連結。</Note>
+        <Note>這門課程沒有開放從清單加入，請向班主任索取加入連結。</Note>
       )}
     </Screen>
   );

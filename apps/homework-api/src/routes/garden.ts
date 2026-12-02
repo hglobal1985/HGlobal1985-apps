@@ -2,8 +2,8 @@
  * 後花園（杜杜龍 2026-12-02，取代原本的「展覽館」）：同一份作業所有同學的花園，一次給 App 畫成可左右拖曳、可放大縮小的地圖。
  * - 位置依總分排（一律公開）；每天結算一次（garden_ranks），同一天內不亂跳，並與前一天比較給「上升／下降」。
  * - 顯示本名（people.legal_name，沒有就退回顯示名稱）。
- * - 老師標記的優秀作品（showcase）在對應同學的花園有記號，點了看作品。
- * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
+ * - 班主任標記的優秀作品（showcase）在對應同學的花園有記號，點了看作品。
+ * - 分數：只有班主任、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
 import { decoLayout } from "./farm.ts";
@@ -46,7 +46,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
   const prevDay = (await db.prepare("SELECT MAX(day) AS d FROM garden_ranks WHERE activity_id = ? AND day < ?").bind(id, day).first<Row>())?.d;
   const prev = new Map<string, number>(prevDay ? (await db.prepare("SELECT member_id, pos FROM garden_ranks WHERE activity_id = ? AND day = ?").bind(id, String(prevDay)).all<Row>()).results.map((r) => [String(r.member_id), n(r.pos)]) : []);
 
-  // 花園外觀：每個作業項目一格（依堂次、項目順序）；商店買的小動物與裝飾；老師標記的優秀作品
+  // 花園外觀：每個作業項目一格（依堂次、項目順序）；商店買的小動物與裝飾；班主任標記的優秀作品
   const lessons = (await db.prepare("SELECT id, title FROM lessons WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
   const items = (await db.prepare("SELECT i.id, i.lesson_id FROM items i JOIN lessons l ON l.id = i.lesson_id WHERE i.activity_id = ? ORDER BY l.position, i.position").bind(id).all<Row>()).results;
   const subs = new Map<string, string>(
@@ -108,7 +108,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       };
     })
     .sort((x, y) => x.pos - y.pos);
-  // 老師與管理員（可能很多位）：不排名、沒有花園縮圖，只在地球上方顯示頭像、名字與獎銜（獎銜是 Amway 資料，只有本人看得到自己的）
+  // 班主任與助教（可能很多位）：不排名、沒有花園縮圖，只在地球上方顯示頭像、名字與獎銜（獎銜是 Amway 資料，只有本人看得到自己的）
   const staff = (
     await db
       .prepare("SELECT m.member_id, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN people p ON p.member_id = m.member_id WHERE m.activity_id = ? AND m.role IN ('teacher', 'manager') AND m.status = 'active' ORDER BY m.joined_at")
@@ -116,7 +116,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       .all<Row>()
   ).results;
   // 獎銜不在這裡查（中央查詢要等外部服務、會拖慢整張地圖）：前端另外呼叫 /garden/cards 整批取得再合併（杜杜龍 2026-12-02：後花園讀取太慢）
-  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: null }));
+  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "班主任"), avatarUrl: (t.avatar_url as string) ?? null, rank: null }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
 });
 
@@ -138,7 +138,7 @@ on("GET", "/activities/:id/garden/:member/country", async (c, [id, member]) => {
   return { country: await memberCountry(c.env.CENTRAL_SERVICE_SECRET, String(member)) };
 });
 
-/** 整批的獎銜與中心（後花園一開就載入，點同學或老師的資訊卡時立刻有資料；杜杜龍 2026-12-02）。回傳 { 會員編號: { rank, center } }。 */
+/** 整批的獎銜與中心（後花園一開就載入，點同學或班主任的資訊卡時立刻有資料；杜杜龍 2026-12-02）。回傳 { 會員編號: { rank, center } }。 */
 on("GET", "/activities/:id/garden/cards", async (c, [id]) => {
   const a = await access(c, id);
   needActive(a);

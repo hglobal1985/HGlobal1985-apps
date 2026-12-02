@@ -39,7 +39,7 @@ test("公開探索：所有人看得到課程、項目與獎勵；草稿看不�
   assert.equal((await call("zoe", "GET", `/activities/${id}`)).status, 403);
 });
 
-test("加入密碼：3～12 位數字；沒設不能從清單加入；錯誤太多次鎖住；連結加入不用密碼；已加入的人看得到密碼", async () => {
+test("加入密碼：3～12 位數字；沒設不能從清單加入；連結加入不用密碼；已加入的人看得到密碼", async () => {
   const { call } = setup();
   const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
   await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
@@ -61,16 +61,12 @@ test("加入密碼：3～12 位數字；沒設不能從清單加入；錯誤太�
   assert.equal((await call<ExploreCard[]>("amy", "GET", "/explore")).data[0].joined, true);
   // 用連結加入不用密碼
   assert.equal((await call("bob", "POST", `/join/${(await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode}`)).status, 200);
-  // 猜密碼：錯 5 次就鎖住，之後連正確的也要等
-  for (let i = 0; i < 5; i += 1) assert.equal((await call("cat", "POST", `/explore/${id}/join`, { password: `90${i}` })).status, 400);
-  const locked = await call("cat", "POST", `/explore/${id}/join`, { password: "2468" });
-  assert.equal(locked.status, 429);
   // 取消密碼
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { joinPassword: "" })).status, 200);
   assert.equal((await call<ExploreCard[]>("amy", "GET", "/explore")).data[0].hasPassword, false);
 });
 
-test("實體獎勵：獎金金額檢查、可清除；組別獎勵依排名（加總／平均）給每位成員，老師才看得到名單", async () => {
+test("實體獎勵：獎金金額檢查、可清除；組別獎勵依整組平均分數排名、給每位成員，老師才看得到名單", async () => {
   const { call } = setup();
   const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
   const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂" })).data.id;
@@ -89,10 +85,9 @@ test("實體獎勵：獎金金額檢查、可清除；組別獎勵依排名（�
   for (const [s, g] of [["amy", ga], ["bob", ga], ["cat", gb]] as const) await call("admin1", "POST", `/activities/${id}/people/${s}`, { action: "group", groupId: g });
   // 沒有分數時全部 0 分：先只驗證設定與回傳格式
   assert.equal((await call("amy", "PUT", `/activities/${id}/group-rewards`, { rewards: [] })).status, 403, "學員不能設定");
-  assert.equal((await call("admin1", "PUT", `/activities/${id}/group-rewards`, { mode: "avg", rewards: [{ rank: 1, cash: 300, gift: "", sticker: "金色貼紙" }, { rank: 2, gift: "鉛筆" }, { rank: 1, cash: 1 }] })).status, 400, "名次不能重複");
-  assert.equal((await call("admin1", "PUT", `/activities/${id}/group-rewards`, { mode: "avg", rewards: [{ rank: 1, cash: 300, sticker: "金色貼紙" }, { rank: 2, gift: "鉛筆" }, { rank: 3 }] })).status, 200);
+  assert.equal((await call("admin1", "PUT", `/activities/${id}/group-rewards`, { rewards: [{ rank: 1, cash: 300, gift: "", sticker: "金色貼紙" }, { rank: 2, gift: "鉛筆" }, { rank: 1, cash: 1 }] })).status, 400, "名次不能重複");
+  assert.equal((await call("admin1", "PUT", `/activities/${id}/group-rewards`, { rewards: [{ rank: 1, cash: 300, sticker: "金色貼紙" }, { rank: 2, gift: "鉛筆" }, { rank: 3 }] })).status, 200);
   const rk = (await call<RankView>("admin1", "GET", `/activities/${id}/ranking`)).data;
-  assert.equal(rk.rewardMode, "avg");
   assert.equal(rk.groupRewards.length, 2, "沒有任何獎勵內容的名次不會存");
   const ra = rk.houses.find((h) => h.name === "A 組")!;
   assert.ok(ra.members === 2);
@@ -101,4 +96,20 @@ test("實體獎勵：獎金金額檢查、可清除；組別獎勵依排名（�
   const st = (await call<RankView>("amy", "GET", `/activities/${id}/ranking`)).data;
   assert.ok(st.houses.every((h) => h.memberNames === undefined), "學員看不到別組成員名字");
   assert.ok(st.houses.some((h) => h.reward), "學員看得到組別獎勵");
+});
+
+test("班主任與助教權限一樣：都能設定課程、項目、組別獎勵；學員不行", async () => {
+  const { call } = setup();
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
+  const t = (await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "teacher" })).data.code;
+  assert.equal((await call("tina", "POST", `/invite/${encodeURIComponent(t)}`)).status, 200);
+  const v = (await call<{ role: string }>("tina", "GET", `/activities/${id}`)).data;
+  assert.equal(v.role, "teacher", "保留實際身分給畫面顯示「班主任」");
+  const l = await call<{ id: string }>("tina", "POST", `/activities/${id}/lessons`, { title: "第一堂" });
+  assert.equal(l.status, 200, "班主任也能新增堂");
+  assert.equal((await call("tina", "PATCH", `/activities/${id}`, { joinPassword: "1357" })).status, 200);
+  assert.equal((await call("tina", "PUT", `/activities/${id}/group-rewards`, { rewards: [{ rank: 1, gift: "筆" }] })).status, 200);
+  assert.equal((await call("amy", "POST", `/explore/${id}/join`, { password: "1357" })).status, 200);
+  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { joinPassword: "9" })).status, 403, "學員不能改");
 });

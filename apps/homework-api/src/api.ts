@@ -193,7 +193,7 @@ export async function scheduled(env: Env): Promise<void> {
   // 檔案保存期限
   const today = new Date(t + 8 * 3600_000).toISOString().slice(0, 10);
   // 備份提醒（杜杜龍 2026-11-27）：活動結束隔天通知一次「請下載備份」，刪除前 30／7／1 天再提醒；
-  // 站內通知＋手機推播＋Email，通知管理員、老師與全體組員，連結直接開「一鍵下載備份」頁（老師以上是全部檔案，其他人是自己的）。
+  // 站內通知＋手機推播＋Email，通知助教、班主任與全體組員，連結直接開「一鍵下載備份」頁（班主任以上是全部檔案，其他人是自己的）。
   const acts = (await db.prepare("SELECT * FROM activities WHERE files_purged_at IS NULL AND (retention_until IS NOT NULL OR ends_on IS NOT NULL)").all<Row>()).results;
   for (const a of acts) {
     const until = retentionOf(a);

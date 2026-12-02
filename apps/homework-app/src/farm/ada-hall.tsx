@@ -31,7 +31,7 @@ const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", 
 
 /**
  * 美國總部亞達城的交誼廳（杜杜龍 2026-12-02）：所有功能放在同一個畫面、不用上下滑，沒有上方工具列；
- * 金色大理石牆＋玻璃展板的場景，下方是一排排功能按鈕（樣式同首頁「老師回覆」：圖示方框＋描邊字）；
+ * 金色大理石牆＋玻璃展板的場景，下方是一排排功能按鈕（樣式同首頁「班主任回覆」：圖示方框＋描邊字）；
  * 按一個功能就從下面拉起面板顯示內容（面板裡才可以捲動）。
  */
 /** 一組功能鈕的順序（B 款弧形排列，杜杜龍 2026-12-02；展覽館改名「後花園」，是整頁地圖，不開視窗）。 */
@@ -151,7 +151,7 @@ function SwitchHub({ x, y, onPress }: { x: number; y: number; onPress: () => voi
   );
 }
 
-/** 「切換課程」視窗：列出我所有的作業，點一門就換成那門作業的交誼廳（金幣、任務、小屋、排行都跟著換）。老師／管理員還有批改與管理入口。 */
+/** 「切換課程」視窗：列出我所有的作業，點一門就換成那門作業的交誼廳（金幣、任務、小屋、排行都跟著換）。班主任／助教還有批改與管理入口。 */
 function SwitchActivity({ current, go, onClose }: { current: string; go: (path: string) => void; onClose: () => void }) {
   const { me } = useSession();
   const home = useData<ActivityCard[]>("/home");
@@ -177,7 +177,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   return (
     <>
       <Field value={q} onChangeText={setQ} placeholder="🔍 搜尋全部課程（名稱、編號、主辦單位）" returnKeyType="search" autoCorrect={false} />
-      {!home.data.length && !kw ? <Empty title="還沒有作業" note="請點作業管理員給你的加入連結，或從下方「其他課程」輸入課程密碼加入。" /> : null}
+      {!home.data.length && !kw ? <Empty title="還沒有作業" note="請點助教給你的加入連結，或從下方「其他課程」輸入課程密碼加入。" /> : null}
       {mine?.map((a) => {
         const teacher = a.role !== "student";
         return (
@@ -189,7 +189,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
               <View style={{ flex: 1, minWidth: 0 }}>
                 <GameText size={16}>{a.title}</GameText>
                 <T small muted>
-                  {[statusText(a), teacher ? (a.role === "manager" ? "管理員" : "老師") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
+                  {[statusText(a), teacher ? (a.role === "manager" ? "助教" : "班主任") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
                 </T>
                 {/* 標籤放在文字下方（杜杜龍 2026-12-02 截圖：標籤太寬把課程名稱擠成一字一行） */}
                 <View style={{ flexDirection: "row", marginTop: 6 }}>
@@ -199,10 +199,10 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
             </View>
             {(teacher || a.isLeader || a.isVice) ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {/* 批改的唯一入口（杜杜龍 2026-12-02）：老師、管理員、組長都從這顆按鈕進批改台 */}
+                {/* 批改的唯一入口（杜杜龍 2026-12-02）：班主任、助教、組長都從這顆按鈕進批改台 */}
                 <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
                 {teacher ? <Btn small flex={false} kind="grey" label="名單與成績" onPress={() => go(`/scores/${a.id}`)} /> : null}
-                {a.role === "manager" ? <Btn small flex={false} kind="grey" label="設定" onPress={() => go(`/manage/${a.id}`)} /> : null}
+                {teacher ? <Btn small flex={false} kind="grey" label="設定" onPress={() => go(`/manage/${a.id}`)} /> : null}
               </View>
             ) : null}
           </FarmPanel>
@@ -236,7 +236,7 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
       </FarmPanel>
       <FarmPanel gap={4}>
         <GameText size={16}>經驗值與金幣怎麼來？</GameText>
-        <T small>經驗值（升等級）：老師每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
+        <T small>經驗值（升等級）：班主任每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
         <T small>金幣（買商店東西）：只有完成下面的任務、按「領獎勵」才會拿到，每個任務每門課只能領一次；買東西花的是金幣，不影響成績和等級。</T>
       </FarmPanel>
       {v.tasks.map((t) => (
@@ -487,7 +487,7 @@ function Rank({ id }: { id: string }) {
   const teacher = !!act.data && act.data.role !== "student";
   return (
     <>
-      <T small muted>小屋排行比的是全組的{v.rewardMode === "avg" ? "平均分數（成員成績分數加總÷人數）" : "總金幣（成績分數加總）"}。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
+      <T small muted>小屋排行比的是全組的平均分數（全組成員成績分數加總÷人數）。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
       {v.groupRewards.length || teacher ? (
         <FarmPanel tone="wood" gap={6}>
           <GameText size={16}>組別獎勵</GameText>
@@ -496,12 +496,12 @@ function Rank({ id }: { id: string }) {
               <T small bold>{`第 ${g.rank} 名的小屋，每位成員得到`}</T>
               <RewardChips reward={g.reward} />
             </View>
-          )) : <T small muted>還沒有設定。老師可以設定前幾名的小屋有什麼實體獎勵。</T>}
+          )) : <T small muted>還沒有設定。班主任可以設定前幾名的小屋有什麼實體獎勵。</T>}
           {teacher ? <Btn small flex={false} kind="grey" label="設定組別獎勵" onPress={() => setEditing(true)} /> : null}
         </FarmPanel>
       ) : null}
-      {teacher ? <GroupRewardSheet open={editing} id={id} mode={v.rewardMode} rewards={v.groupRewards} onClose={() => setEditing(false)} onDone={() => void r.reload()} /> : null}
-      {!v.houses.length ? <Empty title="還沒有小屋" note="老師建好分組後這裡就會出現。" /> : null}
+      {teacher ? <GroupRewardSheet open={editing} id={id} rewards={v.groupRewards} onClose={() => setEditing(false)} onDone={() => void r.reload()} /> : null}
+      {!v.houses.length ? <Empty title="還沒有小屋" note="班主任建好分組後這裡就會出現。" /> : null}
       {v.houses.map((h) => (
         <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -511,7 +511,7 @@ function Rank({ id }: { id: string }) {
               <GameText size={16}>{h.name}{h.mine ? "（我的小屋）" : ""}</GameText>
               <T tiny muted>{h.members} 位居民</T>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={18}>{v.rewardMode === "avg" ? h.score : h.total}</GameText></View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={18}>{h.score}</GameText></View>
           </View>
           {h.reward ? (
             <>
@@ -530,7 +530,7 @@ function Rank({ id }: { id: string }) {
       ))}
       {v.personal ? (
         <>
-          <GameText size={16}>個人排行（老師有開放）</GameText>
+          <GameText size={16}>個人排行（班主任有開放）</GameText>
           {v.personal.map((p) => (
             <FarmPanel key={`${p.rank}-${p.name}-${p.mine}`} tone={p.mine ? "gold" : "cream"} gap={0}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -586,7 +586,7 @@ function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; err
   );
 }
 
-/** 詳細分組名單（杜杜龍 2026-12-02）：老師與管理員看得到全部小屋（每位成員、組長、副組長、目前總分）、尚未分組的人與老師；學員只看得到自己這一組。 */
+/** 詳細分組名單（杜杜龍 2026-12-02）：班主任與助教看得到全部小屋（每位成員、組長、副組長、目前總分）、尚未分組的人與班主任；學員只看得到自己這一組。 */
 function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; error: string | null }; mineGroupId: string | null }) {
   const p = people.data;
   if (!p) return people.error ? <Note tone="bad">{people.error}</Note> : <Loading />;
@@ -604,7 +604,7 @@ function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; er
     <>
       <FarmPanel tone="wood" gap={2}>
         <GameText size={18}>{mineGroupId && p.groups.length === 1 ? "本組名單" : "全部小屋的分組名單"}</GameText>
-        <T small muted>{p.groups.length ? `${p.groups.length} 間小屋・${p.groups.reduce((n, g) => n + g.members.length, 0)} 位學員` : "老師建好分組後這裡就會出現。"}</T>
+        <T small muted>{p.groups.length ? `${p.groups.length} 間小屋・${p.groups.reduce((n, g) => n + g.members.length, 0)} 位學員` : "班主任建好分組後這裡就會出現。"}</T>
       </FarmPanel>
       {p.groups.map((g) => (
         <FarmPanel key={g.id} tone={g.id === mineGroupId ? "gold" : "cream"} gap={4}>
@@ -624,7 +624,7 @@ function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; er
       ) : null}
       {p.staff.length ? (
         <FarmPanel gap={4}>
-          <GameText size={16}>老師與管理員</GameText>
+          <GameText size={16}>班主任與助教</GameText>
           {p.staff.map(row)}
         </FarmPanel>
       ) : null}
@@ -632,7 +632,7 @@ function Roster({ people, mineGroupId }: { people: { data: PeopleView | null; er
   );
 }
 
-/** 分享：組長發送分組連結（邀請組員）、管理員邀請組長／老師、分享作業加入連結——全部集中在小屋（杜杜龍 2026-12-02）。 */
+/** 分享：組長發送分組連結（邀請組員）、助教邀請組長／班主任、分享作業加入連結——全部集中在小屋（杜杜龍 2026-12-02）。 */
 function ShareSection({ id, v, people }: { id: string; v: ActivityView; people: { data: PeopleView | null; error: string | null } }) {
   const p = people.data;
   if (!p) return people.error ? <Note tone="bad">{people.error}</Note> : <Loading />;
@@ -674,16 +674,16 @@ function ShareSection({ id, v, people }: { id: string; v: ActivityView; people: 
           flex={false}
           kind="grey"
           icon="school-outline"
-          label="產生老師邀請連結"
+          label="產生班主任邀請連結"
           onPress={() =>
             run(async () => {
               const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-              await shareLink(`/${r.code}`, joinText("老師", courseLabel(v.activity), "（24 小時內有效，只能一人使用）"));
+              await shareLink(`/${r.code}`, joinText("班主任", courseLabel(v.activity), "（24 小時內有效，只能一人使用）"));
             })
           }
         />
       ) : null}
-      {!p.canManage ? <T small muted>組員點這個連結登入，就會直接加入你這一組；你會收到通知。</T> : <T small muted>老師邀請連結 24 小時有效、只能一人使用；組長邀請連結 7 天有效。</T>}
+      {!p.canManage ? <T small muted>組員點這個連結登入，就會直接加入你這一組；你會收到通知。</T> : <T small muted>班主任邀請連結 24 小時有效、只能一人使用；組長邀請連結 7 天有效。</T>}
     </FarmPanel>
   );
 }

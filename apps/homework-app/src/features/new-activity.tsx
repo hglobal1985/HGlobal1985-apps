@@ -45,7 +45,7 @@ export function NewActivity({ open, onClose, onDone }: { open: boolean; onClose:
       <Field label="作業名稱" value={title} onChangeText={setTitle} placeholder="例如：美力之星 第二屆" />
       <Field label="開始日期（選填）" value={start} onChangeText={setStart} placeholder="2026/12/05" />
       <Field label="結束日期（選填）" value={end} onChangeText={setEnd} placeholder="2027/02/20" />
-      <T small muted>建立後先是草稿，只有你和老師看得到。設定好每一堂與作業項目再開放。</T>
+      <T small muted>建立後先是草稿，只有你和班主任看得到。設定好每一堂與作業項目再開放。</T>
     </Sheet>
   );
 }

@@ -304,7 +304,7 @@ const SOIL = "#a8692f";
 const GRASS = "#58bf5c";
 const LEAF = "#2f8f4a";
 
-/** 一朵花（依作業狀態）：草稿＝發芽含苞、已繳＝粉紅花、組長通過＝金花、老師批改＝盛開的大花。 */
+/** 一朵花（依作業狀態）：草稿＝發芽含苞、已繳＝粉紅花、組長通過＝金花、班主任批改＝盛開的大花。 */
 function flowerSvg(x: number, y: number, r: number, st: PlotState): string {
   let g = `<path d="M${x.toFixed(1)} ${(y + r * 1.2).toFixed(1)}V${(y + r * 0.2).toFixed(1)}" stroke="${LEAF}" stroke-width="${Math.max(1.6, r * 0.22).toFixed(1)}" stroke-linecap="round"/>`;
   g += E(x - r * 0.62, y + r * 0.8, r * 0.55, r * 0.26, "#7fd27a", 1.5) + E(x + r * 0.62, y + r * 0.8, r * 0.55, r * 0.26, "#7fd27a", 1.5);
