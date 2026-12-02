@@ -12,8 +12,9 @@ import { celebrate } from "@/farm/fx";
 import { DockButton, OutlinedLabel, rememberActivity, useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
 import { NewActivity } from "@/features/new-activity";
-import { courseLabel, shareLink } from "@/features/share";
+import { courseLabel, joinText, shareLink } from "@/features/share";
 import { AdaTopBar } from "@/farm/ada-topbar";
+import { HallIcon, type HallIconKind } from "@/farm/hall-icons";
 import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
@@ -44,13 +45,13 @@ export function CourseHall({ id }: { id: string }) {
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [panel, setPanel] = useState<HallKey | "switch" | null>(null);
   useEffect(() => rememberActivity(id), [id]);
-  const buttons: { key: HallKey; label: string; art: ArtName; badge?: number }[] = [
+  const buttons: { key: HallKey; label: string; art?: ArtName; icon?: HallIconKind; badge?: number }[] = [
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
-    { key: "shop", label: "商店", art: "bag" },
-    { key: "garden", label: "後花園", art: "sign" },
+    { key: "shop", label: "商店", icon: "shop" },
+    { key: "garden", label: "後花園", icon: "garden" },
     { key: "rank", label: "排行", art: "trophy" },
     { key: "cert", label: "證書", art: "star" },
-    { key: "house", label: "小屋", art: "house" },
+    { key: "house", label: "小屋", icon: "cabin" },
   ];
   const label = panel === "switch" ? "選擇課程" : buttons.find((x) => x.key === panel)?.label;
   // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
@@ -96,7 +97,7 @@ export function CourseHall({ id }: { id: string }) {
         const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
+            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
           </View>
         );
       })}
@@ -440,10 +441,10 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
   return (
     <FarmPanel gap={8}>
       <GameText size={18}>分享連結</GameText>
-      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, `請點連結加入「${courseLabel(v.activity)}」`))} /> : null}
+      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, joinText("學員", courseLabel(v.activity))))} /> : null}
       {groups.map((g) => (
         <View key={g.id} style={{ gap: 6 }}>
-          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${courseLabel(v.activity, g.name)}」`))} /> : null}
+          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, joinText("學員", courseLabel(v.activity, g.name))))} /> : null}
           {p.canManage ? (
             <Btn
               flex={false}
@@ -453,7 +454,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
               onPress={() =>
                 run(async () => {
                   const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
-                  await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(v.activity, g.name)}」的組長（7 天內有效，只能一人使用）`);
+                  await shareLink(`/invite/${r.code}`, joinText("組長", courseLabel(v.activity, g.name), "（7 天內有效，只能一人使用）"));
                 })
               }
             />
@@ -469,7 +470,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
           onPress={() =>
             run(async () => {
               const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-              await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(v.activity)}」的老師（24 小時內有效）`);
+              await shareLink(`/invite/${r.code}`, joinText("老師", courseLabel(v.activity), "（24 小時內有效，只能一人使用）"));
             })
           }
         />

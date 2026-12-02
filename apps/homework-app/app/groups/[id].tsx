@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { ActivityView, PeopleView, Person } from "@homework/contract";
 import { api } from "@/api/client";
-import { courseLabel, shareLink } from "@/features/share";
+import { courseLabel, joinText, shareLink } from "@/features/share";
 import { PageHead } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Sprite } from "@/farm/sprite";
@@ -146,7 +146,7 @@ export default function Groups() {
                 onPress={async () => {
                   try {
                     const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
-                    await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(act, g.name)}」的組長（7 天內有效，只能一人使用）`);
+                    await shareLink(`/invite/${r.code}`, joinText("組長", courseLabel(act, g.name), "（7 天內有效，只能一人使用）"));
                   } catch (e) {
                     flashError(e);
                   }
@@ -157,7 +157,7 @@ export default function Groups() {
           {g.joinCode ? (
             <Card style={{ flexDirection: "row", alignItems: "center" }}>
               <T small muted style={{ flex: 1 }}>組員點這一組的連結登入，就會申請加入「{g.name}」</T>
-              <Btn small flex={false} label="分享連結" onPress={() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${courseLabel(act, g.name)}」`)} />
+              <Btn small flex={false} label="分享連結" onPress={() => shareLink(`/join/${g.joinCode}`, joinText("學員", courseLabel(act, g.name)))} />
             </Card>
           ) : null}
           <Card style={{ gap: 0 }}>{g.members.length ? g.members.map((p) => person(p)) : <T small muted>還沒有組員</T>}</Card>
@@ -186,7 +186,7 @@ export default function Groups() {
             onPress={async () => {
               try {
                 const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-                await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(act)}」的老師（24 小時內有效）`);
+                await shareLink(`/invite/${r.code}`, joinText("老師", courseLabel(act), "（24 小時內有效，只能一人使用）"));
               } catch (e) {
                 flashError(e);
               }

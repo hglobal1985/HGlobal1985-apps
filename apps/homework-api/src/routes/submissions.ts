@@ -1,7 +1,7 @@
 /** 寰宇繳作業系統 API 網址：學員繳交、下載憑證、批改、留言與檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
 import { KINDS, LIMITS, type Kind } from "../contract.ts";
 import type { D1Database } from "../env.ts";
-import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, logEvent, membership, needActive, needManager, needTeacher, notify, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
+import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, logEvent, membership, needActive, needManager, needTeacher, notify, notifyTeachers, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
 
 // 學員繳交
 on("GET", "/items/:id", async (c, [id]) => itemView(c, id));
@@ -75,9 +75,12 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
     .bind(declared == null ? null : Math.round(declared), str(b.note, 1000), now(), late, now(), s.id)
     .run();
   await logEvent(c.env.DB, s, "submit", late ? "逾期補交" : "");
+  // 流程（杜杜龍 2026-12-02）：先通知組長（含副組長）確認；組長確認 OK 後才通知老師審核與評分。沒有組長可確認就直接通知老師。
   if (leaderReview) {
     const leaders = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(item.activity_id, a.m!.groupId).all<Row>()).results;
-    if (leaders.length) await notify(c.env.DB, leaders.map((l) => String(l.member_id)), "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
+    await notify(c.env.DB, leaders.map((l) => String(l.member_id)), "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
+  } else {
+    await notifyTeachers(c.env.DB, String(item.activity_id), "有作業待評分", `「${card.name}」有學員送出，請審核評分。`, `/review/${item.activity_id}`);
   }
   return itemView(c, id);
 });
@@ -145,6 +148,8 @@ on("POST", "/submissions/:id/leader-ok", async (c, [id], req) => {
   if (s!.status !== "submitted") fail(400, "這份作業已不在等你確認");
   await c.env.DB.prepare("UPDATE submissions SET status = 'leader_ok', leader_note = ?, updated_at = ? WHERE id = ?").bind(str((await body(req)).note, 500), now(), id).run();
   await logEvent(c.env.DB, s!, "leader_ok");
+  const it = await c.env.DB.prepare("SELECT name FROM items WHERE id = ?").bind(s!.item_id).first<Row>();
+  await notifyTeachers(c.env.DB, String(s!.activity_id), "組長已確認，請評分", `「${it?.name ?? "作業"}」組長確認 OK，請審核評分。`, `/review/${s!.activity_id}`);
   return { ok: true };
 });
 on("POST", "/items/:id/onsite", async (c, [id], req) => {

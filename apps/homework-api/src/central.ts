@@ -61,6 +61,23 @@ export async function memberRankLabels(secret: string | undefined, subs: string[
   return out;
 }
 
+let lastCenters: string[] = [];
+/**
+ * 主辦單位清單（杜杜龍 2026-12-02）：**唯一的正本是會員中心**（地區教育中心詞庫 GET /v1/vocab/suggestions?pool=education_center）。
+ * 本 App 不可自行新增名稱；查不到時回傳最近一次成功取得的清單（還沒成功過就是空陣列）；失敗不快取。
+ */
+export async function centerList(token: string): Promise<string[]> {
+  const fresh = await cached("centers", 300_000, async (): Promise<string[] | undefined> => {
+    const res = await callCentral(token, "/v1/vocab/suggestions?pool=education_center&q=");
+    if (!res?.ok) return undefined;
+    const b = (await res.json().catch(() => null)) as { suggestions?: unknown[] } | null;
+    const list = (b?.suggestions ?? []).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 300);
+    return list.length ? list : undefined;
+  });
+  if (fresh?.length) lastCenters = fresh;
+  return lastCenters;
+}
+
 /** 記憶體快取（只放記憶體，不落地）。失敗不快取。 */
 const memo = new Map<string, { value: unknown; until: number }>();
 async function cached<T>(key: string, ttlMs: number, load: () => Promise<T | undefined>): Promise<T | undefined> {

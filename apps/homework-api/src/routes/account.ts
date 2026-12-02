@@ -2,7 +2,7 @@
 import { THEME_IDS, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
-import { ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
+import { centerList, ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
 import { PUSH_SUBJECT, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
 
 on("GET", "/me", async (c) => {
@@ -88,8 +88,8 @@ on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   const lessonMap = new Map<string, string>(lessons.map((l) => [String(l.id), rid()]));
   const st = [
     db
-      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, status, join_approval, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.join_approval ?? 0, src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
+      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, status, join_approval, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.join_approval ?? 0, src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(nid, c.sub),
     ...groups.map((g) => db.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), nid, g.name, g.position, `${shortNo}/${g.short_no}`, g.short_no)),
     ...lessons.map((l) => db.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lessonMap.get(String(l.id)), nid, l.position, l.title, l.due_at ?? null)),
@@ -102,6 +102,8 @@ on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   for (let k = 0; k < st.length; k += 50) await db.batch(st.slice(k, k + 50));
   return { id: nid, shortNo };
 });
+// 主辦單位清單（正本在會員中心）
+on("GET", "/centers", async (c) => ({ centers: c.token.startsWith("dev:") ? ["測試中心"] : await centerList(c.token) }));
 on("GET", "/activities/:id", async (c, [id]) => activityView(c, id));
 on("PATCH", "/activities/:id", async (c, [id], req) => {
   const a = await access(c, id);
@@ -120,6 +122,16 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
     if (t && !/^\d{4}-\d{2}-\d{2}$/.test(t)) fail(400, `${what}日期格式不正確`);
     return t || null;
   };
+  if ("host" in b) {
+    // 主辦單位：只能是會員中心「地區教育中心」清單裡的名稱（查不到清單就不能改；清除＝空字串）
+    const h = str(b.host, 60);
+    if (h && h !== a.activity.host) {
+      const list = c.token.startsWith("dev:") ? [h] : await centerList(c.token);
+      if (!list.length) fail(503, "暫時查不到主辦單位清單，請稍後再試");
+      if (!list.includes(h)) fail(400, "主辦單位必須是會員中心的地區教育中心清單裡的名稱");
+    }
+    set("host", h || null);
+  }
   if ("startsOn" in b) set("starts_on", day(b.startsOn, "開始"));
   if ("endsOn" in b) set("ends_on", day(b.endsOn, "結束"));
   if (("startsOn" in b || "endsOn" in b) && ((("startsOn" in b ? day(b.startsOn, "開始") : (a.activity.starts_on as string | null)) ?? "") > (("endsOn" in b ? day(b.endsOn, "結束") : (a.activity.ends_on as string | null)) ?? "9999"))) fail(400, "結束日期不能早於開始日期");
