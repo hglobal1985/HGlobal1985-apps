@@ -1,246 +1,191 @@
 /**
- * 「美國總部亞達城」風格的各國國旗（杜杜龍 2026-12-02）：放在交誼廳兩側，每個國家一面，隨風自然飄動。
- * 飄揚做法（不用濾鏡、不切條，旗面完整一整塊）：旗以旗桿那一側為軸，隨風「翻動」——
- * 左右轉動（rotateY，旗面一下迎風一下側過去）＋ 上下微微歪斜（skewY）＋ 寬度一縮一放（scaleX）＋ 整面輕輕上下浮動，
- * 旗面上疊一層柔和的明暗，側過去時變暗、迎風時變亮。每面旗的風相位不同，所以不會整排同步。
- * 手機 App：全部國旗共用一個「風」的時鐘（native driver）。**網頁版：用 CSS 動畫（瀏覽器自己用 GPU 跑）**——網頁版的 Animated 沒有 native driver，
- * 會退回 JS 逐格計算，61 面旗一起飄會把畫面卡死（杜杜龍回報「國旗不會動」的原因之一），所以網頁版一定要走 CSS。旗是裝飾、動作小，所以**不跟著系統「減少動態效果」停止**。
+ * 交誼廳的「國旗景深走廊」（杜杜龍 2026-12-02）：61 國國旗左右各一排旗桿、由近到遠往中間消失點排開；
+ * 上下滑動（手機手指、網頁滑鼠滾輪、右下的 ▲▼ 鈕）＝在走廊裡前進／後退：最近的一對旗子變大、走到身後淡出，遠處的旗子一對一對走近。
+ * 放開手後會慢慢滑行再停到整對旗子（停下來時最前面一對是「目前看的國家」，下方顯示國名）；點遠處的旗子會直接走到它面前，點最近的旗子顯示國名。
+ * 只畫眼前的約 10 對（不是全部 61 面都畫），所以不卡、也不會因為一次畫太多而讓進交誼廳時整頁空白。
+ * 位置用「透視縮放」算：第 d 排的縮放 k＝1／(1＋0.5d)，旗桿底部沿著兩條往中間收斂的線排列；旗面細條依遠近用不同精細度（近：8 條＋明暗、中：5 條、遠：4 條）。
+ * 場景上方的四大基石展板不會被擋住：走廊區從展板底座下面開始。
  */
-import { useEffect, useMemo } from "react";
-import { Animated, Easing, Platform, Text, View } from "react-native";
-import { SvgXml } from "react-native-svg";
-import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
-import { Squish } from "./fx";
+import type React from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Platform, Text, View } from "react-native";
 import { flash } from "@/kit";
+import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
+import { WavingFlag } from "./ada-flag-wave";
+import { Squish } from "./fx";
 
-/** 共用的風：第一面旗出現時開始跑，全部離開畫面就停。 */
-const wind = new Animated.Value(0);
-let windUsers = 0;
-let windLoop: Animated.CompositeAnimation | null = null;
-function useWind(): Animated.Value {
-  useEffect(() => {
-    windUsers += 1;
-    if (!windLoop) {
-      windLoop = Animated.loop(Animated.timing(wind, { toValue: 1, duration: 2400, easing: Easing.linear, useNativeDriver: true }));
-      windLoop.start();
-    }
-    return () => {
-      windUsers -= 1;
-      if (windUsers <= 0 && windLoop) {
-        windLoop.stop();
-        windLoop = null;
-        wind.setValue(0);
-      }
-    };
+const INK = "#4a3a5a";
+const ROWS = Math.ceil(AMWAY_MARKETS.length / 2);
+const FLAG_W = 76; // 最近那一面旗的寬度（像素）
+const K = 0.5; // 透視強度：愈大，遠近縮放愈明顯
+const FAR = 9; // 看得到前方幾排（超過就不畫）
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.7);
+const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / 0.9, 0, 1) : clamp((FAR - d) / 2.2, 0, 1));
+const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
+
+type Pole = { m: Market; r: number; side: 0 | 1; i: number };
+const POLES: Pole[] = AMWAY_MARKETS.map((m, i) => ({ m, i, r: Math.floor(i / 2), side: (i % 2) as 0 | 1 }));
+
+export function FlagDepth({ width, height }: { width: number; height: number }) {
+  const [pos, setPos] = useState(0);
+  const posRef = useRef(0);
+  const raf = useRef<number | null>(null);
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  const STEP = Math.max(90, height * 0.3); // 手指滑動多少像素＝前進一排
+  const set = useCallback((v: number) => {
+    posRef.current = v;
+    setPos(v);
   }, []);
-  return wind;
-}
+  const stop = useCallback(() => {
+    if (raf.current !== null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+  }, []);
+  /** 滑順地走到第 target 排（停在整對旗子上）。 */
+  const glide = useCallback(
+    (target: number, ms = 280) => {
+      stop();
+      const from = posRef.current;
+      const to = clamp(Math.round(target), 0, ROWS - 1);
+      if (Math.abs(to - from) < 0.002) return set(to);
+      const t0 = Date.now();
+      const tick = () => {
+        const t = Math.min(1, (Date.now() - t0) / ms);
+        set(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+        raf.current = t < 1 ? requestAnimationFrame(tick) : null;
+      };
+      raf.current = requestAnimationFrame(tick);
+    },
+    [set, stop],
+  );
+  /** 放開手後依速度（排／秒）慢慢滑行，速度小了就停到最近的一對。 */
+  const fling = useCallback(
+    (v0: number) => {
+      stop();
+      let v = clamp(v0, -9, 9);
+      let last = Date.now();
+      const tick = () => {
+        const now = Date.now();
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        let p = posRef.current + v * dt;
+        v *= Math.exp(-dt * 3.4);
+        if (p < 0 || p > ROWS - 1) {
+          p = clamp(p, 0, ROWS - 1);
+          v = 0;
+        }
+        set(p);
+        if (Math.abs(v) < 0.35) {
+          raf.current = null;
+          glide(p, 240);
+        } else raf.current = requestAnimationFrame(tick);
+      };
+      raf.current = requestAnimationFrame(tick);
+    },
+    [glide, set, stop],
+  );
+  useEffect(() => stop, [stop]);
 
-const KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
-const shadeXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#101030" stop-opacity=".0"/><stop offset=".35" stop-color="#101030" stop-opacity=".18"/><stop offset=".6" stop-color="#ffffff" stop-opacity=".14"/><stop offset="1" stop-color="#101030" stop-opacity=".3"/></linearGradient></defs><rect width="100" height="60" fill="url(#s)"/></svg>`;
+  const start = useRef(0);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderGrant: () => {
+          stop();
+          start.current = posRef.current;
+        },
+        onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / STEP, -0.3, ROWS - 0.7)),
+        onPanResponderRelease: (_, g) => fling((-g.vy * 1000) / STEP),
+        onPanResponderTerminate: () => glide(posRef.current),
+      }),
+    [STEP, fling, glide, set, stop],
+  );
 
-/**
- * 柔軟布料的飄揚（杜杜龍 2026-12-02）：旗面切成 5～10 條細直條，每條上下浮動的相位順著旗面「從旗桿傳到旗尾」，
- * 靠旗桿的地方幾乎不動、愈到旗尾起伏愈大，像布被風吹出一道道波浪；每條再疊一層明暗，波峰亮、波谷暗，更像有皺褶的布。
- * 起伏用「自己高度的百分比」，所以所有大小的旗共用同一份關鍵影格。
- */
-const stripCount = (w: number) => (w >= 56 ? 10 : w >= 34 ? 7 : 5);
-const WAVE_K = 3.6; // 旗面上一個波長佔多少弧度
-const waveY = (u: number, t: number) => {
-  const ph = Math.PI * 2 * t - u * WAVE_K;
-  return (Math.sin(ph) * 7 + Math.sin(ph * 2.1 + 1) * 1.6) * Math.pow(u, 1.15); // 單位：旗高的 %
-};
-const waveShade = (u: number, t: number) => 0.08 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
-const webCache = new Map<string, { move: Record<string, object>; shade: Record<string, object> }>();
-function webKeys(n: number, i: number) {
-  const key = `${n}-${i}`;
-  let c = webCache.get(key);
-  if (!c) {
-    const u = (i + 0.5) / n;
-    const frames = Array.from({ length: 17 }, (_, j) => j / 16);
-    c = {
-      move: Object.fromEntries(frames.map((t) => [`${Math.round(t * 100)}%`, { transform: `translateY(${waveY(u, t).toFixed(2)}%)` }])),
-      shade: Object.fromEntries(frames.map((t) => [`${Math.round(t * 100)}%`, { opacity: Number(waveShade(u, t).toFixed(3)) }])),
+  // 網頁：滑鼠滾輪＝前進後退（停手 0.15 秒後停到整對）
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const el = box.current as unknown as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      stop();
+      set(clamp(posRef.current + e.deltaY / (STEP * 1.4), -0.3, ROWS - 0.7));
+      clearTimeout(timer);
+      timer = setTimeout(() => glide(posRef.current), 150);
     };
-    webCache.set(key, c);
-  }
-  return c;
-}
-const svgUri = new Map<string, string>();
-const uriOf = (m: Market) => {
-  let u = svgUri.get(m.code);
-  if (!u) {
-    u = `url("data:image/svg+xml;utf8,${encodeURIComponent(m.svg)}")`;
-    svgUri.set(m.code, u);
-  }
-  return u;
-};
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      clearTimeout(timer);
+    };
+  }, [STEP, glide, set, stop]);
 
-/** 一面隨風飄動的國旗（3:2，旗桿在左邊）。 */
-export function WavingFlag({ market, width, phase = 0 }: { market: Market; width: number; phase?: number }) {
-  if (Platform.OS === "web") return <WebFlag market={market} width={width} phase={phase} />;
-  return <NativeFlag market={market} width={width} phase={phase} />;
-}
+  const front = clamp(Math.round(pos), 0, ROWS - 1);
+  const names = [POLES[front * 2]?.m.name, POLES[front * 2 + 1]?.m.name].filter(Boolean).join("・");
+  const poleH0 = Math.min(150, height * 0.42);
+  const cx = width / 2;
+  const yh = poleH0 * 0.2 + 2; // 地平線（消失點）
+  const yb = height * 0.8; // 最近一排旗桿底部
+  const lo = Math.floor(pos) - 1;
+  const hi = Math.ceil(pos) + FAR;
+  const shown = POLES.filter((p) => p.r >= lo && p.r <= hi && p.r - pos > -0.95 && p.r - pos < FAR).sort((a, b) => b.r - a.r || a.side - b.side);
 
-function WebFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  const height = Math.round((width * 2) / 3);
-  const delay = `${(-(phase * 0.173 * 2.4) % 2.4).toFixed(2)}s`;
-  const n = stripCount(width);
-  const sw = width / n;
-  const shaded = width >= 34;
-  const anim = (kf: object) => ({ animationKeyframes: kf, animationDuration: "2.4s", animationDelay: delay, animationIterationCount: "infinite", animationTimingFunction: "linear" });
   return (
-    <View style={{ width, height }} pointerEvents="none">
-      {Array.from({ length: n }, (_, i) => {
-        const k = webKeys(n, i);
+    <View
+      ref={box}
+      {...pan.panHandlers}
+      {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
+      style={[{ width, height, overflow: "hidden" }, (Platform.OS === "web" ? { touchAction: "none" } : null) as object]}
+    >
+      {shown.map(({ m, r, side, i }) => {
+        const d = r - pos;
+        const k = scaleOf(d);
+        const baseY = yh + (yb - yh) * k;
+        const px = side === 0 ? cx - (cx - 10) * k : cx + (cx - 14 - FLAG_W - 4) * k;
+        const tier = tierOf(d);
         return (
           <View
-            key={i}
-            style={
-              {
-                position: "absolute",
-                left: i * sw,
-                top: 0,
-                width: sw + 0.7,
-                height,
-                borderTopWidth: 2,
-                borderBottomWidth: 2,
-                borderLeftWidth: i === 0 ? 2 : 0,
-                borderRightWidth: i === n - 1 ? 2 : 0,
-                borderColor: "#4a3a5a",
-                backgroundColor: "#fff",
-                backgroundImage: uriOf(market),
-                backgroundSize: `${width}px ${height - 4}px`,
-                backgroundPosition: `${-(i * sw)}px 0px`,
-                backgroundRepeat: "no-repeat",
-                willChange: "transform",
-                ...anim(k.move),
-              } as object
-            }
+            key={m.code}
+            pointerEvents="box-none"
+            style={{ position: "absolute", left: px, top: baseY - poleH0, width: FLAG_W + 10, height: poleH0, opacity: opacityOf(d), transform: [{ scale: k }], transformOrigin: "0% 100%" } as object}
           >
-            {shaded ? <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", ...anim(k.shade) } as object} /> : null}
+            <View pointerEvents="none" style={{ position: "absolute", left: 0, bottom: 0, width: 5, height: poleH0, borderRadius: 3, backgroundColor: "#d9dee6", borderWidth: 1.6, borderColor: INK }} />
+            <View pointerEvents="none" style={{ position: "absolute", left: -3, top: -6, width: 11, height: 11, borderRadius: 6, backgroundColor: "#ffc928", borderWidth: 1.6, borderColor: INK }} />
+            <Squish
+              onPress={() => (d > 0.6 ? glide(r) : flash(m.name, "安麗市場"))}
+              accessibilityRole="button"
+              accessibilityLabel={`${m.name}國旗`}
+              style={{ position: "absolute", left: 4, top: 3, width: FLAG_W, height: Math.round((FLAG_W * 2) / 3), transformOrigin: "0% 0%" } as object}
+            >
+              <View style={{ width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: "0% 0%" } as object}>
+                <WavingFlag market={m} width={tier} phase={i * 2 + side} />
+              </View>
+            </Squish>
           </View>
         );
       })}
-    </View>
-  );
-}
-
-function NativeFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  if (width < 40) return <NativeSimpleFlag market={market} width={width} phase={phase} />;
-  return <NativeClothFlag market={market} width={width} phase={phase} />;
-}
-
-/** 手機：旗面切條，每條的 translateY 跟著共用的風時鐘，相位順著旗面傳遞。 */
-function NativeClothFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  const clock = useWind();
-  const height = Math.round((width * 2) / 3);
-  const n = stripCount(width);
-  const sw = width / n;
-  const off = phase * 0.173;
-  return (
-    <View style={{ width, height }} pointerEvents="none">
-      {Array.from({ length: n }, (_, i) => {
-        const u = (i + 0.5) / n;
-        const ty = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
-        const sh = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
-        return (
-          <Animated.View key={i} style={{ position: "absolute", left: i * sw, top: 0, width: sw + 0.7, height, overflow: "hidden", transform: [{ translateY: ty }] }}>
-            <View style={{ position: "absolute", left: -(i * sw), top: 2, width, height: height - 4 }}>
-              <SvgXml xml={market.svg} width={width} height={height - 4} preserveAspectRatio="none" />
-            </View>
-            <View style={{ position: "absolute", left: 0, right: 0, top: 0, height: 2, backgroundColor: "#4a3a5a" }} />
-            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: "#4a3a5a" }} />
-            {i === 0 ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
-            {i === n - 1 ? <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
-            <Animated.View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", opacity: sh }} />
-          </Animated.View>
-        );
-      })}
-    </View>
-  );
-}
-
-function NativeSimpleFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  const clock = useWind();
-  const height = Math.round((width * 2) / 3);
-  const tf = useMemo(() => {
-    const th = (t: number) => Math.PI * 2 * (t + phase * 0.173);
-    return {
-      rotateY: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => `${(Math.sin(th(t)) * 24 + Math.sin(th(t) * 2.3) * 6).toFixed(2)}deg`) }),
-      skewY: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => `${(Math.sin(th(t) + 1.1) * 5).toFixed(2)}deg`) }),
-      scaleX: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => 0.93 + 0.07 * Math.cos(th(t))) }),
-      lift: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => Math.sin(th(t) + 0.6) * height * 0.035) }),
-      shade: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => 0.35 + 0.65 * Math.max(0, Math.sin(th(t)))) }),
-    };
-  }, [clock, phase, height]);
-  return (
-    <Animated.View
-      style={[
-        { width, height, borderWidth: 2, borderColor: "#4a3a5a", borderTopRightRadius: 4, borderBottomRightRadius: 3, overflow: "hidden", backgroundColor: "#fff" },
-        { transform: [{ perspective: 520 }, { translateY: tf.lift }, { rotateY: tf.rotateY }, { skewY: tf.skewY }, { scaleX: tf.scaleX }], transformOrigin: "left center" } as object,
-      ]}
-    >
-      <SvgXml xml={market.svg} width={width - 4} height={height - 4} preserveAspectRatio="none" />
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, opacity: tf.shade }}>
-        <SvgXml xml={shadeXml} width={width} height={height} preserveAspectRatio="none" />
-      </Animated.View>
-    </Animated.View>
-  );
-}
-
-const tap = (m: Market) => flash(m.name, "安麗市場");
-
-/**
- * 交誼廳兩側的國旗長廊（杜杜龍 2026-12-02；照他給的照片：一整排旗桿由近到遠）：左右各一排旗桿，由畫面下方往中間上方一路縮小，
- * 全部 61 國一國一面都看得到、每面都在飄；最近、最大的是美國（左）、台灣（右），接著中國，其餘依序排開（單數在左、雙數在右）。點旗看國名。
- * area＝可以放旗的區域（寬高），旗桿底部沿著兩條斜線排。
- */
-export function FlagLines({ width, height }: { width: number; height: number }) {
-  const left = AMWAY_MARKETS.filter((_, i) => i % 2 === 0);
-  const right = AMWAY_MARKETS.filter((_, i) => i % 2 === 1);
-  const side = (list: Market[], dir: 1 | -1) => {
-    const n = list.length;
-    // 近大遠小：旗桿間距跟旗的大小成正比（累加後正規化），這樣整排的疊合程度一致、像照片裡由近到遠的一排
-    const ks = list.map((_, i) => 1 - Math.pow(i / Math.max(1, n - 1), 0.6) * 0.82);
-    const total = ks.reduce((a, b) => a + b, 0);
-    let acc = 0;
-    return list.map((m, i) => {
-      const k = ks[i];
-      const P = acc / total;
-      acc += k;
-      const x0 = dir === 1 ? 6 : width - 92;
-      const x1 = dir === 1 ? width * 0.4 : width * 0.58;
-      const px = x0 + (x1 - x0) * P;
-      const baseY = height * 0.97 - P * height * 0.66;
-      const poleH = 150 * k;
-      const fw = Math.max(14, Math.round(70 * k));
-      return { m, i, px, baseY, poleH, fw, k };
-    });
-  };
-  const draw = (items: ReturnType<typeof side>, dir: 1 | -1) =>
-    // 遠的先畫（在後面），近的後畫（蓋在前面）
-    [...items].reverse().map(({ m, i, px, baseY, poleH, fw, k }) => {
-      const flagLeft = px + 2;
-      return (
-        <View key={m.code} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="box-none">
-          <View pointerEvents="none" style={{ position: "absolute", left: px - 2, top: baseY - poleH, width: Math.max(3, 5 * k), height: poleH, borderRadius: 3, backgroundColor: "#d9dee6", borderWidth: Math.max(1, 2 * k), borderColor: "#4a3a5a" }} />
-          <View pointerEvents="none" style={{ position: "absolute", left: px - 2 - 3 * k, top: baseY - poleH - 6 * k, width: 10 * k, height: 10 * k, borderRadius: 6 * k, backgroundColor: "#ffc928", borderWidth: Math.max(1, 1.6 * k), borderColor: "#4a3a5a" }} />
-          <Squish onPress={() => tap(m)} accessibilityRole="button" accessibilityLabel={`${m.name}國旗`} style={{ position: "absolute", left: flagLeft, top: baseY - poleH + 2 * k }}>
-            <WavingFlag market={m} width={fw} phase={i * 2 + (dir === 1 ? 0 : 1)} />
-          </Squish>
-          {i < 3 ? (
-            <View pointerEvents="none" style={{ position: "absolute", left: Math.max(2, px - 18), top: baseY + 4, width: 60, alignItems: "center", backgroundColor: i === 0 ? "#ffd23f" : "#fffdf0", borderWidth: 2, borderColor: "#4a3a5a", borderRadius: 9, paddingVertical: 0 }}>
-              <Text numberOfLines={1} style={{ fontWeight: "900", fontSize: 12, color: "#4a3a5a" }}>{m.name}</Text>
-            </View>
-          ) : null}
+      {/* 下方：目前這一對的國名＋前進／後退鈕 */}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+        <Step label="後退" glyph="▼" onPress={() => glide(posRef.current - 1)} disabled={front <= 0} />
+        <View pointerEvents="none" style={{ minWidth: 150, maxWidth: width - 130, alignItems: "center", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 8, paddingHorizontal: 10, paddingVertical: 2 }}>
+          <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{names}</Text>
+          <Text style={{ fontSize: 10, fontWeight: "800", color: INK, opacity: 0.7 }}>{`上下滑動看各國國旗　${Math.min(AMWAY_MARKETS.length, front * 2 + 1)}～${Math.min(AMWAY_MARKETS.length, front * 2 + 2)}／${AMWAY_MARKETS.length}`}</Text>
         </View>
-      );
-    });
-  return (
-    <View style={{ width, height }} pointerEvents="box-none">
-      {draw(side(left, 1), 1)}
-      {draw(side(right, -1), -1)}
+        <Step label="前進" glyph="▲" onPress={() => glide(posRef.current + 1)} disabled={front >= ROWS - 1} />
+      </View>
     </View>
+  );
+}
+
+function Step({ glyph, label, onPress, disabled }: { glyph: string; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Squish onPress={disabled ? () => undefined : onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}>
+      <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: disabled ? "#e6dfc7" : "#fff2b8", borderWidth: 3, borderColor: INK, borderRadius: 14, opacity: disabled ? 0.55 : 1 }}>
+        <Text style={{ fontSize: 20, fontWeight: "900", color: INK }}>{glyph}</Text>
+      </View>
+    </Squish>
   );
 }

@@ -19,8 +19,8 @@ import { afterSheetClose } from "@/lib/sheet-back";
 import { useFullBleed } from "./ada-dock";
 import { Avatar, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
-import { AMWAY_MARKETS } from "./ada-flag-data";
-import { WavingFlag } from "./ada-flags";
+import { TW_MARKET } from "./ada-flag-tw";
+import { WavingFlag } from "./ada-flag-wave";
 import { butterflyXml, chickXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
@@ -209,6 +209,19 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
     return () => a.stop();
   }, [pulse, reduce]);
 
+  // 首頁畫好、停一下之後，先在背景把「交誼廳」的程式檔載好：第一次點進去就不會因為還在下載而整頁空白（第二次才出現的老毛病）
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const t = setTimeout(() => {
+      try {
+        router.prefetch(`/farm/${v.activity.id}`);
+      } catch {
+        /* 預先載入失敗不影響使用 */
+      }
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [v.activity.id]);
+
   const wiggle = useWiggle(true);
   const press = useRef(new Animated.Value(1)).current;
   const spring = (to: number) => Animated.spring(press, { toValue: to, friction: 4, tension: 260, useNativeDriver: true }).start();
@@ -288,7 +301,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
           <Text style={{ fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), fontSize: 13 * s, letterSpacing: 3 * s, fontWeight: "600", color: "#7a6e58", textShadowColor: "#fffdf0", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }}>AMWAY</Text>
         </View>
         <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
-          <WavingFlag market={AMWAY_MARKETS[1]} width={Math.round(72 * s)} phase={2} />
+          <WavingFlag market={TW_MARKET} width={Math.round(72 * s)} phase={2} />
         </View>
         <Butterfly w={W} />
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>

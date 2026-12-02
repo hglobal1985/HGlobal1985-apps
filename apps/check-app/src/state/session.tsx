@@ -60,7 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      setGate(gateOf(await appConfig()));
+      // 啟動檢查（維護／停用／版本）與還原登入同時進行，不再一個等一個（原本多等一趟往中央的來回，進 App 慢的原因之一）
+      const cfg = appConfig();
       let back: string | null = null;
       try {
         const r = await handleWebReturn();
@@ -70,7 +71,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         flash((e as Error).message, undefined, true);
       }
       const ok = restoreDev() || (await restore());
+      const status = await cfg;
       if (!alive) return;
+      setGate(gateOf(status));
       if (await ssoCheck()) return; // 網頁版導向中央詢問共用登入
       setSignedIn(ok || !!currentMember());
       if (back) setReturnTo(back);
