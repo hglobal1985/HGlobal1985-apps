@@ -1,12 +1,11 @@
 /**
  * 交誼廳內部（美國總部亞達城風格；杜杜龍 2026-12-02 給的照片）：金色大理石牆，一排玻璃展板，
- * 板上寫著 FREEDOM、FAMILY、HOPE、REWARD，每片板底下有兩盞聚光燈，往上打出青綠色與淡紫色的光束。
- * 光束會慢慢明暗呼吸、光點閃爍；使用者開了「減少動態效果」就靜止。
+ * 板上寫著 FREEDOM、FAMILY、HOPE、REWARD，每片板底下有兩盞聚光燈。
+ * 燈一開始是關的；點展板開燈並換色（四色循環）、手指拖曳改光束角度（見 Spotlights）。
  */
-import { useEffect, useMemo, useRef } from "react";
-import { Animated, Easing, Platform, Text, View } from "react-native";
-import { SvgXml } from "react-native-svg";
-import { useReduceMotion } from "./anim";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Animated, PanResponder, Platform, Text, View } from "react-native";
+import Svg, { Defs, LinearGradient, Path, Stop, SvgXml } from "react-native-svg";
 import { Twinkle } from "./fx";
 
 const INK = "#4a3a5a";
@@ -47,33 +46,81 @@ const wallXml = (H0: number, dy: number) => {
   return g + "</svg>";
 };
 
-/** 光束（青綠、淡紫）：從每片板底下的燈往上打，越往上越淡。 */
-const beamXml = (color: string, side: 0 | 1, H0: number, dy: number) => {
-  let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W0} ${H0}"><defs><linearGradient id="b${side}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${color}" stop-opacity=".62"/><stop offset="1" stop-color="${color}" stop-opacity=".04"/></linearGradient></defs>`;
-  PANELS.forEach((p) => {
-    const lx = p.x + p.w * (side ? 0.72 : 0.28);
-    const ly = p.y + dy + p.h - 8;
-    const top = p.y + dy + 12;
-    const spread = p.w * 0.34;
-    const lean = side ? 8 : -8;
-    g += `<path d="M${lx - 4} ${ly}L${lx + lean - spread} ${top}L${lx + lean + spread} ${top}L${lx + 4} ${ly}z" fill="url(#b${side})"/>`;
-  });
-  return g + "</svg>";
-};
+/** 投射燈四種顏色（點一下換下一色，循環）：青綠、淡紫、暖黃、粉紅。 */
+const BEAM_COLORS = ["#5fe3c4", "#b6a2ff", "#ffd23f", "#ff7ab8"];
+type Aim = { c: number; ax: number; ay: number }; // c＝顏色編號（-1＝沒開燈）、ax＝左右偏角、ay＝光束長度倍率（上下）
+const AIM0: Aim = { c: -1, ax: 0, ay: 1 };
 
-function Beam({ xml, w, h, delay }: { xml: string; w: number; h: number; delay: number }) {
-  const v = useRef(new Animated.Value(0.7)).current;
-  const reduce = useReduceMotion();
-  useEffect(() => {
-    if (reduce) return;
-    const a = Animated.loop(Animated.sequence([Animated.delay(delay), Animated.timing(v, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(v, { toValue: 0.45, duration: 1900, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
-    a.start();
-    return () => a.stop();
-  }, [v, delay, reduce]);
+/**
+ * 四大基石展板的投射燈（杜杜龍 2026-12-02）：一開始不開燈；點展板＝開燈／換下一個顏色（四色循環）；
+ * 手指在展板上拖曳＝改變兩盞燈的角度（左右拖＝左右偏，上下拖＝光束往上拉長／縮短）。
+ */
+function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: number; height: number }) {
+  const [aims, setAims] = useState<Aim[]>(() => PANELS.map(() => AIM0));
+  const set = useCallback((i: number, f: (a: Aim) => Aim) => setAims((cur) => cur.map((a, k) => (k === i ? f(a) : a))), []);
   return (
-    <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, opacity: v }}>
-      <SvgXml xml={xml} width={w} height={h} />
-    </Animated.View>
+    <View style={{ position: "absolute", left: 0, top: 0, width, height }} pointerEvents="box-none">
+      <Svg width={width} height={height} viewBox={`0 0 ${W0} ${height / s}`} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
+        <Defs>
+          {PANELS.map((_, i) => (
+            <LinearGradient key={i} id={`sp${i}`} x1="0" y1="1" x2="0" y2="0">
+              <Stop offset="0" stopColor={BEAM_COLORS[Math.max(0, aims[i].c)]} stopOpacity={0.7} />
+              <Stop offset="1" stopColor={BEAM_COLORS[Math.max(0, aims[i].c)]} stopOpacity={0.05} />
+            </LinearGradient>
+          ))}
+        </Defs>
+        {PANELS.map((p, i) => {
+          const a = aims[i];
+          if (a.c < 0) return null;
+          const ly = p.y + dy + p.h - 8;
+          const len = (p.h - 20) * a.ay;
+          return [0.28, 0.72].map((k) => {
+            const lx = p.x + p.w * k;
+            const spread = p.w * 0.2 + len * 0.16;
+            const tx = lx + a.ax * (len / (p.h - 20)); // 偏角：越長偏越多
+            return <Path key={k} d={`M${lx - 4} ${ly}L${tx - spread} ${ly - len}L${tx + spread} ${ly - len}L${lx + 4} ${ly}z`} fill={`url(#sp${i})`} />;
+          });
+        })}
+      </Svg>
+      {PANELS.map((p, i) => (
+        <PanelTouch key={p.word} s={s} x={p.x} y={p.y + dy} w={p.w} h={p.h} word={p.word} aim={aims[i]} onAim={(f) => set(i, f)} />
+      ))}
+    </View>
+  );
+}
+
+/** 單片展板的觸控區：點一下換色、拖曳改角度。 */
+function PanelTouch({ s, x, y, w, h, word, aim, onAim }: { s: number; x: number; y: number; w: number; h: number; word: string; aim: Aim; onAim: (f: (a: Aim) => Aim) => void }) {
+  const start = useRef(aim);
+  const cur = useRef(aim);
+  cur.current = aim;
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          start.current = cur.current;
+        },
+        onPanResponderMove: (_, g) => {
+          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) return;
+          const b = start.current;
+          if (b.c < 0) return; // 沒開燈時拖曳不動作
+          onAim((a) => ({ ...a, ax: Math.max(-70, Math.min(70, b.ax + g.dx / s)), ay: Math.max(0.35, Math.min(1.45, b.ay - g.dy / (h * s * 1.1))) }));
+        },
+        onPanResponderRelease: (_, g) => {
+          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) onAim((a) => ({ ...a, c: (a.c + 1) % BEAM_COLORS.length }));
+        },
+      }),
+    [h, onAim, s],
+  );
+  return (
+    <View
+      {...pan.panHandlers}
+      accessibilityRole="button"
+      accessibilityLabel={`${word}展板投射燈：點一下換顏色，拖曳調整角度`}
+      {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
+      style={[{ position: "absolute", left: x * s, top: y * s, width: w * s, height: h * s }, (Platform.OS === "web" ? { touchAction: "none", cursor: "pointer" } : null) as object]}
+    />
   );
 }
 
@@ -84,15 +131,12 @@ export function HallInterior({ width, height, zoom, down = 0 }: { width: number;
   const dy = Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy), [H0, dy]);
-  const teal = useMemo(() => beamXml("#5fe3c4", 0, H0, dy), [H0, dy]);
-  const lav = useMemo(() => beamXml("#b6a2ff", 1, H0, dy), [H0, dy]);
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#b98f3a" }}>
       {/* 牆、展板、光束、字一起：國旗前進時整體微微放大（最多 6%）、後退時縮回，營造景深；金幣不跟著動 */}
       <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom }], transformOrigin: `50% ${Math.round(height * 0.27 + down)}px` } as object) : null]}>
       <SvgXml xml={wall} width={width} height={height} />
-      <Beam xml={teal} w={width} h={height} delay={0} />
-      <Beam xml={lav} w={width} h={height} delay={800} />
+      <Spotlights s={s} dy={dy} width={width} height={height} />
       {PANELS.map((p, i) => (
         <View key={p.word} pointerEvents="none" style={{ position: "absolute", left: p.x * s, top: (p.y + dy + p.h * 0.28) * s, width: p.w * s, alignItems: "center" }}>
           <Text style={{ fontFamily: serif, fontSize: p.size * s, letterSpacing: p.size * 0.12 * s, color: "#fffdf0", fontWeight: "600", textShadowColor: "rgba(0,0,0,.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{p.word}</Text>
