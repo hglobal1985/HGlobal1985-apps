@@ -67,5 +67,35 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
     return out;
   }
 
-  return { token, forget, lookupContactEmails };
+  /**
+   * 讀其他會員的欄位（POST /v1/apps/<app_id>/members/lookup；中央串接指令三、5「會員資料的使用範圍」）。
+   * 只讀杜杜龍在中央「平台設定」替這款 App 勾選的欄位（沒勾回 403，這裡回空表）；use＝display 表示顯示給生態系內其他會員看。
+   * 獎銜（fields 含 "rank"）每位會員另有 rank_label（中文名稱，沒有已審核的獎銜為 null）。結果只給呼叫端放記憶體，不寫資料庫與日誌。
+   */
+  async function lookupMembers(secret: string | undefined, subs: string[], fields: string[], use: "process" | "display"): Promise<Map<string, Record<string, unknown>>> {
+    const out = new Map<string, Record<string, unknown>>();
+    const ids = [...new Set(subs)];
+    if (!secret || !ids.length) return out;
+    const t = await token(secret);
+    if (!t) return out;
+    for (let i = 0; i < ids.length; i += 100) {
+      try {
+        const res = await getFetch()(`${central}/v1/apps/${appId}/members/lookup`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
+          body: JSON.stringify({ member_ids: ids.slice(i, i + 100), fields, use }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.status === 401) forget();
+        if (!res.ok) continue;
+        const b = (await res.json()) as { members?: Record<string, unknown>[] };
+        for (const m of b.members ?? []) if (typeof m.member_id === "string") out.set(m.member_id, m);
+      } catch {
+        /* 查不到就不顯示 */
+      }
+    }
+    return out;
+  }
+
+  return { token, forget, lookupContactEmails, lookupMembers };
 }

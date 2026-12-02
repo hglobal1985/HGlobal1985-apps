@@ -12,12 +12,16 @@ test("簡易數字代碼、副組長、後花園老師與組長標示、日期�
     return { status: r.status, data: (await r.json().catch(() => null)) as T };
   };
   const id = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "課" })).data.id;
-  // 加入碼＝4 位數數字
+  // 加入網址＝課程編號（/join/1）、小組＝課程編號/組別編號（/join/1/1）
   const a = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity;
-  assert.match(a.joinCode, /^[1-9]\d{3}$/);
+  assert.equal(a.joinCode, "1");
   const gid = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const inv = (await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "leader", groupId: gid })).data.code;
-  assert.match(inv, /^[1-9]\d{3}$/);
+  assert.equal(inv, "1/1", "組長邀請 /invite/1/1");
+  assert.equal((await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "teacher" })).data.code, "1", "老師邀請 /invite/1");
+  assert.equal((await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { role: "manager" })).data.code, "1/manager");
+  assert.equal((await call<{ groupName: string }>("amy", "GET", "/join/1/1")).data.groupName, "第 1 組");
+  assert.equal((await call("amy", "GET", "/join/1/9")).status, 404);
   // 日期驗證
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { startsOn: "2027/1/1" })).status, 400);
   assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { startsOn: "2027-08-01", endsOn: "2027-01-01" })).status, 400, "結束不能早於開始");
@@ -38,6 +42,18 @@ test("簡易數字代碼、副組長、後花園老師與組長標示、日期�
   assert.equal(ppl.groups[0]!.members.find((m) => m.memberId === "bob")?.isVice, true);
   // 副組長有組長的批改權限（看得到批改佇列）
   assert.equal((await call("bob", "GET", `/activities/${id}/queue`)).status, 200);
+  // 複製課程：設定、每一堂、項目、小組名稱都複製，成員與繳交不複製；只有超級管理員
+  await call("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂" });
+  assert.equal((await call("amy", "POST", `/activities/${id}/duplicate`)).status, 403);
+  const copy = (await call<{ id: string; shortNo: number }>("admin1", "POST", `/activities/${id}/duplicate`)).data;
+  assert.equal(copy.shortNo, 2);
+  const cv = (await call<{ activity: { title: string; status: string; startsOn: string; joinCode: string }; lessons: { title: string }[] }>("admin1", "GET", `/activities/${copy.id}`)).data;
+  assert.equal(cv.activity.title, "課（複製）");
+  assert.equal(cv.activity.status, "draft");
+  assert.equal(cv.activity.startsOn, "2027-01-01");
+  assert.equal(cv.activity.joinCode, "2");
+  assert.equal(cv.lessons.length, 1);
+  assert.equal((await call<{ groupName: string }>("admin1", "GET", "/join/2/1")).data.groupName, "第 1 組");
   // 後花園：組長標示、老師出現在 teachers
   const g = (await call<GardenView>("amy", "GET", `/activities/${id}/garden`)).data;
   assert.equal(g.members.find((m) => m.memberId === "amy")?.isLeader, true);

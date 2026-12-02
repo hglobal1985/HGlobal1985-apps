@@ -335,8 +335,8 @@ export type MusicTrack = { id: string; title: string; size: number };
 // ───────────── 等級（杜杜龍 2026-12-02）：跨課程累積、無上限；規則由超級管理員在「我的」頁›管理›等級規則調整 ─────────────
 /** 經驗值＝已評分的分數 × pointXp ＋ 已繳交的項目數 × submitXp。Lv1 從 0 開始；Lv n 升 Lv n+1 要 firstStep ＋ (n-1) × stepGrow 經驗。 */
 export type LevelRules = { pointXp: number; submitXp: number; firstStep: number; stepGrow: number };
-/** 預設規則（要升級容易）：每繳一項 3 經驗、每得 1 分 1 經驗；Lv1→2 只要 8、之後每級多 4（約 10 項作業到 Lv6）。 */
-export const DEFAULT_LEVEL_RULES: LevelRules = { pointXp: 1, submitXp: 3, firstStep: 8, stepGrow: 4 };
+/** 預設規則（要升級容易）：每繳一項 3 經驗、每得 1 分 1 經驗；Lv1→2 只要 5、之後每級多 2（5、7、9…；做 5 項作業約到 Lv4～5）。 */
+export const DEFAULT_LEVEL_RULES: LevelRules = { pointXp: 1, submitXp: 3, firstStep: 5, stepGrow: 2 };
 export const LEVEL_RULE_LIMITS: Record<keyof LevelRules, [number, number]> = { pointXp: [0, 100], submitXp: [0, 100], firstStep: [1, 10000], stepGrow: [0, 10000] };
 export type LevelInfo = { level: number; xp: number; floor: number; next: number; into: number; need: number };
 /** 由經驗值算等級（無上限）；floor＝這一級的起點經驗、next＝下一級的起點經驗。 */
@@ -352,7 +352,7 @@ export function levelInfo(xp: number, r: LevelRules): LevelInfo {
   }
   return { level, xp: x, floor, next: floor + step, into: x - floor, need: step };
 }
-/** 等級稱號與小圖示：Lv1～Lv30 每級一個、稱號不重複；Lv30 以上沿用 Lv30（等級本身沒有上限）。 */
+/** 等級稱號與小圖示：Lv1～Lv50 每級一個、稱號不重複；Lv50 以上沿用 Lv50（等級本身沒有上限）。 */
 export const LEVELS: { icon: string; title: string }[] = [
   { icon: "🌱", title: "種子新手" }, { icon: "🌿", title: "發芽幼苗" }, { icon: "🪴", title: "盆栽新手" }, { icon: "🌼", title: "小花開了" }, { icon: "🍀", title: "幸運草" },
   { icon: "🌷", title: "花匠學徒" }, { icon: "🌻", title: "向日葵" }, { icon: "🍎", title: "小果農" }, { icon: "🥕", title: "蘿蔔收割" }, { icon: "🍅", title: "番茄達人" },
@@ -360,6 +360,10 @@ export const LEVELS: { icon: string; title: string }[] = [
   { icon: "🐑", title: "牧羊人" }, { icon: "🐄", title: "牧場主" }, { icon: "🚜", title: "拖拉機手" }, { icon: "🏡", title: "農舍主人" }, { icon: "🌳", title: "大樹守護者" },
   { icon: "🍇", title: "葡萄莊園" }, { icon: "🍯", title: "蜂蜜大師" }, { icon: "🌈", title: "彩虹園長" }, { icon: "⛲", title: "花園設計師" }, { icon: "🏆", title: "豐收冠軍" },
   { icon: "🌟", title: "星光園長" }, { icon: "🔥", title: "傳奇農夫" }, { icon: "🦄", title: "夢幻園長" }, { icon: "👑", title: "花園領主" }, { icon: "🌍", title: "寰宇園丁" },
+  { icon: "🍒", title: "櫻桃園主" }, { icon: "🍓", title: "草莓甜心" }, { icon: "🍑", title: "蜜桃仙子" }, { icon: "🍋", title: "檸檬陽光" }, { icon: "🥭", title: "芒果夏日" },
+  { icon: "🍍", title: "鳳梨達人" }, { icon: "🥥", title: "椰林守望" }, { icon: "🌴", title: "棕櫚渡假" }, { icon: "🌺", title: "扶桑花開" }, { icon: "🌹", title: "玫瑰園丁" },
+  { icon: "🌸", title: "櫻花祭典" }, { icon: "🍁", title: "楓葉旅人" }, { icon: "🗻", title: "山林行者" }, { icon: "🌊", title: "海風園長" }, { icon: "☀️", title: "太陽使者" },
+  { icon: "🌙", title: "月光花匠" }, { icon: "✨", title: "星河園丁" }, { icon: "🚀", title: "宇宙探索" }, { icon: "💎", title: "鑽石園長" }, { icon: "🏅", title: "寰宇傳說" },
 ];
 const levelEntry = (lv: number) => LEVELS[Math.min(LEVELS.length, Math.max(1, Math.floor(lv))) - 1]!;
 export const levelTitle = (lv: number): string => levelEntry(lv).title;

@@ -12,7 +12,9 @@ type Info = { role: string; title: string; groupName: string | null; valid: bool
 
 /** 邀請連結：老師邀請（24 小時、只能一人使用）、組長邀請（7 天、只能一人使用；杜杜龍 2026-11-27）。 */
 export default function Invite() {
-  const { code } = useLocalSearchParams<{ code: string }>();
+  // 網址是 /join/<課程編號>（或 /join/<課程編號>/<組別編號>）；邀請同理（/invite/1、/invite/1/2、/invite/1/manager）
+  const { slug } = useLocalSearchParams<{ slug: string[] | string }>();
+  const code = (Array.isArray(slug) ? slug : [slug]).join("/");
   const { data, error } = useData<Info>(`/invite/${code}`);
   const [busy, setBusy] = useState(false);
   const leader = data?.role === "leader";

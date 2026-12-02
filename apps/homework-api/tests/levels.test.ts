@@ -6,11 +6,11 @@ import type { Env } from "../src/env.ts";
 import { createTestDb, memR2 } from "./sqlite-d1.ts";
 
 test("等級計算：無上限、起點與升級門檻正確", () => {
-  const r = DEFAULT_LEVEL_RULES; // 8、12、16…
+  const r = DEFAULT_LEVEL_RULES; // 5、7、9…
   assert.equal(levelInfo(0, r).level, 1);
-  assert.equal(levelInfo(7, r).level, 1);
-  assert.deepEqual(levelInfo(8, r), { level: 2, xp: 8, floor: 8, next: 20, into: 0, need: 12 });
-  assert.equal(levelInfo(20, r).level, 3);
+  assert.equal(levelInfo(4, r).level, 1);
+  assert.deepEqual(levelInfo(5, r), { level: 2, xp: 5, floor: 5, next: 12, into: 0, need: 7 });
+  assert.equal(levelInfo(12, r).level, 3);
   assert.ok(levelInfo(100000, r).level > 100, "沒有上限");
   assert.equal(levelInfo(-5, r).level, 1);
 });

@@ -1,5 +1,5 @@
 /** 寰宇繳作業系統 API 網址：人員與分組（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import { numericCode, type Row, access, body, fail, needTeacher, on, people, personAction, rid, str } from "../core.ts";
+import { type Row, access, body, fail, needTeacher, on, people, personAction, rid, str } from "../core.ts";
 
 // 人員與分組
 on("GET", "/activities/:id/people", async (c, [id]) => people(c, id));
@@ -8,10 +8,12 @@ on("POST", "/activities/:id/people/:member", async (c, [id, member], req) => {
   return { ok: true };
 });
 on("POST", "/activities/:id/groups", async (c, [id], req) => {
-  needTeacher(await access(c, id));
-  const n = Number((await c.env.DB.prepare("SELECT COUNT(*) AS n FROM groups WHERE activity_id = ?").bind(id).first<Row>())?.n ?? 0);
+  const a = await access(c, id);
+  needTeacher(a);
+  const n = Number((await c.env.DB.prepare("SELECT COALESCE(MAX(short_no), 0) + 1 AS n FROM groups WHERE activity_id = ?").bind(id).first<Row>())?.n ?? 1);
   const gid = rid();
-  await c.env.DB.prepare("INSERT INTO groups (id, activity_id, name, position, join_code) VALUES (?, ?, ?, ?, ?)").bind(gid, id, str((await body(req)).name, 30) || `第 ${n + 1} 組`, n + 1, await numericCode(c.env.DB, "join")).run();
+  // 組別編號（第幾組）：每個課程各自從 1 開始、不重複；加入網址 /join/<課程編號>/<組別編號>
+  await c.env.DB.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(gid, id, str((await body(req)).name, 30) || `第 ${n} 組`, n, `${a.activity.short_no}/${n}`, n).run();
   return { id: gid };
 });
 on("PATCH", "/groups/:id", async (c, [id], req) => {

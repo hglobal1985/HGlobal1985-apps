@@ -73,7 +73,7 @@ export function T({ children, style, muted, bold, small, tiny, numberOfLines }: 
 /** 返回工具列：共用 TopBar。 */
 export function TopBar({ title, right }: { title: string; back?: boolean; right?: ReactNode }) {
   // 美國總部亞達城風格：沒有上方工具列（返回與主要功能都在置頂按鈕列 farm/ada-dock.tsx），頁面自己的右側按鈕才保留
-  if (useFarmTheme() === "ada") return right ? <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingLeft: 12, paddingRight: 76, paddingTop: 8 }}>{right}</View> : null;
+  if (useFarmTheme() === "ada") return right ? <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 12, paddingTop: 8 }}>{right}</View> : null;
   return <SharedTopBar title={title} right={right} safeTop />;
 }
 

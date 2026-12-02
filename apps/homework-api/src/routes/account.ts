@@ -3,7 +3,7 @@ import { THEME_IDS, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
 import { ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
-import { PUSH_SUBJECT, numericCode, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
+import { PUSH_SUBJECT, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
 
 on("GET", "/me", async (c) => {
   const p = await c.env.DB.prepare("SELECT display_name, avatar_url FROM people WHERE member_id = ?").bind(c.sub).first<Row>();
@@ -62,12 +62,45 @@ on("POST", "/activities", async (c, _p, req) => {
   if (!title) fail(400, "請填作業名稱");
   const id = rid(10);
   const db = c.env.DB;
-  const joinCode = await numericCode(db, "join");
+  const shortNo = Number((await db.prepare("SELECT COALESCE(MAX(short_no), 0) + 1 AS n FROM activities").first<Row>())?.n ?? 1);
   await db.batch([
-    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(short_no), 0) + 1 FROM activities))").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, joinCode, c.sub),
+    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, String(shortNo), c.sub, shortNo),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(id, c.sub),
   ]);
   return { id };
+});
+/**
+ * 複製課程（杜杜龍 2026-12-02）：複製所有課程設定——名稱（加「（複製）」）、日期、各項開關、佈景主題、分組方式、每一堂（含截止時間）、每個作業項目的全部設定、小組（只複製名稱）。
+ * 不複製：成員、繳交、檔案、分數、留言、通知。新課程是草稿，複製的人（超級管理員）是管理員；編號與加入網址是新的。
+ */
+on("POST", "/activities/:id/duplicate", async (c, [id]) => {
+  if (!(await superAdmin(c))) fail(403, "只有超級管理員可以複製課程");
+  const a = await access(c, id);
+  needManager(a);
+  const db = c.env.DB;
+  const src = a.activity;
+  const nid = rid(10);
+  const shortNo = Number((await db.prepare("SELECT COALESCE(MAX(short_no), 0) + 1 AS n FROM activities").first<Row>())?.n ?? 1);
+  const title = `${String(src.title)}（複製）`.slice(0, 60);
+  const lessons = (await db.prepare("SELECT * FROM lessons WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
+  const items = (await db.prepare("SELECT * FROM items WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
+  const groups = (await db.prepare("SELECT name, short_no, position FROM groups WHERE activity_id = ? ORDER BY short_no").bind(id).all<Row>()).results;
+  const lessonMap = new Map<string, string>(lessons.map((l) => [String(l.id), rid()]));
+  const st = [
+    db
+      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, status, join_approval, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.join_approval ?? 0, src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
+    db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(nid, c.sub),
+    ...groups.map((g) => db.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), nid, g.name, g.position, `${shortNo}/${g.short_no}`, g.short_no)),
+    ...lessons.map((l) => db.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lessonMap.get(String(l.id)), nid, l.position, l.title, l.due_at ?? null)),
+    ...items.map((i) =>
+      db
+        .prepare("INSERT INTO items (id, activity_id, lesson_id, position, name, note, mode, per, unit, max_points, min_count, points, full_score, in_total, kinds, late_allowed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(rid(), nid, lessonMap.get(String(i.lesson_id)), i.position, i.name, i.note ?? "", i.mode, i.per ?? null, i.unit ?? "件", i.max_points ?? null, i.min_count ?? null, i.points ?? null, i.full_score ?? null, i.in_total ?? 1, i.kinds ?? "", i.late_allowed ?? null),
+    ),
+  ];
+  for (let k = 0; k < st.length; k += 50) await db.batch(st.slice(k, k + 50));
+  return { id: nid, shortNo };
 });
 on("GET", "/activities/:id", async (c, [id]) => activityView(c, id));
 on("PATCH", "/activities/:id", async (c, [id], req) => {

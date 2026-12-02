@@ -41,6 +41,9 @@ function SpinGlobe() {
  * 老師與管理員（杜杜龍 2026-12-02）：不排名、沒有花園縮圖，在地球上方的空白處、和廣場圓形邊緣重疊的位置排成一列，
  * 只顯示頭像、名字和獎銜（獎銜是 Amway 資料，只有本人看得到自己的）；人多時一列放 5 位，往上多排幾列。
  */
+/** 老師專屬的小皇冠（金色三尖冠＋三顆寶石，畫在頭像上方）。 */
+const CROWN_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><path d="M4 26 L2 8 L14 17 L24 3 L34 17 L46 8 L44 26 Z" fill="#ffd23a" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><rect x="4" y="25" width="40" height="6" rx="2" fill="#ffb300" stroke="#4a3a5a" stroke-width="3"/><circle cx="24" cy="16" r="3" fill="#ff4d6d" stroke="#4a3a5a" stroke-width="1.6"/><circle cx="13" cy="21" r="2.2" fill="#4dabf7" stroke="#4a3a5a" stroke-width="1.4"/><circle cx="35" cy="21" r="2.2" fill="#69db7c" stroke="#4a3a5a" stroke-width="1.4"/></svg>`;
+
 function Teachers({ teachers }: { teachers: GardenTeacher[] }) {
   if (!teachers.length) return null;
   const PER_ROW = 5;
@@ -52,14 +55,17 @@ function Teachers({ teachers }: { teachers: GardenTeacher[] }) {
         const inRow = Math.min(PER_ROW, teachers.length - row * PER_ROW);
         const col = i % PER_ROW;
         const x = (col - (inRow - 1) / 2) * W;
-        const y = -PLAZA_R + 6 - row * 118;
+        const y = -PLAZA_R + 6 - row * 140;
         return (
-          <View key={t.memberId} pointerEvents="none" style={{ position: "absolute", left: x - W / 2, top: y - 40, width: W, alignItems: "center" }}>
-            <View style={{ borderWidth: 4, borderColor: INK, borderRadius: 34, overflow: "hidden", backgroundColor: "#fff" }}>
+          <View key={t.memberId} pointerEvents="none" style={{ position: "absolute", left: x - W / 2, top: y - 62, width: W, alignItems: "center" }}>
+            <View style={{ marginBottom: -8, zIndex: 2 }}>
+              <ScopedSvgXml xml={CROWN_XML} width={44} height={30} />
+            </View>
+            <View style={{ borderWidth: 4, borderColor: "#ffb300", borderRadius: 34, overflow: "hidden", backgroundColor: "#fff" }}>
               <Avatar name={t.name} url={t.avatarUrl} sizePx={56} />
             </View>
             <View style={{ marginTop: 2, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: W }}>
-              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{t.name}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{`${t.name} 老師`}</Text>
             </View>
             {t.rank ? (
               <View style={{ marginTop: 2, backgroundColor: "#ffb347", borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 6 }}>
@@ -121,7 +127,7 @@ export function GardenMap({ members, teachers = [], mineId, selected, onPick, si
   const layout = useMemo(() => gardenLayout(members.length), [members.length]);
   const places = useMemo(() => members.map((m, i) => ({ m, ...layout[i] })), [members, layout]);
   const mine = places.find((p) => p.m.memberId === mineId) ?? null;
-  const maxR = useMemo(() => Math.max(PLAZA_R + 40 + Math.ceil(teachers.length / 5) * 118, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout, teachers.length]);
+  const maxR = useMemo(() => Math.max(PLAZA_R + 40 + Math.ceil(teachers.length / 5) * 140, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout, teachers.length]);
 
   // 視角：世界座標 (0,0)＝地球。tx、ty＝世界原點在螢幕上的位置；z＝放大倍率。
   const startView = useMemo<View3>(() => {
