@@ -148,7 +148,13 @@ export function AdaDock() {
             router.push("/notices");
           }} />
         ) : (
-          <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => (path === "/notices" && mailFrom ? router.replace(mailFrom as never) : goBack())} />
+          <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
+            // 交誼廳的 ✕：固定回到這份作業的大花園（不是繳作業首頁）；其他頁面回到上一頁
+            const hall = /^\/farm\/([^/]+)$/.exec(path);
+            if (hall) router.replace(`/activity/${hall[1]}` as never);
+            else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
+            else goBack();
+          }} />
         )}
       </View>
     </View>

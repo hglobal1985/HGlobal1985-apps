@@ -18,13 +18,16 @@ import { dueText, leftText } from "@/format";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { useFullBleed } from "./ada-dock";
 import { Avatar, Sheet, T } from "@/kit";
-import { useSession } from "@/state/session";
+import { useData, useSession } from "@/state/session";
+import type { Wallet } from "@check/contract";
+import type { ArtName } from "./art";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
 import { butterflyXml, chickXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { levelOf, titleOf } from "./fx-game";
+import { Sprite } from "./sprite";
 import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
 
@@ -121,6 +124,12 @@ export function AdaHome({ v }: { v: ActivityView }) {
 
 function AdaHomeScene({ v }: { v: ActivityView }) {
   const { me } = useSession();
+  // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
+  const wallet = useData<Wallet>("/farm/wallet").data;
+  const petId = wallet?.equipped.find((x) => x.startsWith("pet_")) ?? wallet?.owned.find((x) => x.startsWith("pet_"));
+  const pet: ArtName | null = petId === "pet_cat" ? "cat" : petId === "pet_bunny" ? "bunny" : petId === "pet_dog" ? "dog" : null;
+  const hasRainbow = !!wallet?.owned.includes("deco_rainbow");
+  const hasFlowers = !!wallet?.owned.includes("deco_flowers");
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
   useFullBleed("home");
@@ -285,10 +294,12 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
           <WavingFlag market={TW_MARKET} width={Math.round(72 * s)} phase={2} />
         </View>
+        {hasRainbow ? <Sprite name="rainbow" px={Math.max(3, Math.round(W / 70))} style={{ position: "absolute", left: W * 0.12, top: 4, opacity: 0.85 }} /> : null}
+        {hasFlowers ? [0.04, 0.84].map((fx) => <Sprite key={fx} name="flowers" px={2.6} style={{ position: "absolute", left: W * fx, top: (PLANTER.cy + PLANTER.ry + 40) * s }} />) : null}
         <Butterfly w={W} />
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
           <Hop height={9} pause={700}>
-            <SvgXml xml={chickXml} width={38} height={38} />
+            {pet ? <Sprite name={pet} px={2.4} /> : <SvgXml xml={chickXml} width={38} height={38} />}
           </Hop>
         </Animated.View>
       </View>

@@ -5,7 +5,7 @@ import { useColors } from "@/kit";
 export default function TabsLayout() {
   const c = useColors();
   return (
-    <Tabs tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg } }}>
+    <Tabs backBehavior="none" tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg } }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="review" />
       <Tabs.Screen name="notices" />

@@ -30,11 +30,14 @@ export function OutlinedText({ children, size, color = "#fff", style }: { childr
 
 export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
 
-export function AdaTopBar({ title, total, showTitle = true }: { title: string; total: number; showTitle?: boolean }) {
+let lastTotal = 0; // 上一次知道的總分：交誼廳的作業資料還在載入時先用它，個人資訊不用等
+export function AdaTopBar({ title, total, showTitle = true }: { title: string; total?: number; showTitle?: boolean }) {
   const insets = useSafeAreaInsets();
   const { me } = useSession();
-  const lv = levelOf(total);
-  const into = (Math.max(0, total) % 10) / 10;
+  if (total !== undefined) lastTotal = total;
+  const t = total ?? lastTotal;
+  const lv = levelOf(t);
+  const into = (Math.max(0, t) % 10) / 10;
   const rank = me?.rank ?? null;
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 8, top: insets.top + 6 }}>
