@@ -11,7 +11,7 @@ import { notify } from "./core.ts";
 import type { Env } from "./env.ts";
 
 export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> = {
-  activities: ["id", "short_no", "host", "title", "summary", "starts_on", "ends_on", "status", "join_approval", "late_allowed", "auto_remind", "peers_see_scores", "theme", "group_mode", "group_cap", "show_personal_rank", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
+  activities: ["id", "short_no", "host", "period_unit", "title", "summary", "starts_on", "ends_on", "status", "join_approval", "late_allowed", "auto_remind", "peers_see_scores", "theme", "group_mode", "group_cap", "show_personal_rank", "retention_until", "files_purged_at", "created_by", "created_at", "updated_at"],
   groups: ["id", "activity_id", "name", "position", "created_at"],
   lessons: ["id", "activity_id", "position", "title", "due_at", "created_at"],
   items: ["id", "activity_id", "lesson_id", "position", "name", "note", "mode", "per", "unit", "max_points", "min_count", "points", "full_score", "in_total", "kinds", "late_allowed", "created_at"],

@@ -23,7 +23,7 @@ import type { Wallet } from "@homework/contract";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
-import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, StarsRow, Twinkle, useWiggle } from "./fx";
 import { Sprite } from "./sprite";
@@ -218,17 +218,17 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const lb = Math.min(1.12, Math.max(0.85, s)); // 堂名牌的字大小跟著場景放大一點，但不要太大
   return (
     <View style={{ flex: 1, backgroundColor: "#9ad7ff", overflow: "hidden" }} onLayout={onArea}>
-      <Cloud x={20} y={40} w={96} ms={14000} />
       <Cloud x={area.w * 0.62} y={20} w={80} ms={17000} delay={2000} />
       {/* 場景 */}
       <View style={{ position: "absolute", left: offX, top: 40, width: W, height: plazaH }}>
         <ScopedSvgXml xml={xml} width={W} height={plazaH} />
         <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
         <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
-        <View pointerEvents="none" style={{ position: "absolute", left: 24 * s, top: (HALL.y + 50) * s }}>
+        <View pointerEvents="none" style={{ position: "absolute", left: W * 0.2, top: (HALL.y + 46) * s }}>
           <Hop height={5} pause={1800}>
-            <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1 }}>
-              <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>交誼廳</Text>
+            <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2, alignItems: "center" }}>
+              <Text style={{ fontSize: 13, fontWeight: "900", color: INK, lineHeight: 16 }}>回到首頁</Text>
+              <Text style={{ fontSize: 15, fontWeight: "900", color: INK, lineHeight: 18 }}>交誼廳</Text>
             </View>
           </Hop>
         </View>
@@ -252,6 +252,10 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
           if (!r) return null;
           const on = i === idx;
           const compact = n >= 10;
+          // 堂名牌放在花壇外圈（杜杜龍 2026-12-02：不要遮住土地）；兩側超出畫面時往內縮
+          const [lx, ly] = planterPoint(1.14, w.mid);
+          const bw = 84 * lb;
+          const left = Math.min(area.w - offX - bw - 2, Math.max(2 - offX, lx * s - bw / 2)); // 以螢幕邊界為準（場景比螢幕寬時兩側會被裁掉）
           return (
             <Pressable
               key={r.id}
@@ -259,7 +263,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
               accessibilityLabel={`${r.title}，${r.stars} 顆星`}
               accessibilityState={{ selected: on }}
               onPress={() => pick(r.id)}
-              style={{ position: "absolute", left: w.cx * s - 42 * lb, top: w.cy * s - 14 * lb, width: 84 * lb, alignItems: "center" }}
+              style={{ position: "absolute", left, top: ly * s - 14 * lb, width: bw, alignItems: "center" }}
             >
               <View style={{ backgroundColor: on ? "#ff6f91" : "#fff2b8", borderWidth: 2.5, borderColor: on ? "#b8345a" : INK, borderTopLeftRadius: 12, borderTopRightRadius: 6, borderBottomRightRadius: 12, borderBottomLeftRadius: 6, paddingHorizontal: compact ? 6 : 8 }}>
                 <Text style={{ fontSize: (n > 8 ? 10 : 11.5) * lb, fontWeight: "900", color: on ? "#fff" : INK }}>{compact ? String(i + 1) : r.title}</Text>
@@ -286,19 +290,19 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         <GardenPets pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
       </View>
       {/* 頂端工具列（首頁與交誼廳共用元件） */}
-      <AdaTopBar title={v.activity.title} total={v.total} />
+      <AdaTopBar
+        title={v.activity.title}
+        sub={
+          cur ? (
+            // 目前這堂的資訊：只有文字、沒有底框，放在大標題下方（杜杜龍 2026-12-02）
+            <Text style={{ marginTop: 2, fontSize: 13, fontWeight: "900", color: INK, textAlign: "center", textShadowColor: "rgba(255,255,255,.9)", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } }}>
+              {`${cur.title}　${left || (cur.dueAt ? dueText(cur.dueAt) : "沒有截止時間")}　本${v.activity.periodUnit} ${cur.pts} 分　${"★".repeat(cur.stars)}${"☆".repeat(3 - cur.stars)}`}
+            </Text>
+          ) : null
+        }
+      />
       {/* 底部：目前這堂的資訊＋開始作業（浮在草地上，場景已把重要的花園留在它上方） */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, alignItems: "center", gap: 6 }}>
-        {cur ? (
-          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 4 }]}>
-            <Text style={{ fontWeight: "900", color: INK, fontSize: 13 }}>{cur.title}</Text>
-            <Text style={{ fontWeight: "800", color: INK, fontSize: 13 }}>{left || (cur.dueAt ? dueText(cur.dueAt) : "沒有截止時間")}</Text>
-            <Text style={{ fontWeight: "800", color: INK, fontSize: 13 }}>
-              本堂 <Text style={{ color: "#2a8a38", fontSize: 16, fontWeight: "900" }}>{cur.pts}</Text> 分
-            </Text>
-            <StarsRow stars={cur.stars} size={14} />
-          </View>
-        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
           <Animated.View style={[{ transform: [{ scale: press }] }, wiggle]}>
             <View style={{ height: 54, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>

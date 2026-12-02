@@ -1,6 +1,6 @@
 /** 寰宇繳作業系統 API 共用核心（杜杜龍 2026-11-27 從 api.ts 拆出）：型別、權限、資料轉換、通知與推播、路由表 routes 與登記函式 on。 */
 import { isSuperAdmin, lookupContactEmails, ownProfile, verifyAccessToken } from "./central.ts";
-import { KINDS, THEME_IDS, pointsFor, type ThemeId, type ActivityCard, type ActivitySettings, type ActivityView, type CommentView, type FileView, type GroupView, type ItemCard, type ItemMode, type ItemView, type Kind, type PeopleView, type Person, type QueueEntry, type Role, type SubmissionView, type SubStatus } from "./contract.ts";
+import { KINDS, PERIOD_UNITS, THEME_IDS, type PeriodUnit, pointsFor, type ThemeId, type ActivityCard, type ActivitySettings, type ActivityView, type CommentView, type FileView, type GroupView, type ItemCard, type ItemMode, type ItemView, type Kind, type PeopleView, type Person, type QueueEntry, type Role, type SubmissionView, type SubStatus } from "./contract.ts";
 import type { D1Database, Env } from "./env.ts";
 import { sendPush, vapidPublicKey } from "../../../packages/server-shared/src/web-push.ts";
 import { flushNoticePushes } from "../../../packages/server-shared/src/notice-push.ts";
@@ -128,6 +128,7 @@ export function settings(a: Row): ActivitySettings {
     id: String(a.id),
     shortNo: Number(a.short_no) || 0,
     host: (a.host as string) || null,
+    periodUnit: ((PERIOD_UNITS as readonly string[]).includes(String(a.period_unit)) ? a.period_unit : "堂") as PeriodUnit,
     title: String(a.title),
     summary: String(a.summary ?? ""),
     startsOn: (a.starts_on as string) ?? null,
