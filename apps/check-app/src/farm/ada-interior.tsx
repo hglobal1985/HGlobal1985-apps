@@ -8,7 +8,6 @@ import { Animated, Easing, Platform, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { useReduceMotion } from "./anim";
 import { Twinkle } from "./fx";
-import { CoinBadge } from "./ui";
 
 const INK = "#4a3a5a";
 const W0 = 390;
@@ -79,7 +78,7 @@ function Beam({ xml, w, h, delay }: { xml: string; w: number; h: number; delay: 
 }
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
-export function HallInterior({ width, height, coins, top = 8, zoom }: { width: number; height: number; coins?: number; top?: number; zoom?: Animated.Value }) {
+export function HallInterior({ width, height, zoom }: { width: number; height: number; zoom?: Animated.Value }) {
   const s = width / W0;
   const H0 = height / s;
   const dy = Math.max(-30, Math.min(160, H0 * 0.27 - 186));
@@ -90,7 +89,7 @@ export function HallInterior({ width, height, coins, top = 8, zoom }: { width: n
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#b98f3a" }}>
       {/* 牆、展板、光束、字一起：國旗前進時整體微微放大（最多 6%）、後退時縮回，營造景深；金幣不跟著動 */}
-      <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }], transformOrigin: "50% 27%" } as object) : null]}>
+      <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom }], transformOrigin: "50% 27%" } as object) : null]}>
       <SvgXml xml={wall} width={width} height={height} />
       <Beam xml={teal} w={width} h={height} delay={0} />
       <Beam xml={lav} w={width} h={height} delay={800} />
@@ -101,11 +100,6 @@ export function HallInterior({ width, height, coins, top = 8, zoom }: { width: n
         </View>
       ))}
       </Animated.View>
-      {coins !== undefined ? (
-        <View style={{ position: "absolute", left: 10, top }}>
-          <CoinBadge value={coins} />
-        </View>
-      ) : null}
     </View>
   );
 }

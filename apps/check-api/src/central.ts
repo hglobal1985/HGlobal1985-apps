@@ -78,6 +78,34 @@ export async function ownProfile(sub: string, token: string): Promise<{ name: st
 }
 
 /**
+ * 會員本人的獎銜中文名稱（只給本人看自己的；Amway 資料不存資料庫，只放記憶體 10 分鐘）。
+ * 讀不到（沒有 amway 權限、不是 Amway 會員、沒填、選「無」）一律回 null，不影響其他功能。
+ */
+export async function ownRankLabel(sub: string, token: string): Promise<string | null> {
+  const r = await cached(`rank:${sub}`, 600_000, async () => {
+    try {
+      const me = await callCentral(token, "/v1/me/amway");
+      if (!me?.ok) return null;
+      const b = (await me.json()) as { fields?: { rank?: { value?: unknown } | unknown } };
+      const raw = (b.fields?.rank as { value?: unknown } | undefined)?.value ?? b.fields?.rank;
+      const code = typeof raw === "string" ? raw : "";
+      if (!code || code === "none") return null;
+      const df = await callCentral(token, "/v1/amway/field-definitions");
+      if (!df?.ok) return null;
+      const d = (await df.json()) as any;
+      const list: any[] = Array.isArray(d?.fields) ? d.fields : Object.values(d?.fields ?? d ?? {});
+      const rank = list.find((f: any) => f?.key === "rank" || f?.field_key === "rank") ?? d?.fields?.rank ?? d?.rank;
+      const opt = (rank?.options ?? []).find((o: any) => o?.value === code || o?.code === code);
+      const label = typeof opt?.label === "string" ? opt.label : "";
+      return label.replace(/^創辦人$/, "F").slice(0, 20) || null;
+    } catch {
+      return null;
+    }
+  });
+  return r ?? null;
+}
+
+/**
  * 是否為中央的超級管理員：GET /v1/apps/check/handoff 只有超級管理員、而且只有本 App 的登入能呼叫成功。
  * 順便完成「回報串接版本與標準符合度」。查不到一律當作不是（fail closed），成功結果快取 10 分鐘。
  */

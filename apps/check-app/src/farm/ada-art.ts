@@ -151,8 +151,8 @@ export function globeSvg(cx: number, cy: number, r: number, lon: number, tilt = 
  * 外牆三層（磚基座、玻璃帷幕、米色橫帶）、深色金屬屋頂（放射接縫）、八角玻璃天窗鼓、頂上小圓天窗、正面入口。
  * 用簡單的 3D 投影（輕微透視）畫出來，左右比螢幕寬、被畫面裁掉。座標單位＝畫面像素（390 寬）。
  */
-const HALL_VIEW = { pitch: 1, R: 300, baseY: 250, persp: 0.7, h1: 14, h2: 54, h3: 66, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
-const HALL_ROOF_Y = 215;
+const HALL_VIEW = { pitch: 1, R: 300, baseY: 214, persp: 0.7, h1: 14, h2: 54, h3: 66, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
+const HALL_ROOF_Y = 179;
 
 type V3 = [number, number, number];
 type HallFace = { pts: V3[]; fill: string; layer: number; nrm?: V3; sw: number; extra: string; deco?: boolean; depthOf?: V3[] };
@@ -284,20 +284,19 @@ function hallXml(cx = 195): string {
 }
 
 /** 圓形灌木（空拍影片裡沿著步道排成一列的白花灌木）：單一圓形，不畫多個小圈圈。 */
-const shrub = (x: number, y: number, r: number) => `${E(x, y + 3, r, r * 0.86, "#b8d8b0", 2.6)}${E(x, y, r, r * 0.86, "#eaf3ea", 2.6)}${`<path d="M${x - r * 0.5} ${y - r * 0.1}q${r * 0.3} ${-r * 0.4} ${r * 0.6} ${-r * 0.1}M${x - r * 0.1} ${y + r * 0.3}q${r * 0.3} ${-r * 0.2} ${r * 0.5} ${0}" fill="none" stroke="#b8d0c0" stroke-width="1.6" stroke-linecap="round"/>`}`;
 const bench = (x: number, y: number) => `${R(x, y, 34, 8, "#f0ece0", 2, 2.4)}${R(x + 3, y + 8, 5, 6, STONE_D, 1, 1.8)}${R(x + 26, y + 8, 5, 6, STONE_D, 1, 1.8)}`;
 
 export const VIEW_W = 390;
 export const VIEW_H = 640;
 /** 交誼廳（八角形建築）的位置與點擊範圍。 */
 export const HALL = { x: 0, y: HALL_ROOF_Y - 100, w: 390, h2: HALL_VIEW.baseY - (HALL_ROOF_Y - 100) };
-export const GLOBE = { cx: 195, cy: 262, r: 42 };
+export const GLOBE = { cx: 195, cy: 226, r: 42 };
 /** 花壇（杜杜龍 2026-12-02：放大，幾乎填滿左右）。 */
-export const PLANTER = { cx: 195, cy: 440, rx: 172, ry: 88 };
+export const PLANTER = { cx: 195, cy: 404, rx: 172, ry: 84 };
 /** 旗桿：插在地球正上方中央，台灣國旗掛在桿頂（旗面是 App 畫面上會飄的元件，不在 SVG 裡）。 */
-export const POLE = { x: 195, top: 150, base: GLOBE.cy - GLOBE.r };
+export const POLE = { x: 195, top: 114, base: GLOBE.cy - GLOBE.r };
 /** 石牌（AMWAY 刻字）在花壇後緣、地球底下。 */
-export const SIGN = { x: 140, y: 306, w: 110, h: 34 };
+export const SIGN = { x: 140, y: 270, w: 110, h: 34 };
 
 
 export type PlotState = "none" | "draft" | "submitted" | "leader_ok" | "graded" | "returned";
@@ -396,20 +395,19 @@ export function plazaXml(plots: PlotState[][]): string {
   for (let i = 0; i < 40; i += 1) if (70 + ((i * 47) % 560) > 300) g += `<path d="M${(i * 83) % 390} ${70 + ((i * 47) % 560)} l3 -8 l3 8" stroke="#4fb04f" stroke-width="2" fill="none" stroke-linecap="round"/>`;
   // 磚地：直向主步道、橫向步道、建築物前左右兩側的道路（照空拍圖的比例：上窄下寬），淺色鑲邊＋磚縫
   const road = (d: string, fill: string) => P(d, fill, 3);
-  g += road("M-12 214L52 214L74 430L-30 430z", "#bda98c");
-  g += road("M338 214L402 214L420 430L316 430z", "#bda98c");
-  g += `<path d="M52 214L74 430M338 214L316 430" stroke="#f0dcb5" stroke-width="5"/>`;
-  for (let y = 226; y < 430; y += 14) g += `<path d="M-12 ${y}H${52 + (y - 214) * 0.1}" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/><path d="M${338 - (y - 214) * 0.1} ${y}H402" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/>`;
-  g += road("M152 216L238 216L313 640L77 640z", "#c8664a");
-  g += road("M-4 384L394 384L394 428L-4 428z", "#c8664a");
-  g += `<path d="M152 216L77 640M238 216L313 640" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 390H394M-4 422H394" stroke="#f0dcb5" stroke-width="6"/>`;
-  for (let y = 230; y < 636; y += 16) g += `<path d="M${152 - (y - 216) * 0.178 + 8} ${y}H${238 + (y - 216) * 0.178 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
-  for (let x = 6; x < 390; x += 16) g += `<path d="M${x} 396V418" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="6 5" opacity=".75"/>`;
+  g += road("M-12 178L52 178L74 394L-30 394z", "#bda98c");
+  g += road("M338 178L402 178L420 394L316 394z", "#bda98c");
+  g += `<path d="M52 178L74 394M338 178L316 394" stroke="#f0dcb5" stroke-width="5"/>`;
+  for (let y = 190; y < 394; y += 14) g += `<path d="M-12 ${y}H${52 + (y - 178) * 0.1}" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/><path d="M${338 - (y - 178) * 0.1} ${y}H402" stroke="#8f7d62" stroke-width="1" stroke-dasharray="7 5" opacity=".7"/>`;
+  g += road("M152 180L238 180L313 640L77 640z", "#c8664a");
+  g += road("M-4 348L394 348L394 392L-4 392z", "#c8664a");
+  g += `<path d="M152 180L77 640M238 180L313 640" stroke="#f0dcb5" stroke-width="6"/><path d="M-4 354H394M-4 386H394" stroke="#f0dcb5" stroke-width="6"/>`;
+  for (let y = 194; y < 636; y += 16) g += `<path d="M${152 - (y - 180) * 0.178 + 8} ${y}H${238 + (y - 180) * 0.178 - 8}" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="8 6" opacity=".75"/>`;
+  for (let x = 6; x < 390; x += 16) g += `<path d="M${x} 360V382" stroke="#9a4a34" stroke-width="1.1" stroke-dasharray="6 5" opacity=".75"/>`;
   // 八角形交誼廳（比螢幕還寬，左右被畫面裁掉）
   g += hallXml();
   // 長椅（交誼廳下方的圓形灌木已移除：杜杜龍 2026-12-02）
   g += bench(2, 528) + bench(354, 528);
-  [[60, 560], [92, 566], [60, 604], [92, 610]].forEach(([x, y]) => (g += shrub(x, y, 16) + shrub(390 - x, y, 16)));
   // 石牆圓花壇
   const { cx, cy, rx, ry } = PLANTER;
   g += E(cx, cy + 24, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 9, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, "#3a7d3a", 3);

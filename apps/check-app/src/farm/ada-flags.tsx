@@ -15,21 +15,22 @@ import { WavingFlag } from "./ada-flag-wave";
 import { Squish } from "./fx";
 
 const INK = "#4a3a5a";
-const ROWS = Math.ceil(AMWAY_MARKETS.length / 2);
+const ROWS = AMWAY_MARKETS.length; // 一排＝一個國家，左右兩邊是同一面旗
 const FLAG_W = 76; // 最近那一面旗的寬度（像素）
 const K = 0.5; // 透視強度：愈大，遠近縮放愈明顯
-const FAR = Platform.OS === "web" ? 14 : 9; // 看得到前方幾排（超過就不畫）
-const PASS = 1.9; // 走過身邊後還看得到幾排（巨大模糊的那一段）
+const FAR = Platform.OS === "web" ? 11 : 8; // 看得到前方幾排（超過就不畫）
+const PASS = 1.4; // 走過身邊後還看得到幾排（巨大模糊的那一段）
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** 透視縮放：d＝這排離你的排數（0＝最近一排，負數＝已經走過身邊，會變得更大）。 */
-const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 1.1);
-const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / PASS, 0, 1) * 0.85 : clamp((FAR - d) / 3, 0, 1));
-const blurOf = (d: number) => (d < 0 ? clamp(-d * 11, 0, 22) : 0);
+const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
+const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / PASS, 0, 1) * 0.5 : clamp(FAR - d, 0, 1));
+const blurOf = (d: number) => (d < 0 ? clamp(-d * 6, 0, 8) : 0);
 const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
-type Pole = { m: Market; r: number; side: 0 | 1; i: number };
-const POLES: Pole[] = AMWAY_MARKETS.map((m, i) => ({ m, i, r: Math.floor(i / 2), side: (i % 2) as 0 | 1 }));
+type Pole = { m: Market; r: number; side: 0 | 1 };
+/** 每個國家一排：左右兩邊各插一面一樣的旗。 */
+const POLES: Pole[] = AMWAY_MARKETS.flatMap((m, r) => [{ m, r, side: 0 as const }, { m, r, side: 1 as const }]);
 
 const openSite = (m: Market) => {
   if (Platform.OS === "web") window.open(m.url, "_blank", "noopener");
@@ -41,12 +42,14 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
   const posRef = useRef(0);
   const raf = useRef<number | null>(null);
   const box = useRef<React.ComponentRef<typeof View>>(null);
-  const STEP = Math.max(90, height * 0.3); // 手指滑動多少像素＝前進一排
+  const STEP = Math.max(90, height * 0.3); // 放手後的滑行速度換算（維持原本的慣性）
+  const DRAG = STEP * 1.7; // 手指按住拖動時，多少像素＝前進一排（比慣性換算慢一點）
   const set = useCallback(
     (v: number) => {
       posRef.current = v;
       setPos(v);
-      zoom?.setValue(clamp(v / (ROWS - 1), 0, 1));
+      // 四大基石展板：前進時整體漸漸放大（最多約 22%），每走過一排再輕輕「呼」一下，看得出在移動
+      zoom?.setValue(1 + 0.22 * clamp(v / (ROWS - 1), 0, 1) + 0.03 * Math.sin(v * Math.PI * 2));
     },
     [zoom],
   );
@@ -108,11 +111,11 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
           stop();
           start.current = posRef.current;
         },
-        onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / STEP, -0.3, ROWS - 0.7)),
+        onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / DRAG, -0.3, ROWS - 0.7)),
         onPanResponderRelease: (_, g) => fling((-g.vy * 1000) / STEP),
         onPanResponderTerminate: () => glide(posRef.current),
       }),
-    [STEP, fling, glide, set, stop],
+    [STEP, DRAG, fling, glide, set, stop],
   );
 
   // 網頁：滑鼠滾輪＝前進後退（停手 0.3 秒後停到整對）
@@ -136,10 +139,11 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
   }, [STEP, glide, set, stop]);
 
   const front = clamp(Math.round(pos), 0, ROWS - 1);
-  const pair = [POLES[front * 2]?.m, POLES[front * 2 + 1]?.m].filter(Boolean) as Market[];
+  const cur = AMWAY_MARKETS[front];
   const poleH0 = Math.min(150, height * 0.42);
   const cx = width / 2;
-  const yh = 2; // 地平線（消失點）：最遠的旗子貼在四大基石展板底座上
+  const kFar = 1 / (1 + K * FAR);
+  const yh = poleH0 * kFar; // 最遠的旗桿底部：旗子頂端正好貼到上方四大基石展板的下緣
   const yb = height * 0.8; // 最近一排旗桿底部
   const shown = POLES.filter((p) => p.r - pos > -PASS && p.r - pos < FAR).sort((a, b) => b.r - a.r || a.side - b.side);
   const wrapW = FLAG_W + 10;
@@ -152,11 +156,11 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
       {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
       style={[{ width, height }, (Platform.OS === "web" ? { touchAction: "none" } : null) as object]}
     >
-      {shown.map(({ m, r, side, i }) => {
+      {shown.map(({ m, r, side }) => {
         const d = r - pos;
         const k = scaleOf(d);
         const kx = d < 0 ? 1 + (k - 1) * 0.5 : k; // 走過身邊的旗，橫向只往外推一半，才不會一下子全跑出畫面
-        const baseY = yh + (yb - yh) * k;
+        const baseY = yh + (yb - yh) * (d >= 0 ? clamp((k - kFar) / (1 - kFar), 0, 1) : k);
         const tier = tierOf(d);
         const left = side === 0;
         const poleX = left ? cx - (cx - 14) * kx : cx + (cx - 14) * kx;
@@ -164,7 +168,7 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
         const blur = b > 0.4 ? (Platform.OS === "web" ? { filter: `blur(${b.toFixed(1)}px)` } : { filter: [{ blur: b }] }) : null;
         return (
           <View
-            key={m.code}
+            key={`${m.code}${side}`}
             pointerEvents={d < 0.3 ? "none" : "box-none"}
             style={[
               { position: "absolute", left: left ? poleX - 2.5 : poleX + 2.5 - wrapW, top: baseY - poleH0, width: wrapW, height: poleH0, opacity: opacityOf(d), transform: [{ scale: k }], transformOrigin: left ? "0% 100%" : "100% 100%" } as object,
@@ -180,7 +184,7 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
               style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round((FLAG_W * 2) / 3), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
             >
               <View style={{ width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
-                <WavingFlag market={m} width={tier} phase={i * 2 + side} anchor={left ? "left" : "right"} />
+                <WavingFlag market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
               </View>
             </Squish>
           </View>
@@ -189,16 +193,11 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
       {/* 下方：目前這一對的國名（點國名開啟該國的安麗官方網站） */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center" }}>
         <View style={{ minWidth: 170, maxWidth: width - 24, alignItems: "center", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 8, paddingHorizontal: 10, paddingVertical: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            {pair.map((m, n) => (
-              <View key={m.code} style={{ flexDirection: "row", alignItems: "center" }}>
-                {n > 0 ? <Text style={{ fontSize: 16, fontWeight: "900", color: INK }}>・</Text> : null}
-                <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={6} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 4 }}>
-                  <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "900", color: INK, textDecorationLine: "underline" }}>{m.name}</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
+          {cur ? (
+            <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={6} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 4 }}>
+              <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "900", color: INK, textDecorationLine: "underline" }}>{cur.name}</Text>
+            </Pressable>
+          ) : null}
           <Text style={{ fontSize: 10, fontWeight: "800", color: INK, opacity: 0.7, marginTop: -4 }}>上下滑動看各國國旗　點國名開啟安麗官網</Text>
         </View>
       </View>

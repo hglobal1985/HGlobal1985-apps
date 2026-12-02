@@ -10,6 +10,7 @@ import { Sprite } from "@/farm/sprite";
 import { Bob } from "@/farm/anim";
 import { celebrate } from "@/farm/fx";
 import { DockButton, useFullBleed } from "@/farm/ada-dock";
+import { AdaTopBar } from "@/farm/ada-topbar";
 import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
@@ -78,7 +79,7 @@ function AdaHall({ id }: { id: string }) {
   const flagH = Math.max(160, Math.round(box.h - insets.bottom - 10 - 160 - flagTop));
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
-  const zoom = useRef(new Animated.Value(0)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
+  const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
   useEffect(() => {
     const t = setTimeout(() => setFlagsOn(true), 0);
     return () => clearTimeout(t);
@@ -89,7 +90,8 @@ function AdaHall({ id }: { id: string }) {
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} zoom={zoom} />
+      <HallInterior width={box.w} height={box.h} zoom={zoom} />
+      {act.data ? <AdaTopBar title={act.data.activity.title} total={act.data.total} /> : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
