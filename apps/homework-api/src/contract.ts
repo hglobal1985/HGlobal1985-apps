@@ -112,7 +112,7 @@ export type ActivitySettings = {
   lateAllowed: boolean;
   autoRemind: boolean;
   peersSeeScores: boolean;
-  /** 分組方式（杜杜龍 2026-11-30 農場風）：老師指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
+  /** 分組方式（杜杜龍 2026-11-30 花園風）：老師指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
   groupMode: GroupMode;
   groupCap: number | null;
   /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
@@ -251,11 +251,11 @@ export function ruleText(i: Pick<ItemCard, "mode" | "per" | "unit" | "maxPoints"
   }
 }
 
-// ───────────── 農場遊戲風（杜杜龍 2026-11-30） ─────────────
+// ───────────── 花園遊戲風（杜杜龍 2026-11-30） ─────────────
 /** 外觀商店：金幣是任務獎勵，和成績分數分開；買東西不扣成績。pet＝陪伴的小動物（同時只能一隻）、deco＝風景裝飾（可以疊）。 */
 export type CosmeticKind = "pet" | "deco";
 export const COSMETICS: { id: string; name: string; price: number; kind: CosmeticKind; note: string }[] = [
-  { id: "pet_cat", name: "小貓", price: 40, kind: "pet", note: "窩在農場陪你" },
+  { id: "pet_cat", name: "小貓", price: 40, kind: "pet", note: "窩在花園陪你" },
   { id: "pet_bunny", name: "兔子", price: 40, kind: "pet", note: "蹦蹦跳跳" },
   { id: "pet_dog", name: "小狗", price: 50, kind: "pet", note: "忠實的看門狗" },
   { id: "deco_rainbow", name: "彩虹", price: 60, kind: "deco", note: "天空掛一道彩虹" },
@@ -263,9 +263,9 @@ export const COSMETICS: { id: string; name: string; price: number; kind: Cosmeti
 ];
 /** 任務板：條件達成後到任務板「領獎勵」，每件只能領一次。 */
 export const TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
-  { id: "first_submit", title: "第一次出貨", note: "送出第 1 份作業", reward: 10, goal: 1 },
+  { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 10, goal: 1 },
   { id: "ontime3", title: "準時達人", note: "準時送出 3 份作業", reward: 20, goal: 3 },
-  { id: "streak3", title: "連續出貨", note: "連續 3 堂課都準時交齊", reward: 30, goal: 3 },
+  { id: "streak3", title: "連續準時交齊", note: "連續 3 堂課都準時交齊", reward: 30, goal: 3 },
   { id: "gift1", title: "好鄰居", note: "送組員 1 份小禮物（提醒他交作業）", reward: 5, goal: 1 },
   { id: "comment3", title: "話匣子", note: "留言鼓勵別人 3 次", reward: 10, goal: 3 },
   { id: "graded5", title: "豐收季", note: "5 份作業被老師評分", reward: 30, goal: 5 },
@@ -378,7 +378,7 @@ export function levelInfo(xp: number, r: LevelRules): LevelInfo {
 export const LEVELS: { icon: string; title: string }[] = [
   { icon: "🌱", title: "種子新手" }, { icon: "🌿", title: "發芽幼苗" }, { icon: "🪴", title: "盆栽新手" }, { icon: "🌼", title: "小花開了" }, { icon: "🍀", title: "幸運草" },
   { icon: "🌷", title: "花匠學徒" }, { icon: "🌻", title: "向日葵" }, { icon: "🍎", title: "小果農" }, { icon: "🥕", title: "蘿蔔收割" }, { icon: "🍅", title: "番茄達人" },
-  { icon: "🌽", title: "玉米田長" }, { icon: "🐝", title: "蜜蜂朋友" }, { icon: "🦋", title: "蝴蝶園丁" }, { icon: "🐞", title: "瓢蟲守護" }, { icon: "🐓", title: "農場小雞" },
+  { icon: "🌽", title: "玉米田長" }, { icon: "🐝", title: "蜜蜂朋友" }, { icon: "🦋", title: "蝴蝶園丁" }, { icon: "🐞", title: "瓢蟲守護" }, { icon: "🐓", title: "花園小雞" },
   { icon: "🐑", title: "牧羊人" }, { icon: "🐄", title: "牧場主" }, { icon: "🚜", title: "拖拉機手" }, { icon: "🏡", title: "農舍主人" }, { icon: "🌳", title: "大樹守護者" },
   { icon: "🍇", title: "葡萄莊園" }, { icon: "🍯", title: "蜂蜜大師" }, { icon: "🌈", title: "彩虹園長" }, { icon: "⛲", title: "花園設計師" }, { icon: "🏆", title: "豐收冠軍" },
   { icon: "🌟", title: "星光園長" }, { icon: "🔥", title: "傳奇農夫" }, { icon: "🦄", title: "夢幻園長" }, { icon: "👑", title: "花園領主" }, { icon: "🌍", title: "寰宇園丁" },

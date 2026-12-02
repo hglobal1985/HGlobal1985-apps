@@ -35,24 +35,24 @@
 
 - **每週備份（杜杜龍 2026-11-27）**：繳作業系統的永久資料（活動、章節、項目、成員、繳交、檔案中繼資料與文字、留言、檢舉）由 `apps/homework-api/src/weekly-backup.ts` 每週備份到 R2 `check` 的 `backups/`；規則見 `docs/rules/member-central.md`「每週備份」。新資料表要備份就加進 `HOMEWORK_BACKUP_TABLES`（預設不備份）；不要把 `invites`、`tickets`、`push_subs`、`people` 加進去。
 
-## 農場遊戲風（杜杜龍 2026-11-30，決定用「一般網頁＋動畫」，不用遊戲引擎）
-- **主題**：繳作業系統改成農場遊戲風，列為「全站統一設計規範的例外」，**只有繳作業系統**用；行動大學與其他 App 不變。完整設計（29 張學生端畫面對照表、哪些做完了、還沒做的）在 `docs/homework/farm-design.md`，接手前必讀。
-- **換膚方式**：`apps/homework-app/src/theme/tokens.ts` 與 `theme.ts` 蓋掉共用的顏色（農場只有一種配色，不跟手機深色模式走）；共用元件（按鈕、卡片、上拉面板、底部選單）因此自動換色。**不要**去改 `packages/ui` 的顏色。
-- **農場元件**在 `apps/homework-app/src/farm/`：`palette.ts`（常用色）、`anim.tsx`（Sway 搖、Bob 浮、Drift 飄、Pop 彈出、拋物線飛行工具、`useReduceMotion`）、`ui.tsx`（FarmPanel 木框面板、Coin／CoinBadge 金幣＝分數、Crop 作物、FarmField 農田、FarmBanner 風景）、`harvest.tsx`（出貨動畫）。圖示一律用 `@expo/vector-icons` 的 MaterialCommunityIcons（先到 glyphMap 確認名稱存在；`coin` 沒有，金幣用 `Coin` 元件）。
+## 花園遊戲風（杜杜龍 2026-11-30，決定用「一般網頁＋動畫」，不用遊戲引擎）
+- **主題**：繳作業系統改成花園遊戲風，列為「全站統一設計規範的例外」，**只有繳作業系統**用；行動大學與其他 App 不變。完整設計（29 張學生端畫面對照表、哪些做完了、還沒做的）在 `docs/homework/farm-design.md`，接手前必讀。
+- **換膚方式**：`apps/homework-app/src/theme/tokens.ts` 與 `theme.ts` 蓋掉共用的顏色（花園只有一種配色，不跟手機深色模式走）；共用元件（按鈕、卡片、上拉面板、底部選單）因此自動換色。**不要**去改 `packages/ui` 的顏色。
+- **花園元件**在 `apps/homework-app/src/farm/`：`palette.ts`（常用色）、`anim.tsx`（Sway 搖、Bob 浮、Drift 飄、Pop 彈出、拋物線飛行工具、`useReduceMotion`）、`ui.tsx`（FarmPanel 木框面板、Coin／CoinBadge 金幣＝分數、Crop 作物、FarmField 農田、FarmBanner 風景）、`harvest.tsx`（出貨動畫）。圖示一律用 `@expo/vector-icons` 的 MaterialCommunityIcons（先到 glyphMap 確認名稱存在；`coin` 沒有，金幣用 `Coin` 元件）。
 - **動畫規則**：用 React Native 的 `Animated`（`useNativeDriver: true`），不加動畫函式庫；動畫只是加分，不能擋住操作（點一下可跳過）；使用者開了系統「減少動態效果」就不播飛行，只顯示結果（`useReduceMotion`）。遊戲動作一律保留一般按鈕當備用方式。
 - **對照**：分數＝金幣；每堂＝一塊田；作業項目＝作物（未繳＝種子、草稿＝發芽、已送出＝開花、已評分＝結果、退回＝枯黃發芽）；送出作業＝出貨（作物飛進出貨箱）；評分結果＝「出貨結算」。
 - **已取消至尊模式**：`lib/nav-tabs.tsx` 的 `SHOW_MODE_KEY = false`（共用 `bottom-bar.tsx` 讀這個旗標，沒宣告的 App 照舊顯示模式鍵）；`useModeProfile()` 永遠回完整版；「我的」頁已拿掉開關；以前開過至尊模式的人啟動時自動切回。
 - **視覺驗證做法**：`cd apps/homework-app && npx expo export --platform web --output-dir <暫存資料夾>`，用 Node 假伺服器（提供 `/api/me`、`/api/home`、`/api/activities/:id`、`/api/items/:id`…的假資料）＋ Playwright（`sessionStorage.homework.dev=dev1` 走本機測試登入）截圖。
 - **像素美術（杜杜龍 2026-11-30，學星露谷物語的像素調性、素材全部原創）**：素材在 `src/farm/art.ts`（文字格子畫法，見 `docs/homework/farm-design.md`「美術風格」）；顯示用 `Sprite`（`sprite.tsx`，px＝放大倍數，整數）、鋪磚用 `Tiled`；方框／按鈕用 `PixelBox`／`PixelButton`（`pixel-box.tsx`，階梯缺角＋硬陰影）；字用 `GameText`。`kit.tsx` 的 `Card`／`Btn`／`Chip`／`Seg`／`Progress`／`Field` 已全換成像素版，所以全站畫面自動變像素風；**不要**再用圓角膠囊或另畫樣式。新增素材先跑 `scripts/preview-art.mjs` 看過。**不可使用或描摹原作的圖片**。
-- **新增的農場畫面元件**：`scenes.tsx`（`TitleScene` 登入標題畫面）、`tour.tsx`（新手導覽，用 localStorage／SecureStore 記 `check.tour.v1`）、`FarmCelebration`（豐收慶典）、`features/uploads/upload-progress.tsx`（加工機進度；覆蓋共用版）。留言快速短句在 `features/files.tsx` 的 `QUICK`。
-- **農場後端功能（杜杜龍 2026-11-30）**：分組方式（老師指定／屋長邀請／學員自選＋每間床位數）、自選小屋、送禮提醒（取代催繳）、農場日誌、小屋排行與集資包（個人名次預設隱藏）、鎮上展覽館、任務板、金幣與外觀商店、豐收證書。**金幣和成績分數完全分開，商店不扣成績**；**沒有「依中心分組」**（中心是 Amway 資料，本 App 不保存）。細節與資料表見 `docs/homework/farm-design.md`「後端設計」。畫面：`app/farm/[id].tsx`（農場中心六個分頁）、`app/houses/[id].tsx`、`app/journal/[id].tsx`。裝備的小動物與裝飾由 `FarmBanner` 讀 `GET /farm/wallet` 顯示。新增商品或任務只改 `contract.ts` 的 `COSMETICS`／`TASKS`（商品要同時在 `art.ts` 畫素材、`app/farm/[id].tsx` 的 `SHOP_ART` 對應、`FarmBanner` 顯示）。
-- **多風格系統（杜杜龍 2026-12-01，違反視為嚴重錯誤）**：換新畫面風格時**一律保留舊風格**，之後還會陸續新增風格。目前 `garden` 花園手帳（預設）、`pixel` 像素農場。**風格由每份作業（系列）的最高管理員在「作業設定 > 畫面風格」指定，學員不能切換**（後端 `PATCH /activities/:id { theme }` 要 `needManager`；不可再做學員自己換風格的入口）。**所有農場元件都要依 `useFarmTheme()` 換外觀，不可寫死某一種風格的長相**；顏色一律走 `useTheme()`（`theme/tokens.ts` 的 `PALETTES`）。新增風格的步驟與架構見 `docs/homework/farm-design.md`「多風格系統」（前端 `themes.ts` 與後端 `contract.ts` 的 `THEME_IDS` 都要加）。素材新風格沒畫的，會自動用像素素材頂替。`react-native-svg` 是向量素材用的套件（SvgXml，不可用濾鏡）。
+- **新增的花園畫面元件**：`scenes.tsx`（`TitleScene` 登入標題畫面）、`tour.tsx`（新手導覽，用 localStorage／SecureStore 記 `check.tour.v1`）、`FarmCelebration`（豐收慶典）、`features/uploads/upload-progress.tsx`（加工機進度；覆蓋共用版）。留言快速短句在 `features/files.tsx` 的 `QUICK`。
+- **花園後端功能（杜杜龍 2026-11-30）**：分組方式（老師指定／屋長邀請／學員自選＋每間床位數）、自選小屋、送禮提醒（取代催繳）、花園日誌、小屋排行與集資包（個人名次預設隱藏）、鎮上展覽館、任務板、金幣與外觀商店、豐收證書。**金幣和成績分數完全分開，商店不扣成績**；**沒有「依中心分組」**（中心是 Amway 資料，本 App 不保存）。細節與資料表見 `docs/homework/farm-design.md`「後端設計」。畫面：`app/farm/[id].tsx`（花園中心六個分頁）、`app/houses/[id].tsx`、`app/journal/[id].tsx`。裝備的小動物與裝飾由 `FarmBanner` 讀 `GET /farm/wallet` 顯示。新增商品或任務只改 `contract.ts` 的 `COSMETICS`／`TASKS`（商品要同時在 `art.ts` 畫素材、`app/farm/[id].tsx` 的 `SHOP_ART` 對應、`FarmBanner` 顯示）。
+- **多風格系統（杜杜龍 2026-12-01，違反視為嚴重錯誤）**：換新畫面風格時**一律保留舊風格**，之後還會陸續新增風格。目前 `garden` 花園手帳（預設）、`pixel` 像素花園。**風格由每份作業（系列）的最高管理員在「作業設定 > 畫面風格」指定，學員不能切換**（後端 `PATCH /activities/:id { theme }` 要 `needManager`；不可再做學員自己換風格的入口）。**所有花園元件都要依 `useFarmTheme()` 換外觀，不可寫死某一種風格的長相**；顏色一律走 `useTheme()`（`theme/tokens.ts` 的 `PALETTES`）。新增風格的步驟與架構見 `docs/homework/farm-design.md`「多風格系統」（前端 `themes.ts` 與後端 `contract.ts` 的 `THEME_IDS` 都要加）。素材新風格沒畫的，會自動用像素素材頂替。`react-native-svg` 是向量素材用的套件（SvgXml，不可用濾鏡）。
 - **離開保護與新風格（杜杜龍 2026-12-01）**：①填寫面板一律用 `Sheet` 並傳 `dirty`（有寫了沒送出的內容時，上一頁／手勢／往下滑會先問「放棄／繼續編輯」）；整頁有沒存的修改（作業項目頁的說明與申報數量、批改台與看繳交頁的評分）用 `useUnsavedPrompt`。新增任何表單都要照做，並用瀏覽器上一頁實測。②**紙卡系風格**（花園手帳 `garden`、水彩藍天 `ocean`）共用同一套畫法，顏色一律走 `useSkin()`（`farm/themes.ts` 的 `SKINS`）與 `useTheme()`，**不要在元件裡寫死顏色，也不要用 `=== "garden"` 判斷**（用 `useSkin().paper`）。③首頁每張作業卡用 `ThemeScope` 各自顯示該作業的風格。④老師端成績總表：`GET /activities/:id/scoreboard`、`app/scores/[id].tsx`。⑤「依中心分組」仍不做（中心是 Amway 資料，要先請中央提供即時查詢）。
 - **蠟筆塗鴉風格 `crayon`（杜杜龍 2026-12-02 選定）**：第 4 款畫面風格，原有 3 款都保留；管理員在「作業設定 > 畫面風格」切換。手繪感用 `useSkin().hand` 判斷（不要用 `=== "crayon"`）；素材在 `farm/crayon.ts`（SVG 不能用濾鏡）。細節見 `docs/homework/farm-design.md`「蠟筆塗鴉」。
 - **蠟筆風格的動畫與固定卡片（杜杜龍 2026-12-02）**：蠟筆風格的課程卡一律同一高度（6 個作業兩排的高度）；動畫與遊戲元素（彩帶、等級、按鈕彈簧、作物動畫…）集中在 `farm/fx.tsx`、`farm/fx-game.tsx`，**只在 `useSkin().hand` 時使用，其他風格不可改動**。新增畫面或元件時，蠟筆風格的新動畫也放這兩個檔。
 - **設計預覽圖產生器（2026-12-02）**：杜杜龍選風格與版面時看的預覽圖，產生腳本在 `docs/homework/previews/`（說明見該資料夾的 README.md）；預覽圖一律用 SendUserFile 傳圖，不用 Artifact。下一件待決定的是蠟筆風格首頁改成「凡爾賽花園」（G1–G5 五版預覽，等杜杜龍選版），見 `docs/homework/farm-design.md` 最下面的「交接（2026-12-02）」。
 
-- **美國總部亞達城風格 `ada`（杜杜龍 2026-12-02）**：第 5 款畫面風格（原有 4 款都保留，管理員在「作業設定 > 畫面風格」切換）。學員首頁是空拍廣場（交誼廳、磚地廣場、石牆圓花壇＋不鏽鋼地球，花壇依堂數自動切扇形，3～12 堂以上都行）；**沒有底部選單**（頭像＝我的、右上「老師回覆」＝通知、點花圃或「開始作業」進作業），其餘功能全部收進**交誼廳**（原「農場中心」，**全站統一改名「交誼廳」**）。國旗只放在交誼廳的「國旗」分頁，安麗官網市場清單**一國一面**、順序美國 > 台灣 > 中國，會飄揚。細節與檔案位置見 `docs/homework/ada-city.md`。蠟筆系畫法用 `crayonLike(theme)` 判斷，不要寫死 `=== "crayon"`。
+- **美國總部亞達城風格 `ada`（杜杜龍 2026-12-02）**：第 5 款畫面風格（原有 4 款都保留，管理員在「作業設定 > 畫面風格」切換）。學員首頁是空拍廣場（交誼廳、磚地廣場、石牆圓花壇＋不鏽鋼地球，花壇依堂數自動切扇形，3～12 堂以上都行）；**沒有底部選單**（頭像＝我的、右上「老師回覆」＝通知、點花圃或「開始作業」進作業），其餘功能全部收進**交誼廳**（原「花園中心」，**全站統一改名「交誼廳」**）。國旗只放在交誼廳的「國旗」分頁，安麗官網市場清單**一國一面**、順序美國 > 台灣 > 中國，會飄揚。細節與檔案位置見 `docs/homework/ada-city.md`。蠟筆系畫法用 `crayonLike(theme)` 判斷，不要寫死 `=== "crayon"`。
 - **全站 UI 都要有遊戲互動與動態（杜杜龍 2026-12-02 永久指示）**：繳作業系統每個頁面的內部 UI 都要有豐富的遊戲交互與動態表現（例如國旗飄揚、按鈕彈簧、進場彈出、閃光、角色走動）；動畫一律 native driver、不擋操作、開「減少動態效果」就靜止。新畫面照做；舊畫面逐步補（亞達城風格先做首頁與交誼廳）。
 - **亞達城風格沒有任何底部選單（杜杜龍 2026-12-02）**：改用置頂按鈕列 `farm/ada-dock.tsx`（作業、老師回覆＝通知、批改、我的，樣式同首頁「老師回覆」，永遠在每頁最上方）；新增頁面不需要另外處理。首頁用 `useAdaHomeFlag()` 登記後置頂列會隱藏。
 - **亞達城風格版面規則（杜杜龍 2026-12-02）**：首頁與交誼廳都是**一頁式、不能上下滑**（內容超過才放進上拉面板）；所有頁面**不畫上方工具列**（返回在置頂按鈕列左邊）；功能按鈕一律用 `DockButton`（圖示方框＋描邊字，同首頁「老師回覆」）；國旗飄揚**不跟著減少動態效果停止**。
@@ -125,7 +125,7 @@
 - 交誼廳：四大基石看板往下移（`DOWN = 10`）、國名往下移 14px；快速用力滑動（放手速度超過 3 排／秒）或用力滾輪會加速，最快約 24 排／秒，快時摩擦力較小。
 
 ## 佈景主題只留亞達城、舊花園刪除、音效整理（杜杜龍 2026-12-02）
-- **「畫面風格」更名「佈景主題」**。目前只保留「美國總部亞達城」（`THEME_IDS = ["ada"]`）；花園手帳、像素農場、水彩藍天、蠟筆塗鴉已永久刪除（舊資料一律當亞達城）。之後新增佈景主題：`contract.ts` 的 `THEME_IDS`、`farm/themes.ts`（THEMES／SKINS）、`theme/tokens.ts` 的 PALETTES 都要加。
+- **「畫面風格」更名「佈景主題」**。目前只保留「美國總部亞達城」（`THEME_IDS = ["ada"]`）；花園手帳、像素花園、水彩藍天、蠟筆塗鴉已永久刪除（舊資料一律當亞達城）。之後新增佈景主題：`contract.ts` 的 `THEME_IDS`、`farm/themes.ts`（THEMES／SKINS）、`theme/tokens.ts` 的 PALETTES 都要加。
 - **花園一律是「中央花園」**（`app/activity/[id].tsx` → `AdaHome`，不分學員／老師）；舊版田地清單頁與舊交誼廳（ClassicHall、鎮上展覽館）已永久刪除，不要加回。
 - **音效**：拖曳／滾輪的「咻」聲永久移除（杜杜龍：咖咖聲難聽，不要再加任何滑動雜音）；只留點一下的「啵」，以及滑動國旗時每轉過一面旗的轉盤「搭答答」（`playTick`，`ada-flags.tsx`）。右上角的喇叭開關已全部移除；音樂與音效改成兩個獨立開關，放在「我的」頁（`useMusicOn`／`useSfxOn`），**不做音量控制**。
 - **背景音樂音量**：原曲的 20% 是「聽起來」的 20%，依響度換算振幅約 7%（`BGM_GAIN`）；原本直接乘 0.2 聽起來太大聲。
@@ -185,10 +185,14 @@
 
 ## 週期顯示單位、中央花園版面調整（杜杜龍 2026-12-02）
 - **週期顯示單位**（`activities.period_unit`，migration 0014，預設「堂」；課程「設定」›週期顯示單位：週、次、堂、月、場、天）：每一堂的名稱是「第一週」「第二次」…（`periodLabel`、`cnNumber`，1～99 中文數字）。**沒有自己取名的每一堂**（名稱符合 `AUTO_PERIOD_TITLE`）在改單位時由後端一次統一改名；自己取過名字的不動；新增一堂名稱留空或編輯時清空＝自動名稱。畫面上「本堂」「新增一堂」等文字要跟著單位（`v.activity.periodUnit`）。複製課程會一併複製單位。
-- **中央花園**：標題下方的「農場等級＋稱號」子標題已移除，改放目前這一堂的文字資訊（名稱、剩餘時間、本期得分、星星；只有文字、沒有底框）；開始作業按鈕上方的資訊列已移除；建築物二樓矮一些（`HALL_VIEW.h2/h3`）；第一朵雲（異常裁切）已刪除；建築旁的標籤改兩行「回到首頁／交誼廳」並往中間移；花壇各堂名牌改放在外圈（不遮住土地，兩側以螢幕邊界為準往內縮）；**還沒有任何作業或草稿的小格子維持土色**，只有已有草稿／繳交的格子變綠並長花。
+- **中央花園**：標題下方的「花園等級＋稱號」子標題已移除，改放目前這一堂的文字資訊（名稱、剩餘時間、本期得分、星星；只有文字、沒有底框）；開始作業按鈕上方的資訊列已移除；建築物二樓矮一些（`HALL_VIEW.h2/h3`）；第一朵雲（異常裁切）已刪除；建築旁的標籤改兩行「回到首頁／交誼廳」並往中間移；花壇各堂名牌改放在外圈（不遮住土地，兩側以螢幕邊界為準往內縮）；**還沒有任何作業或草稿的小格子維持土色**，只有已有草稿／繳交的格子變綠並長花。
 
 ## 直接加入、永遠的 ✕ 與老師回覆位置、學員花園與資訊卡（杜杜龍 2026-12-02）
 - **透過加入連結一律直接加入，不用核准**：「加入要核准」設定、等待核准清單、核准／拒絕動作、`ActivityCard.pending`、`Person.status`、`PeopleView.pending` 都已刪除（migration 0015 拿掉 `join_approval` 欄位並把殘留的 pending 成員改成 active）。從**小組連結**加入時，通知該組的組長與副組長（「有新組員加入」）。
 - **浮動按鈕固定**：右上角永遠是「✕ 關閉」（所有頁面，含首頁與交誼廳；從後花園進學員花園也能退出）；「老師回覆」永遠顯示在左上角——有頂端個人資訊卡（`AdaTopBar`）的頁面放在資訊卡右邊，沒有的頁面由 `AdaDock` 放在左上角（`MailButton`、`useRegisterTopBar`）。新增頁面不要再自己放這兩顆鈕。
 - **後花園**：右下角「進入花園」＝進**目前點選的同學**的個人花園（`/garden/<課程代碼>/<會員代碼>`，唯讀的中央花園：用後花園資料畫花圃、他的小動物與裝飾，沒有開始作業鈕、不顯示分數）；沒點選或點到自己就進我的中央花園。點選同學的資訊卡在左上角（左右各留給老師回覆與 ✕），除名次、分數、組長標示外，加顯示**獎銜、中心、花園等級＋稱號**：獎銜與中心用服務金鑰向中央 `members/lookup`（`rank`、`education_center`，`use=display`，`GET /activities/:id/garden/:member/profile`，只放記憶體 10 分鐘）；**要杜杜龍在中央「平台設定」替這款 App 勾選 `rank` 與 `education_center`**，沒勾就不顯示這兩項。
 - 週期單位「月」改為「個月」（第一個月）；畫面上「本期」文字遇到個月寫成「本月」。
+
+## 不再出現「農場」、移除出貨箱（杜杜龍 2026-12-02）
+- **整個 App（畫面文字、通知、錯誤訊息、任務名稱、文件）不出現「農場」，一律稱「花園」**（花園日誌、花園等級…）。舊的 migration 歷史檔案不改。新增文字要遵守。
+- **作物出貨箱的機制與相關功能已刪除**：作業項目頁的「我的出貨箱（已放入 X/10 格）」卡、送出後的出貨動畫（`harvest.tsx`）、「作物已放進出貨箱」說明、出貨箱圖示（`chest`）、導覽的出貨箱步驟都不要了；送出成功改為一句「已送出」提示。「連續出貨」任務改叫「連續準時交齊」、「第一次出貨」改「第一次交作業」。

@@ -32,7 +32,7 @@ export function GameText({ children, size = 16, light, style, numberOfLines }: {
   );
 }
 
-/** 像素木框面板（農場主題）。onPress＝整張可點，按下會往下沉一格。 */
+/** 像素木框面板（花園主題）。onPress＝整張可點，按下會往下沉一格。 */
 export function FarmPanel({ children, tone = "cream", style, innerStyle, onPress, gap = 8 }: { children: ReactNode; tone?: "cream" | "wood" | "dirt" | BoxTone; style?: StyleProp<ViewStyle>; innerStyle?: StyleProp<ViewStyle>; onPress?: () => void; gap?: number }) {
   const box = <PixelBox tone={tone} gap={gap} innerStyle={innerStyle}>{children}</PixelBox>;
   if (!onPress) return <View style={style}>{box}</View>;

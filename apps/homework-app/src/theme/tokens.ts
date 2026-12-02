@@ -18,7 +18,7 @@ const pixel: Palette = {
   text: "#4A2C14",
   textMuted: "#6E4F30",
   textOnAccent: "#FFFFFF",
-  accent: "#4E9C34", // 農場綠按鈕
+  accent: "#4E9C34", // 花園綠按鈕
   accentSoft: "#E4F2CC",
   accentText: "#2F6E1F",
   warning: "#A8590C",

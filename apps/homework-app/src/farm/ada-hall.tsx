@@ -201,7 +201,7 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
       <FarmPanel tone="wood" gap={4}>
         <GameText size={18}>小鎮任務板</GameText>
         <T small muted>完成任務領金幣，金幣可以到商店換小動物和風景裝飾。金幣是額外獎勵，不影響你的成績。</T>
-        <T small>連續準時出貨：{v.streak} 堂</T>
+        <T small>連續準時交作業：{v.streak} 堂</T>
       </FarmPanel>
       {v.tasks.map((t) => (
         <FarmPanel key={t.id} tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>
@@ -406,7 +406,7 @@ function Cert({ id }: { id: string }) {
   );
 }
 
-/** 小屋（美國總部亞達城風格：選小屋、本組名單、確認組員作業、農場日誌，以及所有「分享」功能集中在這裡；杜杜龍 2026-12-02）。 */
+/** 小屋（美國總部亞達城風格：選小屋、本組名單、確認組員作業、花園日誌，以及所有「分享」功能集中在這裡；杜杜龍 2026-12-02）。 */
 function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; error: string | null; go: (path: string) => void }) {
   if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
   return (
@@ -415,7 +415,7 @@ function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; err
         <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（組長）" : v.isVice ? "（副組長）" : ""}` : "我還沒有小屋"}</GameText>
         {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
         {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader || v.isVice ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
-        <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
+        <Btn flex={false} kind="grey" label="花園日誌" onPress={() => go(`/journal/${id}`)} />
       </FarmPanel>
       <ShareSection id={id} v={v} />
     </>

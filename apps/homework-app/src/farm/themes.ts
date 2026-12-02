@@ -23,7 +23,7 @@ export const THEMES: { id: ThemeId; name: string; note: string }[] = [
 
 /**
  * 「紙卡系」風格（花園手帳、水彩藍天）共用同一套畫法（圓角紙卡、車線、向量素材），只是換顏色；
- * 這裡集中放各風格的顏色，元件用 useSkin() 讀，不要在元件裡寫死顏色。像素農場是另一套畫法（paper＝false）。
+ * 這裡集中放各風格的顏色，元件用 useSkin() 讀，不要在元件裡寫死顏色。像素花園是另一套畫法（paper＝false）。
  */
 export type Skin = {
   paper: boolean;
@@ -103,7 +103,7 @@ const subscribe = (l: () => void) => {
 const ScopeCtx = createContext<ThemeId | null>(null);
 /**
  * 把一小塊畫面固定成某個風格（不管全站目前用哪一款）：首頁的每張作業卡用它，各自顯示自己那份作業的風格，
- * 學員同時在不同風格的作業時不會全部跟著「最後進入的那份」。裡面所有農場元件與顏色都會跟著這個風格。
+ * 學員同時在不同風格的作業時不會全部跟著「最後進入的那份」。裡面所有花園元件與顏色都會跟著這個風格。
  */
 export const useSkin = (): Skin => SKINS[useFarmTheme()];
 export const useFarmTheme = (): ThemeId => {

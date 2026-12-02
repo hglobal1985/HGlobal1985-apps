@@ -20,7 +20,7 @@ export default function Join() {
   if (!data) return <Screen title="加入作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title="加入作業">
-      <PageHead title="居民登記" sub="蓋章，成為農場的一員" />
+      <PageHead title="居民登記" sub="蓋章，成為花園的一員" />
       <FarmPanel tone="cream">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Sprite name="sign" px={3} />

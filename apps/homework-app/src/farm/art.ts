@@ -1,5 +1,5 @@
 /**
- * 農場像素素材（全部原創繪製）。每個字母對應 pixel.ts 的色票，「.」是透明。
+ * 花園像素素材（全部原創繪製）。每個字母對應 pixel.ts 的色票，「.」是透明。
  * 規格：作物 16×16、小物 12~16 格、建築 32 格寬。新增素材請先用 scripts/preview-art.mjs 看過再用。
  */
 import type { Art } from "./pixel";
@@ -207,25 +207,6 @@ const RAW = {
     ".kYyyyyyYOk.",
     "..kOYYYYOk..",
     "...kkkkkk...",
-  ],
-  /** 出貨箱（20×16） */
-  chest: [
-    "....kkkkkkkkkkkk....",
-    "...kllllllllllllk...",
-    "..kllbbbbbbbbbbllk..",
-    ".kllbbbbbbbbbbbbllk.",
-    "kkkkkkkkkkkkkkkkkkkk",
-    "kddeeeeeeeeeeeeeeddk",
-    "kdeekkkkYYkkkkkkeedk",
-    "kdeekbbbYykbbbbkeedk",
-    "kdeekbbbbkkbbbbkeedk",
-    "kdeekbbbbbbbbbbkeedk",
-    "kdeekbbbbbbbbbbkeedk",
-    "kdeekbbbbbbbbbbkeedk",
-    "kdeekbbbbbbbbbbkeedk",
-    "kddeeeeeeeeeeeeeeddk",
-    "kkkkkkkkkkkkkkkkkkkk",
-    "....................",
   ],
   /** 信箱（12×16） */
   mailbox: [

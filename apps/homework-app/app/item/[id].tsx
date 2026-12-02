@@ -11,7 +11,6 @@ import { dueText, leftText } from "@/format";
 import { useApplyTheme } from "@/farm/themes";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useData } from "@/state/session";
-import { HarvestOverlay } from "@/farm/harvest";
 import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
 import { Sprite } from "@/farm/sprite";
@@ -65,7 +64,6 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
   const [progress, setProgress] = useState<{ label: string; pct: number | null } | null>(null);
   const [entry, setEntry] = useState<"link" | "text" | null>(null);
   const [photoMenu, setPhotoMenu] = useState(false);
-  const [harvest, setHarvest] = useState<{ count: number; note: string } | null>(null);
   useEffect(() => {
     if (my?.declared != null) setDeclared(my.declared);
   }, [my?.declared]);
@@ -139,8 +137,7 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
           setBusy(true);
           try {
             set(await api<ItemView>("POST", `/items/${v.item.id}/submit`, { declared, note }));
-            // 送出成功：播「出貨」動畫（作物飛進出貨箱、金幣飛走），動畫結束前仍可點一下跳過
-            setHarvest({ count: files.length, note: v.item.mode === "count" ? `預估 ${pointsFor(v.item, { approved: declared })} 分，老師核定後才算` : "老師批改後會通知你" });
+            flash("已送出", v.item.mode === "count" ? `預估 ${pointsFor(v.item, { approved: declared })} 分，老師核定後才算` : "老師批改後會通知你");
           } catch (e) {
             flashError(e);
           } finally {
@@ -167,11 +164,11 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
     <Screen title={v.item.name} footer={footer}>
       {onTeacher ? <Btn small flex={false} kind="grey" label="看繳交名單" onPress={onTeacher} /> : null}
       <Header v={v} />
-      {my && my.status !== "draft" ? <Btn small flex={false} kind="soft" icon="book-outline" label="農場日誌" onPress={() => router.push(`/journal/${v.item.id}`)} /> : null}
+      {my && my.status !== "draft" ? <Btn small flex={false} kind="soft" icon="book-outline" label="花園日誌" onPress={() => router.push(`/journal/${v.item.id}`)} /> : null}
       {my?.status === "graded" ? (
         <Pop>
           <FarmPanel tone="wood">
-            <T small muted>出貨結算</T>
+            <T small muted>批改結果</T>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Coin size={34} />
               <Text style={{ color: F.text, fontSize: 30, fontWeight: "800" }}>{`+${my.points} 分`}</Text>
@@ -201,26 +198,12 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
       ) : null}
       {my?.status === "leader_ok" ? <Note>{`組長已確認，等老師評分。${my.leaderNote ? `組長：${my.leaderNote}` : ""}`}</Note> : null}
       {my?.status === "submitted" ? (
-        <FarmPanel tone="wood">
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Sprite name="chest" px={3} />
-            <T style={{ flex: 1 }}>作物已放進出貨箱，等老師批改。截止前可以按「收回修改」。</T>
-          </View>
-        </FarmPanel>
+        <Note>已送出，等老師批改。截止前可以按「收回修改」。</Note>
       ) : null}
       {v.item.mode === "onsite" ? <Note>這一項由老師在課堂現場登錄成績，不需要上傳。</Note> : null}
 
       {v.item.mode !== "onsite" && (
         <>
-          <FarmPanel tone="wood" gap={4}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Sprite name="chest" px={3} />
-              <View style={{ flex: 1 }}>
-                <GameText size={18}>我的出貨箱</GameText>
-                <T small muted>{`已放入 ${files.length} / ${LIMITS.entries} 格`}</T>
-              </View>
-            </View>
-          </FarmPanel>
           <FileGrid
             files={files}
             onRemove={
@@ -273,7 +256,6 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
       {(v.isLeader || v.isVice) && v.roster && v.role === "student" ? <Roster v={v} /> : null}
       {my && my.status !== "draft" ? <Comments submissionId={my.id} comments={my.comments} onChange={reload} /> : null}
 
-      <HarvestOverlay show={!!harvest} count={harvest?.count ?? 1} note={harvest?.note ?? ""} onDone={() => setHarvest(null)} />
       <EntrySheet kind={entry} onClose={() => setEntry(null)} itemId={v.item.id} onDone={(d) => { set(d); setEntry(null); }} />
       <Sheet open={photoMenu} onClose={() => setPhotoMenu(false)} title="加照片" footer={<Btn label="取消" kind="cancel" onPress={() => setPhotoMenu(false)} />}>
         <Btn kind="grey" flex={false} icon="images-outline" label="從相簿選（可多選）" onPress={async () => { setPhotoMenu(false); try { await sendPicked(await pickPhotos(room)); } catch (e) { flashError(e); } }} />
