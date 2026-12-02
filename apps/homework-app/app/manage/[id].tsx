@@ -92,8 +92,8 @@ export default function Manage() {
         <Toggle label="同組組員互看時看得到分數" value={a.peersSeeScores} onChange={(x) => patch({ peersSeeScores: x })} />
       </Card>
 
-      <Section title="畫面風格" />
-      <ThemePicker value={a.theme} onPick={(t) => patch({ theme: t }, "已換風格")} />
+      <Section title="佈景主題" />
+      <ThemePicker value={a.theme} onPick={(t) => patch({ theme: t }, "已換佈景主題")} />
 
       <Section title="分組方式與小屋" />
       <Card>

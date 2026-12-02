@@ -29,24 +29,7 @@ const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", 
 /** 交誼廳（原「農場中心」，杜杜龍 2026-12-02 統一改名）：任務板、外觀商店、圖鑑、小屋排行、鎮上展覽館、豐收證書（杜杜龍 2026-11-30）。 */
 export default function FarmCenter() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return useFarmTheme() === "ada" ? <AdaHall id={id} /> : <ClassicHall id={id} />;
-}
-
-function ClassicHall({ id }: { id: string }) {
-  const [tab, setTab] = useState<Tab>("task");
-  const farm = useData<FarmView>(`/activities/${id}/farm`);
-  return (
-    <Screen title="交誼廳">
-      <FarmBanner title="交誼廳" sub="任務、商店、圖鑑、排行" right={farm.data ? <CoinBadge value={farm.data.coins} /> : undefined} />
-      <Seg<Tab> items={[["task", "任務板"], ["shop", "商店"], ["book", "圖鑑"], ["rank", "排行"], ["show", "展覽館"], ["cert", "證書"]]} value={tab} onChange={setTab} />
-      {tab === "task" ? <Tasks id={id} farm={farm} /> : null}
-      {tab === "shop" ? <Shop onChange={farm.reload} /> : null}
-      {tab === "book" ? <Book farm={farm.data} /> : null}
-      {tab === "rank" ? <Rank id={id} /> : null}
-      {tab === "show" ? <Showcase id={id} /> : null}
-      {tab === "cert" ? <Cert id={id} /> : null}
-    </Screen>
-  );
+  return <AdaHall id={id} />;
 }
 
 /**
@@ -401,31 +384,6 @@ function Rank({ id }: { id: string }) {
           ))}
         </>
       ) : null}
-    </>
-  );
-}
-
-function Showcase({ id }: { id: string }) {
-  const s = useData<ShowcaseEntry[]>(`/activities/${id}/showcase`);
-  if (!s.data) return s.error ? <Note tone="bad">{s.error}</Note> : <Loading />;
-  return (
-    <>
-      <FarmPanel tone="wood" gap={2}>
-        <GameText size={18}>鎮上展覽館</GameText>
-        <T small muted>老師挑選的好作品，大家可以參觀學習（不顯示分數）。</T>
-      </FarmPanel>
-      {!s.data.length ? <Empty title="展覽館還是空的" note="老師看到很棒的作品，會把它放進來。" /> : null}
-      {s.data.map((e) => (
-        <FarmPanel key={e.submissionId} onPress={() => router.push(`/sub/${e.submissionId}`)}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Sprite name="trophy" px={2} />
-            <View style={{ flex: 1 }}>
-              <GameText size={16}>{e.itemName}</GameText>
-              <T small muted>{`${e.name}・${e.lessonTitle}・${e.files} 個檔案`}</T>
-            </View>
-          </View>
-        </FarmPanel>
-      ))}
     </>
   );
 }

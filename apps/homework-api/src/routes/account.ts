@@ -93,9 +93,9 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
   if ("peersSeeScores" in b) set("peers_see_scores", bool(b.peersSeeScores) ? 1 : 0);
   if ("theme" in b) {
-    // 畫面風格：只有這份作業的管理員能改（上面已 needManager），學員不能切換
+    // 佈景主題：只有這份作業的管理員能改（上面已 needManager），學員不能切換
     const th = str(b.theme, 20);
-    if (!(THEME_IDS as readonly string[]).includes(th)) fail(400, "沒有這種畫面風格");
+    if (!(THEME_IDS as readonly string[]).includes(th)) fail(400, "沒有這種佈景主題");
     set("theme", th);
   }
   if ("groupMode" in b) {
