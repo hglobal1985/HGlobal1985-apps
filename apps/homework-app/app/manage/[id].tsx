@@ -9,6 +9,7 @@ import { useApplyTheme } from "@/farm/themes";
 import { itemRule } from "@/features/items";
 import { PERIOD_UNITS, type PeriodUnit } from "@homework/contract";
 import { courseLabel, joinText, shareLink } from "@/features/share";
+import { RewardChips, RewardEditor, rewardBody, toRewardDraft, type RewardDraft } from "@/features/reward";
 import { DateSelect } from "@/ui/date-select";
 import { Select } from "@/ui/select";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
@@ -30,6 +31,8 @@ export default function Manage() {
   const [endsOn, setEndsOn] = useState("");
   useApplyTheme(v?.activity.theme);
   const [cap, setCap] = useState("");
+  const [pw, setPw] = useState("");
+  useEffect(() => setPw(v?.activity.joinPassword ?? ""), [v?.activity.joinPassword]);
   useEffect(() => setCap(v?.activity.groupCap ? String(v.activity.groupCap) : ""), [v?.activity.groupCap]);
   useEffect(() => {
     setName(v?.activity.title ?? "");
@@ -106,6 +109,13 @@ export default function Manage() {
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, joinText("學員", courseLabel(a)))} />
         </View>
+        <T small bold>課程密碼（從課程清單加入用）</T>
+        <T tiny muted>所有登入的人都看得到這門課程；想從清單加入的人要輸入這組密碼（3～12 位數字）。已加入的學員也看得到密碼。空白＝不開放從清單加入，只能用上面的連結。</T>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+          <View style={{ flex: 1 }}><Field label="密碼" value={pw} onChangeText={(t) => setPw(t.replace(/\D/g, "").slice(0, 12))} keyboardType="numeric" placeholder="例如 2468" maxLength={12} /></View>
+          <Btn small flex={false} label="儲存" disabled={pw === (a.joinPassword ?? "") || (pw !== "" && pw.length < 3)} onPress={() => patch({ joinPassword: pw }, pw ? "已設定課程密碼" : "已取消課程密碼")} />
+        </View>
+        {pw !== "" && pw.length < 3 ? <T tiny muted>密碼要 3～12 位數字</T> : null}
         <Btn small flex={false} kind="grey" label="分組與名單" onPress={() => router.push(`/groups/${id}`)} />
       </Card>
 
@@ -124,6 +134,7 @@ export default function Manage() {
               <View style={{ flex: 1 }}>
                 <T small bold>{i.name}</T>
                 <T tiny muted>{MODES[i.mode]}・{itemRule(i)}</T>
+                <RewardChips reward={i.reward} />
               </View>
               <Btn small flex={false} kind="grey" label="↑" disabled={k === 0} onPress={async () => { await api("POST", `/items/${i.id}/move`, { dir: -1 }); await reload(); }} />
               <Btn small flex={false} kind="grey" label="編輯" onPress={() => setItemEdit({ lessonId: l.id, item: i })} />
@@ -249,7 +260,7 @@ function LessonSheet({ activityId, value, onClose, onDone }: { activityId: strin
   );
 }
 
-type Draft = { name: string; note: string; mode: ItemMode; per: string; unit: string; maxPoints: string; minCount: string; points: string; fullScore: string; inTotal: boolean; kinds: Kind[] };
+type Draft = { name: string; note: string; mode: ItemMode; per: string; unit: string; maxPoints: string; minCount: string; points: string; fullScore: string; inTotal: boolean; kinds: Kind[]; reward: RewardDraft };
 const toDraft = (i: ItemCard | null): Draft => ({
   name: i?.name ?? "",
   note: i?.note ?? "",
@@ -262,6 +273,7 @@ const toDraft = (i: ItemCard | null): Draft => ({
   fullScore: i?.fullScore != null ? String(i.fullScore) : "100",
   inTotal: i?.inTotal ?? true,
   kinds: i?.kinds ?? DEFAULT_KINDS.count,
+  reward: toRewardDraft(i?.reward),
 });
 
 function ItemSheet({ value, onClose, onDone }: { value: { lessonId: string; item: ItemCard | null } | null; onClose: () => void; onDone: () => Promise<void> }) {
@@ -274,7 +286,7 @@ function ItemSheet({ value, onClose, onDone }: { value: { lessonId: string; item
   const n = (s: string) => (s.trim() === "" ? null : Number(s));
   const save = async () => {
     setBusy(true);
-    const body = { name: d.name, note: d.note, mode: d.mode, per: n(d.per), unit: d.unit, maxPoints: n(d.maxPoints), minCount: n(d.minCount), points: n(d.points), fullScore: n(d.fullScore), inTotal: d.inTotal, kinds: d.kinds };
+    const body = { name: d.name, note: d.note, mode: d.mode, per: n(d.per), unit: d.unit, maxPoints: n(d.maxPoints), minCount: n(d.minCount), points: n(d.points), fullScore: n(d.fullScore), inTotal: d.inTotal, kinds: d.kinds, ...rewardBody(d.reward) };
     try {
       if (value?.item) await api("PATCH", `/items/${value.item.id}`, body);
       else await api("POST", `/lessons/${value!.lessonId}/items`, body);
@@ -321,6 +333,9 @@ function ItemSheet({ value, onClose, onDone }: { value: { lessonId: string; item
           </View>
         </>
       ) : null}
+      <T small bold>實體獎勵（選填）</T>
+      <T tiny muted>完成這個項目可以得到的獎金、禮物或貼紙；遊戲裡的金幣獎勵不受影響。所有人都看得到。</T>
+      <RewardEditor value={d.reward} onChange={(reward) => set({ reward })} />
       <Field label="說明（選填）" value={d.note} onChangeText={(t) => set({ note: t })} placeholder="例如：可加碼辦理" />
       {value?.item ? (
         <Btn kind="cancel" flex={false} label="刪除這個項目" onPress={async () => {

@@ -1,5 +1,5 @@
 /** 寰宇繳作業系統 API 網址：我的、首頁、推播、上傳設定（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import { AUTO_PERIOD_TITLE, PERIOD_UNITS, THEME_IDS, periodLabel, type Me } from "../contract.ts";
+import { AUTO_PERIOD_TITLE, JOIN_PASSWORD_RE, PERIOD_UNITS, THEME_IDS, periodLabel, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
 import { centerList, ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
@@ -88,16 +88,17 @@ on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   const lessonMap = new Map<string, string>(lessons.map((l) => [String(l.id), rid()]));
   const st = [
     db
-      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
+      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, group_reward_mode, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, src.group_reward_mode ?? "sum", String(shortNo), c.sub, shortNo),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(nid, c.sub),
     ...groups.map((g) => db.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), nid, g.name, g.position, `${shortNo}/${g.short_no}`, g.short_no)),
     ...lessons.map((l) => db.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lessonMap.get(String(l.id)), nid, l.position, l.title, l.due_at ?? null)),
     ...items.map((i) =>
       db
-        .prepare("INSERT INTO items (id, activity_id, lesson_id, position, name, note, mode, per, unit, max_points, min_count, points, full_score, in_total, kinds, late_allowed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(rid(), nid, lessonMap.get(String(i.lesson_id)), i.position, i.name, i.note ?? "", i.mode, i.per ?? null, i.unit ?? "件", i.max_points ?? null, i.min_count ?? null, i.points ?? null, i.full_score ?? null, i.in_total ?? 1, i.kinds ?? "", i.late_allowed ?? null),
+        .prepare("INSERT INTO items (id, activity_id, lesson_id, position, name, note, mode, per, unit, max_points, min_count, points, full_score, in_total, kinds, late_allowed, reward_cash, reward_gift, reward_sticker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(rid(), nid, lessonMap.get(String(i.lesson_id)), i.position, i.name, i.note ?? "", i.mode, i.per ?? null, i.unit ?? "件", i.max_points ?? null, i.min_count ?? null, i.points ?? null, i.full_score ?? null, i.in_total ?? 1, i.kinds ?? "", i.late_allowed ?? null, i.reward_cash ?? null, i.reward_gift ?? "", i.reward_sticker ?? ""),
     ),
+    ...(await db.prepare("SELECT rank, cash, gift, sticker FROM group_rewards WHERE activity_id = ?").bind(id).all<Row>()).results.map((g) => db.prepare("INSERT INTO group_rewards (activity_id, rank, cash, gift, sticker) VALUES (?, ?, ?, ?, ?)").bind(nid, g.rank, g.cash ?? null, g.gift ?? "", g.sticker ?? "")),
   ];
   for (let k = 0; k < st.length; k += 50) await db.batch(st.slice(k, k + 50));
   return { id: nid, shortNo };
@@ -148,6 +149,12 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
     const st = str(b.status, 10);
     if (!["draft", "open", "closed"].includes(st)) fail(400, "狀態不正確");
     set("status", st);
+  }
+  if ("joinPassword" in b) {
+    // 加入密碼：3～12 位純數字；空白＝取消（只能用加入連結加入）
+    const pw = str(b.joinPassword, 20);
+    if (pw && !JOIN_PASSWORD_RE.test(pw)) fail(400, "加入密碼要是 3～12 位數字");
+    set("join_password", pw || null);
   }
   if ("lateAllowed" in b) set("late_allowed", bool(b.lateAllowed) ? 1 : 0);
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
