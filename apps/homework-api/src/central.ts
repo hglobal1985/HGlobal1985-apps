@@ -65,7 +65,7 @@ async function callCentral(token: string, path: string, init: RequestInit = {}):
 }
 
 /** 會員本人的顯示名稱與頭像（用本人的 Token 讀；給老師、組員顯示用）。讀不到回 undefined。 */
-export async function ownProfile(sub: string, token: string): Promise<{ name: string; avatarUrl: string | null } | undefined> {
+export async function ownProfile(sub: string, token: string): Promise<{ name: string; legalName: string; avatarUrl: string | null } | undefined> {
   return cached(`profile:${sub}`, 600_000, async () => {
     const res = await callCentral(token, "/v1/me/profile");
     if (!res?.ok) return undefined;
@@ -73,7 +73,8 @@ export async function ownProfile(sub: string, token: string): Promise<{ name: st
     const v = b.fields?.display_name?.value;
     const a = typeof b.avatar?.url === "string" ? b.avatar.url : "";
     const avatarUrl = a.startsWith("/") ? `${CENTRAL}${a}` : /^https:\/\//.test(a) ? a : null;
-    return { name: typeof v === "string" ? v.trim().slice(0, 60) : "", avatarUrl };
+    const lg = b.fields?.legal_name?.value;
+    return { name: typeof v === "string" ? v.trim().slice(0, 60) : "", legalName: typeof lg === "string" ? lg.trim().slice(0, 60) : "", avatarUrl };
   });
 }
 
@@ -97,6 +98,37 @@ export async function ownCountry(sub: string, token: string): Promise<string | n
     }
   });
   return r ?? null;
+}
+
+const asText = (v: unknown, max = 60): string | null => {
+  const raw = (v && typeof v === "object" && "value" in v ? (v as { value?: unknown }).value : v) as unknown;
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  const t = typeof first === "string" ? first : first && typeof first === "object" ? String((first as { number?: unknown }).number ?? "") : "";
+  const c = t.trim().slice(0, max);
+  return c && c !== "無" ? c : null;
+};
+/**
+ * 「我的」頁要顯示的本人資料（杜杜龍 2026-12-02）：安麗會員編號、中心、上手白金、上手鑽石。
+ * 只給本人看自己的；即時向中央讀、只放記憶體 10 分鐘，不存資料庫。讀不到的欄位回 null。
+ */
+export async function ownAmwayInfo(sub: string, token: string): Promise<{ memberNo: string | null; center: string | null; uplinePlatinum: string | null; uplineDiamond: string | null }> {
+  const r = await cached(`amwayinfo:${sub}`, 600_000, async () => {
+    const [prof, amway] = await Promise.all([callCentral(token, "/v1/me/profile").catch(() => null), callCentral(token, "/v1/me/amway").catch(() => null)]);
+    let memberNo: string | null = null;
+    if (prof?.ok) {
+      const b = (await prof.json().catch(() => ({}))) as { fields?: { member_number?: { value?: unknown } } };
+      const v = b.fields?.member_number?.value;
+      const first = (Array.isArray(v) ? v[0] : v) as { country?: unknown; number?: unknown } | string | undefined;
+      if (typeof first === "string") memberNo = first.trim().slice(0, 30) || null;
+      else if (first && typeof first.number === "string") {
+        const c = typeof first.country === "string" ? first.country : "";
+        memberNo = (first.number.toUpperCase().startsWith(c.toUpperCase()) ? first.number : `${c}${first.number}`).trim().slice(0, 30) || null;
+      }
+    }
+    const f = amway?.ok ? (((await amway.json().catch(() => ({}))) as { fields?: Record<string, unknown> }).fields ?? {}) : {};
+    return { memberNo, center: asText(f.education_center), uplinePlatinum: asText(f.upline_platinum), uplineDiamond: asText(f.upline_diamond) };
+  });
+  return r ?? { memberNo: null, center: null, uplinePlatinum: null, uplineDiamond: null };
 }
 
 /**

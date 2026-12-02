@@ -2,7 +2,7 @@
 import { THEME_IDS, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
-import { ownCountry, ownRankLabel } from "../central.ts";
+import { ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
 import { PUSH_SUBJECT, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
 
 on("GET", "/me", async (c) => {
@@ -12,7 +12,8 @@ on("GET", "/me", async (c) => {
   const cards = await home(c);
   const staff = sa || cards.some((a) => a.role !== "student" || a.isLeader);
   const toReview = cards.reduce((n, a) => n + a.toReview, 0);
-  const me: Me = { memberId: c.sub, name: String(p?.display_name || ""), avatarUrl: (p?.avatar_url as string) ?? null, superAdmin: sa, unread, staff, toReview, rank: c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token), country: c.token.startsWith("dev:") ? null : await ownCountry(c.sub, c.token) };
+  const info = c.token.startsWith("dev:") ? { memberNo: null, center: null, uplinePlatinum: null, uplineDiamond: null } : await ownAmwayInfo(c.sub, c.token);
+  const me: Me = { memberId: c.sub, name: String(p?.display_name || ""), avatarUrl: (p?.avatar_url as string) ?? null, superAdmin: sa, unread, staff, toReview, rank: c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token), country: c.token.startsWith("dev:") ? null : await ownCountry(c.sub, c.token) , profile: { nickname: String(p?.display_name || ""), center: info.center, rank: c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token), memberNo: info.memberNo, uplinePlatinum: info.uplinePlatinum, uplineDiamond: info.uplineDiamond } };
   return me;
 });
 on("GET", "/home", async (c) => home(c));
