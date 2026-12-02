@@ -18,7 +18,7 @@ import { dueText, leftText } from "@/format";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { hallHref, useFullBleed } from "./ada-dock";
 import { Sheet, T } from "@/kit";
-import { useData } from "@/state/session";
+import { useData, useSession } from "@/state/session";
 import { COSMETICS, type DecoLayout, type Wallet } from "@homework/contract";
 import { api } from "@/api/client";
 import { DecoLayer, defaultSpots } from "./ada-decos";
@@ -137,7 +137,7 @@ function SpinningGlobe({ s }: { s: number }) {
  * 場景裡有幾十個持續跑的動畫，繼續留著會一直打斷新頁面的繪製，新頁面（國旗很多）永遠畫不出來，看起來就是「進不去」。
  */
 /** guest：看別人的花園（唯讀：用他的小動物與裝飾、沒有開始作業鈕、不能進交誼廳，也不顯示分數）。 */
-export type HomeGuest = { memberId: string; name: string; avatarUrl: string | null; level: number; rank: string | null; pets: string[]; decos: string[] };
+export type HomeGuest = { memberId: string; name: string; avatarUrl: string | null; level: number; into: number; need: number; rank: string | null; /** 他的國家代碼（旗桿國旗；沒有＝台灣）。 */ country?: string | null; pets: string[]; decos: string[] };
 export function AdaHome({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   const [focused, setFocused] = useState(true);
   useFocusEffect(
@@ -152,6 +152,25 @@ export function AdaHome({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
 function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
   const wallet = useData<Wallet>("/farm/wallet").data;
+  // 旗桿上的國旗＝本人的國家（會員編號開頭的 ISO 兩碼，與交誼廳第一支國旗一致；杜杜龍 2026-12-02）。
+  // 61 國的旗圖資料很大，只有不是台灣時才動態載入，首頁啟動不用多下載。參觀別人的花園用他的國家（後端向中央查，查不到用台灣旗）。
+  const { me } = useSession();
+  const country = (guest ? (guest.country ?? "TW") : (me?.country ?? "TW")).toUpperCase();
+  const [market, setMarket] = useState(TW_MARKET);
+  useEffect(() => {
+    if (!country || country === "TW") {
+      setMarket(TW_MARKET);
+      return;
+    }
+    let alive = true;
+    void import("./ada-flag-data").then((m) => {
+      const found = m.AMWAY_MARKETS.find((x) => x.code === country);
+      if (alive && found) setMarket(found);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [country]);
   // 買過的全部小動物與裝飾，自動套用在所有課程的中央花園（不需要另外裝備；杜杜龍 2026-12-02）
   const owned: string[] = guest ? [...guest.pets, ...guest.decos] : wallet?.owned ?? [];
   const ART_PETS: Record<string, string> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog" };
@@ -309,7 +328,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
           <Text style={{ fontFamily: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), fontSize: 13 * s, letterSpacing: 3 * s, fontWeight: "600", color: "#7a6e58", textShadowColor: "#fffdf0", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 }}>AMWAY</Text>
         </View>
         <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
-          <WavingFlag soft market={TW_MARKET} width={Math.round(72 * s)} phase={2} />
+          <WavingFlag soft market={market} width={Math.round(72 * s)} phase={2} />
         </View>
         <Butterfly w={W} />
         <GardenPets pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
@@ -330,7 +349,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
       <AdaTopBar
         showTitle={!guest}
         title={v.activity.title}
-        who={guest ? { name: guest.name, avatarUrl: guest.avatarUrl, level: guest.level, rank: guest.rank } : undefined}
+        who={guest ? { name: guest.name, avatarUrl: guest.avatarUrl, level: guest.level, into: guest.into, need: guest.need, rank: guest.rank } : undefined}
         sub={
           cur ? (
             // 目前這堂的資訊：只有文字、沒有底框，放在大標題下方（杜杜龍 2026-12-02）
@@ -342,10 +361,10 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
       />
       {/* 底部：目前這堂的資訊＋開始作業（浮在草地上，場景已把重要的花園留在它上方） */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, alignItems: "center", gap: 6 }}>
-        {guest ? null : <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
+        {guest ? null : <Pressable accessibilityRole="button" accessibilityLabel="開始交作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
           <Animated.View style={[{ transform: [{ scale: press }] }, wiggle]}>
             <View style={{ height: 54, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>
-              <OutlinedText size={23} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始作業" : "看這堂成果"}</OutlinedText>
+              <OutlinedText size={23} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始交作業" : "看這堂成果"}</OutlinedText>
               {cur ? <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800", marginTop: -2 }}>{todo ? `${cur.title}・${todo.name}` : `${cur.title}已全部完成`}</Text> : null}
             </View>
           </Animated.View>

@@ -7,7 +7,7 @@
  */
 import { positionsFor, type Scored } from "../garden.ts";
 import { decoLayout } from "./farm.ts";
-import { memberCardInfo, memberCardInfos, ownRankLabel } from "../central.ts";
+import { memberCardInfo, memberCardInfos, memberCountry, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
@@ -99,7 +99,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         groupName: p.gname ? String(p.gname) : null,
         isLeader: !!p.is_leader,
         isVice: !!p.is_vice,
-        level: levelInfo(xp.get(mid) ?? 0, rules).level,
+        ...((li) => ({ level: li.level, levelInto: li.into, levelNeed: li.need }))(levelInfo(xp.get(mid) ?? 0, rules)),
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,
         pets: cs.filter((x) => x.startsWith("pet_")),
@@ -127,6 +127,15 @@ on("GET", "/activities/:id/garden/:member/layout", async (c, [id, member]) => {
   const m = await c.env.DB.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
   if (!m) fail(404, "找不到這位同學");
   return decoLayout(c.env.DB, String(member));
+});
+
+/** 參觀同學花園：他的國家代碼（旗桿國旗用；查不到為 null）。 */
+on("GET", "/activities/:id/garden/:member/country", async (c, [id, member]) => {
+  const a = await access(c, id);
+  needActive(a);
+  const m = await c.env.DB.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
+  if (!m) fail(404, "找不到這位同學");
+  return { country: await memberCountry(c.env.CENTRAL_SERVICE_SECRET, String(member)) };
 });
 
 /** 整批的獎銜與中心（後花園一開就載入，點同學或老師的資訊卡時立刻有資料；杜杜龍 2026-12-02）。回傳 { 會員編號: { rank, center } }。 */

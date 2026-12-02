@@ -398,6 +398,9 @@ export type GardenMember = {
   isVice: boolean;
   /** 跨課程累積的等級（地圖縮到最小時用等級小圖示代替小圓點）。 */
   level: number;
+  /** 這一級已累積的經驗值與升級所需（頂端個人資訊卡的進度條用）。 */
+  levelInto: number;
+  levelNeed: number;
   crops: string;
   pet: string | null;
   /** 買過的所有小動物與裝飾（買了就自動套用在所有課程的中央花園，不需要另外裝備；杜杜龍 2026-12-02）。 */
