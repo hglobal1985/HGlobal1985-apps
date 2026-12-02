@@ -24,7 +24,7 @@ const PASS = 1.4; // 走過身邊後還看得到幾排（巨大模糊的那一�
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** 透視縮放：d＝這排離你的排數（0＝最近一排，負數＝已經走過身邊，會變得更大）。 */
 const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
-const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / PASS, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));
+const opacityOf = (d: number) => (d < 0 ? clamp((1 + d / PASS) / 0.35, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));
 const blurOf = (d: number) => (d < 0 ? clamp(-d * 2.2, 0, 3) : 0);
 const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
@@ -160,8 +160,8 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: numbe
         const d = r - pos;
         const k = scaleOf(d);
         const kx = d < 0 ? 1 + (k - 1) * 0.5 : k; // 走過身邊的旗，橫向只往外推一半，才不會一下子全跑出畫面
-        // 走過身邊的旗子：旗桿底部一路往下，消失點貼在螢幕最底端（bottomGap＝這塊區域下緣到螢幕底的距離）
-        const baseY = d >= 0 ? yh + (yb - yh) * clamp((k - kFar) / (1 - kFar), 0, 1) : yb + (height + bottomGap - yb) * clamp(-d / PASS, 0, 1);
+        // 走過身邊的旗子：旗桿底部一路往下，消失點明顯超出螢幕下緣（bottomGap＝這塊區域下緣到螢幕底的距離）
+        const baseY = d >= 0 ? yh + (yb - yh) * clamp((k - kFar) / (1 - kFar), 0, 1) : yb + (height + bottomGap + poleH0 * (1 + PASS * 0.9) - yb) * clamp(-d / PASS, 0, 1); // 一路滑到整面旗都在螢幕底下
         const tier = tierOf(d);
         const left = side === 0;
         const poleX = left ? cx - (cx - 14) * kx : cx + (cx - 14) * kx;
