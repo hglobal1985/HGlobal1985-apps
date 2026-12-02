@@ -1,18 +1,128 @@
 /**
- * 國旗「布料飄揚」元件（不含國旗資料：首頁只要台灣一面，不必把 61 國的圖一起下載；各國資料在 ada-flag-data.ts，只有交誼廳會載入）。
- * 「美國總部亞達城」風格的各國國旗（杜杜龍 2026-12-02）：放在交誼廳兩側，每個國家一面，隨風自然飄動。
- * 飄揚做法（不用濾鏡、不切條，旗面完整一整塊）：旗以旗桿那一側為軸，隨風「翻動」——
- * 左右轉動（rotateY，旗面一下迎風一下側過去）＋ 上下微微歪斜（skewY）＋ 寬度一縮一放（scaleX）＋ 整面輕輕上下浮動，
- * 旗面上疊一層柔和的明暗，側過去時變暗、迎風時變亮。每面旗的風相位不同，所以不會整排同步。
- * 手機 App：全部國旗共用一個「風」的時鐘（native driver）。**網頁版：用 CSS 動畫（瀏覽器自己用 GPU 跑）**——網頁版的 Animated 沒有 native driver，
- * 會退回 JS 逐格計算，61 面旗一起飄會把畫面卡死（杜杜龍回報「國旗不會動」的原因之一），所以網頁版一定要走 CSS。旗是裝飾、動作小，所以**不跟著系統「減少動態效果」停止**。
+ * 國旗「柔軟布料」飄揚元件（杜杜龍 2026-12-02；不含國旗資料：首頁只要台灣一面，不必把 61 國的圖一起下載，各國資料在 ada-flag-data.ts）。
+ * 做法：旗面沿著旗桿方向切成很多細直條，每條上下浮動的相位順著旗面「從旗桿傳到旗尾」——靠旗桿幾乎不動、愈到旗尾起伏愈大，
+ * 像布被風吹出一道道波浪；每條再疊一層明暗（波峰亮、波谷暗）。
+ * - 網頁版：用 <canvas> 逐幀畫，每條只有約 1.5 像素寬、位置是連續的小數，所以邊緣平滑、沒有階梯狀的「橫條紋馬賽克」
+ *   （舊版用 5～10 條粗直條，條與條之間會錯開成階梯，旗上的橫線也被切斷）。全部國旗共用一個逐幀迴圈。
+ * - 手機 App：粗直條＋共用風時鐘（native driver），條數依旗大小 8／5／4。
+ * anchor：旗桿在旗的哪一側（left＝旗桿在左、旗往右飄；right＝旗桿在右、旗往左飄；交誼廳右排用 right，兩排左右對稱）。
+ * 不跟著系統「減少動態效果」停止（旗是裝飾、動作小）。
  */
-import { memo, useEffect, useMemo } from "react";
+import { createElement, memo, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import type { Market } from "./ada-flag-data";
 
-/** 共用的風：第一面旗出現時開始跑，全部離開畫面就停。 */
+export type FlagAnchor = "left" | "right";
+const INK = "#4a3a5a";
+const CYCLE = 2.4; // 一個風的週期（秒）
+const WAVE_K = 3.6; // 旗面上一個波長佔多少弧度
+/** 離旗桿 u（0～1）處、風的時間 t（週期數）時，旗面上下位移（旗高的 %）。 */
+const waveY = (u: number, t: number) => {
+  const ph = Math.PI * 2 * t - u * WAVE_K;
+  return (Math.sin(ph) * 6.5 + Math.sin(ph * 2.1 + 1) * 1.3) * Math.pow(u, 1.15);
+};
+const waveShade = (u: number, t: number) => 0.06 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
+
+/** 一面隨風飄動的國旗（3:2）；memo：外層位置每格都在變，旗面本身不用跟著重畫。 */
+export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left" }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor }) {
+  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} />;
+});
+
+// ───────── 網頁版：canvas ─────────
+const rasters = new Map<string, HTMLCanvasElement | "loading">();
+/** 國旗點陣圖（依畫面像素大小各存一份）；還沒載入好回 null，載入完下一幀就畫得出來。 */
+function rasterOf(m: Market, pw: number, ph: number): HTMLCanvasElement | null {
+  const key = `${m.code}@${pw}`;
+  const got = rasters.get(key);
+  if (got && got !== "loading") return got;
+  if (!got) {
+    rasters.set(key, "loading");
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = pw;
+      c.height = ph;
+      c.getContext("2d")?.drawImage(img, 0, 0, pw, ph);
+      rasters.set(key, c);
+    };
+    img.onerror = () => rasters.delete(key);
+    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(m.svg.replace("<svg ", `<svg width="${pw}" height="${ph}" preserveAspectRatio="none" `))}`;
+  }
+  return null;
+}
+
+/** 全部國旗共用一個逐幀迴圈：沒有國旗在畫面上就停。 */
+const live = new Set<(now: number) => void>();
+let loopId = 0;
+function loop(now: number) {
+  live.forEach((draw) => draw(now / 1000));
+  loopId = live.size ? requestAnimationFrame(loop) : 0;
+}
+
+function CanvasFlag({ market, width, phase, anchor }: { market: Market; width: number; phase: number; anchor: FlagAnchor }) {
+  const height = Math.round((width * 2) / 3);
+  const margin = Math.ceil(height * 0.14); // 上下留給波浪起伏的空間
+  const ref = useRef<unknown>(null);
+  useEffect(() => {
+    const cv = ref.current as HTMLCanvasElement | null;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const pw = Math.max(8, Math.round(width * dpr));
+    const ph = Math.round((pw * 2) / 3);
+    const cols = Math.max(14, Math.min(96, Math.round(width / 1.5)));
+    const colW = width / cols;
+    const off = phase * 0.173;
+    const draw = (sec: number) => {
+      const img = rasterOf(market, pw, ph);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      if (!img) return;
+      const t = sec / CYCLE + off;
+      for (let c = 0; c < cols; c += 1) {
+        const x = c * colW;
+        const u = anchor === "left" ? (c + 0.5) / cols : 1 - (c + 0.5) / cols;
+        const dy = margin + (waveY(u, t) / 100) * height;
+        const dx = x * dpr;
+        const dw = colW * dpr + 0.5; // 稍微重疊，不留縫
+        // 旗面（上下各留 2px 給描邊）
+        ctx.drawImage(img, (c * pw) / cols, (2 / height) * ph, pw / cols, ph - (4 / height) * ph, dx, (dy + 2) * dpr, dw, (height - 4) * dpr);
+        ctx.fillStyle = INK;
+        ctx.fillRect(dx, dy * dpr, dw, 2 * dpr);
+        ctx.fillRect(dx, (dy + height - 2) * dpr, dw, 2 * dpr);
+        if (c === 0 || c === cols - 1) ctx.fillRect(c === 0 ? dx : dx + dw - 2 * dpr, dy * dpr, 2 * dpr, height * dpr);
+      }
+      // 明暗：整面旗一次疊上一條漸層（只染在已經畫了旗的地方），不逐條疊，才不會出現一條條的細直紋
+      const g = ctx.createLinearGradient(0, 0, width * dpr, 0);
+      for (let q = 0; q <= 10; q += 1) {
+        const x = q / 10;
+        g.addColorStop(x, `rgba(16,16,48,${waveShade(anchor === "left" ? x : 1 - x, t).toFixed(3)})`);
+      }
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.globalCompositeOperation = "source-over";
+    };
+    live.add(draw);
+    if (!loopId) loopId = requestAnimationFrame(loop);
+    return () => {
+      live.delete(draw);
+    };
+  }, [market, width, height, margin, phase, anchor]);
+  const dpr = typeof window === "undefined" ? 1 : Math.min(2.5, window.devicePixelRatio || 1);
+  return (
+    <View style={{ width, height }} pointerEvents="none">
+      {createElement("canvas" as never, {
+        ref,
+        width: Math.round(width * dpr),
+        height: Math.round((height + margin * 2) * dpr),
+        style: { position: "absolute", left: 0, top: -margin, width, height: height + margin * 2, pointerEvents: "none" },
+      } as never)}
+    </View>
+  );
+}
+
+// ───────── 手機 App：粗直條＋共用風時鐘 ─────────
 const wind = new Animated.Value(0);
 let windUsers = 0;
 let windLoop: Animated.CompositeAnimation | null = null;
@@ -20,7 +130,7 @@ function useWind(): Animated.Value {
   useEffect(() => {
     windUsers += 1;
     if (!windLoop) {
-      windLoop = Animated.loop(Animated.timing(wind, { toValue: 1, duration: 2400, easing: Easing.linear, useNativeDriver: true }));
+      windLoop = Animated.loop(Animated.timing(wind, { toValue: 1, duration: CYCLE * 1000, easing: Easing.linear, useNativeDriver: true }));
       windLoop.start();
     }
     return () => {
@@ -34,115 +144,10 @@ function useWind(): Animated.Value {
   }, []);
   return wind;
 }
-
 const KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
-const shadeXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" preserveAspectRatio="none"><defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#101030" stop-opacity=".0"/><stop offset=".35" stop-color="#101030" stop-opacity=".18"/><stop offset=".6" stop-color="#ffffff" stop-opacity=".14"/><stop offset="1" stop-color="#101030" stop-opacity=".3"/></linearGradient></defs><rect width="100" height="60" fill="url(#s)"/></svg>`;
-
-/**
- * 柔軟布料的飄揚（杜杜龍 2026-12-02）：旗面切成 5～10 條細直條，每條上下浮動的相位順著旗面「從旗桿傳到旗尾」，
- * 靠旗桿的地方幾乎不動、愈到旗尾起伏愈大，像布被風吹出一道道波浪；每條再疊一層明暗，波峰亮、波谷暗，更像有皺褶的布。
- * 起伏用「自己高度的百分比」，所以所有大小的旗共用同一份關鍵影格。
- */
 const stripCount = (w: number) => (w >= 56 ? 8 : w >= 34 ? 5 : 4);
-const WAVE_K = 3.6; // 旗面上一個波長佔多少弧度
-const waveY = (u: number, t: number) => {
-  const ph = Math.PI * 2 * t - u * WAVE_K;
-  return (Math.sin(ph) * 7 + Math.sin(ph * 2.1 + 1) * 1.6) * Math.pow(u, 1.15); // 單位：旗高的 %
-};
-const waveShade = (u: number, t: number) => 0.08 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
-/**
- * 網頁版的關鍵影格自己寫進一個 <style>（名稱 hgm＝移動、hgs＝明暗）。
- * 不用 react-native-web 的 animationKeyframes：它放在一般（inline）樣式裡會被默默丟掉，動畫名稱變成 none，旗面根本不會動（2026-12-02 實測發現，舊版國旗在網頁也沒動）。
- */
-const webMade = new Set<string>();
-function webKeys(n: number, i: number): { move: string; shade: string } {
-  const key = `${n}_${i}`;
-  if (!webMade.has(key) && typeof document !== "undefined") {
-    webMade.add(key);
-    const u = (i + 0.5) / n;
-    const frames = Array.from({ length: 17 }, (_, j) => j / 16);
-    const mv = frames.map((t) => `${Math.round(t * 100)}%{transform:translateY(${waveY(u, t).toFixed(2)}%)}`).join("");
-    const sh = frames.map((t) => `${Math.round(t * 100)}%{opacity:${waveShade(u, t).toFixed(3)}}`).join("");
-    let el = document.getElementById("hg-flag-kf");
-    if (!el) {
-      el = document.createElement("style");
-      el.id = "hg-flag-kf";
-      document.head.appendChild(el);
-    }
-    el.appendChild(document.createTextNode(`@keyframes hgm${key}{${mv}}@keyframes hgs${key}{${sh}}`));
-  }
-  return { move: `hgm${key}`, shade: `hgs${key}` };
-}
-const svgUri = new Map<string, string>();
-const uriOf = (m: Market) => {
-  let u = svgUri.get(m.code);
-  if (!u) {
-    u = `url("data:image/svg+xml;utf8,${encodeURIComponent(m.svg)}")`;
-    svgUri.set(m.code, u);
-  }
-  return u;
-};
 
-/** 一面隨風飄動的國旗（3:2，旗桿在左邊）。 */
-function WavingFlagImpl({ market, width, phase = 0 }: { market: Market; width: number; phase?: number }) {
-  if (Platform.OS === "web") return <WebFlag market={market} width={width} phase={phase} />;
-  return <NativeFlag market={market} width={width} phase={phase} />;
-}
-
-/** 隨風飄動的國旗；用 memo 包起來：位置每格都在變的外層重畫時，旗面本身（幾十個細條）不用跟著重畫。 */
-export const WavingFlag = memo(WavingFlagImpl);
-
-function WebFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  const height = Math.round((width * 2) / 3);
-  const delay = `${(-(phase * 0.173 * 2.4) % 2.4).toFixed(2)}s`;
-  const n = stripCount(width);
-  const sw = width / n;
-  const shaded = width >= 56;
-  const anim = (name: string) => ({ animationName: name, animationDuration: "2.4s", animationDelay: delay, animationIterationCount: "infinite", animationTimingFunction: "linear" });
-  return (
-    <View style={{ width, height }} pointerEvents="none">
-      {Array.from({ length: n }, (_, i) => {
-        const k = webKeys(n, i);
-        return (
-          <View
-            key={i}
-            style={
-              {
-                position: "absolute",
-                left: i * sw,
-                top: 0,
-                width: sw + 0.7,
-                height,
-                borderTopWidth: 2,
-                borderBottomWidth: 2,
-                borderLeftWidth: i === 0 ? 2 : 0,
-                borderRightWidth: i === n - 1 ? 2 : 0,
-                borderColor: "#4a3a5a",
-                backgroundColor: "#fff",
-                backgroundImage: uriOf(market),
-                backgroundSize: `${width}px ${height - 4}px`,
-                backgroundPosition: `${-(i * sw)}px 0px`,
-                backgroundRepeat: "no-repeat",
-                willChange: "transform",
-                ...anim(k.move),
-              } as object
-            }
-          >
-            {shaded ? <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", opacity: 0.2, ...anim(k.shade) } as object} /> : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function NativeFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  if (width < 40) return <NativeSimpleFlag market={market} width={width} phase={phase} />;
-  return <NativeClothFlag market={market} width={width} phase={phase} />;
-}
-
-/** 手機：旗面切條，每條的 translateY 跟著共用的風時鐘，相位順著旗面傳遞。 */
-function NativeClothFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
+function NativeClothFlag({ market, width, phase, anchor }: { market: Market; width: number; phase: number; anchor: FlagAnchor }) {
   const clock = useWind();
   const height = Math.round((width * 2) / 3);
   const n = stripCount(width);
@@ -151,7 +156,7 @@ function NativeClothFlag({ market, width, phase }: { market: Market; width: numb
   return (
     <View style={{ width, height }} pointerEvents="none">
       {Array.from({ length: n }, (_, i) => {
-        const u = (i + 0.5) / n;
+        const u = anchor === "left" ? (i + 0.5) / n : 1 - (i + 0.5) / n;
         const ty = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
         const sh = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
         return (
@@ -159,10 +164,10 @@ function NativeClothFlag({ market, width, phase }: { market: Market; width: numb
             <View style={{ position: "absolute", left: -(i * sw), top: 2, width, height: height - 4 }}>
               <SvgXml xml={market.svg} width={width} height={height - 4} preserveAspectRatio="none" />
             </View>
-            <View style={{ position: "absolute", left: 0, right: 0, top: 0, height: 2, backgroundColor: "#4a3a5a" }} />
-            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: "#4a3a5a" }} />
-            {i === 0 ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
-            {i === n - 1 ? <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 2, backgroundColor: "#4a3a5a" }} /> : null}
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, height: 2, backgroundColor: INK }} />
+            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: INK }} />
+            {i === 0 ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: INK }} /> : null}
+            {i === n - 1 ? <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 2, backgroundColor: INK }} /> : null}
             <Animated.View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", opacity: sh }} />
           </Animated.View>
         );
@@ -170,32 +175,3 @@ function NativeClothFlag({ market, width, phase }: { market: Market; width: numb
     </View>
   );
 }
-
-function NativeSimpleFlag({ market, width, phase }: { market: Market; width: number; phase: number }) {
-  const clock = useWind();
-  const height = Math.round((width * 2) / 3);
-  const tf = useMemo(() => {
-    const th = (t: number) => Math.PI * 2 * (t + phase * 0.173);
-    return {
-      rotateY: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => `${(Math.sin(th(t)) * 24 + Math.sin(th(t) * 2.3) * 6).toFixed(2)}deg`) }),
-      skewY: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => `${(Math.sin(th(t) + 1.1) * 5).toFixed(2)}deg`) }),
-      scaleX: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => 0.93 + 0.07 * Math.cos(th(t))) }),
-      lift: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => Math.sin(th(t) + 0.6) * height * 0.035) }),
-      shade: clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => 0.35 + 0.65 * Math.max(0, Math.sin(th(t)))) }),
-    };
-  }, [clock, phase, height]);
-  return (
-    <Animated.View
-      style={[
-        { width, height, borderWidth: 2, borderColor: "#4a3a5a", borderTopRightRadius: 4, borderBottomRightRadius: 3, overflow: "hidden", backgroundColor: "#fff" },
-        { transform: [{ perspective: 520 }, { translateY: tf.lift }, { rotateY: tf.rotateY }, { skewY: tf.skewY }, { scaleX: tf.scaleX }], transformOrigin: "left center" } as object,
-      ]}
-    >
-      <SvgXml xml={market.svg} width={width - 4} height={height - 4} preserveAspectRatio="none" />
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, opacity: tf.shade }}>
-        <SvgXml xml={shadeXml} width={width} height={height} preserveAspectRatio="none" />
-      </Animated.View>
-    </Animated.View>
-  );
-}
-

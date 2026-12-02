@@ -2,4 +2,4 @@
 import TW_ from "country-flag-icons/string/3x2/TW";
 import type { Market } from "./ada-flag-data";
 
-export const TW_MARKET: Market = { code: "TW", name: "台灣", svg: TW_ };
+export const TW_MARKET: Market = { code: "TW", name: "台灣", svg: TW_, url: "https://www.amway.com.tw" };

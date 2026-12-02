@@ -36,17 +36,26 @@ export function rememberActivity(id: string): void {
 let fullBleed = false;
 let homeScreen = false;
 let hidden = 0;
-const setBleed = (bleed: boolean, home: boolean) => {
-  fullBleed = bleed;
-  homeScreen = home;
+/** 目前登記「滿版」的頁面（每個頁面一個編號）。換頁時新頁面先登記、舊頁面後離開；用編號各管各的，舊頁面離開不會把新頁面的登記一起關掉
+ *  （以前用單一開關，進交誼廳後首頁才離開、把「滿版」關掉，交誼廳以為還要為按鈕留 54px，左上角金幣就掉下來了）。 */
+const bleedOwners = new Map<number, "home" | "hall">();
+let bleedSeq = 0;
+const syncBleed = () => {
+  fullBleed = bleedOwners.size > 0;
+  homeScreen = [...bleedOwners.values()].includes("home");
   subs.forEach((s) => s());
 };
 /** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間；kind="home" 表示花園首頁（右上顯示老師回覆而不是 ✕）。 */
 export function useFullBleed(kind: "home" | "hall" = "hall"): void {
   useFocusEffect(
     useCallback(() => {
-      setBleed(true, kind === "home");
-      return () => setBleed(false, false);
+      const id = (bleedSeq += 1);
+      bleedOwners.set(id, kind);
+      syncBleed();
+      return () => {
+        bleedOwners.delete(id);
+        syncBleed();
+      };
     }, [kind]),
   );
 }
