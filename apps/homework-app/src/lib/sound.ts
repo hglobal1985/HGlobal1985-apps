@@ -15,8 +15,9 @@ import { api, apiBlob } from "@/api/client";
 import type { MusicTrack } from "../../../homework-api/src/contract";
 
 // 音樂與音效各有一個開關（杜杜龍 2026-12-02：點頭像進「我的」頁控制；不需要音量調整）；記住在這支裝置上
-const KEY = "homework.sound"; // 音樂（沿用舊鍵：以前關掉的人維持關）
-const KEY_SFX = "homework.sfx";
+// 新鍵（杜杜龍 2026-12-02：音樂與音效預設都是開啟；舊版的單一開關記錄不沿用，所以以前關掉過的人也會回到開啟）
+const KEY = "homework.music.v2";
+const KEY_SFX = "homework.sfx.v2";
 let on = true; // 背景音樂
 let sfxOn = true; // 點擊與滑動音效
 try {
@@ -113,7 +114,7 @@ function ensure(): Ctx | null {
 /** 背景音樂音量＝原曲的 20%（杜杜龍 2026-12-02）。 */
 export const BGM_VOLUME = 0.2;
 /** 人耳的響度大約跟振幅的 0.6 次方成正比，所以「聽起來只有原曲的 20%」要把振幅降到約 7%（單純乘 0.2 聽起來仍有約 38%，太大聲；杜杜龍 2026-12-02 回報）。 */
-const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6);
+const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6) * 0.5; // 再降一半（杜杜龍 2026-12-02：聽起來仍然太大聲）
 let tracks: MusicTrack[] | null = null; // null＝還沒讀過
 let loading = false;
 let audio: HTMLAudioElement | null = null;

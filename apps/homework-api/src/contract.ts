@@ -320,3 +320,28 @@ export function gardenLayout(count: number): { x: number; y: number; ring: numbe
 
 /** 遊戲背景音樂（超級管理員在「管理員」頁新增，所有人隨機播放）。 */
 export type MusicTrack = { id: string; title: string; size: number };
+
+// ───────────── 等級（杜杜龍 2026-12-02）：跨課程累積、無上限；規則由超級管理員在「我的」頁›管理›等級規則調整 ─────────────
+/** 經驗值＝已評分的分數 × pointXp ＋ 已繳交的項目數 × submitXp。Lv1 從 0 開始；Lv n 升 Lv n+1 要 firstStep ＋ (n-1) × stepGrow 經驗。 */
+export type LevelRules = { pointXp: number; submitXp: number; firstStep: number; stepGrow: number };
+/** 預設規則（要升級容易）：每繳一項 3 經驗、每得 1 分 1 經驗；Lv1→2 只要 8、之後每級多 4（約 10 項作業到 Lv6）。 */
+export const DEFAULT_LEVEL_RULES: LevelRules = { pointXp: 1, submitXp: 3, firstStep: 8, stepGrow: 4 };
+export const LEVEL_RULE_LIMITS: Record<keyof LevelRules, [number, number]> = { pointXp: [0, 100], submitXp: [0, 100], firstStep: [1, 10000], stepGrow: [0, 10000] };
+export type LevelInfo = { level: number; xp: number; floor: number; next: number; into: number; need: number };
+/** 由經驗值算等級（無上限）；floor＝這一級的起點經驗、next＝下一級的起點經驗。 */
+export function levelInfo(xp: number, r: LevelRules): LevelInfo {
+  const x = Math.max(0, Math.floor(xp));
+  let level = 1;
+  let floor = 0;
+  let step = r.firstStep;
+  while (floor + step <= x && level < 100000) {
+    floor += step;
+    step += r.stepGrow;
+    level += 1;
+  }
+  return { level, xp: x, floor, next: floor + step, into: x - floor, need: step };
+}
+/** 等級稱號（每個區間一個名稱，超過最高區間沿用最後一個）。 */
+export const LEVEL_TITLES: [number, string][] = [[1, "種子新手"], [3, "小園丁"], [5, "花匠"], [8, "農場主"], [12, "豐收達人"], [18, "傳說園長"], [30, "花園之王"]];
+export const levelTitle = (lv: number): string => [...LEVEL_TITLES].reverse().find(([min]) => lv >= min)![1];
+export type LevelView = { rules: LevelRules; mine: LevelInfo & { points: number; submitted: number }; canEdit: boolean };

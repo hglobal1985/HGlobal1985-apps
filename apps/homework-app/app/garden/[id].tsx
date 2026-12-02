@@ -10,7 +10,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COSMETICS, type GardenMember, type GardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
-import { levelOf, titleOf } from "@/farm/fx-game";
 import { GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { gardenLayout } from "@homework/contract";
 import { useApplyTheme } from "@/farm/themes";
@@ -93,7 +92,6 @@ export default function GardenPage() {
 function DetailCard({ m, showScore, onClose, bottom }: { m: GardenMember; showScore: boolean; onClose: () => void; bottom: number }) {
   const names = (ids: string[]) => ids.map((x) => COSMETICS.find((c) => c.id === x)?.name).filter(Boolean).join("、");
   const trend = m.prevPos == null || m.prevPos === m.pos ? null : m.pos < m.prevPos ? `▲ 上升 ${m.prevPos - m.pos} 名` : `▼ 下降 ${m.pos - m.prevPos} 名`;
-  const lv = m.total != null ? levelOf(m.total) : null;
   return (
     <View style={[chip, { position: "absolute", left: 8, right: 8, bottom, padding: 10, gap: 8, maxHeight: 250 }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -110,7 +108,7 @@ function DetailCard({ m, showScore, onClose, bottom }: { m: GardenMember; showSc
             {showScore && m.total != null ? `　${m.total} 分` : ""}
           </Text>
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
-            {[lv != null ? `花園 Lv${lv}・${titleOf(lv)}` : "", m.groupName ?? "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
+            {[m.groupName ?? "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="收起" hitSlop={10} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: "#ff6f91", borderWidth: 3, borderColor: "#b8345a", alignItems: "center", justifyContent: "center" }}>

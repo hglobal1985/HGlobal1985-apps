@@ -22,7 +22,8 @@ const waveY = (u: number, t: number) => {
   const ph = Math.PI * 2 * t - u * WAVE_K;
   return (Math.sin(ph) * 6.5 + Math.sin(ph * 2.1 + 1) * 1.3) * Math.pow(u, 1.15);
 };
-const waveShade = (u: number, t: number) => 0.06 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
+// 陰影（波谷的暗面）：深色、加強（杜杜龍 2026-12-02：以前太不明顯）；交誼廳與中央花園都用這個元件，所以一起變
+const waveShade = (u: number, t: number) => Math.min(0.7, 0.16 + 0.5 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.45 + u));
 
 /** 一面隨風飄動的國旗（3:2）；memo：外層位置每格都在變，旗面本身不用跟著重畫。 */
 export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean }) {
@@ -97,7 +98,7 @@ function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market
       const g = ctx.createLinearGradient(0, 0, width * dpr, 0);
       for (let q = 0; q <= 10; q += 1) {
         const x = q / 10;
-        g.addColorStop(x, `rgba(16,16,48,${waveShade(anchor === "left" ? x : 1 - x, t).toFixed(3)})`);
+        g.addColorStop(x, `rgba(6,6,32,${waveShade(anchor === "left" ? x : 1 - x, t).toFixed(3)})`);
       }
       ctx.globalCompositeOperation = "source-atop";
       ctx.fillStyle = g;
@@ -182,7 +183,7 @@ function NativeClothFlag({ market, width, phase, anchor, animated }: { market: M
             <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: INK }} />
             {i === 0 ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: INK }} /> : null}
             {i === n - 1 ? <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 2, backgroundColor: INK }} /> : null}
-            <Animated.View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#101030", opacity: sh }} />
+            <Animated.View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#060620", opacity: sh }} />
           </Animated.View>
         );
       })}

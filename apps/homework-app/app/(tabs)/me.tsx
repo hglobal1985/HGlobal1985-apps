@@ -65,6 +65,13 @@ export default function MePage() {
               </View>
               <T muted>›</T>
             </Card>
+            <Card onPress={() => router.push("/settings/levels")} style={{ flexDirection: "row", alignItems: "center" }}>
+              <View style={{ flex: 1 }}>
+                <T bold>等級規則</T>
+                <T tiny muted>調整經驗值算法與升級門檻（等級跨課程累積、無上限）</T>
+              </View>
+              <T muted>›</T>
+            </Card>
             <Card onPress={() => router.push("/settings/music")} style={{ flexDirection: "row", alignItems: "center" }}>
               <View style={{ flex: 1 }}>
                 <T bold>背景音樂</T>
