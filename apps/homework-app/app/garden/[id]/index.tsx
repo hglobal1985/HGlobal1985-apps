@@ -5,7 +5,7 @@
  */
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COSMETICS, levelIcon, levelTitle, type GardenMember, type GardenTeacher, type GardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
@@ -13,7 +13,7 @@ import { Squish } from "@/farm/fx";
 import { GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { gardenLayout } from "@homework/contract";
 import { useApplyTheme } from "@/farm/themes";
-import { useData } from "@/state/session";
+import { prefetch, useData } from "@/state/session";
 import { Avatar, Empty, flash, Loading, Note } from "@/kit";
 
 const INK = "#4a3a5a";
@@ -37,6 +37,21 @@ export default function GardenPage() {
   const g = useData<GardenView>(`/activities/${id}/garden`);
   // 獎銜與中心整批一開頁就載入（資訊卡立刻有資料；杜杜龍 2026-12-02：以前點了才查，很慢又時有時無）
   const cards = useData<Record<string, { rank: string | null; center: string | null }>>(`/activities/${id}/garden/cards`);
+  // 先把「他的花園」那一頁準備好（杜杜龍 2026-12-02 回報：第一次按「參觀他的花園」一片空白等很久）：
+  // 網頁版那一頁的程式檔用到才下載，作業資料也還沒讀；進後花園稍後就背景載好，點選某位同學時再預讀他的國家資料。
+  const firstOther = g.data?.members.find((m) => !m.mine)?.memberId ?? g.data?.members[0]?.memberId;
+  useEffect(() => {
+    prefetch(`/activities/${id}`);
+    if (Platform.OS !== "web" || !firstOther) return;
+    const t = setTimeout(() => {
+      try {
+        router.prefetch(`/garden/${id}/${firstOther}` as never);
+      } catch {
+        /* 預先載入失敗不影響使用 */
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [id, firstOther]);
   const [selT, setSelT] = useState<string | null>(null);
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [sel, setSel] = useState<string | null>(null);
@@ -64,6 +79,7 @@ export default function GardenPage() {
   }, []);
   // 選了花園就把它移到畫面中間（卡片在下方，所以稍微偏上）
   useEffect(() => {
+    if (selected && !selected.mine) prefetch(`/activities/${id}/garden/${selected.memberId}/country`);
     if (selected) ctl.current?.goTo(posOf(selected).x, posOf(selected).y);
   }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

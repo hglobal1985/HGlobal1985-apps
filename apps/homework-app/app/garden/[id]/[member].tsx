@@ -19,7 +19,7 @@ export default function MemberGarden() {
   // 獎銜來自整批預載的 cards（與後花園資訊卡同一份資料，顯示一致）
   const ctry = useData<{ country: string | null }>(`/activities/${id}/garden/${member}/country`);
   const cards = useData<Record<string, { rank: string | null; center: string | null }>>(`/activities/${id}/garden/cards`);
-  if (!g.data || !act.data) return <Screen title="花園">{g.error ? <Note tone="bad">{g.error}</Note> : <Loading />}</Screen>;
+  if (!g.data || !act.data) return <Screen title="花園">{g.error || act.error ? <Note tone="bad">{g.error ?? act.error}</Note> : <Loading />}</Screen>;
   const m = g.data.members.find((x) => x.memberId === member);
   if (!m) return <Screen title="花園"><Empty title="找不到這位同學的花園" /></Screen>;
   let k = 0;
