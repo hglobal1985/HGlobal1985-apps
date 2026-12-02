@@ -101,6 +101,8 @@ export type ActivitySettings = {
   groupCap: number | null;
   /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
   shortNo: number;
+  /** 主辦單位（只能選會員中心的地區教育中心清單裡的名稱；沒選為 null）。 */
+  host: string | null;
   theme: ThemeId;
   /** 小屋排行榜是否顯示個人名次（預設不顯示）。 */
   showPersonalRank: boolean;

@@ -3,6 +3,7 @@ import { files } from "homework:static";
 import { serveStatic } from "../../launch/src/site.ts";
 import { handleApi, handleFile, handleZip, scheduled } from "./api.ts";
 import type { Env } from "./env.ts";
+import { injectOg, ogDescription } from "./og.ts";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
@@ -17,6 +18,15 @@ export default {
     if (path.startsWith("/f/")) return handleFile(req, env);
     if (path.startsWith("/z/")) return handleZip(req, env);
     const res = env.ASSETS ? await env.ASSETS.fetch(req) : serveStatic(req, files);
+    // 加入／邀請連結：標題與說明換成分享預覽卡的固定格式（見 og.ts）
+    if (req.method === "GET" && /^\/(join|invite)\//.test(path) && (res.headers.get("content-type") ?? "").startsWith("text/html")) {
+      const u = new URL(req.url);
+      const html = injectOg(await res.text(), u.origin, u.origin + u.pathname, await ogDescription(env, path).catch(() => null));
+      const out = new Response(html, { status: res.status, headers: res.headers });
+      out.headers.delete("content-length");
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+      return out;
+    }
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
     return out;

@@ -127,6 +127,7 @@ export function settings(a: Row): ActivitySettings {
   return {
     id: String(a.id),
     shortNo: Number(a.short_no) || 0,
+    host: (a.host as string) || null,
     title: String(a.title),
     summary: String(a.summary ?? ""),
     startsOn: (a.starts_on as string) ?? null,
@@ -231,6 +232,13 @@ export async function totalOf(db: D1Database, activityId: string, sub: string): 
   return Math.round(Number(r?.t ?? 0) * 10) / 10;
 }
 
+/**
+ * 通知這門課程的老師與管理員（作業流程：學員繳交 → 先通知組長 → 組長確認 OK 後才通知老師審核與評分；沒有組長的組或沒分組的學員，送出就直接通知老師）。
+ */
+export async function notifyTeachers(db: D1Database, activityId: string, title: string, body: string, link: string): Promise<void> {
+  const ids = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND role IN ('teacher', 'manager') AND status = 'active'").bind(activityId).all<Row>()).results.map((r) => String(r.member_id));
+  if (ids.length) await notify(db, ids, title, body, link);
+}
 export async function notify(db: D1Database, memberIds: string[], title: string, body: string, link: string, opts: { email?: boolean } = {}): Promise<void> {
   const ids = [...new Set(memberIds)].filter(Boolean);
   if (!ids.length) return;

@@ -7,8 +7,9 @@ import { accessToken } from "@/central/auth";
 import { ThemePicker } from "@/farm/theme-picker";
 import { useApplyTheme } from "@/farm/themes";
 import { itemRule } from "@/features/items";
-import { courseLabel, shareLink } from "@/features/share";
+import { courseLabel, joinText, shareLink } from "@/features/share";
 import { DateSelect } from "@/ui/date-select";
+import { Select } from "@/ui/select";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
 import { useData, useSession } from "@/state/session";
 import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle } from "@/kit";
@@ -21,6 +22,7 @@ export default function Manage() {
   const [lessonEdit, setLessonEdit] = useState<LessonView | "new" | null>(null);
   const [itemEdit, setItemEdit] = useState<{ lessonId: string; item: ItemCard | null } | null>(null);
   const { me } = useSession();
+  const centers = useData<{ centers: string[] }>("/centers");
   const [retention, setRetention] = useState("");
   const [name, setName] = useState("");
   const [startsOn, setStartsOn] = useState("");
@@ -51,6 +53,13 @@ export default function Manage() {
       <Section title="課程名稱與日期" />
       <Card>
         <Field label="課程名稱" value={name} onChangeText={setName} maxLength={60} />
+        <Select
+          label="主辦單位（會員中心的地區教育中心）"
+          value={a.host ?? ""}
+          options={[{ key: "", label: "不指定" }, ...(centers.data?.centers ?? []).map((x) => ({ key: x, label: x }))]}
+          placeholder={centers.data ? "不指定" : "讀取中…"}
+          onChange={(h) => void patch({ host: h }, "已更新主辦單位")}
+        />
         <DateSelect label="開始日期" value={startsOn} onChange={setStartsOn} />
         <DateSelect label="結束日期" value={endsOn} onChange={setEndsOn} defaultValue={startsOn} />
         <Btn small flex={false} label="儲存名稱與日期" disabled={!name.trim() || (name.trim() === a.title && startsOn === (a.startsOn ?? "") && endsOn === (a.endsOn ?? ""))} onPress={() => patch({ title: name.trim(), startsOn, endsOn })} />
@@ -88,7 +97,7 @@ export default function Manage() {
       <Card>
         <T small muted>學員點這個連結登入，就會申請加入這份作業；連結永遠有效，不會過期。</T>
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, `請點連結加入「${courseLabel(a)}」`)} />
+          <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, joinText("學員", courseLabel(a)))} />
         </View>
         <Toggle label="加入要管理員核准" value={a.joinApproval} onChange={(x) => patch({ joinApproval: x })} />
         <Btn small flex={false} kind="grey" label={`分組與名單${v.counts.pendingJoin ? `（${v.counts.pendingJoin} 人待核准）` : ""}`} onPress={() => router.push(`/groups/${id}`)} />
