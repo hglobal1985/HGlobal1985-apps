@@ -39,3 +39,12 @@
 - **開發流程**：從 `origin/main` 開分支→推→開 PR→squash 合併→`CLOUDFLARE_API_TOKEN=dummy npm run deploy -w @homework/api`（要環境變數 `CLOUDFLARE_ACCOUNT_ID`）→等 15 秒看 `/api/version`。本機驗證：`apps/homework-api/wrangler.local.jsonc`（不提交，`DEV_LOGIN: on`）＋`npx expo export --platform web`＋`node apps/homework-api/scripts/embed-static.mjs`＋`wrangler dev --persist-to <新資料夾>`（不要用 `rm -rf`，會被安全檢查擋）；Playwright 用 `sessionStorage homework.dev=amy／admin1`。每次改版面要掃描所有頁面按鈕重疊（見規則檔「按鈕不可重疊」）。
 - **待辦／待杜杜龍**：①中央「平台設定」替繳作業 App 勾選 `rank`、`education_center`（老師獎銜、同學獎銜與中心才會顯示）；②手機 App 版音效與音樂（需要音檔）；③12/6 後檢查 homework R2 `backups/`；④「三個專案」的第三個專案待告知；⑤驗證項目：聲音實際大小、手機實機、LINE 實際預覽卡、後花園老師版面。
 - **杜杜龍的習慣**：程式小白、台灣繁體中文白話、先講結果；常一次提很多項，要逐項回報並誠實說沒驗證的；不要用 Artifact；進 App 第一頁維持交誼廳（他明確說 no 改中央花園）。
+
+## 2026-12-02 深夜交接（換新對話）
+
+- **線上**：繳作業 `45feabd`（`/api/version`）；migration 到 0016（擺設位置 `cosmetics.x/y/sc`）。規則看 `docs/rules/homework-app.md` 最後幾段（後面的規則覆蓋前面的）。
+- **本輪完成並已部署**：商店 55 件＋每日特價＋超管改價；買的擺設自動套用所有課程中央花園、可拖曳／放大並記憶位置；後花園加速與資訊卡；個人資訊卡元件 `ProfileCard`；進入交誼廳的門；國旗隨機且本人國家第一、旗桿依國家；提示視窗元件 `GameDialog`；新版本自動更新視窗；App 圖示第 16 款；紫錐花綻放處理中動畫 `BloomLoader`；動物與蝴蝶隨機移動；上傳不再勾他人同意；頁面上方空白改成標題帶。
+- **教訓（務必照做）**：①合併後用 `git show --stat HEAD` 確認檔案真的進了 main（有兩次修改沒進 main卻回報已部署）；②部署後用 `curl` 確認線上檔案；③推送分支若被自動刪除會顯示 `new branch`，建 PR 前先找是否已有同分支 PR；④不要用 `Animated.loop` 做必須一直重複的動畫。
+- **全部沒有實機截圖驗證**：頁面上方空白、大門位置、擺設位置與拖曳手感、頂端三行資訊列、動物走動、紫錐花循環，都請杜杜龍實測後回報。
+- **待辦（需杜杜龍）**：①中央「平台設定」替繳作業勾選 `member_number`（參觀同學的國旗；rank、education_center 已勾）；②手機 App 版音效與音樂（需要音檔）；③12/6 後檢查 R2 backups/；④第三個專案待告知；⑤已安裝桌面的舊 App 要移除重裝才會換圖示。
+- **待辦（AI）**：依杜杜龍實測回報調整畫面；擺設是否要支援雙指縮放（目前只有 ＋－）。
