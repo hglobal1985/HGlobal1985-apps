@@ -1,6 +1,6 @@
 /** 寰宇繳作業系統 API 網址：作業活動、堂與項目、加入（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import { DEFAULT_KINDS, KINDS, periodLabel, pointsFor, type ItemMode } from "../contract.ts";
-import { type Ctx, type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str } from "../core.ts";
+import { DEFAULT_KINDS, JOIN_PASSWORD_RE, KINDS, periodLabel, pointsFor, type ExploreCard, type ExploreView, type ItemMode, type LessonView } from "../contract.ts";
+import { type Ctx, type Row, access, body, bool, deleteR2, dueAt, fail, groupRewardsOf, itemCard, membership, needManager, needTeacher, notify, num, on, parseReward, rid, str } from "../core.ts";
 
 // 堂與項目
 on("POST", "/activities/:id/lessons", async (c, [id], req) => {
@@ -56,6 +56,10 @@ export function itemFields(b: Row, base?: Row): Row {
     kinds: kinds.join(","),
     late_allowed: "lateAllowed" in b ? (b.lateAllowed === null ? null : bool(b.lateAllowed) ? 1 : 0) : (base?.late_allowed ?? null),
   };
+  const rw = parseReward(b, base ? { cash: base.reward_cash == null ? null : Number(base.reward_cash), gift: String(base.reward_gift ?? ""), sticker: String(base.reward_sticker ?? "") } : undefined);
+  r.reward_cash = rw.cash;
+  r.reward_gift = rw.gift;
+  r.reward_sticker = rw.sticker;
   if (mode === "count" && (r.per == null || Number(r.per) <= 0)) r.per = 1;
   if (mode === "stars" && (r.per == null || Number(r.per) <= 0)) r.per = 1;
   if ((mode === "fixed" || mode === "pass") && r.points == null) r.points = 5;
@@ -70,9 +74,9 @@ on("POST", "/lessons/:id/items", async (c, [id], req) => {
   const max = Number((await c.env.DB.prepare("SELECT COALESCE(MAX(position), 0) AS p FROM items WHERE lesson_id = ?").bind(id).first<Row>())?.p ?? 0);
   const iid = rid();
   await c.env.DB.prepare(
-    "INSERT INTO items (id, activity_id, lesson_id, position, name, note, mode, per, unit, max_points, min_count, points, full_score, in_total, kinds, late_allowed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO items (id, activity_id, lesson_id, position, name, note, mode, per, unit, max_points, min_count, points, full_score, in_total, kinds, late_allowed, reward_cash, reward_gift, reward_sticker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(iid, l!.activity_id, id, max + 1, f.name, f.note, f.mode, f.per, f.unit, f.max_points, f.min_count, f.points, f.full_score, f.in_total, f.kinds, f.late_allowed)
+    .bind(iid, l!.activity_id, id, max + 1, f.name, f.note, f.mode, f.per, f.unit, f.max_points, f.min_count, f.points, f.full_score, f.in_total, f.kinds, f.late_allowed, f.reward_cash, f.reward_gift, f.reward_sticker)
     .run();
   return { id: iid };
 });
@@ -83,8 +87,8 @@ on("PATCH", "/items/:id", async (c, [id], req) => {
   const f = itemFields(await body(req), it!);
   const graded = await c.env.DB.prepare("SELECT 1 FROM submissions WHERE item_id = ? AND status = 'graded' LIMIT 1").bind(id).first();
   if (graded && f.mode !== it!.mode) fail(400, "已經有人被評分，不能再換計分方式");
-  await c.env.DB.prepare("UPDATE items SET name = ?, note = ?, mode = ?, per = ?, unit = ?, max_points = ?, min_count = ?, points = ?, full_score = ?, in_total = ?, kinds = ?, late_allowed = ? WHERE id = ?")
-    .bind(f.name, f.note, f.mode, f.per, f.unit, f.max_points, f.min_count, f.points, f.full_score, f.in_total, f.kinds, f.late_allowed, id)
+  await c.env.DB.prepare("UPDATE items SET name = ?, note = ?, mode = ?, per = ?, unit = ?, max_points = ?, min_count = ?, points = ?, full_score = ?, in_total = ?, kinds = ?, late_allowed = ?, reward_cash = ?, reward_gift = ?, reward_sticker = ? WHERE id = ?")
+    .bind(f.name, f.note, f.mode, f.per, f.unit, f.max_points, f.min_count, f.points, f.full_score, f.in_total, f.kinds, f.late_allowed, f.reward_cash, f.reward_gift, f.reward_sticker, id)
     .run();
   // 規則改了，已評分的照新規則重算（核定件數、分數、星數不變）
   if (graded) {
@@ -226,4 +230,95 @@ on("POST", "/invite/:code", async (c, [code]) => {
     .bind(inv!.activity_id, c.sub, inv!.role)
     .run();
   return { activityId: inv!.activity_id, role: inv!.role };
+});
+
+// ───────────── 課程公開探索與加入密碼（杜杜龍 2026-12-02） ─────────────
+// 所有登入的會員都能看到全部（已開放或已結束）課程的名稱、日期、說明、每一堂與作業項目、獎勵；看不到名單、成績、繳交檔案、留言。
+// 從清單加入要輸入課程密碼（3～12 位數字，管理員在課程設定自訂；沒設＝不能從清單加入）；用加入連結進來的人不用密碼。
+const exploreCard = (a: Row, joined: boolean, lessons: number, students: number): ExploreCard => ({
+  id: String(a.id),
+  shortNo: Number(a.short_no) || 0,
+  title: String(a.title),
+  summary: String(a.summary ?? ""),
+  host: (a.host as string) || null,
+  startsOn: (a.starts_on as string) ?? null,
+  endsOn: (a.ends_on as string) ?? null,
+  status: a.status === "closed" ? "closed" : "open",
+  joined,
+  hasPassword: !!a.join_password,
+  lessons,
+  students,
+});
+on("GET", "/explore", async (c): Promise<ExploreCard[]> => {
+  const db = c.env.DB;
+  const rows = (await db.prepare("SELECT a.*, (SELECT COUNT(*) FROM lessons l WHERE l.activity_id = a.id) AS lessons, (SELECT COUNT(*) FROM members m WHERE m.activity_id = a.id AND m.role = 'student' AND m.status = 'active') AS students FROM activities a WHERE a.status IN ('open', 'closed') ORDER BY a.short_no DESC LIMIT 300").all<Row>()).results;
+  const mine = new Set((await db.prepare("SELECT activity_id FROM members WHERE member_id = ? AND status = 'active'").bind(c.sub).all<Row>()).results.map((r) => String(r.activity_id)));
+  return rows.map((a) => exploreCard(a, mine.has(String(a.id)), Number(a.lessons), Number(a.students)));
+});
+on("GET", "/explore/:id", async (c, [id]): Promise<ExploreView> => {
+  const db = c.env.DB;
+  const a = await db.prepare("SELECT * FROM activities WHERE id = ? AND status IN ('open', 'closed')").bind(id).first<Row>();
+  if (!a) fail(404, "找不到這門課程");
+  const m = await membership(db, id, c.sub);
+  const lessons = (await db.prepare("SELECT * FROM lessons WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
+  const items = (await db.prepare("SELECT * FROM items WHERE activity_id = ? ORDER BY position, created_at").bind(id).all<Row>()).results;
+  const students = Number((await db.prepare("SELECT COUNT(*) AS n FROM members WHERE activity_id = ? AND role = 'student' AND status = 'active'").bind(id).first<Row>())?.n ?? 0);
+  const detail: LessonView[] = lessons.map((l) => ({ id: String(l.id), position: Number(l.position), title: String(l.title), dueAt: (l.due_at as string) ?? null, items: items.filter((i) => i.lesson_id === l.id).map(itemCard) }));
+  const base = exploreCard(a!, m?.status === "active", lessons.length, students);
+  return { ...base, periodUnit: String(a!.period_unit || "堂") as ExploreView["periodUnit"], lessonsDetail: detail, groupRewardMode: a!.group_reward_mode === "avg" ? "avg" : "sum", groupRewards: await groupRewardsOf(db, id) };
+});
+/** 輸入錯誤太多次暫時鎖住（3 位數密碼只有 1000 種，不鎖很容易被猜中）：10 分鐘內錯 5 次，鎖 10 分鐘。 */
+const WINDOW_MS = 600_000;
+const MAX_FAILS = 5;
+on("POST", "/explore/:id/join", async (c, [id], req) => {
+  const db = c.env.DB;
+  const a = await db.prepare("SELECT * FROM activities WHERE id = ? AND status IN ('open', 'closed')").bind(id).first<Row>();
+  if (!a) fail(404, "找不到這門課程");
+  if (a!.status === "closed") fail(400, "這門課程已結束，不能加入");
+  const m = await membership(db, id, c.sub);
+  if (m?.status === "active") return { activityId: id, status: "active" };
+  const stored = a!.join_password ? String(a!.join_password) : "";
+  if (!stored) fail(403, "這門課程沒有開放從清單加入，請向老師索取加入連結");
+  const now = Date.now();
+  const at = await db.prepare("SELECT * FROM join_attempts WHERE activity_id = ? AND member_id = ?").bind(id, c.sub).first<Row>();
+  if (at && Number(at.locked_until) > now) fail(429, `密碼輸入錯誤太多次，請 ${Math.ceil((Number(at.locked_until) - now) / 60_000)} 分鐘後再試`);
+  const given = str((await body(req)).password, 20);
+  if (!JOIN_PASSWORD_RE.test(given) || given !== stored) {
+    const fresh = !at || now - Number(at.first_at) > WINDOW_MS;
+    const fails = fresh ? 1 : Number(at!.fails) + 1;
+    await db.prepare("INSERT INTO join_attempts (activity_id, member_id, fails, first_at, locked_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(activity_id, member_id) DO UPDATE SET fails = excluded.fails, first_at = excluded.first_at, locked_until = excluded.locked_until")
+      .bind(id, c.sub, fails, fresh ? now : Number(at!.first_at), fails >= MAX_FAILS ? now + WINDOW_MS : 0).run();
+    fail(400, fails >= MAX_FAILS ? "密碼輸入錯誤太多次，請 10 分鐘後再試" : "課程密碼不正確");
+  }
+  await db.batch([
+    db.prepare("INSERT INTO members (activity_id, member_id, role, status, group_id) VALUES (?, ?, 'student', 'active', NULL) ON CONFLICT(activity_id, member_id) DO UPDATE SET status = 'active', role = CASE WHEN members.role IN ('manager', 'teacher') THEN members.role ELSE 'student' END").bind(id, c.sub),
+    db.prepare("DELETE FROM join_attempts WHERE activity_id = ? AND member_id = ?").bind(id, c.sub),
+  ]);
+  return { activityId: id, status: "active" };
+});
+// 組別獎勵（老師設定）：第幾名的組別，每位成員得到什麼；排名方式（加總／平均）
+on("PUT", "/activities/:id/group-rewards", async (c, [id], req) => {
+  needTeacher(await access(c, id));
+  const b = await body(req);
+  const db = c.env.DB;
+  const st: ReturnType<typeof db.prepare>[] = [];
+  if ("mode" in b) {
+    const mode = str(b.mode, 4);
+    if (mode !== "sum" && mode !== "avg") fail(400, "排名方式只能是加總或平均");
+    st.push(db.prepare("UPDATE activities SET group_reward_mode = ? WHERE id = ?").bind(mode, id));
+  }
+  if ("rewards" in b) {
+    if (!Array.isArray(b.rewards) || b.rewards.length > 10) fail(400, "組別獎勵最多設定 10 個名次");
+    const seen = new Set<number>();
+    const rows = (b.rewards as Row[]).map((r) => {
+      const rank = Math.round(Number(r.rank));
+      if (!Number.isInteger(rank) || rank < 1 || rank > 10 || seen.has(rank)) fail(400, "名次要是 1～10，且不能重複");
+      seen.add(rank);
+      return { rank, ...parseReward(r) };
+    }).filter((r) => r.cash || r.gift || r.sticker);
+    st.push(db.prepare("DELETE FROM group_rewards WHERE activity_id = ?").bind(id));
+    for (const r of rows) st.push(db.prepare("INSERT INTO group_rewards (activity_id, rank, cash, gift, sticker) VALUES (?, ?, ?, ?, ?)").bind(id, r.rank, r.cash, r.gift, r.sticker));
+  }
+  if (st.length) await db.batch(st);
+  return { ok: true };
 });

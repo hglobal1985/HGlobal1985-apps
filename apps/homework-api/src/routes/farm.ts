@@ -5,9 +5,9 @@
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
  */
-import { COSMETICS, DECO_SCALE, SHOP_PRICE_LIMITS, type DecoLayout, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
+import { COSMETICS, DECO_SCALE, SHOP_PRICE_LIMITS, type DecoLayout, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type PhysicalReward, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
-import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, now, num, on, rid, settings, str, superAdmin } from "../core.ts";
+import { type Ctx, type Row, access, body, canSeeSubmission, fail, groupRewardsOf, names, needActive, needTeacher, notify, now, num, on, rid, settings, str, superAdmin } from "../core.ts";
 
 const taipeiDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10);
 const n = (v: unknown) => Number(v ?? 0);
@@ -286,13 +286,24 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     itemCount = n((await db.prepare("SELECT COUNT(*) AS n FROM items WHERE lesson_id = ? AND mode != 'onsite'").bind(fund.id).first<Row>())?.n);
     for (const r of (await db.prepare("SELECT s.member_id, s.item_id FROM submissions s JOIN items i ON i.id = s.item_id WHERE i.lesson_id = ? AND i.mode != 'onsite' AND s.submitted_at IS NOT NULL AND s.status NOT IN ('draft', 'returned')").bind(fund.id).all<Row>()).results) done.add(`${r.member_id}|${r.item_id}`);
   }
+  // 排名方式：sum＝成員總分加總（預設）、avg＝平均（人數不同的組比較公平）；有設組別獎勵就依名次附上獎勵
+  const mode = a.activity.group_reward_mode === "avg" ? "avg" : "sum";
+  const rewards = await groupRewardsOf(db, id);
   const houses = groups.map((g) => {
     const ms = members.filter((m) => m.group_id === g.id).map((m) => String(m.member_id));
     const total = Math.round(ms.reduce((t, m) => t + (totals.get(m) ?? 0), 0) * 10) / 10;
-    return { id: String(g.id), name: String(g.name), total, members: ms.length, fundDone: ms.reduce((t, m) => t + [...done].filter((k) => k.startsWith(`${m}|`)).length, 0), fundTotal: ms.length * itemCount, rank: 0, mine: g.id === a.m?.groupId };
+    const score = mode === "avg" ? (ms.length ? Math.round((total / ms.length) * 10) / 10 : 0) : total;
+    return { id: String(g.id), name: String(g.name), total, score, members: ms.length, fundDone: ms.reduce((t, m) => t + [...done].filter((k) => k.startsWith(`${m}|`)).length, 0), fundTotal: ms.length * itemCount, rank: 0, mine: g.id === a.m?.groupId, reward: null as PhysicalReward | null, memberIds: ms };
   });
-  houses.sort((x, y) => y.total - x.total);
-  houses.forEach((h, i) => (h.rank = i > 0 && houses[i - 1].total === h.total ? houses[i - 1].rank : i + 1));
+  houses.sort((x, y) => y.score - x.score);
+  houses.forEach((h, i) => {
+    h.rank = i > 0 && houses[i - 1].score === h.score ? houses[i - 1].rank : i + 1;
+    // 沒有成員的組不算得獎；同分並列名次拿同一份獎勵
+    h.reward = h.members ? (rewards.find((r) => r.rank === h.rank)?.reward ?? null) : null;
+  });
+  const teacherView = a.teacher;
+  const nmAll = teacherView ? await names(db, houses.filter((h) => h.reward).flatMap((h) => h.memberIds)) : null;
+  const houseOut = houses.map(({ memberIds, ...h }) => (nmAll && h.reward ? { ...h, memberNames: memberIds.map((m) => nmAll.get(m)?.name || "學員") } : h));
   let personal: RankView["personal"] = null;
   if (s.showPersonalRank) {
     const list = members.map((m) => ({ id: String(m.member_id), total: totals.get(String(m.member_id)) ?? 0 })).sort((x, y) => y.total - x.total);
@@ -301,7 +312,7 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     const ranked = list.map((x, i) => ({ ...x, rank: i > 0 && list[i - 1].total === x.total ? last : (last = i + 1) }));
     personal = ranked.filter((x, i) => i < 10 || x.id === c.sub).map((x) => ({ name: nm.get(x.id)?.name || "學員", total: Math.round(x.total * 10) / 10, rank: x.rank, mine: x.id === c.sub }));
   }
-  return { houses, fundLesson: fund ? String(fund.title) : null, personal };
+  return { rewardMode: mode, groupRewards: rewards, houses: houseOut, fundLesson: fund ? String(fund.title) : null, personal };
 });
 
 // ───────────── 老師端：成績總表 ─────────────

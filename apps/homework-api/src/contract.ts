@@ -39,6 +39,13 @@ export const LIMITS = {
   commentChars: 1000,
 };
 
+/** 實體獎勵（杜杜龍 2026-12-02）：獎金（元，null＝沒有）、禮物名稱、貼紙名稱（空字串＝沒有）；遊戲裡的虛擬獎勵（金幣、任務）另外算。 */
+export type PhysicalReward = { cash: number | null; gift: string; sticker: string };
+export const NO_REWARD: PhysicalReward = { cash: null, gift: "", sticker: "" };
+export const hasReward = (r: PhysicalReward | null | undefined): boolean => !!r && (r.cash != null && r.cash > 0 || !!r.gift || !!r.sticker);
+/** 課程加入密碼：3～12 位純數字。 */
+export const JOIN_PASSWORD_RE = /^\d{3,12}$/;
+
 export type ItemCard = {
   id: string;
   lessonId: string;
@@ -54,6 +61,8 @@ export type ItemCard = {
   inTotal: boolean;
   kinds: Kind[];
   lateAllowed: boolean | null;
+  /** 完成這個項目的實體獎勵（獎金、禮物、貼紙）。 */
+  reward: PhysicalReward;
   /** 學員自己的狀態。 */
   my?: { status: SubStatus; points: number | null; late: boolean } | null;
   /** 老師看到的統計。 */
@@ -109,6 +118,10 @@ export type ActivitySettings = {
   endsOn: string | null;
   status: "draft" | "open" | "closed";
   joinCode: string;
+  /** 加入密碼（3～12 位數字；null＝沒設，不能從課程清單加入）。只有已加入這門課程的人看得到。 */
+  joinPassword: string | null;
+  /** 組別獎勵排名方式：sum＝成員總分加總、avg＝平均。 */
+  groupRewardMode: "sum" | "avg";
   lateAllowed: boolean;
   autoRemind: boolean;
   peersSeeScores: boolean;
@@ -369,8 +382,17 @@ export type ScoreboardView = {
   lessons: { id: string; title: string; itemCount: number }[];
   rows: { memberId: string; name: string; groupName: string | null; total: number; late: number; waiting: number; returned: number; lessons: { done: number; graded: number }[] }[];
 };
+/** 組別獎勵：第 rank 名的組別，每位成員都得到 reward。 */
+export type GroupRewardRow = { rank: number; reward: PhysicalReward };
+/** 公開的課程清單／搜尋結果（所有登入的會員都看得到；不含名單、成績）。 */
+export type ExploreCard = { id: string; shortNo: number; title: string; summary: string; host: string | null; startsOn: string | null; endsOn: string | null; status: "open" | "closed"; joined: boolean; hasPassword: boolean; lessons: number; students: number };
+/** 公開的課程內容：每一堂、每個作業項目與規則、實體獎勵、組別獎勵；沒有任何人的資料。 */
+export type ExploreView = ExploreCard & { periodUnit: PeriodUnit; lessonsDetail: LessonView[]; groupRewardMode: "sum" | "avg"; groupRewards: GroupRewardRow[] };
 export type RankView = {
-  houses: { id: string; name: string; total: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean }[];
+  /** 組別獎勵排名方式與獎勵（沒設就空陣列）。 */
+  rewardMode: "sum" | "avg";
+  groupRewards: GroupRewardRow[];
+  houses: { id: string; name: string; total: number; /** 排名用的分數（依 rewardMode：加總或平均）。 */ score: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean; /** 這組得到的獎勵（沒有就 null）。 */ reward: PhysicalReward | null; /** 老師才有：這組的成員名字。 */ memberNames?: string[] }[];
   fundLesson: string | null;
   personal: { name: string; total: number; rank: number; mine: boolean }[] | null;
 };

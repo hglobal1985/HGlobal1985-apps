@@ -254,3 +254,11 @@
 - **後花園：組長標籤與優秀作品星星（杜杜龍 2026-12-02）**：①組長／副組長標籤（`garden-map.tsx` 的 `RoleBadge`）放在**名字右邊同一列**（名字膠囊內、縮小時的名字旁），不再浮在花園右上角。②優秀作品（老師標記）**一件一顆金星**，環繞在花園外圈（`garden-art.ts`，半徑 64），**最多一圈**：星星太多就自動縮小（上限外半徑 8，依一圈放得下的間距縮小），不寫件數、不疊第二圈。
 
 - **全面檢查與清理（杜杜龍 2026-12-02 睡前授權）**：①刪除沒人用的程式（`shortDue`、`isSignedIn`、`modeName`、`ModeGate`、`runValue`、`cloudXml`、後端 `memberRankLabels`、`activities.ts` 沒用到的匯入）；②舊名稱「展覽館／鎮上展覽館」在畫面與通知改成「優秀作品」（老師按鈕「標為優秀作品」、通知「你的作品被標為優秀作品」；網址 `/showcase` 與資料表 `showcase` 名稱不改）；「切換課程」提示改「我要交作業」；③新共用元件：`RoleTag`（`kit.tsx`，組長／副組長標籤，名單與分組頁共用，放名字右邊）、`useGradeForm`（`features/grade.tsx`，評分表單狀態＋離開保護，批改台與單份作業頁共用）；④後端 `itemView` 同組組員檔案種類改一次查完（原本每人一次）。**新增程式前先找 `kit.tsx`／`features/` 有沒有現成的，不要複製貼上；用 `tsc --noEmit --noUnusedLocals` 檢查沒用到的匯入。**
+
+## 課程公開探索、課程密碼、實體獎勵、組別獎勵（杜杜龍 2026-12-02，migration 0017）
+- **所有登入的會員看得到全部「已開放／已結束」的課程**（草稿只有老師看得到）：名稱、日期、說明、每一堂、作業項目與規則、實體獎勵、組別獎勵。**看不到**同學名單、成績、繳交檔案、留言（沒加入還是不能進課程本體，`/activities/:id` 仍回 403）。API：`GET /explore`（清單，含 `joined`、`hasPassword`）、`GET /explore/:id`（課程介紹，`ExploreView`，沒有任何人的資料）。
+- **入口＝交誼廳「我要交作業」面板最上方的搜尋欄**（`SwitchActivity`）：搜名稱、編號、主辦單位、說明；沒搜尋時我的課程在上、「其他課程」在下；點課程進 `/explore/<id>` 課程介紹頁（`app/explore/[id].tsx`）。
+- **加入密碼**：每門課程由管理員在「作業設定 › 學員加入」自訂，**3～12 位純數字**（`JOIN_PASSWORD_RE`，`activities.join_password`）；沒設＝**不能從清單加入**，只能用加入連結。**用加入連結（`/join/…`）進來的人不用密碼**；老師／組長／管理員邀請連結照舊。從清單加入成為學員、不分組（之後照現有方式分組）。**已加入這門課程的人都看得到密碼**（`ActivitySettings.joinPassword`，沒加入或被移除的人是 null）。**防猜**：同一人對同一課程 10 分鐘內錯 5 次，鎖 10 分鐘（`join_attempts`，回 429）——3 位數密碼只有 1000 種，不鎖很容易被猜中；杜杜龍沒指定這條，是為了安全加的，要拿掉只改 `POST /explore/:id/join`。密碼欄位**不放進每週備份**（`weekly-backup.ts` 沒列 `join_password`）。
+- **作業項目實體獎勵**：獎金（自訂金額，整數元 1～1,000,000）、禮物（名稱）、貼紙（名稱）；空白＝沒有；`items.reward_cash／reward_gift／reward_sticker`，`ItemCard.reward`（`PhysicalReward`），所有人都看得到（課程介紹、作業頁、設定頁）。管理員在「編輯作業項目」設定（`RewardEditor`）。和遊戲虛擬獎勵（金幣、任務）**分開**，互不影響。複製課程會一併複製。
+- **組別獎勵**：老師（含管理員）在交誼廳「排行」面板按「設定組別獎勵」（`GroupRewardSheet`，`PUT /activities/:id/group-rewards`）：排名方式「成員總分加總（預設，和原本小屋排行一致）／成員平均分數」＋第 1～10 名（最多 10 個名次，空白名次不存）各得什麼；**得獎組別每位成員都拿到同一份**（同分並列拿同一名次的獎勵，沒有成員的組不得獎）。排行面板依名次顯示獎勵；**老師才看得到得獎組的成員名字**（`houses[].memberNames`）。**只記錄「誰該拿什麼」，實際發放（轉帳、寄禮物）在 App 外由老師處理，不做金流、也沒有「已發放」勾選。**
+- 顯示與編輯實體獎勵一律用 `features/reward.tsx`（`RewardChips`／`RewardEditor`／`GroupRewardSheet`），不要另做。測試 `tests/public-courses.test.ts`。

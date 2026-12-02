@@ -1,6 +1,6 @@
 /** 寰宇繳作業系統 API 共用核心（杜杜龍 2026-11-27 從 api.ts 拆出）：型別、權限、資料轉換、通知與推播、路由表 routes 與登記函式 on。 */
 import { isSuperAdmin, lookupContactEmails, ownProfile, verifyAccessToken } from "./central.ts";
-import { KINDS, PERIOD_UNITS, THEME_IDS, type PeriodUnit, pointsFor, type ThemeId, type ActivityCard, type ActivitySettings, type ActivityView, type CommentView, type FileView, type GroupView, type ItemCard, type ItemMode, type ItemView, type Kind, type PeopleView, type Person, type QueueEntry, type Role, type SubmissionView, type SubStatus } from "./contract.ts";
+import { KINDS, PERIOD_UNITS, THEME_IDS, type PeriodUnit, pointsFor, type ThemeId, type ActivityCard, type ActivitySettings, type ActivityView, type CommentView, type FileView, type GroupView, type GroupRewardRow, type ItemCard, type ItemMode, type ItemView, type Kind, type PeopleView, type Person, type QueueEntry, type Role, type SubmissionView, type SubStatus } from "./contract.ts";
 import type { D1Database, Env } from "./env.ts";
 import { sendPush, vapidPublicKey } from "../../../packages/server-shared/src/web-push.ts";
 import { flushNoticePushes } from "../../../packages/server-shared/src/notice-push.ts";
@@ -121,7 +121,27 @@ export function itemCard(r: Row): ItemCard {
     inTotal: !!r.in_total,
     kinds: String(r.kinds ?? "").split(",").filter((k) => k in KINDS) as Kind[],
     lateAllowed: r.late_allowed == null ? null : !!r.late_allowed,
+    reward: { cash: r.reward_cash == null || Number(r.reward_cash) <= 0 ? null : Number(r.reward_cash), gift: String(r.reward_gift ?? ""), sticker: String(r.reward_sticker ?? "") },
   };
+}
+/** 實體獎勵欄位（獎金金額、禮物、貼紙）的輸入檢查；獎金空白＝沒有，必須是 1～1,000,000 的整數元。 */
+export function parseReward(b: Row, base?: { cash: number | null; gift: string; sticker: string }): { cash: number | null; gift: string; sticker: string } {
+  let cash = base?.cash ?? null;
+  if ("cash" in b || "rewardCash" in b) {
+    const v = "cash" in b ? b.cash : b.rewardCash;
+    if (v === null || v === "" || v === undefined) cash = null;
+    else {
+      const x = Math.round(Number(v));
+      if (!Number.isFinite(x) || x < 0 || x > 1_000_000) fail(400, "獎金金額要在 1～1,000,000 元");
+      cash = x || null;
+    }
+  }
+  const text = (k: string, k2: string, cur: string, max: number) => (k in b ? str(b[k], max) : k2 in b ? str(b[k2], max) : cur);
+  return { cash, gift: text("gift", "rewardGift", base?.gift ?? "", 40), sticker: text("sticker", "rewardSticker", base?.sticker ?? "", 40) };
+}
+export async function groupRewardsOf(db: D1Database, activityId: string): Promise<GroupRewardRow[]> {
+  const rows = (await db.prepare("SELECT rank, cash, gift, sticker FROM group_rewards WHERE activity_id = ? ORDER BY rank").bind(activityId).all<Row>()).results;
+  return rows.map((r) => ({ rank: Number(r.rank), reward: { cash: r.cash == null ? null : Number(r.cash), gift: String(r.gift ?? ""), sticker: String(r.sticker ?? "") } }));
 }
 export function settings(a: Row): ActivitySettings {
   return {
@@ -135,6 +155,8 @@ export function settings(a: Row): ActivitySettings {
     endsOn: (a.ends_on as string) ?? null,
     status: a.status as ActivitySettings["status"],
     joinCode: String(a.join_code),
+    joinPassword: a.join_password ? String(a.join_password) : null,
+    groupRewardMode: a.group_reward_mode === "avg" ? "avg" : "sum",
     lateAllowed: !!a.late_allowed,
     autoRemind: !!a.auto_remind,
     peersSeeScores: !!a.peers_see_scores,
@@ -392,7 +414,7 @@ export async function activityView(c: Ctx, id: string): Promise<ActivityView> {
   }
   const group = a.m?.groupId ? await db.prepare("SELECT name FROM groups WHERE id = ?").bind(a.m.groupId).first<Row>() : null;
   return {
-    activity: a.teacher ? settings(a.activity) : { ...settings(a.activity), joinCode: "" },
+    activity: a.teacher ? settings(a.activity) : { ...settings(a.activity), joinCode: "", joinPassword: a.active ? settings(a.activity).joinPassword : null },
     role: a.role,
     isLeader: !!a.m?.isLeader,
     isVice: !!a.m?.isVice,

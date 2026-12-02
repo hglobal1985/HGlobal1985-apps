@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SHOP_CATS, type ActivityCard, type ActivityView, type Certificate, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
+import { SHOP_CATS, type ActivityCard, type ActivityView, type ExploreCard, type Certificate, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
@@ -22,6 +22,7 @@ import { setFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { prefetch, useData, useSession } from "@/state/session";
 import { GameDialog } from "@/lib/game-dialog";
+import { GroupRewardSheet, RewardChips } from "@/features/reward";
 import { Avatar, Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, RoleTag, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
@@ -155,6 +156,16 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   const { me } = useSession();
   const home = useData<ActivityCard[]>("/home");
   const [adding, setAdding] = useState(false);
+  // 全部課程（所有登入的人都看得到；杜杜龍 2026-12-02）：最上方可搜尋名稱、編號、主辦單位；點課程進「課程介紹」，在那裡輸入課程密碼加入
+  const all = useData<ExploreCard[]>("/explore");
+  const [q, setQ] = useState("");
+  const kw = q.trim().toLowerCase();
+  const others = (all.data ?? []).filter((x) => (kw ? [x.title, x.host ?? "", String(x.shortNo), x.summary].some((t) => t.toLowerCase().includes(kw)) : !x.joined));
+  const mine = kw ? home.data?.filter((a) => a.title.toLowerCase().includes(kw) || String(a.shortNo) === kw) : home.data;
+  const explore = (x: ExploreCard) => {
+    onClose();
+    setTimeout(() => router.push(`/explore/${x.id}` as never), 320);
+  };
   if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
   const open = (a: ActivityCard) => {
     // 點一門作業＝進那門作業的「中央花園」（藍天、建築物、一塊塊花圃那一頁，杜杜龍 2026-12-02）；點建築物回交誼廳
@@ -165,8 +176,9 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   const statusText = (a: ActivityCard) => (a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
   return (
     <>
-      {!home.data.length ? <Empty title="還沒有作業" note="請點作業管理員給你的加入連結。" /> : null}
-      {home.data.map((a) => {
+      <Field value={q} onChangeText={setQ} placeholder="🔍 搜尋全部課程（名稱、編號、主辦單位）" returnKeyType="search" autoCorrect={false} />
+      {!home.data.length && !kw ? <Empty title="還沒有作業" note="請點作業管理員給你的加入連結，或從下方「其他課程」輸入課程密碼加入。" /> : null}
+      {mine?.map((a) => {
         const teacher = a.role !== "student";
         return (
           <FarmPanel key={a.id} tone={a.id === current ? "wood" : undefined} onPress={() => open(a)} gap={6}>
@@ -196,6 +208,16 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
           </FarmPanel>
         );
       })}
+      {others.length ? <GameText size={16}>{kw ? "搜尋結果" : "其他課程"}</GameText> : kw && !mine?.length ? <Empty title="找不到符合的課程" note="換個關鍵字試試。" /> : null}
+      {others.slice(0, 40).map((x) => (
+        <FarmPanel key={x.id} onPress={() => explore(x)} gap={4}>
+          <GameText size={16}>{x.title}</GameText>
+          <T small muted>{[`${x.shortNo} 號`, x.host, x.startsOn ? `${x.startsOn}～${x.endsOn ?? ""}` : null].filter(Boolean).join("・")}</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
+            {x.joined ? <Chip tone="ok" label="已加入" /> : x.status === "closed" ? <Chip label="已結束" /> : x.hasPassword ? <Chip tone="gold" label="輸入密碼加入" /> : <Chip label="用連結加入" />}
+          </View>
+        </FarmPanel>
+      ))}
       {me?.superAdmin ? <Btn flex={false} icon="add-circle-outline" label="新增作業" onPress={() => setAdding(true)} /> : null}
       <NewActivity open={adding} onClose={() => setAdding(false)} onDone={(nid) => { setAdding(false); go(`/manage/${nid}`); }} />
     </>
@@ -458,11 +480,27 @@ function HousePanel({ id, go }: { id: string; go: (path: string) => void }) {
 
 function Rank({ id }: { id: string }) {
   const r = useData<RankView>(`/activities/${id}/ranking`);
+  const act = useData<ActivityView>(`/activities/${id}`);
+  const [editing, setEditing] = useState(false);
   if (!r.data) return r.error ? <Note tone="bad">{r.error}</Note> : <Loading />;
   const v = r.data;
+  const teacher = !!act.data && act.data.role !== "student";
   return (
     <>
-      <T small muted>小屋排行比的是全組的總金幣（成績分數加總）。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
+      <T small muted>小屋排行比的是全組的{v.rewardMode === "avg" ? "平均分數（成員成績分數加總÷人數）" : "總金幣（成績分數加總）"}。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
+      {v.groupRewards.length || teacher ? (
+        <FarmPanel tone="wood" gap={6}>
+          <GameText size={16}>組別獎勵</GameText>
+          {v.groupRewards.length ? v.groupRewards.map((g) => (
+            <View key={g.rank} style={{ gap: 4 }}>
+              <T small bold>{`第 ${g.rank} 名的小屋，每位成員得到`}</T>
+              <RewardChips reward={g.reward} />
+            </View>
+          )) : <T small muted>還沒有設定。老師可以設定前幾名的小屋有什麼實體獎勵。</T>}
+          {teacher ? <Btn small flex={false} kind="grey" label="設定組別獎勵" onPress={() => setEditing(true)} /> : null}
+        </FarmPanel>
+      ) : null}
+      {teacher ? <GroupRewardSheet open={editing} id={id} mode={v.rewardMode} rewards={v.groupRewards} onClose={() => setEditing(false)} onDone={() => void r.reload()} /> : null}
       {!v.houses.length ? <Empty title="還沒有小屋" note="老師建好分組後這裡就會出現。" /> : null}
       {v.houses.map((h) => (
         <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
@@ -473,8 +511,15 @@ function Rank({ id }: { id: string }) {
               <GameText size={16}>{h.name}{h.mine ? "（我的小屋）" : ""}</GameText>
               <T tiny muted>{h.members} 位居民</T>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={18}>{h.total}</GameText></View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Coin size={24} /><GameText size={18}>{v.rewardMode === "avg" ? h.score : h.total}</GameText></View>
           </View>
+          {h.reward ? (
+            <>
+              <T tiny bold>{`得到：`}</T>
+              <RewardChips reward={h.reward} />
+              {h.memberNames?.length ? <T tiny muted>{`成員：${h.memberNames.join("、")}`}</T> : null}
+            </>
+          ) : null}
           {h.fundTotal ? (
             <>
               <Progress value={h.fundDone / h.fundTotal} />

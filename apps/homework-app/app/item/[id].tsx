@@ -1,3 +1,4 @@
+import { RewardChips } from "@/features/reward";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -44,6 +45,7 @@ function Header({ v, own = true }: { v: ItemView; own?: boolean }) {
         {own ? <StatusChip status={v.my?.status ?? "none"} points={v.my?.points} late={v.my?.late} /> : <Chip label={MODES[v.item.mode]} />}
       </View>
       <T bold>{itemRule(v.item)}</T>
+      <RewardChips reward={v.item.reward} />
       {v.deadlinePassed && own ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Sprite name="wilt" px={2} />
