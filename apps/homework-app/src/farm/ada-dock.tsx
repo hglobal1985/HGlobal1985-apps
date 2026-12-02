@@ -41,6 +41,13 @@ export function rememberActivity(id: string): void {
   }
 }
 const LAST_KEY = "homework.last-activity";
+/** 課程編號對照（杜杜龍 2026-12-02：網址用純數字短編號 /1、/2…）：看過的課程記在記憶體，要回交誼廳時用得到。 */
+const courseNos = new Map<string, number>();
+export function noteCourse(id: string, shortNo: number): void {
+  if (id && shortNo) courseNos.set(id, shortNo);
+}
+/** 某門課程交誼廳的網址（有編號用編號，不然退回用課程代碼）。 */
+export const hallHref = (id: string): never => `/${courseNos.get(id) ?? id}` as never;
 /** 上次進入的作業（開 App 時直接進它的交誼廳；杜杜龍 2026-12-02）。讀不到為 null。 */
 export async function getLastActivity(): Promise<string | null> {
   if (lastActivity) return lastActivity;
@@ -157,7 +164,7 @@ export function AdaDock() {
   const unread = me?.unread ?? 0;
   const top = insets.top + 6;
   // 交誼廳就是進 App 的第一頁（杜杜龍 2026-12-02）：右上角是「老師回覆」，不是 ✕
-  const showMail = home || path === "/" || /^\/farm\/[^/]+$/.test(path);
+  const showMail = home || path === "/" || /^\/\d+$/.test(path);
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
       <View style={{ position: "absolute", right: 6, top }}>
@@ -171,7 +178,7 @@ export function AdaDock() {
             // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；其他頁面回到上一頁
             // 中央花園（後花園地圖）的 ✕：回到這份作業的交誼廳
             const garden = /^\/garden\/([^/]+)$/.exec(path);
-            if (garden) router.replace(`/farm/${garden[1]}` as never);
+            if (garden) router.replace(hallHref(garden[1]));
             else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
             else goBack();
           }} />

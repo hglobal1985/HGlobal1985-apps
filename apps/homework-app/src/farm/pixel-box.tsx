@@ -8,28 +8,6 @@ import { useSkin } from "./themes";
  * 長相是 16 位元遊戲選單的調性（原創畫法，沒有用原作圖片）。
  */
 export type BoxTone = "cream" | "wood" | "dirt" | "green" | "gold" | "red" | "blue" | "sky";
-const TONES: Record<BoxTone, { fill: string; light: string; edge: string; ink: string }> = {
-  cream: { fill: "#fff0c6", light: "#fffaf0", edge: "#e6c98a", ink: "#6e4322" },
-  wood: { fill: "#e0aa63", light: "#f2cb90", edge: "#b9783a", ink: "#4a2b14" },
-  dirt: { fill: "#a8692f", light: "#c3843f", edge: "#84511f", ink: "#3d2412" },
-  green: { fill: "#74bd3f", light: "#a9de6e", edge: "#4a9a2c", ink: "#2c5a1a" },
-  gold: { fill: "#f8d35e", light: "#fdeb9f", edge: "#e0a21e", ink: "#7a5410" },
-  red: { fill: "#d9443a", light: "#f27a6e", edge: "#a52b2b", ink: "#5e1414" },
-  blue: { fill: "#63a0e0", light: "#9cc8f2", edge: "#3f78c0", ink: "#1f3d70" },
-  sky: { fill: "#a9d8f5", light: "#d4efff", edge: "#7ab8e0", ink: "#2f5a80" },
-};
-export const SHADOW = "#3d2412";
-
-/** 階梯缺角的底色（兩塊交疊的長方形）。 */
-function Notch({ color, n }: { color: string; n: number }) {
-  return (
-    <>
-      <View pointerEvents="none" style={{ position: "absolute", left: n, right: n, top: 0, bottom: 0, backgroundColor: color }} />
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: n, bottom: n, backgroundColor: color }} />
-    </>
-  );
-}
-
 // ───────────── 花園手帳風格：紙卡片（圓角、車線、柔和陰影）─────────────
 type PaperTable = Record<BoxTone, { fill: string; edge: string; stitch: string }>;
 const PAPER_CRAYON: PaperTable = {

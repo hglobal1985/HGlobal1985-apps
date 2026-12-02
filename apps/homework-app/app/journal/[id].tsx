@@ -3,7 +3,7 @@ import { View } from "react-native";
 import type { JournalEntry } from "@homework/contract";
 import type { ArtName } from "@/farm/art";
 import { Sprite } from "@/farm/sprite";
-import { FarmBanner, FarmPanel, GameText } from "@/farm/ui";
+import { PageHead, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Empty, Loading, Note, Screen, T } from "@/kit";
 
@@ -22,7 +22,7 @@ export default function Journal() {
   if (!data) return <Screen title="農場日誌">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   return (
     <Screen title="農場日誌">
-      <FarmBanner title="農場日誌" sub="這份作業的每一步都記在這裡" />
+      <PageHead title="農場日誌" sub="這份作業的每一步都記在這裡" />
       {!data.length ? <Empty title="還沒有紀錄" note="送出作業後，每一次修改與批改都會記在日誌裡。" /> : null}
       {data.map((e) => (
         <FarmPanel key={e.id} gap={4}>

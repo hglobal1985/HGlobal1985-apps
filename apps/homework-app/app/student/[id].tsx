@@ -3,7 +3,7 @@ import { View } from "react-native";
 import type { ActivityView, StudentRecords } from "@homework/contract";
 import { StatusChip } from "@/features/items";
 import { useApplyTheme } from "@/farm/themes";
-import { Coin, FarmBanner, FarmPanel } from "@/farm/ui";
+import { Coin, PageHead, FarmPanel } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Chip, Loading, Note, Screen, T } from "@/kit";
 
@@ -17,7 +17,7 @@ export default function StudentPage() {
   const lessons = [...new Set(v.rows.map((r) => r.lessonTitle))];
   return (
     <Screen title={v.name} footer={<Btn kind="grey" label="回成績總表" onPress={() => router.replace(`/scores/${id}`)} />}>
-      <FarmBanner title={`${v.name} 的小屋`} sub={v.groupName ?? "尚未分組"} />
+      <PageHead title={`${v.name} 的小屋`} sub={v.groupName ?? "尚未分組"} />
       <FarmPanel>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Avatar name={v.name} />

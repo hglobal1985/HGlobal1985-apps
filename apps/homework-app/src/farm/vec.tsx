@@ -5,7 +5,7 @@
  */
 import { SvgXml } from "react-native-svg";
 import type { ArtName } from "./art";
-import { CRAYON, crayonBannerXml } from "./crayon";
+import { CRAYON } from "./crayon";
 import { crayonLike, type ThemeId } from "./themes";
 
 const INK = "#6a3a22";
@@ -66,17 +66,6 @@ export function Vec({ name, width, height, theme }: { name: ArtName; width: numb
   return <SvgXml xml={xml} width={width} height={height} />;
 }
 export const hasVec = (name: ArtName, theme?: ThemeId): boolean => !!VEC[name] || (!!theme && crayonLike(theme) && !!CRAYON[name]);
-
-/** 花園手帳：橫幅背景（玻璃溫室＋吊籃花＋木架盆花，360×152）。 */
-export function bannerXml(colors: [string, string, string, string] = ["#e6f4ea", "#f4fbf6", "#9ec8b0", "#d9c7a3"]): string {
-  const [bg, glass, line, floor] = colors;
-  const pot = (x: number, c: string) => `<path d="M${x - 13} 112 h26 l-3 18 h-20z" fill="#d9805a" stroke="${INK}" stroke-width="1.6"/><rect x="${x - 15}" y="108" width="30" height="6" rx="2" fill="#d9805a" stroke="${INK}" stroke-width="1.6"/><path d="M${x} 108 V96" stroke="#3f8a2a" stroke-width="2.4"/>${blossom(x, 90, 9, c)}`;
-  const basket = (x: number, c: string) => `<path d="M${x - 16} 20 L${x} 44 M${x + 16} 20 L${x} 44" stroke="#8a6a4a" stroke-width="1.4"/><path d="M${x - 17} 44 h34 q-4 14 -17 14 q-13 0 -17 -14z" fill="#c98f5a" stroke="#7a4a2a" stroke-width="1.6"/>${[-10, 0, 10].map((d, i) => blossom(x + d, 42 + (i % 2) * 3, 7, c)).join("")}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 152"><rect width="360" height="152" fill="${bg}"/><path d="M14 152 V66 Q14 8 180 8 Q346 8 346 66 V152z" fill="${glass}" stroke="${line}" stroke-width="2"/><g stroke="#fff" stroke-width="3" fill="none"><path d="M180 8 V152 M97 14 V152 M263 14 V152 M14 78 H346"/></g><path d="M14 152 V66 Q14 8 180 8 Q346 8 346 66 V152" fill="none" stroke="${line}" stroke-width="2"/><rect y="124" width="360" height="28" fill="${floor}"/><g stroke="#c4af88" stroke-width="1.2">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<path d="M${i * 50} 124 v28"/>`).join("")}</g><rect x="14" y="128" width="332" height="6" rx="2" fill="#a8723a" stroke="#6a4222" stroke-width="1.4"/>${basket(262, "#ffb3c6")}${basket(322, "#ffd3a0")}${pot(150, "#ff9ec7")}${pot(196, "#fff")}${pot(242, "#ffd3a0")}${pot(288, "#c89aff")}${pot(334, "#ff8fa8")}</svg>`;
-}
-export function Banner({ height = 152, colors, theme }: { height?: number; colors?: [string, string, string, string]; theme?: ThemeId }) {
-  return <SvgXml xml={theme && crayonLike(theme) ? crayonBannerXml() : bannerXml(colors)} width="100%" height={height} preserveAspectRatio="xMidYMax slice" />;
-}
 
 /** 花園手帳：登入畫面的花束（300×300）。 */
 const BOUQUET = (() => {

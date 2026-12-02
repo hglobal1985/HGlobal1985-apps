@@ -7,7 +7,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
-import { SvgXml } from "react-native-svg";
+import { ScopedSvgXml } from "./svg-ids";
 import { GARDEN_CELL, gardenLayout, type GardenMember } from "@homework/contract";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
@@ -31,7 +31,7 @@ function SpinGlobe() {
   const xml = useMemo(() => globeSvg(0, 0, 100, lon), [lon]);
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: -112, top: -112, width: 224, height: 224 }}>
-      <SvgXml xml={xml} width={224} height={224} />
+      <ScopedSvgXml xml={xml} width={224} height={224} />
     </View>
   );
 }
@@ -53,7 +53,7 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
   }
   return (
     <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}的花園，第 ${m.pos} 名${gold ? "，有優秀作品" : ""}`} style={{ position: "absolute", left: x - TILE / 2, top: y - TILE / 2, width: TILE, height: TILE + 30 }}>
-      <SvgXml xml={xml} width={TILE} height={TILE} />
+      <ScopedSvgXml xml={xml} width={TILE} height={TILE} />
       {/* 名次牌：左下角圓牌＋升降箭頭 */}
       <View style={{ position: "absolute", left: 2, top: TILE - 34, flexDirection: "row", alignItems: "center", gap: 2 }}>
         <View style={{ minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 5, backgroundColor: m.pos <= 3 ? "#ffc928" : "#fff2b8", borderWidth: 3, borderColor: INK, alignItems: "center", justifyContent: "center" }}>
@@ -195,7 +195,7 @@ export function GardenMap({ members, mineId, selected, onPick, size, controlRef,
     >
       <View style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.z }], transformOrigin: "0px 0px" } as object}>
         <View pointerEvents="none" style={{ position: "absolute", left: -maxR, top: -maxR, width: 2 * maxR, height: 2 * maxR }}>
-          <SvgXml xml={bgXml} width={2 * maxR} height={2 * maxR} />
+          <ScopedSvgXml xml={bgXml} width={2 * maxR} height={2 * maxR} />
         </View>
         <SpinGlobe />
         {visible.map((p) => (
@@ -234,7 +234,7 @@ export function MiniMap({ members, view, size, onGo }: { members: GardenMember[]
       }}
       style={{ width: S, height: S, borderRadius: 14, borderWidth: 3, borderColor: INK, overflow: "hidden", backgroundColor: "#5fb04e" }}
     >
-      <SvgXml xml={xml} width={S} height={S} />
+      <ScopedSvgXml xml={xml} width={S} height={S} />
       <View pointerEvents="none" style={{ position: "absolute", left: clamp(vx, -S, S), top: clamp(vy, -S, S), width: Math.min(vw, S * 2), height: Math.min(vh, S * 2), borderWidth: 2, borderColor: "#fff", backgroundColor: "rgba(255,255,255,.12)" }} />
     </Pressable>
   );

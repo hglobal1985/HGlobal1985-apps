@@ -64,6 +64,8 @@ export type LessonView = { id: string; position: number; title: string; dueAt: s
 
 export type ActivityCard = {
   id: string;
+  /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
+  shortNo: number;
   theme: ThemeId;
   title: string;
   startsOn: string | null;
@@ -96,6 +98,8 @@ export type ActivitySettings = {
   /** 分組方式（杜杜龍 2026-11-30 農場風）：老師指定／屋長（組長）邀請／學員自選小屋；groupCap＝每組人數上限（null＝不限）。 */
   groupMode: GroupMode;
   groupCap: number | null;
+  /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
+  shortNo: number;
   theme: ThemeId;
   /** 小屋排行榜是否顯示個人名次（預設不顯示）。 */
   showPersonalRank: boolean;

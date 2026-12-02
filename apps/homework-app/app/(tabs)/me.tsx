@@ -8,6 +8,7 @@ import { setMusicOn, setSfxOn, useMusicOn, useSfxOn } from "@/lib/sound";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
 import { Tour } from "@/farm/tour";
+import { LevelCard } from "@/features/level-card";
 import { useState } from "react";
 import { InstallCard } from "@/ui/install-card";
 import { Avatar, Btn, Card, confirmSheet, flash, flashError, Screen, Section, T, Toggle } from "@/kit";
@@ -21,6 +22,7 @@ export default function MePage() {
   const sfx = useSfxOn();
   return (
     <Screen title="我的" back={false}>
+        <LevelCard />
         {/* 個人資訊（杜杜龍 2026-12-02）：頭像＋暱稱、中心、獎銜、安麗編號、上手白金、上手鑽石；整張點一下直接到中央會員中心。上方的動畫橫幅已移除。 */}
         <Card onPress={() => openMemberCenter().catch(flashError)} style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

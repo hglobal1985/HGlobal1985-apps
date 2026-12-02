@@ -63,7 +63,7 @@ on("POST", "/activities", async (c, _p, req) => {
   const id = rid(10);
   const db = c.env.DB;
   await db.batch([
-    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, rid(8), c.sub),
+    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(short_no), 0) + 1 FROM activities))").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, rid(8), c.sub),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(id, c.sub),
   ]);
   return { id };
