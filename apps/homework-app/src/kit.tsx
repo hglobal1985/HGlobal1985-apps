@@ -20,7 +20,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { Check as SharedCheck } from "@/ui/check";
 import { DIM_COLOR } from "@/ui/dim-backdrop";
 import { EmptyState } from "@/ui/empty-state";
-import { FLASH_ICON, FlashHost, showFlash } from "@/ui/flash-notice";
+import { FlashHost, showFlash } from "@/ui/flash-notice";
 import { InAppBrowserBanner } from "@/ui/in-app-banner";
 import { NoticeBox } from "@/ui/notice-box";
 import { Screen as SharedScreen } from "@/ui/screen";
@@ -292,8 +292,7 @@ export const confirmSheet = (title: string, message: string, ok: string, danger 
 
 /** 一句話回饋：共用全螢幕提醒。 */
 export function flash(title: string, note?: string, bad?: boolean) {
-  const icon = <Ionicons name={bad ? "alert-circle" : "checkmark-circle"} size={FLASH_ICON - 3} color={bad ? "#B3261E" : "#0C603C"} />;
-  showFlash({ title, body: note, icon, holdMs: (title + (note ?? "")).length > 14 ? 1600 : 1000 });
+  showFlash({ title, body: note, bad: !!bad });
 }
 export const flashError = (e: unknown) => flash((e as Error)?.message || "發生錯誤，請再試一次", undefined, true);
 
