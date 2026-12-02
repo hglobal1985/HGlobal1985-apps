@@ -110,7 +110,9 @@ function SpinningGlobe({ s }: { s: number }) {
  * 首頁外殼：只有這一頁在最上層時才真的畫場景。被別頁蓋住（例如進了交誼廳）時整個場景卸掉——
  * 場景裡有幾十個持續跑的動畫，繼續留著會一直打斷新頁面的繪製，新頁面（國旗很多）永遠畫不出來，看起來就是「進不去」。
  */
-export function AdaHome({ v }: { v: ActivityView }) {
+/** guest：看別人的花園（唯讀：用他的小動物與裝飾、沒有開始作業鈕、不能進交誼廳，也不顯示分數）。 */
+export type HomeGuest = { name: string; avatarUrl: string | null; level: number; rank: string | null; pet: string | null; decos: string[] };
+export function AdaHome({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   const [focused, setFocused] = useState(true);
   useFocusEffect(
     useCallback(() => {
@@ -118,18 +120,19 @@ export function AdaHome({ v }: { v: ActivityView }) {
       return () => setFocused(false);
     }, []),
   );
-  return focused ? <AdaHomeScene v={v} /> : <View style={{ flex: 1, backgroundColor: "#9ad7ff" }} />;
+  return focused ? <AdaHomeScene v={v} guest={guest} /> : <View style={{ flex: 1, backgroundColor: "#9ad7ff" }} />;
 }
 
-function AdaHomeScene({ v }: { v: ActivityView }) {
+function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
   const wallet = useData<Wallet>("/farm/wallet").data;
-  const pets: PetKind[] = ["chick", ...(["pet_cat", "pet_bunny", "pet_dog"] as const).filter((id) => wallet?.owned.includes(id)).map((id): PetKind => (id === "pet_cat" ? "cat" : id === "pet_bunny" ? "bunny" : "dog"))];
-  const hasRainbow = !!wallet?.owned.includes("deco_rainbow");
-  const hasFlowers = !!wallet?.owned.includes("deco_flowers");
+  const owned: string[] = guest ? [...(guest.pet ? [guest.pet] : []), ...guest.decos] : wallet?.owned ?? [];
+  const pets: PetKind[] = ["chick", ...(["pet_cat", "pet_bunny", "pet_dog"] as const).filter((id) => owned.includes(id)).map((id): PetKind => (id === "pet_cat" ? "cat" : id === "pet_bunny" ? "bunny" : "dog"))];
+  const hasRainbow = owned.includes("deco_rainbow");
+  const hasFlowers = owned.includes("deco_flowers");
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
-  useFullBleed("home");
+  useFullBleed();
   // 整個畫面都是場景（滿版）：場景依螢幕寬度放大到填滿、靠上對齊，下方多出來的草地被切掉或由底部資訊列蓋住；
   // 頭像、金幣、星星、標題與「開始作業」都是浮在場景上的，不占版面
   const [area, setArea] = useState({ w: 390, h: 780 });
@@ -210,7 +213,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   };
   const pick = (id: string) => {
     setSel(id);
-    setOpen(true);
+    if (!guest) setOpen(true);
   };
   const plazaH = Math.round(VIEW_H * s);
   const left = cur ? leftText(cur.dueAt) : "";
@@ -243,7 +246,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="交誼廳：國旗、任務、商店、圖鑑、排行、展覽館"
-          onPress={() => router.push(hallHref(v.activity.id))}
+          onPress={() => (guest ? undefined : router.push(hallHref(v.activity.id)))}
           style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
         />
         {/* 堂名牌 */}
@@ -292,25 +295,26 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
       {/* 頂端工具列（首頁與交誼廳共用元件） */}
       <AdaTopBar
         title={v.activity.title}
+        who={guest ? { name: guest.name, avatarUrl: guest.avatarUrl, level: guest.level, rank: guest.rank } : undefined}
         sub={
           cur ? (
             // 目前這堂的資訊：只有文字、沒有底框，放在大標題下方（杜杜龍 2026-12-02）
             <Text style={{ marginTop: 2, fontSize: 13, fontWeight: "900", color: INK, textAlign: "center", textShadowColor: "rgba(255,255,255,.9)", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } }}>
-              {`${cur.title}　${left || (cur.dueAt ? dueText(cur.dueAt) : "沒有截止時間")}　本${v.activity.periodUnit} ${cur.pts} 分　${"★".repeat(cur.stars)}${"☆".repeat(3 - cur.stars)}`}
+              {`${cur.title}　${left || (cur.dueAt ? dueText(cur.dueAt) : "沒有截止時間")}　${guest ? "" : `本${v.activity.periodUnit === "個月" ? "月" : v.activity.periodUnit} ${cur.pts} 分　`}${"★".repeat(cur.stars)}${"☆".repeat(3 - cur.stars)}`}
             </Text>
           ) : null
         }
       />
       {/* 底部：目前這堂的資訊＋開始作業（浮在草地上，場景已把重要的花園留在它上方） */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, alignItems: "center", gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
+        {guest ? null : <Pressable accessibilityRole="button" accessibilityLabel="開始作業" onPress={start} onPressIn={() => spring(0.93)} onPressOut={() => spring(1)} style={{ width: Math.min(area.w - 80, 340) }}>
           <Animated.View style={[{ transform: [{ scale: press }] }, wiggle]}>
             <View style={{ height: 54, backgroundColor: "#ff6f91", borderWidth: 4, borderColor: "#b8345a", borderTopLeftRadius: 28, borderTopRightRadius: 12, borderBottomRightRadius: 26, borderBottomLeftRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#b8345a", shadowOffset: { width: 3, height: 5 }, shadowOpacity: 0.45, shadowRadius: 0, elevation: 4 }}>
               <OutlinedText size={23} style={{ letterSpacing: 3 }}>{todo || !cur ? "開始作業" : "看這堂成果"}</OutlinedText>
               {cur ? <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800", marginTop: -2 }}>{todo ? `${cur.title}・${todo.name}` : `${cur.title}已全部完成`}</Text> : null}
             </View>
           </Animated.View>
-        </Pressable>
+        </Pressable>}
       </View>
       <Sheet open={open} onClose={() => setOpen(false)} title={cur ? `${cur.title}・${left || "沒有截止時間"}` : undefined}>
         {cur?.items.length ? (

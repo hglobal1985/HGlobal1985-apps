@@ -37,6 +37,27 @@ export const verifyAccessToken = (token: string): Promise<string | null> => veri
 const serviceClient = createServiceClient(CENTRAL, APP_ID, () => centralFetch);
 export const lookupContactEmails = serviceClient.lookupContactEmails;
 /**
+ * 後花園點一位同學時顯示的獎銜與中心（杜杜龍 2026-12-02 核准顯示他人獎銜、中心）：服務金鑰＋members/lookup（fields rank、education_center，use=display）。
+ * 要杜杜龍在中央「平台設定」替這款 App 勾選 rank、education_center；沒勾或讀不到就是 null（畫面不顯示）。只放記憶體 10 分鐘，不寫資料庫與日誌。
+ */
+export async function memberCardInfo(secret: string | undefined, sub: string): Promise<{ rank: string | null; center: string | null }> {
+  const hit = memo.get(`cardinfo:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as { rank: string | null; center: string | null };
+  const got = (await serviceClient.lookupMembers(secret, [sub], ["rank", "education_center"], "display")).get(sub);
+  const text = (v: unknown): string | null => {
+    const raw = v && typeof v === "object" && "value" in v ? (v as { value?: unknown }).value : v;
+    const first = Array.isArray(raw) ? raw[0] : raw;
+    const t = typeof first === "string" ? first : first && typeof first === "object" ? String((first as { label?: unknown }).label ?? (first as { custom_text?: unknown }).custom_text ?? (first as { option?: unknown }).option ?? "") : "";
+    const c = t.trim().slice(0, 40);
+    return c && c !== "無" && c !== "none" ? c : null;
+  };
+  const f = (got?.fields ?? {}) as Record<string, unknown>;
+  const rankLabel = typeof got?.rank_label === "string" && got.rank_label ? got.rank_label.slice(0, 20) : null;
+  const out = { rank: rankLabel, center: text(f.education_center) };
+  if (got) memo.set(`cardinfo:${sub}`, { value: out, until: Date.now() + 600_000 });
+  return out;
+}
+/**
  * 一批會員的獎銜中文名稱（杜杜龍 2026-12-02 核准顯示老師的獎銜；用服務金鑰向中央 members/lookup 讀 rank_label，use=display）。
  * 要杜杜龍在中央「平台設定」替這款 App 勾選 rank；沒勾、沒設服務金鑰或讀不到就回空表（畫面不顯示獎銜）。只放記憶體 10 分鐘，不寫資料庫與日誌。
  */

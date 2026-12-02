@@ -35,14 +35,12 @@ test("美力之星：出作業、加入、分組、繳交、組長確認、老�
   const clip = (await call<{ id: string }>("admin1", "POST", `/lessons/${l3}/items`, { body: { name: "花絮影片", mode: "stars", per: 1, kinds: ["video", "link"] } })).data.id;
   const exam = (await call<{ id: string }>("admin1", "POST", `/lessons/${l3}/items`, { body: { name: "穴位圖筆試", mode: "onsite" } })).data.id;
 
-  // 草稿狀態學員看不到；開放後透過連結加入（需要核准）
+  // 草稿狀態學員看不到；開放後透過連結加入（直接加入，不用核准）
   const act = (await call<ActivityView>("admin1", "GET", `/activities/${id}`)).data;
   const code = act.activity.joinCode;
-  for (const s of ["amy", "bob", "cat", "dan"]) assert.equal((await call<{ status: string }>(s, "POST", `/join/${code}`)).data.status, "pending");
+  for (const s of ["amy", "bob", "cat", "dan"]) assert.equal((await call<{ status: string }>(s, "POST", `/join/${code}`)).data.status, "active");
   assert.equal((await call("amy", "GET", `/activities/${id}`)).status, 403, "草稿看不到");
   await call("admin1", "PATCH", `/activities/${id}`, { body: { status: "open" } });
-  assert.equal((await call("amy", "GET", `/items/${photos}`)).status, 403, "還沒核准不能交");
-  for (const s of ["amy", "bob", "cat", "dan"]) assert.equal((await call("admin1", "POST", `/activities/${id}/people/${s}`, { body: { action: "approve" } })).status, 200);
 
   // 分組：老師建組、組連結加入、指定組長；組長只能拉未分組的人
   const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { body: { name: "第 1 組" } })).data.id;
@@ -160,7 +158,7 @@ test("美力之星：出作業、加入、分組、繳交、組長確認、老�
 test("會員刪除帳號：作業檔案與資料一併刪除；排程截止提醒與到期刪檔", async () => {
   const { env, bucket, call } = setup();
   const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { body: { title: "測試" } })).data;
-  await call("admin1", "PATCH", `/activities/${id}`, { body: { status: "open", joinApproval: false, retentionUntil: "2020-01-01" } });
+  await call("admin1", "PATCH", `/activities/${id}`, { body: { status: "open", retentionUntil: "2020-01-01" } });
   const l = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { body: { dueAt: new Date(Date.now() + 20 * 3600_000).toISOString() } })).data.id;
   const it = (await call<{ id: string }>("admin1", "POST", `/lessons/${l}/items`, { body: { name: "照片", kinds: ["photo"] } })).data.id;
   const code = (await call<ActivityView>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
@@ -209,10 +207,12 @@ test("手機推播：訂閱、站內通知新增後推到裝置、裝置失效�
   assert.equal((await call("amy", "POST", "/push/subscribe", { body: { endpoint: "https://push.example/abc", keys: { p256dh, auth } } })).status, 200);
   env.VAPID_PRIVATE_JWK = undefined; // 操作期間先不在背景自動推（測試用假的推播伺服器手動推）
   const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { body: { title: "推播測試" } })).data;
-  await call("admin1", "PATCH", `/activities/${id}`, { body: { status: "open", joinApproval: true } });
+  await call("admin1", "PATCH", `/activities/${id}`, { body: { status: "open" } });
   const code = (await call<ActivityView>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
   await call("amy", "POST", `/join/${code}`);
-  await call("admin1", "POST", `/activities/${id}/people/amy`, { body: { action: "approve" } }); // 產生「已加入作業」通知
+  const pg = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { body: {} })).data.id;
+  await call("admin1", "POST", `/activities/${id}/people/amy`, { body: { action: "group", groupId: pg } });
+  await call("admin1", "POST", `/activities/${id}/people/amy`, { body: { action: "leader" } }); // 產生「你被指定為組長」通知
   env.VAPID_PRIVATE_JWK = jwk;
   const sent: { url: string; headers: Record<string, string> }[] = [];
   const fake = (async (url: string, init?: RequestInit) => {
@@ -261,12 +261,11 @@ test("組長邀請、組長核准組員、活動結束備份提醒（含 Email�
   const view = (await call<PeopleView>("amy", "GET", `/activities/${id}/people`)).data;
   assert.ok(view.groups[0]!.members.some((m) => m.memberId === "amy" && m.isLeader));
   const groupCode = view.groups[0]!.joinCode!;
-  // 組員用本組連結申請 → 組長收到通知、自己核准
-  assert.equal((await call<{ status: string }>("bob", "POST", `/join/${groupCode}`)).data.status, "pending");
-  assert.ok((await call<{ title: string }[]>("amy", "GET", "/notices")).data.some((n) => n.title === "有人申請加入"));
-  assert.equal((await call<PeopleView>("amy", "GET", `/activities/${id}/people`)).data.pending.length, 1);
-  assert.equal((await call("amy", "POST", `/activities/${id}/people/bob`, { body: { action: "approve" } })).status, 200);
-  assert.equal((await call("cat", "POST", `/activities/${id}/people/bob`, { body: { action: "approve" } })).status, 403);
+  // 組員用本組連結加入 → 直接加入，組長收到通知
+  assert.equal((await call<{ status: string }>("bob", "POST", `/join/${groupCode}`)).data.status, "active");
+  assert.ok((await call<{ title: string }[]>("amy", "GET", "/notices")).data.some((n) => n.title === "有新組員加入"));
+  assert.ok((await call<PeopleView>("amy", "GET", `/activities/${id}/people`)).data.groups[0]!.members.some((m) => m.memberId === "bob"), "bob 已在組裡");
+  assert.equal((await call("cat", "POST", `/activities/${id}/people/bob`, { body: { action: "vice", on: true } })).status, 403, "別組的學員不能指定副組長");
 
   // 繳交一些作業
   const l = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { body: { title: "第一堂" } })).data.id;

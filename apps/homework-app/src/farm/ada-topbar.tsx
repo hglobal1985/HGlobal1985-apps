@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { levelIcon, levelTitle, type LevelView } from "@homework/contract";
 import { Avatar } from "@/kit";
 import { useData, useSession } from "@/state/session";
+import { MailButton, useRegisterTopBar } from "./ada-dock";
 import { Squish } from "./fx";
 
 export const INK = "#4a3a5a";
@@ -35,20 +36,23 @@ export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: I
  * 頂端工具列：頭像＋等級（杜杜龍 2026-12-02：等級跨課程累積、無上限；點頭像直接進「我的」，等級說明表在「我的」最上面）。
  * 經驗值與升級規則由後端算（GET /levels，規則由超級管理員在「我的」›管理›等級規則設定）。
  */
-export function AdaTopBar({ title, sub, showTitle = true }: { title: string; sub?: ReactNode; total?: number; showTitle?: boolean }) {
+export type TopBarWho = { name: string; avatarUrl: string | null; level: number; rank?: string | null };
+export function AdaTopBar({ title, sub, who, showTitle = true }: { title: string; sub?: ReactNode; who?: TopBarWho; total?: number; showTitle?: boolean }) {
   const insets = useSafeAreaInsets();
   const { me } = useSession();
   const { data: lv } = useData<LevelView>("/levels");
-  const level = lv?.mine.level ?? 1;
-  const into = lv ? lv.mine.into / Math.max(1, lv.mine.need) : 0;
-  const rank = me?.rank ?? null;
+  const level = who ? who.level : (lv?.mine.level ?? 1);
+  const into = who ? 0 : lv ? lv.mine.into / Math.max(1, lv.mine.need) : 0;
+  const rank = who ? (who.rank ?? null) : (me?.rank ?? null);
+  const shownName = who ? who.name : (me?.name || "我");
+  useRegisterTopBar();
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 8, top: insets.top + 6 }}>
       <View style={{ flexDirection: "row", marginRight: 64 }}>
-        <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="頭像（我的）" style={{ flexShrink: 1 }}>
+        <Squish onPress={() => (who ? undefined : router.push("/me"))} accessibilityRole={who ? undefined : "button"} accessibilityLabel={who ? `${who.name}的資訊` : "頭像（我的）"} style={{ flexShrink: 1 }}>
           <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2, paddingLeft: 3, paddingRight: 10 }]}>
             <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 22, overflow: "hidden" }}>
-              <Avatar name={me?.name ?? "我"} url={me?.avatarUrl} sizePx={36} />
+              <Avatar name={shownName} url={who ? who.avatarUrl : me?.avatarUrl} sizePx={36} />
             </View>
             <View style={{ flexShrink: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -57,7 +61,7 @@ export function AdaTopBar({ title, sub, showTitle = true }: { title: string; sub
                     <Text style={{ fontSize: 10, fontWeight: "900", color: INK }} numberOfLines={1}>{rank}</Text>
                   </View>
                 ) : null}
-                <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1 }} numberOfLines={1}>{me?.name || "我"}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1 }} numberOfLines={1}>{shownName}</Text>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 }}>
                 <Text style={{ fontSize: 12, fontWeight: "900", color: INK }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
@@ -68,6 +72,9 @@ export function AdaTopBar({ title, sub, showTitle = true }: { title: string; sub
             </View>
           </View>
         </Squish>
+        <View style={{ marginLeft: 6 }}>
+          <MailButton />
+        </View>
       </View>
       {showTitle ? (
         <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">

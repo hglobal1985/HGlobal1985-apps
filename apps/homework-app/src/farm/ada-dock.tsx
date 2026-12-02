@@ -59,33 +59,30 @@ export async function getLastActivity(): Promise<string | null> {
   }
 }
 let fullBleed = false;
-let homeScreen = false;
 let hidden = 0;
 /** 目前登記「滿版」的頁面（每個頁面一個編號）。換頁時新頁面先登記、舊頁面後離開；用編號各管各的，舊頁面離開不會把新頁面的登記一起關掉
  *  （以前用單一開關，進交誼廳後首頁才離開、把「滿版」關掉，交誼廳以為還要為按鈕留 54px，左上角金幣就掉下來了）。 */
-const bleedOwners = new Map<number, "home" | "hall">();
+const bleedOwners = new Set<number>();
 let bleedSeq = 0;
 const syncBleed = () => {
   fullBleed = bleedOwners.size > 0;
-  homeScreen = [...bleedOwners.values()].includes("home");
   subs.forEach((s) => s());
 };
 /** 滿版場景頁（首頁、交誼廳）呼叫：頁面在最上層期間，根版面不為浮動按鈕多留上方空間；kind="home" 表示花園首頁（右上顯示老師回覆而不是 ✕）。 */
-export function useFullBleed(kind: "home" | "hall" = "hall"): void {
+export function useFullBleed(): void {
   useFocusEffect(
     useCallback(() => {
       const id = (bleedSeq += 1);
-      bleedOwners.set(id, kind);
+      bleedOwners.add(id);
       syncBleed();
       return () => {
         bleedOwners.delete(id);
         syncBleed();
       };
-    }, [kind]),
+    }, []),
   );
 }
 export const useIsFullBleed = (): boolean => useSyncExternalStore(sub, () => fullBleed, () => fullBleed);
-const useIsHomeScreen = (): boolean => useSyncExternalStore(sub, () => homeScreen, () => homeScreen);
 /** 遊戲視窗開著時，浮動按鈕先藏起來（視窗自己有 ✕）。 */
 export function useHideDock(on: boolean): void {
   useEffect(() => {
@@ -153,36 +150,58 @@ function FloatBtn({ icon, label, badge, onPress, tone }: { icon: ReactNode; labe
   );
 }
 
-/** 全站統一的浮動按鈕：花園首頁與作業清單＝「老師回覆」；其他頁面＝「✕ 關閉」（都在右上角）。 */
-export function AdaDock() {
+/** 頂端個人資訊卡（AdaTopBar）有沒有在畫面上：有的話「老師回覆」鈕放在它右邊，沒有就由 AdaDock 放在左上角。 */
+let topBars = 0;
+const useHasTopBar = (): boolean => useSyncExternalStore(sub, () => topBars > 0, () => topBars > 0);
+export function useRegisterTopBar(): void {
+  useEffect(() => {
+    topBars += 1;
+    subs.forEach((s) => s());
+    return () => {
+      topBars -= 1;
+      subs.forEach((s) => s());
+    };
+  }, []);
+}
+
+/** 「老師回覆」鈕（永遠顯示，杜杜龍 2026-12-02：放在左上角個人資訊卡的右邊；沒有資訊卡的頁面放在左上角）。 */
+export function MailButton() {
   const { me } = useSession();
   const path = usePathname();
+  return (
+    <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="老師回覆" badge={me?.unread ?? 0} onPress={() => {
+      mailFrom = path;
+      router.push("/notices");
+    }} />
+  );
+}
+
+/**
+ * 全站統一的浮動按鈕：右上角永遠是「✕ 關閉」（杜杜龍 2026-12-02：任何頁面都要能離開，從後花園進學員花園後不能回不去）；
+ * 「老師回覆」永遠顯示在左上角（個人資訊卡的右邊；沒有資訊卡的頁面由這裡放）。
+ */
+export function AdaDock() {
+  const path = usePathname();
   const insets = useSafeAreaInsets();
-  const home = useIsHomeScreen();
   const hide = useDockHidden();
+  const hasTopBar = useHasTopBar();
   if (hide) return null;
-  const unread = me?.unread ?? 0;
   const top = insets.top + 6;
-  // 交誼廳就是進 App 的第一頁（杜杜龍 2026-12-02）：右上角是「老師回覆」，不是 ✕
-  const showMail = home || path === "/" || /^\/\d+$/.test(path);
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
+      {hasTopBar ? null : (
+        <View style={{ position: "absolute", left: 6, top }}>
+          <MailButton />
+        </View>
+      )}
       <View style={{ position: "absolute", right: 6, top }}>
-        {showMail ? (
-          <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="老師回覆" badge={unread} onPress={() => {
-            mailFrom = path;
-            router.push("/notices");
-          }} />
-        ) : (
-          <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
-            // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；其他頁面回到上一頁
-            // 中央花園（後花園地圖）的 ✕：回到這份作業的交誼廳
-            const garden = /^\/garden\/([^/]+)$/.exec(path);
-            if (garden) router.replace(hallHref(garden[1]));
-            else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
-            else goBack();
-          }} />
-        )}
+        <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
+          // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；後花園地圖回交誼廳；其他頁面回上一頁（沒有上一頁就回首頁）
+          const garden = /^\/garden\/([^/]+)$/.exec(path);
+          if (garden) router.replace(hallHref(garden[1]));
+          else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
+          else goBack();
+        }} />
       </View>
     </View>
   );

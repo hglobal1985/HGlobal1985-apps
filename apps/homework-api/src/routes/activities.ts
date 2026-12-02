@@ -131,12 +131,12 @@ const both = (method: "GET" | "POST", base: string, h: (c: Ctx, code: string) =>
   on(method, `${base}/:a/:b`, (c, [a, b]) => h(c, `${a}/${b}`) as Promise<never>);
 };
 both("GET", "/join", async (c, code) => {
-  const a = await c.env.DB.prepare("SELECT id, title, join_approval, status FROM activities WHERE join_code = ?").bind(code).first<Row>();
-  const g = a ? null : await c.env.DB.prepare("SELECT g.id AS gid, g.name, a.id, a.title, a.join_approval, a.status FROM groups g JOIN activities a ON a.id = g.activity_id WHERE g.join_code = ?").bind(code).first<Row>();
+  const a = await c.env.DB.prepare("SELECT id, title, status FROM activities WHERE join_code = ?").bind(code).first<Row>();
+  const g = a ? null : await c.env.DB.prepare("SELECT g.id AS gid, g.name, a.id, a.title, a.status FROM groups g JOIN activities a ON a.id = g.activity_id WHERE g.join_code = ?").bind(code).first<Row>();
   const r = a ?? g;
   if (!r) fail(404, "這個連結已失效，請向管理員索取新連結");
   const m = await membership(c.env.DB, String(r!.id), c.sub);
-  return { activityId: r!.id, title: r!.title, groupName: g ? g.name : null, approval: !!r!.join_approval, joined: m ? m.status : null };
+  return { activityId: r!.id, title: r!.title, groupName: g ? g.name : null, joined: m ? m.status : null };
 });
 both("POST", "/join", async (c, code) => {
   const db = c.env.DB;
@@ -146,21 +146,21 @@ both("POST", "/join", async (c, code) => {
   if (!act) fail(404, "這個連結已失效，請向管理員索取新連結");
   if (act!.status === "closed") fail(400, "這份作業已結束");
   const existing = await db.prepare("SELECT * FROM members WHERE activity_id = ? AND member_id = ?").bind(act!.id, c.sub).first<Row>();
-  const status = act!.join_approval && !(await superAdmin(c)) ? "pending" : "active";
   if (!existing || existing.status === "removed") {
     await db
-      .prepare("INSERT INTO members (activity_id, member_id, role, status, group_id) VALUES (?, ?, 'student', ?, ?) ON CONFLICT(activity_id, member_id) DO UPDATE SET status = excluded.status, role = 'student', group_id = excluded.group_id, is_leader = 0")
-      .bind(act!.id, c.sub, status, g ? g.id : null)
+      .prepare("INSERT INTO members (activity_id, member_id, role, status, group_id) VALUES (?, ?, 'student', 'active', ?) ON CONFLICT(activity_id, member_id) DO UPDATE SET status = 'active', role = 'student', group_id = excluded.group_id, is_leader = 0")
+      .bind(act!.id, c.sub, g ? g.id : null)
       .run();
-    if (status === "pending") {
-      const managers = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND status = 'active' AND (role = 'manager' OR (? IS NOT NULL AND group_id = ? AND (is_leader = 1 OR is_vice = 1)))").bind(act!.id, g ? g.id : null, g ? g.id : null).all<Row>()).results.map((r) => String(r.member_id));
-      await notify(db, managers, "有人申請加入", `「${act!.title}」有新的加入申請，請到分組頁核准。`, `/groups/${act!.id}`);
+    // 透過連結加入就直接加入、不用等核准（杜杜龍 2026-12-02）；從小組連結加入時通知該組的組長與副組長
+    if (g) {
+      const leaders = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1) AND status = 'active'").bind(act!.id, g.id).all<Row>()).results.map((r) => String(r.member_id));
+      await notify(db, leaders, "有新組員加入", `「${act!.title}」${g.name}：有新組員透過連結加入，請到分組頁看看。`, `/groups/${act!.id}`);
     }
   } else if (g && existing.role === "student" && !existing.group_id) {
     await db.prepare("UPDATE members SET group_id = ? WHERE activity_id = ? AND member_id = ?").bind(g.id, act!.id, c.sub).run();
   }
   const m = await membership(db, String(act!.id), c.sub);
-  return { activityId: act!.id, status: m?.status ?? status };
+  return { activityId: act!.id, status: m?.status ?? "active" };
 });
 on("POST", "/activities/:id/invites", async (c, [id], req) => {
   const a = await access(c, id);

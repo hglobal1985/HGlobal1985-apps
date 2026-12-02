@@ -33,7 +33,6 @@ test("簡易數字代碼、副組長、後花園老師與組長標示、日期�
   // 三位學員加入並分組；amy 當組長、bob 當副組長
   for (const s of ["amy", "bob", "cat"]) {
     await call(s, "POST", `/join/${a.joinCode}`);
-    await call("admin1", "POST", `/activities/${id}/people/${s}`, { action: "approve" });
   }
   await call("admin1", "POST", `/activities/${id}/people/amy`, { action: "group", groupId: gid });
   await call("admin1", "POST", `/activities/${id}/people/bob`, { action: "group", groupId: gid });

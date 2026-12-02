@@ -29,27 +29,21 @@ export default function Join() {
             {data.groupName ? <T small muted>加入「{data.groupName}」</T> : null}
           </View>
         </View>
-        {data.approval ? <T small muted>送出後要等管理員核准（小屋興建中），核准後會通知你。</T> : null}
       </FarmPanel>
       {data.joined === "active" && !data.groupName ? (
         <Btn flex={false} label="你已經加入了，前往作業" onPress={() => router.replace(`/activity/${data.activityId}`)} />
       ) : (
         <Btn
           flex={false}
-          label={data.joined === "pending" ? "已申請，等待核准" : "蓋章加入"}
-          disabled={data.joined === "pending"}
+          label="蓋章加入"
           busy={busy}
           onPress={async () => {
             setBusy(true);
             try {
-              const r = await api<{ activityId: string; status: string }>("POST", `/join/${code}`);
-              if (r.status === "active") {
-                flash("已加入", data.title);
-                router.replace(`/activity/${r.activityId}`);
-              } else {
-                flash("已送出申請", "管理員核准後會通知你");
-                router.replace("/");
-              }
+              // 透過連結加入就直接加入、不用核准（杜杜龍 2026-12-02）
+              const r = await api<{ activityId: string }>("POST", `/join/${code}`);
+              flash("已加入", data.title);
+              router.replace(`/activity/${r.activityId}`);
             } catch (e) {
               flashError(e);
             } finally {

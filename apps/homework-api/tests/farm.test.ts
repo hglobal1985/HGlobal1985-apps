@@ -24,7 +24,7 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂", dueAt: due })).data.id;
   const i1 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
   const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
-  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
   for (const s of ["amy", "bob", "cat"]) assert.equal((await call<{ status: string }>(s, "POST", `/join/${code}`)).data.status, "active");
   const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const g2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 2 組" })).data.id;
@@ -157,7 +157,7 @@ test("老師端成績總表與存草稿：只有老師看得到總表；草稿�
   const i1 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
   const i2 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "撥筋", mode: "count", per: 2, unit: "人", kinds: ["text"] })).data.id;
   const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
-  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
   for (const s of ["amy", "bob"]) await call(s, "POST", `/join/${code}`);
 
   // 存草稿：說明與申報數量存起來，狀態仍是草稿，之後送出不受影響
@@ -195,7 +195,7 @@ test("老師端進階：全部通過（固定給分／驗收）、學員個人�
   const fixed = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "開營", mode: "fixed", points: 5, kinds: ["text"] })).data.id;
   const score = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "簡報", mode: "score", fullScore: 30, kinds: ["text"] })).data.id;
   const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
-  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
   for (const s of ["amy", "bob"]) {
     await call(s, "POST", `/join/${code}`);
     await call(s, "POST", `/items/${fixed}/entries`, { kind: "text", body: "內容" });
