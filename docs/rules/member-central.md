@@ -78,7 +78,7 @@
 - **「網站功能正在升級中」統一提示文字（杜杜龍 2026-11-24 改文字，取代「系統功能正在升級中，請稍後幾分鐘後再試」）**：全站「網站暫時無法服務」一律顯示 **「網站功能正在升級中、請稍候再試」**，常數 `UPGRADING_MSG` 定義在 `launch/src/contract.ts`（後端、App 共用；`api/client.ts` 再匯出）。用在：①後端 500 與所有 `central_unavailable`（會員中心連不上）；②`api/client.ts` 伺服器沒回正常結果；③`api/central.ts` 登入服務連不上與維護中（`app_unavailable`）；④整頁「暫時無法載入」`ErrorView`（`ui/state-views.tsx`）說明文字一律用它，連「請先登入」這類登入失效訊息也用同一句（部署更新期間連線被重置），只有「找不到」「沒有權限」等有明確原因的白話訊息照常顯示；⑤中心分頁「暫時看不到中心清單」。**不改的**：網路不通「網路連線不穩定，請稍後再試」（是使用者自己的網路）、單項動作失敗（下載失敗、影片載入失敗、儲存失敗…）、管理頁的 Mux／Cloudflare 連線訊息。**新增任何整頁錯誤或服務不可用的畫面，一律用 `ErrorView` 或 `UPGRADING_MSG`，不可另寫文字。**
 - **已填寫（鎖住）的個人資料欄位，文字跟欄位一樣淡化（杜杜龍 2026-11-26）**：至尊模式的會員中心頁（`ProfilePrompt` 的 `inline` 檢視狀態，`readOnly`＝尚未按「編輯」）整組欄位本來就整體淡化（`opacity 0.8`、不能點）；現在裡面的文字也一起變淡：輸入框文字改用 `c.textMuted`（`FadedForm` context，`Input` 讀取，並設 `editable=false`）、上手白金／鑽石欄（`SuggestField`）傳 `inputStyle` 淡色、獎銜／系統／中心下拉（`Dropdown`）傳 `disabled`（共用元件的 disabled 就是淡色字）。按「編輯」後恢復正常。新增個人資料欄位時要沿用這個做法。
 - **獎銜徽章「又灰又小」的查證與調整（杜杜龍 2026-11-26，`features/rank-badge.tsx`）**：查過中央的徽章圖（例如鑽石 `f_diamond.png`，380×720）本身就是銀灰色、圖案只佔畫布中間約 64% 高，**我們程式沒有套任何透明度或淡化**。所以只調整顯示：網頁版加 `filter`（略提高對比與飽和度＋一圈細深色描邊陰影，`CONTRAST_FILTER`），淺色徽章在白底上也看得出輪廓；至尊模式頁的獎章放大到 1.8 倍。**不改圖、不存圖、不自己新增徽章**（圖仍以中央的 `rankBadge`／`rankBadgeArt` 為準）；若杜杜龍覺得圖本身太淡，要請中央更換圖檔。
-- **登入永不過期（杜杜龍 2026-11-27；中央串接指令 2026-11-27.1）**：中央已把 Refresh Token、共用登入改成沒有期限，只有登出、登出所有裝置、停權、刪除帳號才結束。App 端不可自己設登入期限。行動大學網頁版本來就存 localStorage＋跨分頁加鎖；繳作業系統網頁版也從 sessionStorage 改成 localStorage＋跨分頁加鎖（`apps/check-app/src/central/auth.ts`）。
+- **登入永不過期（杜杜龍 2026-11-27；中央串接指令 2026-11-27.1）**：中央已把 Refresh Token、共用登入改成沒有期限，只有登出、登出所有裝置、停權、刪除帳號才結束。App 端不可自己設登入期限。行動大學網頁版本來就存 localStorage＋跨分頁加鎖；繳作業系統網頁版也從 sessionStorage 改成 localStorage＋跨分頁加鎖（`apps/homework-app/src/central/auth.ts`）。
 - **審核清單、職務清單短暫快取（杜杜龍 2026-11-27）**：`central.ts` 的 `centralReviews`、`staffSearch`（不帶搜尋字時）同一人 60 秒內只問中央一次（只放記憶體）；`centralDecide`、`staffAssign` 會立刻清掉快取。原因：中央的稽核紀錄有一半以上是這兩份清單被反覆查詢。
 
 ## 前台錯誤統計送中央（杜杜龍 2026-11-27，生態系統功能 3）
@@ -88,24 +88,24 @@
 - 兩個 App 的 `INTEGRATED_VERSION` 尚未升到 2026-11-27.4 以上（還有備份、截圖等項目沒逐項核對），升版前要照串接指令「六」檢查清單逐項做完。
 - **巡檢手機推播（杜杜龍 2026-11-27，中央串接指令 2026-11-27.8，三、18 (2)）**：中央網站巡檢掛了／恢復時，對超級管理員送 webhook 事件 `eco.alert`（每位一則，`member_id`＋`detail:{name, alert: down|recovered, note}`，不含個資）。行動大學在 `routes/system.ts` 的 `/central/webhook` 收到後，替該會員發站內通知（標題「網站打不開：名稱」或「網站已恢復：名稱」，連到 `/notices`），既有的推播流程（`flushPushes`）再推到他已開啟推播的裝置。格式不對的事件只回 2xx 忽略；重送由 `central_events` 去重。收件人是中央指定的超級管理員本人，行動大學不另做角色對應。
 
-- **每週備份（生態系統功能 4，杜杜龍 2026-11-27，串接指令 三、18 (4)）**：共用模組 `packages/server-shared/src/weekly-backup.ts`（兩個 App 同一份）；行動大學 `apps/launch/src/weekly-backup.ts`（`LAUNCH_BACKUP_TABLES`，R2 bucket `learn`）、繳作業系統 `apps/check-api/src/weekly-backup.ts`（`CHECK_BACKUP_TABLES`，bucket `check`）。排程在台北 03 點那一次才向中央讀 `GET /v1/apps/<app_id>/config` 的 `config.eco_features.weekly_backup`（`enabled`、`weekday`、`keep`；沒有或關閉就不備份），到設定的星期就把「明確列出的資料表與欄位」匯出到 `backups/<台北日期>/`（`<表>.<序號>.ndjson` 每檔最多 5000 列、`README.txt` 還原說明、最後才寫 `manifest.json`；今天的 manifest 已存在就略過＝同一天只做一次），只留最近 `keep` 份。**新增資料表預設不備份**：要備份就加進該 App 的 `*_BACKUP_TABLES` 並確認沒有 Amway、Token、密碼雜湊、邀請碼、暫存與快取欄位（測試 `tests/weekly-backup.test.ts` 會檢查欄位真的存在、沒有敏感欄位名稱）。失敗：寫日誌＋站內通知（行動大學通知管理員角色；繳作業系統沒存超級管理員名單，通知各活動的管理員）。備份只存在 R2，不放公開程式庫、不貼進對話或 Issue；還原須杜杜龍核准（先在測試環境驗證）。後台「還原按鈕」尚未做。
+- **每週備份（生態系統功能 4，杜杜龍 2026-11-27，串接指令 三、18 (4)）**：共用模組 `packages/server-shared/src/weekly-backup.ts`（兩個 App 同一份）；行動大學 `apps/launch/src/weekly-backup.ts`（`LAUNCH_BACKUP_TABLES`，R2 bucket `learn`）、繳作業系統 `apps/homework-api/src/weekly-backup.ts`（`HOMEWORK_BACKUP_TABLES`，bucket `check`）。排程在台北 03 點那一次才向中央讀 `GET /v1/apps/<app_id>/config` 的 `config.eco_features.weekly_backup`（`enabled`、`weekday`、`keep`；沒有或關閉就不備份），到設定的星期就把「明確列出的資料表與欄位」匯出到 `backups/<台北日期>/`（`<表>.<序號>.ndjson` 每檔最多 5000 列、`README.txt` 還原說明、最後才寫 `manifest.json`；今天的 manifest 已存在就略過＝同一天只做一次），只留最近 `keep` 份。**新增資料表預設不備份**：要備份就加進該 App 的 `*_BACKUP_TABLES` 並確認沒有 Amway、Token、密碼雜湊、邀請碼、暫存與快取欄位（測試 `tests/weekly-backup.test.ts` 會檢查欄位真的存在、沒有敏感欄位名稱）。失敗：寫日誌＋站內通知（行動大學通知管理員角色；繳作業系統沒存超級管理員名單，通知各活動的管理員）。備份只存在 R2，不放公開程式庫、不貼進對話或 Issue；還原須杜杜龍核准（先在測試環境驗證）。後台「還原按鈕」尚未做。
 
 ## 備份還原（杜杜龍 2026-11-27；行動大學與繳作業系統都已完成）
 - 共用模組 `packages/server-shared/src/backup-restore.ts`：列出備份（只列有 manifest.json 的日期資料夾）→ 預覽（只讀，核對資料表／欄位／主鍵）→ 還原。每週備份的匯出邏輯抽成 `exportBackup`，還原前的安全備份共用它。
 - **還原正式資料須杜杜龍核准**：只給超級管理員；呼叫端必須要求輸入備份日期當確認字樣（`confirm`）；還原前自動把現況匯出到 R2 `backups/pre-restore-<時間>/`（每週備份的清理不會刪它，一般備份清單也不列它）；任何檢查不過就中止、不動資料；行動大學稽核紀錄只寫張數與還原前備份位置，繳作業系統（沒有稽核表）只寫不含資料內容的日誌。
 - 還原方式：先 `UPDATE`（依主鍵）已存在的列，再 `INSERT OR IGNORE` 補回已被刪的列；**不可改用 INSERT OR REPLACE**（會觸發 ON DELETE CASCADE 把子表刪掉）。備份之後新增的資料不會被刪；沒有主鍵的表不還原；備份檔含清單外的資料表或欄位一律拒絕。**必填欄位刻意不在備份清單內的列（例如繳作業系統活動的加入代碼）被刪後補不回來**，回傳 `not_restored` 計數，畫面會提示要開發人員處理。
-- 網址（兩個 App 相同）：`GET /admin/backups`、`GET /admin/backups/<日期>`（預覽）、`POST /admin/backups/<日期>/restore`（body `{confirm}`）。行動大學 `apps/launch/src/backup-admin.ts`；繳作業系統 `apps/check-api/src/routes/backups.ts`。測試：launch／check-api 各一份 `tests/backup-restore.test.ts`。
+- 網址（兩個 App 相同）：`GET /admin/backups`、`GET /admin/backups/<日期>`（預覽）、`POST /admin/backups/<日期>/restore`（body `{confirm}`）。行動大學 `apps/launch/src/backup-admin.ts`；繳作業系統 `apps/homework-api/src/routes/backups.ts`。測試：launch／homework-api 各一份 `tests/backup-restore.test.ts`。
 - 畫面：共用面板 `packages/ui/src/features/backup-restore.tsx`（`BackupRestorePanel`，只要傳 `request`）；行動大學「設定 › 備份還原」（`app/admin/backups.tsx`），繳作業系統「我的 › 管理 › 備份還原」（`app/settings/backups.tsx`），只有超級管理員看得到入口。流程：選日期 → 預覽 → 輸入日期 → 確認面板（`confirmSheet`）→ 還原。**沒有對正式資料真的還原過**；第一次要在有正式備份後，先在測試環境驗證。
 
 ## 串接版本 2026-11-27.8 逐項核對（杜杜龍 2026-11-27；三個 INTEGRATED_VERSION 已升）
 - 照串接指令「六」逐項核對行動大學與繳作業系統：新增項目 40～45 都已符合——登入永不過期（沿用 .2 時的實作）、生態系統功能讀 config.eco_features、`.github/dependabot.yml` 每週、版本網址回報 sha、前台錯誤批次回報、每週備份、巡檢推播。
-- 繳作業系統這次補上 `eco.alert`（`apps/check-api/src/api.ts` webhook）：替事件的 `member_id`（超級管理員本人）發站內通知，手機推播走既有流程；不認得的事件仍回 2xx。**尚未用真的巡檢警報實測**（要中央後台對 check 設定 webhook 網址與簽章金鑰）。
+- 繳作業系統這次補上 `eco.alert`（`apps/homework-api/src/api.ts` webhook）：替事件的 `member_id`（超級管理員本人）發站內通知，手機推播走既有流程；不認得的事件仍回 2xx。**尚未用真的巡檢警報實測**（要中央後台對 check 設定 webhook 網址與簽章金鑰）。
 - 沒有逐字比對的部分（沿用前一版的結論）：項目 1～39 在 2026-11-27.2 已核對過，之後沒有改動登入、資格、會員資料頁的程式。
 
 ## 通知頁「繳作業」分頁（杜杜龍 2026-11-28，做法 A：即時讀、不存副本）
-- 行動大學「通知」頁多一個分頁「繳作業」（排在成就之後），顯示寰宇繳作業系統裡這位會員的所有通知；**行動大學不存副本**，已讀只有一份（在繳作業那邊），在這個分頁點開或「全部標為已讀」會透過橋接寫回繳作業。點通知 → 摘要面板 → 「前往查看」用瀏覽器／系統開啟繳作業系統對應頁面（`https://check.hglobal1985.com` ＋通知的站內路徑）。
+- 行動大學「通知」頁多一個分頁「繳作業」（排在成就之後），顯示寰宇繳作業系統裡這位會員的所有通知；**行動大學不存副本**，已讀只有一份（在繳作業那邊），在這個分頁點開或「全部標為已讀」會透過橋接寫回繳作業。點通知 → 摘要面板 → 「前往查看」用瀏覽器／系統開啟繳作業系統對應頁面（`https://homework.hglobal1985.com` ＋通知的站內路徑）。
 - 橋接：`packages/server-shared/src/app-bridge.ts`（`bridgeAuthorized` 常數時間比對 Bearer、`bridgePost` 逾時 5 秒）。兩個 Worker **各設同一個 Cloudflare Secret `APP_BRIDGE_SECRET`（至少 16 字元，由杜杜龍設定，不貼進對話、不放程式庫）**；沒設或不對一律拒絕（繳作業回 401；行動大學顯示「暫時讀不到繳作業的通知」）。
-- 行動大學：`apps/launch/src/check-notices.ts`＋`routes/my.ts` 的 `GET /notifications/check`、`POST /notifications/check/read`（要放在 `/notifications/<id>/read` 之前）；會員編號一律用行動大學已驗證的登入（`requireMember`），不收前端傳的；回傳的連結只收站內路徑（`/` 開頭），否則改成 `/`。繳作業：`apps/check-api/src/routes/bridge.ts`（`POST /api/internal/notices`，body `{member_id, action: list|read|read_all, id?}`，不走一般登入、只讀只改該會員自己的通知）。
+- 行動大學：`apps/launch/src/homework-notices.ts`＋`routes/my.ts` 的 `GET /notifications/check`、`POST /notifications/check/read`（要放在 `/notifications/<id>/read` 之前）；會員編號一律用行動大學已驗證的登入（`requireMember`），不收前端傳的；回傳的連結只收站內路徑（`/` 開頭），否則改成 `/`。繳作業：`apps/homework-api/src/routes/bridge.ts`（`POST /api/internal/notices`，body `{member_id, action: list|read|read_all, id?}`，不走一般登入、只讀只改該會員自己的通知）。
 - 手機畫面：`app/(tabs)/notices.tsx` 五個分頁並排（留言、審核、訂閱、成就、繳作業），標籤角標＝繳作業未讀數。
 - 以後別的 App 要把通知放進行動大學，照同樣做法（內部橋接＋即時讀），不要另存副本。
 
@@ -122,5 +122,5 @@
 ## 通知橋接是雙向的：繳作業通知頁的「行動大學」分頁（杜杜龍 2026-11-28）
 - 同一把 `APP_BRIDGE_SECRET` 雙向共用：行動大學讀繳作業的通知（通知頁「繳作業」分頁），繳作業也讀行動大學**指定類別**的通知（繳作業通知頁「行動大學」分頁，類別選項：留言、審核、訂閱、成就，預設只有留言；選擇目前只在這次開啟畫面時有效，沒有存起來）。
 - 行動大學接收端：`apps/launch/src/bridge-notices.ts`＋`routes/system.ts` 的 `POST /internal/notices`（`api.ts` 的 `NO_SESSION` 要含 `internal/notices`）：Bearer 常數時間比對、沒設或不對 401；只回該會員**自己**的通知（`recipient_sub`，不含管理員／會長的角色通知）、只收已知類別、已讀只能改選中類別裡的；測試 `tests/bridge-notices.test.ts`。
-- 繳作業：`apps/check-api/src/routes/bridge.ts` 的 `GET /notices/learn?categories=`、`POST /notices/learn/read`（會員編號用繳作業已驗證的登入）；畫面 `apps/check-app/app/(tabs)/notices.tsx` 的「作業／行動大學」分頁。不存副本、點通知用瀏覽器開啟行動大學對應頁面。
+- 繳作業：`apps/homework-api/src/routes/bridge.ts` 的 `GET /notices/learn?categories=`、`POST /notices/learn/read`（會員編號用繳作業已驗證的登入）；畫面 `apps/homework-app/app/(tabs)/notices.tsx` 的「作業／行動大學」分頁。不存副本、點通知用瀏覽器開啟行動大學對應頁面。
 - 以後別的 App 要互通通知照同樣做法：每個接收端只回呼叫端指定會員自己的、只回允許的類別，不要整包轉。

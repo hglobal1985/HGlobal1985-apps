@@ -694,7 +694,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
             {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
             {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
-            {tileW && mode === "series" && !matched && !flat ? <CheckAppBand /> : null}
+            {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
           </View>
         </>
       )}
@@ -756,13 +756,13 @@ function AlbumZoneBand() {
 }
 
 /** 寰宇繳作業系統入口（杜杜龍 2026-12-02）：網頁用新分頁開啟，App 交給系統瀏覽器；不顯示數量。 */
-const CHECK_APP_URL = "https://check.hglobal1985.com";
-function CheckAppBand() {
-  const openCheckApp = () => {
-    if (Platform.OS === "web" && typeof window !== "undefined") window.open(CHECK_APP_URL, "_blank", "noopener");
-    else void Linking.openURL(CHECK_APP_URL).catch(() => flashText("無法開啟連結"));
+const HOMEWORK_APP_URL = "https://homework.hglobal1985.com";
+function HomeworkAppBand() {
+  const openHomeworkApp = () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") window.open(HOMEWORK_APP_URL, "_blank", "noopener");
+    else void Linking.openURL(HOMEWORK_APP_URL).catch(() => flashText("無法開啟連結"));
   };
-  return <ZoneBand external text="繳作業" count={0} folded onFold={openCheckApp} />;
+  return <ZoneBand external text="繳作業" count={0} folded onFold={openHomeworkApp} />;
 }
 
 /** 專區色帶的顏色：寰宇專區沿用站內主色（c.accentSoft／c.accentText，本來就有深色），其他專區各有淺色與深色兩組。 */

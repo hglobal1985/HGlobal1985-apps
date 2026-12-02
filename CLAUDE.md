@@ -32,7 +32,7 @@
 6. **做完要在 CLAUDE.md 加上自己這項功能的規則段落**（接手的 AI 靠它知道現況），並在回報中說明部署的版本（`/api/v2/version`）。
 7. **開工第一步先開「草稿 PR」**（杜杜龍 2026-11-27）：從最新 main 開分支後，先推一個提交、開草稿 PR，標題寫要做什麼。GitHub 的 PR 清單＝所有對話、所有 Claude 帳號共用的工作看板；新對話開工前先看還開著的 PR，**有人正在改同一批檔案就不要同時改**（先問杜杜龍，或等它合併）。一個 PR 只做一件事，做完當天合併，不要留著半成品分支。
 8. **開工簡報**：每個新對話一開始，`.claude/hooks/session-start.sh` 會自動列出各 App 線上版本、main 最近合併的工作、最近 3 天別的對話還沒合併的分支與它們改的檔案（【開工簡報】）。看到線上版本「不在 main 的歷史裡」要先查清楚，不可直接部署。
-9. **部署（杜杜龍 2026-11-27 起）**：維持由 AI 自己部署（杜杜龍不採用 GitHub 自動部署：每次等 3～5 分鐘太久）。每款 App 都用同一套安全檢查（`packages/server-shared/deploy/guard.mjs`）：行動大學 `npm run deploy -w @learn/launch`、繳作業系統 `npm run deploy -w @check/api`；新 App 也要照做（版本網址回報 `sha`）。合併 PR 不必等 GitHub 自動檢查跑完：自己先在本機跑型別檢查與測試，過了就合併、部署。**杜杜龍的做法：同一時間只用一個 AI 開發、合併、部署**；萬一同時有兩個，部署安全檢查也會擋下會蓋掉別人成果的部署。
+9. **部署（杜杜龍 2026-11-27 起）**：維持由 AI 自己部署（杜杜龍不採用 GitHub 自動部署：每次等 3～5 分鐘太久）。每款 App 都用同一套安全檢查（`packages/server-shared/deploy/guard.mjs`）：行動大學 `npm run deploy -w @learn/launch`、繳作業系統 `npm run deploy -w @homework/api`；新 App 也要照做（版本網址回報 `sha`）。合併 PR 不必等 GitHub 自動檢查跑完：自己先在本機跑型別檢查與測試，過了就合併、部署。**杜杜龍的做法：同一時間只用一個 AI 開發、合併、部署**；萬一同時有兩個，部署安全檢查也會擋下會蓋掉別人成果的部署。
 10. **Cloudflare 帳號固定由部署環境提供（杜杜龍 2026-11-27 選方案 B：公開程式庫不放帳號編號）**：`wrangler.jsonc` 不寫 `account_id`；部署安全檢查（`guard.mjs`）要求環境變數 `CLOUDFLARE_ACCOUNT_ID`，沒有就停下不部署（雲端環境已設定；換新環境或新 Claude 帳號時，請杜杜龍在環境設定加上這個變數，值是寰宇 Cloudflare 帳號編號）。Worker 執行時要用的帳號編號（統計分析 `cf-stats.ts` 的 `CF_ACCOUNT_ID`）只存在 Cloudflare 後台的 Worker 變數（`keep_vars: true` 會保留它，程式庫裡不寫）。憑證沒有這個帳號的權限就直接失敗，不可改帳號來「讓它過」。其他生態系（例如 starry.phd）的 App 用自己的帳號編號。公開程式庫也不放杜杜龍的信箱。
 11. **分支清理**：合併後分支要刪（GitHub 設定「自動刪除已合併分支」）；另有每週一自動清理（`.github/workflows/cleanup-branches.yml`，只刪內容已在 main、3 天沒動、沒開 PR 的分支）。
 
@@ -81,7 +81,7 @@
 - **前後端共用的資料格式已拆檔（杜杜龍 2026-11-27）**：`apps/launch/src/contract/*.ts`（members-courses 會員與課程、orders-central 報名與中央審核、media-misc 相簿縮圖播放通知、achievements 學習成就、ui-config 畫面設定、admin 統計關鍵字書櫃）；`contract.ts` 只是全部轉出的總入口，舊的 import 不用改。新增型別或常數放進對應的檔並 export。
 - App：`apps/mobile`（Expo），型別檢查 `npm run typecheck -w @learn/mobile`。
 - **共用元件在 `packages/ui/src/`**（杜杜龍 2026-11-26：行動大學與寰宇繳作業系統共用同一套，改一次兩邊一起變；`@/` 先找 App 自己的 `src/` 再找這裡）。改共用元件時兩個 App 的型別檢查都要過。規則見 `docs/rules/shared-ui.md`。
-- **寰宇繳作業系統**：`apps/check-api`（Worker `check`）、`apps/check-app`（Expo）；規則見 `docs/rules/check-app.md`；部署和行動大學一樣全自動（`npm run deploy -w @check/api`，不必先問；杜杜龍 2026-11-27 同意）。上架 App 商店才要先問杜杜龍。
+- **寰宇繳作業系統**：`apps/homework-api`（Worker `homework`）、`apps/homework-app`（Expo）；規則見 `docs/rules/homework-app.md`；部署和行動大學一樣全自動（`npm run deploy -w @homework/api`，不必先問；杜杜龍 2026-11-27 同意）。上架 App 商店才要先問杜杜龍。
 - 部署：見 `docs/v2-handoff.md`「部署指令」。杜杜龍在 Cloudflare 後台改變數後，記得確認程式沒有被退回舊版。
 - **部署前套件齊全檢查（杜杜龍 2026-11-21 回報「＋邀請」按鈕當機）**：原因是雲端環境沒裝到新加進 `package.json` 的 `qrcode-generator`，網頁打包照樣成功，但用到它的頁面在使用者手機上才丟出「找不到模組」而當機。`apps/launch/scripts/safe-deploy.mjs` 現在在打包前檢查 `package.json` 列的每個套件都真的裝在 `node_modules`，缺了就自動 `npm install`，還缺就停下來不部署。**新增任何套件時一定要同時跑 `npm install`；本機型別檢查若出現 `Cannot find module` 就是沒裝好，不可忽略。**邀請面板的網址也改成最多 3 行、任意位置折行。
 - **中央串接指令永遠讀最新版（杜杜龍 2026-11-22 永久指示）**：中央會員的串接指令最新版固定在 https://id.hglobal1985.com/handoff/learn（純文字、公開、沒有金鑰，雲端環境用 `curl` 就讀得到）。每次杜杜龍說「照串接指令做」或貼了舊版內容，**一律重新讀這個網址，不要憑記憶或舊的貼上內容做**；讀不到要告訴杜杜龍，不可猜。已經串接過的只補差異（先比對「六、已串接 App 的更新檢查清單」），做完把 `central.ts` 的 `INTEGRATED_VERSION` 改成新版本號。
@@ -102,7 +102,7 @@
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運（1 條）
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）
-- `docs/rules/check-app.md`：寰宇繳作業系統（apps/check-api、apps/check-app）（9 條）
+- `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。
 - 舊版完整 CLAUDE.md 在 git 歷史（2026-11-22 瘦身前最後一版），所有內容已原文搬進上面的分檔。
