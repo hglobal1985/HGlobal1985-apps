@@ -24,8 +24,8 @@ const PASS = 1.4; // 走過身邊後還看得到幾排（巨大模糊的那一�
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** 透視縮放：d＝這排離你的排數（0＝最近一排，負數＝已經走過身邊，會變得更大）。 */
 const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
-const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / PASS, 0, 1) * 0.5 : clamp(FAR - d, 0, 1));
-const blurOf = (d: number) => (d < 0 ? clamp(-d * 6, 0, 8) : 0);
+const opacityOf = (d: number) => (d < 0 ? clamp(1 + d / PASS, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));
+const blurOf = (d: number) => (d < 0 ? clamp(-d * 2.2, 0, 3) : 0);
 const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
 type Pole = { m: Market; r: number; side: 0 | 1 };
@@ -48,8 +48,8 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
     (v: number) => {
       posRef.current = v;
       setPos(v);
-      // 四大基石展板：前進時整體漸漸放大（最多約 22%），每走過一排再輕輕「呼」一下，看得出在移動
-      zoom?.setValue(1 + 0.22 * clamp(v / (ROWS - 1), 0, 1) + 0.03 * Math.sin(v * Math.PI * 2));
+      // 四大基石展板：前進時整體平順地放大（最多約 26%）。不加來回晃動的成分：快速滑行時晃動會變成抖動
+      zoom?.setValue(1 + 0.26 * clamp(v / (ROWS - 1), 0, 1));
     },
     [zoom],
   );
@@ -144,7 +144,7 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
   const cx = width / 2;
   const kFar = 1 / (1 + K * FAR);
   const yh = poleH0 * kFar; // 最遠的旗桿底部：旗子頂端正好貼到上方四大基石展板的下緣
-  const yb = height * 0.8; // 最近一排旗桿底部
+  const yb = height * 0.9; // 最近一排旗桿底部
   const shown = POLES.filter((p) => p.r - pos > -PASS && p.r - pos < FAR).sort((a, b) => b.r - a.r || a.side - b.side);
   const wrapW = FLAG_W + 10;
 
@@ -190,15 +190,15 @@ export function FlagDepth({ width, height, zoom }: { width: number; height: numb
           </View>
         );
       })}
-      {/* 下方：目前這一對的國名（點國名開啟該國的安麗官方網站） */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center" }}>
-        <View style={{ minWidth: 170, maxWidth: width - 24, alignItems: "center", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 8, paddingHorizontal: 10, paddingVertical: 2 }}>
+      {/* 國名標籤：放在最近這一對旗子中間、同一列（點國名開啟該國的安麗官方網站） */}
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 3, alignItems: "center" }}>
+        <View style={{ minWidth: 120, maxWidth: Math.max(120, width - 200), alignItems: "center", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 8, paddingHorizontal: 10, paddingVertical: 2 }}>
           {cur ? (
             <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={6} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 4 }}>
               <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "900", color: INK, textDecorationLine: "underline" }}>{cur.name}</Text>
             </Pressable>
           ) : null}
-          <Text style={{ fontSize: 10, fontWeight: "800", color: INK, opacity: 0.7, marginTop: -4 }}>上下滑動看各國國旗　點國名開啟安麗官網</Text>
+          <Text style={{ fontSize: 10, fontWeight: "800", color: INK, opacity: 0.7, marginTop: -4 }}>開啟各國官網</Text>
         </View>
       </View>
     </View>

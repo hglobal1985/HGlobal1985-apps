@@ -75,7 +75,8 @@ function AdaHall({ id }: { id: string }) {
   };
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
   const sc = box.w / 390;
-  const flagTop = Math.round(box.h * 0.27 + 18 * sc); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
+  const DOWN = 56; // 國名標籤移到旗子中間後空出來的高度：整組四大基石展板往下移
+  const flagTop = Math.round(box.h * 0.27 + 18 * sc + DOWN); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
   const flagH = Math.max(160, Math.round(box.h - insets.bottom - 10 - 160 - flagTop));
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
@@ -90,8 +91,8 @@ function AdaHall({ id }: { id: string }) {
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={zoom} />
-      {act.data ? <AdaTopBar title={act.data.activity.title} total={act.data.total} /> : null}
+      <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
+      {act.data ? <AdaTopBar title={act.data.activity.title} total={act.data.total} showTitle={false} /> : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>

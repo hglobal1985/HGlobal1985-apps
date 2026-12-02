@@ -1,7 +1,7 @@
 /**
  * 亞達城的「頂端工具列」元件（杜杜龍 2026-12-02）：花園首頁與交誼廳共用，永遠在最上面、位置與長相完全相同。
  * - 左邊：頭像＋獎銜（橘色小標）＋暱稱＋等級條（按了去「我的」）；沒有金幣、沒有星星數。
- * - 中間置中：作業大標題、「花園 Lv・稱號」。
+ * - 中間置中：作業大標題＋「花園 Lv・稱號」這一組只在中央大花園（首頁）顯示，交誼廳等其他頁面不顯示（showTitle＝false）。
  * - 右邊的按鈕由 AdaDock 負責（花園首頁＝老師回覆，其他頁＝關閉 ✕），這裡只為它留位置。
  */
 import { router } from "expo-router";
@@ -30,7 +30,7 @@ export function OutlinedText({ children, size, color = "#fff", style }: { childr
 
 export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
 
-export function AdaTopBar({ title, total }: { title: string; total: number }) {
+export function AdaTopBar({ title, total, showTitle = true }: { title: string; total: number; showTitle?: boolean }) {
   const insets = useSafeAreaInsets();
   const { me } = useSession();
   const lv = levelOf(total);
@@ -63,10 +63,12 @@ export function AdaTopBar({ title, total }: { title: string; total: number }) {
           </View>
         </Squish>
       </View>
-      <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
-        <OutlinedText size={22}>{title}</OutlinedText>
-        <OutlinedText size={11} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
-      </View>
+      {showTitle ? (
+        <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
+          <OutlinedText size={22}>{title}</OutlinedText>
+          <OutlinedText size={11} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
+        </View>
+      ) : null}
     </View>
   );
 }
