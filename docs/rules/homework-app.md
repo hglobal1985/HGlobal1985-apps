@@ -225,3 +225,4 @@
 - **繳作業專屬提示視窗元件 `GameDialog`**（`src/lib/game-dialog.tsx`）：正中央、深色遮罩、奶黃大卡片、超大按鈕。新版本提示、購買確認都用它；**以後繳作業系統所有提示視窗一律用它，不要另外做樣式**。
 - **擺設**（`src/farm/ada-decos.tsx`）：商店買的裝飾（非小動物，含彩虹、花圃）可點擊互動（彈跳）、拖曳移動、＋－放大；最後位置與大小存在伺服器（`cosmetics.x/y/sc`，migration 0016；`GET／PUT /farm/layout`，位置是螢幕比例 0～1、大小 0.5～3），**該會員所有課程通用**，永遠夾在螢幕範圍內；參觀別人的花園只看他的配置（`GET /activities/:id/garden/:member/layout`）。小動物維持自己走動。
 - **個人資訊卡**（後花園）：名字在左、獎銜在右同一行，名字完整顯示，獎銜太長用「…」（`NameRow`）。
+- **App 圖示補正（杜杜龍 2026-12-02）**：換圖示要確認 `git status` 真的有 `public/*.png` 的變更再合併，部署後用 `curl` 檢查線上 `icon-192.png` 大小與 manifest。圖示網址加版本號 `?v=2`（manifest、favicon、apple-touch-icon），再換圖示時把版本號加 1，手機才不會用舊圖。
