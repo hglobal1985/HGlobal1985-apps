@@ -19,7 +19,7 @@ export default {
     if (path.startsWith("/z/")) return handleZip(req, env);
     const res = env.ASSETS ? await env.ASSETS.fetch(req) : serveStatic(req, files);
     // 加入／邀請連結：標題與說明換成分享預覽卡的固定格式（見 og.ts）
-    if (req.method === "GET" && /^\/(join|invite)\//.test(path) && (res.headers.get("content-type") ?? "").startsWith("text/html")) {
+    if (req.method === "GET" && /^\/(join|lead|teach|admin)\//.test(path) && (res.headers.get("content-type") ?? "").startsWith("text/html")) {
       const u = new URL(req.url);
       const html = injectOg(await res.text(), u.origin, u.origin + u.pathname, await ogDescription(env, path).catch(() => null));
       const out = new Response(html, { status: res.status, headers: res.headers });

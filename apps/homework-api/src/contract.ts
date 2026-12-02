@@ -300,6 +300,8 @@ export type GardenMember = {
   groupName: string | null;
   isLeader: boolean;
   isVice: boolean;
+  /** 跨課程累積的等級（地圖縮到最小時用等級小圖示代替小圓點）。 */
+  level: number;
   crops: string;
   pet: string | null;
   decos: string[];

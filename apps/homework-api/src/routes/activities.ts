@@ -120,7 +120,9 @@ on("POST", "/items/:id/move", async (c, [id], req) => {
 });
 
 // 加入
-/** 加入網址 `/join/<課程編號>` 與 `/join/<課程編號>/<組別編號>`：兩種長相共用同一套處理（join_code 欄位存的就是這個路徑）。 */
+/** 加入網址 `/join/<課程編號>` 與 `/join/<課程編號>/<組別編號>`：兩種長相共用同一套處理（join_code 欄位存的就是這個路徑）。邀請網址另有 /lead、/teach、/admin（見 /invite/:code）。 */
+/** 3 位數亂數（100～999）。 */
+const rnd3 = () => String(100 + Math.floor(Math.random() * 900));
 const both = (method: "GET" | "POST", base: string, h: (c: Ctx, code: string) => Promise<unknown>) => {
   on(method, `${base}/:a`, (c, [a]) => h(c, a!) as Promise<never>);
   on(method, `${base}/:a/:b`, (c, [a, b]) => h(c, `${a}/${b}`) as Promise<never>);
@@ -167,32 +169,32 @@ on("POST", "/activities/:id/invites", async (c, [id], req) => {
     const groupId = str(b.groupId, 40);
     const g = await c.env.DB.prepare("SELECT id FROM groups WHERE id = ? AND activity_id = ?").bind(groupId, id).first<Row>();
     if (!g) fail(404, "找不到這一組");
-    // 網址＝課程編號／組別編號（/invite/1/2）；同一組重新產生就取代上一個邀請（重新計算 7 天、可再使用一次）
+    // 網址 /lead/<課程編號>/<組別編號>-<3 位數亂數>（亂數讓別人猜不到）；同一組重新產生就取代上一個（重新計算 7 天、可再使用一次）
     const gno = (await c.env.DB.prepare("SELECT short_no FROM groups WHERE id = ?").bind(groupId).first<Row>())?.short_no;
-    const code = `${a.activity.short_no}/${gno}`;
+    const code = `lead/${a.activity.short_no}/${gno}-${rnd3()}`;
     await c.env.DB.batch([
-      c.env.DB.prepare("DELETE FROM invites WHERE code = ?").bind(code),
+      c.env.DB.prepare("DELETE FROM invites WHERE activity_id = ? AND group_id = ? AND role = 'leader'").bind(id, groupId),
       c.env.DB.prepare("INSERT INTO invites (code, activity_id, role, expires_at, created_by, group_id) VALUES (?, ?, 'leader', ?, ?, ?)").bind(code, id, new Date(Date.now() + 7 * 86400_000).toISOString(), c.sub, groupId),
     ]);
     return { code, role: "leader" };
   }
   needManager(a);
   const role = want === "manager" ? "manager" : "teacher";
-  // 老師邀請 /invite/1、管理員邀請 /invite/1/manager；重新產生就取代上一個（重新計算 24 小時）
-  const code = role === "manager" ? `${a.activity.short_no}/manager` : String(a.activity.short_no);
+  // 老師邀請 /teach/<課程編號>-<3 位數亂數>、管理員邀請 /admin/<課程編號>-<3 位數亂數>；重新產生就取代上一個（重新計算 24 小時）
+  const code = `${role === "manager" ? "admin" : "teach"}/${a.activity.short_no}-${rnd3()}`;
   await c.env.DB.batch([
-    c.env.DB.prepare("DELETE FROM invites WHERE code = ?").bind(code),
+    c.env.DB.prepare("DELETE FROM invites WHERE activity_id = ? AND role = ? AND group_id IS NULL").bind(id, role),
     c.env.DB.prepare("INSERT INTO invites (code, activity_id, role, expires_at, created_by) VALUES (?, ?, ?, ?, ?)").bind(code, id, role, new Date(Date.now() + 86400_000).toISOString(), c.sub),
   ]);
   return { code, role };
 });
-both("GET", "/invite", async (c, code) => {
+on("GET", "/invite/:code", async (c, [code]) => {
   const inv = await c.env.DB.prepare("SELECT i.role, i.used_by, i.expires_at, a.title, g.name AS group_name FROM invites i JOIN activities a ON a.id = i.activity_id LEFT JOIN groups g ON g.id = i.group_id WHERE i.code = ?").bind(code).first<Row>();
   if (!inv) fail(404, "找不到這個邀請");
   const valid = !inv!.used_by && Date.parse(String(inv!.expires_at)) >= Date.now();
   return { role: String(inv!.role), title: String(inv!.title), groupName: (inv!.group_name as string) ?? null, valid, usedByMe: inv!.used_by === c.sub };
 });
-both("POST", "/invite", async (c, code) => {
+on("POST", "/invite/:code", async (c, [code]) => {
   const db = c.env.DB;
   const inv = await db.prepare("SELECT * FROM invites WHERE code = ?").bind(code).first<Row>();
   if (!inv || inv.used_by || Date.parse(String(inv.expires_at)) < Date.now()) fail(410, inv?.role === "leader" ? "這個組長邀請已失效（7 天內、只能一人使用），請向老師索取新的" : "這個邀請已失效（24 小時內、只能一人使用）");

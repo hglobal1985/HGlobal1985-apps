@@ -7,6 +7,8 @@
  */
 import { positionsFor, type Scored } from "../garden.ts";
 import { memberRankLabels, ownRankLabel } from "../central.ts";
+import { levelInfo } from "../contract.ts";
+import { readLevelRules } from "./levels.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
 import { type Row, access, needActive, on, settings } from "../core.ts";
 
@@ -58,6 +60,15 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       cosm.set(k, [...(cosm.get(k) ?? []), String(r.item_id)]);
     }
   }
+  // 每位同學的等級（跨課程累積：所有課程已評分的分數與已繳交項目數，依等級規則換算）
+  const rules = await readLevelRules(db);
+  const xp = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const q = part.map(() => "?").join(",");
+    for (const r of (await db.prepare(`SELECT s.member_id, COALESCE(SUM(CASE WHEN s.status = 'graded' AND it.in_total = 1 THEN s.points ELSE 0 END), 0) AS p, SUM(CASE WHEN s.status IN ('submitted','leader_ok','graded') THEN 1 ELSE 0 END) AS n FROM submissions s JOIN items it ON it.id = s.item_id WHERE s.member_id IN (${q}) GROUP BY s.member_id`).bind(...part).all<Row>()).results)
+      xp.set(String(r.member_id), (Number(r.p) || 0) * rules.pointXp + (Number(r.n) || 0) * rules.submitXp);
+  }
   const picks = new Map<string, GardenPick[]>();
   for (const r of (
     await db
@@ -87,6 +98,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         groupName: p.gname ? String(p.gname) : null,
         isLeader: !!p.is_leader,
         isVice: !!p.is_vice,
+        level: levelInfo(xp.get(mid) ?? 0, rules).level,
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,
         decos: cs.filter((x) => x.startsWith("deco_")),

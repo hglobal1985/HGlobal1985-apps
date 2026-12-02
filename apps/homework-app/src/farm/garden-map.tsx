@@ -8,7 +8,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
 import { ScopedSvgXml } from "./svg-ids";
-import { GARDEN_CELL, gardenLayout, type GardenMember, type GardenTeacher } from "@homework/contract";
+import { GARDEN_CELL, gardenLayout, levelIcon, type GardenMember, type GardenTeacher } from "@homework/contract";
 import { Avatar } from "@/kit";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
@@ -84,11 +84,13 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
   const xml = useMemo(() => (lod ? gardenSvg(m) : ""), [m, lod]);
   const gold = m.picks.length > 0;
   if (lod === 0) {
-    // 縮很小：色點（金邊＝有優秀作品、藍＝我）
-    const d = 46;
+    // 縮很小：用他的等級小圖示代替小圓點（杜杜龍 2026-12-02；金邊＝有優秀作品、藍底＝我），名字仍然顯示
+    const d = 56;
     return (
       <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，第 ${m.pos} 名`} style={{ position: "absolute", left: x - 90, top: y - d / 2, width: 180, alignItems: "center" }}>
-        <View style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: m.mine ? "#3d8bf2" : "#e8dcc4", borderWidth: gold ? 8 : 5, borderColor: gold ? "#ffc928" : INK }} />
+        <View style={{ width: d, height: d, borderRadius: d / 2, backgroundColor: m.mine ? "#3d8bf2" : "#e8dcc4", borderWidth: gold ? 8 : 5, borderColor: gold ? "#ffc928" : INK, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 30 }}>{levelIcon(m.level)}</Text>
+        </View>
         {/* 名字跟著地圖一起縮小（杜杜龍 2026-12-02：縮小時名字也要在） */}
         <Text numberOfLines={1} style={{ marginTop: 4, fontSize: 30, fontWeight: "900", color: m.mine ? "#1d4f9c" : INK, textShadowColor: "#fffdf0", textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</Text>
       </Pressable>

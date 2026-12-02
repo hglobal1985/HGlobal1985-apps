@@ -57,29 +57,21 @@ export default function GardenPage() {
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}><Empty title="後花園還沒有人" note="同學加入這份作業後，花園就會出現在地球四周。" /></View>
       ) : (
         <>
-          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} bottomInset={selected ? 190 : 0} onView={setView} />
-          {/* 標題（左上；右上是置頂的 ✕） */}
-          <View pointerEvents="none" style={{ position: "absolute", left: 8, top: insets.top + 8 }}>
-            <View style={[chip, { paddingHorizontal: 12, paddingVertical: 4 }]}>
-              <Text style={{ fontSize: 18, fontWeight: "900", color: INK }}>後花園</Text>
-              <Text style={{ fontSize: 11, fontWeight: "800", color: INK, opacity: 0.75 }}>{`${members.length} 座花園・每天結算名次`}</Text>
-            </View>
-          </View>
-          {/* 縮放與回到我的花園（右下） */}
-          <View style={{ position: "absolute", right: 8, bottom: insets.bottom + (selected ? 200 : 14), gap: 8, alignItems: "flex-end" }}>
+          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} onView={setView} />
+          {/* 右下：進入花園（回中央花園）、我的花園（地圖移到我的花園）；已刪除放大縮小鈕（雙指或滾輪縮放） */}
+          <View style={{ position: "absolute", right: 8, bottom: insets.bottom + 14, gap: 8, alignItems: "flex-end" }}>
+            <RoundBtn label="進入花園" wide a11y="進入中央花園" onPress={() => router.push(`/activity/${id}` as never)} />
             {mine ? <RoundBtn label="我的花園" wide a11y="回到我的花園" onPress={() => { setSel(null); ctl.current?.goTo(posOf(mine).x, posOf(mine).y, 1); }} /> : null}
-            <RoundBtn label="＋" a11y="放大" onPress={() => ctl.current?.zoomBy(1.4)} />
-            <RoundBtn label="－" a11y="縮小" onPress={() => ctl.current?.zoomBy(1 / 1.4)} />
           </View>
           {/* 小地圖（左下） */}
-          <View style={{ position: "absolute", left: 8, bottom: insets.bottom + (selected ? 200 : 14) }}>
+          <View style={{ position: "absolute", left: 8, bottom: insets.bottom + 14 }}>
             <MiniMap members={members} view={view} size={box} onGo={(x, y) => ctl.current?.goTo(x, y)} />
           </View>
-          {selected ? <DetailCard m={selected} showScore={g.data.scoresVisible || selected.mine} onClose={() => setSel(null)} bottom={insets.bottom + 8} /> : null}
+          {selected ? <DetailCard m={selected} showScore={g.data.scoresVisible || selected.mine} onClose={() => setSel(null)} top={insets.top + 8} /> : null}
           {/* 沒有人被選時的小提示 */}
           {!selected ? (
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 4, alignItems: "center" }}>
-              <Text style={{ fontSize: 11, fontWeight: "900", color: "#fff", textShadowColor: INK, textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }}>拖曳移動・雙指或＋－縮放・點花園看詳細</Text>
+              <Text style={{ fontSize: 11, fontWeight: "900", color: "#fff", textShadowColor: INK, textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }}>拖曳移動・雙指縮放・點花園看詳細</Text>
             </View>
           ) : null}
         </>
@@ -89,11 +81,11 @@ export default function GardenPage() {
 }
 
 /** 點花園後浮出的詳細卡：名次升降、分數（有權限才顯示）、陪伴的小動物與裝飾、優秀作品（點了看作品）。本人的頭像點了到「我的」。 */
-function DetailCard({ m, showScore, onClose, bottom }: { m: GardenMember; showScore: boolean; onClose: () => void; bottom: number }) {
+function DetailCard({ m, showScore, onClose, top }: { m: GardenMember; showScore: boolean; onClose: () => void; top: number }) {
   const names = (ids: string[]) => ids.map((x) => COSMETICS.find((c) => c.id === x)?.name).filter(Boolean).join("、");
   const trend = m.prevPos == null || m.prevPos === m.pos ? null : m.pos < m.prevPos ? `▲ 上升 ${m.prevPos - m.pos} 名` : `▼ 下降 ${m.pos - m.prevPos} 名`;
   return (
-    <View style={[chip, { position: "absolute", left: 8, right: 8, bottom, padding: 10, gap: 8, maxHeight: 250 }]}>
+    <View style={[chip, { position: "absolute", left: 8, right: 84, top, padding: 10, gap: 8, maxHeight: 300 }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Pressable onPress={m.mine ? () => router.push("/me") : undefined} accessibilityRole={m.mine ? "button" : undefined} accessibilityLabel={m.mine ? "我的頭像，前往我的" : `${m.name}的頭像`}>
           <View style={{ borderWidth: 3, borderColor: m.mine ? "#3d8bf2" : INK, borderRadius: 30, overflow: "hidden" }}>

@@ -11,11 +11,11 @@ import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
 type Info = { role: string; title: string; groupName: string | null; valid: boolean; usedByMe: boolean };
 
 /** 邀請連結：老師邀請（24 小時、只能一人使用）、組長邀請（7 天、只能一人使用；杜杜龍 2026-11-27）。 */
-export default function Invite() {
-  // 網址是 /join/<課程編號>（或 /join/<課程編號>/<組別編號>）；邀請同理（/invite/1、/invite/1/2、/invite/1/manager）
+export function InvitePage({ verb }: { verb: "lead" | "teach" | "admin" }) {
+  // 網址：組長 /lead/<課程編號>/<組別編號>-<3 位數>、老師 /teach/<課程編號>-<3 位數>、管理員 /admin/<課程編號>-<3 位數>
   const { slug } = useLocalSearchParams<{ slug: string[] | string }>();
-  const code = (Array.isArray(slug) ? slug : [slug]).join("/");
-  const { data, error } = useData<Info>(`/invite/${code}`);
+  const code = `${verb}/${(Array.isArray(slug) ? slug : [slug]).join("/")}`;
+  const { data, error } = useData<Info>(`/invite/${encodeURIComponent(code)}`);
   const [busy, setBusy] = useState(false);
   const leader = data?.role === "leader";
   const title = leader ? "組長邀請" : "老師邀請";
@@ -46,7 +46,7 @@ export default function Invite() {
           if (data.usedByMe) return router.replace("/");
           setBusy(true);
           try {
-            const r = await api<{ activityId: string }>("POST", `/invite/${code}`);
+            const r = await api<{ activityId: string }>("POST", `/invite/${encodeURIComponent(code)}`);
             if (leader) {
               flash("你是組長了", "下一步：分享本組連結邀請組員");
               router.replace(`/groups/${r.activityId}`);

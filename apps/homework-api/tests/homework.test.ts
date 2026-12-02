@@ -255,9 +255,9 @@ test("組長邀請、組長核准組員、活動結束備份提醒（含 Email�
   // 組長邀請：只能老師以上發；接受後直接是組長
   assert.equal((await call("amy", "POST", `/activities/${id}/invites`, { body: { role: "leader", groupId: g } })).status, 403);
   const inv = (await call<{ code: string }>("admin1", "POST", `/activities/${id}/invites`, { body: { role: "leader", groupId: g } })).data.code;
-  assert.equal((await call<{ role: string; groupName: string; valid: boolean }>("amy", "GET", `/invite/${inv}`)).data.groupName, "台北一組");
-  assert.equal((await call<{ role: string }>("amy", "POST", `/invite/${inv}`)).data.role, "leader");
-  assert.equal((await call("bob", "POST", `/invite/${inv}`)).status, 410, "只能一人使用");
+  assert.equal((await call<{ role: string; groupName: string; valid: boolean }>("amy", "GET", `/invite/${encodeURIComponent(inv)}`)).data.groupName, "台北一組");
+  assert.equal((await call<{ role: string }>("amy", "POST", `/invite/${encodeURIComponent(inv)}`)).data.role, "leader");
+  assert.equal((await call("bob", "POST", `/invite/${encodeURIComponent(inv)}`)).status, 410, "只能一人使用");
   const view = (await call<PeopleView>("amy", "GET", `/activities/${id}/people`)).data;
   assert.ok(view.groups[0]!.members.some((m) => m.memberId === "amy" && m.isLeader));
   const groupCode = view.groups[0]!.joinCode!;
