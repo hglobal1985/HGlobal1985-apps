@@ -78,10 +78,10 @@ function Beam({ xml, w, h, delay }: { xml: string; w: number; h: number; delay: 
 }
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
-export function HallInterior({ width, height, zoom }: { width: number; height: number; zoom?: Animated.Value }) {
+export function HallInterior({ width, height, zoom, down = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number }) {
   const s = width / W0;
   const H0 = height / s;
-  const dy = Math.max(-30, Math.min(160, H0 * 0.27 - 186));
+  const dy = Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy), [H0, dy]);
   const teal = useMemo(() => beamXml("#5fe3c4", 0, H0, dy), [H0, dy]);
@@ -89,7 +89,7 @@ export function HallInterior({ width, height, zoom }: { width: number; height: n
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#b98f3a" }}>
       {/* 牆、展板、光束、字一起：國旗前進時整體微微放大（最多 6%）、後退時縮回，營造景深；金幣不跟著動 */}
-      <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom }], transformOrigin: "50% 27%" } as object) : null]}>
+      <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom }], transformOrigin: `50% ${Math.round(height * 0.27 + down)}px` } as object) : null]}>
       <SvgXml xml={wall} width={width} height={height} />
       <Beam xml={teal} w={width} h={height} delay={0} />
       <Beam xml={lav} w={width} h={height} delay={800} />
