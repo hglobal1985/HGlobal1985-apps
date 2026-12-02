@@ -3,12 +3,12 @@
 > 寰宇生態系的每一款 App 都放在這個專案（`apps/<代號>-api` 後端＋`apps/<代號>-app` 手機／網頁），以中央會員為核心，共用 `packages/ui`（畫面）與 `packages/server-shared`（伺服器）。**照著繳作業系統（check）做最快**：它就是第一個照這份範本做出來的 App，需要的寫法都可以直接參考 `apps/homework-api`、`apps/homework-app`。
 
 ## 一、先跟杜杜龍確認（只有這幾件要問）
-1. App 名稱、代號（GitHub／Cloudflare／網址都用同一個代號，例如 `check`）、網址（`<代號>.hglobal1985.com`）。
+1. App 名稱、代號（GitHub／Cloudflare／網址都用同一個代號，例如 `homework`）、網址（`<代號>.hglobal1985.com`）。
 2. 請杜杜龍在中央會員後台登記這款 App（App 代號、網頁版來源、手機回傳網址 `<代號>://auth/google`），並把串接指令網址給你：`https://id.hglobal1985.com/handoff/<代號>`。**一律重新讀這個網址照做**，不要憑記憶。
 3. 需要金鑰的（中央 webhook 簽章、服務金鑰、推播 VAPID）：由杜杜龍在 Cloudflare 後台設定，或杜杜龍明確授權你產生；**不寫進程式庫、不貼在對話**。
 
-## 二、照抄的骨架（從 check 複製後改名）
-| 要做的 | 參考 check 的檔案 | 共用模組（直接用，不要另寫） |
+## 二、照抄的骨架（從 homework 複製後改名）
+| 要做的 | 參考 homework 的檔案 | 共用模組（直接用，不要另寫） |
 |---|---|---|
 | Worker 進入點、網頁打包進 Worker | `apps/homework-api/src/index.ts`、`scripts/embed-static.mjs` | `apps/launch/src/site.ts` 的 `serveStatic` |
 | API 拆檔結構 | `src/core.ts`（共用）＋`src/routes/*.ts`（功能）＋`src/api.ts`（進入點） | — |

@@ -1,4 +1,4 @@
-# 杜杜龍規則：寰宇繳作業系統（check）
+# 杜杜龍規則：寰宇繳作業系統（homework）
 
 - **寰宇繳作業系統（杜杜龍 2026-11-26）**：獨立 App（iOS、Android、網頁），專門繳作業；第一份作業是「美力之星 第二屆」。完整需求在 `docs/homework/spec.md`。原本放在 GitHub `hglobal1985/check`，杜杜龍 2026-11-26 決定併進 `learn` 專案（保留修改紀錄），舊專案封存。對外仍是兩個獨立的 App：網址 https://homework.hglobal1985.com、Cloudflare Worker `check`（D1 `check`、R2 `check`）、中央會員登記 `check`、商店上各自一個 App（套件名稱 `com.hglobal1985.homework`）。
 - **程式位置**：後端 `apps/homework-api`（測試 `npm test -w @homework/api`；本機 `apps/homework-api/wrangler.local.jsonc`，不提交，`DEV_LOGIN=on` 才能用「dev:代號」登入，admin 開頭＝超級管理員）；App `apps/homework-app`（型別檢查 `npx tsc --noEmit -p apps/homework-app/tsconfig.json`；前後端共用格式用 `@homework/contract`＝`apps/homework-api/src/contract.ts`）。建立美力之星各堂與項目：`node apps/homework-api/scripts/seed-meili.mjs <網址> <Token> [作業編號]`。

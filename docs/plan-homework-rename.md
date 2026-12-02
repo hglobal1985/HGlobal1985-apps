@@ -25,7 +25,7 @@ KV `SHARED` 是多個 App 共用，不改名、不刪。寄信寄件者 `noreply
 - [x] **4. Secrets**（2026-12-02 完成：VAPID 由 AI 產生，其餘三個杜杜龍貼；Worker 上四個都在）
 - [x] **5. 部署新 Worker 與網域**（2026-12-02 完成，杜杜龍實測登入、通知、webhook、推播都通過）
 - [x] **6. 停用舊的**（2026-12-02 完成：check 網域、Worker、D1、R2 都已刪除；刪前核對新資源資料完整）：停用 check.hglobal1985.com、刪除舊 Worker `check`、舊 D1 `check`、舊 R2 `check`（刪除前再核對一次新資源資料完整；不動帳號內其他既有資源）。
-- [ ] **7. 收尾**：更新串接指令與 `INTEGRATED_VERSION` 相關文件、Issue #2 回報、確認 `/version` 回報新 sha。
+- [x] **7. 收尾**（2026-12-02 完成：check 已在中央設為 killed；homework 回報串接版本 2026-11-28.3；文件殘留的舊名稱已改）：更新串接指令與 `INTEGRATED_VERSION` 相關文件、Issue #2 回報、確認 `/version` 回報新 sha。
 
 ## 風險提醒
 - 階段 3～5 之間，繳作業系統會有一小段時間無法使用（內部測試階段，可接受）；不要在別的對話同時改繳作業。
