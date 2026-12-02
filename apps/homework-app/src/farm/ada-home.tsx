@@ -25,9 +25,9 @@ import { DecoLayer, defaultSpots } from "./ada-decos";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
-import { butterflyXml, cloudSoftXml, globeSvg, GLOBE, HALL, HALL_VIEW, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { cloudSoftXml, globeSvg, GLOBE, HALL, HALL_VIEW, PLANTER, planterPoint, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
-import { Hop, StarsRow, Twinkle, useWiggle } from "./fx";
+import { StarsRow, Twinkle, useWiggle } from "./fx";
 import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
 
@@ -37,60 +37,6 @@ const doorXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 104"><p
 
 
 type Row = { id: string; title: string; items: ItemCard[]; states: CropState[]; ratio: number; stars: number; pts: number; dueAt: string | null };
-
-/** 蝴蝶：繞著花壇慢慢飛。 */
-const BUTTERFLY_SAY = ["拍拍翅膀～", "花園好香！", "來追我呀！", "今天心情好好", "找到花蜜了！", "別抓我～"];
-function Butterfly({ w }: { w: number }) {
-  const v = useRef(new Animated.Value(0)).current;
-  const [say, setSay] = useState("");
-  const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(sayTimer.current), []);
-  const reduce = useReduceMotion();
-  useEffect(() => {
-    if (reduce) return;
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: 11000, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [v, reduce]);
-  const k = [0, 0.2, 0.4, 0.6, 0.8, 1];
-  return (
-    <Animated.View
-      pointerEvents="box-none"
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        transform: [
-          { translateX: v.interpolate({ inputRange: k, outputRange: [w * 0.12, w * 0.4, w * 0.78, w * 0.6, w * 0.25, w * 0.12] }) },
-          { translateY: v.interpolate({ inputRange: k, outputRange: [w * 0.62, w * 0.5, w * 0.6, w * 0.78, w * 0.7, w * 0.62] }) },
-          { rotate: v.interpolate({ inputRange: k, outputRange: ["-8deg", "10deg", "-6deg", "8deg", "-10deg", "-8deg"] }) },
-        ],
-      }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="蝴蝶，點一下互動"
-        hitSlop={14}
-        onPress={() => {
-          setSay(BUTTERFLY_SAY[Math.floor(Math.random() * BUTTERFLY_SAY.length)]!);
-          clearTimeout(sayTimer.current);
-          sayTimer.current = setTimeout(() => setSay(""), 1600);
-        }}
-      >
-        <Hop height={4} pause={0}>
-          <ScopedSvgXml xml={butterflyXml} width={26} height={21} />
-        </Hop>
-        {say ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: -22, top: -30, minWidth: 80, alignItems: "center" }}>
-            <View style={{ backgroundColor: "#fffdf0", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: "900", color: INK }}>{say}</Text>
-            </View>
-          </View>
-        ) : null}
-      </Pressable>
-    </Animated.View>
-  );
-}
 
 /** 雲：慢慢往右飄。 */
 function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms: number; delay?: number }) {
@@ -330,8 +276,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
         <View pointerEvents="none" style={{ position: "absolute", left: (POLE.x + 2) * s, top: (POLE.top - 2) * s }}>
           <WavingFlag soft market={market} width={Math.round(72 * s)} phase={2} />
         </View>
-        <Butterfly w={W} />
-        <GardenPets pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
+        <GardenPets fliers={["butterfly", "butterfly"]} flyMinY={Math.round((HALL.y + 10) * s)} pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
       </View>
       {/* 商店買的擺設：點一下互動、拖曳移動、＋－放大；位置大小記在伺服器、所有課程通用（參觀別人時只看） */}
       <DecoLayer
