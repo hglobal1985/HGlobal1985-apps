@@ -49,7 +49,7 @@ const wallXml = (H0: number, dy: number) => {
 };
 
 /** 投射燈 12 種狀態（點一下換下一個，循環）：0＝關燈，1～11＝十一種顏色。 */
-const BEAM_COLORS = ["", "#5fe3c4", "#b6a2ff", "#ffd23f", "#ff7ab8", "#ff5a4e", "#ff9a3d", "#6fe35a", "#5ab8ff", "#6a7cff", "#d46bff", "#ffffff"];
+const BEAM_COLORS = ["", "#ff1230", "#ff7a00", "#ffee00", "#8dff00", "#00ff6a", "#00f0ff", "#0a5cff", "#6a1bff", "#e100ff", "#ff0a9c", "#ffffff"];
 const LIGHT_KEY = "check.hall.lights";
 const saveLights = (a: Aim[]) => {
   try {
@@ -69,6 +69,8 @@ const loadLights = async (): Promise<Aim[] | null> => {
     return null;
   }
 };
+/** 每次點擊隨機換一個狀態（含關燈，但不會抽到跟現在一樣的）。 */
+const randomOther = (cur: number, n: number) => (cur + 1 + Math.floor(Math.random() * (n - 1))) % n;
 type Aim = { c: number; ax: number; ay: number }; // c＝顏色編號（-1＝沒開燈）、ax＝左右偏角、ay＝光束長度倍率（上下）
 const AIM0: Aim = { c: 0, ax: 0, ay: 1 };
 
@@ -106,8 +108,8 @@ function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: nu
         <Defs>
           {PANELS.map((_, i) => (
             <LinearGradient key={i} id={`sp${i}`} x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.7} />
-              <Stop offset="1" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.05} />
+              <Stop offset="0" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.95} />
+              <Stop offset="1" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.12} />
             </LinearGradient>
           ))}
         </Defs>
@@ -151,7 +153,7 @@ function PanelTouch({ s, x, y, w, h, word, aim, onAim }: { s: number; x: number;
           onAim((a) => ({ ...a, ax: Math.max(-70, Math.min(70, b.ax + g.dx / s)), ay: Math.max(0.35, Math.min(1.45, b.ay - g.dy / (h * s * 1.1))) }));
         },
         onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) onAim((a) => ({ ...a, c: (a.c + 1) % BEAM_COLORS.length }));
+          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) onAim((a) => ({ ...a, c: randomOther(a.c, BEAM_COLORS.length) }));
         },
       }),
     [h, onAim, s],
