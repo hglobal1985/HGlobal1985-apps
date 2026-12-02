@@ -29,6 +29,7 @@ import { LoadingView } from "@/ui/state-views";
 import { Stepper as SharedStepper } from "@/ui/stepper";
 import { AppText } from "@/ui/text";
 import { TopBar as SharedTopBar } from "@/ui/top-bar";
+import { BloomLoader } from "@/farm/bloom-loader";
 
 /** 顏色：一律來自共用設計規範 2.0（theme/tokens.ts）。 */
 export function useColors() {
@@ -121,7 +122,7 @@ export function Card({ children, style, onPress, accent }: { children: ReactNode
 type BtnKind = "main" | "cancel" | "danger" | "grey" | "save" | "soft";
 const BTN_TONE: Record<BtnKind, BoxTone> = { main: "green", save: "green", cancel: "cream", danger: "red", grey: "wood", soft: "sky" };
 export function Btn({ label, onPress, kind = "main", disabled, busy, icon, flex = true, small }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; busy?: boolean; icon?: string; flex?: boolean; small?: boolean }) {
-  return <PixelButton label={busy ? "請稍候…" : label} onPress={onPress} tone={BTN_TONE[kind]} disabled={disabled || busy} small={small} flex={flex} icon={icon ? <Ionicons name={icon as never} size={20} color={kind === "cancel" || kind === "grey" || kind === "soft" ? "#3d2412" : "#fff"} /> : undefined} />;
+  return <PixelButton label={busy ? "請稍候…" : label} onPress={onPress} tone={BTN_TONE[kind]} disabled={disabled || busy} small={small} flex={flex} icon={busy ? <BloomLoader size={small ? 26 : 32} /> : icon ? <Ionicons name={icon as never} size={20} color={kind === "cancel" || kind === "grey" || kind === "soft" ? "#3d2412" : "#fff"} /> : undefined} />;
 }
 
 export type ChipTone = "plain" | "ok" | "wait" | "bad" | "gold";
