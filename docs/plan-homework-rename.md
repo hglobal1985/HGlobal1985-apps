@@ -19,7 +19,7 @@
 KV `SHARED` 是多個 App 共用，不改名、不刪。寄信寄件者 `noreply@learn.hglobal1985.com` 不變。
 
 ## 階段（照順序，每階段做完回報）
-- [ ] **1. 中央（hglobal1985/id）**：先確認中央能不能在後台新增 app_id `homework`（ADR 0011：App 登記在資料庫），並把 `check` 的登記（scope、webhook、巡檢、備份等設定）複製到 `homework`；會員授權、`app_id` 綁定的舊資料（同意紀錄、nonce、稽核）要查清楚怎麼處理（不可直接改正式資料；需要的話先備份）。結論寫進本檔。
+- [~] **1. 中央（hglobal1985/id）**（調查完成；等杜杜龍在後台登記，見下方「階段 1 調查結論」）：先確認中央能不能在後台新增 app_id `homework`（ADR 0011：App 登記在資料庫），並把 `check` 的登記（scope、webhook、巡檢、備份等設定）複製到 `homework`；會員授權、`app_id` 綁定的舊資料（同意紀錄、nonce、稽核）要查清楚怎麼處理（不可直接改正式資料；需要的話先備份）。結論寫進本檔。
 - [ ] **2. 程式更名**（行動大學 repo，一個 PR）：資料夾與套件名、`wrangler.jsonc`（name、routes、D1、R2 名稱）、`APP_ID`、所有寫死網址、`safe-deploy` 與 `package.json` 的 workspace／腳本、CI、`docs/`（含 `docs/rules/check-app.md` 改名 `homework-app.md` 並更新 CLAUDE.md 索引與 `docs/rules/new-app.md`）、行動大學的 `check-notices.ts`／通知頁橋接。先 grep 全部 `check` 再改，注意不要誤改一般英文單字 check。
 - [ ] **3. 建新資源**：建 D1 `homework`、R2 `homework`；套用 migrations；**把舊 D1 資料與 R2 檔案複製到新的**（D1 用匯出匯入、R2 逐一複製），逐表核對筆數。
 - [ ] **4. Secrets（需杜杜龍）**：中央為 `homework` 重新產生 webhook 簽章與服務金鑰；杜杜龍把 `CENTRAL_SERVICE_SECRET`、`CENTRAL_WEBHOOK_SECRET`、`APP_BRIDGE_SECRET`（與 `learn` 同一組）、`VAPID_PRIVATE_JWK` 貼到新 Worker（AI 不經手、不貼進對話）。推播金鑰若換了，已訂閱的裝置要重新訂閱。
@@ -31,3 +31,14 @@ KV `SHARED` 是多個 App 共用，不改名、不刪。寄信寄件者 `noreply
 - 階段 3～5 之間，繳作業系統會有一小段時間無法使用（內部測試階段，可接受）；不要在別的對話同時改繳作業。
 - app_id 一改，舊的登入狀態／同意紀錄可能失效，會員要重新登入一次。
 - 階段 6 刪除是不可逆的，一定要先完成階段 5 的實測與資料核對。
+
+## 階段 1 調查結論（2026-12-02）
+- 中央資料庫 `registered_apps` 有 `learn`、`check` 兩列；App 一律由後台登記（ADR 0011），中央程式測試也假設只有 learn，所以**不用 migration 預先寫入 homework，改由超級管理員在後台新增**（我試過 migration，會讓 4 個中央測試失敗，已捨棄）。
+- 與 `check` 有關的資料：`app_webhooks`（網址 `https://check.hglobal1985.com/api/central/webhook`，版本 4）、`app_service_credentials`（只存雜湊）、`app_sessions` 60 筆、`member_apps` 2 筆、`eco_feature_apps`（錯誤週報，參與中）。新 `homework` 從零開始：舊登入狀態失效、會員重新登入即可；稽核與歷史紀錄留在 `check` 名下不動。
+- 中央程式裡寫死的只有一處：`src/platform/eco-features.ts` 的 `DEFAULT_SITES`（巡檢網址 check.hglobal1985.com/version），**階段 5 新網域上線後**再改（中央 repo 的 PR）。巡檢設定若已存進資料庫，也要在後台「系統功能」頁改。
+- **杜杜龍在中央後台要做的事（階段 1 的人工部分）**：
+  1. 「App」頁按「新增 App」：app_id 填 `homework`、名稱填「寰宇繳作業系統」，其餘留空（會自動產生 Bundle ID `com.hglobal1985.homework`、網域 `https://homework.hglobal1985.com`、回傳網址 `homework://auth/google`）。
+  2. 到「平台設定」選 homework：權限範圍、聯絡信箱用途、可讀會員資料欄位，全部照 `check` 那款的勾選（都是勾滿：全部 9 個權限範圍、3 個聯絡用途、全部資料欄位）。
+  3. 事件通知（webhook）網址填 `https://homework.hglobal1985.com/api/central/webhook`，**先不要按「送一則測試」**（新 Worker 還沒部署）。
+  4. 金鑰（webhook 簽章、服務金鑰）**這時先不要產生**，等階段 4 一起處理，避免多次貼。
+  5. `check` 先不要動，階段 6 才停用。
