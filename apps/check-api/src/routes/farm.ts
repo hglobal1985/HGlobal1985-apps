@@ -33,7 +33,9 @@ on("POST", "/farm/shop/buy", async (c, _p, req) => {
   // 帳本的 (會員, 原因, 參考) 唯一：同一件商品不會被扣兩次
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES (?, ?, ?, ?, '')").bind(rid(), c.sub, -item.price, `buy:${item.id}`),
-    c.env.DB.prepare("INSERT INTO cosmetics (member_id, item_id, equipped) VALUES (?, ?, 0)").bind(c.sub, item.id),
+    // 買了就直接放到大花園（小動物同一時間只會有一隻）
+    ...(item.kind === "pet" ? COSMETICS.filter((x) => x.kind === "pet").map((o) => c.env.DB.prepare("UPDATE cosmetics SET equipped = 0 WHERE member_id = ? AND item_id = ?").bind(c.sub, o.id)) : []),
+    c.env.DB.prepare("INSERT INTO cosmetics (member_id, item_id, equipped) VALUES (?, ?, 1)").bind(c.sub, item.id),
   ]);
   return wallet(c.env.DB, c.sub);
 });

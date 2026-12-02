@@ -335,6 +335,8 @@ function cellsOf(states: PlotState[], mid: number, step: number, gap: number): s
     for (let i = 0; i <= m; i += 1) pts.push(planterPoint(r, from + ((to - from) * i) / m).map((v) => v.toFixed(1)).join(" "));
     return pts;
   };
+  // 這堂只要已經有任何成果（草稿、已繳、批改、被退回），整塊一律是綠色（杜杜龍 2026-12-02）
+  const started = list.some((x) => x !== "none");
   let g = "";
   list.forEach((st, i) => {
     const col = i % cols;
@@ -346,7 +348,7 @@ function cellsOf(states: PlotState[], mid: number, step: number, gap: number): s
     const ra = r1 - ((r1 - r0) * (row + 1)) / rows; // 內緣
     const planted = st === "draft" || st === "submitted" || st === "leader_ok" || st === "graded";
     const d = "M" + arc(rb - 0.02, a0, a1).join(" L") + " L" + arc(ra + 0.02, a1, a0).join(" L") + "z";
-    if (planted) g += `<path d="${d}" fill="${GRASS}" stroke="#2f7a3a" stroke-width="1.4" stroke-linejoin="round"/>`; // 未繳的格子不畫，直接露出土色
+    if (started) g += `<path d="${d}" fill="${GRASS}" stroke="#2f7a3a" stroke-width="1.4" stroke-linejoin="round"/>`; // 未繳的格子不畫，直接露出土色
     const [cx, cy] = planterPoint((ra + rb) / 2, (a0 + a1) / 2);
     const [x0, y0] = planterPoint(rb, a0);
     const [x1, y1] = planterPoint(rb, a1);

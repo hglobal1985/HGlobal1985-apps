@@ -92,7 +92,7 @@ function AdaHall({ id }: { id: string }) {
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
       <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
-      {act.data ? <AdaTopBar title={act.data.activity.title} total={act.data.total} showTitle={false} /> : null}
+      <AdaTopBar title={act.data?.activity.title ?? ""} total={act.data?.total} showTitle={false} />
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
