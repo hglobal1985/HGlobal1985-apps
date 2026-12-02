@@ -32,3 +32,10 @@
 - **待辦／待決定**：①杜杜龍決定進 App 第一頁要不要改成中央花園（目前是交誼廳）；②手機 App 版的音效與背景音樂（目前只有網頁版，`src/lib/sound.ts` 用 Web Audio 合成，手機版需要音檔）；③星期日（12/6）後檢查 homework R2 `backups/` 有新備份，再看備份還原畫面（不要按還原）；④「三個專案」的第三個專案待杜杜龍告知。
 - **本機驗證**：`apps/homework-api/wrangler.local.jsonc`（不提交）＋ `npx expo export --platform web` ＋ `node apps/homework-api/scripts/embed-static.mjs` ＋ `wrangler dev -c wrangler.local.jsonc`，登入頁輸入 `s03`（學員）／`admin1`（超級管理員），種子資料自己用 API 建。
 - **部署**：`CLOUDFLARE_API_TOKEN=dummy npm run deploy -w @homework/api`、`npm run deploy -w @learn/launch`（需要環境變數 `CLOUDFLARE_ACCOUNT_ID`）。
+
+## 2026-12-02 晚間交接（新對話先讀這段；前面的舊交接有些已過時）
+- **線上**：繳作業 https://homework.hglobal1985.com（`GET /api/version` 的 `sha`；最新 23261db 或更新）。程式在 `apps/homework-api`（Worker、D1、R2）、`apps/homework-app`（Expo，網頁優先）。migration 到 0015。規則全部在 `docs/rules/homework-app.md` 最後幾十段（照時間順序，後面的覆蓋前面的）；前面有些舊段落（例如「4 位數代碼」「/invite/1」「加入要核准」「畫面風格多款」）已被後面的取代。
+- **現行重點**：只有亞達城一個佈景主題；首頁 `/` 與課程 `/1` 是交誼廳、中央花園 `/activity/<id>`、後花園 `/garden/<id>`（點同學→進入花園＝`/garden/<id>/<member>` 唯讀）；加入網址 `/join/<課程編號>[/<組別編號>]`（直接加入、通知組長）；邀請 `/lead/1/2-483`、`/teach/1-483`、`/admin/1-483`；等級跨課程、Lv1～50、規則在「我的」›管理›等級規則；背景音樂在 R2（管理員頁新增，網頁版有聲、手機版沒有）；複製課程；主辦單位（中央地區教育中心清單）；週期顯示單位；副組長；分享預覽卡（`og.ts`）；繳交流程＝先組長確認再通知老師；全站不說「農場」（說花園），沒有出貨箱。
+- **開發流程**：從 `origin/main` 開分支→推→開 PR→squash 合併→`CLOUDFLARE_API_TOKEN=dummy npm run deploy -w @homework/api`（要環境變數 `CLOUDFLARE_ACCOUNT_ID`）→等 15 秒看 `/api/version`。本機驗證：`apps/homework-api/wrangler.local.jsonc`（不提交，`DEV_LOGIN: on`）＋`npx expo export --platform web`＋`node apps/homework-api/scripts/embed-static.mjs`＋`wrangler dev --persist-to <新資料夾>`（不要用 `rm -rf`，會被安全檢查擋）；Playwright 用 `sessionStorage homework.dev=amy／admin1`。每次改版面要掃描所有頁面按鈕重疊（見規則檔「按鈕不可重疊」）。
+- **待辦／待杜杜龍**：①中央「平台設定」替繳作業 App 勾選 `rank`、`education_center`（老師獎銜、同學獎銜與中心才會顯示）；②手機 App 版音效與音樂（需要音檔）；③12/6 後檢查 homework R2 `backups/`；④「三個專案」的第三個專案待告知；⑤驗證項目：聲音實際大小、手機實機、LINE 實際預覽卡、後花園老師版面。
+- **杜杜龍的習慣**：程式小白、台灣繁體中文白話、先講結果；常一次提很多項，要逐項回報並誠實說沒驗證的；不要用 Artifact；進 App 第一頁維持交誼廳（他明確說 no 改中央花園）。
