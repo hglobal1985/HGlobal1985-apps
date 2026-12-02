@@ -70,14 +70,14 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
   const declared = card.mode === "count" ? num(b.declared) : null;
   if (card.mode === "count" && (declared == null || declared < 1 || declared > 1000)) fail(400, `請填你完成的${card.unit}數`);
   const late = deadlinePassed(lesson.due_at) ? 1 : 0;
-  const leaderReview = !!a.m?.groupId && !a.m.isLeader && !!(await c.env.DB.prepare("SELECT 1 FROM members WHERE activity_id = ? AND group_id = ? AND is_leader = 1").bind(item.activity_id, a.m.groupId).first());
+  const leaderReview = !!a.m?.groupId && !a.m.isLeader && !a.m.isVice && !!(await c.env.DB.prepare("SELECT 1 FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(item.activity_id, a.m.groupId).first());
   await c.env.DB.prepare("UPDATE submissions SET status = 'submitted', declared = ?, note = ?, submitted_at = ?, late = ?, leader_note = '', updated_at = ? WHERE id = ?")
     .bind(declared == null ? null : Math.round(declared), str(b.note, 1000), now(), late, now(), s.id)
     .run();
   await logEvent(c.env.DB, s, "submit", late ? "逾期補交" : "");
   if (leaderReview) {
-    const leader = await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND is_leader = 1").bind(item.activity_id, a.m!.groupId).first<Row>();
-    if (leader) await notify(c.env.DB, [String(leader.member_id)], "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
+    const leaders = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(item.activity_id, a.m!.groupId).all<Row>()).results;
+    if (leaders.length) await notify(c.env.DB, leaders.map((l) => String(l.member_id)), "組員送出作業", `「${card.name}」有組員送出，請確認。`, `/review/${item.activity_id}`);
   }
   return itemView(c, id);
 });
@@ -178,8 +178,8 @@ on("POST", "/submissions/:id/comments", async (c, [id], req) => {
   let to: string[] = [String(s!.member_id)];
   if (s!.member_id === c.sub) {
     const g = see.a.m?.groupId;
-    const leader = g ? await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND is_leader = 1").bind(s!.activity_id, g).first<Row>() : null;
-    to = leader && leader.member_id !== c.sub ? [String(leader.member_id)] : [];
+    const leaders = g ? (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(s!.activity_id, g).all<Row>()).results : [];
+    to = leaders.map((l) => String(l.member_id)).filter((m) => m !== c.sub);
   }
   await notify(c.env.DB, to, "有人留言", `「${item.name}」：${text.slice(0, 60)}`, `/item/${item.id}`);
   return { ok: true };

@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { PeopleView, Person } from "@homework/contract";
+import type { ActivityView, PeopleView, Person } from "@homework/contract";
 import { api } from "@/api/client";
-import { shareLink } from "@/features/share";
+import { courseLabel, shareLink } from "@/features/share";
 import { PageHead } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Sprite } from "@/farm/sprite";
@@ -20,6 +20,7 @@ export default function Groups() {
   const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
   const { me } = useSession();
   const gifts = useData<{ sent: string[] }>(`/activities/${id}/gifts/today`);
+  const act = useData<ActivityView>(`/activities/${id}`).data?.activity ?? { title: "課程", startsOn: null, endsOn: null };
   if (!v) return <Screen title="分組">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
   const teacher = v.staff.length > 0 || v.canManage;
   const leaderGroup = v.canEditGroupId;
@@ -30,6 +31,7 @@ export default function Groups() {
         <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
           <T bold>{p.name}</T>
           {p.isLeader ? <Chip tone="gold" label="組長" /> : null}
+          {p.isVice ? <Chip tone="ok" label="副組長" /> : null}
         </View>
         {extra ? <T tiny muted>{extra}</T> : null}
       </View>
@@ -84,6 +86,8 @@ export default function Groups() {
       if (p.groupId && !p.isLeader) out.push({ label: "設為組長", run: post(p.memberId, { action: "leader" }), done: "已設為組長" });
       if (v.canManage) out.push({ label: "設為老師", run: post(p.memberId, { action: "role", role: "teacher" }), done: "已設為老師" });
     }
+    // 副組長：老師、管理員或本組組長可以指定／取消（組長本人不用）
+    if (p.role === "student" && p.status === "active" && p.groupId && !p.isLeader && (teacher || p.groupId === leaderGroup)) out.push({ label: p.isVice ? "取消副組長" : "設為副組長", run: post(p.memberId, { action: "vice", on: !p.isVice }), done: p.isVice ? "已取消副組長" : "已設為副組長" });
     if (!p.groupId && leaderGroup) out.push({ label: "拉進本組", run: post(p.memberId, { action: "group", groupId: leaderGroup }), done: "已加入本組" });
     if (p.groupId && (teacher || p.groupId === leaderGroup) && !p.isLeader) out.push({ label: "移出這一組", run: post(p.memberId, { action: "group", groupId: null }), done: "已移出", confirm: [`把 ${p.name} 移出這一組？`, "作業和分數都會保留，只是變成「還沒分組」。"], danger: true });
     if (v.canManage) out.push({ label: "移出這份作業", run: post(p.memberId, { action: "remove" }), done: "已移出", confirm: [`把 ${p.name} 移出這份作業？`, "他將看不到這份作業；已交的作業和分數保留。"], danger: true });
@@ -142,7 +146,7 @@ export default function Groups() {
                 onPress={async () => {
                   try {
                     const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
-                    await shareLink(`/invite/${r.code}`, `邀請你擔任「${g.name}」的組長（7 天內有效）`);
+                    await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(act, g.name)}」的組長（7 天內有效，只能一人使用）`);
                   } catch (e) {
                     flashError(e);
                   }
@@ -153,7 +157,7 @@ export default function Groups() {
           {g.joinCode ? (
             <Card style={{ flexDirection: "row", alignItems: "center" }}>
               <T small muted style={{ flex: 1 }}>組員點這一組的連結登入，就會申請加入「{g.name}」</T>
-              <Btn small flex={false} label="分享連結" onPress={() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${g.name}」`)} />
+              <Btn small flex={false} label="分享連結" onPress={() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${courseLabel(act, g.name)}」`)} />
             </Card>
           ) : null}
           <Card style={{ gap: 0 }}>{g.members.length ? g.members.map((p) => person(p)) : <T small muted>還沒有組員</T>}</Card>
@@ -182,7 +186,7 @@ export default function Groups() {
             onPress={async () => {
               try {
                 const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-                await shareLink(`/invite/${r.code}`, "邀請你擔任作業老師（24 小時內有效）");
+                await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(act)}」的老師（24 小時內有效）`);
               } catch (e) {
                 flashError(e);
               }

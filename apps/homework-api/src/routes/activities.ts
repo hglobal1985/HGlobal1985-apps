@@ -1,6 +1,6 @@
 /** 寰宇繳作業系統 API 網址：作業活動、堂與項目、加入（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
 import { DEFAULT_KINDS, KINDS, pointsFor, type ItemMode } from "../contract.ts";
-import { type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str, superAdmin } from "../core.ts";
+import { numericCode, type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str, superAdmin } from "../core.ts";
 
 // 堂與項目
 on("POST", "/activities/:id/lessons", async (c, [id], req) => {
@@ -143,7 +143,7 @@ on("POST", "/join/:code", async (c, [code]) => {
       .bind(act!.id, c.sub, status, g ? g.id : null)
       .run();
     if (status === "pending") {
-      const managers = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND status = 'active' AND (role = 'manager' OR (? IS NOT NULL AND group_id = ? AND is_leader = 1))").bind(act!.id, g ? g.id : null, g ? g.id : null).all<Row>()).results.map((r) => String(r.member_id));
+      const managers = (await db.prepare("SELECT member_id FROM members WHERE activity_id = ? AND status = 'active' AND (role = 'manager' OR (? IS NOT NULL AND group_id = ? AND (is_leader = 1 OR is_vice = 1)))").bind(act!.id, g ? g.id : null, g ? g.id : null).all<Row>()).results.map((r) => String(r.member_id));
       await notify(db, managers, "有人申請加入", `「${act!.title}」有新的加入申請，請到分組頁核准。`, `/groups/${act!.id}`);
     }
   } else if (g && existing.role === "student" && !existing.group_id) {
@@ -162,13 +162,13 @@ on("POST", "/activities/:id/invites", async (c, [id], req) => {
     const groupId = str(b.groupId, 40);
     const g = await c.env.DB.prepare("SELECT id FROM groups WHERE id = ? AND activity_id = ?").bind(groupId, id).first<Row>();
     if (!g) fail(404, "找不到這一組");
-    const code = rid(16);
+    const code = await numericCode(c.env.DB, "invite");
     await c.env.DB.prepare("INSERT INTO invites (code, activity_id, role, expires_at, created_by, group_id) VALUES (?, ?, 'leader', ?, ?, ?)").bind(code, id, new Date(Date.now() + 7 * 86400_000).toISOString(), c.sub, groupId).run();
     return { code, role: "leader" };
   }
   needManager(a);
   const role = want === "manager" ? "manager" : "teacher";
-  const code = rid(16);
+  const code = await numericCode(c.env.DB, "invite");
   await c.env.DB.prepare("INSERT INTO invites (code, activity_id, role, expires_at, created_by) VALUES (?, ?, ?, ?, ?)").bind(code, id, role, new Date(Date.now() + 86400_000).toISOString(), c.sub).run();
   return { code, role };
 });
@@ -196,7 +196,7 @@ on("POST", "/invite/:code", async (c, [code]) => {
     await db.batch([
       db.prepare("UPDATE members SET is_leader = 0 WHERE activity_id = ? AND group_id = ?").bind(inv!.activity_id, g!.id),
       db
-        .prepare("INSERT INTO members (activity_id, member_id, role, status, group_id, is_leader) VALUES (?, ?, 'student', 'active', ?, 1) ON CONFLICT(activity_id, member_id) DO UPDATE SET role = 'student', status = 'active', group_id = excluded.group_id, is_leader = 1")
+        .prepare("INSERT INTO members (activity_id, member_id, role, status, group_id, is_leader) VALUES (?, ?, 'student', 'active', ?, 1) ON CONFLICT(activity_id, member_id) DO UPDATE SET role = 'student', status = 'active', group_id = excluded.group_id, is_leader = 1, is_vice = 0")
         .bind(inv!.activity_id, c.sub, g!.id),
     ]);
     await notify(db, [c.sub], "你是組長了", `「${act?.title ?? ""}」${g!.name}：到「分組」頁按「分享連結」邀請組員，組員申請後也由你核准。`, `/groups/${inv!.activity_id}`);

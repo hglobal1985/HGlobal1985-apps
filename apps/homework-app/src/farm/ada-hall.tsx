@@ -12,7 +12,7 @@ import { celebrate } from "@/farm/fx";
 import { DockButton, OutlinedLabel, rememberActivity, useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
 import { NewActivity } from "@/features/new-activity";
-import { shareLink } from "@/features/share";
+import { courseLabel, shareLink } from "@/features/share";
 import { AdaTopBar } from "@/farm/ada-topbar";
 import { FlagDepth } from "@/farm/ada-flags";
 import { GamePanel } from "@/farm/ada-panel";
@@ -176,7 +176,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
               </View>
               <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
             </View>
-            {(teacher || a.isLeader) && !a.pending ? (
+            {(teacher || a.isLeader || a.isVice) && !a.pending ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {/* 批改的唯一入口（杜杜龍 2026-12-02）：老師、管理員、組長都從這顆按鈕進批改台 */}
                 <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
@@ -412,9 +412,9 @@ function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; err
   return (
     <>
       <FarmPanel tone="wood" gap={8}>
-        <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（屋長）" : ""}` : "我還沒有小屋"}</GameText>
+        <GameText size={18}>{v.groupName ? `我的小屋：${v.groupName}${v.isLeader ? "（組長）" : v.isVice ? "（副組長）" : ""}` : "我還沒有小屋"}</GameText>
         {v.activity.groupMode === "self" && !v.groupId ? <Btn flex={false} icon="home-outline" label="選一間小屋" onPress={() => go(`/houses/${id}`)} /> : null}
-        {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
+        {v.groupId ? <Btn flex={false} kind="grey" label={v.isLeader || v.isVice ? "本組名單與分組" : "本組名單"} onPress={() => go(`/groups/${id}`)} /> : null}
         <Btn flex={false} kind="grey" label="農場日誌" onPress={() => go(`/journal/${id}`)} />
       </FarmPanel>
       <ShareSection id={id} v={v} />
@@ -440,10 +440,10 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
   return (
     <FarmPanel gap={8}>
       <GameText size={18}>分享連結</GameText>
-      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, `請點連結加入「${v.activity.title}」`))} /> : null}
+      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, `請點連結加入「${courseLabel(v.activity)}」`))} /> : null}
       {groups.map((g) => (
         <View key={g.id} style={{ gap: 6 }}>
-          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${g.name}」`))} /> : null}
+          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, `請點連結加入「${courseLabel(v.activity, g.name)}」`))} /> : null}
           {p.canManage ? (
             <Btn
               flex={false}
@@ -453,7 +453,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
               onPress={() =>
                 run(async () => {
                   const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "leader", groupId: g.id });
-                  await shareLink(`/invite/${r.code}`, `邀請你擔任「${g.name}」的組長（7 天內有效）`);
+                  await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(v.activity, g.name)}」的組長（7 天內有效，只能一人使用）`);
                 })
               }
             />
@@ -469,7 +469,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
           onPress={() =>
             run(async () => {
               const r = await api<{ code: string }>("POST", `/activities/${id}/invites`, { role: "teacher" });
-              await shareLink(`/invite/${r.code}`, "邀請你擔任作業老師（24 小時內有效）");
+              await shareLink(`/invite/${r.code}`, `請點連結擔任「${courseLabel(v.activity)}」的老師（24 小時內有效）`);
             })
           }
         />

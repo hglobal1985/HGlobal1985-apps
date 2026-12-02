@@ -53,11 +53,11 @@ export default function GardenPage() {
     <View style={{ flex: 1, backgroundColor: "#5fb04e" }} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); const h = Math.floor(e.nativeEvent.layout.height); if (w > 50 && h > 50) setBox({ w, h }); }}>
       {!g.data ? (
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>{g.error ? <Note tone="bad">{g.error}</Note> : <Loading />}</View>
-      ) : !members.length ? (
+      ) : !members.length && !g.data.teachers.length ? (
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}><Empty title="後花園還沒有人" note="同學加入這份作業後，花園就會出現在地球四周。" /></View>
       ) : (
         <>
-          <GardenMap members={members} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} bottomInset={selected ? 190 : 0} onView={setView} />
+          <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} bottomInset={selected ? 190 : 0} onView={setView} />
           {/* 標題（左上；右上是置頂的 ✕） */}
           <View pointerEvents="none" style={{ position: "absolute", left: 8, top: insets.top + 8 }}>
             <View style={[chip, { paddingHorizontal: 12, paddingVertical: 4 }]}>
@@ -108,7 +108,7 @@ function DetailCard({ m, showScore, onClose, bottom }: { m: GardenMember; showSc
             {showScore && m.total != null ? `　${m.total} 分` : ""}
           </Text>
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
-            {[m.groupName ?? "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
+            {[m.groupName ?? "", m.isLeader ? "組長" : m.isVice ? "副組長" : "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="收起" hitSlop={10} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: "#ff6f91", borderWidth: 3, borderColor: "#b8345a", alignItems: "center", justifyContent: "center" }}>

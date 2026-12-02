@@ -3,7 +3,7 @@ import { THEME_IDS, type Me } from "../contract.ts";
 import { DEFAULT_SHARED_UPLOAD, readSharedUpload, writeSharedUpload } from "../../../../packages/server-shared/src/upload-settings.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
 import { ownAmwayInfo, ownCountry, ownRankLabel } from "../central.ts";
-import { PUSH_SUBJECT, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
+import { PUSH_SUBJECT, numericCode, type Row, access, activityView, body, bool, fail, home, needManager, notify, now, on, rid, str, superAdmin } from "../core.ts";
 
 on("GET", "/me", async (c) => {
   const p = await c.env.DB.prepare("SELECT display_name, avatar_url FROM people WHERE member_id = ?").bind(c.sub).first<Row>();
@@ -62,8 +62,9 @@ on("POST", "/activities", async (c, _p, req) => {
   if (!title) fail(400, "請填作業名稱");
   const id = rid(10);
   const db = c.env.DB;
+  const joinCode = await numericCode(db, "join");
   await db.batch([
-    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(short_no), 0) + 1 FROM activities))").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, rid(8), c.sub),
+    db.prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(short_no), 0) + 1 FROM activities))").bind(id, title, str(b.summary, 500), str(b.startsOn, 10) || null, str(b.endsOn, 10) || null, joinCode, c.sub),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(id, c.sub),
   ]);
   return { id };
@@ -81,8 +82,14 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   };
   if ("title" in b) set("title", str(b.title, 60) || fail(400, "請填作業名稱"));
   if ("summary" in b) set("summary", str(b.summary, 500));
-  if ("startsOn" in b) set("starts_on", str(b.startsOn, 10) || null);
-  if ("endsOn" in b) set("ends_on", str(b.endsOn, 10) || null);
+  const day = (v: unknown, what: string) => {
+    const t = str(v, 10);
+    if (t && !/^\d{4}-\d{2}-\d{2}$/.test(t)) fail(400, `${what}日期格式不正確`);
+    return t || null;
+  };
+  if ("startsOn" in b) set("starts_on", day(b.startsOn, "開始"));
+  if ("endsOn" in b) set("ends_on", day(b.endsOn, "結束"));
+  if (("startsOn" in b || "endsOn" in b) && ((("startsOn" in b ? day(b.startsOn, "開始") : (a.activity.starts_on as string | null)) ?? "") > (("endsOn" in b ? day(b.endsOn, "結束") : (a.activity.ends_on as string | null)) ?? "9999"))) fail(400, "結束日期不能早於開始日期");
   if ("status" in b) {
     const st = str(b.status, 10);
     if (!["draft", "open", "closed"].includes(st)) fail(400, "狀態不正確");
@@ -122,10 +129,4 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
     await notify(c.env.DB, ids, "作業開放了", `「${a.activity.title}」已開放繳交。`, `/activity/${id}`);
   }
   return { ok: true };
-});
-on("POST", "/activities/:id/join-code", async (c, [id]) => {
-  needManager(await access(c, id));
-  const code = rid(8);
-  await c.env.DB.prepare("UPDATE activities SET join_code = ? WHERE id = ?").bind(code, id).run();
-  return { joinCode: code };
 });

@@ -73,12 +73,32 @@ export async function refreshPerson(c: Ctx): Promise<void> {
     .run();
 }
 
+// ───────────── 簡易數字代碼 ─────────────
+/**
+ * 加入碼、邀請碼（杜杜龍 2026-12-02）：一律用簡易的 4 位數數字（1000～9999）；4 位數用完（連續抽不到沒用過的）就自動多一位。
+ * 加入碼（課程、小組）和邀請碼放在不同的網址（/join、/invite），各自檢查不重複。
+ */
+export async function numericCode(db: D1Database, kind: "join" | "invite"): Promise<string> {
+  for (let digits = 4; digits < 12; digits += 1) {
+    for (let i = 0; i < 25; i += 1) {
+      const lo = 10 ** (digits - 1);
+      const code = String(lo + Math.floor(Math.random() * 9 * lo));
+      const used =
+        kind === "join"
+          ? await db.prepare("SELECT 1 AS x FROM activities WHERE join_code = ? UNION ALL SELECT 1 FROM groups WHERE join_code = ?").bind(code, code).first()
+          : await db.prepare("SELECT 1 AS x FROM invites WHERE code = ?").bind(code).first();
+      if (!used) return code;
+    }
+  }
+  return rid(16);
+}
+
 // ───────────── 權限 ─────────────
-export type Membership = { role: Role; status: string; groupId: string | null; isLeader: boolean } | null;
+export type Membership = { role: Role; status: string; groupId: string | null; isLeader: boolean; isVice: boolean } | null;
 export async function membership(db: D1Database, activityId: string, sub: string): Promise<Membership> {
-  const r = await db.prepare("SELECT role, status, group_id, is_leader FROM members WHERE activity_id = ? AND member_id = ?").bind(activityId, sub).first<Row>();
+  const r = await db.prepare("SELECT role, status, group_id, is_leader, is_vice FROM members WHERE activity_id = ? AND member_id = ?").bind(activityId, sub).first<Row>();
   if (!r || r.status === "removed") return null;
-  return { role: r.role as Role, status: String(r.status), groupId: (r.group_id as string) ?? null, isLeader: !!r.is_leader };
+  return { role: r.role as Role, status: String(r.status), groupId: (r.group_id as string) ?? null, isLeader: !!r.is_leader, isVice: !!r.is_vice };
 }
 export type Access = { activity: Row; m: Membership; role: Role; manager: boolean; teacher: boolean; active: boolean };
 export async function access(c: Ctx, activityId: string): Promise<Access> {
@@ -309,8 +329,8 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
   const db = c.env.DB;
   const sa = await superAdmin(c);
   const rows = sa
-    ? (await db.prepare("SELECT a.*, m.role AS m_role, m.status AS m_status, m.group_id, m.is_leader FROM activities a LEFT JOIN members m ON m.activity_id = a.id AND m.member_id = ? ORDER BY a.created_at DESC").bind(c.sub).all<Row>()).results
-    : (await db.prepare("SELECT a.*, m.role AS m_role, m.status AS m_status, m.group_id, m.is_leader FROM activities a JOIN members m ON m.activity_id = a.id AND m.member_id = ? WHERE m.status != 'removed' ORDER BY a.created_at DESC").bind(c.sub).all<Row>()).results;
+    ? (await db.prepare("SELECT a.*, m.role AS m_role, m.status AS m_status, m.group_id, m.is_leader, m.is_vice FROM activities a LEFT JOIN members m ON m.activity_id = a.id AND m.member_id = ? ORDER BY a.created_at DESC").bind(c.sub).all<Row>()).results
+    : (await db.prepare("SELECT a.*, m.role AS m_role, m.status AS m_status, m.group_id, m.is_leader, m.is_vice FROM activities a JOIN members m ON m.activity_id = a.id AND m.member_id = ? WHERE m.status != 'removed' ORDER BY a.created_at DESC").bind(c.sub).all<Row>()).results;
   const out: ActivityCard[] = [];
   for (const a of rows) {
     const role: Role = sa ? "manager" : (a.m_role as Role) ?? "student";
@@ -330,6 +350,7 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
       pending,
       groupName: group ? String(group.name) : null,
       isLeader: !!a.is_leader,
+      isVice: !!a.is_vice,
       total: 0,
       todo: 0,
       returned: 0,
@@ -353,7 +374,7 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
         .bind(a.id, now(), c.sub)
         .first<Row>();
       card.todo = Number(open?.n ?? 0);
-      if (a.is_leader) card.toReview = Number((await db.prepare("SELECT COUNT(*) AS n FROM submissions s JOIN members m ON m.activity_id = s.activity_id AND m.member_id = s.member_id WHERE s.activity_id = ? AND m.group_id = ? AND s.status = 'submitted' AND s.member_id != ?").bind(a.id, a.group_id, c.sub).first<Row>())?.n ?? 0);
+      if (a.is_leader || a.is_vice) card.toReview = Number((await db.prepare("SELECT COUNT(*) AS n FROM submissions s JOIN members m ON m.activity_id = s.activity_id AND m.member_id = s.member_id WHERE s.activity_id = ? AND m.group_id = ? AND s.status = 'submitted' AND s.member_id != ?").bind(a.id, a.group_id, c.sub).first<Row>())?.n ?? 0);
     }
     out.push(card);
   }
@@ -387,6 +408,7 @@ export async function activityView(c: Ctx, id: string): Promise<ActivityView> {
     activity: a.teacher ? settings(a.activity) : { ...settings(a.activity), joinCode: "" },
     role: a.role,
     isLeader: !!a.m?.isLeader,
+    isVice: !!a.m?.isVice,
     groupId: a.m?.groupId ?? null,
     groupName: group ? String(group.name) : null,
     total: a.teacher ? 0 : await totalOf(db, id, c.sub),
@@ -428,6 +450,7 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
     lesson: { id: String(lesson.id), title: String(lesson.title), dueAt: (lesson.due_at as string) ?? null },
     role: a.role,
     isLeader: !!a.m?.isLeader,
+    isVice: !!a.m?.isVice,
     deadlinePassed: passed,
     lateAllowed: late,
     canEdit,
@@ -449,7 +472,7 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
     }
   }
   // 名單（老師：全部；組長：自己這組）
-  if (a.teacher || a.m?.isLeader) {
+  if (a.teacher || a.m?.isLeader || a.m?.isVice) {
     const ms = (
       await db
         .prepare(`SELECT m.member_id, m.group_id, g.name AS gname FROM members m LEFT JOIN groups g ON g.id = m.group_id WHERE m.activity_id = ? AND m.role = 'student' AND m.status = 'active' ${a.teacher ? "" : "AND m.group_id = ?"} ORDER BY g.position, m.joined_at`)
@@ -484,7 +507,7 @@ export async function canSeeSubmission(c: Ctx, s: Row): Promise<{ a: Access; hid
   const owner = await membership(c.env.DB, String(s.activity_id), String(s.member_id));
   const sameGroup = !!a.m?.groupId && owner?.groupId === a.m.groupId;
   if (!sameGroup || s.status === "draft") fail(403, "你沒有權限看這份作業");
-  if (a.m?.isLeader) return { a, hideScores: false, leaderOfIt: true };
+  if (a.m?.isLeader || a.m?.isVice) return { a, hideScores: false, leaderOfIt: true };
   return { a, hideScores: !a.activity.peers_see_scores, leaderOfIt: false };
 }
 
@@ -575,7 +598,7 @@ export async function people(c: Ctx, activityId: string): Promise<PeopleView> {
   const a = await access(c, activityId);
   needActive(a);
   const db = c.env.DB;
-  const leaderGroup = !a.teacher && a.m?.isLeader ? a.m.groupId : null;
+  const leaderGroup = !a.teacher && (a.m?.isLeader || a.m?.isVice) ? a.m.groupId : null;
   const groups = (await db.prepare("SELECT * FROM groups WHERE activity_id = ? ORDER BY position, created_at").bind(activityId).all<Row>()).results;
   const ms = (await db.prepare("SELECT * FROM members WHERE activity_id = ? AND status != 'removed' ORDER BY joined_at").bind(activityId).all<Row>()).results;
   const nm = await names(db, ms.map((m) => String(m.member_id)));
@@ -597,6 +620,7 @@ export async function people(c: Ctx, activityId: string): Promise<PeopleView> {
     status: m.status === "pending" ? "pending" : "active",
     groupId: (m.group_id as string) ?? null,
     isLeader: !!m.is_leader,
+    isVice: !!m.is_vice,
     total: m.role === "student" && (a.teacher || (leaderGroup && m.group_id === leaderGroup)) ? (totals.get(String(m.member_id)) ?? 0) : null,
   });
   const students = ms.filter((m) => m.role === "student" && m.status === "active");
@@ -625,7 +649,7 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
   const target = await db.prepare("SELECT * FROM members WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).first<Row>();
   if (!target || target.status === "removed") fail(404, "找不到這位成員");
   const action = str(body.action, 20);
-  const leaderGroup = !a.teacher && a.m?.isLeader ? a.m.groupId : null;
+  const leaderGroup = !a.teacher && (a.m?.isLeader || a.m?.isVice) ? a.m.groupId : null;
   const title = String(a.activity.title);
   switch (action) {
     case "approve":
@@ -635,19 +659,19 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       return;
     case "reject":
       if (!(a.manager || (leaderGroup && target!.status === "pending" && target!.group_id === leaderGroup))) fail(403, "只有管理員或本組組長可以拒絕");
-      await db.prepare("UPDATE members SET status = 'removed', group_id = NULL, is_leader = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
+      await db.prepare("UPDATE members SET status = 'removed', group_id = NULL, is_leader = 0, is_vice = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
       return;
     case "remove":
       needManager(a);
       if (memberId === c.sub) fail(400, "不能移除自己");
-      await db.prepare("UPDATE members SET status = 'removed', group_id = NULL, is_leader = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
+      await db.prepare("UPDATE members SET status = 'removed', group_id = NULL, is_leader = 0, is_vice = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
       return;
     case "role": {
       needManager(a);
       const role = str(body.role, 10);
       if (!["student", "teacher", "manager"].includes(role)) fail(400, "身分不正確");
       if (memberId === c.sub && role !== "manager" && !(await superAdmin(c))) fail(400, "不能把自己的管理員身分拿掉");
-      await db.prepare("UPDATE members SET role = ?, group_id = CASE WHEN ? = 'student' THEN group_id ELSE NULL END, is_leader = CASE WHEN ? = 'student' THEN is_leader ELSE 0 END WHERE activity_id = ? AND member_id = ?").bind(role, role, role, activityId, memberId).run();
+      await db.prepare("UPDATE members SET role = ?, group_id = CASE WHEN ? = 'student' THEN group_id ELSE NULL END, is_leader = CASE WHEN ? = 'student' THEN is_leader ELSE 0 END, is_vice = CASE WHEN ? = 'student' THEN is_vice ELSE 0 END WHERE activity_id = ? AND member_id = ?").bind(role, role, role, role, activityId, memberId).run();
       return;
     }
     case "group": {
@@ -664,7 +688,7 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
         const moveOut = target!.group_id === leaderGroup && groupId === null && memberId !== c.sub;
         if (!pullIn && !moveOut) fail(403, "組長只能把還沒分組的人拉進本組，或把組員移出");
       }
-      await db.prepare("UPDATE members SET group_id = ?, is_leader = 0 WHERE activity_id = ? AND member_id = ?").bind(groupId, activityId, memberId).run();
+      await db.prepare("UPDATE members SET group_id = ?, is_leader = 0, is_vice = 0 WHERE activity_id = ? AND member_id = ?").bind(groupId, activityId, memberId).run();
       return;
     }
     case "leader": {
@@ -672,9 +696,19 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       if (!target!.group_id) fail(400, "請先把他分到某一組");
       await db.batch([
         db.prepare("UPDATE members SET is_leader = 0 WHERE activity_id = ? AND group_id = ?").bind(activityId, target!.group_id),
-        db.prepare("UPDATE members SET is_leader = 1 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId),
+        db.prepare("UPDATE members SET is_leader = 1, is_vice = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId),
       ]);
       await notify(db, [memberId], "你被指定為組長", `「${title}」：你可以確認或退回組員的作業。`, `/activity/${activityId}`);
+      return;
+    }
+    case "vice": {
+      // 副組長：老師、管理員或本組組長可以指定／取消（一組可有多位）；組長本人不能同時是副組長
+      if (!(a.teacher || (a.m?.isLeader && target!.group_id && target!.group_id === a.m.groupId))) fail(403, "只有老師或本組組長可以指定副組長");
+      if (target!.role !== "student" || !target!.group_id) fail(400, "請先把他分到某一組");
+      if (target!.is_leader) fail(400, "他已經是組長了");
+      const on = body.on === true;
+      await db.prepare("UPDATE members SET is_vice = ? WHERE activity_id = ? AND member_id = ?").bind(on ? 1 : 0, activityId, memberId).run();
+      if (on) await notify(db, [memberId], "你被指定為副組長", `「${title}」：你可以和組長一起確認或退回組員的作業。`, `/activity/${activityId}`);
       return;
     }
     default:
@@ -690,7 +724,7 @@ export async function queue(c: Ctx, activityId: string): Promise<QueueEntry[]> {
   let rows: Row[];
   if (a.teacher) {
     rows = (await db.prepare("SELECT s.* FROM submissions s JOIN members m ON m.activity_id = s.activity_id AND m.member_id = s.member_id AND m.role = 'student' WHERE s.activity_id = ? AND s.status IN ('submitted','leader_ok') ORDER BY s.submitted_at").bind(activityId).all<Row>()).results;
-  } else if (a.m?.isLeader && a.m.groupId) {
+  } else if ((a.m?.isLeader || a.m?.isVice) && a.m.groupId) {
     rows = (
       await db
         .prepare("SELECT s.* FROM submissions s JOIN members m ON m.activity_id = s.activity_id AND m.member_id = s.member_id WHERE s.activity_id = ? AND m.group_id = ? AND s.member_id != ? AND s.status = 'submitted' ORDER BY s.submitted_at")

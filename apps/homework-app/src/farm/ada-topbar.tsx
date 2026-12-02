@@ -7,7 +7,7 @@
 import { router } from "expo-router";
 import { Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { levelTitle, type LevelView } from "@homework/contract";
+import { levelIcon, levelTitle, type LevelView } from "@homework/contract";
 import { Avatar } from "@/kit";
 import { useData, useSession } from "@/state/session";
 import { Squish } from "./fx";
@@ -59,7 +59,7 @@ export function AdaTopBar({ title, showTitle = true }: { title: string; total?: 
                 <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1 }} numberOfLines={1}>{me?.name || "我"}</Text>
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 }}>
-                <Text style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`Lv${level}`}</Text>
+                <Text style={{ fontSize: 12, fontWeight: "900", color: INK }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
                 <View style={{ width: 44, height: 8, borderRadius: 4, borderWidth: 2, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>
                   <View style={{ width: `${Math.round(Math.min(1, into) * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
                 </View>
@@ -71,7 +71,7 @@ export function AdaTopBar({ title, showTitle = true }: { title: string; total?: 
       {showTitle ? (
         <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
           <OutlinedText size={22}>{title}</OutlinedText>
-          <OutlinedText size={11} color="#fff7c2">{`Lv${level}・${levelTitle(level)}`}</OutlinedText>
+          <OutlinedText size={11} color="#fff7c2">{`${levelIcon(level)} 農場 Lv${level}・${levelTitle(level)}`}</OutlinedText>
         </View>
       ) : null}
     </View>

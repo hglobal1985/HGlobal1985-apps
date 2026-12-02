@@ -75,6 +75,7 @@ export type ActivityCard = {
   pending: boolean;
   groupName: string | null;
   isLeader: boolean;
+  isVice: boolean;
   total: number;
   todo: number;
   returned: number;
@@ -111,6 +112,7 @@ export type ActivityView = {
   activity: ActivitySettings;
   role: Role;
   isLeader: boolean;
+  isVice: boolean;
   groupId: string | null;
   groupName: string | null;
   total: number;
@@ -152,6 +154,7 @@ export type ItemView = {
   lesson: { id: string; title: string; dueAt: string | null };
   role: Role;
   isLeader: boolean;
+  isVice: boolean;
   deadlinePassed: boolean;
   lateAllowed: boolean;
   /** 學員本人可以編輯（加檔案、送出）。 */
@@ -165,7 +168,7 @@ export type ItemView = {
 
 export type QueueEntry = { submission: SubmissionView; item: ItemCard; lessonTitle: string; groupName: string | null };
 
-export type Person = { memberId: string; name: string; avatarUrl: string | null; role: Role; status: "pending" | "active"; groupId: string | null; isLeader: boolean; total: number | null };
+export type Person = { memberId: string; name: string; avatarUrl: string | null; role: Role; status: "pending" | "active"; groupId: string | null; isLeader: boolean; isVice: boolean; total: number | null };
 export type GroupView = { id: string; name: string; joinCode: string | null; members: Person[] };
 export type PeopleView = { canManage: boolean; canEditGroupId: string | null; groups: GroupView[]; unassigned: Person[]; pending: Person[]; staff: Person[] };
 
@@ -293,12 +296,16 @@ export type GardenMember = {
   total: number | null;
   mine: boolean;
   groupName: string | null;
+  isLeader: boolean;
+  isVice: boolean;
   crops: string;
   pet: string | null;
   decos: string[];
   picks: GardenPick[];
 };
-export type GardenView = { day: string; lessons: { title: string; items: number }[]; scoresVisible: boolean; members: GardenMember[] };
+/** 後花園的老師／管理員：不排名，只顯示頭像、名字、獎銜（獎銜只有本人看得到自己的，其他人為 null）。 */
+export type GardenTeacher = { memberId: string; name: string; avatarUrl: string | null; rank: string | null };
+export type GardenView = { day: string; teachers: GardenTeacher[]; lessons: { title: string; items: number }[]; scoresVisible: boolean; members: GardenMember[] };
 
 /**
  * 花園地圖排版（App 與測試共用）：地球在中央（0,0），第 1 名最靠近，一圈一圈往外擴張；每一圈放得下幾座花園由圈的周長決定。
@@ -345,7 +352,16 @@ export function levelInfo(xp: number, r: LevelRules): LevelInfo {
   }
   return { level, xp: x, floor, next: floor + step, into: x - floor, need: step };
 }
-/** 等級稱號（每個區間一個名稱，超過最高區間沿用最後一個）。 */
-export const LEVEL_TITLES: [number, string][] = [[1, "種子新手"], [3, "小園丁"], [5, "花匠"], [8, "農場主"], [12, "豐收達人"], [18, "傳說園長"], [30, "花園之王"]];
-export const levelTitle = (lv: number): string => [...LEVEL_TITLES].reverse().find(([min]) => lv >= min)![1];
+/** 等級稱號與小圖示：Lv1～Lv30 每級一個、稱號不重複；Lv30 以上沿用 Lv30（等級本身沒有上限）。 */
+export const LEVELS: { icon: string; title: string }[] = [
+  { icon: "🌱", title: "種子新手" }, { icon: "🌿", title: "發芽幼苗" }, { icon: "🪴", title: "盆栽新手" }, { icon: "🌼", title: "小花開了" }, { icon: "🍀", title: "幸運草" },
+  { icon: "🌷", title: "花匠學徒" }, { icon: "🌻", title: "向日葵" }, { icon: "🍎", title: "小果農" }, { icon: "🥕", title: "蘿蔔收割" }, { icon: "🍅", title: "番茄達人" },
+  { icon: "🌽", title: "玉米田長" }, { icon: "🐝", title: "蜜蜂朋友" }, { icon: "🦋", title: "蝴蝶園丁" }, { icon: "🐞", title: "瓢蟲守護" }, { icon: "🐓", title: "農場小雞" },
+  { icon: "🐑", title: "牧羊人" }, { icon: "🐄", title: "牧場主" }, { icon: "🚜", title: "拖拉機手" }, { icon: "🏡", title: "農舍主人" }, { icon: "🌳", title: "大樹守護者" },
+  { icon: "🍇", title: "葡萄莊園" }, { icon: "🍯", title: "蜂蜜大師" }, { icon: "🌈", title: "彩虹園長" }, { icon: "⛲", title: "花園設計師" }, { icon: "🏆", title: "豐收冠軍" },
+  { icon: "🌟", title: "星光園長" }, { icon: "🔥", title: "傳奇農夫" }, { icon: "🦄", title: "夢幻園長" }, { icon: "👑", title: "花園領主" }, { icon: "🌍", title: "寰宇園丁" },
+];
+const levelEntry = (lv: number) => LEVELS[Math.min(LEVELS.length, Math.max(1, Math.floor(lv))) - 1]!;
+export const levelTitle = (lv: number): string => levelEntry(lv).title;
+export const levelIcon = (lv: number): string => levelEntry(lv).icon;
 export type LevelView = { rules: LevelRules; mine: LevelInfo & { points: number; submitted: number }; canEdit: boolean };
