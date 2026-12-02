@@ -5,6 +5,8 @@ import { Floaters, Hop, Twinkle } from "./fx";
 import { Sprite, Tiled } from "./sprite";
 import { useFarmTheme, useSkin } from "./themes";
 import { Bouquet } from "./vec";
+import { loginFlowerXml } from "./login-flower";
+import { ScopedSvgXml } from "./svg-ids";
 
 /** 標題畫面：藍天、太陽、飄動的雲、遠方的農舍與樹、柵欄、小雞；children 放在中間的面板位置。 */
 export function TitleScene({ children }: { children: ReactNode }) {
@@ -16,7 +18,7 @@ export function TitleScene({ children }: { children: ReactNode }) {
         {sk.hand ? <Floaters /> : null}
         <View style={{ alignItems: "center", paddingTop: 36 }}>{theme === "ada" ? (
             <View>
-              <Hop height={22} pause={700}><Sprite name="tomato" px={11} /></Hop>
+              <Hop height={22} pause={700}><ScopedSvgXml xml={loginFlowerXml} width={200} height={200} /></Hop>
               <Twinkle size={22} style={{ right: -14, top: 6 }} />
               <Twinkle size={16} color="#ff6f91" style={{ left: -12, top: 30 }} delay={500} />
               <Twinkle size={18} color="#3d8bf2" style={{ right: 4, bottom: 40 }} delay={1000} />

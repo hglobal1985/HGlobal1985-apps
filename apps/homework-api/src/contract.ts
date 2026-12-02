@@ -457,11 +457,11 @@ export function levelInfo(xp: number, r: LevelRules): LevelInfo {
 /** 等級稱號與小圖示：Lv1～Lv50 每級一個、稱號不重複；Lv50 以上沿用 Lv50（等級本身沒有上限）。 */
 export const LEVELS: { icon: string; title: string }[] = [
   { icon: "🌱", title: "種子新手" }, { icon: "🌿", title: "發芽幼苗" }, { icon: "🪴", title: "盆栽新手" }, { icon: "🌼", title: "小花開了" }, { icon: "🍀", title: "幸運草" },
-  { icon: "🌷", title: "花匠學徒" }, { icon: "🌻", title: "向日葵" }, { icon: "🍎", title: "小果農" }, { icon: "🥕", title: "蘿蔔收割" }, { icon: "🍅", title: "番茄達人" },
-  { icon: "🌽", title: "玉米田長" }, { icon: "🐝", title: "蜜蜂朋友" }, { icon: "🦋", title: "蝴蝶園丁" }, { icon: "🐞", title: "瓢蟲守護" }, { icon: "🐓", title: "花園小雞" },
-  { icon: "🐑", title: "牧羊人" }, { icon: "🐄", title: "牧場主" }, { icon: "🚜", title: "拖拉機手" }, { icon: "🏡", title: "農舍主人" }, { icon: "🌳", title: "大樹守護者" },
+  { icon: "🌷", title: "花匠學徒" }, { icon: "🌻", title: "向日葵" }, { icon: "🍎", title: "小果園丁" }, { icon: "🥕", title: "蘿蔔收割" }, { icon: "🍅", title: "番茄達人" },
+  { icon: "🌽", title: "玉米園長" }, { icon: "🐝", title: "蜜蜂朋友" }, { icon: "🦋", title: "蝴蝶園丁" }, { icon: "🐞", title: "瓢蟲守護" }, { icon: "🐓", title: "花園小雞" },
+  { icon: "🐑", title: "牧羊人" }, { icon: "🐄", title: "牧場主" }, { icon: "🚜", title: "拖拉機手" }, { icon: "🏡", title: "花園屋主" }, { icon: "🌳", title: "大樹守護者" },
   { icon: "🍇", title: "葡萄莊園" }, { icon: "🍯", title: "蜂蜜大師" }, { icon: "🌈", title: "彩虹園長" }, { icon: "⛲", title: "花園設計師" }, { icon: "🏆", title: "豐收冠軍" },
-  { icon: "🌟", title: "星光園長" }, { icon: "🔥", title: "傳奇農夫" }, { icon: "🦄", title: "夢幻園長" }, { icon: "👑", title: "花園領主" }, { icon: "🌍", title: "寰宇園丁" },
+  { icon: "🌟", title: "星光園長" }, { icon: "🔥", title: "傳奇園丁" }, { icon: "🦄", title: "夢幻園長" }, { icon: "👑", title: "花園領主" }, { icon: "🌍", title: "寰宇園丁" },
   { icon: "🍒", title: "櫻桃園主" }, { icon: "🍓", title: "草莓甜心" }, { icon: "🍑", title: "蜜桃仙子" }, { icon: "🍋", title: "檸檬陽光" }, { icon: "🥭", title: "芒果夏日" },
   { icon: "🍍", title: "鳳梨達人" }, { icon: "🥥", title: "椰林守望" }, { icon: "🌴", title: "棕櫚渡假" }, { icon: "🌺", title: "扶桑花開" }, { icon: "🌹", title: "玫瑰園丁" },
   { icon: "🌸", title: "櫻花祭典" }, { icon: "🍁", title: "楓葉旅人" }, { icon: "🗻", title: "山林行者" }, { icon: "🌊", title: "海風園長" }, { icon: "☀️", title: "太陽使者" },

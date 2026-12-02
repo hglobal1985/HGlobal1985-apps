@@ -509,7 +509,7 @@ function Cert({ id }: { id: string }) {
       <GameText size={26}>豐收證書</GameText>
       <Text style={{ color: "#6e4f30", fontWeight: "700" }}>茲證明</Text>
       <GameText size={28}>{v.name}</GameText>
-      <Text style={{ color: "#4a2c14", textAlign: "center", lineHeight: 22, fontWeight: "700" }}>在「{v.title}」{v.houseName ? `（${v.houseName}小屋）` : ""}認真種田，{"\n"}一共收成 {v.total} 枚金幣。</Text>
+      <Text style={{ color: "#4a2c14", textAlign: "center", lineHeight: 22, fontWeight: "700" }}>在「{v.title}」{v.houseName ? `（${v.houseName}小屋）` : ""}認真耕耘花園，{"\n"}一共收成 {v.total} 枚金幣。</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Sprite name="star" px={3} /><Sprite name="tomato" px={3} /><Sprite name="star" px={3} />
       </View>

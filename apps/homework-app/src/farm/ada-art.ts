@@ -151,7 +151,7 @@ export function globeSvg(cx: number, cy: number, r: number, lon: number, tilt = 
  * 外牆三層（磚基座、玻璃帷幕、米色橫帶）、深色金屬屋頂（放射接縫）、八角玻璃天窗鼓、頂上小圓天窗、正面入口。
  * 用簡單的 3D 投影（輕微透視）畫出來，左右比螢幕寬、被畫面裁掉。座標單位＝畫面像素（390 寬）。
  */
-const HALL_VIEW = { pitch: 1, R: 300, baseY: 214, persp: 0.7, h1: 14, h2: 30, h3: 40, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
+export const HALL_VIEW = { pitch: 1, R: 300, baseY: 214, persp: 0.7, h1: 14, h2: 30, h3: 40, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
 const HALL_ROOF_Y = 179;
 
 type V3 = [number, number, number];

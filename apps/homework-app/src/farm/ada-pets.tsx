@@ -18,6 +18,15 @@ const SAY: Record<string, string[]> = {
   bunny: ["蹦蹦！", "吃紅蘿蔔～", "好開心！"],
   dog: ["汪汪！", "陪我玩！", "尾巴搖搖～"],
 };
+/** 商店新增的小動物各自的互動文字（點牠會隨機說一句；沒有列到的用通用台詞）。 */
+const SAY_EMOJI: Record<string, string[]> = {
+  "🐹": ["瓜子呢？", "臉頰塞滿了！", "吱吱～"], "🦆": ["呱呱！", "我會游泳喔", "搖搖擺擺～"], "🐢": ["慢慢來…", "我不急～", "殼裡好舒服"],
+  "🐸": ["呱呱呱！", "下雨了嗎？", "跳！"], "🦊": ["嘿嘿，聰明吧", "狐狐～", "有什麼好玩的？"], "🐼": ["竹子呢？", "滾來滾去～", "好想睡覺"],
+  "🐨": ["抱抱樹～", "呼嚕…", "尤加利好吃"], "🐧": ["搖搖晃晃～", "好熱喔", "企企！"], "🦉": ["咕咕～", "夜晚才是我的時間", "我什麼都看到了"],
+  "🐑": ["咩～", "軟綿綿！", "數我一隻羊"], "🐷": ["哼哼哼", "好餓喔", "滾泥巴！"], "🐿️": ["堅果～", "藏好了！", "咻咻跑"],
+  "🦔": ["小心有刺！", "縮成一團", "刺刺但溫柔"], "🦄": ["夢幻～", "閃閃發亮！", "許個願吧"],
+};
+const GENERIC_SAY = ["你好呀！", "陪我玩！", "今天也加油！", "好開心～"];
 const INK = "#4a3a5a";
 
 function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY: number; maxY: number }; seed: number }) {
@@ -64,7 +73,7 @@ function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY:
   }, [wander, reduce, seed, pos, hop]);
 
   const poke = () => {
-    const words = SAY[kind] ?? SAY.chick!;
+    const words = SAY[kind] ?? (kind.startsWith("emoji:") ? SAY_EMOJI[kind.slice(6)] : undefined) ?? (kind.startsWith("emoji:") ? GENERIC_SAY : SAY.chick!);
     setSay(words[Math.floor(Math.random() * words.length)]);
     clearTimeout(bubble.current);
     bubble.current = setTimeout(() => setSay(""), 1500);
