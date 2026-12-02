@@ -397,6 +397,8 @@ export type GardenMember = {
   level: number;
   crops: string;
   pet: string | null;
+  /** 買過的所有小動物與裝飾（買了就自動套用在所有課程的中央花園，不需要另外裝備；杜杜龍 2026-12-02）。 */
+  pets: string[];
   decos: string[];
   picks: GardenPick[];
 };

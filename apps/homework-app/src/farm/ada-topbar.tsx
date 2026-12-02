@@ -50,7 +50,7 @@ export function AdaTopBar({ title, sub, who, showTitle = true }: { title: string
     <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 8, top: insets.top + 6 }}>
       <View style={{ flexDirection: "row", marginRight: 64 }}>
         <Squish onPress={() => (who ? undefined : router.push("/me"))} accessibilityRole={who ? undefined : "button"} accessibilityLabel={who ? `${who.name}的資訊` : "頭像（我的）"} style={{ flexShrink: 1 }}>
-          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2, paddingLeft: 3, paddingRight: 10 }]}>
+          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, height: 48, paddingLeft: 3, paddingRight: 10 }]}>
             <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 22, overflow: "hidden" }}>
               <Avatar name={shownName} url={who ? who.avatarUrl : me?.avatarUrl} sizePx={36} />
             </View>
@@ -61,13 +61,12 @@ export function AdaTopBar({ title, sub, who, showTitle = true }: { title: string
                     <Text style={{ fontSize: 10, fontWeight: "900", color: INK }} numberOfLines={1}>{rank}</Text>
                   </View>
                 ) : null}
-                <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1 }} numberOfLines={1}>{shownName}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1, lineHeight: 15 }} numberOfLines={1}>{shownName}</Text>
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 }}>
-                <Text style={{ fontSize: 12, fontWeight: "900", color: INK }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
-                <View style={{ width: 44, height: 8, borderRadius: 4, borderWidth: 2, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>
-                  <View style={{ width: `${Math.round(Math.min(1, into) * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
-                </View>
+              {/* 第二行：花園等級＋稱號（完整顯示）；第三行：經驗值進度條（杜杜龍 2026-12-02） */}
+              <Text style={{ fontSize: 11, fontWeight: "900", color: INK, lineHeight: 13 }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
+              <View style={{ height: 7, marginTop: 2, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>
+                <View style={{ width: `${Math.round(Math.min(1, into) * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
               </View>
             </View>
           </View>
@@ -77,7 +76,7 @@ export function AdaTopBar({ title, sub, who, showTitle = true }: { title: string
         </View>
       </View>
       {showTitle ? (
-        <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
+        <View style={{ alignItems: "center", marginTop: 16 }} pointerEvents="none">
           <OutlinedText size={22}>{title}</OutlinedText>
           {sub}
         </View>

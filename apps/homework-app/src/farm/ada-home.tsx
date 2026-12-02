@@ -19,7 +19,7 @@ import { afterSheetClose } from "@/lib/sheet-back";
 import { hallHref, useFullBleed } from "./ada-dock";
 import { Sheet, T } from "@/kit";
 import { useData } from "@/state/session";
-import type { Wallet } from "@homework/contract";
+import { COSMETICS, type Wallet } from "@homework/contract";
 import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
@@ -31,6 +31,8 @@ import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+/** 交誼廳的大門（拱形木門、石框、金色門把、門上小窗透出光）。 */
+const doorXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 104"><path d="M4 102V36a32 32 0 0 1 64 0v66z" fill="#d9ccb0" stroke="#4a3a5a" stroke-width="4" stroke-linejoin="round"/><path d="M12 102V38a24 24 0 0 1 48 0v64z" fill="#a9682f" stroke="#4a3a5a" stroke-width="3.5" stroke-linejoin="round"/><path d="M36 14V102" stroke="#4a3a5a" stroke-width="3"/><path d="M17 40a19 19 0 0 1 36 0z" fill="#ffe9a8" stroke="#4a3a5a" stroke-width="3"/><rect x="18" y="52" width="14" height="20" rx="2" fill="#c0803f" stroke="#4a3a5a" stroke-width="2.5"/><rect x="40" y="52" width="14" height="20" rx="2" fill="#c0803f" stroke="#4a3a5a" stroke-width="2.5"/><circle cx="31" cy="80" r="3.4" fill="#ffd23f" stroke="#4a3a5a" stroke-width="2"/><circle cx="41" cy="80" r="3.4" fill="#ffd23f" stroke="#4a3a5a" stroke-width="2"/><rect x="0" y="100" width="72" height="4" rx="1" fill="#8a7a62" stroke="#4a3a5a" stroke-width="2"/></svg>`;
 
 
 type Row = { id: string; title: string; items: ItemCard[]; states: CropState[]; ratio: number; stars: number; pts: number; dueAt: string | null };
@@ -85,6 +87,29 @@ function Cloud({ x, y, w, ms, delay = 0 }: { x: number; y: number; w: number; ms
   );
 }
 
+/** 商店買的擺設（表情符號）：天空類飄在建築兩側的天空，其他放在草地上，位置固定（依商品順序排）。 */
+function DecoEmojis({ items, W, s }: { items: { id: string; cat: string; emoji: string }[]; W: number; s: number }) {
+  const reduce = useReduceMotion();
+  const sky = items.filter((x) => x.cat === "天空").slice(0, 8);
+  const ground = items.filter((x) => x.cat !== "天空").slice(0, 18);
+  const skyTop = (HALL.y + 6) * s;
+  const lawnTop = (PLANTER.cy + PLANTER.ry + 30) * s;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: W, height: 1 }}>
+      {sky.map((x, i) => (
+        <View key={x.id} style={{ position: "absolute", left: i % 2 ? W * (0.64 + (i % 4) * 0.09) : W * (0.03 + (i % 4) * 0.09), top: skyTop + (i % 3) * 26 * s }}>
+          {reduce ? <Text style={{ fontSize: 30 }}>{x.emoji}</Text> : <Hop height={6} pause={600 + i * 300}><Text style={{ fontSize: 30 }}>{x.emoji}</Text></Hop>}
+        </View>
+      ))}
+      {ground.map((x, i) => {
+        const row = Math.floor(i / 9);
+        const col = i % 9;
+        return <Text key={x.id} style={{ position: "absolute", left: W * (0.03 + col * 0.105) + (row % 2) * 14, top: lawnTop + row * 40 * s + (col % 2) * 12, fontSize: x.cat === "建築" || x.cat === "玩具" ? 34 : 28 }}>{x.emoji}</Text>;
+      })}
+    </View>
+  );
+}
+
 /** 會轉的地球：每 0.11 秒轉 6 度，約 6.6 秒轉一整圈（360 度）；只重畫地球這一小塊。 */
 function SpinningGlobe({ s }: { s: number }) {
   const reduce = useReduceMotion();
@@ -112,7 +137,7 @@ function SpinningGlobe({ s }: { s: number }) {
  * 場景裡有幾十個持續跑的動畫，繼續留著會一直打斷新頁面的繪製，新頁面（國旗很多）永遠畫不出來，看起來就是「進不去」。
  */
 /** guest：看別人的花園（唯讀：用他的小動物與裝飾、沒有開始作業鈕、不能進交誼廳，也不顯示分數）。 */
-export type HomeGuest = { name: string; avatarUrl: string | null; level: number; rank: string | null; pet: string | null; decos: string[] };
+export type HomeGuest = { name: string; avatarUrl: string | null; level: number; rank: string | null; pets: string[]; decos: string[] };
 export function AdaHome({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   const [focused, setFocused] = useState(true);
   useFocusEffect(
@@ -127,8 +152,11 @@ export function AdaHome({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
 function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
   const wallet = useData<Wallet>("/farm/wallet").data;
-  const owned: string[] = guest ? [...(guest.pet ? [guest.pet] : []), ...guest.decos] : wallet?.owned ?? [];
-  const pets: PetKind[] = ["chick", ...(["pet_cat", "pet_bunny", "pet_dog"] as const).filter((id) => owned.includes(id)).map((id): PetKind => (id === "pet_cat" ? "cat" : id === "pet_bunny" ? "bunny" : "dog"))];
+  // 買過的全部小動物與裝飾，自動套用在所有課程的中央花園（不需要另外裝備；杜杜龍 2026-12-02）
+  const owned: string[] = guest ? [...guest.pets, ...guest.decos] : wallet?.owned ?? [];
+  const ART_PETS: Record<string, string> = { pet_cat: "cat", pet_bunny: "bunny", pet_dog: "dog" };
+  const pets: PetKind[] = ["chick", ...COSMETICS.filter((c) => c.kind === "pet" && owned.includes(c.id)).map((c): PetKind => ART_PETS[c.id] ?? `emoji:${c.emoji}`)].slice(0, 12);
+  const emojiDecos = COSMETICS.filter((c) => c.kind === "deco" && owned.includes(c.id) && c.id !== "deco_rainbow" && c.id !== "deco_flowers");
   const hasRainbow = owned.includes("deco_rainbow");
   const hasFlowers = owned.includes("deco_flowers");
   const insets = useSafeAreaInsets();
@@ -227,11 +255,14 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
         <ScopedSvgXml xml={xml} width={W} height={plazaH} />
         <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
         <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
-        <View pointerEvents="none" style={{ position: "absolute", left: W * 0.2, top: (HALL.y + 46) * s }}>
+        {/* 進入交誼廳：一道大門，門底貼在建築的地平線上（杜杜龍 2026-12-02）；文字在門上方 */}
+        <View pointerEvents="none" style={{ position: "absolute", left: W / 2 - 60, top: (HALL.y + HALL.h2) * s - 104 * lb - 28, width: 120, alignItems: "center" }}>
           <Hop height={5} pause={1800}>
-            <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2, alignItems: "center" }}>
-              <Text style={{ fontSize: 13, fontWeight: "900", color: INK, lineHeight: 16 }}>回到首頁</Text>
-              <Text style={{ fontSize: 15, fontWeight: "900", color: INK, lineHeight: 18 }}>交誼廳</Text>
+            <View style={{ alignItems: "center" }}>
+              <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: "900", color: INK, lineHeight: 20 }}>進入交誼廳</Text>
+              </View>
+              <ScopedSvgXml xml={doorXml} width={72 * lb} height={104 * lb} />
             </View>
           </Hop>
         </View>
@@ -245,7 +276,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
         {/* 交誼廳：點整棟建築（要放在花圃點擊層之後，才不會被它蓋住而點不到） */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="交誼廳：國旗、任務、商店、圖鑑、排行、展覽館"
+          accessibilityLabel="進入交誼廳"
           onPress={() => (guest ? undefined : router.push(hallHref(v.activity.id)))}
           style={{ position: "absolute", left: HALL.x * s, top: HALL.y * s, width: HALL.w * s, height: HALL.h2 * s }}
         />
@@ -289,6 +320,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
         </View>
         {hasRainbow ? <Sprite name="rainbow" px={Math.max(3, Math.round(W / 70))} style={{ position: "absolute", left: W * 0.12, top: 4, opacity: 0.85 }} /> : null}
         {hasFlowers ? [0.04, 0.84].map((fx) => <Sprite key={fx} name="flowers" px={2.6} style={{ position: "absolute", left: W * fx, top: (PLANTER.cy + PLANTER.ry + 40) * s }} />) : null}
+        <DecoEmojis items={emojiDecos} W={W} s={s} />
         <Butterfly w={W} />
         <GardenPets pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
       </View>

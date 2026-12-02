@@ -18,22 +18,23 @@ export default function MePage() {
   const home = useData<ActivityCard[]>("/home");
   const canDelete = useFeature("deleteAccount");
   const [tour, setTour] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false); // 個人資訊卡預設收合（杜杜龍 2026-12-02）
   const music = useMusicOn();
   const sfx = useSfxOn();
   return (
     <Screen title="我的" back={false}>
         <LevelCard />
         {/* 個人資訊（杜杜龍 2026-12-02）：頭像＋暱稱、中心、獎銜、安麗編號、上手白金、上手鑽石；整張點一下直接到中央會員中心。上方的動畫橫幅已移除。 */}
-        <Card onPress={() => openMemberCenter().catch(flashError)} style={{ gap: 12 }}>
+        <Card onPress={() => setInfoOpen((v) => !v)} style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Avatar name={me?.name || "會員"} url={me?.avatarUrl} sizePx={64} />
             <View style={{ flex: 1 }}>
               <T bold>{me?.profile?.nickname || me?.name || "會員"}</T>
-              <T tiny muted>{me?.superAdmin ? "超級管理員・" : ""}資料來自會員中心，點一下前往修改</T>
+              <T tiny muted>{me?.superAdmin ? "超級管理員・" : ""}資料來自會員中心，點一下{infoOpen ? "收合" : "展開"}</T>
             </View>
-            <T muted>›</T>
+            <T muted>{infoOpen ? "▲" : "▼"}</T>
           </View>
-          {[
+          {infoOpen ? [
             ["暱稱", me?.profile?.nickname || me?.name],
             ["中心", me?.profile?.center],
             ["獎銜", me?.profile?.rank],
@@ -45,7 +46,8 @@ export default function MePage() {
               <T small muted style={{ width: 72 }}>{k}</T>
               <T style={{ flex: 1 }}>{v || "—"}</T>
             </View>
-          ))}
+          )) : null}
+          {infoOpen ? <Btn flex={false} kind="grey" label="前往會員中心修改" onPress={() => openMemberCenter().catch(flashError)} /> : null}
         </Card>
         <Section title="我的作業檔案" />
         {(home.data ?? []).map((a) => (

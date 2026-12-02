@@ -20,7 +20,7 @@ import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { setFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
-import { useData, useSession } from "@/state/session";
+import { prefetch, useData, useSession } from "@/state/session";
 import { Avatar, Btn, Chip, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Progress, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
@@ -45,6 +45,14 @@ export function CourseHall({ id }: { id: string }) {
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [panel, setPanel] = useState<HallKey | "switch" | null>(null);
   useEffect(() => rememberActivity(id), [id]);
+  // 進交誼廳就先把後花園的資料讀好（杜杜龍 2026-12-02：進後花園等太久）
+  useEffect(() => {
+    const t = setTimeout(() => {
+      prefetch(`/activities/${id}/garden`);
+      prefetch(`/activities/${id}/garden/cards`);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [id]);
   const buttons: { key: HallKey; label: string; art?: ArtName; icon?: HallIconKind; badge?: number }[] = [
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", icon: "shop" },
@@ -116,9 +124,9 @@ export function CourseHall({ id }: { id: string }) {
           </>
         ) : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
-        {panel === "rank" ? <Rank id={id} /> : null}
+        {panel === "rank" ? <RankPanel id={id} /> : null}
         {panel === "cert" ? <Cert id={id} /> : null}
-        {panel === "house" ? <MyHouse id={id} v={act.data} error={act.error} go={go} /> : null}
+        {panel === "house" ? <HousePanel id={id} go={go} /> : null}
       </GamePanel>
     </View>
   );
@@ -270,9 +278,9 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
     }
   };
   const tap = async (x: ShopItem) => {
-    if (x.owned) return act(() => api("POST", "/farm/shop/equip", { id: x.id, on: !x.equipped }), x.equipped ? "已卸下" : "已換上，回首頁看看");
+    if (x.owned) return flash("已經在你的花園了", "買過的商品會自動出現在所有課程的中央花園");
     if (v.coins < x.price) return flash("金幣不夠", `需要 ${x.price} 枚，你有 ${v.coins} 枚`, true);
-    if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！");
+    if (await confirmSheet(`買下「${x.name}」？`, `會用掉 ${x.price} 枚金幣（不影響成績）。`, "買下")) await act(() => api("POST", "/farm/shop/buy", { id: x.id }), "買到了！已自動放進所有課程的花園");
   };
   const saveEdit = async (price: number | null) => {
     if (!edit) return;
@@ -320,7 +328,7 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
                   <View style={{ height: 52, justifyContent: "center" }}><ShopPic x={x} /></View>
                   <GameText size={13}>{x.name}</GameText>
                   {x.owned ? (
-                    <Chip tone={x.equipped ? "ok" : "plain"} label={x.equipped ? "使用中" : "已擁有"} />
+                    <Chip tone="ok" label="已在花園" />
                   ) : (
                     <Pressable accessibilityRole={v.canEdit ? "button" : undefined} accessibilityLabel={v.canEdit ? `修改${x.name}的定價` : undefined} disabled={!v.canEdit} onPress={() => { setEdit(x); setPriceText(String(x.basePrice)); }} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 3, minHeight: 28 }}>
                       <Coin size={18} />
@@ -329,7 +337,7 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
                       {v.canEdit ? <Mci name="pencil" size={13} color="#6e4f30" /> : null}
                     </Pressable>
                   )}
-                  <T tiny muted style={{ textAlign: "center" }}>{x.owned ? (x.equipped ? "點一下卸下" : "點一下使用") : v.coins >= x.price ? "點一下買下" : "金幣不夠"}</T>
+                  <T tiny muted style={{ textAlign: "center" }}>{x.owned ? "自動套用中" : v.coins >= x.price ? "點一下買下" : "金幣不夠"}</T>
                 </View>
               </FarmPanel>
             </View>
@@ -384,6 +392,50 @@ function Book({ farm }: { farm: FarmView | null }) {
           </View>
         ))}
       </View>
+    </>
+  );
+}
+
+/** 課程下拉（杜杜龍 2026-12-02）：排行、小屋會列出所有課程的內容，所以可以點開下拉選要看哪一門課程（預設是目前這門）。 */
+function CoursePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const home = useData<ActivityCard[]>("/home");
+  const [open, setOpen] = useState(false);
+  const list = home.data ?? [];
+  if (list.length < 2) return null;
+  const cur = list.find((a) => a.id === value);
+  return (
+    <FarmPanel tone="wood" gap={6}>
+      <Pressable accessibilityRole="button" accessibilityLabel="選擇課程" onPress={() => setOpen((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 }}>
+        <T small muted>課程</T>
+        <GameText size={16} style={{ flex: 1 }}>{cur?.title ?? "選擇課程"}</GameText>
+        <Text style={{ fontSize: 16, fontWeight: "900", color: "#4a3a5a" }}>{open ? "▲" : "▼"}</Text>
+      </Pressable>
+      {open ? list.map((a) => (
+        <Pressable key={a.id} accessibilityRole="button" onPress={() => { onChange(a.id); setOpen(false); }} style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 8, borderRadius: 8, backgroundColor: a.id === value ? "#ffe27a" : "transparent" }}>
+          <T bold={a.id === value}>{a.title}</T>
+        </Pressable>
+      )) : null}
+    </FarmPanel>
+  );
+}
+
+function RankPanel({ id }: { id: string }) {
+  const [sel, setSel] = useState(id);
+  return (
+    <>
+      <CoursePicker value={sel} onChange={setSel} />
+      <Rank key={sel} id={sel} />
+    </>
+  );
+}
+
+function HousePanel({ id, go }: { id: string; go: (path: string) => void }) {
+  const [sel, setSel] = useState(id);
+  const act = useData<ActivityView>(`/activities/${sel}`);
+  return (
+    <>
+      <CoursePicker value={sel} onChange={setSel} />
+      <MyHouse key={sel} id={sel} v={act.data} error={act.error} go={go} />
     </>
   );
 }

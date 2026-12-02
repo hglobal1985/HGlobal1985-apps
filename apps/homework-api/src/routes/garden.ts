@@ -6,7 +6,7 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
-import { memberCardInfo, memberCardInfos, memberRankLabels, ownRankLabel } from "../central.ts";
+import { memberCardInfo, memberCardInfos, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
@@ -55,7 +55,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
   const cosm = new Map<string, string[]>();
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90);
-    for (const r of (await db.prepare(`SELECT member_id, item_id FROM cosmetics WHERE equipped = 1 AND member_id IN (${part.map(() => "?").join(",")})`).bind(...part).all<Row>()).results) {
+    for (const r of (await db.prepare(`SELECT member_id, item_id FROM cosmetics WHERE member_id IN (${part.map(() => "?").join(",")})`).bind(...part).all<Row>()).results) {
       const k = String(r.member_id);
       cosm.set(k, [...(cosm.get(k) ?? []), String(r.item_id)]);
     }
@@ -101,6 +101,7 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
         level: levelInfo(xp.get(mid) ?? 0, rules).level,
         crops: items.map((it) => code(subs.get(`${mid}|${it.id}`))).join(""),
         pet: cs.find((x) => x.startsWith("pet_")) ?? null,
+        pets: cs.filter((x) => x.startsWith("pet_")),
         decos: cs.filter((x) => x.startsWith("deco_")),
         picks: picks.get(mid) ?? [],
       };
@@ -113,10 +114,8 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       .bind(id)
       .all<Row>()
   ).results;
-  // 獎銜：優先用中央的會員資料查詢（杜杜龍 2026-12-02 核准顯示老師的獎銜）；查不到時本人仍看得到自己的
-  const ranks = await memberRankLabels(c.env.CENTRAL_SERVICE_SECRET, staff.map((t) => String(t.member_id)));
-  const ownRank = c.token.startsWith("dev:") || ranks.has(c.sub) ? null : await ownRankLabel(c.sub, c.token);
-  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: ranks.get(String(t.member_id)) ?? (String(t.member_id) === c.sub ? ownRank : null) }));
+  // 獎銜不在這裡查（中央查詢要等外部服務、會拖慢整張地圖）：前端另外呼叫 /garden/cards 整批取得再合併（杜杜龍 2026-12-02：後花園讀取太慢）
+  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: null }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
 });
 

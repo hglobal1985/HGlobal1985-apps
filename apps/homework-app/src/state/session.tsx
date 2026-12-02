@@ -109,6 +109,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 /** 讀過的資料先留一份：下次進同一個畫面立刻有畫面可看，背景再重讀更新（不再每次都轉圈讀好幾秒）。登出就清空。 */
 const dataCache = new Map<string, unknown>();
 
+/** 預先讀好資料放進快取（例如在交誼廳先讀後花園），之後進那個畫面立刻有資料；失敗就算了。 */
+export function prefetch(path: string): void {
+  void api("GET", path).then((d) => dataCache.set(path, d)).catch(() => undefined);
+}
+
 /** 讀資料：進入畫面時讀取，回到畫面時自動重讀。 */
 export function useData<T>(path: string | null): { data: T | null; error: string | null; loading: boolean; reload: () => Promise<void>; set: (d: T) => void } {
   const [data, setDataRaw] = useState<T | null>(() => (path && dataCache.has(path) ? (dataCache.get(path) as T) : null));
