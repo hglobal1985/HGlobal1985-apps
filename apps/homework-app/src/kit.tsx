@@ -7,6 +7,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { choiceSheet, ConfirmSheetHost, confirmSheet as sharedConfirm } from "@/features/confirm";
 import { PixelButton, type BoxTone } from "@/farm/pixel-box";
@@ -83,9 +84,13 @@ export function TopBar({ title, right }: { title: string; back?: boolean; right?
  */
 export function Screen({ children, title, back = true, right, footer }: { children: ReactNode; title?: string; back?: boolean; right?: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const bar = footer ? <View style={styles.row}>{footer}</View> : undefined;
+  // 亞達城沒有上方工具列：共用 Screen 在 header=false 時不會替頂端的浮動 ✕ 鈕留位置，這裡補一段空白，頁面最上面的按鈕才不會被 ✕ 蓋住（杜杜龍 2026-12-02）
+  const topSpace = useSafeAreaInsets().top;
+  const lead = useFarmTheme() === "ada" && !right ? <View style={{ height: Math.max(0, topSpace - 16) }} /> : null;
   if (!back) return <SharedScreen title={title} right={right} footer={bar}>{children}</SharedScreen>;
   return (
     <SharedScreen header={false} topBar={title !== undefined ? <TopBar title={title} right={right} /> : undefined} footer={bar} gap={space.md}>
+      {lead}
       {children}
     </SharedScreen>
   );
