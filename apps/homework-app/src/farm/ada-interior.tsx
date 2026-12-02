@@ -79,7 +79,7 @@ const AIM0: Aim = { c: 0, ax: 0, ay: 1 };
  * 手指在展板上拖曳＝改變兩盞燈的角度（左右拖＝左右偏，上下拖＝光束往上拉長／縮短）。
  * 亮著的燈會慢慢呼吸（明暗起伏），但不會自己關掉；顏色與角度記住最後的設定。
  */
-function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: number; height: number }) {
+function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number; width: number; height: number; zr: React.MutableRefObject<number> }) {
   const [aims, setAims] = useState<Aim[]>(() => PANELS.map(() => AIM0));
   const set = useCallback((i: number, f: (a: Aim) => Aim) => setAims((cur) => cur.map((a, k) => (k === i ? f(a) : a))), []);
   const loaded = useRef(false);
@@ -128,43 +128,56 @@ function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: nu
       </Svg>
       </Animated.View>
       {PANELS.map((p, i) => (
-        <PanelTouch key={p.word} s={s} x={p.x} y={p.y + dy} w={p.w} h={p.h} word={p.word} aim={aims[i]} onAim={(f) => set(i, f)} />
+        <PanelTouch key={p.word} s={s} zr={zr} x={p.x} y={p.y + dy} w={p.w} h={p.h} word={p.word} aim={aims[i]} onAim={(f) => set(i, f)} />
       ))}
     </View>
   );
 }
 
-/** 單片展板的觸控區：點一下換色、拖曳改角度。 */
-function PanelTouch({ s, x, y, w, h, word, aim, onAim }: { s: number; x: number; y: number; w: number; h: number; word: string; aim: Aim; onAim: (f: (a: Aim) => Aim) => void }) {
-  const start = useRef(aim);
+/**
+ * 單片展板的觸控區：點一下換色；手指拖曳＝光束的「頂端」跟著手指 1:1 移動（杜杜龍 2026-12-02：以前很難控制）。
+ * 觸控範圍比展板大（左右各多 8、上方多 30，光束拉長時也抓得到）；移動超過 4 像素才算拖曳；燈是關的時候一拖就自動開燈；
+ * 國旗前進時整個場景會放大（zr），拖曳距離要除以放大倍率，手指才對得準。
+ */
+function PanelTouch({ s, zr, x, y, w, h, word, aim, onAim }: { s: number; zr: React.MutableRefObject<number>; x: number; y: number; w: number; h: number; word: string; aim: Aim; onAim: (f: (a: Aim) => Aim) => void }) {
   const cur = useRef(aim);
   cur.current = aim;
+  const base = useRef({ tx: 0, ty: 0 }); // 開始拖曳時光束頂端（相對底部）的位置
+  const dragged = useRef(false);
+  const L = h - 20;
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false, // 拖到一半不被別的手勢（上下頁、下拉重新整理）搶走
         onPanResponderGrant: () => {
-          start.current = cur.current;
+          dragged.current = false;
+          const a = cur.current;
+          base.current = { tx: a.ax * a.ay, ty: a.ay * L };
         },
         onPanResponderMove: (_, g) => {
-          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) return;
-          const b = start.current;
-          if (b.c === 0) return; // 關燈時拖曳不動作
-          onAim((a) => ({ ...a, ax: Math.max(-70, Math.min(70, b.ax + g.dx / s)), ay: Math.max(0.35, Math.min(1.45, b.ay - g.dy / (h * s * 1.1))) }));
+          if (!dragged.current && Math.abs(g.dx) < 4 && Math.abs(g.dy) < 4) return;
+          const first = !dragged.current;
+          dragged.current = true;
+          const k = s * (zr.current || 1);
+          const ay = Math.max(0.35, Math.min(1.45, (base.current.ty - g.dy / k) / L));
+          const ax = Math.max(-70, Math.min(70, (base.current.tx + g.dx / k) / ay));
+          onAim((a) => ({ c: a.c === 0 && first ? randomOther(0, BEAM_COLORS.length) || 1 : a.c, ax, ay }));
         },
-        onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) onAim((a) => ({ ...a, c: randomOther(a.c, BEAM_COLORS.length) }));
+        onPanResponderRelease: () => {
+          if (!dragged.current) onAim((a) => ({ ...a, c: randomOther(a.c, BEAM_COLORS.length) }));
         },
       }),
-    [h, onAim, s],
+    [L, onAim, s, zr],
   );
   return (
     <View
       {...pan.panHandlers}
       accessibilityRole="button"
-      accessibilityLabel={`${word}展板投射燈：點一下換顏色，拖曳調整角度`}
+      accessibilityLabel={`${word}展板投射燈：點一下換顏色，拖曳調整光束`}
       {...(Platform.OS === "web" ? { dataSet: { noPullRefresh: "" } } : {})}
-      style={[{ position: "absolute", left: x * s, top: y * s, width: w * s, height: h * s }, (Platform.OS === "web" ? { touchAction: "none", cursor: "pointer" } : null) as object]}
+      style={[{ position: "absolute", left: (x - 8) * s, top: (y - 30) * s, width: (w + 16) * s, height: (h + 30) * s }, (Platform.OS === "web" ? { touchAction: "none", cursor: "grab", userSelect: "none" } : null) as object]}
     />
   );
 }
@@ -176,12 +189,20 @@ export function HallInterior({ width, height, zoom, down = 0 }: { width: number;
   const dy = Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy), [H0, dy]);
+  const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）
+  useEffect(() => {
+    if (!zoom) return;
+    const id = zoom.addListener(({ value }) => {
+      zr.current = value;
+    });
+    return () => zoom.removeListener(id);
+  }, [zoom]);
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#b98f3a" }}>
       {/* 牆、展板、光束、字一起：國旗前進時整體微微放大（最多 6%）、後退時縮回，營造景深；金幣不跟著動 */}
       <Animated.View style={[{ width, height }, zoom ? ({ transform: [{ scale: zoom }], transformOrigin: `50% ${Math.round(height * 0.27 + down)}px` } as object) : null]}>
       <SvgXml xml={wall} width={width} height={height} />
-      <Spotlights s={s} dy={dy} width={width} height={height} />
+      <Spotlights s={s} dy={dy} width={width} height={height} zr={zr} />
       {PANELS.map((p, i) => (
         <View key={p.word} pointerEvents="none" style={{ position: "absolute", left: p.x * s, top: (p.y + dy + p.h * 0.28) * s, width: p.w * s, alignItems: "center" }}>
           <Text style={{ fontFamily: serif, fontSize: p.size * s, letterSpacing: p.size * 0.12 * s, color: "#fffdf0", fontWeight: "600", textShadowColor: "rgba(0,0,0,.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{p.word}</Text>

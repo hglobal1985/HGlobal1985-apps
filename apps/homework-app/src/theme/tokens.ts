@@ -33,56 +33,6 @@ const pixel: Palette = {
   navPillText: "#4A2C14",
 };
 
-/** 花園手帳：牛皮紙桌面、奶油紙卡、玫瑰粉重點色。 */
-const garden: Palette = {
-  ...shared.light,
-  background: "#C9A574", // 牛皮紙
-  surface: "#FFF6E0", // 紙卡
-  surfaceMuted: "#F3E3BE",
-  border: "#A9854F",
-  text: "#5A3D22",
-  textMuted: "#8A6A44",
-  textOnAccent: "#FFFFFF",
-  accent: "#E0527A", // 玫瑰粉
-  accentSoft: "#FBE0E8",
-  accentText: "#B03A62",
-  warning: "#A8590C",
-  warningSoft: "#FFE8B8",
-  danger: "#B3261E",
-  dangerSoft: "#FBDAD2",
-  success: "#3F7A2A",
-  successSoft: "#E1F0CC",
-  tabBar: "#A9854F",
-  navBar: "#A9854F", // 底部選單＝厚紙板
-  navPill: "#FFF6E0",
-  navPillText: "#5A3D22",
-};
-
-/** 水彩藍天：淡藍水彩紙桌面、白色紙卡、天藍重點色。 */
-const ocean: Palette = {
-  ...shared.light,
-  background: "#BCD6E6",
-  surface: "#F8FCFF",
-  surfaceMuted: "#E0ECF5",
-  border: "#6A96B0",
-  text: "#2D4559",
-  textMuted: "#587286",
-  textOnAccent: "#FFFFFF",
-  accent: "#3B8FC2",
-  accentSoft: "#DCECF7",
-  accentText: "#27688F",
-  warning: "#A8590C",
-  warningSoft: "#FFE8B8",
-  danger: "#B3261E",
-  dangerSoft: "#FBDAD2",
-  success: "#2F7A52",
-  successSoft: "#D6EFE2",
-  tabBar: "#6A96B0",
-  navBar: "#6A96B0",
-  navPill: "#F8FCFF",
-  navPillText: "#2D4559",
-};
-
 /** 蠟筆塗鴉：奶油色作業簿紙、深紫墨線、粉紅重點色；底部選單用深紫（白色圖示才看得清楚）。 */
 const crayon: Palette = {
   ...shared.light,
@@ -108,5 +58,5 @@ const crayon: Palette = {
   navPillText: "#4A3A5A",
 };
 
-export const PALETTES: Record<ThemeId, Palette> = { pixel, garden, ocean, crayon, ada: crayon };
+export const PALETTES: Record<ThemeId, Palette> = { ada: crayon };
 export const colors: Record<ColorScheme, Palette> = { light: pixel, dark: pixel };

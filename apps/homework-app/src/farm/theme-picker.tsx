@@ -4,7 +4,7 @@ import { Sprite } from "./sprite";
 import { skinOf, THEMES, type ThemeId } from "./themes";
 import { GameText } from "./ui";
 
-/** 預覽小圖：用各風格自己的素材（theme 強制指定），所以沒選用的風格也看得到長相。 */
+/** 預覽小圖：用各佈景主題自己的素材（theme 強制指定）。 */
 function Preview({ id }: { id: ThemeId }) {
   const sk = skinOf(id);
   const bg = sk.table;
@@ -17,8 +17,8 @@ function Preview({ id }: { id: ThemeId }) {
 }
 
 /**
- * 畫面風格選擇（只有作業管理員會看到，放在作業設定頁；學員不能切換）。
- * 之後新增風格只要在 themes.ts 的 THEMES 加一筆，這裡會自動多一張卡片。
+ * 佈景主題選擇（只有作業管理員會看到，放在作業設定頁；學員不能切換）。
+ * 之後新增佈景主題只要在 themes.ts 的 THEMES 加一筆，這裡會自動多一張卡片。
  */
 export function ThemePicker({ value, onPick }: { value: ThemeId; onPick: (id: ThemeId) => void }) {
   return (
@@ -40,7 +40,7 @@ export function ThemePicker({ value, onPick }: { value: ThemeId; onPick: (id: Th
           </Pressable>
         );
       })}
-      <Text style={{ fontSize: 12, color: "#8a6a44" }}>這份作業的所有學員都會看到這個風格，學員自己不能換。</Text>
+      <Text style={{ fontSize: 12, color: "#8a6a44" }}>這份作業的所有學員都會看到這個佈景主題，學員自己不能換。</Text>
     </View>
   );
 }

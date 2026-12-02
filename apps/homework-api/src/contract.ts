@@ -4,8 +4,8 @@ export type ItemMode = "count" | "fixed" | "pass" | "score" | "stars" | "onsite"
 export type Kind = "photo" | "video" | "file" | "link" | "text";
 export type SubStatus = "draft" | "submitted" | "leader_ok" | "returned" | "graded";
 export type Role = "student" | "teacher" | "manager";
-/** 畫面風格編號（每份作業一個，只有該作業的管理員能指定；前端的風格登錄表在 apps/homework-app/src/farm/themes.ts，新增風格兩邊都要加）。 */
-export const THEME_IDS = ["garden", "pixel", "ocean", "crayon", "ada"] as const;
+/** 佈景主題編號（原「畫面風格」，杜杜龍 2026-12-02 更名；每份作業一個，只有該作業的管理員能指定；前端登錄表在 apps/homework-app/src/farm/themes.ts，新增佈景主題兩邊都要加）。目前只保留「美國總部亞達城」，其餘舊風格已永久刪除。 */
+export const THEME_IDS = ["ada"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export type GroupMode = "teacher" | "leader" | "self";
 export const GROUP_MODES: Record<GroupMode, string> = { teacher: "老師指定", leader: "屋長邀請", self: "學員自選" };

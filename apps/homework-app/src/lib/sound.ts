@@ -1,12 +1,12 @@
 /**
  * 音效與背景音樂（杜杜龍 2026-12-02：整個 App 點擊和滑動都要有音效，始終播放輕鬆歡樂的背景音樂）。
  * 全部用瀏覽器的 Web Audio 現場合成（沒有任何音檔、不用下載）：
- * - 點一下＝輕輕的「啵」；手指／滑鼠拖曳、滾輪＝輕輕的「咻」。
+ * - 點一下＝輕輕的「啵」；滑動國旗＝轉盤「搭答答」（拖曳的「咻」聲已移除）。
  * - 背景音樂＝C 大調五聲音階的輕快旋律＋和弦＋低音＋輕輕的節拍，C－Am－F－G 一直循環，音量很小。
  * - 瀏覽器規定要「第一次點畫面」之後才能出聲；之後一直播放，切到別的分頁／鎖屏就暫停。
  * - 右上角有喇叭鈕（「我的」頁也有開關），可以關掉；記住在這支裝置上（localStorage 鍵 homework.sound）。
  * - 杜杜龍 2026-12-02：超級管理員在「管理員」頁上傳的音樂（R2）優先，所有人隨機播放（播完隨機換下一首、不連續重複），
- *   音量固定為原曲的 20%（BGM_VOLUME）；一首都沒有、或讀取失敗時才退回上面現場合成的音樂。
+ *   音量固定為原曲的 20%（BGM_VOLUME，依人耳響度換算成振幅）；一首都沒有、或讀取失敗時才退回上面現場合成的音樂。
  * 目前只有網頁版會出聲（手機 App 版要另外加音檔，見 docs/rules/homework-app.md）。
  */
 import { useSyncExternalStore } from "react";
@@ -14,15 +14,23 @@ import { Platform } from "react-native";
 import { api, apiBlob } from "@/api/client";
 import type { MusicTrack } from "../../../homework-api/src/contract";
 
-const KEY = "homework.sound";
-let on = true;
+// 音樂與音效各有一個開關（杜杜龍 2026-12-02：點頭像進「我的」頁控制；不需要音量調整）；記住在這支裝置上
+const KEY = "homework.sound"; // 音樂（沿用舊鍵：以前關掉的人維持關）
+const KEY_SFX = "homework.sfx";
+let on = true; // 背景音樂
+let sfxOn = true; // 點擊與滑動音效
 try {
-  if (Platform.OS === "web" && typeof window !== "undefined") on = window.localStorage.getItem(KEY) !== "off";
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    on = window.localStorage.getItem(KEY) !== "off";
+    sfxOn = window.localStorage.getItem(KEY_SFX) !== "off";
+  }
 } catch {
   /* 讀不到就用預設（開） */
 }
 const subs = new Set<() => void>();
-export const useSoundOn = (): boolean => useSyncExternalStore((l) => (subs.add(l), () => subs.delete(l)), () => on, () => on);
+const sub = (l: () => void) => (subs.add(l), () => void subs.delete(l));
+export const useMusicOn = (): boolean => useSyncExternalStore(sub, () => on, () => on);
+export const useSfxOn = (): boolean => useSyncExternalStore(sub, () => sfxOn, () => sfxOn);
 
 type Ctx = { ac: AudioContext; master: GainNode; bgm: GainNode; sfx: GainNode };
 let C: Ctx | null = null;
@@ -104,6 +112,8 @@ function ensure(): Ctx | null {
 
 /** 背景音樂音量＝原曲的 20%（杜杜龍 2026-12-02）。 */
 export const BGM_VOLUME = 0.2;
+/** 人耳的響度大約跟振幅的 0.6 次方成正比，所以「聽起來只有原曲的 20%」要把振幅降到約 7%（單純乘 0.2 聽起來仍有約 38%，太大聲；杜杜龍 2026-12-02 回報）。 */
+const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6);
 let tracks: MusicTrack[] | null = null; // null＝還沒讀過
 let loading = false;
 let audio: HTMLAudioElement | null = null;
@@ -137,7 +147,7 @@ async function playRandom(c: Ctx): Promise<void> {
     audio.addEventListener("ended", () => void playRandom(c).catch(() => undefined));
     // 用 Web Audio 控音量（iPhone 的 <audio> 不能調音量）：原曲 × 20%，不經過其他音效的總音量
     audioGain = c.ac.createGain();
-    audioGain.gain.value = BGM_VOLUME;
+    audioGain.gain.value = BGM_GAIN;
     c.ac.createMediaElementSource(audio).connect(audioGain).connect(c.ac.destination);
   }
   audio.src = url;
@@ -184,7 +194,7 @@ function stopBgm(): void {
 
 /** 點一下的「啵」。 */
 export function playTap(): void {
-  const c = on ? ensure() : null;
+  const c = sfxOn ? ensure() : null;
   if (!c || c.ac.state !== "running") return;
   const t = c.ac.currentTime;
   const o = c.ac.createOscillator();
@@ -199,31 +209,31 @@ export function playTap(): void {
   o.start(t);
   o.stop(t + 0.14);
 }
-/** 滑動的「咻」。 */
-export function playSwipe(): void {
-  const c = on ? ensure() : null;
+/** 轉盤「搭」聲（杜杜龍 2026-12-02）：滑動國旗時，每轉過一面旗就響一下；兩個音交替（搭、答），滑得快就是「搭答答答」。 */
+let tickNo = 0;
+let lastTick = 0;
+export function playTick(): void {
+  const c = sfxOn ? ensure() : null;
   if (!c || c.ac.state !== "running") return;
-  const { ac } = c;
-  const t = ac.currentTime;
-  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.16), ac.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i += 1) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const src = ac.createBufferSource();
-  src.buffer = buf;
-  const f = ac.createBiquadFilter();
-  f.type = "bandpass";
-  f.frequency.setValueAtTime(900, t);
-  f.frequency.exponentialRampToValueAtTime(2600, t + 0.15);
-  f.Q.value = 1.2;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-  src.connect(f).connect(g).connect(c.sfx);
-  src.start(t);
+  const t = c.ac.currentTime;
+  if (t - lastTick < 0.03) return; // 太快就跳過幾下，避免糊成一團
+  lastTick = t;
+  tickNo += 1;
+  const f = tickNo % 2 ? 1250 : 980;
+  tone(c.sfx, c.ac, f, t, 0.045, "triangle", 0.34);
+  tone(c.sfx, c.ac, f * 2.1, t, 0.018, "square", 0.08);
 }
 
-export function setSoundOn(v: boolean): void {
+export function setSfxOn(v: boolean): void {
+  sfxOn = v;
+  try {
+    window.localStorage.setItem(KEY_SFX, v ? "on" : "off");
+  } catch {
+    /* 存不了就算了 */
+  }
+  subs.forEach((s) => s());
+}
+export function setMusicOn(v: boolean): void {
   on = v;
   try {
     window.localStorage.setItem(KEY, v ? "on" : "off");
@@ -238,39 +248,11 @@ export function setSoundOn(v: boolean): void {
 /** 安裝全站音效（根版面呼叫一次）：第一次點畫面開始播音樂；點一下＝啵、拖曳／滾輪＝咻；分頁隱藏時暫停。回傳解除函式。 */
 export function installSound(): () => void {
   if (Platform.OS !== "web" || typeof window === "undefined") return () => undefined;
-  let down = false;
-  let lx = 0;
-  let ly = 0;
-  let acc = 0;
-  let lastSwipe = 0;
-  const swipe = () => {
-    const n = Date.now();
-    if (n - lastSwipe < 140) return;
-    lastSwipe = n;
-    playSwipe();
-  };
-  const onDown = (e: PointerEvent) => {
+  // 只有「點一下」的音效；拖曳、滾輪的「咻」聲已永久移除（杜杜龍 2026-12-02：咖咖聲難聽）
+  const onDown = () => {
     startBgm();
-    down = true;
-    lx = e.clientX;
-    ly = e.clientY;
-    acc = 0;
     playTap();
   };
-  const onMove = (e: PointerEvent) => {
-    if (!down) return;
-    acc += Math.hypot(e.clientX - lx, e.clientY - ly);
-    lx = e.clientX;
-    ly = e.clientY;
-    if (acc > 60) {
-      acc = 0;
-      swipe();
-    }
-  };
-  const onUp = () => {
-    down = false;
-  };
-  const onWheel = () => swipe();
   const onVis = () => {
     if (!C) return;
     if (document.hidden) {
@@ -279,17 +261,9 @@ export function installSound(): () => void {
     } else if (on) startBgm();
   };
   window.addEventListener("pointerdown", onDown, true);
-  window.addEventListener("pointermove", onMove, true);
-  window.addEventListener("pointerup", onUp, true);
-  window.addEventListener("pointercancel", onUp, true);
-  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
   document.addEventListener("visibilitychange", onVis);
   return () => {
     window.removeEventListener("pointerdown", onDown, true);
-    window.removeEventListener("pointermove", onMove, true);
-    window.removeEventListener("pointerup", onUp, true);
-    window.removeEventListener("pointercancel", onUp, true);
-    window.removeEventListener("wheel", onWheel, true);
     document.removeEventListener("visibilitychange", onVis);
     stopBgm();
   };

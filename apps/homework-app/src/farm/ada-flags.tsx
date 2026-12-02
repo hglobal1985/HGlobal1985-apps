@@ -14,6 +14,7 @@ import { flash } from "@/kit";
 import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
 import { Squish } from "./fx";
+import { playTick } from "@/lib/sound";
 
 const INK = "#4a3a5a";
 const ROWS = AMWAY_MARKETS.length; // 一排＝一個國家，左右兩邊是同一面旗
@@ -33,7 +34,7 @@ const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
 type Pole = { m: Market; r: number; side: 0 | 1 };
 /** 每個國家一排：左右兩邊各插一面一樣的旗。 */
-const POLES: Pole[] = AMWAY_MARKETS.flatMap((m, r) => [{ m, r, side: 0 as const }, { m, r, side: 1 as const }]);
+const polesOf = (list: Market[]): Pole[] => list.flatMap((m, r) => [{ m, r, side: 0 as const }, { m, r, side: 1 as const }]);
 
 /** 刻字效果：淺色下緣＋深色上緣（網頁用雙層陰影；手機只有單層，留淺色下緣）。 */
 const engraved = {
@@ -51,11 +52,15 @@ const openSite = (m: Market) => {
 };
 
 export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
-  // 擺第一個的國旗＝安麗會員編號開頭的國家（找不到就台灣）
-  const first = useMemo(() => {
-    const i = AMWAY_MARKETS.findIndex((m) => m.code === (country || "TW").toUpperCase());
-    return i >= 0 ? i : Math.max(0, AMWAY_MARKETS.findIndex((m) => m.code === "TW"));
+  // 第一面旗＝安麗會員編號開頭的國家（杜杜龍 2026-12-02：要「排在第一個位置」，不是從中間開始；找不到就台灣），其餘依原順序接在後面
+  const list = useMemo(() => {
+    const code = (country || "TW").toUpperCase();
+    const i = AMWAY_MARKETS.findIndex((m) => m.code === code);
+    const k = i >= 0 ? i : AMWAY_MARKETS.findIndex((m) => m.code === "TW");
+    return k > 0 ? [AMWAY_MARKETS[k]!, ...AMWAY_MARKETS.slice(0, k), ...AMWAY_MARKETS.slice(k + 1)] : AMWAY_MARKETS;
   }, [country]);
+  const POLES = useMemo(() => polesOf(list), [list]);
+  const first = 0;
   const [pos, setPos] = useState(first);
   const posRef = useRef(first);
   const raf = useRef<number | null>(null);
@@ -64,6 +69,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
   const DRAG = STEP * 3.4; // 手指按住拖動時，多少像素＝前進一排（比慣性換算慢一點）
   const set = useCallback(
     (v: number) => {
+      if (Math.round(v) !== Math.round(posRef.current)) playTick(); // 轉過一面旗就「搭」一聲（杜杜龍 2026-12-02）
       posRef.current = v;
       setPos(v);
       // 四大基石展板：前進時整體平順地放大（最多約 26%）。不加來回晃動的成分：快速滑行時晃動會變成抖動
@@ -71,11 +77,11 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
     },
     [zoom],
   );
-  // 會員編號的國家資料晚一點才回來時，滑到那一面旗（只在還沒被手指動過時）
+  // 會員編號的國家資料晚一點才回來時，回到第一面旗（只在還沒被手指動過時）
   const touched = useRef(false);
   useEffect(() => {
-    if (!touched.current) set(first);
-  }, [first, set]);
+    if (!touched.current) set(0);
+  }, [list, set]);
   const stop = useCallback(() => {
     if (raf.current !== null) cancelAnimationFrame(raf.current);
     raf.current = null;
@@ -166,7 +172,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
   }, [STEP, glide, set, stop]);
 
   const front = clamp(Math.round(pos), 0, ROWS - 1);
-  const cur = AMWAY_MARKETS[front];
+  const cur = list[front];
   const poleH0 = Math.min(150, height * 0.42);
   const cx = width / 2;
   const kFar = 1 / (1 + K * FAR);

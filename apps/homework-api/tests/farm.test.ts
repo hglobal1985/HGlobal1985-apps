@@ -29,22 +29,14 @@ test("農場功能：自選小屋、送禮、日誌、任務與金幣、商店�
   const g1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 1 組" })).data.id;
   const g2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, { name: "第 2 組" })).data.id;
 
-  // 畫面風格：每份作業一個，只有該作業管理員能改，學員不能切換
-  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "garden", "預設花園手帳");
-  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "pixel" })).status, 403, "學員不能改風格");
-  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "nope" })).status, 400, "沒有這種風格");
-  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "pixel" })).status, 200);
-  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "pixel", "學員看到管理員選的風格");
-  assert.equal((await call<{ theme: string }[]>("amy", "GET", "/home")).data[0].theme, "pixel");
-  assert.equal((await call<{ theme: string }>("amy", "GET", `/items/${i1}`)).data.theme, "pixel");
-  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "ocean" })).status, 200, "水彩藍天");
-  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ocean");
-  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "crayon" })).status, 200, "蠟筆塗鴉");
-  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "crayon");
-  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "ada" })).status, 200, "美國總部亞達城");
-  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ada");
-  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "garden" })).status, 403, "學員仍不能改風格");
-  await call("admin1", "PATCH", `/activities/${id}`, { theme: "garden" });
+  // 佈景主題：目前只有「美國總部亞達城」；舊風格（花園手帳、像素農場、水彩藍天、蠟筆塗鴉）已永久刪除，舊資料一律當亞達城
+  assert.equal((await call<{ activity: { theme: string } }>("amy", "GET", `/activities/${id}`)).data.activity.theme, "ada", "預設亞達城");
+  assert.equal((await call("amy", "PATCH", `/activities/${id}`, { theme: "ada" })).status, 403, "學員不能改佈景主題");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "nope" })).status, 400, "沒有這種佈景主題");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "pixel" })).status, 400, "舊風格已刪除");
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { theme: "ada" })).status, 200);
+  assert.equal((await call<{ theme: string }[]>("amy", "GET", "/home")).data[0].theme, "ada");
+  assert.equal((await call<{ theme: string }>("amy", "GET", `/items/${i1}`)).data.theme, "ada");
 
   // 分組方式設定與自選小屋
   assert.equal((await call("amy", "PATCH", `/activities/${id}`, { groupMode: "self" })).status, 403, "只有管理員能改");

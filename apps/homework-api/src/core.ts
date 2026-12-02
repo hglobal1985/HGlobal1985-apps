@@ -138,7 +138,7 @@ export function settings(a: Row): ActivitySettings {
     peersSeeScores: !!a.peers_see_scores,
     groupMode: (["teacher", "leader", "self"].includes(String(a.group_mode)) ? a.group_mode : "teacher") as ActivitySettings["groupMode"],
     groupCap: num(a.group_cap),
-    theme: ((THEME_IDS as readonly string[]).includes(String(a.theme)) ? a.theme : "garden") as ThemeId,
+    theme: ((THEME_IDS as readonly string[]).includes(String(a.theme)) ? a.theme : "ada") as ThemeId,
     showPersonalRank: !!a.show_personal_rank,
     retentionUntil: retentionOf(a),
     filesPurgedAt: (a.files_purged_at as string) ?? null,
@@ -319,7 +319,7 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
     const group = a.group_id ? await db.prepare("SELECT name FROM groups WHERE id = ?").bind(a.group_id).first<Row>() : null;
     const card: ActivityCard = {
       id: String(a.id),
-      theme: ((THEME_IDS as readonly string[]).includes(String(a.theme)) ? a.theme : "garden") as ThemeId,
+      theme: ((THEME_IDS as readonly string[]).includes(String(a.theme)) ? a.theme : "ada") as ThemeId,
       title: String(a.title),
       startsOn: (a.starts_on as string) ?? null,
       endsOn: (a.ends_on as string) ?? null,

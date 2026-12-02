@@ -14,7 +14,7 @@ export function TitleScene({ children }: { children: ReactNode }) {
     return (
       <View style={{ flex: 1, backgroundColor: sk.table, overflow: "hidden" }}>
         {sk.hand ? <Floaters /> : null}
-        <View style={{ alignItems: "center", paddingTop: 36 }}>{(theme === "crayon" || theme === "ada") ? (
+        <View style={{ alignItems: "center", paddingTop: 36 }}>{theme === "ada" ? (
             <View>
               <Hop height={22} pause={700}><Sprite name="tomato" px={11} /></Hop>
               <Twinkle size={22} style={{ right: -14, top: 6 }} />
