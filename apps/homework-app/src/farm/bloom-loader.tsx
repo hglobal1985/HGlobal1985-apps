@@ -12,10 +12,20 @@ const PETAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><pa
 
 export function BloomLoader({ size = 40 }: { size?: number }) {
   const t = useRef(new Animated.Value(0)).current;
+  // 不用 Animated.loop（網頁版實測只播一次就停）：每一輪播完自己重新開始，直到元件消失
   useEffect(() => {
-    const a = Animated.loop(Animated.timing(t, { toValue: 1, duration: 2600, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
+    let alive = true;
+    const run = () => {
+      t.setValue(0);
+      Animated.timing(t, { toValue: 1, duration: 2600, easing: Easing.linear, useNativeDriver: false }).start(() => {
+        if (alive) run();
+      });
+    };
+    run();
+    return () => {
+      alive = false;
+      t.stopAnimation();
+    };
   }, [t]);
   const core = Math.round(size * 0.34);
   return (
