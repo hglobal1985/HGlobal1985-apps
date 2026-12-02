@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ActivityView, Certificate, FarmView, RankView, ShopView, ShowcaseEntry } from "@check/contract";
 import { api } from "@/api/client";
@@ -74,10 +74,11 @@ function AdaHall({ id }: { id: string }) {
   };
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
   const sc = box.w / 390;
-  const flagTop = Math.round(box.h * 0.27 + 18 * sc);
+  const flagTop = Math.round(box.h * 0.27 + 18 * sc); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
   const flagH = Math.max(160, Math.round(box.h - insets.bottom - 10 - 160 - flagTop));
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
+  const zoom = useRef(new Animated.Value(0)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
   useEffect(() => {
     const t = setTimeout(() => setFlagsOn(true), 0);
     return () => clearTimeout(t);
@@ -88,13 +89,7 @@ function AdaHall({ id }: { id: string }) {
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} />
-      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
-      {flagsOn ? (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-          <FlagDepth width={box.w} height={flagH} />
-        </View>
-      ) : null}
+      <HallInterior width={box.w} height={box.h} coins={farm.data?.coins} top={insets.top + 6} zoom={zoom} />
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
@@ -102,6 +97,13 @@ function AdaHall({ id }: { id: string }) {
           </View>
         ))}
       </View>
+      {/* 國旗畫在按鈕後面（上層）：走過身邊的巨大模糊旗子會蓋過按鈕，但不擋點擊 */}
+      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
+      {flagsOn ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
+          <FlagDepth width={box.w} height={flagH} zoom={zoom} />
+        </View>
+      ) : null}
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
