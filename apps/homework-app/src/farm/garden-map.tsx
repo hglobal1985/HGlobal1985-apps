@@ -81,6 +81,16 @@ function Teachers({ teachers, selected, onPick }: { teachers: GardenTeacher[]; s
   );
 }
 
+/** 組長／副組長標籤：放在名字右邊同一列（杜杜龍 2026-12-02）。 */
+function RoleBadge({ m, size }: { m: GardenMember; size: number }) {
+  if (!m.isLeader && !m.isVice) return null;
+  return (
+    <View style={{ flexShrink: 0, marginLeft: size * 0.3, backgroundColor: m.isLeader ? "#ffc928" : "#9ae6a0", borderWidth: Math.max(1.5, size / 7), borderColor: INK, borderRadius: size * 0.7, paddingHorizontal: size * 0.4 }}>
+      <Text style={{ fontSize: size, fontWeight: "900", color: INK }}>{m.isLeader ? "組長" : "副組長"}</Text>
+    </View>
+  );
+}
+
 /** 單座花園（memo：地圖移動時不重畫）。 */
 const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; selected: boolean; onPick: (m: GardenMember) => void }) {
   const xml = useMemo(() => (lod ? gardenSvg(m) : ""), [m, lod]);
@@ -94,7 +104,10 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
           <Avatar name={m.name} url={m.avatarUrl} sizePx={AV} />
         </View>
         {/* 名字跟著地圖一起縮小（杜杜龍 2026-12-02：縮小時名字也要在） */}
-        <Text numberOfLines={1} style={{ marginTop: 4, fontSize: 30, fontWeight: "900", color: m.mine ? "#1d4f9c" : INK, textShadowColor: "#fffdf0", textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</Text>
+        <View style={{ marginTop: 4, flexDirection: "row", alignItems: "center", maxWidth: 180 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 30, fontWeight: "900", color: m.mine ? "#1d4f9c" : INK, textShadowColor: "#fffdf0", textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</Text>
+          <RoleBadge m={m} size={20} />
+        </View>
       </Pressable>
     );
   }
@@ -108,17 +121,13 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
         </View>
         {m.prevPos != null && m.prevPos !== m.pos ? <Text style={{ fontSize: 16, fontWeight: "900", color: m.pos < m.prevPos ? "#2f9e44" : "#e03131" }}>{m.pos < m.prevPos ? "▲" : "▼"}</Text> : null}
       </View>
-      {m.isLeader || m.isVice ? (
-        <View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0, backgroundColor: m.isLeader ? "#ffc928" : "#9ae6a0", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{m.isLeader ? "組長" : "副組長"}</Text>
-        </View>
-      ) : null}
       {lod >= 1 ? (
-        <View style={{ position: "absolute", left: -10, right: -10, top: TILE - 6, alignItems: "center" }} pointerEvents="none">
+        <View style={{ position: "absolute", left: -20, right: -20, top: TILE - 6, alignItems: "center" }} pointerEvents="none">
           {/* 名字膠囊左邊放他的頭像（杜杜龍 2026-12-02） */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: m.mine ? "#3d8bf2" : "rgba(255,253,240,.94)", borderWidth: 2.5, borderColor: INK, borderRadius: 14, paddingLeft: 2, paddingRight: 8, paddingVertical: 1, maxWidth: TILE + 20 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: m.mine ? "#3d8bf2" : "rgba(255,253,240,.94)", borderWidth: 2.5, borderColor: INK, borderRadius: 14, paddingLeft: 2, paddingRight: 8, paddingVertical: 1, maxWidth: TILE + 40 }}>
             <View style={{ borderRadius: 11, overflow: "hidden", backgroundColor: "#fff" }}><Avatar name={m.name} url={m.avatarUrl} sizePx={22} /></View>
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: "900", color: m.mine ? "#fff" : INK }}>{m.mine ? `我・${m.name}` : m.name}</Text>
+            <RoleBadge m={m} size={12} />
           </View>
         </View>
       ) : null}
