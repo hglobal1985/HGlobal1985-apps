@@ -62,7 +62,7 @@ function loop(now: number) {
 }
 
 function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
-  const height = Math.round((width * 2) / 3);
+  const height = Math.round(width / market.ratio);
   const margin = Math.ceil(height * 0.14); // 上下留給波浪起伏的空間
   const ref = useRef<unknown>(null);
   useEffect(() => {
@@ -71,7 +71,7 @@ function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market
     if (!cv || !ctx) return;
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
     const pw = Math.max(8, Math.round(width * dpr));
-    const ph = Math.round((pw * 2) / 3);
+    const ph = Math.round(pw / market.ratio);
     const cols = Math.max(14, Math.min(96, Math.round(width / 1.5)));
     const colW = width / cols;
     const off = phase * 0.173;
@@ -163,7 +163,7 @@ const stripCount = (w: number) => (w >= 56 ? 8 : w >= 34 ? 5 : 4);
 
 function NativeClothFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
   const clock = useWind(animated);
-  const height = Math.round((width * 2) / 3);
+  const height = Math.round(width / market.ratio);
   const n = stripCount(width);
   const sw = width / n;
   const off = phase * 0.173;

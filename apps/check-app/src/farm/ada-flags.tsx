@@ -48,9 +48,14 @@ const openSite = (m: Market) => {
   else void Linking.openURL(m.url);
 };
 
-export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number }) {
-  const [pos, setPos] = useState(0);
-  const posRef = useRef(0);
+export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
+  // 擺第一個的國旗＝安麗會員編號開頭的國家（找不到就台灣）
+  const first = useMemo(() => {
+    const i = AMWAY_MARKETS.findIndex((m) => m.code === (country || "TW").toUpperCase());
+    return i >= 0 ? i : Math.max(0, AMWAY_MARKETS.findIndex((m) => m.code === "TW"));
+  }, [country]);
+  const [pos, setPos] = useState(first);
+  const posRef = useRef(first);
   const raf = useRef<number | null>(null);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const STEP = Math.max(90, height * 0.3); // 放手後的滑行速度換算（維持原本的慣性）
@@ -64,6 +69,11 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: numbe
     },
     [zoom],
   );
+  // 會員編號的國家資料晚一點才回來時，滑到那一面旗（只在還沒被手指動過時）
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!touched.current) set(first);
+  }, [first, set]);
   const stop = useCallback(() => {
     if (raf.current !== null) cancelAnimationFrame(raf.current);
     raf.current = null;
@@ -120,6 +130,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: numbe
         onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: () => {
           stop();
+          touched.current = true;
           start.current = posRef.current;
         },
         onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / DRAG, -0.3, ROWS - 0.7)),
@@ -193,7 +204,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: numbe
               onPress={() => (d > 0.6 ? glide(r) : flash(m.name, "點下方國名看官網"))}
               accessibilityRole="button"
               accessibilityLabel={`${m.name}國旗`}
-              style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round((FLAG_W * 2) / 3), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
+              style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round(FLAG_W / m.ratio), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
             >
               <View style={{ width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
                 <WavingFlag market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />

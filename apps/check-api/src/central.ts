@@ -78,6 +78,28 @@ export async function ownProfile(sub: string, token: string): Promise<{ name: st
 }
 
 /**
+ * 會員本人安麗會員編號的國家代碼（ISO 兩碼，例如 TW9475831 → TW）。只給本人看自己的；
+ * 即時向中央讀、只放記憶體 10 分鐘，不存資料庫。讀不到回 null（畫面改用台灣）。
+ */
+export async function ownCountry(sub: string, token: string): Promise<string | null> {
+  const r = await cached(`country:${sub}`, 600_000, async () => {
+    try {
+      const res = await callCentral(token, "/v1/me/profile");
+      if (!res?.ok) return null;
+      const b = (await res.json()) as { fields?: { member_number?: { value?: unknown } } };
+      const v = b.fields?.member_number?.value;
+      const first = (Array.isArray(v) ? v[0] : v) as { country?: unknown; number?: unknown } | string | undefined;
+      const raw = typeof first === "string" ? first : typeof first?.country === "string" && first.country ? first.country : typeof first?.number === "string" ? first.number : "";
+      const m = raw.trim().toUpperCase().match(/^[A-Z]{2}/);
+      return m ? m[0] : null;
+    } catch {
+      return null;
+    }
+  });
+  return r ?? null;
+}
+
+/**
  * 會員本人的獎銜中文名稱（只給本人看自己的；Amway 資料不存資料庫，只放記憶體 10 分鐘）。
  * 讀不到（沒有 amway 權限、不是 Amway 會員、沒填、選「無」）一律回 null，不影響其他功能。
  */

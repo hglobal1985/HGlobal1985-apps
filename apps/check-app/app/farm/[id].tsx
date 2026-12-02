@@ -16,7 +16,7 @@ import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { useFarmTheme, useSkin } from "@/farm/themes";
 import { Coin, CoinBadge, FarmBanner, FarmPanel, GameText } from "@/farm/ui";
-import { useData } from "@/state/session";
+import { useData, useSession } from "@/state/session";
 import { Btn, Chip, confirmSheet, Empty, flash, flashError, Loading, Note, Progress, Screen, Seg, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
@@ -53,6 +53,7 @@ function ClassicHall({ id }: { id: string }) {
  */
 function AdaHall({ id }: { id: string }) {
   useFullBleed();
+  const { me } = useSession();
   const farm = useData<FarmView>(`/activities/${id}/farm`);
   const act = useData<ActivityView>(`/activities/${id}`);
   const insets = useSafeAreaInsets();
@@ -97,7 +98,7 @@ function AdaHall({ id }: { id: string }) {
       {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
       {flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} />
+          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
         </View>
       ) : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
