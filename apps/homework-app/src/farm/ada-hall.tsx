@@ -179,8 +179,11 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
                 <T small muted>
                   {[statusText(a), teacher ? (a.role === "manager" ? "管理員" : "老師") : a.groupName ?? "尚未分組", teacher ? (a.toReview ? `待批改 ${a.toReview}` : "") : a.todo ? `待繳 ${a.todo}` : ""].filter(Boolean).join("・")}
                 </T>
+                {/* 標籤放在文字下方（杜杜龍 2026-12-02 截圖：標籤太寬把課程名稱擠成一字一行） */}
+                <View style={{ flexDirection: "row", marginTop: 6 }}>
+                  <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
+                </View>
               </View>
-              <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
             </View>
             {(teacher || a.isLeader || a.isVice) ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
