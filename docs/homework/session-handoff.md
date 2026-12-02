@@ -25,3 +25,10 @@
 - GitHub 範圍只有 `hglobal1985/HGlobal1985-apps`；要讀中央交接 Issue（`hglobal1985/id` #2）需用 `add_repo` 附加。
 - 成品頁面（Artifact）沒經杜杜龍同意不可用。
 - 規則段落一律寫進 `docs/rules/homework-app.md`，不要加回 `CLAUDE.md`。
+
+## 2026-12-02 交接（新對話先讀這段）
+- **線上**：繳作業 `homework`（https://homework.hglobal1985.com，Worker／D1／R2 都叫 homework；舊 check 已全部刪除、中央 `check` 已停用）；行動大學 `learn`。最新版本看 `GET /api/version`。
+- **畫面動線**：進 App 先到交誼廳（`app/farm/[id].tsx`，B 款彩虹弧按鈕、中央「切換作業」）→ 切換作業點一門作業＝進該作業的中央花園（`/activity/<id>` → `farm/ada-home.tsx`，藍天＋建築物＋一塊塊花圃）；交誼廳「後花園」＝同學地圖（`app/garden/[id].tsx`）。詳細規則在 `docs/rules/homework-app.md` 最後幾段（「交誼廳改版」「更正：中央花園要保留」等）。
+- **待辦／待決定**：①杜杜龍決定進 App 第一頁要不要改成中央花園（目前是交誼廳）；②手機 App 版的音效與背景音樂（目前只有網頁版，`src/lib/sound.ts` 用 Web Audio 合成，手機版需要音檔）；③星期日（12/6）後檢查 homework R2 `backups/` 有新備份，再看備份還原畫面（不要按還原）；④「三個專案」的第三個專案待杜杜龍告知。
+- **本機驗證**：`apps/homework-api/wrangler.local.jsonc`（不提交）＋ `npx expo export --platform web` ＋ `node apps/homework-api/scripts/embed-static.mjs` ＋ `wrangler dev -c wrangler.local.jsonc`，登入頁輸入 `s03`（學員）／`admin1`（超級管理員），種子資料自己用 API 建。
+- **部署**：`CLOUDFLARE_API_TOKEN=dummy npm run deploy -w @homework/api`、`npm run deploy -w @learn/launch`（需要環境變數 `CLOUDFLARE_ACCOUNT_ID`）。
