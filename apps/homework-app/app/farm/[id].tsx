@@ -83,7 +83,7 @@ function AdaHall({ id }: { id: string }) {
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
   const R = Math.min(box.w / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
   const sc = box.w / 390;
-  const DOWN = -12; // 四大基石展板往上提（杜杜龍 2026-12-02：騰出下方空間給國旗與按鈕）
+  const DOWN = 10; // 四大基石展板位置（杜杜龍 2026-12-02：先上提過，之後又要求往下移一些）
   const flagTop = Math.round(box.h * 0.27 + 18 * sc + DOWN); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
   // 弧形按鈕最上緣以上才是國旗走廊（國名標籤在走廊裡，不能被按鈕蓋住；杜杜龍 2026-12-02 回報 Mac 瀏覽器國名被遮）
   const flagH = Math.max(150, Math.round(box.h - insets.bottom - (106 + R) - flagTop)); // 到弧形按鈕最上緣為止

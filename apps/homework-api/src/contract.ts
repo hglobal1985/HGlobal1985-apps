@@ -317,3 +317,6 @@ export function gardenLayout(count: number): { x: number; y: number; ring: numbe
   }
   return out;
 }
+
+/** 遊戲背景音樂（超級管理員在「管理員」頁新增，所有人隨機播放）。 */
+export type MusicTrack = { id: string; title: string; size: number };
