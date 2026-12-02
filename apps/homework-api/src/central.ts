@@ -184,6 +184,26 @@ export async function ownCountry(sub: string, token: string): Promise<string | n
   return r ?? null;
 }
 
+/**
+ * 另一位會員的國家代碼（參觀同學花園時，旗桿掛他的國旗；杜杜龍 2026-12-02）：服務金鑰＋members/lookup（fields member_number，use=display），
+ * 取編號開頭的 ISO 兩碼。要杜杜龍在中央「平台設定」替繳作業勾選 member_number（沒勾中央回 403，這裡回 null＝畫面用台灣旗）。
+ * 獨立查詢，不跟獎銜／中心合在一起（欄位沒勾會讓整批失敗）。只放記憶體 10 分鐘，不存資料庫。
+ */
+export async function memberCountry(secret: string | undefined, sub: string): Promise<string | null> {
+  const hit = memo.get(`mcountry:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as string | null;
+  const got = (await serviceClient.lookupMembers(secret, [sub], ["member_number"], "display")).get(sub);
+  if (!got) return null;
+  const v = (got.fields as { member_number?: unknown } | undefined)?.member_number;
+  const raw0 = v && typeof v === "object" && "value" in v ? (v as { value?: unknown }).value : v;
+  const first = (Array.isArray(raw0) ? raw0[0] : raw0) as { country?: unknown; number?: unknown } | string | undefined;
+  const raw = typeof first === "string" ? first : typeof first?.country === "string" && first.country ? first.country : typeof first?.number === "string" ? first.number : "";
+  const m = raw.trim().toUpperCase().match(/^[A-Z]{2}/);
+  const out = m ? m[0] : null;
+  memo.set(`mcountry:${sub}`, { value: out, until: Date.now() + 600_000 });
+  return out;
+}
+
 const asText = (v: unknown, max = 60): string | null => {
   const raw = (v && typeof v === "object" && "value" in v ? (v as { value?: unknown }).value : v) as unknown;
   const first = Array.isArray(raw) ? raw[0] : raw;

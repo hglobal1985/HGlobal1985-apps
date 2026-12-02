@@ -45,12 +45,13 @@ export function ProfileCard({ name, avatarUrl, level, progress, rank, onPress, l
         </View>
         <View style={{ flexShrink: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {/* 名字在左（完整顯示）、獎銜在右同一列；空間不夠時獎銜縮短、太長用「…」 */}
+            <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 0, lineHeight: 15 }}>{name}</Text>
             {rank ? (
-              <View style={{ backgroundColor: "#ffb347", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 5 }}>
-                <Text style={{ fontSize: 10, fontWeight: "900", color: INK }} numberOfLines={1}>{rank}</Text>
+              <View style={{ flexShrink: 1, minWidth: 0, backgroundColor: "#ffb347", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 5 }}>
+                <Text style={{ fontSize: 10, fontWeight: "900", color: INK }} numberOfLines={1} ellipsizeMode="tail">{rank}</Text>
               </View>
             ) : null}
-            <Text style={{ fontSize: 13, fontWeight: "900", color: INK, flexShrink: 1, lineHeight: 15 }} numberOfLines={1}>{name}</Text>
           </View>
           <Text style={{ fontSize: 11, fontWeight: "900", color: INK, lineHeight: 13 }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
           <View style={{ height: 7, marginTop: 2, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>

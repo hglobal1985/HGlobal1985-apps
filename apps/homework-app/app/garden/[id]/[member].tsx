@@ -17,6 +17,7 @@ export default function MemberGarden() {
   const g = useData<GardenView>(`/activities/${id}/garden`);
   const act = useData<ActivityView>(`/activities/${id}`);
   // 獎銜來自整批預載的 cards（與後花園資訊卡同一份資料，顯示一致）
+  const ctry = useData<{ country: string | null }>(`/activities/${id}/garden/${member}/country`);
   const cards = useData<Record<string, { rank: string | null; center: string | null }>>(`/activities/${id}/garden/cards`);
   if (!g.data || !act.data) return <Screen title="花園">{g.error ? <Note tone="bad">{g.error}</Note> : <Loading />}</Screen>;
   const m = g.data.members.find((x) => x.memberId === member);
@@ -31,5 +32,5 @@ export default function MemberGarden() {
     return { ...l, items: items as never };
   });
   const v = { ...act.data, lessons, total: 0 } as ActivityView;
-  return <AdaHome v={v} guest={{ memberId: m.memberId, name: m.name, avatarUrl: m.avatarUrl, level: m.level, into: m.levelInto, need: m.levelNeed, rank: cards.data?.[m.memberId]?.rank ?? null, pets: m.pets, decos: m.decos }} />;
+  return <AdaHome v={v} guest={{ memberId: m.memberId, name: m.name, avatarUrl: m.avatarUrl, level: m.level, into: m.levelInto, need: m.levelNeed, rank: cards.data?.[m.memberId]?.rank ?? null, country: ctry.data?.country ?? null, pets: m.pets, decos: m.decos }} />;
 }
