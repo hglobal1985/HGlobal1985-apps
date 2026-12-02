@@ -25,27 +25,11 @@ import { butterflyXml, chickXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plaza
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { levelOf, titleOf } from "./fx-game";
-import { Sprite } from "./sprite";
+import { AdaTopBar, chip, INK, OutlinedText } from "./ada-topbar";
 import { Crop, type CropState } from "./ui";
 
-const INK = "#4a3a5a";
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/** 外圈深色描邊的字（遊戲標題字）。 */
-function OutlinedText({ children, size, color = "#fff", style }: { children: string; size: number; color?: string; style?: TextStyle }) {
-  const base: TextStyle = { fontSize: size, fontWeight: "900", textAlign: "center", ...style };
-  const offs: [number, number][] = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]];
-  return (
-    <View>
-      {offs.map(([x, y], i) => (
-        <Text key={i} style={[base, { position: "absolute", left: x, top: y, right: -x, color: INK }]}>{children}</Text>
-      ))}
-      <Text style={[base, { color }]}>{children}</Text>
-    </View>
-  );
-}
-
-const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
 
 type Row = { id: string; title: string; items: ItemCard[]; states: CropState[]; ratio: number; stars: number; pts: number; dueAt: string | null };
 
@@ -184,8 +168,6 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const wedges = useMemo(() => wedgesOf(n), [n]);
   const xml = useMemo(() => plazaXml(rows.map((r) => r.states)), [rows]);
   const lv = levelOf(v.total);
-  const into = (Math.max(0, v.total) % 10) / 10;
-  const starsAll = rows.reduce((a, r) => a + r.stars, 0);
 
   // 小雞走到選中的那一堂
   const chick = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -310,36 +292,8 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
           </Hop>
         </Animated.View>
       </View>
-      {/* 浮在場景上方的狀態列（左右各留出浮動按鈕的位置）與標題 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 72, top: insets.top + 6 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Squish onPress={() => router.push("/me")} accessibilityRole="button" accessibilityLabel="頭像（我的）">
-            <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: 3, paddingRight: 8 }]}>
-              <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 20, overflow: "hidden" }}>
-                <Avatar name={me?.name ?? "我"} url={me?.avatarUrl} sizePx={32} />
-              </View>
-              <View>
-                <Text style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`Lv${lv}`}</Text>
-                <View style={{ width: 44, height: 8, borderRadius: 4, borderWidth: 2, borderColor: INK, backgroundColor: "#fff", overflow: "hidden", marginTop: 1 }}>
-                  <View style={{ width: `${Math.round(into * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
-                </View>
-              </View>
-            </View>
-          </Squish>
-          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4 }]}>
-            <Sprite name="coin" px={1.3} />
-            <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>{v.total}</Text>
-          </View>
-          <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 4, flex: 1, justifyContent: "center" }]}>
-            <Sprite name="star" px={1.3} />
-            <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{`${starsAll}／${n * 3}`}</Text>
-          </View>
-        </View>
-        <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
-          <OutlinedText size={22}>{v.activity.title}</OutlinedText>
-          <OutlinedText size={11} color="#fff7c2">{`花園 Lv${lv}・${titleOf(lv)}`}</OutlinedText>
-        </View>
-      </View>
+      {/* 頂端工具列（首頁與交誼廳共用元件） */}
+      <AdaTopBar title={v.activity.title} total={v.total} />
       {/* 底部：目前這堂的資訊＋開始作業（浮在草地上，場景已把重要的花園留在它上方） */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 10, alignItems: "center", gap: 6 }}>
         {cur ? (

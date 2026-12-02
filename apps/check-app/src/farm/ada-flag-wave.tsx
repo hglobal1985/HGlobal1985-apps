@@ -25,8 +25,9 @@ const waveY = (u: number, t: number) => {
 const waveShade = (u: number, t: number) => 0.06 + 0.2 * Math.max(0, -Math.cos(Math.PI * 2 * t - u * WAVE_K)) * (0.4 + u);
 
 /** 一面隨風飄動的國旗（3:2）；memo：外層位置每格都在變，旗面本身不用跟著重畫。 */
-export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left" }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor }) {
-  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} />;
+export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean }) {
+  // animated＝false：只畫靜止的一格（交誼廳只讓正在檢視的那一排飄動，其他排不吃效能）
+  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} />;
 });
 
 // ───────── 網頁版：canvas ─────────
@@ -60,7 +61,7 @@ function loop(now: number) {
   loopId = live.size ? requestAnimationFrame(loop) : 0;
 }
 
-function CanvasFlag({ market, width, phase, anchor }: { market: Market; width: number; phase: number; anchor: FlagAnchor }) {
+function CanvasFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
   const height = Math.round((width * 2) / 3);
   const margin = Math.ceil(height * 0.14); // 上下留給波浪起伏的空間
   const ref = useRef<unknown>(null);
@@ -103,12 +104,24 @@ function CanvasFlag({ market, width, phase, anchor }: { market: Market; width: n
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.globalCompositeOperation = "source-over";
     };
-    live.add(draw);
-    if (!loopId) loopId = requestAnimationFrame(loop);
-    return () => {
-      live.delete(draw);
+    if (animated) {
+      live.add(draw);
+      if (!loopId) loopId = requestAnimationFrame(loop);
+      return () => {
+        live.delete(draw);
+      };
+    }
+    // 靜止：畫一格就好（圖還沒載好就隔一下再試，最多 40 次）
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const once = () => {
+      draw(0);
+      const got = rasters.get(`${market.code}@${pw}`);
+      if ((!got || got === "loading") && (tries += 1) < 40) timer = setTimeout(once, 120);
     };
-  }, [market, width, height, margin, phase, anchor]);
+    once();
+    return () => clearTimeout(timer);
+  }, [market, width, height, margin, phase, anchor, animated]);
   const dpr = typeof window === "undefined" ? 1 : Math.min(2.5, window.devicePixelRatio || 1);
   return (
     <View style={{ width, height }} pointerEvents="none">
@@ -126,8 +139,9 @@ function CanvasFlag({ market, width, phase, anchor }: { market: Market; width: n
 const wind = new Animated.Value(0);
 let windUsers = 0;
 let windLoop: Animated.CompositeAnimation | null = null;
-function useWind(): Animated.Value {
+function useWind(on: boolean): Animated.Value {
   useEffect(() => {
+    if (!on) return;
     windUsers += 1;
     if (!windLoop) {
       windLoop = Animated.loop(Animated.timing(wind, { toValue: 1, duration: CYCLE * 1000, easing: Easing.linear, useNativeDriver: true }));
@@ -141,14 +155,14 @@ function useWind(): Animated.Value {
         wind.setValue(0);
       }
     };
-  }, []);
+  }, [on]);
   return wind;
 }
 const KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
 const stripCount = (w: number) => (w >= 56 ? 8 : w >= 34 ? 5 : 4);
 
-function NativeClothFlag({ market, width, phase, anchor }: { market: Market; width: number; phase: number; anchor: FlagAnchor }) {
-  const clock = useWind();
+function NativeClothFlag({ market, width, phase, anchor, animated }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean }) {
+  const clock = useWind(animated);
   const height = Math.round((width * 2) / 3);
   const n = stripCount(width);
   const sw = width / n;
@@ -157,8 +171,8 @@ function NativeClothFlag({ market, width, phase, anchor }: { market: Market; wid
     <View style={{ width, height }} pointerEvents="none">
       {Array.from({ length: n }, (_, i) => {
         const u = anchor === "left" ? (i + 0.5) / n : 1 - (i + 0.5) / n;
-        const ty = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
-        const sh = clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
+        const ty = !animated ? (waveY(u, off) / 100) * height : clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => (waveY(u, t + off) / 100) * height) });
+        const sh = !animated ? waveShade(u, off) : clock.interpolate({ inputRange: KEYS, outputRange: KEYS.map((t) => waveShade(u, t + off)) });
         return (
           <Animated.View key={i} style={{ position: "absolute", left: i * sw, top: 0, width: sw + 0.7, height, overflow: "hidden", transform: [{ translateY: ty }] }}>
             <View style={{ position: "absolute", left: -(i * sw), top: 2, width, height: height - 4 }}>

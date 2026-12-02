@@ -170,7 +170,7 @@ export type Notice = { id: string; title: string; body: string; link: string; re
 export type LearnNotices = { available: boolean; origin: string; categories: string[]; notices: Notice[] };
 
 /** staff＝在任何一份作業是老師、管理員或組長（底部選單顯示「批改」）；toReview＝等他處理的作業份數。 */
-export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number };
+export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null };
 
 export const DEFAULT_KINDS: Record<ItemMode, Kind[]> = {
   count: ["photo", "video", "text"],
