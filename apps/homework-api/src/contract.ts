@@ -305,7 +305,7 @@ export function gardenLayout(count: number): { x: number; y: number; ring: numbe
   const out: { x: number; y: number; ring: number }[] = [];
   let ring = 1;
   while (out.length < count) {
-    const r = GARDEN_CELL * (1.15 + (ring - 1) * 1.0);
+    const r = GARDEN_CELL * (1.65 + (ring - 1) * 1.0); // 第一圈要離開中央廣場（地球與萬國旗）
     const cap = Math.max(5, Math.floor((2 * Math.PI * r) / GARDEN_CELL));
     const n = Math.min(cap, count - out.length);
     const off = ring * 0.55; // 每圈錯開一點角度，看起來不呆板

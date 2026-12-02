@@ -7,7 +7,8 @@
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View, type TextStyle } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { goBack } from "@/kit";
 import { useSession } from "@/state/session";
@@ -31,6 +32,23 @@ export function rememberActivity(id: string): void {
   if (id && id !== lastActivity) {
     lastActivity = id;
     subs.forEach((s) => s());
+    try {
+      if (Platform.OS === "web") window.localStorage.setItem(LAST_KEY, id);
+      else void SecureStore.setItemAsync(LAST_KEY, id);
+    } catch {
+      /* 存不了就算了（下次進來選第一份作業） */
+    }
+  }
+}
+const LAST_KEY = "homework.last-activity";
+/** 上次進入的作業（開 App 時直接進它的交誼廳；杜杜龍 2026-12-02）。讀不到為 null。 */
+export async function getLastActivity(): Promise<string | null> {
+  if (lastActivity) return lastActivity;
+  try {
+    const v = Platform.OS === "web" ? window.localStorage.getItem(LAST_KEY) : await SecureStore.getItemAsync(LAST_KEY);
+    return v || null;
+  } catch {
+    return null;
   }
 }
 let fullBleed = false;
@@ -138,7 +156,8 @@ export function AdaDock() {
   if (hide) return null;
   const unread = me?.unread ?? 0;
   const top = insets.top + 6;
-  const showMail = home || path === "/";
+  // 交誼廳就是進 App 的第一頁（杜杜龍 2026-12-02）：右上角是「老師回覆」，不是 ✕
+  const showMail = home || path === "/" || /^\/farm\/[^/]+$/.test(path);
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
       <View style={{ position: "absolute", right: 6, top }}>
@@ -149,10 +168,8 @@ export function AdaDock() {
           }} />
         ) : (
           <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
-            // 交誼廳的 ✕：固定回到這份作業的大花園（不是繳作業首頁）；其他頁面回到上一頁
-            const hall = /^\/farm\/([^/]+)$/.exec(path);
-            if (hall) router.replace(`/activity/${hall[1]}` as never);
-            else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
+            // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；其他頁面回到上一頁
+            if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
             else goBack();
           }} />
         )}

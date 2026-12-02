@@ -7,7 +7,6 @@ import { useFeature } from "@/lib/app-mode";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
 import { Tour } from "@/farm/tour";
-import { FarmBanner } from "@/farm/ui";
 import { useState } from "react";
 import { InstallCard } from "@/ui/install-card";
 import { Avatar, Btn, Card, confirmSheet, flash, flashError, Screen, Section, T } from "@/kit";
@@ -19,13 +18,29 @@ export default function MePage() {
   const [tour, setTour] = useState(false);
   return (
     <Screen title="我的" back={false}>
-        <FarmBanner title="我的小屋" sub="歡迎回家" />
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Avatar name={me?.name || "會員"} url={me?.avatarUrl} sizePx={56} />
-          <View style={{ flex: 1 }}>
-            <T bold>{me?.name || "會員"}</T>
-            <T tiny muted>{me?.superAdmin ? "超級管理員・" : ""}資料來自會員中心</T>
+        {/* 個人資訊（杜杜龍 2026-12-02）：頭像＋暱稱、中心、獎銜、安麗編號、上手白金、上手鑽石；整張點一下直接到中央會員中心。上方的動畫橫幅已移除。 */}
+        <Card onPress={() => openMemberCenter().catch(flashError)} style={{ gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Avatar name={me?.name || "會員"} url={me?.avatarUrl} sizePx={64} />
+            <View style={{ flex: 1 }}>
+              <T bold>{me?.profile?.nickname || me?.name || "會員"}</T>
+              <T tiny muted>{me?.superAdmin ? "超級管理員・" : ""}資料來自會員中心，點一下前往修改</T>
+            </View>
+            <T muted>›</T>
           </View>
+          {[
+            ["暱稱", me?.profile?.nickname || me?.name],
+            ["中心", me?.profile?.center],
+            ["獎銜", me?.profile?.rank],
+            ["安麗編號", me?.profile?.memberNo],
+            ["上手白金", me?.profile?.uplinePlatinum],
+            ["上手鑽石", me?.profile?.uplineDiamond],
+          ].map(([k, v]) => (
+            <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <T small muted style={{ width: 72 }}>{k}</T>
+              <T style={{ flex: 1 }}>{v || "—"}</T>
+            </View>
+          ))}
         </Card>
         <Section title="我的作業檔案" />
         {(home.data ?? []).filter((a) => !a.pending).map((a) => (

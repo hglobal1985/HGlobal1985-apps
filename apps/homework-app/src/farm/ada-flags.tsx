@@ -27,6 +27,8 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
 const opacityOf = (d: number) => (d < 0 ? clamp((1 + d / PASS) / 0.35, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));
 const blurOf = (d: number) => (d < 0 ? clamp(-d * 2.2, 0, 3) : 0);
+/** 遠方景深（杜杜龍 2026-12-02）：越遠越模糊（螢幕上的模糊半徑，像素）；近的兩排清楚，之後逐排變糊，最遠約 2 像素。 */
+const farBlurOf = (d: number) => (d > 1.6 ? clamp((d - 1.6) * 0.3, 0, 2.2) : 0);
 const tierOf = (d: number) => (d < 2.6 ? FLAG_W : d < 5.6 ? 46 : 30);
 
 type Pole = { m: Market; r: number; side: 0 | 1 };
@@ -187,8 +189,10 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
         const tier = tierOf(d);
         const left = side === 0;
         const poleX = left ? cx - (cx - 14) * kx : cx + (cx - 14) * kx;
-        const b = blurOf(d);
-        const blur = b > 0.4 ? (Platform.OS === "web" ? { filter: `blur(${b.toFixed(1)}px)` } : { filter: [{ blur: b }] }) : null;
+        // 走過身邊的旗子用螢幕像素；遠方的旗子整組縮小了（k 很小），模糊半徑要先除以縮放，縮小後才是想要的螢幕像素
+        const b = d < 0 ? blurOf(d) : farBlurOf(d) / Math.max(k, 0.1);
+        const bq = Math.round(b * 2) / 2; // 每 0.5 像素換一檔，滑動時不用每一格重算濾鏡
+        const blur = bq >= 0.5 ? (Platform.OS === "web" ? { filter: `blur(${bq.toFixed(1)}px)` } : { filter: [{ blur: bq }] }) : null;
         return (
           <View
             key={`${m.code}${side}`}
@@ -206,7 +210,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
               accessibilityLabel={`${m.name}國旗`}
               style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round(FLAG_W / m.ratio), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
             >
-              <View style={{ width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
+              <View style={{ position: "absolute", [left ? "left" : "right"]: 0, top: 0, width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
                 <WavingFlag market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
               </View>
             </Squish>
