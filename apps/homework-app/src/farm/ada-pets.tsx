@@ -53,7 +53,7 @@ function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY:
     setFace(tx >= cur.current.x ? 1 : -1);
     Animated.parallel([
       Animated.timing(pos, { toValue: { x: tx, y: ty }, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
-      Animated.loop(Animated.sequence([Animated.timing(hop, { toValue: -5, duration: 190, useNativeDriver: false }), Animated.timing(hop, { toValue: 0, duration: 190, useNativeDriver: false })]), { iterations: Math.max(1, Math.round(ms / 380)) }),
+      Animated.sequence(Array.from({ length: Math.max(1, Math.round(ms / 380)) }, () => Animated.sequence([Animated.timing(hop, { toValue: -5, duration: 190, useNativeDriver: false }), Animated.timing(hop, { toValue: 0, duration: 190, useNativeDriver: false })])).flat()),
     ]).start(({ finished }) => {
       if (!alive.current) return;
       if (!finished) {
