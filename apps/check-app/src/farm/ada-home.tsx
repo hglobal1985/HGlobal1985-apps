@@ -20,10 +20,10 @@ import { useFullBleed } from "./ada-dock";
 import { Avatar, Sheet, T } from "@/kit";
 import { useData, useSession } from "@/state/session";
 import type { Wallet } from "@check/contract";
-import type { ArtName } from "./art";
+import { GardenPets, type PetKind } from "./ada-pets";
 import { TW_MARKET } from "./ada-flag-tw";
 import { WavingFlag } from "./ada-flag-wave";
-import { butterflyXml, chickXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { levelOf, titleOf } from "./fx-game";
@@ -126,8 +126,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const { me } = useSession();
   // 外觀商店買的小動物與裝飾：直接出現在大花園（有裝備的優先；以前買了沒裝備的也會顯示）
   const wallet = useData<Wallet>("/farm/wallet").data;
-  const petId = wallet?.equipped.find((x) => x.startsWith("pet_")) ?? wallet?.owned.find((x) => x.startsWith("pet_"));
-  const pet: ArtName | null = petId === "pet_cat" ? "cat" : petId === "pet_bunny" ? "bunny" : petId === "pet_dog" ? "dog" : null;
+  const pets: PetKind[] = ["chick", ...(["pet_cat", "pet_bunny", "pet_dog"] as const).filter((id) => wallet?.owned.includes(id)).map((id): PetKind => (id === "pet_cat" ? "cat" : id === "pet_bunny" ? "bunny" : "dog"))];
   const hasRainbow = !!wallet?.owned.includes("deco_rainbow");
   const hasFlowers = !!wallet?.owned.includes("deco_flowers");
   const insets = useSafeAreaInsets();
@@ -177,16 +176,6 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const wedges = useMemo(() => wedgesOf(n), [n]);
   const xml = useMemo(() => plazaXml(rows.map((r) => r.states)), [rows]);
   const lv = levelOf(v.total);
-
-  // 小雞走到選中的那一堂
-  const chick = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  useEffect(() => {
-    const w = wedges[idx];
-    if (!w) return;
-    const to = { x: (w.cx + 34) * s - 19, y: (w.cy - 40) * s - 8 };
-    if (reduce) chick.setValue(to);
-    else Animated.spring(chick, { toValue: to, friction: 6, tension: 90, useNativeDriver: false }).start();
-  }, [idx, wedges, s, reduce, chick]);
 
   // 目前這堂的花圃輪廓一閃一閃
   const pulse = useRef(new Animated.Value(0.35)).current;
@@ -297,11 +286,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         {hasRainbow ? <Sprite name="rainbow" px={Math.max(3, Math.round(W / 70))} style={{ position: "absolute", left: W * 0.12, top: 4, opacity: 0.85 }} /> : null}
         {hasFlowers ? [0.04, 0.84].map((fx) => <Sprite key={fx} name="flowers" px={2.6} style={{ position: "absolute", left: W * fx, top: (PLANTER.cy + PLANTER.ry + 40) * s }} />) : null}
         <Butterfly w={W} />
-        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, transform: chick.getTranslateTransform() }}>
-          <Hop height={9} pause={700}>
-            {pet ? <Sprite name={pet} px={2.4} /> : <SvgXml xml={chickXml} width={38} height={38} />}
-          </Hop>
-        </Animated.View>
+        <GardenPets pets={pets} width={W} minY={Math.round((GLOBE.cy + GLOBE.r + 58) * s)} maxY={Math.round((PLANTER.cy + PLANTER.ry + 36) * s)} />
       </View>
       {/* 頂端工具列（首頁與交誼廳共用元件） */}
       <AdaTopBar title={v.activity.title} total={v.total} />
