@@ -21,7 +21,7 @@ import { Avatar, Sheet, T } from "@/kit";
 import { useSession } from "@/state/session";
 import { AMWAY_MARKETS } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flags";
-import { butterflyXml, chickXml, cloudXml, fillOf, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
+import { butterflyXml, chickXml, cloudXml, globeSvg, GLOBE, HALL, PLANTER, plazaXml, POLE, SIGN, VIEW_H, VIEW_W, wedgesOf } from "./ada-art";
 import { useReduceMotion } from "./anim";
 import { Hop, Squish, StarsRow, Twinkle, useWiggle } from "./fx";
 import { levelOf, titleOf } from "./fx-game";
@@ -182,7 +182,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
   const idx = Math.max(0, rows.findIndex((r) => r.id === sel));
   const cur = rows[idx];
   const wedges = useMemo(() => wedgesOf(n), [n]);
-  const xml = useMemo(() => plazaXml(rows.map((r) => fillOf(r.ratio))), [rows]);
+  const xml = useMemo(() => plazaXml(rows.map((r) => r.states)), [rows]);
   const lv = levelOf(v.total);
   const into = (Math.max(0, v.total) % 10) / 10;
   const starsAll = rows.reduce((a, r) => a + r.stars, 0);
@@ -235,7 +235,7 @@ function AdaHomeScene({ v }: { v: ActivityView }) {
         <SvgXml xml={xml} width={W} height={plazaH} />
         <Cloud x={W * 0.04} y={W * 0.1} w={64} ms={9000} />
         <Cloud x={W * 0.6} y={W * 0.16} w={52} ms={12000} delay={1500} />
-        <View pointerEvents="none" style={{ position: "absolute", left: 24 * s, top: (HALL.y + 24) * s }}>
+        <View pointerEvents="none" style={{ position: "absolute", left: 24 * s, top: (HALL.y + 50) * s }}>
           <Hop height={5} pause={1800}>
             <View style={{ backgroundColor: "#ffd23f", borderWidth: 3, borderColor: INK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 1 }}>
               <Text style={{ fontSize: 15, fontWeight: "900", color: INK }}>交誼廳</Text>
