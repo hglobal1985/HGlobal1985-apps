@@ -6,6 +6,7 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
+import { decoLayout } from "./farm.ts";
 import { memberCardInfo, memberCardInfos, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
@@ -117,6 +118,15 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
   // 獎銜不在這裡查（中央查詢要等外部服務、會拖慢整張地圖）：前端另外呼叫 /garden/cards 整批取得再合併（杜杜龍 2026-12-02：後花園讀取太慢）
   const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: null }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
+});
+
+/** 參觀同學花園時，他的擺設配置（這門課程的成員才看得到）。 */
+on("GET", "/activities/:id/garden/:member/layout", async (c, [id, member]) => {
+  const a = await access(c, id);
+  needActive(a);
+  const m = await c.env.DB.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
+  if (!m) fail(404, "找不到這位同學");
+  return decoLayout(c.env.DB, String(member));
 });
 
 /** 整批的獎銜與中心（後花園一開就載入，點同學或老師的資訊卡時立刻有資料；杜杜龍 2026-12-02）。回傳 { 會員編號: { rank, center } }。 */

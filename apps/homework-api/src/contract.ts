@@ -335,6 +335,9 @@ export function dealsOf(day: string, ids: string[]): Map<string, number> {
 export const dealPrice = (base: number, zhe: number): number => Math.max(1, Math.round((base * zhe) / 10));
 /** 超級管理員改價的範圍。 */
 export const SHOP_PRICE_LIMITS: [number, number] = [1, 9999];
+/** 擺設在中央花園的配置：x、y＝螢幕內位置比例（中心點，0～1）、s＝放大倍率；沒有紀錄的用預設位置。該會員所有課程通用。 */
+export type DecoLayout = Record<string, { x: number; y: number; s: number }>;
+export const DECO_SCALE: [number, number] = [0.5, 3];
 /** 任務板：條件達成後到任務板「領獎勵」，每件只能領一次。 */
 export const TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
   { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 10, goal: 1 },

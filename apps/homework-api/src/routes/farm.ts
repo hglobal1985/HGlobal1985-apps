@@ -5,7 +5,7 @@
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
  */
-import { COSMETICS, SHOP_PRICE_LIMITS, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
+import { COSMETICS, DECO_SCALE, SHOP_PRICE_LIMITS, type DecoLayout, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
 import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, now, num, on, rid, settings, str, superAdmin } from "../core.ts";
 
@@ -87,6 +87,25 @@ on("POST", "/farm/shop/buy", async (c, _p, req) => {
     c.env.DB.prepare("INSERT INTO cosmetics (member_id, item_id, equipped) VALUES (?, ?, 1)").bind(c.sub, item.id),
   ]);
   return wallet(c.env.DB, c.sub);
+});
+/** 某位會員的擺設配置（買過的、有擺過位置的）。 */
+export async function decoLayout(db: D1Database, sub: string): Promise<DecoLayout> {
+  const rows = (await db.prepare("SELECT item_id, x, y, sc FROM cosmetics WHERE member_id = ? AND x IS NOT NULL AND y IS NOT NULL").bind(sub).all<Row>()).results;
+  const out: DecoLayout = {};
+  for (const r of rows) out[String(r.item_id)] = { x: Number(r.x), y: Number(r.y), s: Number(r.sc ?? 1) };
+  return out;
+}
+on("GET", "/farm/layout", async (c) => decoLayout(c.env.DB, c.sub));
+/** 記住擺設的最後位置與大小（只有買過的裝飾；位置一定在螢幕內，所以 x、y 限制在 0～1）。 */
+on("PUT", "/farm/layout", async (c, _p, req) => {
+  const b = await body(req);
+  const item = COSMETICS.find((x) => x.id === str(b.id, 40));
+  if (!item || item.kind !== "deco") return fail(404, "沒有這件擺設");
+  const x = Number(b.x), y = Number(b.y), s = Number(b.s);
+  if (![x, y, s].every(Number.isFinite)) fail(400, "位置或大小不正確");
+  const r = await c.env.DB.prepare("UPDATE cosmetics SET x = ?, y = ?, sc = ? WHERE member_id = ? AND item_id = ?").bind(Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), Math.min(DECO_SCALE[1], Math.max(DECO_SCALE[0], s)), c.sub, item.id).run();
+  if (!r.meta?.changes) fail(400, "你還沒買這件");
+  return decoLayout(c.env.DB, c.sub);
 });
 on("POST", "/farm/shop/equip", async (c, _p, req) => {
   const b = await body(req);

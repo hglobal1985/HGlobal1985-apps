@@ -25,7 +25,7 @@ export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>>
   coin_ledger: ["id", "member_id", "activity_id", "delta", "reason", "ref", "created_at"],
   app_settings: ["key", "value", "updated_at"],
   music_tracks: ["id", "title", "r2_key", "content_type", "size", "created_by", "created_at"],
-  cosmetics: ["member_id", "item_id", "equipped", "bought_at"],
+  cosmetics: ["member_id", "item_id", "equipped", "bought_at", "x", "y", "sc"],
 };
 
 /** 測試用：直接給設定（不連中央）。 */
