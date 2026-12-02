@@ -73,26 +73,6 @@ export async function refreshPerson(c: Ctx): Promise<void> {
     .run();
 }
 
-// ───────────── 簡易數字代碼 ─────────────
-/**
- * 加入碼、邀請碼（杜杜龍 2026-12-02）：一律用簡易的 4 位數數字（1000～9999）；4 位數用完（連續抽不到沒用過的）就自動多一位。
- * 加入碼（課程、小組）和邀請碼放在不同的網址（/join、/invite），各自檢查不重複。
- */
-export async function numericCode(db: D1Database, kind: "join" | "invite"): Promise<string> {
-  for (let digits = 4; digits < 12; digits += 1) {
-    for (let i = 0; i < 25; i += 1) {
-      const lo = 10 ** (digits - 1);
-      const code = String(lo + Math.floor(Math.random() * 9 * lo));
-      const used =
-        kind === "join"
-          ? await db.prepare("SELECT 1 AS x FROM activities WHERE join_code = ? UNION ALL SELECT 1 FROM groups WHERE join_code = ?").bind(code, code).first()
-          : await db.prepare("SELECT 1 AS x FROM invites WHERE code = ?").bind(code).first();
-      if (!used) return code;
-    }
-  }
-  return rid(16);
-}
-
 // ───────────── 權限 ─────────────
 export type Membership = { role: Role; status: string; groupId: string | null; isLeader: boolean; isVice: boolean } | null;
 export async function membership(db: D1Database, activityId: string, sub: string): Promise<Membership> {

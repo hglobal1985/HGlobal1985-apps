@@ -4,7 +4,7 @@ import { LEVELS, levelIcon, levelTitle, type LevelView } from "@homework/contrac
 import { useData } from "@/state/session";
 import { Card, Section, T } from "@/kit";
 
-/** 「我的」頁最上面的等級卡（杜杜龍 2026-12-02）：一直顯示等級、稱號、經驗值進度條；升級表（Lv1～Lv30，每級有專屬小圖示與稱號）預設收起，展開後在表格裡捲動。 */
+/** 「我的」頁最上面的等級卡（杜杜龍 2026-12-02）：一直顯示等級、稱號、經驗值進度條；升級表（Lv1～Lv50，每級有專屬小圖示與稱號）預設收起，展開後在表格裡捲動。 */
 export function LevelCard() {
   const { data } = useData<LevelView>("/levels");
   const [open, setOpen] = useState(false);
@@ -35,10 +35,10 @@ export function LevelCard() {
       {open ? (
         <>
           <T small>{`等級跨所有課程累積、沒有上限。每得 1 分 ＋${r.pointXp} 經驗，每繳交 1 項作業 ＋${r.submitXp} 經驗。目前已評分 ${m.points} 分、已繳交 ${m.submitted} 項。`}</T>
-          <Section title="升級表（Lv30 之後沿用 Lv30 的稱號，等級繼續往上）" />
+          <Section title="升級表（Lv50 之後沿用 Lv50 的稱號，等級繼續往上）" />
           <View style={{ borderWidth: 2, borderColor: "#4a3a5a", borderRadius: 10, overflow: "hidden" }}>
             <Row head cells={["等級", "稱號", "累積經驗"]} />
-            <ScrollView style={{ maxHeight: 280 }} nestedScrollEnabled showsVerticalScrollIndicator>
+            <ScrollView style={{ maxHeight: 190 }} nestedScrollEnabled showsVerticalScrollIndicator>
               {rows.map((x) => (
                 <Row key={x.lv} on={x.lv === m.level} cells={[`${levelIcon(x.lv)} Lv${x.lv}`, levelTitle(x.lv), String(x.xp)]} />
               ))}

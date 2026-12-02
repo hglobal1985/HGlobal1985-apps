@@ -15,8 +15,16 @@ import { PANELS, W0 } from "./ada-panels";
 import { nextScope } from "./svg-ids";
 
 const INK = "#4a3a5a";
-/** 投射燈 12 種狀態：0＝關燈，1～11＝十一種顏色。 */
-const BEAM_COLORS = ["", "#ff1230", "#ff7a00", "#ffee00", "#8dff00", "#00ff6a", "#00f0ff", "#0a5cff", "#6a1bff", "#e100ff", "#ff0a9c", "#ffffff"];
+/** 投射燈 30 種狀態：0＝關燈，1～29＝二十九種顏色（亮色系、飽和色、粉彩、深色系都有）。 */
+const BEAM_COLORS = [
+  "",
+  // 亮色系（飽和）
+  "#ff1230", "#ff7a00", "#ffee00", "#8dff00", "#00ff6a", "#00f0ff", "#0a5cff", "#6a1bff", "#e100ff", "#ff0a9c", "#ffffff",
+  // 粉彩／淺色系
+  "#ffb3c7", "#ffd9a0", "#fff3a8", "#c5f5a8", "#a8f0e0", "#a8d8ff", "#d4b8ff",
+  // 深色系
+  "#8b0000", "#c2410c", "#7a5c00", "#14532d", "#0f766e", "#1e3a8a", "#3b0764", "#831843", "#4b2e1a", "#111827",
+];
 /** 四盞燈的呼吸週期（毫秒，單程）與起始延遲：有快有慢、不同步。 */
 const BREATH: { ms: number; delay: number }[] = [{ ms: 1100, delay: 0 }, { ms: 2600, delay: 700 }, { ms: 1700, delay: 1500 }, { ms: 3400, delay: 300 }];
 const LIGHT_KEY = "check.hall.lights";

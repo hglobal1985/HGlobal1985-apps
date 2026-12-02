@@ -10,7 +10,7 @@ import { itemRule } from "@/features/items";
 import { courseLabel, shareLink } from "@/features/share";
 import { DateSelect } from "@/ui/date-select";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
-import { useData } from "@/state/session";
+import { useData, useSession } from "@/state/session";
 import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle } from "@/kit";
 
 /** 管理：作業設定、每一堂與作業項目、加入連結、檔案保存。只有管理員。 */
@@ -20,6 +20,7 @@ export default function Manage() {
   const storage = useData<{ files: number; bytes: number }>(`/activities/${id}/storage`);
   const [lessonEdit, setLessonEdit] = useState<LessonView | "new" | null>(null);
   const [itemEdit, setItemEdit] = useState<{ lessonId: string; item: ItemCard | null } | null>(null);
+  const { me } = useSession();
   const [retention, setRetention] = useState("");
   const [name, setName] = useState("");
   const [startsOn, setStartsOn] = useState("");
@@ -56,6 +57,24 @@ export default function Manage() {
         <T tiny muted>分享連結上的課程名稱與日期會跟著更新。</T>
       </Card>
 
+      {me?.superAdmin ? (
+        <Btn
+          flex={false}
+          kind="grey"
+          icon="copy-outline"
+          label="複製這門課程（含所有作業設定）"
+          onPress={async () => {
+            if (!(await confirmSheet("複製這門課程？", "會複製課程設定、日期、每一堂與所有作業項目、小組名稱；不會複製成員、繳交與分數。新課程是草稿，編號與加入連結是新的。", "複製"))) return;
+            try {
+              const r = await api<{ id: string }>("POST", `/activities/${id}/duplicate`);
+              flash("已複製", "已建立新課程（草稿）");
+              router.push(`/manage/${r.id}`);
+            } catch (e) {
+              flashError(e);
+            }
+          }}
+        />
+      ) : null}
       <Section title="狀態" />
       <Card>
         <Seg items={[["draft", "草稿"], ["open", "開放中"], ["closed", "已結束"]]} value={a.status} onChange={async (s) => {

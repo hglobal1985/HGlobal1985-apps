@@ -6,7 +6,7 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
-import { ownRankLabel } from "../central.ts";
+import { memberRankLabels, ownRankLabel } from "../central.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
 import { type Row, access, needActive, on, settings } from "../core.ts";
 
@@ -101,7 +101,9 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
       .bind(id)
       .all<Row>()
   ).results;
-  const ownRank = c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token);
-  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: String(t.member_id) === c.sub ? ownRank : null }));
+  // 獎銜：優先用中央的會員資料查詢（杜杜龍 2026-12-02 核准顯示老師的獎銜）；查不到時本人仍看得到自己的
+  const ranks = await memberRankLabels(c.env.CENTRAL_SERVICE_SECRET, staff.map((t) => String(t.member_id)));
+  const ownRank = c.token.startsWith("dev:") || ranks.has(c.sub) ? null : await ownRankLabel(c.sub, c.token);
+  const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: ranks.get(String(t.member_id)) ?? (String(t.member_id) === c.sub ? ownRank : null) }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
 });
