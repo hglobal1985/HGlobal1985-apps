@@ -56,7 +56,7 @@ test("後花園：位置公開、分數有限制、優秀作品有記號、當�
   const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂" })).data.id;
   const i1 = (await call<{ id: string }>("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
   const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
-  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", joinApproval: false });
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
   for (const s of ["amy", "bob", "cat"]) await call(s, "POST", `/join/${code}`);
   // amy 交作業、被評分，老師把它選為優秀作品
   await call("amy", "POST", `/items/${i1}/entries`, { kind: "text", body: "我的心得" });

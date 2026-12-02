@@ -102,12 +102,11 @@ export default function Manage() {
 
       <Section title="學員加入" />
       <Card>
-        <T small muted>學員點這個連結登入，就會申請加入這份作業；連結永遠有效，不會過期。</T>
+        <T small muted>學員點這個連結登入，就會直接加入這份作業（不用核准）；連結永遠有效，不會過期。</T>
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Btn small label="分享加入連結" onPress={() => shareLink(`/join/${a.joinCode}`, joinText("學員", courseLabel(a)))} />
         </View>
-        <Toggle label="加入要管理員核准" value={a.joinApproval} onChange={(x) => patch({ joinApproval: x })} />
-        <Btn small flex={false} kind="grey" label={`分組與名單${v.counts.pendingJoin ? `（${v.counts.pendingJoin} 人待核准）` : ""}`} onPress={() => router.push(`/groups/${id}`)} />
+        <Btn small flex={false} kind="grey" label="分組與名單" onPress={() => router.push(`/groups/${id}`)} />
       </Card>
 
       <Section title="作業項目" right={<Btn small flex={false} label={`＋新增一${a.periodUnit}`} onPress={() => setLessonEdit("new")} />} />

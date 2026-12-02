@@ -88,8 +88,8 @@ on("POST", "/activities/:id/duplicate", async (c, [id]) => {
   const lessonMap = new Map<string, string>(lessons.map((l) => [String(l.id), rid()]));
   const st = [
     db
-      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, join_approval, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.join_approval ?? 0, src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
+      .prepare("INSERT INTO activities (id, title, summary, starts_on, ends_on, host, period_unit, status, late_allowed, auto_remind, peers_see_scores, theme, group_mode, group_cap, show_personal_rank, join_code, created_by, short_no) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(nid, title, src.summary ?? "", src.starts_on ?? null, src.ends_on ?? null, src.host ?? null, src.period_unit ?? "堂", src.late_allowed ?? 0, src.auto_remind ?? 0, src.peers_see_scores ?? 0, src.theme ?? "ada", src.group_mode ?? "teacher", src.group_cap ?? null, src.show_personal_rank ?? 0, String(shortNo), c.sub, shortNo),
     db.prepare("INSERT INTO members (activity_id, member_id, role, status) VALUES (?, ?, 'manager', 'active')").bind(nid, c.sub),
     ...groups.map((g) => db.prepare("INSERT INTO groups (id, activity_id, name, position, join_code, short_no) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), nid, g.name, g.position, `${shortNo}/${g.short_no}`, g.short_no)),
     ...lessons.map((l) => db.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lessonMap.get(String(l.id)), nid, l.position, l.title, l.due_at ?? null)),
@@ -124,8 +124,8 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
   };
   if ("periodUnit" in b) {
     // 週期顯示單位：存起來，並把所有「沒有自己取名」的每一堂立刻統一改成「第一週」這種名稱
-    const u = str(b.periodUnit, 2);
-    if (!(PERIOD_UNITS as readonly string[]).includes(u)) fail(400, "週期單位只能是週、次、堂、月、場、天");
+    const u = str(b.periodUnit, 3);
+    if (!(PERIOD_UNITS as readonly string[]).includes(u)) fail(400, "週期單位只能是週、次、堂、個月、場、天");
     set("period_unit", u);
     const ls = (await c.env.DB.prepare("SELECT id, position, title FROM lessons WHERE activity_id = ?").bind(id).all<Row>()).results;
     const upd = ls.filter((l) => AUTO_PERIOD_TITLE.test(String(l.title))).map((l) => c.env.DB.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(periodLabel(Number(l.position), u), l.id));
@@ -149,7 +149,6 @@ on("PATCH", "/activities/:id", async (c, [id], req) => {
     if (!["draft", "open", "closed"].includes(st)) fail(400, "狀態不正確");
     set("status", st);
   }
-  if ("joinApproval" in b) set("join_approval", bool(b.joinApproval) ? 1 : 0);
   if ("lateAllowed" in b) set("late_allowed", bool(b.lateAllowed) ? 1 : 0);
   if ("autoRemind" in b) set("auto_remind", bool(b.autoRemind) ? 1 : 0);
   if ("peersSeeScores" in b) set("peers_see_scores", bool(b.peersSeeScores) ? 1 : 0);

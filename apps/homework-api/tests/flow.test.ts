@@ -19,7 +19,6 @@ test("繳交流程：先通知組長，組長確認後才通知老師；沒有�
   const gid = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/groups`, {})).data.id;
   for (const s of ["amy", "bob", "cat"]) {
     await call(s, "POST", "/join/1");
-    await call("admin1", "POST", `/activities/${id}/people/${s}`, { action: "approve" });
   }
   await call("admin1", "POST", `/activities/${id}/people/amy`, { action: "group", groupId: gid });
   await call("admin1", "POST", `/activities/${id}/people/bob`, { action: "group", groupId: gid });

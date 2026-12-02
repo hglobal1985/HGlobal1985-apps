@@ -6,11 +6,11 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
-import { memberRankLabels, ownRankLabel } from "../central.ts";
+import { memberCardInfo, memberRankLabels, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
-import { type Row, access, needActive, on, settings } from "../core.ts";
+import { type Row, access, fail, needActive, on, settings } from "../core.ts";
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
 const twDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10); // 台灣時間的今天
@@ -118,4 +118,15 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
   const ownRank = c.token.startsWith("dev:") || ranks.has(c.sub) ? null : await ownRankLabel(c.sub, c.token);
   const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: ranks.get(String(t.member_id)) ?? (String(t.member_id) === c.sub ? ownRank : null) }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
+});
+
+/** 點一位同學時顯示的獎銜與中心（來自會員中心；只有這門課程的成員看得到，沒有設定或讀不到為 null）。 */
+on("GET", "/activities/:id/garden/:member/profile", async (c, [id, member]) => {
+  const a = await access(c, id);
+  needActive(a);
+  const m = await c.env.DB.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
+  if (!m) fail(404, "找不到這位同學");
+  const own = member === c.sub && !c.token.startsWith("dev:") ? await ownRankLabel(c.sub, c.token) : null;
+  const info = await memberCardInfo(c.env.CENTRAL_SERVICE_SECRET, String(member));
+  return { rank: info.rank ?? own, center: info.center };
 });

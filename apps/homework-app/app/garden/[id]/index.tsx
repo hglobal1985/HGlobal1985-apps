@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COSMETICS, type GardenMember, type GardenView } from "@homework/contract";
+import { COSMETICS, levelIcon, levelTitle, type GardenMember, type GardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
 import { GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
@@ -60,14 +60,15 @@ export default function GardenPage() {
           <GardenMap members={members} teachers={g.data.teachers} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} size={box} controlRef={ctl} onView={setView} />
           {/* 右下：進入花園（回中央花園）、我的花園（地圖移到我的花園）；已刪除放大縮小鈕（雙指或滾輪縮放） */}
           <View style={{ position: "absolute", right: 8, bottom: insets.bottom + 14, gap: 8, alignItems: "flex-end" }}>
-            <RoundBtn label="進入花園" wide a11y="進入中央花園" onPress={() => router.push(`/activity/${id}` as never)} />
+            {/* 進入花園：有點選某位同學就進他的個人花園（唯讀），沒有點選或點到自己就進我的中央花園 */}
+            <RoundBtn label="進入花園" wide a11y="進入點選的花園" onPress={() => router.push((selected && !selected.mine ? `/garden/${id}/${selected.memberId}` : `/activity/${id}`) as never)} />
             {mine ? <RoundBtn label="我的花園" wide a11y="回到我的花園" onPress={() => { setSel(null); ctl.current?.goTo(posOf(mine).x, posOf(mine).y, 1); }} /> : null}
           </View>
           {/* 小地圖（左下） */}
           <View style={{ position: "absolute", left: 8, bottom: insets.bottom + 14 }}>
             <MiniMap members={members} view={view} size={box} onGo={(x, y) => ctl.current?.goTo(x, y)} />
           </View>
-          {selected ? <DetailCard m={selected} showScore={g.data.scoresVisible || selected.mine} onClose={() => setSel(null)} top={insets.top + 8} /> : null}
+          {selected ? <DetailCard id={id} m={selected} showScore={g.data.scoresVisible || selected.mine} onClose={() => setSel(null)} top={insets.top + 8} /> : null}
           {/* 沒有人被選時的小提示 */}
           {!selected ? (
             <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 4, alignItems: "center" }}>
@@ -81,11 +82,13 @@ export default function GardenPage() {
 }
 
 /** 點花園後浮出的詳細卡：名次升降、分數（有權限才顯示）、陪伴的小動物與裝飾、優秀作品（點了看作品）。本人的頭像點了到「我的」。 */
-function DetailCard({ m, showScore, onClose, top }: { m: GardenMember; showScore: boolean; onClose: () => void; top: number }) {
+function DetailCard({ id, m, showScore, onClose, top }: { id: string; m: GardenMember; showScore: boolean; onClose: () => void; top: number }) {
+  // 獎銜與中心來自會員中心（需要杜杜龍在中央「平台設定」勾選；沒有就不顯示）
+  const info = useData<{ rank: string | null; center: string | null }>(`/activities/${id}/garden/${m.memberId}/profile`).data;
   const names = (ids: string[]) => ids.map((x) => COSMETICS.find((c) => c.id === x)?.name).filter(Boolean).join("、");
   const trend = m.prevPos == null || m.prevPos === m.pos ? null : m.pos < m.prevPos ? `▲ 上升 ${m.prevPos - m.pos} 名` : `▼ 下降 ${m.pos - m.prevPos} 名`;
   return (
-    <View style={[chip, { position: "absolute", left: 8, right: 84, top, padding: 10, gap: 8, maxHeight: 300 }]}>
+    <View style={[chip, { position: "absolute", left: 72, right: 72, top, padding: 10, gap: 8, maxHeight: 300 }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Pressable onPress={m.mine ? () => router.push("/me") : undefined} accessibilityRole={m.mine ? "button" : undefined} accessibilityLabel={m.mine ? "我的頭像，前往我的" : `${m.name}的頭像`}>
           <View style={{ borderWidth: 3, borderColor: m.mine ? "#3d8bf2" : INK, borderRadius: 30, overflow: "hidden" }}>
@@ -99,6 +102,13 @@ function DetailCard({ m, showScore, onClose, top }: { m: GardenMember; showScore
             {trend ? <Text style={{ color: m.pos < (m.prevPos ?? 0) ? "#2f9e44" : "#e03131" }}>{`　${trend}`}</Text> : null}
             {showScore && m.total != null ? `　${m.total} 分` : ""}
           </Text>
+          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "900", color: INK }}>{`${levelIcon(m.level)} Lv${m.level}・${levelTitle(m.level)}`}</Text>
+          {info?.rank || info?.center ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
+              {info.rank ? <View style={{ backgroundColor: "#ffb347", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}><Text style={{ fontSize: 11, fontWeight: "900", color: INK }}>{info.rank}</Text></View> : null}
+              {info.center ? <View style={{ backgroundColor: "#cfe4ff", borderWidth: 1.5, borderColor: INK, borderRadius: 8, paddingHorizontal: 6 }}><Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "900", color: INK }}>{info.center}</Text></View> : null}
+            </View>
+          ) : null}
           <Text numberOfLines={2} style={{ fontSize: 12, fontWeight: "700", color: INK, opacity: 0.75 }}>
             {[m.groupName ?? "", m.isLeader ? "組長" : m.isVice ? "副組長" : "", m.pet ? `陪伴：${names([m.pet])}` : "", m.decos.length ? `裝飾：${names(m.decos)}` : ""].filter(Boolean).join("　")}
           </Text>

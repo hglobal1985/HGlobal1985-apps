@@ -36,7 +36,7 @@ export default function Groups() {
         {extra ? <T tiny muted>{extra}</T> : null}
       </View>
       {p.total != null ? <T bold>{p.total} 分</T> : null}
-      {!teacher && p.memberId !== me?.memberId && p.role === "student" && p.status === "active" ? (
+      {!teacher && p.memberId !== me?.memberId && p.role === "student" ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`送禮物提醒${p.name}`}
@@ -72,11 +72,6 @@ export default function Groups() {
   const post = (m: string, body: object) => () => api("POST", `/activities/${id}/people/${encodeURIComponent(m)}`, body);
   const actions = (p: Person): Act[] => {
     const out: Act[] = [];
-    if (p.status === "pending")
-      return [
-        { label: "核准加入", run: post(p.memberId, { action: "approve" }), done: "已核准" },
-        { label: "拒絕", run: post(p.memberId, { action: "reject" }), done: "已拒絕", confirm: ["拒絕加入？", `${p.name} 不會加入這份作業。`], danger: true },
-      ];
     if (p.role !== "student") {
       if (v.canManage) out.push({ label: p.role === "manager" ? "改成老師" : "改成管理員", run: post(p.memberId, { action: "role", role: p.role === "manager" ? "teacher" : "manager" }), done: "已更改" });
       if (v.canManage) out.push({ label: "改回學員", run: post(p.memberId, { action: "role", role: "student" }), done: "已更改" });
@@ -87,7 +82,7 @@ export default function Groups() {
       if (v.canManage) out.push({ label: "設為老師", run: post(p.memberId, { action: "role", role: "teacher" }), done: "已設為老師" });
     }
     // 副組長：老師、管理員或本組組長可以指定／取消（組長本人不用）
-    if (p.role === "student" && p.status === "active" && p.groupId && !p.isLeader && (teacher || p.groupId === leaderGroup)) out.push({ label: p.isVice ? "取消副組長" : "設為副組長", run: post(p.memberId, { action: "vice", on: !p.isVice }), done: p.isVice ? "已取消副組長" : "已設為副組長" });
+    if (p.role === "student" && p.groupId && !p.isLeader && (teacher || p.groupId === leaderGroup)) out.push({ label: p.isVice ? "取消副組長" : "設為副組長", run: post(p.memberId, { action: "vice", on: !p.isVice }), done: p.isVice ? "已取消副組長" : "已設為副組長" });
     if (!p.groupId && leaderGroup) out.push({ label: "拉進本組", run: post(p.memberId, { action: "group", groupId: leaderGroup }), done: "已加入本組" });
     if (p.groupId && (teacher || p.groupId === leaderGroup) && !p.isLeader) out.push({ label: "移出這一組", run: post(p.memberId, { action: "group", groupId: null }), done: "已移出", confirm: [`把 ${p.name} 移出這一組？`, "作業和分數都會保留，只是變成「還沒分組」。"], danger: true });
     if (v.canManage) out.push({ label: "移出這份作業", run: post(p.memberId, { action: "remove" }), done: "已移出", confirm: [`把 ${p.name} 移出這份作業？`, "他將看不到這份作業；已交的作業和分數保留。"], danger: true });
@@ -119,16 +114,10 @@ export default function Groups() {
       <PageHead title={teacher ? "居民名冊" : "本組小屋"} sub="每個小屋住一組人" />
       {teacher ? (
         <Note>
-          建立組別的步驟：①按右上角「＋新增組」並取組名 ②每一組按「邀請組長」，把連結傳給那一組的組長（7 天內有效、只能一人使用）③組長接受後，在這一頁按「分享連結」邀請組員；組員申請由組長或管理員核准。
+          建立組別的步驟：①按右上角「＋新增組」並取組名 ②每一組按「邀請組長」，把連結傳給那一組的組長（7 天內有效、只能一人使用）③組長接受後，在這一頁按「分享連結」邀請組員；組員點連結就直接加入，組長會收到通知。
         </Note>
       ) : leaderGroup ? (
-        <Note>你是組長：按「分享連結」邀請組員；組員申請加入後會出現在「等待核准」，點一下核准。</Note>
-      ) : null}
-      {v.pending.length ? (
-        <>
-          <Section title={`等待核准（${v.pending.length}）`} />
-          <Card style={{ gap: 0 }}>{v.pending.map((p) => person(p, "點一下核准或拒絕"))}</Card>
-        </>
+        <Note>你是組長：按「分享連結」邀請組員；組員點連結就直接加入，你會收到通知。</Note>
       ) : null}
       {v.groups.map((g) => (
         <View key={g.id} style={{ gap: 8 }}>
@@ -156,7 +145,7 @@ export default function Groups() {
           ) : null}
           {g.joinCode ? (
             <Card style={{ flexDirection: "row", alignItems: "center" }}>
-              <T small muted style={{ flex: 1 }}>組員點這一組的連結登入，就會申請加入「{g.name}」</T>
+              <T small muted style={{ flex: 1 }}>組員點這一組的連結登入，就會直接加入「{g.name}」</T>
               <Btn small flex={false} label="分享連結" onPress={() => shareLink(`/join/${g.joinCode}`, joinText("學員", courseLabel(act, g.name)))} />
             </Card>
           ) : null}
@@ -196,7 +185,7 @@ export default function Groups() {
       ) : null}
 
       <Sheet open={!!who} onClose={() => setWho(null)} title={who?.name} footer={<Btn label="關閉" kind="cancel" onPress={() => setWho(null)} />}>
-        {who && teacher && who.role === "student" && who.status === "active" ? <Btn kind="grey" flex={false} label={who.groupId ? "換到其他組" : "分到某一組"} onPress={() => { setMoving(who); setWho(null); }} /> : null}
+        {who && teacher && who.role === "student" ? <Btn kind="grey" flex={false} label={who.groupId ? "換到其他組" : "分到某一組"} onPress={() => { setMoving(who); setWho(null); }} /> : null}
         {who ? actions(who).map((a) => <Btn key={a.label} kind={a.danger ? "cancel" : "grey"} flex={false} label={a.label} onPress={() => call(a)} />) : null}
         {!teacher ? <T small muted>指定組長、換組只有老師能做。</T> : null}
       </Sheet>

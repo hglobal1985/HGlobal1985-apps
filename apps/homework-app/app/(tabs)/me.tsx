@@ -48,7 +48,7 @@ export default function MePage() {
           ))}
         </Card>
         <Section title="我的作業檔案" />
-        {(home.data ?? []).filter((a) => !a.pending).map((a) => (
+        {(home.data ?? []).map((a) => (
           <Card key={a.id} onPress={() => router.push(`/files/${a.id}`)} style={{ flexDirection: "row", alignItems: "center" }}>
             <View style={{ flex: 1 }}>
               <T bold>{a.title}</T>

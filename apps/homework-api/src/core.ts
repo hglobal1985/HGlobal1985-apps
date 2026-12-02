@@ -95,7 +95,7 @@ export async function access(c: Ctx, activityId: string): Promise<Access> {
   return { activity: activity!, m, role: manager ? "manager" : teacher ? "teacher" : "student", manager, teacher, active: teacher || m?.status === "active" };
 }
 export const needActive = (a: Access) => {
-  if (!a.active) fail(403, "等待管理員核准加入");
+  if (!a.active) fail(403, "你還沒有加入這份作業");
 };
 export const needTeacher = (a: Access) => {
   if (!a.teacher) fail(403, "只有老師可以做這件事");
@@ -135,7 +135,6 @@ export function settings(a: Row): ActivitySettings {
     endsOn: (a.ends_on as string) ?? null,
     status: a.status as ActivitySettings["status"],
     joinCode: String(a.join_code),
-    joinApproval: !!a.join_approval,
     lateAllowed: !!a.late_allowed,
     autoRemind: !!a.auto_remind,
     peersSeeScores: !!a.peers_see_scores,
@@ -325,7 +324,6 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
     const role: Role = sa ? "manager" : (a.m_role as Role) ?? "student";
     const teacher = role !== "student";
     if (!teacher && a.status === "draft") continue;
-    const pending = !teacher && a.m_status === "pending";
     const group = a.group_id ? await db.prepare("SELECT name FROM groups WHERE id = ?").bind(a.group_id).first<Row>() : null;
     const card: ActivityCard = {
       id: String(a.id),
@@ -336,7 +334,6 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
       endsOn: (a.ends_on as string) ?? null,
       status: a.status as ActivityCard["status"],
       role,
-      pending,
       groupName: group ? String(group.name) : null,
       isLeader: !!a.is_leader,
       isVice: !!a.is_vice,
@@ -351,7 +348,7 @@ export async function home(c: Ctx): Promise<ActivityCard[]> {
     if (next) card.nextDue = { lessonTitle: String(next.title), dueAt: String(next.due_at) };
     if (teacher) {
       card.toReview = Number((await db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE activity_id = ? AND status IN ('submitted','leader_ok')").bind(a.id).first<Row>())?.n ?? 0);
-    } else if (!pending) {
+    } else {
       card.total = await totalOf(db, String(a.id), c.sub);
       const st = (await db.prepare("SELECT status FROM submissions WHERE activity_id = ? AND member_id = ?").bind(a.id, c.sub).all<Row>()).results;
       card.returned = st.filter((s) => s.status === "returned").length;
@@ -405,7 +402,6 @@ export async function activityView(c: Ctx, id: string): Promise<ActivityView> {
     counts: {
       students,
       groups: Number((await db.prepare("SELECT COUNT(*) AS n FROM groups WHERE activity_id = ?").bind(id).first<Row>())?.n ?? 0),
-      pendingJoin: a.manager ? Number((await db.prepare("SELECT COUNT(*) AS n FROM members WHERE activity_id = ? AND status = 'pending'").bind(id).first<Row>())?.n ?? 0) : 0,
       toReview: a.teacher ? subs.filter((s) => s.status === "submitted" || s.status === "leader_ok").length : 0,
     },
   };
@@ -606,7 +602,6 @@ export async function people(c: Ctx, activityId: string): Promise<PeopleView> {
     name: nameOr(nm, String(m.member_id)),
     avatarUrl: nm.get(String(m.member_id))?.avatarUrl ?? null,
     role: m.role as Role,
-    status: m.status === "pending" ? "pending" : "active",
     groupId: (m.group_id as string) ?? null,
     isLeader: !!m.is_leader,
     isVice: !!m.is_vice,
@@ -625,8 +620,6 @@ export async function people(c: Ctx, activityId: string): Promise<PeopleView> {
     canEditGroupId: a.teacher ? null : leaderGroup,
     groups: gv,
     unassigned: a.teacher || leaderGroup ? students.filter((m) => !m.group_id).map(person) : [],
-    // 組長也看得到「用本組連結申請加入」的人，可以自己核准（杜杜龍 2026-11-27）
-    pending: a.manager ? ms.filter((m) => m.status === "pending").map(person) : leaderGroup ? ms.filter((m) => m.status === "pending" && m.group_id === leaderGroup).map(person) : [],
     staff: a.teacher ? ms.filter((m) => m.role !== "student" && m.status === "active").map(person) : [],
   };
 }
@@ -641,15 +634,6 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
   const leaderGroup = !a.teacher && (a.m?.isLeader || a.m?.isVice) ? a.m.groupId : null;
   const title = String(a.activity.title);
   switch (action) {
-    case "approve":
-      if (!(a.manager || (leaderGroup && target!.status === "pending" && target!.group_id === leaderGroup))) fail(403, "只有管理員或本組組長可以核准");
-      await db.prepare("UPDATE members SET status = 'active' WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
-      await notify(db, [memberId], "已加入作業", `你已加入「${title}」，可以開始交作業了。`, `/activity/${activityId}`);
-      return;
-    case "reject":
-      if (!(a.manager || (leaderGroup && target!.status === "pending" && target!.group_id === leaderGroup))) fail(403, "只有管理員或本組組長可以拒絕");
-      await db.prepare("UPDATE members SET status = 'removed', group_id = NULL, is_leader = 0, is_vice = 0 WHERE activity_id = ? AND member_id = ?").bind(activityId, memberId).run();
-      return;
     case "remove":
       needManager(a);
       if (memberId === c.sub) fail(400, "不能移除自己");

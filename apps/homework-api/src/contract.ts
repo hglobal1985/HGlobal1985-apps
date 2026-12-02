@@ -63,7 +63,7 @@ export type ItemCard = {
 export type LessonView = { id: string; position: number; title: string; dueAt: string | null; items: ItemCard[] };
 
 // ───────────── 週期顯示單位（杜杜龍 2026-12-02）：每門課程自選，全課程統一顯示「第一週」「第二次」… ─────────────
-export const PERIOD_UNITS = ["週", "次", "堂", "月", "場", "天"] as const;
+export const PERIOD_UNITS = ["週", "次", "堂", "個月", "場", "天"] as const;
 export type PeriodUnit = (typeof PERIOD_UNITS)[number];
 const CN_NUM = "一二三四五六七八九十";
 /** 1～99 的中文數字（1→一、11→十一、20→二十、21→二十一）；100 以上用阿拉伯數字。 */
@@ -78,7 +78,7 @@ export function cnNumber(n: number): string {
 /** 週期名稱：periodLabel(1, "週")＝第一週。 */
 export const periodLabel = (n: number, unit: PeriodUnit | string): string => `第${cnNumber(n)}${unit}`;
 /** 自動名稱（沒有自己取名）的判斷：第一週、第 3 堂、第十二次… */
-export const AUTO_PERIOD_TITLE = /^第\s*[0-9一二三四五六七八九十]+\s*[週次堂月場天]$/;
+export const AUTO_PERIOD_TITLE = /^第\s*[0-9一二三四五六七八九十]+\s*(?:週|次|堂|個月|場|天)$/;
 
 export type ActivityCard = {
   id: string;
@@ -90,7 +90,6 @@ export type ActivityCard = {
   endsOn: string | null;
   status: "draft" | "open" | "closed";
   role: Role;
-  pending: boolean;
   groupName: string | null;
   isLeader: boolean;
   isVice: boolean;
@@ -110,7 +109,6 @@ export type ActivitySettings = {
   endsOn: string | null;
   status: "draft" | "open" | "closed";
   joinCode: string;
-  joinApproval: boolean;
   lateAllowed: boolean;
   autoRemind: boolean;
   peersSeeScores: boolean;
@@ -139,7 +137,7 @@ export type ActivityView = {
   groupName: string | null;
   total: number;
   lessons: LessonView[];
-  counts: { students: number; groups: number; pendingJoin: number; toReview: number };
+  counts: { students: number; groups: number; toReview: number };
 };
 
 /** url：連結的網址；照片則是 10 分鐘有效的讀取網址（/f/…）。 */
@@ -190,9 +188,9 @@ export type ItemView = {
 
 export type QueueEntry = { submission: SubmissionView; item: ItemCard; lessonTitle: string; groupName: string | null };
 
-export type Person = { memberId: string; name: string; avatarUrl: string | null; role: Role; status: "pending" | "active"; groupId: string | null; isLeader: boolean; isVice: boolean; total: number | null };
+export type Person = { memberId: string; name: string; avatarUrl: string | null; role: Role; groupId: string | null; isLeader: boolean; isVice: boolean; total: number | null };
 export type GroupView = { id: string; name: string; joinCode: string | null; members: Person[] };
-export type PeopleView = { canManage: boolean; canEditGroupId: string | null; groups: GroupView[]; unassigned: Person[]; pending: Person[]; staff: Person[] };
+export type PeopleView = { canManage: boolean; canEditGroupId: string | null; groups: GroupView[]; unassigned: Person[]; staff: Person[] };
 
 export type Notice = { id: string; title: string; body: string; link: string; read: boolean; createdAt: string };
 /** 通知頁「行動大學」分頁（向行動大學即時讀指定類別的通知，不存副本；杜杜龍 2026-11-28）。available＝false：沒設定或暫時讀不到。 */

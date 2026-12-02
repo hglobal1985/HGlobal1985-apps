@@ -151,13 +151,12 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   const [adding, setAdding] = useState(false);
   if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
   const open = (a: ActivityCard) => {
-    if (a.pending) return flash("還在等核准", "管理員核准後就能進入");
     // 點一門作業＝進那門作業的「中央花園」（藍天、建築物、一塊塊花圃那一頁，杜杜龍 2026-12-02）；點建築物回交誼廳
     setFarmTheme(a.theme);
     onClose();
     setTimeout(() => router.replace(`/activity/${a.id}` as never), 320);
   };
-  const statusText = (a: ActivityCard) => (a.pending ? "等核准" : a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
+  const statusText = (a: ActivityCard) => (a.status === "draft" ? "草稿" : a.status === "closed" ? "已結束" : "進行中");
   return (
     <>
       {!home.data.length ? <Empty title="還沒有作業" note="請點作業管理員給你的加入連結。" /> : null}
@@ -177,7 +176,7 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
               </View>
               <Chip tone={a.id === current ? "ok" : "gold"} label={a.id === current ? "目前・進中央花園" : "進中央花園"} />
             </View>
-            {(teacher || a.isLeader || a.isVice) && !a.pending ? (
+            {(teacher || a.isLeader || a.isVice) ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {/* 批改的唯一入口（杜杜龍 2026-12-02）：老師、管理員、組長都從這顆按鈕進批改台 */}
                 <Btn small flex={false} kind="grey" label={a.toReview ? `批改（${a.toReview}）` : "批改"} onPress={() => go(`/review/${a.id}`)} />
@@ -475,7 +474,7 @@ function ShareSection({ id, v }: { id: string; v: ActivityView }) {
           }
         />
       ) : null}
-      {!p.canManage ? <T small muted>組員點這個連結登入，就會申請加入你這一組；申請後到「本組名單」核准。</T> : <T small muted>老師邀請連結 24 小時有效、只能一人使用；組長邀請連結 7 天有效。</T>}
+      {!p.canManage ? <T small muted>組員點這個連結登入，就會直接加入你這一組；你會收到通知。</T> : <T small muted>老師邀請連結 24 小時有效、只能一人使用；組長邀請連結 7 天有效。</T>}
     </FarmPanel>
   );
 }
