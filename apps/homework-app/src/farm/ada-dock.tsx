@@ -11,6 +11,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { goBack } from "@/kit";
+import { setSoundOn, useSoundOn } from "@/lib/sound";
 import { useSession } from "@/state/session";
 import { Squish } from "./fx";
 import { Sprite } from "./sprite";
@@ -146,6 +147,20 @@ function FloatBtn({ icon, label, badge, onPress, tone }: { icon: ReactNode; labe
   );
 }
 
+/** 喇叭小鈕（右上角主按鈕下面）：開關全站音效與背景音樂（杜杜龍 2026-12-02）。 */
+function SoundToggle() {
+  const sound = useSoundOn();
+  return (
+    <View style={{ position: "absolute", right: 72, top: 4 }}>
+      <Squish onPress={() => setSoundOn(!sound)} accessibilityRole="button" accessibilityLabel={sound ? "關閉音樂與音效" : "開啟音樂與音效"}>
+        <View style={[adaChip, { width: 40, height: 40, alignItems: "center", justifyContent: "center", backgroundColor: sound ? "#fff2b8" : "#d7d3dc" }]}>
+          <Text style={{ fontSize: 20, fontWeight: "900", color: INK }}>{sound ? "♪" : "×"}</Text>
+        </View>
+      </Squish>
+    </View>
+  );
+}
+
 /** 全站統一的浮動按鈕：花園首頁與作業清單＝「老師回覆」；其他頁面＝「✕ 關閉」（都在右上角）。 */
 export function AdaDock() {
   const { me } = useSession();
@@ -161,6 +176,7 @@ export function AdaDock() {
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
       <View style={{ position: "absolute", right: 6, top }}>
+        <SoundToggle />
         {showMail ? (
           <FloatBtn icon={<Sprite name="letter" px={2.4} />} label="老師回覆" badge={unread} onPress={() => {
             mailFrom = path;
@@ -169,7 +185,10 @@ export function AdaDock() {
         ) : (
           <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
             // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；其他頁面回到上一頁
-            if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
+            // 中央花園（後花園地圖）的 ✕：回到這份作業的交誼廳
+            const garden = /^\/garden\/([^/]+)$/.exec(path);
+            if (garden) router.replace(`/farm/${garden[1]}` as never);
+            else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
             else goBack();
           }} />
         )}
