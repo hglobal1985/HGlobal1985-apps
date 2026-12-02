@@ -6,7 +6,7 @@
  * - 瀏覽器規定要「第一次點畫面」之後才能出聲；之後一直播放，切到別的分頁／鎖屏就暫停。
  * - 右上角有喇叭鈕（「我的」頁也有開關），可以關掉；記住在這支裝置上（localStorage 鍵 homework.sound）。
  * - 杜杜龍 2026-12-02：超級管理員在「管理員」頁上傳的音樂（R2）優先，所有人隨機播放（播完隨機換下一首、不連續重複），
- *   音量固定為原曲的 20% 再降 30%、再降 50%（BGM_VOLUME、BGM_GAIN，依人耳響度換算成振幅）；音效音量不變。
+ *   音量固定為原曲的 5%（BGM_VOLUME＝BGM_GAIN＝0.05，直接是振幅比例；杜杜龍 2026-12-02 指定）；音效音量不變。
  * - 切換任何頁面音樂都不中斷（杜杜龍 2026-12-02）：播放器是全站唯一一份，每 2 秒有看門狗檢查——被瀏覽器暫停、被打斷、曲目讀取失敗都會自動接回去。
  * 目前只有網頁版會出聲（手機 App 版要另外加音檔，見 docs/rules/homework-app.md）。
  */
@@ -66,10 +66,9 @@ function ensure(): Ctx | null {
   return C;
 }
 
-/** 背景音樂音量＝原曲的 20%（杜杜龍 2026-12-02）。 */
-export const BGM_VOLUME = 0.2;
-/** 人耳的響度大約跟振幅的 0.6 次方成正比，所以「聽起來只有原曲的 20%」要把振幅降到約 7%（單純乘 0.2 聽起來仍有約 38%，太大聲；杜杜龍 2026-12-02 回報）。 */
-const BGM_GAIN = Math.pow(BGM_VOLUME, 1 / 0.6) * 0.5 * 0.7 * 0.5; // 再降一半、再降 30%、再降 50%（杜杜龍 2026-12-02：聽起來仍然太大聲）
+/** 背景音樂音量＝原曲的 5%（杜杜龍 2026-12-02 指定；先前連降三次後實際只有約 1.2%，太小聲）。直接當 Web Audio 增益（振幅比例）。 */
+export const BGM_VOLUME = 0.05;
+const BGM_GAIN = BGM_VOLUME;
 let tracks: MusicTrack[] | null = null; // null＝還沒讀過
 let loading = false;
 let audio: HTMLAudioElement | null = null;
@@ -102,7 +101,7 @@ async function playRandom(c: Ctx): Promise<void> {
     audio = new Audio();
     audio.addEventListener("ended", () => void playRandom(c).catch(() => undefined));
     audio.addEventListener("error", () => void playRandom(c).catch(() => undefined)); // 這首讀不到就換下一首
-    // 用 Web Audio 控音量（iPhone 的 <audio> 不能調音量）：原曲 × 20%，不經過其他音效的總音量
+    // 用 Web Audio 控音量（iPhone 的 <audio> 不能調音量）：原曲 × 5%，不經過其他音效的總音量
     audioGain = c.ac.createGain();
     audioGain.gain.value = BGM_GAIN;
     c.ac.createMediaElementSource(audio).connect(audioGain).connect(c.ac.destination);
