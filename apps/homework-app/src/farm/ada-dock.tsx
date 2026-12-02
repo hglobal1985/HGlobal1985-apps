@@ -14,6 +14,7 @@ import { goBack } from "@/kit";
 import { useSession } from "@/state/session";
 import { Squish } from "./fx";
 import { Sprite } from "./sprite";
+import { Mci } from "./ui";
 import type { ArtName } from "./art";
 
 const INK = "#4a3a5a";
@@ -132,9 +133,9 @@ export function DockButton({ art, icon, label, badge, on, onPress }: { art?: Art
 }
 
 /** 浮動小按鈕（圓角方框＋下方描邊字）。 */
-function FloatBtn({ icon, label, badge, onPress, tone }: { icon: ReactNode; label: string; badge?: number; onPress: () => void; tone?: "close" }) {
+function FloatBtn({ icon, label, badge, onPress, tone, a11y }: { icon: ReactNode; label: string; badge?: number; onPress: () => void; tone?: "close"; a11y?: string }) {
   return (
-    <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={badge ? `${label}，${badge} 則新訊息` : label}>
+    <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y ?? (badge ? `${label}，${badge} 則新訊息` : label)}>
       <View style={{ alignItems: "center", width: 58 }}>
         <View style={[adaChip, { width: 48, height: 48, alignItems: "center", justifyContent: "center" }, tone === "close" ? { backgroundColor: "#ff6f91", borderColor: "#b8345a" } : null]}>
           {icon}
@@ -148,6 +149,39 @@ function FloatBtn({ icon, label, badge, onPress, tone }: { icon: ReactNode; labe
       </View>
     </Squish>
   );
+}
+
+/** 瀏覽軌跡（杜杜龍 2026-12-02：右上角返回鈕要寫出「會回到哪一頁」的簡稱）：換頁時記錄；退回上一頁時把最後一筆拿掉。 */
+const trail: string[] = [];
+function track(path: string): void {
+  const n = trail.length;
+  if (trail[n - 1] === path) return;
+  if (n >= 2 && trail[n - 2] === path) trail.pop();
+  else trail.push(path);
+  if (trail.length > 40) trail.shift();
+}
+/** 交誼廳的網址：`/`（上次的課程）或 `/<課程編號>`；其他單一段的網址是固定頁面（我的、老師回覆、批改分頁）。 */
+const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review)$/.test(p));
+/** 頁面的簡稱（四個字以內）。 */
+export function pageName(p: string): string {
+  if (isHallPath(p)) return "交誼廳";
+  if (p.startsWith("/activity/")) return "大花園";
+  if (/^\/garden\/[^/]+$/.test(p)) return "後花園";
+  if (p.startsWith("/garden/")) return "他的花園";
+  if (p.startsWith("/item/")) return "作業";
+  if (p.startsWith("/me")) return "我的";
+  if (p.startsWith("/notices")) return "老師回覆";
+  if (p.startsWith("/review")) return "批改";
+  if (p.startsWith("/groups")) return "分組名單";
+  if (p.startsWith("/houses")) return "選小屋";
+  if (p.startsWith("/journal")) return "花園日誌";
+  if (p.startsWith("/scores")) return "成績總表";
+  if (p.startsWith("/manage")) return "作業設定";
+  if (p.startsWith("/files")) return "作業檔案";
+  if (p.startsWith("/student")) return "學員";
+  if (p.startsWith("/sub")) return "繳交內容";
+  if (p.startsWith("/settings")) return "設定";
+  return "交誼廳";
 }
 
 /** 頂端個人資訊卡（AdaTopBar）有沒有在畫面上：有的話「老師回覆」鈕放在它右邊，沒有就由 AdaDock 放在左上角。 */
@@ -185,24 +219,30 @@ export function AdaDock() {
   const insets = useSafeAreaInsets();
   const hide = useDockHidden();
   const hasTopBar = useHasTopBar();
+  track(path);
   if (hide) return null;
   const top = insets.top + 6;
+  // 交誼廳是起點，沒有地方可以返回，所以不顯示返回鈕（杜杜龍 2026-12-02：「關閉」會誤導）
+  const hall = isHallPath(path);
+  const garden = /^\/garden\/([^/]+)$/.exec(path);
+  // 會回到哪一頁：後花園地圖＝交誼廳、信箱＝按「老師回覆」之前的那一頁、其他＝瀏覽軌跡的上一頁（沒有就回交誼廳）
+  const target = garden ? hallHref(garden[1]!) : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
-      {hasTopBar ? null : (
+      {hasTopBar || garden ? null : (
         <View style={{ position: "absolute", left: 6, top }}>
           <MailButton />
         </View>
       )}
-      <View style={{ position: "absolute", right: 6, top }}>
-        <FloatBtn tone="close" icon={<Text style={{ fontSize: 28, fontWeight: "900", color: "#fff", marginTop: -2 }}>✕</Text>} label="關閉" onPress={() => {
-          // 從信箱按 ✕ 回到按「老師回覆」之前的那一頁；後花園地圖回交誼廳；其他頁面回上一頁（沒有上一頁就回首頁）
-          const garden = /^\/garden\/([^/]+)$/.exec(path);
-          if (garden) router.replace(hallHref(garden[1]));
-          else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
-          else goBack();
-        }} />
-      </View>
+      {hall ? null : (
+        <View style={{ position: "absolute", right: 6, top }}>
+          <FloatBtn tone="close" icon={<Mci name="arrow-left-bold" size={30} color="#fff" />} label={pageName(String(target))} a11y={`返回${pageName(String(target))}`} onPress={() => {
+            if (garden) router.replace(hallHref(garden[1]!));
+            else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
+            else goBack();
+          }} />
+        </View>
+      )}
     </View>
   );
 }

@@ -160,6 +160,7 @@ export const nameOr = (m: Map<string, { name: string }>, id: string) => m.get(id
 
 export function fileView(r: Row): FileView {
   const f: FileView = { id: String(r.id), kind: r.kind as Kind, name: String(r.name ?? ""), size: Number(r.size ?? 0), contentType: String(r.content_type ?? "") };
+  if (r.created_at) f.createdAt = String(r.created_at);
   if (r.kind === "link") f.url = String(r.url ?? "");
   if (r.kind === "text") f.body = String(r.body ?? "");
   return f;

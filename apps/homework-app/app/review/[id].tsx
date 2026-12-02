@@ -26,7 +26,7 @@ export default function Review() {
   useEffect(() => {
     if (e) setG(initialGrade(e.submission));
   }, [e?.submission.id]);
-  // 評分填了還沒按「儲存並下一份」就要離開：先問儲存／放棄／繼續編輯
+  // 評分填了還沒按「批改完成」就要離開：先問儲存／放棄／繼續編輯
   const dirty = !!e && !!teacher && !!g && JSON.stringify(g) !== JSON.stringify(initialGrade(e.submission));
   useUnsavedPrompt({
     dirty,
@@ -58,7 +58,6 @@ export default function Review() {
       </Screen>
     );
   const s = e.submission;
-  const fixed = e.item.mode === "fixed" || e.item.mode === "pass";
   const run = async (fn: () => Promise<unknown>, msg: string, note: string) => {
     setBusy(true);
     try {
@@ -78,7 +77,7 @@ export default function Review() {
         <>
           <Btn label="退回重交" kind="cancel" onPress={() => { setRetText(g?.comment ?? ""); setRet(true); }} />
           {teacher ? (
-            <Btn label={fixed ? "通過・下一份" : "儲存並下一份"} busy={busy} disabled={!g || !gradeReady(e.item, g)} onPress={() => run(() => api("POST", `/submissions/${s.id}/grade`, gradeBody(e.item, g!)), "已儲存", `${s.name}，下一份`)} />
+            <Btn label="批改完成" busy={busy} disabled={!g || !gradeReady(e.item, g)} onPress={() => run(() => api("POST", `/submissions/${s.id}/grade`, gradeBody(e.item, g!)), "已儲存", `${s.name}，下一份`)} />
           ) : (
             <Btn label="確認沒問題" busy={busy} onPress={() => run(() => api("POST", `/submissions/${s.id}/leader-ok`, { note: "" }), "已確認", "交給老師評分")} />
           )}
@@ -96,7 +95,7 @@ export default function Review() {
         {s.late ? <Chip tone="bad" label="逾期" /> : null}
       </View>
       <T small muted>{itemRule(e.item)}</T>
-      <FileGrid files={s.files} />
+      <FileGrid files={s.files} owner={s.name} />
       {s.note ? <Note>{`學員說明：${s.note}`}</Note> : null}
       {s.status === "leader_ok" ? <Note tone="ok">{`組長已確認${s.leaderNote ? `：${s.leaderNote}` : ""}`}</Note> : null}
       {teacher && g ? <GradePanel item={e.item} sub={s} value={g} onChange={setG} /> : <Note>組長只能確認或退回，分數由老師評。</Note>}

@@ -15,7 +15,20 @@ import { Avatar, Btn, confirmSheet, Field, flash, flashError, Section, Sheet, T 
 const QUICK = ["👍 做得好", "🌱 加油", "🎉 太棒了", "💪 很用心", "😊 謝謝"];
 const ICON: Record<FileView["kind"], keyof typeof Ionicons.glyphMap> = { photo: "image-outline", video: "play-circle-outline", file: "document-text-outline", link: "link-outline", text: "create-outline" };
 
-export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f: FileView) => void }) {
+const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+/** 看圖程式的「照片詳細資訊」（驚嘆號鈕）：檔名、大小、格式、上傳時間、繳交者。 */
+function photoDetails(f: FileView, owner?: string): { label: string; value: string }[] {
+  const rows = [{ label: "檔名", value: f.name || "照片" }, { label: "大小", value: sizeText(f.size) }];
+  if (f.contentType) rows.push({ label: "格式", value: f.contentType.replace("image/", "").toUpperCase() });
+  if (f.createdAt) {
+    const d = new Date(f.createdAt.includes("T") ? f.createdAt : `${f.createdAt.replace(" ", "T")}Z`);
+    if (!Number.isNaN(d.getTime())) rows.push({ label: "上傳時間", value: d.toLocaleString("zh-TW", { hour12: false, timeZone: "Asia/Taipei" }) });
+  }
+  if (owner) rows.push({ label: "繳交者", value: owner });
+  return rows;
+}
+
+export function FileGrid({ files, onRemove, owner }: { files: FileView[]; onRemove?: (f: FileView) => void; /** 繳交者名字（照片詳細資訊顯示）。 */ owner?: string }) {
   const sk = useSkin();
   const c = useColors();
   const [text, setText] = useState<FileView | null>(null);
@@ -78,7 +91,7 @@ export function FileGrid({ files, onRemove }: { files: FileView[]; onRemove?: (f
       {video ? <VideoViewer uri={video.uri} title={video.title} onClose={() => setVideo(null)} /> : null}
       {photo !== null && photos.length ? (
         // 看圖程式：共用元件（與行動大學同一個；兩指放大、左右滑換張、下載、分享）
-        <EdmLightbox uri={photos[0]!.url!} title={photos[photo]?.name ?? "照片"} items={photos.map((p) => ({ uri: p.url!, title: p.name }))} index={photo} onClose={() => setPhoto(null)} />
+        <EdmLightbox uri={photos[0]!.url!} title={photos[photo]?.name ?? "照片"} items={photos.map((p) => ({ uri: p.url!, title: p.name, details: photoDetails(p, owner) }))} index={photo} onClose={() => setPhoto(null)} />
       ) : null}
       <Sheet open={!!text} onClose={() => setText(null)} title={text?.name} footer={<Btn label="關閉" kind="cancel" onPress={() => setText(null)} />}>
         <T>{text?.body ?? ""}</T>

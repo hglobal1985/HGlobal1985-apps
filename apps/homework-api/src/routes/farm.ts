@@ -5,9 +5,9 @@
  * 規則：金幣是任務獎勵，和成績分數完全分開（商店花金幣不扣成績）；個人名次預設不顯示；
  * 不保存任何 Amway 資料（分組方式只有老師指定、屋長邀請、學員自選，沒有「依中心」）。
  */
-import { COSMETICS, TASKS, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
+import { COSMETICS, SHOP_PRICE_LIMITS, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
-import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, num, on, rid, settings, str } from "../core.ts";
+import { type Ctx, type Row, access, body, canSeeSubmission, fail, names, needActive, needTeacher, notify, now, num, on, rid, settings, str, superAdmin } from "../core.ts";
 
 const taipeiDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10);
 const n = (v: unknown) => Number(v ?? 0);
@@ -19,9 +19,57 @@ export async function wallet(db: D1Database, sub: string): Promise<Wallet> {
   return { coins, owned: rows.map((r) => String(r.item_id)), equipped: rows.filter((r) => r.equipped).map((r) => String(r.item_id)) };
 }
 on("GET", "/farm/wallet", async (c) => wallet(c.env.DB, c.sub));
+/** 商店現在的價格表：預設定價 → 超級管理員改的定價（app_settings.shop_prices）→ 今日特價（台北日期，同一天固定）。 */
+async function priceBook(db: D1Database) {
+  const row = await db.prepare("SELECT value FROM app_settings WHERE key = 'shop_prices'").first<Row>();
+  let over: Record<string, number> = {};
+  try {
+    over = row ? (JSON.parse(String(row.value)) as Record<string, number>) : {};
+  } catch {
+    over = {};
+  }
+  const day = taipeiDay();
+  const deals = dealsOf(day, COSMETICS.map((x) => x.id));
+  const info = (id: string, dflt: number) => {
+    const base = Number.isInteger(over[id]) && over[id]! >= SHOP_PRICE_LIMITS[0] && over[id]! <= SHOP_PRICE_LIMITS[1] ? over[id]! : dflt;
+    const zhe = deals.get(id) ?? null;
+    return { base, discount: zhe, price: zhe ? dealPrice(base, zhe) : base };
+  };
+  return { day, info, over };
+}
 on("GET", "/farm/shop", async (c): Promise<ShopView> => {
-  const w = await wallet(c.env.DB, c.sub);
-  return { ...w, items: COSMETICS.map((x) => ({ ...x, owned: w.owned.includes(x.id), equipped: w.equipped.includes(x.id) })) };
+  const [w, book, admin] = await Promise.all([wallet(c.env.DB, c.sub), priceBook(c.env.DB), superAdmin(c)]);
+  return {
+    ...w,
+    canEdit: admin,
+    dealDay: book.day,
+    items: COSMETICS.map((x) => {
+      const p = book.info(x.id, x.price);
+      return { id: x.id, name: x.name, price: p.price, basePrice: p.base, discount: p.discount, kind: x.kind, cat: x.cat, emoji: x.emoji, note: x.note, owned: w.owned.includes(x.id), equipped: w.equipped.includes(x.id) };
+    }),
+  };
+});
+/** 超級管理員直接改商品定價（price 為 null＝還原預設定價）。 */
+on("PUT", "/admin/shop/price", async (c, _p, req) => {
+  if (!(await superAdmin(c))) fail(403, "只有超級管理員可以修改商品定價");
+  const b = await body(req);
+  const item = COSMETICS.find((x) => x.id === str(b.id, 40));
+  if (!item) return fail(404, "沒有這件商品");
+  const row = await c.env.DB.prepare("SELECT value FROM app_settings WHERE key = 'shop_prices'").first<Row>();
+  let over: Record<string, number> = {};
+  try {
+    over = row ? (JSON.parse(String(row.value)) as Record<string, number>) : {};
+  } catch {
+    over = {};
+  }
+  if (b.price === null || b.price === undefined) delete over[item.id];
+  else {
+    const price = Math.floor(Number(b.price));
+    if (!Number.isFinite(price) || price < SHOP_PRICE_LIMITS[0] || price > SHOP_PRICE_LIMITS[1]) fail(400, `價格要在 ${SHOP_PRICE_LIMITS[0]}～${SHOP_PRICE_LIMITS[1]} 之間`);
+    over[item.id] = price;
+  }
+  await c.env.DB.prepare("INSERT INTO app_settings (key, value, updated_at) VALUES ('shop_prices', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify(over), now()).run();
+  return { ok: true };
 });
 on("POST", "/farm/shop/buy", async (c, _p, req) => {
   const bid = str((await body(req)).id, 40);
@@ -29,10 +77,11 @@ on("POST", "/farm/shop/buy", async (c, _p, req) => {
   if (!item) return fail(404, "沒有這件商品");
   const w = await wallet(c.env.DB, c.sub);
   if (w.owned.includes(item.id)) fail(400, "你已經有這件了");
-  if (w.coins < item.price) fail(400, `金幣不夠（需要 ${item.price}，你有 ${w.coins}）`);
+  const price = (await priceBook(c.env.DB)).info(item.id, item.price).price;
+  if (w.coins < price) fail(400, `金幣不夠（需要 ${price}，你有 ${w.coins}）`);
   // 帳本的 (會員, 原因, 參考) 唯一：同一件商品不會被扣兩次
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES (?, ?, ?, ?, '')").bind(rid(), c.sub, -item.price, `buy:${item.id}`),
+    c.env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES (?, ?, ?, ?, '')").bind(rid(), c.sub, -price, `buy:${item.id}`),
     // 買了就直接放到大花園（小動物同一時間只會有一隻）
     ...(item.kind === "pet" ? COSMETICS.filter((x) => x.kind === "pet").map((o) => c.env.DB.prepare("UPDATE cosmetics SET equipped = 0 WHERE member_id = ? AND item_id = ?").bind(c.sub, o.id)) : []),
     c.env.DB.prepare("INSERT INTO cosmetics (member_id, item_id, equipped) VALUES (?, ?, 1)").bind(c.sub, item.id),

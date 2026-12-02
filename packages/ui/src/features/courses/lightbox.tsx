@@ -36,6 +36,23 @@ export function registerLightboxParts(p: { library?: ComponentType<never>; info?
   if (p.info) EdmInfoPanel = p.info as unknown as ComponentType<InfoProps>;
 }
 
+/** 照片詳細資訊面板（通用版：由 LightboxItem.details 提供項目；點面板或再按一次驚嘆號關閉）。 */
+function DetailsPanel({ rows, top, onClose }: { rows: { label: string; value: string }[]; top: number; onClose: () => void }) {
+  return (
+    <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="關閉照片詳細資訊" style={{ position: "absolute", left: 16, right: 16, top, alignItems: "center" }}>
+      <View style={{ width: "100%", maxWidth: 420, backgroundColor: "rgba(20,20,20,.88)", borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,.25)", padding: 14, gap: 8 }}>
+        <AppText variant="callout" {...UI_ONLY_TEXT} style={{ color: "#ffd54f", fontWeight: "800" }}>照片詳細資訊</AppText>
+        {rows.map((r) => (
+          <View key={r.label} style={{ flexDirection: "row", gap: 10 }}>
+            <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: "rgba(255,255,255,.65)", width: 64 }}>{r.label}</AppText>
+            <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: "#fff", flex: 1, fontWeight: "700" }}>{r.value}</AppText>
+          </View>
+        ))}
+      </View>
+    </Pressable>
+  );
+}
+
 /** 網頁：放大視窗裡拖曳圖片時，不觸發整頁的下拉重新整理（lib/web-pull-refresh.ts 認得 data-no-pull-refresh；杜杜龍 2026-11-17）。 */
 const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
 /** 全螢幕看圖的上方工具列：圖示與文字只吃平板／電腦倍數、不吃至尊倍數，至尊模式與超派模式長得一樣（杜杜龍 2026-11-25）。 */
@@ -51,7 +68,7 @@ const NO_PULL = Platform.OS === "web" ? ({ dataSet: { noPullRefresh: "" } } as o
 const viewedIds = new Set<string>(); // 這次開啟網站已回報過瀏覽的照片編號
 let helpHiddenMemory = true; // 預設縮成十字圖示，點圖示才展開（杜杜龍 2026-11-24）
 /** id＝相簿照片編號（有給、而且看的人有管理權限時，右上角多一顆「圖片資訊」驚嘆號鈕；杜杜龍 2026-11-24）。 */
-export type LightboxItem = { uri: string; title: string; bg?: string; id?: string; /** 上傳者暱稱與頭像（相簿照片）：單張看圖時顯示在「第幾張，共幾張」同一列最左邊。 */ uploader?: { name: string; avatar?: string } };
+export type LightboxItem = { uri: string; title: string; bg?: string; id?: string; /** 上傳者暱稱與頭像（相簿照片）：單張看圖時顯示在「第幾張，共幾張」同一列最左邊。 */ uploader?: { name: string; avatar?: string }; /** 照片詳細資訊（沒有相簿編號的 App 用，例如繳作業系統）：有給就在工具列顯示驚嘆號鈕，點開列出這些項目。 */ details?: { label: string; value: string }[] };
 /** 相簿照片 → 看圖項目（所有入口共用，確保上傳者資訊一致帶進看圖畫面；杜杜龍 2026-11-25）。 */
 export const lightboxItem = (x: { url: string; id: string; uploader?: string; uploaderAvatar?: string }, title: string): LightboxItem => ({ uri: x.url, title, id: x.id, ...(x.uploader ? { uploader: { name: x.uploader, ...(x.uploaderAvatar ? { avatar: x.uploaderAvatar } : {}) } } : {}) });
 export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library = false, inline = false }: { /** 放在一般頁面裡（相簿頁：保留上方工具列與下方選單列）：不用蓋滿全螢幕的視窗、不進瀏覽器全螢幕、不多記瀏覽紀錄（杜杜龍 2026-11-26）。 */ inline?: boolean; /** 直接以「相簿」資料夾檢視開場（相簿專區入口：沒有照片、先選資料夾；杜杜龍 2026-11-25）。 */ library?: boolean; uri: string; title: string; onClose: () => void; /** 看的人有管理權限時才傳 true：顯示「圖片資訊」鈕（內容含上傳者與 EXIF）。 */ showInfo?: boolean; /** 透明背景的圖（品牌 logo）底色，預設白色。 */ bg?: string; /** 一組圖（例如歷年課表）：手機左右滑、電腦點兩側箭頭／鍵盤方向鍵切換上一張、下一張。 */ items?: LightboxItem[]; index?: number }) {
@@ -310,7 +327,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       return undefined;
     }
   })();
-  const canInfo = !!EdmInfoPanel && (!!cur.id || !!imageKey);
+  const canInfo = !!cur.details?.length || (!!EdmInfoPanel && (!!cur.id || !!imageKey));
   const Shell = inline ? InlineShell : Modal;
   return (
     <Shell transparent animationType="fade" onRequestClose={() => closeNow.current()} statusBarTranslucent>
@@ -365,7 +382,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
           {!hideHelp && smallLand ? <View style={{ position: "absolute", left: toolSize + 28, right: toolSize + 28, top: topY }} pointerEvents="box-none">{helpBar}</View> : null}
           {grid && list.length ? <LightboxGrid list={list} current={idx} heading={over?.title} onPick={(i) => { setIdx(i); setGrid(false); }} onClose={() => setGrid(false)} /> : null}
           {libOpen && LightboxLibrary ? <LightboxLibrary restore={restore ? { group: restore.group, folder: restore.folder } : null} initial={over?.folder ? { folder: over.folder, items: [], focusId: list[idx]?.id } : null} onPick={(p) => { setOver({ title: p.title, folder: p.folder, items: p.items.map((x) => lightboxItem(x, p.title)) }); setIdx(p.index ?? 0); setGrid(p.index === undefined); setLibOpen(false); }} /> : null}
-          {infoOpen && canInfo && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
+          {infoOpen && cur.details?.length ? <DetailsPanel rows={cur.details} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
+          {infoOpen && canInfo && !cur.details?.length && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
         </View>
       </View>
     </Shell>

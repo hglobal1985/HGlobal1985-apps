@@ -6,7 +6,7 @@
  * - 分數：只有老師、本人，或作業設定「同組互看分數」開著時才給（位置本身公開）。
  */
 import { positionsFor, type Scored } from "../garden.ts";
-import { memberCardInfo, memberRankLabels, ownRankLabel } from "../central.ts";
+import { memberCardInfo, memberCardInfos, memberRankLabels, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
 import type { GardenMember, GardenPick, GardenTeacher, GardenView } from "../contract.ts";
@@ -118,6 +118,22 @@ on("GET", "/activities/:id/garden", async (c, [id]): Promise<GardenView> => {
   const ownRank = c.token.startsWith("dev:") || ranks.has(c.sub) ? null : await ownRankLabel(c.sub, c.token);
   const teachers: GardenTeacher[] = staff.map((t) => ({ memberId: String(t.member_id), name: String(t.legal_name || t.display_name || "老師"), avatarUrl: (t.avatar_url as string) ?? null, rank: ranks.get(String(t.member_id)) ?? (String(t.member_id) === c.sub ? ownRank : null) }));
   return { day, teachers, lessons: lessons.map((l) => ({ title: String(l.title), items: items.filter((it) => it.lesson_id === l.id).length })), scoresVisible, members };
+});
+
+/** 整批的獎銜與中心（後花園一開就載入，點同學或老師的資訊卡時立刻有資料；杜杜龍 2026-12-02）。回傳 { 會員編號: { rank, center } }。 */
+on("GET", "/activities/:id/garden/cards", async (c, [id]) => {
+  const a = await access(c, id);
+  needActive(a);
+  const rows = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND status = 'active'").bind(id).all<Row>()).results;
+  const subs = rows.map((r) => String(r.member_id));
+  const got = await memberCardInfos(c.env.CENTRAL_SERVICE_SECRET, subs);
+  const own = !c.token.startsWith("dev:") && subs.includes(c.sub) && !got.get(c.sub)?.rank ? await ownRankLabel(c.sub, c.token) : null;
+  const out: Record<string, { rank: string | null; center: string | null }> = {};
+  for (const s of subs) {
+    const v = got.get(s) ?? { rank: null, center: null };
+    out[s] = s === c.sub && !v.rank ? { rank: own, center: v.center } : v;
+  }
+  return out;
 });
 
 /** 點一位同學時顯示的獎銜與中心（來自會員中心；只有這門課程的成員看得到，沒有設定或讀不到為 null）。 */

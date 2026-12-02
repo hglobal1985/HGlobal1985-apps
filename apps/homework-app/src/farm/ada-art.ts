@@ -151,7 +151,7 @@ export function globeSvg(cx: number, cy: number, r: number, lon: number, tilt = 
  * 外牆三層（磚基座、玻璃帷幕、米色橫帶）、深色金屬屋頂（放射接縫）、八角玻璃天窗鼓、頂上小圓天窗、正面入口。
  * 用簡單的 3D 投影（輕微透視）畫出來，左右比螢幕寬、被畫面裁掉。座標單位＝畫面像素（390 寬）。
  */
-const HALL_VIEW = { pitch: 1, R: 300, baseY: 214, persp: 0.7, h1: 14, h2: 38, h3: 50, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
+const HALL_VIEW = { pitch: 1, R: 300, baseY: 214, persp: 0.7, h1: 14, h2: 30, h3: 40, roof: 24, drum: 26, cap: 10, rr: 0.55, rc: 0.34 };
 const HALL_ROOF_Y = 179;
 
 type V3 = [number, number, number];
@@ -428,5 +428,7 @@ export function plazaXml(plots: PlotState[][]): string {
 }
 
 export const chickXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M20 38V43M28 38V43" stroke="#4a3a5a" stroke-width="4.6" stroke-linecap="round"/><path d="M20 38V43M28 38V43" stroke="#f0453a" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="28" r="12.5" fill="#ffd23f" stroke="${INK}" stroke-width="2.4"/><circle cx="24" cy="15.5" r="8.5" fill="#ffd23f" stroke="${INK}" stroke-width="2.4"/><path d="M30 15L37 17.5L30 20z" fill="#ff9a3d" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><circle cx="27.5" cy="13.8" r="1.7" fill="${INK}"/><ellipse cx="17.5" cy="29" rx="5.5" ry="3.8" fill="#e69a00" stroke="${INK}" stroke-width="2" transform="rotate(-20 17.5 29)"/><path d="M22 7.5q1-4 3-1q1-3 3 0" fill="#f0453a" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+/** 柔霧白雲（杜杜龍 2026-12-02：雲要模糊＋淡化）：沒有描邊，外圍疊兩圈越來越淡的白邊當羽化（SVG 不能用濾鏡）；網頁版再加 CSS 模糊。 */
+export const cloudSoftXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 84 52"><path d="M8 24q-7-1-6-8q1-6 8-5q2-8 11-7q8 0 10 6q9-2 12 5q2 8-6 9z" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-opacity=".14" stroke-width="18" stroke-linejoin="round"/><path d="M8 24q-7-1-6-8q1-6 8-5q2-8 11-7q8 0 10 6q9-2 12 5q2 8-6 9z" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-opacity=".28" stroke-width="9" stroke-linejoin="round"/><path d="M8 24q-7-1-6-8q1-6 8-5q2-8 11-7q8 0 10 6q9-2 12 5q2 8-6 9z" fill="#fff"/></svg>`;
 export const cloudXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 28"><path d="M8 24q-7-1-6-8q1-6 8-5q2-8 11-7q8 0 10 6q9-2 12 5q2 8-6 9z" fill="#fff" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
 export const butterflyXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 24"><path d="M15 12C8 -2 -2 2 3 11C-1 17 8 24 15 13z" fill="#ff6fb5" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 12C22 -2 32 2 27 11C31 17 22 24 15 13z" fill="#b07cff" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M15 6V19" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/></svg>`;

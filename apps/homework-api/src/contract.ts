@@ -141,7 +141,7 @@ export type ActivityView = {
 };
 
 /** url：連結的網址；照片則是 10 分鐘有效的讀取網址（/f/…）。 */
-export type FileView = { id: string; kind: Kind; name: string; size: number; contentType: string; url?: string; body?: string };
+export type FileView = { id: string; kind: Kind; name: string; size: number; contentType: string; /** 上傳時間（ISO；看圖程式的「照片詳細資訊」用）。 */ createdAt?: string; url?: string; body?: string };
 export type CommentView = { id: string; memberId: string; name: string; roleLabel: string; body: string; createdAt: string; mine: boolean };
 
 export type SubmissionView = {
@@ -254,13 +254,87 @@ export function ruleText(i: Pick<ItemCard, "mode" | "per" | "unit" | "maxPoints"
 // ───────────── 花園遊戲風（杜杜龍 2026-11-30） ─────────────
 /** 外觀商店：金幣是任務獎勵，和成績分數分開；買東西不扣成績。pet＝陪伴的小動物（同時只能一隻）、deco＝風景裝飾（可以疊）。 */
 export type CosmeticKind = "pet" | "deco";
-export const COSMETICS: { id: string; name: string; price: number; kind: CosmeticKind; note: string }[] = [
-  { id: "pet_cat", name: "小貓", price: 40, kind: "pet", note: "窩在花園陪你" },
-  { id: "pet_bunny", name: "兔子", price: 40, kind: "pet", note: "蹦蹦跳跳" },
-  { id: "pet_dog", name: "小狗", price: 50, kind: "pet", note: "忠實的看門狗" },
-  { id: "deco_rainbow", name: "彩虹", price: 60, kind: "deco", note: "天空掛一道彩虹" },
-  { id: "deco_flowers", name: "花圃", price: 30, kind: "deco", note: "草地開滿小花" },
+export type Cosmetic = { id: string; name: string; price: number; kind: CosmeticKind; /** 商店分類。 */ cat: ShopCat; /** 商店與花園用的圖（原本的 5 件另外有像素素材）。 */ emoji: string; note: string };
+/** 商店分類（杜杜龍 2026-12-02）。 */
+export const SHOP_CATS = ["小動物", "花草", "天空", "美食", "玩具", "建築"] as const;
+export type ShopCat = (typeof SHOP_CATS)[number];
+const pet = (id: string, name: string, price: number, emoji: string, note: string): Cosmetic => ({ id: `pet_${id}`, name, price, kind: "pet", cat: "小動物", emoji, note });
+const deco = (cat: ShopCat, id: string, name: string, price: number, emoji: string, note: string): Cosmetic => ({ id: `deco_${id}`, name, price, kind: "deco", cat, emoji, note });
+/** 價格是「預設定價」（杜杜龍 2026-12-02：全面調降）；超級管理員可在商店直接改（存 D1 app_settings.shop_prices），每天另有隨機特價。 */
+export const COSMETICS: Cosmetic[] = [
+  pet("cat", "小貓", 20, "🐱", "窩在花園陪你"),
+  pet("bunny", "兔子", 20, "🐰", "蹦蹦跳跳"),
+  pet("dog", "小狗", 25, "🐶", "忠實的看門狗"),
+  deco("天空", "rainbow", "彩虹", 30, "🌈", "天空掛一道彩虹"),
+  deco("花草", "flowers", "花圃", 15, "🌸", "草地開滿小花"),
+  pet("hamster", "倉鼠", 12, "🐹", "臉頰塞滿瓜子"),
+  pet("duck", "鴨子", 12, "🦆", "搖搖擺擺走路"),
+  pet("turtle", "烏龜", 14, "🐢", "慢慢來比較快"),
+  pet("frog", "青蛙", 14, "🐸", "呱呱呱"),
+  pet("fox", "狐狸", 22, "🦊", "聰明的小狐狸"),
+  pet("panda", "熊貓", 30, "🐼", "圓滾滾愛吃竹子"),
+  pet("koala", "無尾熊", 28, "🐨", "抱著樹睡覺"),
+  pet("penguin", "企鵝", 26, "🐧", "穿著小燕尾服"),
+  pet("owl", "貓頭鷹", 22, "🦉", "夜晚的守護者"),
+  pet("sheep", "綿羊", 18, "🐑", "軟綿綿的雲朵"),
+  pet("pig", "小豬", 16, "🐷", "哼哼哼"),
+  pet("squirrel", "松鼠", 16, "🐿️", "囤積堅果"),
+  pet("hedgehog", "刺蝟", 18, "🦔", "刺刺的但很溫柔"),
+  pet("unicorn", "獨角獸", 45, "🦄", "傳說中的夢幻動物"),
+  deco("花草", "sunflower", "向日葵", 8, "🌻", "永遠朝著太陽"),
+  deco("花草", "tulip", "鬱金香", 8, "🌷", "春天的顏色"),
+  deco("花草", "rose", "玫瑰", 10, "🌹", "優雅的紅玫瑰"),
+  deco("花草", "hibiscus", "朱槿", 8, "🌺", "熱帶風情"),
+  deco("花草", "cactus", "仙人掌", 6, "🌵", "不用澆水也能活"),
+  deco("花草", "mushroom", "小蘑菇", 6, "🍄", "森林裡的小房子"),
+  deco("花草", "tree", "大樹", 16, "🌳", "夏天的好乘涼處"),
+  deco("花草", "palm", "椰子樹", 14, "🌴", "度假氣氛"),
+  deco("花草", "bamboo", "竹子", 10, "🎍", "節節高升"),
+  deco("天空", "moon", "月亮", 14, "🌙", "掛在天空的小月牙"),
+  deco("天空", "star", "星星", 10, "⭐", "閃閃發亮"),
+  deco("天空", "cloud", "大白雲", 8, "☁️", "軟綿綿的白雲"),
+  deco("天空", "balloon", "氣球", 10, "🎈", "飄呀飄"),
+  deco("天空", "kite", "風箏", 12, "🪁", "迎風飛翔"),
+  deco("天空", "ufo", "飛碟", 24, "🛸", "外星朋友來訪"),
+  deco("天空", "plane", "紙飛機", 9, "✈️", "飛向遠方"),
+  deco("美食", "watermelon", "西瓜", 7, "🍉", "夏天必備"),
+  deco("美食", "strawberry", "草莓", 7, "🍓", "酸酸甜甜"),
+  deco("美食", "carrot", "紅蘿蔔", 6, "🥕", "兔子的最愛"),
+  deco("美食", "apple", "蘋果", 6, "🍎", "一天一蘋果"),
+  deco("美食", "picnic", "野餐籃", 12, "🧺", "草地上的野餐"),
+  deco("美食", "honey", "蜂蜜罐", 9, "🍯", "甜蜜蜜"),
+  deco("玩具", "ball", "足球", 8, "⚽", "踢一場球"),
+  deco("玩具", "ferris", "摩天輪", 35, "🎡", "轉啊轉的遊樂園"),
+  deco("玩具", "carousel", "旋轉木馬", 32, "🎠", "夢幻的旋轉木馬"),
+  deco("玩具", "teddy", "泰迪熊", 14, "🧸", "抱抱"),
+  deco("玩具", "yoyo", "溜溜球", 7, "🪀", "上上下下"),
+  deco("玩具", "tent", "馬戲帳篷", 24, "🎪", "歡樂的表演"),
+  deco("玩具", "fountain", "噴泉", 26, "⛲", "嘩啦啦的水花"),
+  deco("建築", "cottage", "小木屋", 30, "🏡", "有院子的小房子"),
+  deco("建築", "camp", "露營帳篷", 18, "⛺", "星空下露營"),
+  deco("建築", "statue", "石像", 20, "🗿", "神祕的石像"),
+  deco("建築", "lantern", "燈籠", 10, "🏮", "溫暖的燈光"),
+  deco("建築", "bench", "長椅", 12, "🪑", "坐著看風景"),
+  deco("建築", "bike", "腳踏車", 15, "🚲", "騎著去兜風"),
+  deco("建築", "windmill", "風車屋", 28, "🛖", "轉啊轉的風車小屋"),
 ];
+// ───────────── 商店特價與定價（杜杜龍 2026-12-02） ─────────────
+const hash32 = (s: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+/** 每天特價的商品數。 */
+export const DEAL_COUNT = 6;
+/** 當天（台北日期）的特價：隨機挑 DEAL_COUNT 件、折數 4～9 折；同一天固定不變（買的價格才對得上畫面），隔天換一批。回傳 商品編號 → 折數。 */
+export function dealsOf(day: string, ids: string[]): Map<string, number> {
+  const ranked = [...ids].sort((a, b) => hash32(`${day}|${a}`) - hash32(`${day}|${b}`) || a.localeCompare(b)).slice(0, DEAL_COUNT);
+  return new Map(ranked.map((id) => [id, 4 + (hash32(`${day}~${id}`) % 6)]));
+}
+/** 折數（4～9）算出售價：四捨五入、至少 1 枚。 */
+export const dealPrice = (base: number, zhe: number): number => Math.max(1, Math.round((base * zhe) / 10));
+/** 超級管理員改價的範圍。 */
+export const SHOP_PRICE_LIMITS: [number, number] = [1, 9999];
 /** 任務板：條件達成後到任務板「領獎勵」，每件只能領一次。 */
 export const TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
   { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 10, goal: 1 },
@@ -275,7 +349,8 @@ export type FarmTask = { id: string; title: string; note: string; reward: number
 export type FarmBadge = { id: string; name: string; note: string; done: boolean };
 export type FarmView = { coins: number; streak: number; tasks: FarmTask[]; badges: FarmBadge[]; owned: string[]; equipped: string[] };
 export type Wallet = { coins: number; owned: string[]; equipped: string[] };
-export type ShopView = Wallet & { items: { id: string; name: string; price: number; kind: CosmeticKind; note: string; owned: boolean; equipped: boolean }[] };
+export type ShopItem = { id: string; name: string; /** 現在的售價（已含特價）。 */ price: number; /** 定價（超級管理員可改）。 */ basePrice: number; /** 今日特價折數（4～9 折）；沒有特價為 null。 */ discount: number | null; kind: CosmeticKind; cat: ShopCat; emoji: string; note: string; owned: boolean; equipped: boolean };
+export type ShopView = Wallet & { items: ShopItem[]; /** 超級管理員：點商品可以改定價。 */ canEdit: boolean; /** 特價是哪一天（台北日期，每天更換）。 */ dealDay: string };
 export type HouseCard = { id: string; name: string; count: number; cap: number | null; full: boolean; mine: boolean };
 export type HousesView = { mode: GroupMode; cap: number | null; canPick: boolean; myGroupId: string | null; houses: HouseCard[] };
 /** 老師端「學員個人頁」：一位學員在這份作業的每個項目的繳交狀況。 */

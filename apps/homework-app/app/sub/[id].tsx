@@ -85,7 +85,7 @@ export default function SubmissionPage() {
         <T small muted>{itemRule(v.item)}{s.declared != null ? `・申報 ${s.declared} ${v.item.unit}` : ""}</T>
       </Card>
       {v.canGrade ? <ShowcaseToggle id={s.id} /> : null}
-      <FileGrid files={s.files} />
+      <FileGrid files={s.files} owner={s.name} />
       {s.note ? <Note>{`說明：${s.note}`}</Note> : null}
       {s.comment && s.status !== "draft" ? <Note tone={s.status === "returned" ? "bad" : "ok"}>{`老師評語：${s.comment}`}</Note> : null}
       {v.canGrade && g ? <GradePanel item={v.item} sub={s} value={g} onChange={setG} /> : null}
