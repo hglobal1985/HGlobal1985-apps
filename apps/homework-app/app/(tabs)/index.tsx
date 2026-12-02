@@ -36,7 +36,7 @@ export default function Entry() {
   }, [pick]);
   if (pick) return <CourseHall id={pick.id} />;
   return (
-    <Screen title="寰宇繳作業系統" back={false} right={me?.superAdmin ? <Btn small flex={false} label="＋新增作業" onPress={() => setAdding(true)} /> : undefined}>
+    <Screen title="寰宇繳作業系統" back={false} right={me?.superAdmin ? <Btn small flex={false} label="＋新增課程" onPress={() => setAdding(true)} /> : undefined}>
       {(loading && !data) || (data && last === undefined) ? <Loading /> : null}
       {error && !data ? <Note tone="bad">{error}</Note> : null}
       {data && !pick && last !== undefined ? (

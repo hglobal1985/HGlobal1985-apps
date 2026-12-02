@@ -3,7 +3,7 @@ import { api } from "@/api/client";
 import { parseTw } from "@/format";
 import { Btn, Field, flash, flashError, Sheet, T } from "@/kit";
 
-/** 新增作業（只有超級管理員）：建立後先是草稿。 */
+/** 新增課程（只有超級管理員）：建立後先是草稿。 */
 export function NewActivity({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (id: string) => void }) {
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
@@ -15,7 +15,7 @@ export function NewActivity({ open, onClose, onDone }: { open: boolean; onClose:
       open={open}
       onClose={onClose}
       dirty={!!(title.trim() || start.trim() || end.trim())}
-      title="新增作業"
+      title="新增課程"
       footer={
         <>
           <Btn label="取消" kind="cancel" onPress={onClose} />
