@@ -4,7 +4,7 @@ import { clearCoursesReset, consumeCoursesReset, onCoursesReset } from "@/lib/co
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
-import { Animated, BackHandler, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, UPGRADING_MSG, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
@@ -693,6 +693,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               : null}
             {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
             {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
+            {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
+            {tileW && mode === "series" && !matched && !flat ? <CheckAppBand /> : null}
           </View>
         </>
       )}
@@ -753,6 +755,16 @@ function AlbumZoneBand() {
   return <ZoneBand album text="相簿" count={data?.total ?? 0} folded onFold={() => router.push("/album")} />; // 相簿是一般頁面（保留上方工具列與下方選單列，杜杜龍 2026-11-26）
 }
 
+/** 寰宇繳作業系統入口（杜杜龍 2026-12-02）：網頁用新分頁開啟，App 交給系統瀏覽器；不顯示數量。 */
+const CHECK_APP_URL = "https://check.hglobal1985.com";
+function CheckAppBand() {
+  const openCheckApp = () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") window.open(CHECK_APP_URL, "_blank", "noopener");
+    else void Linking.openURL(CHECK_APP_URL).catch(() => flashText("無法開啟連結"));
+  };
+  return <ZoneBand external text="繳作業" count={0} folded onFold={openCheckApp} />;
+}
+
 /** 專區色帶的顏色：寰宇專區沿用站內主色（c.accentSoft／c.accentText，本來就有深色），其他專區各有淺色與深色兩組。 */
 const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: string }> | null> = {
   hglobal: null,
@@ -763,16 +775,16 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
-function ZoneBand({ zone, text, icon, count, red, album, onMove, folded, onFold }: { /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
+function ZoneBand({ zone, text, icon, count, red, album, external, onMove, folded, onFold }: { /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
   const { c, scheme } = useTheme();
   // 專區色帶顏色（杜杜龍 2026-11-18：深色模式的色帶也要變暗色）：每個專區一組「淺色／深色」，深色模式底色暗、文字與按鈕用亮色，全部集中在這裡。
-  const pal = ZONE_PALETTE[album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
-  const look = pal ? { ...pal[scheme], icon: album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: c.accentSoft, fg: c.accentText, icon: "library" as const };
+  const pal = ZONE_PALETTE[external ? "hglobal" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
+  const look = external ? { bg: c.accentSoft, fg: c.accentText, icon: "clipboard" as const } : pal ? { ...pal[scheme], icon: album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: c.accentSoft, fg: c.accentText, icon: "library" as const };
   const label = text ?? (zone ? zoneLabel(zone) : "");
   return (
     // 點標題列任意處都能收合／展開（杜杜龍 2026-11-18）；裡面的「移動」「收合」鈕各自處理自己的點擊。
     // 方案 4（杜杜龍 2026-11-20）：極簡標題＋專區色底線（無底色）；數量用方案 1 的淡色圓形徽章靠右；右邊「收合／展開」文字加小箭頭。
-    <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={`${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
+    <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={external ? `${label}，在新視窗開啟` : `${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
       <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />
       <AppText variant="headline" style={{ fontWeight: "800", color: look.fg, flex: 1, fontSize: 19 }} numberOfLines={2}>
         {label}
@@ -785,17 +797,19 @@ function ZoneBand({ zone, text, icon, count, red, album, onMove, folded, onFold 
           </AppText>
         </Pressable>
       ) : null}
-      <View style={[styles.countDot, { backgroundColor: look.bg }]}>
-        <AppText variant="callout" style={{ color: look.fg, fontWeight: "800" }}>
-          {count}
-        </AppText>
-      </View>
+      {external ? null : (
+        <View style={[styles.countDot, { backgroundColor: look.bg }]}>
+          <AppText variant="callout" style={{ color: look.fg, fontWeight: "800" }}>
+            {count}
+          </AppText>
+        </View>
+      )}
       {onFold ? (
         <View style={styles.foldText}>
           <AppText variant="callout" style={{ color: look.fg, fontWeight: "800" }}>
-            {album ? "開啟" : folded ? "展開" : "收合"}
+            {album || external ? "開啟" : folded ? "展開" : "收合"}
           </AppText>
-          <Ionicons name={album ? "chevron-forward" : folded ? "chevron-down" : "chevron-up"} size={20} color={look.fg} />
+          <Ionicons name={external ? "open-outline" : album ? "chevron-forward" : folded ? "chevron-down" : "chevron-up"} size={20} color={look.fg} />
         </View>
       ) : null}
     </Pressable>
