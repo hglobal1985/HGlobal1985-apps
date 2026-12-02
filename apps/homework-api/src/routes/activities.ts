@@ -1,5 +1,5 @@
 /** 寰宇繳作業系統 API 網址：作業活動、堂與項目、加入（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
-import { DEFAULT_KINDS, KINDS, pointsFor, type ItemMode } from "../contract.ts";
+import { AUTO_PERIOD_TITLE, DEFAULT_KINDS, KINDS, periodLabel, pointsFor, type ItemMode } from "../contract.ts";
 import { type Ctx, type Row, access, body, bool, deleteR2, dueAt, fail, itemCard, membership, needManager, needTeacher, notify, num, on, rid, str, superAdmin } from "../core.ts";
 
 // 堂與項目
@@ -8,15 +8,18 @@ on("POST", "/activities/:id/lessons", async (c, [id], req) => {
   const b = await body(req);
   const max = Number((await c.env.DB.prepare("SELECT COALESCE(MAX(position), 0) AS p FROM lessons WHERE activity_id = ?").bind(id).first<Row>())?.p ?? 0);
   const lid = rid();
-  await c.env.DB.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lid, id, max + 1, str(b.title, 40) || `第 ${max + 1} 堂`, dueAt(b.dueAt)).run();
+  await c.env.DB.prepare("INSERT INTO lessons (id, activity_id, position, title, due_at) VALUES (?, ?, ?, ?, ?)").bind(lid, id, max + 1, str(b.title, 40) || periodLabel(max + 1, String((await access(c, id)).activity.period_unit || "堂")), dueAt(b.dueAt)).run();
   return { id: lid };
 });
 on("PATCH", "/lessons/:id", async (c, [id], req) => {
   const l = await c.env.DB.prepare("SELECT * FROM lessons WHERE id = ?").bind(id).first<Row>();
   if (!l) fail(404, "找不到這一堂");
-  needManager(await access(c, String(l!.activity_id)));
+  const la = await access(c, String(l!.activity_id));
+  needManager(la);
   const b = await body(req);
-  await c.env.DB.prepare("UPDATE lessons SET title = ?, due_at = ? WHERE id = ?").bind("title" in b ? str(b.title, 40) || l!.title : l!.title, "dueAt" in b ? dueAt(b.dueAt) : l!.due_at, id).run();
+  // 名稱留空＝回到自動名稱（第一週…）
+  const autoName = periodLabel(Number(l!.position), String(la.activity.period_unit || "堂"));
+  await c.env.DB.prepare("UPDATE lessons SET title = ?, due_at = ? WHERE id = ?").bind("title" in b ? str(b.title, 40) || autoName : l!.title, "dueAt" in b ? dueAt(b.dueAt) : l!.due_at, id).run();
   if ("dueAt" in b) await c.env.DB.prepare("DELETE FROM reminders_sent WHERE lesson_id = ?").bind(id).run();
   return { ok: true };
 });

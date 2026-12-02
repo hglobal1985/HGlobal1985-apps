@@ -5,6 +5,7 @@
  * - 右邊的按鈕由 AdaDock 負責（花園首頁＝老師回覆，其他頁＝關閉 ✕），這裡只為它留位置。
  */
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { levelIcon, levelTitle, type LevelView } from "@homework/contract";
@@ -34,7 +35,7 @@ export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: I
  * 頂端工具列：頭像＋等級（杜杜龍 2026-12-02：等級跨課程累積、無上限；點頭像直接進「我的」，等級說明表在「我的」最上面）。
  * 經驗值與升級規則由後端算（GET /levels，規則由超級管理員在「我的」›管理›等級規則設定）。
  */
-export function AdaTopBar({ title, showTitle = true }: { title: string; total?: number; showTitle?: boolean }) {
+export function AdaTopBar({ title, sub, showTitle = true }: { title: string; sub?: ReactNode; total?: number; showTitle?: boolean }) {
   const insets = useSafeAreaInsets();
   const { me } = useSession();
   const { data: lv } = useData<LevelView>("/levels");
@@ -71,7 +72,7 @@ export function AdaTopBar({ title, showTitle = true }: { title: string; total?: 
       {showTitle ? (
         <View style={{ alignItems: "center", marginTop: 4 }} pointerEvents="none">
           <OutlinedText size={22}>{title}</OutlinedText>
-          <OutlinedText size={11} color="#fff7c2">{`${levelIcon(level)} 農場 Lv${level}・${levelTitle(level)}`}</OutlinedText>
+          {sub}
         </View>
       ) : null}
     </View>

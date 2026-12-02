@@ -43,6 +43,15 @@ test("繳交流程：先通知組長，組長確認後才通知老師；沒有�
   // cat 沒分組：送出就直接通知老師
   await submit("cat");
   assert.ok((await notices("admin1")).includes("有作業待評分"));
+  // 週期顯示單位：沒自己取名的每一堂統一改名（第一堂→第一週），自己取名的不動
+  const l2 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, {})).data.id;
+  const l3 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "肌膚諮詢特訓" })).data.id;
+  const titles = async () => (await call<{ lessons: { id: string; title: string }[] }>("admin1", "GET", `/activities/${id}`)).data.lessons.map((l) => l.title);
+  assert.deepEqual(await titles(), ["第一堂", "第二堂", "肌膚諮詢特訓"]);
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { periodUnit: "年" })).status, 400);
+  assert.equal((await call("admin1", "PATCH", `/activities/${id}`, { periodUnit: "週" })).status, 200);
+  assert.deepEqual(await titles(), ["第一週", "第二週", "肌膚諮詢特訓"]);
+  void l2; void l3;
   // 預覽卡說明：課程名稱 | 日期 | 主辦單位
   assert.equal(await ogDescription(env, "/join/1/1"), "美力之星第二屆 | 2027/2/1~2027/7/31 | 測試中心");
   assert.equal(await ogDescription(env, "/join/1"), "美力之星第二屆 | 2027/2/1~2027/7/31 | 測試中心");

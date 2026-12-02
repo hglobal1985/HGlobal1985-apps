@@ -7,6 +7,7 @@ import { accessToken } from "@/central/auth";
 import { ThemePicker } from "@/farm/theme-picker";
 import { useApplyTheme } from "@/farm/themes";
 import { itemRule } from "@/features/items";
+import { PERIOD_UNITS, type PeriodUnit } from "@homework/contract";
 import { courseLabel, joinText, shareLink } from "@/features/share";
 import { DateSelect } from "@/ui/date-select";
 import { Select } from "@/ui/select";
@@ -84,6 +85,12 @@ export default function Manage() {
           }}
         />
       ) : null}
+      <Section title="週期顯示單位" />
+      <Card>
+        <Seg items={PERIOD_UNITS.map((u): [PeriodUnit, string] => [u, u])} value={a.periodUnit} onChange={(u) => void patch({ periodUnit: u }, `已改成「第一${u}」`)} />
+        <T tiny muted>選好後，這門課程所有沒有自己取名的每一堂，名稱會立刻統一變成「第一{a.periodUnit}」「第二{a.periodUnit}」…；自己取過名字的不會被改。</T>
+      </Card>
+
       <Section title="狀態" />
       <Card>
         <Seg items={[["draft", "草稿"], ["open", "開放中"], ["closed", "已結束"]]} value={a.status} onChange={async (s) => {
@@ -103,7 +110,7 @@ export default function Manage() {
         <Btn small flex={false} kind="grey" label={`分組與名單${v.counts.pendingJoin ? `（${v.counts.pendingJoin} 人待核准）` : ""}`} onPress={() => router.push(`/groups/${id}`)} />
       </Card>
 
-      <Section title="作業項目" right={<Btn small flex={false} label="＋新增一堂" onPress={() => setLessonEdit("new")} />} />
+      <Section title="作業項目" right={<Btn small flex={false} label={`＋新增一${a.periodUnit}`} onPress={() => setLessonEdit("new")} />} />
       {v.lessons.map((l) => (
         <Card key={l.id}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -231,7 +238,7 @@ function LessonSheet({ activityId, value, onClose, onDone }: { activityId: strin
   };
   return (
     <Sheet open={!!value} onClose={onClose} dirty={!!value && (isNew ? !!(title.trim() || due.trim()) : title !== value.title || due !== isoToTwInput(value.dueAt))} title={isNew ? "新增一堂" : "編輯這一堂"} footer={<><Btn label="取消" kind="cancel" onPress={onClose} /><Btn label="儲存" busy={busy} onPress={save} /></>}>
-      <Field label="名稱" value={title} onChangeText={setTitle} placeholder="例如：第一堂" />
+      <Field label="名稱" value={title} onChangeText={setTitle} placeholder="留空＝自動名稱（例如 第一週）；也可以自己取名" />
       <Field label="截止時間（台灣時間）" value={due} onChangeText={setDue} placeholder="2027/01/09 23:59" />
       {!isNew && value ? (
         <Btn kind="cancel" flex={false} label="刪除這一堂" onPress={async () => {

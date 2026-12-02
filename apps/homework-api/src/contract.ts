@@ -62,6 +62,24 @@ export type ItemCard = {
 
 export type LessonView = { id: string; position: number; title: string; dueAt: string | null; items: ItemCard[] };
 
+// ───────────── 週期顯示單位（杜杜龍 2026-12-02）：每門課程自選，全課程統一顯示「第一週」「第二次」… ─────────────
+export const PERIOD_UNITS = ["週", "次", "堂", "月", "場", "天"] as const;
+export type PeriodUnit = (typeof PERIOD_UNITS)[number];
+const CN_NUM = "一二三四五六七八九十";
+/** 1～99 的中文數字（1→一、11→十一、20→二十、21→二十一）；100 以上用阿拉伯數字。 */
+export function cnNumber(n: number): string {
+  if (n < 1 || n > 99) return String(n);
+  if (n <= 10) return CN_NUM[n - 1]!;
+  if (n < 20) return "十" + CN_NUM[n - 11]!;
+  const t = Math.floor(n / 10);
+  const o = n % 10;
+  return CN_NUM[t - 1]! + "十" + (o ? CN_NUM[o - 1]! : "");
+}
+/** 週期名稱：periodLabel(1, "週")＝第一週。 */
+export const periodLabel = (n: number, unit: PeriodUnit | string): string => `第${cnNumber(n)}${unit}`;
+/** 自動名稱（沒有自己取名）的判斷：第一週、第 3 堂、第十二次… */
+export const AUTO_PERIOD_TITLE = /^第\s*[0-9一二三四五六七八九十]+\s*[週次堂月場天]$/;
+
 export type ActivityCard = {
   id: string;
   /** 課程短網址編號（純數字，從 1 開始；網址 /1）。 */
@@ -103,6 +121,8 @@ export type ActivitySettings = {
   shortNo: number;
   /** 主辦單位（只能選會員中心的地區教育中心清單裡的名稱；沒選為 null）。 */
   host: string | null;
+  /** 週期顯示單位（週／次／堂／月／場／天）：每一堂顯示成「第一週」。 */
+  periodUnit: PeriodUnit;
   theme: ThemeId;
   /** 小屋排行榜是否顯示個人名次（預設不顯示）。 */
   showPersonalRank: boolean;
