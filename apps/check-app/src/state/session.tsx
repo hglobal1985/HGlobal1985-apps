@@ -97,17 +97,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (signedIn) void reloadMe();
-    else setMe(null);
+    else {
+      setMe(null);
+      dataCache.clear();
+    }
   }, [signedIn, reloadMe]);
 
   return <Ctx.Provider value={{ ready, signedIn, me, gate, reloadMe, deleted, member: me, refreshMember: reloadMe, invalidate, version, returnTo }}>{children}</Ctx.Provider>;
 }
 
+/** 讀過的資料先留一份：下次進同一個畫面立刻有畫面可看，背景再重讀更新（不再每次都轉圈讀好幾秒）。登出就清空。 */
+const dataCache = new Map<string, unknown>();
+
 /** 讀資料：進入畫面時讀取，回到畫面時自動重讀。 */
 export function useData<T>(path: string | null): { data: T | null; error: string | null; loading: boolean; reload: () => Promise<void>; set: (d: T) => void } {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setDataRaw] = useState<T | null>(() => (path && dataCache.has(path) ? (dataCache.get(path) as T) : null));
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!(path && dataCache.has(path)));
+  const setData = useCallback((d: T | null) => {
+    if (pathRef.current && d !== null) dataCache.set(pathRef.current, d);
+    setDataRaw(d);
+  }, []);
   const { version } = useContext(Ctx);
   const pathRef = useRef(path);
   pathRef.current = path;
@@ -122,7 +132,7 @@ export function useData<T>(path: string | null): { data: T | null; error: string
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setData]);
   useFocusEffect(
     useCallback(() => {
       void reload();

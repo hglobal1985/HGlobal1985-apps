@@ -93,6 +93,13 @@ function AdaHall({ id }: { id: string }) {
       }}>
       <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
       <AdaTopBar title={act.data?.activity.title ?? ""} total={act.data?.total} showTitle={false} />
+      {/* 國旗在最底層：走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
+      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
+      {flagsOn ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
+          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} />
+        </View>
+      ) : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 10, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", rowGap: 10, paddingHorizontal: 8 }}>
         {buttons.map((b) => (
           <View key={b.key} style={{ width: "25%", alignItems: "center" }}>
@@ -100,13 +107,6 @@ function AdaHall({ id }: { id: string }) {
           </View>
         ))}
       </View>
-      {/* 國旗畫在按鈕後面（上層）：走過身邊的巨大模糊旗子會蓋過按鈕，但不擋點擊 */}
-      {/* 交誼廳首頁：國旗景深走廊（上下滑動前進後退，看 61 國國旗；位置在四大基石展板下方） */}
-      {flagsOn ? (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} />
-        </View>
-      ) : null}
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "task" ? <Tasks id={id} farm={farm} /> : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}

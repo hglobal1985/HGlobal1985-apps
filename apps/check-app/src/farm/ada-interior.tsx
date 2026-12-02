@@ -3,8 +3,10 @@
  * 板上寫著 FREEDOM、FAMILY、HOPE、REWARD，每片板底下有兩盞聚光燈。
  * 燈一開始是關的；點展板開燈並換色（四色循環）、手指拖曳改光束角度（見 Spotlights）。
  */
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Animated, PanResponder, Platform, Text, View } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, PanResponder, Platform, Text, View } from "react-native";
+import { useReduceMotion } from "./anim";
 import Svg, { Defs, LinearGradient, Path, Stop, SvgXml } from "react-native-svg";
 import { Twinkle } from "./fx";
 
@@ -12,8 +14,8 @@ const INK = "#4a3a5a";
 const W0 = 390;
 /** 玻璃展板：x、y、寬、高（越右邊越近、越大，照照片的透視）與上面的字。 */
 const PANELS: { x: number; y: number; w: number; h: number; word: string; size: number }[] = [
-  { x: 20, y: 74, w: 64, h: 112, word: "FREEDOM", size: 8 },
-  { x: 104, y: 66, w: 72, h: 124, word: "FAMILY", size: 9.5 },
+  { x: 20, y: 80, w: 64, h: 112, word: "FREEDOM", size: 8 },
+  { x: 104, y: 68, w: 72, h: 124, word: "FAMILY", size: 9.5 },
   { x: 198, y: 54, w: 82, h: 138, word: "HOPE", size: 12 },
   { x: 298, y: 34, w: 90, h: 158, word: "REWARD", size: 14 },
 ];
@@ -46,32 +48,72 @@ const wallXml = (H0: number, dy: number) => {
   return g + "</svg>";
 };
 
-/** 投射燈四種顏色（點一下換下一色，循環）：青綠、淡紫、暖黃、粉紅。 */
-const BEAM_COLORS = ["#5fe3c4", "#b6a2ff", "#ffd23f", "#ff7ab8"];
+/** 投射燈 12 種狀態（點一下換下一個，循環）：0＝關燈，1～11＝十一種顏色。 */
+const BEAM_COLORS = ["", "#5fe3c4", "#b6a2ff", "#ffd23f", "#ff7ab8", "#ff5a4e", "#ff9a3d", "#6fe35a", "#5ab8ff", "#6a7cff", "#d46bff", "#ffffff"];
+const LIGHT_KEY = "check.hall.lights";
+const saveLights = (a: Aim[]) => {
+  try {
+    const v = JSON.stringify(a);
+    if (Platform.OS === "web") window.localStorage.setItem(LIGHT_KEY, v);
+    else void SecureStore.setItemAsync(LIGHT_KEY, v);
+  } catch {
+    /* 存不了就算了（下次進來回到全關） */
+  }
+};
+const loadLights = async (): Promise<Aim[] | null> => {
+  try {
+    const v = Platform.OS === "web" ? window.localStorage.getItem(LIGHT_KEY) : await SecureStore.getItemAsync(LIGHT_KEY);
+    const a = v ? (JSON.parse(v) as Aim[]) : null;
+    return Array.isArray(a) && a.length === PANELS.length ? a.map((x) => ({ c: Math.max(0, Math.min(11, Number(x.c) || 0)), ax: Number(x.ax) || 0, ay: Number(x.ay) || 1 })) : null;
+  } catch {
+    return null;
+  }
+};
 type Aim = { c: number; ax: number; ay: number }; // c＝顏色編號（-1＝沒開燈）、ax＝左右偏角、ay＝光束長度倍率（上下）
-const AIM0: Aim = { c: -1, ax: 0, ay: 1 };
+const AIM0: Aim = { c: 0, ax: 0, ay: 1 };
 
 /**
- * 四大基石展板的投射燈（杜杜龍 2026-12-02）：一開始不開燈；點展板＝開燈／換下一個顏色（四色循環）；
+ * 四大基石展板的投射燈（杜杜龍 2026-12-02）：一開始不開燈；點展板＝換下一個狀態（關燈＋11 色，共 12 種循環）；
  * 手指在展板上拖曳＝改變兩盞燈的角度（左右拖＝左右偏，上下拖＝光束往上拉長／縮短）。
+ * 亮著的燈會慢慢呼吸（明暗起伏），但不會自己關掉；顏色與角度記住最後的設定。
  */
 function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: number; height: number }) {
   const [aims, setAims] = useState<Aim[]>(() => PANELS.map(() => AIM0));
   const set = useCallback((i: number, f: (a: Aim) => Aim) => setAims((cur) => cur.map((a, k) => (k === i ? f(a) : a))), []);
+  const loaded = useRef(false);
+  useEffect(() => {
+    void loadLights().then((a) => {
+      if (a) setAims(a);
+      loaded.current = true;
+    });
+  }, []);
+  useEffect(() => {
+    if (loaded.current) saveLights(aims);
+  }, [aims]);
+  // 呼吸：明暗慢慢起伏（只改亮度，不會關燈）
+  const breathe = useRef(new Animated.Value(1)).current;
+  const reduce = useReduceMotion();
+  useEffect(() => {
+    if (reduce) return;
+    const a = Animated.loop(Animated.sequence([Animated.timing(breathe, { toValue: 0.55, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }), Animated.timing(breathe, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
+    a.start();
+    return () => a.stop();
+  }, [breathe, reduce]);
   return (
     <View style={{ position: "absolute", left: 0, top: 0, width, height }} pointerEvents="box-none">
+      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, opacity: breathe }}>
       <Svg width={width} height={height} viewBox={`0 0 ${W0} ${height / s}`} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Defs>
           {PANELS.map((_, i) => (
             <LinearGradient key={i} id={`sp${i}`} x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor={BEAM_COLORS[Math.max(0, aims[i].c)]} stopOpacity={0.7} />
-              <Stop offset="1" stopColor={BEAM_COLORS[Math.max(0, aims[i].c)]} stopOpacity={0.05} />
+              <Stop offset="0" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.7} />
+              <Stop offset="1" stopColor={BEAM_COLORS[aims[i].c] || "#fff"} stopOpacity={0.05} />
             </LinearGradient>
           ))}
         </Defs>
         {PANELS.map((p, i) => {
           const a = aims[i];
-          if (a.c < 0) return null;
+          if (a.c === 0) return null;
           const ly = p.y + dy + p.h - 8;
           const len = (p.h - 20) * a.ay;
           return [0.28, 0.72].map((k) => {
@@ -82,6 +124,7 @@ function Spotlights({ s, dy, width, height }: { s: number; dy: number; width: nu
           });
         })}
       </Svg>
+      </Animated.View>
       {PANELS.map((p, i) => (
         <PanelTouch key={p.word} s={s} x={p.x} y={p.y + dy} w={p.w} h={p.h} word={p.word} aim={aims[i]} onAim={(f) => set(i, f)} />
       ))}
@@ -104,7 +147,7 @@ function PanelTouch({ s, x, y, w, h, word, aim, onAim }: { s: number; x: number;
         onPanResponderMove: (_, g) => {
           if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) return;
           const b = start.current;
-          if (b.c < 0) return; // 沒開燈時拖曳不動作
+          if (b.c === 0) return; // 關燈時拖曳不動作
           onAim((a) => ({ ...a, ax: Math.max(-70, Math.min(70, b.ax + g.dx / s)), ay: Math.max(0.35, Math.min(1.45, b.ay - g.dy / (h * s * 1.1))) }));
         },
         onPanResponderRelease: (_, g) => {

@@ -9,6 +9,7 @@
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, View } from "react-native";
+import { SvgXml } from "react-native-svg";
 import { flash } from "@/kit";
 import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
@@ -32,6 +33,16 @@ type Pole = { m: Market; r: number; side: 0 | 1 };
 /** 每個國家一排：左右兩邊各插一面一樣的旗。 */
 const POLES: Pole[] = AMWAY_MARKETS.flatMap((m, r) => [{ m, r, side: 0 as const }, { m, r, side: 1 as const }]);
 
+/** 刻字效果：淺色下緣＋深色上緣（網頁用雙層陰影；手機只有單層，留淺色下緣）。 */
+const engraved = {
+  fontWeight: "900",
+  textShadowColor: "rgba(255,235,180,.6)",
+  textShadowOffset: { width: 0, height: 2 },
+  textShadowRadius: 0,
+  ...(Platform.OS === "web" ? { textShadow: "0 2px 0 rgba(255,235,180,.55), 0 -2px 1px rgba(0,0,0,.55)" } : null),
+} as const as object;
+/** 「開啟連結」小圖示（方框＋右上箭頭）。 */
+const LINK_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6a4a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4L10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`;
 const openSite = (m: Market) => {
   if (Platform.OS === "web") window.open(m.url, "_blank", "noopener");
   else void Linking.openURL(m.url);
@@ -191,16 +202,17 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0 }: { width: numbe
           </View>
         );
       })}
-      {/* 國名標籤：放在最近這一對旗子中間、同一列（點國名開啟該國的安麗官方網站） */}
+      {/* 國名標籤：放在最近這一對旗子中間、同一列。款式①刻字木紋（杜杜龍 2026-12-02 選定）：沒有方框，字像刻在木地板上；點它開啟該國的安麗官方網站 */}
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 3, alignItems: "center" }}>
-        <View style={{ minWidth: 120, maxWidth: Math.max(120, width - 200), alignItems: "center", backgroundColor: "#fff2b8", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 18, borderTopRightRadius: 8, borderBottomRightRadius: 16, borderBottomLeftRadius: 8, paddingHorizontal: 10, paddingVertical: 2 }}>
-          {cur ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={6} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "900", color: INK, textDecorationLine: "underline" }}>{cur.name}</Text>
-            </Pressable>
-          ) : null}
-          <Text style={{ fontSize: 10, fontWeight: "800", color: INK, opacity: 0.7, marginTop: -4 }}>開啟各國官網</Text>
-        </View>
+        {cur ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, width - 190) }}>
+            <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 200) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
+              <Text style={[engraved, { fontSize: 17, color: "#573a10", textShadowOffset: { width: 0, height: 1 } }]}>安麗官網</Text>
+              <SvgXml xml={LINK_ICON} width={19} height={19} />
+            </View>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

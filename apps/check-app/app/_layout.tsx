@@ -9,6 +9,7 @@ import { AdaDock, useIsFullBleed } from "@/farm/ada-dock";
 import { getElder, setElder } from "@/lib/elder-mode";
 import { CelebrateHost } from "@/farm/fx";
 import { loadFarmTheme, useFarmTheme } from "@/farm/themes";
+import { installBrowserNavLock } from "@/lib/browser-nav-lock";
 import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
 import { BottomBar } from "@/ui/bottom-bar";
@@ -31,6 +32,7 @@ export default function Root() {
   // 共用的全站行為（與行動大學相同）：禁止雙指縮放頁面、底部安全區、下拉重新整理、固定捲軸位置。
   useEffect(() => installNoPageZoom(), []);
   useEffect(() => installBottomGap(), []);
+  useEffect(() => installBrowserNavLock(), []);
   useEffect(() => installWebPullRefresh(), []);
   useEffect(() => installStableScrollbar(), []);
   // 讀回上次選的畫面風格（farm/themes.ts）
