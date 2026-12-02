@@ -262,15 +262,17 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
           ))}
           {wedges[idx] ? <AnimatedPath d={wedges[idx].d} fill="none" stroke="#ff6f91" strokeWidth={5} strokeDasharray="9 6" strokeOpacity={pulse} /> : null}
         </Svg>
-        {/* 進入交誼廳：一道大門放在建築左側（不被地球與國旗擋住），門底貼在地平線上；門加標題的整體高度不超過二樓（牆面高度 h3，杜杜龍 2026-12-02）；只有點門或標題才會進去，點建築本身沒有反應 */}
-        <View style={{ position: "absolute", left: Math.max(2 - offX, W * 0.12 - 40), top: (HALL.y + HALL.h2) * s - HALL_VIEW.h3 * s, width: 80, height: HALL_VIEW.h3 * s, justifyContent: "flex-end", alignItems: "center" }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="進入交誼廳" onPress={() => (guest ? undefined : router.push(hallHref(v.activity.id)))} hitSlop={10} style={{ alignItems: "center" }}>
-            <View style={{ backgroundColor: "#ffd23f", borderWidth: 2, borderColor: INK, borderRadius: 8, paddingHorizontal: 5 }}>
-              <Text style={{ fontSize: 9, fontWeight: "900", color: INK, lineHeight: 12 }}>進入交誼廳</Text>
-            </View>
-            <ScopedSvgXml xml={doorXml} width={HALL_VIEW.h3 * s * 0.58 * 0.69} height={HALL_VIEW.h3 * s * 0.58} />
-          </Pressable>
-        </View>
+        {/* 進入交誼廳：一道大門放在建築左側（不被地球與國旗擋住），門底貼在地平線上；門加標題的整體高度不超過三樓（牆面加屋簷，HALL_VIEW.h3＋roof，杜杜龍 2026-12-02）；只有點門或標題才會進去，點建築本身沒有反應。參觀別人的花園時不顯示 */}
+        {guest ? null : (
+          <View style={{ position: "absolute", left: Math.max(2 - offX, W * 0.13 - 52), top: (HALL.y + HALL.h2) * s - (HALL_VIEW.h3 + HALL_VIEW.roof) * s, width: 104, height: (HALL_VIEW.h3 + HALL_VIEW.roof) * s, justifyContent: "flex-end", alignItems: "center" }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="進入交誼廳" onPress={() => router.push(hallHref(v.activity.id))} hitSlop={10} style={{ alignItems: "center" }}>
+              <View style={{ backgroundColor: "#ffd23f", borderWidth: 2.5, borderColor: INK, borderRadius: 10, paddingHorizontal: 7 }}>
+                <Text style={{ fontSize: 12, fontWeight: "900", color: INK, lineHeight: 16 }}>進入交誼廳</Text>
+              </View>
+              <ScopedSvgXml xml={doorXml} width={(HALL_VIEW.h3 + HALL_VIEW.roof) * s * 0.68 * 0.69} height={(HALL_VIEW.h3 + HALL_VIEW.roof) * s * 0.68} />
+            </Pressable>
+          </View>
+        )}
         {/* 堂名牌 */}
         {wedges.map((w, i) => {
           const r = rows[i];
@@ -326,6 +328,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
       />
       {/* 頂端工具列（首頁與交誼廳共用元件） */}
       <AdaTopBar
+        showTitle={!guest}
         title={v.activity.title}
         who={guest ? { name: guest.name, avatarUrl: guest.avatarUrl, level: guest.level, rank: guest.rank } : undefined}
         sub={
