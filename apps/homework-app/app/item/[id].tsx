@@ -15,7 +15,7 @@ import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
 import { Sprite } from "@/farm/sprite";
 import { Coin, Crop, FarmPanel, GameText, SoilBed, type CropState } from "@/farm/ui";
-import { Avatar, Btn, Card, Check, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
+import { Avatar, Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
 
 export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -59,7 +59,6 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
   const files = my?.files ?? [];
   const [declared, setDeclared] = useState(my?.declared ?? 0);
   const [note, setNote] = useState(my?.note ?? "");
-  const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ label: string; pct: number | null } | null>(null);
   const [entry, setEntry] = useState<"link" | "text" | null>(null);
@@ -87,7 +86,6 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
       setDeclared(savedDeclared);
     },
   });
-  const needsConsent = files.some((f) => f.kind === "photo" || f.kind === "video");
   const room = LIMITS.entries - files.length;
 
   const sendPicked = async (list: Picked[]) => {
@@ -132,7 +130,7 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
       <Btn
         label={my?.status === "returned" ? "修改後重新送出" : "送出作業"}
         busy={busy}
-        disabled={!files.length || (needsConsent && !agree) || (v.item.mode === "count" && declared < 1)}
+        disabled={!files.length || (v.item.mode === "count" && declared < 1)}
         onPress={async () => {
           setBusy(true);
           try {
@@ -237,7 +235,6 @@ function StudentItem({ v, set, reload, onTeacher }: { v: ItemView; set: (d: Item
                 </Card>
               ) : null}
               <Field value={note} onChangeText={setNote} placeholder="給老師的說明（選填）" multiline />
-              {needsConsent ? <Check value={agree} onChange={setAgree} label="照片或影片裡如果有其他人，我已取得對方同意或已遮住臉與個資。" /> : null}
             </>
           ) : null}
         </>
