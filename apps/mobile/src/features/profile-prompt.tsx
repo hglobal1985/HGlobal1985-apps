@@ -486,10 +486,21 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
               {/* 「我是 Amway 會員」（杜杜龍 2026-11-19）：直接在這裡勾選，勾了馬上出現系統、中心、獎銜三欄（杜杜龍 2026-11-22 方案 B：三欄緊湊表單）；已勾選後要取消請到會員中心（取消會換掉會員編號）。 */}
               <View style={[styles.amwayCard, { zIndex: openKey || uplineFocus ? 500 : 5 }, inline ? { padding: 0 } : { backgroundColor: c.surfaceMuted }]}>
                 {/* 「我是 Amway 會員」（杜杜龍 2026-12-03）：預設打勾、可手動取消（取消＝非會員，下面 Amway 欄位全部隱藏、不用填；隨時可以再改）。取消會讓中央把會員編號換回原本固定的那一組。 */}
-                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: amway }} style={[styles.none, { minHeight: 32 }]}>
+                {/* 勾選（左）和會員編號輸入（右）放同一列（杜杜龍 2026-12-03）；沒勾時只剩勾選。 */}
+                <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.md }}>
+                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: amway }} style={[styles.none, { minHeight: FIELD_H, flexShrink: 0 }]}>
                   <Icon name={amway ? "checkbox" : "square-outline"} size={26} color={amway ? c.accentText : c.textMuted} />
                   <AppText style={{ fontWeight: "800" }}>我是 Amway 會員</AppText>
                 </Pressable>
+                  {amway ? (
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
+                        <Label text="會員編號" />
+                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入會員編號數字" />
+                      </Row>
+                    </View>
+                  ) : null}
+                </View>
                 {!amway && data.enabled ? (
                   <AppText variant="caption" tone="muted">
                     按「儲存」後就不是 Amway 會員，Amway 資料會隱藏，會員編號換回原本的那一組。
@@ -497,13 +508,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 ) : null}
                 {amway ? (
                   <>
-                    {/* 會員編號（杜杜龍 2026-12-03）：只填編號、不顯示國家；國家由伺服器依所在地自動判斷後一起寫到中央。 */}
-                    <View style={stack ? { width: "100%" } : { width: 200 }}>
-                      <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
-                        <Label text="會員編號" />
-                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入會員編號數字" />
-                      </Row>
-                    </View>
                     {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
                     <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: uplineFocus ? 100 : 1 }}>
                       {(["upline_platinum", "upline_diamond"] as const).map((k) => (
