@@ -13,6 +13,7 @@ import { ProfilePrompt } from "./profile-prompt";
  * 就變成要按兩次關閉、也進不了設定頁（杜杜龍 2026-12-03 回報）。
  */
 const REOPEN_GUARD_MS = 2000;
+const OPEN_DELAY_MS = 450;
 
 export function useProfileGate(member: Member | null | undefined) {
   const [open, setOpen] = useState(false);
@@ -22,19 +23,24 @@ export function useProfileGate(member: Member | null | undefined) {
   // 「這次進入畫面還沒判斷過」：App 剛開啟時，進首頁那一刻會員資料常常還沒載入（member 是空的），
   // 以前就直接略過、要切到別的分頁再回來才會彈（杜杜龍 2026-11-23）；現在資料一到就補判斷一次，之後不再因資料重新整理而彈出。
   const pending = useRef(false);
+  const focused = useRef(false);
   const check = useCallback(() => {
     const m = memberRef.current;
     if (!pending.current || !m) return;
     pending.current = false;
     if (Date.now() - closedAt.current < REOPEN_GUARD_MS) return; // 剛關掉：這次聚焦是關閉動作引起的，不重彈
-    if (!m.demo && m.profileMissing?.length) setOpen(true);
+    // 稍等一下才彈出：面板開啟時會多記一筆瀏覽紀錄，若在導覽套件更新網址（例如切到設定頁）之前就記，
+    // 關閉時退回那一筆會跳回上一頁（杜杜龍 2026-12-03 回報：在設定頁關閉視窗卻跳回首頁）。
+    if (!m.demo && m.profileMissing?.length) setTimeout(() => focused.current && setOpen(true), OPEN_DELAY_MS);
   }, []);
   useFocusEffect(
     useCallback(() => {
       pending.current = true;
+      focused.current = true;
       check();
       return () => {
         pending.current = false;
+        focused.current = false;
       };
     }, [check]),
   );
