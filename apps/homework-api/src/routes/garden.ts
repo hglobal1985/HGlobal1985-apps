@@ -1,5 +1,5 @@
 /**
- * 後花園（杜杜龍 2026-12-03 改版）：不分課程，所有課程的所有人（學員、班主任、助教）都在同一張地圖上。
+ * 後花園（杜杜龍 2026-12-03 改版）：不分課程，所有曾經進入過繳作業的會員（含還沒加入任何課程的人；學員、班主任、助教）都在同一張地圖上。
  * - 位置依「經驗值」（跨所有課程累計，和等級同一套算法）由內而外排；每次打開即時計算，沒有每天結算、沒有名次圓牌。
  * - 每位的花園外觀預設畫「完成度分數最高的課程」；點開名片可下拉改看別的課程，也可進他的個人花園（唯讀）。
  * - 班主任／助教與學員一視同仁（只是名字旁多一頂皇冠）；老師標記的優秀作品綜合所有課程。
@@ -19,7 +19,7 @@ on("GET", "/garden", async (c): Promise<GlobalGardenView> => {
   const db = c.env.DB;
   const people = (
     await db
-      .prepare("SELECT m.member_id, MIN(m.joined_at) AS joined, MAX(CASE WHEN m.role IN ('teacher','manager') THEN 1 ELSE 0 END) AS staff, p.display_name, p.legal_name, p.avatar_url FROM members m LEFT JOIN people p ON p.member_id = m.member_id WHERE m.status = 'active' GROUP BY m.member_id")
+      .prepare("SELECT p.member_id, MIN(m.joined_at) AS joined, MAX(CASE WHEN m.role IN ('teacher','manager') THEN 1 ELSE 0 END) AS staff, p.display_name, p.legal_name, p.avatar_url FROM people p LEFT JOIN members m ON m.member_id = p.member_id AND m.status = 'active' GROUP BY p.member_id")
       .all<Row>()
   ).results;
   const rules = await readLevelRules(db);
@@ -84,7 +84,7 @@ on("GET", "/garden", async (c): Promise<GlobalGardenView> => {
         pets: owned.filter((x) => x.startsWith("pet_")),
         decos: owned.filter((x) => x.startsWith("deco_")),
         picks: picks.get(mid) ?? [],
-        joined: String(p.joined ?? ""),
+        joined: String(p.joined ?? "9999"), // 還沒加入任何課程的人排在同經驗值的最後
       };
     })
     .sort((x, y) => y.xp - x.xp || (x.joined < y.joined ? -1 : x.joined > y.joined ? 1 : x.memberId < y.memberId ? -1 : 1));

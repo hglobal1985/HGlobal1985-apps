@@ -52,6 +52,7 @@ test("後花園：不分課程、依經驗值由內而外、老師也在裡面�
   const g = (await call<GlobalGardenView>("cat", "GET", "/garden")).data; // 還沒加入任何課程的人也看得到
   assert.deepEqual(g.members.slice(0, 2).map((m) => m.memberId), ["amy", "bob"], "經驗值高的在內圈");
   assert.ok(g.members.some((m) => m.memberId === "admin1" && m.staff), "老師也列在花園裡、有皇冠標記");
+  assert.ok(g.members.some((m) => m.memberId === "cat" && m.courses.length === 0), "進入過 App、還沒加入任何課程的人也在花園裡");
   assert.deepEqual(g.members.map((m) => m.pos), g.members.map((_, i) => i + 1));
   assert.equal(g.members[0]!.courses.length, 2);
   assert.ok(g.members[0]!.xp > g.members[1]!.xp);
