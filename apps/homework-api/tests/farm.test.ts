@@ -140,10 +140,8 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal(rank.houses[0].fundTotal, 2, "兩位組員 × 一個項目");
   assert.equal(rank.houses[0].fundDone, 1);
   assert.equal(rank.personal, null);
-  await call("admin1", "PATCH", `/activities/${id}`, { showPersonalRank: true });
-  rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
-  assert.equal(rank.personal?.[0].name, "amy");
-  assert.ok(rank.personal?.some((p) => p.mine));
+  assert.equal(rank.houses.length + rank.hidden, 2, "兩個小屋：只公開前 30%（1 個），另一個隱藏");
+  assert.equal(rank.hidden, 1);
   // 排行榜開放給所有人：沒加入這門課的人也看得到（杜杜龍 2026-12-03）
   const outsider = await call<RankView>("zed", "GET", `/activities/${id}/ranking`);
   assert.equal(outsider.status, 200);

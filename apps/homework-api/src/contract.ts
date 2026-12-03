@@ -421,6 +421,8 @@ export type RankView = {
   houses: { id: string; name: string; total: number; /** 排名用的分數＝全組成員分數加總÷人數（平均）。 */ score: number; members: number; fundDone: number; fundTotal: number; rank: number; mine: boolean; /** 這組得到的獎勵（沒有就 null）。 */ reward: PhysicalReward | null; /** 班主任才有：這組的成員名字。 */ memberNames?: string[] }[];
   fundLesson: string | null;
   personal: { name: string; total: number; rank: number; mine: boolean }[] | null;
+  /** 只公開前 30%：被隱藏的名次數（組別或個人；杜杜龍 2026-12-03）。班主任看得到全部＝0。 */
+  hidden: number;
 };
 export type JournalEntry = { id: string; event: "submit" | "unsubmit" | "return" | "leader_ok" | "grade"; note: string; points: number | null; createdAt: string };
 export type ShowcaseEntry = { submissionId: string; name: string; itemName: string; lessonTitle: string; files: number; picked: boolean };
