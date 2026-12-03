@@ -172,10 +172,10 @@ test("會員刪除帳號：作業檔案與資料一併刪除；排程截止提�
   await call("bob", "POST", `/items/${it}/files?kind=photo&name=a.jpg`, { bytes: jpeg });
   await scheduled(env);
   const notes = (await call<{ title: string }[]>("bob", "GET", "/notices")).data;
-  assert.ok(notes.some((n) => n.title === "作業明天截止"), "沒送出的人收到提醒");
+  assert.ok(notes.some((n) => n.title === "作業 24 小時內截止"), "沒送出的人收到提醒");
   assert.equal(bucket.keys().length, 0, "保存期限到了自動刪檔");
   await scheduled(env);
-  assert.equal((await call<{ title: string }[]>("bob", "GET", "/notices")).data.filter((n) => n.title === "作業明天截止").length, 1, "不重複提醒");
+  assert.equal((await call<{ title: string }[]>("bob", "GET", "/notices")).data.filter((n) => n.title === "作業 24 小時內截止").length, 1, "不重複提醒");
 });
 
 test("上傳壓縮設定：與行動大學共用同一份，只有超級管理員能改", async () => {

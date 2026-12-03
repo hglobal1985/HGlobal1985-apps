@@ -165,7 +165,7 @@ export async function deleteMemberData(env: Env, member: string): Promise<void> 
   forgetMember(member);
 }
 
-/** 排程（每小時）：截止前 3 天、1 天自動提醒；到期自動刪除檔案（前 30／7／1 天預告）；清掉過期下載憑證。 */
+/** 排程（每小時）：截止前 24 小時、2 小時自動提醒沒交的人（杜杜龍 2026-12-03，取代原本的 3 天、1 天）；到期自動刪除檔案（前 30／7／1 天預告）；清掉過期下載憑證。 */
 export async function scheduled(env: Env): Promise<void> {
   const db = env.DB;
   setPushSoon(null);
@@ -181,16 +181,16 @@ export async function scheduled(env: Env): Promise<void> {
   const lessons = (
     await db
       .prepare("SELECT l.*, a.title AS atitle FROM lessons l JOIN activities a ON a.id = l.activity_id WHERE a.status = 'open' AND a.auto_remind = 1 AND l.due_at > ? AND l.due_at <= ?")
-      .bind(new Date(t).toISOString(), new Date(t + 3 * 86400_000).toISOString())
+      .bind(new Date(t).toISOString(), new Date(t + 86400_000).toISOString())
       .all<Row>()
   ).results;
   for (const l of lessons) {
-    const kind = Date.parse(String(l.due_at)) - t <= 86400_000 ? "d1" : "d3";
+    const kind = Date.parse(String(l.due_at)) - t <= 2 * 3600_000 ? "h2" : "d1";
     const ids = await notSubmitted(db, l);
     const sent = new Set((await db.prepare("SELECT member_id FROM reminders_sent WHERE lesson_id = ? AND kind = ?").bind(l.id, kind).all<Row>()).results.map((r) => String(r.member_id)));
     const todo = ids.filter((x) => !sent.has(x));
     if (!todo.length) continue;
-    await notify(db, todo, kind === "d1" ? "作業明天截止" : "作業 3 天後截止", `「${l.atitle}」${l.title}：截止時間 ${twTime(String(l.due_at))}，記得交作業。`, `/activity/${l.activity_id}`);
+    await notify(db, todo, kind === "h2" ? "作業 2 小時後截止" : "作業 24 小時內截止", `「${l.atitle}」${l.title}：截止時間 ${twTime(String(l.due_at))}，記得交作業。`, `/activity/${l.activity_id}`);
     await db.batch(todo.map((m) => db.prepare("INSERT INTO reminders_sent (lesson_id, member_id, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(l.id, m, kind)));
   }
   // 檔案保存期限

@@ -143,3 +143,26 @@ test("金幣：每次繳交 +1（每項只算一次）、超級管理員可調�
   const cert = (await call<{ total: number }>("amy", "GET", `/activities/${id}/certificate`)).data;
   assert.equal(cert.total, 13, "證書總成績＝1＋12");
 });
+
+test("截止提醒：截止前 24 小時、2 小時各提醒沒交的人一次；老師能看到沒交名單", async () => {
+  const { env, call } = setup();
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "美力之星" })).data;
+  const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open", autoRemind: true });
+  const l1 = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂", dueAt: new Date(Date.now() + 20 * 3600_000).toISOString() })).data.id;
+  await call("admin1", "POST", `/lessons/${l1}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] });
+  await call("amy", "POST", `/join/${code}`);
+  const notices = async () => ((await call<{ title: string }[]>("amy", "GET", "/notices")).data as unknown as { notices?: { title: string }[] }).notices ?? (await call<{ title: string }[]>("amy", "GET", "/notices")).data;
+  const { scheduled } = await import("../src/api.ts");
+  await scheduled(env);
+  await scheduled(env); // 同一階段不會重複提醒
+  const t1 = JSON.stringify(await notices());
+  assert.equal(t1.split("作業 24 小時內截止").length - 1, 1);
+  // 改成 1.5 小時後截止：再提醒一次「2 小時」
+  await call("admin1", "PATCH", `/lessons/${l1}`, { dueAt: new Date(Date.now() + 90 * 60_000).toISOString() });
+  await scheduled(env);
+  assert.ok(JSON.stringify(await notices()).includes("作業 2 小時後截止"));
+  const nr = (await call<{ people: { name: string }[] }>("admin1", "GET", `/lessons/${l1}/not-submitted`)).data;
+  assert.equal(nr.people.length, 1);
+  assert.equal((await call("amy", "GET", `/lessons/${l1}/not-submitted`)).status, 403, "學員看不到名單");
+});
