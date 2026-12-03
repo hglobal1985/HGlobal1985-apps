@@ -516,11 +516,20 @@ export async function itemView(c: Ctx, itemId: string): Promise<ItemView> {
 
 /** 讀一份繳交（班主任全部、組長自己這組、同組組員只能看已送出且預設看不到分數、本人）。 */
 export async function canSeeSubmission(c: Ctx, s: Row): Promise<{ a: Access; hideScores: boolean; leaderOfIt: boolean }> {
-  const a = await access(c, String(s.activity_id));
-  needActive(a);
+  const picked = s.status !== "draft" && !!(await c.env.DB.prepare("SELECT 1 FROM showcase WHERE submission_id = ?").bind(s.id).first());
+  let a: Access;
+  try {
+    a = await access(c, String(s.activity_id));
+    needActive(a);
+  } catch (e) {
+    // 優秀作品：後花園名片綜合所有課程，沒加入那門課程的登入會員也能欣賞（不顯示分數）
+    if (!picked) throw e;
+    const activity = (await c.env.DB.prepare("SELECT * FROM activities WHERE id = ?").bind(s.activity_id).first<Row>())!;
+    return { a: { activity, m: null, role: "student", manager: false, teacher: false, active: false }, hideScores: true, leaderOfIt: false };
+  }
   if (a.teacher || s.member_id === c.sub) return { a, hideScores: false, leaderOfIt: false };
-  // 展覽館：班主任挑選的範例作品，同活動已加入的人都能看（不顯示分數）
-  if (s.status !== "draft" && (await c.env.DB.prepare("SELECT 1 FROM showcase WHERE submission_id = ?").bind(s.id).first())) return { a, hideScores: true, leaderOfIt: false };
+  // 優秀作品：班主任挑選的範例作品，所有登入的人都能看（不顯示分數）
+  if (picked) return { a, hideScores: true, leaderOfIt: false };
   const owner = await membership(c.env.DB, String(s.activity_id), String(s.member_id));
   const sameGroup = !!a.m?.groupId && owner?.groupId === a.m.groupId;
   if (!sameGroup || s.status === "draft") fail(403, "你沒有權限看這份作業");

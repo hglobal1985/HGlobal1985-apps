@@ -51,10 +51,10 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   useEffect(() => (courseId ? rememberActivity(id) : undefined), [id, courseId]);
   // 進交誼廳就先把後花園的資料讀好（杜杜龍 2026-12-02：進後花園等太久）
   useEffect(() => {
-    if (!courseId) return;
+    if (guestPanel) return;
     const t = setTimeout(() => {
-      prefetch(`/activities/${id}/garden`);
-      prefetch(`/activities/${id}/garden/cards`);
+      prefetch("/garden");
+      prefetch("/garden/cards");
     }, 300);
     return () => clearTimeout(t);
   }, [id]);
@@ -110,7 +110,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (!courseId ? setPanel("switch") : b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
+            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : !courseId ? setPanel("switch") : setPanel(b.key))} />
           </View>
         );
       })}

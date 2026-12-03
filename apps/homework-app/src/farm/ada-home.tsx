@@ -123,7 +123,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
   const pets: PetKind[] = ["chick", ...COSMETICS.filter((c) => c.kind === "pet" && owned.includes(c.id)).map((c): PetKind => ART_PETS[c.id] ?? `emoji:${c.emoji}`)].slice(0, 12);
   const decos = COSMETICS.filter((c) => c.kind === "deco" && owned.includes(c.id));
   // 擺設的最後配置（跨課程通用；參觀別人時用他的）
-  const layoutD = useData<DecoLayout>(guest ? `/activities/${v.activity.id}/garden/${guest.memberId}/layout` : "/farm/layout");
+  const layoutD = useData<DecoLayout>(guest ? `/garden/${guest.memberId}/layout` : "/farm/layout");
   const insets = useSafeAreaInsets();
   // 首頁只有一頁、不能上下滑：可用空間量出來，廣場等比例縮到剛好放得進去（不被下方按鈕遮住）
   useFullBleed();
