@@ -337,7 +337,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const tryClose = () => {
     if (lockClose) {
       setShowBad(true);
-      setMsg({ ok: false, text: missing.length ? "有勾選「我是 Amway 會員」就要把欄位填完並儲存；不是會員請取消勾選" : "請先按「儲存」；不是會員請取消勾選" });
+      setMsg({ ok: false, text: missing.length ? "要把欄位填完並儲存；不是 Amway 會員請勾選「非 Amway 會員」" : "請先按「儲存」；不是 Amway 會員請勾選「非 Amway 會員」" });
       return;
     }
     onClose();
@@ -469,38 +469,34 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           {data ? (
             <FadedForm.Provider value={readOnly}>
             <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.8 } : null]} accessibilityState={{ disabled: readOnly }}>
-              {/* 本名（四個中文字寬）＋縮小的手機推播（杜杜龍 2026-11-23：暱稱欄位刪除，推播改放這裡）。 */}
-              <View style={stack ? { gap: space.sm } : [styles.line, { alignItems: "flex-end" }]}>
-                <View style={stack ? { width: "100%" } : { width: 168 }}>
-                  <Row anchor={"legal_name"} bad={showBad && missing.includes("legal_name")}>
-                    <Label text="本名" fit />
-                    <Input value={vals.legal_name} onChange={set("legal_name")} />
-                  </Row>
-                </View>
-                {stack ? null : (
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <PushSwitchRow banner compact />
-                  </View>
-                )}
-              </View>
-              {/* 「我是 Amway 會員」（杜杜龍 2026-11-19）：直接在這裡勾選，勾了馬上出現系統、中心、獎銜三欄（杜杜龍 2026-11-22 方案 B：三欄緊湊表單）；已勾選後要取消請到會員中心（取消會換掉會員編號）。 */}
+              {/* 手機推播（杜杜龍 2026-12-03：移到最上面一整列，不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示）。 */}
+              {stack ? null : <PushSwitchRow banner compact />}
+              {/* 真實姓名（左）＋會員編號（右）同一列；勾了「非 Amway 會員」只剩真實姓名（杜杜龍 2026-12-03）。 */}
               <View style={[styles.amwayCard, { zIndex: openKey || uplineFocus ? 500 : 5 }, inline ? { padding: 0 } : { backgroundColor: c.surfaceMuted }]}>
-                {/* 「我是 Amway 會員」（杜杜龍 2026-12-03）：預設打勾、可手動取消（取消＝非會員，下面 Amway 欄位全部隱藏、不用填；隨時可以再改）。取消會讓中央把會員編號換回原本固定的那一組。 */}
-                {/* 勾選（左）和會員編號輸入（右）放同一列（杜杜龍 2026-12-03）；沒勾時只剩勾選。 */}
-                <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.md }}>
-                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: amway }} style={[styles.none, { minHeight: FIELD_H, flexShrink: 0 }]}>
-                  <Icon name={amway ? "checkbox" : "square-outline"} size={26} color={amway ? c.accentText : c.textMuted} />
-                  <AppText style={{ fontWeight: "800" }}>我是 Amway 會員</AppText>
-                </Pressable>
+                <View style={stack ? { gap: space.sm } : { flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+                  <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                    <Row fixed anchor={"legal_name"} bad={showBad && missing.includes("legal_name")}>
+                      <Label text="真實姓名" fit />
+                      <Input value={vals.legal_name} onChange={set("legal_name")} />
+                    </Row>
+                  </View>
                   {amway ? (
-                    <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                       <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
                         <Label text="會員編號" />
-                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入會員編號數字" />
+                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入數字" />
                       </Row>
                     </View>
                   ) : null}
                 </View>
+                {/* 「非 Amway 會員」勾勾（杜杜龍 2026-12-03，取代「我是 Amway 會員」）：預設不勾＝Amway 欄位直接顯示；勾了＝非會員，只剩真實姓名；隨時可改。取消 Amway 會讓中央把會員編號換回原本固定的那一組。 */}
+                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: FIELD_H }]}>
+                  <Icon name={!amway ? "checkbox" : "square-outline"} size={26} color={!amway ? c.accentText : c.textMuted} />
+                  <AppText style={{ fontWeight: "800" }}>非 Amway 會員</AppText>
+                </Pressable>
+                <AppText variant="caption" tone="muted">
+                  {amway ? "勾選後只需填真實姓名，其他欄位隱藏" : "已勾選：只需填真實姓名，其他欄位隱藏"}
+                </AppText>
                 {!amway && data.enabled ? (
                   <AppText variant="caption" tone="muted">
                     按「儲存」後就不是 Amway 會員，Amway 資料會隱藏，會員編號換回原本的那一組。
