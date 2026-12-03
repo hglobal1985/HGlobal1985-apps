@@ -52,7 +52,7 @@ export default function Root() {
     <SafeAreaProvider>
       <Hosts>
         <SessionProvider>
-          <StatusBar style="auto" />
+          <StatusBar style="light" />
           <Gate />
           <UpdatePrompt />
         </SessionProvider>
