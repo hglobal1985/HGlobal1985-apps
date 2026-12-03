@@ -410,7 +410,9 @@ export function plazaXml(plots: PlotState[][]): string {
   g += bench(2, 528) + bench(354, 528);
   // 石牆圓花壇
   const { cx, cy, rx, ry } = PLANTER;
-  g += E(cx, cy + 24, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 9, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, "#3a7d3a", 3);
+  g += E(cx, cy + 24, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy + 9, rx + 10, ry + 8, RUB, 3.2) + E(cx, cy, rx + 10, ry + 8, "#f4e9d4", 3.2) + E(cx, cy, rx, ry, n ? "#3a7d3a" : SOIL, 3);
+  // 還沒有任何課程（沒有田可畫）：整個花壇就是一片黃土（杜杜龍 2026-12-03），撒幾個小土塊
+  if (!n) for (let i = 0; i < 26; i += 1) { const [x, y] = planterPoint(0.2 + ((i * 37) % 70) / 100, (i * 137) % 360); g += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="3.4" ry="2" fill="#a77a42" opacity=".55"/>`; }
   for (let i = 0; i < 12; i += 1) {
     const [x, y] = planterPoint(1.08, (i / 12) * 360);
     if (y > cy) g += `<path d="M${x.toFixed(1)} ${(y + 4).toFixed(1)}v16" stroke="#b9a07a" stroke-width="1.2"/>`;
