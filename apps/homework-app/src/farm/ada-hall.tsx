@@ -504,7 +504,7 @@ function Rank({ id }: { id: string }) {
   const teacher = !!act.data && act.data.role !== "student";
   return (
     <>
-      <T small muted>小屋排行比的是全組的平均分數（全組成員成績分數加總÷人數）。{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
+      <T small muted>{v.houses.length ? "小屋排行比的是全組的平均分數（全組成員成績分數加總÷人數）。" : "這門課沒有分組，比的是個人成績分數。"}{v.fundLesson ? `集資包是「${v.fundLesson}」：全組每個人每一項都出貨，就集滿一格。` : ""}</T>
       {v.groupRewards.length || teacher ? (
         <FarmPanel tone="wood" gap={6}>
           <GameText size={16}>組別獎勵</GameText>
@@ -518,7 +518,7 @@ function Rank({ id }: { id: string }) {
         </FarmPanel>
       ) : null}
       {teacher ? <GroupRewardSheet open={editing} id={id} rewards={v.groupRewards} onClose={() => setEditing(false)} onDone={() => void r.reload()} /> : null}
-      {!v.houses.length ? <Empty title="還沒有小屋" note="班主任建好分組後這裡就會出現。" /> : null}
+      {!v.houses.length && !v.personal ? <Empty title="還沒有小屋" note="班主任建好分組後這裡就會出現。" /> : null}
       {v.houses.map((h) => (
         <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -547,7 +547,7 @@ function Rank({ id }: { id: string }) {
       ))}
       {v.personal ? (
         <>
-          <GameText size={16}>個人排行（班主任有開放）</GameText>
+          <GameText size={16}>個人排行</GameText>
           {v.personal.map((p) => (
             <FarmPanel key={`${p.rank}-${p.name}-${p.mine}`} tone={p.mine ? "gold" : "cream"} gap={0}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -559,6 +559,7 @@ function Rank({ id }: { id: string }) {
           ))}
         </>
       ) : null}
+      {v.hidden > 0 ? <T small muted>{`只公開前 30% 的名次，其餘 ${v.hidden} 個名次不公開。`}</T> : null}
     </>
   );
 }

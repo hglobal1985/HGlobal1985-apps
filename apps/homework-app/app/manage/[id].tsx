@@ -164,7 +164,6 @@ export default function Manage() {
           </View>
           <Btn small flex={false} label="儲存" onPress={() => patch({ groupCap: cap ? Number(cap) : null })} />
         </View>
-        <Toggle label="小屋排行顯示個人名次" note="預設不顯示，避免同學互相比較；只顯示各小屋的總金幣" value={a.showPersonalRank} onChange={(x) => patch({ showPersonalRank: x })} />
       </Card>
 
       <Section title="檔案保存" />
