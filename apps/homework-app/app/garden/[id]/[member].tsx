@@ -13,18 +13,20 @@ export default function MemberGarden() {
   const { id, member } = useLocalSearchParams<{ id: string; member: string }>();
   useApplyTheme("ada");
   const g = useData<GlobalGardenView>("/garden"); // 後花園已讀過，這裡直接用快取
-  const cv = useData<MemberCourseView>(`/garden/${member}/course/${id}`);
+  const none = id === "none"; // 還沒加入任何課程的人：空花圃，只有小動物、裝飾與等級
+  const cv = useData<MemberCourseView>(none ? null : `/garden/${member}/course/${id}`);
   const ctry = useData<{ country: string | null }>(`/garden/${member}/country`);
   const cards = useData<Record<string, { rank: string | null; center: string | null }>>("/garden/cards");
-  if (!g.data || !cv.data) return <Screen title="花園">{g.error || cv.error ? <Note tone="bad">{g.error ?? cv.error}</Note> : <Loading />}</Screen>;
+  if (!g.data || (!none && !cv.data)) return <Screen title="花園">{g.error || cv.error ? <Note tone="bad">{g.error ?? cv.error}</Note> : <Loading />}</Screen>;
   const m = g.data.members.find((x) => x.memberId === member);
   if (!m) return <Screen title="花園"><Empty title="找不到這位的花園" /></Screen>;
-  const lessons = cv.data.lessons.map((l): LessonView => ({
+  const cd: MemberCourseView = cv.data ?? { activity: { id: "", title: "", periodUnit: "堂", theme: "ada" }, lessons: [] };
+  const lessons = cd.lessons.map((l): LessonView => ({
     id: l.id,
     title: l.title,
     dueAt: l.dueAt,
     items: l.items.map((i) => ({ id: i.id, name: i.name, inTotal: i.inTotal, my: i.status ? { status: i.status, points: i.points } : undefined }) as unknown as ItemCard),
   } as unknown as LessonView));
-  const v = { activity: { id: cv.data.activity.id, title: cv.data.activity.title, periodUnit: cv.data.activity.periodUnit }, lessons, total: 0 } as unknown as ActivityView;
+  const v = { activity: { id: cd.activity.id, title: cd.activity.title, periodUnit: cd.activity.periodUnit }, lessons, total: 0 } as unknown as ActivityView;
   return <AdaHome v={v} guest={{ memberId: m.memberId, name: m.name, avatarUrl: m.avatarUrl, level: m.level, into: m.levelInto, need: m.levelNeed, rank: cards.data?.[m.memberId]?.rank ?? null, country: ctry.data?.country ?? null, pets: m.pets, decos: m.decos }} />;
 }
