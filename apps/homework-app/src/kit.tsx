@@ -5,7 +5,7 @@
  * 新畫面可以直接 import 共用元件（例如 "@/ui/button"），不一定要經過這裡。
  */
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
@@ -85,8 +85,10 @@ export function TopBar({ title, right }: { title: string; back?: boolean; right?
 /** 亞達城風格頁面最上方的標題帶：高度與浮動返回鈕同高，標題在左。 */
 function AdaTitleBand({ title, right }: { title: string; right?: ReactNode }) {
   const top = useSafeAreaInsets().top; // 已含根版面加的 6px
+  // 左上角有浮動的「班主任回覆」信箱鈕（約 60 寬；信箱頁自己不顯示），標題要讓開，不可被蓋住（杜杜龍 2026-12-02）
+  const mailLeft = usePathname() === "/notices" ? 16 : 76;
   return (
-    <View style={{ paddingTop: top, minHeight: top + 62, paddingLeft: 16, paddingRight: 76, flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View style={{ paddingTop: top, minHeight: top + 62, paddingLeft: mailLeft, paddingRight: 76, flexDirection: "row", alignItems: "center", gap: 8 }}>
       <View style={{ flex: 1, minHeight: 56, justifyContent: "center" }}>
         {title ? <Text accessibilityRole="header" numberOfLines={2} style={{ fontSize: 24, fontWeight: "900", color: "#4a3a5a" }}>{title}</Text> : null}
       </View>
@@ -102,7 +104,8 @@ function AdaTitleBand({ title, right }: { title: string; right?: ReactNode }) {
 export function Screen({ children, title, back = true, right, footer }: { children: ReactNode; title?: string; back?: boolean; right?: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const bar = footer ? <View style={styles.row}>{footer}</View> : undefined;
   const ada = useFarmTheme() === "ada";
-  if (!back) return <SharedScreen title={title} right={right} footer={bar}>{children}</SharedScreen>;
+  // 亞達城的浮動 ✕／信箱鈕蓋在右上角：主分頁也要走標題帶（右側預留 76px），頁面自己的右上按鈕才不會被蓋住（杜杜龍 2026-12-02）
+  if (!back && !ada) return <SharedScreen title={title} right={right} footer={bar}>{children}</SharedScreen>;
   return (
     <SharedScreen header={false} topBar={title !== undefined || ada ? <TopBar title={title ?? ""} right={right} /> : undefined} footer={bar} gap={space.md}>
       {children}

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SHOP_CATS, type ActivityCard, type ActivityView, type ExploreCard, type Certificate, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
@@ -38,17 +38,20 @@ const SHOP_ART: Record<string, ArtName> = { pet_cat: "cat", pet_bunny: "bunny", 
 type HallKey = Exclude<Tab, "show"> | "garden";
 
 /** 一門課程的交誼廳（網址是 `/` 或 `/<課程編號>`，見 app/[n].tsx 與 app/(tabs)/index.tsx）。 */
-export function CourseHall({ id }: { id: string }) {
+export function CourseHall({ id: courseId, guestPanel }: { id: string | null; guestPanel?: ReactNode }) {
+  // id＝null：還沒加入任何課程的人也看得到交誼廳（杜杜龍 2026-12-02）；六顆功能鈕與中央鈕都只開「我要交作業」選課程
+  const id = courseId ?? "";
   useFullBleed();
   const { me } = useSession();
-  const farm = useData<FarmView>(`/activities/${id}/farm`);
-  const act = useData<ActivityView>(`/activities/${id}`);
+  const farm = useData<FarmView>(courseId ? `/activities/${id}/farm` : null);
+  const act = useData<ActivityView>(courseId ? `/activities/${id}` : null);
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [panel, setPanel] = useState<HallKey | "switch" | null>(null);
-  useEffect(() => rememberActivity(id), [id]);
+  useEffect(() => (courseId ? rememberActivity(id) : undefined), [id, courseId]);
   // 進交誼廳就先把後花園的資料讀好（杜杜龍 2026-12-02：進後花園等太久）
   useEffect(() => {
+    if (!courseId) return;
     const t = setTimeout(() => {
       prefetch(`/activities/${id}/garden`);
       prefetch(`/activities/${id}/garden/cards`);
@@ -63,7 +66,7 @@ export function CourseHall({ id }: { id: string }) {
     { key: "rank", label: "排行", art: "trophy" },
     { key: "cert", label: "證書", art: "star" },
   ];
-  const label = panel === "switch" ? "我要交作業" : buttons.find((x) => x.key === panel)?.label;
+  const label = panel === "switch" ? (guestPanel ? "登入" : "我要交作業") : buttons.find((x) => x.key === panel)?.label;
   // 關掉視窗、等它退掉自己的瀏覽紀錄之後再前往別頁（否則前往會被退回來）
   const go = (path: string) => {
     setPanel(null);
@@ -94,7 +97,7 @@ export function CourseHall({ id }: { id: string }) {
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
       <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
-      <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
+      {guestPanel ? null : <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />}
       {/* 國旗在最底層：走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
       {flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
@@ -107,13 +110,14 @@ export function CourseHall({ id }: { id: string }) {
         const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
+            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (!courseId ? setPanel("switch") : b.key === "garden" ? router.push(`/garden/${id}` as never) : setPanel(b.key))} />
           </View>
         );
       })}
       <SwitchHub x={hubC.x} y={hubC.y} onPress={() => setPanel("switch")} />
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
-        {panel === "switch" ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
+        {panel === "switch" && guestPanel ? guestPanel : null}
+        {panel === "switch" && !guestPanel ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
         {panel === "task" ? (
           <>
             <Tasks id={id} farm={farm} />

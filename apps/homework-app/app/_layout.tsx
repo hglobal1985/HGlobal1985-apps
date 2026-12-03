@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdaDock, useIsFullBleed } from "@/farm/ada-dock";
+import { CourseHall } from "@/farm/ada-hall";
 import { getElder, setElder } from "@/lib/elder-mode";
 import { CelebrateHost } from "@/farm/fx";
 import { loadFarmTheme, useFarmTheme } from "@/farm/themes";
@@ -72,7 +73,11 @@ function Gate() {
   if (s.gate === "update") return <Message title="請更新 App" note="目前的版本太舊了，請到 App Store 或 Google Play 更新後再使用。" />;
   if (!s.ready) return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: "center" }}><Loading /></View>;
   // 從中央登入回來（/auth/done）：交給 auth/done 頁導回原本要去的頁面（不用先登入）
-  if (!s.signedIn && !path.startsWith("/auth/")) return <Login deleted={s.deleted} />;
+  // 未登入的訪客：第一頁（/）一樣是交誼廳，點任何功能才跳出登入；其他網址直接顯示登入頁
+  if (!s.signedIn && !path.startsWith("/auth/")) {
+    if (path === "/" && !s.deleted) return <SafeAreaInsetsContext.Provider value={insets}><CourseHall id={null} guestPanel={<LoginBox deleted={false} />} /></SafeAreaInsetsContext.Provider>;
+    return <Login deleted={s.deleted} />;
+  }
   return (
     <View style={{ flex: 1 }}>
       {/* 美國總部亞達城風格：沒有底部選單，改成浮在畫面上的返回／選單按鈕（全站統一，不占版面；非滿版頁面內容自動往下留 54px） */}
@@ -100,11 +105,18 @@ function Message({ title, note }: { title: string; note: string }) {
 }
 
 function Login({ deleted }: { deleted: boolean }) {
+  return (
+    <TitleScene>
+      <LoginBox deleted={deleted} />
+    </TitleScene>
+  );
+}
+
+function LoginBox({ deleted }: { deleted: boolean }) {
   const [busy, setBusy] = useState(false);
   const [dev, setDev] = useState("");
   const canGoogle = webLoginAvailable();
   return (
-    <TitleScene>
       <PixelBox tone="wood" bw={4} pad={16} gap={12} innerStyle={{ alignItems: "center", gap: 12 }}>
         <PixelBox tone="cream" bw={3} pad={10} gap={4} style={{ alignSelf: "stretch" }} innerStyle={{ alignItems: "center", gap: 4 }}>
           <ScopedSvgXml xml={loginFlowerXml} width={72} height={72} />
@@ -142,6 +154,5 @@ function Login({ deleted }: { deleted: boolean }) {
           <GameText size={14} style={{ color: "#2f6e1f", textDecorationLine: "underline" }}>隱私權政策</GameText>
         </Pressable>
       </PixelBox>
-    </TitleScene>
   );
 }
