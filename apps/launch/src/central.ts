@@ -180,10 +180,8 @@ export async function profileGaps(sub: string, token: string, email: string | nu
         const ln = doc.fields?.legal_name?.value;
         if (typeof ln !== "string" || !ln.trim()) gaps.push("本名");
       }
-      // 新會員還沒勾選「我是 Amway 會員」也要提醒（視窗會引導到會員中心勾選並填寫）。
-      if (b.enabled !== true) gaps.push("Amway 會員資料");
-      else {
-        // 檢查獎銜、系統、中心與上手白金、上手鑽石（杜杜龍 2026-11-23：上手兩欄也必填，沒填就自動彈出面板）；推薦人不列入。
+      // 沒勾「我是 Amway 會員」＝非會員（杜杜龍 2026-12-03）：Amway 欄位不用填，不提醒；勾了才檢查獎銜、系統、中心與上手白金、上手鑽石，會員編號一定有值。
+      if (b.enabled === true) {
         const core = ["education_system", "education_center", "rank", "upline_platinum", "upline_diamond"];
         const empty = core.some((k) => {
           const f = b.fields?.[k];
@@ -570,8 +568,18 @@ export async function rankBadges(token: string): Promise<Map<string, RankBadgeIn
 }
 
 export type AmwayFieldView = { value: string; pending: string | null; status: string };
-export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", AmwayFieldView>; rankOptions: RankOption[] };
+export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string };
 const textOf = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option : "");
+
+/** 中央 member_number 欄位的值是 [{country, number}] 清單；取第一組（預設編號）。 */
+function firstMemberNumber(v: unknown): { country: string; number: string } | null {
+  const list = memberNumberList(v);
+  return list[0] ?? null;
+}
+function memberNumberList(v: unknown): { country: string; number: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is { country: string; number: string } => !!x && typeof (x as { country?: unknown }).country === "string" && typeof (x as { number?: unknown }).number === "string");
+}
 
 /** 資料補填視窗要顯示的欄位（即時讀取、不快取、不保存）：真實姓名、培訓系統、地區教育中心、獎銜。 */
 export async function centralProfileView(sub: string, token: string): Promise<CentralProfileView | null> {
@@ -581,7 +589,7 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: firstMemberNumber(p.fields?.member_number?.value)?.number ?? "", ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
@@ -594,13 +602,37 @@ export async function centralWriteField(token: string, key: "legal_name" | "disp
   return { ok: true, status: b?.status ?? null };
 }
 
-/** 勾選「我是 Amway 會員」（只開不關：關閉會讓中央換掉會員編號，要關請到會員中心）。成功回 null，失敗回中央的錯誤訊息。 */
-export async function centralEnableAmway(token: string): Promise<string | null> {
-  const res = await callCentral(token, "/v1/me/amway/enabled", { method: "PUT", body: JSON.stringify({ enabled: true }) });
+/** 打勾或取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也在這裡做；取消後中央把會員編號換回固定的那一組隨機編號）。成功回 null，失敗回中央的錯誤訊息。 */
+export async function centralSetAmway(token: string, enabled: boolean): Promise<string | null> {
+  const res = await callCentral(token, "/v1/me/amway/enabled", { method: "PUT", body: JSON.stringify({ enabled }) });
   if (!res) return "會員中心暫時無法連線，請稍後再試";
   if (res.ok) return null;
   const b = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
   return b?.error?.message ?? "會員中心拒絕了這次修改";
+}
+
+/**
+ * 修改會員編號（杜杜龍 2026-12-03）：只改第一組（預設編號），其餘組別照舊；國家由呼叫端依裝置所在地自動判斷（會員看不到也不用選），
+ * 中央不接受該國碼時退回原本第一組的國家。編號格式與每天 3 次的限制由中央把關，錯誤訊息原樣回給畫面。
+ */
+export async function centralWriteMemberNumber(token: string, sub: string, number: string, detectedCountry: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const p = await profileDoc(sub, token);
+  const list = memberNumberList(p?.fields?.member_number?.value);
+  const rest = list.slice(1);
+  const put = async (country: string) => {
+    const res = await callCentral(token, "/v1/me/profile/fields/member_number", { method: "PUT", body: JSON.stringify({ value: [{ country, number }, ...rest] }) });
+    if (!res) return { ok: false as const, status: 502, reason: "", message: "會員中心暫時無法連線，請稍後再試" };
+    if (res.ok) return { ok: true as const };
+    const b = (await res.json().catch(() => null)) as { error?: { message?: string; details?: { reason?: string } } } | null;
+    return { ok: false as const, status: res.status, reason: b?.error?.details?.reason ?? "", message: b?.error?.message ?? "會員中心拒絕了這次修改" };
+  };
+  const first = await put(/^[A-Z]{2}$/.test(detectedCountry) ? detectedCountry : (list[0]?.country ?? "TW"));
+  if (first.ok) return first;
+  if (first.reason === "country" && list[0]?.country) {
+    const again = await put(list[0].country);
+    return again.ok ? again : { ok: false, message: again.message };
+  }
+  return { ok: false, message: first.message };
 }
 
 /** 關聯詞建議（培訓系統、地區教育中心、職稱）。職稱不強迫選，只是建議，會員可自己輸入。 */
@@ -641,7 +673,7 @@ export async function centralAddJobTitle(secret: string | undefined, value: stri
 // ---------- 中央新標準（2026-11-12.10）：webhook 驗簽、服務金鑰查信箱、版本回報 ----------
 
 /** 這份程式採用的中央串接指令版本，以及已做到的平台標準（least_scope 由杜杜龍在中央後台勾選，不在程式內宣稱）。 */
-export const INTEGRATED_VERSION = "2026-11-28.3";
+export const INTEGRATED_VERSION = "2026-12-03.1";
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "snapshot_reconcile", "in_app_delete"];
 export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 

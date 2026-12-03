@@ -4,7 +4,7 @@ import { vapidPublicKey } from "../push.ts";
 import { iconText, type Duty, type Notice, NOTICE_KINDS, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralDeleteAccount, lastSharerError, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralEnableAmway, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { centralDeleteAccount, lastSharerError, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, emailKindsOf, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, noticeCategory, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -600,12 +600,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown }>(ctx.req);
-      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond"; value: string | null };
-      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond"] as const;
-      const enable = body.enableAmway === true;
-      const raw = Array.isArray(body.changes) ? body.changes : enable ? [] : [{ key: body.key, value: body.value }];
-      if ((!raw.length && !enable) || raw.length > 8) return fail(400, "invalid_request", "沒有要儲存的內容");
+      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown }>(ctx.req);
+      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "member_number"; value: string | null };
+      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "member_number"] as const;
+      // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
+      const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
+      const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null ? [] : [{ key: body.key, value: body.value }];
+      if ((!raw.length && setAmway === null) || raw.length > 9) return fail(400, "invalid_request", "沒有要儲存的內容");
       const changes: Change[] = [];
       for (const r of raw as { key?: unknown; value?: unknown }[]) {
         const key = keys.find((k) => k === r?.key);
@@ -620,14 +621,21 @@ export const myRoutes: [string, RegExp, Handler][] = [
       let systemNotice: string | null = null; // 中央擋下「自訂系統含寰宇中心名稱」(use_hglobal_center)：原文回給畫面顯示在系統欄下方，不當一般錯誤
       let pending = false;
       // 勾選「我是 Amway 會員」（杜杜龍 2026-11-19：資料視窗內直接勾）：先開啟，後面的系統、中心、獎銜才寫得進去。
-      if (enable) {
-        const msg = await centralEnableAmway(s.token);
+      if (setAmway !== null) {
+        const msg = await centralSetAmway(s.token, setAmway);
         if (msg) errors.push(msg);
       }
       const pendingKeys: Change[] = [];
       const write = async (c: Change) => {
         if (c.key === "contact_email") {
           if (!(await saveContactEmail(s.sub, s.token, c.value))) errors.push("Email：會員中心暫時無法儲存");
+          return;
+        }
+        if (c.key === "member_number") {
+          // 會員編號：只送編號，國家由伺服器依 Cloudflare 判斷的所在地自動帶入（不保存、不寫日誌；杜杜龍 2026-12-03）。
+          if (!c.value) return void errors.push("會員編號不能空白");
+          const mr = await centralWriteMemberNumber(s.token, s.sub, c.value, (ctx.req.headers.get("cf-ipcountry") ?? "").toUpperCase());
+          if (!mr.ok) errors.push(mr.message);
           return;
         }
         const r = await centralWriteField(s.token, c.key, c.value);
