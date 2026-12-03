@@ -48,12 +48,9 @@ export default function GardenPage() {
   const diamonds = useMemo(() => new Set(members.filter((m) => isDiamondUp(cards.data?.[m.memberId]?.rank)).map((m) => m.memberId)), [members, cards.data]);
   const onPick = useCallback((m: GlobalGardenMember | null) => setSel((cur) => (m && cur === m.memberId ? null : (m?.memberId ?? null))), []);
   const closeCard = useCallback(() => setSel(null), []);
-  // 選了花園就把它移到畫面中間
+  // 點花園只開名片，不移動、不縮放地圖（杜杜龍 2026-12-03：維持目前的檢視與狀態）
   useEffect(() => {
-    if (selected) {
-      if (!selected.mine) prefetch(`/garden/${selected.memberId}/country`);
-      ctl.current?.goTo(posOf(selected).x, posOf(selected).y);
-    }
+    if (selected && !selected.mine) prefetch(`/garden/${selected.memberId}/country`);
   }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
   // 先把「他的花園」那一頁的程式檔準備好（網頁版用到才下載）
   const first = members.find((m) => !m.mine && m.courses.length);
@@ -79,7 +76,7 @@ export default function GardenPage() {
           <GardenMap members={members} diamonds={diamonds} mineId={mine?.memberId ?? null} selected={sel} onPick={onPick} onBackground={closeCard} size={box} controlRef={ctl} onView={setView} />
           <View style={{ position: "absolute", right: 8, bottom: insets.bottom + 14, gap: 8, alignItems: "flex-end" }}>
             {/* 預設是下拉選的課程（完成度分數最高的），沒點選任何人就提示先點 */}
-            <RoundBtn label="我的花園" a11y="回到我的花園" onPress={() => { if (mine) { setSel(null); ctl.current?.goTo(posOf(mine).x, posOf(mine).y, 1); } else flash("你還沒有花園", "加入課程後就會出現"); }} />
+            <RoundBtn label="我的花園" a11y="回到我的花園" onPress={() => { if (mine) { setSel(null); ctl.current?.goTo(posOf(mine).x, posOf(mine).y); } else flash("你還沒有花園", "加入課程後就會出現"); }} />
           </View>
           <View style={{ position: "absolute", left: 8, bottom: insets.bottom + 14 }}>
             <MiniMap members={members} view={view} size={box} onGo={(x, y) => ctl.current?.goTo(x, y)} />
