@@ -32,7 +32,7 @@ export function Dropdown({ options, value, label, disabled, onPick, open, onOpen
       const up = below < 240 && above > below;
       // 窄欄（三欄表單）的選項面板：寬度放寬，並以欄位為中心、夾在螢幕左右各 16 之內（不再超出畫面）。
       // 選項面板寬度＝剛好放得下最長的選項（不小於欄位本身），並夾在螢幕左右各 16 之內。
-      const est = Math.max(0, ...options.map((o) => [...o.label].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 16 : 9), 0))) + 36;
+      const est = Math.max(0, ...options.map((o) => [...o.label].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? (compact ? 12 : 16) : (compact ? 7 : 9)), 0))) + 36;
       const popW = Math.min(winW - 32, Math.max(w, est));
       const left = Math.min(Math.max(x, 16), winW - 16 - popW) - x;
       setPos({ up, max: Math.max(140, Math.min(300, up ? above : below)), left, w: popW, h });
@@ -58,8 +58,8 @@ export function Dropdown({ options, value, label, disabled, onPick, open, onOpen
         >
           <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {options.map((o) => (
-              <Pressable key={o.value} onPress={() => (onPick(o.value), onOpenChange(false))} accessibilityRole="button" style={[styles.opt, o.value === value && { backgroundColor: c.accentSoft }]}>
-                <AppText numberOfLines={big ? 2 : 1} variant={big ? "headline" : undefined}>{o.label}</AppText>
+              <Pressable key={o.value} onPress={() => (onPick(o.value), onOpenChange(false))} accessibilityRole="button" style={[styles.opt, compact ? { minHeight: 30, paddingHorizontal: 10 } : null, o.value === value && { backgroundColor: c.accentSoft }]}>
+                <AppText numberOfLines={big ? 2 : 1} variant={big ? "headline" : compact ? "caption" : undefined} style={compact ? { fontSize: 12, lineHeight: 16 } : undefined}>{o.label}</AppText>
               </Pressable>
             ))}
           </ScrollView>
