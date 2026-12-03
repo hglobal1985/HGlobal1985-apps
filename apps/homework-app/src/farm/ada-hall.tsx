@@ -110,7 +110,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : !courseId ? setPanel("switch") : setPanel(b.key))} />
+            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel || (!courseId && (b.key === "house" || b.key === "rank")) ? setPanel("switch") : setPanel(b.key))} />
           </View>
         );
       })}
@@ -118,7 +118,9 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" && guestPanel ? guestPanel : null}
         {panel === "switch" && !guestPanel ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
-        {panel === "task" ? (
+        {panel === "task" && !courseId ? <Empty title="加入課程後才有任務" note="先到「我要交作業」輸入課程密碼加入課程，就能完成任務領金幣。" /> : null}
+        {panel === "cert" && !courseId ? <Empty title="加入課程後才有證書" note="完成課程後，這裡會有你的豐收證書。" /> : null}
+        {panel === "task" && courseId ? (
           <>
             <Tasks id={id} farm={farm} />
             {/* 圖鑑併進任務（杜杜龍 2026-12-02）：完成對應的事就點亮，任務的獎勵幣在上面領取 */}
@@ -131,7 +133,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         ) : null}
         {panel === "shop" ? <Shop onChange={farm.reload} /> : null}
         {panel === "rank" ? <RankPanel id={id} /> : null}
-        {panel === "cert" ? <Cert id={id} /> : null}
+        {panel === "cert" && courseId ? <Cert id={id} /> : null}
         {panel === "house" ? <HousePanel id={id} go={go} /> : null}
       </GamePanel>
     </View>
