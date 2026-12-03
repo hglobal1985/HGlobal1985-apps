@@ -501,7 +501,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                     <View style={stack ? { width: "100%" } : { width: 200 }}>
                       <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
                         <Label text="會員編號" />
-                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20))} placeholder="請輸入會員編號" />
+                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入會員編號數字" />
                       </Row>
                     </View>
                     {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
