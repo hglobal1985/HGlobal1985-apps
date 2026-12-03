@@ -161,7 +161,7 @@ function track(path: string): void {
   if (trail.length > 40) trail.shift();
 }
 /** 交誼廳的網址：`/`（上次的課程）或 `/<課程編號>`；其他單一段的網址是固定頁面（我的、班主任回覆、批改分頁）。 */
-const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review)$/.test(p));
+const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review|garden)$/.test(p));
 /** 頁面的簡稱（四個字以內）。 */
 export function pageName(p: string): string {
   if (isHallPath(p)) return "交誼廳";
