@@ -581,6 +581,12 @@ function memberNumberList(v: unknown): { country: string; number: string }[] {
   return v.filter((x): x is { country: string; number: string } => !!x && typeof (x as { country?: unknown }).country === "string" && typeof (x as { number?: unknown }).number === "string");
 }
 
+/** 畫面只顯示不含國碼的編號（系統產生的編號開頭帶國碼，例如 TW0569612 → 0569612；杜杜龍 2026-12-03）。 */
+function displayNumber(e: { country: string; number: string } | null): string {
+  if (!e) return "";
+  return e.number.startsWith(e.country) ? e.number.slice(e.country.length) : e.number;
+}
+
 /** 資料補填視窗要顯示的欄位（即時讀取、不快取、不保存）：真實姓名、培訓系統、地區教育中心、獎銜。 */
 export async function centralProfileView(sub: string, token: string): Promise<CentralProfileView | null> {
   const [p, a0, opts, hw] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token), rankOptionList(token), hglobalCenterWords(token).catch(() => undefined)]);
@@ -589,7 +595,7 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: firstMemberNumber(p.fields?.member_number?.value)?.number ?? "", ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
@@ -612,8 +618,8 @@ export async function centralSetAmway(token: string, enabled: boolean): Promise<
 }
 
 /**
- * 修改會員編號（杜杜龍 2026-12-03）：只改第一組（預設編號），其餘組別照舊；國家由呼叫端依裝置所在地自動判斷（會員看不到也不用選），
- * 中央不接受該國碼時退回原本第一組的國家。編號格式與每天 3 次的限制由中央把關，錯誤訊息原樣回給畫面。
+ * 修改會員編號（杜杜龍 2026-12-03）：只改第一組（預設編號），其餘組別照舊；國家＝會員原本編號的國家（中央依註冊國家產生，會員看不到也不用選）；
+ * 沒有原本編號時才用呼叫端依所在地判斷的國碼。編號格式與每天 3 次的限制由中央把關，錯誤訊息原樣回給畫面。
  */
 export async function centralWriteMemberNumber(token: string, sub: string, number: string, detectedCountry: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const p = await profileDoc(sub, token);
@@ -626,7 +632,7 @@ export async function centralWriteMemberNumber(token: string, sub: string, numbe
     const b = (await res.json().catch(() => null)) as { error?: { message?: string; details?: { reason?: string } } } | null;
     return { ok: false as const, status: res.status, reason: b?.error?.details?.reason ?? "", message: b?.error?.message ?? "會員中心拒絕了這次修改" };
   };
-  const first = await put(/^[A-Z]{2}$/.test(detectedCountry) ? detectedCountry : (list[0]?.country ?? "TW"));
+  const first = await put(list[0]?.country ?? (/^[A-Z]{2}$/.test(detectedCountry) ? detectedCountry : "TW"));
   if (first.ok) return first;
   if (first.reason === "country" && list[0]?.country) {
     const again = await put(list[0].country);

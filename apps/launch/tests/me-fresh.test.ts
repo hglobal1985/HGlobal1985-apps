@@ -81,13 +81,16 @@ test("基本資料：打勾／取消 Amway 與會員編號一起儲存（國家�
   });
   const env: Env = { DB: createTestDb() };
   const put = (body: unknown) => handleApi(new Request("https://learn.test/api/v2/me/central-profile", { method: "PUT", headers: { authorization: `Bearer ${token("m_x")}`, "content-type": "application/json", "cf-ipcountry": "jp" }, body: JSON.stringify(body) }), env);
+  // 畫面只顯示不含國碼的編號（TW0112342 → 0112342）
+  const view = (await (await handleApi(new Request("https://learn.test/api/v2/me/central-profile", { headers: { authorization: `Bearer ${token("m_x")}` } }), env)).json()) as { memberNumber: string };
+  assert.equal(view.memberNumber, "0112342");
   // 取消勾選
   const off = (await (await put({ setAmway: false })).json()) as { ok: boolean };
   assert.equal(off.ok, true);
   assert.deepEqual(calls.at(-1), { url: "https://id.hglobal1985.com/v1/me/amway/enabled", body: { enabled: false } });
-  // 改會員編號：第一組換成新編號、國家用所在地（JP），其餘組別照舊
+  // 改會員編號：第一組換成新編號、國家沿用原本第一組的國家（TW），其餘組別照舊
   calls.length = 0;
   const num = (await (await put({ changes: [{ key: "member_number", value: "9475831" }] })).json()) as { ok: boolean };
   assert.equal(num.ok, true);
-  assert.deepEqual(calls[0]?.body, { value: [{ country: "JP", number: "9475831" }, { country: "JP", number: "A1" }] });
+  assert.deepEqual(calls[0]?.body, { value: [{ country: "TW", number: "9475831" }, { country: "JP", number: "A1" }] });
 });
