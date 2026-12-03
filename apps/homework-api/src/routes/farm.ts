@@ -320,10 +320,9 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
   });
   const teacherView = !!a?.teacher;
   const nmAll = teacherView ? await names(db, houses.filter((h) => h.reward).flatMap((h) => h.memberIds)) : null;
-  // 只公開前 30%（至少 1 名；同分並列到邊界時一起公開）；班主任看全部（杜杜龍 2026-12-03）
+  // 只公開前 30%（至少 1 名；嚴格依人數截斷，同分也只取前面的）（班主任也一樣，杜杜龍 2026-12-03）
   const cut = Math.max(1, Math.ceil(houses.length * 0.3));
-  const edgeRank = houses[cut - 1]?.rank ?? 0;
-  const shown = houses.filter((h, i) => teacherView || i < cut || h.rank <= edgeRank);
+  const shown = houses.filter((_h, i) => i < cut);
   let hidden = houses.length - shown.length;
   const houseOut = shown.map(({ memberIds, ...h }) => (nmAll && h.reward ? { ...h, memberNames: memberIds.map((m) => nmAll.get(m)?.name || "學員") } : h));
   // 有分組就只比小屋；沒有分組才公開個人排行（杜杜龍 2026-12-03），同樣只公開前 30%
@@ -333,8 +332,7 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     let last = 0;
     const ranked = list.map((x, i) => ({ ...x, rank: i > 0 && list[i - 1].total === x.total ? last : (last = i + 1) }));
     const pcut = Math.max(1, Math.ceil(list.length * 0.3));
-    const pedge = ranked[pcut - 1]?.rank ?? 0;
-    const pshown = ranked.filter((x, i) => teacherView || i < pcut || x.rank <= pedge);
+    const pshown = ranked.filter((_x, i) => i < pcut);
     hidden += ranked.length - pshown.length;
     const nm = await names(db, pshown.map((x) => x.id));
     personal = pshown.map((x) => ({ name: nm.get(x.id)?.name || "學員", total: Math.round(x.total * 10) / 10, rank: x.rank, mine: x.id === c.sub }));
