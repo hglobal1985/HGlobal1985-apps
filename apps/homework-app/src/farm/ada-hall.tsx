@@ -23,6 +23,7 @@ import { Coin, FarmPanel, GameText, Mci } from "@/farm/ui";
 import { prefetch, useData, useSession } from "@/state/session";
 import { GameDialog } from "@/lib/game-dialog";
 import { GroupRewardSheet, RewardChips } from "@/features/reward";
+import { Dropdown } from "@/ui/dropdown";
 import { Avatar, Btn, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, RoleTag, Sheet, T } from "@/kit";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
@@ -110,7 +111,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const y = arcY - R * Math.sin(a);
         return (
           <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel || (!courseId && (b.key === "house" || b.key === "rank")) ? setPanel("switch") : setPanel(b.key))} />
+            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key))} />
           </View>
         );
       })}
@@ -123,10 +124,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           <>
             <Tasks id={courseId ? id : null} farm={farm} />
             {/* 圖鑑併進任務（杜杜龍 2026-12-02）：完成對應的事就點亮，任務的獎勵幣在上面領取 */}
-            <FarmPanel tone="wood" gap={2}>
-              <GameText size={18}>圖鑑</GameText>
-              <T small muted>完成對應的事就會點亮；任務的獎勵幣在上面「領取」。</T>
-            </FarmPanel>
+            <GameText size={18}>圖鑑</GameText>
             <Book farm={farm.data} />
           </>
         ) : null}
@@ -275,17 +273,6 @@ function Tasks({ id, farm }: { id: string | null; farm: { data: FarmView | null;
   if (id && !v) return farm.error ? <Note tone="bad">{farm.error}</Note> : <Loading />;
   return (
     <>
-      <FarmPanel tone="wood" gap={4}>
-        <GameText size={18}>小鎮任務板</GameText>
-        <T small muted>完成任務領金幣，金幣可以到商店換小動物和風景裝飾。金幣是額外獎勵，不影響你的成績。</T>
-        {v ? <T small>連續準時交作業：{v.streak} 堂</T> : null}
-      </FarmPanel>
-      <FarmPanel gap={4}>
-        <GameText size={16}>經驗值與金幣怎麼來？</GameText>
-        <T small>經驗值（升等級）：班主任每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
-        <T small>金幣（買商店東西）有三種來源：①每完成一次作業繳交自動 +{v?.submitCoin ?? 1} 金幣（每個作業項目只算一次，收回再送出不重複）；②完成課程任務、按「領獎勵」，每個任務每門課只能領一次；③完成「全站任務」（觀摩別人的花園、欣賞優秀作品…），不用加入課程，整個 App 只能領一次。買東西花的是金幣，不影響等級。</T>
-        <T small>課程結束的個人總成績＝這門課程獲得的金幣（繳交加課程任務；花掉的不扣；全站任務不算）。</T>
-      </FarmPanel>
       {v ? (
         <FarmPanel tone="gold" gap={2}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -318,7 +305,8 @@ function ShopPic({ x }: { x: ShopItem }) {
 /** 外觀商店（杜杜龍 2026-12-02）：一列 3 個商品、分類篩選、每天隨機 4～9 折特價；超級管理員點價格可直接改定價。 */
 function Shop({ onChange }: { onChange: () => Promise<void> }) {
   const shop = useData<ShopView>("/farm/shop");
-  const [cat, setCat] = useState<ShopCat | "全部" | "特價">("全部");
+  const [cat, setCat] = useState<ShopCat | "全部">("全部");
+  const [catOpen, setCatOpen] = useState(false);
   const [edit, setEdit] = useState<ShopItem | null>(null);
   const [buying, setBuying] = useState<ShopItem | null>(null); // 購買確認視窗（共用 GameDialog）
   const [priceText, setPriceText] = useState("");
@@ -350,25 +338,12 @@ function Shop({ onChange }: { onChange: () => Promise<void> }) {
       flashError(e);
     }
   };
-  const list = v.items.filter((x) => (cat === "全部" ? true : cat === "特價" ? x.discount !== null : x.cat === cat));
+  const list = v.items.filter((x) => (cat === "全部" ? true : x.cat === cat));
   const rows: ShopItem[][] = [];
   for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
   return (
     <>
-      <FarmPanel tone="wood">
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Sprite name="farmer" px={3} />
-          <View style={{ flex: 1 }}>
-            <GameText size={18}>外觀商店</GameText>
-            <T small muted>老園丁的小攤子。你有 {v.coins} 枚金幣。每天都有 4～9 折的特價商品，隔天換一批。</T>
-          </View>
-        </View>
-      </FarmPanel>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {(["全部", "特價", ...SHOP_CATS] as const).map((k) => (
-          <Chip key={k} label={k === "特價" ? "🔥 今日特價" : k} tone={cat === k ? "gold" : "plain"} onPress={() => setCat(k)} />
-        ))}
-      </View>
+      <Dropdown flow label={cat === "全部" ? "全部類別" : cat} value={cat} options={(["全部", ...SHOP_CATS] as const).map((k) => ({ value: k, label: k === "全部" ? "全部類別" : k }))} open={catOpen} onOpenChange={setCatOpen} onPick={(k) => { setCat(k as ShopCat | "全部"); setCatOpen(false); }} />
       {v.canEdit ? <T tiny muted>超級管理員：點商品的價格可以直接修改定價。</T> : null}
       {!list.length ? <Empty title="這個分類沒有商品" /> : null}
       {rows.map((row, ri) => (
@@ -465,47 +440,47 @@ function Book({ farm }: { farm: FarmView | null }) {
 }
 
 /** 課程下拉（杜杜龍 2026-12-02）：排行、小屋會列出所有課程的內容，所以可以點開下拉選要看哪一門課程（預設是目前這門）。 */
+/** 小屋與排行共用：放大鏡圖示＋課程下拉選單（杜杜龍 2026-12-03）；選了課程，內容直接顯示在下方同一頁，不另開視窗。 */
 function CoursePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const home = useData<ActivityCard[]>("/home");
   const [open, setOpen] = useState(false);
   const list = home.data ?? [];
-  if (list.length < 2) return null;
   const cur = list.find((a) => a.id === value);
   return (
-    <FarmPanel tone="wood" gap={6}>
-      <Pressable accessibilityRole="button" accessibilityLabel="選擇課程" onPress={() => setOpen((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 }}>
-        <T small muted>課程</T>
-        <GameText size={16} style={{ flex: 1 }}>{cur?.title ?? "選擇課程"}</GameText>
-        <Text style={{ fontSize: 16, fontWeight: "900", color: "#4a3a5a" }}>{open ? "▲" : "▼"}</Text>
-      </Pressable>
-      {open ? list.map((a) => (
-        <Pressable key={a.id} accessibilityRole="button" onPress={() => { onChange(a.id); setOpen(false); }} style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 8, borderRadius: 8, backgroundColor: a.id === value ? "#ffe27a" : "transparent" }}>
-          <T bold={a.id === value}>{a.title}</T>
-        </Pressable>
-      )) : null}
-    </FarmPanel>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+      <View style={{ height: 40, justifyContent: "center" }}><Mci name="magnify" size={28} color="#4a3a5a" /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Dropdown flow label={cur?.title ?? "選擇課程"} value={value} options={list.map((a) => ({ value: a.id, label: a.title }))} open={open} onOpenChange={setOpen} onPick={(v) => { onChange(v); setOpen(false); }} />
+      </View>
+    </View>
+  );
+}
+
+/** 小屋、排行的共同外框：預設選目前的課程（沒有就選第一門）；沒加入任何課程就提示。 */
+function CourseView({ id, children }: { id: string; children: (sel: string) => ReactNode }) {
+  const home = useData<ActivityCard[]>("/home");
+  const [pick, setPick] = useState(id);
+  if (!home.data) return home.error ? <Note tone="bad">{home.error}</Note> : <Loading />;
+  if (!home.data.length) return <Empty title="還沒有加入課程" note="加入課程後，這裡就看得到你的小屋與排行。" />;
+  const sel = home.data.some((a) => a.id === pick) ? pick : home.data[0]!.id;
+  return (
+    <>
+      <CoursePicker value={sel} onChange={setPick} />
+      {children(sel)}
+    </>
   );
 }
 
 function RankPanel({ id }: { id: string }) {
-  const [sel, setSel] = useState(id);
-  return (
-    <>
-      <CoursePicker value={sel} onChange={setSel} />
-      <Rank key={sel} id={sel} />
-    </>
-  );
+  return <CourseView id={id}>{(sel) => <Rank key={sel} id={sel} />}</CourseView>;
 }
 
 function HousePanel({ id, go }: { id: string; go: (path: string) => void }) {
-  const [sel, setSel] = useState(id);
-  const act = useData<ActivityView>(`/activities/${sel}`);
-  return (
-    <>
-      <CoursePicker value={sel} onChange={setSel} />
-      <MyHouse key={sel} id={sel} v={act.data} error={act.error} go={go} />
-    </>
-  );
+  return <CourseView id={id}>{(sel) => <HouseBody key={sel} id={sel} go={go} />}</CourseView>;
+}
+function HouseBody({ id, go }: { id: string; go: (path: string) => void }) {
+  const act = useData<ActivityView>(`/activities/${id}`);
+  return <MyHouse id={id} v={act.data} error={act.error} go={go} />;
 }
 
 function Rank({ id }: { id: string }) {
