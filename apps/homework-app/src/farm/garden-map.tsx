@@ -52,9 +52,14 @@ export function DiamondIcon({ w }: { w: number }) {
 }
 
 /** 單座花園（memo：地圖移動時不重畫）。班主任／助教與學員一樣的名字膠囊，只多一頂皇冠；鑽石以上獎銜多一顆鑽石（杜杜龍 2026-12-03）。 */
-const Tile = memo(function Tile({ m, x, y, lod, selected, diamond, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; selected: boolean; diamond: boolean; onPick: (m: GardenMember) => void }) {
-  const xml = useMemo(() => (lod ? gardenSvg(m) : ""), [m, lod]);
+const Tile = memo(function Tile({ m, x, y, lod, dot, selected, diamond, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; dot: boolean; selected: boolean; diamond: boolean; onPick: (m: GardenMember) => void }) {
+  const xml = useMemo(() => (lod && !dot ? gardenSvg(m) : ""), [m, lod, dot]);
   const gold = m.picks.length > 0;
+  if (dot) {
+    // 縮到最遠：只畫一個小圓點（沒有頭像、文字、SVG，幾千人也不會卡死；杜杜龍 2026-12-03 回報電腦版拉到最遠就當機）
+    const d = 70;
+    return <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={m.name} style={{ position: "absolute", left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, borderWidth: 8, borderColor: selected ? "#ff6f91" : m.mine ? "#3d8bf2" : gold ? "#ffc928" : INK, backgroundColor: m.mine ? "#3d8bf2" : "#fffdf0" }} />;
+  }
   if (lod === 0) {
     // 縮很小：改用他的頭像（金邊＝有優秀作品、藍邊＝我，粉紅環＝選中），名字仍然顯示並跟著地圖縮小
     const d = AV + 8;
@@ -175,26 +180,45 @@ export function GardenMap({ members, diamonds, mineId, selected, onPick, onBackg
     if (Platform.OS !== "web") return;
     const el = box.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return;
+    // 滾輪：每個畫面影格只處理一次（累積倍率），避免觸控板一秒幾十次造成畫面來不及重畫
+    let acc = 1;
+    let sx = 0;
+    let sy = 0;
+    let raf = 0;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
+      sx = e.clientX - r.left;
+      sy = e.clientY - r.top;
+      acc *= Math.pow(1.0015, -clamp(e.deltaY, -120, 120));
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const f = acc;
+        acc = 1;
+        zoomAt(f, sx, sy);
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [zoomAt]);
 
   // 只畫看得到的花園：用「取整後的視角」算，拖曳時不用每一格都重算
   const q = { tx: Math.round(view.tx / 80) * 80, ty: Math.round(view.ty / 80) * 80, z: Math.round(view.z * 20) / 20 };
   const lod: 0 | 1 | 2 = q.z < 0.3 ? 0 : q.z < 0.62 ? 1 : 2;
+  const dot = q.z < 0.2; // 最遠：只畫圓點
   const visible = useMemo(() => {
     const pad = 200;
     const x0 = (-q.tx - pad) / q.z;
     const x1 = (size.w - q.tx + pad) / q.z;
     const y0 = (-q.ty - pad) / q.z;
     const y1 = (size.h - q.ty + pad) / q.z;
-    return places.filter((p) => p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1);
-  }, [places, q.tx, q.ty, q.z, size.h, size.w]);
+    const list = places.filter((p) => p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1);
+    return !dot && list.length > 160 ? list.slice(0, 160) : list; // 頭像＋名字最多畫 160 個，避免一次畫太多
+  }, [places, q.tx, q.ty, q.z, dot, size.h, size.w]);
 
   // 背景：地球雕塑、石磚廣場、萬國旗圈、每一圈的淡淡環線（一張 SVG）
   const ringsXml = useMemo(() => {
@@ -217,7 +241,7 @@ export function GardenMap({ members, diamonds, mineId, selected, onPick, onBackg
         </View>
         <SpinGlobe />
         {visible.map((p) => (
-          <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} selected={selected === p.m.memberId} diamond={diamonds.has(p.m.memberId)} onPick={onPick} />
+          <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} dot={dot} selected={selected === p.m.memberId} diamond={diamonds.has(p.m.memberId)} onPick={onPick} />
         ))}
       </View>
     </View>
