@@ -351,39 +351,39 @@ export type DecoLayout = Record<string, { x: number; y: number; s: number }>;
 export const DECO_SCALE: [number, number] = [0.5, 3];
 /** 任務板：條件達成後到任務板「領獎勵」，每件只能領一次。 */
 export const TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
-  { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 10, goal: 1 },
-  { id: "submit10", title: "交作業達人", note: "累計送出 10 份作業", reward: 20, goal: 10 },
-  { id: "submit25", title: "交作業大師", note: "累計送出 25 份作業", reward: 40, goal: 25 },
-  { id: "ontime3", title: "準時達人", note: "準時送出 3 份作業", reward: 20, goal: 3 },
-  { id: "ontime10", title: "準時之星", note: "準時送出 10 份作業", reward: 40, goal: 10 },
-  { id: "streak3", title: "連續準時交齊", note: "連續 3 堂課都準時交齊", reward: 30, goal: 3 },
-  { id: "streak5", title: "準時不間斷", note: "連續 5 堂課都準時交齊", reward: 60, goal: 5 },
-  { id: "gift1", title: "好鄰居", note: "送組員 1 份小禮物（提醒他交作業）", reward: 5, goal: 1 },
-  { id: "gift5", title: "暖心鄰居", note: "送組員小禮物 5 次", reward: 15, goal: 5 },
-  { id: "comment3", title: "話匣子", note: "留言鼓勵別人 3 次", reward: 10, goal: 3 },
-  { id: "comment10", title: "鼓勵大使", note: "留言鼓勵別人 10 次", reward: 20, goal: 10 },
-  { id: "graded5", title: "豐收季", note: "5 份作業被班主任評分", reward: 30, goal: 5 },
-  { id: "graded10", title: "大豐收", note: "10 份作業被班主任評分", reward: 60, goal: 10 },
-  { id: "star1", title: "五星園丁", note: "得到 1 次五顆星", reward: 15, goal: 1 },
-  { id: "star5", title: "五星大師", note: "得到 5 次五顆星", reward: 50, goal: 5 },
-  { id: "allgraded", title: "整片收成", note: "全部作業都被評分", reward: 50, goal: 1 },
+  { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 5, goal: 1 },
+  { id: "submit10", title: "交作業達人", note: "累計送出 10 份作業", reward: 10, goal: 10 },
+  { id: "submit25", title: "交作業大師", note: "累計送出 25 份作業", reward: 20, goal: 25 },
+  { id: "ontime3", title: "準時達人", note: "準時送出 3 份作業", reward: 10, goal: 3 },
+  { id: "ontime10", title: "準時之星", note: "準時送出 10 份作業", reward: 20, goal: 10 },
+  { id: "streak3", title: "連續準時交齊", note: "連續 3 堂課都準時交齊", reward: 15, goal: 3 },
+  { id: "streak5", title: "準時不間斷", note: "連續 5 堂課都準時交齊", reward: 30, goal: 5 },
+  { id: "gift1", title: "好鄰居", note: "送組員 1 份小禮物（提醒他交作業）", reward: 3, goal: 1 },
+  { id: "gift5", title: "暖心鄰居", note: "送組員小禮物 5 次", reward: 8, goal: 5 },
+  { id: "comment3", title: "話匣子", note: "留言鼓勵別人 3 次", reward: 5, goal: 3 },
+  { id: "comment10", title: "鼓勵大使", note: "留言鼓勵別人 10 次", reward: 10, goal: 10 },
+  { id: "graded5", title: "豐收季", note: "5 份作業被班主任評分", reward: 15, goal: 5 },
+  { id: "graded10", title: "大豐收", note: "10 份作業被班主任評分", reward: 30, goal: 10 },
+  { id: "star1", title: "五星園丁", note: "得到 1 次五顆星", reward: 8, goal: 1 },
+  { id: "star5", title: "五星大師", note: "得到 5 次五顆星", reward: 25, goal: 5 },
+  { id: "allgraded", title: "整片收成", note: "全部作業都被評分", reward: 25, goal: 1 },
 ];
 /**
  * 全站任務（杜杜龍 2026-12-03）：不用加入任何課程就能做，每個任務整個 App 只能領一次（金幣不算進任何一門課程的總成績）。
  * 進度由 member_events 與現有資料算出：visit＝觀摩別人的花園（不同人數）、pick＝觀摩優秀作品（不同作品數）、garden＝逛過後花園、shop＝商店買過東西、join＝加入過課程。
  */
 export const GLOBAL_TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
-  { id: "g_garden", title: "逛逛後花園", note: "打開後花園看看大家的花園", reward: 3, goal: 1 },
-  { id: "g_visit1", title: "觀摩別人的花園", note: "參觀 1 位會員的花園", reward: 5, goal: 1 },
-  { id: "g_visit5", title: "花園訪客", note: "參觀 5 位不同會員的花園", reward: 15, goal: 5 },
-  { id: "g_visit10", title: "花園觀摩達人", note: "參觀 10 位不同會員的花園", reward: 30, goal: 10 },
-  { id: "g_pick1", title: "觀摩優秀作品", note: "欣賞 1 件老師推薦的優秀作品", reward: 5, goal: 1 },
-  { id: "g_pick5", title: "優秀作品鑑賞家", note: "欣賞 5 件不同的優秀作品", reward: 15, goal: 5 },
-  { id: "g_shop1", title: "第一次逛商店", note: "在商店買 1 件東西", reward: 5, goal: 1 },
-  { id: "g_join", title: "加入第一門課程", note: "輸入課程密碼加入一門課程", reward: 10, goal: 1 },
+  { id: "g_garden", title: "逛逛後花園", note: "打開後花園看看大家的花園", reward: 2, goal: 1 },
+  { id: "g_visit1", title: "觀摩別人的花園", note: "參觀 1 位會員的花園", reward: 3, goal: 1 },
+  { id: "g_visit5", title: "花園訪客", note: "參觀 5 位不同會員的花園", reward: 8, goal: 5 },
+  { id: "g_visit10", title: "花園觀摩達人", note: "參觀 10 位不同會員的花園", reward: 15, goal: 10 },
+  { id: "g_pick1", title: "觀摩優秀作品", note: "欣賞 1 件老師推薦的優秀作品", reward: 3, goal: 1 },
+  { id: "g_pick5", title: "優秀作品鑑賞家", note: "欣賞 5 件不同的優秀作品", reward: 8, goal: 5 },
+  { id: "g_shop1", title: "第一次逛商店", note: "在商店買 1 件東西", reward: 3, goal: 1 },
+  { id: "g_join", title: "加入第一門課程", note: "輸入課程密碼加入一門課程", reward: 5, goal: 1 },
 ];
 /** 每完成一次作業繳交就自動得到的金幣（杜杜龍 2026-12-03；每個作業項目只算一次，超級管理員可在「設定」調整）。 */
-export const DEFAULT_SUBMIT_COIN = 2;
+export const DEFAULT_SUBMIT_COIN = 1;
 /** 金幣規則：submit＝每次繳交的金幣；tasks＝各任務獎勵（沒列的用預設）。超級管理員在「金幣獎勵」設定頁調整，上限 1000。 */
 export type CoinRules = { submit: number; tasks: Record<string, number> };
 export const COIN_RULE_MAX = 1000;

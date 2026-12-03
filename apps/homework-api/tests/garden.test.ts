@@ -69,7 +69,7 @@ test("後花園：不分課程、依經驗值由內而外、老師也在裡面�
   const done = (await gt()).filter((t) => t.done).map((t) => t.id);
   assert.deepEqual(done.sort(), ["g_garden", "g_pick1", "g_visit1"]);
   assert.equal((await call("cat", "POST", "/farm/tasks/g_visit5/claim")).status, 400, "沒達成不能領");
-  assert.equal((await call<{ coins: number }>("cat", "POST", "/farm/tasks/g_visit1/claim")).data.coins, 5);
+  assert.equal((await call<{ coins: number }>("cat", "POST", "/farm/tasks/g_visit1/claim")).data.coins, 3);
   assert.equal((await call("cat", "POST", "/farm/tasks/g_visit1/claim")).status, 400, "只能領一次");
   assert.equal((await gt()).find((t) => t.id === "g_visit1")?.claimed, true);
 });
