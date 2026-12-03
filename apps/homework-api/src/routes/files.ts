@@ -13,6 +13,15 @@ on("POST", "/lessons/:id/remind", async (c, [id]) => {
   await notify(c.env.DB, ids, "作業提醒", `「${l!.title}」還有作業沒交${l!.due_at ? `，截止時間 ${twTime(String(l!.due_at))}` : ""}。`, `/activity/${l!.activity_id}`);
   return { reminded: ids.length };
 });
+// 誰還沒交（班主任／助教，杜杜龍 2026-12-03）：列名單，再用上面的「提醒」一鍵通知
+on("GET", "/lessons/:id/not-submitted", async (c, [id]) => {
+  const l = await c.env.DB.prepare("SELECT * FROM lessons WHERE id = ?").bind(id).first<Row>();
+  if (!l) fail(404, "找不到這一堂");
+  needTeacher(await access(c, String(l!.activity_id)));
+  const ids = await notSubmitted(c.env.DB, l!);
+  const nm = await names(c.env.DB, ids);
+  return { dueAt: (l!.due_at as string) ?? null, people: ids.map((m) => ({ memberId: m, name: nm.get(m)?.name || "學員" })) };
+});
 export async function notSubmitted(db: D1Database, lesson: Row): Promise<string[]> {
   return (
     await db

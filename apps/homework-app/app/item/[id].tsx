@@ -341,26 +341,36 @@ function TeacherItem({ v, reload, onMine }: { v: ItemView; reload: () => Promise
   const [who, setWho] = useState<{ memberId: string; name: string } | null>(null);
   const [score, setScore] = useState("");
   const [busy, setBusy] = useState(false);
+  // 誰還沒交：列名單、一鍵提醒（杜杜龍 2026-12-03）
+  const [todo, setTodo] = useState<{ memberId: string; name: string }[] | null>(null);
+  const openRemind = async () => {
+    try {
+      setTodo((await api<{ people: { memberId: string; name: string }[] }>("GET", `/lessons/${v.lesson.id}/not-submitted`)).people);
+    } catch (e) {
+      flashError(e);
+    }
+  };
+  const sendRemind = async () => {
+    try {
+      const r = await api<{ reminded: number }>("POST", `/lessons/${v.lesson.id}/remind`);
+      setTodo(null);
+      flash("已提醒", `${r.reminded} 位學員會收到通知`);
+    } catch (e) {
+      flashError(e);
+    }
+  };
   return (
     <Screen
       title={v.item.name}
       footer={
         <>
-          <Btn
-            label="提醒沒交的人"
-            kind="grey"
-            onPress={async () => {
-              try {
-                const r = await api<{ reminded: number }>("POST", `/lessons/${v.lesson.id}/remind`);
-                flash("已提醒", `${r.reminded} 位學員會收到通知`);
-              } catch (e) {
-                flashError(e);
-              }
-            }}
-          />
+          <Btn label="提醒沒交的人" kind="grey" onPress={() => void openRemind()} />
         </>
       }
     >
+      <Sheet open={!!todo} onClose={() => setTodo(null)} title="還沒交的人" footer={todo?.length ? <Btn label={`提醒這 ${todo.length} 位`} onPress={() => void sendRemind()} /> : <Btn label="關閉" kind="cancel" onPress={() => setTodo(null)} />}>
+        {todo?.length ? todo.map((p) => <T key={p.memberId}>{p.name}</T>) : <T muted>大家都交了。</T>}
+      </Sheet>
       {v.item.mode !== "onsite" ? <Btn small flex={false} icon="cloud-upload-outline" label="上傳我的作業" onPress={onMine} /> : null}
       <Header v={v} own={false} />
       {v.item.mode === "onsite" ? <Note>這一項由班主任現場登錄：點學員右邊的「登錄」輸入分數。</Note> : null}

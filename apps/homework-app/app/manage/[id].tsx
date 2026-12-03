@@ -147,7 +147,7 @@ export default function Manage() {
       <Section title="截止與提醒" />
       <Card>
         <Toggle label="截止後開放補交" note="補交的作業會標示「逾期」；每個項目也可以單獨設定" value={a.lateAllowed} onChange={(x) => patch({ lateAllowed: x })} />
-        <Toggle label="自動提醒沒交的人" note="截止前 3 天、1 天各推一次" value={a.autoRemind} onChange={(x) => patch({ autoRemind: x })} />
+        <Toggle label="自動提醒沒交的人" note="截止前 24 小時、2 小時各推一次" value={a.autoRemind} onChange={(x) => patch({ autoRemind: x })} />
         <Toggle label="同組組員互看時看得到分數" value={a.peersSeeScores} onChange={(x) => patch({ peersSeeScores: x })} />
       </Card>
 
