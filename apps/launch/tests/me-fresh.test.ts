@@ -18,7 +18,7 @@ function token(sub: string) {
   return `${h}.${p}.${createSign("RSA-SHA256").update(`${h}.${p}`).sign(privateKey).toString("base64url")}`;
 }
 
-test("新會員：沒勾 Amway 也會提醒；會員中心暫時查不到不記住；fresh=1 立刻拿最新獎銜", async () => {
+test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會員中心暫時查不到不記住；fresh=1 立刻拿最新獎銜", async () => {
   // 模擬會員中心：amway 內容可隨時改，也可模擬暫時故障。
   let amway: unknown = { enabled: false, fields: {} };
   let amwayDown = false;
@@ -41,8 +41,10 @@ test("新會員：沒勾 Amway 也會提醒；會員中心暫時查不到不記�
   amwayDown = true;
   assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
   amwayDown = false;
-  // ② 恢復後（不用等快取過期）：新會員還沒勾選 Amway → 提醒
-  assert.ok(((await me()).profileMissing ?? []).length > 0);
+  // ② 恢復後（不用等快取過期）：沒勾 Amway ＝非會員，本名有填就不提醒（杜杜龍 2026-12-03）；勾了但欄位沒填完才提醒
+  assert.deepEqual((await me()).profileMissing ?? [], []);
+  amway = { enabled: true, fields: { education_system: { value: "寰宇" } } };
+  assert.ok(((await me("?fresh=1")).profileMissing ?? []).length > 0);
 
   // ③ 會員中心審核通過獎銜後：一般請求可能還是舊的快取，fresh=1 一定拿到最新
   amway = { enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } };
@@ -60,4 +62,32 @@ test("新會員：沒勾 Amway 也會提醒；會員中心暫時查不到不記�
   assert.deepEqual((await me("?fresh=1")).profileMissing, ["本名"]);
   legalName = "王小明";
   assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
+});
+
+test("基本資料：打勾／取消 Amway 與會員編號一起儲存（國家由伺服器依所在地帶入）", async () => {
+  const calls: { url: string; body: unknown }[] = [];
+  setCentralFetch((url, init) => {
+    const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
+    if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
+    if (init?.method === "PUT") {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return ok({ enabled: false });
+    }
+    if (url.endsWith("/v1/me/profile")) return ok({ fields: { legal_name: { value: "王小明" }, member_number: { value: [{ country: "TW", number: "TW0112342" }, { country: "JP", number: "A1" }] } }, info: {} });
+    if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: {} });
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [] }]);
+    if (url.includes("/v1/vocab/suggestions")) return ok({ suggestions: [] });
+    return Promise.resolve(new Response("{}", { status: 404 }));
+  });
+  const env: Env = { DB: createTestDb() };
+  const put = (body: unknown) => handleApi(new Request("https://learn.test/api/v2/me/central-profile", { method: "PUT", headers: { authorization: `Bearer ${token("m_x")}`, "content-type": "application/json", "cf-ipcountry": "jp" }, body: JSON.stringify(body) }), env);
+  // 取消勾選
+  const off = (await (await put({ setAmway: false })).json()) as { ok: boolean };
+  assert.equal(off.ok, true);
+  assert.deepEqual(calls.at(-1), { url: "https://id.hglobal1985.com/v1/me/amway/enabled", body: { enabled: false } });
+  // 改會員編號：第一組換成新編號、國家用所在地（JP），其餘組別照舊
+  calls.length = 0;
+  const num = (await (await put({ changes: [{ key: "member_number", value: "9475831" }] })).json()) as { ok: boolean };
+  assert.equal(num.ok, true);
+  assert.deepEqual(calls[0]?.body, { value: [{ country: "JP", number: "9475831" }, { country: "JP", number: "A1" }] });
 });

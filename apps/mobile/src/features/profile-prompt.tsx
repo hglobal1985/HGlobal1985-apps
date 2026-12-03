@@ -30,19 +30,21 @@ type View_ = {
   hglobalSystems: string[];
   fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", FieldView>;
   rankOptions: { value: string; label: string }[];
+  /** 會員編號（只顯示編號；國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */
+  memberNumber?: string;
   /** 中央提供的自訂系統提醒詞與提醒範本（{word} 換成命中的詞）；沒有就不提醒。 */
   hglobalCenterWords?: string[];
   hglobalCenterMessage?: string;
 };
 
-type Key = "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond";
+type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond";
 
 const FIELD_H = 40;
 const OTHER = "__other";
 const NONE_TERM = "無";
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
-const formVals = (d: View_): Record<Key, string> => ({ legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond) });
+const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond) });
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** 欄位標籤：必填欄位旁有橘色「必填」小標籤（中央視覺規範）；「變更需再重新審核」一律固定顯示在第二行（杜杜龍 2026-11-22）；reserveNote＝同一排其他欄位有第二行時，這欄也留一行空間，下拉框才會對齊。 */
@@ -144,7 +146,7 @@ function formComplete(d: View_ | null): boolean {
   const v = formVals(d);
   if (!v.legal_name.trim()) return false;
   if (!d.enabled) return true;
-  if (!v.upline_platinum.trim() || !v.upline_diamond.trim() || !v.education_system.trim() || !v.rank.trim()) return false;
+  if (!v.member_number.trim() || !v.upline_platinum.trim() || !v.upline_diamond.trim() || !v.education_system.trim() || !v.rank.trim()) return false;
   const sys = v.education_system.trim();
   const hg = sys !== NONE_TERM && d.hglobalSystems.some((t) => norm(t) === norm(sys));
   return !hg || !!v.education_center.trim();
@@ -159,12 +161,13 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const { invalidate, refreshMember } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<Key, string>>({ legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "" });
+  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "" });
   const [terms, setTerms] = useState<{ education_system: string[]; education_center: string[] }>({ education_system: [], education_center: [] });
   const [sysNotice, setSysNotice] = useState<string | null>(null); // 中央擋下自訂系統時的原文提醒（顯示在自訂系統輸入框下方）
   const [otherPick, setOtherPick] = useState<{ education_system?: boolean; education_center?: boolean }>({});
   const [openKey, setOpenKey] = useState<string | null>(null); // 目前展開的下拉選單：展開中的那一列要蓋在所有列的上面
-  const [wantAmway, setWantAmway] = useState(false); // 剛勾選「我是 Amway 會員」、還沒儲存
+  // 「我是 Amway 會員」勾選（杜杜龍 2026-12-03）：預設打勾（新會員還沒填過本名、或已經是會員），可手動取消；取消＝非會員，Amway 欄位隱藏且不用填。已經取消並存過的人不會又被預設打勾。
+  const [tick, setTick] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -174,7 +177,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setData(d);
     setVals(formVals(d));
     setOtherPick({});
-    setWantAmway(false);
+    setTick(d.enabled || !d.legalName.trim());
     setError(null);
   }, []);
   const load = useCallback(() => {
@@ -184,19 +187,19 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   }, [apply]);
   useEffect(() => {
     // 開啟時如果首頁已經把資料帶來了，就直接用（不用再等一次網路）；否則才向伺服器要。
-    if (first) setVals(formVals(first));
+    if (first) apply(first);
     else load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   // 系統、中心的清單（中央的關聯詞庫，空字串＝整份清單）。
   useEffect(() => {
-    if (!data?.enabled && !wantAmway) return;
+    if (!tick) return;
     for (const pool of ["education_system", "education_center"] as const)
       api<string[]>("GET", `/me/vocab?pool=${pool}&q=`)
         .then((s) => setTerms((t) => ({ ...t, [pool]: s })))
         .catch(() => undefined);
-  }, [data?.enabled, wantAmway]);
+  }, [tick]);
 
-  const amway = !!data?.enabled || wantAmway;
+  const amway = tick;
   // 上手白金／上手鑽石（杜杜龍 2026-11-23）：自由輸入＋中央關聯詞（輸入時列出建議、點選填入）；兩欄的建議清單放在兩欄下方整列。
   const [uplineFocus, setUplineFocus] = useState<"upline_platinum" | "upline_diamond" | null>(null);
   // 上手白金的關聯詞同時來自上手鑽石的詞庫（杜杜龍 2026-11-23）：兩個詞庫合併、去重。
@@ -220,7 +223,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
   const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name") && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
-  const dirty = inline && (changed.length > 0 || (wantAmway && !data?.enabled));
+  const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
+  const dirty = inline && (changed.length > 0 || amwayChanged);
   // 檢視／編輯狀態（杜杜龍 2026-11-25，只有至尊頁）：資料沒填完＝每次進頁都是編輯狀態，離開前一定先問「資料未完成是否放棄？」；
   // 資料全部填完並儲存之後，再進頁是檢視狀態（欄位不能點），要按「編輯」才能改。
   const savedComplete = formComplete(data);
@@ -288,7 +292,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       return { ...st, education_system: v, education_center: center };
     })
   );
-  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
+  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.member_number.trim() && "member_number", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -328,6 +332,16 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg({ ok: false, text: "請先把標示的欄位填好，再按儲存" });
     if (Platform.OS === "web" && typeof document !== "undefined") setTimeout(() => document.getElementById(`pf-${firstMissing}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 400);
   }, [focusMissing, data, firstMissing]);
+  // 關閉規則（杜杜龍 2026-12-03）：有打勾就要把欄位全部填完並儲存才關得掉（按鈕、點外面、上一頁都一樣）；取消打勾就能直接關閉。
+  const lockClose = !inline && !!data && amway && (missing.length > 0 || !data.enabled);
+  const tryClose = () => {
+    if (lockClose) {
+      setShowBad(true);
+      setMsg({ ok: false, text: missing.length ? "有勾選「我是 Amway 會員」就要把欄位填完並儲存；不是會員請取消勾選" : "請先按「儲存」；不是會員請取消勾選" });
+      return;
+    }
+    onClose();
+  };
   const save = async () => {
     if (missing.length) {
       setShowBad(true);
@@ -338,7 +352,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(wantAmway && !data?.enabled ? { enableAmway: true } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
@@ -438,7 +452,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
 
   return (
     // 上拉選單（杜杜龍 2026-11-18：取消置中彈窗）：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
-    <Wrap inline={inline} onClose={onClose} lift={!!openKey || !!uplineFocus}>
+    <Wrap inline={inline} onClose={tryClose} lift={!!openKey || !!uplineFocus}>
       <Body inline={inline} lift={!!openKey || !!uplineFocus} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
           {stack ? null : <AccountCenterLink />}
           {msg ? (
@@ -471,15 +485,25 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
               </View>
               {/* 「我是 Amway 會員」（杜杜龍 2026-11-19）：直接在這裡勾選，勾了馬上出現系統、中心、獎銜三欄（杜杜龍 2026-11-22 方案 B：三欄緊湊表單）；已勾選後要取消請到會員中心（取消會換掉會員編號）。 */}
               <View style={[styles.amwayCard, { zIndex: openKey || uplineFocus ? 500 : 5 }, inline ? { padding: 0 } : { backgroundColor: c.surfaceMuted }]}>
-                {/* 勾選之後這一列自動隱藏（杜杜龍 2026-11-23）：只剩三欄。 */}
-                {!amway ? (
-                  <Pressable onPress={() => !data.enabled && setWantAmway((v) => !v)} disabled={data.enabled} accessibilityRole="checkbox" accessibilityState={{ checked: amway, disabled: data.enabled }} style={[styles.none, { minHeight: 32 }]}>
-                    <Icon name={amway ? "checkbox" : "square-outline"} size={26} color={amway ? c.accentText : c.textMuted} />
-                    <AppText style={{ fontWeight: "800" }}>我是 Amway 會員</AppText>
-                  </Pressable>
+                {/* 「我是 Amway 會員」（杜杜龍 2026-12-03）：預設打勾、可手動取消（取消＝非會員，下面 Amway 欄位全部隱藏、不用填；隨時可以再改）。取消會讓中央把會員編號換回原本固定的那一組。 */}
+                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: amway }} style={[styles.none, { minHeight: 32 }]}>
+                  <Icon name={amway ? "checkbox" : "square-outline"} size={26} color={amway ? c.accentText : c.textMuted} />
+                  <AppText style={{ fontWeight: "800" }}>我是 Amway 會員</AppText>
+                </Pressable>
+                {!amway && data.enabled ? (
+                  <AppText variant="caption" tone="muted">
+                    按「儲存」後就不是 Amway 會員，Amway 資料會隱藏，會員編號換回原本的那一組。
+                  </AppText>
                 ) : null}
                 {amway ? (
                   <>
+                    {/* 會員編號（杜杜龍 2026-12-03）：只填編號、不顯示國家；國家由伺服器依所在地自動判斷後一起寫到中央。 */}
+                    <View style={stack ? { width: "100%" } : { width: 200 }}>
+                      <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
+                        <Label text="會員編號" />
+                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20))} placeholder="請輸入會員編號" />
+                      </Row>
+                    </View>
                     {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
                     <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: uplineFocus ? 100 : 1 }}>
                       {(["upline_platinum", "upline_diamond"] as const).map((k) => (
@@ -574,11 +598,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           ) : null
         ) : (
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label="關閉" icon="close" onPress={onClose} fullWidth />
+            <Button variant="cancel" label="關閉" icon="close" onPress={tryClose} disabled={lockClose} fullWidth />
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Button label="儲存" icon="save-outline" onPress={save} disabled={busy || readOnly || (!changed.length && !(wantAmway && !data?.enabled))} loading={busy} fullWidth />
+          <Button label="儲存" icon="save-outline" onPress={save} disabled={busy || readOnly || (!changed.length && !amwayChanged)} loading={busy} fullWidth />
         </View>
       </View>
     {popup && Platform.OS === "web" ? createPortal(popup, document.body) : popup}
