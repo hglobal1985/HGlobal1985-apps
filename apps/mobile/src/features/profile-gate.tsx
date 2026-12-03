@@ -8,13 +8,15 @@ import { ProfilePrompt } from "./profile-prompt";
  * 資料有缺時自動彈出（每次開啟 App 只彈一次，見下）；點上方的個人名片也能手動開啟。要改規則只改這個檔案。
  */
 /**
- * 每次開啟 App 只自動彈出一次（杜杜龍 2026-12-03 改：以前每次切換到首頁或設定頁都會再彈，關掉後又彈出來，要按兩次才關得掉、也進不了設定頁）。
- * 關掉之後就不再自動彈出，可以正常進設定頁；要補資料請點上方個人名片手動開啟。
+ * 每次進到首頁或設定頁，資料有缺就再彈出一次（杜杜龍 2026-12-03 恢復；中間一度改成每次開 App 只彈一次）。
+ * 但「剛關掉」的 2 秒內不重彈：關閉視窗時瀏覽器的上一頁動作會讓畫面又聚焦一次，若這時再彈出，
+ * 就變成要按兩次關閉、也進不了設定頁（杜杜龍 2026-12-03 回報）。
  */
-const autoShown = new Set<string>();
+const REOPEN_GUARD_MS = 2000;
 
 export function useProfileGate(member: Member | null | undefined) {
   const [open, setOpen] = useState(false);
+  const closedAt = useRef(0);
   const memberRef = useRef(member);
   memberRef.current = member;
   // 「這次進入畫面還沒判斷過」：App 剛開啟時，進首頁那一刻會員資料常常還沒載入（member 是空的），
@@ -24,10 +26,8 @@ export function useProfileGate(member: Member | null | undefined) {
     const m = memberRef.current;
     if (!pending.current || !m) return;
     pending.current = false;
-    if (!m.demo && m.profileMissing?.length && !autoShown.has(m.sub)) {
-      autoShown.add(m.sub);
-      setOpen(true);
-    }
+    if (Date.now() - closedAt.current < REOPEN_GUARD_MS) return; // 剛關掉：這次聚焦是關閉動作引起的，不重彈
+    if (!m.demo && m.profileMissing?.length) setOpen(true);
   }, []);
   useFocusEffect(
     useCallback(() => {
@@ -40,7 +40,11 @@ export function useProfileGate(member: Member | null | undefined) {
   );
   const memberSub = member?.sub;
   useEffect(check, [memberSub, check]);
-  const element = open && member ? <ProfilePrompt onClose={() => setOpen(false)} initial={member.profileForm ?? null} /> : null;
+  const element = open && member ? <ProfilePrompt onClose={() => {
+    closedAt.current = Date.now();
+    pending.current = false;
+    setOpen(false);
+  }} initial={member.profileForm ?? null} /> : null;
   return { open: () => setOpen(true), element };
 }
 
