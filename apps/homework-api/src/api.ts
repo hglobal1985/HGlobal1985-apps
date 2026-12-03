@@ -19,6 +19,7 @@ import "./routes/backups.ts";
 import "./routes/farm.ts";
 import "./routes/garden.ts";
 import "./routes/coins.ts";
+import "./routes/gtasks.ts";
 import "./routes/music.ts";
 import "./routes/levels.ts";
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
@@ -155,6 +156,7 @@ export async function deleteMemberData(env: Env, member: string): Promise<void> 
     db.prepare("DELETE FROM submission_log WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM showcase WHERE submission_id IN (SELECT id FROM submissions WHERE member_id = ?)").bind(member),
     db.prepare("DELETE FROM coin_ledger WHERE member_id = ?").bind(member),
+    db.prepare("DELETE FROM member_events WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM cosmetics WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM members WHERE member_id = ?").bind(member),
     db.prepare("DELETE FROM people WHERE member_id = ?").bind(member),

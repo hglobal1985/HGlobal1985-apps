@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SHOP_CATS, type ActivityCard, type ActivityView, type ExploreCard, type Certificate, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
+import { SHOP_CATS, type ActivityCard, type ActivityView, type ExploreCard, type Certificate, type FarmTask, type FarmView, type GroupView, type PeopleView, type Person, type RankView, type ShopCat, type ShopItem, type ShopView } from "@homework/contract";
 import { api } from "@/api/client";
 import type { ArtName } from "@/farm/art";
 import { PixelBox } from "@/farm/pixel-box";
@@ -118,11 +118,10 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" && guestPanel ? guestPanel : null}
         {panel === "switch" && !guestPanel ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
-        {panel === "task" && !courseId ? <Empty title="加入課程後才有任務" note="先到「我要交作業」輸入課程密碼加入課程，就能完成任務領金幣。" /> : null}
         {panel === "cert" && !courseId ? <Empty title="加入課程後才有證書" note="完成課程後，這裡會有你的豐收證書。" /> : null}
-        {panel === "task" && courseId ? (
+        {panel === "task" ? (
           <>
-            <Tasks id={id} farm={farm} />
+            <Tasks id={courseId ? id : null} farm={farm} />
             {/* 圖鑑併進任務（杜杜龍 2026-12-02）：完成對應的事就點亮，任務的獎勵幣在上面領取 */}
             <FarmPanel tone="wood" gap={2}>
               <GameText size={18}>圖鑑</GameText>
@@ -230,65 +229,82 @@ function SwitchActivity({ current, go, onClose }: { current: string; go: (path: 
   );
 }
 
-function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error: string | null; reload: () => Promise<void> } }) {
+/** 一張任務卡（課程任務與全站任務共用）。 */
+function TaskCard({ t, onClaim }: { t: FarmTask; onClaim: () => Promise<void> }) {
+  return (
+    <FarmPanel tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <GameText size={16}>{t.title}</GameText>
+          <T small muted>{t.note}</T>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Coin size={24} />
+          <GameText size={18}>{`+${t.reward}`}</GameText>
+        </View>
+      </View>
+      <Progress value={t.progress / t.goal} />
+      <T tiny muted>{`${t.progress} / ${t.goal}`}</T>
+      {t.claimed ? (
+        <Chip tone="ok" label="已領取" />
+      ) : (
+        <Btn
+          small
+          flex={false}
+          label={t.done ? "領獎勵" : "還沒完成"}
+          disabled={!t.done}
+          onPress={async () => {
+            try {
+              await onClaim();
+              flash("領到金幣了！", `+${t.reward}`);
+              celebrate();
+            } catch (e) {
+              flashError(e);
+            }
+          }}
+        />
+      )}
+    </FarmPanel>
+  );
+}
+
+/** 任務頁：上面是全站任務（沒有加入任何課程也能做），下面是這門課程的任務（有課程才有）。 */
+function Tasks({ id, farm }: { id: string | null; farm: { data: FarmView | null; error: string | null; reload: () => Promise<void> } }) {
   const v = farm.data;
-  if (!v) return farm.error ? <Note tone="bad">{farm.error}</Note> : <Loading />;
+  const gt = useData<{ tasks: FarmTask[] }>("/farm/tasks");
+  if (id && !v) return farm.error ? <Note tone="bad">{farm.error}</Note> : <Loading />;
   return (
     <>
       <FarmPanel tone="wood" gap={4}>
         <GameText size={18}>小鎮任務板</GameText>
         <T small muted>完成任務領金幣，金幣可以到商店換小動物和風景裝飾。金幣是額外獎勵，不影響你的成績。</T>
-        <T small>連續準時交作業：{v.streak} 堂</T>
+        {v ? <T small>連續準時交作業：{v.streak} 堂</T> : null}
       </FarmPanel>
       <FarmPanel gap={4}>
         <GameText size={16}>經驗值與金幣怎麼來？</GameText>
         <T small>經驗值（升等級）：班主任每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
-        <T small>金幣（買商店東西）有兩種來源：①每完成一次作業繳交就自動 +{v.submitCoin} 金幣（每個作業項目只算一次，收回再送出不重複）；②完成下面的任務、按「領獎勵」，每個任務每門課只能領一次。買東西花的是金幣，不影響等級。</T>
-        <T small>課程結束的個人總成績＝這門課程獲得的金幣（繳交加任務；花掉的不扣）。</T>
+        <T small>金幣（買商店東西）有三種來源：①每完成一次作業繳交自動 +{v?.submitCoin ?? 2} 金幣（每個作業項目只算一次，收回再送出不重複）；②完成課程任務、按「領獎勵」，每個任務每門課只能領一次；③完成「全站任務」（觀摩別人的花園、欣賞優秀作品…），不用加入課程，整個 App 只能領一次。買東西花的是金幣，不影響等級。</T>
+        <T small>課程結束的個人總成績＝這門課程獲得的金幣（繳交加課程任務；花掉的不扣；全站任務不算）。</T>
       </FarmPanel>
-      <FarmPanel tone="gold" gap={2}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Coin size={26} />
-          <GameText size={18}>{`這門課程已獲得 ${v.earned} 金幣`}</GameText>
-        </View>
-        <T small muted>＝目前的個人總成績；目前持有 {v.coins} 金幣（買東西會減少，總成績不會）。</T>
-      </FarmPanel>
-      {v.tasks.map((t) => (
-        <FarmPanel key={t.id} tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <GameText size={16}>{t.title}</GameText>
-              <T small muted>{t.note}</T>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Coin size={24} />
-              <GameText size={18}>{`+${t.reward}`}</GameText>
-            </View>
+      {v ? (
+        <FarmPanel tone="gold" gap={2}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Coin size={26} />
+            <GameText size={18}>{`這門課程已獲得 ${v.earned} 金幣`}</GameText>
           </View>
-          <Progress value={t.progress / t.goal} />
-          <T tiny muted>{`${t.progress} / ${t.goal}`}</T>
-          {t.claimed ? (
-            <Chip tone="ok" label="已領取" />
-          ) : (
-            <Btn
-              small
-              flex={false}
-              label={t.done ? "領獎勵" : "還沒完成"}
-              disabled={!t.done}
-              onPress={async () => {
-                try {
-                  await api("POST", `/activities/${id}/tasks/${t.id}/claim`);
-                  flash("領到金幣了！", `+${t.reward}`);
-                  celebrate();
-                  await farm.reload();
-                } catch (e) {
-                  flashError(e);
-                }
-              }}
-            />
-          )}
+          <T small muted>＝目前的個人總成績；目前持有 {v.coins} 金幣（買東西會減少，總成績不會）。</T>
         </FarmPanel>
-      ))}
+      ) : null}
+      <GameText size={16}>全站任務（不用加入課程）</GameText>
+      {gt.data ? gt.data.tasks.map((t) => <TaskCard key={t.id} t={t} onClaim={async () => { await api("POST", `/farm/tasks/${t.id}/claim`); await Promise.all([gt.reload(), farm.reload()]); }} />) : gt.error ? <Note tone="bad">{gt.error}</Note> : <Loading />}
+      {id && v ? (
+        <>
+          <GameText size={16}>這門課程的任務</GameText>
+          {v.tasks.map((t) => <TaskCard key={t.id} t={t} onClaim={async () => { await api("POST", `/activities/${id}/tasks/${t.id}/claim`); await farm.reload(); }} />)}
+        </>
+      ) : (
+        <T small muted>加入課程後，這裡還會多出課程任務（交作業、準時、連續準時…）。</T>
+      )}
     </>
   );
 }

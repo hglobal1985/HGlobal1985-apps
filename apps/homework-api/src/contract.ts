@@ -368,12 +368,26 @@ export const TASKS: { id: string; title: string; note: string; reward: number; g
   { id: "star5", title: "五星大師", note: "得到 5 次五顆星", reward: 50, goal: 5 },
   { id: "allgraded", title: "整片收成", note: "全部作業都被評分", reward: 50, goal: 1 },
 ];
+/**
+ * 全站任務（杜杜龍 2026-12-03）：不用加入任何課程就能做，每個任務整個 App 只能領一次（金幣不算進任何一門課程的總成績）。
+ * 進度由 member_events 與現有資料算出：visit＝觀摩別人的花園（不同人數）、pick＝觀摩優秀作品（不同作品數）、garden＝逛過後花園、shop＝商店買過東西、join＝加入過課程。
+ */
+export const GLOBAL_TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
+  { id: "g_garden", title: "逛逛後花園", note: "打開後花園看看大家的花園", reward: 3, goal: 1 },
+  { id: "g_visit1", title: "觀摩別人的花園", note: "參觀 1 位會員的花園", reward: 5, goal: 1 },
+  { id: "g_visit5", title: "花園訪客", note: "參觀 5 位不同會員的花園", reward: 15, goal: 5 },
+  { id: "g_visit10", title: "花園觀摩達人", note: "參觀 10 位不同會員的花園", reward: 30, goal: 10 },
+  { id: "g_pick1", title: "觀摩優秀作品", note: "欣賞 1 件老師推薦的優秀作品", reward: 5, goal: 1 },
+  { id: "g_pick5", title: "優秀作品鑑賞家", note: "欣賞 5 件不同的優秀作品", reward: 15, goal: 5 },
+  { id: "g_shop1", title: "第一次逛商店", note: "在商店買 1 件東西", reward: 5, goal: 1 },
+  { id: "g_join", title: "加入第一門課程", note: "輸入課程密碼加入一門課程", reward: 10, goal: 1 },
+];
 /** 每完成一次作業繳交就自動得到的金幣（杜杜龍 2026-12-03；每個作業項目只算一次，超級管理員可在「設定」調整）。 */
 export const DEFAULT_SUBMIT_COIN = 2;
 /** 金幣規則：submit＝每次繳交的金幣；tasks＝各任務獎勵（沒列的用預設）。超級管理員在「金幣獎勵」設定頁調整，上限 1000。 */
 export type CoinRules = { submit: number; tasks: Record<string, number> };
 export const COIN_RULE_MAX = 1000;
-export type CoinRulesView = { rules: CoinRules; defaults: CoinRules; canEdit: boolean; tasks: { id: string; title: string; note: string }[] };
+export type CoinRulesView = { rules: CoinRules; defaults: CoinRules; canEdit: boolean; tasks: { id: string; title: string; note: string }[]; globalTasks: { id: string; title: string; note: string }[] };
 export type FarmTask = { id: string; title: string; note: string; reward: number; progress: number; goal: number; done: boolean; claimed: boolean };
 export type FarmBadge = { id: string; name: string; note: string; done: boolean };
 export type FarmView = { coins: number; /** 這門課程累計獲得的金幣（不含花掉的）＝課程結束的個人總成績。 */ earned: number; /** 每完成一次作業繳交得到的金幣。 */ submitCoin: number; streak: number; tasks: FarmTask[]; badges: FarmBadge[]; owned: string[]; equipped: string[] };

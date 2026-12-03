@@ -2,6 +2,7 @@
 import { KINDS, LIMITS, type Kind } from "../contract.ts";
 import type { D1Database } from "../env.ts";
 import { readCoinRules } from "./coins.ts";
+import { noteEvent } from "./gtasks.ts";
 import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, logEvent, membership, needActive, needManager, needTeacher, notify, notifyTeachers, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
 
 // 學員繳交
@@ -122,6 +123,8 @@ on("GET", "/submissions/:id", async (c, [id]) => {
   const s = await c.env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(id).first<Row>();
   if (!s) fail(404, "找不到這份作業");
   const see = await canSeeSubmission(c, s!);
+  // 觀摩別人的優秀作品（全站任務；杜杜龍 2026-12-03）
+  if (s!.member_id !== c.sub && (await c.env.DB.prepare("SELECT 1 FROM showcase WHERE submission_id = ?").bind(id).first())) await noteEvent(c.env.DB, c.sub, "pick", String(id));
   const item = (await c.env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(s!.item_id).first<Row>())!;
   return { submission: await submissionView(c, s!, { hideScores: see.hideScores, withComments: true }), item: itemCard(item), canGrade: see.a.teacher, canLeaderReview: see.leaderOfIt };
 });
