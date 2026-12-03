@@ -23,6 +23,7 @@ export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>>
   submission_log: ["id", "submission_id", "activity_id", "member_id", "event", "note", "points", "created_at"],
   showcase: ["submission_id", "activity_id", "picked_by", "created_at"],
   coin_ledger: ["id", "member_id", "activity_id", "delta", "reason", "ref", "created_at"],
+  member_events: ["member_id", "kind", "ref", "created_at"],
   app_settings: ["key", "value", "updated_at"],
   music_tracks: ["id", "title", "r2_key", "content_type", "size", "created_by", "created_at"],
   group_rewards: ["activity_id", "rank", "cash", "gift", "sticker"],

@@ -11,12 +11,14 @@ import { readLevelRules } from "./levels.ts";
 import { decoLayout } from "./farm.ts";
 import type { GlobalGardenMember, GlobalGardenView, MemberCourseView } from "../contract.ts";
 import { type Row, fail, on } from "../core.ts";
+import { noteEvent } from "./gtasks.ts";
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
 const code = (st: string | undefined) => (st === "graded" ? "g" : st === "draft" ? "d" : st === "returned" ? "r" : st ? "s" : "n");
 
 on("GET", "/garden", async (c): Promise<GlobalGardenView> => {
   const db = c.env.DB;
+  await noteEvent(db, c.sub, "garden");
   const people = (
     await db
       .prepare("SELECT p.member_id, MIN(m.joined_at) AS joined, MAX(CASE WHEN m.role IN ('teacher','manager') THEN 1 ELSE 0 END) AS staff, p.display_name, p.legal_name, p.avatar_url FROM people p LEFT JOIN members m ON m.member_id = p.member_id AND m.status = 'active' GROUP BY p.member_id")
@@ -98,6 +100,7 @@ on("GET", "/garden/:member/course/:id", async (c, [member, id]): Promise<MemberC
   const m = await db.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
   const a = await db.prepare("SELECT id, title, period_unit, theme FROM activities WHERE id = ? AND status != 'draft'").bind(id).first<Row>();
   if (!m || !a) fail(404, "找不到這位同學的這門課程");
+  if (member !== c.sub) await noteEvent(db, c.sub, "visit", member);
   const lessons = (await db.prepare("SELECT id, title, due_at FROM lessons WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
   const items = (await db.prepare("SELECT i.id, i.lesson_id, i.name, i.in_total FROM items i JOIN lessons l ON l.id = i.lesson_id WHERE i.activity_id = ? ORDER BY l.position, i.position").bind(id).all<Row>()).results;
   const subs = new Map<string, { st: string; pts: number }>((await db.prepare("SELECT item_id, status, points FROM submissions WHERE activity_id = ? AND member_id = ?").bind(id, member).all<Row>()).results.map((r) => [String(r.item_id), { st: String(r.status), pts: n(r.points) }]));

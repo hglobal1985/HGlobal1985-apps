@@ -64,4 +64,12 @@ test("後花園：不分課程、依經驗值由內而外、老師也在裡面�
   // 優秀作品綜合所有課程顯示在名片，沒加入那門課程的人也能欣賞
   assert.equal(g.members.find((m) => m.memberId === "amy")?.picks[0]?.courseTitle, "營養有道");
   assert.equal((await call("cat", "GET", `/submissions/${pickId}`)).status, 200);
+  // 全站任務：沒加入課程的 cat 逛後花園、參觀別人、欣賞優秀作品，都能領金幣（整個 App 只能領一次）
+  const gt = async () => (await call<{ tasks: { id: string; progress: number; done: boolean; claimed: boolean }[] }>("cat", "GET", "/farm/tasks")).data.tasks;
+  const done = (await gt()).filter((t) => t.done).map((t) => t.id);
+  assert.deepEqual(done.sort(), ["g_garden", "g_pick1", "g_visit1"]);
+  assert.equal((await call("cat", "POST", "/farm/tasks/g_visit5/claim")).status, 400, "沒達成不能領");
+  assert.equal((await call<{ coins: number }>("cat", "POST", "/farm/tasks/g_visit1/claim")).data.coins, 5);
+  assert.equal((await call("cat", "POST", "/farm/tasks/g_visit1/claim")).status, 400, "只能領一次");
+  assert.equal((await gt()).find((t) => t.id === "g_visit1")?.claimed, true);
 });

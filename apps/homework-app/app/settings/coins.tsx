@@ -56,6 +56,14 @@ export default function CoinRulesPage() {
               <Stepper value={v.tasks[t.id] ?? 0} min={0} max={COIN_RULE_MAX} unit="金幣" onChange={(n) => data.canEdit && setV({ ...v, tasks: { ...v.tasks, [t.id]: n } })} />
             </Card>
           ))}
+          <Section title="全站任務獎勵（不用加入課程）" />
+          {data.globalTasks.map((t) => (
+            <Card key={t.id} style={{ gap: 6 }}>
+              <T bold>{t.title}</T>
+              <T tiny muted>{t.note}</T>
+              <Stepper value={v.tasks[t.id] ?? 0} min={0} max={COIN_RULE_MAX} unit="金幣" onChange={(n) => data.canEdit && setV({ ...v, tasks: { ...v.tasks, [t.id]: n } })} />
+            </Card>
+          ))}
           <Btn flex={false} kind="grey" label="還原成建議值" onPress={() => data.canEdit && setV({ ...data.defaults, tasks: { ...data.defaults.tasks } })} />
         </>
       )}
