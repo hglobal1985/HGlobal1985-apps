@@ -115,7 +115,7 @@ async function callCentral(token: string, path: string, init: RequestInit = {}):
 }
 
 /** 顯示名稱與頭像網址（頭像在會員中心本來就是公開的；只放記憶體快取，不寫入資料庫）。不是 Amway 資料。 */
-type ProfileDoc = { fields?: Record<string, { value?: unknown }>; avatar?: { url?: unknown }; info?: { google_email?: unknown } };
+type ProfileDoc = { fields?: Record<string, { value?: unknown; customized?: boolean }>; avatar?: { url?: unknown }; info?: { google_email?: unknown } };
 /** GET /v1/me/profile 只打一次（名稱、頭像、聯絡信箱、真實姓名共用；放記憶體 2 分鐘）。查不到回 undefined。 */
 async function profileDoc(sub: string, token: string): Promise<ProfileDoc | undefined> {
   return cached(`pdoc:${sub}`, 120_000, async () => {
@@ -187,7 +187,9 @@ export async function profileGaps(sub: string, token: string, email: string | nu
           const f = b.fields?.[k];
           return !f || ((f.value == null || f.value === "") && (f.pending_value == null || f.pending_value === ""));
         });
-        if (empty) gaps.push("Amway 會員資料");
+        // 會員編號還是系統的隨機編號（沒自己填過）也算沒填完（杜杜龍 2026-12-03）。
+        const noNumber = doc?.fields?.member_number?.customized === false;
+        if (empty || noNumber) gaps.push("Amway 會員資料");
       }
     }
     return gaps;
@@ -571,6 +573,7 @@ export type AmwayFieldView = { value: string; pending: string | null; status: st
 export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string };
 const textOf = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option : "");
 
+/** 會員編號預設空白、必填（杜杜龍 2026-12-03）：中央 member_number.customized 為 false ＝ 仍是系統的隨機編號，畫面留空要會員自己填；true（或中央舊版沒有這個欄位）照常顯示。 */
 /** 中央 member_number 欄位的值是 [{country, number}] 清單；取第一組（預設編號）。 */
 function firstMemberNumber(v: unknown): { country: string; number: string } | null {
   const list = memberNumberList(v);
@@ -595,7 +598,7 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */

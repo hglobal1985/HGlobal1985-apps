@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import { setCentralFetch } from "../src/central.ts";
+import { setCentralFetch, forgetMember } from "../src/central.ts";
 import type { Member } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
@@ -93,4 +93,30 @@ test("基本資料：打勾／取消 Amway 與會員編號一起儲存（國家�
   const num = (await (await put({ changes: [{ key: "member_number", value: "9475831" }] })).json()) as { ok: boolean };
   assert.equal(num.ok, true);
   assert.deepEqual(calls[0]?.body, { value: [{ country: "TW", number: "9475831" }, { country: "JP", number: "A1" }] });
+});
+
+test("會員編號預設空白、必填：中央 customized 為 false 時畫面留空，也算 Amway 欄位沒填完", async () => {
+  let customized: boolean | undefined = false;
+  setCentralFetch((url) => {
+    const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
+    if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
+    if (url.endsWith("/v1/me/profile")) return ok({ fields: { legal_name: { value: "王小明" }, member_number: { value: [{ country: "TW", number: "TW0112342" }], ...(customized === undefined ? {} : { customized }) } }, info: {} });
+    if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } });
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "gold", label: "金章" }] }]);
+    if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: "m_n", roles: [], hglobal_verified: false, center: null });
+    if (url.includes("/v1/vocab/suggestions")) return ok({ suggestions: [] });
+    return Promise.resolve(new Response("{}", { status: 404 }));
+  });
+  const env: Env = { DB: createTestDb() };
+  const auth = { headers: { authorization: `Bearer ${token("m_n")}` } };
+  const me = async (qs = "") => ((await (await handleApi(new Request(`https://learn.test/api/v2/me${qs}`, auth), env)).json()) as { member: Member }).member;
+  const view = async () => (await (await handleApi(new Request("https://learn.test/api/v2/me/central-profile", auth), env)).json()) as { memberNumber: string };
+  // 隨機編號還沒自己填過：畫面留空、算沒填完
+  assert.equal((await view()).memberNumber, "");
+  assert.deepEqual((await me("?fresh=1")).profileMissing, ["Amway 會員資料"]);
+  // 自己填過之後：顯示（去掉國碼）、不再提醒（要換新的 token 避開 2 分鐘快取）
+  customized = true;
+  forgetMember("m_n");
+  assert.equal((await view()).memberNumber, "0112342");
+  assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
 });
