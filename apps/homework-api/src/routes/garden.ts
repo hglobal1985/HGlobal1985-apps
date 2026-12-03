@@ -5,7 +5,7 @@
  * - 班主任／助教與學員一視同仁（只是名字旁多一頂皇冠）；老師標記的優秀作品綜合所有課程。
  * - 分數不公開（這裡只給等級與經驗值）。
  */
-import { memberCardInfos, memberCountry, ownRankLabel } from "../central.ts";
+import { diamondUpCodes, memberCardInfos, memberCountry, ownRankCode, ownRankLabel } from "../central.ts";
 import { levelInfo } from "../contract.ts";
 import { readLevelRules } from "./levels.ts";
 import { decoLayout } from "./farm.ts";
@@ -99,7 +99,7 @@ on("GET", "/garden/:member/course/:id", async (c, [member, id]): Promise<MemberC
   const db = c.env.DB;
   const m = await db.prepare("SELECT 1 AS x FROM members WHERE activity_id = ? AND member_id = ? AND status = 'active'").bind(id, member).first();
   const a = await db.prepare("SELECT id, title, period_unit, theme FROM activities WHERE id = ? AND status != 'draft'").bind(id).first<Row>();
-  if (!m || !a) fail(404, "找不到這位同學的這門課程");
+  if (!m || !a) return fail(404, "找不到這位同學的這門課程");
   if (member !== c.sub) await noteEvent(db, c.sub, "visit", member);
   const lessons = (await db.prepare("SELECT id, title, due_at FROM lessons WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
   const items = (await db.prepare("SELECT i.id, i.lesson_id, i.name, i.in_total FROM items i JOIN lessons l ON l.id = i.lesson_id WHERE i.activity_id = ? ORDER BY l.position, i.position").bind(id).all<Row>()).results;
@@ -126,10 +126,14 @@ on("GET", "/garden/cards", async (c) => {
   const subs = (await c.env.DB.prepare("SELECT DISTINCT member_id FROM members WHERE status = 'active'").all<Row>()).results.map((r) => String(r.member_id));
   const got = await memberCardInfos(c.env.CENTRAL_SERVICE_SECRET, subs);
   const own = !c.token.startsWith("dev:") && subs.includes(c.sub) && !got.get(c.sub)?.rank ? await ownRankLabel(c.sub, c.token) : null;
-  const out: Record<string, { rank: string | null; center: string | null }> = {};
+  const dev = c.token.startsWith("dev:");
+  const up = dev ? undefined : await diamondUpCodes(c.token);
+  const ownCode = !dev && subs.includes(c.sub) ? await ownRankCode(c.sub, c.token) : null;
+  const out: Record<string, { rank: string | null; center: string | null; diamond: boolean }> = {};
   for (const s of subs) {
-    const v = got.get(s) ?? { rank: null, center: null };
-    out[s] = s === c.sub && !v.rank ? { rank: own, center: v.center } : v;
+    const v = got.get(s) ?? { rank: null, center: null, code: null };
+    const code = s === c.sub ? ownCode ?? v.code : v.code;
+    out[s] = { rank: s === c.sub && !v.rank ? own : v.rank, center: v.center, diamond: !!code && !!up?.has(code) };
   }
   return out;
 });

@@ -42,8 +42,6 @@ function SpinGlobe() {
 /** 班主任／助教專屬的小皇冠（金色三尖冠＋三顆寶石）；鑽石（含）以上獎銜的小鑽石。 */
 const CROWN_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><path d="M4 26 L2 8 L14 17 L24 3 L34 17 L46 8 L44 26 Z" fill="#ffd23a" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><rect x="4" y="25" width="40" height="6" rx="2" fill="#ffb300" stroke="#4a3a5a" stroke-width="3"/><circle cx="24" cy="16" r="3" fill="#ff4d6d" stroke="#4a3a5a" stroke-width="1.6"/><circle cx="13" cy="21" r="2.2" fill="#4dabf7" stroke="#4a3a5a" stroke-width="1.4"/><circle cx="35" cy="21" r="2.2" fill="#69db7c" stroke="#4a3a5a" stroke-width="1.4"/></svg>`;
 const DIAMOND_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36"><path d="M10 3 L30 3 L38 14 L20 34 L2 14 Z" fill="#7fd8ff" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><path d="M2 14 L38 14 M14 14 L20 3 L26 14 M14 14 L20 34 L26 14" fill="none" stroke="#4a3a5a" stroke-width="2" stroke-linejoin="round"/><path d="M13 7 L17 7 L14 12 Z" fill="#fff" opacity=".85"/></svg>`;
-/** 獎銜是不是「鑽石」以上（中央的獎銜名稱含鑽、皇冠，或剛好是創辦人／F；「創辦人白金」不算）。 */
-export const isDiamondUp = (rank: string | null | undefined): boolean => !!rank && (/鑽|皇冠|Diamond|Crown/i.test(rank) || rank === "F" || rank === "創辦人");
 export function CrownIcon({ w }: { w: number }) {
   return <ScopedSvgXml xml={CROWN_XML} width={w} height={(w * 30) / 44} />;
 }

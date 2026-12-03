@@ -10,14 +10,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COSMETICS, gardenLayout, levelIcon, levelTitle, type GlobalGardenMember, type GlobalGardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
-import { CrownIcon, DiamondIcon, GardenMap, isDiamondUp, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
+import { CrownIcon, DiamondIcon, GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { useApplyTheme } from "@/farm/themes";
 import { prefetch, useData } from "@/state/session";
 import { Avatar, Empty, flash, Loading, Note } from "@/kit";
 
 const INK = "#4a3a5a";
 const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: INK, borderTopLeftRadius: 20, borderTopRightRadius: 10, borderBottomRightRadius: 18, borderBottomLeftRadius: 10 } as const;
-type Info = { rank: string | null; center: string | null };
+type Info = { rank: string | null; center: string | null; diamond: boolean };
 
 function RoundBtn({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
   return (
@@ -45,7 +45,7 @@ export default function GardenPage() {
   const selected = members.find((m) => m.memberId === sel) ?? null;
   const layout = gardenLayout(members.length);
   const posOf = (m: GlobalGardenMember) => layout[members.indexOf(m)] ?? { x: 0, y: 0 };
-  const diamonds = useMemo(() => new Set(members.filter((m) => isDiamondUp(cards.data?.[m.memberId]?.rank)).map((m) => m.memberId)), [members, cards.data]);
+  const diamonds = useMemo(() => new Set(members.filter((m) => cards.data?.[m.memberId]?.diamond === true).map((m) => m.memberId)), [members, cards.data]);
   const onPick = useCallback((m: GlobalGardenMember | null) => setSel((cur) => (m && cur === m.memberId ? null : (m?.memberId ?? null))), []);
   const closeCard = useCallback(() => setSel(null), []);
   // 點花園只開名片，不移動、不縮放地圖（杜杜龍 2026-12-03：維持目前的檢視與狀態）
@@ -133,7 +133,7 @@ function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember;
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {m.staff ? <CrownIcon w={24} /> : null}
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 18, fontWeight: "900", color: INK }}>{m.mine ? `我・${m.name}` : m.name}</Text>
-            {isDiamondUp(info?.rank) ? <DiamondIcon w={20} /> : null}
+            {info?.diamond ? <DiamondIcon w={20} /> : null}
           </View>
           <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "900", color: INK }}>{`${levelIcon(m.level)} Lv${m.level}・${levelTitle(m.level)}`}</Text>
           {info?.center ? (

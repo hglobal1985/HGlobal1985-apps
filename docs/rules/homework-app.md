@@ -302,3 +302,6 @@
 
 ## 後花園縮到最遠不可當機（杜杜龍 2026-12-03 回報）
 - 電腦版滾輪縮到最遠曾整頁卡死、放不回來。現在：縮放倍率低於 0.2 時每座花園只畫一個小圓點（不畫頭像、文字、SVG）；0.2～0.3 之間頭像＋名字最多畫 160 個；滾輪事件每個畫面影格只處理一次（累積倍率）。改 `garden-map.tsx` 時不可讓遠景畫出大量頭像或 SVG。
+
+## 鑽石圖示以中央獎銜階梯判斷（杜杜龍 2026-12-03，**取代**前面用名稱判斷的寫法）
+- 後花園名字旁的鑽石＝獎銜在中央階梯「鑽石（代碼 diamond）以上」。後端 `GET /garden/cards` 每人回 `diamond`（`central.ts` 的 `diamondUpCodes` 讀 field-definitions 的 rank 選項順序，從 `diamond` 起算；他人的獎銜代碼來自 members/lookup 的 fields.rank，本人用 `ownRankCode`）。前端只看 `diamond`，**不可再用獎銜名稱字樣猜**（已刪 `isDiamondUp`）。
