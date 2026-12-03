@@ -518,7 +518,7 @@ function Rank({ id }: { id: string }) {
         </FarmPanel>
       ) : null}
       {teacher ? <GroupRewardSheet open={editing} id={id} rewards={v.groupRewards} onClose={() => setEditing(false)} onDone={() => void r.reload()} /> : null}
-      {!v.houses.length && !v.personal ? <Empty title="還沒有小屋" note="班主任建好分組後這裡就會出現。" /> : null}
+      {!v.houses.length && !v.personal?.length ? <Empty title={v.hidden > 0 ? "還沒有人上榜" : "還沒有小屋"} note={v.hidden > 0 ? "有分數之後，前 30% 會出現在這裡。" : "班主任建好分組後這裡就會出現。"} /> : null}
       {v.houses.map((h) => (
         <FarmPanel key={h.id} tone={h.mine ? "gold" : "cream"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

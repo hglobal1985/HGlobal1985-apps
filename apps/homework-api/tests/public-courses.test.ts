@@ -89,13 +89,9 @@ test("實體獎勵：獎金金額檢查、可清除；組別獎勵依整組平�
   assert.equal((await call("admin1", "PUT", `/activities/${id}/group-rewards`, { rewards: [{ rank: 1, cash: 300, sticker: "金色貼紙" }, { rank: 2, gift: "鉛筆" }, { rank: 3 }] })).status, 200);
   const rk = (await call<RankView>("admin1", "GET", `/activities/${id}/ranking`)).data;
   assert.equal(rk.groupRewards.length, 2, "沒有任何獎勵內容的名次不會存");
-  const ra = rk.houses.find((h) => h.name === "A 組")!;
-  assert.ok(ra.members === 2);
-  const winners = rk.houses.filter((h) => h.reward);
-  assert.ok(winners.length >= 1 && winners.every((h) => Array.isArray(h.memberNames)), "老師看得到得獎組的成員名字");
-  const st = (await call<RankView>("amy", "GET", `/activities/${id}/ranking`)).data;
-  assert.ok(st.houses.every((h) => h.memberNames === undefined), "學員看不到別組成員名字");
-  assert.ok(st.houses.some((h) => h.reward), "學員看得到組別獎勵");
+  // 全部 0 分：一律不顯示（杜杜龍 2026-12-03），隱藏數＝2 組
+  assert.equal(rk.houses.length, 0);
+  assert.equal(rk.hidden, 2);
 });
 
 test("班主任與助教權限一樣：都能設定課程、項目、組別獎勵；學員不行", async () => {
