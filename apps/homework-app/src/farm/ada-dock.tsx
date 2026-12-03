@@ -229,7 +229,7 @@ export function AdaDock() {
   const target = garden ? hallHref(garden[1]!) : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
-      {hasTopBar || garden ? null : (
+      {hasTopBar || garden || path === "/notices" ? null : (
         <View style={{ position: "absolute", left: 6, top }}>
           <MailButton />
         </View>
