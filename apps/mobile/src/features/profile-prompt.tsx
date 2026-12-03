@@ -3,7 +3,6 @@ import { useModeProfile } from "@/lib/app-mode";
 import { useBorderW } from "@/lib/elder-mode";
 import { trackFeature } from "@/lib/feature-track";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { type HostInstance, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
 import { openAccountCenter } from "@/features/account-link";
@@ -248,18 +247,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const platFromDiamond = useSuggestions(vals.upline_platinum, "upline_diamond", amway && uplineFocus === "upline_platinum");
   const diamSug = useSuggestions(vals.upline_diamond, "upline_diamond", amway && uplineFocus === "upline_diamond");
   const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 50);
-  // 關聯詞選單：各自顯示在自己欄位的正上方、同寬；網頁版用 portal 掛到最上層，不被上拉視窗的邊緣遮住（杜杜龍 2026-11-23）。
-  const platBox = useRef<HostInstance>(null);
-  const diamBox = useRef<HostInstance>(null);
-  const [popRect, setPopRect] = useState<{ x: number; y: number; w: number } | null>(null);
+  // 關聯詞選單（杜杜龍 2026-12-03）：改成直接排在兩欄正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
   const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : [];
-  useEffect(() => {
-    if (!uplineFocus) return setPopRect(null);
-    const measure = () => (uplineFocus === "upline_platinum" ? platBox : diamBox).current?.measureInWindow((x, y, w) => setPopRect({ x, y, w }));
-    measure();
-    const t = setTimeout(measure, 350); // 鍵盤升起、面板捲動之後再量一次
-    return () => clearTimeout(t);
-  }, [uplineFocus, upList.length]);
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
   const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name") && vals[k].trim() !== initial[k].trim()) : [];
@@ -468,22 +457,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysCol = listedCol("education_system", "系統", "center");
   const cenCol = listedCol("education_center", "中心", "right");
 
-  const popup =
-    uplineFocus && upList.length && popRect ? (
-      <View
-        pointerEvents="auto"
-        style={[styles.dropdown, { position: Platform.OS === "web" ? ("fixed" as never) : "absolute", left: popRect.x, width: popRect.w, right: "auto" as never, bottom: Platform.OS === "web" ? Math.round(window.innerHeight - popRect.y + 4) : Math.round(winH - popRect.y + 4), maxHeight: Math.min(220, Math.max(88, popRect.y - 12)), zIndex: 30000, borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 20 }]}
-      >
-        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
-          {upList.map((x) => (
-            <Pressable key={x} onPress={() => (set(uplineFocus)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={styles.opt}>
-              <AppText numberOfLines={1}>{x}</AppText>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
-    ) : null;
-
   return (
     // 上拉選單（杜杜龍 2026-11-18：取消置中彈窗）：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
     <Wrap inline={inline} onClose={tryClose} lift={!!openKey || !!uplineFocus}>
@@ -532,9 +505,9 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 {amway ? (
                   <>
                     {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
-                    <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: uplineFocus ? 100 : 1 }}>
+                    <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 1 }}>
                       {(["upline_platinum", "upline_diamond"] as const).map((k) => (
-                        <View key={k} ref={k === "upline_platinum" ? platBox : diamBox} collapsable={false} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                        <View key={k} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                          <Row fixed anchor={k} bad={showBad && missing.includes(k)}>
                           <Label text={k === "upline_platinum" ? "上手白金" : "上手鑽石"} />
                           <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
@@ -542,6 +515,17 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                         </View>
                       ))}
                     </View>
+                    {uplineFocus && upList.length ? (
+                      <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface }]}>
+                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 160 }}>
+                          {upList.map((x) => (
+                            <Pressable key={x} onPress={() => (set(uplineFocus)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 32 }]}>
+                              <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12 }}>{x}</AppText>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    ) : null}
                     {/* 順序：獎銜 > 系統 > 中心（杜杜龍 2026-11-22）。獎銜一律可選；中心只有系統是寰宇才能選。 */}
                     <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, zIndex: 30, alignItems: "flex-start" }}>
                       {colBox(
@@ -634,7 +618,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           <Button label="儲存" icon="save-outline" onPress={save} disabled={busy || readOnly || (!changed.length && !amwayChanged)} loading={busy} fullWidth />
         </View>
       </View>
-    {popup && Platform.OS === "web" ? createPortal(popup, document.body) : popup}
     </Wrap>
   );
 }
@@ -670,6 +653,7 @@ const styles = StyleSheet.create({
   none: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 28, minWidth: 48 },
   dropdown: { position: "absolute", left: 0, right: 0, borderWidth: 1, borderRadius: radius.md, zIndex: 60, overflow: "hidden" },
   search: { minHeight: 40, borderBottomWidth: 1, paddingHorizontal: space.md, fontSize: 15 },
+  sugList: { borderRadius: radius.md, overflow: "hidden" },
   opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
   amwayCard: { borderRadius: radius.md, padding: space.sm, gap: space.xs, zIndex: 5 },
   more: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44 },
