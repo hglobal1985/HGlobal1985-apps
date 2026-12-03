@@ -40,12 +40,12 @@ export const lookupContactEmails = serviceClient.lookupContactEmails;
  * 一批會員的獎銜與中心（杜杜龍 2026-12-02：後花園點同學的資訊卡不能等很久，也不能時有時無）：後花園一開就整批查好（一次 members/lookup，最多 100 人一包），
  * 記憶體快取 10 分鐘；整批都沒回應（逾時、中央暫時忙碌）時立刻再試一次。查不到的人這次不快取，下次再查。
  */
-export async function memberCardInfos(secret: string | undefined, subs: string[]): Promise<Map<string, { rank: string | null; center: string | null }>> {
-  const out = new Map<string, { rank: string | null; center: string | null }>();
+export async function memberCardInfos(secret: string | undefined, subs: string[]): Promise<Map<string, { rank: string | null; center: string | null; code: string | null }>> {
+  const out = new Map<string, { rank: string | null; center: string | null; code: string | null }>();
   const todo: string[] = [];
   for (const sub of new Set(subs)) {
-    const hit = memo.get(`cardinfo:${sub}`);
-    if (hit && hit.until > Date.now()) out.set(sub, hit.value as { rank: string | null; center: string | null });
+    const hit = memo.get(`cardinfo2:${sub}`);
+    if (hit && hit.until > Date.now()) out.set(sub, hit.value as { rank: string | null; center: string | null; code: string | null });
     else todo.push(sub);
   }
   if (!todo.length) return out;
@@ -62,10 +62,11 @@ export async function memberCardInfos(secret: string | undefined, subs: string[]
     const m = got.get(sub);
     const f = (m?.fields ?? {}) as Record<string, unknown>;
     const rankLabel = typeof m?.rank_label === "string" && m.rank_label ? m.rank_label.slice(0, 20) : null;
-    const v = { rank: rankLabel, center: text(f.education_center) };
+    const rawCode = f.rank && typeof f.rank === "object" && "value" in f.rank ? (f.rank as { value?: unknown }).value : f.rank;
+    const v = { rank: rankLabel, center: text(f.education_center), code: typeof rawCode === "string" && rawCode ? rawCode : null };
     if (m) {
       if (memo.size > 5000) memo.clear();
-      memo.set(`cardinfo:${sub}`, { value: v, until: Date.now() + 600_000 });
+      memo.set(`cardinfo2:${sub}`, { value: v, until: Date.now() + 600_000 });
     }
     out.set(sub, v);
   }
@@ -248,3 +249,31 @@ export async function isSuperAdmin(sub: string, token: string): Promise<boolean>
 }
 
 export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
+
+/**
+ * 「鑽石以上」的獎銜代碼集合（杜杜龍 2026-12-03：一律以中央會員的獎銜階梯順序判斷，不用名稱猜）。
+ * field-definitions 的 rank 選項由低到高；從代碼 "diamond"（鑽石）起往後都算。讀不到回 undefined（不快取失敗）。
+ */
+export async function diamondUpCodes(token: string): Promise<Set<string> | undefined> {
+  return cached("diamond-up", 300_000, async () => {
+    const df = await callCentral(token, "/v1/amway/field-definitions");
+    if (!df?.ok) return undefined;
+    const d = (await df.json().catch(() => null)) as any;
+    const list: any[] = Array.isArray(d?.fields) ? d.fields : Object.values(d?.fields ?? d ?? {});
+    const rank = list.find((f: any) => f?.key === "rank" || f?.field_key === "rank") ?? d?.fields?.rank ?? d?.rank;
+    const codes: string[] = (rank?.options ?? []).map((o: any) => (typeof o?.value === "string" ? o.value : typeof o?.code === "string" ? o.code : ""));
+    const at = codes.indexOf("diamond");
+    return at < 0 ? undefined : new Set(codes.slice(at).filter(Boolean));
+  });
+}
+/** 本人的獎銜代碼（只放記憶體；沒有或選「無」為 null）。 */
+export async function ownRankCode(sub: string, token: string): Promise<string | null> {
+  const r = await cached(`rankcode:${sub}`, 600_000, async () => {
+    const me = await callCentral(token, "/v1/me/amway");
+    if (!me?.ok) return undefined;
+    const b = (await me.json().catch(() => null)) as { fields?: { rank?: { value?: unknown } | unknown } } | null;
+    const raw = (b?.fields?.rank as { value?: unknown } | undefined)?.value ?? b?.fields?.rank;
+    return typeof raw === "string" && raw !== "none" ? raw : "";
+  });
+  return r || null;
+}
