@@ -5,7 +5,7 @@
  */
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COSMETICS, gardenLayout, levelIcon, levelTitle, type GlobalGardenMember, type GlobalGardenView } from "@homework/contract";
 import { useFullBleed } from "@/farm/ada-dock";
@@ -13,6 +13,7 @@ import { Squish } from "@/farm/fx";
 import { CrownIcon, DiamondIcon, GardenMap, MiniMap, type GardenMapHandle, type View3 } from "@/farm/garden-map";
 import { useApplyTheme } from "@/farm/themes";
 import { prefetch, useData } from "@/state/session";
+import { Dropdown } from "@/ui/dropdown";
 import { Avatar, Empty, flash, Loading, Note } from "@/kit";
 
 const INK = "#4a3a5a";
@@ -93,24 +94,6 @@ export default function GardenPage() {
   );
 }
 
-/** 小下拉：點一下展開選項（原地展開、再按一次收起；選項放在名片裡，不用另開視窗）。 */
-function Drop({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 4 }}>
-      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={label} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#fff", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 10 }}>
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, fontWeight: "900", color: INK }}>{label}</Text>
-        <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{open ? "▲" : "▼"}</Text>
-      </Pressable>
-      {open ? <View style={{ gap: 4 }}>{children}</View> : null}
-    </View>
-  );
-}
-const Row = ({ text, on, onPress }: { text: string; on?: boolean; onPress: () => void }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", backgroundColor: on ? "#d8f2c4" : "#fff2b8", borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 10 }}>
-    <Text numberOfLines={2} style={{ fontSize: 13, fontWeight: "900", color: INK }}>{text}</Text>
-  </Pressable>
-);
-
 /** 點花園後的名片（靠左、右邊留給返回鈕）：頭像、名字（皇冠／鑽石）、等級、中心、課程下拉、優秀作品下拉、參觀鈕。 */
 function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember; info?: Info; loading: boolean; onClose: () => void; top: number }) {
   const names = (ids: string[]) => ids.map((x) => COSMETICS.find((c) => c.id === x)?.name).filter(Boolean).join("、");
@@ -123,8 +106,9 @@ function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember;
     router.push((m.mine ? `/activity/${cur.id}` : `/garden/${cur.id}/${m.memberId}`) as never);
   };
   return (
-    <View style={[chip, { position: "absolute", left: 8, right: 76, top, maxHeight: 480 }]}>
-     <ScrollView contentContainerStyle={{ padding: 10, gap: 8 }} keyboardShouldPersistTaps="handled">
+    <View style={[chip, { position: "absolute", left: 8, right: 76, top, zIndex: 30 }]}>
+     {/* 不用捲動容器：下拉選單要浮在名片之外的上層，不能被切掉（全站下拉規則） */}
+     <View style={{ padding: 10, gap: 8 }}>
       <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="名片，點一下收起" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <View style={{ borderWidth: 3, borderColor: m.mine ? "#3d8bf2" : INK, borderRadius: 30, overflow: "hidden" }}>
           <Avatar name={m.name} url={m.avatarUrl} sizePx={52} />
@@ -145,21 +129,13 @@ function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember;
         </View>
       </Pressable>
       {m.courses.length ? (
-        <Drop label={`課程：${cur?.title ?? ""}${cur ? `（${cur.score} 分）` : ""}`} open={open === "course"} onToggle={() => setOpen(open === "course" ? null : "course")}>
-          {m.courses.map((c, i) => (
-            <Row key={c.id} on={c.id === course} text={`${c.title}（${c.score} 分）${i === 0 ? "・分數最高" : ""}`} onPress={() => { setCourse(c.id); setOpen(null); }} />
-          ))}
-        </Drop>
+        <Dropdown flow label={`課程：${cur?.title ?? ""}${cur ? `（${cur.score} 分）` : ""}`} value={course} options={m.courses.map((c, i) => ({ value: c.id, label: `${c.title}（${c.score} 分）${i === 0 ? "・分數最高" : ""}` }))} open={open === "course"} onOpenChange={(o) => setOpen(o ? "course" : null)} onPick={(v) => { setCourse(v); setOpen(null); }} />
       ) : <Text style={{ fontSize: 13, fontWeight: "800", color: INK, opacity: 0.7 }}>還沒有參加任何課程</Text>}
       {m.picks.length ? (
-        <Drop label={`★ 老師推薦的優秀作品（${m.picks.length}）`} open={open === "picks"} onToggle={() => setOpen(open === "picks" ? null : "picks")}>
-          {m.picks.map((p) => (
-            <Row key={p.submissionId} text={`🏆 ${p.itemName}・${p.lessonTitle}・${p.courseTitle}`} onPress={() => router.push(`/sub/${p.submissionId}` as never)} />
-          ))}
-        </Drop>
+        <Dropdown flow label={`★ 老師推薦的優秀作品（${m.picks.length}）`} value="" options={m.picks.map((p) => ({ value: p.submissionId, label: `🏆 ${p.itemName}・${p.lessonTitle}・${p.courseTitle}` }))} open={open === "picks"} onOpenChange={(o) => setOpen(o ? "picks" : null)} onPick={(v) => router.push(`/sub/${v}` as never)} />
       ) : null}
       <RoundBtn label={m.mine ? "進入我的花園" : "參觀他的花園"} a11y={m.mine ? "進入我的花園" : "參觀他的花園"} onPress={visit} />
-     </ScrollView>
+     </View>
     </View>
   );
 }

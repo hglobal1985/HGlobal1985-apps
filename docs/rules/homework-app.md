@@ -315,3 +315,4 @@
 - 杜杜龍發現：手機開深色（暗色系）模式時，安裝到桌面的網頁版無法截圖，關掉深色模式就能截。為避開，網頁宣告 `color-scheme: only light`（`apps/homework-api/scripts/embed-static.mjs` 的 meta 與 :root）、`app.json` 的 `userInterfaceStyle` 設為 `light`、移除啟動畫面的深色樣式。繳作業系統本來就沒有深色版，不可再加。這是對手機限制的避開做法，效果要用杜杜龍的手機實測。
 
 - 下拉選單一律浮在上層：見 docs/rules/ui-modules.md「下拉選單一律浮在上層」（商店類別、小屋／排行課程選單都是）。
+- 後花園名片的「課程」「優秀作品」下拉已改用共用 `Dropdown`（原本是自己做的 `Drop` 原地展開，已刪）；名片不再用捲動容器，才不會把浮出的選項切掉。全站只剩 `Dropdown`／`Select` 兩個下拉實作（`fold`／`section`／`collapse-toggle` 是「展開內容」不是下拉）。
