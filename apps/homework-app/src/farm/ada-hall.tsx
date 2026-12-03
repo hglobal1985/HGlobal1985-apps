@@ -447,7 +447,7 @@ function CoursePicker({ value, onChange }: { value: string; onChange: (id: strin
   const list = home.data ?? [];
   const cur = list.find((a) => a.id === value);
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 20 }}>
       <View style={{ height: 40, justifyContent: "center" }}><Mci name="magnify" size={28} color="#4a3a5a" /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Dropdown flow label={cur?.title ?? "選擇課程"} value={value} options={list.map((a) => ({ value: a.id, label: a.title }))} open={open} onOpenChange={setOpen} onPick={(v) => { onChange(v); setOpen(false); }} />

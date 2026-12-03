@@ -39,3 +39,7 @@
 - 做法（不要另寫）：共用 `packages/ui/src/features/confirm.tsx` 的 `confirmSheet({ …, danger: true, typeOk: true })`，或簡短寫法 `confirmDanger(標題, 說明, 確定鈕文字)`；繳作業系統 `kit.tsx` 的 `confirmSheet(標題, 說明, 確定鈕, danger, typeOk)` 第 5 個參數。一般的刪除（單一留言、移出清單…）仍用 `confirmAsk`。
 - 目前套用：永久刪除封面檔、刪除課程、刪除徽章、刪除清單與關聯教材（行動大學後台、課程編輯、YouTube 同步三處）、重新壓縮所有舊照片、移除書櫃（管理者）、刪除關鍵字、還原預設值、刪除帳號（兩個 App）、備份還原、重新產生加入連結與刪除全部作業檔案（繳作業系統）。**新增任何高度危險功能時一定要套用**，並在這裡補一行。
 - 中央會員後台（網頁）用同一個規則：`HG.confirmDanger`（`src/web/assets/common.ts`）。
+
+## 下拉選單一律浮在上層、不推動版面（杜杜龍 2026-12-03 永久指示）
+- 全站所有下拉都用同一個 `Dropdown`（`packages/ui/src/ui/dropdown.tsx`，`Select` 也是它）：展開的選項一律「蓋在上層」，不可把下面的內容往下推（舊的 `flow` 推擠版已改成浮層，`flow` 只剩「整欄寬度」的意思）。依螢幕剩餘空間自動往下或往上，最高 300，超過可捲動。
+- 在面板／清單裡使用時，外層容器要給 `zIndex`（例如 20），否則下面的卡片會蓋住選項（小屋、排行的 `CoursePicker` 即是）。新增任何下拉不可另做。
