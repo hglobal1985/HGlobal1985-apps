@@ -241,7 +241,15 @@ function Tasks({ id, farm }: { id: string; farm: { data: FarmView | null; error:
       <FarmPanel gap={4}>
         <GameText size={16}>經驗值與金幣怎麼來？</GameText>
         <T small>經驗值（升等級）：班主任每批改給 1 分＝1 點經驗值，每送出 1 個作業項目再加 3 點；跨所有課程累積，不會用掉。</T>
-        <T small>金幣（買商店東西）：只有完成下面的任務、按「領獎勵」才會拿到，每個任務每門課只能領一次；買東西花的是金幣，不影響成績和等級。</T>
+        <T small>金幣（買商店東西）有兩種來源：①每完成一次作業繳交就自動 +{v.submitCoin} 金幣（每個作業項目只算一次，收回再送出不重複）；②完成下面的任務、按「領獎勵」，每個任務每門課只能領一次。買東西花的是金幣，不影響等級。</T>
+        <T small>課程結束的個人總成績＝這門課程獲得的金幣（繳交加任務；花掉的不扣）。</T>
+      </FarmPanel>
+      <FarmPanel tone="gold" gap={2}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Coin size={26} />
+          <GameText size={18}>{`這門課程已獲得 ${v.earned} 金幣`}</GameText>
+        </View>
+        <T small muted>＝目前的個人總成績；目前持有 {v.coins} 金幣（買東西會減少，總成績不會）。</T>
       </FarmPanel>
       {v.tasks.map((t) => (
         <FarmPanel key={t.id} tone={t.claimed ? "cream" : t.done ? "gold" : "cream"}>

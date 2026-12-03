@@ -78,17 +78,17 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
 
   // 任務板與金幣
   let farm = (await call<FarmView>("amy", "GET", `/activities/${id}/farm`)).data;
-  assert.equal(farm.coins, 0);
+  assert.equal(farm.coins, 2, "送出一次作業自動 +2");
   assert.equal(farm.tasks.find((t) => t.id === "first_submit")?.done, true);
   assert.equal(farm.tasks.find((t) => t.id === "gift1")?.done, true);
   assert.equal(farm.tasks.find((t) => t.id === "allgraded")?.done, true, "唯一的項目已評分");
   assert.equal((await call("amy", "POST", `/activities/${id}/tasks/ontime3/claim`)).status, 400, "沒達成不能領");
-  assert.equal((await call<Wallet>("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).data.coins, 10);
+  assert.equal((await call<Wallet>("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).data.coins, 12);
   assert.equal((await call("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).status, 400, "只能領一次");
   await call("amy", "POST", `/activities/${id}/tasks/gift1/claim`);
   await call("amy", "POST", `/activities/${id}/tasks/allgraded/claim`);
   farm = (await call<FarmView>("amy", "GET", `/activities/${id}/farm`)).data;
-  assert.equal(farm.coins, 65);
+  assert.equal(farm.coins, 67);
   assert.ok(farm.badges.find((b) => b.id === "fruit")?.done);
   // 領金幣不影響成績
   assert.equal((await call<{ total: number }>("amy", "GET", `/activities/${id}`)).data.total, 10);
@@ -102,7 +102,7 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal(shop.canEdit, false, "一般學員不能改價");
   const price = async (sid: string) => (await call<ShopView>("amy", "GET", "/farm/shop")).data.items.find((x) => x.id === sid)!.price;
   const catPrice = await price("pet_cat");
-  assert.equal((await call<Wallet>("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).data.coins, 65 - catPrice, "扣的是畫面上的價格（含特價）");
+  assert.equal((await call<Wallet>("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).data.coins, 67 - catPrice, "扣的是畫面上的價格（含特價）");
   assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_cat" })).status, 400, "不能重複買");
   await env.DB.prepare("INSERT INTO coin_ledger (id, member_id, delta, reason, ref) VALUES ('x0', 'amy', -1000, 'test0', '')").run();
   assert.equal((await call("amy", "POST", "/farm/shop/buy", { id: "pet_bunny" })).status, 400, "金幣不夠");
@@ -161,7 +161,7 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   // 證書：全部評分後才能領；沒評分的學員要等結束
   const cert = (await call<Certificate>("amy", "GET", `/activities/${id}/certificate`)).data;
   assert.equal(cert.eligible, true);
-  assert.equal(cert.total, 10);
+  assert.equal(cert.total, 67, "證書總成績＝這門課程獲得的金幣（繳交 2＋任務 65）");
   assert.equal(cert.houseName, "第 1 組");
   assert.equal((await call<Certificate>("bob", "GET", `/activities/${id}/certificate`)).data.eligible, false);
   await call("admin1", "PATCH", `/activities/${id}`, { status: "closed" });

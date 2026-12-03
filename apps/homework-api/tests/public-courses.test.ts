@@ -113,3 +113,37 @@ test("班主任與助教權限一樣：都能設定課程、項目、組別獎�
   assert.equal((await call("amy", "POST", `/explore/${id}/join`, { password: "1357" })).status, 200);
   assert.equal((await call("amy", "PATCH", `/activities/${id}`, { joinPassword: "9" })).status, 403, "學員不能改");
 });
+
+test("金幣：每次繳交 +2（每項只算一次）、超級管理員可調整、證書總成績＝本課程獲得金幣", async () => {
+  const env: Env = { DB: createTestDb(), FILES: memR2(), DEV_LOGIN: "on" };
+  const call = async <T = Record<string, unknown>,>(who: string, method: string, path: string, body?: unknown) => {
+    const headers: Record<string, string> = { authorization: `Bearer dev:${who}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const res = await handleApi(new Request(`https://homework.test/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    const text = await res.text();
+    return { status: res.status, data: (text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text) as T };
+  };
+  const { id } = (await call<{ id: string }>("admin1", "POST", "/activities", { title: "金幣課" })).data;
+  const l = (await call<{ id: string }>("admin1", "POST", `/activities/${id}/lessons`, { title: "第一堂" })).data.id;
+  const it = (await call<{ id: string }>("admin1", "POST", `/lessons/${l}/items`, { name: "心得", mode: "fixed", points: 10, kinds: ["text"] })).data.id;
+  const code = (await call<{ activity: { joinCode: string } }>("admin1", "GET", `/activities/${id}`)).data.activity.joinCode;
+  await call("admin1", "PATCH", `/activities/${id}`, { status: "open" });
+  await call("amy", "POST", `/join/${code}`);
+  await call("amy", "POST", `/items/${it}/entries`, { kind: "text", body: "心得" });
+  await call("amy", "POST", `/items/${it}/submit`, {});
+  await call("amy", "POST", `/items/${it}/unsubmit`);
+  await call("amy", "POST", `/items/${it}/submit`, {});
+  let farm = (await call<{ coins: number; earned: number; submitCoin: number }>("amy", "GET", `/activities/${id}/farm`)).data;
+  assert.equal(farm.coins, 2, "重複送出只算一次");
+  assert.equal(farm.earned, 2);
+  assert.equal((await call("amy", "PUT", "/admin/coin-rules", { submit: 9 })).status, 403, "只有超級管理員可以改");
+  assert.equal((await call("admin1", "PUT", "/admin/coin-rules", { submit: 5, tasks: { first_submit: 12 } })).status, 200);
+  farm = (await call("amy", "GET", `/activities/${id}/farm`)).data as typeof farm;
+  assert.equal(farm.submitCoin, 5);
+  const tasks = (await call<{ tasks: { id: string; reward: number }[] }>("amy", "GET", `/activities/${id}/farm`)).data.tasks;
+  assert.equal(tasks.find((x) => x.id === "first_submit")?.reward, 12);
+  assert.ok(tasks.length >= 10, "任務變多了");
+  assert.equal((await call("amy", "POST", `/activities/${id}/tasks/first_submit/claim`)).status, 200);
+  const cert = (await call<{ total: number }>("amy", "GET", `/activities/${id}/certificate`)).data;
+  assert.equal(cert.total, 14, "證書總成績＝2＋12");
+});

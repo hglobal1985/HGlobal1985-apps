@@ -160,7 +160,7 @@ function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember;
           ))}
         </Drop>
       ) : null}
-      <RoundBtn label="參觀他的花園" a11y="參觀他的花園" onPress={visit} />
+      <RoundBtn label={m.mine ? "進入我的花園" : "參觀他的花園"} a11y={m.mine ? "進入我的花園" : "參觀他的花園"} onPress={visit} />
      </ScrollView>
     </View>
   );
