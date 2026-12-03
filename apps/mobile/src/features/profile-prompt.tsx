@@ -48,11 +48,15 @@ const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNu
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** 欄位標籤：必填欄位旁有橘色「必填」小標籤（中央視覺規範）；「變更需再重新審核」一律固定顯示在第二行（杜杜龍 2026-11-22）；reserveNote＝同一排其他欄位有第二行時，這欄也留一行空間，下拉框才會對齊。 */
+/** 小字版（杜杜龍 2026-12-03）：輸入框、下拉選單的字跟欄位名稱同大（12），每一列的行高、間距也一起縮緊；至尊模式（stack）維持大字寬鬆。 */
+const CompactForm = createContext(false);
+
 function Label({ text, tag, note, reserveNote, fit }: { /** 一行顯示、太長自動縮小字體。 */ fit?: boolean; text: string; tag?: string; note?: string; reserveNote?: boolean }) {
   const { c } = useTheme();
+  const compact = useContext(CompactForm);
   return (
     <View>
-      <View style={styles.labelRow}>
+      <View style={[styles.labelRow, compact ? { minHeight: 16 } : null]}>
         <AppText variant="caption" tone="muted" numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.6 : undefined} style={{ flexShrink: 1 }}>
           {text}
         </AppText>
@@ -77,28 +81,29 @@ function Label({ text, tag, note, reserveNote, fit }: { /** 一行顯示、太�
 function Row({ bad, z, fixed, anchor, children }: { bad?: boolean; z?: number; /** 欄位代號：給「跳到沒填的欄位」定位用（nativeID＝pf-代號）。 */ anchor?: string; /** 固定外框（透明框＋同樣的內距）：有沒有橘框，欄位位置都不會位移（三欄對齊用，杜杜龍 2026-11-23）。 */ fixed?: boolean; children: ReactNode }) {
   const { c } = useTheme();
   const bw2 = useBorderW(2);
-  const box = { borderWidth: bw2, borderRadius: radius.md, padding: 4 };
+  const compact = useContext(CompactForm);
+  const box = { borderWidth: bw2, borderRadius: radius.md, padding: compact ? 2 : 4 };
   return <View nativeID={anchor ? `pf-${anchor}` : undefined} style={[{ gap: 2, zIndex: z ?? 1 }, fixed && { ...box, borderColor: "transparent" }, bad && { ...box, borderColor: c.warning, backgroundColor: c.warningSoft }]}>{children}</View>;
 }
 
 /** 已經填寫、鎖住不能改的欄位（會員中心內嵌的個人資料）：欄位框已經是淡化效果，文字也一樣淡化（杜杜龍 2026-11-26）。 */
 const FadedForm = createContext(false);
-/** 小字版（杜杜龍 2026-12-03）：輸入框、下拉選單的字跟欄位名稱同大（12）；至尊模式（stack）維持大字。 */
-const CompactForm = createContext(false);
+
 
 function Input({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const { c } = useTheme();
   const bw = useBorderW(1);
   const faded = useContext(FadedForm);
   const compact = useContext(CompactForm);
-  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" editable={!faded} style={[styles.input, compact ? { fontSize: 12 } : null, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
+  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" editable={!faded} style={[styles.input, compact ? { fontSize: 12, minHeight: 32, paddingVertical: 4 } : null, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
 }
 
 /** 與中央會員相同的「無」勾選框：只寫一個字「無」，排在輸入框／下拉選單右邊。 */
 function NoneBox({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
   const { c } = useTheme();
+  const compact = useContext(CompactForm);
   return (
-    <Pressable onPress={onToggle} disabled={disabled} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel="無" style={[styles.none, { opacity: disabled ? 0.45 : 1 }]}>
+    <Pressable onPress={onToggle} disabled={disabled} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel="無" style={[styles.none, compact ? { minHeight: 22 } : null, { opacity: disabled ? 0.45 : 1 }]}>
       <Icon name={on ? "checkbox" : "square-outline"} size={18} color={on ? c.accentText : c.textMuted} />
       <AppText variant="caption" style={{ fontWeight: "700", fontSize: 13 }}>無</AppText>
     </Pressable>
@@ -487,7 +492,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                   ) : null}
                 </View>
                 {/* 「非 Amway 會員」勾勾（杜杜龍 2026-12-03，取代「我是 Amway 會員」）：預設不勾＝Amway 欄位直接顯示；勾了＝非會員，只剩真實姓名；隨時可改。取消 Amway 會讓中央把會員編號換回原本固定的那一組。 */}
-                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: FIELD_H }]}>
+                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: stack ? FIELD_H : 28 }]}>
                   <Icon name={!amway ? "checkbox" : "square-outline"} size={26} color={!amway ? c.accentText : c.textMuted} />
                   <AppText style={{ fontWeight: "800" }}>非 Amway 會員</AppText>
                 </Pressable>
@@ -499,7 +504,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                         <View key={k} ref={k === "upline_platinum" ? platBox : diamBox} collapsable={false} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                          <Row fixed anchor={k} bad={showBad && missing.includes(k)}>
                           <Label text={k === "upline_platinum" ? "上手白金" : "上手鑽石"} />
-                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12 }, readOnly ? { color: c.textMuted } : null]} />
+                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
                          </Row>
                         </View>
                       ))}
