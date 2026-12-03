@@ -126,7 +126,7 @@ export function GardenMap({ members, diamonds, mineId, selected, onPick, onBackg
     controlRef.current = {
       zoomBy: (f) => zoomAt(f, size.w / 2, (size.h - bottomInset) / 2),
       goTo: (x, y, z) => {
-        const zz = z ?? Math.max(viewRef.current.z, 0.9);
+        const zz = z ?? viewRef.current.z; // 不改縮放（杜杜龍 2026-12-03：任何點擊都維持目前的檢視）
         apply({ z: zz, tx: size.w / 2 - x * zz, ty: (size.h - bottomInset) / 2 - y * zz });
       },
     };
