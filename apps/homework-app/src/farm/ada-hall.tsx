@@ -441,10 +441,8 @@ function Book({ farm }: { farm: FarmView | null }) {
 
 /** 課程下拉（杜杜龍 2026-12-02）：排行、小屋會列出所有課程的內容，所以可以點開下拉選要看哪一門課程（預設是目前這門）。 */
 /** 小屋與排行共用：放大鏡圖示＋課程下拉選單（杜杜龍 2026-12-03）；選了課程，內容直接顯示在下方同一頁，不另開視窗。 */
-function CoursePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const home = useData<ActivityCard[]>("/home");
+function CoursePicker({ value, onChange, list }: { value: string; onChange: (id: string) => void; list: { id: string; title: string }[] }) {
   const [open, setOpen] = useState(false);
-  const list = home.data ?? [];
   const cur = list.find((a) => a.id === value);
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 20 }}>
@@ -465,14 +463,28 @@ function CourseView({ id, children }: { id: string; children: (sel: string) => R
   const sel = home.data.some((a) => a.id === pick) ? pick : home.data[0]!.id;
   return (
     <>
-      <CoursePicker value={sel} onChange={setPick} />
+      <CoursePicker value={sel} onChange={setPick} list={home.data} />
       {children(sel)}
     </>
   );
 }
 
+/** 排行榜開放給所有人（杜杜龍 2026-12-03）：課程下拉列出全部公開課程（我參加的排前面），不用加入也能看。 */
 function RankPanel({ id }: { id: string }) {
-  return <CourseView id={id}>{(sel) => <Rank key={sel} id={sel} />}</CourseView>;
+  const home = useData<ActivityCard[]>("/home");
+  const all = useData<ExploreCard[]>("/explore");
+  const [pick, setPick] = useState(id);
+  if (!home.data || !all.data) return home.error || all.error ? <Note tone="bad">{home.error ?? all.error}</Note> : <Loading />;
+  const mine = new Set(home.data.map((a) => a.id));
+  const list = [...home.data.map((a) => ({ id: a.id, title: a.title })), ...all.data.filter((x) => !mine.has(x.id)).map((x) => ({ id: x.id, title: x.title }))];
+  if (!list.length) return <Empty title="還沒有課程" note="有課程之後，這裡就看得到排行榜。" />;
+  const sel = list.some((a) => a.id === pick) ? pick : list[0]!.id;
+  return (
+    <>
+      <CoursePicker value={sel} onChange={setPick} list={list} />
+      <Rank key={sel} id={sel} />
+    </>
+  );
 }
 
 function HousePanel({ id, go }: { id: string; go: (path: string) => void }) {
