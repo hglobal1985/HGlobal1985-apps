@@ -473,7 +473,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
               <View style={stack ? { gap: space.sm } : [styles.line, { alignItems: "flex-end" }]}>
                 <View style={stack ? { width: "100%" } : { width: 168 }}>
                   <Row anchor={"legal_name"} bad={showBad && missing.includes("legal_name")}>
-                    <Label text="本名(審核用不對外顯示)" fit />
+                    <Label text="本名" fit />
                     <Input value={vals.legal_name} onChange={set("legal_name")} />
                   </Row>
                 </View>
