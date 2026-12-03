@@ -76,10 +76,17 @@ export default function MePage() {
               </View>
               <T muted>›</T>
             </Card>
+            <Card onPress={() => router.push("/settings/coins")} style={{ flexDirection: "row", alignItems: "center" }}>
+              <View style={{ flex: 1 }}>
+                <T bold>金幣獎勵</T>
+                <T tiny muted>調整每次繳交與各任務的金幣數量</T>
+              </View>
+              <T muted>›</T>
+            </Card>
             <Card onPress={() => router.push("/settings/music")} style={{ flexDirection: "row", alignItems: "center" }}>
               <View style={{ flex: 1 }}>
                 <T bold>背景音樂</T>
-                <T tiny muted>新增遊戲背景音樂，所有人隨機播放（音量原曲的 20%）</T>
+                <T tiny muted>新增遊戲背景音樂，所有人隨機播放（音量原曲的 5%）</T>
               </View>
               <T muted>›</T>
             </Card>

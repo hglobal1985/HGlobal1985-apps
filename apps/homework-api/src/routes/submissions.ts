@@ -1,6 +1,7 @@
 /** 寰宇繳作業系統 API 網址：學員繳交、下載憑證、批改、留言與檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；這個檔被載入時就把網址登記進路由表）。 */
 import { KINDS, LIMITS, type Kind } from "../contract.ts";
 import type { D1Database } from "../env.ts";
+import { readCoinRules } from "./coins.ts";
 import { type Row, access, body, canSeeSubmission, countEntries, deadlinePassed, deleteR2, editableSubmission, fail, grade, itemCard, itemView, lateOk, loadItem, logEvent, membership, needActive, needManager, needTeacher, notify, notifyTeachers, now, num, on, queue, returnSubmission, rid, sniff, str, submissionView } from "../core.ts";
 
 // 學員繳交
@@ -75,6 +76,9 @@ on("POST", "/items/:id/submit", async (c, [id], req) => {
     .bind(declared == null ? null : Math.round(declared), str(b.note, 1000), now(), late, now(), s.id)
     .run();
   await logEvent(c.env.DB, s, "submit", late ? "逾期補交" : "");
+  // 每完成一次作業繳交自動 +金幣（杜杜龍 2026-12-03）：每個項目只算一次（收回再送出不重複）
+  const coin = (await readCoinRules(c.env.DB)).submit;
+  if (coin > 0 && !a.teacher) await c.env.DB.prepare("INSERT OR IGNORE INTO coin_ledger (id, member_id, activity_id, delta, reason, ref) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), c.sub, item.activity_id, coin, `submit:${item.id}`, String(item.activity_id)).run();
   // 流程（杜杜龍 2026-12-02）：先通知組長（含副組長）確認；組長確認 OK 後才通知班主任審核與評分。沒有組長可確認就直接通知班主任。
   if (leaderReview) {
     const leaders = (await c.env.DB.prepare("SELECT member_id FROM members WHERE activity_id = ? AND group_id = ? AND (is_leader = 1 OR is_vice = 1)").bind(item.activity_id, a.m!.groupId).all<Row>()).results;

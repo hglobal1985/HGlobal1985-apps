@@ -352,16 +352,31 @@ export const DECO_SCALE: [number, number] = [0.5, 3];
 /** 任務板：條件達成後到任務板「領獎勵」，每件只能領一次。 */
 export const TASKS: { id: string; title: string; note: string; reward: number; goal: number }[] = [
   { id: "first_submit", title: "第一次交作業", note: "送出第 1 份作業", reward: 10, goal: 1 },
+  { id: "submit10", title: "交作業達人", note: "累計送出 10 份作業", reward: 20, goal: 10 },
+  { id: "submit25", title: "交作業大師", note: "累計送出 25 份作業", reward: 40, goal: 25 },
   { id: "ontime3", title: "準時達人", note: "準時送出 3 份作業", reward: 20, goal: 3 },
+  { id: "ontime10", title: "準時之星", note: "準時送出 10 份作業", reward: 40, goal: 10 },
   { id: "streak3", title: "連續準時交齊", note: "連續 3 堂課都準時交齊", reward: 30, goal: 3 },
+  { id: "streak5", title: "準時不間斷", note: "連續 5 堂課都準時交齊", reward: 60, goal: 5 },
   { id: "gift1", title: "好鄰居", note: "送組員 1 份小禮物（提醒他交作業）", reward: 5, goal: 1 },
+  { id: "gift5", title: "暖心鄰居", note: "送組員小禮物 5 次", reward: 15, goal: 5 },
   { id: "comment3", title: "話匣子", note: "留言鼓勵別人 3 次", reward: 10, goal: 3 },
+  { id: "comment10", title: "鼓勵大使", note: "留言鼓勵別人 10 次", reward: 20, goal: 10 },
   { id: "graded5", title: "豐收季", note: "5 份作業被班主任評分", reward: 30, goal: 5 },
+  { id: "graded10", title: "大豐收", note: "10 份作業被班主任評分", reward: 60, goal: 10 },
+  { id: "star1", title: "五星園丁", note: "得到 1 次五顆星", reward: 15, goal: 1 },
+  { id: "star5", title: "五星大師", note: "得到 5 次五顆星", reward: 50, goal: 5 },
   { id: "allgraded", title: "整片收成", note: "全部作業都被評分", reward: 50, goal: 1 },
 ];
+/** 每完成一次作業繳交就自動得到的金幣（杜杜龍 2026-12-03；每個作業項目只算一次，超級管理員可在「設定」調整）。 */
+export const DEFAULT_SUBMIT_COIN = 2;
+/** 金幣規則：submit＝每次繳交的金幣；tasks＝各任務獎勵（沒列的用預設）。超級管理員在「金幣獎勵」設定頁調整，上限 1000。 */
+export type CoinRules = { submit: number; tasks: Record<string, number> };
+export const COIN_RULE_MAX = 1000;
+export type CoinRulesView = { rules: CoinRules; defaults: CoinRules; canEdit: boolean; tasks: { id: string; title: string; note: string }[] };
 export type FarmTask = { id: string; title: string; note: string; reward: number; progress: number; goal: number; done: boolean; claimed: boolean };
 export type FarmBadge = { id: string; name: string; note: string; done: boolean };
-export type FarmView = { coins: number; streak: number; tasks: FarmTask[]; badges: FarmBadge[]; owned: string[]; equipped: string[] };
+export type FarmView = { coins: number; /** 這門課程累計獲得的金幣（不含花掉的）＝課程結束的個人總成績。 */ earned: number; /** 每完成一次作業繳交得到的金幣。 */ submitCoin: number; streak: number; tasks: FarmTask[]; badges: FarmBadge[]; owned: string[]; equipped: string[] };
 export type Wallet = { coins: number; owned: string[]; equipped: string[] };
 export type ShopItem = { id: string; name: string; /** 現在的售價（已含特價）。 */ price: number; /** 定價（超級管理員可改）。 */ basePrice: number; /** 今日特價折數（4～9 折）；沒有特價為 null。 */ discount: number | null; kind: CosmeticKind; cat: ShopCat; emoji: string; note: string; owned: boolean; equipped: boolean };
 export type ShopView = Wallet & { items: ShopItem[]; /** 超級管理員：點商品可以改定價。 */ canEdit: boolean; /** 特價是哪一天（台北日期，每天更換）。 */ dealDay: string };

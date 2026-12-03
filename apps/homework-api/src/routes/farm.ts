@@ -7,6 +7,7 @@
  */
 import { COSMETICS, DECO_SCALE, SHOP_PRICE_LIMITS, type DecoLayout, TASKS, dealPrice, dealsOf, type Certificate, type FarmBadge, type FarmTask, type FarmView, type HouseCard, type HousesView, type JournalEntry, type PhysicalReward, type RankView, type ScoreboardView, type StudentRecords, type ShopView, type ShowcaseEntry, type Wallet } from "../contract.ts";
 import type { D1Database } from "../env.ts";
+import { readCoinRules } from "./coins.ts";
 import { type Ctx, type Row, access, body, canSeeSubmission, fail, groupRewardsOf, names, needActive, needTeacher, notify, now, num, on, rid, settings, str, superAdmin } from "../core.ts";
 
 const taipeiDay = (t = Date.now()) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10);
@@ -151,18 +152,26 @@ async function statsOf(db: D1Database, activityId: string, sub: string): Promise
   }
   return { submitted, onTime, graded, fiveStars, items, gifts, comments, streak, started };
 }
-const progressOf = (id: string, st: Stats): number =>
-  id === "first_submit" ? st.submitted : id === "ontime3" ? st.onTime : id === "streak3" ? st.streak : id === "gift1" ? st.gifts : id === "comment3" ? st.comments : id === "graded5" ? st.graded : id === "allgraded" ? (st.items > 0 && st.graded >= st.items ? 1 : 0) : 0;
+const progressOf = (id: string, st: Stats): number => {
+  if (id === "first_submit" || id.startsWith("submit")) return st.submitted;
+  if (id.startsWith("ontime")) return st.onTime;
+  if (id.startsWith("streak")) return st.streak;
+  if (id.startsWith("gift")) return st.gifts;
+  if (id.startsWith("comment")) return st.comments;
+  if (id.startsWith("graded")) return st.graded;
+  if (id.startsWith("star")) return st.fiveStars;
+  return id === "allgraded" && st.items > 0 && st.graded >= st.items ? 1 : 0;
+};
 
 on("GET", "/activities/:id/farm", async (c, [id]): Promise<FarmView> => {
   const a = await access(c, id);
   needActive(a);
   const db = c.env.DB;
-  const [st, w, claimed] = await Promise.all([statsOf(db, id, c.sub), wallet(db, c.sub), db.prepare("SELECT reason FROM coin_ledger WHERE member_id = ? AND ref = ? AND reason LIKE 'task:%'").bind(c.sub, id).all<Row>()]);
+  const [st, w, claimed, rules, earned] = await Promise.all([statsOf(db, id, c.sub), wallet(db, c.sub), db.prepare("SELECT reason FROM coin_ledger WHERE member_id = ? AND ref = ? AND reason LIKE 'task:%'").bind(c.sub, id).all<Row>(), readCoinRules(db), db.prepare("SELECT COALESCE(SUM(delta), 0) AS t FROM coin_ledger WHERE member_id = ? AND activity_id = ? AND delta > 0").bind(c.sub, id).first<Row>()]);
   const got = new Set(claimed.results.map((r) => String(r.reason).slice(5)));
   const tasks: FarmTask[] = TASKS.map((t) => {
     const progress = Math.min(t.goal, progressOf(t.id, st));
-    return { ...t, progress, done: progress >= t.goal, claimed: got.has(t.id) };
+    return { ...t, reward: rules.tasks[t.id] ?? t.reward, progress, done: progress >= t.goal, claimed: got.has(t.id) };
   });
   const badges: FarmBadge[] = [
     { id: "seed", name: "第一顆種子", note: "開始準備第 1 份作業", done: st.started >= 1 },
@@ -174,7 +183,7 @@ on("GET", "/activities/:id/farm", async (c, [id]): Promise<FarmView> => {
     { id: "chatty", name: "話匣子", note: "留言 3 次", done: st.comments >= 3 },
     { id: "all", name: "整片收成", note: "全部作業都被評分", done: st.items > 0 && st.graded >= st.items },
   ];
-  return { ...w, streak: st.streak, tasks, badges };
+  return { ...w, earned: n(earned?.t), submitCoin: rules.submit, streak: st.streak, tasks, badges };
 });
 on("POST", "/activities/:id/tasks/:task/claim", async (c, [id, task]) => {
   const a = await access(c, id);
@@ -185,7 +194,7 @@ on("POST", "/activities/:id/tasks/:task/claim", async (c, [id, task]) => {
   const st = await statsOf(c.env.DB, id, c.sub);
   if (progressOf(t.id, st) < t.goal) fail(400, "任務還沒完成");
   try {
-    await c.env.DB.prepare("INSERT INTO coin_ledger (id, member_id, activity_id, delta, reason, ref) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), c.sub, id, t.reward, `task:${t.id}`, id).run();
+    await c.env.DB.prepare("INSERT INTO coin_ledger (id, member_id, activity_id, delta, reason, ref) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), c.sub, id, (await readCoinRules(c.env.DB)).tasks[t.id] ?? t.reward, `task:${t.id}`, id).run();
   } catch {
     fail(400, "這個獎勵已經領過了");
   }
@@ -404,7 +413,7 @@ on("GET", "/activities/:id/certificate", async (c, [id]): Promise<Certificate> =
   const st = await statsOf(db, id, c.sub);
   const closed = a.activity.status === "closed";
   const allDone = st.items > 0 && st.graded >= st.items;
-  const total = n((await db.prepare("SELECT COALESCE(SUM(s.points), 0) AS t FROM submissions s JOIN items i ON i.id = s.item_id WHERE s.activity_id = ? AND s.member_id = ? AND s.status = 'graded' AND i.in_total = 1").bind(id, c.sub).first<Row>())?.t);
+  const earnedCoins = n((await db.prepare("SELECT COALESCE(SUM(delta), 0) AS t FROM coin_ledger WHERE member_id = ? AND activity_id = ? AND delta > 0").bind(c.sub, id).first<Row>())?.t);
   const g = a.m?.groupId ? await db.prepare("SELECT name FROM groups WHERE id = ?").bind(a.m.groupId).first<Row>() : null;
   const me = (await names(db, [c.sub])).get(c.sub);
   const eligible = a.role === "student" && (closed || allDone);
@@ -413,7 +422,8 @@ on("GET", "/activities/:id/certificate", async (c, [id]): Promise<Certificate> =
     reason: eligible ? "" : a.role !== "student" ? "證書是頒給學員的" : "作業結束，或全部作業都被評分後就能領證書",
     name: me?.name || "學員",
     title: String(a.activity.title),
-    total: Math.round(total * 10) / 10,
+    // 課程結束的個人總成績＝這門課程獲得的金幣（杜杜龍 2026-12-03）
+    total: earnedCoins,
     houseName: g ? String(g.name) : null,
     issuedOn: taipeiDay(),
   };

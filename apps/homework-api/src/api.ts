@@ -18,6 +18,7 @@ import "./routes/system.ts";
 import "./routes/backups.ts";
 import "./routes/farm.ts";
 import "./routes/garden.ts";
+import "./routes/coins.ts";
 import "./routes/music.ts";
 import "./routes/levels.ts";
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
