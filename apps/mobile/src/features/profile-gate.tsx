@@ -5,9 +5,14 @@ import { ProfilePrompt } from "./profile-prompt";
 
 /**
  * 「完善個人資料」上拉選單的共用開關（杜杜龍 2026-11-19）：首頁與設定頁都用它。
- * 系統、中心、獎銜有缺時，每次切換進到首頁或設定頁都會自動彈出（關掉後再切換分頁會再彈出，直到填完）；
- * 點上方的個人名片也能手動開啟。要改規則只改這個檔案。
+ * 資料有缺時自動彈出（每次開啟 App 只彈一次，見下）；點上方的個人名片也能手動開啟。要改規則只改這個檔案。
  */
+/**
+ * 每次開啟 App 只自動彈出一次（杜杜龍 2026-12-03 改：以前每次切換到首頁或設定頁都會再彈，關掉後又彈出來，要按兩次才關得掉、也進不了設定頁）。
+ * 關掉之後就不再自動彈出，可以正常進設定頁；要補資料請點上方個人名片手動開啟。
+ */
+const autoShown = new Set<string>();
+
 export function useProfileGate(member: Member | null | undefined) {
   const [open, setOpen] = useState(false);
   const memberRef = useRef(member);
@@ -19,7 +24,10 @@ export function useProfileGate(member: Member | null | undefined) {
     const m = memberRef.current;
     if (!pending.current || !m) return;
     pending.current = false;
-    if (!m.demo && m.profileMissing?.length) setOpen(true);
+    if (!m.demo && m.profileMissing?.length && !autoShown.has(m.sub)) {
+      autoShown.add(m.sub);
+      setOpen(true);
+    }
   }, []);
   useFocusEffect(
     useCallback(() => {
