@@ -512,20 +512,20 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                           <Label text={k === "upline_platinum" ? "上手白金" : "上手鑽石"} />
                           <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
                          </Row>
+                         {uplineFocus === k && upList.length ? (
+                          <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
+                            <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 150 }}>
+                              {upList.map((x) => (
+                                <Pressable key={x} onPress={() => (set(k)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
+                                  <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12, lineHeight: 16 }}>{x}</AppText>
+                                </Pressable>
+                              ))}
+                            </ScrollView>
+                          </View>
+                         ) : null}
                         </View>
                       ))}
                     </View>
-                    {uplineFocus && upList.length ? (
-                      <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface }]}>
-                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 160 }}>
-                          {upList.map((x) => (
-                            <Pressable key={x} onPress={() => (set(uplineFocus)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 32 }]}>
-                              <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12 }}>{x}</AppText>
-                            </Pressable>
-                          ))}
-                        </ScrollView>
-                      </View>
-                    ) : null}
                     {/* 順序：獎銜 > 系統 > 中心（杜杜龍 2026-11-22）。獎銜一律可選；中心只有系統是寰宇才能選。 */}
                     <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, zIndex: 30, alignItems: "flex-start" }}>
                       {colBox(
