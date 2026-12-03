@@ -118,7 +118,8 @@ function DetailCard({ m, info, loading, onClose, top }: { m: GlobalGardenMember;
   const [open, setOpen] = useState<"course" | "picks" | null>(null);
   const cur = m.courses.find((c) => c.id === course);
   const visit = () => {
-    if (!cur) return flash("還沒有參加任何課程", "沒有花園可以參觀");
+    // 沒有課程的人也能進他的花園（空花圃，但有他的小動物、裝飾與等級）：網址用 none 代替課程編號
+    if (!cur) return router.push(`/garden/none/${m.memberId}` as never);
     router.push((m.mine ? `/activity/${cur.id}` : `/garden/${cur.id}/${m.memberId}`) as never);
   };
   return (

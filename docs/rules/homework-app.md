@@ -296,3 +296,4 @@
 - **任務頁一律顯示**（不用加入課程）：上面是「全站任務」（`GLOBAL_TASKS`，`routes/gtasks.ts`；`GET /farm/tasks`、`POST /farm/tasks/:task/claim`），下面才是「這門課程的任務」（有課程才有）。取代前面「任務顯示加入課程後才有…」的說明。
 - 目前 8 個：逛後花園、觀摩別人的花園 1／5／10 位（`/garden/:member/course/:id` 看別人才算，同一人只算一次）、觀摩優秀作品 1／5 件（看別人的優秀作品 `/submissions/:id` 才算）、第一次買商店東西、加入第一門課程。行為記在 `member_events`（migration 0020，納入備份與刪帳號；新增行為用 `noteEvent()`）。
 - **每個全站任務整個 App 只能領一次**（`coin_ledger` reason `gtask:<id>`、`activity_id` 空白），**不算進任何一門課程的總成績**；獎勵數量和課程任務一樣由超級管理員在「金幣獎勵」設定頁調整（`CoinRules.tasks` 同時放課程任務與全站任務）。新增全站任務：加進 `GLOBAL_TASKS`＋`gtasks.ts` 的 `progress()`。
+- **沒有課程的人也能進他的花園**（杜杜龍 2026-12-03）：後花園名片按「進入我的花園／參觀他的花園」，沒有課程時進 `/garden/none/<會員編號>`（`app/garden/[id]/[member].tsx` 以 `id === "none"` 處理）：唯讀的中央花園、空花圃，有他的小動物、裝飾、等級與旗桿國旗，不會再跳出「還沒有參加任何課程」的提示。
