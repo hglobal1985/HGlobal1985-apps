@@ -1,6 +1,6 @@
 /**
- * 後花園地圖（杜杜龍 2026-12-02）：同一份作業所有同學的花園，一整張可左右上下拖曳、可放大縮小的地圖。
- * - 地球雕塑在正中央，四周是萬國旗；分數高的花園最靠近中央，一圈一圈往外擴張（位置由後端每天結算一次）。
+ * 後花園地圖（杜杜龍 2026-12-03 改版）：不分課程，所有課程的所有人的花園，一整張可左右上下拖曳、可放大縮小的地圖。
+ * - 地球雕塑在正中央，四周是萬國旗；經驗值高的花園最靠近中央，一圈一圈往外擴張（位置由後端依經驗值即時排序）。
  * - 操作（手機優先）：單指拖曳＝移動、雙指＝縮放、右下角「＋」「－」鈕、「回我的花園」鈕、小地圖（點一下跳過去）；網頁滾輪也能縮放。
  * - 效能：只畫螢幕看得到的花園；縮很小時只畫色點，中等大小畫花園外觀，放大才畫名字與細節。
  * - 點一座花園＝下方浮出詳細卡片（名次升降、分數、優秀作品）；優秀作品直接點開看。
@@ -8,7 +8,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { ScopedSvgXml } from "./svg-ids";
-import { GARDEN_CELL, gardenLayout, type GardenMember, type GardenTeacher } from "@homework/contract";
+import { GARDEN_CELL, gardenLayout, type GlobalGardenMember as GardenMember } from "@homework/contract";
 import { Avatar } from "@/kit";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
@@ -39,95 +39,49 @@ function SpinGlobe() {
   );
 }
 
-/**
- * 班主任與助教（杜杜龍 2026-12-02）：不排名、沒有花園縮圖，在地球上方的空白處、和廣場圓形邊緣重疊的位置排成一列，
- * 只顯示頭像、名字和獎銜（獎銜是 Amway 資料，只有本人看得到自己的）；人多時一列放 5 位，往上多排幾列。
- */
-/** 班主任專屬的小皇冠（金色三尖冠＋三顆寶石，畫在頭像上方）。 */
+/** 班主任／助教專屬的小皇冠（金色三尖冠＋三顆寶石）；鑽石（含）以上獎銜的小鑽石。 */
 const CROWN_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><path d="M4 26 L2 8 L14 17 L24 3 L34 17 L46 8 L44 26 Z" fill="#ffd23a" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><rect x="4" y="25" width="40" height="6" rx="2" fill="#ffb300" stroke="#4a3a5a" stroke-width="3"/><circle cx="24" cy="16" r="3" fill="#ff4d6d" stroke="#4a3a5a" stroke-width="1.6"/><circle cx="13" cy="21" r="2.2" fill="#4dabf7" stroke="#4a3a5a" stroke-width="1.4"/><circle cx="35" cy="21" r="2.2" fill="#69db7c" stroke="#4a3a5a" stroke-width="1.4"/></svg>`;
-
-function Teachers({ teachers, selected, onPick }: { teachers: GardenTeacher[]; selected: string | null; onPick: (t: GardenTeacher) => void }) {
-  if (!teachers.length) return null;
-  const PER_ROW = 5;
-  const W = 124;
-  return (
-    <>
-      {teachers.map((t, i) => {
-        const row = Math.floor(i / PER_ROW);
-        const inRow = Math.min(PER_ROW, teachers.length - row * PER_ROW);
-        const col = i % PER_ROW;
-        const x = (col - (inRow - 1) / 2) * W;
-        const y = -PLAZA_R + 6 - row * 140;
-        return (
-          <Pressable key={t.memberId} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`${t.name}班主任，點一下看資訊`} style={{ position: "absolute", left: x - W / 2, top: y - 62, width: W, alignItems: "center" }}>
-            <View style={{ marginBottom: -8, zIndex: 2 }}>
-              <ScopedSvgXml xml={CROWN_XML} width={44} height={30} />
-            </View>
-            <View style={{ borderWidth: 4, borderColor: selected === t.memberId ? "#ff6f91" : "#ffb300", borderRadius: 34, overflow: "hidden", backgroundColor: "#fff" }}>
-              <Avatar name={t.name} url={t.avatarUrl} sizePx={AV} />
-            </View>
-            <View style={{ marginTop: 2, backgroundColor: "#fff2b8", borderWidth: 2.5, borderColor: INK, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 1, maxWidth: W }}>
-              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "900", color: INK }}>{`${t.name} 班主任`}</Text>
-            </View>
-            {t.rank ? (
-              <View style={{ marginTop: 2, backgroundColor: "#ffb347", borderWidth: 2, borderColor: INK, borderRadius: 10, paddingHorizontal: 6 }}>
-                <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "900", color: INK }}>{t.rank}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </>
-  );
+const DIAMOND_XML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36"><path d="M10 3 L30 3 L38 14 L20 34 L2 14 Z" fill="#7fd8ff" stroke="#4a3a5a" stroke-width="3" stroke-linejoin="round"/><path d="M2 14 L38 14 M14 14 L20 3 L26 14 M14 14 L20 34 L26 14" fill="none" stroke="#4a3a5a" stroke-width="2" stroke-linejoin="round"/><path d="M13 7 L17 7 L14 12 Z" fill="#fff" opacity=".85"/></svg>`;
+/** 獎銜是不是「鑽石」以上（中央的獎銜名稱含鑽、皇冠、創辦人／F）。 */
+export const isDiamondUp = (rank: string | null | undefined): boolean => !!rank && (/鑽|皇冠|創辦人|Diamond|Crown/i.test(rank) || rank === "F");
+export function CrownIcon({ w }: { w: number }) {
+  return <ScopedSvgXml xml={CROWN_XML} width={w} height={(w * 30) / 44} />;
+}
+export function DiamondIcon({ w }: { w: number }) {
+  return <ScopedSvgXml xml={DIAMOND_XML} width={w} height={(w * 36) / 40} />;
 }
 
-/** 組長／副組長標籤：放在名字右邊同一列（杜杜龍 2026-12-02）。 */
-function RoleBadge({ m, size }: { m: GardenMember; size: number }) {
-  if (!m.isLeader && !m.isVice) return null;
-  return (
-    <View style={{ flexShrink: 0, marginLeft: size * 0.3, backgroundColor: m.isLeader ? "#ffc928" : "#9ae6a0", borderWidth: Math.max(1.5, size / 7), borderColor: INK, borderRadius: size * 0.7, paddingHorizontal: size * 0.4 }}>
-      <Text style={{ fontSize: size, fontWeight: "900", color: INK }}>{m.isLeader ? "組長" : "副組長"}</Text>
-    </View>
-  );
-}
-
-/** 單座花園（memo：地圖移動時不重畫）。 */
-const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; selected: boolean; onPick: (m: GardenMember) => void }) {
+/** 單座花園（memo：地圖移動時不重畫）。班主任／助教與學員一樣的名字膠囊，只多一頂皇冠；鑽石以上獎銜多一顆鑽石（杜杜龍 2026-12-03）。 */
+const Tile = memo(function Tile({ m, x, y, lod, selected, diamond, onPick }: { m: GardenMember; x: number; y: number; lod: 0 | 1 | 2; selected: boolean; diamond: boolean; onPick: (m: GardenMember) => void }) {
   const xml = useMemo(() => (lod ? gardenSvg(m) : ""), [m, lod]);
   const gold = m.picks.length > 0;
   if (lod === 0) {
-    // 縮很小：改用他的頭像（尺寸與班主任的頭像一樣大；金邊＝有優秀作品、藍邊＝我，粉紅環＝選中），名字仍然顯示（杜杜龍 2026-12-02）
+    // 縮很小：改用他的頭像（金邊＝有優秀作品、藍邊＝我，粉紅環＝選中），名字仍然顯示並跟著地圖縮小
     const d = AV + 8;
     return (
-      <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，第 ${m.pos} 名`} style={{ position: "absolute", left: x - 90, top: y - d / 2, width: 180, alignItems: "center" }}>
+      <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}，等級 ${m.level}`} style={{ position: "absolute", left: x - 90, top: y - d / 2 - 22, width: 180, alignItems: "center" }}>
+        <View style={{ height: 30, marginBottom: -8, zIndex: 2 }}>{m.staff ? <CrownIcon w={44} /> : null}</View>
         <View style={{ borderWidth: 4, borderColor: selected ? "#ff6f91" : m.mine ? "#3d8bf2" : gold ? "#ffc928" : INK, borderRadius: d / 2, overflow: "hidden", backgroundColor: "#fff" }}>
           <Avatar name={m.name} url={m.avatarUrl} sizePx={AV} />
         </View>
-        {/* 名字跟著地圖一起縮小（杜杜龍 2026-12-02：縮小時名字也要在） */}
-        <View style={{ marginTop: 4, flexDirection: "row", alignItems: "center", maxWidth: 180 }}>
+        <View style={{ marginTop: 4, flexDirection: "row", alignItems: "center", gap: 6, maxWidth: 180 }}>
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 30, fontWeight: "900", color: m.mine ? "#1d4f9c" : INK, textShadowColor: "#fffdf0", textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</Text>
-          <RoleBadge m={m} size={20} />
+          {diamond ? <DiamondIcon w={26} /> : null}
         </View>
       </Pressable>
     );
   }
   return (
-    <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}的花園，第 ${m.pos} 名${gold ? "，有優秀作品" : ""}`} style={{ position: "absolute", left: x - TILE / 2, top: y - TILE / 2, width: TILE, height: TILE + 30 }}>
+    <Pressable onPress={() => onPick(m)} accessibilityRole="button" accessibilityLabel={`${m.name}的花園，等級 ${m.level}${gold ? "，有優秀作品" : ""}`} style={{ position: "absolute", left: x - TILE / 2, top: y - TILE / 2, width: TILE, height: TILE + 30 }}>
       <ScopedSvgXml xml={xml} width={TILE} height={TILE} />
-      {/* 名次牌：左下角圓牌＋升降箭頭 */}
-      <View style={{ position: "absolute", left: 2, top: TILE - 34, flexDirection: "row", alignItems: "center", gap: 2 }}>
-        <View style={{ minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 5, backgroundColor: m.pos <= 3 ? "#ffc928" : "#fff2b8", borderWidth: 3, borderColor: INK, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>{m.pos}</Text>
-        </View>
-        {m.prevPos != null && m.prevPos !== m.pos ? <Text style={{ fontSize: 16, fontWeight: "900", color: m.pos < m.prevPos ? "#2f9e44" : "#e03131" }}>{m.pos < m.prevPos ? "▲" : "▼"}</Text> : null}
-      </View>
       {lod >= 1 ? (
         <View style={{ position: "absolute", left: -20, right: -20, top: TILE - 6, alignItems: "center" }} pointerEvents="none">
-          {/* 名字膠囊左邊放他的頭像（杜杜龍 2026-12-02） */}
+          {/* 名字膠囊：頭像、（皇冠）、名字、（鑽石）；顏色對所有人一樣，只有我是藍色 */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: m.mine ? "#3d8bf2" : "rgba(255,253,240,.94)", borderWidth: 2.5, borderColor: INK, borderRadius: 14, paddingLeft: 2, paddingRight: 8, paddingVertical: 1, maxWidth: TILE + 40 }}>
             <View style={{ borderRadius: 11, overflow: "hidden", backgroundColor: "#fff" }}><Avatar name={m.name} url={m.avatarUrl} sizePx={22} /></View>
+            {m.staff ? <CrownIcon w={20} /> : null}
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: "900", color: m.mine ? "#fff" : INK }}>{m.mine ? `我・${m.name}` : m.name}</Text>
-            <RoleBadge m={m} size={12} />
+            {diamond ? <DiamondIcon w={16} /> : null}
           </View>
         </View>
       ) : null}
@@ -138,11 +92,11 @@ const Tile = memo(function Tile({ m, x, y, lod, selected, onPick }: { m: GardenM
 
 export type GardenMapHandle = { zoomBy: (f: number) => void; goTo: (x: number, y: number, z?: number) => void };
 
-export function GardenMap({ members, teachers = [], mineId, selected, onPick, onPickTeacher, onBackground, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; teachers?: GardenTeacher[]; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; /** 點班主任頭像（選中的編號與同學共用 selected）。 */ onPickTeacher?: (t: GardenTeacher) => void; /** 點地圖空白處。 */ onBackground?: () => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
+export function GardenMap({ members, diamonds, mineId, selected, onPick, onBackground, size, controlRef, bottomInset = 0, onView }: { members: GardenMember[]; /** 鑽石（含）以上獎銜的會員編號。 */ diamonds: Set<string>; mineId: string | null; selected: string | null; onPick: (m: GardenMember | null) => void; /** 點地圖空白處。 */ onBackground?: () => void; size: { w: number; h: number }; controlRef?: { current: GardenMapHandle | null }; bottomInset?: number; /** 視角改變時通知（小地圖用）。 */ onView?: (v: View3) => void }) {
   const layout = useMemo(() => gardenLayout(members.length), [members.length]);
   const places = useMemo(() => members.map((m, i) => ({ m, ...layout[i] })), [members, layout]);
   const mine = places.find((p) => p.m.memberId === mineId) ?? null;
-  const maxR = useMemo(() => Math.max(PLAZA_R + 40 + Math.ceil(teachers.length / 5) * 140, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout, teachers.length]);
+  const maxR = useMemo(() => Math.max(PLAZA_R + 40, ...layout.map((p) => Math.hypot(p.x, p.y) + GARDEN_CELL)), [layout]);
 
   // 視角：世界座標 (0,0)＝地球。tx、ty＝世界原點在螢幕上的位置；z＝放大倍率。
   const startView = useMemo<View3>(() => {
@@ -262,9 +216,8 @@ export function GardenMap({ members, teachers = [], mineId, selected, onPick, on
           <ScopedSvgXml xml={bgXml} width={2 * maxR} height={2 * maxR} />
         </View>
         <SpinGlobe />
-        <Teachers teachers={teachers} selected={selected} onPick={(t) => onPickTeacher?.(t)} />
         {visible.map((p) => (
-          <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} selected={selected === p.m.memberId} onPick={onPick} />
+          <Tile key={p.m.memberId} m={p.m} x={p.x} y={p.y} lod={lod} selected={selected === p.m.memberId} diamond={diamonds.has(p.m.memberId)} onPick={onPick} />
         ))}
       </View>
     </View>

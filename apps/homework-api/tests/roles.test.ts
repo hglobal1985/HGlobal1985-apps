@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { GardenView, PeopleView } from "../src/contract.ts";
+import type { PeopleView } from "../src/contract.ts";
 import type { Env } from "../src/env.ts";
 import { createTestDb, memR2 } from "./sqlite-d1.ts";
 
@@ -56,10 +56,4 @@ test("簡易數字代碼、副組長、後花園老師與組長標示、日期�
   assert.equal(cv.activity.joinCode, "2");
   assert.equal(cv.lessons.length, 1);
   assert.equal((await call<{ groupName: string }>("admin1", "GET", "/join/2/1")).data.groupName, "第 1 組");
-  // 後花園：組長標示、老師出現在 teachers
-  const g = (await call<GardenView>("amy", "GET", `/activities/${id}/garden`)).data;
-  assert.equal(g.members.find((m) => m.memberId === "amy")?.isLeader, true);
-  assert.equal(g.members.find((m) => m.memberId === "bob")?.isVice, true);
-  assert.ok(g.teachers.some((t) => t.memberId === "admin1"));
-  assert.ok(!g.members.some((m) => m.memberId === "admin1"), "老師不排名");
 });

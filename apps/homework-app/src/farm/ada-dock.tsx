@@ -166,7 +166,7 @@ const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && 
 export function pageName(p: string): string {
   if (isHallPath(p)) return "交誼廳";
   if (p.startsWith("/activity/")) return "大花園";
-  if (/^\/garden\/[^/]+$/.test(p)) return "後花園";
+  if (p === "/garden") return "後花園";
   if (p.startsWith("/garden/")) return "他的花園";
   if (p.startsWith("/item/")) return "作業";
   if (p.startsWith("/me")) return "我的";
@@ -224,9 +224,9 @@ export function AdaDock() {
   const top = insets.top + 6;
   // 交誼廳是起點，沒有地方可以返回，所以不顯示返回鈕（杜杜龍 2026-12-02：「關閉」會誤導）
   const hall = isHallPath(path);
-  const garden = /^\/garden\/([^/]+)$/.exec(path);
+  const garden = path === "/garden";
   // 會回到哪一頁：後花園地圖＝交誼廳、信箱＝按「班主任回覆」之前的那一頁、其他＝瀏覽軌跡的上一頁（沒有就回交誼廳）
-  const target = garden ? hallHref(garden[1]!) : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
+  const target = garden ? "/" : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 70 }]}>
       {hasTopBar || garden || path === "/notices" ? null : (
@@ -237,7 +237,7 @@ export function AdaDock() {
       {hall ? null : (
         <View style={{ position: "absolute", right: 6, top }}>
           <FloatBtn tone="close" icon={<Mci name="arrow-left-bold" size={30} color="#fff" />} label={pageName(String(target))} a11y={`返回${pageName(String(target))}`} onPress={() => {
-            if (garden) router.replace(hallHref(garden[1]!));
+            if (garden) router.replace("/");
             else if (path === "/notices" && mailFrom) router.replace(mailFrom as never);
             else goBack();
           }} />

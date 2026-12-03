@@ -37,13 +37,6 @@ export const verifyAccessToken = (token: string): Promise<string | null> => veri
 const serviceClient = createServiceClient(CENTRAL, APP_ID, () => centralFetch);
 export const lookupContactEmails = serviceClient.lookupContactEmails;
 /**
- * 後花園點一位同學時顯示的獎銜與中心（杜杜龍 2026-12-02 核准顯示他人獎銜、中心）：服務金鑰＋members/lookup（fields rank、education_center，use=display）。
- * 要杜杜龍在中央「平台設定」替這款 App 勾選 rank、education_center；沒勾或讀不到就是 null（畫面不顯示）。只放記憶體 10 分鐘，不寫資料庫與日誌。
- */
-export async function memberCardInfo(secret: string | undefined, sub: string): Promise<{ rank: string | null; center: string | null }> {
-  return (await memberCardInfos(secret, [sub])).get(sub) ?? { rank: null, center: null };
-}
-/**
  * 一批會員的獎銜與中心（杜杜龍 2026-12-02：後花園點同學的資訊卡不能等很久，也不能時有時無）：後花園一開就整批查好（一次 members/lookup，最多 100 人一包），
  * 記憶體快取 10 分鐘；整批都沒回應（逾時、中央暫時忙碌）時立刻再試一次。查不到的人這次不快取，下次再查。
  */

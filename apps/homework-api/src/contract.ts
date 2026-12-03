@@ -398,38 +398,41 @@ export type ShowcaseEntry = { submissionId: string; name: string; itemName: stri
 export type Certificate = { eligible: boolean; reason: string; name: string; title: string; total: number; houseName: string | null; issuedOn: string };
 
 // ───────────── 後花園（杜杜龍 2026-12-02） ─────────────
-/** 班主任標記的優秀作品（原展覽館）：後花園裡有明顯記號，點了看作品。 */
-export type GardenPick = { submissionId: string; itemName: string; lessonTitle: string };
-/** 一位同學的花園。crops＝每個作業項目一個字：g 已評分、s 已送出、d 草稿、r 退回、n 還沒開始（依堂次、項目順序）。 */
-export type GardenMember = {
+/** 老師標記的優秀作品（原展覽館）：後花園裡每件一顆金星，名片可下拉看全部（綜合所有課程）。 */
+export type GardenPick = { submissionId: string; itemName: string; lessonTitle: string; courseId: string; courseTitle: string };
+/**
+ * 後花園裡的一位（杜杜龍 2026-12-03：不分課程，所有課程的所有人；班主任、助教與學員一視同仁）。
+ * pos＝依經驗值（跨課程累計）由內而外的位置，1＝最靠近中央；crops 是「完成度分數最高課程」的每個作業項目一個字：g 已評分、s 已送出、d 草稿、r 退回、n 還沒開始。
+ */
+export type GlobalGardenMember = {
   memberId: string;
   name: string;
   avatarUrl: string | null;
-  /** 位置編號（每天結算一次）：1＝最靠近中央。 */
   pos: number;
-  /** 前一天結算時的位置（沒有紀錄為 null）；pos 比它小＝上升。 */
-  prevPos: number | null;
-  /** 總分：只有班主任、本人，或作業設定「同組互看分數」開著時才給（排名位置一律公開）。 */
-  total: number | null;
-  mine: boolean;
-  groupName: string | null;
-  isLeader: boolean;
-  isVice: boolean;
-  /** 跨課程累積的等級（地圖縮到最小時用等級小圖示代替小圓點）。 */
+  xp: number;
   level: number;
-  /** 這一級已累積的經驗值與升級所需（頂端個人資訊卡的進度條用）。 */
   levelInto: number;
   levelNeed: number;
+  mine: boolean;
+  /** 在任何一門課程當班主任或助教（名字旁有皇冠）。 */
+  staff: boolean;
+  /** 參加的課程，依完成度分數由高到低（第一個是預設參觀的課程）。 */
+  courses: { id: string; title: string; score: number }[];
   crops: string;
   pet: string | null;
-  /** 買過的所有小動物與裝飾（買了就自動套用在所有課程的中央花園，不需要另外裝備；杜杜龍 2026-12-02）。 */
+  /** 買過的所有小動物與裝飾（買了就自動套用在所有課程的中央花園）。 */
   pets: string[];
   decos: string[];
   picks: GardenPick[];
+  /** 最早加入時間（同經驗值時先加入的在內圈；伺服器排序用）。 */
+  joined: string;
 };
-/** 後花園的班主任／助教：不排名，只顯示頭像、名字、獎銜（獎銜只有本人看得到自己的，其他人為 null）。 */
-export type GardenTeacher = { memberId: string; name: string; avatarUrl: string | null; rank: string | null };
-export type GardenView = { day: string; teachers: GardenTeacher[]; lessons: { title: string; items: number }[]; scoresVisible: boolean; members: GardenMember[] };
+export type GlobalGardenView = { members: GlobalGardenMember[] };
+/** 參觀某位的某一門課程花園（唯讀）。status＝他的繳交狀態（沒有紀錄為 null）。 */
+export type MemberCourseView = {
+  activity: { id: string; title: string; periodUnit: string; theme: string };
+  lessons: { id: string; title: string; dueAt: string | null; items: { id: string; name: string; inTotal: boolean; status: string | null; points: number | null }[] }[];
+};
 
 /**
  * 花園地圖排版（App 與測試共用）：地球在中央（0,0），第 1 名最靠近，一圈一圈往外擴張；每一圈放得下幾座花園由圈的周長決定。

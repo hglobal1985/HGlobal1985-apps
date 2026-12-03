@@ -3,7 +3,7 @@
  * 商店買的小動物坐在石牆上、風景裝飾（彩虹、花圃）圍著花壇；有班主任標記的優秀作品就在右上角掛一顆發光的金星。
  * 全部是 SVG 文字（viewBox -75～75），一座花園一張小圖，縮放時不糊。
  */
-import type { GardenMember } from "@homework/contract";
+import type { GlobalGardenMember } from "@homework/contract";
 
 const INK = "#4a3a5a";
 const arc = (r: number, a0: number, a1: number) => {
@@ -29,7 +29,7 @@ const pet = (id: string) => {
 };
 
 /** 一座花園的 SVG（viewBox -75 -75 150 150）。 */
-export function gardenSvg(m: GardenMember): string {
+export function gardenSvg(m: Pick<GlobalGardenMember, "decos" | "crops" | "pet" | "picks" | "mine">): string {
   let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -75 150 150">`;
   if (m.decos.includes("deco_rainbow")) {
     ["#ff5d5d", "#ffa94d", "#ffe14d", "#6fd36f", "#4da6ff", "#8a6bff"].forEach((c, i) => {
@@ -61,8 +61,8 @@ export function gardenSvg(m: GardenMember): string {
   if (m.picks.length) {
     // 優秀作品（杜杜龍 2026-12-02）：一件一顆金星，環繞在花園外圈，最多一圈；星星太多就自動縮小（不疊成第二圈）
     const n = m.picks.length;
-    const R = 64;
-    const rs = Math.min(8, ((2 * Math.PI * R) / n) * 0.46); // 星星外半徑：依一圈放得下的間距縮小
+    const R = 62;
+    const rs = Math.min(12, ((2 * Math.PI * R) / n) * 0.5); // 星星外半徑：增大（杜杜龍 2026-12-03），依一圈放得下的間距縮小
     const k = rs / 13;
     for (let i = 0; i < n; i += 1) {
       const a = (i / n) * Math.PI * 2 - Math.PI / 2;
