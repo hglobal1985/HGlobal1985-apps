@@ -4,7 +4,7 @@ import { useBorderW } from "@/lib/elder-mode";
 import { trackFeature } from "@/lib/feature-track";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { type HostInstance, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
 import { openAccountCenter } from "@/features/account-link";
 import { PushSwitchRow } from "@/features/push-switch";
@@ -95,7 +95,7 @@ function Input({ value, onChange, placeholder }: { value: string; onChange: (v: 
   const bw = useBorderW(1);
   const faded = useContext(FadedForm);
   const compact = useContext(CompactForm);
-  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" editable={!faded} style={[styles.input, compact ? { fontSize: 12, minHeight: 32, paddingVertical: 4 } : null, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
+  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" returnKeyType="done" enterKeyHint="done" blurOnSubmit editable={!faded} style={[styles.input, compact ? { fontSize: 12, minHeight: 32, paddingVertical: 4 } : null, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
 }
 
 /** 與中央會員相同的「無」勾選框：只寫一個字「無」，排在輸入框／下拉選單右邊。 */
@@ -160,12 +160,45 @@ function formComplete(d: View_ | null): boolean {
   return !hg || !!v.education_center.trim();
 }
 
+/** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
+function useTyping(): boolean {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const set = (v: boolean) => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setTyping(v), v ? 0 : 120);
+    };
+    if (Platform.OS === "web") {
+      const isField = (el: Element | null) => !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+      const on = () => set(isField(document.activeElement));
+      document.addEventListener("focusin", on);
+      document.addEventListener("focusout", on);
+      on();
+      return () => {
+        document.removeEventListener("focusin", on);
+        document.removeEventListener("focusout", on);
+        if (t) clearTimeout(t);
+      };
+    }
+    const a = Keyboard.addListener("keyboardDidShow", () => set(true));
+    const b = Keyboard.addListener("keyboardDidHide", () => set(false));
+    return () => {
+      a.remove();
+      b.remove();
+      if (t) clearTimeout(t);
+    };
+  }, []);
+  return typing;
+}
+
 export function ProfilePrompt({ onClose, initial: first, inline = false, focusMissing = false }: { onClose: () => void; initial?: View_ | null; inline?: boolean; /** 資料載入後，標出沒填的欄位並捲到第一個（至尊模式登入後自動帶到模式頁，杜杜龍 2026-11-24）。 */ focusMissing?: boolean }) {
   /** 一欄由上往下排（至尊模式頁，字放大後三欄橫排會被擠爛）；上拉選單版維持原本的緊湊三欄。 */
   const stack = inline;
   const bwWarn = useBorderW(2);
   const { c } = useTheme();
   const { height: winH, width: winW } = useWindowDimensions();
+  const typing = useTyping() && !inline; // 上拉面板打字時：收起推播列與「關閉／儲存」，把高度讓給表單（杜杜龍 2026-12-03 方案 A）
   const { invalidate, refreshMember } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -455,7 +488,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     // 上拉選單（杜杜龍 2026-11-18：取消置中彈窗）：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
     <Wrap inline={inline} onClose={tryClose} lift={!!openKey || !!uplineFocus}>
       <Body inline={inline} lift={!!openKey || !!uplineFocus} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
-          {stack ? null : <AccountCenterLink />}
+          {stack || typing ? null : <AccountCenterLink />}
           {msg ? (
             <AppText variant="caption" tone={msg.ok ? "success" : "danger"} numberOfLines={2}>
               {msg.text}
@@ -472,7 +505,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
             <CompactForm.Provider value={!stack}>
             <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.8 } : null]} accessibilityState={{ disabled: readOnly }}>
               {/* 手機推播（杜杜龍 2026-12-03：移到最上面一整列，不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示）。 */}
-              {stack ? null : <PushSwitchRow banner compact />}
+              {stack || typing ? null : <PushSwitchRow banner compact />}
               {/* 真實姓名（左）＋會員編號（右）同一列；勾了「非 Amway 會員」只剩真實姓名（杜杜龍 2026-12-03）。 */}
               <View style={[styles.amwayCard, { zIndex: openKey || uplineFocus ? 500 : 5 }, inline ? { padding: 0 } : { backgroundColor: c.surfaceMuted }]}>
                 <View style={stack ? { gap: space.sm } : { flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
@@ -567,7 +600,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           <AppText>{incomplete ? "會員資料還沒有填完整。要先把資料填完再儲存，還是放棄、直接離開？" : "資料還沒有儲存。請按「儲存」；不想存就按「放棄」，會還原成原本的資料，並留在這一頁。"}</AppText>
         </View>
       ) : null}
-      <View ref={saveBox} collapsable={false} style={styles.actions}>
+      <View ref={saveBox} collapsable={false} style={[styles.actions, typing ? { display: "none" } : null]}>
         {inline ? (
           // 至尊模式頁（杜杜龍 2026-11-25）：檢視狀態＝「編輯｜儲存」同一列（儲存灰掉）；編輯狀態有改動或資料沒填完被攔下時，「放棄」在儲存鈕左邊。
           readOnly ? (
