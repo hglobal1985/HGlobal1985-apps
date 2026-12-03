@@ -83,12 +83,15 @@ function Row({ bad, z, fixed, anchor, children }: { bad?: boolean; z?: number; /
 
 /** 已經填寫、鎖住不能改的欄位（會員中心內嵌的個人資料）：欄位框已經是淡化效果，文字也一樣淡化（杜杜龍 2026-11-26）。 */
 const FadedForm = createContext(false);
+/** 小字版（杜杜龍 2026-12-03）：輸入框、下拉選單的字跟欄位名稱同大（12）；至尊模式（stack）維持大字。 */
+const CompactForm = createContext(false);
 
 function Input({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const { c } = useTheme();
   const bw = useBorderW(1);
   const faded = useContext(FadedForm);
-  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" editable={!faded} style={[styles.input, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
+  const compact = useContext(CompactForm);
+  return <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} autoCapitalize="none" editable={!faded} style={[styles.input, compact ? { fontSize: 12 } : null, { color: faded ? c.textMuted : c.text, borderColor: c.border, borderWidth: bw, backgroundColor: c.surface }]} />;
 }
 
 /** 與中央會員相同的「無」勾選框：只寫一個字「無」，排在輸入框／下拉選單右邊。 */
@@ -332,16 +335,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg({ ok: false, text: "請先把標示的欄位填好，再按儲存" });
     if (Platform.OS === "web" && typeof document !== "undefined") setTimeout(() => document.getElementById(`pf-${firstMissing}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 400);
   }, [focusMissing, data, firstMissing]);
-  // 關閉規則（杜杜龍 2026-12-03）：有打勾就要把欄位全部填完並儲存才關得掉（按鈕、點外面、上一頁都一樣）；取消打勾就能直接關閉。
-  const lockClose = !inline && !!data && amway && (missing.length > 0 || !data.enabled);
-  const tryClose = () => {
-    if (lockClose) {
-      setShowBad(true);
-      setMsg({ ok: false, text: missing.length ? "要把欄位填完並儲存；不是 Amway 會員請勾選「非 Amway 會員」" : "請先按「儲存」；不是 Amway 會員請勾選「非 Amway 會員」" });
-      return;
-    }
-    onClose();
-  };
+  // 不填寫也可以直接關閉（杜杜龍 2026-12-03 改：取消「有勾選就關不掉」；沒填完下次進來仍會自動彈出提醒）。
+  const tryClose = onClose;
   const save = async () => {
     if (missing.length) {
       setShowBad(true);
@@ -415,6 +410,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           <Label text={label} tag={shortTag(tagFor(key, isCenter))} note={isCenter ? noteFor("education_center") : undefined} reserveNote={anyNote} />
           <FieldLine stack={stack}>
           <Dropdown
+                            compact={!stack}
             pop={stack ? undefined : pop}
             keepWidth={blocked || none}
             options={options}
@@ -468,6 +464,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           {!data && !error ? <AppText tone="muted">讀取中…</AppText> : null}
           {data ? (
             <FadedForm.Provider value={readOnly}>
+            <CompactForm.Provider value={!stack}>
             <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.8 } : null]} accessibilityState={{ disabled: readOnly }}>
               {/* 手機推播（杜杜龍 2026-12-03：移到最上面一整列，不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示）。 */}
               {stack ? null : <PushSwitchRow banner compact />}
@@ -494,14 +491,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                   <Icon name={!amway ? "checkbox" : "square-outline"} size={26} color={!amway ? c.accentText : c.textMuted} />
                   <AppText style={{ fontWeight: "800" }}>非 Amway 會員</AppText>
                 </Pressable>
-                <AppText variant="caption" tone="muted">
-                  {amway ? "勾選後只需填真實姓名，其他欄位隱藏" : "已勾選：只需填真實姓名，其他欄位隱藏"}
-                </AppText>
-                {!amway && data.enabled ? (
-                  <AppText variant="caption" tone="muted">
-                    按「儲存」後就不是 Amway 會員，Amway 資料會隱藏，會員編號換回原本的那一組。
-                  </AppText>
-                ) : null}
                 {amway ? (
                   <>
                     {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
@@ -510,7 +499,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                         <View key={k} ref={k === "upline_platinum" ? platBox : diamBox} collapsable={false} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                          <Row fixed anchor={k} bad={showBad && missing.includes(k)}>
                           <Label text={k === "upline_platinum" ? "上手白金" : "上手鑽石"} />
-                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={readOnly ? { color: c.textMuted } : undefined} />
+                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12 }, readOnly ? { color: c.textMuted } : null]} />
                          </Row>
                         </View>
                       ))}
@@ -523,6 +512,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                           <Label text="獎銜" tag={shortTag(tagFor("rank", true))} note={noteFor("rank")} reserveNote={anyNote} />
                           <FieldLine stack={stack}>
                           <Dropdown
+                            compact={!stack}
                             pop={stack ? undefined : "left"}
                             keepWidth={rankNone}
                             options={data.rankOptions.filter((o) => o.value !== "none").map((o) => ({ value: o.value, label: o.label }))}
@@ -560,6 +550,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 ) : null}
               </View>
             </View>
+            </CompactForm.Provider>
             </FadedForm.Provider>
           ) : null}
       </Body>
@@ -598,7 +589,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           ) : null
         ) : (
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label="關閉" icon="close" onPress={tryClose} disabled={lockClose} fullWidth />
+            <Button variant="cancel" label="關閉" icon="close" onPress={tryClose} fullWidth />
           </View>
         )}
         <View style={{ flex: 1 }}>

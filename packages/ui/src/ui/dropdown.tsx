@@ -16,7 +16,7 @@ const FIELD_H = 40;
 /**
  * 自訂下拉選單（不用系統原生選單）：依螢幕剩餘空間自動往下或往上展開；選項超過 12 個時上方有搜尋框。
  */
-export function Dropdown({ options, value, label, disabled, onPick, open, onOpenChange, pop, keepWidth, flow, big }: { /** 至尊模式大尺寸：跟首頁／課程的搜尋框同款（粗綠框、高 80）。 */ big?: boolean; /** 整欄寬度版面；選項一律「浮在上層」蓋住下面的內容，不推動版面（杜杜龍 2026-12-03 永久指示）。 */ flow?: boolean; pop?: "left" | "center" | "right"; /** 勾了「無」等狀態：欄位寬度鎖在勾選前的寬度（杜杜龍 2026-11-23），不隨文字縮短。 */ keepWidth?: boolean; options: { value: string; label: string }[]; value: string; label: string; disabled?: boolean; onPick: (v: string) => void; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function Dropdown({ options, value, label, disabled, onPick, open, onOpenChange, pop, keepWidth, flow, big, compact }: { /** 小字版（跟欄位名稱同字級 12，基本資料視窗用；杜杜龍 2026-12-03）。 */ compact?: boolean; /** 至尊模式大尺寸：跟首頁／課程的搜尋框同款（粗綠框、高 80）。 */ big?: boolean; /** 整欄寬度版面；選項一律「浮在上層」蓋住下面的內容，不推動版面（杜杜龍 2026-12-03 永久指示）。 */ flow?: boolean; pop?: "left" | "center" | "right"; /** 勾了「無」等狀態：欄位寬度鎖在勾選前的寬度（杜杜龍 2026-11-23），不隨文字縮短。 */ keepWidth?: boolean; options: { value: string; label: string }[]; value: string; label: string; disabled?: boolean; onPick: (v: string) => void; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { c } = useTheme();
   const bw = useBorderW(1);
   const bw2 = useBorderW(2);
@@ -42,7 +42,7 @@ export function Dropdown({ options, value, label, disabled, onPick, open, onOpen
   return (
     <View ref={box} collapsable={false} style={flow ? { width: "100%", zIndex: open ? 50 : 1 } : pop ? { alignSelf: "stretch", minWidth: 0, zIndex: open ? 50 : 1 } : { flex: 1, zIndex: open ? 50 : 1 }}>
       <Pressable onLayout={(e) => { if (!keepWidth) lastW.current = Math.round(e.nativeEvent.layout.width); }} onPress={() => !disabled && toggle()} accessibilityRole="button" accessibilityState={{ disabled: !!disabled, expanded: open }} style={[styles.input, big ? { minHeight: ELDER_FIELD.height(), borderWidth: ELDER_FIELD.borderWidth, borderColor: c.accent, borderRadius: ELDER_FIELD.radius } : null, { borderColor: big ? c.accent : c.border, borderWidth: big ? ELDER_FIELD.borderWidth : bw, backgroundColor: disabled ? c.surfaceMuted : c.surface, flexDirection: "row", alignItems: "center", gap: pop ? 2 : space.sm, opacity: disabled ? 0.7 : 1 }, pop ? { paddingHorizontal: 8 } : null]}>
-        <AppText variant={big ? "headline" : undefined} style={pop ? { flex: 1, minWidth: 0 } : { flex: 1 }} numberOfLines={big ? 2 : 1} tone={disabled || !value ? "muted" : undefined}>
+        <AppText variant={big ? "headline" : compact ? "caption" : undefined} style={pop ? { flex: 1, minWidth: 0 } : { flex: 1 }} numberOfLines={big ? 2 : 1} tone={disabled || !value ? "muted" : undefined}>
           {label}
         </AppText>
         <Icon name={open ? "chevron-up" : "chevron-down"} size={pop ? 14 : big ? 28 : 20} color={c.textMuted} />
