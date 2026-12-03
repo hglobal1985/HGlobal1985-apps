@@ -277,10 +277,19 @@ on("GET", "/items/:id/journal", async (c, [id]) => {
 
 // ───────────── 小屋排行與集資包 ─────────────
 on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
-  const a = await access(c, id);
-  needActive(a);
+  // 排行榜開放給所有登入的人看（杜杜龍 2026-12-03）：已開放（進行中／已結束）的課程，不用是成員；草稿仍只有成員與班主任
   const db = c.env.DB;
-  const s = settings(a.activity);
+  const act = await db.prepare("SELECT * FROM activities WHERE id = ?").bind(id).first<Row>();
+  if (!act) return fail(404, "找不到這份作業");
+  const open = act.status === "open" || act.status === "closed";
+  let a: Awaited<ReturnType<typeof access>> | null = null;
+  try {
+    a = await access(c, id);
+    if (!open) needActive(a);
+  } catch (e) {
+    if (!open) throw e;
+  }
+  const s = settings(act);
   const groups = (await db.prepare("SELECT id, name FROM groups WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
   const members = (await db.prepare("SELECT member_id, group_id FROM members WHERE activity_id = ? AND role = 'student' AND status = 'active'").bind(id).all<Row>()).results;
   const totals = new Map<string, number>(
@@ -301,7 +310,7 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     const ms = members.filter((m) => m.group_id === g.id).map((m) => String(m.member_id));
     const total = Math.round(ms.reduce((t, m) => t + (totals.get(m) ?? 0), 0) * 10) / 10;
     const score = ms.length ? Math.round((total / ms.length) * 10) / 10 : 0;
-    return { id: String(g.id), name: String(g.name), total, score, members: ms.length, fundDone: ms.reduce((t, m) => t + [...done].filter((k) => k.startsWith(`${m}|`)).length, 0), fundTotal: ms.length * itemCount, rank: 0, mine: g.id === a.m?.groupId, reward: null as PhysicalReward | null, memberIds: ms };
+    return { id: String(g.id), name: String(g.name), total, score, members: ms.length, fundDone: ms.reduce((t, m) => t + [...done].filter((k) => k.startsWith(`${m}|`)).length, 0), fundTotal: ms.length * itemCount, rank: 0, mine: g.id === a?.m?.groupId, reward: null as PhysicalReward | null, memberIds: ms };
   });
   houses.sort((x, y) => y.score - x.score);
   houses.forEach((h, i) => {
@@ -309,7 +318,7 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
     // 沒有成員的組不算得獎；同分並列名次拿同一份獎勵
     h.reward = h.members ? (rewards.find((r) => r.rank === h.rank)?.reward ?? null) : null;
   });
-  const teacherView = a.teacher;
+  const teacherView = !!a?.teacher;
   const nmAll = teacherView ? await names(db, houses.filter((h) => h.reward).flatMap((h) => h.memberIds)) : null;
   const houseOut = houses.map(({ memberIds, ...h }) => (nmAll && h.reward ? { ...h, memberNames: memberIds.map((m) => nmAll.get(m)?.name || "學員") } : h));
   let personal: RankView["personal"] = null;

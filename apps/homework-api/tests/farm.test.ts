@@ -144,6 +144,10 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
   assert.equal(rank.personal?.[0].name, "amy");
   assert.ok(rank.personal?.some((p) => p.mine));
+  // 排行榜開放給所有人：沒加入這門課的人也看得到（杜杜龍 2026-12-03）
+  const outsider = await call<RankView>("zed", "GET", `/activities/${id}/ranking`);
+  assert.equal(outsider.status, 200);
+  assert.equal(outsider.data.houses[0].mine, false);
 
   // 展覽館：別組也能看被挑選的作品（不含分數）
   assert.equal((await call("cat", "GET", `/submissions/${sub}`)).status, 403);
