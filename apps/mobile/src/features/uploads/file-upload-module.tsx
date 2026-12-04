@@ -37,7 +37,7 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
         try {
           const file: Blob = a.file ?? (await (await fetch(a.uri)).blob());
           const { id } = await api<{ id: string }>("POST", `/admin/courses/${courseId}/material-audio?name=${encodeURIComponent(a.name)}`);
-          await uploadPickedAudio(id, { file, name: a.name, contentType: audioType(a.name, a.mimeType || file.type || "") }, (p) => setProg({ label, pct: Math.round(p * 100), detail: `${((a.size ?? file.size) / 1024 ** 2).toFixed(1)} MB` }));
+          await uploadPickedAudio(id, { file, name: a.name, contentType: audioType(a.name, a.mimeType || file.type || ""), uri: a.uri }, (p) => setProg({ label, pct: Math.round(p * 100), detail: `${((a.size ?? file.size) / 1024 ** 2).toFixed(1)} MB` }));
           done = true;
         } catch (e) {
           bad.push(`「${a.name}」：${(e as Error).message}`);

@@ -477,7 +477,7 @@ function setupSession(t: Track) {
   // 縮小視窗時自動變成浮在最上層的小視窗（桌機 Chrome／Edge／Safari 支援；影片模式才有）。
   if (t.mode === "video") set("enterpictureinpicture" as MediaSessionAction, () => engine.togglePip());
   // 純音檔：優先使用音檔內嵌的專輯封面（沒有就維持課程 EDM）。
-  if (t.mode === "audio") {
+  if (t.mode === "audio" && !t.ownArt) {
     void embeddedCover(urlOf(t)).then((blobUrl) => {
       if (!blobUrl) return;
       if (snap.track?.key !== t.key) return void URL.revokeObjectURL(blobUrl);

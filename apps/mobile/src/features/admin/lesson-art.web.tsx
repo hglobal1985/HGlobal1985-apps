@@ -27,6 +27,7 @@ function defaultRect(img: HTMLImageElement, aspect: number): Rect {
 
 type Job = { img: HTMLImageElement; cover: Rect; poster: Rect; step: "cover" | "poster"; usePoster: boolean; /** 從封面庫挑了「未使用的封面檔」：儲存成功後把它刪掉。 */ consumeKey?: string };
 
+const SQUARE = { width: 96, height: 96, aspectRatio: 1 } as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
 /**
@@ -34,7 +35,7 @@ const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).
  * 每個章節各自一張「橫式 16:9」（章節清單縮圖）與一張「直式 3:4」封面（兩種都可只設其中一種）；沒設定就用課程封面。
  * 來源：①上傳圖片　②從影片挑畫面——YouTube（拖時間軸＋截取目前畫面）、Mux（指定秒數直接截圖）。圖片在瀏覽器裁切、壓縮後才上傳。
  */
-export function LessonArt({ lesson, onChanged }: { lesson: Lesson; onChanged: () => void }) {
+export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChanged: () => void; /** 音檔教材：只有一張正方形封面（播放器、迷你視窗與小圓圖都用它；杜杜龍 2026-12-04）。 */ audio?: boolean }) {
   const { config } = useUiConfig();
   const input = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,7 @@ export function LessonArt({ lesson, onChanged }: { lesson: Lesson; onChanged: ()
   const media = lesson.media;
   const canFrames = media?.type === "mux"; // YouTube 不再提供抓畫面當封面（杜杜龍 2026-11-22）
 
-  const start = (img: HTMLImageElement, consumeKey?: string) => setJob({ img, cover: defaultRect(img, 16 / 9), poster: defaultRect(img, POSTER_ASPECT), step: "cover", usePoster: true, consumeKey });
+  const start = (img: HTMLImageElement, consumeKey?: string) => setJob({ img, cover: defaultRect(img, audio ? 1 : 16 / 9), poster: defaultRect(img, POSTER_ASPECT), step: "cover", usePoster: true, consumeKey });
   const fromLibrary = ({ img, consumeKey }: PickedCover) => start(img, consumeKey);
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -97,7 +98,7 @@ export function LessonArt({ lesson, onChanged }: { lesson: Lesson; onChanged: ()
     }
   };
   const remove = async (part: "cover" | "poster") => {
-    if (!(await confirmSheet({ title: part === "cover" ? "移除橫式封面" : "移除直式封面", message: "移除後，這個章節會改用課程封面。", confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
+    if (!(await confirmSheet({ title: part === "cover" ? "移除橫式封面" : "移除直式封面", message: audio ? "移除後，播放器會改用課程封面。" : "移除後，這個章節會改用課程封面。", confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
     setBusy(true);
     try {
       await api("DELETE", `/admin/lessons/${lesson.id}/art?part=${part}`);
@@ -112,17 +113,17 @@ export function LessonArt({ lesson, onChanged }: { lesson: Lesson; onChanged: ()
   return (
     <View style={styles.wrap}>
       <AppText variant="callout" style={{ fontWeight: "700" }}>
-        章節封面
+        {audio ? "音檔封面" : "章節封面"}
       </AppText>
       <View style={styles.thumbs}>
         <View style={styles.col}>
-          {lesson.coverUrl && !lesson.coverAuto ? <Image source={{ uri: resolveUrl(lesson.coverUrl) }} style={styles.cover} resizeMode="cover" accessibilityLabel="橫式封面" /> : <View style={[styles.cover, styles.empty]}><AppText variant="caption" tone="muted">橫式 16:9{"\n"}未設定</AppText></View>}
-          {lesson.coverUrl && !lesson.coverAuto ? <Button variant="ghost" label="移除橫式" disabled={busy} onPress={() => remove("cover")} /> : null}
+          {lesson.coverUrl && !lesson.coverAuto ? <Image source={{ uri: resolveUrl(lesson.coverUrl) }} style={[styles.cover, audio ? SQUARE : null]} resizeMode="cover" accessibilityLabel="橫式封面" /> : <View style={[styles.cover, styles.empty, audio ? SQUARE : null]}><AppText variant="caption" tone="muted">橫式 16:9{"\n"}未設定</AppText></View>}
+          {lesson.coverUrl && !lesson.coverAuto ? <Button variant="ghost" label={audio ? "移除封面" : "移除橫式"} disabled={busy} onPress={() => remove("cover")} /> : null}
         </View>
-        <View style={styles.col}>
+        {audio ? null : <View style={styles.col}>
           {lesson.posterUrl ? <Image source={{ uri: resolveUrl(lesson.posterUrl) }} style={styles.poster} resizeMode="cover" accessibilityLabel="直式封面" /> : <View style={[styles.poster, styles.empty]}><AppText variant="caption" tone="muted">直式 3:4{"\n"}未設定</AppText></View>}
           {lesson.posterUrl ? <Button variant="ghost" label="移除直式" disabled={busy} onPress={() => remove("poster")} /> : null}
-        </View>
+        </View>}
       </View>
       <View style={styles.buttons}>
         <Button variant="secondary" label="上傳圖片" icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
@@ -140,24 +141,26 @@ export function LessonArt({ lesson, onChanged }: { lesson: Lesson; onChanged: ()
 
       {job ? (
         <BottomSheet onClose={() => !busy && setJob(null)}>
-          <AppText variant="headline">{job.step === "cover" ? "① 橫式封面（16:9）" : "② 直式封面（3:4）"}</AppText>
+          <AppText variant="headline">{audio ? "音檔封面（正方形）" : job.step === "cover" ? "① 橫式封面（16:9）" : "② 直式封面（3:4）"}</AppText>
           <AppText variant="caption" tone="muted">
-            {job.step === "cover" ? "章節清單的縮圖。拖曳框內移動位置，拖四個角調整大小。" : "直式封面（海報用）。可以不設定，直接按「略過直式」。"}
+            {audio ? "播放器、迷你視窗與小圓圖都會顯示這張。拖曳框內移動位置，拖四個角調整大小；儲存時會依「設定」的圖片壓縮方式處理。" : job.step === "cover" ? "章節清單的縮圖。拖曳框內移動位置，拖四個角調整大小。" : "直式封面（海報用）。可以不設定，直接按「略過直式」。"}
           </AppText>
           <View style={{ maxHeight: 420, overflow: "scroll" as never }}>
             {job.step === "cover" ? (
-              <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} />
+              <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={audio ? 1 : 16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} />
             ) : (
               <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={POSTER_ASPECT} value={job.poster} onChange={(poster) => setJob({ ...job, poster })} />
             )}
           </View>
           <View style={styles.previews}>
-            {preview.cover ? <img src={preview.cover} alt="橫式預覽" style={{ width: 160, aspectRatio: "16 / 9", borderRadius: 8 }} /> : null}
+            {preview.cover ? <img src={preview.cover} alt="封面預覽" style={audio ? { width: 120, aspectRatio: "1 / 1", borderRadius: "50%" } : { width: 160, aspectRatio: "16 / 9", borderRadius: 8 }} /> : null}
             {preview.poster && job.usePoster ? <img src={preview.poster} alt="直式預覽" style={{ height: 90, aspectRatio: "3 / 4", borderRadius: 8 }} /> : null}
           </View>
           <View style={styles.buttons}>
             <Button variant="cancel" label="取消" disabled={busy} onPress={() => setJob(null)} />
-            {job.step === "cover" ? (
+            {audio ? (
+              <Button label="儲存" icon="checkmark-outline" loading={busy} disabled={busy} onPress={saveCoverOnly} />
+            ) : job.step === "cover" ? (
               <>
                 <Button variant="secondary" label="只存橫式" disabled={busy} loading={busy} onPress={saveCoverOnly} />
                 <Button label="下一步：直式" icon="arrow-forward-outline" disabled={busy} onPress={() => setJob({ ...job, step: "poster", usePoster: true })} />
