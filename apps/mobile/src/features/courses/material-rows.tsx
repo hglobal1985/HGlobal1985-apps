@@ -15,6 +15,7 @@ import { useTheme } from "@/theme/theme";
 import { Card, ShareIcon } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { UI_SCALE } from "@/theme/ui-scale";
+import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "./compact-row";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
@@ -61,7 +62,7 @@ export function MaterialRow({ course, lesson, listStyle, playingId, onPlay, onBl
       highlight={playing}
       title={lesson.title}
       titleLines={2}
-      meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={sharerList(lesson)} />}
+      meta={<LessonMetaLine lesson={lesson} showDate={course.showLessonDates} text={text} />}
       actions={<RowActions course={course} lesson={lesson}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : ls && !lesson.full && lesson.ready && !lesson.locked ? <ListItemShare course={course} lesson={lesson} /> : null}</RowActions>}
       onPress={
         (link

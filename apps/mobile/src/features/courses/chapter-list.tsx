@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { resolveUrl, type CourseSummary } from "@/api/client";
 import { eventDays, sharerLine } from "@/features/format";
+import { LessonMetaLine } from "./lesson-meta";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, CardThumb, ThumbDuration, ThumbLock } from "@/ui";
@@ -30,7 +31,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
   return (
     <View>
       {items.map(({ lesson, course, locked }) => {
-        const who = sharerLine({ sharer: lesson.sharer, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle });
+        const who = sharerLine({ sharer: lesson.sharer, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle, extraSharers: lesson.extraSharers });
         const date = lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
         const open = !locked && lesson.ready;
         return (
@@ -58,14 +59,10 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
                   {lesson.title}
                 </AppText>
               </View>
-              {who ? (
-                <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {who}
-                </AppText>
-              ) : null}
+              <LessonMetaLine lesson={lesson} showDate={lesson.showLessonDates} />
               <View style={styles.meta}>
                 <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {date}
+                  {lesson.showLessonDates ? date : ""}
                 </AppText>
                 <AppText variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: "45%" }}>
                   {course.title}
