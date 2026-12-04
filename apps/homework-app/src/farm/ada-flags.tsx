@@ -69,7 +69,7 @@ export function useFlagList(country?: string | null): Market[] {
   }, [country]);
 }
 
-export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1, labelW }: { labelW?: number; width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null; /** 整個畫面被放大幾倍（統一縮放）：手勢距離要除以它、國旗點陣要加密。 */ ui?: number }) {
+export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1, labelW, poleMax }: { poleMax?: number; labelW?: number; width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null; /** 整個畫面被放大幾倍（統一縮放）：手勢距離要除以它、國旗點陣要加密。 */ ui?: number }) {
   const list = useFlagList(country);
   const POLES = useMemo(() => polesOf(list), [list]);
   const first = 0;
@@ -185,7 +185,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1,
 
   const front = clamp(Math.round(pos), 0, ROWS - 1);
   const cur = list[front];
-  const poleH0 = Math.min(150, Math.max(height * 0.42, height * 0.8)); // 旗杆長度（杜杜龍 2026-12-04：平板走廊矮時旗杆也要跟手機、電腦一樣長）
+  const poleH0 = Math.min(poleMax ?? 150, Math.max(height * 0.42, height * 0.8)); // 旗杆長度：平板走廊矮，上限由外面給（杜杜龍 2026-12-04：太短與太長都不行，取中間）
   const cx = width / 2;
   const kFar = 1 / (1 + K * FAR);
   const yh = poleH0 * kFar; // 最遠的旗桿底部：旗子頂端正好貼到上方四大基石展板的下緣

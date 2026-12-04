@@ -191,3 +191,7 @@
 
 ## 橫式彩旗串：接近正方形的旗要縮窄（杜杜龍 2026-12-04，瑞士旗壓住國名）
 - 選中旗的預留高度是照寬高比 1.43 算的（`TALL`）；比它更方的旗（瑞士等）寬度依 ratio/TALL 縮窄，高度不超過預留空間，才不會蓋住國名。
+
+## iPad 音樂音效要在第一次觸碰就開、平板旗杆取中間（杜杜龍 2026-12-04）
+- iOS／iPadOS 的 Safari 只承認 touchend／click 這類手勢解鎖聲音，`pointerdown` 不算（以前要先點資訊卡才有聲音）。`installSound` 現在在 touchend／pointerup／click／keydown 都呼叫 `unlockAudio()`：立刻 resume AudioContext，並讓 `<audio>` 先播一段無聲短音（`primed`），之後換成真音樂就不會被擋。不可移除這些監聽，也不要改回只聽 pointerdown。
+- 平板直式旗杆上限 100（`FlagDepth.poleMax`）；手機維持 150。杜杜龍：太短、太長都不行。

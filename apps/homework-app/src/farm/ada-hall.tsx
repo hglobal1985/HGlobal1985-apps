@@ -176,7 +176,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
           {flagsOn ? (
             <View pointerEvents="box-none" style={{ position: "absolute", left: (dw - flagW) / 2, width: flagW, top: flagTop, height: flagH }}>
-              <FlagDepth labelW={tab ? 430 : undefined} width={flagW} height={flagH} ui={u} zoom={zoom} bottomGap={dh - flagTop - flagH} country={me?.country} />
+              <FlagDepth poleMax={tab ? 100 : undefined} labelW={tab ? 430 : undefined} width={flagW} height={flagH} ui={u} zoom={zoom} bottomGap={dh - flagTop - flagH} country={me?.country} />
             </View>
           ) : null}
           <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: BK }], transformOrigin: `${hubC.x}px ${hubC.y}px` } as object}>
