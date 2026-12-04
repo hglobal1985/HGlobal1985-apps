@@ -306,6 +306,10 @@ export function PlayerLayer() {
             nextMini = "fade"; // 小視窗剛要出現、還沒量到位置：先留在原處
             css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
           }
+        } else if (tr.mode === "audio" && sn.slotKey === tr.key) {
+          // 純音檔在課程頁：頁面往下滑過控制列＝自動縮成迷你小視窗（和影片一樣；滑回最上方還原）
+          if (scrollP.current >= 0.99) nextMini = "on";
+          else if (scrollP.current <= 0 && sn.collapsed) engine.setCollapsed(false);
         } else if (sn.slotKey !== tr.key && !engine.isPip()) {
           // 影片已經浮到手機桌面（系統浮動視窗）時，頁面內的迷你播放器不顯示，避免出現兩個小視窗。
           nextMini = "on";
@@ -349,7 +353,7 @@ export function PlayerLayer() {
   /** 最大化＝進入這支影片的課程頁。 */
   const maximize = () => {
     // 已在課程頁、只是被滑動縮成迷你：回到頁面最上方就會自動還原。
-    if (inline && shrunk) return void scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+    if ((inline && shrunk) || (isAudio && inlineSlot && scrollP.current >= 0.99)) return void scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
     setStayMini(false); // 最大化＝回到整頁播放
     if (t) router.push(lessonHref(t.courseId, t.lessonId) as never);
   };

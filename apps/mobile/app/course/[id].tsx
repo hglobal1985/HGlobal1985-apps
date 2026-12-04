@@ -175,6 +175,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     setStayMini(true);
   }, [lesson]);
   const playerTrack = usePlayer().track;
+  // 列表上「播放中」的標示：離開再回來時頁面自己的記憶已清空，改用全站播放器正在播的這一堂（杜杜龍 2026-12-04）。
+  const nowPlayingId = editing ? null : playingId ?? (playerTrack && playerTrack.courseId === course?.id ? playerTrack.lessonId : null);
   // 只有「正在播放的這一門課」的頁面隱藏封面與時間軸；切到別的課程頁，那一頁自己的封面照常顯示（杜杜龍 2026-11-25）。
   const hideTop = stayMini && (!!playLesson || playerTrack?.courseId === course?.id);
   // 迷你播放器被關掉：下次回到整頁播放；同時清掉「正在播哪一堂」的記憶，否則再按同一堂的播放鈕＝選了已經選的、完全沒反應（杜杜龍 2026-12-04 回報）。
@@ -590,7 +592,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
         ) : null}
         {(editing && canEditContent) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
           <View>
-          <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={editing ? null : playingId} onPlay={playLesson_} />
+          <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} />
           {allLocked ? (
             <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
           ) : null}
@@ -610,7 +612,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
               {listLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} />
               ) : (
-              <FullVersionList course={blockView} openBlock={block} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={editing ? null : playingId} onPlay={playLesson_} />
+              <FullVersionList course={blockView} openBlock={block} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && materialsLocked ? (
