@@ -84,8 +84,8 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 
       if (Math.round(v) !== Math.round(posRef.current)) playTick(); // 轉過一面旗就「搭」一聲（杜杜龍 2026-12-02）
       posRef.current = v;
       setPos(v);
-      // 四大基石展板：前進時整體平順地放大（最多約 26%）。不加來回晃動的成分：快速滑行時晃動會變成抖動
-      zoom?.setValue(1 + 0.65 * clamp(v / (ROWS - 1), 0, 1));
+      // 四大基石展板：前進時整體平順地放大（最多 4%，才不會把左右的展板推出畫面）。不加來回晃動的成分：快速滑行時晃動會變成抖動
+      zoom?.setValue(1 + 0.04 * clamp(v / (ROWS - 1), 0, 1));
     },
     [zoom],
   );
