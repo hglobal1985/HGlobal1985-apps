@@ -90,29 +90,45 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   // 橫式（電腦、iPad 橫式、手機橫式；杜杜龍 2026-12-03）：寬高比 1.2 以上才啟用——舞台依寬度攤開、國旗改彩旗串、入口改底部一排；直式完全不變
   const wide = box.w >= 560 && box.w / box.h >= 1.2;
   const [curFlag, setCurFlag] = useState<Market | null>(null);
-  const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
-  const barTopY = insets.top + 2; // 彩旗串貼近視窗上緣（杜杜龍 2026-12-03）；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
-  const labelScale = clamp(box.w / 1000, 1, 1.5); // 國名區塊隨視窗變寬而放大（杜杜龍 2026-12-04）
-  // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度；杜杜龍 2026-12-04）
-  const areaTop = insets.top + 66; // 左上資訊卡與信箱的下緣
-  const areaBot = box.h - insets.bottom - 8;
-  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.85); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
+  // 橫式「統一縮放」（杜杜龍 2026-12-04）：所有元件都照「基準畫面 844×390」設計，視窗變大只算一個倍率 u，整個畫面（資訊卡、信箱、旗子、國名、按鈕）一起放大；
+  // 版面一律用設計座標（dw×dh＝視窗尺寸 ÷ u）排，不要在個別元件另寫放大程式。四大基石展板（背景場景）用像素，跟著同一組數字算。
+  const u = wide ? clamp(Math.min(box.w / 844, box.h / 390), 0.8, 2.2) : 1;
+  const dw = box.w / u;
+  const dh = box.h / u;
+  const sz = 34; // 彩旗串每面旗的寬度（設計座標）
+  const barTopY = 2 + insets.top / u; // 彩旗串貼近視窗上緣；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
+  // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度）
+  const areaTop = barTopY + 64; // 左上資訊卡與信箱的下緣
+  const areaBot = dh - 8 - insets.bottom / u;
+  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.85); // 按鈕縮放：只用來讓 6 顆放得下（矮的視窗縮小）
   const hubR = 44 * kc;
   const hubX = Math.max(52, 8 + hubR + 6);
   const hubY = (areaTop + areaBot) / 2;
-  const arcRy = Math.min(1.7 * 72 * kc, (areaBot - areaTop - 72 * kc) / 2); // 小按鈕離大圓鈕再近一點（杜杜龍 2026-12-04）
-  const arcRx = Math.min(140, arcRy * 1.3); // 環繞的小按鈕離大圓鈕近一點，騰出空間給四大基石（杜杜龍 2026-12-04）
+  const arcRy = Math.min(1.7 * 72 * kc, (areaBot - areaTop - 72 * kc) / 2);
+  const arcRx = Math.min(140, arcRy * 1.3);
   const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
-  // 國名＋安麗官網放在最左邊 FREEDOM 展板的正上方，被選中的國旗在國名正上方（杜杜龍 2026-12-04）
-  const labelH = Math.round(54 * labelScale);
-  const flagBottom = barTopY + buntingBottom(sz);
-  const labelTop = flagBottom + 2;
-  const labelW = clamp(box.w * 0.4, 220, 440);
+  // 國名＋安麗官網放在最左邊 FREEDOM 展板的正上方，被選中的國旗在國名正上方
+  const labelH = 54;
+  const labelTop = barTopY + buntingBottom(sz) + 2;
+  const labelW = clamp(dw * 0.4, 220, 440);
   const reserveR = barTopY + Math.round(sz * 1.5) + 8;
   const reserveL = labelTop + labelH;
-  const wg = wide ? wideGeom(box.w, box.h, leftW, reserveR, reserveL) : null;
+  const wg = wide ? wideGeom(box.w, box.h, leftW * u, reserveR * u, reserveL * u) : null;
   const p0 = wg?.panels[0];
-  const labelCx = clamp(p0 ? (p0.x + p0.w / 2) * wg!.s : box.w / 2, Math.max(238 + selectedWidth(sz) / 2 + 6, leftW + 60), box.w - labelW / 2 - 8);
+  const labelCx = clamp(p0 ? ((p0.x + p0.w / 2) * wg!.s) / u : dw / 2, Math.max(238 + selectedWidth(sz) / 2 + 6, leftW + 60), dw - labelW / 2 - 8);
+  // 左上角：已登入＝個人資訊卡＋班主任回覆；還沒登入＝「點這裡登入」（杜杜龍 2026-12-04：左上角空空的像資訊卡不見了）
+  const hud = guestPanel ? (
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 8, top: insets.top + 6 }}>
+      <Squish onPress={() => setPanel("switch")} accessibilityRole="button" accessibilityLabel="登入">
+        <View style={[chip, { height: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8 }]}>
+          <Text style={{ fontSize: 20 }}>👤</Text>
+          <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>點這裡登入</Text>
+        </View>
+      </Squish>
+    </View>
+  ) : (
+    <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
+  );
   const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
@@ -120,38 +136,20 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR} reserveLeft={reserveL} left={wide ? leftW : 0} />
-      {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在最左邊展板上方、選中的旗子在它正上方 */}
-      {wide && flagsOn ? (
-        <>
-          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} leftClear={238} centerX={labelCx} />
-          <View pointerEvents="box-none" style={{ position: "absolute", left: labelCx - labelW / 2, top: labelTop, width: labelW, height: labelH, justifyContent: "center", alignItems: "center" }}>
-            <CountryLabel m={curFlag} maxWidth={labelW} scale={labelScale} />
-          </View>
-        </>
-      ) : null}
-      {guestPanel ? (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 8, top: insets.top + 6 }}>
-          {/* 還沒登入：左上角給一個登入入口（杜杜龍 2026-12-04：左上角空空的像資訊卡不見了） */}
-          <Squish onPress={() => setPanel("switch")} accessibilityRole="button" accessibilityLabel="登入">
-            <View style={[chip, { height: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8 }]}>
-              <Text style={{ fontSize: 20 }}>👤</Text>
-              <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>點這裡登入</Text>
-            </View>
-          </Squish>
-        </View>
-      ) : (
-        <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
-      )}
-      {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
-      {!wide && flagsOn ? (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-          <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
-        </View>
-      ) : null}
+      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
       {wide ? (
-        <>
-          {/* 橫式左側：中央大圓鈕＋六顆功能鈕沿右側半橢圓弧（上到下依序）環繞 */}
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: u }], transformOrigin: "0 0" } as object}>
+          {/* 國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在最左邊展板上方、選中的旗子在它正上方 */}
+          {flagsOn ? (
+            <>
+              <FlagBunting width={dw} top={barTopY} sz={sz} ui={u} country={me?.country} onSelect={setCurFlag} leftClear={238} centerX={labelCx} />
+              <View pointerEvents="box-none" style={{ position: "absolute", left: labelCx - labelW / 2, top: labelTop, width: labelW, height: labelH, justifyContent: "center", alignItems: "center" }}>
+                <CountryLabel m={curFlag} maxWidth={labelW} />
+              </View>
+            </>
+          ) : null}
+          {hud}
+          {/* 左側：中央大圓鈕＋六顆功能鈕沿右側半橢圓弧（上到下依序）環繞 */}
           {buttons.map((b, i) => {
             const a = -Math.PI / 2 + (Math.PI / (buttons.length - 1)) * i;
             const x = hubX + arcRx * Math.cos(a);
@@ -163,9 +161,16 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
             );
           })}
           <SwitchHub x={hubX} y={hubY - hubR + 46 * kc} k={kc} onPress={() => setPanel("switch")} />
-        </>
+        </View>
       ) : (
         <>
+          {hud}
+          {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
+          {flagsOn ? (
+            <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
+              <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
+            </View>
+          ) : null}
           {buttons.map((b, i) => {
             const a = Math.PI - (Math.PI / (buttons.length - 1)) * i;
             const x = hubC.x + R * Math.cos(a);

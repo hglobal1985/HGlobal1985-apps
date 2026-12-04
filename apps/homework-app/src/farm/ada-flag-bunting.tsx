@@ -30,7 +30,7 @@ export const buntingBottom = (sz: number) => Math.round(5 + sz * 0.8 + sz * BIG 
 export const buntingHeight = (sz: number) => Math.round(sz * 0.8 + sz * BIG * 0.7 + 16);
 
 /** rightClear＝右上角國名文字佔的寬度、leftClear＝左上角資訊卡與信箱佔的寬度：旗子走進那兩帶就淡出（杜杜龍 2026-12-04：旗子不要從資訊卡後面冒出來）。 */
-export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0, centerX }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number; centerX?: number }) {
+export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0, centerX, ui = 1 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number; centerX?: number; ui?: number }) {
   const list = useFlagList(country);
   const N = list.length;
   const pitch = sz * 1.45; // 相鄰兩面旗的間距
@@ -113,11 +113,11 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
           touched.current = true;
           start.current = posRef.current;
         },
-        onPanResponderMove: (_, g) => set(start.current - g.dx / pitch),
-        onPanResponderRelease: (_, g) => fling((-g.vx * 1000) / pitch),
+        onPanResponderMove: (_, g) => set(start.current - g.dx / ui / pitch),
+        onPanResponderRelease: (_, g) => fling((-g.vx * 1000) / ui / pitch),
         onPanResponderTerminate: () => glide(posRef.current),
       }),
-    [pitch, fling, glide, set, stop],
+    [pitch, ui, fling, glide, set, stop],
   );
   // 網頁：滑鼠滾輪（橫向或直向）＝左右移動，停手 0.3 秒後停到整面旗
   useEffect(() => {
@@ -130,7 +130,7 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
       stop();
       touched.current = true;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      set(posRef.current + d / (pitch * 3));
+      set(posRef.current + d / ui / (pitch * 3));
       clearTimeout(timer);
       timer = setTimeout(() => glide(posRef.current, 380), 300);
     };
@@ -198,7 +198,7 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
               style={{ width: FW, height: fh }}
             >
               <View style={{ width: FW, height: fh }}>
-                <WavingFlag soft market={m} width={FW} phase={abs} anchor="left" animated={sel} />
+                <WavingFlag soft density={ui} market={m} width={FW} phase={abs} anchor="left" animated={sel} />
               </View>
             </Squish>
           </View>
@@ -230,15 +230,15 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
  * 右上角的國名＋「安麗官網」連結（杜杜龍 2026-12-03）：強制同一行、跟直式同款的壓印文字（沒有膠囊、沒有按鈕外框）；
  * 點一下開啟該國的安麗官方網站。國名太長時縮小字、最多一行（連結文字不縮）。
  */
-export function CountryLabel({ m, maxWidth, scale = 1 }: { m: Market | null; maxWidth: number; scale?: number }) {
+export function CountryLabel({ m, maxWidth }: { m: Market | null; maxWidth: number }) {
   if (!m) return null;
-  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 20, 30) * scale;
+  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 20, 30);
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, maxWidth }}>
       <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1 }]}>{m.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
-        <Text style={{ fontSize: Math.round(15 * scale), fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
-        <SvgXml xml={LINK_ICON} width={Math.round(19 * scale)} height={Math.round(19 * scale)} />
+        <Text style={{ fontSize: 15, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
+        <SvgXml xml={LINK_ICON} width={19} height={19} />
       </View>
     </Pressable>
   );

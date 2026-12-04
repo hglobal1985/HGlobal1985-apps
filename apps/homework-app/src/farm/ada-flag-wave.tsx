@@ -30,9 +30,9 @@ const waveShade = (u: number, t: number, soft = false) => {
 };
 
 /** 一面隨風飄動的國旗（3:2）；memo：外層位置每格都在變，旗面本身不用跟著重畫。 */
-export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true, soft = false }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean; soft?: boolean }) {
+export const WavingFlag = memo(function WavingFlag({ market, width, phase = 0, anchor = "left", animated = true, soft = false, density = 1 }: { market: Market; width: number; phase?: number; anchor?: FlagAnchor; animated?: boolean; soft?: boolean; /** 整個畫面被放大幾倍：網頁版用更細的點陣，放大才不糊。 */ density?: number }) {
   // animated＝false：只畫靜止的一格（交誼廳只讓正在檢視的那一排飄動，其他排不吃效能）
-  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} />;
+  return Platform.OS === "web" ? <CanvasFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} density={density} /> : <NativeClothFlag market={market} width={width} phase={phase} anchor={anchor} animated={animated} soft={soft} />;
 });
 
 // ───────── 網頁版：canvas ─────────
@@ -66,7 +66,7 @@ function loop(now: number) {
   loopId = live.size ? requestAnimationFrame(loop) : 0;
 }
 
-function CanvasFlag({ market, width, phase, anchor, animated, soft }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean; soft: boolean }) {
+function CanvasFlag({ market, width, phase, anchor, animated, soft, density }: { market: Market; width: number; phase: number; anchor: FlagAnchor; animated: boolean; soft: boolean; density: number }) {
   const height = Math.round(width / market.ratio);
   const margin = Math.ceil(height * 0.14); // 上下留給波浪起伏的空間
   const ref = useRef<unknown>(null);
@@ -74,7 +74,7 @@ function CanvasFlag({ market, width, phase, anchor, animated, soft }: { market: 
     const cv = ref.current as HTMLCanvasElement | null;
     const ctx = cv?.getContext("2d");
     if (!cv || !ctx) return;
-    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const dpr = Math.min(4, (window.devicePixelRatio || 1) * density);
     const pw = Math.max(8, Math.round(width * dpr));
     const ph = Math.round(pw / market.ratio);
     const cols = Math.max(14, Math.min(96, Math.round(width / 1.5)));
@@ -126,8 +126,8 @@ function CanvasFlag({ market, width, phase, anchor, animated, soft }: { market: 
     };
     once();
     return () => clearTimeout(timer);
-  }, [market, width, height, margin, phase, anchor, animated]);
-  const dpr = typeof window === "undefined" ? 1 : Math.min(2.5, window.devicePixelRatio || 1);
+  }, [market, width, height, margin, phase, anchor, animated, density]);
+  const dpr = typeof window === "undefined" ? 1 : Math.min(4, (window.devicePixelRatio || 1) * density);
   return (
     <View style={{ width, height }} pointerEvents="none">
       {createElement("canvas" as never, {
