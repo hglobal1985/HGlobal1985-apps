@@ -89,7 +89,7 @@ export type SeriesArt = { series: string; edmUrl: string; coverUrl: string | nul
 /** 沒有系列的課程卡一律放進這個系列：只有超級管理員看得到（杜杜龍 2026-11-19）。清單卡沒有系列照舊直接在第一層。 */
 export const UNCATEGORIZED = "未分類";
 /** 系列的設定（標題只改顯示，不動識別名稱 series）。 */
-export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc" };
+export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string };
 
 export type EnrollmentState = "opened" | "pending" | null;
 

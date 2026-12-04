@@ -62,6 +62,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const { width: winW, height: winHeight } = useWindowDimensions();
   const shownTitle = settings.titleOf(series);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [stripDraft, setStripDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     trackFeature("series_page");
@@ -96,7 +97,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc" }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -196,6 +197,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                   <SegmentTabs options={[{ key: "date" as const, label: "日期" }, { key: "name" as const, label: "教材名稱" }]} value={sheetOpt.title} onChange={(v) => saveSettings({ sheetTitle: v }, v === "date" ? "標題改用日期" : "標題改用教材名稱")} />
                   <AppText variant="caption" tone="muted">選日期時，日期固定一列，太長會自動縮小字體。</AppText>
                 </View>
+                <Field label="上拉選單要移除的文字（例如系列名稱；多個用「、」分開）" value={stripDraft ?? sheetOpt.strip} onChange={setStripDraft} placeholder="例如：海外旅遊特攻營" />
+                {stripDraft !== null && stripDraft.trim() !== sheetOpt.strip ? <Button label="儲存移除文字" disabled={busy} onPress={() => saveSettings({ sheetStrip: stripDraft.trim() }, "已儲存").then(() => setStripDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>
                   <AppText variant="callout">梯次排序</AppText>
                   <SegmentTabs options={[{ key: "desc" as const, label: "遞減（新→舊）" }, { key: "asc" as const, label: "遞增（舊→新）" }]} value={sheetOpt.order} onChange={(v) => saveSettings({ sheetOrder: v }, v === "desc" ? "改為遞減" : "改為遞增")} />

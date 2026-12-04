@@ -131,6 +131,12 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
 }
 
 /** 「還有 N 個梯次」：從下方彈出，列出同系列所有梯次（日期＋狀態），點一列進入那一場的課程頁。 */
+/** 上拉選單的名稱移除設定的重複文字（多個用「、」分開）；全部被移除就保留原名稱。 */
+export function stripText(name: string, strip: string): string {
+  const out = strip.split(/[、,，]/).map((x) => x.trim()).filter(Boolean).reduce((t, w) => t.split(w).join(""), name).replace(/\s+/g, " ").trim();
+  return out || name;
+}
+
 export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllSeries }: { title: string; items: CourseSummary[]; onClose: () => void; onPick?: (c: CourseSummary) => void; currentId?: string; showAllSeries?: string }) {
   const thumb = useThumb();
   const admin = useSession().member?.role === "admin";
@@ -165,8 +171,8 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
               </SheetThumb>
             }
             // 素材：清單卡名稱＋素材數量（只顯示數字）；課程梯次：日期＋名稱＋狀態標籤（杜杜龍 2026-11-18）
-            title={x.isList ? x.title : opt.title === "name" ? x.title : `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}`}
-            subtitle={x.isList ? undefined : opt.title === "name" ? `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}` : x.title}
+            title={x.isList ? x.title : opt.title === "name" ? stripText(x.title, opt.strip) : `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}`}
+            subtitle={x.isList ? undefined : opt.title === "name" ? `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}` : stripText(x.title, opt.strip)}
             fitTitle={!x.isList && opt.title === "date"}
             count={x.isList ? x.materialCount : undefined}
             right={x.isList ? undefined : <StatusChip course={x} />}
