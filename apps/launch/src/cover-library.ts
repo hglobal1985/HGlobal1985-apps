@@ -28,6 +28,7 @@ export async function usedImageKeys(db: D1Database): Promise<Set<string>> {
     db.prepare("SELECT edm_key AS a, cover_key AS b FROM series_art"),
     db.prepare("SELECT edm_key AS a, cover_key AS b FROM center_art"),
     db.prepare("SELECT cover_key AS a, poster_key AS b FROM lessons"),
+    db.prepare("SELECT photo_key AS a, NULL AS b FROM lessons"),
     db.prepare("SELECT logo_key AS a, bg_key AS b FROM brand_logos"),
   ]);
   const used = new Set<string>();

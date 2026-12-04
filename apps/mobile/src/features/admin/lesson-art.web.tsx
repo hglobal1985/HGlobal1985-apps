@@ -25,7 +25,7 @@ function defaultRect(img: HTMLImageElement, aspect: number): Rect {
   return { x: Math.round((img.naturalWidth - w) / 2), y: Math.round((img.naturalHeight - h) / 2), w: Math.round(w), h: Math.round(h) };
 }
 
-type Job = { img: HTMLImageElement; cover: Rect; poster: Rect; step: "cover" | "poster"; usePoster: boolean; /** 從封面庫挑了「未使用的封面檔」：儲存成功後把它刪掉。 */ consumeKey?: string };
+type Job = { /** 音檔人物照：這張就是已保存的原始照片（儲存時只更新裁切範圍，不重傳）。 */ reuseOriginal?: boolean; img: HTMLImageElement; cover: Rect; poster: Rect; step: "cover" | "poster"; usePoster: boolean; /** 從封面庫挑了「未使用的封面檔」：儲存成功後把它刪掉。 */ consumeKey?: string };
 
 const SQUARE = { width: 96, height: 96, aspectRatio: 1 } as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -44,12 +44,12 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   const [preview, setPreview] = useState<{ cover?: string; poster?: string }>({});
   const [frames, setFrames] = useState(false);
   // 音檔：這位分享者之前設定過人物照，就提供一鍵沿用（姓名自動綁定照片）。
-  const [known, setKnown] = useState<string | null>(null);
+  const [known, setKnown] = useState<{ photoUrl: string; crop: Rect | null } | null>(null);
   useEffect(() => {
     if (!audio || !lesson.sharer || lesson.coverUrl) return setKnown(null);
     let dead = false;
-    api<{ url: string | null }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(lesson.sharer)}`)
-      .then((r) => !dead && setKnown(r.url))
+    api<{ url: string | null; photoUrl: string | null; photoCrop: Rect | null }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(lesson.sharer)}`)
+      .then((r) => !dead && setKnown(r.photoUrl ?? r.url ? { photoUrl: (r.photoUrl ?? r.url)!, crop: r.photoUrl ? r.photoCrop : null } : null))
       .catch(() => undefined);
     return () => {
       dead = true;
@@ -58,7 +58,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   const media = lesson.media;
   const canFrames = media?.type === "mux"; // YouTube 不再提供抓畫面當封面（杜杜龍 2026-11-22）
 
-  const start = (img: HTMLImageElement, consumeKey?: string) => setJob({ img, cover: defaultRect(img, audio ? 1 : 16 / 9), poster: defaultRect(img, POSTER_ASPECT), step: "cover", usePoster: true, consumeKey });
+  const start = (img: HTMLImageElement, consumeKey?: string, crop?: Rect | null, reuseOriginal?: boolean) => setJob({ reuseOriginal, img, cover: crop ?? defaultRect(img, audio ? 1 : 16 / 9), poster: defaultRect(img, POSTER_ASPECT), step: "cover", usePoster: true, consumeKey });
   const fromLibrary = ({ img, consumeKey }: PickedCover) => start(img, consumeKey);
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -140,7 +140,8 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
       <View style={styles.buttons}>
         <Button variant="secondary" label="上傳圖片" icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
         <CoverLibraryPicker disabled={busy} onPick={fromLibrary} />
-        {audio && known ? <Button variant="secondary" label={`用「${lesson.sharer}」的人物照`} icon="person-circle-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(known)).then((img) => start(img)).catch((e: Error) => setMsg(e.message))} /> : null}
+        {audio && known ? <Button variant="secondary" label={`用「${lesson.sharer}」的人物照`} icon="person-circle-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(known.photoUrl)).then((img) => start(img, undefined, known.crop)).catch((e: Error) => setMsg(e.message))} /> : null}
+        {audio && lesson.photoUrl ? <Button variant="secondary" label="重新調整裁切" icon="crop-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(lesson.photoUrl!)).then((img) => start(img, undefined, lesson.photoCrop, true)).catch((e: Error) => setMsg(e.message))} /> : null}
         {canFrames ? <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy} onPress={() => setFrames(true)} /> : null}
       </View>
       {msg ? (
@@ -196,6 +197,12 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
     setBusy(true);
     setMsg("上傳中…");
     try {
+      if (audio) {
+        // 人物照：原始完整尺寸照片另存（已存過的不重傳），並記錄手動指定的顯示裁切範圍；顯示用的裁切成品照設定壓縮。
+        const c = job.cover;
+        const crop = `crop=${c.x},${c.y},${c.w},${c.h}`;
+        await api("PUT", `/admin/lessons/${lesson.id}/photo?${crop}`, job.reuseOriginal ? new Blob([]) : await (await fetch(job.img.src)).blob());
+      }
       await api("PUT", `/admin/lessons/${lesson.id}/art?part=cover`, await cropCompress(job.img, job.cover, config.app.imageMaxSide, config.app.imageQuality / 100));
       await deleteUnusedCover(job.consumeKey);
       setJob(null);

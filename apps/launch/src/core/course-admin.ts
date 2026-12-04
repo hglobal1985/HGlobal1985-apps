@@ -204,6 +204,17 @@ export function linkRowsOf(db: D1Database, courseIds: string[]) {
     .then((r) => r.results);
 }
 /** 連結區塊的來源：來源清單裡，那個區塊之後、下一個區塊之前的項目。 */
+/** 人物照裁切範圍（原圖像素 JSON）；格式不對回 null。 */
+export function parseCrop(raw: string | null): { x: number; y: number; w: number; h: number } | null {
+  try {
+    const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    if (!v) return null;
+    const [x, y, w, h] = [v.x, v.y, v.w, v.h].map(Number);
+    return [x, y, w, h].every((n) => Number.isFinite(n)) && w! > 0 && h! > 0 ? { x: x!, y: y!, w: w!, h: h! } : null;
+  } catch {
+    return null;
+  }
+}
 export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, brand_id, categories, in_sheet, link_block_id FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
 
 /**
@@ -260,9 +271,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
     ctx.db
-      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, brand_id, categories, in_sheet, link_block_id FROM lessons WHERE course_id = ? ORDER BY position")
+      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, art_version, auto_cover, kind, is_full, is_speaker, is_summary, brand_id, categories, in_sheet, link_block_id FROM lessons WHERE course_id = ? ORDER BY position")
       .bind(id)
-      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null }>(),
+      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null }>(),
     s ? ctx.db.prepare("SELECT lesson_id FROM lesson_progress WHERE member_sub = ? AND course_id = ?").bind(s.sub, id).all<{ lesson_id: string }>() : Promise.resolve({ results: [] as { lesson_id: string }[] }),
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
@@ -395,6 +406,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : ytThumbOf(l.media_type, l.media_ref),
       ...(!linkCover.has(l.id) && !l.cover_key && ytThumbOf(l.media_type, l.media_ref) ? { coverAuto: true } : {}),
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,
+      ...(l.photo_key ? { photoUrl: pubUrl(l.photo_key, l.art_version), photoCrop: parseCrop(l.photo_crop) } : {}),
       // 還沒上傳／設定內容的章節（新增課程時自動建立的空白示範章節）＝敬請期待。
       ready: (l.media_type !== "demo" && !!l.media_ref) || l.duration_minutes > 0 || (l.kind === "material" && linkOf.has(l.id)),
       // 完全公開的課程：任何人（含訪客與會員）都可以看章節，不需要報名。
