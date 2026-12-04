@@ -137,9 +137,9 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       for (let i = 0; i < vids.length; i += 60) {
         const chunk = vids.slice(i, i + 60);
         const marks = chunk.map(() => "?").join(",");
-        const { results } = await ctx.db.prepare(`SELECT id, cover_key, poster_key FROM lessons WHERE course_id = ? AND kind = 'material' AND media_type = 'youtube' AND media_ref IN (${marks})`).bind(sync.course_id, ...chunk).all<{ id: string; cover_key: string | null; poster_key: string | null }>();
+        const { results } = await ctx.db.prepare(`SELECT id, cover_key, poster_key, photo_key FROM lessons WHERE course_id = ? AND kind = 'material' AND media_type = 'youtube' AND media_ref IN (${marks})`).bind(sync.course_id, ...chunk).all<{ id: string; cover_key: string | null; poster_key: string | null; photo_key: string | null }>();
         for (const r of results) {
-          files.push(...(await attachmentKeys(ctx.db, "lesson_id", r.id)), ...[r.cover_key, r.poster_key].filter((k): k is string => !!k));
+          files.push(...(await attachmentKeys(ctx.db, "lesson_id", r.id)), ...[r.cover_key, r.poster_key, r.photo_key].filter((k): k is string => !!k));
         }
         if (results.length) await ctx.db.batch(results.map((r) => ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(r.id)));
         deleted += results.length;

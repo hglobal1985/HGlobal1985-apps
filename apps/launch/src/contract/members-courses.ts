@@ -307,6 +307,9 @@ export type Lesson = {
   /** true＝coverUrl 不是上傳的，是 YouTube 縮圖（杜杜龍 2026-11-25）；編輯畫面不可把它當成已上傳的封面。 */
   coverAuto?: boolean;
   posterUrl?: string | null;
+  /** 音檔人物照的原始完整照片與手動指定的顯示裁切範圍（原圖像素；杜杜龍 2026-12-04）。 */
+  photoUrl?: string;
+  photoCrop?: { x: number; y: number; w: number; h: number } | null;
   /** 章節日期是否「跟著課程日期」（沒有自己設定日期）；eventDate 已是算好的實際日期。 */
   dateFollows?: boolean;
   /** 主講人章節（同一門課最多一堂，只有章節有）：「單元」頁的「只顯示主講人」只列這一堂。 */

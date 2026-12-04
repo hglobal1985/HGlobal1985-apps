@@ -7,7 +7,7 @@ import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
-import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const adminLessonRoutes: [string, RegExp, Handler][] = [
@@ -24,8 +24,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const lesson = await ctx.db.prepare("SELECT course_id, media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; media_ref: string | null }>();
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
       const files = await attachmentKeys(ctx.db, "lesson_id", id);
-      const lart = await ctx.db.prepare("SELECT cover_key, poster_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null }>();
-      files.push(...[lart?.cover_key, lart?.poster_key].filter((k): k is string => !!k));
+      const lart = await ctx.db.prepare("SELECT cover_key, poster_key, photo_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null; photo_key: string | null }>();
+      files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key].filter((k): k is string => !!k));
       await ctx.db.batch([ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(id), audit(ctx.db, admin.sub, "lesson.delete", "lesson", id)]);
       await renumber(ctx.db, lesson.course_id);
       // 完整版課程影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
@@ -115,10 +115,10 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
       if (!name) return { url: null };
       const row = await ctx.db
-        .prepare("SELECT l.cover_key, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.sharer = ? AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC LIMIT 1")
+        .prepare("SELECT l.cover_key, l.photo_key, l.photo_crop, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.sharer = ? AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC LIMIT 1")
         .bind(name)
-        .first<{ cover_key: string; art_version: number }>();
-      return { url: row ? pubUrl(row.cover_key, row.art_version) : null };
+        .first<{ cover_key: string; photo_key: string | null; photo_crop: string | null; art_version: number }>();
+      return { url: row ? pubUrl(row.cover_key, row.art_version) : null, photoUrl: row?.photo_key ? pubUrl(row.photo_key, row.art_version) : null, photoCrop: row ? parseCrop(row.photo_crop) : null };
     },
   ],
   [
@@ -397,19 +397,50 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "PUT",
+    /^\/admin\/lessons\/([\w-]+)\/photo$/,
+    async (ctx, [id]) => {
+      // 音檔人物照（杜杜龍 2026-12-04）：原始照片完整尺寸原樣保存（不縮、不壓），另外記錄手動指定的顯示裁切範圍（crop=x,y,w,h，原圖像素）。
+      // 內容是空的＝只更新裁切範圍。顯示用的裁切成品另走 /art?part=cover（依設定壓縮）。
+      const s = requireMember(ctx);
+      const lesson = await ctx.db.prepare("SELECT course_id, media_type, photo_key FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; photo_key: string | null }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個教材");
+      await requireCourseArt(ctx, s, lesson.course_id);
+      if (lesson.media_type !== "audio") return fail(409, "not_audio", "只有音檔教材有人物照");
+      const m = (ctx.url.searchParams.get("crop") ?? "").split(",").map(Number);
+      const crop = m.length === 4 && m.every((n) => Number.isFinite(n) && n >= 0) && m[2]! > 0 && m[3]! > 0 ? JSON.stringify({ x: Math.round(m[0]!), y: Math.round(m[1]!), w: Math.round(m[2]!), h: Math.round(m[3]!) }) : null;
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      if (!data.byteLength) {
+        if (!lesson.photo_key) return fail(409, "no_photo", "還沒有上傳人物照");
+        await ctx.db.prepare("UPDATE lessons SET photo_crop = ? WHERE id = ?").bind(crop, id).run();
+        return { ok: true };
+      }
+      if (data.byteLength > 20 * 1024 * 1024) fail(413, "invalid_size", "人物照需在 20MB 以內");
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const key = `lesson/${id}/orig-${crypto.randomUUID()}.${img.ext}`;
+      await bucket.put(key, data.buffer as ArrayBuffer, { httpMetadata: { contentType: img.type } });
+      await ctx.db.batch([ctx.db.prepare("UPDATE lessons SET photo_key = ?, photo_crop = ?, art_version = art_version + 1 WHERE id = ?").bind(key, crop, id), audit(ctx.db, s.sub, "lesson.photo_upload", "lesson", id, key)]);
+      if (lesson.photo_key) await bucket.delete(lesson.photo_key).catch(() => undefined);
+      return { ok: true, url: pubUrl(key, 0) };
+    },
+  ],
+  [
     "DELETE",
     /^\/admin\/lessons\/([\w-]+)\/art$/,
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const part = ctx.url.searchParams.get("part");
       if (part !== "cover" && part !== "poster") return fail(400, "invalid_part", "封面類型不正確");
-      const lesson = await ctx.db.prepare("SELECT course_id, cover_key, poster_key FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; cover_key: string | null; poster_key: string | null }>();
+      const lesson = await ctx.db.prepare("SELECT course_id, cover_key, poster_key, photo_key FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; cover_key: string | null; poster_key: string | null; photo_key: string | null }>();
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
       await requireCourseArt(ctx, s, lesson.course_id);
       const col = part === "cover" ? "cover_key" : "poster_key";
       const old = part === "cover" ? lesson.cover_key : lesson.poster_key;
-      await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = NULL, art_version = art_version + 1 WHERE id = ?`).bind(id), audit(ctx.db, s.sub, `lesson.${part}_remove`, "lesson", id)]);
+      const dropPhoto = part === "cover" && !!lesson.photo_key; // 音檔人物照：移除封面時連原始照片與裁切範圍一起清掉
+      await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = NULL, ${dropPhoto ? "photo_key = NULL, photo_crop = NULL, " : ""}art_version = art_version + 1 WHERE id = ?`).bind(id), audit(ctx.db, s.sub, `lesson.${part}_remove`, "lesson", id)]);
       if (old) await ctx.env.MEDIA?.delete(old).catch(() => undefined);
+      if (dropPhoto) await ctx.env.MEDIA?.delete(lesson.photo_key!).catch(() => undefined);
       return { ok: true };
     },
   ],
