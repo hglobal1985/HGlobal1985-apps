@@ -232,10 +232,10 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
  */
 export function CountryLabel({ m, maxWidth }: { m: Market | null; maxWidth: number }) {
   if (!m) return null;
-  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 20, 30);
+  const fs = clamp(Math.floor((maxWidth - 20) / (m.name.length + 0.4)), 22, 30);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, maxWidth }}>
-      <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1 }]}>{m.name}</Text>
+    <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ alignItems: "center", gap: 0, maxWidth }}>
+      <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1, lineHeight: Math.round(fs * 1.15) }]}>{m.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
         <Text style={{ fontSize: 15, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
         <SvgXml xml={LINK_ICON} width={19} height={19} />

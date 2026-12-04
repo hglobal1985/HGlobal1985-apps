@@ -108,7 +108,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const arcRx = Math.min(140, arcRy * 1.3);
   const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
   // 國名＋安麗官網放在最左邊 FREEDOM 展板的正上方，被選中的國旗在國名正上方
-  const labelH = 54;
+  const labelH = 64; // 國名在上、安麗官網在下（兩行）
   const labelTop = barTopY + buntingBottom(sz) + 2;
   const labelW = clamp(dw * 0.4, 220, 440);
   const reserveR = barTopY + Math.round(sz * 1.5) + 8;

@@ -47,7 +47,7 @@ const wallXml = (H0: number, dy: number, vw: number, panels: Panel[]) => {
 export function wideGeom(width: number, height: number, left: number, reserveR: number, reserveL: number) {
   const s = height / WIDE_H0;
   const vw = width / s;
-  const hk = Math.max(0.8, Math.min(1.7, (WIDE_LEDGE - (reserveR + 8) / s) / 158, (WIDE_LEDGE - (reserveL + 8) / s) / 112));
+  const hk = Math.max(0.8, Math.min(2.1, (WIDE_LEDGE - (reserveR + 8) / s) / 158, (WIDE_LEDGE - (reserveL + 8) / s) / 112));
   return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
 }
 
