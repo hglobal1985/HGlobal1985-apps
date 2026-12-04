@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText } from "@/ui";
+import { AppText, NARROW, narrowDate } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
 
 /**
@@ -49,8 +49,8 @@ export function MetaLine({ date, text, sharers }: { date?: string; text?: string
     {date || text ? <View style={styles.meta}>
       {date ? (
         <View style={[styles.chip, { backgroundColor: c.accentSoft }]}>
-          <Text style={[styles.chipText, { color: c.accentText }]} numberOfLines={1}>
-            {date}
+          <Text style={[styles.chipText, { color: c.accentText }, NARROW]} numberOfLines={1}>
+            {narrowDate(date)}
           </Text>
         </View>
       ) : null}

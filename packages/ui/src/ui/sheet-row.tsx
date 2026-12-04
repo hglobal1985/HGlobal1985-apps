@@ -18,7 +18,9 @@ import { fadedStyle } from "./fade-style";
  * 每個系統都至少有一款窄的，沒有就退回一般字體（此時才靠最多縮 15% 救）。
  */
 export const NARROW_FONT = '"Arial Narrow", "Roboto Condensed", "sans-serif-condensed", "Avenir Next Condensed", "Helvetica Neue", sans-serif';
-const NARROW = { fontFamily: NARROW_FONT, letterSpacing: -0.2 } as const;
+/** 日期文字：全形「～」換成半形「~」（窄很多）。全站顯示日期的地方共用。 */
+export const narrowDate = (s: string) => s.replace(/\s*～\s*/g, "~");
+export const NARROW = { fontFamily: NARROW_FONT, letterSpacing: -0.2 } as const;
 
 export function SheetRow({ leading, title, subtitle, count, right, onPress, faded, disabled, chevron = true, accessibilityLabel, fitTitle, fitSubtitle }: { /** 標題強制一列、改用窄字體（例如日期）。 */ fitTitle?: boolean; /** 副標題強制一列、改用窄字體（例如日期）。 */ fitSubtitle?: boolean; leading?: ReactNode; title: string; subtitle?: string; count?: number; right?: ReactNode; onPress?: () => void; faded?: boolean; disabled?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
   const { c } = useTheme();
