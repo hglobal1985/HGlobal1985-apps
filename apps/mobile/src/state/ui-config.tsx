@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type UiConfig } from "@/api/client";
 import { setShareSettings } from "@/lib/share";
 import { setBgBlurDownscale } from "@/features/admin/image-tools";
@@ -10,19 +10,54 @@ const Ctx = createContext<{ config: UiConfig; reload: () => void }>({ config: DE
  * 畫面設定（課程排序優先順位、緞帶文字與顏色）：由超級管理員在「課程排序與條件」調整，
  * 一開啟 App 抓一次（公開、不用登入）；抓不到就用內建預設值。
  */
+/** 上次抓到的畫面設定存在本機（網頁版），下次開啟先用它，不必等伺服器回來才套用正確的排序、文字與顏色（杜杜龍 2026-12-04 健康檢查）。 */
+const STORE_KEY = "hglobal:learn:ui-config";
+function normalize(c: UiConfig): UiConfig {
+  const app = { ...DEFAULT_APP_SETTINGS, ...(c.app ?? {}), rec: { ...DEFAULT_APP_SETTINGS.rec, ...(c.app?.rec ?? {}) } };
+  const share = { ...DEFAULT_SHARE_SETTINGS, ...(c.share ?? {}) };
+  return { ...DEFAULT_UI_CONFIG, ...c, app, share };
+}
+function apply(cfg: UiConfig) {
+  setBgBlurDownscale(cfg.app.blurStrength);
+  setShareSettings(cfg.share);
+}
+function stored(): { cfg: UiConfig; raw: string } | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(STORE_KEY);
+    if (!raw) return null;
+    const c = JSON.parse(raw) as UiConfig;
+    if (!c || !Array.isArray(c.sortGroups)) return null;
+    const cfg = normalize(c);
+    apply(cfg);
+    return { cfg, raw };
+  } catch {
+    return null;
+  }
+}
+
 export function UiConfigProvider({ children }: { children: ReactNode }) {
   const { version } = useSession();
-  const [config, setConfig] = useState<UiConfig>(DEFAULT_UI_CONFIG);
+  const first = useRef<{ cfg: UiConfig; raw: string } | null | undefined>(undefined);
+  if (first.current === undefined) first.current = stored();
+  const [config, setConfig] = useState<UiConfig>(first.current?.cfg ?? DEFAULT_UI_CONFIG);
+  const lastRaw = useRef<string | null>(first.current?.raw ?? null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     api<UiConfig>("GET", "/ui-config")
       .then((c) => {
         if (!c || !Array.isArray(c.sortGroups)) return;
-        const app = { ...DEFAULT_APP_SETTINGS, ...(c.app ?? {}), rec: { ...DEFAULT_APP_SETTINGS.rec, ...(c.app?.rec ?? {}) } };
-        setBgBlurDownscale(app.blurStrength);
-        const share = { ...DEFAULT_SHARE_SETTINGS, ...(c.share ?? {}) };
-        setShareSettings(share);
-        setConfig({ ...DEFAULT_UI_CONFIG, ...c, app, share });
+        const raw = JSON.stringify(c);
+        // 內容沒變就不更新（以前每次資料異動都換一份新設定，整個 App 跟著重畫一次）。
+        if (raw === lastRaw.current) return;
+        lastRaw.current = raw;
+        try {
+          globalThis.localStorage?.setItem(STORE_KEY, raw);
+        } catch {
+          /* 存不了就算了 */
+        }
+        const cfg = normalize(c);
+        apply(cfg);
+        setConfig(cfg);
       })
       .catch(() => undefined);
   }, [version, tick]);

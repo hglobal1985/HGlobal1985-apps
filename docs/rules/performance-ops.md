@@ -29,9 +29,22 @@
 - **套件安全漏洞提醒（杜杜龍 2026-11-27，生態系統功能 dependency_alerts）**：`.github/dependabot.yml` 每週一（台北 09:00）檢查 npm 套件與 GitHub Actions，自動開修正 PR（minor／patch 合成一個 PR、最多同時 5 個）。修正 PR 一樣要通過型別檢查與測試才合併，部署照一般流程；不可為了過關而關掉檢查。中央「系統功能」頁的設定與串接指令（三、18）是這條的來源。
 
 ## 截圖測試已永久刪除（杜杜龍 2026-11-28）
-- 「主要畫面自動截圖測試」功能（每日 workflow、截圖腳本、`screenshots.json`、`screenshot-diff` Issue）已整個刪除，**不要再做、不要再加回來**。- **播放起播速度與讀取瓢蟲（杜杜龍 2026-12-04）**：安卓手機按播放要等 20 秒以上、播幾秒又卡：`engine.web.ts` 的 hls.js 改為從最低畫質起播（`startLevel:0`）、畫質上限跟播放視窗大小（`capLevelToPlayerSize`）、緩衝縮到 20 秒；清單列的 `NowPlayingIcon` 在讀取中（按下去到開始播放之前）顯示 `LoadingLadybug`，與影片下方控制列一致。實機速度未驗證。
+- 「主要畫面自動截圖測試」功能（每日 workflow、截圖腳本、`screenshots.json`、`screenshot-diff` Issue）已整個刪除，**不要再做、不要再加回來**。
+
+## 播放與載入速度
+- **播放起播速度與讀取瓢蟲（杜杜龍 2026-12-04）**：安卓手機按播放要等 20 秒以上、播幾秒又卡：`engine.web.ts` 的 hls.js 改為從最低畫質起播（`startLevel:0`）、畫質上限跟播放視窗大小（`capLevelToPlayerSize`）、緩衝縮到 20 秒；清單列的 `NowPlayingIcon` 在讀取中（按下去到開始播放之前）顯示 `LoadingLadybug`，與影片下方控制列一致。實機速度未驗證。
 - **播放預熱（杜杜龍 2026-12-04）**：`engine.web.ts` 開 App 後 1.5 秒預先下載 hls.js 並對 stream.mux.com 預先連線，縮短手機按播放到出畫面的等待。實機速度未驗證。
 - **迷你播放器換教材後回封面、自動播放重試（杜杜龍 2026-12-04）**：①`app/course/[id].tsx`：stayMini 狀態下，頁面「離開過頂端再回到頂端」就解除 stayMini，播放器回到封面位置；②`engine.web.ts` `tryPlay`：自動播放失敗最多重試 4 次（MANIFEST_PARSED 與 canplay 都會觸發），使用者按暫停就停止；全失敗且被擋才提示「請再按一下播放鈕」。實機未驗證。
 - **播放器內讀取瓢蟲與等待診斷（杜杜龍 2026-12-04）**：`player-layer.web.tsx` 在影片畫面正中央（大播放器、迷你播放器、小圓圖）疊 `LoadingLadybug`，轉到真的開始播放（`playing` 事件）才消失，`loadedmetadata` 不再清掉 loading。`player/perf.ts`：網址加 `?perf=1` 開啟診斷，播放開始時顯示「授權／清單／畫質表／首段／開始」累計秒數（`?perf=0` 關閉），用來找安卓慢在哪一段。
 - **安卓起播空窗（杜杜龍 2026-12-04 實測）**：診斷顯示首段 1～2 秒就到，但「開始播放」拖 2～14 秒；`engine.web.ts` 的 `loadedmetadata` 不再對 hls.js 影片強制 `currentTime = start`（hls.js 已用 `startPosition`，重複跳轉會丟掉剛抓的片段）；`?perf=1` 診斷新增「元資料／呼叫播放／重試N／被拒X／可播」。
 - **安卓起播看門狗（杜杜龍 2026-12-04）**：電腦上用 6 倍慢速 CPU＋慢速網路模擬，「首段下載完→開始播放」只要 0.1～0.3 秒，安卓實機卻常拖 4～14 秒，判定是安卓 Chrome 自己的播放環節。`engine.web.ts`：影片元素 `preload="auto"`（避免安卓讀完影片資訊就讓解碼器休眠）；hls.js 加 `maxBufferHole:0.5`、`highBufferWatchdogPeriod:1`、`nudgeMaxRetry:6`；`startDog` 起播看門狗每 0.7 秒檢查到真的播放為止（最多 25 秒）：還在暫停就再呼叫播放、卡在片段前的小空隙就跳過、資料已下載卻不動就原地重新定位。`?perf=1` 診斷只記本次載入的事件，另加「放入緩衝／停滯／休眠／跳轉／狀況:hls非致命錯誤／看門狗動作」。
+- **深度健康檢查：切頁不再一直轉圈（杜杜龍 2026-12-04）**：
+  ① **伺服器擺放位置**：`wrangler.jsonc` 開 Smart Placement（`placement.mode = smart`）。台灣使用者原本被新加坡（SIN）機房處理，離資料庫遠、每趟多等；量測 SIN `/courses` 約 0.42 秒、香港 0.1 秒。
+  ② **公開資料不查身分**：`api.ts` 的 `NO_SESSION` 清單裡的網址不呼叫 `loadSession`（不必等會員中心）。新增「不需要知道是誰」的公開 GET 時加進清單；**會用到 `ctx.session`、`requireMember` 的不可加**（例如 `/centers`、`/center-names`、`/center-info`）。課程網址查詢 `/short-links/縮寫/名稱` 已加入，且系列／中心縮寫改為一次同時查。
+  ③ **畫面設定快取**：`ui-config.ts` 的 `loadConfig` 在同一個伺服器執行個體內記 10 秒（回傳複本，`saveConfig` 會清掉），不再每個請求都讀資料庫。
+  ④ **圖片先查快取**：`/media/pub` 一進來先用網址（key＋v＋w＋縮圖設定）查 Cloudflare 快取，命中就直接回，不再先查資料庫與 R2；原圖（≤20MB）也放進快取。
+  ⑤ **前端 `useApi`（`state/session.tsx`）**：第一次進頁面 10 秒內抓過就直接用；**回到頁面（切分頁、返回）30 秒內抓過的不重抓**（以前每切一次就整批重抓）；資料異動（`invalidate`）時只有目前在最上層的畫面立刻重抓，其他畫面記成「過期」、回到那頁才重抓；換帳號一定重抓。**修掉一個大錯**：要等登入才知道網址的資料（通知、通知鈴、中央審核、我的書櫃、職務權限…，path 從 null 變成網址）以前會被跳過、要等 12 秒「卡住自動重抓」才出現（錯誤紀錄裡大量 `讀取超過 12 秒`、`seq:0` 就是這個）；現在 path 一變就抓。
+  ⑥ **內容沒變就不重畫**：`api/client.ts` 的 `cachedGet` 背景更新回來的內容與手上的一模一樣時，沿用原本的資料物件（React 不會整頁重畫）；快取最多 300 筆、最近用過的留著。
+  ⑦ **開機不用等**：`state/session.tsx` 把上次登入的會員資料存在本機（`hglobal:learn:last-member`，**不存獎銜與徽章等 Amway 資料**），開 App 先用它畫面、背景再向伺服器確認（離線時也先用它）；`state/ui-config.tsx` 的畫面設定也存本機（`hglobal:learn:ui-config`），開站直接套用，背景更新且內容沒變不重畫。
+  ⑧ **自己寫讀取的頁面也要「看過先顯示」**：書櫃頁（`features/library/library-view.tsx`）用記憶體 `VIEW_CACHE`，再次進來先顯示上次內容。課程網址縮寫含數字（例如 `/136/…`）時會先查「會員清單」再查課程；現在同時先查課程網址，查到是課程就記住（`hglobal:learn:course-urls`），下次直接開課程。新增頁面若不用 `useApi`、自己 `api()` 讀資料，也要照這樣做，不要每次進來都從讀取動畫開始。
+  ⑨ 健康檢查結果：7 天內伺服器沒有 5xx 錯誤；前台錯誤回報幾乎都是 ⑤ 的「讀取超過 12 秒」。量測方式：Cloudflare Workers Observability 查詢 API（`$workers.event.path` 分組、`median`／`P90` 的 `$workers.wallTimeMs`）。實機感受未驗證，請杜杜龍實際切頁比較。

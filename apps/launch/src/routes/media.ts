@@ -571,13 +571,22 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       if (rp) return { recipeId: rp };
       // 課程專屬網址：中心縮寫（或總部 hq）+ 英譯姓名-編號 → 課程編號。網址不分大小寫。
       // 素材的第二層網址：系列縮寫 + 素材名稱 → 素材編號（改名前的舊名稱也認得）。
-      const serRow = slug.toLowerCase() === HQ_SLUG ? null : await slugTarget(ctx.db, slug, "series");
+      // 系列與中心的縮寫（含改名前的舊縮寫）一次同時查好（杜杜龍 2026-12-04 健康檢查：以前依序查 4 次資料庫，課程網址要多等）。
+      const isHq = slug.toLowerCase() === HQ_SLUG;
+      const [curLinks, oldLinks] = isHq
+        ? [[], []]
+        : await Promise.all([
+            ctx.db.prepare("SELECT kind, value FROM short_links WHERE slug = ? COLLATE NOCASE AND kind IN ('series','center')").bind(slug).all<{ kind: string; value: string }>().then((r) => r.results),
+            ctx.db.prepare("SELECT kind, value FROM short_link_aliases WHERE slug = ? COLLATE NOCASE AND kind IN ('series','center')").bind(slug).all<{ kind: string; value: string }>().then((r) => r.results),
+          ]);
+      const targetOf = (kind: string) => curLinks.find((r) => r.kind === kind) ?? oldLinks.find((r) => r.kind === kind) ?? null;
+      const serRow = isHq ? null : targetOf("series");
       if (serRow) {
         const m = (await ctx.db.prepare("SELECT id FROM courses WHERE series = ? AND mat_url = ? COLLATE NOCASE").bind(serRow.value, name).first<{ id: string }>()) ?? (await ctx.db.prepare("SELECT course_id AS id FROM material_url_aliases WHERE series = ? AND name = ? COLLATE NOCASE").bind(serRow.value, name).first<{ id: string }>());
         if (m) return { courseId: m.id };
         return fail(404, "not_found", "找不到這個網址");
       }
-      const row = slug.toLowerCase() === HQ_SLUG ? { value: "" } : await slugTarget(ctx.db, slug, "center");
+      const row = isHq ? { value: "" } : targetOf("center");
       const course = row
         ? row.value
           ? await ctx.db.prepare(`SELECT id FROM courses WHERE host_center_key = ? AND url_name COLLATE NOCASE IN (${urlNameVariants(name).map(() => "?").join(",")})`).bind(centerKey(row.value), ...urlNameVariants(name)).first<{ id: string }>()
@@ -796,6 +805,32 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const key = ctx.url.searchParams.get("k") ?? "";
       const bucket = ctx.env.MEDIA;
       if (!bucket || !/^(edm|cover|series|center|lesson|brand|schedule|album|listbg|listcover)\/[\w-]+\/[\w.-]+$/.test(key)) return new Response("Not found", { status: 404 });
+      // 先查快取（杜杜龍 2026-12-04 健康檢查：封面圖每張都先查 1～3 次資料庫、再讀雲端儲存，正式站一張要 0.6 秒）：
+      // 縮圖與原圖第一次產生時都已確認「資料庫仍在使用」才放進快取，之後同一張（網址含版本號）直接從快取回。
+      const vq = ctx.url.searchParams.get("v") ?? "";
+      const wq = Number(ctx.url.searchParams.get("w"));
+      let edgeCache: Cache | null = null;
+      try {
+        edgeCache = (caches as unknown as { default: Cache }).default;
+      } catch {
+        edgeCache = null;
+      }
+      const cacheReq = async (): Promise<Request | null> => {
+        if (!wq) return new Request(`${ctx.url.origin}/__orig/${encodeURIComponent(key)}?v=${vq}`);
+        if (!ctx.env.IMAGES) return null;
+        const t = (await loadConfig(ctx.db)).app.thumb;
+        if (!t.widths.includes(wq) && !THUMB_WIDE_WIDTHS.includes(wq)) return null;
+        return new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
+      };
+      if (edgeCache) {
+        try {
+          const ck = await cacheReq();
+          const hit = ck ? await edgeCache.match(ck) : undefined;
+          if (hit) return new Response(hit.body, hit); // 複製成可修改的回應（快取取出的標頭是唯讀的）
+        } catch (e) {
+          console.log("pub_cache_failed", e instanceof Error ? e.message : String(e));
+        }
+      }
       const used = (await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM series_art WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM center_art WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM lessons WHERE cover_key = ? OR poster_key = ? UNION SELECT 1 FROM brand_logos WHERE logo_key = ? OR bg_key = ?").bind(key, key, key, key, key, key, key, key, key, key).first()) ?? (key.startsWith("schedule/") ? await ctx.db.prepare("SELECT 1 AS ok FROM center_schedules WHERE image_key = ?").bind(key).first() : key.startsWith("album/") ? await ctx.db.prepare("SELECT 1 AS ok FROM cover_media WHERE r2_key = ? OR poster_key = ?").bind(key, key).first() : key.startsWith("listbg/") ? await ctx.db.prepare("SELECT 1 AS ok FROM list_cover_bgs WHERE image_key = ?").bind(key).first() : key.startsWith("listcover/") ? await ctx.db.prepare("SELECT 1 AS ok FROM my_lists WHERE cover_key = ?").bind(key).first() : null) ?? (await ctx.db.prepare("SELECT 1 AS ok FROM cover_media WHERE r2_key = ? OR poster_key = ?").bind(key, key).first()); // D1 一個查詢最多串 5 個 UNION，課表另外查
       const obj = used ? await bucket.get(key) : null;
       if (!obj) return new Response("Not found", { status: 404 });
@@ -850,9 +885,22 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         return new Response(again.body, { headers: { "content-type": again.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "x-thumb": "fallback" } });
        }
       }
-      return new Response(obj.body, {
+      const original = new Response(obj.body, {
         headers: { "content-type": obj.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" },
       });
+      if (!wq && edgeCache && obj.size <= 20 * 1024 * 1024) {
+        try {
+          const ck = await cacheReq();
+          if (ck) {
+            const put = edgeCache.put(ck, original.clone()).catch(() => undefined);
+            if (ctx.defer) ctx.defer(put);
+            else await put;
+          }
+        } catch {
+          /* 快取失敗就算了，照樣回圖 */
+        }
+      }
+      return original;
     },
   ],
   [

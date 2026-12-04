@@ -37,6 +37,28 @@ type Session = {
 
 const SessionContext = createContext<Session | null>(null);
 const CART_KEY = "hglobal:learn:cart";
+/**
+ * 上次登入的會員（杜杜龍 2026-12-04 健康檢查：開 App 要等「向會員中心確認登入」0.7～3 秒，所有要登入的頁面都卡在讀取動畫）。
+ * 手機上有登入憑證、也記得上次是誰：先用上次的資料把畫面開起來，同時照常向伺服器確認；確認結果不同（被登出、換人）就立刻換掉並重抓資料。
+ * 伺服器每個請求本來就會自己驗證身分，這份記錄只影響畫面先顯示什麼。獎銜相關欄位只放記憶體，不存手機。
+ */
+const MEMBER_KEY = "hglobal:learn:last-member";
+async function readLastMember(): Promise<Member | null> {
+  try {
+    const raw = await AsyncStorage.getItem(MEMBER_KEY);
+    const m = raw ? (JSON.parse(raw) as Member) : null;
+    return m && typeof m.sub === "string" && m.sub ? m : null;
+  } catch {
+    return null;
+  }
+}
+function saveLastMember(m: Member | null) {
+  if (!m) return void AsyncStorage.removeItem(MEMBER_KEY).catch(() => undefined);
+  const { rankLabel: _l, rankBadge: _b, ...rest } = m;
+  void _l;
+  void _b;
+  AsyncStorage.setItem(MEMBER_KEY, JSON.stringify({ ...rest, rank: m.demo ? m.rank : null })).catch(() => undefined);
+}
 
 /** 取得目前登入的會員。連線失敗時重試一次；仍失敗回傳 "offline"（不可因此清除登入）。 */
 async function fetchMember(): Promise<Member | null | "offline"> {
@@ -68,12 +90,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (raw) setCartState(JSON.parse(raw) as string[]);
       const demo = await loadToken();
       const hasCentral = !demo && (await hasCentralSession());
+      let optimistic: Member | null = null;
+      if ((demo || hasCentral) && globalThis.location?.pathname !== "/auth/sso") {
+        optimistic = await readLastMember();
+        if (optimistic) {
+          setMember(optimistic);
+          setReady(true);
+        }
+      }
       let first = demo || hasCentral ? await fetchMember() : null;
       // 保存的短期憑證被伺服器拒絕（伺服器回「未登入」而不是錯誤）：用長期憑證換一張新的再問一次，不要讓使用者看起來被登出（2026-11-21）。
       if (hasCentral && first === null && (await refreshCentral())) first = await fetchMember();
       // 只有伺服器明確回覆「未登入」才清除；連線失敗時保留登入，下次再試。
       if (demo && first === null) await saveToken(null);
-      let m = known(first);
+      // 連不上伺服器（不是「未登入」）：先維持上次的會員畫面，不要讓人看起來被登出。
+      let m = first === "offline" && optimistic ? optimistic : known(first);
       // 手機共用登入（iPhone）：在別的 H-Global1985 App 登入過就自動登入；在別的 App 登出或換人就跟著變（杜杜龍 2026-11-27）。
       if (Platform.OS !== "web" && !demo && (await nativeSsoCheck())) m = known(await fetchMember());
       if (Platform.OS === "web" && !m?.demo) {
@@ -103,6 +134,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [invalidate]);
   const memberSub = member?.sub;
   setFeatureTrackSignedIn(!!memberSub);
+  // 記住這次的會員（下次開 App 先顯示）；登入檢查確定沒登入才清掉。
+  useEffect(() => {
+    if (member) saveLastMember(member);
+    else if (ready) saveLastMember(null);
+  }, [member, ready]);
   // 換帳號（登入、登出）時清掉讀取快取；開啟網站、登入檢查剛完成那一次不清（預先抓的資料已經帶著憑證）。
   const settledSub = useRef<{ sub: string | undefined } | null>(null);
   useEffect(() => {
@@ -234,7 +270,8 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
   const [loading, setLoading] = useState(() => !(path && peekCache(path) !== undefined));
   const seq = useRef(0);
   // 不再等登入檢查（/me）完成才抓資料：請求本來就會帶著登入憑證，伺服器自己判斷；登入狀態確定後只有「換了帳號」才重抓。
-  const load = useCallback((fresh = false) => {
+  // maxAge：多久內抓過的就直接用（0＝一定重抓：重新整理、資料異動、換帳號）。
+  const load = useCallback((maxAge: number) => {
     if (!path) return;
     const id = ++seq.current;
     const hit = peekCache<T>(path);
@@ -242,8 +279,7 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
       setData(hit);
       setLoading(false);
     } else setLoading(true);
-    // 開啟頁面時，10 秒內剛抓過（例如開機預先抓的）就直接用；重新整理、資料異動、回到前景一律重抓。
-    cachedGet<T>(path, fresh ? 0 : 10_000)
+    cachedGet<T>(path, maxAge)
       .then((d) => {
         if (id !== seq.current) return;
         setData(d);
@@ -252,9 +288,7 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
       .catch((e: Error) => id === seq.current && setError(e.message))
       .finally(() => id === seq.current && setLoading(false));
   }, [path]);
-  const wasReady = useRef(ready);
   const loadedOnce = useRef(false);
-  // member?.sub 與 version 變動時重新抓取；「登入檢查剛完成」那一刻不重抓（第一次請求已經帶著憑證）。
   // 會員中心太慢（2.5 秒還沒決定要不要跳轉）就不等了，照常抓資料。
   const [ssoGiveUp, setSsoGiveUp] = useState(false);
   useEffect(() => {
@@ -262,33 +296,68 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
     const t = setTimeout(() => !loadedOnce.current && setSsoGiveUp(true), 2500);
     return () => clearTimeout(t);
   }, [ready]);
+  // 這個畫面目前是否在最上層（切到別的分頁、被別頁蓋住時為 false）。
+  const focusedNow = useRef(true);
+  // 資料異動（invalidate）時這個畫面不在最上層：先記著「過期」，等使用者回到這個畫面才重抓（杜杜龍 2026-12-04 健康檢查：
+  // 以前一有異動，背景裡所有分頁、所有頁面同時重抓、重畫，手機會卡）。
+  const stale = useRef(false);
+  const last = useRef<{ path: string | null; sub: string | undefined; version: number; settled: boolean } | null>(null);
   useEffect(() => {
     // 這次開頁面會先整頁跳去會員中心做共用登入檢查：先不抓（跳回來會重新載入，現在抓的都白費，2026-11-21）。
     if (!ready && !ssoGiveUp && !loadedOnce.current && webSsoCheckDue()) return;
-    if (!wasReady.current && ready && loadedOnce.current) {
-      wasReady.current = true;
+    const sub = member?.sub;
+    const prev = last.current;
+    if (!prev || prev.path !== path) {
+      // 第一次（或換了要抓的資料）：10 秒內剛抓過（例如開機預先抓的）就直接用。
+      last.current = { path, sub, version, settled: ready };
+      loadedOnce.current = true;
+      load(10_000);
       return;
     }
-    wasReady.current = ready;
-    const first = !loadedOnce.current;
-    loadedOnce.current = true;
-    load(!first);
-  }, [load, version, member?.sub, ready, ssoGiveUp]);
+    if (!ready) return;
+    if (!prev.settled) {
+      // 「登入檢查剛完成」那一刻不重抓（第一次請求已經帶著憑證）；只有這段期間資料有異動才補抓。
+      const changed = prev.version !== version;
+      last.current = { path, sub, version, settled: true };
+      if (changed) load(0);
+      return;
+    }
+    if (prev.sub !== sub) {
+      // 換了帳號（登入、登出）：一定重抓。
+      last.current = { path, sub, version, settled: true };
+      load(0);
+      return;
+    }
+    if (prev.version !== version) {
+      last.current = { ...prev, version };
+      if (focusedNow.current) load(0);
+      else stale.current = true;
+    }
+    // ssoGiveUp 變動本身不重抓（以前會讓開站時整批資料重抓一次）。
+  }, [load, path, version, member?.sub, ready, ssoGiveUp]);
   const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (focused.current) load(true);
+      focusedNow.current = true;
+      // 回到這個畫面：有過期就重抓；否則 30 秒內抓過的直接用，不再每切一次頁就整批重抓。
+      if (focused.current) {
+        load(stale.current ? 0 : 30_000);
+        stale.current = false;
+      }
       focused.current = true;
+      return () => {
+        focusedNow.current = false;
+      };
     }, [load]),
   );
-  const reload = useCallback(() => load(true), [load]);
+  const reload = useCallback(() => load(0), [load]);
   // 讀取超過 12 秒還沒有資料（杜杜龍 2026-11-24 回報至尊模式「學習中」一直轉圈、本機重現不出來）：自動重抓一次，並把當時狀態回報到錯誤紀錄，方便追查。
   const stuck = !!path && data === undefined && !error && (loading || !ready);
   useEffect(() => {
     if (!stuck) return;
     const t = setTimeout(() => {
       reportClientError("stuck", new Error(`讀取超過 12 秒：${path}`), JSON.stringify({ ready, loading, signedIn: !!member, ssoGiveUp, loadedOnce: loadedOnce.current, seq: seq.current }));
-      load(true);
+      load(0);
     }, 12_000);
     return () => clearTimeout(t);
   }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
