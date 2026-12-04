@@ -22,6 +22,22 @@ const emit = (patch: Partial<Snapshot>) => {
   listeners.forEach((l) => l());
 };
 
+// 預熱（杜杜龍 2026-12-04：安卓按播放反應慢）：App 開起來閒置幾秒後，先下載好 hls.js 播放程式、先跟 Mux 影片伺服器建好連線，
+// 按播放時就不用再等這兩段（手機網路慢時最明顯）。
+if (typeof document !== "undefined") {
+  const warm = () => {
+    for (const rel of ["preconnect", "dns-prefetch"]) {
+      const l = document.createElement("link");
+      l.rel = rel;
+      l.href = "https://stream.mux.com";
+      if (rel === "preconnect") l.crossOrigin = "anonymous";
+      document.head.appendChild(l);
+    }
+    void import("hls.js").catch(() => undefined);
+  };
+  setTimeout(warm, 1500);
+}
+
 let video: HTMLVideoElement | null = null;
 let audio: HTMLAudioElement | null = null;
 let hlsVideo: { destroy(): void } | null = null;
