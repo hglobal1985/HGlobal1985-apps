@@ -1,0 +1,145 @@
+/** 中央會員串接：獎銜選項與徽章、資料補填視窗（讀取與寫回欄位、Amway 勾選、會員編號）、關聯詞建議、職稱（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
+import { CENTRAL, callCentral, centralFetch } from "./central-base.ts";
+import { amwayMe, fieldDefinitions, hglobalCenterWords, profileDoc, rankFieldOf } from "./central-member.ts";
+import { serviceToken } from "./central-lookups.ts";
+
+export type RankOption = { value: string; label: string };
+/** 獎銜選項清單（依階梯順序）。 */
+export async function rankOptionList(token: string): Promise<RankOption[]> {
+  return (rankFieldOf(await fieldDefinitions(token))?.options ?? []).filter((o): o is RankOption => typeof o.value === "string" && typeof o.label === "string");
+}
+
+/** 中央提供的獎銜徽章：公開完整網址＋圖案範圍（畫布 width×height 內，圖案的上下緣）。 */
+export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number };
+
+/** 從 field-definitions 回應取出每個獎銜的徽章（沒有徽章＝null）。網址一律用中央給的完整網址（必須是 https）。 */
+export function parseRankBadges(b: unknown): Map<string, RankBadgeInfo | null> {
+  const out = new Map<string, RankBadgeInfo | null>();
+  const list: unknown[] = Array.isArray(b) ? b : b && typeof b === "object" ? Object.values((b as { fields?: unknown }).fields ?? b) : [];
+  const rank = list.find((f) => f && typeof f === "object" && (f as { key?: unknown }).key === "rank") as { options?: { value?: unknown; badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown } | null }[] } | undefined;
+  for (const o of rank?.options ?? []) {
+    if (typeof o.value !== "string") continue;
+    const m = o.badge;
+    const ok = typeof o.badge_url === "string" && /^https:\/\//.test(o.badge_url) && m && [m.width, m.height, m.art_top, m.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (m.height as number) > 0;
+    out.set(o.value, ok ? { url: o.badge_url as string, width: m!.width as number, height: m!.height as number, top: m!.art_top as number, bottom: m!.art_bottom as number } : null);
+  }
+  return out;
+}
+
+/** 獎銜徽章清單（中央是唯一來源）；讀不到回 undefined（呼叫端暫用備援）。 */
+export async function rankBadges(token: string): Promise<Map<string, RankBadgeInfo | null> | undefined> {
+  const b = await fieldDefinitions(token);
+  if (b === undefined) return undefined;
+  const m = parseRankBadges(b);
+  return m.size ? m : undefined;
+}
+
+export type AmwayFieldView = { value: string; pending: string | null; status: string };
+export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string };
+const textOf = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option : "");
+
+/** 會員編號預設空白、必填（杜杜龍 2026-12-03）：中央 member_number.customized 為 false ＝ 仍是系統的隨機編號，畫面留空要會員自己填；true（或中央舊版沒有這個欄位）照常顯示。 */
+/** 中央 member_number 欄位的值是 [{country, number}] 清單；取第一組（預設編號）。 */
+function firstMemberNumber(v: unknown): { country: string; number: string } | null {
+  const list = memberNumberList(v);
+  return list[0] ?? null;
+}
+function memberNumberList(v: unknown): { country: string; number: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is { country: string; number: string } => !!x && typeof (x as { country?: unknown }).country === "string" && typeof (x as { number?: unknown }).number === "string");
+}
+
+/** 畫面只顯示不含國碼的編號（系統產生的編號開頭帶國碼，例如 TW0569612 → 0569612；杜杜龍 2026-12-03）。 */
+function displayNumber(e: { country: string; number: string } | null): string {
+  if (!e) return "";
+  return e.number.startsWith(e.country) ? e.number.slice(e.country.length) : e.number;
+}
+
+/** 資料補填視窗要顯示的欄位（即時讀取、不快取、不保存）：真實姓名、培訓系統、地區教育中心、獎銜。 */
+export async function centralProfileView(sub: string, token: string): Promise<CentralProfileView | null> {
+  const [p, a0, opts, hw] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token), rankOptionList(token), hglobalCenterWords(token).catch(() => undefined)]);
+  const a = a0 as { enabled?: boolean; hglobal?: boolean; hglobal_systems?: string[]; fields?: Record<string, { value?: unknown; pending_value?: unknown; status?: string }> } | undefined;
+  if (!p || !a) return null;
+  const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
+  const em = p.fields?.contact_email?.value;
+  const nn = p.fields?.display_name?.value;
+  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+}
+
+/** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
+export async function centralWriteField(token: string, key: "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", value: string | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
+  const path = key === "legal_name" || key === "display_name" ? `/v1/me/profile/fields/${key}` : `/v1/me/amway/fields/${key}`;
+  const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value }) });
+  if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
+  const b = (await res.json().catch(() => null)) as { status?: string; error?: { message?: string; details?: { reason?: string } } } | null;
+  if (!res.ok) return { ok: false, status: res.status === 403 ? 403 : res.status === 422 ? 422 : 502, message: b?.error?.message ?? "會員中心拒絕了這次修改", reason: b?.error?.details?.reason };
+  return { ok: true, status: b?.status ?? null };
+}
+
+/** 打勾或取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也在這裡做；取消後中央把會員編號換回固定的那一組隨機編號）。成功回 null，失敗回中央的錯誤訊息。 */
+export async function centralSetAmway(token: string, enabled: boolean): Promise<string | null> {
+  const res = await callCentral(token, "/v1/me/amway/enabled", { method: "PUT", body: JSON.stringify({ enabled }) });
+  if (!res) return "會員中心暫時無法連線，請稍後再試";
+  if (res.ok) return null;
+  const b = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return b?.error?.message ?? "會員中心拒絕了這次修改";
+}
+
+/**
+ * 修改會員編號（杜杜龍 2026-12-03）：只改第一組（預設編號），其餘組別照舊；國家＝會員原本編號的國家（中央依註冊國家產生，會員看不到也不用選）；
+ * 沒有原本編號時才用呼叫端依所在地判斷的國碼。編號格式與每天 3 次的限制由中央把關，錯誤訊息原樣回給畫面。
+ */
+export async function centralWriteMemberNumber(token: string, sub: string, number: string, detectedCountry: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const p = await profileDoc(sub, token);
+  const list = memberNumberList(p?.fields?.member_number?.value);
+  const rest = list.slice(1);
+  const put = async (country: string) => {
+    const res = await callCentral(token, "/v1/me/profile/fields/member_number", { method: "PUT", body: JSON.stringify({ value: [{ country, number }, ...rest] }) });
+    if (!res) return { ok: false as const, status: 502, reason: "", message: "會員中心暫時無法連線，請稍後再試" };
+    if (res.ok) return { ok: true as const };
+    const b = (await res.json().catch(() => null)) as { error?: { message?: string; details?: { reason?: string } } } | null;
+    return { ok: false as const, status: res.status, reason: b?.error?.details?.reason ?? "", message: b?.error?.message ?? "會員中心拒絕了這次修改" };
+  };
+  const first = await put(list[0]?.country ?? (/^[A-Z]{2}$/.test(detectedCountry) ? detectedCountry : "TW"));
+  if (first.ok) return first;
+  if (first.reason === "country" && list[0]?.country) {
+    const again = await put(list[0].country);
+    return again.ok ? again : { ok: false, message: again.message };
+  }
+  return { ok: false, message: first.message };
+}
+
+/** 關聯詞建議（培訓系統、地區教育中心、職稱）。職稱不強迫選，只是建議，會員可自己輸入。 */
+export async function centralSuggest(token: string, pool: "education_system" | "education_center" | "job_title" | "upline_platinum" | "upline_diamond", q: string): Promise<string[]> {
+  const res = await callCentral(token, `/v1/vocab/suggestions?pool=${pool}&q=${encodeURIComponent(q.slice(0, 30))}`);
+  if (!res?.ok) return [];
+  const b = (await res.json().catch(() => null)) as { suggestions?: unknown[] } | null;
+  return (b?.suggestions ?? []).filter((x): x is string => typeof x === "string").slice(0, q.trim() ? 50 : 100);
+}
+
+/**
+ * 把新職稱送到中央的職稱詞庫（服務對服務憑證，不用會員個人登入）：POST /v1/vocab/suggestions {pool:"job_title", value}。
+ * 中央已開放（串接指令版本 2026-11-15.5）：200 回 {pool, value, created}；新詞是「待核可」，杜杜龍在中央後台核可後才出現在別人的建議；
+ * 只開放 job_title（其他詞庫 403）；value 去空白、最長 50 字；每個 App 每分鐘 30 次、待核可上限 200（429）。
+ * 回傳：「ok」＝中央已收下（含已存在）；「rejected」＝400／403，內容本身有問題，不重送；
+ * 「retry」＝401／429／5xx／逾時，暫存稍後重送；「unsupported」＝404／405／501（中央沒有這支 API），之後再補送。永遠不丟例外。
+ */
+export async function centralAddJobTitle(secret: string | undefined, value: string): Promise<"ok" | "retry" | "unsupported" | "rejected"> {
+  if (!secret) return "unsupported";
+  try {
+    const token = await serviceToken(secret);
+    if (!token) return "retry";
+    const res = await centralFetch(`${CENTRAL}/v1/vocab/suggestions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pool: "job_title", value }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) return "ok";
+    if (res.status === 404 || res.status === 405 || res.status === 501) return "unsupported";
+    if (res.status === 400 || res.status === 403) return "rejected"; // 空白、過長或不是 job_title：重送也沒用
+    return "retry";
+  } catch {
+    return "retry";
+  }
+}

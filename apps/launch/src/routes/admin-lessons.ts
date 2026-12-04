@@ -1,0 +1,404 @@
+/** 行動大學 API 路由：章節與教材（修改、刪除、檢查、音訊、分享者建議、連結／檔案教材、雲端硬碟匯入）、課程 EDM／封面、教材圖、Mux 截圖（杜杜龍 2026-12-04 從 routes/admin-courses.ts 拆出，在 adminCoursesRoutes 裡原位展開，順序不變）。 */
+import { renameForType, shrinkImage, shrinkStored } from "../image-store.ts";
+import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
+import { fetchLinkTitle } from "../link-title.ts";
+import { ImportError, loadFileSettings, openUserDriveFile, streamToR2 } from "../material-files.ts";
+import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.ts";
+import { loadConfig } from "../ui-config.ts";
+import { sniffImage } from "../media.ts";
+import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
+import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
+import type { Handler } from "../api-core.ts";
+
+export const adminLessonRoutes: [string, RegExp, Handler][] = [
+  [
+    "PATCH",
+    /^\/admin\/lessons\/([\w-]+)$/,
+    async (ctx, [id]) => updateLesson(ctx, id, await requireLessonManager(ctx, id)),
+  ],
+  [
+    "DELETE",
+    /^\/admin\/lessons\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const admin = requireAdmin(ctx);
+      const lesson = await ctx.db.prepare("SELECT course_id, media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; media_ref: string | null }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個章節");
+      const files = await attachmentKeys(ctx.db, "lesson_id", id);
+      const lart = await ctx.db.prepare("SELECT cover_key, poster_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null }>();
+      files.push(...[lart?.cover_key, lart?.poster_key].filter((k): k is string => !!k));
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(id), audit(ctx.db, admin.sub, "lesson.delete", "lesson", id)]);
+      await renumber(ctx.db, lesson.course_id);
+      // 完整版課程影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
+      const shared = lesson.media_ref ? await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE media_ref = ? LIMIT 1").bind(lesson.media_ref).first() : null;
+      if (lesson.media_type === "audio" && lesson.media_ref && !shared) await ctx.env.MEDIA?.delete(lesson.media_ref).catch(() => undefined);
+      await deleteR2Files(ctx.env, files); // 附件檔案與封面徹底從儲存空間刪除
+      return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/lessons\/([\w-]+)\/check$/,
+    async (ctx, [id]) => {
+      await requireLessonManager(ctx, id);
+      const l = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
+      if (!l) return fail(404, "not_found", "找不到這個章節");
+      if (l.media_type === "mux" && l.media_ref) return checkMuxPlayback(ctx.env, l.media_ref);
+      if (l.media_type === "audio" && l.media_ref) {
+        const head = await ctx.env.MEDIA?.head(l.media_ref);
+        return head ? { ok: true, message: `音檔正常（${Math.round(head.size / 1024 / 1024)} MB）` } : { ok: false, message: "找不到音檔，請重新上傳" };
+      }
+      return { ok: true, message: "這個來源不需要檢查" };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/lessons\/([\w-]+)\/audio\/start$/,
+    async (ctx, [id]) => {
+      const admin = await requireLessonManager(ctx, id);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "音檔儲存空間尚未啟用");
+      const body = await readJson<{ fileName?: unknown; contentType?: unknown; size?: unknown }>(ctx.req);
+      const type = typeof body.contentType === "string" ? body.contentType : "";
+      if (!/^audio\/[\w.+-]+$/.test(type)) fail(400, "invalid_audio", "請選擇音訊檔（例如 MP3、M4A）");
+      if (typeof body.size !== "number" || body.size <= 0 || body.size > 2 * 1024 ** 3) fail(400, "invalid_size", "音檔大小需小於 2GB");
+      if (!(await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE id = ?").bind(id).first())) fail(404, "not_found", "找不到這個章節");
+      const ext = (/\.([a-z0-9]{1,5})$/i.exec(String(body.fileName ?? ""))?.[1] ?? "audio").toLowerCase();
+      const key = `audio/${id}/${crypto.randomUUID()}.${ext}`;
+      const upload = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: type } });
+      await audit(ctx.db, admin.sub, "lesson.audio_upload_start", "lesson", id, key).run();
+      return { key, uploadId: upload.uploadId };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/lessons\/([\w-]+)\/audio\/part$/,
+    async (ctx, [id]) => {
+      await requireLessonManager(ctx, id);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "音檔儲存空間尚未啟用");
+      const key = ctx.url.searchParams.get("key") ?? "";
+      const uploadId = ctx.url.searchParams.get("uploadId") ?? "";
+      const part = Number(ctx.url.searchParams.get("part"));
+      if (!key.startsWith(`audio/${id}/`) || !uploadId || !Number.isInteger(part) || part < 1 || part > 10000) fail(400, "invalid_part", "上傳參數不正確");
+      const uploaded = await bucket.resumeMultipartUpload(key, uploadId).uploadPart(part, await ctx.req.arrayBuffer());
+      return { partNumber: uploaded.partNumber, etag: uploaded.etag };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/lessons\/([\w-]+)\/audio\/complete$/,
+    async (ctx, [id]) => {
+      const admin = await requireLessonManager(ctx, id);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "音檔儲存空間尚未啟用");
+      const body = await readJson<{ key?: unknown; uploadId?: unknown; parts?: unknown; durationSeconds?: unknown }>(ctx.req);
+      const key = typeof body.key === "string" ? body.key : "";
+      if (!key.startsWith(`audio/${id}/`) || typeof body.uploadId !== "string" || !Array.isArray(body.parts) || !body.parts.length) fail(400, "invalid_upload", "上傳參數不正確");
+      const parts = (body.parts as { partNumber: number; etag: string }[]).map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) }));
+      await bucket.resumeMultipartUpload(key, body.uploadId as string).complete(parts);
+      const old = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
+      const seconds = typeof body.durationSeconds === "number" && body.durationSeconds > 0 ? body.durationSeconds : null;
+      await ctx.db.batch([
+        ctx.db
+          .prepare("UPDATE lessons SET media_type = 'audio', media_ref = ?, start_seconds = NULL, end_seconds = NULL, duration_minutes = COALESCE(?, duration_minutes) WHERE id = ?")
+          .bind(key, seconds ? Math.max(1, Math.ceil(seconds / 60)) : null, id),
+        audit(ctx.db, admin.sub, "lesson.audio_uploaded", "lesson", id, key),
+      ]);
+      if (old?.media_type === "audio" && old.media_ref && old.media_ref !== key) await bucket.delete(old.media_ref).catch(() => undefined);
+      return { ok: true, key };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharer-names$/,
+    async (ctx) => {
+      // 分享者姓名打字建議：行動大學裡已經用過的分享者與主講人姓名（去重、用得多的在前）。日後講師名單（講師資料表）建好，改由那邊提供。
+      const s = requireMember(ctx);
+      if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
+      const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
+      const { results } = await ctx.db
+        .prepare(
+          "SELECT name, COUNT(*) AS n FROM (SELECT sharer AS name FROM lessons WHERE kind IN ('chapter', 'material') AND is_speaker = 0 UNION ALL SELECT teacher AS name FROM courses) WHERE name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY n DESC, name LIMIT 20",
+        )
+        .bind(q)
+        .all<{ name: string; n: number }>();
+      return results.map((r) => r.name);
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/courses\/([\w-]+)\/materials$/,
+    async (ctx, [courseId]) => {
+      // 新增「其他教材」：只有外部連結與名稱（名稱空白＝自動抓取，抓不到用類型的預設名稱）。教材與連結一次建立。
+      const admin = await requireCourseManager(ctx, courseId);
+      const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
+      const u = parseHttpsUrl(body.url);
+      if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
+      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const itemDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate); // 項目自己的日期（杜杜龍 2026-11-17：素材可單獨設定日期）
+      const course = await ctx.db.prepare("SELECT c.is_list, (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number; is_list: number }>();
+      if (!course) return fail(404, "not_found", "找不到這門課程");
+      const id = `${courseId}-${randomId(6)}`;
+      // 清單卡貼 YouTube 影片：存成影片來源，在 App 內原地播放（計入學習進度）；其他連結照常開外部網頁。
+      // 「使用行動大學播放器」（杜杜龍 2026-11-24，預設勾選）：沒勾＝存成外部連結，點了開新網頁到 YouTube。
+      const yt = body.appPlayer === false ? null : youtubeId(u.toString());
+      // 「完整版課程影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
+      const slot = await materialSlot(ctx.db, courseId);
+      const attId = crypto.randomUUID();
+      await ctx.db.batch([
+        ...slot.pre,
+        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', 0, ?, ?, ?, 0, 'material')").bind(id, courseId, slot.at, title, yt ? "youtube" : "demo", yt, itemDate),
+        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(attId, id, courseId, title, u.toString(), classifyLink(u), admin.sub)]),
+        audit(ctx.db, admin.sub, "material.create", "lesson", id, `${classifyLink(u)}:${title}`),
+      ]);
+      await notifyNewContent(ctx, courseId, "教材");
+      return courseDetail(ctx, courseId);
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/lessons\/([\w-]+)\/material$/,
+    async (ctx, [id]) => {
+      // 修改「其他教材」：名稱與外部連結（連結換了就取代舊的；舊教材的影音、音檔、附件設定不再編輯，保留在系統裡）。
+      const admin = await requireLessonManager(ctx, id);
+      const lesson = await ctx.db.prepare("SELECT l.course_id, l.kind, l.is_full, l.media_type, l.media_ref, c.is_list FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?").bind(id).first<{ course_id: string; kind: string; is_full: number; media_type: string; media_ref: string | null; is_list: number }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個教材");
+      if (lesson.kind !== "material" || lesson.is_full === 1) return fail(400, "not_link_material", "這一列不是外部連結教材");
+      const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
+      const u = parseHttpsUrl(body.url);
+      if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
+      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      // 清單卡：YouTube 影片存成影片來源（App 內播放；同一支影片保留原本的分鐘數與區間），其他連結存成外部連結。
+      const yt = body.appPlayer === false ? null : youtubeId(u.toString()); // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
+      const sameVideo = !!yt && lesson.media_type === "youtube" && lesson.media_ref === yt;
+      await ctx.db.batch([
+        ctx.db.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(title, id),
+        ...(body.eventDate !== undefined ? [ctx.db.prepare("UPDATE lessons SET event_date = ? WHERE id = ?").bind(dayOrNull(body.eventDate), id)] : []),
+        ctx.db.prepare("UPDATE lessons SET yt_checked_at = NULL WHERE id = ?").bind(id),
+        ...(yt && !sameVideo ? [ctx.db.prepare("UPDATE lessons SET media_type = 'youtube', media_ref = ?, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(yt, id)] : []),
+        ...(!yt && lesson.media_type === "youtube" ? [ctx.db.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(id)] : []),
+        ctx.db.prepare("DELETE FROM lesson_attachments WHERE lesson_id = ? AND kind = 'link'").bind(id),
+        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(crypto.randomUUID(), id, lesson.course_id, title, u.toString(), classifyLink(u), admin.sub)]),
+        audit(ctx.db, admin.sub, "material.update", "lesson", id, `${classifyLink(u)}:${title}`),
+      ]);
+      return courseDetail(ctx, lesson.course_id);
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/courses\/([\w-]+)\/material-file$/,
+    async (ctx, [courseId]) => {
+      // 上傳檔案當教材（杜杜龍 2026-11-18）：圖片、照片、文件；不能是影片；單檔 30MB 內（圖片在瀏覽器已先壓縮）。
+      const admin = await requireCourseManager(ctx, courseId);
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 120);
+      if (!name) return fail(400, "name_required", "找不到檔案名稱");
+      const kind = classifyFile(name);
+      if (kind === "video") return fail(400, "video_not_allowed", FILE_NO_VIDEO);
+      if (!kind) return fail(400, "file_type_not_allowed", "這種檔案格式不支援。可上傳圖片、PDF、Word、PowerPoint、Excel、文字檔；其他格式請上傳到雲端空間後貼連結");
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "檔案儲存空間尚未啟用");
+      const maxMb = (await loadConfig(ctx.db)).app.fileMaxMb; // 單檔上限可在「儲存空間管理」調整（預設 30MB）
+      const maxBytes = maxMb * 1024 * 1024;
+      const declared = Number(ctx.req.headers.get("content-length") ?? 0);
+      if (declared > maxBytes + 1024) return fail(413, "file_too_large", fileTooBig(maxMb));
+      const data = await ctx.req.arrayBuffer();
+      if (!data.byteLength) return fail(400, "empty_file", "檔案是空的");
+      if (data.byteLength > maxBytes) return fail(413, "file_too_large", fileTooBig(maxMb));
+      if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這門課程");
+      const shrunk = kind.type === "image" ? await shrinkImage(ctx.env, data, kind.ct, "general", false, await materialImageOverride(ctx, courseId)) : { data, type: kind.ct, size: data.byteLength };
+      const finalName = kind.type === "image" ? renameForType(name, shrunk.type) : name; // 轉成 JPEG 等格式後，檔名的副檔名跟著換
+      const key = `file/${courseId}/${crypto.randomUUID()}/${safeFileName(finalName)}`;
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      const id = await createFileMaterial(ctx, admin, courseId, { name: finalName, key, size: shrunk.size, contentType: shrunk.type, attType: kind.type, audit: "material.file_upload" });
+      return ctx.url.searchParams.get("lite") === "1" ? { id } : courseDetail(ctx, courseId);
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/courses\/([\w-]+)\/drive-import$/,
+    async (ctx, [courseId]) => {
+      // 從使用者自己的 Google 雲端硬碟匯入教材（杜杜龍 2026-11-18）：使用者在瀏覽器用 Google Picker 挑檔案並授權一次性的存取權杖，
+      // 伺服器用它把那個檔案讀出來、轉存進行動大學的儲存空間（R2）並建立教材。權杖只用這一次，不保存、不寫日誌。
+      const admin = await requireCourseManager(ctx, courseId);
+      const b = await readJson<{ fileId?: unknown; token?: unknown; progressId?: unknown }>(ctx.req);
+      const progressId = typeof b.progressId === "string" && /^[\w-]{8,40}$/.test(b.progressId) ? b.progressId : "";
+      const fileId = typeof b.fileId === "string" ? b.fileId : "";
+      const token = typeof b.token === "string" ? b.token : "";
+      if (!/^[\w-]{8,120}$/.test(fileId) || !/^[\w.~+/=-]{20,4096}$/.test(token)) return fail(400, "bad_request", "資料不正確，請重新選擇檔案");
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "檔案儲存空間尚未啟用");
+      if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這門課程");
+      const set = await loadFileSettings(ctx.db);
+      const maxBytes = set.importMaxMb * MB;
+      const tooBig = () => fail(413, "file_too_large", fileTooBig(set.importMaxMb));
+      try {
+        const src = await openUserDriveFile(token, fileId);
+        const kind = classifyFile(src.name);
+        if (kind === "video") return fail(400, "video_not_allowed", FILE_NO_VIDEO);
+        if (!kind) return fail(400, "file_type_not_allowed", "這種檔案格式不支援。可匯入圖片、PDF、Word、PowerPoint、Excel、文字檔（Google 文件、試算表、簡報會自動轉成 PDF、Excel、PowerPoint）");
+        if (src.size !== null && src.size > maxBytes) return tooBig();
+        const res = await src.open();
+        if (res.status === 401) return fail(401, "google_token_invalid", "Google 授權已失效，請重新選擇檔案");
+        if (res.status === 403 && src.size === null) return fail(413, "google_export_limit", "這個 Google 檔案太大，無法自動轉檔，請先在 Google 雲端硬碟另存成 PDF 或 Office 檔再選擇");
+        if (!res.ok || !res.body) return fail(502, "google_failed", "向 Google 讀取檔案失敗，請稍後再試");
+        const key = `file/${courseId}/${crypto.randomUUID()}/${safeFileName(src.name)}`;
+        let size: number;
+        // 轉存進度：每秒最多寫一次（畫面用 /admin/drive-import/progress 查，顯示進度條）。
+        const total = src.size ?? 0;
+        let lastReport = 0;
+        if (progressId) await ctx.db.batch([ctx.db.prepare("DELETE FROM import_progress WHERE updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"), ctx.db.prepare("INSERT OR REPLACE INTO import_progress (id, member_sub, written, total) VALUES (?, ?, 0, ?)").bind(progressId, admin.sub, total)]);
+        try {
+          size = await streamToR2(bucket, key, res.body, kind.ct, maxBytes, async (read) => {
+            if (!progressId || Date.now() - lastReport < 1000) return;
+            lastReport = Date.now();
+            await ctx.db.prepare("UPDATE import_progress SET written = ?, updated_at = ? WHERE id = ?").bind(read, iso(), progressId).run();
+          });
+        } catch (e) {
+          if (e instanceof ImportError && e.code === "file_too_large") return tooBig();
+          throw e;
+        } finally {
+          if (progressId) await ctx.db.prepare("DELETE FROM import_progress WHERE id = ?").bind(progressId).run().catch(() => undefined);
+        }
+        let finalType = kind.ct;
+        let finalName = src.name;
+        if (kind.type === "image") {
+          const done = await shrinkStored(ctx.env, key, kind.ct, "general", await materialImageOverride(ctx, courseId));
+          if (done) {
+            size = done.size;
+            finalType = done.type;
+            finalName = renameForType(src.name, done.type);
+          }
+        }
+        const id = await createFileMaterial(ctx, admin, courseId, { name: finalName, key, size, contentType: finalType, attType: kind.type, audit: "material.drive_import" });
+        return { id };
+      } catch (e) {
+        if (e instanceof ImportError) return fail(e.status, e.code, e.message);
+        throw e;
+      }
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/courses\/([\w-]+)\/edm$/,
+    async (ctx, [id]) => {
+      const part = "edm" as const;
+      const s = requireMember(ctx);
+      await requireCourseArt(ctx, s, id);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      const max = 8 * 1024 * 1024;
+      if (!data.byteLength || data.byteLength > max) fail(413, "invalid_size", `圖片大小需在 ${max / 1024 / 1024}MB 以內（上傳時會自動壓縮）`);
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const old = await ctx.db.prepare("SELECT edm_key AS k FROM courses WHERE id = ?").bind(id).first<{ k: string | null }>();
+      const key = `${part}/${id}/${crypto.randomUUID()}.${img.ext}`;
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "edm");
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      await ctx.db.batch([
+        ctx.db.prepare("UPDATE courses SET edm_key = ?, cover_rect = NULL, art_version = art_version + 1 WHERE id = ?").bind(key, id),
+        audit(ctx.db, s.sub, "course.edm_upload", "course", id, key),
+      ]);
+      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      return { ok: true, url: pubUrl(key, 0) };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/courses\/([\w-]+)\/edm$/,
+    async (ctx, [id, _part]) => {
+      const s = requireMember(ctx);
+      await requireCourseArt(ctx, s, id);
+      const old = await ctx.db.prepare("SELECT edm_key AS k FROM courses WHERE id = ?").bind(id).first<{ k: string | null }>();
+      await ctx.db.batch([
+        ctx.db.prepare("UPDATE courses SET edm_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id),
+        audit(ctx.db, s.sub, "course.edm_remove", "course", id),
+      ]);
+      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/courses\/([\w-]+)\/cover$/,
+    async (ctx, [id]) => {
+      // 課程清單用的 16:9 封面：管理員在瀏覽器從 EDM 裁切、壓縮後上傳。
+      const s = requireMember(ctx);
+      await requireCourseArt(ctx, s, id);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      if (!data.byteLength || data.byteLength > 3 * 1024 * 1024) fail(413, "invalid_size", "封面大小需在 3MB 以內（上傳時會自動壓縮）");
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const old = await ctx.db.prepare("SELECT cover_key AS k FROM courses WHERE id = ?").bind(id).first<{ k: string | null }>();
+      const key = `cover/${id}/${crypto.randomUUID()}.${img.ext}`;
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general");
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      await ctx.db.batch([ctx.db.prepare("UPDATE courses SET cover_key = ?, art_version = art_version + 1 WHERE id = ?").bind(key, id), audit(ctx.db, s.sub, "course.cover_upload", "course", id, key)]);
+      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      return { ok: true, url: pubUrl(key, 0) };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/courses\/([\w-]+)\/cover$/,
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      await requireCourseArt(ctx, s, id);
+      const old = await ctx.db.prepare("SELECT cover_key AS k FROM courses WHERE id = ?").bind(id).first<{ k: string | null }>();
+      await ctx.db.batch([ctx.db.prepare("UPDATE courses SET cover_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id), audit(ctx.db, s.sub, "course.cover_remove", "course", id)]);
+      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/lessons\/([\w-]+)\/art$/,
+    async (ctx, [id]) => {
+      // 章節封面（課程要先勾選「章節各自設定封面」）：part=cover（橫式 16:9）或 poster（直式）；圖片已在瀏覽器裁切、壓縮。
+      const s = requireMember(ctx);
+      const part = ctx.url.searchParams.get("part");
+      if (part !== "cover" && part !== "poster") return fail(400, "invalid_part", "封面類型不正確");
+      const lesson = await ctx.db.prepare("SELECT l.course_id, l.cover_key, l.poster_key, c.chapter_covers, l.kind FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?").bind(id).first<{ course_id: string; cover_key: string | null; poster_key: string | null; chapter_covers: number; kind: string }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個章節");
+      await requireCourseArt(ctx, s, lesson.course_id);
+      if (lesson.chapter_covers !== 1 && lesson.kind !== "section") fail(409, "chapter_covers_off", "這門課程尚未勾選「章節各自設定封面」");
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      if (!data.byteLength || data.byteLength > 3 * 1024 * 1024) fail(413, "invalid_size", "封面大小需在 3MB 以內（上傳時會自動壓縮）");
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const key = `lesson/${id}/${crypto.randomUUID()}.${img.ext}`;
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general");
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      const col = part === "cover" ? "cover_key" : "poster_key";
+      const old = part === "cover" ? lesson.cover_key : lesson.poster_key;
+      await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = ?, art_version = art_version + 1 WHERE id = ?`).bind(key, id), audit(ctx.db, s.sub, `lesson.${part}_upload`, "lesson", id, key)]);
+      if (old) await bucket.delete(old).catch(() => undefined);
+      return { ok: true, url: pubUrl(key, 0) };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/lessons\/([\w-]+)\/art$/,
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const part = ctx.url.searchParams.get("part");
+      if (part !== "cover" && part !== "poster") return fail(400, "invalid_part", "封面類型不正確");
+      const lesson = await ctx.db.prepare("SELECT course_id, cover_key, poster_key FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; cover_key: string | null; poster_key: string | null }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個章節");
+      await requireCourseArt(ctx, s, lesson.course_id);
+      const col = part === "cover" ? "cover_key" : "poster_key";
+      const old = part === "cover" ? lesson.cover_key : lesson.poster_key;
+      await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = NULL, art_version = art_version + 1 WHERE id = ?`).bind(id), audit(ctx.db, s.sub, `lesson.${part}_remove`, "lesson", id)]);
+      if (old) await ctx.env.MEDIA?.delete(old).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/lessons\/([\w-]+)\/mux-frame$/,
+    async (ctx, [id]) => {
+      // Mux 影片任一秒的截圖（簽名縮圖），讓管理員挑章節封面。只代理圖片，不回傳 Playback ID。
+      await requireLessonManager(ctx, id);
+      const l = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
+      if (!l || l.media_type !== "mux" || !l.media_ref) return fail(400, "not_mux", "這個章節不是 Mux 影片");
+      const t = Number(ctx.url.searchParams.get("time"));
+      if (!Number.isFinite(t) || t < 0 || t > 86400) return fail(400, "invalid_time", "時間不正確");
+      const frame = await muxThumbnail(ctx.env, l.media_ref, t);
+      if (!frame) return fail(502, "mux_frame_failed", "取得影片截圖失敗，請稍後再試");
+      return new Response(frame.bytes, { headers: { "content-type": frame.type, "cache-control": "no-store" } });
+    },
+  ],
+];
