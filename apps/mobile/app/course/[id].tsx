@@ -377,8 +377,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     optimistic(renumber([...all.slice(0, at + 1), copy, ...all.slice(at + 1)]), () => api("POST", `/admin/lessons/${l.id}/duplicate?lite=1`));
   };
   const deleteLesson = async (l: Lesson) => {
-    const what = l.material ? "教材" : "章節";
-    if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
+    const what = l.section ? "區塊" : l.material ? "教材" : "章節";
+    // 區塊裡已經有內容（教材、照片）→ 要打字輸入 ok 才能刪（杜杜龍 2026-12-04）。
+    const idx = course!.lessons.findIndex((x) => x.id === l.id);
+    let inside = 0;
+    if (l.section) for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) inside++;
+    if (l.section && (inside > 0 || l.photoKey)) {
+      if (!(await confirmSheet({ title: "刪除區塊", message: `「${l.title}」裡已經有${inside ? ` ${inside} 份教材` : "照片"}，刪除後裡面的內容會一併刪除，無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
+    } else if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
     optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${l.id}`));
   };
   const fullRow = materials.find((l) => l.full);
