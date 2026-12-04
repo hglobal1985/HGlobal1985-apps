@@ -9,7 +9,7 @@ import { chapterFromParams, CourseDetailScreen } from "../course/[id]";
 export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
   // 別人分享的清單：/會員編號/網址名稱（會員編號含數字；中心縮寫不含數字，不會撞到；杜杜龍 2026-11-21）。
-  if (/\d/.test(slug ?? "") && (slug ?? "").length >= 3) return <PublicListScreen number={slug!} slug={name!} />;
+  if (/\d/.test(slug ?? "") && (slug ?? "").length >= 3) return <PublicListScreen number={slug!} slug={name!} notFound={<CourseUrlInner />} />; // 縮寫含數字的課程網址：不是清單就改查課程
   return <CourseUrlInner />;
 }
 
