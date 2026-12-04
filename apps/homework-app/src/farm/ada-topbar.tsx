@@ -6,12 +6,12 @@
  */
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Text, View, type TextStyle } from "react-native";
+import { Platform, Text, View, type TextStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { levelIcon, levelTitle, type LevelView } from "@homework/contract";
 import { Avatar } from "@/kit";
 import { useData, useSession } from "@/state/session";
-import { MailButton, useRegisterTopBar } from "./ada-dock";
+import { MailButton, ringShadow, useRegisterTopBar } from "./ada-dock";
 import { Squish } from "./fx";
 
 export const INK = "#4a3a5a";
@@ -19,6 +19,8 @@ export const INK = "#4a3a5a";
 /** 外圈深色描邊的字（遊戲標題字）。 */
 export function OutlinedText({ children, size, color = "#fff", style }: { children: string; size: number; color?: string; style?: TextStyle }) {
   const base: TextStyle = { fontSize: size, fontWeight: "900", textAlign: "center", ...style };
+  // 網頁：圓形外圈描邊（邊緣平滑，不會刺刺的；杜杜龍 2026-12-04）
+  if (Platform.OS === "web") return <Text style={[base, { color, textShadow: ringShadow(Math.max(1.8, size * 0.09)) } as object]}>{children}</Text>;
   const offs: [number, number][] = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]];
   return (
     <View>

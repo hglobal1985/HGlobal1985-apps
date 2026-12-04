@@ -98,10 +98,21 @@ export function useHideDock(on: boolean): void {
 }
 const useDockHidden = (): boolean => useSyncExternalStore(sub, () => hidden > 0, () => hidden > 0);
 
+/** 一圈圓形外框的 text-shadow：外圈 24 個方向、內圈 12 個方向（半徑一半），把筆畫的縫隙補滿。 */
+export function ringShadow(r: number, color: string = INK): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 24; i += 1) pts.push(`${(r * Math.cos((i * Math.PI) / 12)).toFixed(2)}px ${(r * Math.sin((i * Math.PI) / 12)).toFixed(2)}px 0 ${color}`);
+  for (let i = 0; i < 12; i += 1) pts.push(`${((r / 2) * Math.cos((i * Math.PI) / 6)).toFixed(2)}px ${((r / 2) * Math.sin((i * Math.PI) / 6)).toFixed(2)}px 0 ${color}`);
+  return pts.join(",");
+}
+
 /** 外圈深色描邊的字。 */
 export function OutlinedLabel({ children, size = 12, color = "#fff" }: { children: string; size?: number; color?: string }) {
   // 網頁：字不換行（「班主任回覆」在較寬的螢幕上曾折成兩行；杜杜龍 2026-12-03）
   const base: TextStyle = { fontSize: size, fontWeight: "900", textAlign: "center", ...(Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as object) : null) };
+  // 網頁：圓形外圈描邊——用多個不同角度的 text-shadow 疊成一圈（外圈一圈＋內圈半徑一半），轉角是圓的、不會有尖角；
+  // 不用 -webkit-text-stroke（Chrome 的轉角是尖的，反而更刺；杜杜龍 2026-12-04：舊的「複製 8 份偏移」在筆畫轉折處會刺刺的）
+  if (Platform.OS === "web") return <Text style={[base, { color, textShadow: ringShadow(Math.max(1.6, size * 0.14)) } as object]}>{children}</Text>;
   const offs: [number, number][] = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]];
   return (
     <View>
