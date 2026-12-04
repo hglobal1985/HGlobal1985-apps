@@ -26,7 +26,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
       .all<G>(),
     ctx.db.prepare("SELECT center_key, center_label FROM center_art").all<{ center_key: string; center_label: string }>(),
     ctx.db.prepare("SELECT id, title FROM courses WHERE status = 'published'").all<{ id: string; title: string }>(),
-    ctx.db.prepare("SELECT l.id, l.title, l.course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.kind = 'section' AND c.status = 'published'").all<{ id: string; title: string; course_id: string; course_title: string }>(),
+    ctx.db.prepare("SELECT l.id, REPLACE(l.title, char(10), ' ') AS title, l.course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.kind = 'section' AND c.status = 'published'").all<{ id: string; title: string; course_id: string; course_title: string }>(),
     loadConfig(ctx.db),
     treasureCourseId(ctx.db).catch(() => null),
     albumPermMap(ctx.db),

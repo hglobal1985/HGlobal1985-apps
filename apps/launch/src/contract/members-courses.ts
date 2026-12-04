@@ -278,6 +278,8 @@ export type Lesson = {
   section?: boolean;
   /** 區塊（section）專用（杜杜龍 2026-11-18）：顯示在上一層上拉選單、分類（「、」分隔，可複選）、品牌（單選）、沒上傳封面時的品牌 logo 封面。 */
   inSheet?: boolean;
+  /** 區塊名稱含換行時的原文（只用在封面文字與編輯面板；其他地方一律用單行的 title）。 */
+  coverTitle?: string;
   /** 連結區塊（品牌資訊卡的「新品特惠培訓直播」）：內容與封面都來自另一份清單的區塊（杜杜龍 2026-11-18）。 */
   linkedCourseId?: string;
   linkedBlockId?: string;
