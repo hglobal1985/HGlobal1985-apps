@@ -353,7 +353,12 @@ function setupSession(t: Track) {
   set("pause", () => engine.pause());
   set("seekbackward", (d) => engine.skip(-(d.seekOffset ?? 10)));
   set("seekforward", (d) => engine.skip(d.seekOffset ?? 10));
-  set("seekto", (d) => d.seekTime != null && engine.seek(d.seekTime));
+  // 通知欄時間軸的時間是「這一段內的第幾秒」（setPositionState 給的是 currentTime - start），要加回這一段的起點才是影片的秒數（杜杜龍 2026-12-04 回報拖了就跳回起點）。
+  set("seekto", (d) => {
+    if (d.seekTime == null) return;
+    engine.seek(segmentOf(t).start + d.seekTime);
+    lastSession = 0; // 馬上回報新位置，通知欄時間軸不要停在舊位置
+  });
   set("stop", () => engine.close());
   // 縮小視窗時自動變成浮在最上層的小視窗（桌機 Chrome／Edge／Safari 支援；影片模式才有）。
   if (t.mode === "video") set("enterpictureinpicture" as MediaSessionAction, () => engine.togglePip());
