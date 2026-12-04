@@ -18,6 +18,7 @@ import { Squish, Twinkle } from "./fx";
 
 const INK = "#4a3a5a";
 const BIG = 2.4; // 被選中的旗子是其他旗子的幾倍大（杜杜龍 2026-12-03：要更大）
+const TALL = 1.43; // 預留高度是照這個寬高比算的；比它更方的旗要縮窄
 const SEGS = 3; // 旗繩分成幾段下垂
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mod = (n: number, m: number) => ((n % m) + m) % m;
@@ -186,19 +187,20 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
       </Svg>
       {items.map(({ abs, m, off, t, x, fade }) => {
         const scale = (1 + (BIG - 1) * t) / BIG;
-        const fh = Math.round(FW / m.ratio);
+        const fw = Math.round(FW * Math.min(1, m.ratio / TALL)); // 接近正方形的旗（瑞士等）縮窄，高度不超過預留空間
+        const fh = Math.round(fw / m.ratio);
         const y = ropeY(x) + 1;
         const sel = t > 0.6;
         return (
-          <View key={abs} pointerEvents="box-none" style={{ position: "absolute", left: x - FW / 2, top: y, width: FW, height: fh, opacity: (0.62 + 0.38 * t) * fade, transform: [{ scale }], transformOrigin: "50% 0%" } as object}>
+          <View key={abs} pointerEvents="box-none" style={{ position: "absolute", left: x - fw / 2, top: y, width: fw, height: fh, opacity: (0.62 + 0.38 * t) * fade, transform: [{ scale }], transformOrigin: "50% 0%" } as object}>
             <Squish
               onPress={() => (Math.abs(off) > 0.4 ? glide(abs) : undefined)} // 點已選中的旗子不跳任何提示（杜杜龍 2026-12-03）
               accessibilityRole="button"
               accessibilityLabel={`${m.name}國旗${sel ? "（目前選擇）" : ""}`}
-              style={{ width: FW, height: fh }}
+              style={{ width: fw, height: fh }}
             >
-              <View style={{ width: FW, height: fh }}>
-                <WavingFlag soft density={ui} market={m} width={FW} phase={abs} anchor="left" animated={sel} />
+              <View style={{ width: fw, height: fh }}>
+                <WavingFlag soft density={ui} market={m} width={fw} phase={abs} anchor="left" animated={sel} />
               </View>
             </Squish>
           </View>
@@ -208,7 +210,7 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
       {(() => {
         const f = items[items.length - 1];
         if (!f || f.t < 0.6) return null;
-        const w = sz * BIG;
+        const w = sz * BIG * Math.min(1, f.m.ratio / TALL);
         const h = w / f.m.ratio;
         const y = ropeY(f.x) + 1;
         const b = Math.max(16, Math.round(sz * 0.5));
