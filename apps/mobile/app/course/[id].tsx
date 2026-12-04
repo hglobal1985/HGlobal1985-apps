@@ -29,6 +29,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { CourseMiniCover } from "@/features/courses/edm-viewer";
 import { CoverMiniFloat } from "@/ui/collapse-band";
 import { LessonStage } from "@/features/player/lesson-stage";
+import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
 import { SHRINK_PX } from "@/features/player/shrink";
 import { useBandScroll } from "@/ui/band-scroll";
@@ -123,6 +124,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
   const [composeOpen, setComposeOpen] = useState(false);
   const [materialBlock, setMaterialBlock] = useState<string | undefined>(undefined); // 新增教材要加到哪個區塊
   const [lessonSheet, setLessonSheet] = useState<Lesson | null>(null);
+  // 剛按「複製」時畫面先放一個暫時複本（編號 tmp-…），伺服器還沒建好；這時打開編輯，影片預覽與儲存都會找不到它（杜杜龍 2026-12-04 回報）。
+  const editLesson = (l: Lesson) => (l.id.startsWith("tmp-") ? flashText("正在複製中，請幾秒後再編輯") : setLessonSheet(l));
   const [lessonBusy, setLessonBusy] = useState(false);
   // 有管理權限的人：先在背景下載編輯工具，按「編輯」時立刻出現（一般學員不下載，見 features/admin-parts.tsx）。
   useEffect(() => {
@@ -542,12 +545,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
             <Section title="區塊">
                 <>
                 {<Check label="顯示完整版課程影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
-                <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={setLessonSheet} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+                <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
                 </>
             </Section>
             {(
               <Section title="其他教材">
-                <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={setLessonSheet} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
+                <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
                 {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
                 <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選教材就會跳到該段。" />
               </Section>
