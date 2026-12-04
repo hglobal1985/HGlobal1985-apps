@@ -174,8 +174,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
   const playerTrack = usePlayer().track;
   // 只有「正在播放的這一門課」的頁面隱藏封面與時間軸；切到別的課程頁，那一頁自己的封面照常顯示（杜杜龍 2026-11-25）。
   const hideTop = stayMini && (!!playLesson || playerTrack?.courseId === course?.id);
+  // 迷你播放器被關掉：下次回到整頁播放；同時清掉「正在播哪一堂」的記憶，否則再按同一堂的播放鈕＝選了已經選的、完全沒反應（杜杜龍 2026-12-04 回報）。
+  // 只在「播放器曾經載入過、後來消失」時清（剛按播放、還在載入的空檔不能清）。
+  const hadTrack = useRef(false);
   useEffect(() => {
-    if (!playerTrack) setStayMini(false); // 迷你播放器被關掉：下次回到整頁播放
+    if (playerTrack) hadTrack.current = true;
+    else if (hadTrack.current) {
+      hadTrack.current = false;
+      setStayMini(false);
+      setPlayingId(null);
+    }
   }, [playerTrack]);
   useEffect(() => () => setStayMini(false), []);
 
