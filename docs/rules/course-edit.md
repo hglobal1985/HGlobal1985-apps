@@ -80,3 +80,10 @@
 - 可改名的教材（不是完整版）：面板**不再顯示大標題**（`EditSheet` 的 `title` 給空字串＝不畫標題列），第一欄是「標題」＋輸入框同一列，避免同一個名字出現兩次。
 - 影片來源按鈕（YouTube／Mux／音檔）同一列的右邊放該來源的動作鈕：`MEDIA_CHANNELS` 每項可加 `action`（Mux＝「更換影片」／「選擇影片」）。新增來源要放動作鈕時照這個做。
 - YouTube 來源：網址能解析出影片編號時，輸入框旁邊出現「複製連結」（複製 `https://www.youtube.com/watch?v=編號`，複製後顯示「已複製影片連結」）。
+
+## 教材基本資料模組：新增／編輯教材一律同一種格式（杜杜龍 2026-12-04，取代 2026-11-16「其他教材只有三個欄位」與 ChapterSheet 的舊章節格式）
+- 共用模組 `features/course-edit/lesson-info.tsx`（`LessonInfoFields`＋`lessonInfoOf`／`lessonInfoDirty`／`lessonInfoBody`／`infoTitle`／`infoDate`）。欄位與順序固定：① 主題／總結（同一列、互斥）② 分享者｜標題 ③ 獎銜｜職稱 ④ 活動日期＋「同課程」勾選（勾＝存 null、跟著課程日期）。**新增任何教材面板一律放這個模組在最上面，不可另畫欄位**；要改這組欄位只改這個檔案。
+- 已套用：區塊內與右下角「＋新增教材」（`NewMaterialSheet`／`LinkMaterialSheet`，含貼上連結、上傳檔案、Mux）、連結教材編輯、上傳檔案教材編輯（`FileMaterialSheet`）、Mux 影片教材（`FullVersionSheet`，完整版課程影片除外）、影片教材（原章節，`ChapterSheet`）。
+- 不再有舊的章節格式：面板不顯示「第 N 堂：…」大標題（新增時標題列是「新增教材」），欄位叫「標題」不叫「章節名稱」，錯誤訊息說「教材」。
+- 連結教材：貼上連結自動填標題；連結有發布日期且使用者沒動過日期時，自動取消「同課程」並填入該日期。外部連結有效時下方有「複製連結」（YouTube 複製標準影片網址）；影音模組的 YouTube 也有「複製連結」。上傳檔案時，填好的分享者、獎銜、職稱、日期會套用到這次上傳的每個檔案（主題／總結只在一次上傳一個檔案時套用）。
+- **教材也可以勾「總結」**（migration 0155：`lessons_one_summary` 唯一索引只管章節）：影片教材（章節）每門課一個；其他教材每個區塊一個（`clearSummaryInBlock`，與主題相同），勾新的取代舊的；名稱固定「總結」（伺服器強制）；教材列圖示右下角顯示總結（電源）小徽章（`material-rows.tsx` 的 `themeBadge`）。`courseDetail` 對教材也回傳 `isSummary`。分享者姓名建議（`/admin/sharer-names`）也收錄教材的分享者。測試 `tests/summary.test.ts`。

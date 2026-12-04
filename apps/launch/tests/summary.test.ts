@@ -14,7 +14,7 @@ function setup() {
   return { call };
 }
 
-test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）、與主講人互斥、教材不能勾、複製不帶標記、搜尋索引帶 isSummary", async () => {
+test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）、與主講人互斥、教材每個區塊一個、複製不帶標記、搜尋索引帶 isSummary", async () => {
   const { call } = setup();
   const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
   const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "總結測試", hostUnit: "寰宇總部", status: "published" });
@@ -40,8 +40,18 @@ test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）�
   await call("PATCH", `/admin/lessons/${l2}`, token, { isSpeaker: true });
   assert.deepEqual([await speakers(), await summaries()], [[l2], [l1]], "不同堂可並存");
 
+  // 教材也可以勾總結（杜杜龍 2026-12-04）：不影響影片教材（章節）的總結；同一個區塊只能一個，勾新的取代舊的；名稱固定「總結」。
   const mat = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義", kind: "material" })).data.lessons.find((l) => l.title === "講義")!.id;
-  assert.equal((await call("PATCH", `/admin/lessons/${mat}`, token, { isSummary: true })).status, 400, "教材不能勾");
+  const mat2 = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義二", kind: "material" })).data.lessons.find((l) => l.title === "講義二")!.id;
+  assert.equal((await call("PATCH", `/admin/lessons/${mat}`, token, { isSummary: true })).status, 200, "教材可以勾");
+  assert.deepEqual((await summaries()).sort(), [l1, mat].sort(), "章節的總結不受影響");
+  assert.equal((await flags()).find((l) => l.id === mat)!.title, "總結", "教材勾總結，名稱也固定總結");
+  await call("PATCH", `/admin/lessons/${mat2}`, token, { isSummary: true });
+  assert.deepEqual((await summaries()).sort(), [l1, mat2].sort(), "同一個區塊（這裡是整份）只能一個，勾新的取代");
+  await call("PATCH", `/admin/lessons/${mat2}`, token, { isSpeaker: true });
+  assert.deepEqual([(await flags()).find((l) => l.id === mat2)!.isSummary, (await flags()).find((l) => l.id === mat2)!.isSpeaker], [false, true], "教材的主題與總結也互斥");
+  const sec = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "區塊", kind: "section" })).data.lessons.find((l) => l.section)!.id;
+  assert.equal((await call("PATCH", `/admin/lessons/${sec}`, token, { isSummary: true })).status, 400, "區塊不能勾");
 
   await call("POST", `/admin/lessons/${l1}/duplicate`, token);
   assert.deepEqual(await summaries(), [l1], "複製的那堂不帶標記");

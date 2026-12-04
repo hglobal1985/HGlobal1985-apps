@@ -1,0 +1,178 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import type { CourseDetail, Lesson } from "@/api/client";
+import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
+import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
+import { useTheme } from "@/theme/theme";
+import { minTouch, radius, space, type } from "@/theme/tokens";
+import { AppText, DateSelect, Icon, NoticeBox, todayStr } from "@/ui";
+import { Check } from "@/ui/check";
+
+/**
+ * 【教材基本資料模組】（杜杜龍 2026-12-04：新增、編輯任何教材一律同一種格式，不再有舊的章節格式）
+ * 欄位與順序固定：① 主題／總結 ② 分享者｜標題 ③ 獎銜｜職稱 ④ 活動日期＋「同課程」勾選。
+ * 用在：影片教材（原章節）、連結教材、上傳的檔案教材、Mux 影片教材，以及區塊內／右下角「＋新增教材」的新增面板。
+ * 要改這組欄位的樣子或規則，只改這個檔案；不可在各面板另畫一套。
+ */
+export type LessonInfo = { title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean };
+
+/** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
+export const SUMMARY_TITLE = "總結";
+
+export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo {
+  return {
+    title: lesson?.title ?? "",
+    sharer: lesson?.sharer ?? "",
+    sharerRank: lesson?.sharerRank ?? "",
+    sharerTitle: lesson?.sharerTitle ?? "",
+    // 日期預設「同課程」：課程日期改了這個教材跟著變；取消勾選才自己選日期。
+    follow: lesson ? !!lesson.dateFollows : true,
+    eventDate: (lesson && !lesson.dateFollows ? lesson.eventDate : null) ?? course.eventStart ?? todayStr(),
+    isSpeaker: !!lesson?.isSpeaker,
+    isSummary: !!lesson?.isSummary,
+  };
+}
+
+/** 實際要存的名稱（勾總結＝固定「總結」）。 */
+export const infoTitle = (v: LessonInfo) => (v.isSummary ? SUMMARY_TITLE : v.title.trim());
+/** 實際要存的日期（同課程＝null）。 */
+export const infoDate = (v: LessonInfo) => (v.follow ? null : v.eventDate || null);
+
+/** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
+export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
+  const b = lessonInfoOf(course, lesson);
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || v.isSpeaker || v.isSummary || !v.follow;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary;
+}
+
+/**
+ * 送給 PATCH /admin/lessons/:id 的欄位：編輯時只送有改的；新增時（沒傳 lesson）只送有填的。
+ * `skip`：呼叫端已用別的 API 存過的欄位（例如連結教材的名稱與日期由 /material 一起存）。
+ */
+export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Lesson, skip: ("title" | "eventDate")[] = []): Record<string, unknown> {
+  const b = lessonInfoOf(course, lesson);
+  const out: Record<string, unknown> = {};
+  const changed = (k: keyof LessonInfo) => (lesson ? v[k] !== b[k] : !!v[k]);
+  if (!skip.includes("title") && (v.isSummary ? !b.isSummary : changed("title")) && infoTitle(v)) out.title = infoTitle(v);
+  if (changed("sharer")) out.sharer = v.sharer.trim();
+  if (changed("sharerRank")) out.sharerRank = v.sharerRank;
+  if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
+  if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
+  if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
+  if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
+  return out;
+}
+
+/** 同一組（影片教材＝整門課；其他教材＝同一個區塊）裡的其他教材：主題、總結各只能有一個，勾新的會取代原本那個。 */
+function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[] {
+  if (lesson && !lesson.material) return course.lessons.filter((l) => !l.material && !l.section && l.id !== lesson.id);
+  const target = lesson?.id;
+  let cur: string | null = null;
+  let mine: string | null | undefined = lesson ? undefined : (block ?? null);
+  const groups = new Map<string | null, Lesson[]>();
+  for (const l of course.lessons) {
+    if (l.section) {
+      cur = l.id;
+      continue;
+    }
+    if (!l.material || l.full) continue;
+    if (l.id === target) mine = cur;
+    else groups.set(cur, [...(groups.get(cur) ?? []), l]);
+  }
+  return mine === undefined ? [] : (groups.get(mine) ?? []);
+}
+
+export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint }: {
+  course: CourseDetail;
+  /** 編輯中的教材；沒傳＝新增。 */
+  lesson?: Lesson;
+  /** 新增到哪個區塊（判斷「主題／總結」要取代哪一個）。 */
+  block?: string;
+  value: LessonInfo;
+  onChange: (v: LessonInfo) => void;
+  titlePlaceholder?: string;
+  /** 標題下方的小字說明（例如「已自動填入連結的標題」）。 */
+  titleHint?: string;
+}) {
+  const { c } = useTheme();
+  const rankOptions = useRankOptions();
+  const set = (p: Partial<LessonInfo>) => onChange({ ...value, ...p });
+  const peers = peersOf(course, lesson, block);
+  const otherSpeaker = value.isSpeaker ? peers.find((l) => l.isSpeaker) : undefined;
+  const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
+  const [sharerFocus, setSharerFocus] = useState(false);
+  const sharerHints = useSuggestions(value.sharer, "sharer_name", sharerFocus);
+  const courseDate = course.eventStart ?? undefined;
+  return (
+    <View style={{ gap: space.md }}>
+      {/* 「主題」「總結」同一列、互斥；勾總結＝標題固定「總結」。 */}
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Check label="主題" value={value.isSpeaker} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false } : {}) })} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, title: SUMMARY_TITLE } : {}) })} />
+        </View>
+      </View>
+      {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
+      {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
+      <View style={{ gap: space.xs }}>
+        <View style={styles.row}>
+          <View style={{ flex: 2, gap: space.xs }}>
+            <AppText variant="callout" tone="muted">
+              分享者
+            </AppText>
+            <SuggestField value={value.sharer} onChange={(v) => set({ sharer: v })} onFocusChange={setSharerFocus} placeholder="選填，輸入一個字出現建議" accessibilityLabel="分享者" maxLength={60} />
+          </View>
+          <View style={{ flex: 3, gap: space.xs }}>
+            <AppText variant="callout" tone="muted">
+              標題
+            </AppText>
+            <TextInput
+              value={value.isSummary ? SUMMARY_TITLE : value.title}
+              onChangeText={(v) => set({ title: v })}
+              editable={!value.isSummary}
+              placeholder={titlePlaceholder ?? "教材名稱"}
+              placeholderTextColor={c.textMuted}
+              accessibilityLabel="標題"
+              maxLength={80}
+              style={[styles.input, type.body, { color: value.isSummary ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary ? c.surfaceMuted : c.surface }]}
+            />
+          </View>
+        </View>
+        {sharerFocus ? <SuggestList list={sharerHints} q={value.sharer} onPick={(x) => (set({ sharer: x }), setSharerFocus(false))} /> : null}
+        {titleHint ? (
+          <AppText variant="caption" tone="muted">
+            {titleHint}
+          </AppText>
+        ) : null}
+      </View>
+      <RankTitleRow rank={value.sharerRank} title={value.sharerTitle} onRank={(v) => set({ sharerRank: v })} onTitle={(v) => set({ sharerTitle: v })} rankOptions={rankOptions} who="分享者" />
+      <View style={{ gap: space.xs }}>
+        <View style={styles.dateHead}>
+          <AppText variant="callout" style={{ flex: 1 }}>
+            活動日期
+          </AppText>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: value.follow }} accessibilityLabel="日期同課程" onPress={() => (value.follow ? set({ follow: false }) : set({ follow: true, ...(courseDate ? { eventDate: courseDate } : {}) }))} style={styles.sameCheck}>
+            <Icon name={value.follow ? "checkbox" : "square-outline"} size={28} color={value.follow ? c.accent : c.textMuted} />
+            <AppText variant="body">同課程</AppText>
+          </Pressable>
+        </View>
+        {value.follow ? (
+          <AppText variant="body" tone="muted">
+            {courseDate ? `${courseDate.replace(/-/g, "/")}（同課程日期）` : "同課程日期（課程還沒設定日期；課程設定後自動跟著）"}
+          </AppText>
+        ) : (
+          <DateSelect value={value.eventDate} onChange={(d) => set({ eventDate: d })} />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  dateHead: { flexDirection: "row", alignItems: "center" },
+  sameCheck: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: minTouch, paddingLeft: space.sm },
+  input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
+});

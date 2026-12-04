@@ -385,7 +385,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       // 章節日期空白＝跟著課程日期（課程日期改了章節跟著變）；dateFollows 給編輯畫面判斷。
       eventDate: l.event_date ?? row.event_start,
       dateFollows: l.event_date === null,
-      ...(l.kind === "chapter" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : l.kind === "material" ? { isSpeaker: l.is_speaker === 1 } : {}),
+      ...(l.kind === "chapter" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : l.kind === "material" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : {}),
       sharer: l.sharer,
       sharerRank: l.sharer_rank,
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",

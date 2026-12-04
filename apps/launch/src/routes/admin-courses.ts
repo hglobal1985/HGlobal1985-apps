@@ -167,7 +167,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
       const { results } = await ctx.db
         .prepare(
-          "SELECT name, COUNT(*) AS n FROM (SELECT sharer AS name FROM lessons WHERE kind = 'chapter' AND is_speaker = 0 UNION ALL SELECT teacher AS name FROM courses) WHERE name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY n DESC, name LIMIT 20",
+          "SELECT name, COUNT(*) AS n FROM (SELECT sharer AS name FROM lessons WHERE kind IN ('chapter', 'material') AND is_speaker = 0 UNION ALL SELECT teacher AS name FROM courses) WHERE name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY n DESC, name LIMIT 20",
         )
         .bind(q)
         .all<{ name: string; n: number }>();
@@ -1007,7 +1007,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ...shift,
         ...(speaker ? [ctx.db.prepare("UPDATE lessons SET is_speaker = 0 WHERE course_id = ? AND kind = 'chapter'").bind(courseId)] : []),
-        ...(summaryNew ? [ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ?").bind(courseId)] : []),
+        ...(summaryNew ? [ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND kind = 'chapter'").bind(courseId)] : []),
         ...(full ? [ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(course.maxpos + 1, full.id)] : []),
         ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind, is_speaker, is_summary, brand_id, categories, in_sheet) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'demo', ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, insertAt, title || "主講人", sharer, sharerRank, sharerTitle, eventDate, 0, kind, speaker ? 1 : 0, summaryNew ? 1 : 0, kind === "section" ? await blockBrand(ctx, body.brandId) : null, kind === "section" ? blockCats(body.categories) : "", kind === "section" && body.inSheet === false ? 0 : 1),
         audit(ctx.db, admin.sub, "lesson.create", "lesson", id, `${kind}:${title}`),
