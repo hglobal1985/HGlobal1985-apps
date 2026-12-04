@@ -11,6 +11,7 @@ import { engine } from "./engine.web";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { PipHelp } from "./pip-help";
+import { LoadingLadybug } from "@/ui/loading-ladybug";
 
 /** 頁面往下滑多少像素，影片就完全縮成迷你播放器。 */
 const SHRINK_PX = 140;
@@ -415,7 +416,13 @@ export function PlayerLayer() {
       </div>
       {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
       {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: "auto" }} aria-hidden /> : null}
-      {windowed && !s.playing ? (
+      {s.loading && !s.error ? (
+        // 讀取中瓢蟲（杜杜龍 2026-12-04）：大播放器、迷你播放器、小圓圖都疊在影片正中央，轉到真的開始播放為止。
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", background: "rgba(0,0,0,0.25)" }}>
+          <LoadingLadybug size={s.collapsed || mini !== "off" ? 30 : 56} />
+        </div>
+      ) : null}
+      {windowed && !s.playing && !s.loading ? (
         <div style={{ position: "absolute", left: "50%", top: "50%", width: 52, height: 52, transform: "translate(-50%,-50%)", borderRadius: 999, background: "rgba(0,0,0,0.6)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", font: "700 20px sans-serif", pointerEvents: "none" }}>▶</div>
       ) : null}
       </div>
@@ -430,7 +437,7 @@ export function PlayerLayer() {
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
             {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
-            {!s.playing ? <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)", color: "#fff", font: "700 20px sans-serif" }}>▶</div> : null}
+            {!s.playing ? <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)", color: "#fff", font: "700 20px sans-serif" }}>{s.loading && !s.error ? <LoadingLadybug size={30} /> : "▶"}</div> : null}
           </div>
         }
         label={s.playing ? "暫停（按住可拖曳移動）" : "播放（按住可拖曳移動）"}
