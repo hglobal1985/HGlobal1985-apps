@@ -196,3 +196,6 @@
 - iOS／iPadOS 的 Safari 只承認 touchend／click 這類手勢解鎖聲音，`pointerdown` 不算（以前要先點資訊卡才有聲音）。`installSound` 現在在 touchend／pointerup／click／keydown 都呼叫 `unlockAudio()`：立刻 resume AudioContext，並讓 `<audio>` 先播一段無聲短音（`primed`），之後換成真音樂就不會被擋。不可移除這些監聽，也不要改回只聽 pointerdown。
 - 平板直式旗杆上限 100（`FlagDepth.poleMax`）；手機維持 150。杜杜龍：太短、太長都不行。
 - 直式旗杆長度＝max(統一長度, 旗面高度＋杆身)：近正方形的旗（瑞士）旗面高，杆子跟著加長，露出的杆身與其他旗一樣（杜杜龍 2026-12-04）。
+
+## 蘋果裝置音樂音量（杜杜龍 2026-12-04）
+- iPad／iPhone 的音樂比安卓大聲，`sound.ts` 的 `BGM_GAIN` 在蘋果觸控裝置乘 0.4（`IS_APPLE_TOUCH`），安卓與電腦維持 5%。若還覺得大聲只調這個 0.4。沒有實機可量，需杜杜龍聽過確認。

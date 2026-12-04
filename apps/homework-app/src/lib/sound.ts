@@ -68,7 +68,9 @@ function ensure(): Ctx | null {
 
 /** 背景音樂音量＝原曲的 5%（杜杜龍 2026-12-02 指定；先前連降三次後實際只有約 1.2%，太小聲）。直接當 Web Audio 增益（振幅比例）。 */
 export const BGM_VOLUME = 0.05;
-const BGM_GAIN = BGM_VOLUME;
+// iPad／iPhone 的喇叭同樣音量下明顯比安卓大聲（杜杜龍 2026-12-04）：蘋果裝置音樂再降到 40%，安卓與電腦不變。
+const IS_APPLE_TOUCH = typeof navigator !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent ?? "") || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints ?? 0) > 1));
+const BGM_GAIN = BGM_VOLUME * (IS_APPLE_TOUCH ? 0.4 : 1);
 let tracks: MusicTrack[] | null = null; // null＝還沒讀過
 let loading = false;
 let audio: HTMLAudioElement | null = null;
