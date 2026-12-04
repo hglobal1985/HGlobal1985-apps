@@ -9,7 +9,7 @@ import { eventDays, sharerLine } from "@/features/format";
 import { LessonMetaLine } from "./lesson-meta";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, CardThumb, ThumbDuration, ThumbLock } from "@/ui";
+import { AppText, NARROW, narrowDate, CardThumb, ThumbDuration, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
 import { lockReason } from "./lock-reason";
@@ -61,8 +61,8 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
               </View>
               <LessonMetaLine lesson={lesson} showDate={lesson.showLessonDates} />
               <View style={styles.meta}>
-                <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {lesson.showLessonDates ? date : ""}
+                <AppText variant="caption" tone="muted" numberOfLines={1} style={[{ flexShrink: 1 }, NARROW]}>
+                  {lesson.showLessonDates ? narrowDate(date) : ""}
                 </AppText>
                 <AppText variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: "45%" }}>
                   {course.title}
