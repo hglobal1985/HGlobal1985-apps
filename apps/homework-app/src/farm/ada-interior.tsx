@@ -47,9 +47,11 @@ export function HallInterior({ width, height, zoom, down = 0, wide = false, rese
   const s = wide ? height / WIDE_H0 : width / W0;
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
-  const panels = useMemo(() => (wide ? widePanels(vw, left / s) : PANELS), [wide, vw, left, s]);
+  // 橫式：底座固定在 WIDE_LEDGE；展板高度拉到「彩旗串與國名下面剛好放得下」（最高 1.7 倍，杜杜龍 2026-12-04：四大基石要更大）
+  const hk = wide ? Math.max(0.8, Math.min(1.7, (WIDE_LEDGE - (reserve + 8) / s) / 158)) : 1;
+  const panels = useMemo(() => (wide ? widePanels(vw, left / s, hk) : PANELS), [wide, vw, left, s, hk]);
   // 橫式：底座預設在 60% 高度；上方彩旗串（reserve＝要空出來的像素）比較高時，展板整組往下讓，最多讓到 75%
-  const dy = wide ? Math.min(0.75 * WIDE_H0 - 190, Math.max(WIDE_LEDGE - 190, (reserve + 10) / s - 54)) : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
+  const dy = wide ? WIDE_LEDGE - 190 : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
   const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）
