@@ -185,7 +185,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1,
 
   const front = clamp(Math.round(pos), 0, ROWS - 1);
   const cur = list[front];
-  const poleH0 = Math.min(150, height * 0.42);
+  const poleH0 = Math.min(150, Math.max(height * 0.42, height * 0.8)); // 旗杆長度（杜杜龍 2026-12-04：平板走廊矮時旗杆也要跟手機、電腦一樣長）
   const cx = width / 2;
   const kFar = 1 / (1 + K * FAR);
   const yh = poleH0 * kFar; // 最遠的旗桿底部：旗子頂端正好貼到上方四大基石展板的下緣
@@ -239,7 +239,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1,
         );
       })}
       {/* 國名標籤：放在最近這一對旗子中間、同一列。款式①刻字木紋（杜杜龍 2026-12-02 選定）：沒有方框，字像刻在木地板上；點它開啟該國的安麗官方網站 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: (width - lw) / 2, width: lw, top: yb - poleH0 + 17, alignItems: "center" }}>
+      <View pointerEvents="box-none" style={{ position: "absolute", left: (width - lw) / 2, width: lw, top: yb - Math.min(150, height * 0.42) + 17, alignItems: "center" }}>
         {cur ? (
           <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, lw - 190) }}>
             <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(labelW ? 34 : 42, Math.floor((lw - 192 - 3 * cur.name.length) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
