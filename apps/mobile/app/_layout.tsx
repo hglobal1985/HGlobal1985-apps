@@ -12,7 +12,6 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { AppGate } from "@/features/app-gate";
 import { ConfirmSheetHost } from "@/features/confirm";
 import { FlashHost } from "@/ui/flash-notice";
-import { MiniAudioBar } from "@/features/player/audio-bar";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
@@ -176,7 +175,6 @@ export default function RootLayout() {
           <AppStack />
           <TopBarShadow />
           </View>
-          <MiniAudioBar />
           <UpdateNotice />
           <BottomBar />
           <PlayerLayer />
