@@ -14,8 +14,8 @@ import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useReduceMotion } from "./anim";
 import { PANELS, W0, type Panel } from "./ada-panels";
 import { nextScope } from "./svg-ids";
+import { INK, clamp } from "./util";
 
-const INK = "#4a3a5a";
 /** 投射燈 30 種狀態：0＝關燈，1～29＝二十九種顏色（亮色系、飽和色、粉彩、深色系都有）。 */
 const BEAM_COLORS = [
   "",
@@ -46,7 +46,6 @@ const readUsed = async (): Promise<boolean> => {
   }
 };
 type Aim = { c: number; tx: number; ty: number }; // c＝顏色編號；(tx, ty)＝光束頂端相對燈座中心的位置（場景座標，tx 向右、ty 向上，任意方向）
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const nextColor = (c: number) => (c + 1 + Math.floor(Math.random() * (BEAM_COLORS.length - 1))) % BEAM_COLORS.length; // 隨機換到不同的狀態（含關燈）
 
 const defaultAim = (i: number): Aim => ({ c: 0, tx: 0, ty: PANELS[i]!.h - 20 });

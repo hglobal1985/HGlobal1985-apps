@@ -14,15 +14,14 @@ import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
 import { Squish } from "./fx";
 import { playTick } from "@/lib/sound";
+import { INK, clamp } from "./util";
 
-const INK = "#4a3a5a";
 const ROWS = AMWAY_MARKETS.length; // 一排＝一個國家，左右兩邊是同一面旗
 const FLAG_W = 104; // 最近那一面旗的寬度（像素；杜杜龍 2026-12-02 要放大）
 const K = 0.5; // 透視強度：愈大，遠近縮放愈明顯
 const FAR = Platform.OS === "web" ? 11 : 8; // 看得到前方幾排（超過就不畫）
 const PASS = 1.4; // 走過身邊後還看得到幾排（巨大模糊的那一段）
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** 透視縮放：d＝這排離你的排數（0＝最近一排，負數＝已經走過身邊，會變得更大）。 */
 const scaleOf = (d: number) => (d >= 0 ? 1 / (1 + K * d) : 1 - d * 0.9);
 const opacityOf = (d: number) => (d < 0 ? clamp((1 + d / PASS) / 0.35, 0, 1) * 0.8 : clamp(FAR - d, 0, 1));

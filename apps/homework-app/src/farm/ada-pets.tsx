@@ -8,6 +8,7 @@ import { SvgXml } from "react-native-svg";
 import { butterflyXml, chickXml } from "./ada-art";
 import type { ArtName } from "./art";
 import { Sprite } from "./sprite";
+import { INK } from "./util";
 
 /** "chick"＝預設小雞、ArtName＝有像素素材的小動物、"emoji:🐹"＝商店新增的小動物（表情符號）。 */
 export type PetKind = string;
@@ -27,7 +28,6 @@ const SAY_EMOJI: Record<string, string[]> = {
   "🦔": ["小心有刺！", "縮成一團", "刺刺但溫柔"], "🦄": ["夢幻～", "閃閃發亮！", "許個願吧"],
 };
 const GENERIC_SAY = ["你好呀！", "陪我玩！", "今天也加油！", "好開心～"];
-const INK = "#4a3a5a";
 
 function Pet({ kind, bounds, seed }: { kind: PetKind; bounds: { w: number; minY: number; maxY: number }; seed: number }) {
   // 活的東西一定要會動：不跟系統「減少動態效果」停止（杜杜龍 2026-12-02：買了鴨子卻不會動）

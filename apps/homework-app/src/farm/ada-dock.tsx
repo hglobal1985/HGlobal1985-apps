@@ -16,8 +16,8 @@ import { Squish } from "./fx";
 import { Sprite } from "./sprite";
 import { Mci } from "./ui";
 import type { ArtName } from "./art";
+import { INK } from "./util";
 
-const INK = "#4a3a5a";
 let lastActivity: string | null = null;
 /** 從哪一頁按「班主任回覆」進信箱的：信箱是分頁，按 ✕ 要回到那一頁（不是分頁清單）。 */
 let mailFrom: string | null = null;

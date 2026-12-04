@@ -12,9 +12,9 @@ import { createElement, memo, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import type { Market } from "./ada-flag-data";
+import { INK } from "./util";
 
 export type FlagAnchor = "left" | "right";
-const INK = "#4a3a5a";
 const CYCLE = 2.4; // 一個風的週期（秒）
 const WAVE_K = 3.6; // 旗面上一個波長佔多少弧度
 /** 離旗桿 u（0～1）處、風的時間 t（週期數）時，旗面上下位移（旗高的 %）。 */

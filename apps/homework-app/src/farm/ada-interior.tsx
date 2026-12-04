@@ -9,8 +9,8 @@ import { Spotlights } from "./ada-lights";
 import { PANELS, W0, WIDE_H0, WIDE_LEDGE, widePanels, type Panel } from "./ada-panels";
 import { Twinkle } from "./fx";
 import { ScopedSvgXml } from "./svg-ids";
+import { INK } from "./util";
 
-const INK = "#4a3a5a";
 
 
 /** 場景高度 H0（座標系寬 390）：玻璃展板底部的黑色基座在 ledge 這條線上，下面是地板；ledge 愈低，上方牆面愈高。 */
