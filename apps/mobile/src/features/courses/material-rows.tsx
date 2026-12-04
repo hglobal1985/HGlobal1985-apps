@@ -6,13 +6,13 @@ import type { CourseDetail, Lesson } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { TYPE_INFO } from "@/features/link-types";
-import { eventDays, sharerList } from "@/features/format";
+import { eventDays, minutesText, sharerList } from "@/features/format";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
-import { Card, ShareIcon } from "@/ui";
+import { AppText, Card, ShareIcon } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { LessonMetaLine } from "./lesson-meta";
@@ -53,6 +53,11 @@ export function MaterialRow({ course, lesson, listStyle, playingId, onPlay, onBl
   const leading = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
       {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />}
+      {!playing && !link && !lesson.full && lesson.ready && !lesson.locked && lesson.minutes > 0 ? (
+        <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, lineHeight: 12, marginTop: 1 }}>
+          {minutesText(lesson.minutes)}
+        </AppText>
+      ) : null}
     </View>
   );
   const text = ls ? "" : link ? TYPE_INFO[link.linkType!].label : "";

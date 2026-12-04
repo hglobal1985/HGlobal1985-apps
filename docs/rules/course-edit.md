@@ -96,3 +96,4 @@
 - **上傳音檔（m4a、mp3、wav、aac、ogg、flac…）＝線上播放的音檔教材（杜杜龍 2026-12-04）**：新增教材的「上傳檔案」選到音檔時，不當下載檔，而是 `POST /admin/courses/:id/material-audio` 建立教材（`createAudioMaterial`，kind material、media_type 之後變 audio），再用 `uploadPickedAudio` 分段上傳（單檔最大 2GB，不受一般檔案 30MB 限制）；上傳完點擊教材直接在頁面線上播放。一批音檔一次選多個時，依檔名由大到小處理，讓 01 排在最上面（新教材放最上）。音檔教材的編輯與影片教材同一個畫面（`FullVersionSheet`：教材基本資料模組＋影音模組），可單獨編輯分享者、獎銜、職稱、活動日期。規則在 `packages/ui/src/features/uploads/file-rules.ts`（`AUDIO_EXT`、`audioType`）。App 版仍不提供上傳（網頁版才有）。
 - **App（iOS／Android）也能上傳音檔教材（杜杜龍 2026-12-04）**：`apps/mobile/src/features/uploads/file-upload-module.tsx`（原生版）可多選音檔（m4a、mp3…），流程與網頁版相同（`material-audio` 建立教材 → `uploadPickedAudio` 分段上傳）；圖片與文件仍只能用網頁版或貼連結。
 - **音檔離開課程頁＝和影片一樣的迷你小視窗／小圓圖（杜杜龍 2026-12-04）**：已移除底部音檔細條（`MiniAudioBar`）；音檔沒有畫面，小視窗與小圓圖放封面（網頁版 `player-layer.web.tsx`、App 版 `player-layer.tsx`），按鈕、拖曳、縮小、關閉都和影片同一套（共用 `MiniWindow`）。
+- **教材列圖示下方顯示分鐘數（杜杜龍 2026-12-04）**：`material-rows.tsx` 的 `MaterialRow` 對影音／音檔教材（有長度才顯示）在圖示正下方放 10px 小字、強制一行；連結教材與完整版不顯示。
