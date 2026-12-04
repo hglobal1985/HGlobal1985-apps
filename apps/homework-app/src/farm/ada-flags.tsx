@@ -2,7 +2,7 @@
  * 交誼廳的「國旗景深走廊」（杜杜龍 2026-12-02）：61 國國旗左右對稱各一排旗桿、由近到遠往中間消失點排開；
  * 上下滑動（手機手指、網頁滑鼠滾輪）＝在走廊裡前進／後退：最近的一對旗子走到身後時變得巨大、極度模糊、半透明，還會蓋過下方的功能按鈕（不擋點擊）後淡出；遠處的旗子一對一對走近，
  * 最遠端的旗子一路排到「四大基石展板」底座，跟展板黏在一起。放開手後會長長地滑行再停到整對旗子；滑動時四大基石展板跟著微微放大縮小（zoom），營造整體景深。
- * 下方顯示目前這對的國名，**點國名開啟該國的安麗官方網站**（網址來自 ada-flag-data.ts）；不顯示編號與總數，也沒有上下箭頭鈕。點遠處的旗子會走到它面前，點最近的旗子顯示國名。
+ * 下方顯示目前這對的國名，**點國名開啟該國的安麗官方網站**（網址來自 ada-flag-data.ts）；不顯示編號與總數，也沒有上下箭頭鈕。點遠處的旗子會走到它面前，點最近的旗子沒有反應（不跳提示）。
  * 只畫眼前的十來對（不是全部 61 面），所以不卡、也不會因為一次畫太多而讓進交誼廳時整頁空白。
  * 位置用「透視縮放」算：第 d 排的縮放 k＝1／(1＋0.5d)，旗桿底部沿著兩條往中間收斂的線排列；旗面依遠近用不同寬度（近 104、中 62、遠 40）。
  */
@@ -10,7 +10,6 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { flash } from "@/kit";
 import { AMWAY_MARKETS, type Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
 import { Squish } from "./fx";
@@ -226,7 +225,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
             <View pointerEvents="none" style={{ position: "absolute", [left ? "left" : "right"]: 0, bottom: 0, width: 5, height: poleH0, borderRadius: 3, backgroundColor: "#d9dee6", borderWidth: 1.6, borderColor: INK }} />
             <View pointerEvents="none" style={{ position: "absolute", [left ? "left" : "right"]: -3, top: -6, width: 11, height: 11, borderRadius: 6, backgroundColor: "#ffc928", borderWidth: 1.6, borderColor: INK }} />
             <Squish
-              onPress={() => (d > 0.6 ? glide(r) : flash(m.name, "點下方國名看官網"))}
+              onPress={() => (d > 0.6 ? glide(r) : undefined)} // 點最前面的旗不跳任何提示（杜杜龍 2026-12-03）
               accessibilityRole="button"
               accessibilityLabel={`${m.name}國旗`}
               style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round(FLAG_W / m.ratio), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
