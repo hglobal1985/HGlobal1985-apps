@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { PanResponder, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import type { MediaType } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -8,6 +8,8 @@ import { fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { RangePreview } from "./range-preview";
 
 const STRIP_H = 72;
+/** 拖曳時間軸不可選取文字（網頁版；杜杜龍 2026-12-04：手指按住滑動會變成選取分秒文字）；同時關閉瀏覽器自己的觸控捲動。 */
+const NO_SELECT = { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", touchAction: "none" } as unknown as ViewStyle;
 const ZOOM_STEP = 0.12; // 放大鏡 − ＋ 每按一下移動的滑桿比例
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const clock = (s: number) => {
@@ -60,62 +62,110 @@ export function TimeRangePicker({
   const [playing, setPlaying] = useState(false);
   // 使用者正在拖曳、點選、微調時（含放開後約 1.2 秒，等預覽跳到新位置），播放回報的時間不能把紅線拉回去（杜杜龍 2026-11-17）。
   const hold = useRef(0);
-  const touch = () => void (hold.current = Date.now() + 1200);
+  const touch = () => void (hold.current = Date.now() + 2500);
+  // 手指按住時一律不接受播放回報（2026-12-04：拖曳常彈回其他秒數），放開後才再等 2.5 秒讓預覽跳到新位置。
+  const lock = () => void (hold.current = Date.now() + 1e9);
   // 每秒幾個像素：最小＝整支影片剛好塞滿膠卷；最大＝約每秒 60 像素（以對數連續變化，拉起來手感平均）。
   const ppsMin = Math.max(0.0001, w / total);
   const ppsMax = Math.max(60, ppsMin * 4);
   const pps = ppsMin * Math.pow(ppsMax / ppsMin, zoom);
-  // 完整顯示（放大鏡在最左）＝總覽模式：整支影片鋪滿膠卷，紅線跟著手指（拖曳或點一下）；放大後＝膠卷捲動、紅線固定在中間。
+  // 完整顯示（放大鏡在最左）＝總覽模式：整支影片鋪滿膠卷，紅線跟著手指（拖曳或點一下）。
+  // 放大後（杜杜龍 2026-12-04 改版）：紅線不再固定在中間——點一下膠卷的任何位置，紅線就移到那裡；抓住紅線拖曳＝連續移動時間（拖到邊緣自動捲動）；
+  // 抓住膠卷其他地方左右拖曳＝平移膠卷（看別的時間範圍）。vs＝畫面最左邊對應的秒數。
   const full = zoom < 0.02;
-  const geo = useRef({ pos: 0, pps, total, w, left: 0, full });
-  geo.current = { pos, pps, total, w, left: geo.current.left, full };
-  const base = useRef(0);
+  const span = w / pps; // 畫面寬度涵蓋幾秒
+  const [vs, setVs] = useState(0);
+  const vsC = full ? 0 : Math.min(Math.max(0, total - span), Math.max(0, vs));
+  const geo = useRef({ pos: 0, pps, total, w, left: 0, full, vs: 0 });
+  geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC };
   const clamp = (v: number) => Math.min(total, Math.max(0, v));
   const move = (v: number) => setPos(clamp(Math.round(v * 10) / 10));
+  const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));
+  const drag = useRef({ mode: "pan" as "pan" | "scrub", baseVs: 0, px: 0, timer: null as ReturnType<typeof setInterval> | null });
+  const stopTimer = () => {
+    if (drag.current.timer) clearInterval(drag.current.timer);
+    drag.current.timer = null;
+  };
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        touch();
+        lock();
         const gx = geo.current;
-        base.current = gx.pos;
         gx.left = e.nativeEvent.pageX - e.nativeEvent.locationX; // 膠卷左緣的位置（算手指點在哪個時間用）
-        // 總覽模式：手指按到哪，紅線就跳到哪。
-        if (gx.full) setPos(Math.min(gx.total, Math.max(0, Math.round(((e.nativeEvent.pageX - gx.left) / gx.pps) * 10) / 10)));
+        const px = e.nativeEvent.pageX - gx.left;
+        drag.current.px = px;
+        drag.current.baseVs = gx.vs;
+        const redPx = (gx.pos - gx.vs) * gx.pps;
+        // 總覽模式、或抓住紅線：手指按到哪，紅線就在哪（連續移動）；否則平移膠卷。
+        drag.current.mode = gx.full || Math.abs(px - redPx) <= 24 ? "scrub" : "pan";
+        if (gx.full) setPos(clamp(Math.round((px / gx.pps) * 10) / 10));
+        stopTimer();
+        if (drag.current.mode === "scrub" && !gx.full) {
+          // 抓著紅線拖到邊緣：膠卷自動往那個方向捲動（手指不動也會繼續）。
+          drag.current.timer = setInterval(() => {
+            const g2 = geo.current;
+            const x2 = drag.current.px;
+            const edge = 32;
+            const dir = x2 < edge ? -1 : x2 > g2.w - edge ? 1 : 0;
+            if (!dir) return;
+            const nv = clampVs(g2.vs + (dir * 24) / g2.pps);
+            setVs(nv);
+            setPos(clamp(Math.round((nv + x2 / g2.pps) * 10) / 10));
+            lock();
+          }, 50);
+        }
       },
       onPanResponderMove: (e, g) => {
-        touch();
+        lock();
         const gx = geo.current;
-        if (gx.full) setPos(Math.min(gx.total, Math.max(0, Math.round(((e.nativeEvent.pageX - gx.left) / gx.pps) * 10) / 10)));
-        else setPos(Math.min(gx.total, Math.max(0, Math.round((base.current - g.dx / gx.pps) * 10) / 10)));
+        const px = e.nativeEvent.pageX - gx.left;
+        drag.current.px = px;
+        if (gx.full || drag.current.mode === "scrub") setPos(clamp(Math.round((gx.vs + px / gx.pps) * 10) / 10));
+        else setVs(clampVs(drag.current.baseVs - g.dx / gx.pps));
       },
-      // 放大後點一下（幾乎沒移動）＝紅線直接跳到點的位置。
       onPanResponderRelease: (e, g) => {
         touch();
+        stopTimer();
         const gx = geo.current;
-        if (gx.full || Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) return;
+        if (gx.full || drag.current.mode === "scrub" || Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) return;
+        // 放大後點一下（幾乎沒移動）＝紅線直接移到點的位置，膠卷不動。
         const px = e.nativeEvent.pageX - gx.left;
-        setPos(Math.min(gx.total, Math.max(0, Math.round((gx.pos + (px - gx.w / 2) / gx.pps) * 10) / 10)));
+        setPos(clamp(Math.round((gx.vs + px / gx.pps) * 10) / 10));
+      },
+      onPanResponderTerminate: () => {
+        stopTimer();
+        touch();
       },
     }),
   ).current;
+  useEffect(() => stopTimer, []);
   useEffect(() => {
     if (pos > total) setPos(total);
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 縮放、微調或播放讓紅線跑出畫面時：把紅線帶回畫面中央。
+  useEffect(() => {
+    if (full) return;
+    if (drag.current.timer) return; // 抓著紅線拖曳中不重新置中
+    if (pos < vsC || pos > vsC + span) setVs(clampVs(pos - span / 2));
+  }, [pos, zoom, full, span]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!full) setVs(clampVs(pos - span / 2)); // 縮放時以紅線為中心
+  }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = Math.floor(pos);
-  const x = (t: number) => (full ? t * pps : w / 2 + (t - pos) * pps);
-  const redX = full ? pos * pps : w / 2;
+  const x = (t: number) => (t - vsC) * pps;
+  const redX = (pos - vsC) * pps;
   const step = STEPS.find((v) => v * pps >= 52) ?? 3600;
   const ticks = useMemo(() => {
-    const lo = full ? 0 : pos - w / 2 / pps;
+    const lo = vsC;
     const from = Math.max(0, Math.floor(lo / step) * step);
-    const to = Math.min(total, full ? total : pos + w / 2 / pps);
+    const to = Math.min(total, vsC + w / pps);
     const out: number[] = [];
     for (let t = from; t <= to + step; t += step) if (t <= total) out.push(t);
     return out;
-  }, [pos, pps, w, step, total, full]);
+  }, [vsC, pps, w, step, total]);
   const setStart = () => onChange({ start: toHms(at), ...(eSec != null && eSec <= at ? { end: toHms(null) } : {}) });
   const setEnd = () => onChange({ end: toHms(at), toEnd: false });
   const fine = (d: number) => (touch(), move(pos + d));
@@ -135,7 +185,7 @@ export function TimeRangePicker({
   const rangeL = sSec != null ? Math.max(0, x(sSec)) : 0;
   const rangeR = eSec != null ? Math.min(w, x(eSec)) : sSec != null ? w : 0;
   return (
-    <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+    <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surfaceMuted }, NO_SELECT]}>
       <RangePreview
         kind={kind}
         ytId={ytId}
@@ -166,7 +216,7 @@ export function TimeRangePicker({
         </AppText>
       </View>
       {/* 膠卷：左右拖曳；固定的紅線＝目前時間 */}
-      <View style={[styles.strip, { borderColor: c.border, backgroundColor: c.surface }]} onLayout={(ev) => setW(Math.max(1, ev.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸，拖曳或點一下" {...pan.panHandlers}>
+      <View style={[styles.strip, { borderColor: c.border, backgroundColor: c.surface }, NO_SELECT]} onLayout={(ev) => setW(Math.max(1, ev.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸，拖曳或點一下" {...pan.panHandlers}>
         {rangeR > rangeL ? <View pointerEvents="none" style={{ position: "absolute", left: rangeL, width: rangeR - rangeL, top: 0, bottom: 0, backgroundColor: c.accentSoft }} /> : null}
         <View pointerEvents="none" style={[styles.holes, { top: 4 }]} />
         <View pointerEvents="none" style={[styles.holes, { bottom: 4 }]} />
@@ -181,7 +231,7 @@ export function TimeRangePicker({
         ))}
         {sSec != null ? <Flag left={x(sSec)} color={c.accent} label="始" /> : null}
         {eSec != null ? <Flag left={x(eSec)} color={c.warning} label="終" /> : null}
-        <View pointerEvents="none" style={[styles.center, { left: redX - 1, backgroundColor: c.danger }]} />
+        {redX >= -2 && redX <= w + 2 ? <View pointerEvents="none" style={[styles.center, { left: redX - 1, backgroundColor: c.danger }]} /> : null}
       </View>
       {/* 放大鏡：專門縮放時間軸；預設最左＝完整顯示 */}
       <View style={styles.zoomRow}>
