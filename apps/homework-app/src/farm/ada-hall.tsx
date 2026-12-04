@@ -1,12 +1,12 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, View } from "react-native";
+import { Animated, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type ActivityView, type FarmView } from "@homework/contract";
 import type { ArtName } from "@/farm/art";
 import { DockButton, OutlinedLabel, rememberActivity, useFullBleed } from "@/farm/ada-dock";
 import { Squish } from "@/farm/fx";
-import { AdaTopBar } from "@/farm/ada-topbar";
+import { AdaTopBar, chip, INK } from "@/farm/ada-topbar";
 import { HallIcon, type HallIconKind } from "@/farm/hall-icons";
 import { FlagDepth } from "@/farm/ada-flags";
 import { buntingBottom, CountryLabel, FlagBunting } from "@/farm/ada-flag-bunting";
@@ -96,12 +96,12 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度；杜杜龍 2026-12-04）
   const areaTop = insets.top + 66; // 左上資訊卡與信箱的下緣
   const areaBot = box.h - insets.bottom - 8;
-  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 1); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
+  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.95); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
   const hubR = 44 * kc;
   const hubX = Math.max(52, 8 + hubR + 6);
   const hubY = (areaTop + areaBot) / 2;
   const arcRy = Math.min(170, (areaBot - areaTop - 72 * kc) / 2);
-  const arcRx = Math.min(240, arcRy * 1.4);
+  const arcRx = Math.min(150, arcRy * 1.35); // 環繞的小按鈕離大圓鈕近一點，騰出空間給四大基石（杜杜龍 2026-12-04）
   const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
   const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
@@ -110,7 +110,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={barTopY + buntingBottom(sz)} left={wide ? leftW : 0} />
+      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={Math.max(barTopY + buntingBottom(sz), barTopY + Math.round(sz * 1.5) + 8 + Math.round(48 * labelScale))} left={wide ? leftW : 0} />
       {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
       {wide && flagsOn ? (
         <>
@@ -120,7 +120,19 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           </View>
         </>
       ) : null}
-      {guestPanel ? null : <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />}
+      {guestPanel ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 8, top: insets.top + 6 }}>
+          {/* 還沒登入：左上角給一個登入入口（杜杜龍 2026-12-04：左上角空空的像資訊卡不見了） */}
+          <Squish onPress={() => setPanel("switch")} accessibilityRole="button" accessibilityLabel="登入">
+            <View style={[chip, { height: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8 }]}>
+              <Text style={{ fontSize: 20 }}>👤</Text>
+              <Text style={{ fontSize: 14, fontWeight: "900", color: INK }}>點這裡登入</Text>
+            </View>
+          </Squish>
+        </View>
+      ) : (
+        <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
+      )}
       {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
       {!wide && flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
