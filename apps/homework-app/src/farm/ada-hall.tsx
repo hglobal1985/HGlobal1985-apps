@@ -9,10 +9,10 @@ import { Squish } from "@/farm/fx";
 import { AdaTopBar, chip, INK } from "@/farm/ada-topbar";
 import { HallIcon, type HallIconKind } from "@/farm/hall-icons";
 import { FlagDepth } from "@/farm/ada-flags";
-import { buntingBottom, CountryLabel, FlagBunting } from "@/farm/ada-flag-bunting";
+import { buntingBottom, CountryLabel, FlagBunting, selectedWidth } from "@/farm/ada-flag-bunting";
 import type { Market } from "@/farm/ada-flag-data";
 import { GamePanel } from "@/farm/ada-panel";
-import { HallInterior } from "@/farm/ada-interior";
+import { HallInterior, wideGeom } from "@/farm/ada-interior";
 import { GameText, Mci } from "@/farm/ui";
 import { prefetch, useData, useSession } from "@/state/session";
 import { Empty } from "@/kit";
@@ -92,17 +92,27 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const [curFlag, setCurFlag] = useState<Market | null>(null);
   const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
   const barTopY = insets.top + 2; // 彩旗串貼近視窗上緣（杜杜龍 2026-12-03）；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
-  const labelScale = clamp(box.w / 1000, 1, 1.8); // 右側國名區塊隨視窗變寬而放大（杜杜龍 2026-12-04）
+  const labelScale = clamp(box.w / 1000, 1, 1.5); // 國名區塊隨視窗變寬而放大（杜杜龍 2026-12-04）
   // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度；杜杜龍 2026-12-04）
   const areaTop = insets.top + 66; // 左上資訊卡與信箱的下緣
   const areaBot = box.h - insets.bottom - 8;
-  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.95); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
+  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.85); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
   const hubR = 44 * kc;
   const hubX = Math.max(52, 8 + hubR + 6);
   const hubY = (areaTop + areaBot) / 2;
-  const arcRy = Math.min(170, (areaBot - areaTop - 72 * kc) / 2);
-  const arcRx = Math.min(150, arcRy * 1.35); // 環繞的小按鈕離大圓鈕近一點，騰出空間給四大基石（杜杜龍 2026-12-04）
+  const arcRy = Math.min(1.7 * 72 * kc, (areaBot - areaTop - 72 * kc) / 2); // 小按鈕離大圓鈕再近一點（杜杜龍 2026-12-04）
+  const arcRx = Math.min(140, arcRy * 1.3); // 環繞的小按鈕離大圓鈕近一點，騰出空間給四大基石（杜杜龍 2026-12-04）
   const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
+  // 國名＋安麗官網放在最左邊 FREEDOM 展板的正上方，被選中的國旗在國名正上方（杜杜龍 2026-12-04）
+  const labelH = Math.round(54 * labelScale);
+  const flagBottom = barTopY + buntingBottom(sz);
+  const labelTop = flagBottom + 2;
+  const labelW = clamp(box.w * 0.4, 220, 440);
+  const reserveR = barTopY + Math.round(sz * 1.5) + 8;
+  const reserveL = labelTop + labelH;
+  const wg = wide ? wideGeom(box.w, box.h, leftW, reserveR, reserveL) : null;
+  const p0 = wg?.panels[0];
+  const labelCx = clamp(p0 ? (p0.x + p0.w / 2) * wg!.s : box.w / 2, Math.max(238 + selectedWidth(sz) / 2 + 6, leftW + 60), box.w - labelW / 2 - 8);
   const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
@@ -110,13 +120,13 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={Math.max(barTopY + buntingBottom(sz), barTopY + Math.round(sz * 1.5) + 8 + Math.round(48 * labelScale))} left={wide ? leftW : 0} />
-      {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
+      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR} reserveLeft={reserveL} left={wide ? leftW : 0} />
+      {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在最左邊展板上方、選中的旗子在它正上方 */}
       {wide && flagsOn ? (
         <>
-          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} leftClear={238} />
-          <View pointerEvents="box-none" style={{ position: "absolute", right: 12, top: barTopY + Math.round(sz * 1.5) + 8, height: Math.round(48 * labelScale), justifyContent: "center", alignItems: "flex-end", maxWidth: Math.max(180, box.w - 350) }}>
-            <CountryLabel m={curFlag} maxWidth={Math.max(180, box.w - 350)} scale={labelScale} />
+          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} leftClear={238} centerX={labelCx} />
+          <View pointerEvents="box-none" style={{ position: "absolute", left: labelCx - labelW / 2, top: labelTop, width: labelW, height: labelH, justifyContent: "center", alignItems: "center" }}>
+            <CountryLabel m={curFlag} maxWidth={labelW} scale={labelScale} />
           </View>
         </>
       ) : null}

@@ -23,12 +23,14 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 /** 被選中那面旗（在旗繩最低處）的下緣離彩旗串頂端有多遠：舞台要讓出這麼多空間。 */
+/** 被選中那面旗的寬度。 */
+export const selectedWidth = (sz: number) => Math.round(sz * BIG);
 export const buntingBottom = (sz: number) => Math.round(5 + sz * 0.8 + sz * BIG * 0.7);
 /** 彩旗串需要的總高度（旗繩下垂＋最大那面旗＋留白），讓外面決定放在哪裡、舞台留多少空間。 */
 export const buntingHeight = (sz: number) => Math.round(sz * 0.8 + sz * BIG * 0.7 + 16);
 
 /** rightClear＝右上角國名文字佔的寬度、leftClear＝左上角資訊卡與信箱佔的寬度：旗子走進那兩帶就淡出（杜杜龍 2026-12-04：旗子不要從資訊卡後面冒出來）。 */
-export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number }) {
+export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0, centerX }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number; centerX?: number }) {
   const list = useFlagList(country);
   const N = list.length;
   const pitch = sz * 1.45; // 相鄰兩面旗的間距
@@ -146,7 +148,8 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
     if (cur) onSelect?.(cur);
   }, [cur, onSelect]);
 
-  const half = Math.ceil(width / 2 / pitch) + 2;
+  const cx = centerX ?? width / 2; // 被選中的旗子放的位置（橫式：國名正上方）
+  const half = Math.ceil(width / pitch) + 2;
   const FW = Math.round(sz * BIG); // 所有旗面都用這個像素大小畫，要小一點就縮放
   const items = [];
   for (let k = -half; k <= half; k += 1) {
@@ -154,7 +157,7 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
     const m = list[mod(abs, N)]!;
     const off = abs - pos;
     const t = Math.max(0, 1 - Math.abs(off)); // 1＝正中央被選中的，往兩邊遞減
-    const x = width / 2 + off * pitch + Math.sign(off) * sz * 0.8 * Math.min(1, Math.abs(off)); // 被選中的放大了，兩邊稍微讓開
+    const x = cx + off * pitch + Math.sign(off) * sz * 0.8 * Math.min(1, Math.abs(off)); // 被選中的放大了，兩邊稍微讓開
     if (x < -FW || x > width + FW) continue;
     // 旗子右緣走進右上角國名的範圍就淡出
     const half2 = (sz * (1 + (BIG - 1) * t)) / 2;
@@ -229,13 +232,13 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
  */
 export function CountryLabel({ m, maxWidth, scale = 1 }: { m: Market | null; maxWidth: number; scale?: number }) {
   if (!m) return null;
-  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 14, 24) * scale;
+  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 20, 30) * scale;
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, maxWidth }}>
       <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1 }]}>{m.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
-        <Text style={{ fontSize: Math.round(13 * scale), fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
-        <SvgXml xml={LINK_ICON} width={Math.round(16 * scale)} height={Math.round(16 * scale)} />
+        <Text style={{ fontSize: Math.round(15 * scale), fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
+        <SvgXml xml={LINK_ICON} width={Math.round(19 * scale)} height={Math.round(19 * scale)} />
       </View>
     </Pressable>
   );
