@@ -109,3 +109,4 @@
 - **全站日期排序統一：最新在上、最舊在下（杜杜龍 2026-12-04 永久規則，取代 11-17「離今天最近優先」與系列頁手動排序）**：梯次選單、系列頁、系列「顯示全部」、課程卡「還有 N 個梯次」、全部課程清單，一律活動日期由新到舊（不分已過或未來），沒有日期的放最後；共用 `features/courses/sort.ts` 的 `newestFirst()`／`seriesOrdered()`／`sortCourses()`，不可另寫排序。系列頁編輯模式的手動上下移已移除（只剩隱藏／顯示）。
 - **系列卡可指定上拉選單標題與排序方向（杜杜龍 2026-12-04）**：編輯系列卡（系列頁編輯模式）新增兩個設定，存在 `series_settings.sheet_title`（`date` 日期＝預設／`name` 教材名稱）、`sheet_order`（`desc` 遞減＝最新在上＝預設／`asc` 遞增）（migration 0158；`useSeriesSettings().sheetOf(series)`）。標題選日期時用 `SheetRow` 的 `fitTitle`：日期強制一列、字太長自動縮小。排序方向同時套用在系列頁與上拉選單（`seriesOrdered(items, order)`）。
 - **系列卡上拉選單可移除重複文字（杜杜龍 2026-12-04）**：編輯系列卡的「上拉選單要移除的文字」（`series_settings.sheet_strip`，migration 0159，多個用「、」分開），上拉選單的名稱會把這些字拿掉（`series-sheet.tsx` 的 `stripText`；全部拿光就保留原名稱）。只影響上拉選單的顯示，不改課程本身名稱。
+- **系列上拉選單：尚未開始的膠囊下方顯示「倒數 N 天」（杜杜龍 2026-12-04）**：`series-sheet.tsx` 的 `StatusChip`，10px 小字、一行、寬度同膠囊。
