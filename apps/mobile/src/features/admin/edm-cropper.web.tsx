@@ -65,6 +65,44 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
   };
   const end = () => (drag.current = null);
 
+  // 手指好操作（杜杜龍 2026-12-04）：兩指在框上捏合／張開＝縮放裁切框；下方也有「－／＋」鈕，不必拖小角點。
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; box: Rect } | null>(null);
+  const scaleBox = (b: Rect, f: number): Rect => {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    let w = Math.max(MIN, b.w * f);
+    let h = aspect ? w / aspect : Math.max(MIN, b.h * f);
+    if (aspect) {
+      const maxW = Math.min(view.w, view.h * aspect);
+      if (w > maxW) (w = maxW), (h = w / aspect);
+    } else (w = Math.min(w, view.w)), (h = Math.min(h, view.h));
+    return { x: Math.min(Math.max(0, cx - w / 2), view.w - w), y: Math.min(Math.max(0, cy - h / 2), view.h - h), w, h };
+  };
+  const onDown = (e: React.PointerEvent) => {
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.current.size === 2) {
+      const [a, b] = [...pts.current.values()];
+      pinch.current = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1, box: { ...box } };
+      drag.current = null;
+    }
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (pts.current.has(e.pointerId)) pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pts.current.size >= 2) {
+      const [a, b] = [...pts.current.values()];
+      emit(scaleBox(pinch.current.box, (Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1) / pinch.current.d));
+      return;
+    }
+    move(e);
+  };
+  const onUp = (e: React.PointerEvent) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size < 2) pinch.current = null;
+    end();
+  };
+  const btn: React.CSSProperties = { minWidth: 96, minHeight: 44, borderRadius: 22, border: "2px solid #2F5D3A", background: "#fff", color: "#2F5D3A", font: "700 16px sans-serif" };
+
   // 四角把手：放在框的內側（不會被圖片邊緣切掉），觸控範圍 40px、看得到的圓點 24px。
   const handle = (kind: "nw" | "ne" | "sw" | "se", style: React.CSSProperties) => (
     <div onPointerDown={start(kind)} style={{ position: "absolute", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", cursor: kind === "nw" || kind === "se" ? "nwse-resize" : "nesw-resize", ...style }}>
@@ -72,7 +110,8 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
     </div>
   );
   return (
-    <div ref={wrap} onPointerMove={move} onPointerUp={end} onPointerCancel={end} style={{ position: "relative", width: view.w, height: view.h, overflow: "hidden", userSelect: "none", touchAction: "none", background: "#000", borderRadius: 8, margin: "0 auto" }}>
+    <div>
+    <div ref={wrap} onPointerDownCapture={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ position: "relative", width: view.w, height: view.h, overflow: "hidden", userSelect: "none", touchAction: "none", background: "#000", borderRadius: 8, margin: "0 auto" }}>
       <img src={src} alt="" draggable={false} style={{ width: view.w, height: view.h, display: "block" }} />
       <div onPointerDown={start("move")} style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, boxSizing: "border-box", boxShadow: `0 0 0 9999px ${DIM_COLOR}`, border: "5px solid #fff", cursor: "move", touchAction: "none" }}>
         {handle("nw", { left: 0, top: 0 })}
@@ -80,6 +119,11 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
         {handle("sw", { left: 0, bottom: 0 })}
         {handle("se", { right: 0, bottom: 0 })}
       </div>
+    </div>
+    <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 10 }}>
+      <button type="button" style={btn} onClick={() => emit(scaleBox(box, 0.85))}>－ 縮小框</button>
+      <button type="button" style={btn} onClick={() => emit(scaleBox(box, 1 / 0.85))}>＋ 放大框</button>
+    </div>
     </div>
   );
 }
