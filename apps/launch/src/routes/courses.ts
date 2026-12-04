@@ -3,7 +3,7 @@ import type { SeriesArt, SeriesSetting } from "../contract.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
-import { muxPlaybackUrl } from "../mux.ts";
+import { muxPlaybackUrl, muxThumbBase } from "../mux.ts";
 import { DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -112,6 +112,17 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         return { kind: "audio", url, ...seg };
       }
       return { kind: "demo", url: DEMO_VIDEO_PATH, label: "示範影片（非正式課程內容）", ...seg };
+    },
+  ],
+  [
+    "GET",
+    /^\/courses\/([\w-]+)\/lessons\/([\w-]+)\/thumb-base$/,
+    async (ctx, [courseId, lessonId]) => {
+      // 通知欄封面（杜杜龍 2026-12-04）：和播放同一個權限（要能看這堂），回傳可依秒數補 &time= 的 Mux 縮圖網址。
+      const lesson = await lessonOf(ctx, courseId, lessonId);
+      if (!(await canWatch(ctx, lesson.course_id))) fail(ctx.session ? 403 : 401, ctx.session ? "not_enrolled" : "unauthenticated", ctx.session ? "請先報名並通過審核" : "請先登入");
+      if (lesson.media_type !== "mux" || !lesson.media_ref) return { url: null };
+      return { url: await muxThumbBase(ctx.env, lesson.media_ref) };
     },
   ],
   [
