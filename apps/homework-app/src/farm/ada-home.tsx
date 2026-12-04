@@ -109,7 +109,7 @@ function AdaHomeScene({ v, guest }: { v: ActivityView; guest?: HomeGuest }) {
       return;
     }
     let alive = true;
-    void import("./ada-flag-data").then((m) => {
+    void import("./ada-flags-all").then((m) => {
       const found = m.AMWAY_MARKETS.find((x) => x.code === country);
       if (alive && found) setMarket(found);
     });

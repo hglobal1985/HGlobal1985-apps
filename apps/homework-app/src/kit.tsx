@@ -4,7 +4,7 @@
  * 要改設計請改 packages/ui 裡的元件（兩個 App 一起變），不要在這裡另畫樣式。
  * 新畫面可以直接 import 共用元件（例如 "@/ui/button"），不一定要經過這裡。
  */
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
