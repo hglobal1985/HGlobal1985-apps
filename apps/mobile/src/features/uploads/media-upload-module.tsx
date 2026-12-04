@@ -91,8 +91,9 @@ function youtubeIdOf(ref: string): string | null {
 }
 
 /** 偵測這個來源的影音長度（秒）：YouTube（網頁版）、剛選好的音檔、已上傳的音檔／Mux（用章節長度估算，approx＝true）。 */
-async function detectLength(draft: MediaDraft, lesson?: Lesson): Promise<{ sec: number | null; approx: boolean }> {
+async function detectLength(draft: MediaDraft, lesson?: Lesson, known?: number | null): Promise<{ sec: number | null; approx: boolean }> {
   let sec: number | null = null;
+  if (draft.kind === "mux" && known && known > 0) return { sec: known, approx: false }; // 預覽讀到的整支影片真正長度（不是這一段的長度）
   if (draft.kind === "youtube" && youtubeIdOf(draft.ref)) sec = await detectYoutubeSeconds(youtubeIdOf(draft.ref)!);
   else if (draft.kind === "audio" && draft.audio) sec = await audioDuration(draft.audio.file);
   if (sec == null && lesson && lesson.media?.type === draft.kind && lesson.minutes > 0 && draft.kind !== "youtube") return { sec: lesson.minutes * 60, approx: true };
@@ -189,13 +190,14 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const error = mediaDraftError(draft);
   const length = !error && e != null ? (e as number) - ((s as number | null) ?? 0) : null;
   // 「到影片結尾」：勾選後自動偵測影片長度並填入結束欄位；來源或選好的檔案換了就重新偵測。
+  const [videoLen, setVideoLen] = useState<number | null>(null); // Mux 預覽讀到的整支影片長度（秒）
   const [endNote, setEndNote] = useState<{ tone: "info" | "danger"; text: string } | null>(null);
   useEffect(() => {
     if (!draft.toEnd) return setEndNote(null);
     let alive = true;
     setEndNote({ tone: "info", text: "正在偵測影片長度…" });
     (async () => {
-      const { sec, approx } = await detectLength(draft, lesson);
+      const { sec, approx } = await detectLength(draft, lesson, videoLen);
       if (!alive) return;
       if (sec == null || sec <= 0) {
         set({ toEnd: false });
@@ -207,7 +209,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
     return () => {
       alive = false;
     };
-  }, [draft.toEnd, draft.kind, draft.ref, draft.audio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft.toEnd, draft.kind, draft.ref, draft.audio, videoLen]); // eslint-disable-line react-hooks/exhaustive-deps
   // 拖曳設定時間軸（開啟時才偵測長度）。
   const pickOpen = true; // 拖曳設定直接全部展開（杜杜龍 2026-11-17：取消「用拖曳設定開始與結束」按鈕）
   const [duration, setDuration] = useState<number | null>(null);
@@ -245,7 +247,8 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           ytId={draft.kind === "youtube" ? youtubeIdOf(draft.ref) : null}
           audioFile={draft.kind === "audio" ? (draft.audio?.file ?? null) : null}
           hlsUrl={hlsUrl}
-          duration={duration}
+          duration={videoLen ?? duration}
+          onDuration={setVideoLen}
           start={draft.start}
           end={draft.end}
           onChange={(patch) => set(patch)}
@@ -257,6 +260,11 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
         <Icon name={draft.toEnd ? "checkbox" : "square-outline"} size={28} color={draft.toEnd ? c.accent : c.textMuted} />
         <AppText variant="body">到影片結尾（自動填入影片最後一秒）</AppText>
       </Pressable>
+      {draft.start.h || draft.start.m || draft.start.s || draft.end.h || draft.end.m || draft.end.s || draft.toEnd ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="清除開始與結束時間，回到整支影片" onPress={() => set({ start: toHms(null), end: toHms(null), toEnd: false })} style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}>
+          <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>↺ 清除開始／結束（回到整支影片）</AppText>
+        </Pressable>
+      ) : null}
       {endNote ? (
         <AppText variant="callout" tone={endNote.tone === "danger" ? "danger" : "muted"}>
           {endNote.text}

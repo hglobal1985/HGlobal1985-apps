@@ -6,6 +6,8 @@ export type RangePreviewProps = {
   audioFile: Blob | null;
   /** Mux 影片的播放網址（HLS）；有了才能預覽 Mux。 */
   hlsUrl?: string | null;
+  /** 預覽的影片讀到整支影片的真正長度（秒）時回報（Mux；時間軸總長要用整支影片，不是這一段）。 */
+  onDuration?: (sec: number) => void;
   /** 紅線目前的秒數。 */
   at: number;
   /** 是否正在試播（由按鈕控制）。 */
