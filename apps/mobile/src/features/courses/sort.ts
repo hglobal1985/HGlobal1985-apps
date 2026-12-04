@@ -10,16 +10,20 @@ export const startOf = (c: CourseSummary): string | null => c.eventStart;
  * **最新在上、最舊在下**（活動日期由新到舊，不分已過或未來）；沒有日期的放最後；同一天維持原本順序。
  * 梯次選單、系列頁、系列「顯示全部」、課程卡的「還有 N 個梯次」、全部課程清單都用這一個，不可另寫排序。
  */
-export function newestFirst<T extends CourseSummary>(items: T[]): T[] {
-  return items
+export function newestFirst<T extends CourseSummary>(items: T[], order: "desc" | "asc" = "desc"): T[] {
+  const sorted = items
     .map((c, i) => ({ c, i, d: startOf(c)?.slice(0, 10) ?? "" }))
     .sort((a, b) => (a.d && !b.d ? -1 : !a.d && b.d ? 1 : b.d.localeCompare(a.d)) || a.i - b.i)
     .map((x) => x.c);
+  if (order === "desc") return sorted;
+  // 遞增＝最舊在上；沒有日期的仍放最後
+  const dated = sorted.filter((c) => startOf(c)).reverse();
+  return [...dated, ...sorted.filter((c) => !startOf(c))];
 }
 
 /** 系列頁／梯次選單的項目排序：一律日期最新在上（見 newestFirst；不再依手動排序）。 */
-export function seriesOrdered<T extends CourseSummary>(items: T[]): T[] {
-  return newestFirst(items);
+export function seriesOrdered<T extends CourseSummary>(items: T[], order: "desc" | "asc" = "desc"): T[] {
+  return newestFirst(items, order);
 }
 
 /**

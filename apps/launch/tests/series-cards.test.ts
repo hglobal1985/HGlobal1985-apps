@@ -26,7 +26,12 @@ test("系列卡：沒有系列的教材卡一律進「未分類」；系列設�
   assert.equal((await call("PUT", "/admin/series-settings", { series: "測試系列", title: "新標題", showInAll: false }, student)).status, 403);
   assert.equal((await call("PUT", "/admin/series-settings", { series: "測試系列", title: "新標題", showInAll: false }, admin)).status, 200);
   const settings = (await call("GET", "/series-settings")).data as unknown as { series: string; title: string; showInAll: boolean }[];
-  assert.deepEqual(settings.find((x) => x.series === "測試系列"), { series: "測試系列", title: "新標題", showInAll: false });
+  assert.deepEqual(settings.find((x) => x.series === "測試系列"), { series: "測試系列", title: "新標題", showInAll: false, sheetTitle: "date", sheetOrder: "desc" });
+  // 上拉選單標題與排序方向：預設日期、遞減；可改成教材名稱、遞增
+  assert.equal((await call("PUT", "/admin/series-settings", { series: "測試系列", sheetTitle: "name", sheetOrder: "asc" }, admin)).status, 200);
+  const s2 = (await call("GET", "/series-settings")).data as unknown as { series: string; sheetTitle: string; sheetOrder: string }[];
+  assert.equal(s2.find((x) => x.series === "測試系列")?.sheetTitle, "name");
+  assert.equal(s2.find((x) => x.series === "測試系列")?.sheetOrder, "asc");
   // 隱藏：只有超級管理員，課程列表帶 seriesHidden
   assert.equal((await call("POST", "/admin/series-hide", { id: course.data.id, hidden: true }, student)).status, 403);
   assert.equal((await call("POST", "/admin/series-hide", { id: course.data.id, hidden: true }, admin)).status, 200);

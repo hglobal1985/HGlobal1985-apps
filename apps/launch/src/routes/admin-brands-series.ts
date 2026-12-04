@@ -114,16 +114,20 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 系列的標題（只改顯示）與是否顯示在「所有系列」：只有超級管理員（杜杜龍 2026-11-19）。
       const s = requireSuperAdmin(ctx);
-      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown }>(ctx.req);
+      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown; sheetTitle?: unknown; sheetOrder?: unknown }>(ctx.req);
       const series = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!series) return fail(400, "invalid_request", "請指定系列");
       const title = body.title === undefined ? undefined : String(body.title).trim().slice(0, 60);
       const show = body.showInAll === undefined ? undefined : body.showInAll === true ? 1 : 0;
+      const sheetTitle = body.sheetTitle === "name" ? "name" : body.sheetTitle === "date" ? "date" : undefined;
+      const sheetOrder = body.sheetOrder === "asc" ? "asc" : body.sheetOrder === "desc" ? "desc" : undefined;
       await ctx.db.batch([
         ctx.db.prepare("INSERT OR IGNORE INTO series_settings (series) VALUES (?)").bind(series),
+        ...(sheetTitle ? [ctx.db.prepare("UPDATE series_settings SET sheet_title = ? WHERE series = ?").bind(sheetTitle, series)] : []),
+        ...(sheetOrder ? [ctx.db.prepare("UPDATE series_settings SET sheet_order = ? WHERE series = ?").bind(sheetOrder, series)] : []),
         ...(title !== undefined ? [ctx.db.prepare("UPDATE series_settings SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(title, series)] : []),
         ...(show !== undefined ? [ctx.db.prepare("UPDATE series_settings SET show_in_all = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(show, series)] : []),
-        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show })),
+        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show, sheetTitle, sheetOrder })),
       ]);
       return { ok: true };
     },
