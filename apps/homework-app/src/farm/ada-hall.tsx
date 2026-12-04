@@ -79,11 +79,15 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const dw = box.w / u;
   const dh = box.h / u;
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
-  const R = Math.min(dw / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
+  // 直式平板（設計寬度比手機寬很多；杜杜龍 2026-12-04）：按鈕弧縮小、更靠近中央大圓鈕，國旗走廊收窄在中間，展板底座往下移讓展板更高
+  const tab = !wide && dw > 420;
+  const EX = tab ? 24 : 0; // 展板底座往下移的設計像素（展板頂端不動、變高）
+  const R = tab ? 128 : Math.min(dw / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
+  const flagW = tab ? 430 : dw; // 國旗走廊寬度（平板收窄、置中）
   const DOWN = 10; // 四大基石展板位置（杜杜龍 2026-12-02：先上提過，之後又要求往下移一些）
-  const flagTop = Math.round(dh * 0.27 + 18 + DOWN / u); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡（設計座標）
+  const flagTop = Math.round(dh * 0.27 + 18 + DOWN / u) + EX; // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡（設計座標）
   // 弧形按鈕最上緣以上才是國旗走廊（國名標籤在走廊裡，不能被按鈕蓋住；杜杜龍 2026-12-02 回報 Mac 瀏覽器國名被遮）
-  const flagH = Math.max(150, Math.round(dh - insets.bottom / u - (106 + R) - flagTop)); // 到弧形按鈕最上緣為止
+  const flagH = Math.max(150, Math.round(dh - insets.bottom / u - (106 + R) - flagTop + (tab ? -18 : 0))); // 到弧形按鈕最上緣為止
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
   const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
@@ -137,7 +141,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} scale={wide ? undefined : u} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
+      <HallInterior width={box.w} height={box.h} scale={wide ? undefined : u} zoom={wide ? undefined : zoom} down={DOWN} extra={EX} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: u }], transformOrigin: "0 0" } as object}>
       {wide ? (
         <>
@@ -169,8 +173,8 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           {hud}
           {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
           {flagsOn ? (
-            <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-              <FlagDepth width={dw} height={flagH} ui={u} zoom={zoom} bottomGap={dh - flagTop - flagH} country={me?.country} />
+            <View pointerEvents="box-none" style={{ position: "absolute", left: (dw - flagW) / 2, width: flagW, top: flagTop, height: flagH }}>
+              <FlagDepth width={flagW} height={flagH} ui={u} zoom={zoom} bottomGap={dh - flagTop - flagH} country={me?.country} />
             </View>
           ) : null}
           {buttons.map((b, i) => {

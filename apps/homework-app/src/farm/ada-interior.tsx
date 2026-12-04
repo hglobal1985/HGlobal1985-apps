@@ -51,7 +51,10 @@ export function wideGeom(width: number, height: number, left: number, reserveR: 
   return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
 }
 
-export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number }) {
+/** 展板上的字：字寬（含字距）一定要小於展板寬度，超過就縮小。 */
+const fit = (p: Panel) => Math.min(p.size, (p.w - 10) / (p.word.length * 0.98));
+
+export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale, extra = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number; /** 直式平板：展板底座往下移的場景像素，頂端不動、展板變高。 */ extra?: number }) {
   const s = wide ? height / WIDE_H0 : (scale ?? width / W0);
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
@@ -62,9 +65,9 @@ export function HallInterior({ width, height, zoom, down = 0, wide = false, rese
     if (vw <= W0 + 0.5) return PANELS;
     const k = vw / W0;
     const ws = Math.min(k, 1.25);
-    return PANELS.map((p) => ({ ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws }));
-  }, [wg, vw]);
-  const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
+    return PANELS.map((p) => ({ ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws, y: p.y - extra, h: p.h + extra }));
+  }, [wg, vw, extra]);
+  const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)) + extra; // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
   const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）
@@ -83,7 +86,7 @@ export function HallInterior({ width, height, zoom, down = 0, wide = false, rese
       <Spotlights s={s} dy={dy} width={width} height={height} zr={zr} panels={panels} vw={vw} />
       {panels.map((p, i) => (
         <View key={p.word} pointerEvents="none" style={{ position: "absolute", left: p.x * s, top: (p.y + dy + p.h * 0.28) * s, width: p.w * s, alignItems: "center" }}>
-          <Text style={{ fontFamily: serif, fontSize: p.size * s, letterSpacing: p.size * 0.12 * s, color: "#fffdf0", fontWeight: "600", textShadowColor: "rgba(0,0,0,.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{p.word}</Text>
+          <Text style={{ fontFamily: serif, fontSize: fit(p) * s, letterSpacing: fit(p) * 0.1 * s, color: "#fffdf0", fontWeight: "600", textShadowColor: "rgba(0,0,0,.35)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{p.word}</Text>
           <Twinkle size={9 * s + 5} color="#fff6c8" delay={i * 600} style={{ position: "relative", marginTop: 4 }} />
         </View>
       ))}
