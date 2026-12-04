@@ -193,7 +193,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
  * ② 看過的資料先顯示、背景再更新（回到頁面不再從空白等起）；
  * ③ 登入／登出、換帳號時整份清掉，不會看到上一位的資料。
  */
-const GET_CACHE = new Map<string, { data: unknown; at: number }>();
+const GET_CACHE = new Map<string, { data: unknown; at: number; json?: string }>();
 const GET_INFLIGHT = new Map<string, { p: Promise<unknown>; at: number }>();
 export const peekCache = <T>(path: string): T | undefined => GET_CACHE.get(path)?.data as T | undefined;
 export function clearApiCache() {
@@ -209,9 +209,21 @@ export function cachedGet<T>(path: string, maxAgeMs = 0): Promise<T> {
   // 重新整理、資料異動後（maxAgeMs=0）只共用 300 毫秒內剛送出的，避免拿到異動前的舊資料。
   if (run && Date.now() - run.at < (maxAgeMs || 300)) return run.p as Promise<T>;
   const p = api<T>("GET", path).then((d) => {
-    GET_CACHE.set(path, { data: d, at: Date.now() });
-    if (GET_CACHE.size > 200) GET_CACHE.delete(GET_CACHE.keys().next().value!);
-    return d;
+    // 重新抓回來的內容跟手上的一模一樣：沿用原本的資料物件（杜杜龍 2026-12-04 健康檢查：以前每次背景更新都換一個新物件，
+    // 整頁跟著重畫一次，手機切頁、播放時會卡）。內容有變才換新物件。
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(d);
+    } catch {
+      json = undefined;
+    }
+    const prev = GET_CACHE.get(path);
+    const same = json !== undefined && prev?.json === json;
+    const data = same ? (prev!.data as T) : d;
+    GET_CACHE.delete(path); // 重新放到最後＝最近用過（超過上限時先丟最久沒用的）
+    GET_CACHE.set(path, { data, at: Date.now(), json });
+    if (GET_CACHE.size > 300) GET_CACHE.delete(GET_CACHE.keys().next().value!);
+    return data;
   });
   const entry = { p, at: Date.now() };
   GET_INFLIGHT.set(path, entry);

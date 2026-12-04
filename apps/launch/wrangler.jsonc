@@ -23,5 +23,8 @@
   "keep_vars": true,
   // 排程：每 10 分鐘補推還沒推播的通知；台灣時間 20:00 後發「明天開課提醒」（src/push.ts）。
   "triggers": { "crons": ["*/10 * * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // 智慧放置（杜杜龍 2026-12-04 健康檢查）：台灣的請求多半落在新加坡機房，但資料庫在亞太另一處，每查一次多繞一趟（/courses 在新加坡 0.42 秒、在香港 0.1 秒）。
+  // 開啟後由 Cloudflare 自動把程式放到離資料庫近的機房執行（免費；變慢會自動退回）。
+  "placement": { "mode": "smart" }
 }
