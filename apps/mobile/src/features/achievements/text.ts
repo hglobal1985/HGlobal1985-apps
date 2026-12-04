@@ -54,9 +54,6 @@ export function conditionText(type: AchievementType, threshold: number, courseTi
   }
 }
 
-/** 徽章圖示可選的表情符號。 */
-export const BADGE_ICONS = ["🌱", "🌿", "🌳", "⭐", "🌟", "🏆", "🥇", "🥈", "🥉", "🎓", "📚", "📖", "📗", "🔥", "⚡", "🎯", "💬", "🗣️", "🤝", "💡", "🔔", "📺", "🏙️", "🌅", "🌙", "🏖️", "🧭", "🔍", "🚀", "💎", "👑", "🏅", "🎖️", "🎁", "🍀", "🧩"];
-
 /** 成就產生器的白話句子：例如「早晨完成章節 5 堂」「訂閱中心 3 個」（名稱與說明自動用它）。 */
 export function achPhrase(vi: number, oi: number, time: AchTime, n: number, unit: string, feature?: string | null, target?: string | null): string {
   const v = ACH_VERBS[vi];
