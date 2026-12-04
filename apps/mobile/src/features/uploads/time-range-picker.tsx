@@ -31,6 +31,7 @@ export function TimeRangePicker({
   kind,
   ytId,
   audioFile,
+  hlsUrl,
   duration,
   start,
   end,
@@ -39,6 +40,7 @@ export function TimeRangePicker({
   kind: MediaType;
   ytId: string | null;
   audioFile: Blob | null;
+  hlsUrl?: string | null;
   duration: number | null;
   start: Hms;
   end: Hms;
@@ -136,6 +138,7 @@ export function TimeRangePicker({
         kind={kind}
         ytId={ytId}
         audioFile={audioFile}
+        hlsUrl={hlsUrl}
         at={at}
         playing={playing}
         onTime={(sec) => {

@@ -6,9 +6,10 @@ import type { RangePreviewProps } from "./range-preview";
  * 由上層的播放鈕控制試播，播放時紅線會跟著播放位置走，方便邊聽邊決定開始、結束的位置。
  * YouTube 沒播放過就跳秒會是黑畫面，所以每次跳秒都先「靜音播放一下再暫停」讓影格顯示出來。
  */
-export function RangePreview({ kind, ytId, audioFile, at, playing, onTime, onStop }: RangePreviewProps) {
+export function RangePreview({ kind, ytId, audioFile, hlsUrl, at, playing, onTime, onStop }: RangePreviewProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const video = useRef<HTMLVideoElement | null>(null); // Mux（HLS）預覽
   const loaded = useRef(false);
   const first = useRef(at);
   const lastTime = useRef(at); // 播放位置最後一次回報的秒數（判斷「是播放前進」還是「使用者拖曳跳秒」）
@@ -39,7 +40,8 @@ export function RangePreview({ kind, ytId, audioFile, at, playing, onTime, onSto
       if (kind === "youtube" && loaded.current) {
         send("seekTo", [at, true]);
         if (!playingRef.current) reveal();
-      } else if (audio.current) audio.current.currentTime = at;
+      } else if (kind === "mux" && video.current) video.current.currentTime = at;
+      else if (audio.current) audio.current.currentTime = at;
     }, 250);
     return () => clearTimeout(t);
   }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,6 +55,13 @@ export function RangePreview({ kind, ytId, audioFile, at, playing, onTime, onSto
         send("seekTo", [at, true]);
         send("playVideo");
       } else send("pauseVideo");
+    } else if (kind === "mux") {
+      const v = video.current;
+      if (!v) return;
+      if (playing) {
+        v.currentTime = at;
+        void v.play().catch(() => cb.current.onStop());
+      } else v.pause();
     } else if (audio.current) {
       if (playing) {
         audio.current.currentTime = at;
@@ -60,6 +69,32 @@ export function RangePreview({ kind, ytId, audioFile, at, playing, onTime, onSto
       } else audio.current.pause();
     }
   }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Mux：用 hls.js 載入（和播放器同一套）；載入後停在紅線那一秒，顯示該格畫面。
+  useEffect(() => {
+    const el = video.current;
+    if (kind !== "mux" || !hlsUrl || !el) return;
+    let hls: { destroy(): void } | null = null;
+    let dead = false;
+    const seek = () => {
+      el.currentTime = first.current;
+    };
+    el.addEventListener("loadedmetadata", seek, { once: true });
+    import("hls.js").then(({ default: Hls }) => {
+      if (dead) return;
+      if (Hls.isSupported()) {
+        const h = new Hls({ startPosition: first.current });
+        h.loadSource(hlsUrl);
+        h.attachMedia(el);
+        hls = h;
+      } else if (el.canPlayType("application/vnd.apple.mpegurl")) el.src = hlsUrl;
+    });
+    return () => {
+      dead = true;
+      el.removeEventListener("loadedmetadata", seek);
+      hls?.destroy();
+    };
+  }, [kind, hlsUrl]);
 
   // YouTube 播放位置回報
   useEffect(() => {
@@ -101,6 +136,24 @@ export function RangePreview({ kind, ytId, audioFile, at, playing, onTime, onSto
             setTimeout(reveal, 600); // 一進來就先顯示第一格，不再是黑畫面
           }}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none" }}
+        />
+      </div>
+    );
+  if (kind === "mux")
+    return (
+      <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 9", borderRadius: 10, overflow: "hidden", background: "#000" }}>
+        <video
+          ref={video}
+          muted={!playing}
+          playsInline
+          preload="auto"
+          onTimeUpdate={(e) => {
+            if (!playingRef.current) return;
+            lastTime.current = e.currentTarget.currentTime;
+            cb.current.onTime(e.currentTarget.currentTime);
+          }}
+          onEnded={() => cb.current.onStop()}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
         />
       </div>
     );

@@ -4,6 +4,8 @@ export type RangePreviewProps = {
   kind: MediaType;
   ytId: string | null;
   audioFile: Blob | null;
+  /** Mux 影片的播放網址（HLS）；有了才能預覽 Mux。 */
+  hlsUrl?: string | null;
   /** 紅線目前的秒數。 */
   at: number;
   /** 是否正在試播（由按鈕控制）。 */
