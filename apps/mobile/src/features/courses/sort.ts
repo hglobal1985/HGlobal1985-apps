@@ -6,48 +6,35 @@ import { classify } from "./ribbons";
 export const startOf = (c: CourseSummary): string | null => c.eventStart;
 
 /**
- * 同一系列的梯次清單統一排序（杜杜龍 2026-11-17 永久規則）：日期離今天越近的在上面、越遠的在下面（不分已過或未來，用相差天數比）；
- * 相差一樣近時，還沒到的排前面；沒有日期的放最後。梯次選單、系列「顯示全部」頁、課程卡的「還有 N 個梯次」都用這一個。
+ * 全站日期排序統一規則（杜杜龍 2026-12-04 永久規則，取代 2026-11-17「離今天最近優先」與手動排序）：
+ * **最新在上、最舊在下**（活動日期由新到舊，不分已過或未來）；沒有日期的放最後；同一天維持原本順序。
+ * 梯次選單、系列頁、系列「顯示全部」、課程卡的「還有 N 個梯次」、全部課程清單都用這一個，不可另寫排序。
  */
-export function nearestFirst<T extends CourseSummary>(items: T[]): T[] {
-  const today = Date.parse(`${todayStr()}T00:00:00Z`);
-  const dist = (c: CourseSummary) => {
-    const d = startOf(c);
-    if (!d) return Number.POSITIVE_INFINITY;
-    const diff = Date.parse(`${d.slice(0, 10)}T00:00:00Z`) - today;
-    return Math.abs(diff) * 2 + (diff < 0 ? 1 : 0); // 一樣近時，未來的（diff ≥ 0）排前面
-  };
-  return [...items].sort((a, b) => dist(a) - dist(b));
+export function newestFirst<T extends CourseSummary>(items: T[]): T[] {
+  return items
+    .map((c, i) => ({ c, i, d: startOf(c)?.slice(0, 10) ?? "" }))
+    .sort((a, b) => (a.d && !b.d ? -1 : !a.d && b.d ? 1 : b.d.localeCompare(a.d)) || a.i - b.i)
+    .map((x) => x.c);
 }
 
-/**
- * 系列頁／梯次選單的項目排序（杜杜龍 2026-11-19）：還沒手動排過＝日期最近優先（nearestFirst）；
- * 超級管理員手動排過之後＝依他排的順序，之後新增（還沒排過）的卡自動排最前面。課程卡與清單卡要分開各排各的（呼叫端各傳各的）。
- */
+/** 系列頁／梯次選單的項目排序：一律日期最新在上（見 newestFirst；不再依手動排序）。 */
 export function seriesOrdered<T extends CourseSummary>(items: T[]): T[] {
-  const manual = items.filter((x) => x.seriesOrder > 0).sort((a, b) => a.seriesOrder - b.seriesOrder);
-  if (!manual.length) return nearestFirst(items);
-  return [...nearestFirst(items.filter((x) => x.seriesOrder <= 0)), ...manual];
+  return newestFirst(items);
 }
 
 /**
  * 「全部課程」排序：先依分組優先順序（由超級管理員在「課程排序與條件」設定），
- * 同一組內：還沒開始的日期由近到遠，已開始或沒有日期的由新到舊。
+ * 同一組內：最新在上、最舊在下（沒有日期的最後）。
  */
 export function sortCourses(list: CourseSummary[], member: Member | null, groups: SortGroup[]): CourseSummary[] {
   const rank = new Map(groups.map((g, i) => [g, i]));
-  const today = todayStr();
-  const upcomingKey = (c: CourseSummary) => ((startOf(c) ?? "9999-12-31") > today ? 0 : 1);
   return [...list].sort((a, b) => {
     const ga = rank.get(classify(a, member)) ?? 99;
     const gb = rank.get(classify(b, member)) ?? 99;
     if (ga !== gb) return ga - gb;
-    const ua = upcomingKey(a);
-    const ub = upcomingKey(b);
-    if (ua !== ub) return ua - ub;
     const sa = startOf(a) ?? "";
     const sb = startOf(b) ?? "";
-    return ua === 0 ? sa.localeCompare(sb) : sb.localeCompare(sa);
+    return sa && !sb ? -1 : !sa && sb ? 1 : sb.localeCompare(sa); // 同一組內：最新在上
   });
 }
 
@@ -76,7 +63,7 @@ export function collapseSeries(list: CourseSummary[], all: CourseSummary[]): Ser
   }
   return list
     .filter((c) => !c.series || best.get(c.series) === c)
-    .map((c) => ({ course: c, siblings: c.series ? nearestFirst(all.filter((x) => x.series === c.series && x.id !== c.id)) : [] }));
+    .map((c) => ({ course: c, siblings: c.series ? newestFirst(all.filter((x) => x.series === c.series && x.id !== c.id)) : [] }));
 }
 
 /** 課程在卡片、封面、首頁上顯示的名稱：有系列就顯示系列名稱，沒有系列才顯示課程名稱（「未分類」不是真正的系列，一律顯示課程名稱，杜杜龍 2026-11-20）。 */

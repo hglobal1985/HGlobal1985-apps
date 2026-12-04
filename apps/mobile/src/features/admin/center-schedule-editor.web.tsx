@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { thisYm, useCenterSchedules, ymLabel } from "@/features/courses/center-schedule";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
@@ -56,7 +56,7 @@ export function CenterScheduleEditor({ center, onChanged }: { center: string; on
       await api("PUT", `/admin/center-schedules?center=${encodeURIComponent(center)}&ym=${ym}`, blob);
     }, exists ? `已更換${ymLabel(ym)}課表` : `已上傳${ymLabel(ym)}課表`);
   const remove = async (target: string) => {
-    if (!(await confirmAsk("刪除課表", `確定刪除${ymLabel(target)}的課表？`, "刪除"))) return;
+    if (!(await confirmDanger("刪除課表", `確定刪除${ymLabel(target)}的課表？`, "刪除"))) return;
     await run(() => api("DELETE", `/admin/center-schedules?center=${encodeURIComponent(center)}&ym=${target}`), "已刪除課表");
   };
   return (

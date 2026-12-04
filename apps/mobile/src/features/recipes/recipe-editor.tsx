@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, resolveUrl, type CoverMediaItem, type RecipeCategory, type RecipeDetail } from "@/api/client";
-import { choiceSheet, confirmAsk, confirmSheet } from "@/features/confirm";
+import { choiceSheet, confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { centerTitle } from "@/features/format";
 import { Sheet } from "@/features/courses/album-admin";
 import { AlbumUploadButton } from "@/features/uploads/album-upload";
@@ -124,7 +124,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
     }
   };
   const removeRecipe = async () => {
-    if (!(await confirmAsk("刪除食譜", `「${detail.data?.title ?? title}」與它的所有照片會一起刪除，無法復原。`, "刪除"))) return;
+    if (!(await confirmDanger("刪除食譜", `「${detail.data?.title ?? title}」與它的所有照片會一起刪除，無法復原。`, "刪除"))) return;
     try {
       await api("DELETE", `/recipes/${id}`);
       flashText("已刪除");
@@ -212,7 +212,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
     }
   };
   const removePhoto = async (p: CoverMediaItem) => {
-    if (!(await confirmSheet({ title: "刪除照片", message: "這張照片會從這道食譜移除。", confirmLabel: "刪除", danger: true }))) return;
+    if (!(await confirmSheet({ title: "刪除照片", message: "這張照片會從這道食譜移除。", confirmLabel: "刪除", danger: true, typeOk: true }))) return;
     try {
       await api("DELETE", `/admin/cover-media/${p.id}`);
       photos.reload();

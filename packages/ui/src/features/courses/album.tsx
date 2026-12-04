@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useState } from "react";
 import { Image, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type CoverMediaItem, type CoverMediaKind, type CoverScope } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { replaceAlbumPhoto } from "@/features/uploads/album-replace";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -52,7 +52,7 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
     }
   };
   const remove = async (x: CoverMediaItem) => {
-    if (!(await confirmAsk(x.kind === "video" ? "刪除影片" : "刪除照片", "確定刪除？刪除後無法復原。", "刪除"))) return;
+    if (!(await confirmDanger(x.kind === "video" ? "刪除影片" : "刪除照片", "確定刪除？刪除後無法復原。", "刪除"))) return;
     try {
       await api("DELETE", `/admin/cover-media/${x.id}`);
       onChanged();

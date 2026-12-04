@@ -3,7 +3,7 @@ import { useFeature } from "@/lib/app-mode";
 import { useEffect, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -120,7 +120,7 @@ export function BroadcastList({ items, onChanged }: { items: Items; onChanged?: 
   };
   const save = (id: string) => run(async () => (await api("PATCH", `/admin/broadcasts/${id}`, { text }), setEditId(null)), "已更新公告");
   const remove = async (id: string) => {
-    if (!(await confirmAsk("刪除公告", "確定刪除這則公告？", "刪除"))) return;
+    if (!(await confirmDanger("刪除公告", "確定刪除這則公告？", "刪除"))) return;
     await run(() => api("DELETE", `/admin/broadcasts/${id}`), "已刪除公告");
   };
   return (

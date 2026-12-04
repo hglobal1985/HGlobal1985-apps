@@ -249,7 +249,7 @@ function RoleSheet({ person, assignable, current, known, onClose, onSaved }: { p
     const added = pick.filter((r) => !base.includes(r));
     const removed = base.filter((r) => !pick.includes(r));
     const lines = [added.length ? `新增：${added.map(label).join("、")}` : "", removed.length ? `移除：${removed.map(label).join("、")}` : ""].filter(Boolean).join("\n");
-    if (!(await confirmSheet({ title: "確認修改職務", message: `將「${person.name || "這位會員"}」的職務改為${pick.length ? `「${pick.map(label).join("、")}」` : "「沒有職務」"}？\n${lines}`, confirmLabel: "確定修改", cancelLabel: "先不要", danger: removed.length > 0 }))) return;
+    if (!(await confirmSheet({ title: "確認修改職務", message: `將「${person.name || "這位會員"}」的職務改為${pick.length ? `「${pick.map(label).join("、")}」` : "「沒有職務」"}？\n${lines}`, confirmLabel: "確定修改", cancelLabel: "先不要", danger: removed.length > 0, typeOk: removed.length > 0 }))) return;
     setBusy(true);
     setError(null);
     try {

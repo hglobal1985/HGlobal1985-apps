@@ -41,7 +41,7 @@ export function ShortLinkRow({ item, onChanged, readOnly = false }: { item: Shor
     if (r === "copied") flashText("已複製短網址");
   };
   const clear = async () => {
-    if (!(await confirmSheet({ title: "清除短網址", message: `清除後，${host()}/${item.slug} 就打不開了。`, confirmLabel: "清除", cancelLabel: "先不要", danger: true }))) return;
+    if (!(await confirmSheet({ title: "清除短網址", message: `清除後，${host()}/${item.slug} 就打不開了。`, confirmLabel: "清除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
     await run(() => api("POST", "/admin/short-links/remove", { kind: item.kind, value: item.value }), "已清除短網址");
     setDraft("");
   };

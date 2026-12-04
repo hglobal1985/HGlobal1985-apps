@@ -99,8 +99,10 @@ export const minutesText = (m: number | null | undefined): string => {
 };
 
 /** 章節的分享者顯示：「李講師﹒白金﹒經理」（姓名、獎銜、職稱用「﹒」連接，不加「分享者：」標題；沒填的略過；三者都沒填回空字串。杜杜龍 2026-11-16 全站統一）。 */
-export function sharerLine(l: { sharer: string; sharerRankName: string; sharerTitle: string }): string {
-  return [l.sharer, l.sharerRankName, l.sharerTitle].map((x) => x.trim()).filter(Boolean).join("﹒");
+export function sharerLine(l: { sharer: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; rankName: string; title: string }[] }): string {
+  const one = (a: string, b: string, c: string) => [a, b, c].map((x) => x.trim()).filter(Boolean).join("﹒");
+  // 多位分享者（最多 5 位）：每位「姓名﹒獎銜﹒職稱」，位與位之間用「、」。
+  return [one(l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.rankName, x.title))].filter(Boolean).join("、");
 }
 
 

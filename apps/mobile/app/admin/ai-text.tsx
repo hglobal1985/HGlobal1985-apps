@@ -102,7 +102,7 @@ export default function AiTextScreen() {
     }
   };
   const reset = async () => {
-    const ok = await confirmSheet({ title: "還原成預設格式", message: "目前的欄位會被換成預設的 10 個欄位（日期、時間、主題…），要按「儲存」才會生效。", confirmLabel: "還原", cancelLabel: "先不要" });
+    const ok = await confirmSheet({ title: "還原成預設格式", message: "目前的欄位會被換成預設的 10 個欄位（日期、時間、主題…），要按「儲存」才會生效。", confirmLabel: "還原", cancelLabel: "先不要", danger: true, typeOk: true });
     if (ok) setRows(data.defaults.map((f) => ({ ...f })));
   };
   const input = [styles.input, { borderColor: c.border, backgroundColor: c.surface, color: c.text }];

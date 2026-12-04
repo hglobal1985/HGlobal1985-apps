@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { api, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
-import { confirmAsk, confirmSheet } from "@/features/confirm";
+import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { EdmStage } from "@/features/courses/edm-viewer";
@@ -384,7 +384,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     if (l.section) for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) inside++;
     if (l.section && (inside > 0 || l.photoKey)) {
       if (!(await confirmSheet({ title: "刪除區塊", message: `「${l.title}」裡已經有${inside ? ` ${inside} 份教材` : "照片"}，刪除後裡面的內容會一併刪除，無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
-    } else if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
+    } else if (!(await confirmDanger(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
     optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${l.id}`));
   };
   const fullRow = materials.find((l) => l.full);

@@ -98,7 +98,7 @@ export default function MyListScreen() {
     }
   };
   const del = async () => {
-    if (!(await confirmSheet({ title: "刪除清單", message: `刪除「${d.title}」？清單裡的內容不會被刪除，但分享網址會失效，點擊紀錄也會清除。`, confirmLabel: "刪除", danger: true }))) return;
+    if (!(await confirmSheet({ title: "刪除清單", message: `刪除「${d.title}」？清單裡的內容不會被刪除，但分享網址會失效，點擊紀錄也會清除。`, confirmLabel: "刪除", danger: true, typeOk: true }))) return;
     try {
       await api("DELETE", `/my-lists/${d.id}`);
       resetMarks();

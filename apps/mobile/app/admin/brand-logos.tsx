@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type BrandLogo } from "@/api/client";
 import { logoColors } from "@/lib/logo-colors";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { PickImageButton } from "@/features/admin/pick-image";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useApi, useSession } from "@/state/session";
@@ -150,7 +150,7 @@ function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () 
     if (await run(() => api("PATCH", `/admin/brand-logos/${logo.id}`, body), "已儲存")) onClose();
   };
   const remove = async () => {
-    if (await confirmAsk("刪除品牌 Logo", `確定刪除「${logo.name}」？選了這個品牌的教材卡會改回原本的封面。`, "刪除")) {
+    if (await confirmDanger("刪除品牌 Logo", `確定刪除「${logo.name}」？選了這個品牌的教材卡會改回原本的封面。`, "刪除")) {
       if (await run(() => api("DELETE", `/admin/brand-logos/${logo.id}`), "已刪除")) onClose();
     }
   };

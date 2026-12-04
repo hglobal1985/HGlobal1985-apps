@@ -40,6 +40,7 @@ export default function DriveSyncsScreen() {
     }
   };
   const remove = async (s: Sync) => {
+    // danger-ok: 只刪設定，已匯入的教材不受影響
     if (!(await confirmAsk("刪除同步設定", `確定刪除「${s.label || s.courseTitle}」的同步設定？已經匯入的教材不會被刪掉。`, "刪除"))) return;
     try {
       await api("DELETE", `/admin/drive-syncs/${s.id}`);

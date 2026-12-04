@@ -263,6 +263,8 @@ export type Lesson = {
   sharerRank: string;
   sharerRankName: string;
   sharerTitle: string;
+  /** 其他分享者（第 2～5 位；每位姓名、獎銜、職稱一組）。 */
+  extraSharers?: { name: string; rank: string; rankName: string; title: string }[];
   /** 內容已準備好（已上傳影片／音檔或設定好來源）；false＝敬請期待。 */
   ready: boolean;
   /** 時間軸分段（秒）：同一支影片切成多堂時使用；null 表示從頭／播到結束。 */

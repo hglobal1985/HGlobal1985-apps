@@ -11,7 +11,7 @@ import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } fro
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
 import { type MediaType, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
-import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, splitCats, text } from "./library.ts";
+import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, MAX_EXTRA_SHARERS, noteJobTitle, splitCats, text } from "./library.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -263,7 +263,7 @@ export function clearSummaryInBlock(db: D1Database, courseId: string, id: string
     .bind(courseId, id);
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?")
@@ -313,6 +313,22 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (sharerRank !== undefined) {
     await assertCentralRank(ctx, sharerRank);
     sets.push(["sharer_rank", sharerRank]);
+  }
+  if (body.extraSharers !== undefined) {
+    // 其他分享者（最多 4 位，加上第 1 位共 5 位）：每位姓名、獎銜、職稱一組；沒填姓名的整組略過。
+    const list = Array.isArray(body.extraSharers) ? body.extraSharers : [];
+    if (list.length > MAX_EXTRA_SHARERS) fail(400, "too_many_sharers", `分享者最多 ${MAX_EXTRA_SHARERS + 1} 位`);
+    const out: { name: string; rank: string; title: string }[] = [];
+    for (const x of list as { name?: unknown; rank?: unknown; title?: unknown }[]) {
+      const name = text(x?.name, 60) ?? "";
+      if (!name) continue;
+      const rank = text(x?.rank, 40) ?? "";
+      const title = text(x?.title, 50) ?? "";
+      await assertCentralRank(ctx, rank);
+      if (title) await noteJobTitle(ctx, title);
+      out.push({ name, rank, title });
+    }
+    sets.push(["extra_sharers", JSON.stringify(out)]);
   }
   if (body.eventDate !== undefined) sets.push(["event_date", dayOrNull(body.eventDate)]);
   let type = cur.media_type;

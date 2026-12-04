@@ -46,7 +46,7 @@ export default function ShareDefaultsScreen() {
   useUnsavedPrompt({ dirty, save: () => save(s), discard: () => setS(config.share) });
   if (!member?.titles.includes("超級管理員")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
   const restore = async () => {
-    if (!(await confirmSheet({ title: "還原預設值", message: "分享的文字與預覽格式會全部改回出廠預設，確定嗎？", confirmLabel: "還原", cancelLabel: "先不要", danger: true }))) return;
+    if (!(await confirmSheet({ title: "還原預設值", message: "分享的文字與預覽格式會全部改回出廠預設，確定嗎？", confirmLabel: "還原", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
     setS(DEFAULT_SHARE_SETTINGS); // 只改畫面上的草稿，要按下方「儲存」才生效
   };
 

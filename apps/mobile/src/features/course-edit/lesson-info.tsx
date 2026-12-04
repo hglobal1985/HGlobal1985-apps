@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { CourseDetail, Lesson } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
+import type { SelectOption } from "@/ui";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, DateSelect, Icon, NoticeBox, todayStr } from "@/ui";
+import { AppText, Button, DateSelect, Icon, NoticeBox, todayStr } from "@/ui";
+import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
 
 /**
@@ -14,13 +16,17 @@ import { Check } from "@/ui/check";
  * 用在：影片教材（原章節）、連結教材、上傳的檔案教材、Mux 影片教材，以及區塊內／右下角「＋新增教材」的新增面板。
  * 要改這組欄位的樣子或規則，只改這個檔案；不可在各面板另畫一套。
  */
-export type LessonInfo = { title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean };
+export type ExtraSharerInfo = { name: string; rank: string; title: string };
+/** 一則教材最多 5 位分享者：第 1 位用 sharer／sharerRank／sharerTitle，其他最多 4 位放 extras。 */
+export const MAX_EXTRA_SHARERS = 4;
+export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
 
 export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo {
   return {
+    extras: (lesson?.extraSharers ?? []).map((x) => ({ name: x.name, rank: x.rank, title: x.title })),
     title: lesson?.title ?? "",
     sharer: lesson?.sharer ?? "",
     sharerRank: lesson?.sharerRank ?? "",
@@ -38,11 +44,14 @@ export const infoTitle = (v: LessonInfo) => (v.isSummary ? SUMMARY_TITLE : v.tit
 /** 實際要存的日期（同課程＝null）。 */
 export const infoDate = (v: LessonInfo) => (v.follow ? null : v.eventDate || null);
 
+/** 其他分享者的比對用字串（沒填姓名的整組不算）。 */
+const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.name.trim()).map((x) => [x.name.trim(), x.rank, x.title.trim()]));
+
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
-  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || v.isSpeaker || v.isSummary || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary;
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isSpeaker || v.isSummary || !v.follow;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary;
 }
 
 /**
@@ -57,6 +66,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (changed("sharer")) out.sharer = v.sharer.trim();
   if (changed("sharerRank")) out.sharerRank = v.sharerRank;
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
+  if (lesson ? extrasKey(v) !== extrasKey(b) : extrasKey(v) !== "[]") out.extraSharers = v.extras.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim() }));
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
   if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
@@ -82,6 +92,31 @@ function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[
   return mine === undefined ? [] : (groups.get(mine) ?? []);
 }
 
+/** 一位分享者的框框：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。第 2 位起可以刪除。 */
+function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onRemove?: () => void }) {
+  const { c } = useTheme();
+  const [focus, setFocus] = useState(false);
+  const hints = useSuggestions(name, "sharer_name", focus);
+  return (
+    <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
+      <View style={styles.dateHead}>
+        <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>
+          {`分享者 ${n}`}
+        </AppText>
+        {onRemove ? <IconButton icon="trash-outline" label={`刪除分享者 ${n}`} onPress={onRemove} danger /> : null}
+      </View>
+      <View style={{ gap: space.xs }}>
+        <AppText variant="callout" tone="muted">
+          姓名
+        </AppText>
+        <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`分享者 ${n} 姓名`} maxLength={60} />
+        {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
+      </View>
+      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`分享者 ${n}`} />
+    </View>
+  );
+}
+
 export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint }: {
   course: CourseDetail;
   /** 編輯中的教材；沒傳＝新增。 */
@@ -100,8 +135,6 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const peers = peersOf(course, lesson, block);
   const otherSpeaker = value.isSpeaker ? peers.find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
-  const [sharerFocus, setSharerFocus] = useState(false);
-  const sharerHints = useSuggestions(value.sharer, "sharer_name", sharerFocus);
   const courseDate = course.eventStart ?? undefined;
   return (
     <View style={{ gap: space.md }}>
@@ -117,37 +150,31 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
       {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
       <View style={{ gap: space.xs }}>
-        <View style={styles.row}>
-          <View style={{ flex: 2, gap: space.xs }}>
-            <AppText variant="callout" tone="muted">
-              分享者
-            </AppText>
-            <SuggestField value={value.sharer} onChange={(v) => set({ sharer: v })} onFocusChange={setSharerFocus} placeholder="選填，輸入一個字出現建議" accessibilityLabel="分享者" maxLength={60} />
-          </View>
-          <View style={{ flex: 3, gap: space.xs }}>
-            <AppText variant="callout" tone="muted">
-              標題
-            </AppText>
-            <TextInput
-              value={value.isSummary ? SUMMARY_TITLE : value.title}
-              onChangeText={(v) => set({ title: v })}
-              editable={!value.isSummary}
-              placeholder={titlePlaceholder ?? "教材名稱"}
-              placeholderTextColor={c.textMuted}
-              accessibilityLabel="標題"
-              maxLength={80}
-              style={[styles.input, type.body, { color: value.isSummary ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary ? c.surfaceMuted : c.surface }]}
-            />
-          </View>
-        </View>
-        {sharerFocus ? <SuggestList list={sharerHints} q={value.sharer} onPick={(x) => (set({ sharer: x }), setSharerFocus(false))} /> : null}
+        <AppText variant="callout" tone="muted">
+          標題
+        </AppText>
+        <TextInput
+          value={value.isSummary ? SUMMARY_TITLE : value.title}
+          onChangeText={(v) => set({ title: v })}
+          editable={!value.isSummary}
+          placeholder={titlePlaceholder ?? "教材名稱"}
+          placeholderTextColor={c.textMuted}
+          accessibilityLabel="標題"
+          maxLength={80}
+          style={[styles.input, type.body, { color: value.isSummary ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary ? c.surfaceMuted : c.surface }]}
+        />
         {titleHint ? (
           <AppText variant="caption" tone="muted">
             {titleHint}
           </AppText>
         ) : null}
       </View>
-      <RankTitleRow rank={value.sharerRank} title={value.sharerTitle} onRank={(v) => set({ sharerRank: v })} onTitle={(v) => set({ sharerTitle: v })} rankOptions={rankOptions} who="分享者" />
+      {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
+      <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
+      {value.extras.map((x, i) => (
+        <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
+      ))}
+      {value.extras.length < MAX_EXTRA_SHARERS ? <Button variant="secondary" icon="add" label={`新增分享者（${value.extras.length + 1}／${MAX_EXTRA_SHARERS + 1}）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth /> : null}
       <View style={{ gap: space.xs }}>
         <View style={styles.dateHead}>
           <AppText variant="callout" style={{ flex: 1 }}>
@@ -174,5 +201,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   dateHead: { flexDirection: "row", alignItems: "center" },
   sameCheck: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: minTouch, paddingLeft: space.sm },
+  box: { borderWidth: 2, borderRadius: radius.lg, padding: space.md, gap: space.md },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });
