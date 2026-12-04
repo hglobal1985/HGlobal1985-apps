@@ -53,4 +53,7 @@
 - **用不到的程式要刪**：沒有任何畫面使用的元件與函式（這次刪了 `course-row.tsx`、`elderZoneOf`、`splitExtras`、`expandQuery`、`BADGE_ICONS`、`groupByDay`、`nonceHash`）直接刪除，不要留著「以後可能用」。
 - **只有少數功能才用到的大套件，一律用到才下載**（`await import("套件")`），不要放在檔案最上面的 import：例如照片 EXIF 讀取（`exifr`，約 76KB）只在上傳照片時下載，每次開網頁共用檔小了約 77KB。新增套件前先想：是不是每個人開網頁都需要？不是就動態載入。
 - **前端純函式有自動測試**：`apps/mobile/tests/*.test.ts`（`npm test -w @learn/mobile`，GitHub 自動檢查也會跑），目前涵蓋搜尋（模糊比對、日期寫法、關聯詞）。改這些函式要一起跑測試；新增不依賴畫面的規則函式時順手加測試（import 要寫 `.ts` 副檔名）。
-- 目前偏大、之後可再拆的檔案（後端）：`routes/admin-courses.ts`、`routes/media.ts`（各 1100 行以上）、`central.ts`（935 行）；拆的時候照 2026-11-27 的拆檔方式（共用函式進 core、網址留 routes）。
+- **後端大檔已再拆小（杜杜龍 2026-12-04）**：原則是**只搬位置、不改內容**，單檔超過約 700 行就照這個做法拆。
+  - 網址檔：把連續的一段網址搬到新檔，在原本的陣列裡用 `...新陣列,` **原位展開**，比對順序完全不變。`routes/media.ts` → 另有 `media-albums.ts`（封面輪播與相簿）；`routes/admin-courses.ts` → 另有 `admin-lessons.ts`（章節與教材、音訊、課程 EDM／封面、教材圖）、`admin-brands-series.ts`（品牌標誌、系列設定與排序、專區搬移）、`admin-keywords-roster.ts`（關鍵字、系列 EDM、報名名單、系列套用、審核台）。新增網址放進主題相符的檔；順序有關係的（例如同一個網址的 GET／POST、較寬的規則要排在後面）放在同一檔、照原本前後。
+  - 中央串接：`central.ts` 仍是**唯一的匯入入口**（其他程式一律 `from "../central.ts"`，它會全部轉出），內容分到 `central-base.ts`（網址、對中央的請求、背景工作、計時、記憶體快取）、`central-member.ts`（名稱頭像、獎銜、資料完整度、欄位定義）、`central-staff.ts`（中央審核佇列、職務）、`central-profile.ts`（獎銜選項與徽章、資料補填與寫回、建議詞、職稱）、`central-lookups.ts`（服務金鑰查詢：信箱、上手、真實姓名、中心、分享者獎銜）。子檔只能互相引用或引用 `central-base.ts`，**不可反過來 import `central.ts`**（會循環載入）。`INTEGRATED_VERSION` 仍在 `central.ts`。
+  - 驗證方式：拆之前、拆之後各列出全部網址（方法＋規則＋順序）比對一模一樣（這次 330 條），`central.ts` 原有的 56 個對外名稱全部還在，再跑型別檢查與全部測試。

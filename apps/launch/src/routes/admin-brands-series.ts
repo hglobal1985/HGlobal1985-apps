@@ -1,0 +1,179 @@
+/** 行動大學 API 路由：品牌標誌、系列設定、系列隱藏與排序、專區搬移（杜杜龍 2026-12-04 從 routes/admin-courses.ts 拆出，在 adminCoursesRoutes 裡原位展開，順序不變）。 */
+import { ensureBrandCards } from "../brand-cards.ts";
+import { ensureTreasureLinks } from "../treasure-box.ts";
+import { shrinkImage } from "../image-store.ts";
+import { type BrandLogo, ZONES } from "../contract.ts";
+import { sniffImage } from "../media.ts";
+import { type BrandRow, audit, brandUrl, fail, randomId, readJson, requireSuperAdmin, text } from "../api-core.ts";
+import type { Handler } from "../api-core.ts";
+
+export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/admin\/brand-logos$/,
+    async (ctx): Promise<BrandLogo[]> => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT id, name, logo_key, bg_key, bg_color, bg_color_dark, categories, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandRow>();
+      return results.map((r) => ({ id: r.id, name: r.name, logoUrl: r.logo_key ? brandUrl(r.logo_key, r.art_version) : null, bgColor: r.bg_color, bgColorDark: r.bg_color_dark, bgUrl: r.bg_key ? brandUrl(r.bg_key, r.art_version) : null}));
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/brand-logos$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ name?: unknown }>(ctx.req);
+      const name = text(body.name, 40);
+      if (!name) return fail(400, "name_required", "請輸入品牌名稱");
+      const id = `b${randomId(7)}`;
+      const max = await ctx.db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM brand_logos").first<{ m: number }>();
+      await ctx.db.batch([ctx.db.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES (?, ?, ?)").bind(id, name, (max?.m ?? 0) + 1), audit(ctx.db, s.sub, "brand.create", "brand", id, name)]);
+      await ensureBrandCards(ctx.env, id).catch(() => undefined); // 新品牌自動有一張資訊卡（杜杜龍 2026-11-18）
+      await ensureTreasureLinks(ctx.env, id).catch(() => undefined); // 成交百寶箱也補一個該品牌的區塊與品牌卡最前面的連結區塊
+      return { id };
+    },
+  ],
+  [
+    "PATCH",
+    /^\/admin\/brand-logos\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ name?: unknown; bgColor?: unknown; bgColorDark?: unknown }>(ctx.req);
+      const sets: [string, unknown][] = [];
+      if (body.name !== undefined) {
+        const n = text(body.name, 40);
+        if (!n) return fail(400, "name_required", "請輸入品牌名稱");
+        sets.push(["name", n]);
+        await ctx.db.prepare("UPDATE courses SET title = ? WHERE id = ? AND zone = 'amway_brand'").bind(n, `cb${id}`).run(); // 品牌改名，資訊卡跟著改
+      }
+      if (body.bgColor !== undefined) {
+        if (body.bgColor === null || body.bgColor === "") sets.push(["bg_color", null]);
+        else if (typeof body.bgColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.bgColor)) sets.push(["bg_color", body.bgColor.toUpperCase()]);
+        else return fail(400, "invalid_color", "底色請用 #RRGGBB 格式");
+      }
+      if (body.bgColorDark !== undefined) {
+        // 深色模式底色（杜杜龍 2026-11-18）：空白＝不設定（深色模式照原本的底色或底圖）。
+        if (body.bgColorDark === null || body.bgColorDark === "") sets.push(["bg_color_dark", null]);
+        else if (typeof body.bgColorDark === "string" && /^#[0-9a-fA-F]{6}$/.test(body.bgColorDark)) sets.push(["bg_color_dark", body.bgColorDark.toUpperCase()]);
+        else return fail(400, "invalid_color", "深色模式底色請用 #RRGGBB 格式");
+      }
+      if (!sets.length) return { ok: true };
+      const r = await ctx.db.prepare(`UPDATE brand_logos SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...sets.map(([, v]) => v), id).run();
+      if (r.meta?.changes === 0) return fail(404, "not_found", "找不到這個品牌");
+      await audit(ctx.db, s.sub, "brand.update", "brand", id, sets.map(([c]) => c).join(",")).run();
+      if (body.name !== undefined) await ensureTreasureLinks(ctx.env, id).catch(() => undefined); // 品牌改名，成交百寶箱的區塊名稱跟著改
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/brand-logos\/([\w-]+)\/(logo|bg)$/,
+    async (ctx, [id, part]) => {
+      const s = requireSuperAdmin(ctx);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      const max = 8 * 1024 * 1024;
+      if (!data.byteLength || data.byteLength > max) fail(413, "invalid_size", `圖片大小需在 ${max / 1024 / 1024}MB 以內`);
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const col = part === "logo" ? "logo_key" : "bg_key";
+      const old = await ctx.db.prepare(`SELECT ${col} AS k FROM brand_logos WHERE id = ?`).bind(id).first<{ k: string | null }>();
+      if (!old) return fail(404, "not_found", "找不到這個品牌");
+      const key = `brand/${id}/${crypto.randomUUID()}.${img.ext}`;
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general", true); // 品牌 logo 不轉格式（透明背景要保留）
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      await ctx.db.batch([ctx.db.prepare(`UPDATE brand_logos SET ${col} = ?, art_version = art_version + 1 WHERE id = ?`).bind(key, id), audit(ctx.db, s.sub, `brand.${part}_upload`, "brand", id, key)]);
+      if (old.k) await bucket.delete(old.k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/brand-logos\/([\w-]+)\/bg$/,
+    async (ctx, [id]) => {
+      requireSuperAdmin(ctx);
+      const old = await ctx.db.prepare("SELECT bg_key AS k FROM brand_logos WHERE id = ?").bind(id).first<{ k: string | null }>();
+      await ctx.db.prepare("UPDATE brand_logos SET bg_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id).run();
+      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/brand-logos\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const s = requireSuperAdmin(ctx);
+      const old = await ctx.db.prepare("SELECT logo_key, bg_key FROM brand_logos WHERE id = ?").bind(id).first<{ logo_key: string | null; bg_key: string | null }>();
+      await ctx.db.batch([ctx.db.prepare("UPDATE courses SET brand_id = NULL WHERE brand_id = ?").bind(id), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
+      for (const k of [old?.logo_key, old?.bg_key]) if (k) await ctx.env.MEDIA?.delete(k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/series-settings$/,
+    async (ctx) => {
+      // 系列的標題（只改顯示）與是否顯示在「所有系列」：只有超級管理員（杜杜龍 2026-11-19）。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown }>(ctx.req);
+      const series = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
+      if (!series) return fail(400, "invalid_request", "請指定系列");
+      const title = body.title === undefined ? undefined : String(body.title).trim().slice(0, 60);
+      const show = body.showInAll === undefined ? undefined : body.showInAll === true ? 1 : 0;
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT OR IGNORE INTO series_settings (series) VALUES (?)").bind(series),
+        ...(title !== undefined ? [ctx.db.prepare("UPDATE series_settings SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(title, series)] : []),
+        ...(show !== undefined ? [ctx.db.prepare("UPDATE series_settings SET show_in_all = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(show, series)] : []),
+        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show })),
+      ]);
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/series-hide$/,
+    async (ctx) => {
+      // 系列頁單獨隱藏／顯示某張卡（只影響系列頁）：只有超級管理員。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ id?: unknown; hidden?: unknown }>(ctx.req);
+      const id = typeof body.id === "string" ? body.id : "";
+      const res = await ctx.db.prepare("UPDATE courses SET series_hidden = ? WHERE id = ?").bind(body.hidden === true ? 1 : 0, id).run();
+      if (res.meta?.changes === 0) return fail(404, "not_found", "找不到這張卡");
+      await ctx.db.batch([audit(ctx.db, s.sub, "series.hide", "course", id, body.hidden === true ? "hide" : "show")]);
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/series-order$/,
+    async (ctx) => {
+      // 素材系列內的手動排序：只有超級管理員（系列只有他能設定）。ids＝這個系列全部項目的新順序。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ series?: unknown; ids?: unknown }>(ctx.req);
+      const series = typeof body.series === "string" ? body.series.trim() : "";
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
+      if (!series || !ids.length || ids.length > 500) return fail(400, "invalid_request", "排序內容不正確");
+      const { results } = await ctx.db.prepare(`SELECT id FROM courses WHERE series = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(series, ...ids).all<{ id: string }>();
+      if (results.length !== new Set(ids).size) return fail(400, "invalid_request", "有項目不屬於這個系列");
+      await ctx.db.batch([...ids.map((id, i) => ctx.db.prepare("UPDATE courses SET series_order = ? WHERE id = ?").bind(i + 1, id)), audit(ctx.db, s.sub, "series.order", "series", series, String(ids.length))]);
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/zone-move$/,
+    async (ctx) => {
+      // 跨專區移動（杜杜龍 2026-11-18）：ids＝要搬的課程或清單；同系列的一起搬。只有超級管理員。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ zone?: unknown; ids?: unknown }>(ctx.req);
+      const zone = typeof body.zone === "string" ? body.zone : "";
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
+      if (!ZONES.some((z) => z.id === zone) || !ids.length || ids.length > 500) return fail(400, "invalid_request", "移動內容不正確");
+      const marks = ids.map(() => "?").join(",");
+      await ctx.db.batch([
+        ctx.db.prepare(`UPDATE courses SET zone = ? WHERE id IN (${marks}) OR (series <> '' AND series IN (SELECT series FROM courses WHERE id IN (${marks})))`).bind(zone, ...ids, ...ids),
+        audit(ctx.db, s.sub, "zone.move", "zone", zone, String(ids.length)),
+      ]);
+      return { ok: true };
+    },
+  ],
+];

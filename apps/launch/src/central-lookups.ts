@@ -1,0 +1,244 @@
+/** 中央會員串接：服務金鑰查詢（聯絡信箱、上手、真實姓名、中心、分享者獎銜）（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
+import { createServiceClient, type ContactPurpose } from "../../../packages/server-shared/src/central-service.ts";
+import { APP_ID, CENTRAL, centralFetch, logCall, memo } from "./central-base.ts";
+
+
+// 服務 Token 與聯絡查詢：伺服器共用模組（packages/server-shared/src/central-service.ts，兩個 App 同一份）。
+const svc = createServiceClient(CENTRAL, APP_ID, () => centralFetch);
+export const serviceToken = svc.token;
+export type { ContactPurpose };
+export const lookupContactEmails = svc.lookupContactEmails;
+
+/**
+ * 報名名單的「上手白金、上手鑽石」（Amway 資料，杜杜龍 2026-11-20；串接指令 2026-11-20.2）：
+ * 用服務 Token 呼叫 POST /v1/apps/learn/members/lookup（fields＝upline_platinum、upline_diamond，use＝display），一次最多 100 個會員。
+ * **不寫資料庫、不寫日誌**；只放記憶體短暫快取 10 分鐘（含「沒填」的結果）。失敗、403、422、429、逾時一律當作沒有資料（畫面顯示「未提供」，不快取）。
+ * 回傳 undefined＝這次中央沒有回應（整批「未提供」）。
+ */
+export type Upline = { platinum: string | null; diamond: string | null };
+/** 最近一次讀不到上手資料的原因（只有狀態碼與中央的錯誤代碼，不含任何會員資料；報名名單畫面顯示給管理者除錯用）。 */
+export let lastUplineError = "";
+export async function lookupUplines(secret: string | undefined, subs: string[]): Promise<Map<string, Upline> | undefined> {
+  const out = new Map<string, Upline>();
+  const ids = [...new Set(subs)].slice(0, 5000);
+  const need: string[] = [];
+  const now = Date.now();
+  lastUplineError = "";
+  for (const id of ids) {
+    const hit = memo.get(`upl:${id}`);
+    if (hit && hit.until > now) out.set(id, hit.value as Upline);
+    else need.push(id);
+  }
+  if (!need.length) return out;
+  if (!secret) {
+    lastUplineError = "沒有設定中央服務金鑰（CENTRAL_SERVICE_SECRET）";
+    return undefined;
+  }
+  const token = await serviceToken(secret);
+  if (!token) {
+    lastUplineError = "向中央取得服務 Token 失敗";
+    return undefined;
+  }
+  let failed = false;
+  const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null);
+  const none: Upline = { platinum: null, diamond: null };
+  for (let i = 0; i < need.length; i += 100) {
+    let chunk = need.slice(i, i + 100);
+    // 中央只要有一個會員編號格式不合（422 member_ids.N）就整批退回：把那一筆剔除（當作沒有資料）後重送，最多重送 20 次。
+    for (let attempt = 0; chunk.length && attempt < 20; attempt++) {
+      const t0 = Date.now();
+      try {
+        const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body: JSON.stringify({ member_ids: chunk, fields: ["upline_platinum", "upline_diamond"], use: "display" }),
+          signal: AbortSignal.timeout(8000),
+        });
+        logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+        if (res.status === 401) svc.forget();
+        if (!res.ok) {
+          const eb = (await res.json().catch(() => null)) as { error?: { code?: unknown; message?: unknown; details?: { field_key?: unknown } } } | null;
+          const bad = res.status === 422 && typeof eb?.error?.details?.field_key === "string" ? /^member_ids\.(\d+)$/.exec(eb.error.details.field_key) : null;
+          if (bad && Number(bad[1]) < chunk.length) {
+            const dropped = chunk[Number(bad[1])]!;
+            out.set(dropped, none);
+            memo.set(`upl:${dropped}`, { value: none, until: Date.now() + 600_000 });
+            chunk = chunk.filter((_, k) => k !== Number(bad[1]));
+            continue;
+          }
+          failed = true;
+          // 只顯示狀態碼、錯誤代碼與中央的錯誤說明（欄位名稱等，不含會員資料）；除錯用，長度有限制。
+          const msg = typeof eb?.error?.message === "string" ? eb.error.message.slice(0, 200) : "";
+          const det = eb?.error?.details !== undefined ? JSON.stringify(eb.error.details).slice(0, 200) : "";
+          lastUplineError = `中央回應 ${res.status}${typeof eb?.error?.code === "string" ? `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）` : ""}${msg ? `：${msg}` : ""}${det && det !== "{}" ? ` ${det}` : ""}`;
+          break;
+        }
+        const b = (await res.json().catch(() => null)) as { members?: unknown[]; not_found?: unknown[] } | null;
+        if (!Array.isArray(b?.members)) lastUplineError = "中央回傳的格式不是預期的（沒有 members 清單）";
+        const notFound = new Set((b?.not_found ?? []).filter((x): x is string => typeof x === "string"));
+        for (const raw of b?.members ?? []) {
+          const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; upline_platinum?: unknown; upline_diamond?: unknown };
+          const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+          if (!id) continue;
+          const f = m.fields ?? {};
+          const pick = (k: "upline_platinum" | "upline_diamond") => text(f[k] ?? m[k]);
+          const val: Upline = { platinum: pick("upline_platinum"), diamond: pick("upline_diamond") };
+          out.set(id, val);
+          memo.set(`upl:${id}`, { value: val, until: Date.now() + 600_000 });
+        }
+        for (const id of notFound) out.set(id, none);
+        break;
+      } catch {
+        failed = true;
+        lastUplineError = "連線逾時或失敗";
+        break;
+      }
+    }
+  }
+  return failed && !out.size ? undefined : out;
+}
+
+/**
+ * 審核通知用：申請人的本名（杜杜龍 2026-11-23：通知裡的審核申請要顯示本名與上手白金／鑽石）。
+ * 與上手分開查（欄位 legal_name 要杜杜龍在中央「平台設定」勾選，沒勾回 403 就整批當作沒有，不影響上手查詢）；
+ * 只放記憶體 10 分鐘、不寫資料庫與日誌，失敗不快取。
+ */
+export async function lookupLegalNames(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(subs)].slice(0, 100);
+  const need: string[] = [];
+  for (const id of ids) {
+    const hit = memo.get(`lgl:${id}`);
+    if (hit && hit.until > Date.now()) {
+      if (hit.value) out.set(id, hit.value as string);
+    } else need.push(id);
+  }
+  if (!need.length || !secret) return out;
+  const token = await serviceToken(secret);
+  if (!token) return out;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: need, fields: ["legal_name"], use: "display" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 401) svc.forget();
+    if (!res.ok) return out;
+    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
+    for (const raw of b?.members ?? []) {
+      const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; legal_name?: unknown };
+      const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+      const v = m.fields?.legal_name ?? m.legal_name;
+      const name = typeof v === "string" ? v.trim().slice(0, 50) : "";
+      if (!id) continue;
+      memo.set(`lgl:${id}`, { value: name, until: Date.now() + 600_000 });
+      if (name) out.set(id, name);
+    }
+  } catch {
+    /* 讀不到就只顯示暱稱 */
+  }
+  return out;
+}
+
+/**
+ * 會員所屬教育中心（杜杜龍 2026-11-26，食譜「更換上傳者」時自動帶入新上傳者的中心）：用服務 Token 呼叫 members/lookup 讀 education_center（use＝display）；
+ * 只放記憶體快取 10 分鐘。**需要杜杜龍在中央「平台設定」替這款 App 勾選 education_center**，沒勾（403）、失敗、逾時一律回空，呼叫端就不填中心。
+ */
+export async function lookupCenterLabels(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(subs)].slice(0, 100);
+  const need: string[] = [];
+  for (const id of ids) {
+    const hit = memo.get(`ctr:${id}`);
+    if (hit && hit.until > Date.now()) {
+      if (hit.value) out.set(id, hit.value as string);
+    } else need.push(id);
+  }
+  if (!need.length || !secret) return out;
+  const token = await serviceToken(secret);
+  if (!token) return out;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: need, fields: ["education_center"], use: "display" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 401) svc.forget();
+    if (!res.ok) return out;
+    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
+    for (const raw of b?.members ?? []) {
+      const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> };
+      const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+      const v = m.fields?.education_center;
+      const label = typeof v === "string" ? v : v && typeof v === "object" ? ([(v as Record<string, unknown>).label, (v as Record<string, unknown>).name, (v as Record<string, unknown>).value].find((x) => typeof x === "string" && x) as string | undefined) ?? "" : "";
+      if (!id) continue;
+      memo.set(`ctr:${id}`, { value: label.trim().slice(0, 60), until: Date.now() + 600_000 });
+      if (label.trim()) out.set(id, label.trim().slice(0, 60));
+    }
+  } catch {
+    /* 讀不到就不填中心 */
+  }
+  return out;
+}
+
+/**
+ * 清單分享者名片的獎銜與獎章圖（杜杜龍 2026-11-21；Amway 資料，**不寫資料庫、不寫日誌**，只放記憶體短暫快取 10 分鐘）：
+ * 串接指令 2026-11-22.1：用服務 Token 呼叫 `POST /v1/apps/learn/members/lookup`（fields＝rank，use＝display），
+ * 中央直接回 `rank_label`（獎銜中文名稱）與 `rank_badge`（`badge_url`＋`badge:{width,height,art_top,art_bottom}`）；
+ * 服務 Token 讀不了 field-definitions，所以不再自己對照。沒開 Amway 或獎銜未審核＝全是 null，只顯示頭像與姓名。
+ * 失敗、403（平台設定沒勾 rank）、422、429、逾時一律回 null，不快取失敗；失敗原因只記狀態碼與錯誤代碼。
+ */
+export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null };
+export let lastSharerError = "";
+export function parseSharerRank(m: { rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> }): SharerRank | null {
+  const label = typeof m.rank_label === "string" ? m.rank_label.trim() : typeof m.fields?.rank_label === "string" ? (m.fields.rank_label as string).trim() : "";
+  if (!label) return null;
+  const rb = (m.rank_badge ?? m.fields?.rank_badge) as { badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown } | null } | null | undefined;
+  const b = rb?.badge;
+  const ok = typeof rb?.badge_url === "string" && /^https:\/\//.test(rb.badge_url) && !!b && [b.width, b.height, b.art_top, b.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (b.height as number) > 0;
+  return { rankLabel: label.slice(0, 30), rankBadge: ok ? (rb!.badge_url as string) : null, rankBadgeArt: ok ? { width: b!.width as number, height: b!.height as number, top: b!.art_top as number, bottom: b!.art_bottom as number } : null };
+}
+export async function lookupSharerRank(secret: string | undefined, sub: string): Promise<SharerRank | null> {
+  const hit = memo.get(`shr:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as SharerRank | null;
+  lastSharerError = "";
+  if (!secret) {
+    lastSharerError = "沒有設定中央服務金鑰（CENTRAL_SERVICE_SECRET）";
+    return null;
+  }
+  const token = await serviceToken(secret);
+  if (!token) {
+    lastSharerError = "向中央取得服務 Token 失敗";
+    return null;
+  }
+  const t0 = Date.now();
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["rank"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+    if (res.status === 401) svc.forget();
+    if (!res.ok) {
+      const eb = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+      lastSharerError = `中央回應 ${res.status}${typeof eb?.error?.code === "string" ? `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）` : ""}`;
+      return null;
+    }
+    const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; rank_label?: unknown; rank_badge?: unknown }[] } | null;
+    const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+    if (!m) {
+      lastSharerError = "中央沒有回傳這位會員（沒在這款 App 登入過，或格式不是預期的）";
+      return null;
+    }
+    const out = parseSharerRank(m);
+    memo.set(`shr:${sub}`, { value: out, until: Date.now() + 600_000 });
+    return out;
+  } catch {
+    lastSharerError = "連線逾時或失敗";
+    return null;
+  }
+}
