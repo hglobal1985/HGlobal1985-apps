@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Pressable, View, type ViewStyle } from "react-native";
 import { resolveUrl, type CourseDetail, type Lesson } from "@/api/client";
-import { eventDays, minutesText, sharerLine } from "@/features/format";
+import { eventDays, minutesText, sharerList } from "@/features/format";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
@@ -47,7 +47,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress }
           const playing = playingId === lesson.id;
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
           const lead = !soon && lesson.completed ? <SaplingIcon /> : !soon && !lesson.locked ? (lesson.isSpeaker ? <SpeakerLead /> : lesson.isSummary ? <SummaryLead /> : undefined) : undefined;
-          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), sharerLine(lesson), lesson.completed ? "已完成" : ""].filter(Boolean).join(" · ");
+          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), lesson.completed ? "已完成" : ""].filter(Boolean).join(" · ");
           return (
             <CompactRow
               key={lesson.id}
@@ -58,7 +58,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress }
               }
               highlight={playing}
               title={`${lesson.position}. ${lesson.title}`}
-              meta={<MetaLine date={lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} />}
+              meta={<MetaLine date={lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={soon ? undefined : sharerList(lesson)} />}
               actions={soon ? undefined : <RowActions course={course} lesson={lesson}>{chapters.length >= 2 ? <ChapterShare course={course} lesson={lesson} /> : null}</RowActions>}
               onPress={lesson.locked || soon ? onBlockedPress : playing ? () => engine.toggle() : () => (onPlay ? onPlay(lesson.id) : router.push(lessonHref(course.id, lesson.id) as never))} // 正在播放的這一列再點一下＝暫停／繼續
             />

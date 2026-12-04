@@ -6,7 +6,7 @@ import type { CourseDetail, Lesson } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { TYPE_INFO } from "@/features/link-types";
-import { eventDays, sharerLine } from "@/features/format";
+import { eventDays, sharerList } from "@/features/format";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
@@ -54,14 +54,14 @@ export function MaterialRow({ course, lesson, listStyle, playingId, onPlay, onBl
       {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />}
     </View>
   );
-  const text = ls ? sharerLine(lesson) : [link ? TYPE_INFO[link.linkType!].label : sharerLine(lesson)].filter(Boolean).join(" · ");
+  const text = ls ? "" : link ? TYPE_INFO[link.linkType!].label : "";
   return (
     <CompactRow
       leading={leading}
       highlight={playing}
       title={lesson.title}
       titleLines={2}
-      meta={<MetaLine date={lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} />}
+      meta={<MetaLine date={lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={sharerList(lesson)} />}
       actions={<RowActions course={course} lesson={lesson}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : ls && !lesson.full && lesson.ready && !lesson.locked ? <ListItemShare course={course} lesson={lesson} /> : null}</RowActions>}
       onPress={
         (link
