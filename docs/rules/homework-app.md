@@ -195,3 +195,4 @@
 ## iPad 音樂音效要在第一次觸碰就開、平板旗杆取中間（杜杜龍 2026-12-04）
 - iOS／iPadOS 的 Safari 只承認 touchend／click 這類手勢解鎖聲音，`pointerdown` 不算（以前要先點資訊卡才有聲音）。`installSound` 現在在 touchend／pointerup／click／keydown 都呼叫 `unlockAudio()`：立刻 resume AudioContext，並讓 `<audio>` 先播一段無聲短音（`primed`），之後換成真音樂就不會被擋。不可移除這些監聽，也不要改回只聽 pointerdown。
 - 平板直式旗杆上限 100（`FlagDepth.poleMax`）；手機維持 150。杜杜龍：太短、太長都不行。
+- 直式旗杆長度＝max(統一長度, 旗面高度＋杆身)：近正方形的旗（瑞士）旗面高，杆子跟著加長，露出的杆身與其他旗一樣（杜杜龍 2026-12-04）。
