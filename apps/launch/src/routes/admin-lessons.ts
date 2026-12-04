@@ -107,6 +107,22 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/admin\/sharer-photo$/,
+    async (ctx) => {
+      // 人物照片綁定分享者姓名（杜杜龍 2026-12-04）：音檔教材的專屬封面就是這位分享者的人物照；用姓名找最近設定的一張，供其他音檔一鍵沿用。
+      const s = requireMember(ctx);
+      if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
+      if (!name) return { url: null };
+      const row = await ctx.db
+        .prepare("SELECT l.cover_key, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.sharer = ? AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC LIMIT 1")
+        .bind(name)
+        .first<{ cover_key: string; art_version: number }>();
+      return { url: row ? pubUrl(row.cover_key, row.art_version) : null };
+    },
+  ],
+  [
+    "GET",
     /^\/admin\/sharer-names$/,
     async (ctx) => {
       // 分享者姓名打字建議：行動大學裡已經用過的分享者與主講人姓名（去重、用得多的在前）。日後講師名單（講師資料表）建好，改由那邊提供。
