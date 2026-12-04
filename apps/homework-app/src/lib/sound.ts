@@ -100,6 +100,14 @@ async function playRandom(c: Ctx): Promise<void> {
     blobUrls.set(t.id, url);
   }
   if (!on || !tracks) return;
+  const a = getAudio(c);
+  primed = false;
+  a.src = url;
+  await a.play();
+}
+
+/** 建立（只建一次）背景音樂的 <audio>，接上 Web Audio 控音量。 */
+function getAudio(c: Ctx): HTMLAudioElement {
   if (!audio) {
     audio = new Audio();
     audio.addEventListener("ended", () => void playRandom(c).catch(() => undefined));
@@ -109,15 +117,28 @@ async function playRandom(c: Ctx): Promise<void> {
     audioGain.gain.value = BGM_GAIN;
     c.ac.createMediaElementSource(audio).connect(audioGain).connect(c.ac.destination);
   }
-  audio.src = url;
-  await audio.play();
+  return audio;
+}
+
+const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+let primed = false; // true＝<audio> 目前只播著無聲短音（在手勢裡先解鎖），真正的音樂還沒開始
+/** iPad／iPhone：音樂與音效必須在「手指放開（touchend）／click」這類手勢裡才能解鎖，pointerdown 不算（杜杜龍 2026-12-04：iPad 要先點資訊卡才有聲音）。手勢裡立刻解鎖 AudioContext，並讓 <audio> 先播一段無聲，之後換成真音樂就不會被擋。 */
+function unlockAudio(): void {
+  const c = ensure();
+  if (!c || !on) return;
+  void c.ac.resume().catch(() => undefined);
+  if (audio) return;
+  const a = getAudio(c);
+  primed = true;
+  a.src = SILENT;
+  void a.play().catch(() => undefined);
 }
 
 function startBgm(): void {
   const c = ensure();
   if (!c || !on) return;
   void c.ac.resume();
-  if (audio && !audio.ended) {
+  if (audio && !audio.ended && !primed) {
     void audio.play().catch(() => undefined);
     return;
   }
@@ -126,7 +147,7 @@ function startBgm(): void {
     loading = true;
     void fetch(`${API_BASE}/api/public/music`)
       .then((r) => (r.ok ? (r.json() as Promise<{ tracks: MusicTrack[] }>) : Promise.reject(new Error("music"))))
-      .then((r) => (tracks = r.tracks))
+      .then((r) => (tracks = r.tracks ?? []))
       .catch(() => (tracks = null)) // 還沒登入或讀不到：下次點畫面或看門狗再試
       .finally(() => {
         loading = false;
@@ -143,7 +164,8 @@ function stopBgm(): void {
 function watchdog(): void {
   if (!on || typeof document === "undefined" || document.hidden || !C) return;
   if (C.ac.state === "suspended") void C.ac.resume().catch(() => undefined);
-  if (audio && audio.paused && !audio.ended) void audio.play().catch(() => undefined);
+  if (primed) startBgm();
+  else if (audio && audio.paused && !audio.ended) void audio.play().catch(() => undefined);
   else if (!audio || audio.ended) startBgm();
 }
 
@@ -215,12 +237,18 @@ export function installSound(): () => void {
       void C.ac.suspend();
     } else if (on) startBgm();
   };
+  const onGesture = () => {
+    unlockAudio();
+    startBgm();
+  };
   window.addEventListener("pointerdown", onDown, true);
+  for (const ev of ["touchend", "pointerup", "click", "keydown"]) window.addEventListener(ev, onGesture, true);
   document.addEventListener("visibilitychange", onVis);
   const dog = setInterval(watchdog, 2000);
   return () => {
     clearInterval(dog);
     window.removeEventListener("pointerdown", onDown, true);
+    for (const ev of ["touchend", "pointerup", "click", "keydown"]) window.removeEventListener(ev, onGesture, true);
     document.removeEventListener("visibilitychange", onVis);
     stopBgm();
   };
