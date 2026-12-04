@@ -6,7 +6,7 @@ import type { RangePreviewProps } from "./range-preview";
  * 由上層的播放鈕控制試播，播放時紅線會跟著播放位置走，方便邊聽邊決定開始、結束的位置。
  * YouTube 沒播放過就跳秒會是黑畫面，所以每次跳秒都先「靜音播放一下再暫停」讓影格顯示出來。
  */
-export function RangePreview({ kind, ytId, audioFile, hlsUrl, at, playing, onTime, onStop }: RangePreviewProps) {
+export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, playing, onTime, onStop }: RangePreviewProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null); // Mux（HLS）預覽
@@ -149,6 +149,8 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, at, playing, onTim
           muted={!playing}
           playsInline
           preload="auto"
+          onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && onDuration?.(e.currentTarget.duration)}
+          onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && onDuration?.(e.currentTarget.duration)}
           onTimeUpdate={(e) => {
             if (!playingRef.current) return;
             lastTime.current = e.currentTarget.currentTime;
