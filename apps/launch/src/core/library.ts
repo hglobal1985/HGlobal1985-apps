@@ -385,3 +385,6 @@ export function parseExtraSharers(raw: string | null | undefined): ExtraSharer[]
     return [];
   }
 }
+
+/** 給畫面用的其他分享者（含獎銜顯示名稱）。 */
+export const extraSharersView = (raw: string | null | undefined, rankMap: Map<string, { name: string }>) => parseExtraSharers(raw).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" }));

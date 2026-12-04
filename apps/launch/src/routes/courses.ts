@@ -4,7 +4,7 @@ import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
-import { DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
+import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const coursesRoutes: [string, RegExp, Handler][] = [
@@ -144,7 +144,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 連同區塊標題一起讀（依課程、順序）：區塊底下的教材帶 block 名稱，畫面用「區塊或課程名稱」分組。
       const { results } = await ctx.db
         .prepare(
-          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType,
+          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType,
             ((l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR l.duration_minutes > 0 OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file'))) AS ok,
             (SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1) AS attType
            FROM lessons l JOIN courses c ON c.id = l.course_id
@@ -152,7 +152,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
            ORDER BY l.course_id, l.position`,
         )
         .bind(...ids, ...(me && me.role !== "admin" ? [sub] : []))
-        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; eventDate: string | null; mediaType: string; ok: number; attType: string | null }>();
+        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; ok: number; attType: string | null }>();
       const items: object[] = [];
       let curCourse = "";
       let block: string | null = null;
@@ -180,6 +180,9 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           kind: r.kind,
           sharer: r.sharer,
           sharerRankName: rankMap.get(r.sharerRank)?.name ?? "",
+          sharerTitle: r.sharerTitle,
+          extraSharers: extraSharersView(r.extra, rankMap),
+          showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,
           ...(icon ? { iconType: icon } : {}),
         });

@@ -269,7 +269,7 @@ export function ElderCourse({
         </View>
         {message}
         {tab === "download" && downloads.length ? (
-          downloads.map((l) => <LessonRow key={l.id} lesson={l} highlight={false} playing={false} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)
+          downloads.map((l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={false} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)
         ) : tab === "learn" || tab === "download" ? (
           <>
             {!items.length && !blocks.lead.length && !blocks.blocks.length ? <NoticeBox text="課程內容準備中，敬請期待。" /> : null}
@@ -292,11 +292,11 @@ export function ElderCourse({
                 lead={blocks.lead}
                 blocks={blocks.blocks}
                 playingId={playingId}
-                renderRow={(l) => <LessonRow key={l.id} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />}
+                renderRow={(l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />}
               />
             ) : null}
             {(blockMode ? [] : ordered).map((l) => (
-              <LessonRow key={l.id} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />
+              <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />
             ))}
             {extras.length ? (
               <>
@@ -304,7 +304,7 @@ export function ElderCourse({
                   其他教材
                 </AppText>
                 {extras.map((l) => (
-                  <LessonRow key={l.id} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />
+                  <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />
                 ))}
               </>
             ) : null}
@@ -354,12 +354,12 @@ function InfoLine({ icon, text, strong }: { icon: "person" | "list" | "calendar"
  * 正在播放的整列換成綠底白字、右側播放圖示有動畫（NowPlayingIcon）；下一課淡綠底；已上完的淡色打勾；鎖住的顯示鎖頭。
  * 第二行：時間長度，右邊接日期（同一種文字格式，杜杜龍 2026-11-25）。
  */
-function LessonRow({ lesson: l, highlight, playing, onPress }: { lesson: Lesson; highlight: boolean; playing: boolean; onPress: () => void }) {
+function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showDate?: boolean; lesson: Lesson; highlight: boolean; playing: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const circle = Math.round(44 * UI_SCALE);
   const link = !!l.linkType && !l.full && !!l.linkUrl;
   const status = !l.ready && !link ? "敬請期待" : l.locked ? "報名後才能看" : link ? (isDownloadUrl(l.linkUrl!) ? "按一下下載" : "按一下開啟") : playing ? "播放中" : l.minutes ? `${Math.max(1, Math.round(l.minutes))} 分鐘` : null;
-  const date = l.eventDate ? eventDays(l.eventDate, null) : null;
+  const date = showDate && l.eventDate ? eventDays(l.eventDate, null) : null;
   const on = playing; // 正在播放＝整列變色
   const fg = on ? c.textOnAccent : c.text;
   const sub = on ? c.textOnAccent : c.textMuted;

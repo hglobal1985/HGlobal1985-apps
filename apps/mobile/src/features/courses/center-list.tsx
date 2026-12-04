@@ -14,6 +14,7 @@ import { TYPE_INFO } from "@/features/link-types";
 import { lessonHref } from "@/lib/lesson-href";
 import { useApi } from "@/state/session";
 import type { Attachment } from "@/api/client";
+import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection, MetaLine, RowButtons } from "./compact-row";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { RowShare } from "./lesson-list";
@@ -69,7 +70,7 @@ const styles = StyleSheet.create({
 });
 
 /** 中心頁「清單」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; eventDate: string | null; iconType?: Attachment["type"] };
+type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"] };
 
 /**
  * 中心頁「清單」分頁（杜杜龍 2026-11-21 更正）：列出這個中心所有課程裡的「每一個教材」（章節與其他教材，不只是課程本身），
@@ -103,7 +104,6 @@ export function CenterMaterialsCard({ courseIds }: { courseIds: string[] }) {
         <Card key={gi} style={LIST_CARD}>
           <ListSection title={g.title} count={g.items.length} actions={g.bucket ? undefined : <SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
           {g.items.map((m) => {
-            const who = [m.sharer, m.sharerRankName].filter(Boolean).join(" ");
             return (
               <CompactRow
                 key={m.id}
@@ -115,7 +115,7 @@ export function CenterMaterialsCard({ courseIds }: { courseIds: string[] }) {
                   </View>
                 }
                 title={m.title}
-                meta={<MetaLine date={m.eventDate ? eventDays(m.eventDate, null) : undefined} text={who || undefined} />}
+                meta={<LessonMetaLine lesson={m} showDate={m.showLessonDates} />}
                 actions={
                   <RowButtons>
                     <RowAddToList target={{ kind: "lesson", ref: m.id, ref2: m.courseId }} title={m.title} />
