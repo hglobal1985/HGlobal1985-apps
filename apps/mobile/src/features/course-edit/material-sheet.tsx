@@ -199,17 +199,23 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     invalidate();
     if (!hadErrors) onClose(); // 有檔案被擋時留在面板，讓使用者看到原因
   };
-  // 從 Mux 選影片（超級管理員；杜杜龍 2026-12-04：新增章節與新增教材合成同一個面板，Mux 入口放回這裡）：
-  // Mux 需要已建立的項目，所以先用名稱（沒填就叫「新章節」）建立一個章節，再前往 Mux 影片挑選頁。
+  // 從 Mux 選影片（超級管理員；杜杜龍 2026-12-04）：Mux 需要已建立的教材，所以先用名稱（沒填就叫「新教材」）建立一個教材，
+  // 若是從區塊按的就放進該區塊最上面（區塊標題正下方），再前往 Mux 影片挑選頁。
   const pickMux = async () => {
     setBusy(true);
     setError(null);
     try {
       const had = new Set(course.lessons.map((l) => l.id));
-      const name = title.trim() || "新章節";
-      const d = await api<CourseDetail>("POST", `/admin/courses/${course.id}/lessons`, { title: name });
+      const name = title.trim() || "新教材";
+      const d = await api<CourseDetail>("POST", `/admin/courses/${course.id}/lessons`, { title: name, kind: "material" });
       const id = d.lessons.find((l) => !had.has(l.id))?.id;
       if (!id) throw Error("建立失敗，請重新整理後再試");
+      if (afterBlock) {
+        const all = d.lessons.filter((l) => l.material && !l.full);
+        const rest = all.filter((l) => l.id !== id);
+        const at = rest.findIndex((l) => l.id === afterBlock);
+        if (at >= 0) await api("POST", `/admin/courses/${course.id}/lessons/order?lite=1`, { ids: [...rest.slice(0, at + 1), all.find((l) => l.id === id)!, ...rest.slice(at + 1)].map((l) => l.id) });
+      }
       invalidate();
       onClose();
       afterSheetClose(() => router.push({ pathname: "/admin/mux-picker", params: { lessonId: id, lessonTitle: name } }));
@@ -281,7 +287,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {!lesson && isSuperAdmin(member) ? (
-        <FormBlock title="Mux 影片" hint="只有超級管理員看得到。會先用下方「教材名稱」（沒填就叫「新章節」）建立一個章節，再讓你從 Mux 挑影片。">
+        <FormBlock title="Mux 影片" hint="只有超級管理員看得到。會先用下方「教材名稱」（沒填就叫「新教材」）建立教材，再讓你從 Mux 挑影片。">
           <Pressable accessibilityRole="button" accessibilityLabel="從 Mux 選擇影片" disabled={busy} onPress={() => void pickMux()} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
             <Icon name="cloud-download-outline" size={22} color={c.accentText} />
             <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>從 Mux 選擇影片</AppText>

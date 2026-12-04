@@ -110,6 +110,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     }, 60);
     return () => clearTimeout(t);
   }, [shortPath, lesson, id]);
+  const hasBlocks = course?.lessons.some((l) => l.section) ?? false; // 已有區塊就隱藏最上方的「新增教材」，改從各區塊裡新增（杜杜龍 2026-12-04）
   const [sheet, setSheet] = useState<SectionKey | "art" | "newLesson" | "newMaterial" | "newSection" | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null); // 要移到其他區塊的教材
   const [settingsOpen, setSettingsOpen] = useState(false); // 編輯模式的「設定」預設收起
@@ -529,20 +530,20 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
 
         {editing && canEditContent ? (
           <>
-            {(
-              <Section title="課程章節">
-                <EditLessonRows group={lessons} word="章節" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={setLessonSheet} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
-                <Button variant="secondary" label="新增教材／章節" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />
-                <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選章節就會跳到該段。" />
-              </Section>
-            )}
             {/* 清單卡（杜杜龍 2026-11-16）：只有其他教材，而且不顯示「其他教材」標題、沒有完整版課程影片。 */}
-            <Section title="其他教材">
+            <Section title="區塊">
                 <>
                 {<Check label="顯示完整版課程影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
                 <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={setLessonSheet} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
                 </>
             </Section>
+            {(
+              <Section title="其他教材">
+                <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={setLessonSheet} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
+                {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
+                <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選教材就會跳到該段。" />
+              </Section>
+            )}
           </>
         ) : null}
         {(editing && canEditContent) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
