@@ -222,6 +222,8 @@ export type CourseSummary = {
   /** 上課地點；locationNone 為 true 時公開卡片不顯示。 */
   location: string;
   locationNone: boolean;
+  /** 教材列是否顯示活動日期（預設不顯示；設定頁「時間與地點」可打開）。 */
+  showLessonDates: boolean;
   /** 線上課程：地點顯示為「線上課程」。 */
   isOnline: boolean;
   /** 目前是否在限時免費期間；originalPriceTwd 為原價（App 為 null）。 */
