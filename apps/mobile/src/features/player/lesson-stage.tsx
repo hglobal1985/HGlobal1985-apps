@@ -47,7 +47,10 @@ export function LessonStage({
         ) : (
           <>
             <PlayerSlot trackKey={stage.key} />
-            <PlayerControls />
+            {/* 影片縮成小視窗後，控制列（時間軸）也跟著縮掉（杜杜龍 2026-12-04，和待機控制列共用 CollapseFollow；回到頂端自動還原） */}
+            <CollapseFollow enabled={collapseIdle}>
+              <PlayerControls />
+            </CollapseFollow>
           </>
         )}
       </View>
