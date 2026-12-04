@@ -33,7 +33,7 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
   const N = list.length;
   const pitch = sz * 1.45; // 相鄰兩面旗的間距
   const sag = sz * 0.8; // 旗繩每段最低點下垂多少
-  const x0 = width * 0.02;
+  const x0 = leftClear ? leftClear : width * 0.02; // 有左上資訊卡時，旗繩從資訊卡右邊才開始：三個波浪都在看得到的地方、繩子也不會壓過資訊卡
   const x1 = width * 0.98;
   const segW = (x1 - x0) / SEGS;
   const ropeY = (x: number) => {
