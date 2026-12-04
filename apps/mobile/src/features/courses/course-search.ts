@@ -21,15 +21,6 @@ export function withSynonyms(groups: string[][]): (hay: string) => string {
   };
 }
 
-/** 查詢的詞若屬於某組關聯詞，語意搜尋（AI）一起送出同組的其他詞，找得更廣。 */
-export function expandQuery(groups: string[][], q: string): string {
-  const k = q.trim().toLowerCase();
-  if (!k) return q;
-  const extra = new Set<string>();
-  for (const g of groups) if (g.some((t) => t.toLowerCase() === k)) for (const t of g) if (t.toLowerCase() !== k) extra.add(t);
-  return extra.size ? `${q.trim()} ${[...extra].join(" ")}` : q;
-}
-
 /** 2026-11-03 → 各種常見寫法，使用者打「11/3」「2026/11」「11月3日」都找得到。 */
 export function dateForms(d: string | null | undefined): string[] {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d ?? "");
