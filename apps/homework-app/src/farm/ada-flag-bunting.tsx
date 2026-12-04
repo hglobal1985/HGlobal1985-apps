@@ -227,15 +227,15 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0,
  * 右上角的國名＋「安麗官網」連結（杜杜龍 2026-12-03）：強制同一行、跟直式同款的壓印文字（沒有膠囊、沒有按鈕外框）；
  * 點一下開啟該國的安麗官方網站。國名太長時縮小字、最多一行（連結文字不縮）。
  */
-export function CountryLabel({ m, maxWidth }: { m: Market | null; maxWidth: number }) {
+export function CountryLabel({ m, maxWidth, scale = 1 }: { m: Market | null; maxWidth: number; scale?: number }) {
   if (!m) return null;
-  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 14, 24);
+  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 14, 24) * scale;
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, maxWidth }}>
       <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1 }]}>{m.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
-        <Text style={{ fontSize: 13, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
-        <SvgXml xml={LINK_ICON} width={16} height={16} />
+        <Text style={{ fontSize: Math.round(13 * scale), fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
+        <SvgXml xml={LINK_ICON} width={Math.round(16 * scale)} height={Math.round(16 * scale)} />
       </View>
     </Pressable>
   );

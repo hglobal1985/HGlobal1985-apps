@@ -79,9 +79,9 @@ export function AdaTopBar({ title, sub, who, showTitle = true }: { title: string
   useRegisterTopBar();
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 8, right: 8, top: insets.top + 6 }}>
-      <View style={{ flexDirection: "row", marginRight: 64 }}>
+      <View pointerEvents="box-none" style={{ flexDirection: "row", marginRight: 64 }}>
         <ProfileCard name={shownName} avatarUrl={who ? who.avatarUrl : me?.avatarUrl} level={level} progress={into} rank={rank} onPress={who ? undefined : () => router.push("/me")} label={who ? `${who.name}的資訊` : "頭像（我的）"} />
-        <View style={{ marginLeft: 6 }}>
+        <View pointerEvents="box-none" style={{ marginLeft: 6 }}>
           <MailButton />
         </View>
       </View>
