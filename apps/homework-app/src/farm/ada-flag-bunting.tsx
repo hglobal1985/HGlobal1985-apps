@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
-import { flash } from "@/kit";
 import { playTick } from "@/lib/sound";
 import type { Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
@@ -183,7 +182,7 @@ export function FlagBunting({ width, top, sz, country, onSelect }: { width: numb
         return (
           <View key={abs} pointerEvents="box-none" style={{ position: "absolute", left: x - FW / 2, top: y, width: FW, height: fh, opacity: 0.62 + 0.38 * t, transform: [{ scale }], transformOrigin: "50% 0%" } as object}>
             <Squish
-              onPress={() => (Math.abs(off) > 0.4 ? glide(abs) : flash(m.name, "點右上角的國名看官網"))}
+              onPress={() => (Math.abs(off) > 0.4 ? glide(abs) : undefined)} // 點已選中的旗子不跳任何提示（杜杜龍 2026-12-03）
               accessibilityRole="button"
               accessibilityLabel={`${m.name}國旗${sel ? "（目前選擇）" : ""}`}
               style={{ width: FW, height: fh }}
