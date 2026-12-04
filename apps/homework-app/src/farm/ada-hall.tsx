@@ -88,8 +88,9 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   // 橫式（電腦、iPad 橫式、手機橫式；杜杜龍 2026-12-03）：寬高比 1.2 以上才啟用——舞台依寬度攤開、國旗改彩旗串、入口改底部一排；直式完全不變
   const wide = box.w >= 560 && box.w / box.h >= 1.2;
   const [curFlag, setCurFlag] = useState<Market | null>(null);
+  const [labelW, setLabelW] = useState(0); // 右上角國名＋官網連結佔的寬度
   const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
-  const barTopY = insets.top + 6 + 48 + 22; // 個人資訊卡（高 48）與下方「班主任回覆」字的下緣再留一點
+  const barTopY = insets.top + 2; // 彩旗串貼近視窗上緣（杜杜龍 2026-12-03）；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
   const pitchB = Math.min(80, (box.w / 2 - 110) / 3); // 底部入口列：每顆鈕佔的寬度
   const barH = 92;
   const barY = box.h - insets.bottom - 12 - barH;
@@ -106,8 +107,8 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
       {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
       {wide && flagsOn ? (
         <>
-          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} />
-          <View pointerEvents="box-none" style={{ position: "absolute", right: 12, top: insets.top + 6, height: 48, justifyContent: "center", alignItems: "flex-end", maxWidth: Math.max(180, box.w - 350) }}>
+          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} rightClear={labelW + 24} />
+          <View pointerEvents="box-none" onLayout={(e) => setLabelW(Math.ceil(e.nativeEvent.layout.width) + 12)} style={{ position: "absolute", right: 12, top: insets.top + 6, height: 48, justifyContent: "center", alignItems: "flex-end", maxWidth: Math.max(180, box.w - 350) }}>
             <CountryLabel m={curFlag} maxWidth={Math.max(180, box.w - 350)} />
           </View>
         </>

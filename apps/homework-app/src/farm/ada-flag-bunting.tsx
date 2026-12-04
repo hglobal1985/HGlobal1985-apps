@@ -1,7 +1,7 @@
 /**
  * 橫式交誼廳的「國旗彩旗串」（杜杜龍 2026-12-03）：電腦、iPad 橫式、手機橫式用；直式仍是 ada-flags.tsx 的景深走廊。
  * - 一條旗繩從左掛到右（分三段微微下垂），61 國的國旗同樣大小掛在繩上，同一時間看到眼前十來面，其餘在左右兩邊（首尾相接成一圈）。
- * - 正中央那面＝被選中的國家：放大＋金色外框與光暈＋右上角綠色勾勾＋兩顆閃星星；其他旗子稍微變淡（只靠顏色不夠，所以有勾勾）。
+ * - 正中央那面＝被選中的國家：放大（2.4 倍，沒有外框）＋右上角綠色勾勾＋兩顆閃星星；其他旗子稍微變淡（只靠顏色不夠，所以有勾勾）。
  * - 換國家：直接點旗子（走到正中央）、手指左右滑動（放手會滑行再停到一面旗）、網頁滑鼠滾輪（橫向或直向都可以）。
  * - 國名與「安麗官網」連結不在這裡：另由 CountryLabel 放在右上角（同一行、壓印文字，跟直式同款）。
  * 旗面一律用同一個像素大小畫（WavingFlag 依大小各存一份點陣圖），放大用縮放，滑動時不會一直重畫；只有被選中的那面會飄。
@@ -17,7 +17,7 @@ import { engraved, LINK_ICON, openSite, useFlagList } from "./ada-flags";
 import { Squish, Twinkle } from "./fx";
 
 const INK = "#4a3a5a";
-const BIG = 1.75; // 被選中的旗子是其他旗子的幾倍大
+const BIG = 2.4; // 被選中的旗子是其他旗子的幾倍大（杜杜龍 2026-12-03：要更大）
 const SEGS = 3; // 旗繩分成幾段下垂
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mod = (n: number, m: number) => ((n % m) + m) % m;
@@ -27,7 +27,8 @@ export const buntingBottom = (sz: number) => Math.round(5 + sz * 0.8 + sz * BIG 
 /** 彩旗串需要的總高度（旗繩下垂＋最大那面旗＋留白），讓外面決定放在哪裡、舞台留多少空間。 */
 export const buntingHeight = (sz: number) => Math.round(sz * 0.8 + sz * BIG * 0.7 + 16);
 
-export function FlagBunting({ width, top, sz, country, onSelect }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void }) {
+/** rightClear＝右上角國名文字佔的寬度：旗子走進那一帶就淡出，免得文字壓在旗子上。 */
+export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number }) {
   const list = useFlagList(country);
   const N = list.length;
   const pitch = sz * 1.45; // 相鄰兩面旗的間距
@@ -153,9 +154,12 @@ export function FlagBunting({ width, top, sz, country, onSelect }: { width: numb
     const m = list[mod(abs, N)]!;
     const off = abs - pos;
     const t = Math.max(0, 1 - Math.abs(off)); // 1＝正中央被選中的，往兩邊遞減
-    const x = width / 2 + off * pitch + Math.sign(off) * sz * 0.45 * Math.min(1, Math.abs(off)); // 被選中的放大了，兩邊稍微讓開
+    const x = width / 2 + off * pitch + Math.sign(off) * sz * 0.8 * Math.min(1, Math.abs(off)); // 被選中的放大了，兩邊稍微讓開
     if (x < -FW || x > width + FW) continue;
-    items.push({ abs, m, off, t, x });
+    // 旗子右緣走進右上角國名的範圍就淡出
+    const fade = rightClear ? clamp(1 - (x + (sz * (1 + (BIG - 1) * t)) / 2 - (width - rightClear)) / (sz * 0.8), 0, 1) : 1;
+    if (fade <= 0) continue;
+    items.push({ abs, m, off, t, x, fade });
   }
   items.sort((a, b) => a.t - b.t); // 被選中的最後畫＝在最上面
   const H = buntingHeight(sz);
@@ -174,13 +178,13 @@ export function FlagBunting({ width, top, sz, country, onSelect }: { width: numb
       <Svg width={width} height={H} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none">
         <Path d={rope} stroke={INK} strokeWidth={2.4} fill="none" strokeLinecap="round" />
       </Svg>
-      {items.map(({ abs, m, off, t, x }) => {
+      {items.map(({ abs, m, off, t, x, fade }) => {
         const scale = (1 + (BIG - 1) * t) / BIG;
         const fh = Math.round(FW / m.ratio);
         const y = ropeY(x) + 1;
         const sel = t > 0.6;
         return (
-          <View key={abs} pointerEvents="box-none" style={{ position: "absolute", left: x - FW / 2, top: y, width: FW, height: fh, opacity: 0.62 + 0.38 * t, transform: [{ scale }], transformOrigin: "50% 0%" } as object}>
+          <View key={abs} pointerEvents="box-none" style={{ position: "absolute", left: x - FW / 2, top: y, width: FW, height: fh, opacity: (0.62 + 0.38 * t) * fade, transform: [{ scale }], transformOrigin: "50% 0%" } as object}>
             <Squish
               onPress={() => (Math.abs(off) > 0.4 ? glide(abs) : undefined)} // 點已選中的旗子不跳任何提示（杜杜龍 2026-12-03）
               accessibilityRole="button"
@@ -189,7 +193,6 @@ export function FlagBunting({ width, top, sz, country, onSelect }: { width: numb
             >
               <View style={{ width: FW, height: fh }}>
                 <WavingFlag soft market={m} width={FW} phase={abs} anchor="left" animated={sel} />
-                {t > 0.3 ? <View pointerEvents="none" style={{ position: "absolute", left: -3, top: -3, right: -3, bottom: -3, borderWidth: 3, borderColor: "#ffc928", borderRadius: 3, opacity: t, shadowColor: "#ffd43b", shadowOpacity: 0.95, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } }} /> : null}
               </View>
             </Squish>
           </View>
