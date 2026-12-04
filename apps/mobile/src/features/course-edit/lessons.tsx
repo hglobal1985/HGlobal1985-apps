@@ -137,7 +137,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
  * 清單編輯模式（杜杜龍 2026-11-18）：每個區塊一張卡（區塊標題列＋底下的教材＋「新增教材到這個區塊」），「新增區塊」獨立放在最下面。
  * 區塊的上下移動＝整個區塊（連同底下的教材）一起移；教材的上下移動只在區塊內。
  */
-export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy }: { /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
+export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy }: { /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
   const { c } = useTheme();
   // 編輯模式的區塊預設全部收起，同一時間只展開一個（杜杜龍 2026-11-18）。
   const [openId, setOpenId] = useState<string | null>(null);
@@ -179,6 +179,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
                 <AppText variant="body" style={{ flex: 1, fontWeight: "800" }}>
                   未歸區塊的教材（{body.length}）
                 </AppText>
+                {onDeleteGroup && body.length ? <IconButton icon="trash-outline" label="刪除未歸區塊的全部教材" onPress={() => onDeleteGroup(body)} disabled={busy} danger /> : null}
                 <CollapseToggle open={openId === g[0]!.id} onPress={() => setOpenId(openId === g[0]!.id ? null : g[0]!.id)} label="未歸區塊的教材" />
               </View>
             )}

@@ -97,3 +97,4 @@
 - **App（iOS／Android）也能上傳音檔教材（杜杜龍 2026-12-04）**：`apps/mobile/src/features/uploads/file-upload-module.tsx`（原生版）可多選音檔（m4a、mp3…），流程與網頁版相同（`material-audio` 建立教材 → `uploadPickedAudio` 分段上傳）；圖片與文件仍只能用網頁版或貼連結。
 - **音檔離開課程頁＝和影片一樣的迷你小視窗／小圓圖（杜杜龍 2026-12-04）**：已移除底部音檔細條（`MiniAudioBar`）；音檔沒有畫面，小視窗與小圓圖放封面（網頁版 `player-layer.web.tsx`、App 版 `player-layer.tsx`），按鈕、拖曳、縮小、關閉都和影片同一套（共用 `MiniWindow`）。
 - **教材列圖示下方顯示分鐘數（杜杜龍 2026-12-04）**：`material-rows.tsx` 的 `MaterialRow` 對影音／音檔教材（有長度才顯示）在圖示正下方放 10px 小字、強制一行；連結教材與完整版不顯示。
+- **未歸區塊整組刪除＋單一教材免輸入 ok（杜杜龍 2026-12-04）**：編輯模式「未歸區塊的教材」標題列有垃圾桶（`onDeleteGroup`），一次刪除該組全部教材，要輸入 ok；刪除單一教材／章節只要再按一次確認（`confirmAsk`，已標 `danger-ok`）；刪除區塊裡有內容仍要輸入 ok。

@@ -384,8 +384,22 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     if (l.section) for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) inside++;
     if (l.section && (inside > 0 || l.photoKey)) {
       if (!(await confirmSheet({ title: "刪除區塊", message: `「${l.title}」裡已經有${inside ? ` ${inside} 份教材` : "照片"}，刪除後裡面的內容會一併刪除，無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
-    } else if (!(await confirmDanger(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
+    } else if (l.section) {
+      if (!(await confirmDanger(`刪除${what}`, `確定刪除「${l.title}」？`, "刪除"))) return;
+    } else {
+      // danger-ok: 杜杜龍 2026-12-04 指定：單一教材／章節只要再按一次確認，不必輸入 ok
+      if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
+    }
     optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${l.id}`));
+  };
+  // 「未歸區塊」整組刪除（杜杜龍 2026-12-04）：一次刪掉沒歸區塊的所有教材，要打字輸入 ok。
+  const deleteUngrouped = async (items: Lesson[]) => {
+    if (!items.length) return;
+    if (!(await confirmSheet({ title: "刪除未歸區塊的全部教材", message: `會一次刪除 ${items.length} 份教材（含音檔與附件），無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
+    const ids = new Set(items.map((x) => x.id));
+    optimistic(renumber(course!.lessons.filter((x) => !ids.has(x.id))), async () => {
+      for (const x of items) await api("DELETE", `/admin/lessons/${x.id}`);
+    });
   };
   const fullRow = materials.find((l) => l.full);
   const toggleFull = async (on: boolean) => {
@@ -562,7 +576,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
             <Section title="區塊">
                 <>
                 {<Check label="顯示完整版課程影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
-                <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+                <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
                 </>
             </Section>
             {(
