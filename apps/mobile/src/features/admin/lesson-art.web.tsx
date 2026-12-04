@@ -43,6 +43,18 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   const [job, setJob] = useState<Job | null>(null);
   const [preview, setPreview] = useState<{ cover?: string; poster?: string }>({});
   const [frames, setFrames] = useState(false);
+  // 音檔：這位分享者之前設定過人物照，就提供一鍵沿用（姓名自動綁定照片）。
+  const [known, setKnown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!audio || !lesson.sharer || lesson.coverUrl) return setKnown(null);
+    let dead = false;
+    api<{ url: string | null }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(lesson.sharer)}`)
+      .then((r) => !dead && setKnown(r.url))
+      .catch(() => undefined);
+    return () => {
+      dead = true;
+    };
+  }, [audio, lesson.sharer, lesson.coverUrl]);
   const media = lesson.media;
   const canFrames = media?.type === "mux"; // YouTube 不再提供抓畫面當封面（杜杜龍 2026-11-22）
 
@@ -128,6 +140,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
       <View style={styles.buttons}>
         <Button variant="secondary" label="上傳圖片" icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
         <CoverLibraryPicker disabled={busy} onPick={fromLibrary} />
+        {audio && known ? <Button variant="secondary" label={`用「${lesson.sharer}」的人物照`} icon="person-circle-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(known)).then((img) => start(img)).catch((e: Error) => setMsg(e.message))} /> : null}
         {canFrames ? <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy} onPress={() => setFrames(true)} /> : null}
       </View>
       {msg ? (
