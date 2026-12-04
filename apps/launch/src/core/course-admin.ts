@@ -824,6 +824,21 @@ export async function createFileMaterial(ctx: Ctx, admin: Session, courseId: str
   return id;
 }
 
+/** 建立一個「音檔教材」的空殼（上傳的 m4a、mp3 等音檔：點擊直接在頁面線上播放，不是下載；杜杜龍 2026-12-04）。音檔本身用 audio/start、part、complete 分段上傳。 */
+export async function createAudioMaterial(ctx: Ctx, admin: Session, courseId: string, name: string): Promise<string> {
+  if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這門課程");
+  const id = `${courseId}-${randomId(6)}`;
+  const slot = await materialSlot(ctx.db, courseId);
+  const title = cleanTitle(name.replace(/\.[^.]+$/, "")) || "音檔";
+  await ctx.db.batch([
+    ...slot.pre,
+    ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', 0, 'demo', NULL, 0, 'material')").bind(id, courseId, slot.at, title),
+    audit(ctx.db, admin.sub, "material.audio_create", "lesson", id, name.slice(0, 120)),
+  ]);
+  await notifyNewContent(ctx, courseId, "教材");
+  return id;
+}
+
 export async function lessonOf(ctx: Ctx, courseId: string, lessonId: string) {
   // 連結區塊（品牌資訊卡）裡的項目實際屬於另一份清單：回傳的 course_id 一律是真正的所屬清單。
   const lesson = await ctx.db
