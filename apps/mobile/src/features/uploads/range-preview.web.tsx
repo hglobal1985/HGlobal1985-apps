@@ -83,7 +83,8 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, at, playing, onTim
     import("hls.js").then(({ default: Hls }) => {
       if (dead) return;
       if (Hls.isSupported()) {
-        const h = new Hls({ startPosition: first.current });
+        // 預覽只要看得出畫面：固定用最低畫質（杜杜龍 2026-12-04），載入最快。
+        const h = new Hls({ startPosition: first.current, startLevel: 0, autoLevelCapping: 0, capLevelToPlayerSize: true });
         h.loadSource(hlsUrl);
         h.attachMedia(el);
         hls = h;
