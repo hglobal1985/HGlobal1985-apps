@@ -40,7 +40,7 @@ function StatusChip({ course }: { course: CourseSummary }) {
         </AppText>
       </View>
       {days != null && w > 0 ? (
-        <AppText variant="caption" tone="muted" numberOfLines={1} style={{ width: w, textAlign: "center", fontSize: 10, lineHeight: 12 }}>
+        <AppText variant="caption" numberOfLines={1} style={{ width: w, textAlign: "center", fontSize: 10, lineHeight: 12, fontWeight: "700", color: rb.bg }}>
           {`倒數 ${days} 天`}
         </AppText>
       ) : null}
