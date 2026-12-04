@@ -183,3 +183,4 @@
 - **至尊模式頁內容欄（杜杜龍 2026-11-26）**：平板／電腦（`useLayout().large`）內容欄最寬 720 並置中（`Screen` 本身已限 760／880，再收窄），手機維持滿版；不寫死欄數。
 - （杜杜龍 2026-12-04）縮小瀏覽器：通知欄播放狀態由 engine.web.ts 的 setSessionState 明確設定；影片元素加 autopictureinpicture。是否真的自動浮動／出現通知欄控制器，取決於手機與瀏覽器，需用真機確認。
 - （杜杜龍 2026-12-04）①通知欄封面：Mux 影片每 10 秒換成目前秒數的 Mux 縮圖（伺服器 GET /courses/:cid/lessons/:lid/thumb-base，同播放權限；engine.web.ts refreshSessionArtwork）。②回到瀏覽器時若影片還在系統浮動視窗（子母畫面）就 exitPictureInPicture 收回，避免一片黑。
+- （杜杜龍 2026-12-04）通知欄時間軸 seekto 的秒數是「段內相對秒數」，要加上這一段的起點（segmentOf(t).start）再 engine.seek；不加的話有裁切起點的影片一拖就退回起點。
