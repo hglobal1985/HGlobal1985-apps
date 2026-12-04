@@ -57,7 +57,7 @@ export function parsePrivateKey(secret: string): Uint8Array<ArrayBuffer> {
 let cachedKey: { id: string; key: CryptoKey } | null = null;
 
 /** 簽出 Mux JWT：aud "v" 播放、"t" 縮圖。金鑰未設定或無效時回傳 null。 */
-async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: number): Promise<string | null> {
+async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: number, extra: Record<string, string> = {}): Promise<string | null> {
   const keyId = env.MUX_SIGNING_KEY_ID?.trim();
   if (!keyId || !env.MUX_SIGNING_PRIVATE_KEY) return null;
   try {
@@ -66,7 +66,7 @@ async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: 
       cachedKey = { id: keyId, key };
     }
     const now = Math.floor(Date.now() / 1000);
-    const unsigned = `${b64urlJson({ alg: "RS256", typ: "JWT", kid: keyId })}.${b64urlJson({ sub: playbackId, aud, exp: now + seconds })}`;
+    const unsigned = `${b64urlJson({ alg: "RS256", typ: "JWT", kid: keyId })}.${b64urlJson({ sub: playbackId, aud, exp: now + seconds, ...extra })}`;
     const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", cachedKey.key, new TextEncoder().encode(unsigned)));
     return `${unsigned}.${b64url(sig)}`;
   } catch (e) {
@@ -76,8 +76,9 @@ async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: 
   }
 }
 
-export async function muxPlaybackUrl(env: Env, playbackId: string, seconds = 6 * 3600): Promise<string | null> {
-  const token = await signToken(env, playbackId, "v", seconds);
+/** lowRes＝預覽用：Mux 只提供最低畫質（max_resolution 270p；杜杜龍 2026-12-04：裁切預覽要載入快）。 */
+export async function muxPlaybackUrl(env: Env, playbackId: string, seconds = 6 * 3600, lowRes = false): Promise<string | null> {
+  const token = await signToken(env, playbackId, "v", seconds, lowRes ? { max_resolution: "270p" } : {});
   return token ? `https://stream.mux.com/${encodeURIComponent(playbackId)}.m3u8?token=${token}` : null;
 }
 

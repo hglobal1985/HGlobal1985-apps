@@ -217,7 +217,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "æ
   useEffect(() => {
     if (draft.kind !== "mux" || !lesson || !muxRef || !(courseId ?? lesson.courseId)) return setHlsUrl(null);
     let alive = true;
-    api<{ kind: string; url?: string }>("GET", `/courses/${courseId ?? lesson.courseId}/lessons/${lesson.id}/playback`)
+    api<{ kind: string; url?: string }>("GET", `/courses/${courseId ?? lesson.courseId}/lessons/${lesson.id}/playback?preview=1`)
       .then((r) => alive && setHlsUrl(r.kind === "hls" ? (r.url ?? null) : null))
       .catch(() => alive && setHlsUrl(null));
     return () => {

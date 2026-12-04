@@ -102,7 +102,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       const seg = { start: lesson.start_seconds, end: lesson.end_seconds, ...(resumeAt != null ? { resumeAt } : {}) };
       if (lesson.media_type === "youtube" && lesson.media_ref) return { kind: "youtube", videoId: lesson.media_ref, ...seg };
       if (lesson.media_type === "mux" && lesson.media_ref) {
-        const url = await muxPlaybackUrl(ctx.env, lesson.media_ref);
+        const url = await muxPlaybackUrl(ctx.env, lesson.media_ref, ctx.url.searchParams.get("preview") === "1" ? 3600 : undefined, ctx.url.searchParams.get("preview") === "1");
         if (!url) fail(503, "media_not_ready", "影片授權服務尚未設定，請稍後再試");
         return { kind: "hls", url, ...seg };
       }
