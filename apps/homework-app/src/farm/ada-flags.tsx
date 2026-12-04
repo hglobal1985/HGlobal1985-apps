@@ -69,7 +69,7 @@ export function useFlagList(country?: string | null): Market[] {
   }, [country]);
 }
 
-export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
+export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null; /** 整個畫面被放大幾倍（統一縮放）：手勢距離要除以它、國旗點陣要加密。 */ ui?: number }) {
   const list = useFlagList(country);
   const POLES = useMemo(() => polesOf(list), [list]);
   const first = 0;
@@ -155,11 +155,11 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
           touched.current = true;
           start.current = posRef.current;
         },
-        onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / DRAG, -0.3, ROWS - 0.7)),
-        onPanResponderRelease: (_, g) => fling((-g.vy * 1000) / STEP),
+        onPanResponderMove: (_, g) => set(clamp(start.current - g.dy / ui / DRAG, -0.3, ROWS - 0.7)),
+        onPanResponderRelease: (_, g) => fling((-g.vy * 1000) / ui / STEP),
         onPanResponderTerminate: () => glide(posRef.current),
       }),
-    [STEP, DRAG, fling, glide, set, stop],
+    [STEP, DRAG, ui, fling, glide, set, stop],
   );
 
   // 網頁：滑鼠滾輪＝前進後退（停手 0.3 秒後停到整對）
@@ -172,7 +172,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
       e.preventDefault();
       stop();
       const dy = Math.abs(e.deltaY);
-      set(clamp(posRef.current + (Math.sign(e.deltaY) * (dy + Math.max(0, dy - 120) * 1.5)) / (STEP * 3.2), -0.3, ROWS - 0.7)); // 用力滾（單次 120 以上）加速
+      set(clamp(posRef.current + (Math.sign(e.deltaY) * (dy + Math.max(0, dy - 120) * 1.5)) / ui / (STEP * 3.2), -0.3, ROWS - 0.7)); // 用力滾（單次 120 以上）加速
       clearTimeout(timer);
       timer = setTimeout(() => glide(posRef.current, 520), 300);
     };
@@ -181,7 +181,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
       el.removeEventListener("wheel", onWheel);
       clearTimeout(timer);
     };
-  }, [STEP, glide, set, stop]);
+  }, [STEP, ui, glide, set, stop]);
 
   const front = clamp(Math.round(pos), 0, ROWS - 1);
   const cur = list[front];
@@ -231,7 +231,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
               style={{ position: "absolute", [left ? "left" : "right"]: 4, top: 3, width: FLAG_W, height: Math.round(FLAG_W / m.ratio), transformOrigin: left ? "0% 0%" : "100% 0%" } as object}
             >
               <View style={{ position: "absolute", [left ? "left" : "right"]: 0, top: 0, width: tier, transform: [{ scale: FLAG_W / tier }], transformOrigin: left ? "0% 0%" : "100% 0%" } as object}>
-                <WavingFlag soft market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
+                <WavingFlag soft density={ui} market={m} width={tier} phase={r * 2 + side} anchor={left ? "left" : "right"} animated={r === front} />
               </View>
             </Squish>
           </View>

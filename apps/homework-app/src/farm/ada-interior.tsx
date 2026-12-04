@@ -51,12 +51,13 @@ export function wideGeom(width: number, height: number, left: number, reserveR: 
   return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
 }
 
-export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number }) {
-  const s = wide ? height / WIDE_H0 : width / W0;
+export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number }) {
+  const s = wide ? height / WIDE_H0 : (scale ?? width / W0);
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
   const wg = useMemo(() => (wide ? wideGeom(width, height, left, reserve, reserveLeft) : null), [wide, width, height, left, reserve, reserveLeft]);
-  const panels = wg ? wg.panels : PANELS;
+  // 直式：視窗比 390 寬時，四大基石排在中間（左右多出來的牆面延伸）
+  const panels = useMemo(() => (wg ? wg.panels : vw > W0 + 0.5 ? PANELS.map((p) => ({ ...p, x: p.x + (vw - W0) / 2 })) : PANELS), [wg, vw]);
   const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);

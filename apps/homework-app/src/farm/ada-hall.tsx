@@ -70,12 +70,20 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
     setTimeout(() => router.push(path as never), 320);
   };
   // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
-  const R = Math.min(box.w / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
-  const sc = box.w / 390;
+  // 橫式（電腦、iPad 橫式、手機橫式；杜杜龍 2026-12-03）：寬高比 1.2 以上才啟用——舞台依寬度攤開、國旗改彩旗串、功能鈕改左側弧形
+  const wide = box.w >= 560 && box.w / box.h >= 1.2;
+  // 「統一縮放」（杜杜龍 2026-12-04，橫式與直式都一樣）：所有元件（資訊卡、信箱、旗子、國名、按鈕）都照基準畫面的**設計座標**排
+  // （橫式 844×390、直式 390×700），視窗放大只算一個倍率 u，整個內容包在一個 scale(u) 的容器裡一起放大；dw×dh＝視窗尺寸 ÷ u 是設計座標的畫面大小。
+  // 新增元件一律放進這個容器、用設計座標排，不要在個別元件另寫放大程式。背景場景（牆、展板、光束）仍用像素，傳進去的位置要乘 u。
+  const u = wide ? clamp(Math.min(box.w / 844, box.h / 390), 0.8, 2.2) : clamp(Math.min(box.w / 390, box.h / 700), 0.9, 2.2);
+  const dw = box.w / u;
+  const dh = box.h / u;
+  // 國旗景深走廊：從「四大基石展板」底座下面開始（展板保持清晰、不被旗擋住），到下方功能按鈕上緣為止
+  const R = Math.min(dw / 2 - 40, 150); // 彩虹弧半徑（圓弧，按鈕之間不會互相蓋住）
   const DOWN = 10; // 四大基石展板位置（杜杜龍 2026-12-02：先上提過，之後又要求往下移一些）
-  const flagTop = Math.round(box.h * 0.27 + 18 * sc + DOWN); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡
+  const flagTop = Math.round(dh * 0.27 + 18 + DOWN / u); // 展板底座（深色橫條）的下緣；最遠的旗子貼在這裡（設計座標）
   // 弧形按鈕最上緣以上才是國旗走廊（國名標籤在走廊裡，不能被按鈕蓋住；杜杜龍 2026-12-02 回報 Mac 瀏覽器國名被遮）
-  const flagH = Math.max(150, Math.round(box.h - insets.bottom - (106 + R) - flagTop)); // 到弧形按鈕最上緣為止
+  const flagH = Math.max(150, Math.round(dh - insets.bottom / u - (106 + R) - flagTop)); // 到弧形按鈕最上緣為止
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
   const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
@@ -84,17 +92,10 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
     return () => clearTimeout(t);
   }, []);
   // B 款：六顆功能鈕排成彩虹弧，中央一顆大金色圓鈕＝我要交作業（選課程）
-  const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
+  const hubC = { x: dw / 2, y: dh - insets.bottom / u - 92 };
   const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換課程」的字、作業名牌同高（切齊）
   const act0 = act.data?.activity.title ?? "";
-  // 橫式（電腦、iPad 橫式、手機橫式；杜杜龍 2026-12-03）：寬高比 1.2 以上才啟用——舞台依寬度攤開、國旗改彩旗串、入口改底部一排；直式完全不變
-  const wide = box.w >= 560 && box.w / box.h >= 1.2;
   const [curFlag, setCurFlag] = useState<Market | null>(null);
-  // 橫式「統一縮放」（杜杜龍 2026-12-04）：所有元件都照「基準畫面 844×390」設計，視窗變大只算一個倍率 u，整個畫面（資訊卡、信箱、旗子、國名、按鈕）一起放大；
-  // 版面一律用設計座標（dw×dh＝視窗尺寸 ÷ u）排，不要在個別元件另寫放大程式。四大基石展板（背景場景）用像素，跟著同一組數字算。
-  const u = wide ? clamp(Math.min(box.w / 844, box.h / 390), 0.8, 2.2) : 1;
-  const dw = box.w / u;
-  const dh = box.h / u;
   const sz = 34; // 彩旗串每面旗的寬度（設計座標）
   const barTopY = 2 + insets.top / u; // 彩旗串貼近視窗上緣；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
   // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度）
@@ -136,9 +137,10 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
+      <HallInterior width={box.w} height={box.h} scale={wide ? undefined : u} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: u }], transformOrigin: "0 0" } as object}>
       {wide ? (
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: u }], transformOrigin: "0 0" } as object}>
+        <>
           {/* 國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在最左邊展板上方、選中的旗子在它正上方 */}
           {flagsOn ? (
             <>
@@ -161,14 +163,14 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
             );
           })}
           <SwitchHub x={hubX} y={hubY - hubR + 46 * kc} k={kc} onPress={() => setPanel("switch")} />
-        </View>
+        </>
       ) : (
         <>
           {hud}
           {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
           {flagsOn ? (
             <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
-              <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
+              <FlagDepth width={dw} height={flagH} ui={u} zoom={zoom} bottomGap={dh - flagTop - flagH} country={me?.country} />
             </View>
           ) : null}
           {buttons.map((b, i) => {
@@ -184,6 +186,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           <SwitchHub x={hubC.x} y={hubC.y} onPress={() => setPanel("switch")} />
         </>
       )}
+      </View>
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" && guestPanel ? guestPanel : null}
         {panel === "switch" && !guestPanel ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
