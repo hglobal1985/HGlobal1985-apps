@@ -7,7 +7,7 @@ import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
-import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const adminLessonRoutes: [string, RegExp, Handler][] = [
@@ -207,6 +207,17 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       const id = await createFileMaterial(ctx, admin, courseId, { name: finalName, key, size: shrunk.size, contentType: shrunk.type, attType: kind.type, audit: "material.file_upload" });
       return ctx.url.searchParams.get("lite") === "1" ? { id } : courseDetail(ctx, courseId);
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/courses\/([\w-]+)\/material-audio$/,
+    async (ctx, [courseId]) => {
+      // 上傳音檔當教材：先建立教材，再用 /admin/lessons/:id/audio/* 分段上傳（單檔最大 2GB），完成後點擊直接線上播放。
+      const admin = await requireCourseManager(ctx, courseId);
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 120);
+      if (!/\.(m4a|mp3|wav|aac|ogg|oga|opus|flac|weba|amr|aif|aiff|caf)$/i.test(name)) return fail(400, "audio_type_not_allowed", "這不是支援的音檔格式（m4a、mp3、wav、aac、ogg、flac…）");
+      return { id: await createAudioMaterial(ctx, admin, courseId, name) };
     },
   ],
   [

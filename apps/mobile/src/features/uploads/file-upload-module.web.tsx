@@ -4,7 +4,8 @@ import { useApi } from "@/state/session";
 import { cropCompress, loadImage } from "@/features/admin/image-tools";
 import { AppText, Button, NoticeBox } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
-import { COMPRESSIBLE, FILE_ACCEPT, FILE_TOO_BIG, fileProblem } from "@/features/uploads/file-rules";
+import { AUDIO_EXT, COMPRESSIBLE, FILE_ACCEPT, FILE_TOO_BIG, audioType, fileProblem } from "@/features/uploads/file-rules";
+import { uploadPickedAudio } from "@/features/admin/audio-upload";
 import { pickFromMyDrive, preloadGooglePicker } from "./google-picker.web";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 
@@ -39,7 +40,10 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
     setErrors([]);
     const bad: string[] = [];
     let last: CourseDetail | null = null;
+    let audioDone = false;
     try {
+      // 新教材會放在最上面：用檔名由大到小處理，做完 01 在最上面、依序往下（音檔一次上傳一整批時）。
+      files = [...files].sort((a, b) => b.name.localeCompare(a.name, "zh-Hant", { numeric: true }));
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const problem = fileProblem(f.name, f.type, f.size, fileMaxMb);
@@ -50,6 +54,13 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
         const label = `上傳中（${i + 1}／${files.length}）：${f.name}`;
         setProg({ label, pct: 0 });
         try {
+          if (AUDIO_EXT.test(f.name)) {
+            // 音檔：建立教材後分段上傳；完成後點擊直接在頁面線上播放（杜杜龍 2026-12-04）
+            const { id } = await api<{ id: string }>("POST", `/admin/courses/${courseId}/material-audio?name=${encodeURIComponent(f.name)}`);
+            await uploadPickedAudio(id, { file: f, name: f.name, contentType: audioType(f.name, f.type) }, (pct) => setProg({ label, pct: Math.round(pct * 100), detail: `${(f.size / 1024 ** 2).toFixed(1)} MB` }));
+            audioDone = true;
+            continue;
+          }
           let blob: Blob = f;
           let name = f.name;
           if (COMPRESSIBLE.test(f.name)) {
@@ -73,6 +84,7 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
       setProg(null);
       setErrors(bad);
     }
+    if (audioDone) last = await api<CourseDetail>("GET", `/courses/${courseId}`).catch(() => last);
     if (last) onUploaded(last, bad.length > 0);
   };
 
