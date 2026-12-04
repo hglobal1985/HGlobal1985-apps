@@ -5,7 +5,7 @@ import { HQ_UNIT, type CourseDetail, type CourseCan, type AttachmentType, type C
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { itemIconType } from "../link-rules.ts";
-import { type Ctx, type Session, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, notify, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
+import { type Ctx, type Session, flatTitle, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, notify, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
@@ -375,7 +375,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
         ? { section: true, ...(l.link_block_id ? { linkedBlockId: l.link_block_id, linkedCourseId: sourceCourseOf.get(l.id) } : {}), inSheet: l.in_sheet === 1, categories: l.categories, brandId: l.brand_id, brandName: ctx.brands?.find((b) => b.id === l.brand_id)?.name ?? null, brand: brandForBlock(ctx, l.brand_id, l.cover_key), ...(l.link_block_id && lockOf(l)?.locked ? { blockLocked: true, lockLines: lockOf(l)!.lines } : {}), ...(photoKeyOf.has(l.id) ? (() => { const all = photosOf.get(photoKeyOf.get(l.id)!) ?? []; return { photoKey: photoKeyOf.get(l.id), photoCount: all.length, photos: all }; })() : {}) }
         : {}),
       ...(l.is_full === 1 ? { full: true } : {}),
-      title: l.title,
+      title: l.kind === "section" ? flatTitle(l.title) : l.title,
+      ...(l.kind === "section" && l.title.includes("\n") ? { coverTitle: l.title } : {}), // 封面文字與編輯面板用：保留區塊名稱的換行
       minutes: l.duration_minutes,
       completed: completed.has(l.id),
       kind: l.media_type === "audio" ? ("audio" as const) : ("video" as const),

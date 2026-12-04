@@ -75,13 +75,13 @@ export function LessonSheet({ course, lesson, onClose }: { course: CourseDetail;
 export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseDetail; lesson?: Lesson; onClose: () => void }) {
   const { c } = useTheme();
   const { invalidate } = useSession();
-  const [title, setTitle] = useState(lesson?.title ?? "");
+  const [title, setTitle] = useState(lesson?.coverTitle ?? lesson?.title ?? "");
   const [inSheet, setInSheet] = useState(lesson ? lesson.inSheet !== false : true);
   const [brandId, setBrandId] = useState(lesson?.brandId ?? "");
   const [cats, setCats] = useState(lesson?.categories ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = !lesson || title.trim() !== lesson.title || inSheet !== (lesson.inSheet !== false) || brandId !== (lesson.brandId ?? "") || cats !== (lesson.categories ?? "");
+  const dirty = !lesson || title.trim() !== (lesson.coverTitle ?? lesson.title) || inSheet !== (lesson.inSheet !== false) || brandId !== (lesson.brandId ?? "") || cats !== (lesson.categories ?? "");
   const submit = async () => {
     const clean = title.replace(/\r/g, "").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{2,}/g, "\n").trim(); // 換行最多一行、去掉換行前後空白
     if (!clean) return setError("請輸入區塊名稱");
@@ -106,7 +106,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
       </AppText>
       <TextInput value={title} onChangeText={setTitle} placeholder="例如：紐崔萊、雅姿" placeholderTextColor={c.textMuted} accessibilityLabel="區塊名稱" maxLength={60} multiline blurOnSubmit={false} textAlignVertical="top" style={[styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.surface, minHeight: 72, paddingTop: space.sm }, type.body]} />
       <AppText variant="caption" tone="muted">
-        想讓名稱在某處換行，直接按鍵盤的「換行」即可（例如「第一天」換行「下午」）；畫面上會照你換的行顯示。
+        想讓「封面文字」換行，直接按鍵盤的「換行」即可（例如「第一天」換行「下午」）；只有封面文字會照你換的行顯示，其他地方一律單行。
       </AppText>
       <Check label="顯示在上拉選單（學員從寰宇大學點進來時，選單會列出這個區塊）" value={inSheet} onChange={setInSheet} />
       {inSheet ? (

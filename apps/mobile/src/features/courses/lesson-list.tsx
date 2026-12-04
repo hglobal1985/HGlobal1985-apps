@@ -139,7 +139,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
                   <BrandCover brand={b.head.brand} fill />
                 ) : (
                   // 沒有封面圖：直接用文字當封面（杜杜龍 2026-11-18）
-                  <CourseCover theme="" label="" title={b.head.title} fill />
+                  <CourseCover theme="" label="" title={b.head.coverTitle ?? b.head.title} fill />
                 )}
                 {/* 素材數＋展開／收起箭頭膠囊（杜杜龍 2026-11-18 款式 5） */}
                 <View style={{ position: "absolute", right: 6, bottom: 6, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(255,255,255,0.92)", borderWidth: 1, borderColor: c.accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }} accessibilityLabel={`${b.items.filter(shown).length}個教材，${on ? "已展開" : "已收起"}`}>
