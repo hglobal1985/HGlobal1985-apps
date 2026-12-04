@@ -110,3 +110,4 @@
 - **系列卡可指定上拉選單標題與排序方向（杜杜龍 2026-12-04）**：編輯系列卡（系列頁編輯模式）新增兩個設定，存在 `series_settings.sheet_title`（`date` 日期＝預設／`name` 教材名稱）、`sheet_order`（`desc` 遞減＝最新在上＝預設／`asc` 遞增）（migration 0158；`useSeriesSettings().sheetOf(series)`）。標題選日期時用 `SheetRow` 的 `fitTitle`：日期強制一列、字太長自動縮小。排序方向同時套用在系列頁與上拉選單（`seriesOrdered(items, order)`）。
 - **系列卡上拉選單可移除重複文字（杜杜龍 2026-12-04）**：編輯系列卡的「上拉選單要移除的文字」（`series_settings.sheet_strip`，migration 0159，多個用「、」分開），上拉選單的名稱會把這些字拿掉（`series-sheet.tsx` 的 `stripText`；全部拿光就保留原名稱）。只影響上拉選單的顯示，不改課程本身名稱。
 - **系列上拉選單：尚未開始的膠囊下方顯示「倒數 N 天」（杜杜龍 2026-12-04）**：`series-sheet.tsx` 的 `StatusChip`，10px 小字、一行、寬度同膠囊。
+- 倒數天數文字顏色＝膠囊底色（跟著「設定」的緞帶顏色同步，杜杜龍 2026-12-04）。
