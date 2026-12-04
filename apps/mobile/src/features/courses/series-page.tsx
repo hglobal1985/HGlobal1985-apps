@@ -78,9 +78,10 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   }, [data]);
   const withHidden = useMemo(() => all.map((x) => (x.id in hiddenOver ? { ...x, seriesHidden: hiddenOver[x.id]! } : x)), [all, hiddenOver]);
   const shown = editing ? withHidden : withHidden.filter((x) => !x.seriesHidden);
-  const ordered = (items: CourseSummary[]) => seriesOrdered(items); // 一律日期最新在上（杜杜龍 2026-12-04，不再手動排序）
-  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown]);
-  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown]);
+  const sheetOpt = settings.sheetOf(series);
+  const ordered = (items: CourseSummary[]) => seriesOrdered(items, sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
+  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, sheetOpt.order]);
+  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, sheetOpt.order]);
   const toggleHide = (x: CourseSummary) => {
     const next = !x.seriesHidden;
     setHiddenOver((o) => ({ ...o, [x.id]: next }));
@@ -95,7 +96,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc" }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -190,6 +191,15 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 </View>
                 <Field label="系列標題（只改顯示的名稱）" value={titleDraft ?? shownTitle} onChange={setTitleDraft} placeholder={series} />
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
+                <View style={{ gap: space.xs }}>
+                  <AppText variant="callout">上拉選單的標題</AppText>
+                  <SegmentTabs options={[{ key: "date" as const, label: "日期" }, { key: "name" as const, label: "教材名稱" }]} value={sheetOpt.title} onChange={(v) => saveSettings({ sheetTitle: v }, v === "date" ? "標題改用日期" : "標題改用教材名稱")} />
+                  <AppText variant="caption" tone="muted">選日期時，日期固定一列，太長會自動縮小字體。</AppText>
+                </View>
+                <View style={{ gap: space.xs }}>
+                  <AppText variant="callout">梯次排序</AppText>
+                  <SegmentTabs options={[{ key: "desc" as const, label: "遞減（新→舊）" }, { key: "asc" as const, label: "遞增（舊→新）" }]} value={sheetOpt.order} onChange={(v) => saveSettings({ sheetOrder: v }, v === "desc" ? "改為遞減" : "改為遞增")} />
+                </View>
               </>
             )}
             <Button variant="secondary" icon="image-outline" label="封面圖（直式＋橫式）" onPress={() => setCoverOpen(true)} fullWidth />

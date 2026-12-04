@@ -17,6 +17,7 @@ import { ribbonsFor } from "./ribbons";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { seriesOrdered } from "./sort";
+import { useSeriesSettings } from "./series-settings";
 import { afterSheetClose } from "@/lib/sheet-back";
 
 
@@ -134,6 +135,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
   const thumb = useThumb();
   const admin = useSession().member?.role === "admin";
   const links = useApi<{ kind: string; value: string; slug: string }[]>(showAllSeries ? "/short-links" : null);
+  const opt = useSeriesSettings().sheetOf(showAllSeries ?? ""); // 杜杜龍 2026-12-04：每個系列可指定上拉選單標題（日期／教材名稱）與排序方向
   /** 顯示該系列全部梯次（全部展開）：有設定短網址就用短網址，沒有用 /series/系列名稱。 */
   const showAll = () => {
     onClose();
@@ -149,7 +151,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
         {showAllSeries ? <SheetAction label="顯示全部" accessibilityLabel={`顯示「${showAllSeries}」全部梯次`} onPress={showAll} /> : null}
       </View>
       <SheetScroll>
-        {seriesOrdered(items).filter((x) => !hideEmptyInSheet(x, x.materialCount, admin)).map((x) => (
+        {seriesOrdered(items, opt.order).filter((x) => !hideEmptyInSheet(x, x.materialCount, admin)).map((x) => (
           <SheetRow
             key={x.id}
             accessibilityLabel={`${x.title} ${x.eventStart ?? ""}`}
@@ -163,8 +165,9 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
               </SheetThumb>
             }
             // 素材：清單卡名稱＋素材數量（只顯示數字）；課程梯次：日期＋名稱＋狀態標籤（杜杜龍 2026-11-18）
-            title={x.isList ? x.title : `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}`}
-            subtitle={x.isList ? undefined : x.title}
+            title={x.isList ? x.title : opt.title === "name" ? x.title : `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}`}
+            subtitle={x.isList ? undefined : opt.title === "name" ? `${x.eventStart ? eventDays(x.eventStart, x.eventEnd) : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}` : x.title}
+            fitTitle={!x.isList && opt.title === "date"}
             count={x.isList ? x.materialCount : undefined}
             right={x.isList ? undefined : <StatusChip course={x} />}
           />

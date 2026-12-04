@@ -292,8 +292,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/series-settings$/,
     async (ctx) => {
-      const { results } = await ctx.db.prepare("SELECT series, title, show_in_all FROM series_settings").all<{ series: string; title: string; show_in_all: number }>();
-      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1 }));
+      const { results } = await ctx.db.prepare("SELECT series, title, show_in_all, sheet_title, sheet_order FROM series_settings").all<{ series: string; title: string; show_in_all: number; sheet_title: string; sheet_order: string }>();
+      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1, sheetTitle: r.sheet_title === "name" ? "name" : "date", sheetOrder: r.sheet_order === "asc" ? "asc" : "desc" }));
     },
   ],
   [

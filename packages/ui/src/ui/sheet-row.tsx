@@ -12,13 +12,13 @@ import { fadedStyle } from "./fade-style";
  * **放大的向右箭頭**（`chevron`，預設有；25 像素）。列與列之間用細線分隔、整列最小觸控高度一致。
  * 要改列高、箭頭大小、數量膠囊樣式只改這個檔案；新增任何上拉選單的點選列一律用它，不可再自己畫「›」或「有N個…」。
  */
-export function SheetRow({ leading, title, subtitle, count, right, onPress, faded, disabled, chevron = true, accessibilityLabel }: { leading?: ReactNode; title: string; subtitle?: string; count?: number; right?: ReactNode; onPress?: () => void; faded?: boolean; disabled?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
+export function SheetRow({ leading, title, subtitle, count, right, onPress, faded, disabled, chevron = true, accessibilityLabel, fitTitle }: { /** 標題強制一列、字太長自動縮小（例如日期）。 */ fitTitle?: boolean; leading?: ReactNode; title: string; subtitle?: string; count?: number; right?: ReactNode; onPress?: () => void; faded?: boolean; disabled?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.row, { borderTopColor: c.border }, faded ? fadedStyle : null, disabled ? { opacity: 0.4 } : null]}>
       {leading}
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="body" style={{ fontWeight: "700" }} numberOfLines={2}>
+        <AppText variant="body" style={{ fontWeight: "700" }} numberOfLines={fitTitle ? 1 : 2} adjustsFontSizeToFit={fitTitle} minimumFontScale={fitTitle ? 0.5 : undefined}>
           {title}
         </AppText>
         {subtitle ? (

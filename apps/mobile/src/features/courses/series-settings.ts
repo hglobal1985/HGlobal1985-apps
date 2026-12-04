@@ -18,6 +18,8 @@ export function useSeriesSettings() {
       reload: list.reload,
       /** 系列顯示的名稱（有設定標題就用標題）。 */
       titleOf: (series: string) => map.get(series)?.title?.trim() || series,
+      /** 上拉選單的標題用日期或教材名稱、梯次排序方向（預設：日期、遞減＝最新在上）。 */
+      sheetOf: (series: string) => ({ title: map.get(series)?.sheetTitle ?? "date", order: map.get(series)?.sheetOrder ?? "desc" }) as { title: "date" | "name"; order: "desc" | "asc" },
       /** 設定裡的「顯示在所有系列」（沒設定過＝顯示）。 */
       showInAll: (series: string) => map.get(series)?.showInAll !== false,
       /** 這個系列在第一層（所有系列）看得到嗎：未分類只有超級管理員；關掉「顯示在所有系列」的只有超級管理員。 */
