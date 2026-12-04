@@ -21,9 +21,9 @@ import { loadImageUrl } from "@/features/admin/image-tools";
  */
 export type PickedCover = { img: HTMLImageElement; /** 挑的是未使用的檔案：儲存成功後呼叫 deleteUnusedCover 刪掉它。 */ consumeKey?: string };
 
-type Card = { kind: "series" | "course" | "list"; id: string; title: string; edmUrl: string | null; coverUrl: string | null };
+type Card = { kind: "series" | "course" | "list" | "person"; id: string; title: string; edmUrl: string | null; coverUrl: string | null };
 type Unused = { key: string; label: string; size: number; uploadedAt: string | null };
-type Library = { unused: Unused[]; unusedTotal: number; series: Card[]; courses: Card[]; lists: Card[] };
+type Library = { unused: Unused[]; unusedTotal: number; series: Card[]; courses: Card[]; lists: Card[]; /** 人物封面：音檔教材專屬封面。 */ people?: Card[] };
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("zh-TW", { year: "numeric", month: "numeric", day: "numeric" }) : "");
@@ -187,6 +187,7 @@ function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (
                 只列出最新的 {lib.unused.length} 個；刪除一些之後，其餘的會陸續出現。
               </AppText>
             ) : null}
+            {cards("人物封面", lib.people ?? [])}
             {cards("系列卡的封面", lib.series)}
             {cards("教材卡的封面", [...lib.courses, ...lib.lists])}
           </>

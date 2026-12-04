@@ -62,15 +62,18 @@ export async function listUnusedCovers(db: D1Database, bucket: R2Bucket): Promis
   return { items: out.slice(0, 300), total: out.length };
 }
 
-export type InUseCard = { kind: "series" | "course" | "list"; id: string; title: string; edmKey: string | null; coverKey: string | null; version: number };
+export type InUseCard = { kind: "series" | "course" | "list" | "person"; id: string; title: string; edmKey: string | null; coverKey: string | null; version: number };
 
 /** 正在使用封面的系列卡、課程卡、清單卡（三種分開，畫面分區顯示）。 */
 export async function listInUseCards(db: D1Database): Promise<InUseCard[]> {
-  const [series, courses] = await db.batch([
+  const [series, courses, people] = await db.batch([
     db.prepare("SELECT a.series AS id, COALESCE(NULLIF(s.title, ''), a.series) AS title, a.edm_key, a.cover_key, a.art_version AS v FROM series_art a LEFT JOIN series_settings s ON s.series = a.series WHERE a.edm_key IS NOT NULL OR a.cover_key IS NOT NULL ORDER BY a.series"),
     db.prepare("SELECT id, title, is_list, edm_key, cover_key, art_version AS v FROM courses WHERE (edm_key IS NOT NULL OR cover_key IS NOT NULL) AND status <> 'archived' ORDER BY title"),
+    // 人物封面：音檔教材專屬封面（杜杜龍 2026-12-04）
+    db.prepare("SELECT l.id AS id, l.title AS title, l.sharer AS sharer, l.cover_key, l.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.sharer, l.title LIMIT 300"),
   ]);
   const cards: InUseCard[] = [];
+  for (const r of people!.results as { id: string; title: string; sharer: string; cover_key: string | null; v: number | null }[]) cards.push({ kind: "person", id: r.id, title: r.sharer ? `${r.sharer}｜${r.title}` : r.title, edmKey: null, coverKey: r.cover_key, version: r.v ?? 0 });
   for (const r of series!.results as { id: string; title: string; edm_key: string | null; cover_key: string | null; v: number | null }[]) cards.push({ kind: "series", id: r.id, title: r.title, edmKey: r.edm_key, coverKey: r.cover_key, version: r.v ?? 1 });
   for (const r of courses!.results as { id: string; title: string; is_list: number; edm_key: string | null; cover_key: string | null; v: number | null }[]) cards.push({ kind: r.is_list === 1 ? "list" : "course", id: r.id, title: r.title, edmKey: r.edm_key, coverKey: r.cover_key, version: r.v ?? 1 });
   return cards;

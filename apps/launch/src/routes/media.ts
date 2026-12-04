@@ -327,7 +327,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const [unused, cards] = await Promise.all([listUnusedCovers(ctx.db, bucket), listInUseCards(ctx.db)]);
       const card = (c: InUseCard) => ({ kind: c.kind, id: c.id, title: c.title, edmUrl: c.edmKey ? pubUrl(c.edmKey, c.version) : null, coverUrl: c.coverKey ? pubUrl(c.coverKey, c.version) : null });
-      return { unused: unused.items, unusedTotal: unused.total, series: cards.filter((c) => c.kind === "series").map(card), courses: cards.filter((c) => c.kind === "course").map(card), lists: cards.filter((c) => c.kind === "list").map(card) };
+      return { unused: unused.items, unusedTotal: unused.total, series: cards.filter((c) => c.kind === "series").map(card), courses: cards.filter((c) => c.kind === "course").map(card), lists: cards.filter((c) => c.kind === "list").map(card), people: cards.filter((c) => c.kind === "person").map(card) };
     },
   ],
   [
