@@ -27,8 +27,8 @@ export const buntingBottom = (sz: number) => Math.round(5 + sz * 0.8 + sz * BIG 
 /** 彩旗串需要的總高度（旗繩下垂＋最大那面旗＋留白），讓外面決定放在哪裡、舞台留多少空間。 */
 export const buntingHeight = (sz: number) => Math.round(sz * 0.8 + sz * BIG * 0.7 + 16);
 
-/** rightClear＝右上角國名文字佔的寬度：旗子走進那一帶就淡出，免得文字壓在旗子上。 */
-export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number }) {
+/** rightClear＝右上角國名文字佔的寬度、leftClear＝左上角資訊卡與信箱佔的寬度：旗子走進那兩帶就淡出（杜杜龍 2026-12-04：旗子不要從資訊卡後面冒出來）。 */
+export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number }) {
   const list = useFlagList(country);
   const N = list.length;
   const pitch = sz * 1.45; // 相鄰兩面旗的間距
@@ -157,7 +157,10 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0 
     const x = width / 2 + off * pitch + Math.sign(off) * sz * 0.8 * Math.min(1, Math.abs(off)); // 被選中的放大了，兩邊稍微讓開
     if (x < -FW || x > width + FW) continue;
     // 旗子右緣走進右上角國名的範圍就淡出
-    const fade = rightClear ? clamp(1 - (x + (sz * (1 + (BIG - 1) * t)) / 2 - (width - rightClear)) / (sz * 0.8), 0, 1) : 1;
+    const half2 = (sz * (1 + (BIG - 1) * t)) / 2;
+    const fr = rightClear ? clamp(1 - (x + half2 - (width - rightClear)) / (sz * 0.8), 0, 1) : 1;
+    const fl = leftClear ? clamp(1 - (leftClear - (x - half2)) / (sz * 0.8), 0, 1) : 1;
+    const fade = t > 0.5 ? 1 : Math.min(fr, fl); // 被選中的那面永遠看得到
     if (fade <= 0) continue;
     items.push({ abs, m, off, t, x, fade });
   }
@@ -226,13 +229,13 @@ export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0 
  */
 export function CountryLabel({ m, maxWidth }: { m: Market | null; maxWidth: number }) {
   if (!m) return null;
-  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 16, 32);
+  const fs = clamp(Math.floor((maxWidth - 150) / (m.name.length + 0.4)), 14, 24);
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${m.name}安麗官方網站`} onPress={() => openSite(m)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, maxWidth }}>
       <Text numberOfLines={1} style={[engraved, { fontSize: fs, letterSpacing: 2, color: "#5e3f12", flexShrink: 1 }]}>{m.name}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 }}>
-        <Text style={{ fontSize: 15, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
-        <SvgXml xml={LINK_ICON} width={18} height={18} />
+        <Text style={{ fontSize: 13, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
+        <SvgXml xml={LINK_ICON} width={16} height={16} />
       </View>
     </Pressable>
   );

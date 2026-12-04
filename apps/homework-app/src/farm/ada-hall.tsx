@@ -33,6 +33,8 @@ type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 type HallKey = Exclude<Tab, "show"> | "garden";
 
 /** 一門課程的交誼廳（網址是 `/` 或 `/<課程編號>`，見 app/[n].tsx 與 app/(tabs)/index.tsx）。 */
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
 export function CourseHall({ id: courseId, guestPanel }: { id: string | null; guestPanel?: ReactNode }) {
   // id＝null：還沒加入任何課程的人也看得到交誼廳（杜杜龍 2026-12-02）；六顆功能鈕與中央鈕都只開「我要交作業」選課程
   const id = courseId ?? "";
@@ -92,8 +94,9 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
   const barTopY = insets.top + 2; // 彩旗串貼近視窗上緣（杜杜龍 2026-12-03）；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
   const pitchB = Math.min(80, (box.w / 2 - 110) / 3); // 底部入口列：每顆鈕佔的寬度
-  const barH = 92;
-  const barY = box.h - insets.bottom - 12 - barH;
+  const kd = clamp(box.h / 560, 0.8, 1); // 底部入口列的縮放：矮的螢幕（手機橫式）壓矮，不蓋住牆上的四塊面板（杜杜龍 2026-12-04）
+  const barH = Math.round(92 * kd);
+  const barY = box.h - insets.bottom - 8 - barH;
   const cta = 66; // 中央「我要交作業」左右各留的寬度
   const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
@@ -107,7 +110,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
       {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
       {wide && flagsOn ? (
         <>
-          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} rightClear={labelW + 24} />
+          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} rightClear={labelW + 24} leftClear={308} />
           <View pointerEvents="box-none" onLayout={(e) => setLabelW(Math.ceil(e.nativeEvent.layout.width) + 12)} style={{ position: "absolute", right: 12, top: insets.top + 6, height: 48, justifyContent: "center", alignItems: "flex-end", maxWidth: Math.max(180, box.w - 350) }}>
             <CountryLabel m={curFlag} maxWidth={Math.max(180, box.w - 350)} />
           </View>
@@ -126,12 +129,12 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
           {buttons.map((b, i) => {
             const x = i < 3 ? box.w / 2 - cta - pitchB * (2.5 - i) : box.w / 2 + cta + pitchB * (i - 3 + 0.5);
             return (
-              <View key={b.key} style={{ position: "absolute", left: x - 32, top: barY + 12, width: 64, alignItems: "center" }}>
+              <View key={b.key} style={{ position: "absolute", left: x - 32, top: barY + Math.round((barH - 72 * kd) / 2), width: 64, alignItems: "center", transform: [{ scale: kd }], transformOrigin: "50% 0%" } as object}>
                 <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => press(b)} />
               </View>
             );
           })}
-          <SwitchHub x={box.w / 2} y={barY + 10} onPress={() => setPanel("switch")} />
+          <SwitchHub x={box.w / 2} y={barY + 46 - Math.round(20 * kd)} k={kd} onPress={() => setPanel("switch")} />
         </>
       ) : (
         <>
@@ -170,9 +173,9 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
 }
 
 /** 中央的大金色圓鈕＝我要交作業（杜杜龍 2026-12-02：原「切換課程」；按鈕下方不再顯示課程名稱）；點了選要交哪一門作業。 */
-function SwitchHub({ x, y, onPress }: { x: number; y: number; onPress: () => void }) {
+function SwitchHub({ x, y, onPress, k = 1 }: { x: number; y: number; onPress: () => void; k?: number }) {
   return (
-    <View style={{ position: "absolute", left: x - 70, top: y - 46, width: 140, alignItems: "center" }} pointerEvents="box-none">
+    <View style={{ position: "absolute", left: x - 70, top: y - 46, width: 140, alignItems: "center", transform: [{ scale: k }], transformOrigin: "50% 0%" } as object} pointerEvents="box-none">
       <Squish onPress={onPress} accessibilityRole="button" accessibilityLabel="我要交作業，選擇要交的課程">
         <View style={{ alignItems: "center" }}>
           <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: "#ffc928", borderWidth: 4, borderColor: "#4a3a5a", alignItems: "center", justifyContent: "center", shadowColor: "#ffe27a", shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 6 }}>
