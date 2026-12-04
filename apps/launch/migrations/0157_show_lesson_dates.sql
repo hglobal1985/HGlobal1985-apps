@@ -1,0 +1,1 @@
+ALTER TABLE courses ADD COLUMN show_lesson_dates INTEGER NOT NULL DEFAULT 0;

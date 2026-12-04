@@ -61,7 +61,8 @@ export function MetaLine({ date, text, sharers }: { date?: string; text?: string
       ) : null}
     </View> : null}
     {sharers?.map((x, i) => (
-      <AppText key={i} variant="callout" tone="muted" style={styles.metaText}>
+      // 只有一位：名字、獎銜、職稱強制同一列（杜杜龍 2026-12-04）；多位：每位一行、不截斷。
+      <AppText key={i} variant="callout" tone="muted" numberOfLines={sharers.length === 1 ? 1 : undefined} style={styles.metaText}>
         <Text style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
         {x.detail ? ` · ${x.detail}` : ""}
       </AppText>

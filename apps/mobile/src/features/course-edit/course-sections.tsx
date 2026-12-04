@@ -258,7 +258,7 @@ function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
 
 // ---------- 時間與地點 ----------
 function WhenSheet({ course, onClose, onSaved }: SheetProps) {
-  const init = { eventStart: course.eventStart ?? "", eventEnd: course.eventEnd ?? "", location: course.location, locationNone: course.locationNone, isOnline: course.isOnline };
+  const init = { eventStart: course.eventStart ?? "", eventEnd: course.eventEnd ?? "", location: course.location, locationNone: course.locationNone, showLessonDates: !!course.showLessonDates, isOnline: course.isOnline };
   const [f, setF] = useState(init);
   const locations = useApi<string[]>("/admin/locations");
   const { save, busy, error } = useCourseSave(course, onSaved);
@@ -275,6 +275,7 @@ function WhenSheet({ course, onClose, onSaved }: SheetProps) {
       </AppText>
       <Field label="地點" value={f.location} onChange={(v) => setF((x) => ({ ...x, location: v }))} placeholder="例如：台北總部教室" />
       <Check label="不顯示地點" value={f.locationNone} onChange={(v) => setF((x) => ({ ...x, locationNone: v }))} />
+      <Check label="教材列顯示活動日期（預設不顯示）" value={f.showLessonDates} onChange={(v) => setF((x) => ({ ...x, showLessonDates: v }))} />
       <Check label="線上課程（地點顯示「線上課程」）" value={f.isOnline} onChange={(v) => setF((x) => ({ ...x, isOnline: v }))} />
       {!f.locationNone && !f.isOnline && locations.data?.length ? <Chips title="已有的場地（點一下帶入）" label="已有的場地" options={locations.data.map((x) => ({ key: x, label: x }))} value={f.location} onChange={(v) => setF((x) => ({ ...x, location: v }))} /> : null}
     </EditSheet>

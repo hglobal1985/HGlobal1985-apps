@@ -58,7 +58,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress }
               }
               highlight={playing}
               title={`${lesson.position}. ${lesson.title}`}
-              meta={<MetaLine date={lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={soon ? undefined : sharerList(lesson)} />}
+              meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={soon ? undefined : sharerList(lesson)} />}
               actions={soon ? undefined : <RowActions course={course} lesson={lesson}>{chapters.length >= 2 ? <ChapterShare course={course} lesson={lesson} /> : null}</RowActions>}
               onPress={lesson.locked || soon ? onBlockedPress : playing ? () => engine.toggle() : () => (onPlay ? onPlay(lesson.id) : router.push(lessonHref(course.id, lesson.id) as never))} // 正在播放的這一列再點一下＝暫停／繼續
             />
