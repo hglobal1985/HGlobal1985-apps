@@ -233,7 +233,11 @@ export async function handleWebReturn(): Promise<{ back: string } | null> {
   let pending: Pending | null = null;
   try { pending = raw ? (JSON.parse(raw) as Pending) : null; } catch { /* 壞掉的暫存當作沒有 */ }
   // 不再限制登入要在幾分鐘內完成（杜杜龍 2026-11-21 取消登入逾時）；只驗證 state 相符，一次性 nonce 由會員中心判斷
-  if (!pending || pending.state !== q.get("state")) throw new CentralError(400, "state", "登入逾時，請再試一次");
+  if (!pending || pending.state !== q.get("state")) {
+    // 登出後會員中心導回來的網址是 #sso_none=1&state=（沒有 state）：只是「現在沒有共用登入」，不是錯誤，不可跳「登入逾時」（杜杜龍 2026-12-03 回報：每次登出都跳）
+    if (q.get("sso_none")) return null;
+    throw new CentralError(400, "state", "登入逾時，請再試一次");
+  }
   if (pending.purpose === "sso") {
     if (q.get("sso_none")) {
       if (memberId) await clearLocal();
