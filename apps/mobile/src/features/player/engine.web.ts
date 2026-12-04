@@ -129,7 +129,9 @@ function wire(el: HTMLMediaElement) {
     const t = snap.track;
     if (!t || !mine()) return;
     const { start } = segmentOf(t);
-    if (start && el.currentTime < start - 1) el.currentTime = start;
+    perfMark("元資料");
+    // hls.js 已用 startPosition 從起點開始抓，這裡再強制跳一次會讓它丟掉剛抓的片段重抓（安卓 2026-12-04 診斷：首段 1～2 秒就到，卻拖 4～12 秒才開始播）；只有原生 HLS／一般檔案才需要跳。
+    if (start && el.currentTime < start - 1 && !hlsVideo && !hlsAudio) el.currentTime = start;
     emit({ duration: Number.isFinite(el.duration) ? el.duration : snap.duration }); // 讀取中瓢蟲要一直轉到真的開始播放（playing 事件）
   });
   el.addEventListener("waiting", () => mine() && emit({ loading: true }));
@@ -210,8 +212,10 @@ function clearPendingReady(el: HTMLMediaElement | null) {
 let userPausedLoad = -1;
 function tryPlay(el: HTMLMediaElement, myLoad: number, n = 0) {
   if (snap.loadId !== myLoad || userPausedLoad === myLoad || !el.paused) return;
+  perfMark(n ? `重試${n}` : "呼叫播放");
   el.play().catch((e: unknown) => {
     if (snap.loadId !== myLoad || userPausedLoad === myLoad) return;
+    perfMark(`被拒${(e as { name?: string })?.name ?? ""}`);
     if (n >= 4) {
       emit({ loading: false });
       if ((e as { name?: string })?.name === "NotAllowedError") flashText("請再按一下播放鈕開始播放");
@@ -229,6 +233,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
   el.playbackRate = rateNow();
   clearPendingReady(el);
   const onReady = () => {
+    perfMark("可播");
     pendingReady.delete(el);
     if (snap.loadId !== myLoad) return;
     if (startAt && el.currentTime < startAt - 1) el.currentTime = startAt;

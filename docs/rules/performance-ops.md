@@ -33,3 +33,4 @@
 - **播放預熱（杜杜龍 2026-12-04）**：`engine.web.ts` 開 App 後 1.5 秒預先下載 hls.js 並對 stream.mux.com 預先連線，縮短手機按播放到出畫面的等待。實機速度未驗證。
 - **迷你播放器換教材後回封面、自動播放重試（杜杜龍 2026-12-04）**：①`app/course/[id].tsx`：stayMini 狀態下，頁面「離開過頂端再回到頂端」就解除 stayMini，播放器回到封面位置；②`engine.web.ts` `tryPlay`：自動播放失敗最多重試 4 次（MANIFEST_PARSED 與 canplay 都會觸發），使用者按暫停就停止；全失敗且被擋才提示「請再按一下播放鈕」。實機未驗證。
 - **播放器內讀取瓢蟲與等待診斷（杜杜龍 2026-12-04）**：`player-layer.web.tsx` 在影片畫面正中央（大播放器、迷你播放器、小圓圖）疊 `LoadingLadybug`，轉到真的開始播放（`playing` 事件）才消失，`loadedmetadata` 不再清掉 loading。`player/perf.ts`：網址加 `?perf=1` 開啟診斷，播放開始時顯示「授權／清單／畫質表／首段／開始」累計秒數（`?perf=0` 關閉），用來找安卓慢在哪一段。
+- **安卓起播空窗（杜杜龍 2026-12-04 實測）**：診斷顯示首段 1～2 秒就到，但「開始播放」拖 2～14 秒；`engine.web.ts` 的 `loadedmetadata` 不再對 hls.js 影片強制 `currentTime = start`（hls.js 已用 `startPosition`，重複跳轉會丟掉剛抓的片段）；`?perf=1` 診斷新增「元資料／呼叫播放／重試N／被拒X／可播」。
