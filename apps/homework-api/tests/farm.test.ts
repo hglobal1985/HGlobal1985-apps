@@ -132,7 +132,7 @@ test("花園功能：自選小屋、送禮、日誌、任務與金幣、商店�
   assert.equal((await call<{ total: number }>("amy", "GET", `/activities/${id}`)).data.total, 10, "買東西不扣成績");
 
   // 排行：個人名次預設不顯示
-  let rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
+  const rank = (await call<RankView>("bob", "GET", `/activities/${id}/ranking`)).data;
   assert.equal(rank.houses[0].id, g1);
   assert.equal(rank.houses[0].total, 10);
   assert.equal(rank.houses[0].rank, 1);

@@ -205,3 +205,4 @@
 - 展板位置的計算全部在 `src/farm/ada-panels.ts`（純函式，不依賴 React Native）：`PANELS`（手機）、`portraitPanels`（平板直式）、`widePanels`（橫式）、`fitSize`／`uniformSize`（字級）。`ada-interior.tsx` 只負責畫。
 - 繳作業 App 有自動測試了：`npm test -w @homework/app`（`apps/homework-app/tests/`，型別另用 `tests/tsconfig.json` 檢查；GitHub 檢查也會跑）。`panels.test.ts` 擋下展板超出畫面、重疊、字超出展板、平板高度沒有層次。改展板數字要讓測試通過。
 - 描邊文字只有一份：`src/farm/outlined.tsx`（`Outlined`、`OutlinedText`、`OutlinedLabel`、`ringShadow`）；`ada-topbar`／`ada-dock` 只是轉出，舊的 import 不用改。新的描邊字一律用它。
+- GitHub 自動檢查（`.github/workflows/checks.yml`）2026-12-04 前已經紅燈一段時間：繳作業系統有 lint 錯誤，卡在 `npm run lint` 這一步，後面的檢查都沒跑。已修正。合併前本機除了型別檢查與測試，也要跑 `npm run lint`，不可讓它再變紅。
