@@ -204,3 +204,4 @@
 - 共用小工具在 `src/farm/util.ts`（`clamp`、`mod`、`INK`）：新檔案從這裡 import，不要再各自複製。
 - 展板位置的計算全部在 `src/farm/ada-panels.ts`（純函式，不依賴 React Native）：`PANELS`（手機）、`portraitPanels`（平板直式）、`widePanels`（橫式）、`fitSize`／`uniformSize`（字級）。`ada-interior.tsx` 只負責畫。
 - 繳作業 App 有自動測試了：`npm test -w @homework/app`（`apps/homework-app/tests/`，型別另用 `tests/tsconfig.json` 檢查；GitHub 檢查也會跑）。`panels.test.ts` 擋下展板超出畫面、重疊、字超出展板、平板高度沒有層次。改展板數字要讓測試通過。
+- 描邊文字只有一份：`src/farm/outlined.tsx`（`Outlined`、`OutlinedText`、`OutlinedLabel`、`ringShadow`）；`ada-topbar`／`ada-dock` 只是轉出，舊的 import 不用改。新的描邊字一律用它。
