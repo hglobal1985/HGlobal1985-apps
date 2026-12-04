@@ -41,7 +41,7 @@ export const chip = { backgroundColor: "#fffdf0", borderWidth: 3, borderColor: I
 export function ProfileCard({ name, avatarUrl, level, progress, rank, onPress, label }: { name: string; avatarUrl?: string | null; level: number; /** 這一級的經驗值進度 0～1。 */ progress: number; rank?: string | null; onPress?: () => void; label?: string }) {
   return (
     <Squish onPress={() => onPress?.()} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={label ?? name} style={{ flexShrink: 1 }}>
-      <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, height: 48, paddingLeft: 3, paddingRight: 10 }]}>
+      <View style={[chip, { flexDirection: "row", alignItems: "center", gap: 6, height: 52, paddingLeft: 3, paddingRight: 10, paddingBottom: 3 }]}>
         <View style={{ borderWidth: 2.5, borderColor: INK, borderRadius: 22, overflow: "hidden" }}>
           <Avatar name={name} url={avatarUrl} sizePx={36} />
         </View>
@@ -56,7 +56,7 @@ export function ProfileCard({ name, avatarUrl, level, progress, rank, onPress, l
             ) : null}
           </View>
           <Text style={{ fontSize: 11, fontWeight: "900", color: INK, lineHeight: 13 }} numberOfLines={1}>{`${levelIcon(level)} Lv${level} ${levelTitle(level)}`}</Text>
-          <View style={{ height: 7, marginTop: 2, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>
+          <View style={{ height: 7, marginTop: 3, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: "#fff", overflow: "hidden" }}>
             <View style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`, height: "100%", backgroundColor: "#ffb347" }} />
           </View>
         </View>
