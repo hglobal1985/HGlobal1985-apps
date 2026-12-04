@@ -16,17 +16,13 @@ import { WavingFlag } from "./ada-flag-wave";
 import { engraved, LINK_ICON, openSite, useFlagList } from "./ada-flags";
 import { Squish, Twinkle } from "./fx";
 import { INK, clamp, mod } from "./util";
+import { BIG, buntingBottom, buntingHeight, selectedWidth } from "./hall-layout";
 
-const BIG = 2.4; // 被選中的旗子是其他旗子的幾倍大（杜杜龍 2026-12-03：要更大）
+export { buntingBottom, buntingHeight, selectedWidth };
+
 const TALL = 1.43; // 預留高度是照這個寬高比算的；比它更方的旗要縮窄
 const SEGS = 3; // 旗繩分成幾段下垂
 
-/** 被選中那面旗（在旗繩最低處）的下緣離彩旗串頂端有多遠：舞台要讓出這麼多空間。 */
-/** 被選中那面旗的寬度。 */
-export const selectedWidth = (sz: number) => Math.round(sz * BIG);
-export const buntingBottom = (sz: number) => Math.round(5 + sz * 0.8 + sz * BIG * 0.7);
-/** 彩旗串需要的總高度（旗繩下垂＋最大那面旗＋留白），讓外面決定放在哪裡、舞台留多少空間。 */
-export const buntingHeight = (sz: number) => Math.round(sz * 0.8 + sz * BIG * 0.7 + 16);
 
 /** rightClear＝右上角國名文字佔的寬度、leftClear＝左上角資訊卡與信箱佔的寬度：旗子走進那兩帶就淡出（杜杜龍 2026-12-04：旗子不要從資訊卡後面冒出來）。 */
 export function FlagBunting({ width, top, sz, country, onSelect, rightClear = 0, leftClear = 0, centerX, ui = 1 }: { width: number; top: number; sz: number; country?: string | null; onSelect?: (m: Market) => void; rightClear?: number; leftClear?: number; centerX?: number; ui?: number }) {

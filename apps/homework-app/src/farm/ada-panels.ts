@@ -45,3 +45,12 @@ export function portraitPanels(vw: number, extra = 0, minTop?: number[], dy0 = 0
 export const fitSize = (p: Panel): number => Math.min(p.size, (p.w - 12) / (p.word.length * 1.0));
 /** 四大基石的字一樣大（杜杜龍 2026-12-04）：取四塊裡放得下的最小字級。 */
 export const uniformSize = (ps: Panel[]): number => Math.min(...ps.map(fitSize));
+
+/** 橫式幾何（交誼廳與國名標示共用）：reserveR＝右側高展板上方要空出的像素（彩旗串）、reserveL＝最左邊 FREEDOM 展板上方要空出的像素（選中的旗子＋國名）；展板高度依此拉高，最高 1.7 倍。 */
+export function wideGeom(width: number, height: number, left: number, reserveR: number, reserveL: number) {
+  const s = height / WIDE_H0;
+  const vw = width / s;
+  const hk = Math.max(0.8, Math.min(2.1, (WIDE_LEDGE - (reserveR + 8) / s) / 158, (WIDE_LEDGE - (reserveL + 8) / s) / 112));
+  return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
+}
+

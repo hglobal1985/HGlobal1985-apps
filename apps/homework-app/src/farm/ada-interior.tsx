@@ -6,7 +6,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Animated, Platform, Text, View } from "react-native";
 import { Spotlights } from "./ada-lights";
-import { W0, WIDE_H0, WIDE_LEDGE, fitSize, portraitPanels, uniformSize, widePanels, type Panel } from "./ada-panels";
+import { W0, WIDE_H0, fitSize, portraitPanels, uniformSize, wideGeom, type Panel } from "./ada-panels";
+
+export { wideGeom };
 import { Twinkle } from "./fx";
 import { ScopedSvgXml } from "./svg-ids";
 import { INK } from "./util";
@@ -43,14 +45,6 @@ const wallXml = (H0: number, dy: number, vw: number, panels: Panel[]) => {
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
 /** wide＝橫式（寬畫面）：以高度定縮放，展板依寬度攤開、底座約在 60% 高度（上方留給國旗彩旗串）；直式完全不變。 */
-/** 橫式幾何（交誼廳與國名標示共用）：reserveR＝右側高展板上方要空出的像素（彩旗串）、reserveL＝最左邊 FREEDOM 展板上方要空出的像素（選中的旗子＋國名）；展板高度依此拉高，最高 1.7 倍。 */
-export function wideGeom(width: number, height: number, left: number, reserveR: number, reserveL: number) {
-  const s = height / WIDE_H0;
-  const vw = width / s;
-  const hk = Math.max(0.8, Math.min(2.1, (WIDE_LEDGE - (reserveR + 8) / s) / 158, (WIDE_LEDGE - (reserveL + 8) / s) / 112));
-  return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
-}
-
 export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale, extra = 0, minTop }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number; /** 直式平板：展板底座往下移的場景像素，頂端不動、展板變高。 */ extra?: number; /** 直式平板：各展板（由左到右）頂端不得高於這些場景座標，形成高低層次（避開資訊卡與信箱）。 */ minTop?: number[] }) {
   const s = wide ? height / WIDE_H0 : (scale ?? width / W0);
   const vw = width / s; // 場景座標的寬度（直式＝390）

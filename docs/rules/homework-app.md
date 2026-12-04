@@ -207,3 +207,4 @@
 - 描邊文字只有一份：`src/farm/outlined.tsx`（`Outlined`、`OutlinedText`、`OutlinedLabel`、`ringShadow`）；`ada-topbar`／`ada-dock` 只是轉出，舊的 import 不用改。新的描邊字一律用它。
 - GitHub 自動檢查（`.github/workflows/checks.yml`）2026-12-04 前已經紅燈一段時間：繳作業系統有 lint 錯誤，卡在 `npm run lint` 這一步，後面的檢查都沒跑。已修正。合併前本機除了型別檢查與測試，也要跑 `npm run lint`，不可讓它再變紅。
 - 後端共用核心已依功能拆檔（2026-12-04）：`apps/homework-api/src/core/*.ts`（base 基礎、access 權限、views 資料轉換、notify 通知推播、activity 作業與交件、people 人員分組、grading 批改、router 路由表）；`core.ts` 只是全部轉出的總入口，舊的 import 不用改。新函式放進對應的 core 檔並 export，不要再寫回 core.ts。
+- 交誼廳已拆檔（2026-12-04）：版面數字全部在 `src/farm/hall-layout.ts`（純函式：`hallScale` 統一縮放、`portraitLayout`／`portraitButton` 直式、`wideLayout`／`wideButton` 橫式、彩旗串大小 `BIG`／`buntingBottom`）；前景畫面在 `src/farm/ada-hall-stage.tsx`（`HallPortraitStage` 直式、`HallWideStage` 橫式、`SwitchHub`）；`ada-hall.tsx` 只管資料、面板與組合。`wideGeom` 搬到 `ada-panels.ts`。改版面數字要讓 `tests/hall-layout.test.ts` 通過（各尺寸按鈕不出畫面、國旗走廊不被按鈕蓋住、國名在畫面內）。
