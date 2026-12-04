@@ -206,3 +206,4 @@
 - 繳作業 App 有自動測試了：`npm test -w @homework/app`（`apps/homework-app/tests/`，型別另用 `tests/tsconfig.json` 檢查；GitHub 檢查也會跑）。`panels.test.ts` 擋下展板超出畫面、重疊、字超出展板、平板高度沒有層次。改展板數字要讓測試通過。
 - 描邊文字只有一份：`src/farm/outlined.tsx`（`Outlined`、`OutlinedText`、`OutlinedLabel`、`ringShadow`）；`ada-topbar`／`ada-dock` 只是轉出，舊的 import 不用改。新的描邊字一律用它。
 - GitHub 自動檢查（`.github/workflows/checks.yml`）2026-12-04 前已經紅燈一段時間：繳作業系統有 lint 錯誤，卡在 `npm run lint` 這一步，後面的檢查都沒跑。已修正。合併前本機除了型別檢查與測試，也要跑 `npm run lint`，不可讓它再變紅。
+- 後端共用核心已依功能拆檔（2026-12-04）：`apps/homework-api/src/core/*.ts`（base 基礎、access 權限、views 資料轉換、notify 通知推播、activity 作業與交件、people 人員分組、grading 批改、router 路由表）；`core.ts` 只是全部轉出的總入口，舊的 import 不用改。新函式放進對應的 core 檔並 export，不要再寫回 core.ts。
