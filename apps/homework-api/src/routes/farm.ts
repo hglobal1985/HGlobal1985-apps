@@ -289,7 +289,6 @@ on("GET", "/activities/:id/ranking", async (c, [id]): Promise<RankView> => {
   } catch (e) {
     if (!open) throw e;
   }
-  const s = settings(act);
   const groups = (await db.prepare("SELECT id, name FROM groups WHERE activity_id = ? ORDER BY position").bind(id).all<Row>()).results;
   const members = (await db.prepare("SELECT member_id, group_id FROM members WHERE activity_id = ? AND role = 'student' AND status = 'active'").bind(id).all<Row>()).results;
   const totals = new Map<string, number>(
