@@ -1,5 +1,5 @@
 import { router, usePathname } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, type Member } from "@/api/client";
@@ -21,7 +21,7 @@ type Pub = { sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt
  * 最上面是分享者名片：用首頁同一個 MemberHeader 元件（頭像、姓名；獎銜與徽章等 Amway 資料不保存，需要中央支援才能顯示，見 docs/central-request-list-sharer.md）。
  * 每次進入點擊 +1（自己看不算）；登入的人可以「複製到我的清單」（低調的小文字鈕）。清單名稱只放在上方工具列，頁面裡不重複；不放「尚未登入」提示鈕（杜杜龍 2026-11-21）。
  */
-export function PublicListScreen({ number, slug }: { number: string; slug: string }) {
+export function PublicListScreen({ number, slug, notFound }: { number: string; slug: string; notFound?: ReactNode }) {
   const { c } = useTheme();
   const { member, ready } = useSession();
   const path = usePathname();
@@ -38,6 +38,8 @@ export function PublicListScreen({ number, slug }: { number: string; slug: strin
       alive = false;
     };
   }, [number, slug, ready]);
+  // 找不到清單時，交給呼叫端改查別的（課程網址的縮寫含數字時會先被當成會員清單；杜杜龍 2026-12-04 回報新增區塊後跳「找不到這份清單」）。
+  if (error && !data && notFound && /找不到|not_found|404/.test(error)) return <>{notFound}</>;
   if (error && !data) return <Screen header={false}>{/找不到|not_found|404/.test(error) ? <EmptyState icon="list-outline" title="找不到這份清單" /> : <ErrorView message={error} onRetry={() => setError(null)} />}</Screen>;
   if (!data) return <Screen header={false}><LoadingView /></Screen>;
   const mine = member?.sub === data.ownerSub;
