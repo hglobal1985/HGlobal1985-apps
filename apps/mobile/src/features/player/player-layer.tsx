@@ -37,7 +37,7 @@ function MiniLayer() {
   const cur = useRef(home);
   const spin = useRef(new Animated.Value(0)).current;
   const t = s.track;
-  const shrunk = useShrink() >= 0.99 && !!t && s.slotKey === t.key && t.mode === "video"; // 頁面往下滑到底＝在原頁縮成迷你
+  const shrunk = useShrink() >= 0.99 && !!t && s.slotKey === t.key; // 頁面往下滑到底＝在原頁縮成迷你
   const away = !!t && (s.slotKey !== t.key || shrunk);
   const circle = away && s.collapsed;
   const windowed = away && !s.collapsed;
