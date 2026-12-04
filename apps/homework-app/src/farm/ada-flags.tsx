@@ -37,7 +37,7 @@ type Pole = { m: Market; r: number; side: 0 | 1 };
 const polesOf = (list: Market[]): Pole[] => list.flatMap((m, r) => [{ m, r, side: 0 as const }, { m, r, side: 1 as const }]);
 
 /** 刻字效果：淺色下緣＋深色上緣（網頁用雙層陰影；手機只有單層，留淺色下緣）。 */
-const engraved = {
+export const engraved = {
   fontWeight: "900",
   textShadowColor: "rgba(255,235,180,.6)",
   textShadowOffset: { width: 0, height: 2 },
@@ -45,15 +45,14 @@ const engraved = {
   ...(Platform.OS === "web" ? { textShadow: "0 2px 0 rgba(255,235,180,.55), 0 -2px 1px rgba(0,0,0,.55)" } : null),
 } as const as object;
 /** 「開啟連結」小圖示（方框＋右上箭頭）。 */
-const LINK_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6a4a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4L10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`;
-const openSite = (m: Market) => {
+export const LINK_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#6a4a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4L10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`;
+export const openSite = (m: Market) => {
   if (Platform.OS === "web") window.open(m.url, "_blank", "noopener");
   else void Linking.openURL(m.url);
 };
 
-export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
-  // 第一面旗＝安麗會員編號開頭的國家（杜杜龍 2026-12-02：要「排在第一個位置」，不是從中間開始；找不到就台灣），其餘依原順序接在後面
-  // 每次進入交誼廳，國旗順序都是隨機（洗牌一次、停留期間不變）；只有會員本人的國家永遠排第一支（杜杜龍 2026-12-02）
+/** 國旗順序：每次進入交誼廳隨機（洗牌一次、停留期間不變），只有會員本人的國家永遠排第一支（杜杜龍 2026-12-02）；找不到本人國家就台灣。直式走廊與橫式彩旗串共用。 */
+export function useFlagList(country?: string | null): Market[] {
   const shuffled = useRef<Market[] | null>(null);
   if (!shuffled.current) {
     const a = [...AMWAY_MARKETS];
@@ -63,12 +62,16 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { wid
     }
     shuffled.current = a;
   }
-  const list = useMemo(() => {
+  return useMemo(() => {
     const code = (country || "TW").toUpperCase();
     const all = shuffled.current!;
     const own = all.find((m) => m.code === code) ?? all.find((m) => m.code === "TW")!;
     return [own, ...all.filter((m) => m !== own)];
   }, [country]);
+}
+
+export function FlagDepth({ width, height, zoom, bottomGap = 0, country }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null }) {
+  const list = useFlagList(country);
   const POLES = useMemo(() => polesOf(list), [list]);
   const first = 0;
   const [pos, setPos] = useState(first);
