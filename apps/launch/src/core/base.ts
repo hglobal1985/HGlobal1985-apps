@@ -45,7 +45,7 @@ export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: st
 }
 /** 清單的區塊（只列勾了「顯示在上拉選單」的）：上拉選單用；count＝底下有內容的素材數。 */
 /** 區塊名稱的換行只用在封面文字（杜杜龍 2026-12-04）；其他所有地方一律把換行換成空白、單行顯示。 */
-export const flatTitle = (t: string) => t.replace(/\s*\n\s*/g, " ");
+export const flatTitle = (t: string) => t.replace(/\n/g, ""); // 只換行沒打空格＝不補空格（杜杜龍 2026-12-04）
 export type SheetBlock = { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; /** 連結區塊：內容在另一份清單（不算在這份清單自己的教材數裡）。 */ linked?: boolean };
 export async function loadBlocks(db: D1Database): Promise<Map<string, SheetBlock[]>> {
   const { results } = await db
