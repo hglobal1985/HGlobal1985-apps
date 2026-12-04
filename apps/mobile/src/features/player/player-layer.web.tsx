@@ -141,7 +141,7 @@ export function PlayerLayer() {
   const inlineSlot = !!t && s.slotKey === t.key;
   // 影片／YouTube：在課程頁內嵌，其餘時間是浮動小視窗；純音檔只有「縮小」時才有畫面（小圓圖）。
   const inline = !!t && !isAudio && inlineSlot;
-  const floating = !!t && !inlineSlot && (!isAudio || s.collapsed);
+  const floating = !!t && !inlineSlot && true;
   const windowed = (floating && !s.collapsed) || (inline && shrunk && !s.collapsed);
 
   // 影片區的點擊擋板（只擋 YouTube 自己的按鈕與連結；播放暫停只用下方控制列）。已移除雙指放大與拖曳（杜杜龍 2026-11-24）。
@@ -306,11 +306,11 @@ export function PlayerLayer() {
             nextMini = "fade"; // 小視窗剛要出現、還沒量到位置：先留在原處
             css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
           }
-        } else if (sn.slotKey !== tr.key && (tr.mode !== "audio" || sn.collapsed) && !engine.isPip()) {
+        } else if (sn.slotKey !== tr.key && !engine.isPip()) {
           // 影片已經浮到手機桌面（系統浮動視窗）時，頁面內的迷你播放器不顯示，避免出現兩個小視窗。
           nextMini = "on";
           const m = miniRect();
-          if (m) css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`;
+          if (m && tr.mode !== "audio") css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`; // 純音檔沒有影片畫面，小視窗自己放封面
         }
       }
       if (sn.switching && nextMini === "on") nextMini = "fade"; // 換章節的空檔：小視窗不顯示（聲音照常播）
@@ -433,7 +433,7 @@ export function PlayerLayer() {
       <MiniWindow
         visible={mini !== "off" && !pFull && !fsOn}
         opacity={mini === "on" ? 1 : 0}
-        windowContent={<div style={{ width: "100%", height: "100%", background: "#000" }} />}
+        windowContent={isAudio ? <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div style={{ width: "100%", height: "100%", background: "#000" }} />}
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
             {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}

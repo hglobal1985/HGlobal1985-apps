@@ -80,18 +80,6 @@ export function InlineAudio({ trackKey }: { trackKey: string }) {
   return <PlayerControls />;
 }
 
-/** 離開課程頁後，音檔以底部細條呈現（在底部分頁列正上方）。 */
-export function MiniAudioBar() {
-  const { c } = useTheme();
-  const s = usePlayer();
-  if (!s.track || s.track.mode !== "audio" || s.slotKey === s.track.key || s.collapsed || s.switching) return null;
-  return (
-    <View style={[styles.mini, { backgroundColor: c.surface, borderTopColor: c.border }]}>
-      <AudioBar compact />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   box: { gap: space.xs },
   full: { borderRadius: radius.md, borderWidth: 1, padding: space.md },
@@ -100,5 +88,4 @@ const styles = StyleSheet.create({
   play: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
   info: { flex: 1, minHeight: minTouch, justifyContent: "center" },
   small: { width: minTouch - 4, height: minTouch, alignItems: "center", justifyContent: "center" },
-  mini: { borderTopWidth: 1 },
 });

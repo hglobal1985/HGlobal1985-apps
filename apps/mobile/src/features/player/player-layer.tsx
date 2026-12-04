@@ -3,7 +3,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { VideoView } from "expo-video";
 import { useEffect, useRef } from "react";
-import { Animated, Easing, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Image, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { resolveUrl } from "@/api/client";
 import { useSession } from "@/state/session";
@@ -40,7 +40,7 @@ function MiniLayer() {
   const shrunk = useShrink() >= 0.99 && !!t && s.slotKey === t.key && t.mode === "video"; // 頁面往下滑到底＝在原頁縮成迷你
   const away = !!t && (s.slotKey !== t.key || shrunk);
   const circle = away && s.collapsed;
-  const windowed = away && !s.collapsed && t.mode === "video";
+  const windowed = away && !s.collapsed;
   const size = useRef({ w, h });
   size.current = circle ? { w: CIRCLE, h: CIRCLE } : { w, h };
 
@@ -66,7 +66,6 @@ function MiniLayer() {
   };
   /** 縮小／恢復時，讓小圓圖貼著小視窗的右上角。 */
   const resize = (toCircle: boolean) => {
-    if (t?.mode === "audio") return engine.setCollapsed(toCircle);
     const right = cur.current.x + (toCircle ? w : CIRCLE);
     size.current = toCircle ? { w: CIRCLE, h: CIRCLE } : { w, h };
     place(right - size.current.w, cur.current.y, false);
@@ -96,8 +95,9 @@ function MiniLayer() {
   const placeRef = useRef(place);
   placeRef.current = place;
 
-  const p = windowed ? engine.player() : null;
-  if (!circle && !(windowed && p)) return null;
+  const isAudio = t?.mode === "audio";
+  const p = windowed && !isAudio ? engine.player() : null;
+  if (!circle && !(windowed && (p || isAudio))) return null;
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const art = s.artworkUrl ? { uri: resolveUrl(s.artworkUrl) } : require("../../../assets/icon.png");
   if (circle)
@@ -113,7 +113,7 @@ function MiniLayer() {
     );
   return (
     <Animated.View style={[styles.win, { width: w, height: h, transform: pan.getTranslateTransform() }]} {...responder.panHandlers}>
-      <VideoView player={p!} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" allowsPictureInPicture startsPictureInPictureAutomatically onPictureInPictureStart={notePipStarted} />
+      {isAudio ? <Image source={art} style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }]} resizeMode="contain" /> : <VideoView player={p!} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" allowsPictureInPicture startsPictureInPictureAutomatically onPictureInPictureStart={notePipStarted} />}
       <Pressable accessibilityLabel="關閉播放" onPress={() => !engine.recentlySwitched() && engine.close()} style={[styles.btn, { top: 4, right: 4 }]} hitSlop={8}>
         <Ionicons name="close" size={20} color="#fff" />
       </Pressable>
