@@ -13,13 +13,14 @@ export type Panel = (typeof PANELS)[number];
 /** 橫式（寬畫面，杜杜龍 2026-12-03）：場景高度固定 480、寬度依畫面比例變寬；展板高度不變，位置依寬度攤開、略為加寬。 */
 export const WIDE_H0 = 480;
 /** 橫式時展板底座（黑色基座）所在的高度：約佔畫面 60%，上方留給國旗彩旗串。 */
-export const WIDE_LEDGE = 288;
-export function widePanels(vw: number): Panel[] {
-  const spread = Math.min(2.4, Math.max(1, (vw * 0.64) / (W0 - 36))); // 整排約佔寬度 64%
+export const WIDE_LEDGE = 330;
+export function widePanels(vw: number, x0 = 0): Panel[] {
+  const aw = vw - x0; // 可用寬度（x0＝左邊讓給功能按鈕的寬度）
+  const spread = Math.min(2.4, Math.max(1, (aw * 0.78) / (W0 - 36))); // 整排約佔可用寬度 78%
   const ws = Math.min(1.5, spread); // 寬度最多加寬 1.5 倍（高度不變），避免太扁
   return PANELS.map((p) => {
     const nw = p.w * ws;
-    const c = vw / 2 + (p.x + p.w / 2 - W0 / 2) * spread;
+    const c = x0 + aw / 2 + (p.x + p.w / 2 - W0 / 2) * spread;
     return { ...p, x: c - nw / 2, w: nw, size: p.size * Math.min(ws, 1.3) };
   });
 }

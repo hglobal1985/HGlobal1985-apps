@@ -92,12 +92,17 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const [curFlag, setCurFlag] = useState<Market | null>(null);
   const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
   const barTopY = insets.top + 2; // 彩旗串貼近視窗上緣（杜杜龍 2026-12-03）；左上資訊卡與信箱在旗串前面，把左邊的旗子蓋住
-  const pitchB = Math.min(80, (box.w / 2 - 110) / 3); // 底部入口列：每顆鈕佔的寬度
   const labelScale = clamp(box.w / 1000, 1, 1.8); // 右側國名區塊隨視窗變寬而放大（杜杜龍 2026-12-04）
-  const kd = clamp(box.h / 560, 0.8, 1); // 底部入口列的縮放：矮的螢幕（手機橫式）壓矮，不蓋住牆上的四塊面板（杜杜龍 2026-12-04）
-  const barH = Math.round(92 * kd);
-  const barY = box.h - insets.bottom - 8 - barH;
-  const cta = 66; // 中央「我要交作業」左右各留的寬度
+  // 橫式左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度；杜杜龍 2026-12-04）
+  const areaTop = insets.top + 66; // 左上資訊卡與信箱的下緣
+  const areaBot = box.h - insets.bottom - 8;
+  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 1); // 按鈕整體縮放：矮螢幕縮小，才放得下 6 顆
+  const hubR = 44 * kc;
+  const hubX = Math.max(52, 8 + hubR + 6);
+  const hubY = (areaTop + areaBot) / 2;
+  const arcRy = Math.min(170, (areaBot - areaTop - 72 * kc) / 2);
+  const arcRx = Math.min(240, arcRy * 1.4);
+  const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
   const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
@@ -105,7 +110,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={barTopY + buntingBottom(sz)} />
+      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={barTopY + buntingBottom(sz)} left={wide ? leftW : 0} />
       {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
       {wide && flagsOn ? (
         <>
@@ -124,17 +129,18 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
       ) : null}
       {wide ? (
         <>
-          {/* 橫式入口列：左 3 顆、中央「我要交作業」、右 3 顆（位置固定、都在拇指好按的底部） */}
-          <View pointerEvents="none" style={{ position: "absolute", left: box.w / 2 - cta - pitchB * 3 - 14, width: (cta + pitchB * 3 + 14) * 2, top: barY, height: barH, borderRadius: barH / 2, backgroundColor: "rgba(42,31,77,.8)", borderWidth: 3, borderColor: "#ffc928" }} />
+          {/* 橫式左側：中央大圓鈕＋六顆功能鈕沿右側半橢圓弧（上到下依序）環繞 */}
           {buttons.map((b, i) => {
-            const x = i < 3 ? box.w / 2 - cta - pitchB * (2.5 - i) : box.w / 2 + cta + pitchB * (i - 3 + 0.5);
+            const a = -Math.PI / 2 + (Math.PI / (buttons.length - 1)) * i;
+            const x = hubX + arcRx * Math.cos(a);
+            const y = hubY + arcRy * Math.sin(a);
             return (
-              <View key={b.key} style={{ position: "absolute", left: x - 32, top: barY + Math.round((barH - 72 * kd) / 2), width: 64, alignItems: "center", transform: [{ scale: kd }], transformOrigin: "50% 0%" } as object}>
+              <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 36 * kc, width: 64, alignItems: "center", transform: [{ scale: kc }], transformOrigin: "50% 0%" } as object}>
                 <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => press(b)} />
               </View>
             );
           })}
-          <SwitchHub x={box.w / 2} y={barY + 46 - Math.round(20 * kd)} k={kd} onPress={() => setPanel("switch")} />
+          <SwitchHub x={hubX} y={hubY - hubR + 46 * kc} k={kc} onPress={() => setPanel("switch")} />
         </>
       ) : (
         <>
