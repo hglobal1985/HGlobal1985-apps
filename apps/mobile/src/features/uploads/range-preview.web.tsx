@@ -84,7 +84,8 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, at, playing, onTim
       if (dead) return;
       if (Hls.isSupported()) {
         // 預覽只要看得出畫面：固定用最低畫質（杜杜龍 2026-12-04），載入最快。
-        const h = new Hls({ startPosition: first.current, startLevel: 0, autoLevelCapping: 0, capLevelToPlayerSize: true });
+        const h = new Hls({ startPosition: first.current, startLevel: 0, capLevelToPlayerSize: true });
+        h.autoLevelCapping = 0; // 最多只用第 0 級（最低畫質）
         h.loadSource(hlsUrl);
         h.attachMedia(el);
         hls = h;
