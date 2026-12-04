@@ -12,17 +12,25 @@ import { fadedStyle } from "./fade-style";
  * **放大的向右箭頭**（`chevron`，預設有；25 像素）。列與列之間用細線分隔、整列最小觸控高度一致。
  * 要改列高、箭頭大小、數量膠囊樣式只改這個檔案；新增任何上拉選單的點選列一律用它，不可再自己畫「›」或「有N個…」。
  */
-export function SheetRow({ leading, title, subtitle, count, right, onPress, faded, disabled, chevron = true, accessibilityLabel, fitTitle }: { /** 標題強制一列、字太長自動縮小（例如日期）。 */ fitTitle?: boolean; leading?: ReactNode; title: string; subtitle?: string; count?: number; right?: ReactNode; onPress?: () => void; faded?: boolean; disabled?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
+/**
+ * 窄字體（杜杜龍 2026-12-04：日期要一列顯示完整、又不想縮小字體）：只用在數字與符號（日期）。
+ * 字體清單依序：Arial Narrow（macOS、iOS 內建）→ Roboto Condensed／sans-serif-condensed（Android 內建）→ Avenir Next Condensed（Apple）→ 一般無襯線；
+ * 每個系統都至少有一款窄的，沒有就退回一般字體（此時才靠最多縮 15% 救）。
+ */
+export const NARROW_FONT = '"Arial Narrow", "Roboto Condensed", "sans-serif-condensed", "Avenir Next Condensed", "Helvetica Neue", sans-serif';
+const NARROW = { fontFamily: NARROW_FONT, letterSpacing: -0.2 } as const;
+
+export function SheetRow({ leading, title, subtitle, count, right, onPress, faded, disabled, chevron = true, accessibilityLabel, fitTitle, fitSubtitle }: { /** 標題強制一列、改用窄字體（例如日期）。 */ fitTitle?: boolean; /** 副標題強制一列、改用窄字體（例如日期）。 */ fitSubtitle?: boolean; leading?: ReactNode; title: string; subtitle?: string; count?: number; right?: ReactNode; onPress?: () => void; faded?: boolean; disabled?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} disabled={disabled} onPress={onPress} style={[styles.row, { borderTopColor: c.border }, faded ? fadedStyle : null, disabled ? { opacity: 0.4 } : null]}>
       {leading}
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="body" style={{ fontWeight: "700" }} numberOfLines={fitTitle ? 1 : 2} adjustsFontSizeToFit={fitTitle} minimumFontScale={fitTitle ? 0.5 : undefined}>
+        <AppText variant="body" style={[{ fontWeight: "700" }, fitTitle ? NARROW : null]} numberOfLines={fitTitle ? 1 : 2} adjustsFontSizeToFit={fitTitle} minimumFontScale={fitTitle ? 0.85 : undefined}>
           {title}
         </AppText>
         {subtitle ? (
-          <AppText variant="callout" tone="muted" numberOfLines={1}>
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={fitSubtitle ? NARROW : undefined} adjustsFontSizeToFit={fitSubtitle} minimumFontScale={fitSubtitle ? 0.85 : undefined}>
             {subtitle}
           </AppText>
         ) : null}
