@@ -67,7 +67,9 @@ export function CollapseFollow({ children, enabled = true, range = MINI_PX }: { 
     <View style={full && p > 0 ? { height: Math.round(full * (1 - p)), overflow: "hidden" } : undefined}>
       <View
         onLayout={(e) => {
-          if (p === 0) setFull(Math.round(e.nativeEvent.layout.height)); // 只在沒縮時量展開高度
+          // 內層永遠是自然高度（外層才被縮矮），所以隨時都能量；重新整理後頁面一開始就捲在下面（p>0）也要量得到，否則不會縮（杜杜龍 2026-12-04 回報）。
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0) setFull(h);
         }}
       >
         {children}
