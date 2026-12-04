@@ -43,15 +43,21 @@ const wallXml = (H0: number, dy: number, vw: number, panels: Panel[]) => {
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
 /** wide＝橫式（寬畫面）：以高度定縮放，展板依寬度攤開、底座約在 60% 高度（上方留給國旗彩旗串）；直式完全不變。 */
-export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, left = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; left?: number }) {
+/** 橫式幾何（交誼廳與國名標示共用）：reserveR＝右側高展板上方要空出的像素（彩旗串）、reserveL＝最左邊 FREEDOM 展板上方要空出的像素（選中的旗子＋國名）；展板高度依此拉高，最高 1.7 倍。 */
+export function wideGeom(width: number, height: number, left: number, reserveR: number, reserveL: number) {
+  const s = height / WIDE_H0;
+  const vw = width / s;
+  const hk = Math.max(0.8, Math.min(1.7, (WIDE_LEDGE - (reserveR + 8) / s) / 158, (WIDE_LEDGE - (reserveL + 8) / s) / 112));
+  return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
+}
+
+export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number }) {
   const s = wide ? height / WIDE_H0 : width / W0;
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
-  // 橫式：底座固定在 WIDE_LEDGE；展板高度拉到「彩旗串與國名下面剛好放得下」（最高 1.7 倍，杜杜龍 2026-12-04：四大基石要更大）
-  const hk = wide ? Math.max(0.8, Math.min(1.7, (WIDE_LEDGE - (reserve + 8) / s) / 158)) : 1;
-  const panels = useMemo(() => (wide ? widePanels(vw, left / s, hk) : PANELS), [wide, vw, left, s, hk]);
-  // 橫式：底座預設在 60% 高度；上方彩旗串（reserve＝要空出來的像素）比較高時，展板整組往下讓，最多讓到 75%
-  const dy = wide ? WIDE_LEDGE - 190 : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
+  const wg = useMemo(() => (wide ? wideGeom(width, height, left, reserve, reserveLeft) : null), [wide, width, height, left, reserve, reserveLeft]);
+  const panels = wg ? wg.panels : PANELS;
+  const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
   const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）
