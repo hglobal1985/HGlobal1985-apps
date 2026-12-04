@@ -4,15 +4,13 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type CourseDetail, type Lesson } from "@/api/client";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { TYPE_INFO } from "@/features/link-types";
-import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
-import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { commitMediaDraft, emptyMediaDraft, MediaUploadModule, mediaDraftBody, mediaDraftDirty, mediaDraftError, mediaDraftOf, type MediaDraft } from "@/features/uploads";
 import { detectYoutubeSeconds } from "@/features/admin/youtube-duration";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { eventDays, minutesText, sharerLine } from "@/features/format";
-import { AppText, Button, Card, DateSelect, Icon, NoticeBox, SheetRow, todayStr } from "@/ui";
+import { AppText, Button, Card, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CollapseToggle } from "@/ui/collapse-toggle";
 import { Check } from "@/ui/check";
@@ -20,6 +18,7 @@ import { IconButton } from "@/ui/icon-button";
 import { BrandField, CategoryField } from "./field-groups";
 import { EditSheet } from "./edit-sheet";
 import { EditMaterialSheet } from "./material-sheet";
+import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
 
 /** YouTube 影片沒有長度時（章節顯示 0 分鐘），自動偵測並寫回（只有網頁版的管理者畫面做）。 */
 /** 元件版（給「用到才下載」用，見 features/admin-parts.tsx）：放在畫面上就會執行 useYoutubeLengthFix，本身不顯示任何東西。 */
@@ -223,41 +222,18 @@ export function NewLessonSheet({ course, onClose }: { course: CourseDetail; onCl
   return <ChapterSheet course={course} onClose={onClose} />;
 }
 
-/** 一個章節的完整設定（分享者、名稱、日期、影片／音檔、時間軸、封面、逐字稿）；沒傳 lesson＝新增。 */
+/**
+ * 影片教材（原「章節」）的完整設定：上方是全站共用的【教材基本資料模組】（主題／總結、分享者、標題、獎銜、職稱、活動日期＋同課程，
+ * `lesson-info.tsx`），下方是影音上傳模組（YouTube／Mux／音檔、複製連結、時間軸）與封面、播放檢查；沒傳 lesson＝新增。
+ * 杜杜龍 2026-12-04：不再有舊的章節格式（「第 N 堂」大標題、「章節名稱」），與其他教材同一種格式。
+ */
 function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesson?: Lesson; onClose: () => void }) {
-  const { c } = useTheme();
   const { member, invalidate } = useSession();
-  const rankOptions = useRankOptions();
   const isNew = !lesson;
-  const otherSpeaker = course.lessons.find((l) => !l.material && l.isSpeaker && l.id !== lesson?.id);
-  const otherSummary = course.lessons.find((l) => !l.material && l.isSummary && l.id !== lesson?.id);
-  const courseDate = course.eventStart ?? undefined;
   const allowMux = isSuperAdmin(member);
 
-  const [title, setTitle] = useState(lesson?.title ?? "");
-  const [sharer, setSharer] = useState(lesson?.sharer ?? "");
-  const [sharerRank, setSharerRank] = useState(lesson?.sharerRank ?? "");
-  const [sharerTitle, setSharerTitle] = useState(lesson?.sharerTitle ?? "");
+  const [info, setInfo] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
   const [media, setMedia] = useState<MediaDraft>(() => (lesson ? mediaDraftOf(lesson) : emptyMediaDraft()));
-  // 章節日期預設「同課程」（follow，杜杜龍 2026-11-16：勾選框一律顯示、預設打勾）：課程日期改了這堂跟著變；取消勾選才自己選日期。
-  const [follow, setFollow] = useState(isNew ? true : !!lesson.dateFollows);
-  const [eventDate, setEventDate] = useState(lesson?.eventDate ?? courseDate ?? todayStr());
-  const ownDate = follow ? "" : eventDate;
-  const [isSpeaker, setIsSpeaker] = useState(!!lesson?.isSpeaker);
-  const [isSummary, setIsSummary] = useState(!!lesson?.isSummary);
-  // 主講人與「總結與銷售課程」互斥：勾一個，另一個自動取消。
-  const pickSpeaker = (v: boolean) => (setIsSpeaker(v), v && setIsSummary(false));
-  // 勾「總結」：章節名稱鎖住、固定是「總結」（伺服器也會強制）。
-  const pickSummary = (v: boolean) => {
-    setIsSummary(v);
-    if (v) {
-      setIsSpeaker(false);
-      setTitle(SUMMARY_TITLE);
-    }
-  };
-  const sameAsCourse = follow;
-  const [sharerFocus, setSharerFocus] = useState(false);
-  const sharerHints = useSuggestions(sharer, "sharer_name", sharerFocus);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const mediaDone = useRef(false);
   const id = lesson?.id ?? createdId ?? undefined;
@@ -272,21 +248,16 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
 
   const rangeError = mediaDraftError(media);
   const currentKind = lesson?.media?.type ?? "demo";
-  const dirty = lesson
-    ? ((title !== lesson.title || sharer !== (lesson.sharer ?? "") || sharerRank !== (lesson.sharerRank ?? "") || sharerTitle !== (lesson.sharerTitle ?? ""))) ||
-      ownDate !== (lesson.dateFollows ? "" : lesson.eventDate ?? "") ||
-      isSpeaker !== !!lesson.isSpeaker ||
-      isSummary !== !!lesson.isSummary ||
-      mediaDraftDirty(media, lesson)
-    : !!createdId || !!title || !!sharer || !!sharerRank || !!sharerTitle || isSpeaker || isSummary || mediaDraftDirty(media);
+  const dirty = lesson ? lessonInfoDirty(info, course, lesson) || mediaDraftDirty(media, lesson) : !!createdId || lessonInfoDirty(info, course) || mediaDraftDirty(media);
 
   const save = async (): Promise<boolean> => {
     if (!lesson) return false;
+    if (!infoTitle(info)) return setMsg({ tone: "danger", text: "請輸入標題" }), false;
     if (rangeError) return setMsg({ tone: "danger", text: rangeError }), false;
     setBusy("save");
     setMsg(null);
     try {
-      const body: Record<string, unknown> = { title: isSummary ? SUMMARY_TITLE : title, sharer, sharerRank, sharerTitle, eventDate: ownDate || null, isSpeaker, isSummary, ...mediaDraftBody(media) };
+      const body: Record<string, unknown> = { ...lessonInfoBody(info, course, lesson), ...mediaDraftBody(media) };
       await api("PATCH", `/admin/lessons/${lesson.id}`, body);
       invalidate();
       return true;
@@ -298,9 +269,9 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
     }
   };
 
-  // 新增：先建立章節，再依序送出影音設定與音檔。中途失敗時章節已建立，再按「新增」只補沒完成的部分（不會重複建立）。
+  // 新增：先建立教材，再依序送出影音設定與音檔。中途失敗時教材已建立，再按「新增」只補沒完成的部分（不會重複建立）。
   const create = async () => {
-    if (!isSummary && !title.trim()) return setMsg({ tone: "danger", text: "請輸入章節名稱" });
+    if (!infoTitle(info)) return setMsg({ tone: "danger", text: "請輸入標題" });
     if (rangeError) return setMsg({ tone: "danger", text: rangeError });
     setBusy("create");
     setMsg(null);
@@ -309,7 +280,8 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       let lessonId = createdId ?? undefined;
       if (!lessonId) {
         const before = new Set(course.lessons.map((l) => l.id));
-        const detail = await api<CourseDetail>("POST", `/admin/courses/${course.id}/lessons`, { title: isSummary ? SUMMARY_TITLE : title, sharer, sharerRank, sharerTitle, ...(ownDate ? { eventDate: ownDate } : {}), isSpeaker, isSummary });
+        const date = infoDate(info);
+        const detail = await api<CourseDetail>("POST", `/admin/courses/${course.id}/lessons`, { title: infoTitle(info), sharer: info.sharer, sharerRank: info.sharerRank, sharerTitle: info.sharerTitle, ...(date ? { eventDate: date } : {}), isSpeaker: info.isSpeaker, isSummary: info.isSummary });
         lessonId = detail.lessons.find((l) => !before.has(l.id))?.id;
         if (!lessonId) throw Error("新增失敗，請重新整理後再試");
         setCreatedId(lessonId);
@@ -324,7 +296,7 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       onClose();
     } catch (e) {
       invalidate();
-      setMsg({ tone: "danger", text: `${made ? "章節已建立，但後續設定沒有全部完成：" : ""}${(e as Error).message}${made ? "。可再按「新增」補完。" : ""}` });
+      setMsg({ tone: "danger", text: `${made ? "教材已建立，但後續設定沒有全部完成：" : ""}${(e as Error).message}${made ? "。可再按「新增」補完。" : ""}` });
     } finally {
       setBusy(null);
     }
@@ -342,10 +314,9 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
     }
   };
 
-  const who = lesson ? `第 ${lesson.position} 堂` : "新章節";
   return (
     <EditSheet
-      title={lesson ? `第 ${lesson.position} 堂：${lesson.title}` : "新增章節"}
+      title={isNew ? "新增教材" : ""}
       onClose={onClose}
       onSave={isNew ? create : async () => void ((await save()) && onClose())}
       saveLabel={isNew ? "新增" : "儲存"}
@@ -353,79 +324,23 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       busy={busy === "create" || busy === "save"}
       error={msg?.tone === "danger" ? msg.text : null}
     >
-      {/* 「主題」（原「主講」）「總結」兩個勾選同一列（杜杜龍 2026-11-16）；每門課各只能一堂、兩者互斥。 */}
-      <View style={styles.checkRow}>
-        <View style={{ flex: 1 }}>
-          <Check label="主題" value={isSpeaker} onChange={pickSpeaker} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Check label="總結" value={isSummary} onChange={pickSummary} />
-        </View>
-      </View>
-      {isSpeaker && otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一堂。`} /> : null}
-      {isSummary && otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一堂。`} /> : null}
-        <>
-          <View style={styles.twoCol}>
-            <View style={{ flex: 2, gap: space.xs }}>
-              <AppText variant="callout" tone="muted">
-                分享者
-              </AppText>
-              <SuggestField value={sharer} onChange={setSharer} onFocusChange={setSharerFocus} placeholder="選填，輸入一個字出現建議" accessibilityLabel={`${who}分享者`} maxLength={60} />
-            </View>
-            <View style={{ flex: 3, gap: space.xs }}>
-              <AppText variant="callout" tone="muted">
-                章節名稱
-              </AppText>
-              <TextInput
-                value={isSummary ? SUMMARY_TITLE : title}
-                onChangeText={setTitle}
-                editable={!isSummary}
-                placeholder={isNew ? "例如：第 2 段 Q&A" : undefined}
-                placeholderTextColor={c.textMuted}
-                accessibilityLabel={`${who}名稱`}
-                style={[styles.input, type.body, { color: isSummary ? c.textMuted : c.text, borderColor: c.border, backgroundColor: isSummary ? c.surfaceMuted : c.surface }]}
-              />
-            </View>
-          </View>
-          {sharerFocus ? <SuggestList list={sharerHints} q={sharer} onPick={(x) => (setSharer(x), setSharerFocus(false))} /> : null}
-          <RankTitleRow rank={sharerRank} title={sharerTitle} onRank={setSharerRank} onTitle={setSharerTitle} rankOptions={rankOptions} who={`${who}分享者`} />
-        </>
+      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />
       {lesson && course.chapterCovers ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
-      <View style={styles.dateHead}>
-        <AppText variant="callout" style={{ flex: 1 }}>
-          活動日期
-        </AppText>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: sameAsCourse }} accessibilityLabel="日期同課程" onPress={() => (sameAsCourse ? setFollow(false) : (setFollow(true), courseDate && setEventDate(courseDate)))} style={styles.sameCheck}>
-          <Icon name={sameAsCourse ? "checkbox" : "square-outline"} size={28} color={sameAsCourse ? c.accent : c.textMuted} />
-          <AppText variant="body">同課程</AppText>
-        </Pressable>
-      </View>
-      {sameAsCourse ? (
-        <AppText variant="body" tone="muted">
-          {courseDate ? `${courseDate.replace(/-/g, "/")}（同課程日期）` : "同課程日期（課程還沒設定日期；課程設定後這堂自動跟著）"}
-        </AppText>
-      ) : (
-        <DateSelect value={eventDate} onChange={setEventDate} />
-      )}
-      <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="本堂長度" />
+      <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="影片長度" />
       {isNew && (allowMux || course.chapterCovers) ? (
         <AppText variant="caption" tone="muted">
-          {[allowMux ? "Mux 影片" : "", course.chapterCovers ? "章節封面" : ""].filter(Boolean).join("、")}要在章節建立後，再點章節旁的鉛筆設定。
+          {[allowMux ? "Mux 影片" : "", course.chapterCovers ? "教材封面" : ""].filter(Boolean).join("、")}要在教材建立後，再點教材旁的鉛筆設定。
         </AppText>
       ) : null}
       {!isNew && msg?.tone === "success" ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       {!isNew && (currentKind === "mux" || currentKind === "audio") ? (
         <View style={styles.row}>
-          {currentKind === "mux" || currentKind === "audio" ? <Button variant="secondary" label="播放檢查" icon="pulse-outline" loading={busy === "check"} disabled={!!busy} onPress={check} /> : null}
+          <Button variant="secondary" label="播放檢查" icon="pulse-outline" loading={busy === "check"} disabled={!!busy} onPress={check} />
         </View>
       ) : null}
     </EditSheet>
   );
 }
-
-/** 勾了「總結」的章節，名稱固定為這兩個字（伺服器也會強制）。 */
-const SUMMARY_TITLE = "總結";
-
 
 /** 課程頁編輯模式的章節／教材清單（同一個元件，兩組共用）：每列＝名稱（點了編輯）＋小按鈕 ↑ ↓ 複製 編輯 刪除（32px，讓名稱有空間）。 */
 export function EditLessonRows({ group, word, onEdit, onMove, onCopy, onDelete, busy, bare, onMoveTo }: { /** 放在區塊卡片裡時不再自己畫外框。 */ bare?: boolean; /** 有傳＝每列多一個「移到其他區塊」鈕。 */ onMoveTo?: (l: Lesson) => void; group: Lesson[]; word: string; onEdit: (l: Lesson) => void; onMove: (from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {

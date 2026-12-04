@@ -19,6 +19,7 @@ import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "./compact-row";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
 import { SpeakerMark } from "./speaker-mark";
+import { SummaryMark } from "./summary-mark";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -28,14 +29,14 @@ import { SpeakerMark } from "./speaker-mark";
  * `listStyle`（預設跟著 `course.isList`）＝清單樣式（日期膠囊、2 行標題、影片分享鈕）；要改教材列的樣子只改這個檔案。
  */
 
-/** 教材標了「主題」（杜杜龍 2026-11-19）：圖示右下角加學士帽小徽章；沒有自訂圖示時用預設播放圖示加徽章。 */
+/** 教材標了「主題」（杜杜龍 2026-11-19）：圖示右下角加學士帽小徽章；標了「總結」（2026-12-04）加總結（電源）小徽章；沒有自訂圖示時用預設播放圖示加徽章。 */
 function themeBadge(lesson: Lesson, icon: React.ReactElement | undefined, color: string): React.ReactElement | undefined {
-  if (!lesson.isSpeaker || lesson.full) return icon;
+  if ((!lesson.isSpeaker && !lesson.isSummary) || lesson.full) return icon;
   return (
     <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
       {icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={32} color={color} />}
       <View style={{ position: "absolute", right: -6, bottom: -6, backgroundColor: "#fff", borderRadius: 11, padding: 2 }}>
-        <SpeakerMark size={14} />
+        {lesson.isSpeaker ? <SpeakerMark size={14} /> : <SummaryMark size={14} />}
       </View>
     </View>
   );

@@ -254,6 +254,14 @@ export function clearThemeInBlock(db: D1Database, courseId: string, id: string):
     )
     .bind(courseId, id);
 }
+/** 教材的「總結」（杜杜龍 2026-12-04：教材也可勾總結，與主題同樣每個區塊只能一個）：取消同一區塊其他教材的總結。 */
+export function clearSummaryInBlock(db: D1Database, courseId: string, id: string): D1PreparedStatement {
+  return db
+    .prepare(
+      "UPDATE lessons SET is_summary = 0 WHERE course_id = ?1 AND kind = 'material' AND is_summary = 1 AND id <> ?2 AND position > COALESCE((SELECT MAX(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position < (SELECT position FROM lessons WHERE id = ?2)), -1) AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position > (SELECT position FROM lessons WHERE id = ?2)), 1000000000)",
+    )
+    .bind(courseId, id);
+}
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
@@ -272,22 +280,23 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
       else clearSpeaker.push(clearThemeInBlock(ctx.db, cur.course_id, id));
     }
     sets.push(["is_speaker", body.isSpeaker === true ? 1 : 0]);
-    if (body.isSpeaker === true && body.isSummary === undefined && cur.kind === "chapter") sets.push(["is_summary", 0]); // 與「總結與銷售課程」互斥
+    if (body.isSpeaker === true && body.isSummary === undefined && cur.kind !== "section") sets.push(["is_summary", 0]); // 與「總結」互斥
   }
   // 總結與銷售課程：同一門課只能有一堂（勾新的，原本那堂轉移）；與主講人互斥；只有章節可以勾。
   const clearSummary: D1PreparedStatement[] = [];
   if (body.isSummary !== undefined) {
     if (body.isSummary === true && body.isSpeaker === true) fail(400, "summary_speaker_exclusive", "主講人與總結與銷售課程不能同時勾選");
-    if (body.isSummary === true && cur.kind !== "chapter") fail(400, "summary_chapter_only", "只有章節可以設為總結與銷售課程");
+    if (body.isSummary === true && cur.kind === "section") fail(400, "summary_chapter_only", "區塊不能設為總結");
     if (body.isSummary === true) {
-      clearSummary.push(ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND is_summary = 1 AND id <> ?").bind(cur.course_id, id));
+      // 影片教材（章節）：每門課一個；其他教材：每個區塊一個（與主題相同）。
+      clearSummary.push(cur.kind === "chapter" ? ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND kind = 'chapter' AND is_summary = 1 AND id <> ?").bind(cur.course_id, id) : clearSummaryInBlock(ctx.db, cur.course_id, id));
       if (body.isSpeaker === undefined) sets.push(["is_speaker", 0]);
     }
     sets.push(["is_summary", body.isSummary === true ? 1 : 0]);
   }
   const title = text(body.title, 120);
   if (title !== undefined) {
-    if (!title) fail(400, "title_required", "請輸入章節名稱");
+    if (!title) fail(400, "title_required", "請輸入標題");
     sets.push(["title", title]);
   }
   if (cur.kind === "section") {
