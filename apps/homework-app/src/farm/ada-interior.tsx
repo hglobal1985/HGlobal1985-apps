@@ -52,22 +52,27 @@ export function wideGeom(width: number, height: number, left: number, reserveR: 
 }
 
 /** 展板上的字：字寬（含字距）一定要小於展板寬度，超過就縮小。 */
-const fit = (p: Panel) => Math.min(p.size, (p.w - 10) / (p.word.length * 0.98));
+const fit = (p: Panel) => Math.min(p.size, (p.w - 14) / (p.word.length * 1.1));
 
-export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale, extra = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number; /** 直式平板：展板底座往下移的場景像素，頂端不動、展板變高。 */ extra?: number }) {
+export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale, extra = 0, minTop }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number; /** 直式平板：展板底座往下移的場景像素，頂端不動、展板變高。 */ extra?: number; /** 直式平板：前三塊展板頂端不得高於這個場景座標（避開資訊卡與信箱）。 */ minTop?: number }) {
   const s = wide ? height / WIDE_H0 : (scale ?? width / W0);
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
   const wg = useMemo(() => (wide ? wideGeom(width, height, left, reserve, reserveLeft) : null), [wide, width, height, left, reserve, reserveLeft]);
   // 直式：視窗比 390 寬（平板）時，四大基石依寬度等比攤開（位置照比例拉開、寬度最多加寬 25%），版面和手機一樣填滿整個寬度
+  const dy0 = Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s));
   const panels = useMemo(() => {
     if (wg) return wg.panels;
     if (vw <= W0 + 0.5) return PANELS;
     const k = vw / W0;
     const ws = Math.min(k, 1.25);
-    return PANELS.map((p) => ({ ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws, y: p.y - extra, h: p.h + extra }));
-  }, [wg, vw, extra]);
-  const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)) + extra; // down：把整組四大基石展板再往下移的像素
+    return PANELS.map((p, i) => {
+      const top = Math.max(p.y + dy0, minTop != null && i < 3 ? minTop : -999); // 頂端（場景座標）
+      const bottom = 190 + dy0 + extra; // 底座
+      return { ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws, y: top - dy0 - extra, h: bottom - top };
+    });
+  }, [wg, vw, extra, minTop, dy0]);
+  const dy = wg ? wg.dy : dy0 + extra; // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
   const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）
