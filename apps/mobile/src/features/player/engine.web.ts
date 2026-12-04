@@ -204,7 +204,9 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
         else emit({ error: "這個瀏覽器無法播放影片，請改用最新版 Chrome、Safari 或 Edge", loading: false });
         return;
       }
-      const h = new Hls({ startPosition: startAt || -1 });
+      // 手機（尤其安卓）一開始就抓高畫質會等很久、播幾秒又卡住（杜杜龍 2026-12-04）：從最低畫質起播（最快出畫面），
+      // 再依網速往上調；畫質上限依播放視窗大小（小視窗不抓 1080p），緩衝也不要抓太多，省手機的流量與記憶體。
+      const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20 });
       h.on(Hls.Events.ERROR, (_e, data) => {
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });

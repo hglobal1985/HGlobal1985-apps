@@ -29,4 +29,4 @@
 - **套件安全漏洞提醒（杜杜龍 2026-11-27，生態系統功能 dependency_alerts）**：`.github/dependabot.yml` 每週一（台北 09:00）檢查 npm 套件與 GitHub Actions，自動開修正 PR（minor／patch 合成一個 PR、最多同時 5 個）。修正 PR 一樣要通過型別檢查與測試才合併，部署照一般流程；不可為了過關而關掉檢查。中央「系統功能」頁的設定與串接指令（三、18）是這條的來源。
 
 ## 截圖測試已永久刪除（杜杜龍 2026-11-28）
-- 「主要畫面自動截圖測試」功能（每日 workflow、截圖腳本、`screenshots.json`、`screenshot-diff` Issue）已整個刪除，**不要再做、不要再加回來**。
+- 「主要畫面自動截圖測試」功能（每日 workflow、截圖腳本、`screenshots.json`、`screenshot-diff` Issue）已整個刪除，**不要再做、不要再加回來**。- **播放起播速度與讀取瓢蟲（杜杜龍 2026-12-04）**：安卓手機按播放要等 20 秒以上、播幾秒又卡：`engine.web.ts` 的 hls.js 改為從最低畫質起播（`startLevel:0`）、畫質上限跟播放視窗大小（`capLevelToPlayerSize`）、緩衝縮到 20 秒；清單列的 `NowPlayingIcon` 在讀取中（按下去到開始播放之前）顯示 `LoadingLadybug`，與影片下方控制列一致。實機速度未驗證。

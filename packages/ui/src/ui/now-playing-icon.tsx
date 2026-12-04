@@ -1,8 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef } from "react";
-import { Animated, Easing } from "react-native";
+import { Animated, Easing, View } from "react-native";
 import { usePlayer } from "@/features/player/use-player";
 import { useTheme } from "@/theme/theme";
+import { LoadingLadybug } from "./loading-ladybug";
 
 /**
  * 章節清單裡「這一列是目前選的章節」的圖示，狀態一律以全站播放器的實際狀態為準（與下方播放控制列同一份資料）：
@@ -16,6 +17,8 @@ export function NowPlayingIcon({ size = 36, lessonId, color }: { size?: number; 
   const s = usePlayer();
   const mine = !lessonId || s.track?.lessonId === lessonId;
   const live = mine && s.playing;
+  // 讀取中（杜杜龍 2026-12-04）：按下播放後，影片還沒開始播之前，這一列的播放鈕換成讀取中瓢蟲（和影片下方控制列同一個動畫）。
+  const loading = !live && ((mine && s.loading) || (!mine && !s.error));
   // 「播放過」只在同一次載入（loadId）內有效：換章節、關閉播放後自動歸零，不會把上一堂的狀態帶過來。
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -30,6 +33,13 @@ export function NowPlayingIcon({ size = 36, lessonId, color }: { size?: number; 
   // 0 → 0.5 → 1：縮放 1 → 1.14 → 1、透明度 1 → 0.6 → 1（只有一個小圖示，用 JS 驅動；網頁上 useNativeDriver:true 實測不會動）
   const scale = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.14, 1] });
   const opacity = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.6, 1] });
+  if (loading) {
+    return (
+      <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} accessibilityLabel="讀取中">
+        <LoadingLadybug size={size} />
+      </View>
+    );
+  }
   return (
     <Animated.View style={{ transform: [{ scale }], opacity }} accessibilityLabel={live ? "正在播放" : "已暫停"}>
       <Ionicons name={live ? "pause-circle" : "play-circle"} size={size} color={color ?? c.accent} />
