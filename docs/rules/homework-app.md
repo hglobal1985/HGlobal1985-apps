@@ -208,3 +208,7 @@
 - GitHub 自動檢查（`.github/workflows/checks.yml`）2026-12-04 前已經紅燈一段時間：繳作業系統有 lint 錯誤，卡在 `npm run lint` 這一步，後面的檢查都沒跑。已修正。合併前本機除了型別檢查與測試，也要跑 `npm run lint`，不可讓它再變紅。
 - 後端共用核心已依功能拆檔（2026-12-04）：`apps/homework-api/src/core/*.ts`（base 基礎、access 權限、views 資料轉換、notify 通知推播、activity 作業與交件、people 人員分組、grading 批改、router 路由表）；`core.ts` 只是全部轉出的總入口，舊的 import 不用改。新函式放進對應的 core 檔並 export，不要再寫回 core.ts。
 - 交誼廳已拆檔（2026-12-04）：版面數字全部在 `src/farm/hall-layout.ts`（純函式：`hallScale` 統一縮放、`portraitLayout`／`portraitButton` 直式、`wideLayout`／`wideButton` 橫式、彩旗串大小 `BIG`／`buntingBottom`）；前景畫面在 `src/farm/ada-hall-stage.tsx`（`HallPortraitStage` 直式、`HallWideStage` 橫式、`SwitchHub`）；`ada-hall.tsx` 只管資料、面板與組合。`wideGeom` 搬到 `ada-panels.ts`。改版面數字要讓 `tests/hall-layout.test.ts` 通過（各尺寸按鈕不出畫面、國旗走廊不被按鈕蓋住、國名在畫面內）。
+- 網頁打包瘦身（2026-12-04）：一開網頁要下載的主程式從約 3.0 MB 降到約 1.9 MB（`__common` 1.88→0.76 MB）。
+  - 國旗（61 國圖案約 0.89 MB）改成用到才下載：交誼廳一律從 `src/farm/ada-flags-lazy.tsx` 拿 `FlagDepth`／`FlagBunting`／`CountryLabel`；任何 `import()` 國旗都只能載入同一個入口 `ada-flags-all.ts`（多個入口會讓打包工具把共用部分放回主程式）。不要在其他檔案直接 import `ada-flags`、`ada-flag-bunting`、`ada-flag-data`（`import type` 可以）。
+  - 圖示一律用單一圖示集的路徑：`import Ionicons from "@expo/vector-icons/Ionicons"`、`import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons"`；不可 `import { … } from "@expo/vector-icons"`（會把 10 多套圖示的對照表全部打包進來）。
+  - 檢查方式：`npx expo export --platform web` 後看 `dist/_expo/static/js/web/` 的 `__common-*.js` 與 `entry-*.js` 大小。

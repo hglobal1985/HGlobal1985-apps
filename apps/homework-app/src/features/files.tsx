@@ -1,5 +1,5 @@
 /** 繳交內容的方格（照片、影片、檔案、連結、文字）與留言區。 */
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Image, Linking, Platform, Pressable, Text, View } from "react-native";
 import { EdmLightbox } from "@/features/courses/lightbox";
