@@ -56,7 +56,8 @@ function StatusChip({ course }: { course: CourseSummary }) {
  * 上拉選單的「0 教材」規則（杜杜龍 2026-11-24）：免費課程教材是 0 ＝ 隱藏、不列在上拉選單；付費課程就算教材是 0 也一律列出（讓人看得到有這門課）。
  * 管理員永遠看得到（淡化）。區塊（教材數加照片數）與卡片（教材數）同一條規則。
  */
-export const hideEmptyInSheet = (course: { paid: boolean }, count: number, admin: boolean) => !admin && !course.paid && count === 0;
+// 例外（杜杜龍 2026-12-04）：「尚未開始」的課程教材還沒上傳是正常的，一律列出，訪客與學員才看得到即將開課的場次。
+export const hideEmptyInSheet = (course: CourseSummary, count: number, admin: boolean) => !admin && !course.paid && count === 0 && dateState(course) !== "upcoming";
 export const shownBlocks = (course: CourseSummary, admin: boolean) => course.blocks.filter((b) => !hideEmptyInSheet(course, b.count, admin));
 
 export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose: () => void }) {
