@@ -12,12 +12,11 @@ import { GARDEN_CELL, gardenLayout, type GlobalGardenMember as GardenMember } fr
 import { Avatar } from "@/kit";
 import { globeSvg } from "./ada-art";
 import { gardenSvg } from "./garden-art";
+import { INK, clamp } from "./util";
 
-const INK = "#4a3a5a";
 const TILE = 134; // 一座花園畫多大（世界像素）；格子 GARDEN_CELL 比它大一點，留縫
 const MIN_Z = 0.12;
 const MAX_Z = 2.4;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const PLAZA_R = 150;
 /** 頭像大小（世界像素）：班主任與縮小時的同學頭像一樣大（杜杜龍 2026-12-02）。 */
 const AV = 56;

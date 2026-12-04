@@ -15,13 +15,11 @@ import type { Market } from "./ada-flag-data";
 import { WavingFlag } from "./ada-flag-wave";
 import { engraved, LINK_ICON, openSite, useFlagList } from "./ada-flags";
 import { Squish, Twinkle } from "./fx";
+import { INK, clamp, mod } from "./util";
 
-const INK = "#4a3a5a";
 const BIG = 2.4; // 被選中的旗子是其他旗子的幾倍大（杜杜龍 2026-12-03：要更大）
 const TALL = 1.43; // 預留高度是照這個寬高比算的；比它更方的旗要縮窄
 const SEGS = 3; // 旗繩分成幾段下垂
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 /** 被選中那面旗（在旗繩最低處）的下緣離彩旗串頂端有多遠：舞台要讓出這麼多空間。 */
 /** 被選中那面旗的寬度。 */

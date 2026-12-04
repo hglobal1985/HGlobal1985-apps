@@ -21,6 +21,7 @@ import { Tasks, Book } from "@/farm/hall-tasks";
 import { Shop } from "@/farm/hall-shop";
 import { RankPanel, HousePanel } from "@/farm/hall-rank";
 import { Cert } from "@/farm/hall-cert";
+import { clamp } from "./util";
 
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 
@@ -33,7 +34,6 @@ type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 type HallKey = Exclude<Tab, "show"> | "garden";
 
 /** 一門課程的交誼廳（網址是 `/` 或 `/<課程編號>`，見 app/[n].tsx 與 app/(tabs)/index.tsx）。 */
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function CourseHall({ id: courseId, guestPanel }: { id: string | null; guestPanel?: ReactNode }) {
   // id＝null：還沒加入任何課程的人也看得到交誼廳（杜杜龍 2026-12-02）；六顆功能鈕與中央鈕都只開「我要交作業」選課程

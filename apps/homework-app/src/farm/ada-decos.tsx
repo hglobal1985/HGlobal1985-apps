@@ -11,12 +11,12 @@ import { DECO_SCALE } from "@homework/contract";
 import { ART, type ArtName } from "./art";
 import { artSize } from "./pixel";
 import { Sprite } from "./sprite";
+import { clamp } from "./util";
 
 export type DecoDef = { id: string; cat: string; emoji: string };
 type Pos = { x: number; y: number; s: number };
 const ART_OF: Record<string, { name: ArtName; px: number }> = { deco_rainbow: { name: "rainbow", px: 3 }, deco_flowers: { name: "flowers", px: 2.6 } };
 const EMOJI_BOX = 42;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** 基本尺寸（縮放倍率 1 時）。 */
 function baseSize(id: string): { w: number; h: number } {

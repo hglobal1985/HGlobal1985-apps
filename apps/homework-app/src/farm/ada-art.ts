@@ -3,7 +3,7 @@
  * 規則同 crayon.ts：用 SVG 文字，不用濾鏡（手機的 SVG 不支援），不用 pattern（改用線條畫磚縫），粗深色外框。
  * 整張廣場的座標系是 390 × 640（手機寬度為準，畫面再等比例縮放）。
  */
-const INK = "#4a3a5a";
+import { INK } from "./util";
 const STONE_D = "#d9c7a6";
 const WATER = "#8fd6ff";
 const STEEL = "#c3ced9";

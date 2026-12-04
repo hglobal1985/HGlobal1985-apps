@@ -4,8 +4,8 @@
  * 全部是 SVG 文字（viewBox -75～75），一座花園一張小圖，縮放時不糊。
  */
 import type { GlobalGardenMember } from "@homework/contract";
+import { INK } from "./util";
 
-const INK = "#4a3a5a";
 const arc = (r: number, a0: number, a1: number) => {
   const p = (a: number) => `${(Math.cos((a * Math.PI) / 180) * r).toFixed(1)} ${(Math.sin((a * Math.PI) / 180) * r).toFixed(1)}`;
   return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`;

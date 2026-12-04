@@ -13,8 +13,9 @@ import { Avatar } from "@/kit";
 import { useData, useSession } from "@/state/session";
 import { MailButton, ringShadow, useRegisterTopBar } from "./ada-dock";
 import { Squish } from "./fx";
+import { INK } from "./util";
 
-export const INK = "#4a3a5a";
+export { INK };
 
 /** 外圈深色描邊的字（遊戲標題字）。 */
 export function OutlinedText({ children, size, color = "#fff", style }: { children: string; size: number; color?: string; style?: TextStyle }) {

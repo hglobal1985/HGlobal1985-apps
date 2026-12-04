@@ -9,8 +9,8 @@ import { Animated, Easing, Pressable, StyleSheet, View, type GestureResponderEve
 import { SvgXml } from "react-native-svg";
 import { useReduceMotion } from "./anim";
 import { useSkin } from "./themes";
+import { INK } from "./util";
 
-const INK = "#4a3a5a";
 const starXml = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1.5l2.7 7.3 7.6.4-6 4.7 2.1 7.4L12 17.3 5.6 21.3l2.1-7.4-6-4.7 7.6-.4z" fill="${fill}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 const heartXml = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22"><path d="M12 20C3 13.5 1.5 8 5 4.5 8 2 11 3.5 12 6.5 13 3.5 16 2 19 4.5 22.5 8 21 13.5 12 20z" fill="${fill}" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 /** 用一個 0→1 的值慢慢循環。 */
