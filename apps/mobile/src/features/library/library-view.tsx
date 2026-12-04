@@ -24,6 +24,9 @@ const spineColor = (id: string) => SPINES[[...id].reduce((n, ch) => n + ch.charC
 const KEY = (n: string) => `hglobal:learn:lib-tokens:${n}`;
 export type Tokens = { lib?: string; items?: Record<string, string> };
 
+/** 這次開啟 App 期間看過的書櫃內容（只在記憶體）。 */
+const VIEW_CACHE = new Map<string, LibraryView>();
+
 export function openBook(b: LibraryItem) {
   if (!b.url) return;
   let u = b.url;
@@ -38,14 +41,17 @@ export function LibraryScreen({ number }: { number: string }) {
     // 自己的書櫃從設定進來時（網址是 /library），網址列換成專屬網址 /會員編號。
     if (Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname !== `/${number}`) window.history.replaceState(window.history.state, "", `/${number}`);
   }, [number]);
-  const [view, setView] = useState<LibraryView | null>(null);
+  // 看過的書櫃先顯示上次的內容、背景再更新（杜杜龍 2026-12-04 健康檢查：以前每次進來都從讀取動畫開始）。
+  const [view, setView] = useState<LibraryView | null>(() => VIEW_CACHE.get(number) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState<Tokens>({});
   const [loaded, setLoaded] = useState(false);
   const load = useCallback(
     async (t: Tokens) => {
       try {
-        setView(await api<LibraryView>("POST", `/library/view/${number}`, { tokens: t }));
+        const v = await api<LibraryView>("POST", `/library/view/${number}`, { tokens: t });
+        VIEW_CACHE.set(number, v);
+        setView(v);
         setError(null);
       } catch (e) {
         setError((e as Error).message);
@@ -68,7 +74,7 @@ export function LibraryScreen({ number }: { number: string }) {
     AsyncStorage.setItem(KEY(number), JSON.stringify(t)).catch(() => undefined);
     void load(t);
   };
-  if (!loaded || (!view && !error)) return <LoadingView />;
+  if (!view && (!loaded || !error)) return <LoadingView />;
   if (error && !view)
     return (
       <Page>

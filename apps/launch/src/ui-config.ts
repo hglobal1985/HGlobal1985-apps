@@ -202,7 +202,20 @@ export function normalizeApp(raw: unknown): AppSettings {
 let sharedKv: SharedKv | undefined;
 export const setSharedKv = (kv: SharedKv | undefined) => void (sharedKv = kv);
 
-export async function loadConfig(db: D1Database): Promise<UiConfig> {
+/**
+ * 畫面設定的記憶體快取（杜杜龍 2026-12-04 健康檢查：每張封面縮圖、每次 /ui-config 都要查一次資料庫＋共用儲存區）。
+ * 同一個伺服器執行個體 10 秒內共用；儲存設定時立刻清掉（其他執行個體最多 10 秒後跟上）。
+ */
+let configMemo: { at: number; p: Promise<UiConfig>; db: D1Database } | null = null;
+export function loadConfig(db: D1Database): Promise<UiConfig> {
+  // 回傳複本：呼叫端改了內容（例如管理頁先讀再改）不會弄髒快取。
+  if (configMemo && configMemo.db === db && Date.now() - configMemo.at < 10_000) return configMemo.p.then((c) => structuredClone(c));
+  const p = loadConfigFresh(db);
+  configMemo = { at: Date.now(), p, db };
+  p.catch(() => (configMemo = null));
+  return p.then((c) => structuredClone(c));
+}
+async function loadConfigFresh(db: D1Database): Promise<UiConfig> {
   const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(KEY).first<{ value: string }>();
   let cfg: UiConfig;
   try {
@@ -222,6 +235,7 @@ export async function loadConfig(db: D1Database): Promise<UiConfig> {
 }
 
 export async function saveConfig(db: D1Database, cfg: UiConfig): Promise<void> {
+  configMemo = null;
   await db
     .prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
     .bind(KEY, JSON.stringify(cfg))
