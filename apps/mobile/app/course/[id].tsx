@@ -532,7 +532,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
             {(
               <Section title="課程章節">
                 <EditLessonRows group={lessons} word="章節" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={setLessonSheet} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
-                <Button variant="secondary" label="新增章節" icon="add" onPress={() => setSheet("newLesson")} fullWidth />
+                <Button variant="secondary" label="新增教材／章節" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />
                 <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選章節就會跳到該段。" />
               </Section>
             )}
