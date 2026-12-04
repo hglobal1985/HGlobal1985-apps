@@ -31,3 +31,4 @@
 ## 截圖測試已永久刪除（杜杜龍 2026-11-28）
 - 「主要畫面自動截圖測試」功能（每日 workflow、截圖腳本、`screenshots.json`、`screenshot-diff` Issue）已整個刪除，**不要再做、不要再加回來**。- **播放起播速度與讀取瓢蟲（杜杜龍 2026-12-04）**：安卓手機按播放要等 20 秒以上、播幾秒又卡：`engine.web.ts` 的 hls.js 改為從最低畫質起播（`startLevel:0`）、畫質上限跟播放視窗大小（`capLevelToPlayerSize`）、緩衝縮到 20 秒；清單列的 `NowPlayingIcon` 在讀取中（按下去到開始播放之前）顯示 `LoadingLadybug`，與影片下方控制列一致。實機速度未驗證。
 - **播放預熱（杜杜龍 2026-12-04）**：`engine.web.ts` 開 App 後 1.5 秒預先下載 hls.js 並對 stream.mux.com 預先連線，縮短手機按播放到出畫面的等待。實機速度未驗證。
+- **迷你播放器換教材後回封面、自動播放重試（杜杜龍 2026-12-04）**：①`app/course/[id].tsx`：stayMini 狀態下，頁面「離開過頂端再回到頂端」就解除 stayMini，播放器回到封面位置；②`engine.web.ts` `tryPlay`：自動播放失敗最多重試 4 次（MANIFEST_PARSED 與 canplay 都會觸發），使用者按暫停就停止；全失敗且被擋才提示「請再按一下播放鈕」。實機未驗證。
