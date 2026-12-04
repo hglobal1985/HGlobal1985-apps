@@ -98,7 +98,7 @@ async function detectLength(draft: MediaDraft, lesson?: Lesson, known?: number |
   let sec: number | null = null;
   if (draft.kind === "mux" && known && known > 0) return { sec: known, approx: false }; // 預覽讀到的整支影片真正長度（不是這一段的長度）
   if (draft.kind === "youtube" && youtubeIdOf(draft.ref)) sec = await detectYoutubeSeconds(youtubeIdOf(draft.ref)!);
-  else if (draft.kind === "audio" && draft.audio) sec = await audioDuration(draft.audio.file);
+  else if (draft.kind === "audio" && draft.audio) sec = await audioDuration(draft.audio.file, draft.audio.uri);
   if (sec == null && lesson && lesson.media?.type === draft.kind && lesson.minutes > 0 && draft.kind !== "youtube") return { sec: lesson.minutes * 60, approx: true };
   return { sec, approx: false };
 }

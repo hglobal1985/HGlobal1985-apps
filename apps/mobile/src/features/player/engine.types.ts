@@ -18,6 +18,8 @@ export type Track = {
   playback: Playback;
   /** 通知欄播放器的圖片：課程 EDM（沒有就用封面）。純音檔另外優先用音檔內嵌的專輯封面。 */
   artwork: string | null;
+  /** 這一堂有自訂封面（音檔專屬封面）：優先於音檔內嵌的專輯封面。 */
+  ownArt?: boolean;
 };
 
 export type Snapshot = {
@@ -56,7 +58,7 @@ export const trackMode = (p: Playback): TrackMode => (p.kind === "youtube" ? "yo
 /** 內容指紋：同一堂的播放內容沒變就相同（Mux 的簽章網址每次都不同，所以只看網址路徑）。 */
 export const playbackFingerprint = (p: Playback): string => `${p.kind}|${p.kind === "youtube" ? p.videoId : p.url.split("?")[0]}|${p.start ?? ""}|${p.end ?? ""}`;
 
-export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null }): Track {
+export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null; ownArt?: boolean }): Track {
   return { key: `${meta.courseId}:${meta.lessonId}`, fp: playbackFingerprint(p), ...meta, mode: trackMode(p), playback: p };
 }
 

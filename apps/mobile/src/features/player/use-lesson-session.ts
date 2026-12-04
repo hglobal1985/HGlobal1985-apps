@@ -59,7 +59,7 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
 
   const lessonRow = lessonId ? c?.lessons.find((l) => l.id === lessonId) : undefined;
   const track = useMemo(
-    () => (playback && c && lessonRow && !legacyYoutube ? buildTrack(playback, { courseId: c.id, lessonId: lessonRow.id, title: lessonRow.title, subtitle: c.title, artwork: lessonRow.posterUrl || lessonRow.coverUrl || c.edmUrl }) : null),
+    () => (playback && c && lessonRow && !legacyYoutube ? buildTrack(playback, { courseId: c.id, lessonId: lessonRow.id, title: lessonRow.title, subtitle: c.title, artwork: lessonRow.posterUrl || lessonRow.coverUrl || c.edmUrl, ownArt: !!(lessonRow.posterUrl || (lessonRow.coverUrl && !lessonRow.coverAuto)) }) : null),
     [playback, c?.id, c?.title, lessonRow?.id, lessonRow?.title, lessonRow?.coverUrl, lessonRow?.posterUrl, legacyYoutube], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => {

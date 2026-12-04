@@ -18,6 +18,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
+import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
@@ -423,6 +424,7 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
   return (
     <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && lessonInfoDirty(info, course, lesson))} busy={busy} error={error}>
       {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />}
+      {lesson.media?.type === "audio" && !lesson.full ? <LessonArt lesson={lesson} onChanged={invalidate} audio /> : null}
       <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
     </EditSheet>
   );
