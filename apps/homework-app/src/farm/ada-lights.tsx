@@ -12,7 +12,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, PanResponder, Platform, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useReduceMotion } from "./anim";
-import { PANELS, W0 } from "./ada-panels";
+import { PANELS, W0, type Panel } from "./ada-panels";
 import { nextScope } from "./svg-ids";
 
 const INK = "#4a3a5a";
@@ -76,7 +76,7 @@ const load = async (): Promise<Aim[] | null> => {
   }
 };
 /** 四盞燈的總管：載入／儲存設定，把每片展板的燈交給 Light。 */
-export function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number; width: number; height: number; zr: { current: number } }) {
+export function Spotlights({ s, dy, width, height, zr, panels = PANELS, vw = W0 }: { s: number; dy: number; width: number; height: number; zr: { current: number }; panels?: Panel[]; vw?: number }) {
   const [aims, setAims] = useState<Aim[]>(() => PANELS.map((_, i) => defaultAim(i)));
   const loaded = useRef(false);
   const [hint, setHint] = useState(false); // 第一次使用的把手提示（讀完儲存空間確認沒用過才顯示）
@@ -99,15 +99,14 @@ export function Spotlights({ s, dy, width, height, zr }: { s: number; dy: number
   const change = useCallback((i: number, f: (a: Aim) => Aim) => setAims((cur) => cur.map((a, k) => (k === i ? f(a) : a))), []);
   return (
     <View style={{ position: "absolute", left: 0, top: 0, width, height }} pointerEvents="box-none">
-      {PANELS.map((p, i) => (
-        <Light key={p.word} i={i} s={s} dy={dy} width={width} height={height} zr={zr} aim={aims[i]!} onChange={change} hint={hint} onUsed={onUsed} />
+      {panels.map((p, i) => (
+        <Light key={p.word} i={i} p={p} vw={vw} s={s} dy={dy} width={width} height={height} zr={zr} aim={aims[i]!} onChange={change} hint={hint} onUsed={onUsed} />
       ))}
     </View>
   );
 }
 
-const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange, hint, onUsed }: { i: number; s: number; dy: number; width: number; height: number; zr: { current: number }; aim: Aim; onChange: (i: number, f: (a: Aim) => Aim) => void; hint: boolean; onUsed: () => void }) {
-  const p = PANELS[i]!;
+const Light = memo(function Light({ i, p, vw, s, dy, width, height, zr, aim, onChange, hint, onUsed }: { i: number; p: Panel; vw: number; s: number; dy: number; width: number; height: number; zr: { current: number }; aim: Aim; onChange: (i: number, f: (a: Aim) => Aim) => void; hint: boolean; onUsed: () => void }) {
   const baseY = p.y + dy + p.h - 8; // 燈座的高度
   const cx = p.x + p.w / 2;
   const sceneH = height / s;
@@ -155,7 +154,7 @@ const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange, 
         setDragging(true);
         const k = s * (zr.current || 1); // 場景座標換算成畫面像素（含國旗前進時的放大）
         // 頂端位置：只限制不要拖出畫面，角度與距離不設限
-        const x = clamp(cx + start.current.tx + g.dx / k, 0, W0);
+        const x = clamp(cx + start.current.tx + g.dx / k, 0, vw);
         const y = clamp(baseY - start.current.ty + g.dy / k, 0, sceneH);
         onChange(i, (a) => ({ c: a.c === 0 && first ? 1 + Math.floor(Math.random() * (BEAM_COLORS.length - 1)) : a.c, tx: x - cx, ty: baseY - y }));
       },
@@ -182,7 +181,7 @@ const Light = memo(function Light({ i, s, dy, width, height, zr, aim, onChange, 
     <>
       {on ? (
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, opacity: breathe }}>
-          <Svg width={width} height={height} viewBox={`0 0 ${W0} ${sceneH}`}>
+          <Svg width={width} height={height} viewBox={`0 0 ${vw} ${sceneH}`}>
             <Defs>
               <LinearGradient id={gid} gradientUnits="userSpaceOnUse" x1={cx} y1={baseY} x2={tipX} y2={tipY}>
                 <Stop offset="0" stopColor={color} stopOpacity={0.95} />
