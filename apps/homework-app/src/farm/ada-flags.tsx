@@ -208,6 +208,8 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1,
         // 走過身邊的旗子：旗桿底部一路往下，消失點明顯超出螢幕下緣（bottomGap＝這塊區域下緣到螢幕底的距離）
         const baseY = d >= 0 ? yh + (yb - yh) * clamp((k - kFar) / (1 - kFar), 0, 1) : yb + (height + bottomGap + poleH0 * (1 + PASS * 0.9) - yb) * clamp(-d / PASS, 0, 1); // 一路滑到整面旗都在螢幕底下
         const tier = tierOf(d);
+        // 旗杆長度＝旗面高度＋固定的杆身（杜杜龍 2026-12-04：瑞士旗是正方形，杆子被旗面蓋住看起來很短）
+        const ph = Math.max(poleH0, Math.round(FLAG_W / m.ratio) + 3 + Math.round(poleH0 * 0.28));
         const left = side === 0;
         const poleX = left ? cx - (cx - 14) * kx : cx + (cx - 14) * kx;
         // 走過身邊的旗子用螢幕像素；遠方的旗子整組縮小了（k 很小），模糊半徑要先除以縮放，縮小後才是想要的螢幕像素
@@ -219,11 +221,11 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1,
             key={`${m.code}${side}`}
             pointerEvents={d < 0.3 ? "none" : "box-none"}
             style={[
-              { position: "absolute", left: left ? poleX - 2.5 : poleX + 2.5 - wrapW, top: baseY - poleH0, width: wrapW, height: poleH0, opacity: opacityOf(d), transform: [{ scale: k }], transformOrigin: left ? "0% 100%" : "100% 100%" } as object,
+              { position: "absolute", left: left ? poleX - 2.5 : poleX + 2.5 - wrapW, top: baseY - ph, width: wrapW, height: ph, opacity: opacityOf(d), transform: [{ scale: k }], transformOrigin: left ? "0% 100%" : "100% 100%" } as object,
               blur as object,
             ]}
           >
-            <View pointerEvents="none" style={{ position: "absolute", [left ? "left" : "right"]: 0, bottom: 0, width: 5, height: poleH0, borderRadius: 3, backgroundColor: "#d9dee6", borderWidth: 1.6, borderColor: INK }} />
+            <View pointerEvents="none" style={{ position: "absolute", [left ? "left" : "right"]: 0, bottom: 0, width: 5, height: ph, borderRadius: 3, backgroundColor: "#d9dee6", borderWidth: 1.6, borderColor: INK }} />
             <View pointerEvents="none" style={{ position: "absolute", [left ? "left" : "right"]: -3, top: -6, width: 11, height: 11, borderRadius: 6, backgroundColor: "#ffc928", borderWidth: 1.6, borderColor: INK }} />
             <Squish
               onPress={() => (d > 0.6 ? glide(r) : undefined)} // 點最前面的旗不跳任何提示（杜杜龍 2026-12-03）
