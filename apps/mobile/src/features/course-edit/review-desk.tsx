@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, DUTY_LABELS, HQ_UNIT, REVIEW_ROLE_LABEL, REVIEW_ROLES, type CourseDetail, type ReviewDesk, type ReviewGroup, type ReviewRole } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { shareReviewerInvite } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -55,7 +55,7 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
       if (out === "copied") flashText("已複製邀請文字與網址");
     });
   const remove = async (sub: string, name: string) => {
-    if (!(await confirmAsk("刪除審核人員", `確定刪除「${name || "這位會員"}」的審核權限？刪除後他就不能審核這門課的報名。`, "刪除"))) return;
+    if (!(await confirmDanger("刪除審核人員", `確定刪除「${name || "這位會員"}」的審核權限？刪除後他就不能審核這門課的報名。`, "刪除"))) return;
     await run(`del:${sub}`, () => api("DELETE", `/admin/courses/${course.id}/reviewers/${encodeURIComponent(sub)}`), "已刪除");
   };
 

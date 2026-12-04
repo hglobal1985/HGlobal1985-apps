@@ -4,7 +4,7 @@ import { Image, Pressable, ScrollView, TextInput, useWindowDimensions, View, typ
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { api, resolveUrl, type CoverMediaItem, type RecipeCard, type RecipeDetail, type RecipesResponse } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { HeaderInvite } from "@/features/invite-button";
 import { centerTitle } from "@/features/format";
@@ -273,7 +273,7 @@ function CategorySheet({ cats, admin, onClose, onChanged }: { cats: { id: string
             <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: "#fff", fontSize: 16, fontWeight: "700" }}>{c.name}</AppText>
             <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 14 }}>{`${c.count} 道`}</AppText>
             <Pressable accessibilityRole="button" accessibilityLabel={`重新命名 ${c.name}`} onPress={() => (setEditing(editing === c.id ? null : c.id), setName(c.name))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Ionicons name="create-outline" size={22} color="#fff" {...UI_ONLY} /></Pressable>
-            {admin ? <Pressable accessibilityRole="button" accessibilityLabel={`刪除 ${c.name}`} onPress={() => void confirmAsk("刪除分類", `「${c.name}」裡的 ${c.count} 道食譜會變成未分類。`, "刪除").then((ok) => void (ok && run(() => api("DELETE", `/recipes/categories/${c.id}`), "已刪除分類")))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Ionicons name="trash-outline" size={22} color="#ff8a80" {...UI_ONLY} /></Pressable> : null}
+            {admin ? <Pressable accessibilityRole="button" accessibilityLabel={`刪除 ${c.name}`} onPress={() => void confirmDanger("刪除分類", `「${c.name}」裡的 ${c.count} 道食譜會變成未分類。`, "刪除").then((ok) => void (ok && run(() => api("DELETE", `/recipes/categories/${c.id}`), "已刪除分類")))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Ionicons name="trash-outline" size={22} color="#ff8a80" {...UI_ONLY} /></Pressable> : null}
           </View>
           {editing === c.id ? inputRow(() => void run(() => api("PUT", `/recipes/categories/${c.id}`, { name }), "已改名")) : null}
         </View>

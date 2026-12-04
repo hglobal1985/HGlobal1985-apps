@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { useBroadcasts } from "@/features/broadcast/use-broadcasts";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -43,7 +43,7 @@ export function CenterBroadcastEditor({ center, onChanged }: { center: string; o
       setEditId(null);
     }, editId ? "已更新公告" : "已新增公告");
   const remove = async (id: string) => {
-    if (!(await confirmAsk("刪除公告", "確定刪除這則廣播公告？", "刪除"))) return;
+    if (!(await confirmDanger("刪除公告", "確定刪除這則廣播公告？", "刪除"))) return;
     await run(() => api("DELETE", `/admin/broadcasts/${id}`), "已刪除");
   };
   const secs = d?.seconds ?? 2;

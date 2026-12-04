@@ -72,37 +72,15 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     return [...pub, ...(adminList.data ?? []).filter((x) => x.status === "draft" && !ids.has(x.id))].filter((x) => x.series === series);
   }, [data, adminList.data, series]);
   // 排序與隱藏：先直接換畫面、背景存檔，失敗還原（杜杜龍 2026-11-17 永久指示：編輯動作要瞬間反應）。
-  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
   const [hiddenOver, setHiddenOver] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    setLocalOrder(null);
     setHiddenOver({});
   }, [data]);
   const withHidden = useMemo(() => all.map((x) => (x.id in hiddenOver ? { ...x, seriesHidden: hiddenOver[x.id]! } : x)), [all, hiddenOver]);
   const shown = editing ? withHidden : withHidden.filter((x) => !x.seriesHidden);
-  const ordered = (items: CourseSummary[]) => {
-    const base = seriesOrdered(items);
-    if (!localOrder) return base;
-    const pos = new Map(localOrder.map((id, i) => [id, i]));
-    return [...base].sort((a, b) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0));
-  };
-  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, localOrder]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, localOrder]); // eslint-disable-line react-hooks/exhaustive-deps
-  const move = (items: CourseSummary[], i: number, dir: -1 | 1) => {
-    const j = i + dir;
-    if (j < 0 || j >= items.length) return;
-    const mine = items.map((x) => x.id);
-    [mine[i], mine[j]] = [mine[j]!, mine[i]!];
-    const other = (items === courseCards ? listCards : courseCards).map((x) => x.id);
-    const ids = items === courseCards ? [...mine, ...other] : [...other, ...mine];
-    setLocalOrder(ids);
-    api("POST", "/admin/series-order", { series, ids })
-      .then(() => reload())
-      .catch((e: Error) => {
-        setLocalOrder(null);
-        flashText(e.message);
-      });
-  };
+  const ordered = (items: CourseSummary[]) => seriesOrdered(items); // 一律日期最新在上（杜杜龍 2026-12-04，不再手動排序）
+  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown]);
+  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown]);
   const toggleHide = (x: CourseSummary) => {
     const next = !x.seriesHidden;
     setHiddenOver((o) => ({ ...o, [x.id]: next }));
@@ -145,21 +123,15 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const tileW = (cols: number) => (boxW ? Math.floor((boxW - GAP * (cols - 1)) / cols) : 0);
   const hiddenFromMember = series === UNCATEGORIZED && !admin; // 「未分類」只有超級管理員看得到
   const section = (_title: string, _n: number) => null; // 杜杜龍 2026-11-20：只剩「教材卡」一種，不再分「課程卡／清單卡」兩區標題（版型仍依內容自動排）
-  const ctrl = (items: CourseSummary[], x: CourseSummary, i: number) => (
+  const ctrl = (x: CourseSummary) => (
     <View style={styles.arrows}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`上移 ${x.title}`} disabled={i === 0} onPress={() => move(items, i, -1)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface, opacity: i === 0 ? 0.3 : 1 }]}>
-        <Ionicons name="arrow-up" size={20} color={c.text} />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`下移 ${x.title}`} disabled={i === items.length - 1} onPress={() => move(items, i, 1)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface, opacity: i === items.length - 1 ? 0.3 : 1 }]}>
-        <Ionicons name="arrow-down" size={20} color={c.text} />
-      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={x.seriesHidden ? `顯示 ${x.title}` : `隱藏 ${x.title}`} onPress={() => toggleHide(x)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Ionicons name={x.seriesHidden ? "eye-off-outline" : "eye-outline"} size={20} color={c.accentText} />
       </Pressable>
     </View>
   );
   // 「清單」＝與中心頁「清單」同一個模組 CenterListCard（杜杜龍 2026-11-21）；編輯模式右側換成排序／隱藏鈕。
-  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={editing ? (x, i) => ctrl(items, x, i) : undefined} /> : null);
+  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={editing ? (x) => ctrl(x) : undefined} /> : null);
   const gridBlock = (title: string, items: CourseSummary[], cols: number) =>
     items.length ? (
       <View style={{ gap: space.sm }}>
@@ -168,7 +140,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
           // 編輯模式：維持原本的排序／隱藏控制，點卡直接進詳細頁
           <View style={styles.grid}>
             {tileW(cols)
-              ? items.map((x, i) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing canBack={i > 0} canForward={i < items.length - 1} onMove={(d) => move(items, i, d)} onToggleHide={() => toggleHide(x)} />)
+              ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
               : null}
           </View>
         ) : (

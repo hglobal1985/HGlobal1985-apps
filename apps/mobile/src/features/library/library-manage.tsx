@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { api, classifyLink, parseHttpsUrl, type LibraryItem, type LibraryMine } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { detectYoutubeSeconds } from "@/features/admin/youtube-duration";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { IconButton } from "@/ui/icon-button";
@@ -63,7 +63,7 @@ export function LibraryManage() {
   };
   const remove = async (it: LibraryItem) => {
     if (locked) return lockedTip();
-    if (await confirmAsk(it.kind === "shelf" ? "刪除書架" : "刪除這本書", `確定刪除「${it.title}」？`, "刪除")) void call("DELETE", `/library/mine/items/${it.id}`);
+    if (await confirmDanger(it.kind === "shelf" ? "刪除書架" : "刪除這本書", `確定刪除「${it.title}」？`, "刪除")) void call("DELETE", `/library/mine/items/${it.id}`);
   };
   const input = [{ minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }];
   return (

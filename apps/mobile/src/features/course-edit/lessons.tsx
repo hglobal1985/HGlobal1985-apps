@@ -286,6 +286,8 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
         if (!lessonId) throw Error("新增失敗，請重新整理後再試");
         setCreatedId(lessonId);
         made = true;
+        const extras = info.extras.filter((x) => x.name.trim());
+        if (extras.length) await api("PATCH", `/admin/lessons/${lessonId}`, { extraSharers: extras.map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim() })) });
       }
       if (!mediaDone.current) {
         if (mediaDraftDirty(media)) await api("PATCH", `/admin/lessons/${lessonId}`, mediaDraftBody(media));

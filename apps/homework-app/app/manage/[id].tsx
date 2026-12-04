@@ -251,7 +251,7 @@ function LessonSheet({ activityId, value, onClose, onDone }: { activityId: strin
       <Field label="截止時間（台灣時間）" value={due} onChangeText={setDue} placeholder="2027/01/09 23:59" />
       {!isNew && value ? (
         <Btn kind="cancel" flex={false} label="刪除這一堂" onPress={async () => {
-          if (!(await confirmSheet("刪除這一堂？", "這一堂的作業項目也會一起刪除。已經有人交作業就不能刪。", "刪除", true))) return;
+          if (!(await confirmSheet("刪除這一堂？", "這一堂的作業項目也會一起刪除。已經有人交作業就不能刪。", "刪除", true, true))) return;
           try { await api("DELETE", `/lessons/${value.id}`); flash("已刪除"); onClose(); await onDone(); } catch (e) { flashError(e); }
         }} />
       ) : null}
@@ -338,7 +338,7 @@ function ItemSheet({ value, onClose, onDone }: { value: { lessonId: string; item
       <Field label="說明（選填）" value={d.note} onChangeText={(t) => set({ note: t })} placeholder="例如：可加碼辦理" />
       {value?.item ? (
         <Btn kind="cancel" flex={false} label="刪除這個項目" onPress={async () => {
-          if (!(await confirmSheet("刪除這個項目？", "已經有人交了就不能刪。", "刪除", true))) return;
+          if (!(await confirmSheet("刪除這個項目？", "已經有人交了就不能刪。", "刪除", true, true))) return;
           try { await api("DELETE", `/items/${value.item!.id}`); flash("已刪除"); onClose(); await onDone(); } catch (e) { flashError(e); }
         }} />
       ) : null}

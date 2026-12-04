@@ -41,7 +41,7 @@ export function OrderTimeline({ order, reviewer, canDeletePayments }: { order: O
   const methodText = (p: PaymentReport) => PAYMENT_METHODS.find((m) => m.key === p.method)?.label ?? p.method;
   const detail = (p: PaymentReport) => [p.last5 ? `末五碼 ${p.last5}` : "", p.friendName ? `朋友：${p.friendName}` : "", p.paidAt ? dateTime(p.paidAt) : ""].filter(Boolean).join("　");
   const removePayment = async (p: PaymentReport) => {
-    if (!(await confirmSheet({ title: "刪除這筆回報", message: `確定要刪除「${methodText(p)}」這筆繳費回報嗎？`, confirmLabel: "刪除", cancelLabel: "先不要", danger: true }))) return;
+    if (!(await confirmSheet({ title: "刪除這筆回報", message: `確定要刪除「${methodText(p)}」這筆繳費回報嗎？`, confirmLabel: "刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
     try {
       await api("DELETE", `/orders/${order.id}/payments/${p.id}`);
       flashText("已刪除");

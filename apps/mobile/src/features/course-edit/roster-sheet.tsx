@@ -58,7 +58,7 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
       message: `要移除「${r.name}」的報名資格嗎？對方會收到通知，課程章節會重新鎖住。${paid ? "這位已繳費，移除後金額不會自動退款，請另外與對方聯絡。" : ""}`,
       confirmLabel: "確定移除",
       cancelLabel: "先不要",
-      danger: true,
+      danger: true, typeOk: true,
     });
     if (!ok) return;
     try {

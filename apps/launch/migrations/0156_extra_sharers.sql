@@ -1,0 +1,1 @@
+ALTER TABLE lessons ADD COLUMN extra_sharers TEXT NOT NULL DEFAULT '[]';

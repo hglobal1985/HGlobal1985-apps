@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { api, resolveUrl } from "@/api/client";
 import { PickImageButton } from "@/features/admin/pick-image";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk , confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { ListCover } from "@/features/my-lists/list-cover";
 import { useApi, useSession } from "@/state/session";
@@ -64,7 +64,7 @@ export default function ListCoverBgsScreen() {
   };
   const remove = async (b: Bg) => {
     const warn = b.used ? `目前有 ${b.used} 份清單的文字封面正在用它，刪除後那些清單會改回純色底。` : "刪除後無法復原。";
-    if (!(await confirmAsk("刪除底圖", `確定刪除「${b.name}」？${warn}`, "刪除"))) return;
+    if (!(await confirmDanger("刪除底圖", `確定刪除「${b.name}」？${warn}`, "刪除"))) return;
     try {
       await api("DELETE", `/admin/list-cover-bgs/${b.id}`);
       flashText("已刪除底圖");
