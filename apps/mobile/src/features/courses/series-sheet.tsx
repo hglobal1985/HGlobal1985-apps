@@ -13,7 +13,8 @@ import { radius, space } from "@/theme/tokens";
 import { BrandCover, AppText, Button, SheetAction, SheetRow, SheetThumb, CardThumb } from "@/ui";
 import { SheetIconBox } from "@/ui/sheet-row";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { ribbonsFor } from "./ribbons";
+import { dateState, daysUntil, ribbonsFor } from "./ribbons";
+import { useState } from "react";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { seriesOrdered } from "./sort";
@@ -25,14 +26,24 @@ import { afterSheetClose } from "@/lib/sheet-back";
 function StatusChip({ course }: { course: CourseSummary }) {
   const { member } = useSession();
   const { config } = useUiConfig();
+  const [w, setW] = useState(0);
   const r = ribbonsFor(course, member, config);
   const rb = r.left ?? r.right;
   if (!rb) return null;
+  // 尚未開始：膠囊正下方加小字「倒數 N 天」，寬度不超過膠囊（杜杜龍 2026-12-04）。
+  const days = dateState(course) === "upcoming" ? daysUntil(course) : null;
   return (
-    <View style={[styles.chip, { backgroundColor: rb.bg }]}>
-      <AppText variant="caption" style={{ color: rb.fg, fontWeight: "800" }} numberOfLines={1}>
-        {rb.label}
-      </AppText>
+    <View style={{ alignItems: "flex-start", gap: 2 }}>
+      <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={[styles.chip, { backgroundColor: rb.bg }]}>
+        <AppText variant="caption" style={{ color: rb.fg, fontWeight: "800" }} numberOfLines={1}>
+          {rb.label}
+        </AppText>
+      </View>
+      {days != null && w > 0 ? (
+        <AppText variant="caption" tone="muted" numberOfLines={1} style={{ width: w, textAlign: "center", fontSize: 10, lineHeight: 12 }}>
+          {`倒數 ${days} 天`}
+        </AppText>
+      ) : null}
     </View>
   );
 }
