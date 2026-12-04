@@ -1,7 +1,7 @@
 import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
-import { resolveUrl } from "@/api/client";
+import { api, resolveUrl } from "@/api/client";
 import { embeddedCover } from "./audio-cover";
 import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from "./engine.types";
 
@@ -314,6 +314,8 @@ if (typeof document !== "undefined") {
       ytKeepPlaying();
       onHidden();
     } else {
+      // 回到瀏覽器：影片還在系統浮動視窗（子母畫面）裡就收回頁面，否則畫面會一片黑、只剩「在子母畫面中播放」（杜杜龍 2026-12-04 回報）。
+      if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
       toForeground();
       void maybeShowPipHelp();
       if (ytWasPlayingOnHide && snap.track?.mode === "youtube" && !snap.playing) flashText("YouTube 影片縮小瀏覽器會被 YouTube 暫停，請按播放繼續");
@@ -322,7 +324,11 @@ if (typeof document !== "undefined") {
   });
   // iOS Safari 切換 App 時比較常觸發 pagehide／pageshow
   window.addEventListener("pagehide", onHidden);
-  window.addEventListener("pageshow", () => !document.hidden && toForeground());
+  window.addEventListener("pageshow", () => {
+    if (document.hidden) return;
+    if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
+    toForeground();
+  });
 }
 
 // ---- 通知欄／鎖定畫面（Media Session）----
@@ -341,6 +347,8 @@ function setupSession(t: Track) {
       /* 這個瀏覽器不支援該動作 */
     }
   };
+  loadThumbBase(t);
+  lastThumbAt = 0;
   set("play", () => engine.play());
   set("pause", () => engine.pause());
   set("seekbackward", (d) => engine.skip(-(d.seekOffset ?? 10)));
@@ -360,10 +368,34 @@ function setupSession(t: Track) {
     });
   }
 }
+// 通知欄封面跟著影片畫面（杜杜龍 2026-12-04）：Mux 影片向伺服器要縮圖網址，播放中每 10 秒換成「目前這一秒」的畫面。
+let thumbBase: { key: string; url: string | null } | null = null;
+let lastThumbAt = 0;
+function loadThumbBase(t: Track) {
+  thumbBase = null;
+  if (t.playback.kind !== "hls") return;
+  const key = t.key;
+  void api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb-base`)
+    .then((r) => {
+      if (snap.track?.key === key) thumbBase = { key, url: r.url };
+    })
+    .catch(() => undefined);
+}
+function refreshSessionArtwork(el: HTMLMediaElement) {
+  const t = snap.track;
+  if (!t || !thumbBase?.url || thumbBase.key !== t.key || !el || Date.now() - lastThumbAt < 10000) return;
+  lastThumbAt = Date.now();
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: `${thumbBase.url}&time=${Math.max(0, Math.floor(el.currentTime))}`, sizes: "480x270", type: "image/jpeg" }] });
+  } catch {
+    /* 忽略 */
+  }
+}
 function updateSessionPosition(el: HTMLMediaElement) {
   const now = Date.now();
   if (now - lastSession < 1000 || !("mediaSession" in navigator) || !snap.track) return;
   lastSession = now;
+  refreshSessionArtwork(el);
   const { start, end } = segmentOf(snap.track);
   const total = (end ?? (Number.isFinite(el.duration) ? el.duration : 0)) - start;
   if (total > 0) {
