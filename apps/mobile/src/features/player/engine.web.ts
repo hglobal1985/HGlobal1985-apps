@@ -197,6 +197,25 @@ function clearPendingReady(el: HTMLMediaElement | null) {
   pendingReady.delete(el);
 }
 
+/**
+ * 自動播放（杜杜龍 2026-12-04：安卓按第一次播放，讀取動畫消失卻沒開始播，要按第二次）：
+ * 瀏覽器常在影片還沒備妥時拒絕或中斷 play()，原本只試一次、失敗就默默放棄。現在最多重試 4 次（間隔漸長），
+ * 使用者自己按了暫停、或已換成別支影片就不再重試；全部失敗才顯示提示。
+ */
+let userPausedLoad = -1;
+function tryPlay(el: HTMLMediaElement, myLoad: number, n = 0) {
+  if (snap.loadId !== myLoad || userPausedLoad === myLoad || !el.paused) return;
+  el.play().catch((e: unknown) => {
+    if (snap.loadId !== myLoad || userPausedLoad === myLoad) return;
+    if (n >= 4) {
+      emit({ loading: false });
+      if ((e as { name?: string })?.name === "NotAllowedError") flashText("請再按一下播放鈕開始播放");
+      return;
+    }
+    setTimeout(() => tryPlay(el, myLoad, n + 1), 300 * (n + 1));
+  });
+}
+
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
 function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: { destroy(): void } | null) => void) {
   const url = urlOf(t);
@@ -208,7 +227,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
     pendingReady.delete(el);
     if (snap.loadId !== myLoad) return;
     if (startAt && el.currentTime < startAt - 1) el.currentTime = startAt;
-    if (autoplay) void el.play().catch(() => undefined);
+    if (autoplay) tryPlay(el, myLoad);
   };
   pendingReady.set(el, onReady);
   el.addEventListener("canplay", onReady, { once: true });
@@ -226,6 +245,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
       h.on(Hls.Events.ERROR, (_e, data) => {
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });
+      h.on(Hls.Events.MANIFEST_PARSED, () => autoplay && tryPlay(el, myLoad)); // 清單一解析好就開始播，不等 canplay
       h.loadSource(url);
       h.attachMedia(el);
       keep(h);
@@ -608,6 +628,7 @@ export const engine = {
   },
   pause() {
     intent = false;
+    userPausedLoad = snap.loadId;
     if (snap.track?.mode === "youtube") ytCommand("pauseVideo");
     else active()?.pause();
   },

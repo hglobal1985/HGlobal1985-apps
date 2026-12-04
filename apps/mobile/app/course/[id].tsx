@@ -189,6 +189,17 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
     }
   }, [playerTrack]);
   useEffect(() => () => setStayMini(false), []);
+  // 迷你播放器狀態下換教材後，頁面往上滑回頂端：播放器回到原本的封面位置（杜杜龍 2026-12-04 回報回不去）。
+  // 要先「離開過頂端」再「回到頂端」才算（剛按下去時人本來就在頂端，不能馬上跳回整頁）。
+  const awayFromTop = useRef(false);
+  useEffect(() => {
+    if (!stayMini) awayFromTop.current = false;
+    else if (bandY > 40) awayFromTop.current = true;
+    else if (bandY <= 2 && awayFromTop.current) {
+      awayFromTop.current = false;
+      setStayMini(false);
+    }
+  }, [stayMini, bandY]);
 
   // 課程介紹頁需登入：未登入導向登入，完成後回到這一頁。「完全公開」的課程例外，訪客直接看得到。
   if (ready && !member && !course && !loading) return <Redirect href={{ pathname: "/me", params: { next: `/course/${id}` } }} />;
