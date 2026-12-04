@@ -195,9 +195,17 @@ export function PlayerLayer() {
       setPFull(true);
       const box = boxRef.current;
       if (document.fullscreenEnabled && box && !document.fullscreenElement) {
-        box.requestFullscreen().then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined); // 被拒絕就維持鋪滿視窗
+        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined); // 被拒絕就維持鋪滿視窗
       }
     };
+    // 手機瀏覽器（安卓 Chrome）不准「轉橫放」自己進全螢幕，只能先鋪滿視窗（網址列、狀態列還在）；
+    // 杜杜龍 2026-12-04：之後手指在畫面上點第一下，就趁這次點擊升級成真正的全螢幕（收起網址列與狀態列）。
+    const upgrade = () => {
+      const box = boxRef.current;
+      if (!fullRef.current || realFs.current || document.fullscreenElement || !box || !document.fullscreenEnabled) return;
+      box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined);
+    };
+    document.addEventListener("pointerup", upgrade, true);
     const check = () => {
       const sn = engine.getSnapshot();
       const isVideo = !!sn.track && sn.track.mode !== "audio" && !sn.collapsed;
@@ -224,6 +232,7 @@ export function PlayerLayer() {
       window.clearInterval(id);
       land.removeEventListener("change", check);
       document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("pointerup", upgrade, true);
     };
   }, []);
 
