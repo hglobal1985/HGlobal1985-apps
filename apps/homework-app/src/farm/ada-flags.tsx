@@ -69,7 +69,7 @@ export function useFlagList(country?: string | null): Market[] {
   }, [country]);
 }
 
-export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 }: { width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null; /** 整個畫面被放大幾倍（統一縮放）：手勢距離要除以它、國旗點陣要加密。 */ ui?: number }) {
+export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1, labelW }: { labelW?: number; width: number; height: number; zoom?: Animated.Value; bottomGap?: number; country?: string | null; /** 整個畫面被放大幾倍（統一縮放）：手勢距離要除以它、國旗點陣要加密。 */ ui?: number }) {
   const list = useFlagList(country);
   const POLES = useMemo(() => polesOf(list), [list]);
   const first = 0;
@@ -190,6 +190,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 
   const kFar = 1 / (1 + K * FAR);
   const yh = poleH0 * kFar; // 最遠的旗桿底部：旗子頂端正好貼到上方四大基石展板的下緣
   const yb = height * 0.9; // 最近一排旗桿底部
+  const lw = labelW ?? width; // 國名標籤的寬度：走廊收窄（平板）時由外面給較寬的值，國名才放得下
   const shown = POLES.filter((p) => p.r - pos > -PASS && p.r - pos < FAR).sort((a, b) => b.r - a.r || a.side - b.side);
   const wrapW = FLAG_W + 10;
 
@@ -238,10 +239,10 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 
         );
       })}
       {/* 國名標籤：放在最近這一對旗子中間、同一列。款式①刻字木紋（杜杜龍 2026-12-02 選定）：沒有方框，字像刻在木地板上；點它開啟該國的安麗官方網站 */}
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 17, alignItems: "center" }}>
+      <View pointerEvents="box-none" style={{ position: "absolute", left: (width - lw) / 2, width: lw, top: yb - poleH0 + 17, alignItems: "center" }}>
         {cur ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, width - 190) }}>
-            <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 192 - 3 * cur.name.length) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, lw - 190) }}>
+            <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(labelW ? 34 : 42, Math.floor((lw - 192 - 3 * cur.name.length) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
               <Text style={{ fontSize: 17, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
               <SvgXml xml={LINK_ICON} width={19} height={19} />
