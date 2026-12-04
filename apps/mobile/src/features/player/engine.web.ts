@@ -66,6 +66,15 @@ let pipLeftAt = 0;
 
 const active = (): HTMLMediaElement | null => (bg ? audio : video);
 
+/** 通知欄／鎖定畫面的播放狀態一律明確設定（不靠瀏覽器自己猜；杜杜龍 2026-12-04：縮小瀏覽器後通知欄看不到控制器）。 */
+function setSessionState(st: "playing" | "paused") {
+  try {
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = st;
+  } catch {
+    /* 沒有 Media Session 就算了 */
+  }
+}
+
 function wire(el: HTMLMediaElement) {
   el.addEventListener("enterpictureinpicture", () => (pipActive = true));
   el.addEventListener("leavepictureinpicture", () => {
@@ -82,6 +91,7 @@ function wire(el: HTMLMediaElement) {
   el.addEventListener("play", () => {
     if (!mine()) return;
     intent = true;
+    setSessionState("playing");
     emit({ playing: true });
     if (el.playbackRate !== rateNow()) el.playbackRate = rateNow(); // 部分瀏覽器換來源後會把倍數重設
   });
@@ -92,6 +102,8 @@ function wire(el: HTMLMediaElement) {
     // 在系統浮動視窗裡按 ✕ 關閉＝使用者要停止，不要改由通知欄的音訊接手。
     const closedPip = pipActive || Date.now() - pipLeftAt < 1000;
     if (closedPip && !bg) intent = false;
+    // 縮小瀏覽器時瀏覽器先暫停影片、<audio> 馬上接手：這種暫停不要讓通知欄顯示「已暫停」。
+    setSessionState(document.hidden && !bg && intent ? "playing" : "paused");
     emit({ playing: false });
     // 縮小視窗時瀏覽器自己把影片暫停了（手機常見）：改由 <audio> 接手繼續播。
     if (document.hidden && !bg && intent) toBackground();
@@ -137,6 +149,10 @@ export function element(): HTMLVideoElement {
   v.playsInline = true;
   v.preload = "metadata";
   v.setAttribute("controlsList", "nodownload");
+  // 離開瀏覽器時讓系統自動把影片變成浮動視窗（支援的瀏覽器才有效；Mux／直接播放的影片）。
+  v.setAttribute("autopictureinpicture", "");
+  (v as unknown as { autoPictureInPicture?: boolean }).autoPictureInPicture = true;
+  v.disablePictureInPicture = false;
   v.style.cssText = "width:100%;height:100%;background:#000;display:block";
   wire(v);
   video = v;
