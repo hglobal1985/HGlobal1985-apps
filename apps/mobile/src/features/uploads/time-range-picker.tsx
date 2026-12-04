@@ -76,9 +76,28 @@ export function TimeRangePicker({
   const span = w / pps; // 畫面寬度涵蓋幾秒
   const [vs, setVs] = useState(0);
   const vsC = full ? 0 : Math.min(Math.max(0, total - span), Math.max(0, vs));
-  const geo = useRef({ pos: 0, pps, total, w, left: 0, full, vs: 0 });
-  geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC };
+  const geo = useRef({ pos: 0, pps, total, w, left: 0, full, vs: 0, sSec: null as number | null, eSec: null as number | null });
+  geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC, sSec, eSec };
   const clamp = (v: number) => Math.min(total, Math.max(0, v));
+  /**
+   * 自動吸附（杜杜龍 2026-12-04）：手指拖曳或點選時，紅線靠近「始」「終」旗子（畫面上 12 像素內）就直接貼齊那一秒，
+   * 不必精準對準。用手指操作的地方一律經過這裡；播放回報與 ±秒微調不吸附。
+   */
+  const SNAP_PX = 12;
+  const snapTo = (v: number) => {
+    const g = geo.current;
+    let best = v;
+    let bestPx = SNAP_PX + 1;
+    for (const t of [g.sSec, g.eSec]) {
+      if (t == null) continue;
+      const d = Math.abs(v - t) * g.pps;
+      if (d <= SNAP_PX && d < bestPx) {
+        best = t;
+        bestPx = d;
+      }
+    }
+    return clamp(Math.round(best * 10) / 10);
+  };
   const move = (v: number) => setPos(clamp(Math.round(v * 10) / 10));
   const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));
   const drag = useRef({ mode: "pan" as "pan" | "scrub", baseVs: 0, px: 0, timer: null as ReturnType<typeof setInterval> | null });
@@ -101,7 +120,7 @@ export function TimeRangePicker({
         const redPx = (gx.pos - gx.vs) * gx.pps;
         // 總覽模式、或抓住紅線：手指按到哪，紅線就在哪（連續移動）；否則平移膠卷。
         drag.current.mode = gx.full || Math.abs(px - redPx) <= 24 ? "scrub" : "pan";
-        if (gx.full) setPos(clamp(Math.round((px / gx.pps) * 10) / 10));
+        if (gx.full) setPos(snapTo(px / gx.pps));
         stopTimer();
         if (drag.current.mode === "scrub" && !gx.full) {
           // 抓著紅線拖到邊緣：膠卷自動往那個方向捲動（手指不動也會繼續）。
@@ -113,7 +132,7 @@ export function TimeRangePicker({
             if (!dir) return;
             const nv = clampVs(g2.vs + (dir * 24) / g2.pps);
             setVs(nv);
-            setPos(clamp(Math.round((nv + x2 / g2.pps) * 10) / 10));
+            setPos(snapTo(nv + x2 / g2.pps));
             lock();
           }, 50);
         }
@@ -123,7 +142,7 @@ export function TimeRangePicker({
         const gx = geo.current;
         const px = e.nativeEvent.pageX - gx.left;
         drag.current.px = px;
-        if (gx.full || drag.current.mode === "scrub") setPos(clamp(Math.round((gx.vs + px / gx.pps) * 10) / 10));
+        if (gx.full || drag.current.mode === "scrub") setPos(snapTo(gx.vs + px / gx.pps));
         else setVs(clampVs(drag.current.baseVs - g.dx / gx.pps));
       },
       onPanResponderRelease: (e, g) => {
@@ -133,7 +152,7 @@ export function TimeRangePicker({
         if (gx.full || drag.current.mode === "scrub" || Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) return;
         // 放大後點一下（幾乎沒移動）＝紅線直接移到點的位置，膠卷不動。
         const px = e.nativeEvent.pageX - gx.left;
-        setPos(clamp(Math.round((gx.vs + px / gx.pps) * 10) / 10));
+        setPos(snapTo(gx.vs + px / gx.pps));
       },
       onPanResponderTerminate: () => {
         stopTimer();
@@ -166,6 +185,13 @@ export function TimeRangePicker({
     for (let t = from; t <= to + step; t += step) if (t <= total) out.push(t);
     return out;
   }, [vsC, pps, w, step, total]);
+  // 打開面板後第一次按播放（杜杜龍 2026-12-04）：有設定開始時間就從開始時間播，不管紅線停在哪；之後照紅線位置播。
+  const playedOnce = useRef(false);
+  const togglePlay = () => {
+    if (!playing && !playedOnce.current && sSec != null) setPos(sSec);
+    if (!playing) playedOnce.current = true;
+    setPlaying((v) => !v);
+  };
   const setStart = () => onChange({ start: toHms(at), ...(eSec != null && eSec <= at ? { end: toHms(null) } : {}) });
   const setEnd = () => onChange({ end: toHms(at), toEnd: false });
   const fine = (d: number) => (touch(), move(pos + d));
@@ -206,7 +232,7 @@ export function TimeRangePicker({
       />
       <View style={styles.readout}>
         {kind === "youtube" || kind === "audio" || kind === "mux" ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停試播" : "從紅線位置開始試播"} onPress={() => setPlaying((v) => !v)} style={[styles.play, { backgroundColor: c.accent }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停試播" : !playedOnce.current && sSec != null ? "從開始時間試播" : "從紅線位置開始試播"} onPress={togglePlay} style={[styles.play, { backgroundColor: c.accent }]}>
             <Icon name={playing ? "pause" : "play"} size={26} color="#fff" />
           </Pressable>
         ) : null}
