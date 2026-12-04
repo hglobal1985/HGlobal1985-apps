@@ -48,3 +48,9 @@
   ⑦ **開機不用等**：`state/session.tsx` 把上次登入的會員資料存在本機（`hglobal:learn:last-member`，**不存獎銜與徽章等 Amway 資料**），開 App 先用它畫面、背景再向伺服器確認（離線時也先用它）；`state/ui-config.tsx` 的畫面設定也存本機（`hglobal:learn:ui-config`），開站直接套用，背景更新且內容沒變不重畫。
   ⑧ **自己寫讀取的頁面也要「看過先顯示」**：書櫃頁（`features/library/library-view.tsx`）用記憶體 `VIEW_CACHE`，再次進來先顯示上次內容。課程網址縮寫含數字（例如 `/136/…`）時會先查「會員清單」再查課程；現在同時先查課程網址，查到是課程就記住（`hglobal:learn:course-urls`），下次直接開課程。新增頁面若不用 `useApi`、自己 `api()` 讀資料，也要照這樣做，不要每次進來都從讀取動畫開始。
   ⑨ 健康檢查結果：7 天內伺服器沒有 5xx 錯誤；前台錯誤回報幾乎都是 ⑤ 的「讀取超過 12 秒」。量測方式：Cloudflare Workers Observability 查詢 API（`$workers.event.path` 分組、`median`／`P90` 的 `$workers.wallTimeMs`）。實機感受未驗證，請杜杜龍實際切頁比較。
+
+## 架構健康檢查（2026-12-04）
+- **用不到的程式要刪**：沒有任何畫面使用的元件與函式（這次刪了 `course-row.tsx`、`elderZoneOf`、`splitExtras`、`expandQuery`、`BADGE_ICONS`、`groupByDay`、`nonceHash`）直接刪除，不要留著「以後可能用」。
+- **只有少數功能才用到的大套件，一律用到才下載**（`await import("套件")`），不要放在檔案最上面的 import：例如照片 EXIF 讀取（`exifr`，約 76KB）只在上傳照片時下載，每次開網頁共用檔小了約 77KB。新增套件前先想：是不是每個人開網頁都需要？不是就動態載入。
+- **前端純函式有自動測試**：`apps/mobile/tests/*.test.ts`（`npm test -w @learn/mobile`，GitHub 自動檢查也會跑），目前涵蓋搜尋（模糊比對、日期寫法、關聯詞）。改這些函式要一起跑測試；新增不依賴畫面的規則函式時順手加測試（import 要寫 `.ts` 副檔名）。
+- 目前偏大、之後可再拆的檔案（後端）：`routes/admin-courses.ts`、`routes/media.ts`（各 1100 行以上）、`central.ts`（935 行）；拆的時候照 2026-11-27 的拆檔方式（共用函式進 core、網址留 routes）。

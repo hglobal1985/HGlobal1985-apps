@@ -117,7 +117,5 @@ export function isOutdated(version: string, min: string): boolean {
   return false;
 }
 
-/** nonce 的 SHA-256（十六進位小寫）：交給中央的只有雜湊。 */
-export const nonceHash = async (nonce: string) => (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce, { encoding: Crypto.CryptoEncoding.HEX })).toLowerCase();
 /** 隨機字串（state 用）。 */
 export const randomHex = (bytes = 24) => Array.from(Crypto.getRandomBytes(bytes), (b) => b.toString(16).padStart(2, "0")).join("");

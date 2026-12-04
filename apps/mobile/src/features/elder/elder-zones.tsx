@@ -35,8 +35,6 @@ export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", ic
 /** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
 
-export const elderZoneOf = (x: CourseSummary): ElderZone => (x.centerCourse ? "centers" : x.zone);
-
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠
   centers: { light: { bg: "#FCE1DE", fg: "#8F1D18" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },

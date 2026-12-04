@@ -10,7 +10,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit && node scripts/check-mode-parity.mjs",
     "build:web": "expo export --platform web",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "node --no-warnings --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

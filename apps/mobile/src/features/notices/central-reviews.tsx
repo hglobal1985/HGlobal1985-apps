@@ -41,18 +41,6 @@ export function dayLabel(iso: string): string {
   const d = new Date(iso);
   return key(d) === key(now) ? "今天" : key(d) === key(new Date(now.getTime() - 86400000)) ? "昨天" : `${d.getMonth() + 1}/${d.getDate()}`;
 }
-/** 依處理日期分組（資料已由新到舊排好）。 */
-export function groupByDay<T>(rows: T[], at: (r: T) => string): { day: string; rows: T[] }[] {
-  const out: { day: string; rows: T[] }[] = [];
-  for (const r of rows) {
-    const day = dayLabel(at(r));
-    const last = out[out.length - 1];
-    if (last && last.day === day) last.rows.push(r);
-    else out.push({ day, rows: [r] });
-  }
-  return out;
-}
-
 export function CentralReviewList({ data, onChanged }: { data: CentralReviews; onChanged: () => void }) {
   const { c } = useTheme();
   const ranks = useApi<Rank[]>("/ranks");
