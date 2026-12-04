@@ -1,6 +1,7 @@
 import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
+import { perfDone, perfMark } from "./perf";
 import { api, resolveUrl } from "@/api/client";
 import { embeddedCover } from "./audio-cover";
 import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from "./engine.types";
@@ -120,7 +121,7 @@ function wire(el: HTMLMediaElement) {
     if (closedPip && !bg) intent = false;
     // 縮小瀏覽器時瀏覽器先暫停影片、<audio> 馬上接手：這種暫停不要讓通知欄顯示「已暫停」。
     setSessionState(document.hidden && !bg && intent ? "playing" : "paused");
-    emit({ playing: false });
+    emit({ playing: false, loading: false });
     // 縮小視窗時瀏覽器自己把影片暫停了（手機常見）：改由 <audio> 接手繼續播。
     if (document.hidden && !bg && intent) toBackground();
   });
@@ -129,10 +130,14 @@ function wire(el: HTMLMediaElement) {
     if (!t || !mine()) return;
     const { start } = segmentOf(t);
     if (start && el.currentTime < start - 1) el.currentTime = start;
-    emit({ duration: Number.isFinite(el.duration) ? el.duration : snap.duration, loading: false });
+    emit({ duration: Number.isFinite(el.duration) ? el.duration : snap.duration }); // 讀取中瓢蟲要一直轉到真的開始播放（playing 事件）
   });
   el.addEventListener("waiting", () => mine() && emit({ loading: true }));
-  el.addEventListener("playing", () => mine() && emit({ loading: false }));
+  el.addEventListener("playing", () => {
+    if (!mine()) return;
+    emit({ loading: false });
+    perfDone();
+  });
   el.addEventListener("timeupdate", () => {
     const t = snap.track;
     if (!t || !mine()) return;
@@ -246,6 +251,9 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });
       h.on(Hls.Events.MANIFEST_PARSED, () => autoplay && tryPlay(el, myLoad)); // 清單一解析好就開始播，不等 canplay
+      h.on(Hls.Events.MANIFEST_LOADED, () => perfMark("清單"));
+      h.on(Hls.Events.LEVEL_LOADED, () => perfMark("畫質表"));
+      h.on(Hls.Events.FRAG_LOADED, () => perfMark("首段"));
       h.loadSource(url);
       h.attachMedia(el);
       keep(h);

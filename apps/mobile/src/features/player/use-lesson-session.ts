@@ -9,6 +9,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { engine } from "./engine";
 import { buildTrack } from "./engine.types";
 import { usePlayer } from "./use-player";
+import { perfMark, perfStart } from "./perf";
 
 /**
  * 課程頁「原地播放」的全部邏輯（原本在上課頁，杜杜龍 2026-11-16 改成不跳頁、原地播放，整段搬到這裡，行為不變）：
@@ -46,7 +47,9 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
     setPlayError(null);
     if (!ready || !courseId || !lessonId) return;
     let alive = true;
+    perfStart();
     api<Playback>("GET", `/courses/${courseId}/lessons/${lessonId}/playback`)
+      .then((p) => (perfMark("授權"), p))
       .then((p) => alive && setPb({ courseId, lessonId, data: p }))
       .catch((e: Error) => alive && setPlayError(e.message));
     return () => {
