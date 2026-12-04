@@ -135,10 +135,12 @@ function wire(el: HTMLMediaElement) {
     emit({ duration: Number.isFinite(el.duration) ? el.duration : snap.duration }); // 讀取中瓢蟲要一直轉到真的開始播放（playing 事件）
   });
   el.addEventListener("waiting", () => mine() && emit({ loading: true }));
+  for (const ev of ["stalled", "suspend", "seeking", "seeked"]) el.addEventListener(ev, () => mine() && snap.loading && perfMark(ev === "stalled" ? "停滯" : ev === "suspend" ? "休眠" : ev === "seeking" ? "跳轉開始" : "跳轉完成"));
   el.addEventListener("playing", () => {
     if (!mine()) return;
     emit({ loading: false });
     perfDone();
+    stopStartDog(el);
   });
   el.addEventListener("timeupdate", () => {
     const t = snap.track;
@@ -170,7 +172,9 @@ export function element(): HTMLVideoElement {
   if (video) return video;
   const v = document.createElement("video");
   v.playsInline = true;
-  v.preload = "metadata";
+  // preload 用 auto（杜杜龍 2026-12-04 安卓起播慢）：安卓 Chrome 對 preload=metadata 的影片，讀到影片資訊後會把解碼器先「休眠」，之後要再喚醒；
+  // 我們只有在要播放時才接上來源，不會白白多下載。
+  v.preload = "auto";
   v.setAttribute("controlsList", "nodownload");
   // 離開瀏覽器時讓系統自動把影片變成浮動視窗（支援的瀏覽器才有效；Mux／直接播放的影片）。
   v.setAttribute("autopictureinpicture", "");
@@ -225,6 +229,60 @@ function tryPlay(el: HTMLMediaElement, myLoad: number, n = 0) {
   });
 }
 
+/**
+ * 起播看門狗（杜杜龍 2026-12-04：安卓實測第一段影片 1～2 秒就下載好，卻常拖 4～14 秒才開始播；電腦與 iPad 不會）。
+ * 從接上來源起，每 0.7 秒檢查一次，直到真的開始播放（最多 25 秒）：
+ * - 還是暫停狀態（play() 被拒或被中斷）→ 再呼叫一次播放；
+ * - 播放位置落在「已下載的片段之前」的小空隙（安卓不會自己跳過）→ 直接跳到片段開頭；
+ * - 片段已經下載好卻卡著不動 → 在原地重新定位一次，讓解碼器重新開始。
+ * 使用者按了暫停、或換成別支影片就停止。
+ */
+const startDogs = new Map<HTMLMediaElement, ReturnType<typeof setInterval>>();
+function stopStartDog(el: HTMLMediaElement) {
+  const id = startDogs.get(el);
+  if (id) clearInterval(id);
+  startDogs.delete(el);
+}
+function startDog(el: HTMLMediaElement, myLoad: number) {
+  stopStartDog(el);
+  const began = Date.now();
+  let lastT = -1;
+  let still = 0;
+  const id = setInterval(() => {
+    const done = snap.loadId !== myLoad || userPausedLoad === myLoad || Date.now() - began > 25000 || (!el.paused && el.readyState >= 3 && el.currentTime > lastT && lastT >= 0);
+    if (done) return stopStartDog(el);
+    if (el.paused) {
+      if (el.readyState >= 1) {
+        perfMark("看門狗播放");
+        void el.play().catch(() => undefined);
+      }
+      return;
+    }
+    const b = el.buffered;
+    const t = el.currentTime;
+    let inside = false;
+    let nextStart = -1;
+    for (let i = 0; i < b.length; i++) {
+      if (b.start(i) <= t + 0.05 && b.end(i) > t + 0.3) inside = true;
+      else if (b.start(i) > t && nextStart < 0) nextStart = b.start(i);
+    }
+    if (!inside && nextStart > 0 && nextStart - t < 3) {
+      perfMark("看門狗跳空隙");
+      el.currentTime = nextStart + 0.05;
+      still = 0;
+    } else if (inside) {
+      still = t === lastT ? still + 1 : 0;
+      if (still >= 2) {
+        perfMark("看門狗重新定位");
+        el.currentTime = t + 0.01;
+        still = 0;
+      }
+    }
+    lastT = t;
+  }, 700);
+  startDogs.set(el, id);
+}
+
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
 function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: { destroy(): void } | null) => void) {
   const url = urlOf(t);
@@ -241,6 +299,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
   };
   pendingReady.set(el, onReady);
   el.addEventListener("canplay", onReady, { once: true });
+  if (autoplay) startDog(el, myLoad);
   if (/\.m3u8(\?|$)/.test(url)) {
     import("hls.js").then(({ default: Hls }) => {
       if (snap.loadId !== myLoad) return;
@@ -251,14 +310,18 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
       }
       // 手機（尤其安卓）一開始就抓高畫質會等很久、播幾秒又卡住（杜杜龍 2026-12-04）：從最低畫質起播（最快出畫面），
       // 再依網速往上調；畫質上限依播放視窗大小（小視窗不抓 1080p），緩衝也不要抓太多，省手機的流量與記憶體。
-      const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20 });
+      // maxBufferHole／nudge：片段之間的小空隙（安卓常見）當作連續、卡住時更早更積極地往前推。
+      const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20, maxBufferHole: 0.5, highBufferWatchdogPeriod: 1, nudgeMaxRetry: 6 });
+      const mine = () => snap.loadId === myLoad; // 診斷只記這一次載入的事件（上一支影片殘留的事件不算）
       h.on(Hls.Events.ERROR, (_e, data) => {
+        if (mine() && !data.fatal) perfMark(`狀況:${data.details}`);
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });
       h.on(Hls.Events.MANIFEST_PARSED, () => autoplay && tryPlay(el, myLoad)); // 清單一解析好就開始播，不等 canplay
-      h.on(Hls.Events.MANIFEST_LOADED, () => perfMark("清單"));
-      h.on(Hls.Events.LEVEL_LOADED, () => perfMark("畫質表"));
-      h.on(Hls.Events.FRAG_LOADED, () => perfMark("首段"));
+      h.on(Hls.Events.MANIFEST_LOADED, () => mine() && perfMark("清單"));
+      h.on(Hls.Events.LEVEL_LOADED, () => mine() && perfMark("畫質表"));
+      h.on(Hls.Events.FRAG_LOADED, () => mine() && perfMark("首段"));
+      h.on(Hls.Events.FRAG_BUFFERED, () => mine() && perfMark("放入緩衝"));
       h.loadSource(url);
       h.attachMedia(el);
       keep(h);
@@ -268,6 +331,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
 
 function detach(el: HTMLMediaElement | null, which: "video" | "audio") {
   clearPendingReady(el);
+  if (el) stopStartDog(el);
   if (which === "video") {
     hlsVideo?.destroy();
     hlsVideo = null;
