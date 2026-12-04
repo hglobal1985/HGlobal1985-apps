@@ -24,4 +24,6 @@ jobs:
       - run: npx tsc --noEmit -p apps/homework-app/tsconfig.json
       - run: npx tsc --noEmit -p apps/homework-api
       - run: npm test -w @homework/api
+      - run: npx tsc --noEmit -p apps/homework-app/tests
+      - run: npm test -w @homework/app
       - run: node packages/server-shared/deploy/homework-migrations.mjs
