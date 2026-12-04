@@ -65,12 +65,15 @@ export function EditSheet({
     <BottomSheet onClose={close}>
       <SaveSlot.Provider value={setSlot}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={styles.titleRow}>
-          <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
-            {title}
-          </AppText>
-          {headRight ?? null}
-        </View>
+        {/* title 給空字串＝不顯示大標題（內容第一欄就是標題輸入框時，避免同一個名字出現兩次；杜杜龍 2026-12-04） */}
+        {title || headRight ? (
+          <View style={styles.titleRow}>
+            <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+              {title}
+            </AppText>
+            {headRight ?? null}
+          </View>
+        ) : null}
         <ScrollView style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>

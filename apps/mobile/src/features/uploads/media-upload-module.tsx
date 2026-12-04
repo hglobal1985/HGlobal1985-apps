@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -10,6 +11,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, NoticeBox } from "@/ui";
 import { formatDuration, fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { TimeRangePicker } from "./time-range-picker";
+import { flashText } from "@/ui/flash-notice";
 
 /**
  * 【影音上傳模組】全站「設定影音來源＋時間軸區間」的唯一畫面與邏輯（章節編輯、其他教材新增／編輯都用它）。
@@ -76,10 +78,11 @@ type ChannelCtx = {
   upload: () => void;
 };
 
-/** 匯入管道清單：新增管道＝加一項（label 是按鈕文字；staged＝新增中（還沒有教材）也能用；superAdminOnly＝只有超級管理員看得到）。 */
-const MEDIA_CHANNELS: { key: MediaType; label: string; staged: boolean; superAdminOnly?: boolean; render: (ctx: ChannelCtx) => ReactNode }[] = [
+/** 匯入管道清單：新增管道＝加一項（label 是按鈕文字；staged＝新增中（還沒有教材）也能用；superAdminOnly＝只有超級管理員看得到；
+ * action＝放在來源按鈕同一列右邊的動作鈕（杜杜龍 2026-12-04：「更換影片」跟來源按鈕放同一列）。 */
+const MEDIA_CHANNELS: { key: MediaType; label: string; staged: boolean; superAdminOnly?: boolean; render: (ctx: ChannelCtx) => ReactNode; action?: (ctx: ChannelCtx) => ReactNode }[] = [
   { key: "youtube", label: "YouTube", staged: true, render: (ctx) => <YoutubeInput {...ctx} /> },
-  { key: "mux", label: "Mux", staged: false, superAdminOnly: true, render: (ctx) => <MuxInput {...ctx} /> },
+  { key: "mux", label: "Mux", staged: false, superAdminOnly: true, render: (ctx) => <MuxInput {...ctx} />, action: (ctx) => <MuxPickButton {...ctx} /> },
   { key: "audio", label: "音檔", staged: true, render: (ctx) => <AudioInput {...ctx} /> },
 ];
 
@@ -171,6 +174,7 @@ export function MediaUploadModule({
             </Pressable>
           );
         })}
+        {active?.action ? <View style={{ marginLeft: "auto" }}>{active.action(ctx)}</View> : null}
       </View>
       {active?.render(ctx)}
       <TimeRangeFields draft={draft} set={set} lesson={lesson} courseId={courseId} lengthLabel={lengthLabel} showHint={showHint} />
@@ -285,36 +289,44 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
 
 function YoutubeInput({ draft, set, lesson }: ChannelCtx) {
   const { c } = useTheme();
+  const id = youtubeIdOf(draft.ref);
   return (
-    <TextInput
-      value={draft.ref}
-      onChangeText={(t) => set({ ref: t })}
-      placeholder="貼上 YouTube 影片網址（建議設為「不公開」）"
-      placeholderTextColor={c.textMuted}
-      autoCapitalize="none"
-      autoCorrect={false}
-      accessibilityLabel={`${lesson?.title ?? "教材"} YouTube 網址`}
-      style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
-    />
+    <View style={styles.row}>
+      <TextInput
+        value={draft.ref}
+        onChangeText={(t) => set({ ref: t })}
+        placeholder="貼上 YouTube 影片網址（建議設為「不公開」）"
+        placeholderTextColor={c.textMuted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel={`${lesson?.title ?? "教材"} YouTube 網址`}
+        style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface, flexGrow: 1, flexBasis: 200 }]}
+      />
+      {/* 目前的影片連結可以一鍵複製（杜杜龍 2026-12-04） */}
+      {id ? <Button variant="secondary" label="複製連結" icon="copy-outline" onPress={() => void Clipboard.setStringAsync(`https://www.youtube.com/watch?v=${id}`).then(() => flashText("已複製影片連結"))} /> : null}
+    </View>
   );
 }
 
-function MuxInput({ lesson, lessonId }: ChannelCtx) {
+function MuxInput({ lesson }: ChannelCtx) {
+  const current = lesson?.media?.type === "mux" ? lesson.media.ref : null;
+  return current ? (
+    <AppText variant="callout" tone="muted">
+      目前影片：{current.slice(0, 8)}…
+    </AppText>
+  ) : null;
+}
+
+/** 「更換 Mux 影片」：放在來源按鈕（YouTube／Mux／音檔）同一列。 */
+function MuxPickButton({ lesson, lessonId }: ChannelCtx) {
   const current = lesson?.media?.type === "mux" ? lesson.media.ref : null;
   return (
-    <View style={{ gap: space.sm }}>
-      {current ? (
-        <AppText variant="callout" tone="muted">
-          目前影片：{current.slice(0, 8)}…
-        </AppText>
-      ) : null}
-      <Button
-        variant="secondary"
-        label={current ? "更換 Mux 影片" : "從 Mux 選擇影片"}
-        icon="cloud-download-outline"
-        onPress={() => router.push({ pathname: "/admin/mux-picker", params: { lessonId: lessonId ?? "", lessonTitle: lesson?.title ?? "" } })}
-      />
-    </View>
+    <Button
+      variant="secondary"
+      label={current ? "更換影片" : "選擇影片"}
+      icon="cloud-download-outline"
+      onPress={() => router.push({ pathname: "/admin/mux-picker", params: { lessonId: lessonId ?? "", lessonTitle: lesson?.title ?? "" } })}
+    />
   );
 }
 

@@ -401,8 +401,14 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
     }
   };
   return (
-    <EditSheet title={lesson.title} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && title !== lesson.title)} busy={busy} error={error}>
-      {lesson.full ? null : <TextInput value={title} onChangeText={setTitle} placeholder="教材名稱" placeholderTextColor={c.textMuted} accessibilityLabel="教材名稱" maxLength={80} style={[{ minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }, bodyFont, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />}
+    <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && title !== lesson.title)} busy={busy} error={error}>
+      {/* 可改名的教材：不顯示大標題（避免同一個名字出現兩次），輸入框前面標「標題」（杜杜龍 2026-12-04） */}
+      {lesson.full ? null : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <AppText variant="callout" style={{ fontWeight: "800" }}>標題</AppText>
+          <TextInput value={title} onChangeText={setTitle} placeholder="教材名稱" placeholderTextColor={c.textMuted} accessibilityLabel="標題" maxLength={80} style={[{ flex: 1, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }, bodyFont, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+        </View>
+      )}
       <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
     </EditSheet>
   );
