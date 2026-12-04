@@ -2,7 +2,7 @@ import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { api, type CourseDetail, type Lesson, type Order } from "@/api/client";
+import { api, HQ_UNIT, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
@@ -517,7 +517,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
       <View style={lay.split ? [styles.splitRight, { borderLeftColor: c.border }] : styles.stack}>
       <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing ? undefined : stickyAction}>
         {/* 這個中心與所屬系列的公告：和中心頁、系列頁同一條，位置在封面（播放器）正下方（杜杜龍 2026-11-21）。 */}
-        <BroadcastZone center={course.hostCenter || undefined} series={course.series || undefined} title="公告" gutter={lay.split ? space.lg : undefined} />
+        {course.guidanceUnit === HQ_UNIT ? null : <BroadcastZone center={course.hostCenter || undefined} series={course.series || undefined} title="公告" gutter={lay.split ? space.lg : undefined} />}
         {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
         {session.playError ? <NoticeBox tone="danger" text={session.playError} /> : null}
         {playLesson && session.engineError ? <NoticeBox tone="danger" text={session.engineError} /> : null}

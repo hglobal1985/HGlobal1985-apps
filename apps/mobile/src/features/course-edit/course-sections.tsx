@@ -444,11 +444,13 @@ function EnrollSheet({ course, onClose, onSaved }: SheetProps) {
 function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
   const { member } = useSession();
   const isHq = member?.role === "admin";
-  const init = { hostUnit: course.hostUnit, chapterCovers: course.chapterCovers, blockPhotos: course.blockPhotos };
+  const init = { hostUnit: course.hostUnit, guidanceHq: course.guidanceUnit === HQ_UNIT, chapterCovers: course.chapterCovers, blockPhotos: course.blockPhotos };
   const [f, setF] = useState(init);
   const { save, busy, error } = useCourseSave(course, onSaved);
   const submit = async () => {
-    const body: Record<string, unknown> = { ...f };
+    const { guidanceHq, ...rest } = f;
+    const body: Record<string, unknown> = { ...rest };
+    if (isHq) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）：勾了這門課不顯示黃色「公告」列
     if (!isHq) delete body.hostUnit; // 中心的人不能改主辦中心
     if (!isHq) delete body.blockPhotos;
     if (await save(body)) onClose();
@@ -456,6 +458,14 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
   return (
     <EditSheet title="進階設定" onClose={onClose} onSave={submit} dirty={!same(init, f)} busy={busy} error={error}>
       <HostField title="主辦單位" value={f.hostUnit} fixed={course.hostUnit || member?.center || ""} onChange={(v) => setF((x) => ({ ...x, hostUnit: v }))} />
+      {isHq ? (
+        <>
+          <Check label={`指導單位：${HQ_UNIT}`} value={f.guidanceHq} onChange={(v) => setF((x) => ({ ...x, guidanceHq: v }))} />
+          <AppText variant="caption" tone="muted">
+            勾選後，這門課的頁面不會出現黃色「公告」列。
+          </AppText>
+        </>
+      ) : null}
       <Check label="章節各自設定封面" value={f.chapterCovers} onChange={(v) => setF((x) => ({ ...x, chapterCovers: v }))} />
       {/* 區塊可新增照片（杜杜龍 2026-11-24 試行：先只有成交百寶箱；只有超級管理員可以開關）。 */}
       {member?.role === "admin" ? <Check label="區塊可新增照片（試行中）" value={f.blockPhotos} onChange={(v) => setF((x) => ({ ...x, blockPhotos: v }))} /> : null}
@@ -589,7 +599,7 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
       <ListRow icon="calendar-outline" title="時間與地點" subtitle={when} onPress={() => onOpen("when")} />
       <ListRow icon="pricetag-outline" title="費用與審核" subtitle={priceText} onPress={() => onOpen("price")} />
       <ListRow icon="people-outline" title="報名資格條件" subtitle={`${course.minRank.name}以上${course.allowPresident ? "（會長也可）" : ""}・${VIEW_SCOPE_LABEL[course.viewScope]}`} onPress={() => onOpen("enroll")} />
-      <ListRow icon="options-outline" title="進階設定" subtitle={`主辦：${course.hostUnit || "未設定"}${course.admin?.editedAt ? `・最後修改 ${course.admin.editedByName}` : ""}`} onPress={() => onOpen("advanced")} />
+      <ListRow icon="options-outline" title="進階設定" subtitle={`主辦：${course.hostUnit || "未設定"}${course.guidanceUnit === HQ_UNIT ? `・指導：${HQ_UNIT}` : ""}${course.admin?.editedAt ? `・最後修改 ${course.admin.editedByName}` : ""}`} onPress={() => onOpen("advanced")} />
       <ListRow icon="eye-outline" title="上架與刪除" subtitle={statusText} onPress={() => onOpen("status")} />
       <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => onOpen("roster")} />
       <ListRow icon="logo-youtube" title="YouTube 播放清單" subtitle="匯入播放清單、同步新影片" onPress={() => onOpen("youtube")} />
