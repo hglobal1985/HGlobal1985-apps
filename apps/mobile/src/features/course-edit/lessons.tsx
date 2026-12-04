@@ -403,7 +403,7 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       ) : (
         <DateSelect value={eventDate} onChange={setEventDate} />
       )}
-      <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="本堂長度" />
+      <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="本堂長度" />
       {isNew && (allowMux || course.chapterCovers) ? (
         <AppText variant="caption" tone="muted">
           {[allowMux ? "Mux 影片" : "", course.chapterCovers ? "章節封面" : ""].filter(Boolean).join("、")}要在章節建立後，再點章節旁的鉛筆設定。

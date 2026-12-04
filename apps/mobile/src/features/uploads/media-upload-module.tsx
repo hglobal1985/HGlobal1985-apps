@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import type { Lesson, MediaType } from "@/api/client";
+import { api, type Lesson, type MediaType } from "@/api/client";
 import { LessonTranscript } from "@/features/admin/lesson-transcript";
 import { audioDuration, pickAudio, uploadPickedAudio, type PickedAudio } from "@/features/admin/audio-upload";
 import { detectYoutubeSeconds } from "@/features/admin/youtube-duration";
@@ -106,6 +106,7 @@ export function MediaUploadModule({
   allowMux,
   lesson,
   lessonId,
+  courseId,
   onUploaded,
   onBusyChange,
   lengthLabel = "本段長度",
@@ -117,6 +118,8 @@ export function MediaUploadModule({
   /** 已存在的章節／教材（有的話才能顯示目前內容、選 Mux、顯示逐字稿）。 */
   lesson?: Lesson;
   lessonId?: string;
+  /** 所屬課程（Mux 預覽向伺服器要播放網址用）。 */
+  courseId?: string;
   /** 音檔上傳完成（已有教材時）。 */
   onUploaded?: () => void;
   onBusyChange?: (busy: boolean) => void;
@@ -169,7 +172,7 @@ export function MediaUploadModule({
         })}
       </View>
       {active?.render(ctx)}
-      <TimeRangeFields draft={draft} set={set} lesson={lesson} lengthLabel={lengthLabel} showHint={showHint} />
+      <TimeRangeFields draft={draft} set={set} lesson={lesson} courseId={courseId} lengthLabel={lengthLabel} showHint={showHint} />
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
     </View>
   );
@@ -179,7 +182,7 @@ export function MediaUploadModule({
  * 時間軸區間欄位（杜杜龍 2026-11-18 模組化）：拖曳時間軸（TimeRangePicker）＋手動輸入開始／結束時間＋「到影片結尾」勾選＋長度提示。
  * 章節、完整版課程影片（透過 MediaUploadModule）與「清單卡」的 YouTube 教材都用這一個元件，不可在別處另做。
  */
-export function TimeRangeFields({ draft, set, lesson, lengthLabel = "本段長度", showHint = true }: { draft: MediaDraft; set: (patch: Partial<MediaDraft>) => void; lesson?: Lesson; lengthLabel?: string; showHint?: boolean }) {
+export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "本段長度", showHint = true }: { courseId?: string; draft: MediaDraft; set: (patch: Partial<MediaDraft>) => void; lesson?: Lesson; lengthLabel?: string; showHint?: boolean }) {
   const { c } = useTheme();
   const s = fromHms(draft.start);
   const e = fromHms(draft.end);
@@ -208,6 +211,19 @@ export function TimeRangeFields({ draft, set, lesson, lengthLabel = "本段長�
   // 拖曳設定時間軸（開啟時才偵測長度）。
   const pickOpen = true; // 拖曳設定直接全部展開（杜杜龍 2026-11-17：取消「用拖曳設定開始與結束」按鈕）
   const [duration, setDuration] = useState<number | null>(null);
+  // Mux 預覽（杜杜龍 2026-12-04：和 YouTube 一樣要有預覽視窗）：向伺服器要這支影片的播放網址（管理者看得到）。
+  const [hlsUrl, setHlsUrl] = useState<string | null>(null);
+  const muxRef = lesson?.media?.type === "mux" ? lesson.media.ref : null;
+  useEffect(() => {
+    if (draft.kind !== "mux" || !lesson || !muxRef || !(courseId ?? lesson.courseId)) return setHlsUrl(null);
+    let alive = true;
+    api<{ kind: string; url?: string }>("GET", `/courses/${courseId ?? lesson.courseId}/lessons/${lesson.id}/playback`)
+      .then((r) => alive && setHlsUrl(r.kind === "hls" ? (r.url ?? null) : null))
+      .catch(() => alive && setHlsUrl(null));
+    return () => {
+      alive = false;
+    };
+  }, [draft.kind, lesson?.id, muxRef]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pickOpen) return;
     let alive = true;
@@ -228,6 +244,7 @@ export function TimeRangeFields({ draft, set, lesson, lengthLabel = "本段長�
           kind={draft.kind}
           ytId={draft.kind === "youtube" ? youtubeIdOf(draft.ref) : null}
           audioFile={draft.kind === "audio" ? (draft.audio?.file ?? null) : null}
+          hlsUrl={hlsUrl}
           duration={duration}
           start={draft.start}
           end={draft.end}

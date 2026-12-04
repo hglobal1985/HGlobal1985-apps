@@ -37,7 +37,7 @@ export function NewMaterialSheet({ course, onClose, afterBlock }: { course: Cour
 
 export function EditMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; lesson: Lesson; onClose: () => void }) {
   // Mux 影片教材（杜杜龍 2026-12-04）：和「完整版課程影片」同一個影音模組（更換 Mux 影片、裁切開始／結束時間），另可改名稱。
-  if (lesson.full || lesson.media?.type === "mux") return <FullVersionSheet lesson={lesson} onClose={onClose} />;
+  if (lesson.full || lesson.media?.type === "mux") return <FullVersionSheet course={course} lesson={lesson} onClose={onClose} />;
   if (isDownloadUrl(lesson.linkUrl)) return <FileMaterialSheet lesson={lesson} onClose={onClose} />;
   return <LinkMaterialSheet course={course} lesson={lesson} onClose={onClose} />;
 }
@@ -375,7 +375,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
 }
 
 /** 「完整版課程影片」那一列：只設定影音來源與開頭／結束秒數（維持原樣）。 */
-function FullVersionSheet({ lesson, onClose }: { lesson: Lesson; onClose: () => void }) {
+function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; lesson: Lesson; onClose: () => void }) {
   const { member, invalidate } = useSession();
   const [media, setMedia] = useState<MediaDraft>(() => mediaDraftOf(lesson));
   const [title, setTitle] = useState(lesson.title);
@@ -403,7 +403,7 @@ function FullVersionSheet({ lesson, onClose }: { lesson: Lesson; onClose: () => 
   return (
     <EditSheet title={lesson.title} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && title !== lesson.title)} busy={busy} error={error}>
       {lesson.full ? null : <TextInput value={title} onChangeText={setTitle} placeholder="教材名稱" placeholderTextColor={c.textMuted} accessibilityLabel="教材名稱" maxLength={80} style={[{ minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }, bodyFont, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />}
-      <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} onUploaded={invalidate} showHint={false} />
+      <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
     </EditSheet>
   );
 }
