@@ -25,3 +25,23 @@ export function widePanels(vw: number, x0 = 0, hk = 1): Panel[] {
     return { ...p, x: c - nw / 2, w: nw, y: 190 - nh, h: nh, size: p.size * Math.min(ws, 1.3, hk) };
   });
 }
+
+/**
+ * 直式展板（場景座標）：vw＝場景寬（手機＝390；平板更寬時依寬度攤開、寬度最多加寬 40%）。
+ * extra＝底座往下移（頂端不動、展板變高）；minTop＝由左到右各展板頂端不得高於這些值（避開資訊卡，形成階梯）；dy0＝沒有 extra 時的整體下移量。
+ */
+export function portraitPanels(vw: number, extra = 0, minTop?: number[], dy0 = 0): Panel[] {
+  if (vw <= W0 + 0.5) return PANELS;
+  const k = vw / W0;
+  const ws = Math.min(k, 1.4);
+  return PANELS.map((p, i) => {
+    const top = Math.max(p.y + dy0, minTop && i < minTop.length ? minTop[i]! : -999); // 頂端（場景座標）
+    const bottom = 190 + dy0 + extra; // 底座
+    return { ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws, y: top - dy0 - extra, h: bottom - top };
+  });
+}
+
+/** 展板上的字級：字寬（含字距，以每字 1 倍字級估算，iPad 的 Georgia 也放得下）不得超過展板寬度。 */
+export const fitSize = (p: Panel): number => Math.min(p.size, (p.w - 12) / (p.word.length * 1.0));
+/** 四大基石的字一樣大（杜杜龍 2026-12-04）：取四塊裡放得下的最小字級。 */
+export const uniformSize = (ps: Panel[]): number => Math.min(...ps.map(fitSize));

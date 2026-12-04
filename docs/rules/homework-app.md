@@ -199,3 +199,8 @@
 
 ## 蘋果裝置音樂音量（杜杜龍 2026-12-04）
 - iPad／iPhone 的音樂比安卓大聲，`sound.ts` 的 `BGM_GAIN` 在蘋果觸控裝置乘 0.4（`IS_APPLE_TOUCH`），安卓與電腦維持 5%。若還覺得大聲只調這個 0.4。沒有實機可量，需杜杜龍聽過確認。
+
+## 架構健康檢查（2026-12-04）
+- 共用小工具在 `src/farm/util.ts`（`clamp`、`mod`、`INK`）：新檔案從這裡 import，不要再各自複製。
+- 展板位置的計算全部在 `src/farm/ada-panels.ts`（純函式，不依賴 React Native）：`PANELS`（手機）、`portraitPanels`（平板直式）、`widePanels`（橫式）、`fitSize`／`uniformSize`（字級）。`ada-interior.tsx` 只負責畫。
+- 繳作業 App 有自動測試了：`npm test -w @homework/app`（`apps/homework-app/tests/`，型別另用 `tests/tsconfig.json` 檢查；GitHub 檢查也會跑）。`panels.test.ts` 擋下展板超出畫面、重疊、字超出展板、平板高度沒有層次。改展板數字要讓測試通過。

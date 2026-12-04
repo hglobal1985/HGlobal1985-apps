@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Animated, Platform, Text, View } from "react-native";
 import { Spotlights } from "./ada-lights";
-import { PANELS, W0, WIDE_H0, WIDE_LEDGE, widePanels, type Panel } from "./ada-panels";
+import { W0, WIDE_H0, WIDE_LEDGE, fitSize, portraitPanels, uniformSize, widePanels, type Panel } from "./ada-panels";
 import { Twinkle } from "./fx";
 import { ScopedSvgXml } from "./svg-ids";
 import { INK } from "./util";
@@ -51,11 +51,6 @@ export function wideGeom(width: number, height: number, left: number, reserveR: 
   return { s, vw, hk, dy: WIDE_LEDGE - 190, panels: widePanels(vw, left / s, hk) };
 }
 
-/** 展板上的字：字寬（含字距）一定要小於展板寬度，超過就縮小。 */
-const fit = (p: Panel) => Math.min(p.size, (p.w - 12) / (p.word.length * 1.0));
-/** 四大基石的字一樣大（杜杜龍 2026-12-04）：取四塊裡放得下的最小字級；手機直式維持原本的遠近大小。 */
-const uniformSize = (ps: Panel[]) => Math.min(...ps.map(fit));
-
 export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0, reserveLeft = 0, left = 0, scale, extra = 0, minTop }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number; reserveLeft?: number; left?: number; /** 直式：整個畫面的統一縮放倍率（沒給就用寬度 ÷ 390）。 */ scale?: number; /** 直式平板：展板底座往下移的場景像素，頂端不動、展板變高。 */ extra?: number; /** 直式平板：各展板（由左到右）頂端不得高於這些場景座標，形成高低層次（避開資訊卡與信箱）。 */ minTop?: number[] }) {
   const s = wide ? height / WIDE_H0 : (scale ?? width / W0);
   const vw = width / s; // 場景座標的寬度（直式＝390）
@@ -63,18 +58,8 @@ export function HallInterior({ width, height, zoom, down = 0, wide = false, rese
   const wg = useMemo(() => (wide ? wideGeom(width, height, left, reserve, reserveLeft) : null), [wide, width, height, left, reserve, reserveLeft]);
   // 直式：視窗比 390 寬（平板）時，四大基石依寬度等比攤開（位置照比例拉開、寬度最多加寬 25%），版面和手機一樣填滿整個寬度
   const dy0 = Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s));
-  const panels = useMemo(() => {
-    if (wg) return wg.panels;
-    if (vw <= W0 + 0.5) return PANELS;
-    const k = vw / W0;
-    const ws = Math.min(k, 1.4);
-    return PANELS.map((p, i) => {
-      const top = Math.max(p.y + dy0, minTop && i < minTop.length ? minTop[i] : -999); // 頂端（場景座標）
-      const bottom = 190 + dy0 + extra; // 底座
-      return { ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws, y: top - dy0 - extra, h: bottom - top };
-    });
-  }, [wg, vw, extra, minTop, dy0]);
-  const fz = (p: Panel) => (wg || vw > W0 + 0.5 ? uniform : fit(p));
+  const panels = useMemo(() => (wg ? wg.panels : portraitPanels(vw, extra, minTop, dy0)), [wg, vw, extra, minTop, dy0]);
+  const fz = (p: Panel) => (wg || vw > W0 + 0.5 ? uniform : fitSize(p));
   const uniform = useMemo(() => uniformSize(panels), [panels]);
   const dy = wg ? wg.dy : dy0 + extra; // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);

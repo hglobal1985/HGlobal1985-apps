@@ -23,6 +23,9 @@ import { RankPanel, HousePanel } from "@/farm/hall-rank";
 import { Cert } from "@/farm/hall-cert";
 import { clamp } from "./util";
 
+/** 平板直式：前三塊展板頂端（由左到右），形成高低階梯並避開左上資訊卡（杜杜龍 2026-12-04）。 */
+const STEP_TOPS = [112, 96, 80];
+
 type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
 
 /**
@@ -143,7 +146,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} scale={wide ? undefined : u} zoom={wide ? undefined : zoom} down={DOWN} extra={EX} minTop={tab ? [112, 96, 80] : undefined} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
+      <HallInterior width={box.w} height={box.h} scale={wide ? undefined : u} zoom={wide ? undefined : zoom} down={DOWN} extra={EX} minTop={tab ? STEP_TOPS : undefined} wide={wide} reserve={reserveR * u} reserveLeft={reserveL * u} left={wide ? leftW * u : 0} />
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, width: dw, height: dh, transform: [{ scale: u }], transformOrigin: "0 0" } as object}>
       {wide ? (
         <>
