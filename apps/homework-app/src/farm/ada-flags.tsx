@@ -241,7 +241,7 @@ export function FlagDepth({ width, height, zoom, bottomGap = 0, country, ui = 1 
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: yb - poleH0 + 17, alignItems: "center" }}>
         {cur ? (
           <Pressable accessibilityRole="link" accessibilityLabel={`${cur.name}安麗官方網站`} onPress={() => openSite(cur)} hitSlop={8} style={{ alignItems: "center", maxWidth: Math.max(120, width - 190) }}>
-            <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 200) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
+            <Text numberOfLines={1} style={[engraved, { fontSize: Math.min(42, Math.floor((width - 192 - 3 * cur.name.length) / (cur.name.length + 0.4))), letterSpacing: 3, color: "#5e3f12" }]}>{cur.name}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
               <Text style={{ fontSize: 17, fontWeight: "900", color: "#6a4a1a" }}>安麗官網</Text>
               <SvgXml xml={LINK_ICON} width={19} height={19} />
