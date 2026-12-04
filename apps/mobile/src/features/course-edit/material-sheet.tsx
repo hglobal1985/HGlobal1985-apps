@@ -4,6 +4,8 @@ import { Check } from "@/ui/check";
 import { isSuperAdmin } from "@/lib/roles";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
+import { router } from "expo-router";
+import { afterSheetClose } from "@/lib/sheet-back";
 import { Pressable, TextInput, View } from "react-native";
 import { api, classifyLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
@@ -107,7 +109,7 @@ function ytIdOfUrl(u: URL | null): string | null {
 
 function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: CourseDetail; lesson?: Lesson; onClose: () => void; afterBlock?: string }) {
   const { c } = useTheme();
-  const { invalidate } = useSession();
+  const { member, invalidate } = useSession();
   const [ytOpen, setYtOpen] = useState(false);
   const [driveSync, setDriveSync] = useState(false); // 貼的是雲端資料夾：勾選＝一列列匯入並自動同步（杜杜龍 2026-11-26）
   const [driveFmt, setDriveFmt] = useState("{標題}");
@@ -197,6 +199,26 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     invalidate();
     if (!hadErrors) onClose(); // 有檔案被擋時留在面板，讓使用者看到原因
   };
+  // 從 Mux 選影片（超級管理員；杜杜龍 2026-12-04：新增章節與新增教材合成同一個面板，Mux 入口放回這裡）：
+  // Mux 需要已建立的項目，所以先用名稱（沒填就叫「新章節」）建立一個章節，再前往 Mux 影片挑選頁。
+  const pickMux = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const had = new Set(course.lessons.map((l) => l.id));
+      const name = title.trim() || "新章節";
+      const d = await api<CourseDetail>("POST", `/admin/courses/${course.id}/lessons`, { title: name });
+      const id = d.lessons.find((l) => !had.has(l.id))?.id;
+      if (!id) throw Error("建立失敗，請重新整理後再試");
+      invalidate();
+      onClose();
+      afterSheetClose(() => router.push({ pathname: "/admin/mux-picker", params: { lessonId: id, lessonTitle: name } }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async () => {
     if (!parsed) return setError("請貼上 https 開頭的外部連結");
     setBusy(true);
@@ -256,6 +278,14 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       {!lesson ? (
         <FormBlock title="上傳檔案" hint="圖片、照片、文件（PDF、Word、PowerPoint、Excel、文字檔）；不可上傳影片。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
           <FileUploadModule courseId={course.id} onUploaded={onFiles} onBusyChange={setBusy} />
+        </FormBlock>
+      ) : null}
+      {!lesson && isSuperAdmin(member) ? (
+        <FormBlock title="Mux 影片" hint="只有超級管理員看得到。會先用下方「教材名稱」（沒填就叫「新章節」）建立一個章節，再讓你從 Mux 挑影片。">
+          <Pressable accessibilityRole="button" accessibilityLabel="從 Mux 選擇影片" disabled={busy} onPress={() => void pickMux()} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
+            <Icon name="cloud-download-outline" size={22} color={c.accentText} />
+            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>從 Mux 選擇影片</AppText>
+          </Pressable>
         </FormBlock>
       ) : null}
       {ytOpen ? <YoutubeImportSheet course={course} onClose={() => setYtOpen(false)} onDone={onClose} /> : null}
