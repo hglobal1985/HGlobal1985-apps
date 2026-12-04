@@ -185,3 +185,4 @@
 - （杜杜龍 2026-12-04）①通知欄封面：Mux 影片每 10 秒換成目前秒數的 Mux 縮圖（伺服器 GET /courses/:cid/lessons/:lid/thumb?time=N，同播放權限；秒數必須簽進 Mux JWT，只放網址參數會被忽略；engine.web.ts refreshSessionArtwork）。②回到瀏覽器時若影片還在系統浮動視窗（子母畫面）就 exitPictureInPicture 收回，避免一片黑。
 - （杜杜龍 2026-12-04）通知欄時間軸 seekto 的秒數是「段內相對秒數」，要加上這一段的起點（segmentOf(t).start）再 engine.seek；不加的話有裁切起點的影片一拖就退回起點。
 - （杜杜龍 2026-12-04）關掉迷你播放器後，課程頁要清掉 playingId（app/course/[id].tsx 的 hadTrack 效果），否則再按同一堂播放鈕沒反應。
+- **橫放真全螢幕（杜杜龍 2026-12-04）**：安卓 Chrome 不准轉橫放時自動進全螢幕，只能先鋪滿視窗（網址列還在）；`player-layer.web.tsx` 在鋪滿狀態下，手指點第一下就升級成真正的全螢幕（`requestFullscreen({navigationUI:"hide"})`）。實機未驗證。
