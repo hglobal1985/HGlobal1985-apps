@@ -43,12 +43,13 @@ const wallXml = (H0: number, dy: number, vw: number, panels: Panel[]) => {
 
 /** 交誼廳整面場景：寬 width、高 height（牆面與地板依高度伸縮，展板固定在地板上方）。 */
 /** wide＝橫式（寬畫面）：以高度定縮放，展板依寬度攤開、底座約在 60% 高度（上方留給國旗彩旗串）；直式完全不變。 */
-export function HallInterior({ width, height, zoom, down = 0, wide = false }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean }) {
+export function HallInterior({ width, height, zoom, down = 0, wide = false, reserve = 0 }: { width: number; height: number; zoom?: Animated.Value; down?: number; wide?: boolean; reserve?: number }) {
   const s = wide ? height / WIDE_H0 : width / W0;
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
   const panels = useMemo(() => (wide ? widePanels(vw) : PANELS), [wide, vw]);
-  const dy = wide ? WIDE_LEDGE - 190 : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
+  // 橫式：底座預設在 60% 高度；上方彩旗串（reserve＝要空出來的像素）比較高時，展板整組往下讓，最多讓到 75%
+  const dy = wide ? Math.min(0.75 * WIDE_H0 - 190, Math.max(WIDE_LEDGE - 190, (reserve + 10) / s - 54)) : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
   const zr = useRef(1); // 目前的放大倍率（拖曳光束時換算用）

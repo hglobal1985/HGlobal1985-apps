@@ -100,7 +100,8 @@ const useDockHidden = (): boolean => useSyncExternalStore(sub, () => hidden > 0,
 
 /** 外圈深色描邊的字。 */
 export function OutlinedLabel({ children, size = 12, color = "#fff" }: { children: string; size?: number; color?: string }) {
-  const base: TextStyle = { fontSize: size, fontWeight: "900", textAlign: "center" };
+  // 網頁：字不換行（「班主任回覆」在較寬的螢幕上曾折成兩行；杜杜龍 2026-12-03）
+  const base: TextStyle = { fontSize: size, fontWeight: "900", textAlign: "center", ...(Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as object) : null) };
   const offs: [number, number][] = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]];
   return (
     <View>

@@ -9,6 +9,8 @@ import { Squish } from "@/farm/fx";
 import { AdaTopBar } from "@/farm/ada-topbar";
 import { HallIcon, type HallIconKind } from "@/farm/hall-icons";
 import { FlagDepth } from "@/farm/ada-flags";
+import { buntingBottom, CountryLabel, FlagBunting } from "@/farm/ada-flag-bunting";
+import type { Market } from "@/farm/ada-flag-data";
 import { GamePanel } from "@/farm/ada-panel";
 import { HallInterior } from "@/farm/ada-interior";
 import { GameText, Mci } from "@/farm/ui";
@@ -83,31 +85,68 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   const hubC = { x: box.w / 2, y: box.h - insets.bottom - 92 };
   const arcY = hubC.y + 28; // 弧的圓心比大圓鈕低一點：兩側最下面的按鈕與「切換課程」的字、作業名牌同高（切齊）
   const act0 = act.data?.activity.title ?? "";
+  // 橫式（電腦、iPad 橫式、手機橫式；杜杜龍 2026-12-03）：寬高比 1.2 以上才啟用——舞台依寬度攤開、國旗改彩旗串、入口改底部一排；直式完全不變
+  const wide = box.w >= 560 && box.w / box.h >= 1.2;
+  const [curFlag, setCurFlag] = useState<Market | null>(null);
+  const sz = Math.max(24, Math.min(58, Math.min(box.w * 0.045, box.h * 0.085))); // 彩旗串每面旗的寬度
+  const barTopY = insets.top + 6 + 48 + 22; // 個人資訊卡（高 48）與下方「班主任回覆」字的下緣再留一點
+  const pitchB = Math.min(80, (box.w / 2 - 110) / 3); // 底部入口列：每顆鈕佔的寬度
+  const barH = 92;
+  const barY = box.h - insets.bottom - 12 - barH;
+  const cta = 66; // 中央「我要交作業」左右各留的寬度
+  const press = (b: { key: HallKey }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key));
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {
         const w = Math.floor(e.nativeEvent.layout.width);
         const h = Math.floor(e.nativeEvent.layout.height);
         if (w > 50 && h > 50) setBox({ w, h });
       }}>
-      <HallInterior width={box.w} height={box.h} zoom={zoom} down={DOWN} />
+      <HallInterior width={box.w} height={box.h} zoom={wide ? undefined : zoom} down={DOWN} wide={wide} reserve={barTopY + buntingBottom(sz)} />
       {guestPanel ? null : <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />}
-      {/* 國旗在最底層：走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
-      {flagsOn ? (
+      {/* 橫式：國旗是一條彩旗串（點旗子或左右滑動換國家），國名＋安麗官網在右上角同一行 */}
+      {wide && flagsOn ? (
+        <>
+          <FlagBunting width={box.w} top={barTopY} sz={sz} country={me?.country} onSelect={setCurFlag} />
+          <View pointerEvents="box-none" style={{ position: "absolute", right: 12, top: insets.top + 6, height: 48, justifyContent: "center", alignItems: "flex-end", maxWidth: Math.max(180, box.w - 350) }}>
+            <CountryLabel m={curFlag} maxWidth={Math.max(180, box.w - 350)} />
+          </View>
+        </>
+      ) : null}
+      {/* 直式：國旗在最底層，走過身邊的模糊旗子從下面滑過，功能按鈕永遠在旗子的最上層 */}
+      {!wide && flagsOn ? (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: flagTop, height: flagH }}>
           <FlagDepth width={box.w} height={flagH} zoom={zoom} bottomGap={box.h - flagTop - flagH} country={me?.country} />
         </View>
       ) : null}
-      {buttons.map((b, i) => {
-        const a = Math.PI - (Math.PI / (buttons.length - 1)) * i;
-        const x = hubC.x + R * Math.cos(a);
-        const y = arcY - R * Math.sin(a);
-        return (
-          <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
-            <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key))} />
-          </View>
-        );
-      })}
-      <SwitchHub x={hubC.x} y={hubC.y} onPress={() => setPanel("switch")} />
+      {wide ? (
+        <>
+          {/* 橫式入口列：左 3 顆、中央「我要交作業」、右 3 顆（位置固定、都在拇指好按的底部） */}
+          <View pointerEvents="none" style={{ position: "absolute", left: box.w / 2 - cta - pitchB * 3 - 14, width: (cta + pitchB * 3 + 14) * 2, top: barY, height: barH, borderRadius: barH / 2, backgroundColor: "rgba(42,31,77,.8)", borderWidth: 3, borderColor: "#ffc928" }} />
+          {buttons.map((b, i) => {
+            const x = i < 3 ? box.w / 2 - cta - pitchB * (2.5 - i) : box.w / 2 + cta + pitchB * (i - 3 + 0.5);
+            return (
+              <View key={b.key} style={{ position: "absolute", left: x - 32, top: barY + 12, width: 64, alignItems: "center" }}>
+                <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => press(b)} />
+              </View>
+            );
+          })}
+          <SwitchHub x={box.w / 2} y={barY + 10} onPress={() => setPanel("switch")} />
+        </>
+      ) : (
+        <>
+          {buttons.map((b, i) => {
+            const a = Math.PI - (Math.PI / (buttons.length - 1)) * i;
+            const x = hubC.x + R * Math.cos(a);
+            const y = arcY - R * Math.sin(a);
+            return (
+              <View key={b.key} style={{ position: "absolute", left: x - 32, top: y - 30, width: 64, alignItems: "center" }}>
+                <DockButton art={b.art} icon={b.icon ? <HallIcon kind={b.icon} /> : undefined} label={b.label} badge={b.badge || undefined} onPress={() => press(b)} />
+              </View>
+            );
+          })}
+          <SwitchHub x={hubC.x} y={hubC.y} onPress={() => setPanel("switch")} />
+        </>
+      )}
       <GamePanel open={panel !== null} title={label} onClose={() => setPanel(null)}>
         {panel === "switch" && guestPanel ? guestPanel : null}
         {panel === "switch" && !guestPanel ? <SwitchActivity current={id} go={go} onClose={() => setPanel(null)} /> : null}
