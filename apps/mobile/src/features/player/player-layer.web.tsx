@@ -36,6 +36,7 @@ export function PlayerLayer() {
   const { ready, member } = useSession();
   const boxRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<unknown>(null); // 共用迷你小視窗（ui/mini-window.tsx）裡放畫面的那一格；真正的影片疊在它上面
+  const [circleLive, setCircleLive] = useState(false); // 小圓圖且是影片：圓圈裡直接顯示影片即時畫面並 360 度旋轉（杜杜龍 2026-12-04）
   const [mini, setMini] = useState<"off" | "fade" | "on">("off"); // 迷你小視窗：off＝不顯示、fade＝縮小途中（只有影片在動）、on＝已縮成迷你
   // 手機、平板橫放且影片播放中＝自動全螢幕；轉回直式就還原（杜杜龍 2026-11-24）。fullRef 給 tick 用（鋪滿整個視窗），pFull 給畫面（縮小鈕）。
   const fullRef = useRef(false);
@@ -305,7 +306,9 @@ export function PlayerLayer() {
       if (sn.switching && nextMini === "on") nextMini = "fade"; // 換章節的空檔：小視窗不顯示（聲音照常播）
       setMini((v) => (v === nextMini ? v : nextMini));
       const flNow = css.split("|")[4];
-      box.style.opacity = sn.switching || flNow === "5" ? "0" : "1";
+      const live = flNow === "5" && tr?.mode !== "audio"; // 影片的小圓圖：影片本身就是圓圖畫面（不再放封面）
+      setCircleLive((v) => (v === live ? v : live));
+      box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
       box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
       if (css === last) return;
       last = css;
@@ -385,8 +388,8 @@ export function PlayerLayer() {
           <PlayerControls overlay />
         </div>
       ) : null}
-      <div style={{ position: "absolute", inset: "var(--pad, 0px)", borderRadius: "inherit", overflow: "hidden", background: "#000" }}>
-      <div style={{ position: "absolute", inset: 0 }}>
+      <div style={{ position: "absolute", inset: "var(--pad, 0px)", borderRadius: "inherit", overflow: "hidden", background: "#000", ...(circleLive ? { animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" } : {}) }}>
+      <div style={circleLive ? { position: "absolute", top: 0, bottom: 0, left: "-38.89%", width: "177.78%" } : { position: "absolute", inset: 0 }}>
         <div ref={hostRef} style={{ position: "absolute", inset: 0, display: yt ? "none" : "block" }} />
         {yt ? (
           <iframe
@@ -417,7 +420,7 @@ export function PlayerLayer() {
         windowContent={<div style={{ width: "100%", height: "100%", background: "#000" }} />}
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
-            <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />
+            {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
             {!s.playing ? <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)", color: "#fff", font: "700 20px sans-serif" }}>▶</div> : null}
           </div>
         }

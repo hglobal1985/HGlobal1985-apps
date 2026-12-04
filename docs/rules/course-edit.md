@@ -68,3 +68,4 @@
 - （杜杜龍 2026-12-04）Mux 影片教材點鉛筆＝和「完整版課程影片」同一個影音面板（`FullVersionSheet`，含裁切開始／結束時間）加教材名稱。
 - （杜杜龍 2026-12-04）時間軸預覽視窗（`range-preview.web.tsx`）支援 YouTube、音檔、Mux（hls.js，網址向 /courses/:cid/lessons/:lid/playback 取）；新增影音來源要在預覽也支援，功能要和原模組一模一樣。
 - （杜杜龍 2026-12-04）影片縮成小視窗後，播放中的控制列（PlayerControls）也要跟著隱藏：LessonStage 用 CollapseFollow 包住（至尊／超派共用）。
+- （杜杜龍 2026-12-04）影片的最小化小圓圖：圓圈裡直接顯示影片即時畫面並 360 度旋轉（播放才轉）；純音檔的小圓圖仍用封面圖旋轉。位置在 player-layer.web.tsx（circleLive）。
