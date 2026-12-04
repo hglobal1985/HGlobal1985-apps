@@ -36,3 +36,24 @@ test("背景音樂：只有超級管理員能新增／刪除，所有人能讀�
   assert.equal(bucket.keys().length, 0);
   assert.equal(((await (await call(env, "amy", "GET", "/api/music")).json()) as { tracks: unknown[] }).tracks.length, 0);
 });
+
+test("背景音樂：訪客（沒登入）也能讀公開清單與音檔，但不能新增／刪除", async () => {
+  const bucket = memR2();
+  const env: Env = { DB: createTestDb(), FILES: bucket, DEV_LOGIN: "on" };
+  const bytes = new Uint8Array([9, 8, 7, 6]);
+  const ok = await call(env, "admin1", "POST", "/api/admin/music?title=x", bytes, "audio/mp4");
+  const { track } = (await ok.json()) as { track: { id: string } };
+  const guest = (path: string, init: RequestInit = {}) => handleApi(new Request("https://x" + path, init), env);
+  const list = (await (await guest("/api/public/music")).json()) as { tracks: { id: string }[] };
+  assert.equal(list.tracks.length, 1);
+  const full = await guest(`/api/public/music/${track.id}/file`);
+  assert.equal(full.status, 200);
+  assert.equal((await full.arrayBuffer()).byteLength, 4);
+  const part = await guest(`/api/public/music/${track.id}/file`, { headers: { range: "bytes=1-2" } });
+  assert.equal(part.status, 206);
+  assert.equal((await guest("/api/public/music/nope/file")).status, 404);
+  // 原本需要登入的網址、新增、刪除對訪客仍然是 401
+  assert.equal((await guest("/api/music")).status, 401);
+  assert.equal((await guest("/api/admin/music?title=x", { method: "POST", body: bytes, headers: { "content-type": "audio/mp4" } })).status, 401);
+  assert.equal((await guest(`/api/admin/music/${track.id}`, { method: "DELETE" })).status, 401);
+});

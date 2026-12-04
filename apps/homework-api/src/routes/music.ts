@@ -4,6 +4,7 @@
  * - 只有超級管理員能新增、刪除（後端驗證，前端藏按鈕不算權限）。
  */
 import type { MusicTrack } from "../contract.ts";
+import type { Env } from "../env.ts";
 import { type Row, fail, now, on, rid, superAdmin } from "../core.ts";
 
 export const MUSIC_MAX_BYTES = 20 * 1024 * 1024;
@@ -11,27 +12,33 @@ const TYPES = /^audio\/(mp4|x-m4a|m4a|aac|mpeg|mp3|ogg|webm|wav|x-wav|flac)$/;
 
 const view = (r: Row): MusicTrack => ({ id: String(r.id), title: String(r.title), size: Number(r.size) });
 
-on("GET", "/music", async (c) => ({ tracks: (await c.env.DB.prepare("SELECT id, title, size FROM music_tracks ORDER BY created_at, id").all<Row>()).results.map(view) }));
+/** 音樂清單（登入者與訪客共用；杜杜龍 2026-12-04：還沒登入的訪客也要有背景音樂，所以另開不需登入的 /public/music）。 */
+export async function musicList(env: Env): Promise<{ tracks: MusicTrack[] }> {
+  return { tracks: (await env.DB.prepare("SELECT id, title, size FROM music_tracks ORDER BY created_at, id").all<Row>()).results.map(view) };
+}
 
 /** 音檔本體（支援分段讀取，瀏覽器的音樂播放器需要）。 */
-on("GET", "/music/:id/file", async (c, [id], req) => {
-  const t = await c.env.DB.prepare("SELECT r2_key, content_type, size FROM music_tracks WHERE id = ?").bind(id).first<Row>();
+export async function musicFile(env: Env, id: string, req: Request, scope: "private" | "public" = "private"): Promise<Response> {
+  const t = await env.DB.prepare("SELECT r2_key, content_type, size FROM music_tracks WHERE id = ?").bind(id).first<Row>();
   if (!t) fail(404, "找不到這首音樂");
   const size = Number(t!.size);
-  const headers: Record<string, string> = { "content-type": String(t!.content_type), "accept-ranges": "bytes", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" };
+  const headers: Record<string, string> = { "content-type": String(t!.content_type), "accept-ranges": "bytes", "cache-control": `${scope}, max-age=3600`, "x-content-type-options": "nosniff" };
   const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") ?? "");
   if (range) {
     const start = Number(range[1]);
     const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
     if (start >= size || end < start) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
-    const obj = await c.env.FILES.get(String(t!.r2_key), { range: { offset: start, length: end - start + 1 } });
+    const obj = await env.FILES.get(String(t!.r2_key), { range: { offset: start, length: end - start + 1 } });
     if (!obj) fail(404, "音檔已不存在");
     return new Response(obj!.body, { status: 206, headers: { ...headers, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
   }
-  const obj = await c.env.FILES.get(String(t!.r2_key));
+  const obj = await env.FILES.get(String(t!.r2_key));
   if (!obj) fail(404, "音檔已不存在");
   return new Response(obj!.body, { headers: { ...headers, "content-length": String(size) } });
-});
+}
+
+on("GET", "/music", async (c) => musicList(c.env));
+on("GET", "/music/:id/file", async (c, [id], req) => musicFile(c.env, id!, req));
 
 /** 新增音樂（超級管理員）：POST /admin/music?title=名稱，內容是音檔本身。 */
 on("POST", "/admin/music", async (c, _p, req) => {

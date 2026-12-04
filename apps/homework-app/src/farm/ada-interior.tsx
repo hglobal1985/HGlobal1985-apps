@@ -56,8 +56,14 @@ export function HallInterior({ width, height, zoom, down = 0, wide = false, rese
   const vw = width / s; // 場景座標的寬度（直式＝390）
   const H0 = height / s;
   const wg = useMemo(() => (wide ? wideGeom(width, height, left, reserve, reserveLeft) : null), [wide, width, height, left, reserve, reserveLeft]);
-  // 直式：視窗比 390 寬時，四大基石排在中間（左右多出來的牆面延伸）
-  const panels = useMemo(() => (wg ? wg.panels : vw > W0 + 0.5 ? PANELS.map((p) => ({ ...p, x: p.x + (vw - W0) / 2 })) : PANELS), [wg, vw]);
+  // 直式：視窗比 390 寬（平板）時，四大基石依寬度等比攤開（位置照比例拉開、寬度最多加寬 25%），版面和手機一樣填滿整個寬度
+  const panels = useMemo(() => {
+    if (wg) return wg.panels;
+    if (vw <= W0 + 0.5) return PANELS;
+    const k = vw / W0;
+    const ws = Math.min(k, 1.25);
+    return PANELS.map((p) => ({ ...p, x: vw / 2 + (p.x + p.w / 2 - W0 / 2) * k - (p.w * ws) / 2, w: p.w * ws, size: p.size * ws }));
+  }, [wg, vw]);
   const dy = wg ? wg.dy : Math.max(-30, Math.min(200, H0 * 0.27 - 186 + down / s)); // down：把整組四大基石展板再往下移的像素
   const serif = useMemo(() => Platform.select({ ios: "Georgia", android: "serif", default: "Georgia, 'Times New Roman', serif" }), []);
   const wall = useMemo(() => wallXml(H0, dy, vw, panels), [H0, dy, vw, panels]);
