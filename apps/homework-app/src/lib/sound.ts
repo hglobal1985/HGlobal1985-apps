@@ -12,7 +12,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { api, apiBlob } from "@/api/client";
+import { API_BASE } from "@/api/client";
 import type { MusicTrack } from "../../../homework-api/src/contract";
 
 // 音樂與音效各有一個開關（杜杜龍 2026-12-02：點頭像進「我的」頁控制；不需要音量調整）；記住在這支裝置上
@@ -93,7 +93,10 @@ async function playRandom(c: Ctx): Promise<void> {
   lastTrack = t.id;
   let url = blobUrls.get(t.id);
   if (!url) {
-    url = URL.createObjectURL(await apiBlob(`/music/${t.id}/file`));
+    // 不需登入的公開網址（訪客也有音樂；杜杜龍 2026-12-04）
+    const res = await fetch(`${API_BASE}/api/public/music/${encodeURIComponent(t.id)}/file`);
+    if (!res.ok) throw new Error("music");
+    url = URL.createObjectURL(await res.blob());
     blobUrls.set(t.id, url);
   }
   if (!on || !tracks) return;
@@ -121,7 +124,8 @@ function startBgm(): void {
   if (tracks === null) {
     if (loading) return;
     loading = true;
-    void api<{ tracks: MusicTrack[] }>("GET", "/music")
+    void fetch(`${API_BASE}/api/public/music`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ tracks: MusicTrack[] }>) : Promise.reject(new Error("music"))))
       .then((r) => (tracks = r.tracks))
       .catch(() => (tracks = null)) // 還沒登入或讀不到：下次點畫面或看門狗再試
       .finally(() => {

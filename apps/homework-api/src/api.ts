@@ -27,6 +27,7 @@ import type { Env } from "./env.ts";
 import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, setPushSoon } from "./core.ts";
 import { notSubmitted, purgeFiles, twTime } from "./routes/files.ts";
 import { clientError } from "./routes/system.ts";
+import { musicFile, musicList } from "./routes/music.ts";
 import { runHomeworkBackup } from "./weekly-backup.ts";
 import { bridgeNotices } from "./routes/bridge.ts";
 
@@ -39,6 +40,10 @@ export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>
     if (path === "/central/webhook" && req.method === "POST") return await webhook(req, env);
     if (path === "/internal/notices" && req.method === "POST") return await bridgeNotices(req, env);
     if (path === "/client-errors" && req.method === "POST") return await clientError(req, bg);
+    // 背景音樂不需登入（杜杜龍 2026-12-04：訪客也要有音樂）：只有唯讀的清單與音檔，新增／刪除仍須超級管理員
+    if (req.method === "GET" && path === "/public/music") return json(await musicList(env));
+    const pm = req.method === "GET" ? /^\/public\/music\/([^/]+)\/file$/.exec(path) : null;
+    if (pm) return await musicFile(env, decodeURIComponent(pm[1]!), req, "public");
     const auth = await authenticate(req, env);
     if (!auth) return json({ error: { code: "unauthenticated", message: "請先登入" } }, 401);
     const c: Ctx = { env, sub: auth.sub, token: auth.token, bg };
