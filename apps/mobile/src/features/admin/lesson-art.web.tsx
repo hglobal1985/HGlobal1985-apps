@@ -151,7 +151,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
       ) : null}
       <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
 
-      {frames && media ? <FramePicker lesson={lesson} onClose={() => setFrames(false)} onPicked={(img) => (setFrames(false), start(img))} /> : null}
+      {frames && media ? <FramePicker lesson={lesson} onClose={() => setFrames(false)} onSaved={() => (setFrames(false), onChanged())} onPicked={(img) => (setFrames(false), start(img))} /> : null}
 
       {job ? (
         <BottomSheet onClose={() => !busy && setJob(null)}>
@@ -217,14 +217,26 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
 }
 
 /** 從 Mux 影片選畫面：指定秒數，伺服器直接給該秒的截圖。 */
-function FramePicker({ lesson, onClose, onPicked }: { lesson: Lesson; onClose: () => void; onPicked: (img: HTMLImageElement) => void }) {
+function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; onClose: () => void; onPicked: (img: HTMLImageElement) => void; /** 存好「縮圖秒數」（不存圖片）。 */ onSaved: () => void }) {
   const lo = lesson.start ?? 0;
   const hi = lesson.end ?? lo + Math.max(60, (lesson.minutes || 10) * 60);
-  const [t, setT] = useState(lo);
+  const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? lo + 20))); // 預設＝縮圖分頁用的畫面（起始秒數＋20 秒，或之前指定的秒數）
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
-  const tRef = useRef(lo);
+  const tRef = useRef(t);
+
+  const saveSecond = async (sec: number | null) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api("PUT", `/admin/lessons/${lesson.id}/thumb-second`, { seconds: sec });
+      onSaved();
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  };
 
   // Mux：每次換秒數重新取截圖（0.4 秒後）。
   useEffect(() => {
@@ -266,7 +278,7 @@ function FramePicker({ lesson, onClose, onPicked }: { lesson: Lesson; onClose: (
     <BottomSheet onClose={() => !busy && onClose()}>
       <AppText variant="headline">從 Mux 影片選畫面</AppText>
       <AppText variant="caption" tone="muted">
-        拖動時間軸或輸入秒數，預覽就是影片那一秒的畫面。
+        拖動時間軸，預覽就是影片那一秒的畫面。可以「只記住這一秒當縮圖」（縮圖分頁用，不存圖片），或「使用這張畫面」存成這一堂的封面。
       </AppText>
       {frame ? (
         <img src={frame} alt={`影片 ${mmss(t)} 的畫面`} style={{ width: "100%", maxWidth: 480, aspectRatio: "16 / 9", objectFit: "contain", background: "#000", borderRadius: 8 }} />
@@ -292,6 +304,10 @@ function FramePicker({ lesson, onClose, onPicked }: { lesson: Lesson; onClose: (
           {err}
         </AppText>
       ) : null}
+      <View style={styles.buttons}>
+        <Button variant="secondary" label="只記住這一秒當縮圖（不存圖片）" disabled={busy} onPress={() => saveSecond(Math.round(t))} />
+        {lesson.thumbSecond != null ? <Button variant="ghost" label="恢復預設（起始＋20 秒）" disabled={busy} onPress={() => saveSecond(null)} /> : null}
+      </View>
       <View style={styles.buttons}>
         <Button variant="cancel" label="取消" onPress={onClose} />
         <Button label="使用這張畫面" icon="camera-outline" loading={busy} disabled={busy || !frame} onPress={use} />

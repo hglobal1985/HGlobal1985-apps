@@ -271,9 +271,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
     ctx.db
-      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, art_version, auto_cover, kind, is_full, is_speaker, is_summary, brand_id, categories, in_sheet, link_block_id FROM lessons WHERE course_id = ? ORDER BY position")
+      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, is_speaker, is_summary, brand_id, categories, in_sheet, link_block_id FROM lessons WHERE course_id = ? ORDER BY position")
       .bind(id)
-      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null }>(),
+      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null }>(),
     s ? ctx.db.prepare("SELECT lesson_id FROM lesson_progress WHERE member_sub = ? AND course_id = ?").bind(s.sub, id).all<{ lesson_id: string }>() : Promise.resolve({ results: [] as { lesson_id: string }[] }),
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
@@ -416,6 +416,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : (l.media_type === "audio" && sharerCover.get(l.sharer)) || ytThumbOf(l.media_type, l.media_ref),
       ...(!linkCover.has(l.id) && !l.cover_key && (ytThumbOf(l.media_type, l.media_ref) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
       ...(!linkCover.has(l.id) && !l.cover_key && l.media_type === "audio" && sharerCover.has(l.sharer) ? { sharerCover: true } : {}),
+      ...(l.thumb_second != null ? { thumbSecond: l.thumb_second } : {}),
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,
       ...(l.photo_key ? { photoUrl: pubUrl(l.photo_key, l.art_version), photoCrop: parseCrop(l.photo_crop) } : {}),
       // 還沒上傳／設定內容的章節（新增課程時自動建立的空白示範章節）＝敬請期待。
