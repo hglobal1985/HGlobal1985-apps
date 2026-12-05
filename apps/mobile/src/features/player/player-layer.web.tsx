@@ -6,6 +6,7 @@ import { getBandRect } from "@/ui/band-rect";
 import { miniProgress } from "@/ui/collapse-band";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 import { stepToward } from "@/ui/ease-toward";
+import { api } from "@/api/client";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -378,7 +379,10 @@ export function PlayerLayer() {
       {
         // 影片一律維持原始比例（杜杜龍 2026-12-05）：Mux 與 YouTube 同一個值（ui/stage-frame.tsx 的 STAGE_VIDEO_FIT）。
         const vid = tr?.mode !== "audio" && engine.element();
-        if (vid && vid.style) vid.style.objectFit = STAGE_VIDEO_FIT;
+        if (vid && vid.style) {
+          vid.style.objectFit = STAGE_VIDEO_FIT;
+          vid.style.background = "transparent"; // 黑邊露出下面的模糊背景
+        }
       }
       box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
       box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
@@ -434,6 +438,20 @@ export function PlayerLayer() {
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
+  // 影片黑邊的背景＝同一支影片的固定縮圖，超級模糊（杜杜龍 2026-12-05，Mux 與 YouTube 統一）：YouTube＝YouTube 縮圖；Mux＝指定秒數（預設起點＋20 秒）的截圖；都沒有就用這一堂的封面。
+  const [muxBg, setMuxBg] = useState<{ key: string; url: string } | null>(null);
+  const bgKey = t && t.mode === "video" && t.playback.kind === "hls" ? t.key : null;
+  useEffect(() => {
+    if (!t || !bgKey) return;
+    let dead = false;
+    api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${t.thumbSecond ?? (t.playback.start ?? 0) + 20}`)
+      .then((r) => !dead && r.url && setMuxBg({ key: bgKey, url: r.url }))
+      .catch(() => undefined);
+    return () => {
+      dead = true;
+    };
+  }, [bgKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const videoBg = yt ? `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg` : muxBg && muxBg.key === bgKey ? muxBg.url : t && t.mode !== "audio" ? (s.artworkUrl ?? null) : null;
   // 起點：有續播記憶（resumeAt）就從那一秒接著播，否則從這一堂的起點（YouTube 只接受整數秒）。
   const ytBegin = yt ? Math.floor(yt.resumeAt ?? yt.start ?? 0) : 0;
   const range = yt ? `${ytBegin ? `&start=${ytBegin}` : ""}${yt.end ? `&end=${yt.end}` : ""}` : "";
@@ -462,6 +480,7 @@ export function PlayerLayer() {
       ) : null}
       <div style={{ position: "absolute", inset: "var(--pad, 0px)", borderRadius: "inherit", overflow: "hidden", background: "#000", ...(circleLive ? { animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" } : {}) }}>
       <div style={circleLive ? { position: "absolute", top: 0, bottom: 0, left: "-38.89%", width: "177.78%" } : { position: "absolute", inset: 0 }}>
+        {videoBg && !circleLive ? <img src={videoBg} alt="" draggable={false} aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(28px)", transform: "scale(1.3)", pointerEvents: "none" }} /> : null}
         <div ref={hostRef} style={{ position: "absolute", inset: 0, display: yt ? "none" : "block" }} />
         {yt ? (
           <iframe
@@ -472,7 +491,7 @@ export function PlayerLayer() {
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
+            style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", border: 0 }} // 影片原始比例置中（左右露出模糊背景）；iframe 自己不再留黑邊
           />
         ) : null}
       </div>
