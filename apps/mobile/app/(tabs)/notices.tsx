@@ -170,7 +170,7 @@ export default function NoticesScreen() {
         <View style={{ gap: 6, marginTop: space.xs }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Ionicons name="pin" size={14} color={c.danger} />
-            <AppText variant="caption" style={{ fontWeight: "800", color: c.danger }}>{`等待處理的審核（${pinned.length}）`}</AppText>
+            <AppText variant="caption" style={{ fontWeight: "800", color: c.danger }}>{`報名與待處理的審核（${pinned.length}）`}</AppText>
           </View>
           <Card style={{ paddingVertical: 4, borderWidth: pinBw, borderColor: c.danger }}>{pinned.map((n, i) => renderRow(n, i))}</Card>
         </View>
