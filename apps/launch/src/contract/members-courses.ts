@@ -309,6 +309,8 @@ export type Lesson = {
   /** true＝音檔自己沒有封面，自動帶出同一位分享者的人物照（播放器要當成自己的封面；編輯畫面仍視為未上傳）。 */
   sharerCover?: boolean;
   posterUrl?: string | null;
+  /** Mux 影片「縮圖」分頁用的畫面秒數（管理者指定；沒有＝預設起始秒數＋20 秒）。 */
+  thumbSecond?: number;
   /** 音檔人物照的原始完整照片與手動指定的顯示裁切範圍（原圖像素；杜杜龍 2026-12-04）。 */
   photoUrl?: string;
   photoCrop?: { x: number; y: number; w: number; h: number } | null;

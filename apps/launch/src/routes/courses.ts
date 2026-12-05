@@ -133,13 +133,13 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 和播放同一個權限（要能看這門課）；沒有權限、金鑰未設定回空。
       if (!(await canWatch(ctx, courseId!))) return { urls: {} };
       const { results } = await ctx.db
-        .prepare("SELECT id, media_ref, start_seconds FROM lessons WHERE course_id = ? AND media_type = 'mux' AND media_ref IS NOT NULL AND cover_key IS NULL AND poster_key IS NULL LIMIT 300")
+        .prepare("SELECT id, media_ref, start_seconds, thumb_second FROM lessons WHERE course_id = ? AND media_type = 'mux' AND media_ref IS NOT NULL AND cover_key IS NULL AND poster_key IS NULL LIMIT 300")
         .bind(courseId)
-        .all<{ id: string; media_ref: string; start_seconds: number | null }>();
+        .all<{ id: string; media_ref: string; start_seconds: number | null; thumb_second: number | null }>();
       const urls: Record<string, string> = {};
       await Promise.all(
         results.map(async (r) => {
-          const u = await muxThumbUrl(ctx.env, r.media_ref, (r.start_seconds ?? 0) + 2);
+          const u = await muxThumbUrl(ctx.env, r.media_ref, r.thumb_second ?? (r.start_seconds ?? 0) + 20) // 預設：起始秒數＋20 秒（杜杜龍 2026-12-05），可在教材封面的「從 Mux 影片選畫面」指定;
           if (u) urls[r.id] = u;
         }),
       );

@@ -445,6 +445,19 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "PUT",
+    /^\/admin\/lessons\/([\w-]+)\/thumb-second$/,
+    async (ctx, [id]) => {
+      // 縮圖秒數（杜杜龍 2026-12-05）：只記一個數字（不存圖片）；null＝恢復預設（起始秒數＋20 秒）。
+      await requireLessonManager(ctx, id);
+      const body = await readJson<{ seconds?: unknown }>(ctx.req);
+      const sec = body.seconds === null ? null : Number(body.seconds);
+      if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 86400)) return fail(400, "invalid_time", "秒數不正確");
+      await ctx.db.prepare("UPDATE lessons SET thumb_second = ? WHERE id = ?").bind(sec === null ? null : Math.round(sec), id).run();
+      return { ok: true };
+    },
+  ],
+  [
     "GET",
     /^\/admin\/lessons\/([\w-]+)\/mux-frame$/,
     async (ctx, [id]) => {
