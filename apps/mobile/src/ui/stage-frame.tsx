@@ -24,7 +24,7 @@ export function useStageMax(): number | undefined {
 export const StageFrame = forwardRef<ElementRef<typeof View>, { children?: ReactNode }>(function StageFrame({ children }, ref) {
   const maxWidth = useStageMax();
   const { size } = useLayout();
-  const phone = size === "compact" && maxWidth === 720; // 手機（上下排列）固定高度 180（杜杜龍 2026-12-05）；平板、電腦維持 16:9
+  const phone = size === "compact" && maxWidth === 720; // 手機（上下排列）固定高度 150（杜杜龍 2026-12-05）；平板、電腦維持 16:9
   return (
     <View style={styles.band}>
       <View ref={ref} style={[styles.inner, phone ? { height: STAGE_PHONE_H } : { aspectRatio: 16 / 9 }, { maxWidth }]}>
@@ -76,9 +76,9 @@ export function BlurredContain({ uri, label }: { uri: string; label?: string }) 
 }
 
 /** 手機版課程頁最上方影片／封面區的高度（px）。 */
-export const STAGE_PHONE_H = 180;
+export const STAGE_PHONE_H = 150;
 
 const styles = StyleSheet.create({
   band: { backgroundColor: "#000", alignItems: "center" },
-  inner: { width: "100%", overflow: "hidden" }, // 比例（平板電腦 16:9）／高度（手機 180）由 StageFrame 依裝置另外給，不放在這裡（避免舊樣式殘留把高度又鎖回 16:9）
+  inner: { width: "100%", overflow: "hidden" }, // 比例（平板電腦 16:9）／高度（手機 150）由 StageFrame 依裝置另外給，不放在這裡（避免舊樣式殘留把高度又鎖回 16:9）
 });
