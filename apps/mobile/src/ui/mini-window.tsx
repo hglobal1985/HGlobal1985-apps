@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GradientFrame } from "@/ui/gradient-frame";
 import type { Rect } from "@/ui/band-rect";
+import { setMiniPref } from "./mini-pref";
 import { MINI_BAR, MINI_BAR_BG, MINI_BTN, MINI_BTN_COLORS, MINI_BTN_GLYPH_COLOR, MINI_CIRCLE, MINI_GLYPHS, MINI_MARGIN, MINI_POS_KEY, MINI_RADIUS, miniFloatWidth } from "./mini-spec";
 
 type Pos = { x: number; y: number };
@@ -80,6 +81,7 @@ export function MiniWindow({ visible, opacity = 1, windowContent, circleContent,
   const [collapsedOwn, setCollapsedOwn] = useState(false);
   const collapsed = collapsedProp ?? collapsedOwn;
   const setCollapsed = (v: boolean) => {
+    setMiniPref(v); // 記住使用者最後選的縮小狀態
     setCollapsedOwn(v);
     onCollapsedChange?.(v);
   };

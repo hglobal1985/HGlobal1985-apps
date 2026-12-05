@@ -4,7 +4,8 @@
  * 要改位置記憶、尺寸、按鈕列、三顆按鈕的顏色，只改這個檔案，兩邊一起變。
  */
 /** 小視窗位置記在本機的鍵（影片與封面共用同一個位置：搬到哪裡，另一個也出現在哪裡）。 */
-export const MINI_POS_KEY = "hglobal:learn:mini-pos";
+// v2：舊版記下的位置（有人拖到畫面上方）一次作廢，回到預設的最下方（杜杜龍 2026-12-05）。
+export const MINI_POS_KEY = "hglobal:learn:mini-pos2";
 /** 小視窗離螢幕邊緣的最小距離。 */
 export const MINI_MARGIN = 8;
 /** 縮小後的小圓圖直徑。 */
