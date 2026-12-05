@@ -187,6 +187,56 @@ export function element(): HTMLVideoElement {
   return v;
 }
 
+/**
+ * 先在使用者點擊時「喚醒」背景用的 <audio>（杜杜龍 2026-12-05：縮小瀏覽器後影片被暫停，接手的 <audio> 卻常常播不出來）：
+ * 安卓 Chrome 不讓「從沒播放過的新元素」在背景才開始播放，但允許「已經被使用者點擊喚醒過」的元素換來源繼續播。
+ * 所以第一次點擊頁面時，讓它靜音播一小段無聲音檔再停下；之後縮小瀏覽器時只是替它換成影片來源。
+ */
+const SILENT_WAV = (() => {
+  const n = 1600; // 0.1 秒、8000Hz、8 位元單聲道
+  const b = new Uint8Array(44 + n);
+  const w = (o: number, str: string) => [...str].forEach((c, i) => (b[o + i] = c.charCodeAt(0)));
+  const u32 = (o: number, v: number) => [0, 1, 2, 3].forEach((i) => (b[o + i] = (v >> (8 * i)) & 255));
+  w(0, "RIFF");
+  u32(4, 36 + n);
+  w(8, "WAVEfmt ");
+  u32(16, 16);
+  b[20] = 1;
+  b[22] = 1;
+  u32(24, 8000);
+  u32(28, 8000);
+  b[32] = 1;
+  b[34] = 8;
+  w(36, "data");
+  u32(40, n);
+  b.fill(128, 44);
+  let bin = "";
+  b.forEach((x) => (bin += String.fromCharCode(x)));
+  return `data:audio/wav;base64,${btoa(bin)}`;
+})();
+let audioPrimed = false;
+function primeAudio() {
+  if (audioPrimed || typeof document === "undefined") return;
+  audioPrimed = true;
+  const a = audioElement();
+  if (bg || a.getAttribute("src")) return;
+  a.muted = true;
+  a.src = SILENT_WAV;
+  const done = () => {
+    if (!bg) {
+      a.pause();
+      a.removeAttribute("src");
+      a.load();
+    }
+    a.muted = false;
+  };
+  a.play().then(done, () => {
+    audioPrimed = false; // 沒成功就等下一次點擊再試
+    done();
+  });
+}
+if (typeof document !== "undefined") document.addEventListener("pointerup", primeAudio, { capture: true });
+
 function audioElement(): HTMLAudioElement {
   if (audio) return audio;
   const a = document.createElement("audio");
@@ -450,6 +500,7 @@ function toBackground() {
   if (document.pictureInPictureElement === video || iosPresentation() === "picture-in-picture") return; // 已經是浮動小視窗，影片自己會繼續播
   const pos = video.currentTime;
   const a = audioElement();
+  a.muted = false;
   bg = true; // 先切換旗標，之後 video 的暫停事件才不會被當成使用者暫停
   video.pause();
   detach(a, "audio");
