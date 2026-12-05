@@ -6,7 +6,6 @@ import { getBandRect } from "@/ui/band-rect";
 import { miniProgress } from "@/ui/collapse-band";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 import { stepToward } from "@/ui/ease-toward";
-import { api } from "@/api/client";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -14,7 +13,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
 import { FRAME_KEYFRAMES, FRAME_PAD, frameBoxStyle } from "@/ui/gradient-frame.web";
-import { engine } from "./engine.web";
+import { engine, lessonThumb } from "./engine.web";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { PipHelp } from "./pip-help";
@@ -455,9 +454,7 @@ export function PlayerLayer() {
   useEffect(() => {
     if (!t || !bgKey) return;
     let dead = false;
-    api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${t.thumbSecond ?? (t.playback.start ?? 0) + 20}`)
-      .then((r) => !dead && r.url && setMuxBg({ key: bgKey, url: r.url }))
-      .catch(() => undefined);
+    void lessonThumb(t).then((url) => !dead && url && setMuxBg({ key: bgKey, url }));
     return () => {
       dead = true;
     };
