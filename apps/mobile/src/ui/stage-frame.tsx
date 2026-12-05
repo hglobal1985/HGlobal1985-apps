@@ -1,5 +1,5 @@
 import { createContext, forwardRef, useContext, useState, type ElementRef, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Image, Platform, StyleSheet, View } from "react-native";
 import { useLayout } from "@/theme/layout";
 
 /**
@@ -52,6 +52,26 @@ export function FillBox({ children, ratio = 16 / 9 }: { children: ReactNode; rat
     <View style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <View style={cw ? { position: "absolute", width: cw, height: ch, left: (box.w - cw) / 2, top: (box.h - ch) / 2 } : StyleSheet.absoluteFill}>{children}</View>
     </View>
+  );
+}
+
+/**
+ * 照片完整顯示（置中、不裁切），多出來的空白用「同一張照片放大並超級模糊」填滿（杜杜龍 2026-12-05：音檔人物照）。
+ * 放在 StageFrame（或任何有固定大小的框）裡；網頁用 CSS 模糊，App 用 blurRadius。
+ */
+export function BlurredContain({ uri, label }: { uri: string; label?: string }) {
+  return (
+    <>
+      <Image
+        source={{ uri }}
+        blurRadius={40}
+        resizeMode="cover"
+        style={[StyleSheet.absoluteFill, Platform.OS === "web" ? ({ filter: "blur(28px)", transform: [{ scale: 1.25 }] } as object) : null]}
+        accessibilityIgnoresInvertColors
+      />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.15)" }]} />
+      <Image source={{ uri }} resizeMode="contain" style={StyleSheet.absoluteFill} accessibilityLabel={label} accessibilityIgnoresInvertColors />
+    </>
   );
 }
 
