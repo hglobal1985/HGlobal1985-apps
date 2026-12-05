@@ -239,6 +239,13 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       alive = false;
     };
   }, [pickOpen, draft.kind, draft.ref, draft.audio]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 縮圖秒數（杜杜龍 2026-12-05）：「縮圖」分頁用的畫面；紅線停在喜歡的那一秒，按「使用當前封面」就記住（不存圖片），預設＝起始秒數＋20 秒。
+  const [thumbSec, setThumbSec] = useState<number | null>(lesson?.thumbSecond ?? null);
+  const saveThumb = (sec: number | null) =>
+    lesson &&
+    api("PUT", `/admin/lessons/${lesson.id}/thumb-second`, { seconds: sec })
+      .then(() => (setThumbSec(sec), flashText(sec === null ? "已恢復預設縮圖" : `已把 ${formatDuration(sec)} 設為縮圖`)))
+      .catch((e: Error) => flashText(e.message));
   const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
   return (
     <View style={{ gap: space.md }}>
@@ -256,8 +263,11 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           start={draft.start}
           end={draft.end}
           onChange={(patch) => set(patch)}
+          onUseCover={draft.kind === "mux" && lesson ? (sec) => void saveThumb(sec) : undefined}
+          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${formatDuration(thumbSec)}（你指定的）` : "預設（起始時間＋20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
         />
       ) : null}
+      {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（起始＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
       <TimeInput label="開始" value={draft.start} onChange={(v) => set({ start: v })} />
       <TimeInput label="結束" value={draft.end} onChange={(v) => set({ end: v })} disabled={!!draft.toEnd} />
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!draft.toEnd }} accessibilityLabel="到影片結尾" onPress={() => set({ toEnd: !draft.toEnd })} style={styles.endCheck}>
