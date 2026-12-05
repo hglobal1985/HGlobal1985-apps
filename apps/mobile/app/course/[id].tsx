@@ -2,6 +2,7 @@ import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { StageFrame } from "@/ui/stage-frame";
 import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
@@ -522,9 +523,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           idle={
             stage?.audio && audioArt ? (
               // 純音檔的封面優先順序（杜杜龍 2026-12-05）：這堂的人物封面照 > 課程封面圖 > 文字封面圖
-              <View style={{ height: 260, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
-                <Image source={{ uri: resolveUrl(audioArt) }} style={{ width: "100%", height: "100%" }} resizeMode="contain" accessibilityLabel="音檔封面" />
-              </View>
+              <StageFrame>
+                <Image source={{ uri: resolveUrl(audioArt) }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="音檔封面" />
+              </StageFrame>
             ) : (
               <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />
             )
