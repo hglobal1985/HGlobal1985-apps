@@ -77,7 +77,7 @@ export default function SharersScreen() {
       </AppText>
       <Section title={`自動比對建議（${sug.data?.suggestions.length ?? "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
-        {sug.data && !sug.data.suggestions.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員要先用過行動大學，暱稱或本名才找得到）。</AppText> : null}
+        {sug.data && !sug.data.suggestions.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與分享者名字完全相同的會員）。</AppText> : null}
         {unique.length ? <Button label={`一次確認「只有一位候選」的 ${unique.length} 位`} icon="checkmark-done-outline" loading={busy} disabled={busy} onPress={() => void confirmAll()} fullWidth /> : null}
         {(sug.data?.suggestions ?? []).map((s) => (
           <Card key={s.key} style={{ gap: space.xs }}>
