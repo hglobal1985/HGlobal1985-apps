@@ -60,7 +60,7 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
   const lessonRow = lessonId ? c?.lessons.find((l) => l.id === lessonId) : undefined;
   const track = useMemo(
     () => (playback && c && lessonRow && !legacyYoutube ? buildTrack(playback, { courseId: c.id, lessonId: lessonRow.id, title: lessonRow.title, subtitle: c.title, artwork: lessonRow.posterUrl || lessonRow.coverUrl || c.edmUrl, thumbSecond: lessonRow.thumbSecond, ownArt: !!(lessonRow.posterUrl || (lessonRow.coverUrl && (!lessonRow.coverAuto || lessonRow.sharerCover))) }) : null),
-    [playback, c?.id, c?.title, lessonRow?.id, lessonRow?.title, lessonRow?.coverUrl, lessonRow?.posterUrl, legacyYoutube], // eslint-disable-line react-hooks/exhaustive-deps
+    [playback, c?.id, c?.title, lessonRow?.id, lessonRow?.title, lessonRow?.coverUrl, lessonRow?.posterUrl, lessonRow?.thumbSecond, legacyYoutube], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => {
     if (member && c && lessonRow) saveLastLesson(member.sub, { courseId: c.id, lessonId: lessonRow.id, lessonTitle: lessonRow.title, courseTitle: c.title });

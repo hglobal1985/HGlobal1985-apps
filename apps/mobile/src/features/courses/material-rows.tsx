@@ -69,7 +69,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
     <View style={THUMB_BOX}>
       {cover ? <Image source={{ uri: cover === thumbUrl ? cover : thumb(resolveUrl(cover), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={course.id} />}
       {lesson.locked ? <ThumbLock size={26} /> : null}
-      {playing ? <View style={{ position: "absolute", left: 4, top: 4 }}><NowPlayingIcon lessonId={lesson.id} /></View> : null}
+      {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null} {/* 播放中鈕：置中、白色半透明（杜杜龍 2026-12-06） */}
       {!link && !lesson.full && lesson.ready && !lesson.locked ? <ThumbDuration minutes={lesson.minutes} /> : null}
     </View>
   );

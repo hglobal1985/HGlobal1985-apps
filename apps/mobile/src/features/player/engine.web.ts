@@ -492,6 +492,14 @@ function artworkList(src: string | null): MediaImage[] {
   const abs = (u: string) => (/^(https?:|blob:|data:)/.test(u) ? u : `${location.origin}${u.startsWith("/") ? "" : "/"}${u}`);
   return [{ src: src ? abs(src) : `${location.origin}/icon-512.png` }];
 }
+/** 把這一堂的縮圖放上通知欄封面；管理者換了縮圖秒數時（request 偵測到）會再呼叫一次。 */
+function applySessionThumb(t: Track) {
+  if (!("mediaSession" in navigator)) return;
+  void lessonThumb(t).then((url) => {
+    if (!url || snap.track?.key !== t.key || snap.track.thumbSecond !== t.thumbSecond) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: url, sizes: "480x270", type: "image/jpeg" }] });
+  });
+}
 function setupSession(t: Track) {
   if (!("mediaSession" in navigator)) return;
   const ms = navigator.mediaSession;
@@ -520,12 +528,7 @@ function setupSession(t: Track) {
   else set("enterpictureinpicture" as MediaSessionAction, null);
   // Mux 影片：通知欄封面＝這一堂影片的縮圖（杜杜龍 2026-12-05：用 App 裡這支影片指定或預設的封面，不用課程 EDM）；
   // 這一堂有自己上傳的封面就用它（上面已設定）。拿到後固定不換。
-  if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) {
-    void lessonThumb(t).then((url) => {
-      if (!url || snap.track?.key !== t.key) return;
-      ms.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: url, sizes: "480x270", type: "image/jpeg" }] });
-    });
-  }
+  if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) applySessionThumb(t);
   // 純音檔：優先使用音檔內嵌的專輯封面（沒有就維持課程 EDM）。
   if (t.mode === "audio" && !t.ownArt) {
     void embeddedCover(urlOf(t)).then((blobUrl) => {
@@ -712,6 +715,11 @@ export const engine = {
     // 同一堂而且內容也沒變才算「已經是這一堂」；key 相同但內容不同（章節改過起訖秒數、換了影片來源）要重新載入。
     if (snap.track?.key === t.key && snap.track.fp === t.fp) {
       // 播放中才換了封面（例如剛上傳人物照）：迷你視窗與小圓圖馬上跟著換（杜杜龍 2026-12-05）
+      // 管理者在播放中換了縮圖秒數：通知欄封面馬上換成新的那一格（杜杜龍 2026-12-06）
+      if (snap.track.thumbSecond !== t.thumbSecond) {
+        emit({ track: { ...snap.track, thumbSecond: t.thumbSecond } });
+        if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) applySessionThumb(t);
+      }
       if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
       return true;
     }
