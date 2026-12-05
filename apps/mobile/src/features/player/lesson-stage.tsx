@@ -43,7 +43,13 @@ export function LessonStage({
     return (
       <View>
         {stage.audio ? (
-          <InlineAudio trackKey={stage.key} />
+          <>
+            {/* 純音檔：最大化的頁面上方一樣放封面（優先：這堂的人物封面 > 課程封面圖 > 文字封面圖），往下滑和封面、影片同一套漸變縮小（CollapseBand＋播放層的 MiniWindow morph） */}
+            {idle ? <CollapseBand enabled={collapseIdle}>{idle}</CollapseBand> : null}
+            <CollapseFollow enabled={collapseIdle}>
+              <InlineAudio trackKey={stage.key} />
+            </CollapseFollow>
+          </>
         ) : (
           <>
             <PlayerSlot trackKey={stage.key} />
