@@ -611,11 +611,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
         )}
         {!(editing && canEditContent) && blockView.lessons.some((l) => l.material) ? (
           <Section title="">
-            {/* 分類標籤：清單、縮圖（有區塊才有）、下載（有影片以外的檔案或連結才有，杜杜龍 2026-11-26，共用模組 download-tab.tsx）、相簿 */}
-            {course.lessons.some((l) => l.section) || hasDownload ? (
+            {/* 分類標籤：清單、縮圖（所有課程都有，杜杜龍 2026-12-05）、下載（有影片以外的檔案或連結才有，杜杜龍 2026-11-26，共用模組 download-tab.tsx）、相簿 */}
+            {true ? (
               <SegmentTabs
-                options={[{ key: "detail" as const, label: "清單" }, ...(course.lessons.some((l) => l.section) ? [{ key: "thumb" as const, label: "縮圖" }] : []), ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
-                value={listLayout === "download" && !hasDownload ? "detail" : listLayout === "thumb" && !course.lessons.some((l) => l.section) ? "detail" : listLayout}
+                options={[{ key: "detail" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
+                value={listLayout === "download" && !hasDownload ? "detail" : listLayout}
                 onChange={pickLayout}
               />
             ) : null}
