@@ -11,7 +11,7 @@ import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } fro
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
 import { type MediaType, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
-import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, MAX_EXTRA_SHARERS, noteJobTitle, splitCats, text } from "./library.ts";
+import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, splitCats, text } from "./library.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -317,7 +317,6 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (body.extraSharers !== undefined) {
     // 其他分享者（最多 4 位，加上第 1 位共 5 位）：每位姓名、獎銜、職稱一組；沒填姓名的整組略過。
     const list = Array.isArray(body.extraSharers) ? body.extraSharers : [];
-    if (list.length > MAX_EXTRA_SHARERS) fail(400, "too_many_sharers", `分享者最多 ${MAX_EXTRA_SHARERS + 1} 位`);
     const out: { name: string; rank: string; title: string }[] = [];
     for (const x of list as { name?: unknown; rank?: unknown; title?: unknown }[]) {
       const name = text(x?.name, 60) ?? "";

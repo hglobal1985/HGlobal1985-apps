@@ -375,12 +375,12 @@ export const splitCats = (v: string): string[] => [...new Set(v.split(/[、,，;
 export const joinCats = (list: string[]): string => list.join(CAT_SEP);
 
 /** 教材的「其他分享者」（第 2～5 位；每位姓名、獎銜、職稱一組；杜杜龍 2026-12-04）。 */
-export const MAX_EXTRA_SHARERS = 4;
+// 分享者人數不設上限（杜杜龍 2026-12-06）。
 export type ExtraSharer = { name: string; rank: string; title: string };
 export function parseExtraSharers(raw: string | null | undefined): ExtraSharer[] {
   try {
     const a = JSON.parse(raw || "[]");
-    return Array.isArray(a) ? a.slice(0, MAX_EXTRA_SHARERS).map((x) => ({ name: String(x?.name ?? ""), rank: String(x?.rank ?? ""), title: String(x?.title ?? "") })) : [];
+    return Array.isArray(a) ? a.map((x) => ({ name: String(x?.name ?? ""), rank: String(x?.rank ?? ""), title: String(x?.title ?? "") })) : [];
   } catch {
     return [];
   }
