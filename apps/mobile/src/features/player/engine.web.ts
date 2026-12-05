@@ -11,9 +11,10 @@ import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from 
  * 所以離開課程頁後聲音與畫面都持續、回到課程頁時間軸與聲音同步。
  * 畫面位置由 player-layer.web.tsx 決定（課程頁內嵌／右下角浮動小視窗）。
  *
- * 背景播放：手機瀏覽器（Android Chrome、iOS Safari）在使用者按 Home／切到別的 App／鎖螢幕時，
- * 會暫停有畫面的 <video>，但不會暫停 <audio>。所以離開瀏覽器的當下，把同一支影片的「聲音」
- * 無縫交給一個隱藏的 <audio> 元素接著播（從同一個秒數開始）；回到瀏覽器再把影像接回去。
+ * 背景播放（杜杜龍 2026-12-05 整段重做）：Mux 影片＝「聲音由 <audio> 當主播放器、<video> 只負責畫面（靜音）」兩個元件從頭到尾同時存在，
+ * 不再有「縮小瀏覽器才交接」的動作：手機瀏覽器縮小／鎖螢幕時會暫停有畫面的 <video>，但不會暫停正在播放的 <audio>，
+ * 所以聲音、通知欄控制器、進度全由 <audio> 管，永遠不被中斷；<video> 被暫停只是畫面停住，回到瀏覽器馬上對齊 <audio> 的秒數。
+ * 其他情況（音檔、一般影片檔）仍是單一 <video> 元件。
  */
 let snap: Snapshot = EMPTY;
 let switchAt = 0;
@@ -50,8 +51,8 @@ let endedFlag = false;
 let lastSession = 0;
 /** 使用者想要「播放中」：只有使用者自己按暫停（或播完）才會變 false；瀏覽器因為切到背景而自動暫停不算。 */
 let intent = false;
-/** 目前由隱藏的 <audio> 在背景接手播放。 */
-let bg = false;
+/** 這一支是「<audio> 主播放、<video> 靜音只顯示畫面」模式（Mux／HLS 影片）。 */
+let dual = false;
 let coverUrl: string | null = null;
 let fsTarget: HTMLElement | null = null;
 
@@ -80,9 +81,9 @@ function applyRate() {
 }
 
 let pipActive = false;
-let pipLeftAt = 0;
 
-const active = (): HTMLMediaElement | null => (bg ? audio : video);
+/** 主播放器：決定「播放中／位置／結束」的那一個元件。 */
+const active = (): HTMLMediaElement | null => (dual ? audio : video);
 
 /** 通知欄／鎖定畫面的播放狀態一律明確設定（不靠瀏覽器自己猜；杜杜龍 2026-12-04：縮小瀏覽器後通知欄看不到控制器）。 */
 function setSessionState(st: "playing" | "paused") {
@@ -97,34 +98,29 @@ function wire(el: HTMLMediaElement) {
   el.addEventListener("enterpictureinpicture", () => (pipActive = true));
   el.addEventListener("leavepictureinpicture", () => {
     pipActive = false;
-    pipLeftAt = Date.now();
-    // 離開浮動視窗時頁面仍在背景、影片已被暫停＝按了 ✕ 關閉：停止播放。
-    if (document.hidden && el.paused && !bg) {
-      intent = false;
-      if (bgTimer) clearTimeout(bgTimer);
-      bgTimer = null;
-    }
+    // 離開浮動視窗時頁面仍在背景、畫面已被暫停＝按了 ✕ 關閉：停止播放（聲音由 <audio> 播的話也要一起停）。
+    if (document.hidden && el.paused && el === video && intent) engine.pause();
   });
   const mine = () => el === active();
   el.addEventListener("play", () => {
+    // 浮動小視窗裡按了播放（畫面元件）：主播放器跟著播
+    if (dual && el === video && document.pictureInPictureElement === el && !selfSlave && audio?.paused) void audio.play().catch(() => undefined);
     if (!mine()) return;
     intent = true;
     setSessionState("playing");
     emit({ playing: true });
     if (el.playbackRate !== rateNow()) el.playbackRate = rateNow(); // 部分瀏覽器換來源後會把倍數重設
+    syncSlave(true);
   });
   el.addEventListener("pause", () => {
+    // 浮動小視窗裡按了暫停（畫面元件）：主播放器也暫停；一般的背景自動暫停（沒有浮動視窗）不理它
+    if (dual && el === video && document.pictureInPictureElement === el && !selfSlave && intent) engine.pause();
     if (!mine()) return;
-    // 畫面在前景時的暫停＝使用者暫停；在背景時的暫停＝瀏覽器自動暫停（之後要接回去）。
-    if (!document.hidden && !bg) intent = false;
-    // 在系統浮動視窗裡按 ✕ 關閉＝使用者要停止，不要改由通知欄的音訊接手。
-    const closedPip = pipActive || Date.now() - pipLeftAt < 1000;
-    if (closedPip && !bg) intent = false;
-    // 縮小瀏覽器時瀏覽器先暫停影片、<audio> 馬上接手：這種暫停不要讓通知欄顯示「已暫停」。
-    setSessionState(document.hidden && !bg && intent ? "playing" : "paused");
+    // 主播放器的任何暫停＝真的暫停（使用者、通知欄、來電…）；<video> 因為背景被瀏覽器暫停不算（它不是主播放器）。
+    intent = false;
+    setSessionState("paused");
     emit({ playing: false, loading: false });
-    // 縮小視窗時瀏覽器自己把影片暫停了（手機常見）：改由 <audio> 接手繼續播。
-    if (document.hidden && !bg && intent) toBackground();
+    syncSlave();
   });
   el.addEventListener("loadedmetadata", () => {
     const t = snap.track;
@@ -188,54 +184,27 @@ export function element(): HTMLVideoElement {
 }
 
 /**
- * 先在使用者點擊時「喚醒」背景用的 <audio>（杜杜龍 2026-12-05：縮小瀏覽器後影片被暫停，接手的 <audio> 卻常常播不出來）：
- * 安卓 Chrome 不讓「從沒播放過的新元素」在背景才開始播放，但允許「已經被使用者點擊喚醒過」的元素換來源繼續播。
- * 所以第一次點擊頁面時，讓它靜音播一小段無聲音檔再停下；之後縮小瀏覽器時只是替它換成影片來源。
+ * 畫面（<video>，靜音）跟著主播放器（<audio>）：對齊秒數、同步播放／暫停。
+ * 頁面在背景時瀏覽器會暫停 <video>，這時不去動它（硬叫它播反而會被擋）；回到前景或在浮動小視窗裡再立刻對齊。
+ * 差距超過 0.35 秒才校正（小誤差不處理，避免畫面一直跳）。
  */
-const SILENT_WAV = (() => {
-  const n = 1600; // 0.1 秒、8000Hz、8 位元單聲道
-  const b = new Uint8Array(44 + n);
-  const w = (o: number, str: string) => [...str].forEach((c, i) => (b[o + i] = c.charCodeAt(0)));
-  const u32 = (o: number, v: number) => [0, 1, 2, 3].forEach((i) => (b[o + i] = (v >> (8 * i)) & 255));
-  w(0, "RIFF");
-  u32(4, 36 + n);
-  w(8, "WAVEfmt ");
-  u32(16, 16);
-  b[20] = 1;
-  b[22] = 1;
-  u32(24, 8000);
-  u32(28, 8000);
-  b[32] = 1;
-  b[34] = 8;
-  w(36, "data");
-  u32(40, n);
-  b.fill(128, 44);
-  let bin = "";
-  b.forEach((x) => (bin += String.fromCharCode(x)));
-  return `data:audio/wav;base64,${btoa(bin)}`;
-})();
-let audioPrimed = false;
-function primeAudio() {
-  if (audioPrimed || typeof document === "undefined") return;
-  audioPrimed = true;
-  const a = audioElement();
-  if (bg || a.getAttribute("src")) return;
-  a.muted = true;
-  a.src = SILENT_WAV;
-  const done = () => {
-    if (!bg) {
-      a.pause();
-      a.removeAttribute("src");
-      a.load();
-    }
-    a.muted = false;
-  };
-  a.play().then(done, () => {
-    audioPrimed = false; // 沒成功就等下一次點擊再試
-    done();
-  });
+let selfSlave = false; // 這個暫停／播放是我們自己下的指令，不是使用者在浮動視窗裡按的
+function syncSlave(hard = false) {
+  const v = video;
+  const a = audio;
+  if (!dual || !v || !a || !snap.track) return;
+  if (document.hidden && document.pictureInPictureElement !== v) return;
+  selfSlave = true;
+  try {
+    if (a.paused) {
+      if (!v.paused) v.pause();
+    } else if (v.paused && v.readyState >= 2) void v.play().catch(() => undefined);
+    if (v.readyState >= 1 && (hard || Math.abs(v.currentTime - a.currentTime) > 0.35)) v.currentTime = a.currentTime + (a.paused ? 0 : 0.05);
+  } finally {
+    setTimeout(() => (selfSlave = false), 0);
+  }
 }
-if (typeof document !== "undefined") document.addEventListener("pointerup", primeAudio, { capture: true });
+if (typeof window !== "undefined") setInterval(() => syncSlave(), 500);
 
 function audioElement(): HTMLAudioElement {
   if (audio) return audio;
@@ -244,6 +213,7 @@ function audioElement(): HTMLAudioElement {
   a.style.display = "none";
   document.body.appendChild(a);
   wire(a);
+  a.addEventListener("seeked", () => syncSlave(true));
   audio = a;
   return a;
 }
@@ -335,7 +305,7 @@ function startDog(el: HTMLMediaElement, myLoad: number) {
 }
 
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
-function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void) {
+function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void, audioOnly = false) {
   const url = urlOf(t);
   const myLoad = snap.loadId; // 這一次載入的編號；之後的非同步回呼用它確認「還是這一次」
   el.defaultPlaybackRate = rateNow(); // 換來源時瀏覽器會回到預設倍數，所以預設值也一起設
@@ -362,7 +332,7 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
       // 手機（尤其安卓）一開始就抓高畫質會等很久、播幾秒又卡住（杜杜龍 2026-12-04）：從最低畫質起播（最快出畫面），
       // 再依網速往上調；畫質上限依播放視窗大小（小視窗不抓 1080p），緩衝也不要抓太多，省手機的流量與記憶體。
       // maxBufferHole／nudge：片段之間的小空隙（安卓常見）當作連續、卡住時更早更積極地往前推。
-      const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20, maxBufferHole: 0.5, highBufferWatchdogPeriod: 1, nudgeMaxRetry: 6 });
+      const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: !audioOnly, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20, maxBufferHole: 0.5, highBufferWatchdogPeriod: 1, nudgeMaxRetry: 6 });
       const mine = () => snap.loadId === myLoad; // 診斷只記這一次載入的事件（上一支影片殘留的事件不算）
       // 嚴重錯誤先自己救（杜杜龍 2026-12-05：縮小瀏覽器後 Mux 背景播放幾秒就停）：背景時網路請求常逾時，原本一次就放棄；
       // 現在網路錯誤重新抓、解碼錯誤重新接上，最多 6 次，真正抓到片段（FRAG_BUFFERED）就歸零；救不回來才顯示錯誤。
@@ -379,7 +349,14 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
         }
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });
-      h.on(Hls.Events.MANIFEST_PARSED, () => autoplay && tryPlay(el, myLoad)); // 清單一解析好就開始播，不等 canplay
+      h.on(Hls.Events.MANIFEST_PARSED, () => {
+        // 聲音專用的主播放器：只抓「純聲音」那一檔（有的話），沒有就固定最低畫質，不抓高畫質影像（省流量；畫面由另一個 <video> 負責）
+        if (audioOnly) {
+          const i = h.levels.findIndex((l) => !l.videoCodec && !!l.audioCodec);
+          h.currentLevel = i >= 0 ? i : 0;
+        }
+        if (autoplay) tryPlay(el, myLoad); // 清單一解析好就開始播，不等 canplay
+      });
       h.on(Hls.Events.MANIFEST_LOADED, () => mine() && perfMark("清單"));
       h.on(Hls.Events.LEVEL_LOADED, () => mine() && perfMark("畫質表"));
       h.on(Hls.Events.FRAG_LOADED, () => mine() && perfMark("首段"));
@@ -409,17 +386,12 @@ function detach(el: HTMLMediaElement | null, which: "video" | "audio") {
 }
 
 function teardownMedia() {
-  stopBgDog();
-  bg = false;
   detach(video, "video");
   detach(audio, "audio");
   if (coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl = null;
 }
 
-// ---- 背景播放：離開瀏覽器時，聲音交給 <audio>；回來時影像接回去 ----
-let bgTimer: ReturnType<typeof setTimeout> | null = null;
-/** 縮小／切到背景：先不動它（桌機瀏覽器本來就會繼續播）；稍後若影片被瀏覽器暫停了，才改由 <audio> 接手。 */
 type IosVideo = { webkitSupportsPresentationMode?: (m: string) => boolean; webkitSetPresentationMode?: (m: string) => void; webkitPresentationMode?: string };
 function iosPipOk() {
   const v = video as unknown as IosVideo | null;
@@ -453,92 +425,29 @@ function ytKeepPlaying() {
 /** 縮小瀏覽器時，影片播放中就嘗試進入手機的浮動小視窗（杜杜龍 2026-11-25）；被拒絕（多半是手機沒開授權）就記下來，回來時教使用者開。 */
 function tryAutoPip() {
   const t = snap.track;
-  if (!t || t.mode !== "video" || !video || bg || !intent || video.paused || !document.pictureInPictureEnabled) return;
+  if (!t || t.mode !== "video" || !video || !intent || video.paused || !document.pictureInPictureEnabled) return;
   if (document.pictureInPictureElement === video) return;
   video.requestPictureInPicture().catch(() => pipBlocked());
-}
-function onHidden() {
-  if (bgTimer) clearTimeout(bgTimer);
-  bgTimer = setTimeout(() => {
-    bgTimer = null;
-    if (document.hidden && intent && video?.paused) toBackground();
-  }, 400);
-}
-/**
- * 背景播放看門狗（杜杜龍 2026-12-05：縮小瀏覽器後 Mux 影片靜音 2 秒、恢復播 5～6 秒又停掉，通知欄也沒有控制器）：
- * <audio> 接手後每秒檢查：被瀏覽器暫停就再播；位置連續 3 秒沒前進就叫 hls.js 從目前位置重新抓片段。使用者暫停（intent 為 false）、回到前景就停止。
- */
-let bgDog: ReturnType<typeof setInterval> | null = null;
-function stopBgDog() {
-  if (bgDog) clearInterval(bgDog);
-  bgDog = null;
-}
-function startBgDog(a: HTMLAudioElement) {
-  stopBgDog();
-  let last = -1;
-  let still = 0;
-  bgDog = setInterval(() => {
-    if (!bg || !intent || !document.hidden) return stopBgDog();
-    if (a.paused) {
-      perfMark("背景看門狗播放");
-      void a.play().catch(() => undefined);
-      return;
-    }
-    still = a.currentTime === last ? still + 1 : 0;
-    last = a.currentTime;
-    if (still >= 3) {
-      perfMark("背景看門狗重新抓");
-      still = 0;
-      hlsAudio?.startLoad?.(a.currentTime);
-      a.currentTime = a.currentTime + 0.01;
-    }
-  }, 1000);
-}
-function toBackground() {
-  const t = snap.track;
-  if (bg || !t || t.mode !== "video" || !intent || !video) return;
-  if (document.pictureInPictureElement === video || iosPresentation() === "picture-in-picture") return; // 已經是浮動小視窗，影片自己會繼續播
-  const pos = video.currentTime;
-  const a = audioElement();
-  a.muted = false;
-  bg = true; // 先切換旗標，之後 video 的暫停事件才不會被當成使用者暫停
-  video.pause();
-  detach(a, "audio");
-  attach(a, t, pos, true, (h) => (hlsAudio = h));
-  startBgDog(a);
-}
-function toForeground() {
-  stopBgDog();
-  if (!bg || !video || !audio) return;
-  const pos = audio.currentTime;
-  detach(audio, "audio");
-  bg = false;
-  const want = intent;
-  if (Number.isFinite(pos) && pos > 0) video.currentTime = pos;
-  emit({ position: pos });
-  if (want) void video.play().catch(() => undefined);
 }
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       tryAutoPip();
       ytKeepPlaying();
-      onHidden();
     } else {
       // 回到瀏覽器：影片還在系統浮動視窗（子母畫面）裡就收回頁面，否則畫面會一片黑、只剩「在子母畫面中播放」（杜杜龍 2026-12-04 回報）。
       if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
-      toForeground();
+      syncSlave(true); // 畫面（<video>）在背景被暫停，回來馬上對齊聲音的秒數
       void maybeShowPipHelp();
       if (ytWasPlayingOnHide && snap.track?.mode === "youtube" && !snap.playing) flashText("YouTube 影片縮小瀏覽器會被 YouTube 暫停，請按播放繼續");
       ytWasPlayingOnHide = false;
     }
   });
   // iOS Safari 切換 App 時比較常觸發 pagehide／pageshow
-  window.addEventListener("pagehide", onHidden);
   window.addEventListener("pageshow", () => {
     if (document.hidden) return;
     if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
-    toForeground();
+    syncSlave(true);
   });
 }
 
@@ -712,7 +621,7 @@ export const engine = {
     return snap.track.mode === "video" && !!video && typeof (video as unknown as { webkitEnterFullscreen?: unknown }).webkitEnterFullscreen === "function";
   },
   /** 浮動小視窗（子母畫面）：只有影片模式、瀏覽器支援才可用。 */
-  canPip: () => typeof document !== "undefined" && !!snap.track && snap.track.mode === "video" && !!video && !bg && (!!document.pictureInPictureEnabled || iosPipOk()),
+  canPip: () => typeof document !== "undefined" && !!snap.track && snap.track.mode === "video" && !!video && (!!document.pictureInPictureEnabled || iosPipOk()),
   isPip: () => typeof document !== "undefined" && !!video && (document.pictureInPictureElement === video || iosPresentation() === "picture-in-picture"),
   togglePip() {
     if (!video) return;
@@ -766,11 +675,18 @@ export const engine = {
   },
   load(t: Track) {
     teardownMedia();
+    dual = false;
     endedFlag = false;
     intent = false; // 等真的開始播放（play 事件）才算「想播放」
     emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1 });
     if (t.mode !== "youtube") {
-      attach(element(), t, resumeOf(t), true, (h) => (hlsVideo = h));
+      dual = t.mode === "video" && t.playback.kind === "hls";
+      const v = element();
+      v.muted = dual; // 兩個元件同時存在時，聲音只由 <audio> 出
+      if (dual) {
+        attach(audioElement(), t, resumeOf(t), true, (h) => (hlsAudio = h), true); // 主播放器：聲音
+        attach(v, t, resumeOf(t), false, (h) => (hlsVideo = h)); // 畫面：不自己播，由 syncSlave 跟著主播放器
+      } else attach(v, t, resumeOf(t), true, (h) => (hlsVideo = h));
       applyRate();
       setupSession(t);
     } else {
@@ -780,7 +696,7 @@ export const engine = {
   },
   play() {
     intent = true;
-    userPausedLoad = -1; // 使用者又按了播放：之前的「使用者暫停」記號作廢，否則切到背景播放時接手的 <audio> 會因為這個記號而不開始播
+    userPausedLoad = -1; // 使用者又按了播放：之前的「使用者暫停」記號作廢（否則起播重試會被它擋住）
     if (snap.track?.mode === "youtube") {
       ytCommand("playVideo");
       if (!snap.playing) {
