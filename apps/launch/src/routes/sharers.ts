@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的成功之路（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupLegalNames } from "../central.ts";
+import { lookupLegalNames, staffSearch } from "../central.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -51,6 +51,31 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const legalHits = cands.filter((x) => x.by === "legal");
         const use = legalHits.length ? legalHits : cands;
         if (use.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: use.slice(0, 5) });
+      }
+      // 還沒用過行動大學的會員不在本站名單：沒有找到建議的分享者名字，再向會員中心依暱稱查（完全相同才列；暱稱與本名都以會員中心為準，不存）。
+      // 一次最多查 60 個名字（出現堂數多的優先）、同時 10 個，避免拖慢；已用本站名單找到的不再查。
+      const token = ctx.session?.kind === "central" ? ctx.session.token : null;
+      if (token) {
+        const found = new Set(out.map((o) => o.key));
+        const todo = [...wanted].filter((k) => !found.has(k) && [...idx.get(k)!.name].length >= 2).sort((a, b) => idx.get(b)!.lessons - idx.get(a)!.lessons).slice(0, 60);
+        const hits: { key: string; m: { memberId: string; name: string; center: string } }[] = [];
+        for (let i = 0; i < todo.length; i += 10) {
+          const part = await Promise.all(
+            todo.slice(i, i + 10).map(async (k) => {
+              const st = await staffSearch(token, idx.get(k)!.name).catch(() => null);
+              return (st?.members ?? []).filter((m) => nameKey(m.name) === k).map((m) => ({ key: k, m }));
+            }),
+          );
+          for (const h of part.flat()) hits.push(h);
+        }
+        const names = hits.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(hits.map((h) => h.m.memberId))].slice(0, 200)).catch(() => new Map<string, string>()) : new Map<string, string>();
+        const by = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[]>();
+        for (const h of hits) {
+          const list = by.get(h.key) ?? [];
+          if (list.length < 5) list.push({ sub: h.m.memberId, name: h.m.name, legalName: names.get(h.m.memberId) ?? "", avatar: null, by: "nick" });
+          by.set(h.key, list);
+        }
+        for (const [k, cands] of by) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands });
       }
       return { suggestions: out.sort((a, b) => a.candidates.length - b.candidates.length || b.lessons - a.lessons) };
     },
