@@ -188,3 +188,5 @@
 - **橫放真全螢幕（杜杜龍 2026-12-04）**：安卓 Chrome 不准轉橫放時自動進全螢幕，只能先鋪滿視窗（網址列還在）；`player-layer.web.tsx` 在鋪滿狀態下，手指點第一下就升級成真正的全螢幕（`requestFullscreen({navigationUI:"hide"})`）。實機未驗證。
 
 - **直式播放影片的「轉橫式會自動全螢幕」提示，與直式按全螢幕強制橫向（杜杜龍 2026-12-05，網頁版）**：①`player-layer.web.tsx`：觸控裝置、直式、頁面內嵌影片（不含音檔）每支影片開始播放時，在播放器中央顯示大字「轉橫式會自動全螢幕」＋「不再提醒」按鈕，3 秒自動消失；按「不再提醒」存 `localStorage hglobal:learn:rotate-hint-off`＝1，之後不再顯示。②`engine.web.ts` 的 `toggleFullscreen`：進入全螢幕後 `screen.orientation.lock("landscape")` 強制橫向，退出全螢幕（`fullscreenchange`）解除；不支援的瀏覽器（iPhone Safari）自動略過。原生 App 版等打包時一起做。
+
+- **至尊模式課程頁要同樣處理「套裝課程」（杜杜龍 2026-12-06）**：區塊裡放的是章節（不是教材）的課（例如「系統複製」），`ElderCourse` 要和超派 `[id].tsx` 的 `pkgBlocks` 同一規則——從第一個區塊起的章節當成教材列放進區塊；否則區塊清單是空的、整頁空白。
