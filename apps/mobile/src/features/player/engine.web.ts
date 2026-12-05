@@ -41,8 +41,9 @@ if (typeof document !== "undefined") {
 
 let video: HTMLVideoElement | null = null;
 let audio: HTMLAudioElement | null = null;
-let hlsVideo: { destroy(): void } | null = null;
-let hlsAudio: { destroy(): void } | null = null;
+type HlsLike = { destroy(): void; startLoad?(pos?: number): void; recoverMediaError?(): void };
+let hlsVideo: HlsLike | null = null;
+let hlsAudio: HlsLike | null = null;
 let slotEl: HTMLElement | null = null;
 let ytFrame: HTMLIFrameElement | null = null;
 let endedFlag = false;
@@ -284,7 +285,7 @@ function startDog(el: HTMLMediaElement, myLoad: number) {
 }
 
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
-function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: { destroy(): void } | null) => void) {
+function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void) {
   const url = urlOf(t);
   const myLoad = snap.loadId; // 這一次載入的編號；之後的非同步回呼用它確認「還是這一次」
   el.defaultPlaybackRate = rateNow(); // 換來源時瀏覽器會回到預設倍數，所以預設值也一起設
@@ -313,8 +314,19 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
       // maxBufferHole／nudge：片段之間的小空隙（安卓常見）當作連續、卡住時更早更積極地往前推。
       const h = new Hls({ startPosition: startAt || -1, startLevel: 0, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 2_000_000, maxBufferLength: 20, backBufferLength: 20, maxBufferHole: 0.5, highBufferWatchdogPeriod: 1, nudgeMaxRetry: 6 });
       const mine = () => snap.loadId === myLoad; // 診斷只記這一次載入的事件（上一支影片殘留的事件不算）
+      // 嚴重錯誤先自己救（杜杜龍 2026-12-05：縮小瀏覽器後 Mux 背景播放幾秒就停）：背景時網路請求常逾時，原本一次就放棄；
+      // 現在網路錯誤重新抓、解碼錯誤重新接上，最多 6 次，真正抓到片段（FRAG_BUFFERED）就歸零；救不回來才顯示錯誤。
+      let recoveries = 0;
+      h.on(Hls.Events.FRAG_BUFFERED, () => void (recoveries = 0));
       h.on(Hls.Events.ERROR, (_e, data) => {
         if (mine() && !data.fatal) perfMark(`狀況:${data.details}`);
+        if (data.fatal && mine() && recoveries < 6 && data.response?.code !== 403 && (data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.MEDIA_ERROR)) {
+          recoveries++;
+          perfMark(`自動恢復${recoveries}:${data.details}`);
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError();
+          else setTimeout(() => mine() && h.startLoad(), 400 * recoveries);
+          return;
+        }
         if (data.fatal) emit({ error: data.response?.code === 403 ? "影片授權失敗，請重新整理頁面" : "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
       });
       h.on(Hls.Events.MANIFEST_PARSED, () => autoplay && tryPlay(el, myLoad)); // 清單一解析好就開始播，不等 canplay
@@ -347,6 +359,7 @@ function detach(el: HTMLMediaElement | null, which: "video" | "audio") {
 }
 
 function teardownMedia() {
+  stopBgDog();
   bg = false;
   detach(video, "video");
   detach(audio, "audio");
@@ -401,6 +414,36 @@ function onHidden() {
     if (document.hidden && intent && video?.paused) toBackground();
   }, 400);
 }
+/**
+ * 背景播放看門狗（杜杜龍 2026-12-05：縮小瀏覽器後 Mux 影片靜音 2 秒、恢復播 5～6 秒又停掉，通知欄也沒有控制器）：
+ * <audio> 接手後每秒檢查：被瀏覽器暫停就再播；位置連續 3 秒沒前進就叫 hls.js 從目前位置重新抓片段。使用者暫停（intent 為 false）、回到前景就停止。
+ */
+let bgDog: ReturnType<typeof setInterval> | null = null;
+function stopBgDog() {
+  if (bgDog) clearInterval(bgDog);
+  bgDog = null;
+}
+function startBgDog(a: HTMLAudioElement) {
+  stopBgDog();
+  let last = -1;
+  let still = 0;
+  bgDog = setInterval(() => {
+    if (!bg || !intent || !document.hidden) return stopBgDog();
+    if (a.paused) {
+      perfMark("背景看門狗播放");
+      void a.play().catch(() => undefined);
+      return;
+    }
+    still = a.currentTime === last ? still + 1 : 0;
+    last = a.currentTime;
+    if (still >= 3) {
+      perfMark("背景看門狗重新抓");
+      still = 0;
+      hlsAudio?.startLoad?.(a.currentTime);
+      a.currentTime = a.currentTime + 0.01;
+    }
+  }, 1000);
+}
 function toBackground() {
   const t = snap.track;
   if (bg || !t || t.mode !== "video" || !intent || !video) return;
@@ -411,8 +454,10 @@ function toBackground() {
   video.pause();
   detach(a, "audio");
   attach(a, t, pos, true, (h) => (hlsAudio = h));
+  startBgDog(a);
 }
 function toForeground() {
+  stopBgDog();
   if (!bg || !video || !audio) return;
   const pos = audio.currentTime;
   detach(audio, "audio");
@@ -700,6 +745,7 @@ export const engine = {
   },
   play() {
     intent = true;
+    userPausedLoad = -1; // 使用者又按了播放：之前的「使用者暫停」記號作廢，否則切到背景播放時接手的 <audio> 會因為這個記號而不開始播
     if (snap.track?.mode === "youtube") {
       ytCommand("playVideo");
       if (!snap.playing) {
