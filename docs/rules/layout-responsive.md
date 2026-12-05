@@ -35,3 +35,5 @@
 - 僅網頁版；原生 App 版待打包時一併做。
 - **很慢下滑封面跳來跳去（杜杜龍 2026-12-06 錄影）**：頁面主要捲動區（`[data-stable-gutter]`）加 `overflow-anchor: none`（`packages/ui/src/lib/stable-scrollbar.ts`）。封面隨捲動縮矮時瀏覽器的捲動錨定會把位置往回補，慢滑每步都被補回而在迷你／展開間循環。手機實機待驗證。
 - **慢速捲動錯亂的第二個原因（杜杜龍 2026-12-06 錄影）**：`player-layer.web.tsx` 聽捲動事件時，沒有像 `band-scroll.web.ts` 那樣讓 `data-stable-gutter` 的主捲動區一律算；影片舞台縮矮瞬間「可捲高度」小於 40 就漏掉事件，縮小進度停在舊值。現已同一個判斷。兩處的捲動區篩選要保持一致。
+
+- **打橫自動真正全螢幕的護欄（杜杜龍 2026-12-06）**：功能寫在 `apps/mobile/src/features/player/player-layer.web.tsx` 的 `onRotate`（與同一個 effect 裡的 `dismissed`／`realFs`／`fsPending`／`setPFull` 纏在一起，**尚未**抽成獨立元件——沒有實機無法驗證，貿然搬動有壞掉風險）。改用 `apps/mobile/scripts/check-rotate-fullscreen.mjs`（已接進 `npm run typecheck`）檢查關鍵片段：onRotate 內要同步呼叫 `requestFullscreen`、不可有 `setTimeout／await／requestAnimationFrame`、兩個轉動事件都要監聽並在離開時移除；缺任何一項就失敗、不能部署。要抽成元件必須先請杜杜龍實機打橫測試。
