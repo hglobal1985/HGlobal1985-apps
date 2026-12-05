@@ -12,7 +12,7 @@ import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
-import { AppText, BrandCover, Card, ListRow, LockMask, SaplingIcon } from "@/ui";
+import { AppText, BrandCover, Card, ListRow, LockMask, SaplingIcon, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
 import { SpeakerLead } from "./speaker-mark";
 import { SummaryLead } from "./summary-mark";
@@ -142,6 +142,8 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
                   // 沒有封面圖：直接用文字當封面（杜杜龍 2026-11-18）
                   <CourseCover theme="" label="" title={b.head.coverTitle ?? b.head.title} fill />
                 )}
+                {/* 區塊總長度：白字壓在封面左下角，和搜尋結果的單元縮圖一致（杜杜龍 2026-12-05） */}
+                <ThumbDuration minutes={b.items.filter((x) => shown(x) && !x.full && !x.linkType).reduce((n, x) => n + (x.minutes || 0), 0)} left reserveRight={56} />
                 {/* 素材數＋展開／收起箭頭膠囊（杜杜龍 2026-11-18 款式 5） */}
                 <View style={{ position: "absolute", right: 6, bottom: 6, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(255,255,255,0.92)", borderWidth: 1, borderColor: c.accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }} accessibilityLabel={`${b.items.filter(shown).length}個教材，${on ? "已展開" : "已收起"}`}>
                   <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }} {...({ dataSet: { noScale: "" } } as object)}>
