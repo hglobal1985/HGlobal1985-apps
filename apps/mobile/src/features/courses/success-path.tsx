@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { CourseSummary } from "@/api/client";
@@ -24,6 +24,11 @@ export function SuccessPath({ width }: { width: number }) {
   const { member } = useSession();
   const [folded, setFolded] = useState(false);
   const res = useApi<{ courses: (CourseSummary & { shareBlock?: string | null })[] }>(member ? "/my/success-path" : null);
+  // 每次進課程頁都重抓一次：舊的快取沒有 shareBlock（分享的那一堂），點卡就不會捲到位置。
+  useEffect(() => {
+    if (member) res.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [member?.sub]);
   const courses = useMemo(() => res.data?.courses ?? [], [res.data]);
   if (!member || !courses.length) return null;
   return (

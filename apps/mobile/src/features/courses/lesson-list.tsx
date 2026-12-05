@@ -82,8 +82,21 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
   // 清單的區塊：預設全部收起（杜杜龍 2026-11-18）；點一張區塊卡才在下方展開教材，只展開一個；從上拉選單指定的那個一進來就展開。
   useEffect(() => {
     if (!openBlock || typeof document === "undefined") return;
-    const t = setTimeout(() => document.getElementById(`blk-${openBlock}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
-    return () => clearTimeout(t);
+    // 課程資料還在載入時找不到區塊：每 150ms 找一次（最多約 5 秒），找到就捲過去，展開動畫之後再校正一次（杜杜龍 2026-12-06：成功之路點卡要自動捲到分享者那一堂）。
+    let tries = 0;
+    let fix: ReturnType<typeof setTimeout> | undefined;
+    const t = setInterval(() => {
+      const el = document.getElementById(`blk-${openBlock}`);
+      if (el) {
+        clearInterval(t);
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        fix = setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 500);
+      } else if (++tries > 33) clearInterval(t);
+    }, 150);
+    return () => {
+      clearInterval(t);
+      if (fix) clearTimeout(fix);
+    };
   }, [openBlock]);
   const canEdit = !!course.can?.edit;
   const all = course.lessons.filter((l) => l.material);
