@@ -6,6 +6,7 @@ import { getBandRect, setBandRect } from "@/ui/band-rect";
 import { resetBandScroll, scrollBandTop, useBandScroll } from "./band-scroll";
 import { MiniWindow } from "./mini-window";
 import { getMiniPref } from "./mini-pref";
+import { useMorphActive } from "./band-morph";
 
 /**
  * 「封面區」下滑縮成迷你播放器的模組（杜杜龍 2026-11-24 永久指示：影片播放區和封面區都要，超派、至尊、App、網頁同一份）。
@@ -23,6 +24,7 @@ export const miniProgress = (y: number, range = MINI_PX) => Math.min(1, Math.max
 export function CollapseBand({ children, enabled = true, shrink = true, range = MINI_PX }: { children: ReactNode; /** false＝不縮（例如大螢幕左右分欄，封面在左欄、內容在右欄）。 */ enabled?: boolean; /** false＝封面自己負責縮矮（中心頁、系列頁的 hero 隨捲動縮放），這裡只量位置、縮小途中隱藏本體讓小視窗畫變形框。 */ shrink?: boolean; /** 往下滑多少像素算縮完（預設 MINI_PX；hero 的縮放範圍＝展開高度）。 */ range?: number }) {
   const y = useBandScroll();
   const [full, setFull] = useState(0); // 展開時的高度（只在沒縮時量）
+  const morphDrawn = useMorphActive();
   const box = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   useEffect(() => resetBandScroll(), []);
   useEffect(() => () => setBandRect(null), []);
@@ -40,7 +42,7 @@ export function CollapseBand({ children, enabled = true, shrink = true, range = 
       {/* 縮小途中封面本體隱藏，由小視窗那邊畫「大邊框由大到小」的變形框（與影片縮小一致，MiniWindow 的 morph） */}
       <View
         ref={box}
-        style={p > 0.02 && getBandRect() ? { opacity: 0 } : undefined}
+        style={p > 0.02 && getBandRect() && morphDrawn ? { opacity: 0 } : undefined}
         onLayout={(e) => {
           if (p !== 0) return;
           setFull(Math.round(e.nativeEvent.layout.height));

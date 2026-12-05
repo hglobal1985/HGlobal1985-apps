@@ -4,6 +4,7 @@ import { PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react
 import { GradientFrame } from "@/ui/gradient-frame";
 import type { Rect } from "@/ui/band-rect";
 import { setMiniPref } from "./mini-pref";
+import { setMorphActive } from "./band-morph";
 import { MINI_BAR, MINI_BAR_BG, MINI_BTN, MINI_BTN_COLORS, MINI_BTN_GLYPH_COLOR, MINI_CIRCLE, MINI_GLYPHS, MINI_MARGIN, MINI_POS_KEY, MINI_RADIUS, miniFloatWidth } from "./mini-spec";
 
 type Pos = { x: number; y: number };
@@ -75,6 +76,13 @@ export function MiniWindow({ visible, opacity = 1, windowContent, circleContent,
   }, [myId, visible, priority]);
   const win = useSyncExternalStore((f) => (regSubs.add(f), () => void regSubs.delete(f)), winner, () => null);
   const mine = win === myId;
+  const hasMorph = !!morph;
+  const shown = visible && mine;
+  useEffect(() => {
+    if (!hasMorph) return;
+    setMorphActive(shown);
+    return () => setMorphActive(false);
+  }, [hasMorph, shown]);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const root = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
