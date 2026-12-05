@@ -4,6 +4,7 @@ import { clearCoursesReset, consumeCoursesReset, onCoursesReset } from "@/lib/co
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
+import { sheetPopRecent } from "@/lib/sheet-back";
 import { Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, UPGRADING_MSG, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
@@ -106,6 +107,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const syncUrl = (cat: string, cen: string) => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     window.history.replaceState(window.history.state, "", urlFor(cat, cen));
+    // 中心頁那一筆紀錄的網址被換掉（例如中心短網址載入後改用短網址）：記下新網址，返回時才認得出「還在中心頁」。
+    if (cen !== ALL && pushedRef.current) centerUrlRef.current = window.location.pathname + window.location.search;
   };
   // 用下拉選了某個分類：課程呈現自動跳到「單元」（章節）模式；回到「全部分類」就恢復原本的模式。
   const [modeBeforeCat, setModeBeforeCat] = useState<CourseViewMode | null>(null);
@@ -522,29 +525,39 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       const here = window.location.href;
       // 中心專屬頁的「上一頁」一律＝所有中心的清單（杜杜龍 2026-11-17：不論是中心短網址、/courses?center=，或從課程頁返回進來）。
       window.history.replaceState(window.history.state, "", category === ALL ? "/courses?view=centers" : urlFor(category, ALL));
-      window.history.pushState({ hgCenter: 1 }, "", here);
+      window.history.pushState({ ...(window.history.state ?? {}), hgCenter: 1 }, "", here); // 沿用導覽套件的紀錄記號（state.id），只多加一個記號，不可整個換掉
       centerUrlRef.current = new URL(here).pathname + new URL(here).search;
       pushedRef.current = true;
     } else if (activeCenter === ALL) pushedRef.current = false;
   }, [activeCenter]);
+  const restoreTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // 「還原中心網址」的計時器：連按返回時要取消上一個，不然會把已經離開的中心網址又寫回來
+  const latest = useRef({ category, center });
+  latest.current = { category, center };
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const onPop = () => {
-      if (!pushedRef.current || overlayPopRecent()) return; // 全螢幕看圖用「上一頁」關閉時，不算離開中心頁
+      if (restoreTimer.current) (clearTimeout(restoreTimer.current), (restoreTimer.current = null));
+      if (!pushedRef.current || overlayPopRecent() || sheetPopRecent()) return; // 全螢幕看圖、上拉面板用「上一頁」關閉時，不算離開中心頁
       // 退回到「中心頁」那一筆紀錄（網址還是中心頁的網址，例如從課程頁、上課頁按返回回來）＝還在中心頁，維持目前的中心；
       // 退回到它下面那一筆（網址是沒選中心的清單）才是真的離開中心頁，回到中心清單。
       // 用網址判斷（不用 history.state，因為導覽套件會改寫紀錄的 state）。
       if (window.location.pathname + window.location.search === centerUrlRef.current) {
         // 導覽套件稍後會把網址改回 /courses；等它改完再把網址還原成這個中心。
-        setTimeout(() => syncUrl(category, center), 120);
+        restoreTimer.current = setTimeout(() => {
+          restoreTimer.current = null;
+          if (pushedRef.current) syncUrl(latest.current.category, latest.current.center); // 用最新的狀態、且仍在中心頁才還原
+        }, 120);
         return;
       }
       pushedRef.current = false;
       pickCenter(ALL);
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+    };
   }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => void (restoreTimer.current && clearTimeout(restoreTimer.current)), []);
   const backFromCenter = () => {
     if (Platform.OS === "web" && pushedRef.current && typeof window !== "undefined") window.history.back();
     // 中心短網址（獨立頁面）直接從分享網址進來：返回「所有中心」清單（杜杜龍 2026-11-17）。
