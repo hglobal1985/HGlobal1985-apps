@@ -23,7 +23,9 @@ test("通知：審核相關而且還沒處理的標 pending（待審報名看報
   await put("n3", "你的獎銜申請有結果了", "/settings", false); // 審核結果還沒讀 → 置頂
   await put("n4", "你的獎銜申請有結果了", "/settings", true); // 已讀 → 不置頂
   await put("n5", "有新課程上架", "/courses", false); // 不是審核 → 不置頂
+  await put("n6", "報名已送出，等待審核", "/orders/o-pending", true); // 申請人自己的通知：報名還在待審 → 置頂（就算已讀）
+  await put("n7", "報名已送出，等待審核", "/orders/o-done", true); // 報名已處理 → 不置頂
   const list = (await call("GET", "/notifications", { token })).data as { id: string; category: string; pending?: boolean }[];
   const flag = Object.fromEntries(list.map((n) => [n.id, !!n.pending]));
-  assert.deepEqual(flag, { n1: true, n2: false, n3: true, n4: false, n5: false });
+  assert.deepEqual(flag, { n1: true, n2: false, n3: true, n4: false, n5: false, n6: true, n7: false });
 });
