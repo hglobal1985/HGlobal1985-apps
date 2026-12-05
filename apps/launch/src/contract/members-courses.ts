@@ -306,6 +306,8 @@ export type Lesson = {
   coverUrl?: string | null;
   /** true＝coverUrl 不是上傳的，是 YouTube 縮圖（杜杜龍 2026-11-25）；編輯畫面不可把它當成已上傳的封面。 */
   coverAuto?: boolean;
+  /** true＝音檔自己沒有封面，自動帶出同一位分享者的人物照（播放器要當成自己的封面；編輯畫面仍視為未上傳）。 */
+  sharerCover?: boolean;
   posterUrl?: string | null;
   /** 音檔人物照的原始完整照片與手動指定的顯示裁切範圍（原圖像素；杜杜龍 2026-12-04）。 */
   photoUrl?: string;

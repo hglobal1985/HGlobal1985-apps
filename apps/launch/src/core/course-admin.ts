@@ -292,6 +292,16 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   // 誰可以瀏覽：不在範圍內的登入者（管理者、已報名／審核中／學習過的除外）看不到這門課。
   if (!manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row)) return fail(404, "not_found", "找不到這門課程");
   const completed = new Set(done.results.map((r) => r.lesson_id));
+  // 音檔沒有自己的封面時，自動帶出同一位分享者最近設定的人物照（杜杜龍 2026-12-05）；自己上傳或指定別張就以自己的為準。
+  const sharerCover = new Map<string, string>();
+  const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && !l.cover_key && l.sharer).map((l) => l.sharer))];
+  if (needSharers.length) {
+    const { results } = await ctx.db
+      .prepare(`SELECT l.sharer, l.cover_key, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND c.status <> 'archived' AND l.sharer IN (${needSharers.map(() => "?").join(",")}) ORDER BY l.art_version DESC, l.rowid DESC`)
+      .bind(...needSharers)
+      .all<{ sharer: string; cover_key: string; art_version: number }>();
+    for (const r of results) if (!sharerCover.has(r.sharer)) sharerCover.set(r.sharer, pubUrl(r.cover_key, r.art_version));
+  }
   // 連結區塊（品牌資訊卡，杜杜龍 2026-11-18）：這個區塊的內容與封面來自另一份清單的區塊——把來源區塊底下的項目接在區塊標題後面，編輯、排序、播放都回到來源清單。
   type LRow = (typeof lessons.results)[number] & { src?: string };
   const lessonRows: LRow[] = [];
@@ -403,8 +413,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharerTitle: l.sharer_title,
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
       // 章節／教材封面：手動上傳的優先；沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面。
-      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : ytThumbOf(l.media_type, l.media_ref),
-      ...(!linkCover.has(l.id) && !l.cover_key && ytThumbOf(l.media_type, l.media_ref) ? { coverAuto: true } : {}),
+      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : (l.media_type === "audio" && sharerCover.get(l.sharer)) || ytThumbOf(l.media_type, l.media_ref),
+      ...(!linkCover.has(l.id) && !l.cover_key && (ytThumbOf(l.media_type, l.media_ref) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
+      ...(!linkCover.has(l.id) && !l.cover_key && l.media_type === "audio" && sharerCover.has(l.sharer) ? { sharerCover: true } : {}),
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,
       ...(l.photo_key ? { photoUrl: pubUrl(l.photo_key, l.art_version), photoCrop: parseCrop(l.photo_crop) } : {}),
       // 還沒上傳／設定內容的章節（新增課程時自動建立的空白示範章節）＝敬請期待。

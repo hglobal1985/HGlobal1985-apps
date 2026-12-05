@@ -148,7 +148,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
   if (session.pinned && session.track) lastStage.current = { key: session.track.key, audio: session.track.mode === "audio" };
   if (!playingId || editing) lastStage.current = null;
   const playLesson = playingId && !editing ? course?.lessons.find((l) => l.id === playingId) : undefined;
-  const audioArt = playLesson?.media?.type === "audio" ? playLesson.posterUrl || (playLesson.coverUrl && !playLesson.coverAuto ? playLesson.coverUrl : null) : null;
+  const audioArt = playLesson?.media?.type === "audio" ? playLesson.posterUrl || (playLesson.coverUrl && (!playLesson.coverAuto || playLesson.sharerCover) ? playLesson.coverUrl : null) : null;
   const stayMini = useStayMini(); // 迷你播放器／小圓圖正在播時點別的影片：就在迷你播放器播，不長出整頁播放器（杜杜龍 2026-11-25）
   const stage = playLesson && !stayMini ? (session.pinned && session.track ? { key: session.track.key, audio: session.track.mode === "audio" } : lastStage.current) : null;
   const playLegacy = !!playLesson && session.legacyYoutube && !!session.playback;

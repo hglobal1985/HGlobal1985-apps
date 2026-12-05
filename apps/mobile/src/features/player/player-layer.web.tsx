@@ -468,7 +468,12 @@ export function PlayerLayer() {
         prefKind={isAudio ? "audio" : "other"}
         visible={mini !== "off" && !pFull && !fsOn}
         opacity={mini === "on" ? 1 : 0}
-        windowContent={isAudio ? <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div style={{ width: "100%", height: "100%", background: "#000" }} />}
+        windowContent={isAudio ? (
+          <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
+            <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+            {!s.playing ? <div style={{ position: "absolute", left: "50%", top: "50%", width: 52, height: 52, transform: "translate(-50%,-50%)", borderRadius: 999, background: "rgba(0,0,0,0.6)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", font: "700 20px sans-serif", pointerEvents: "none" }}>{s.loading && !s.error ? <LoadingLadybug size={30} /> : "▶"}</div> : null}
+          </div>
+        ) : <div style={{ width: "100%", height: "100%", background: "#000" }} />}
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
             {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
