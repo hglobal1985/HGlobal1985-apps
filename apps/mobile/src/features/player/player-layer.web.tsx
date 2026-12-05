@@ -84,11 +84,13 @@ export function PlayerLayer() {
   // 長按＝用最快速度（2 倍）播放，放開還原。每次都在畫面上顯示簡短提示。控制列：碰一下畫面就顯示，2 秒沒動作自動隱藏。
   const [gHint, setGHint] = useState<{ text: string; side: "l" | "r" | "c"; n: number } | null>(null);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showHint = (text: string, side: "l" | "r" | "c", hold = false) => {
+  const showHint = (text: string, side: "l" | "r" | "c", hold = false, ms = 800) => {
     if (hintTimer.current) clearTimeout(hintTimer.current);
     setGHint((h) => ({ text, side, n: (h?.n ?? 0) + 1 }));
-    if (!hold) hintTimer.current = setTimeout(() => setGHint(null), 800);
+    if (!hold) hintTimer.current = setTimeout(() => setGHint(null), ms);
   };
+  // 點左右兩邊要「點兩次」才動作（杜杜龍 2026-12-05）：第一次只顯示文字提示（2.5 秒），同一邊再點一次才倒退／快轉；之後 2.5 秒內繼續點都算數。
+  const armed = useRef<{ side: "l" | "r"; at: number } | null>(null);
   const combo = useRef<{ side: "l" | "r"; total: number; at: number } | null>(null);
   const press = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holding = useRef(false);
@@ -136,6 +138,12 @@ export function PlayerLayer() {
     const now = Date.now();
     const c = combo.current;
     const chain = !!c && c.side === side && now - c.at < 700;
+    const a = armed.current;
+    if (!chain && !(a && a.side === side && now - a.at < 2500)) {
+      armed.current = { side, at: now };
+      return void showHint(side === "l" ? "再點一次：倒退 10 秒" : "再點一次：快轉 10 秒", side, false, 2500);
+    }
+    armed.current = { side, at: now };
     const step = chain ? 30 : 10;
     const total = chain ? c!.total + step : step;
     combo.current = { side, total, at: now };

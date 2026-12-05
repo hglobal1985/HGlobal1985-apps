@@ -51,8 +51,9 @@ let endedFlag = false;
 /** 使用者（畫面按鈕、通知欄）最後一次下暫停指令的時間；瀏覽器自己暫停就不是這個。 */
 let userPauseAt = 0;
 /** 頁面剛縮小到背景的時間，以及這次縮小已自動接回播放的次數（避免和系統搶來搶去）。 */
-let hiddenAt = 0;
+let lastVisibleAt = Date.now(); // 頁面「還看得到」的最後時間（每秒更新；縮小時瀏覽器可能先暫停聲音、後才通知頁面被隱藏，所以不能靠隱藏事件的時間）
 let autoResumes = 0;
+if (typeof window !== "undefined") setInterval(() => !document.hidden && (lastVisibleAt = Date.now()), 1000);
 let lastSession = 0;
 /** 使用者想要「播放中」：只有使用者自己按暫停（或播完）才會變 false；瀏覽器因為切到背景而自動暫停不算。 */
 let intent = false;
@@ -123,10 +124,21 @@ function wire(el: HTMLMediaElement) {
     if (!mine()) return;
     // 縮小瀏覽器的前 8 秒內，不是使用者下的暫停（瀏覽器／系統自己暫停）＝自動接回播放，使用者不必再按（杜杜龍 2026-12-05）；
     // 最多接 3 次，免得和系統（來電、其他 App 搶聲音）搶來搶去。
-    if (dual && intent && document.hidden && !endedFlag && Date.now() - userPauseAt > 1500 && Date.now() - hiddenAt < 8000 && autoResumes < 3) {
+    if (dual && intent && document.hidden && !endedFlag && Date.now() - userPauseAt > 1500 && Date.now() - lastVisibleAt < 8000 && autoResumes < 3) {
       autoResumes++;
       perfMark(`背景自動接回${autoResumes}`);
-      setTimeout(() => void el.play().catch(() => undefined), 150);
+      // 150 毫秒、0.9 秒、2.2 秒各試一次，只要還在背景、還是暫停、使用者沒有按暫停就再播（第一次可能被系統擋）
+      for (const ms of [150, 900, 2200]) {
+        setTimeout(() => {
+          if (!document.hidden || !el.paused || snap.track === null || Date.now() - userPauseAt < 1500) return;
+          void el.play().catch(() => perfMark("背景接回被拒"));
+          try {
+            navigator.mediaSession.playbackState = "playing";
+          } catch {
+            /* 沒有 Media Session 就算了 */
+          }
+        }, ms);
+      }
       return;
     }
     // 主播放器的任何暫停＝真的暫停（使用者、通知欄、來電…）；<video> 因為背景被瀏覽器暫停不算（它不是主播放器）。
@@ -445,7 +457,6 @@ function tryAutoPip() {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      hiddenAt = Date.now();
       autoResumes = 0;
       tryAutoPip();
       ytKeepPlaying();
