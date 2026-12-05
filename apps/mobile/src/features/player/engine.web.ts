@@ -669,7 +669,11 @@ export const engine = {
   },
   async request(t: Track): Promise<boolean> {
     // 同一堂而且內容也沒變才算「已經是這一堂」；key 相同但內容不同（章節改過起訖秒數、換了影片來源）要重新載入。
-    if (snap.track?.key === t.key && snap.track.fp === t.fp) return true;
+    if (snap.track?.key === t.key && snap.track.fp === t.fp) {
+      // 播放中才換了封面（例如剛上傳人物照）：迷你視窗與小圓圖馬上跟著換（杜杜龍 2026-12-05）
+      if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
+      return true;
+    }
     ++_requestSeq; // 切換影片不再詢問（杜杜龍 2026-11-25），直接換
     engine.load(t);
     return true;
