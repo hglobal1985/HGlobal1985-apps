@@ -420,8 +420,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const n = noticeScope(s);
       const { results } = await ctx.db
-        // order_status：「有新的報名待審核」這類通知連到 /admin/orders/<報名編號>，用那筆報名現在的狀態判斷有沒有處理過（杜杜龍 2026-11-23）。
-        .prepare(`SELECT id, title, body, link, read_at, created_at, (SELECT o.status FROM orders o WHERE notifications.link LIKE '/admin/orders/%' AND o.id = substr(notifications.link, 15)) AS order_status FROM notifications WHERE ${n.sql} ORDER BY created_at DESC LIMIT 100`)
+        // order_status：「有新的報名待審核」連到 /admin/orders/<報名編號>、申請人的「報名已送出，等待審核」連到 /orders/<報名編號>（杜杜龍 2026-12-05：兩種都要置頂），用那筆報名現在的狀態判斷有沒有處理過（杜杜龍 2026-11-23）。
+        .prepare(`SELECT id, title, body, link, read_at, created_at, (SELECT o.status FROM orders o WHERE (notifications.link LIKE '/admin/orders/%' AND o.id = substr(notifications.link, 15)) OR (notifications.link LIKE '/orders/%' AND o.id = substr(notifications.link, 9))) AS order_status FROM notifications WHERE ${n.sql} ORDER BY created_at DESC LIMIT 100`)
         .bind(...n.args)
         .all<{ id: string; title: string; body: string; link: string; read_at: string | null; created_at: string; order_status: string | null }>();
       return results.map((x): Notice => {
