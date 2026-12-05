@@ -44,10 +44,10 @@ function themeBadge(lesson: Lesson, icon: React.ReactElement | undefined, color:
   );
 }
 
-const THUMB_BOX = { width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" }; // 與搜尋結果單元列的縮圖同尺寸
+const THUMB_BOX = { alignSelf: "flex-start" as const, marginTop: 2, width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" }; // 與搜尋結果單元列的縮圖同尺寸
 
 /** `onBlockedPress`：這一列沒有權限（鎖住、沒有連結）時點下去的動作；系列頁展開內容用它跳到該課程詳細頁（杜杜龍 2026-11-21）。 */
-export function MaterialRow({ course, lesson, listStyle, thumbLead, playingId, onPlay, onBlockedPress }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
+export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
   const { c } = useTheme();
   const thumb = useThumb();
   const ls = listStyle ?? course.isList;
@@ -64,10 +64,10 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, playingId, o
       ) : null}
     </View>
   );
-  const cover = lesson.coverUrl || course.coverUrl || course.edmUrl;
+  const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
   const thumbBox = (
     <View style={THUMB_BOX}>
-      {cover ? <Image source={{ uri: thumb(resolveUrl(cover), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={course.id} />}
+      {cover ? <Image source={{ uri: cover === thumbUrl ? cover : thumb(resolveUrl(cover), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={course.id} />}
       {lesson.locked ? <ThumbLock size={26} /> : null}
       {playing ? <View style={{ position: "absolute", left: 4, top: 4 }}><NowPlayingIcon lessonId={lesson.id} /></View> : null}
       {!link && !lesson.full && lesson.ready && !lesson.locked ? <ThumbDuration minutes={lesson.minutes} /> : null}
