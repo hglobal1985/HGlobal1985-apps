@@ -444,8 +444,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
           list={course.isList ? { title: course.title } : undefined}
           // 返回＝回到「實際所屬的上一層」（杜杜龍 2026-11-24）：中心主辦的課程回該中心首頁、清單卡回卡片清單，不管是從哪裡點進來（例如首頁的繼續播放）。
-          backTo={course.isList ? `/courses?focus=${encodeURIComponent(course.series ? `s:${course.series}` : `c:${course.id}`)}` : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
-          backAlways
+          backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
         />
         {/* 課程頁封面只留點閱數、不放訂閱鈕（杜杜龍 2026-11-24：報名＝自動訂閱）。 */}
         <ElderCourse
@@ -485,9 +484,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
         course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
         list={course.isList ? { title: course.title } : undefined}
         // 直接從分享網址進來時，返回鍵回到「上一層」：中心主辦的課程＝該中心專屬頁；總部課程＝全部課程（杜杜龍 2026-11-17）。
-        backTo={course.isList ? `/courses?focus=${encodeURIComponent(course.series ? `s:${course.series}` : `c:${course.id}`)}` : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
-        // 清單卡：返回一律回到寰宇大學的卡片清單並定位到這張卡（杜杜龍 2026-11-18），不會跑到主辦中心頁。
-        backAlways={course.isList}
+        backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
+        // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
         extra={
           manages && mode === "view" ? (
             <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => setMode("edit")} />
