@@ -88,7 +88,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
   const all = course.lessons.filter((l) => l.material);
   // 學員只看得到「有內容的項目」；區塊底下沒有任何可看項目就整個隱藏（管理者全部都看得到）。
   const shown = (l: Lesson) => l.ready || canEdit;
-  const itemRow = (lesson: Lesson) => <MaterialRow key={lesson.id} course={course} lesson={lesson} playingId={playingId} onPlay={onPlay} />;
+  const itemRow = (lesson: Lesson) => <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} playingId={playingId} onPlay={onPlay} />; // 「縮圖」分頁：左側換成縮圖
   if (isBlocks) {
     // 切成：區塊前面沒歸區塊的項目＋各區塊（標題＋底下的項目）。
     const lead: Lesson[] = [];
