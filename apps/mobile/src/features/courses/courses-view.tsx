@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
 import { clearCoursesReset, consumeCoursesReset, onCoursesReset } from "@/lib/courses-reset";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -543,7 +544,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       // 退回到「中心頁」那一筆紀錄（網址還是中心頁的網址，例如從課程頁、上課頁按返回回來）＝還在中心頁，維持目前的中心；
       // 退回到它下面那一筆（網址是沒選中心的清單）才是真的離開中心頁，回到中心清單。
       // 用網址判斷（不用 history.state，因為導覽套件會改寫紀錄的 state）。
-      if (window.location.pathname + window.location.search === centerUrlRef.current) {
+      if (shownUrl() === centerUrlRef.current) { // shownUrl：導覽套件處理「上一頁」時網址會暫時換回 /courses（lib/url-alias.ts）
         // 導覽套件稍後會把網址改回 /courses；等它改完再把網址還原成這個中心。
         restoreTimer.current = setTimeout(() => {
           restoreTimer.current = null;

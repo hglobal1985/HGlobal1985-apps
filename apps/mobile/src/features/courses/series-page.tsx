@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { showUrlAlias } from "@/lib/url-alias";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
@@ -113,7 +114,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const slug = links.data?.find((l) => l.kind === "series" && l.value === series)?.slug;
   const sharePath = slug ? `/${slug}` : path;
   useEffect(() => {
-    if (Platform.OS === "web" && slug && typeof window !== "undefined" && window.location.pathname !== sharePath) window.history.replaceState(window.history.state, "", sharePath + window.location.search);
+    if (Platform.OS === "web" && slug && typeof window !== "undefined" && window.location.pathname !== sharePath) showUrlAlias(sharePath + window.location.search); // 導覽套件仍記原網址，避免「上一頁」事件後紀錄被重設（lib/url-alias.ts）
   }, [slug, sharePath]);
   const art = artList.data?.find((x) => x.series === series);
   const pick = (v: View_) => setView(v);

@@ -1,5 +1,6 @@
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
-import "@/lib/install-app"; // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
+import "@/lib/install-app";
+import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
 import { installErrorReporting, reportClientError } from "@/lib/error-report";
 import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
