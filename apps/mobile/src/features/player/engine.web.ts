@@ -104,13 +104,9 @@ function wire(el: HTMLMediaElement) {
   el.addEventListener("enterpictureinpicture", () => (pipActive = true));
   el.addEventListener("leavepictureinpicture", () => {
     pipActive = false;
-    // 離開浮動視窗時頁面仍在背景、畫面已被暫停＝按了 ✕ 關閉：停止播放（聲音由 <audio> 播的話也要一起停）。
-    if (document.hidden && el.paused && el === video && intent) engine.pause();
   });
   const mine = () => el === active();
   el.addEventListener("play", () => {
-    // 浮動小視窗裡按了播放（畫面元件）：主播放器跟著播
-    if (dual && el === video && document.pictureInPictureElement === el && !selfSlave && audio?.paused) void audio.play().catch(() => undefined);
     if (!mine()) return;
     intent = true;
     setSessionState("playing");
@@ -119,8 +115,6 @@ function wire(el: HTMLMediaElement) {
     syncSlave(true);
   });
   el.addEventListener("pause", () => {
-    // 浮動小視窗裡按了暫停（畫面元件）：主播放器也暫停；一般的背景自動暫停（沒有浮動視窗）不理它
-    if (dual && el === video && document.pictureInPictureElement === el && !selfSlave && intent) engine.pause();
     if (!mine()) return;
     // 縮小瀏覽器的前 8 秒內，不是使用者下的暫停（瀏覽器／系統自己暫停）＝自動接回播放，使用者不必再按（杜杜龍 2026-12-05）；
     // 最多接 3 次，免得和系統（來電、其他 App 搶聲音）搶來搶去。
@@ -450,6 +444,7 @@ function ytKeepPlaying() {
 /** 縮小瀏覽器時，影片播放中就嘗試進入手機的浮動小視窗（杜杜龍 2026-11-25）；被拒絕（多半是手機沒開授權）就記下來，回來時教使用者開。 */
 function tryAutoPip() {
   const t = snap.track;
+  if (dual) return; // Mux 影片（聲音由 <audio> 播）縮小時不開浮動視窗：自動開浮動視窗會讓靜音的畫面元件被暫停、牽動主播放器（杜杜龍 2026-12-05：縮小後要手動按播放）
   if (!t || t.mode !== "video" || !video || !intent || video.paused || !document.pictureInPictureEnabled) return;
   if (document.pictureInPictureElement === video) return;
   video.requestPictureInPicture().catch(() => pipBlocked());
@@ -505,7 +500,9 @@ function setupSession(t: Track) {
   });
   set("stop", () => engine.close());
   // 縮小視窗時自動變成浮在最上層的小視窗（桌機 Chrome／Edge／Safari 支援；影片模式才有）。
-  if (t.mode === "video") set("enterpictureinpicture" as MediaSessionAction, () => engine.togglePip());
+  // Mux（dual）不註冊：瀏覽器看到這個動作會在縮小時自動把「靜音的畫面元件」開成浮動視窗，反而中斷聲音。
+  if (t.mode === "video" && !(t.playback.kind === "hls")) set("enterpictureinpicture" as MediaSessionAction, () => engine.togglePip());
+  else set("enterpictureinpicture" as MediaSessionAction, null);
   // 純音檔：優先使用音檔內嵌的專輯封面（沒有就維持課程 EDM）。
   if (t.mode === "audio" && !t.ownArt) {
     void embeddedCover(urlOf(t)).then((blobUrl) => {
@@ -709,6 +706,10 @@ export const engine = {
       dual = t.mode === "video" && t.playback.kind === "hls";
       const v = element();
       v.muted = dual; // 兩個元件同時存在時，聲音只由 <audio> 出
+      // Mux：畫面元件不要被瀏覽器自動變成浮動視窗；其他影片維持原本行為
+      (v as unknown as { autoPictureInPicture?: boolean }).autoPictureInPicture = !dual;
+      if (dual) v.removeAttribute("autopictureinpicture");
+      else v.setAttribute("autopictureinpicture", "");
       if (dual) {
         attach(audioElement(), t, resumeOf(t), true, (h) => (hlsAudio = h), true); // 主播放器：聲音
         attach(v, t, resumeOf(t), false, (h) => (hlsVideo = h)); // 畫面：不自己播，由 syncSlave 跟著主播放器
