@@ -328,7 +328,7 @@ export function PlayerLayer() {
             nextMini = "on"; // 漸變縮小由 MiniWindow 的 morph 畫（和封面同一套，見下方 morph）
             if (!prefApplied.current) {
               prefApplied.current = true; // 純音檔預設小圓圖（和純圖片封面一樣），之後照使用者最後一次選的狀態
-              const want = getMiniPref() ?? true;
+              const want = getMiniPref("audio") ?? true;
               if (want !== sn.collapsed) engine.setCollapsed(want);
             }
           } else {
@@ -340,7 +340,7 @@ export function PlayerLayer() {
           nextMini = "on";
           if (tr.mode === "audio" && audioInit.current !== tr.key) {
             audioInit.current = tr.key;
-            const want = getMiniPref() ?? true; // 純音檔預設小圓圖（杜杜龍 2026-12-05）
+            const want = getMiniPref("audio") ?? true; // 純音檔預設小圓圖（杜杜龍 2026-12-05）
             if (want !== sn.collapsed) engine.setCollapsed(want);
           }
           const m = miniRect();
@@ -465,12 +465,13 @@ export function PlayerLayer() {
     {/* 迷你小視窗＝全站同一個元件（ui/mini-window.tsx，封面迷你小視窗也用它）：按鈕列、拖曳、位置記憶、小圓圖都由它負責；這裡只提供畫面格（影片疊在上面）與動作 */}
     <div style={{ position: "fixed", inset: 0, zIndex: 999, pointerEvents: "none" }}>
       <MiniWindow
+        prefKind={isAudio ? "audio" : "other"}
         visible={mini !== "off" && !pFull && !fsOn}
         opacity={mini === "on" ? 1 : 0}
         windowContent={isAudio ? <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div style={{ width: "100%", height: "100%", background: "#000" }} />}
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
-            {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
+            {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
             {!s.playing ? <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)", color: "#fff", font: "700 20px sans-serif" }}>{s.loading && !s.error ? <LoadingLadybug size={30} /> : "▶"}</div> : null}
           </div>
         }
