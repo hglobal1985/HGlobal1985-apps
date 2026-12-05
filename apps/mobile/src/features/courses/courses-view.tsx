@@ -8,7 +8,7 @@ import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, UPGRADING_MSG, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
+import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterEditSheet, CenterScheduleSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
@@ -37,6 +37,7 @@ import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
+import { openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { ViewToggle, type CourseViewMode } from "./view-toggle";
 import { ChapterList, type ChapterItem } from "./chapter-list";
@@ -57,9 +58,6 @@ import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow
 
 const ALL = "";
 const MODE_KEY = "hglobal:learn:course-view-mode";
-// 各專區（含教育中心）的展開狀態（杜杜龍 2026-11-20）：預設全部收合；這次開啟 App／網頁期間記住使用者最後的操作（切換分頁回來還在），
-// 重新開啟（重新整理網頁、重開 App）就忘記、回到全部收合。只放在記憶體裡，不存到裝置。
-let zoneOpenMemory: Record<string, boolean> = {};
 const UNIT_FILTER_KEY = "hglobal:learn:unit-filter";
 const OLD_SPEAKER_KEY = "hglobal:learn:speaker-only";
 const GAP = space.md;
@@ -69,7 +67,12 @@ const GAP = space.md;
  * 「中心」下拉：選了中心，下方先顯示該中心的首頁圖（有上傳才有），只列該中心主辦的課程。
  * 管理者（總部、會長、音控、小編）另外看得到自己能管的「未上架」課程（標示未上架）、最下面可展開「已封存」、右下角「＋新增教材」（往上展開：新增課程／新增清單）。
  */
-export function CoursesView({ initialCategory = "", initialCenter = "", inStack = false, initialCenters = false, focusKey = "" }: { /** 從清單頁返回：要定位到的卡片（s:系列名 或 c:課程編號），一律用「所有系列」檢視。 */ focusKey?: string; initialCategory?: string; initialCenter?: string; inStack?: boolean; /** /courses?view=centers：直接打開「所有中心」清單。 */ initialCenters?: boolean }) {
+/**
+ * 「教育中心」分類方式已永久移除（杜杜龍 2026-12-05）：右上角只剩「所有系列」「單元」兩種檢視，沒有「所有中心」清單頁（舊網址 /courses?view=centers 當成一般寰宇大學）。
+ * 中心專屬頁仍在：從「寰宇教育中心」專區的中心卡、中心短網址、/courses?center= 進入（內部用 mode "center" 表示「正在看某個中心」）；離開中心頁一律回到「所有系列」。
+ */
+type ViewMode = CourseViewMode | "center";
+export function CoursesView({ initialCategory = "", initialCenter = "", inStack = false, focusKey = "" }: { /** 從清單頁返回：要定位到的卡片（s:系列名 或 c:課程編號），一律用「所有系列」檢視。 */ focusKey?: string; initialCategory?: string; initialCenter?: string; inStack?: boolean }) {
   const { data, error, loading, reload } = useApi<CourseSummary[]>("/courses");
   const { member } = useSession();
   useCenterNames(); // 中心名稱有更新時重新畫
@@ -92,11 +95,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     if (initialCenter) {
       setCenter(initialCenter);
       setMode("center"); // 從課程卡的「XX主辦」或中心短網址進來＝直接看該中心
-    } else if (initialCenters) {
-      setCenter(ALL);
-      setMode("center"); // 從中心專屬頁返回（直接從分享網址進來的情況）＝所有中心的清單
     }
-  }, [initialCenter, initialCenters]);
+  }, [initialCenter]);
   // 網頁：網址列跟著篩選變：只選分類或只選中心＝該短網址（有設定才換）；兩個都選＝/courses?center=…&category=…；都沒選＝/courses。
   const links = useApi<{ kind: string; value: string; slug: string }[]>("/short-links");
   const urlFor = (cat: string, cen: string) => {
@@ -118,7 +118,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const pickCategory = (vs: string[]) => {
     setSelCats(vs);
     if (vs.length && mode !== "chapter") {
-      setModeBeforeCat(mode);
+      setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
     } else if (!vs.length && modeBeforeCat) {
@@ -128,13 +128,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     }
     syncUrl(vs.join("、"), vs.length ? ALL : center);
   };
-  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式（所有系列、教育中心）按搜尋，一律自動切到「單元」模式的搜尋介面；關掉搜尋就回到原本的模式（不改變記住的模式）。
+  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式按搜尋，一律自動切到「單元」模式的搜尋介面；關掉搜尋就回到原本的模式（不改變記住的模式）。
   const [modeBeforeSearch, setModeBeforeSearch] = useState<CourseViewMode | null>(null);
   const openSearch = () => {
     setWantIndex(true);
     setSearchOpen(true);
     if (mode !== "chapter") {
-      setModeBeforeSearch(mode);
+      setModeBeforeSearch(mode === "center" ? "series" : mode);
       setMode("chapter");
       setShuffleSeed(Math.floor(Math.random() * 2 ** 31));
       flashMode("chapter", c.accent);
@@ -153,20 +153,22 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const pickBrand = (id: string | null) => {
     setBrandSel(id);
     if (id && mode !== "chapter") {
-      setModeBeforeCat(mode);
+      setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
     }
   };
-  const pickCenter = (v: string) => {
-    setCenter(v);
-    syncUrl(category, v);
-  };
-  // 系列檢視最下面的「教育中心」區：點中心卡片＝切到中心模式並進入該中心。
+  // 「寰宇教育中心」專區：點中心卡片＝進入該中心的專屬頁。
   const openCenter = (v: string) => {
     setMode("center");
     setCenter(v);
     syncUrl(category, v);
+  };
+  // 離開中心專屬頁：一律回到「所有系列」（「教育中心」分類方式已移除，杜杜龍 2026-12-05）。
+  const leaveCenter = () => {
+    setMode("series");
+    setCenter(ALL);
+    syncUrl(category, ALL);
   };
   const [newOpen, setNewOpen] = useState<AddKind | null>(null);
   const [artOpen, setArtOpen] = useState(false);
@@ -178,11 +180,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [q, setQ] = useRememberedQuery("maker"); // 點了搜尋結果再按返回，回到剛剛的搜尋結果
   const [picked, setPicked] = useState("");
   // 顯示模式：系列（封面牆）／章節（一堂一列）；記住上次的選擇。
-  const [mode, setMode] = useState<CourseViewMode>("series");
+  const [mode, setMode] = useState<ViewMode>("series");
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY)
-      // 「教育中心」模式不記住（杜杜龍 2026-11-18）：每次進入寰宇大學預設都是「系列」檢視。
-      .then((v) => (v === "chapter" || v === "series") && !initialCenter && !initialCenters && !focusKey && setMode(v))
+      // 只記住「所有系列」「單元」；從中心網址進來不套用。
+      .then((v) => (v === "chapter" || v === "series") && !initialCenter && !focusKey && setMode(v))
       .catch(() => undefined);
   }, []);
   // 「單元」模式的三個勾選篩選（主講人／短影音／總結；短影音不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
@@ -197,20 +199,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     AsyncStorage.setItem(UNIT_FILTER_KEY, v).catch(() => undefined);
   };
   const pickMode = (m: CourseViewMode) => {
-    // 已在中心模式又按一次中心鈕＝回到中心清單。
-    if (m === "center" && mode === "center" && center !== ALL) {
-      pickCenter(ALL);
-      return;
-    }
     setMode(m);
+    setCenter(ALL);
     trackFeature("view_mode");
     flashMode(m, c.accent);
-    syncUrl(category, m === "center" ? center : ALL);
+    syncUrl(category, ALL);
     if (m === "chapter") {
       setWantIndex(true);
       setShuffleSeed(Math.floor(Math.random() * 2 ** 31)); // 切到章節模式就重新洗牌
     }
-    if (m !== "center") AsyncStorage.setItem(MODE_KEY, m).catch(() => undefined);
+    AsyncStorage.setItem(MODE_KEY, m).catch(() => undefined);
   };
   // 每一次點底部選單的「課程」（杜杜龍 2026-11-21）：不論目前在哪一頁，一律回到寰宇大學「所有系列」檢視（模式、中心、搜尋、分類、品牌篩選全部還原）。
   const resetAll = () => {
@@ -347,16 +345,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const tab: "album" | "schedule" | "course" | "list" = centerPage && tabPicked ? kindTab : autoTab;
   const flatShown = groups;
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
-  const [opened, setOpened] = useState<Record<string, boolean>>(() => ({ ...zoneOpenMemory }));
-  const toggleFold = (key: string) =>
-    setOpened((x) => {
-      const n = { ...x, [key]: !x[key] };
-      zoneOpenMemory = n;
-      return n;
-    });
+  // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
+  const openKey = useOpenZone();
   // 搜尋或篩選（分類、品牌）時，專區一律展開顯示結果，不然結果會被收合藏起來；不改變記住的收合狀態。
   const narrowing = !!matched || selCats.length > 0 || !!brandSel;
-  const zoneOpen = (key: string) => narrowing || !!opened[key];
+  const zoneOpen = (key: string) => narrowing || openKey === key;
   // 從清單頁返回要定位到某張卡：那張卡所在的專區要先展開，否則卡片不會出現、定位不到。
   // 每個 focusKey 只展開一次（杜杜龍 2026-11-21 回報專區按「收合」收不起來：groups 每次重算都會再執行一次，把剛收合的專區又打開）。
   const focusDone = useRef<string | null>(null);
@@ -365,7 +358,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     const zone = groups.find((g) => g.key === focusKey)?.nearest.zone;
     if (!zone) return;
     focusDone.current = focusKey;
-    setOpened((x) => (x[zone] ? x : (zoneOpenMemory = { ...x, [zone]: true })));
+    openZone(zone);
   }, [focusKey, groups]);
   /** 在同一個區塊裡把第 i 張跟相鄰的交換，立刻更新畫面、背景存檔；失敗就還原。 */
   useEffect(() => setOrderOverride(null), [config.seriesOrder]);
@@ -480,7 +473,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
           <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
         </View>
         <View style={{ opacity: searchOpen ? 0 : 1 }} pointerEvents={searchOpen ? "none" : "auto"}>
-          <ViewToggle value={mode} onChange={pickMode} wide />
+          <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} wide />
         </View>
         <InlineSearch
           open={searchOpen}
@@ -503,7 +496,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       <View style={{ flex: 1 }}>
         <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
       </View>
-      <ViewToggle value={mode} onChange={pickMode} />
+      <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
       </View>
         <SearchBox
           open={searchOpen}
@@ -518,7 +511,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     {termsBox}
     </View>
   );
-  // 中心專屬頁：網頁進入時多記一筆瀏覽紀錄，瀏覽器／手機的「返回」＝回到中心清單；Android 實體返回鍵同理。
+  // 中心專屬頁：網頁進入時多記一筆瀏覽紀錄，瀏覽器／手機的「返回」＝回到寰宇大學「所有系列」；Android 實體返回鍵同理。
   const pushedRef = useRef(false);
   const centerUrlRef = useRef(""); // 記下「中心頁」那一筆紀錄的網址
   useEffect(() => {
@@ -526,8 +519,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     if (activeCenter !== ALL && !pushedRef.current) {
       // 先把目前這一筆紀錄的網址還原成沒選中心的樣子，再另外記一筆「中心頁」：返回時才不會又被網址帶回中心頁。
       const here = window.location.href;
-      // 中心專屬頁的「上一頁」一律＝所有中心的清單（杜杜龍 2026-11-17：不論是中心短網址、/courses?center=，或從課程頁返回進來）。
-      window.history.replaceState(window.history.state, "", category === ALL ? "/courses?view=centers" : urlFor(category, ALL));
+      // 中心專屬頁的「上一頁」＝寰宇大學（「教育中心」分類方式已移除，杜杜龍 2026-12-05；原本是所有中心的清單）。
+      window.history.replaceState(window.history.state, "", urlFor(category, ALL));
       window.history.pushState({ ...(window.history.state ?? {}), hgCenter: 1 }, "", here); // 沿用導覽套件的紀錄記號（state.id），只多加一個記號，不可整個換掉
       centerUrlRef.current = new URL(here).pathname + new URL(here).search;
       pushedRef.current = true;
@@ -542,7 +535,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       if (restoreTimer.current) (clearTimeout(restoreTimer.current), (restoreTimer.current = null));
       if (!pushedRef.current || overlayPopRecent() || sheetPopRecent()) return; // 全螢幕看圖、上拉面板用「上一頁」關閉時，不算離開中心頁
       // 退回到「中心頁」那一筆紀錄（網址還是中心頁的網址，例如從課程頁、上課頁按返回回來）＝還在中心頁，維持目前的中心；
-      // 退回到它下面那一筆（網址是沒選中心的清單）才是真的離開中心頁，回到中心清單。
+      // 退回到它下面那一筆（網址是沒選中心的寰宇大學）才是真的離開中心頁，回到「所有系列」。
       // 用網址判斷（不用 history.state，因為導覽套件會改寫紀錄的 state）。
       if (shownUrl() === centerUrlRef.current) { // shownUrl：導覽套件處理「上一頁」時網址會暫時換回 /courses（lib/url-alias.ts）
         // 導覽套件稍後會把網址改回 /courses；等它改完再把網址還原成這個中心。
@@ -553,7 +546,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         return;
       }
       pushedRef.current = false;
-      pickCenter(ALL);
+      leaveCenter();
     };
     window.addEventListener("popstate", onPop);
     return () => {
@@ -563,15 +556,15 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   useEffect(() => () => void (restoreTimer.current && clearTimeout(restoreTimer.current)), []);
   const backFromCenter = () => {
     if (Platform.OS === "web" && pushedRef.current && typeof window !== "undefined") window.history.back();
-    // 中心短網址（獨立頁面）直接從分享網址進來：返回「所有中心」清單（杜杜龍 2026-11-17）。
-    else if (inStack) (router.canGoBack() ? router.back() : router.replace("/courses?view=centers"));
-    else pickCenter(ALL);
+    // 中心短網址（獨立頁面）直接從分享網址進來：返回寰宇大學（杜杜龍 2026-12-05，原本是所有中心清單，已移除）。
+    else if (inStack) (router.canGoBack() ? router.back() : router.replace("/courses"));
+    else leaveCenter();
   };
   // Android 實體返回鍵：只在這個畫面是目前畫面（焦點）、而且選了中心時才攔截；課程頁蓋在上面時不攔，讓它正常返回。
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === "web" || activeCenter === ALL) return;
-      const sub = BackHandler.addEventListener("hardwareBackPress", () => (pickCenter(ALL), true));
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => (leaveCenter(), true));
       return () => sub.remove();
     }, [activeCenter]), // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -659,16 +652,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         </>
       ) : (
         <>
-          {data && !groups.length && !(mode === "center" && center === ALL) ? (
-            mode === "center" && !matched && !selCats.length ? (
+          {data && !groups.length ? (
+            flat && !matched && !selCats.length ? (
               // 中心頁完全沒有課程：固定提示文字（地址由中心的編輯面板設定；沒設定就不顯示地址那一行）
               <EmptyState icon="library-outline" title="線上課程準備中" body={["線下課程週週精彩", centerInfo.data?.[normCenter(center)] ? `地址：${centerInfo.data[normCenter(center)]}` : "", "請洽中心負責人"].filter(Boolean).join("\n")} />
             ) : (
               <EmptyState icon="library-outline" title={semantic.loading || phonetic.loading ? "正在找相近的結果…" : matched ? (semantic.extras.length ? "沒有相近的教材卡，請看下方其他項目" : "找不到符合的課程") : "沒有符合條件的課程"} />
             )
-          ) : null}
-          {mode === "center" && center === ALL && !centerList.loading && !centers.length ? (
-            <EmptyState icon="business-outline" title="暫時看不到中心清單" body={UPGRADING_MSG} />
           ) : null}
           {canSort ? (
             <Pressable accessibilityRole="button" accessibilityState={{ selected: sortMode }} onPress={() => setSortMode((v) => !v)} style={[styles.sortBar, { backgroundColor: sortMode ? c.accent : c.surface, borderColor: sortMode ? c.accent : c.border }]}>
@@ -683,27 +673,24 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
           ) : null}
           {centerPage && tab === "list" && groups.length ? <CenterMaterialsCard courseIds={groups.map((g) => g.nearest.id)} /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
-            {tileW && mode === "center" && center === ALL
-              ? centerCounts.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => pickCenter(name)} />)
-              : null}
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的成功之路（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
             {tileW && flat && !(centerPage && tab === "list") ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
-            {tileW && !(mode === "center" && center === ALL) && !flat
+            {tileW && !flat
               ? zoneSections.map(({ zone, items }, zi) => (
                   <Fragment key={zone}>
                     {items.length || canMove || zone === "amway_brand" ? ( // 安麗品牌專區一律顯示（訪客也看得到，杜杜龍 2026-11-18）
                       <>
-                        <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleFold(zone)} />
+                        <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleZone(zone)} />
                         {!zoneOpen(zone) ? null : items.map((g, i) => (sortMode && canSort ? <SortableTile key={g.key} group={g} width={tileW} index={i} count={items.length} onSwap={(d) => swapCard(items, i, d)} /> : <SeriesTile key={g.key} group={g} width={tileW} typeTag={!!q.trim()} />))}
                       </>
                     ) : null}
                     {/* 教育中心固定排在第二個區塊（杜杜龍 2026-11-21，原本在最下面）；排序＝各中心教材總數由多到少，「安麗公司」不列出（centerCounts 已處理）。 */}
                     {zi === 0 && mode === "series" && !matched && centerCounts.length ? (
                       <>
-                        <ZoneBand text="寰宇教育中心" count={centerCounts.reduce((n, x) => n + x.materials, 0)} red folded={!opened.centers} onFold={() => toggleFold("centers")} />
-                        {opened.centers ? centerCounts.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
+                        <ZoneBand text="寰宇教育中心" count={centerCounts.reduce((n, x) => n + x.materials, 0)} red folded={openKey !== "centers"} onFold={() => toggleZone("centers")} />
+                        {openKey === "centers" ? centerCounts.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
                       </>
                     ) : null}
                   </Fragment>

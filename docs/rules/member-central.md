@@ -156,4 +156,9 @@
 
 - **成功之路點卡跳到那一堂（杜杜龍 2026-12-06 補）**：超派模式課程頁的「清單」分頁區塊卡要有 `nativeID="blk-區塊編號"`（原本只有縮圖分頁有，所以不會捲）；至尊模式 `ElderCourse` 吃 `openBlock`（網址 `block`）預設展開並捲到該堂；至尊模式成功之路列點了帶 `block`。
 
-- **成功之路跳進來的標記（杜杜龍 2026-12-06 選方案 3）**：帶 `block` 進課程頁時，該堂區塊整列用金框（`SHARED_GOLD` #D9A21B 3px）＋外圈淡金光暈＋左側 8px 金條標出（超派清單分頁 `lesson-list.tsx`；至尊模式 `ElderCourse` 金框＋黃色標題列）。
+- **成功之路跳進來的標記（杜杜龍 2026-12-06 選方案 3）**：【已改（杜杜龍 2026-12-05）：不框整個區塊，只標那一列，見下方「成功之路只標那一列」。】帶 `block` 進課程頁時，該堂區塊整列用金框（`SHARED_GOLD` #D9A21B 3px）＋外圈淡金光暈＋左側 8px 金條標出（超派清單分頁 `lesson-list.tsx`；至尊模式 `ElderCourse` 金框＋黃色標題列）。
+- **成功之路只標那一列＋綁定與搜尋修正（杜杜龍 2026-12-05）**：
+  - **只標那一列**：`GET /my/success-path` 每門課多回 `shareLesson`（他分享的第一堂的編號；`shareBlock` 仍是那一堂所在的區塊）。點卡網址＝`/course/編號?block=區塊&mark=那一堂`（`share-mark.tsx` 的 `successHref`，超派 `success-path.tsx` 與至尊 `elder-search.tsx` 共用）。課程頁 `useScrollToMark(mark, block)` 捲到那一列（放畫面中間），`markRow()` 只在那一列外面包金框（方案 3 的金框＋光暈＋左側金條，`SHARED_GOLD`），**不再框整個區塊**；區塊仍自動展開。超派的 `ChapterList`／`FullVersionList`（`markLesson`）與至尊 `ElderCourse`（`markLesson`）都用同一份，不可另寫。
+  - **綁定後立刻顯示「已綁定」**：`GET /admin/sharers` 也列出「已綁定、但教材還沒存這個名字」的分享者（0 門課、0 堂），`SharerBindRow` 綁定成功後先把結果記在畫面上（`onDone(member)`），不用儲存重進。
+  - **姓名關聯詞**：`GET /admin/sharer-names` 改用 `core/sharers.ts` 的 `sharerNameHints`：第 1 位分享者（含主題教材）、「其他分享者」、主講人、已綁定的分享者名字都會出現，已綁定的排最前。
+  - **綁定會員的搜尋先本名再暱稱**：`GET /admin/recipe-authors`（綁定會員與更換食譜上傳者共用）結果用 `rankMemberHits` 排序：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含；本站會員的本名比對範圍擴大到最近 2000 位。**限制**：會員中心的搜尋只比對暱稱、不比對本名，所以「還沒用過行動大學」的會員只能用暱稱找到；要能用本名找所有會員，得請中央會員系統新增本名搜尋（要動中央，先問杜杜龍）。

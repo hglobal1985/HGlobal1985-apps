@@ -87,15 +87,17 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/admin\/recipe-authors$/,
     async (ctx) => {
-      // 更換食譜上傳者時挑會員（只有超級管理員）：從行動大學已註冊（用過的）會員裡找，暱稱與本名都能搜尋。
+      // 挑會員（只有超級管理員；更換食譜上傳者、分享者綁定會員共用）：從行動大學已註冊（用過的）會員裡找，暱稱與本名都能搜尋。
       // 暱稱＝本站記的 member_profiles；本名只在這一次搜尋時向會員中心讀（記憶體短暫快取，不存資料庫、不寫日誌、不記搜尋字）。
+      // 排序（杜杜龍 2026-12-05：優先本名、其次暱稱）：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含。
+      // 會員中心的搜尋只比對暱稱（不比對本名），所以「還沒用過行動大學」的會員只能用暱稱找到。
       requireSuperAdmin(ctx);
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
       if (q.length < 1) return { members: [] };
       const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       const [byNick, pool] = await Promise.all([
         ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' AND name LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 20").bind(like).all<{ sub: string; name: string; avatar: string }>(),
-        ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 400").all<{ sub: string; name: string; avatar: string }>(),
+        ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string; name: string; avatar: string }>(),
       ]);
       const chunks: string[][] = [];
       for (let i = 0; i < pool.results.length; i += 100) chunks.push(pool.results.slice(i, i + 100).map((p) => p.sub));
@@ -103,8 +105,8 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       for (const m of await Promise.all(chunks.map((c) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, c).catch(() => new Map<string, string>())))) for (const [k, v] of m) legal.set(k, v);
       const ql = q.toLowerCase();
       const out = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; center: string }>();
-      for (const p of [...byNick.results, ...pool.results.filter((p) => (legal.get(p.sub) ?? "").toLowerCase().includes(ql))]) {
-        if (out.size >= 20) break;
+      for (const p of [...pool.results.filter((p) => (legal.get(p.sub) ?? "").toLowerCase().includes(ql)), ...byNick.results]) {
+        if (out.size >= 40) break;
         if (!out.has(p.sub)) out.set(p.sub, { sub: p.sub, name: p.name, legalName: legal.get(p.sub) ?? "", avatar: p.avatar || null, center: "" });
       }
       // 還沒用過行動大學的會員（不在 member_profiles）：向會員中心依暱稱搜尋（2～30 字，任何啟用中的會員，附所屬中心；杜杜龍 2026-11-26 回報查不到會員）。
@@ -113,13 +115,12 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
         const extra = (st?.members ?? []).filter((m) => !out.has(m.memberId));
         const names = extra.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, extra.map((m) => m.memberId)).catch(() => new Map<string, string>()) : new Map<string, string>();
         for (const m of st?.members ?? []) {
-          if (out.size >= 20) break;
           const mine = out.get(m.memberId);
           if (mine) mine.center = m.center;
-          else out.set(m.memberId, { sub: m.memberId, name: m.name, legalName: names.get(m.memberId) ?? "", avatar: null, center: m.center });
+          else if (out.size < 40) out.set(m.memberId, { sub: m.memberId, name: m.name, legalName: names.get(m.memberId) ?? "", avatar: null, center: m.center });
         }
       }
-      return { members: [...out.values()] };
+      return { members: rankMemberHits([...out.values()], q).slice(0, 20) };
     },
   ],
   [
@@ -217,3 +218,11 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/** 挑會員的排序（杜杜龍 2026-12-05：優先本名、其次暱稱）：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含 → 其他；同一級維持原本順序。 */
+export function rankMemberHits<T extends { name: string; legalName: string }>(list: T[], q: string): T[] {
+  const k = (v: string) => v.replace(/\s+/g, "").toLowerCase();
+  const kq = k(q);
+  const score = (m: T) => (k(m.legalName) === kq ? 0 : kq && k(m.legalName).includes(kq) ? 1 : k(m.name) === kq ? 2 : kq && k(m.name).includes(kq) ? 3 : 4);
+  return list.map((m, i) => ({ m, i, s: score(m) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.m);
+}

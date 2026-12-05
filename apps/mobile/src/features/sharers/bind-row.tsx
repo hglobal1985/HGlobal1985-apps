@@ -16,15 +16,19 @@ export function SharerBindRow({ name }: { name: string }) {
   const isSuper = !!member?.titles.includes("超級管理員");
   const list = useApi<{ sharers: SharerRow[] }>(isSuper ? "/admin/sharers" : null);
   const [open, setOpen] = useState(false);
+  // 剛綁定的結果先記在畫面上，立刻顯示「已綁定」，不用等重新讀取或儲存重進（杜杜龍 2026-12-05 回報）。
+  const [just, setJust] = useState<{ key: string; memberName: string } | null>(null);
   const n = name.trim();
   if (!isSuper || !n) return null;
-  const hit = list.data?.sharers.find((x) => x.key === nameKeyOf(n));
+  const key = nameKeyOf(n);
+  const hit = list.data?.sharers.find((x) => x.key === key);
+  const link = just?.key === key ? { memberName: just.memberName } : hit?.link;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      {hit?.link ? <Pill label={`✓ 已綁定 ${hit.link.memberName || "會員"}`} tone="success" /> : <Pill label="未綁定會員" tone="warning" />}
-      <Button variant="secondary" icon="link-outline" label={hit?.link ? "更換綁定" : "綁定會員"} onPress={() => setOpen(true)} />
-      {open ? <SharerBindSheet name={n} onClose={() => setOpen(false)} onDone={list.reload} /> : null}
-      {hit ? <AppText variant="caption" tone="muted">{`出現在 ${hit.courses} 門課、${hit.lessons} 堂`}</AppText> : null}
+      {link ? <Pill label={`✓ 已綁定 ${link.memberName || "會員"}`} tone="success" /> : <Pill label="未綁定會員" tone="warning" />}
+      <Button variant="secondary" icon="link-outline" label={link ? "更換綁定" : "綁定會員"} onPress={() => setOpen(true)} />
+      {open ? <SharerBindSheet name={n} onClose={() => setOpen(false)} onDone={(m) => (setJust({ key, memberName: m.name }), list.reload())} /> : null}
+      {hit && hit.lessons > 0 ? <AppText variant="caption" tone="muted">{`出現在 ${hit.courses} 門課、${hit.lessons} 堂`}</AppText> : null}
     </View>
   );
 }

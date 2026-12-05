@@ -32,3 +32,22 @@ export async function sharerCourseIds(db: D1Database, sub: string): Promise<Set<
   for (const k of keys) for (const id of idx.get(k)?.courses ?? []) out.add(id);
   return out;
 }
+
+/**
+ * 分享者姓名打字建議（關聯詞）：用過的分享者（第 1 位與「其他分享者」）、主講人，加上已綁定會員的分享者名字（去重）。
+ * 已綁定的排最前面、其餘用得多的在前（杜杜龍 2026-12-05 回報：已綁定的人打字時不會出現關聯詞——原本漏了其他分享者、主題教材與只有綁定紀錄的名字）。
+ */
+export async function sharerNameHints(db: D1Database, q: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
+         SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind IN ('chapter', 'material') AND sharer <> ''
+         UNION ALL SELECT trim(json_extract(j.value, '$.name')), 1, 0 FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
+         UNION ALL SELECT trim(teacher), 1, 0 FROM courses WHERE teacher <> ''
+         UNION ALL SELECT trim(sharer_name), 0, 1 FROM sharer_links
+       ) WHERE name IS NOT NULL AND name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 20`,
+    )
+    .bind(q)
+    .all<{ name: string }>();
+  return results.map((r) => r.name);
+}

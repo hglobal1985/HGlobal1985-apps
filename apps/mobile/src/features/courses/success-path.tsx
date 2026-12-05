@@ -9,8 +9,9 @@ import { radius } from "@/theme/tokens";
 import { CornerRibbon } from "@/ui";
 import { CardCount } from "@/ui/card-count";
 import { trackUsage } from "@/lib/usage";
-import { useState } from "react";
 import { ZoneBand } from "./courses-view";
+import { toggleZone, useOpenZone } from "./zone-accordion";
+import { successHref, type SuccessCourse } from "./share-mark";
 import { ribbonsFor } from "./ribbons";
 import { TileCover } from "./series-tile";
 
@@ -22,9 +23,9 @@ import { TileCover } from "./series-tile";
  */
 export function SuccessPath({ width }: { width: number }) {
   const { member } = useSession();
-  const [folded, setFolded] = useState(false);
-  const res = useApi<{ courses: (CourseSummary & { shareBlock?: string | null })[] }>(member ? "/my/success-path" : null);
-  // 每次進課程頁都重抓一次：舊的快取沒有 shareBlock（分享的那一堂），點卡就不會捲到位置。
+  const folded = useOpenZone() !== "success"; // 同時只展開一個專區（zone-accordion.ts，杜杜龍 2026-12-05）
+  const res = useApi<{ courses: (CourseSummary & SuccessCourse)[] }>(member ? "/my/success-path" : null);
+  // 每次進課程頁都重抓一次：舊的快取沒有 shareBlock／shareLesson（分享的那一堂），點卡就不會捲到位置。
   useEffect(() => {
     if (member) res.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -33,13 +34,13 @@ export function SuccessPath({ width }: { width: number }) {
   if (!member || !courses.length) return null;
   return (
     <>
-      <ZoneBand success text="我的成功之路" count={courses.length} folded={folded} onFold={() => setFolded((v) => !v)} />
+      <ZoneBand success text="我的成功之路" count={courses.length} folded={folded} onFold={() => toggleZone("success")} />
       {folded ? null : courses.map((course) => <SuccessTile key={course.id} course={course} width={width} />)}
     </>
   );
 }
 
-function SuccessTile({ course, width }: { course: CourseSummary & { shareBlock?: string | null }; width: number }) {
+function SuccessTile({ course, width }: { course: CourseSummary & SuccessCourse; width: number }) {
   const router = useRouter();
   const { c } = useTheme();
   const { member } = useSession();
@@ -53,8 +54,8 @@ function SuccessTile({ course, width }: { course: CourseSummary & { shareBlock?:
         accessibilityLabel={`${course.title}，進入課程`}
         onPress={() => {
           trackUsage("card_course", course.id);
-          // 直接跳到他分享的那一堂（區塊自動展開並捲到位置）；找不到區塊就進課程首頁。
-          router.push(course.shareBlock ? { pathname: "/course/[id]", params: { id: course.id, block: course.shareBlock } } : `/course/${course.id}`);
+          // 直接跳到他分享的那一堂：區塊自動展開、捲到那一列並只把那一列標成金色（share-mark.tsx，杜杜龍 2026-12-05）。
+          router.push(successHref(course));
         }}
         style={{ width, height, borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceMuted }}
       >

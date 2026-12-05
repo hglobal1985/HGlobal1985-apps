@@ -1,3 +1,4 @@
+import { markRow } from "@/features/courses/share-mark";
 import { DOWNLOAD_TAB, downloadItems } from "@/features/courses/download-tab";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBorderW } from "@/lib/elder-mode";
@@ -104,26 +105,11 @@ function ElderLock({ lines }: { lines?: string[] }) {
 }
 
 /** 區塊清單：每個區塊一張大列（標題＋教材數＋展開箭頭），預設全部收起、同一時間只展開一個（與超派模式 BLOCK_BEHAVIOR 一致）。 */
-function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的成功之路點卡進來：這一堂預設展開並捲到位置（杜杜龍 2026-12-06）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
+function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的成功之路點卡進來：這個區塊預設展開（捲動與金色標記在那一列：share-mark.tsx，杜杜龍 2026-12-05）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
   const { c } = useTheme();
   const [open, setOpen] = useState<string | null>(albumFocus ? ALBUM : openBlock ?? null);
   useEffect(() => {
-    if (!openBlock || typeof document === "undefined") return;
-    setOpen((o) => o ?? openBlock);
-    let tries = 0;
-    let fix: ReturnType<typeof setTimeout> | undefined;
-    const t = setInterval(() => {
-      const el = document.getElementById(`blk-${openBlock}`);
-      if (el) {
-        clearInterval(t);
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-        fix = setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 500);
-      } else if (++tries > 33) clearInterval(t);
-    }, 150);
-    return () => {
-      clearInterval(t);
-      if (fix) clearTimeout(fix);
-    };
+    if (openBlock) setOpen((o) => o ?? openBlock);
   }, [openBlock]);
   const [albumOpen, setAlbumOpen] = useState<string | null>(albumFocus ?? null); // 相簿裡展開的區塊（杜杜龍 2026-11-24）
   const albumGroups = blocks.filter((b) => !!b.head.photoKey && blockPhotoCount(b.head) > 0);
@@ -140,8 +126,8 @@ function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }
         const on = open === b.head.id;
         const hasPlaying = b.items.some((l) => l.id === playingId);
         return (
-          <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ gap: space.sm }, openBlock === b.head.id ? ({ borderWidth: 3, borderColor: "#D9A21B", borderRadius: 24, padding: 6, borderLeftWidth: 8, boxShadow: "0 0 0 4px #FFE9A8" } as object) : null]}>
-            <ElderBlockHeader tone={openBlock === b.head.id ? "yellow" : undefined} title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
+          <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ gap: space.sm }}>
+            <ElderBlockHeader title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
             {on && b.head.blockLocked ? <ElderLock lines={b.head.lockLines} /> : null}
             {on && hasBlockPhotos(b.head) ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`瀏覽本區照片，共 ${blockPhotoCount(b.head)} 張`} onPress={() => (setAlbumOpen(b.head.id), setOpen(ALBUM))} style={[styles.block, { backgroundColor: c.surfaceMuted, borderWidth: 2, borderColor: c.accent }]}>
@@ -215,8 +201,11 @@ export function ElderCourse({
   lockedLines,
   albumFocus,
   openBlock,
+  markLesson,
   miniCover,
 }: {
+  /** 我的成功之路：標成金色的那一堂（share-mark.tsx，杜杜龍 2026-12-05 只標那一列）。 */
+  markLesson?: string;
   /** 封面縮成圓球／小視窗時裡面顯示的畫面（超派模式同一個 CourseMiniCover）。 */
   miniCover?: ReactNode;
   /** 從搜尋的「場景」結果進來：直接展開相簿的這個區塊（杜杜龍 2026-11-24）。 */
@@ -319,11 +308,11 @@ export function ElderCourse({
                 lead={blocks.lead}
                 blocks={blocks.blocks}
                 playingId={playingId}
-                renderRow={(l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />}
+                renderRow={(l) => markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />)}
               />
             ) : null}
             {(blockMode ? ordered.filter((l) => !inBlockChapters.has(l.id) && !l.material) : ordered).map((l) => (
-              <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />
+              markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />)
             ))}
             {extras.length ? (
               <>
@@ -331,7 +320,7 @@ export function ElderCourse({
                   其他教材
                 </AppText>
                 {extras.map((l) => (
-                  <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />
+                  markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)
                 ))}
               </>
             ) : null}

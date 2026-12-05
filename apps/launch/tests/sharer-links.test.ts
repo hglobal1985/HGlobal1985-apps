@@ -20,3 +20,28 @@ test("分享者綁定：名字去空白比對、主分享者與其他分享者�
   assert.ok((await sharerCourseIds(db, "sub-x")).has(c));
   assert.equal((await sharerCourseIds(db, "sub-y")).size, 0); // 別人不受影響
 });
+
+test("分享者姓名關聯詞：其他分享者、已綁定的名字都要出現，已綁定排最前（杜杜龍 2026-12-05）", async () => {
+  const { sharerNameHints } = await import("../src/core/sharers.ts");
+  const db = createTestDb();
+  const l = (await db.prepare("SELECT id FROM lessons WHERE kind IN ('chapter', 'material') LIMIT 2").all<{ id: string }>()).results;
+  assert.ok(l.length >= 2);
+  await db.prepare("UPDATE lessons SET sharer = '關聯甲' WHERE id = ?").bind(l[0]!.id).run();
+  await db.prepare("UPDATE lessons SET extra_sharers = ? WHERE id = ?").bind(JSON.stringify([{ name: "關聯乙", rank: "", title: "" }]), l[1]!.id).run();
+  await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name) VALUES ('關聯丙', '關聯丙', 'sub-z', 'Z')").run();
+  const hints = await sharerNameHints(db, "關聯");
+  assert.equal(hints[0], "關聯丙"); // 只有綁定紀錄（教材還沒存）也要出現，且已綁定排最前
+  assert.ok(hints.includes("關聯甲"));
+  assert.ok(hints.includes("關聯乙")); // 其他分享者
+});
+
+test("挑會員排序：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含（杜杜龍 2026-12-05）", async () => {
+  const { rankMemberHits } = await import("../src/routes/recipes.ts");
+  const list = [
+    { name: "馬文修的朋友", legalName: "" },
+    { name: "阿修", legalName: "馬文修" },
+    { name: "馬文修", legalName: "王小明" },
+    { name: "小馬", legalName: "馬文修二" },
+  ];
+  assert.deepEqual(rankMemberHits(list, "馬文修").map((x) => x.name), ["阿修", "小馬", "馬文修", "馬文修的朋友"]);
+});
