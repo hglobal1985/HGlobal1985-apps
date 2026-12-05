@@ -1,8 +1,8 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { api, HQ_UNIT, type CourseDetail, type Lesson, type Order } from "@/api/client";
+import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
@@ -148,6 +148,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
   if (session.pinned && session.track) lastStage.current = { key: session.track.key, audio: session.track.mode === "audio" };
   if (!playingId || editing) lastStage.current = null;
   const playLesson = playingId && !editing ? course?.lessons.find((l) => l.id === playingId) : undefined;
+  const audioArt = playLesson?.media?.type === "audio" ? playLesson.posterUrl || (playLesson.coverUrl && !playLesson.coverAuto ? playLesson.coverUrl : null) : null;
   const stayMini = useStayMini(); // 迷你播放器／小圓圖正在播時點別的影片：就在迷你播放器播，不長出整頁播放器（杜杜龍 2026-11-25）
   const stage = playLesson && !stayMini ? (session.pinned && session.track ? { key: session.track.key, audio: session.track.mode === "audio" } : lastStage.current) : null;
   const playLegacy = !!playLesson && session.legacyYoutube && !!session.playback;
@@ -518,7 +519,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           legacy={playLegacy ? session.playback : null}
           onLegacyEnd={session.onLegacyEnd}
           collapseIdle={!lay.split}
-          idle={<EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />}
+          idle={
+            stage?.audio && audioArt ? (
+              // 純音檔的封面優先順序（杜杜龍 2026-12-05）：這堂的人物封面照 > 課程封面圖 > 文字封面圖
+              <View style={{ height: 260, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+                <Image source={{ uri: resolveUrl(audioArt) }} style={{ width: "100%", height: "100%" }} resizeMode="contain" accessibilityLabel="音檔封面" />
+              </View>
+            ) : (
+              <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />
+            )
+          }
           idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
         />
         )}

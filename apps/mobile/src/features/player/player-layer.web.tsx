@@ -1,6 +1,9 @@
 import { lessonHref } from "@/lib/lesson-href";
 import { MiniWindow } from "@/ui/mini-window";
 import { getMiniPref } from "@/ui/mini-pref";
+import { useBandScroll } from "@/ui/band-scroll";
+import { getBandRect } from "@/ui/band-rect";
+import { miniProgress } from "@/ui/collapse-band";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -48,6 +51,9 @@ export function PlayerLayer() {
   // 往下滑頁面時，內嵌影片慢慢縮成迷你播放器（杜杜龍 2026-11-24）：scrollP＝頁面捲動的進度（0～1）、shrinkC＝畫面上平滑後的進度；
   // 暫停播放且手機橫放（空間不夠）也直接縮成迷你。shrunk＝已完全縮成迷你播放器（顯示三顆按鈕、可拖曳）。
   const scrollP = useRef(0);
+  const bandY = useBandScroll();
+  const bandYRef = useRef(0);
+  bandYRef.current = bandY;
   const prefApplied = useRef(false); // 這一次縮小到底，已套用「最後一次的縮小狀態」
   const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
   const scroller = useRef<HTMLElement | null>(null);
@@ -297,7 +303,7 @@ export function PlayerLayer() {
           setShrunk((v) => (v === atMini ? v : atMini));
           if (pr <= 0 && sn.collapsed) engine.setCollapsed(false); // 回到頁面最上方：小圓圖還原
           if (pr <= 0) prefApplied.current = false;
-          else if (atMini && !prefApplied.current) {
+          else if (pr > 0.02 && !prefApplied.current) {
             prefApplied.current = true; // 每次縮到底只套用一次：照使用者最後一次選的狀態（沒選過＝小視窗）
             const want = getMiniPref() ?? false;
             if (want !== sn.collapsed) engine.setCollapsed(want);
@@ -309,7 +315,7 @@ export function PlayerLayer() {
             if (atMini) css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`;
             else {
               const f = (a: number, b: number) => Math.round(a + (b - a) * pr);
-              css = `${f(r.left, m.left - FRAME_PAD)}|${f(r.top, m.top - FRAME_PAD)}|${f(r.width, m.width + FRAME_PAD * 2)}|${f(r.height, m.height + FRAME_PAD * 2)}|3`;
+              css = `${f(r.left, m.left - FRAME_PAD)}|${f(r.top, m.top - FRAME_PAD)}|${f(r.width, m.width + FRAME_PAD * 2)}|${f(r.height, m.height + FRAME_PAD * 2)}|${sn.collapsed ? 6 : 3}`; // 6＝縮向小圓圖（直接變圓，不先變長方形）
             }
           } else if (r.width > 0) {
             nextMini = "fade"; // 小視窗剛要出現、還沒量到位置：先留在原處
@@ -317,14 +323,15 @@ export function PlayerLayer() {
           }
         } else if (tr.mode === "audio" && sn.slotKey === tr.key) {
           // 純音檔在課程頁：頁面往下滑過控制列＝自動縮成迷你小視窗（和影片一樣；滑回最上方還原）
-          if (scrollP.current >= 0.99) {
-            nextMini = "on";
+          const bp = miniProgress(bandYRef.current);
+          if (bp > 0.02) {
+            nextMini = "on"; // 漸變縮小由 MiniWindow 的 morph 畫（和封面同一套，見下方 morph）
             if (!prefApplied.current) {
               prefApplied.current = true; // 純音檔預設小圓圖（和純圖片封面一樣），之後照使用者最後一次選的狀態
               const want = getMiniPref() ?? true;
               if (want !== sn.collapsed) engine.setCollapsed(want);
             }
-          } else if (scrollP.current <= 0) {
+          } else {
             prefApplied.current = false;
             if (sn.collapsed) engine.setCollapsed(false);
           }
@@ -346,7 +353,7 @@ export function PlayerLayer() {
       const live = flNow === "5" && tr?.mode !== "audio"; // 影片的小圓圖：影片本身就是圓圖畫面（不再放封面）
       setCircleLive((v) => (v === live ? v : live));
       box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
-      box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
+      box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
       if (css === last) return;
       last = css;
       if (css === "none") {
@@ -354,7 +361,7 @@ export function PlayerLayer() {
         return;
       }
       const [l, tp, w, h, fl] = css.split("|");
-      const framed = fl === "3";
+      const framed = fl === "3" || fl === "6";
       box.style.setProperty("--pad", framed ? `${FRAME_PAD}px` : "0px");
       Object.assign(box.style, {
         display: "block",
@@ -362,7 +369,7 @@ export function PlayerLayer() {
         top: `${tp}px`,
         width: `${w}px`,
         height: `${h}px`,
-        borderRadius: fl === "5" ? "50%" : fl === "3" ? `${MINI_RADIUS}px` : fl === "4" ? `${Math.max(0, MINI_RADIUS - FRAME_PAD)}px` : "0",
+        borderRadius: fl === "5" || fl === "6" ? "50%" : fl === "3" ? `${MINI_RADIUS}px` : fl === "4" ? `${Math.max(0, MINI_RADIUS - FRAME_PAD)}px` : "0",
         ...frameBoxStyle(framed),
       });
       box.style.animationPlayState = engine.getSnapshot().playing ? "running" : "paused"; // 暫停播放時，外框反光也暫停
@@ -472,6 +479,7 @@ export function PlayerLayer() {
         onMaximize={() => !justSwitched() && maximize()}
         onClose={() => !justSwitched() && engine.close()}
         onTap={() => !justSwitched() && engine.toggle()}
+        morph={isAudio && inlineSlot ? { p: miniProgress(bandY), from: getBandRect() } : undefined}
         collapsed={s.collapsed}
         onCollapsedChange={(v) => engine.setCollapsed(v)}
         priority={2}
