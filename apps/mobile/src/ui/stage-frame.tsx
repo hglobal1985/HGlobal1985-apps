@@ -27,7 +27,7 @@ export const StageFrame = forwardRef<ElementRef<typeof View>, { children?: React
   const phone = size === "compact" && maxWidth === 720; // 手機（上下排列）固定高度 180（杜杜龍 2026-12-05）；平板、電腦維持 16:9
   return (
     <View style={styles.band}>
-      <View ref={ref} style={[styles.inner, phone ? { aspectRatio: undefined, height: STAGE_PHONE_H } : null, { maxWidth }]}>
+      <View ref={ref} style={[styles.inner, phone ? { height: STAGE_PHONE_H } : { aspectRatio: 16 / 9 }, { maxWidth }]}>
         {children}
       </View>
     </View>
@@ -80,5 +80,5 @@ export const STAGE_PHONE_H = 180;
 
 const styles = StyleSheet.create({
   band: { backgroundColor: "#000", alignItems: "center" },
-  inner: { width: "100%", aspectRatio: 16 / 9, overflow: "hidden" },
+  inner: { width: "100%", overflow: "hidden" }, // 比例（平板電腦 16:9）／高度（手機 180）由 StageFrame 依裝置另外給，不放在這裡（避免舊樣式殘留把高度又鎖回 16:9）
 });
