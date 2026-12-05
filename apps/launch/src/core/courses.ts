@@ -2,6 +2,7 @@
 import { HQ_SLUG } from "../short-links.ts";
 import { type CourseSummary, type Rank, VIEW_SCOPES, type ViewScope, zoneOf } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
+import { sharerCourseIds } from "./sharers.ts";
 import { type Ctx, type Session, brandFor, eligibilityFor, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
 import { type Rights, centerSlugMap, courseCan, hostCenterOf, pubUrl, rightsOf, seriesSlugMap } from "./course-admin.ts";
 import { parseCoverRect } from "./library.ts";
@@ -96,7 +97,7 @@ export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, c.
   FROM courses c`;
 
 export async function memberCourseState(db: D1Database, sub: string | undefined) {
-  const empty = { lastLearned: new Map<string, string>(), partialMinutes: new Map<string, number>(), partialLessons: new Map<string, number>(), started: new Set<string>(), startedHidden: new Set<string>(), hidden: new Set<string>(), enrolled: new Set<string>(), pending: new Set<string>(), pendingOrder: new Map<string, string>(), done: new Map<string, number>(), doneMinutes: new Map<string, number>() };
+  const empty = { sharer: new Set<string>(), lastLearned: new Map<string, string>(), partialMinutes: new Map<string, number>(), partialLessons: new Map<string, number>(), started: new Set<string>(), startedHidden: new Set<string>(), hidden: new Set<string>(), enrolled: new Set<string>(), pending: new Set<string>(), pendingOrder: new Map<string, string>(), done: new Map<string, number>(), doneMinutes: new Map<string, number>() };
   if (!sub) return empty;
   const [e, p, d, st, w, last] = await db.batch([
     db.prepare("SELECT course_id, hidden FROM enrollments WHERE member_sub = ?").bind(sub),
@@ -109,12 +110,13 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
     db.prepare("SELECT course_id, MAX(t) AS t FROM (SELECT course_id, updated_at AS t FROM lesson_watch WHERE member_sub = ? UNION ALL SELECT course_id, completed_at FROM lesson_progress WHERE member_sub = ? UNION ALL SELECT course_id, created_at FROM learning_started WHERE member_sub = ?) GROUP BY course_id").bind(sub, sub, sub),
   ]);
   const keys = (rows: unknown[]) => new Set((rows as { course_id: string }[]).map((r) => r.course_id));
+  const sharer = await sharerCourseIds(db, sub); // 本人分享過的課程：免報名審核直接看（杜杜龍 2026-12-06）
   const pendingOrder = new Map<string, string>();
   for (const r of p.results as { course_id: string; order_id: string }[]) pendingOrder.set(r.course_id, r.order_id);
   const hidden = new Set((e.results as { course_id: string; hidden: number }[]).filter((r) => r.hidden === 1).map((r) => r.course_id));
   const startedRows = st.results as { course_id: string; hidden: number }[];
   const partial = w.results as { course_id: string; m: number; n: number }[];
-  return { lastLearned: new Map((last.results as { course_id: string; t: string }[]).map((r) => [r.course_id, r.t])), partialMinutes: new Map(partial.map((r) => [r.course_id, r.m])), partialLessons: new Map(partial.map((r) => [r.course_id, r.n])), started: new Set(startedRows.map((r) => r.course_id)), startedHidden: new Set(startedRows.filter((r) => r.hidden === 1).map((r) => r.course_id)), hidden, enrolled: keys(e.results), pending: keys(p.results), pendingOrder, done: new Map((d.results as { course_id: string; n: number }[]).map((r) => [r.course_id, r.n])), doneMinutes: new Map((d.results as { course_id: string; m: number }[]).map((r) => [r.course_id, r.m])) };
+  return { sharer, lastLearned: new Map((last.results as { course_id: string; t: string }[]).map((r) => [r.course_id, r.t])), partialMinutes: new Map(partial.map((r) => [r.course_id, r.m])), partialLessons: new Map(partial.map((r) => [r.course_id, r.n])), started: new Set(startedRows.map((r) => r.course_id)), startedHidden: new Set(startedRows.filter((r) => r.hidden === 1).map((r) => r.course_id)), hidden, enrolled: keys(e.results), pending: keys(p.results), pendingOrder, done: new Map((d.results as { course_id: string; n: number }[]).map((r) => [r.course_id, r.n])), doneMinutes: new Map((d.results as { course_id: string; m: number }[]).map((r) => [r.course_id, r.m])) };
 }
 export type MemberState = Awaited<ReturnType<typeof memberCourseState>>;
 /**

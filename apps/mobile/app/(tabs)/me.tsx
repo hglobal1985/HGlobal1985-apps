@@ -141,6 +141,7 @@ export default function MeScreen() {
           <Card style={{ paddingVertical: 0 }}>
             {canManageEditors(member) ? <ListRow icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null}
             {staffAccess.data?.available ? <ListRow icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null}
+            {member.titles.includes("超級管理員") ? <ListRow icon="ribbon-outline" title="分享者與會員綁定" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的成功之路」" onPress={() => router.push("/admin/sharers")} /> : null}
             {member.titles.includes("超級管理員") ? <ListRow icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null}
             {isWeb && member.reviewer ? <ListRow icon="receipt-outline" title="報名審核" subtitle="確認繳費後開通、匯出對帳報表" onPress={() => router.push("/admin/orders")} /> : null}
             {member.reviewer ? <ListRow icon="bar-chart-outline" title="報名與營收報表" subtitle="依中心、課程、月份統計報名與繳費金額，可匯出 Excel" onPress={() => router.push("/admin/report")} /> : null}

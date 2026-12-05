@@ -1,3 +1,4 @@
+import { SharerBindRow } from "@/features/sharers/bind-row";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { CourseDetail, Lesson } from "@/api/client";
@@ -111,6 +112,7 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { 
         </AppText>
         <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`分享者 ${n} 姓名`} maxLength={60} />
         {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
+        <SharerBindRow name={name} />
       </View>
       <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`分享者 ${n}`} />
     </View>
