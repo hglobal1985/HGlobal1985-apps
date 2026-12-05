@@ -24,6 +24,7 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
 /**
  * 全部課程右下角的「＋新增教材」（杜杜龍 2026-11-16）：按一下往上展開兩個選項——「新增課程」與「新增清單（影片／檔案）」；
  * 點選項、點背景或再按一次按鈕都會收起。選項是大膠囊（高 52），單手拇指就按得到。
+ * 按鈕本身只有「＋」符號、不放文字（杜杜龍 2026-12-05），展開時變「✕」；直徑 60 的深綠圓鈕。
  */
 /** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示管理用的「＋新增」鈕。 */
 export function AddMaterialFab(props: { onPick: (k: AddKind) => void; /** 要顯示哪些選項（預設只有新增教材卡；中心頁有權限時加上 schedule）。 */ kinds?: AddKind[] }) {
@@ -62,11 +63,14 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
             ))}
           </Animated.View>
         ) : null}
-        <Pressable accessibilityRole="button" accessibilityLabel={open ? "收起新增選單" : "新增教材"} accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={[styles.fab, { backgroundColor: c.accent }]}>
-          <Ionicons name={open ? "close" : "add"} size={26} color={c.textOnAccent} />
-          <AppText variant="headline" style={{ color: c.textOnAccent }}>
-            {kinds.includes("course") ? "新增教材" : kinds.length === 1 && kinds[0] !== "material" ? OPTIONS.find((o) => o.key === kinds[0])!.label : "新增教材"}
-          </AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={open ? "收起新增選單" : kinds.length === 1 && kinds[0] !== "material" && kinds[0] !== "course" ? OPTIONS.find((o) => o.key === kinds[0])!.label : "新增教材"}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((v) => !v)}
+          style={[styles.fab, { backgroundColor: c.accent }]}
+        >
+          <Ionicons name={open ? "close" : "add"} size={36} color={c.textOnAccent} />
         </Pressable>
       </View>
     </>
@@ -78,5 +82,5 @@ const styles = StyleSheet.create({
   wrap: { position: "absolute", right: space.lg, bottom: space.lg, alignItems: "flex-end", gap: space.sm, zIndex: 21 },
   menu: { alignItems: "flex-end", gap: space.sm },
   option: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.pill, borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  fab: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.pill, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  fab: { width: 60, height: 60, alignItems: "center", justifyContent: "center", borderRadius: 30, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
 });
