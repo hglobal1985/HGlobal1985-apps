@@ -124,6 +124,7 @@ export type MemberState = Awaited<ReturnType<typeof memberCourseState>>;
  * 付費課程的報名是繳費換來的，照常保留；免費課程的報名與「學習過」都是第一次打開時自動完成的，不算資格，要照現在的瀏覽範圍。
  */
 export function keepsAccess(state: MemberState, r: { id: string; price_twd: number; price_tba: number }): boolean {
+  if (state.sharer.has(r.id)) return true; // 本人分享過的課：不受任何瀏覽範圍與條件限制（杜杜龍 2026-12-06）
   if (r.price_twd === 0 && r.price_tba !== 1) return false;
   return state.enrolled.has(r.id) || state.pending.has(r.id) || state.started.has(r.id);
 }
@@ -233,7 +234,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     inviteOnly: row.invite_only === 1,
     inviteHasCode: row.invite_only === 1 && row.invite_code !== "",
     canRoster: false, // 課程頁（courseDetail）再依登入者的權限補上
-    enrollment: state.enrolled.has(row.id) ? "opened" : state.pending.has(row.id) ? "pending" : null,
+    enrollment: state.enrolled.has(row.id) || state.sharer.has(row.id) ? "opened" : state.pending.has(row.id) ? "pending" : null,
     completedLessons: state.done.get(row.id) ?? 0,
     // 學習進度百分比：每一堂都有長度就以「（已完成的長度＋沒看完章節已播放的部分）／總長度」算；有任何一堂沒有長度（例如 YouTube 抓不到時間），改用章節數（已完成章節數＋沒看完章節的播放比例）／章節總數。
     progressPercent:
@@ -296,7 +297,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
   let visible = results;
   if (!all) {
     visible = results.filter((r) => {
-      const mineOnly = state.enrolled.has(r.id) || state.pending.has(r.id) || state.started.has(r.id);
+      const mineOnly = state.sharer.has(r.id) || state.enrolled.has(r.id) || state.pending.has(r.id) || state.started.has(r.id);
       if (isPrivate(r.view_scope)) return mineOnly; // 私密連結：不出現在任何清單（已報名／學習過的學員在「學習中」仍看得到）
       if (!s) return r.view_scope === "all";
       if (scopeAllows(r.view_scope, s) || mine?.admin) return true;
