@@ -524,7 +524,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
             stage?.audio && audioArt ? (
               // 純音檔的封面優先順序（杜杜龍 2026-12-05）：這堂的人物封面照 > 課程封面圖 > 文字封面圖
               <StageFrame>
-                <Image source={{ uri: resolveUrl(audioArt) }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="音檔封面" />
+                <Image source={{ uri: resolveUrl(audioArt) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="音檔封面" />
               </StageFrame>
             ) : (
               <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />

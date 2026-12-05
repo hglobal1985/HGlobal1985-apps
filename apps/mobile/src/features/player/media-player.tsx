@@ -3,6 +3,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@/theme/tokens";
+import { useStageBoxStyle } from "@/ui/stage-frame";
 
 export type MediaPlayerProps = {
   url: string;
@@ -15,6 +16,7 @@ export type MediaPlayerProps = {
 
 /** iOS/Android：expo-video 原生播放（HLS、MP4、音檔皆可）。Web 版見 media-player.web.tsx。 */
 export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlayerProps) {
+  const stageBox = useStageBoxStyle();
   const ended = useRef(false);
   const player = useVideoPlayer(url, (p) => {
     p.loop = false;
@@ -34,14 +36,14 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
   });
   useEventListener(player, "playToEnd", () => onSegmentEnd?.());
   return (
-    <View style={[styles.frame, audio ? styles.audio : styles.video]}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit="contain" fullscreenOptions={{ enable: !audio }} allowsPictureInPicture={!audio} />
+    <View style={[styles.frame, audio ? styles.audio : styles.video, audio ? null : stageBox]}>
+      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit={audio ? "contain" : "cover"} fullscreenOptions={{ enable: !audio }} allowsPictureInPicture={!audio} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   frame: { width: "100%", borderRadius: radius.md, overflow: "hidden", backgroundColor: "#000" },
-  video: { aspectRatio: 16 / 9 },
+  video: {},
   audio: { height: 96 },
 });

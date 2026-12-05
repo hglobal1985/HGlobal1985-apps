@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useState, type ElementRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLayout } from "@/theme/layout";
 
@@ -33,6 +33,27 @@ export const StageFrame = forwardRef<ElementRef<typeof View>, { children?: React
     </View>
   );
 });
+
+/** 舞台的外框樣式（手機固定高度、其他 16:9）：舊版播放器等不走 StageFrame 的地方用它，比例只在這個檔案決定（杜杜龍 2026-12-05）。 */
+export function useStageBoxStyle(): { width: "100%"; aspectRatio?: number; height?: number } {
+  const { size } = useLayout();
+  return size === "compact" ? { width: "100%", height: STAGE_PHONE_H } : { width: "100%", aspectRatio: 16 / 9 };
+}
+
+/**
+ * 「比例不符自動放大填滿」（杜杜龍 2026-12-05 全 App 規則）：外框是什麼比例都不鎖死，內容（影片 iframe 等固定 16:9 的東西）
+ * 依外框大小等比放大到剛好蓋滿，多出的部分裁掉（和圖片的 cover 一樣）。內容用 `ratio`（預設 16:9）。
+ */
+export function FillBox({ children, ratio = 16 / 9 }: { children: ReactNode; ratio?: number }) {
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const cw = box.w && box.h ? Math.max(box.w, box.h * ratio) : 0;
+  const ch = cw ? cw / ratio : 0;
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <View style={cw ? { position: "absolute", width: cw, height: ch, left: (box.w - cw) / 2, top: (box.h - ch) / 2 } : StyleSheet.absoluteFill}>{children}</View>
+    </View>
+  );
+}
 
 /** 手機版課程頁最上方影片／封面區的高度（px）。 */
 export const STAGE_PHONE_H = 180;
