@@ -3,7 +3,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@/theme/tokens";
-import { useStageBoxStyle } from "@/ui/stage-frame";
+import { STAGE_VIDEO_FIT, useStageBoxStyle } from "@/ui/stage-frame";
 
 export type MediaPlayerProps = {
   url: string;
@@ -37,7 +37,7 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
   useEventListener(player, "playToEnd", () => onSegmentEnd?.());
   return (
     <View style={[styles.frame, audio ? styles.audio : styles.video, audio ? null : stageBox]}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit={audio ? "contain" : "cover"} fullscreenOptions={{ enable: !audio }} allowsPictureInPicture={!audio} />
+      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit={STAGE_VIDEO_FIT} fullscreenOptions={{ enable: !audio }} allowsPictureInPicture={!audio} />
     </View>
   );
 }

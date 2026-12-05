@@ -71,7 +71,7 @@
 - 讀取中：整頁 `LoadingView`（灌溉小樹苗）、小塊 `LoadingLadybug`；沒有圖的縮圖／封面：`ThumbFallback`（綠色學士帽）。
 - 封面：`ArtUploader`、`EdmManager`、`LessonArt`＋封面庫；圖片存 R2 前一律 `shrinkImage`；顯示縮圖用 `useThumb()`。
 - 課程資訊卡 `CourseCard`、清單列 `CompactRow`、教材列 `MaterialRow(s)`、遮罩 `LockMask`、登入提示 `LoginPrompt`／`GuestGate`、公告 `BroadcastZone`、加入清單 `HeaderAddToList`／`RowAddToList`、放大看圖 `EdmLightbox`。
-- **影片／封面不鎖比例、比例不符自動放大填滿（杜杜龍 2026-12-05 永久）**：外框尺寸用 `StageFrame`／`useStageBoxStyle()`（手機 150、平板電腦 16:9），內容 `cover`／`FillBox`；Logo、圖示、管理頁裁切預覽除外，細節見 docs/rules/layout-responsive.md。
+- **影片／封面不鎖比例、比例不符自動放大填滿（杜杜龍 2026-12-05 永久）**：外框尺寸用 `StageFrame`／`useStageBoxStyle()`（手機 150、平板電腦 16:9），封面圖 `cover`；**影片播放一律維持原始比例（`STAGE_VIDEO_FIT`，Mux 與 YouTube 同一個值，不放大填滿）**；Logo、圖示、管理頁裁切預覽除外，細節見 docs/rules/layout-responsive.md。
 - 排版：新頁面用 `Screen`＋`useLayout()`（不寫死欄數、不自己乘字體倍數）；手機 390px 優先，另驗 iPad 820×1180 與 1180×820。
 - 管理者專用大面板一律走 `features/admin-parts.tsx`（用到才下載）；圖示名稱寫成字串；伺服器不相依的查詢放同一個 `Promise.all`。
 - 新增任何以中心為鍵的資料表要加進 `center-reconcile.ts` 的 `KEY_COLS`；新增存封面圖的欄位要加進 `usedImageKeys`。
