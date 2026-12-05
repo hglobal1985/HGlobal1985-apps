@@ -27,3 +27,9 @@
 - **音檔人物照在舞台上完整顯示、置中、空白處用同一張照片超級模糊填滿（杜杜龍 2026-12-05，取代「純音檔封面 cover」）**：共用 `BlurredContain`（`ui/stage-frame.tsx`，網頁 CSS blur、App `blurRadius`）；優先用這一堂的**原始完整照片**（`photoUrl`），沒有才用封面圖。新增「照片要完整顯示又不留黑邊」的地方一律用它。
 - 手機舞台高度改為 150px（杜杜龍 2026-12-05，取代 180；他的手機網頁寬約 320，180 剛好等於 16:9 看不出差別）。
 - **影片播放一律維持原始比例、完整顯示不裁切（杜杜龍 2026-12-05，取代上面「影片填滿放大」的部分）**：Mux、YouTube、舊版播放器、原生 App 全部讀同一個值 `ui/stage-frame.tsx` 的 `STAGE_VIDEO_FIT`（contain）。之前只有 Mux（`<video>`）被放大填滿、YouTube（iframe）不會，所以兩種影片比例不一致；統一後手機（舞台高 150）的 16:9 影片左右會有黑邊，平板電腦 16:9 滿版。仍然填滿的只有「封面圖」（EDM）；音檔人物照用 `BlurredContain`；小圓圖（本來就是圓形裁切）。**原則：互相關聯的顯示設定（影片 fit、舞台尺寸、封面）都集中在 `stage-frame.tsx`，不可在各播放器各設一份；要例外必須杜杜龍明說。**
+
+## 影片黑邊用「固定縮圖」超模糊當背景（杜杜龍 2026-12-05，Mux 與 YouTube 統一）
+- 影片維持原始比例播放，左右（或上下）黑邊露出同一支影片的**固定縮圖**，模糊 28px、放大 1.3 倍當背景（`player-layer.web.tsx` 的 `videoBg`）。不用即時畫面（耗電、YouTube iframe 也讀不到）。
+- 來源：YouTube＝`i.ytimg.com/vi/<id>/mqdefault.jpg`；Mux＝`/courses/:cid/lessons/:lid/thumb?time=`（管理者指定的縮圖秒數 `thumbSecond`，沒有＝起點＋20 秒）；都沒有就用這一堂的封面。
+- `<video>` 背景一律透明；YouTube iframe 用 16:9 置中，不自己留黑邊；縮成圓形時不顯示背景。
+- 僅網頁版；原生 App 版待打包時一併做。
