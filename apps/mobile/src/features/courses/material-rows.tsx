@@ -27,7 +27,7 @@ import { SummaryMark } from "./summary-mark";
  * 日期膠囊接在標題最前面、標題最多 2 行、右側分享鈕、列高與字級統一。
  * 用在：教材卡頁的「其他教材」（`FullVersionList`）、寰宇大學系列頁點卡展開的內容（`SeriesCardPanel`）。
  * `MaterialRow`＝單列；`MaterialRows`＝把一份課程所有教材（不含區塊標題、完整版影片）排成一張卡；
- * `listStyle`（預設跟著 `course.isList`）＝清單樣式（日期膠囊、2 行標題、影片分享鈕）；要改教材列的樣子只改這個檔案。
+ * `listStyle`（預設跟著 `course.isList`）＝只決定分享文字用哪個範本（長相兩邊已統一：日期膠囊、2 行標題、右側加入清單＋分享鈕）；要改教材列的樣子只改這個檔案。
  */
 
 /** 教材標了「主題」（杜杜龍 2026-11-19）：圖示右下角加學士帽小徽章；標了「總結」（2026-12-04）加總結（電源）小徽章；沒有自訂圖示時用預設播放圖示加徽章。 */
@@ -60,7 +60,7 @@ export function MaterialRow({ course, lesson, listStyle, playingId, onPlay, onBl
       ) : null}
     </View>
   );
-  const text = ls ? "" : link ? TYPE_INFO[link.linkType!].label : "";
+  const text = ""; // 統一長相（杜杜龍 2026-12-05）：一般課程與純教材的教材列一律同一個樣子（不顯示連結類型文字，類型看左側官方圖示）
   return (
     <CompactRow
       leading={leading}
