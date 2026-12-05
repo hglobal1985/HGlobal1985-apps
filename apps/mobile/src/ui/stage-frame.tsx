@@ -23,14 +23,19 @@ export function useStageMax(): number | undefined {
  */
 export const StageFrame = forwardRef<ElementRef<typeof View>, { children?: ReactNode }>(function StageFrame({ children }, ref) {
   const maxWidth = useStageMax();
+  const { size } = useLayout();
+  const phone = size === "compact" && maxWidth === 720; // 手機（上下排列）固定高度 180（杜杜龍 2026-12-05）；平板、電腦維持 16:9
   return (
     <View style={styles.band}>
-      <View ref={ref} style={[styles.inner, { maxWidth }]}>
+      <View ref={ref} style={[styles.inner, phone ? { aspectRatio: undefined, height: STAGE_PHONE_H } : null, { maxWidth }]}>
         {children}
       </View>
     </View>
   );
 });
+
+/** 手機版課程頁最上方影片／封面區的高度（px）。 */
+export const STAGE_PHONE_H = 180;
 
 const styles = StyleSheet.create({
   band: { backgroundColor: "#000", alignItems: "center" },
