@@ -186,3 +186,5 @@
 - （杜杜龍 2026-12-04）通知欄時間軸 seekto 的秒數是「段內相對秒數」，要加上這一段的起點（segmentOf(t).start）再 engine.seek；不加的話有裁切起點的影片一拖就退回起點。
 - （杜杜龍 2026-12-04）關掉迷你播放器後，課程頁要清掉 playingId（app/course/[id].tsx 的 hadTrack 效果），否則再按同一堂播放鈕沒反應。
 - **橫放真全螢幕（杜杜龍 2026-12-04）**：安卓 Chrome 不准轉橫放時自動進全螢幕，只能先鋪滿視窗（網址列還在）；`player-layer.web.tsx` 在鋪滿狀態下，手指點第一下就升級成真正的全螢幕（`requestFullscreen({navigationUI:"hide"})`）。實機未驗證。
+
+- **直式播放影片的「轉橫式會自動全螢幕」提示，與直式按全螢幕強制橫向（杜杜龍 2026-12-05，網頁版）**：①`player-layer.web.tsx`：觸控裝置、直式、頁面內嵌影片（不含音檔）每支影片開始播放時，在播放器中央顯示大字「轉橫式會自動全螢幕」＋「不再提醒」按鈕，3 秒自動消失；按「不再提醒」存 `localStorage hglobal:learn:rotate-hint-off`＝1，之後不再顯示。②`engine.web.ts` 的 `toggleFullscreen`：進入全螢幕後 `screen.orientation.lock("landscape")` 強制橫向，退出全螢幕（`fullscreenchange`）解除；不支援的瀏覽器（iPhone Safari）自動略過。原生 App 版等打包時一起做。

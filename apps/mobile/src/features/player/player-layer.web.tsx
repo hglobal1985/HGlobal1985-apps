@@ -19,6 +19,7 @@ import { PipHelp } from "./pip-help";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 
 /** 頁面往下滑多少像素，影片就完全縮成迷你播放器。 */
+const ROTATE_HINT_OFF = "hglobal:learn:rotate-hint-off";
 const SHRINK_PX = 140;
 
 
@@ -49,6 +50,9 @@ export function PlayerLayer() {
   const dismissed = useRef(false); // 使用者在橫放時自己按了縮小／退出全螢幕：這次橫放不再自動進入
   const realFs = useRef(false);
   const [pFull, setPFull] = useState(false);
+  // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。
+  const [rotateHint, setRotateHint] = useState(false);
+  const hintKey = useRef("");
   // 往下滑頁面時，內嵌影片慢慢縮成迷你播放器（杜杜龍 2026-11-24）：scrollP＝頁面捲動的進度（0～1）、shrinkC＝畫面上平滑後的進度；
   // 暫停播放且手機橫放（空間不夠）也直接縮成迷你。shrunk＝已完全縮成迷你播放器（顯示三顆按鈕、可拖曳）。
   const scrollP = useRef(0);
@@ -148,6 +152,22 @@ export function PlayerLayer() {
   // 杜杜龍 2026-11-17：LINE 等 App 內建瀏覽器也一律封鎖（不再有「第一次播放前放行」的例外），使用者要改用系統瀏覽器開啟才能播放（見紅色警示條）。
   const justSwitched = () => engine.recentlySwitched();
   const t = s.track;
+  useEffect(() => {
+    if (!s.playing || !t || t.mode === "audio" || hintKey.current === t.key) return;
+    hintKey.current = t.key;
+    try {
+      if (localStorage.getItem(ROTATE_HINT_OFF) === "1") return;
+    } catch {
+      /* 讀不到就照常提醒 */
+    }
+    if (!window.matchMedia?.("(pointer: coarse)").matches || window.matchMedia("(orientation: landscape)").matches || fullRef.current) return;
+    setRotateHint(true);
+  }, [s.playing, t?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!rotateHint) return;
+    const id = setTimeout(() => setRotateHint(false), 3000);
+    return () => clearTimeout(id);
+  }, [rotateHint]);
   const isAudio = t?.mode === "audio";
   const inlineSlot = !!t && s.slotKey === t.key;
   // 影片／YouTube：在課程頁內嵌，其餘時間是浮動小視窗；純音檔只有「縮小」時才有畫面（小圓圖）。
@@ -457,6 +477,25 @@ export function PlayerLayer() {
       </div>
       {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
       {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: "auto" }} aria-hidden /> : null}
+      {rotateHint && mini === "off" && !pFull ? (
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(0,0,0,0.55)", pointerEvents: "none" }} role="status">
+          <div style={{ color: "#fff", font: "800 22px/1.25 sans-serif", textAlign: "center", textShadow: "0 1px 4px rgba(0,0,0,0.9)", padding: "0 12px" }}>轉橫式會自動全螢幕</div>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                localStorage.setItem(ROTATE_HINT_OFF, "1");
+              } catch {
+                /* 存不了就只關這一次 */
+              }
+              setRotateHint(false);
+            }}
+            style={{ pointerEvents: "auto", minHeight: 40, padding: "0 16px", borderRadius: 999, border: "2px solid #fff", background: "transparent", color: "#fff", font: "700 15px sans-serif" }}
+          >
+            不再提醒
+          </button>
+        </div>
+      ) : null}
       {s.loading && !s.error ? (
         // 讀取中瓢蟲（杜杜龍 2026-12-04）：大播放器、迷你播放器、小圓圖都疊在影片正中央，轉到真的開始播放為止。
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", background: "rgba(0,0,0,0.25)" }}>
