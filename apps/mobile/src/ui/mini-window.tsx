@@ -177,7 +177,8 @@ export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowCon
       {visible && mine && area.w && morphing ? (
         <View pointerEvents="none" style={{ position: "absolute", left: mx, top: my, width: mwid, height: mhei }}>
           <GradientFrame width={mwid} height={mhei} radius={mrad} flush>
-            <View style={{ width: "100%", height: "100%", overflow: "hidden" }}>{collapsed ? circleContent : windowContent}</View>
+            {/* 變形途中一律畫不旋轉的畫面：小圓圖的旋轉封面在非正方形框裡會歪掉 */}
+            <View style={{ width: "100%", height: "100%", overflow: "hidden" }}>{windowContent}</View>
           </GradientFrame>
         </View>
       ) : null}
