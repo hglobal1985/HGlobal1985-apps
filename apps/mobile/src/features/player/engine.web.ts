@@ -12,8 +12,9 @@ import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from 
  * 畫面位置由 player-layer.web.tsx 決定（課程頁內嵌／右下角浮動小視窗）。
  *
  * 背景播放（杜杜龍 2026-12-05 整段重做）：Mux 影片＝「聲音由 <audio> 當主播放器、<video> 只負責畫面（靜音）」兩個元件從頭到尾同時存在，
- * 不再有「縮小瀏覽器才交接」的動作：手機瀏覽器縮小／鎖螢幕時會暫停有畫面的 <video>，但不會暫停正在播放的 <audio>，
- * 所以聲音、通知欄控制器、進度全由 <audio> 管，永遠不被中斷；<video> 被暫停只是畫面停住，回到瀏覽器馬上對齊 <audio> 的秒數。
+ * 不再有「縮小瀏覽器才交接」的動作：手機 Chrome 縮小／鎖螢幕時，只要播放元件裡「有影像軌」就會暫停它、而且不准程式自己接回（要使用者按通知欄）；
+ * 純聲音不受限制。所以 <audio> 只載入 Mux 的「純聲音串流」（見 audioRendition），元件裡完全沒有影像，縮小後跟純音檔一樣在通知欄繼續播；
+ * 聲音、通知欄控制器、進度全由 <audio> 管；<video> 被暫停只是畫面停住，回到瀏覽器馬上對齊 <audio> 的秒數。
  * 其他情況（音檔、一般影片檔）仍是單一 <video> 元件。
  */
 let snap: Snapshot = EMPTY;
@@ -48,12 +49,6 @@ let hlsAudio: HlsLike | null = null;
 let slotEl: HTMLElement | null = null;
 let ytFrame: HTMLIFrameElement | null = null;
 let endedFlag = false;
-/** 使用者（畫面按鈕、通知欄）最後一次下暫停指令的時間；瀏覽器自己暫停就不是這個。 */
-let userPauseAt = 0;
-/** 頁面剛縮小到背景的時間，以及這次縮小已自動接回播放的次數（避免和系統搶來搶去）。 */
-let lastVisibleAt = Date.now(); // 頁面「還看得到」的最後時間（每秒更新；縮小時瀏覽器可能先暫停聲音、後才通知頁面被隱藏，所以不能靠隱藏事件的時間）
-let autoResumes = 0;
-if (typeof window !== "undefined") setInterval(() => !document.hidden && (lastVisibleAt = Date.now()), 1000);
 let lastSession = 0;
 /** 使用者想要「播放中」：只有使用者自己按暫停（或播完）才會變 false；瀏覽器因為切到背景而自動暫停不算。 */
 let intent = false;
@@ -116,25 +111,6 @@ function wire(el: HTMLMediaElement) {
   });
   el.addEventListener("pause", () => {
     if (!mine()) return;
-    // 縮小瀏覽器的前 8 秒內，不是使用者下的暫停（瀏覽器／系統自己暫停）＝自動接回播放，使用者不必再按（杜杜龍 2026-12-05）；
-    // 最多接 3 次，免得和系統（來電、其他 App 搶聲音）搶來搶去。
-    if (dual && intent && document.hidden && !endedFlag && Date.now() - userPauseAt > 1500 && Date.now() - lastVisibleAt < 8000 && autoResumes < 3) {
-      autoResumes++;
-      perfMark(`背景自動接回${autoResumes}`);
-      // 150 毫秒、0.9 秒、2.2 秒各試一次，只要還在背景、還是暫停、使用者沒有按暫停就再播（第一次可能被系統擋）
-      for (const ms of [150, 900, 2200]) {
-        setTimeout(() => {
-          if (!document.hidden || !el.paused || snap.track === null || Date.now() - userPauseAt < 1500) return;
-          void el.play().catch(() => perfMark("背景接回被拒"));
-          try {
-            navigator.mediaSession.playbackState = "playing";
-          } catch {
-            /* 沒有 Media Session 就算了 */
-          }
-        }, ms);
-      }
-      return;
-    }
     // 主播放器的任何暫停＝真的暫停（使用者、通知欄、來電…）；<video> 因為背景被瀏覽器暫停不算（它不是主播放器）。
     intent = false;
     setSessionState("paused");
@@ -323,6 +299,25 @@ function startDog(el: HTMLMediaElement, myLoad: number) {
   startDogs.set(el, id);
 }
 
+/**
+ * Mux 的主清單把「聲音」和「畫面」分成兩條串流（#EXT-X-MEDIA:TYPE=AUDIO，各有高／中／低音質）。
+ * 背景播放的關鍵（杜杜龍 2026-12-05）：聲音主播放器只載入「聲音那一條」，<audio> 裡就完全沒有影像軌，
+ * 手機 Chrome 縮小時不會暫停它（載入整份主清單時 hls.js 會把影像也塞進 <audio>，縮小就被暫停、要手動按通知欄）。
+ * 選「中」音質（約 130 kbps，講課聽起來清楚、一小時約 60 MB）；找不到（舊格式、聲音畫面混在一起）就回傳 null，退回整份主清單。
+ */
+async function audioRendition(master: string): Promise<string | null> {
+  try {
+    const res = await fetch(master);
+    if (!res.ok) return null;
+    const lines = (await res.text()).split(/\r?\n/).filter((l) => l.startsWith("#EXT-X-MEDIA:") && l.includes("TYPE=AUDIO") && l.includes('URI="'));
+    const pick = lines.find((l) => /GROUP-ID="[^"]*-med-/.test(l)) ?? lines.find((l) => l.includes("DEFAULT=YES")) ?? lines[0];
+    const uri = pick?.match(/URI="([^"]+)"/)?.[1];
+    return uri ? new URL(uri, master).href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
 function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void, audioOnly = false) {
   const url = urlOf(t);
@@ -452,7 +447,6 @@ function tryAutoPip() {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      autoResumes = 0;
       tryAutoPip();
       ytKeepPlaying();
     } else {
@@ -711,7 +705,14 @@ export const engine = {
       if (dual) v.removeAttribute("autopictureinpicture");
       else v.setAttribute("autopictureinpicture", "");
       if (dual) {
-        attach(audioElement(), t, resumeOf(t), true, (h) => (hlsAudio = h), true); // 主播放器：聲音
+        const myLoad = snap.loadId;
+        const master = urlOf(t);
+        // 主播放器：聲音（只載入純聲音串流；找不到才用整份主清單）
+        void audioRendition(master).then((url) => {
+          if (snap.loadId !== myLoad) return;
+          perfMark(url ? "純聲音串流" : "無純聲音串流");
+          attach(audioElement(), url && t.playback.kind === "hls" ? { ...t, playback: { ...t.playback, url } } : t, resumeOf(t), true, (h) => (hlsAudio = h), true);
+        });
         attach(v, t, resumeOf(t), false, (h) => (hlsVideo = h)); // 畫面：不自己播，由 syncSlave 跟著主播放器
       } else attach(v, t, resumeOf(t), true, (h) => (hlsVideo = h));
       applyRate();
@@ -739,7 +740,6 @@ export const engine = {
   },
   pause() {
     intent = false;
-    userPauseAt = Date.now();
     userPausedLoad = snap.loadId;
     if (snap.track?.mode === "youtube") ytCommand("pauseVideo");
     else active()?.pause();
