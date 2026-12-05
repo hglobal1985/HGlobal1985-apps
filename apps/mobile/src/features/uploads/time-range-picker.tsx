@@ -29,6 +29,9 @@ const clock = (s: number) => {
  * 縮放（杜杜龍 2026-11-17）：獨立的「放大鏡」滑桿專門控制時間軸縮放，預設拉到最左＝整支影片完整顯示在膠卷上（拖一下就能大範圍移動）；
  * 往右拉逐步放大到可以精準到秒。膠卷本身可以左右拖曳，也可以直接點一下膠卷，紅線就跳到那個位置。
  */
+/** 逐格微調：1 格＝1/30 秒（影片實際幀率 24～30，差距很小）。 */
+const FRAME = 1 / 30;
+
 export function TimeRangePicker({
   kind,
   ytId,
@@ -104,7 +107,7 @@ export function TimeRangePicker({
     }
     return clamp(Math.round(best * 10) / 10);
   };
-  const move = (v: number) => setPos(clamp(Math.round(v * 10) / 10));
+  const move = (v: number) => setPos(clamp(kind === "mux" && onUseCover ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10)); // 選縮圖時紅線可以精準到毫秒（逐格微調）
   const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));
   const drag = useRef({ mode: "pan" as "pan" | "scrub", baseVs: 0, px: 0, timer: null as ReturnType<typeof setInterval> | null });
   const stopTimer = () => {
@@ -179,7 +182,7 @@ export function TimeRangePicker({
   useEffect(() => {
     if (!full) setVs(clampVs(pos - span / 2)); // 縮放時以紅線為中心
   }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const at = Math.floor(pos);
+  const at = kind === "mux" && onUseCover ? pos : Math.floor(pos); // 選縮圖時預覽停在精準的那一格，不取整數秒
   const x = (t: number) => (t - vsC) * pps;
   const redX = (pos - vsC) * pps;
   const step = STEPS.find((v) => v * pps >= 52) ?? 3600;
@@ -289,7 +292,13 @@ export function TimeRangePicker({
       </View>
       {onUseCover ? (
         <>
-          <View style={styles.row}>{btn("使用當前封面", () => onUseCover(at))}</View>
+          <View style={styles.row}>
+            {btn("−1格", () => fine(-FRAME))}
+            {btn("+1格", () => fine(FRAME))}
+            {btn("−0.1秒", () => fine(-0.1))}
+            {btn("+0.1秒", () => fine(0.1))}
+          </View>
+          <View style={styles.row}>{btn("使用當前封面", () => (setPlaying(false), onUseCover(Math.round(pos * 1000) / 1000)))}</View>
           {coverNote ? <AppText variant="caption" tone="muted">{coverNote}</AppText> : null}
         </>
       ) : null}
