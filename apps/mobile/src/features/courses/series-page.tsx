@@ -25,17 +25,15 @@ import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CenterListCard } from "./center-list";
 import { SeriesCardTile } from "./series-card-tile";
-import { SeriesCardPanel } from "./series-card-panel";
-import { ExpandGrid } from "./expand-grid";
 import { useSeriesSettings } from "./series-settings";
 import { seriesOrdered } from "./sort";
 import { useCoverStats } from "./cover-stats";
 
-type View_ = "list" | "edm";
+type View_ = "list" | "thumb";
 const GAP = space.md;
 
 /**
- * 系列單頁（杜杜龍 2026-11-19 改版）：照片區（封面圖＋訂閱鈕＋點閱次數）→ 切換「EDM／清單」→
+ * 系列單頁（杜杜龍 2026-11-19 改版）：照片區（封面圖＋訂閱鈕＋點閱次數）→ 切換「清單／縮圖」→
  * 系列裡的「課程卡」與「清單卡」（兩種都有就分兩區）；內容是自動收集的，這裡不能手動新增教材或區塊，點卡片直接進該卡的詳細頁。
  * 超級管理員右上角「編輯」＝編輯模式：系列標題（只改顯示）、是否顯示在「所有系列」、封面圖（直式＋橫式）、
  * 每張卡的 ◀ ▶ 排序與隱藏（隱藏只是不在這個系列頁顯示）。
@@ -48,7 +46,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const { data, error, loading, reload } = useApi<CourseSummary[]>("/courses");
   const artList = useApi<SeriesArt[]>("/series-art");
   const adminList = useApi<CourseSummary[]>(member?.courseRights ? "/admin/courses" : null);
-  const [view, setView] = useState<View_>("edm"); // 每次進入系列頁一律從「縮圖」開始，不記住上次選擇（杜杜龍 2026-11-21）
+  const [view, setView] = useState<View_>("thumb"); // 每次進入系列頁一律從「縮圖」開始，不記住上次選擇（杜杜龍 2026-11-21）
   const [editing, setEditing] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
@@ -138,24 +136,12 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     items.length ? (
       <View style={{ gap: space.sm }}>
         {section(title, items.length)}
-        {editing ? (
-          // 編輯模式：維持原本的排序／隱藏控制，點卡直接進詳細頁
-          <View style={styles.grid}>
-            {tileW(cols)
-              ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
-              : null}
-          </View>
-        ) : (
-          // 一般檢視：點一張卡，在那一列下方原地展開它的教材，其他卡淡化（共用 ExpandGrid，杜杜龍 2026-11-20）
-          <ExpandGrid
-            items={items}
-            keyOf={(x) => x.id}
-            cols={() => cols}
-            gap={GAP}
-            renderCell={(x, { on, dimmed, toggle, width }) => <SeriesCardTile course={x} width={width} selected={on} dimmed={dimmed} onPress={toggle} />}
-            renderPanel={(x) => <SeriesCardPanel course={x} />}
-          />
-        )}
+        {/* 點一張卡＝直接進該課程的詳細頁（和清單點標題一樣，杜杜龍 2026-12-05；不再原地展開教材）；編輯模式多排序／隱藏鈕 */}
+        <View style={styles.grid}>
+          {tileW(cols)
+            ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing={editing} canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
+            : null}
+        </View>
       </View>
     ) : null;
   return (
@@ -215,7 +201,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         ) : null}
         {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
         {!hiddenFromMember && shown.length ? (
-          <SegmentTabs options={[{ key: "edm", label: "EDM" }, { key: "list", label: "清單" }]} value={view} onChange={pick} />
+          <SegmentTabs options={[{ key: "list" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }]} value={view} onChange={pick} />
         ) : null}
         {!hiddenFromMember && view === "list" ? (
           <View style={{ gap: space.md }}>
@@ -223,7 +209,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             {listBlock("清單卡", listCards)}
           </View>
         ) : null}
-        {!hiddenFromMember && view === "edm" ? (
+        {!hiddenFromMember && view === "thumb" ? (
           <View style={{ gap: space.lg }} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
             {gridBlock("課程卡", courseCards, courseCols)}
             {gridBlock("清單卡", listCards, listCols)}
