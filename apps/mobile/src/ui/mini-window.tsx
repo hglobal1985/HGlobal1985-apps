@@ -5,6 +5,7 @@ import { GradientFrame } from "@/ui/gradient-frame";
 import type { Rect } from "@/ui/band-rect";
 import { setMiniPref } from "./mini-pref";
 import { setMorphActive } from "./band-morph";
+import { useEasedToward } from "./ease-toward";
 import { MINI_BAR, MINI_BAR_BG, MINI_BTN, MINI_BTN_COLORS, MINI_BTN_GLYPH_COLOR, MINI_CIRCLE, MINI_GLYPHS, MINI_MARGIN, MINI_POS_KEY, MINI_RADIUS, miniFloatWidth } from "./mini-spec";
 
 type Pos = { x: number; y: number };
@@ -41,7 +42,7 @@ function defaultBottomEdge(h: number): number {
  * 三顆按鈕永遠顯示；手指按住可任意拖曳位置，位置記在本機（與影片迷你播放器共用同一個位置）；小圓圖也能拖曳、點一下恢復小視窗。
  * 尺寸、顏色、時間都來自 ui/mini-spec.ts（影片迷你播放器用同一份）。放在頁面最外層（滿版透明層，只有小視窗本身會接觸摸）。
  */
-export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowContent, circleContent, label, maximizeLabel, onMaximize, onClose, onTap, collapsed: collapsedProp, onCollapsedChange, slotRef, running = true, getBottomEdge, morph, priority = 1 }: {
+export function MiniWindow({ prefKind = "other", visible: visibleProp, opacity = 1, windowContent, circleContent, label, maximizeLabel, onMaximize, onClose, onTap, collapsed: collapsedProp, onCollapsedChange, slotRef, running = true, getBottomEdge, morph, priority = 1 }: {
   /** 縮小狀態記憶分類：純音檔傳 "audio"（另記一份、預設小圓圖）。 */
   prefKind?: "audio" | "other";
   visible: boolean;
@@ -72,6 +73,11 @@ export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowCon
   priority?: number;
 }) {
   const myId = useId();
+  // 縮小／還原的漸變一律等速、最短 MORPH_MS（杜杜龍 2026-12-05：快速上下滑也要看得到形狀慢慢變）；回到頂端還原時也把反向動畫播完再收起。
+  const pEase = useEasedToward(morph?.p ?? 1);
+  const wasShown = useRef(false);
+  const lingering = !!morph && morph.p <= 0.02 && pEase > 0.02 && wasShown.current;
+  const visible = visibleProp || lingering;
   useEffect(() => {
     setWant(myId, visible, priority);
     return () => setWant(myId, false, priority);
@@ -80,6 +86,8 @@ export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowCon
   const mine = win === myId;
   const hasMorph = !!morph;
   const shown = visible && mine;
+  if (visibleProp) wasShown.current = mine;
+  else if (!lingering) wasShown.current = false;
   useEffect(() => {
     if (!hasMorph) return;
     setMorphActive(shown);
@@ -160,8 +168,8 @@ export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowCon
   };
   live.current = { cur, clampPos, onTap, collapsed, restore: () => resize(false) };
   // 縮小途中：外框從封面原本的位置與大小，平順縮到圓球／小視窗的位置（流光大邊框，與影片一致）
-  const t = morph ? Math.min(1, morph.p / 0.98) : 1;
-  const morphing = !!morph?.from && morph.p < 0.98;
+  const t = morph ? Math.min(1, pEase / 0.98) : 1;
+  const morphing = !!morph?.from && pEase < 0.98;
   const tx = cur.x, ty = collapsed ? cur.y : cur.y + MINI_BAR, tw = collapsed ? W : mw, th = collapsed ? W : mh;
   const fr = morph?.from ?? { x: tx + origin.x, y: ty + origin.y, w: tw, h: th };
   const lerp = (a: number, b: number) => Math.round(a + (b - a) * t);

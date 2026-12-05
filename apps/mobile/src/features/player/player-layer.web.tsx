@@ -4,6 +4,7 @@ import { getMiniPref } from "@/ui/mini-pref";
 import { useBandScroll } from "@/ui/band-scroll";
 import { getBandRect } from "@/ui/band-rect";
 import { miniProgress } from "@/ui/collapse-band";
+import { stepToward } from "@/ui/ease-toward";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -58,6 +59,7 @@ export function PlayerLayer() {
   const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
   const scroller = useRef<HTMLElement | null>(null);
   const shrinkC = useRef(0);
+  const shrinkT = useRef(0);
   const [shrunk, setShrunk] = useState(false);
   const [barOn, setBarOn] = useState(true); // 全螢幕控制列：2 秒沒動作自動隱藏，點畫面任意處再顯示
   const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -291,8 +293,8 @@ export function PlayerLayer() {
           const band = slot.parentElement as HTMLElement | null;
           const phoneLand = !!coarseMq?.matches && !!landMq?.matches && window.innerHeight < 520;
           const target = Math.max(scrollP.current, phoneLand && !sn.playing && !fullRef.current ? 1 : 0);
-          shrinkC.current += (target - shrinkC.current) * 0.3;
-          if (Math.abs(target - shrinkC.current) < 0.01) shrinkC.current = target;
+          shrinkC.current = stepToward(shrinkC.current, target, performance.now() - shrinkT.current); // 等速漸變、最短 MORPH_MS：快速滑動也看得到形狀慢慢變
+          shrinkT.current = performance.now();
           const pr = shrinkC.current;
           // 舞台區塊跟著縮矮，頁面的課程文字才看得到更多內容。
           if (band) {
