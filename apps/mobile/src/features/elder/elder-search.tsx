@@ -23,7 +23,7 @@ import { ElderInvite, ElderSeriesHead } from "./elder-heads";
 import { centerKeyOf, centerTitle, eventDays } from "@/features/format";
 import { lessonHref } from "@/lib/lesson-href";
 import type { ChapterItem } from "@/features/courses/chapter-list";
-import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
+import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
 import { onHomeReset } from "@/lib/home-reset";
 import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
@@ -67,6 +67,10 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const { key, all, chapters } = eng;
   const scenes = useSceneSearch(q);
   const itemsOf = useZoneItems(all);
+  // 我的成功之路（杜杜龍 2026-12-06）：本人分享過的課程，每門課一列、同系列不合併；沒有就整張卡不出現。
+  const { member: me } = useSession();
+  const success = useApi<{ courses: CourseSummary[] }>(me ? "/my/success-path" : null);
+  const successRows: Row[] = useMemo(() => (success.data?.courses ?? []).map((x) => ({ key: x.id, title: x.title, count: x.materialCount, rep: x })), [success.data]);
   // 已經在首頁再按一次底部「首頁」＝清掉搜尋字與語音、回到預設畫面（杜杜龍 2026-11-25）。
   useEffect(
     () =>
@@ -95,9 +99,10 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const rows: Row[] = useMemo(() => {
     if (key) return chapters.map((x) => ({ key: x.lesson.id, title: x.lesson.title, rep: x.course, chapter: x }));
     if (mode !== "browse" || !zone) return [];
+    if (zone === "success") return successRows;
     if (sub) return (sub.children ?? []).map((x) => ({ key: x.id, title: x.title, count: x.materialCount, rep: x }));
     return itemsOf(zone);
-  }, [key, chapters, mode, zone, sub, itemsOf]);
+  }, [key, chapters, mode, zone, sub, itemsOf, successRows]);
   // 「繼續上課」只出現在至尊首頁的初始畫面：搜尋中、找不到課程、分類裡都不顯示（杜杜龍 2026-11-25）。
   const cont = mode === "home" && !q.trim() && !sub ? lastCourse(courses.data ?? []) : null;
   const searching = q.trim().length > 0;
@@ -176,7 +181,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   // 不論有沒有結果、是否在聽，搜尋框永遠是同一個位置的同一個元件，才不會中斷輸入。
   const pad = { paddingHorizontal: space.md };
   // 進入分類後：標題條固定在搜尋框下面（不隨清單捲走）、背景有該分類的浮水印大圖示（杜杜龍 2026-11-24，選 E 款）。
-  const zoneDef = ELDER_ZONES.find((z) => z.id === zone);
+  const zoneDef = zone === "success" ? ELDER_SUCCESS_ZONE : ELDER_ZONES.find((z) => z.id === zone);
   const inZone = mode === "browse" && !searching && !!zoneDef;
   // 進入「中心」之後：四個分頁（EDM／課表／重播／列表）改成可展開的區塊（杜杜龍 2026-11-24）。
   const centerPage = inZone && zone === "centers" && !!sub;
@@ -187,6 +192,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
               <ElderSeriesHead key={seriesName} series={seriesName} title={sub!.title} />
             ) : mode === "browse" && !searching && !zone ? (
               <View style={{ gap: space.md }}>
+                {successRows.length ? <ElderZoneCard zone={ELDER_SUCCESS_ZONE} count={successRows.length} onPress={() => (setSub(null), setZone("success"))} /> : null}
                 {ELDER_ZONES.map((z) => (
                   <ElderZoneCard key={z.id} zone={z} count={itemsOf(z.id).reduce((n, x) => n + x.count, 0)} onPress={() => (setSub(null), setZone(z.id))} />
                 ))}
