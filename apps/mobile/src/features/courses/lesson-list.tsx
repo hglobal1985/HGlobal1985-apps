@@ -126,12 +126,15 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
         <View style={{ gap: space.sm }}>
           {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}</Card> : null}
           {visibleBlocks.map((b) => (
-            <Card key={b.head.id} style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
+            // nativeID＝讓「我的成功之路」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）。
+            <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ scrollMarginTop: 72 } as ViewStyle}>
+            <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
               <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.shortPath} />} />
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}
               {b.head.blockLocked ? <LockMask lines={b.head.lockLines ?? ["目前無法使用"]} /> : null}
             </Card>
+            </View>
           ))}
           {full.length ? <Card style={LIST_CARD}>{full.map(itemRow)}</Card> : null}
         </View>

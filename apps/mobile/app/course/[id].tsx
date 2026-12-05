@@ -467,6 +467,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           locked={allLocked}
           lockedLines={[lockedText, ...(needRank ? [needRank] : [])]}
           albumFocus={album}
+          openBlock={block}
           miniCover={<CourseMiniCover course={course} />}
           hideCover={hideTop}
         />

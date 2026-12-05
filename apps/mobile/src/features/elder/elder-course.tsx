@@ -104,9 +104,27 @@ function ElderLock({ lines }: { lines?: string[] }) {
 }
 
 /** 區塊清單：每個區塊一張大列（標題＋教材數＋展開箭頭），預設全部收起、同一時間只展開一個（與超派模式 BLOCK_BEHAVIOR 一致）。 */
-function BlockList({ lead, blocks, playingId, renderRow, albumFocus }: { albumFocus?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
+function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的成功之路點卡進來：這一堂預設展開並捲到位置（杜杜龍 2026-12-06）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
   const { c } = useTheme();
-  const [open, setOpen] = useState<string | null>(albumFocus ? ALBUM : null);
+  const [open, setOpen] = useState<string | null>(albumFocus ? ALBUM : openBlock ?? null);
+  useEffect(() => {
+    if (!openBlock || typeof document === "undefined") return;
+    setOpen((o) => o ?? openBlock);
+    let tries = 0;
+    let fix: ReturnType<typeof setTimeout> | undefined;
+    const t = setInterval(() => {
+      const el = document.getElementById(`blk-${openBlock}`);
+      if (el) {
+        clearInterval(t);
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        fix = setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 500);
+      } else if (++tries > 33) clearInterval(t);
+    }, 150);
+    return () => {
+      clearInterval(t);
+      if (fix) clearTimeout(fix);
+    };
+  }, [openBlock]);
   const [albumOpen, setAlbumOpen] = useState<string | null>(albumFocus ?? null); // 相簿裡展開的區塊（杜杜龍 2026-11-24）
   const albumGroups = blocks.filter((b) => !!b.head.photoKey && blockPhotoCount(b.head) > 0);
   const albumTotal = albumGroups.reduce((n, b) => n + blockPhotoCount(b.head), 0);
@@ -122,7 +140,7 @@ function BlockList({ lead, blocks, playingId, renderRow, albumFocus }: { albumFo
         const on = open === b.head.id;
         const hasPlaying = b.items.some((l) => l.id === playingId);
         return (
-          <View key={b.head.id} style={{ gap: space.sm }}>
+          <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ gap: space.sm }}>
             <ElderBlockHeader title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
             {on && b.head.blockLocked ? <ElderLock lines={b.head.lockLines} /> : null}
             {on && hasBlockPhotos(b.head) ? (
@@ -196,12 +214,14 @@ export function ElderCourse({
   locked,
   lockedLines,
   albumFocus,
+  openBlock,
   miniCover,
 }: {
   /** 封面縮成圓球／小視窗時裡面顯示的畫面（超派模式同一個 CourseMiniCover）。 */
   miniCover?: ReactNode;
   /** 從搜尋的「場景」結果進來：直接展開相簿的這個區塊（杜杜龍 2026-11-24）。 */
   albumFocus?: string;
+  openBlock?: string;
   course: CourseDetail;
   /** 播放器（還沒播放為 null）。 */
   player: ReactNode;
@@ -289,6 +309,7 @@ export function ElderCourse({
             {blockMode ? (
               <BlockList
                 albumFocus={albumFocus}
+                openBlock={openBlock}
                 lead={blocks.lead}
                 blocks={blocks.blocks}
                 playingId={playingId}
