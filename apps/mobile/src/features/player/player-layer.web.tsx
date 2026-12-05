@@ -320,7 +320,10 @@ export function PlayerLayer() {
   useEffect(() => {
     const onScroll = (e: Event) => {
       const el = e.target as HTMLElement | null;
-      if (!el || el === (document as unknown) || el.clientHeight < 200 || el.scrollHeight - el.clientHeight < 40) return; // 只看頁面主要的上下捲動區
+      // 頁面主要捲動區（data-stable-gutter）一律算：影片舞台縮矮的瞬間內容變短、「可捲高度」會短暫小於 40，原本因此漏掉這次捲動事件，
+      // 縮小進度停在舊值（杜杜龍 2026-12-06 錄影：很慢很慢捲動時迷你播放器與封面來回錯亂）；與 band-scroll.web.ts 同一個判斷。
+      if (!el || el === (document as unknown)) return;
+      if (!el.hasAttribute?.("data-stable-gutter") && (el.clientHeight < 200 || el.scrollHeight - el.clientHeight < 40)) return; // 其他捲動區要夠高、真的能捲才算
       scroller.current = el;
       scrollP.current = Math.min(1, Math.max(0, el.scrollTop / SHRINK_PX));
     };

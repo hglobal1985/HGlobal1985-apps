@@ -34,3 +34,4 @@
 - `<video>` 背景一律透明；YouTube iframe 用 16:9 置中，不自己留黑邊；縮成圓形時不顯示背景。
 - 僅網頁版；原生 App 版待打包時一併做。
 - **很慢下滑封面跳來跳去（杜杜龍 2026-12-06 錄影）**：頁面主要捲動區（`[data-stable-gutter]`）加 `overflow-anchor: none`（`packages/ui/src/lib/stable-scrollbar.ts`）。封面隨捲動縮矮時瀏覽器的捲動錨定會把位置往回補，慢滑每步都被補回而在迷你／展開間循環。手機實機待驗證。
+- **慢速捲動錯亂的第二個原因（杜杜龍 2026-12-06 錄影）**：`player-layer.web.tsx` 聽捲動事件時，沒有像 `band-scroll.web.ts` 那樣讓 `data-stable-gutter` 的主捲動區一律算；影片舞台縮矮瞬間「可捲高度」小於 40 就漏掉事件，縮小進度停在舊值。現已同一個判斷。兩處的捲動區篩選要保持一致。
