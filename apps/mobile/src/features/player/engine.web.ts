@@ -467,6 +467,27 @@ if (typeof document !== "undefined") {
 }
 
 // ---- 通知欄／鎖定畫面（Media Session）----
+/**
+ * 這一堂 Mux 影片的固定縮圖（和「縮圖」分頁同一張：管理者指定的秒數，沒指定＝起點＋20 秒）。
+ * 通知欄封面與影片黑邊的模糊背景共用；同一堂只問一次伺服器。
+ */
+const thumbCache = new Map<string, Promise<string | null>>();
+export function lessonThumb(t: Track): Promise<string | null> {
+  if (t.mode !== "video" || t.playback.kind !== "hls") return Promise.resolve(null);
+  const time = t.thumbSecond ?? (t.playback.start ?? 0) + 20;
+  const k = `${t.key}|${time}`;
+  let p = thumbCache.get(k);
+  if (!p) {
+    p = api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${time}`)
+      .then((r) => r.url)
+      .catch(() => {
+        thumbCache.delete(k); // 失敗不記住，下次再問
+        return null;
+      });
+    thumbCache.set(k, p);
+  }
+  return p;
+}
 function artworkList(src: string | null): MediaImage[] {
   const abs = (u: string) => (/^(https?:|blob:|data:)/.test(u) ? u : `${location.origin}${u.startsWith("/") ? "" : "/"}${u}`);
   return [{ src: src ? abs(src) : `${location.origin}/icon-512.png` }];
@@ -497,6 +518,14 @@ function setupSession(t: Track) {
   // Mux（dual）不註冊：瀏覽器看到這個動作會在縮小時自動把「靜音的畫面元件」開成浮動視窗，反而中斷聲音。
   if (t.mode === "video" && !(t.playback.kind === "hls")) set("enterpictureinpicture" as MediaSessionAction, () => engine.togglePip());
   else set("enterpictureinpicture" as MediaSessionAction, null);
+  // Mux 影片：通知欄封面＝這一堂影片的縮圖（杜杜龍 2026-12-05：用 App 裡這支影片指定或預設的封面，不用課程 EDM）；
+  // 這一堂有自己上傳的封面就用它（上面已設定）。拿到後固定不換。
+  if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) {
+    void lessonThumb(t).then((url) => {
+      if (!url || snap.track?.key !== t.key) return;
+      ms.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: url, sizes: "480x270", type: "image/jpeg" }] });
+    });
+  }
   // 純音檔：優先使用音檔內嵌的專輯封面（沒有就維持課程 EDM）。
   if (t.mode === "audio" && !t.ownArt) {
     void embeddedCover(urlOf(t)).then((blobUrl) => {
