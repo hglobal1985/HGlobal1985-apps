@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api, download, type CourseDetail, type Roster, type RosterRow } from "@/api/client";
@@ -122,7 +123,9 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
             上手白金：{d.uplineAvailable ? (r.uplinePlatinum ?? "—") : "未提供"}　上手鑽石：{d.uplineAvailable ? (r.uplineDiamond ?? "—") : "未提供"}
           </AppText>
           {r.status !== "rejected" ? (
-            <View style={{ alignSelf: "flex-end" }}>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm, flexWrap: "wrap" }}>
+              {/* 待審核的直接在名單裡審核（杜杜龍 2026-12-06）：開啟這筆報名的審核畫面（確認繳費、VIP、退回、暫緩） */}
+              {r.status === "pending" ? <Button label="審核" icon="checkmark-circle" onPress={() => (onClose(), router.push(`/admin/orders/${r.orderId}` as never))} /> : null}
               <Button variant="cancel" label="移除資格" icon="person-remove-outline" onPress={() => remove(r)} />
             </View>
           ) : null}
