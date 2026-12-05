@@ -15,8 +15,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const [idx, links] = await Promise.all([sharerIndex(ctx.db), ctx.db.prepare("SELECT name_key, sharer_name, member_sub, member_name FROM sharer_links").all<Link>()]);
       const linked = new Map(links.results.map((l) => [l.name_key, l]));
-      const sharers = [...idx.entries()]
-        .map(([k, e]) => ({ key: k, name: e.name, courses: e.courses.size, lessons: e.lessons, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+      // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
+      const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
+      for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
+      const sharers = rows
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },
@@ -120,9 +123,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const ids = await sharerCourseIds(ctx.db, s.sub);
       if (!ids.size) return { courses: [] };
       const all = (await listCourses(ctx, false)).filter((c) => ids.has(c.id));
-      // 每門課附上「他分享的第一堂」所在的區塊編號（shareBlock）：前端點卡片直接跳到那一堂（杜杜龍 2026-12-06）。
+      // 每門課附上「他分享的第一堂」所在的區塊編號（shareBlock）與那一堂的編號（shareLesson）：前端點卡片直接跳到那一堂，
+      // 只把那一列教材標成金色（杜杜龍 2026-12-05：不要框整個區塊）。
       const keys = new Set((await ctx.db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(s.sub).all<{ name_key: string }>()).results.map((r) => r.name_key));
       const blockOf = new Map<string, string>();
+      const lessonOf = new Map<string, string>();
       if (all.length) {
         const mark = all.map(() => "?").join(",");
         const { results } = await ctx.db
@@ -132,11 +137,13 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const head = new Map<string, string>();
         for (const r of results) {
           if (r.kind === "section") head.set(r.course_id, r.id);
-          if (blockOf.has(r.course_id) || !head.has(r.course_id)) continue;
-          if ([r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)].some((n) => n.trim() && keys.has(nameKey(n)))) blockOf.set(r.course_id, head.get(r.course_id)!);
+          if (lessonOf.has(r.course_id) || r.kind === "section") continue;
+          if (![r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)].some((n) => n.trim() && keys.has(nameKey(n)))) continue;
+          lessonOf.set(r.course_id, r.id);
+          if (head.has(r.course_id)) blockOf.set(r.course_id, head.get(r.course_id)!);
         }
       }
-      return { courses: all.map((c) => ({ ...c, shareBlock: blockOf.get(c.id) ?? null })) };
+      return { courses: all.map((c) => ({ ...c, shareBlock: blockOf.get(c.id) ?? null, shareLesson: lessonOf.get(c.id) ?? null })) };
     },
   ],
 ];

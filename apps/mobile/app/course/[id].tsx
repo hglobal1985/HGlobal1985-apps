@@ -1,5 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { showUrlAlias } from "@/lib/url-alias";
+import { useScrollToMark } from "@/features/courses/share-mark";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -56,8 +57,8 @@ const isWeb = Platform.OS === "web";
  * 點章節＝原地播放（杜杜龍 2026-11-16）：上方的 EDM 換成播放器（同一個位置），章節清單不動；網址的 ?lesson=章節編號 記住播放哪一堂，舊的 /learn/… 網址會轉到這裡。
  */
 export default function CourseRoute() {
-  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; album?: string }>();
-  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} album={params.album} chapter={chapterFromParams(params)} />;
+  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; mark?: string; album?: string }>();
+  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
 }
 
 /** 課程介紹頁本體（/course/編號 與課程專屬網址 /中心縮寫/英譯姓名-編號 共用）。 */
@@ -67,8 +68,9 @@ export function chapterFromParams(params: Record<string, unknown>): number | und
   return k ? Number(k) : undefined;
 }
 
-export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; album?: string }) {
+export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的成功之路：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
   const { member, ready, invalidate } = useSession();
+  useScrollToMark(mark, block); // 我的成功之路點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   const { c } = useTheme();
   // 至尊模式（杜杜龍 2026-11-24）：沒有管理員編輯模式，版面改成 ElderCourse（上課／介紹兩頁）。
   const profile = useModeProfile();
@@ -444,8 +446,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           path={course.shortPath ? `/${course.shortPath}` : `/course/${course.id}`}
           course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
           list={course.isList ? { title: course.title } : undefined}
-          // 返回＝回到「實際所屬的上一層」（杜杜龍 2026-11-24）：中心主辦的課程回該中心首頁、清單卡回卡片清單，不管是從哪裡點進來（例如首頁的繼續播放）。
-          backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
+          // 沒有上一頁時返回的「上一層」：清單卡回卡片清單；課程一律回寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁）。
+          backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         />
         {/* 課程頁封面只留點閱數、不放訂閱鈕（杜杜龍 2026-11-24：報名＝自動訂閱）。 */}
         <ElderCourse
@@ -469,6 +471,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
           lockedLines={[lockedText, ...(needRank ? [needRank] : [])]}
           albumFocus={album}
           openBlock={block}
+          markLesson={mark}
           miniCover={<CourseMiniCover course={course} />}
           hideCover={hideTop}
         />
@@ -485,8 +488,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
         path={course.shortPath ? `/${course.shortPath}` : `/course/${course.id}`}
         course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
         list={course.isList ? { title: course.title } : undefined}
-        // 直接從分享網址進來時，返回鍵回到「上一層」：中心主辦的課程＝該中心專屬頁；總部課程＝全部課程（杜杜龍 2026-11-17）。
-        backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : course.hostCenter ? `/courses?center=${encodeURIComponent(course.hostCenter)}` : "/courses"}
+        // 直接從分享網址進來時，返回鍵回到「上一層」：課程一律＝寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁，原 2026-11-17 規則作廢）。
+        backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
         extra={
           manages && mode === "view" ? (
@@ -603,7 +606,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
         ) : null}
         {(editing && canEditContent) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
           <View>
-          <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} />
+          <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked ? (
             <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
           ) : null}
@@ -623,7 +626,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
               {listLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} />
               ) : (
-              <FullVersionList course={blockView} openBlock={block} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList course={blockView} openBlock={block} markLesson={mark} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && materialsLocked ? (

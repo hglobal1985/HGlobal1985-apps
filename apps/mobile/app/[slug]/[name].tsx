@@ -47,7 +47,7 @@ export default function CourseUrl() {
 }
 
 function CourseUrlInner() {
-  const params = useLocalSearchParams<{ slug: string; name: string; lesson?: string }>();
+  const params = useLocalSearchParams<{ slug: string; name: string; lesson?: string; block?: string; mark?: string }>();
   const { slug, name, lesson } = params;
   const { data, error, loading, reload } = useApi<{ courseId?: string; recipeId?: string }>(`/short-links/${slug}/${name}`);
   if (loading && !data)
@@ -64,5 +64,5 @@ function CourseUrlInner() {
     );
   if (/\d/.test(slug ?? "")) rememberCourseUrl(`${slug}/${name}`);
   if (data.recipeId) return <RecipePage id={data.recipeId} />; // 食譜短網址 /icook/001（前綴在設定頁可改）
-  return <CourseDetailScreen id={data.courseId!} lesson={lesson} chapter={chapterFromParams(params)} />;
+  return <CourseDetailScreen id={data.courseId!} lesson={lesson} block={params.block} mark={params.mark} chapter={chapterFromParams(params)} />;
 }

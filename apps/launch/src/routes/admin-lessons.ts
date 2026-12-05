@@ -7,7 +7,7 @@ import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
-import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const adminLessonRoutes: [string, RegExp, Handler][] = [
@@ -125,17 +125,12 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/admin\/sharer-names$/,
     async (ctx) => {
-      // 分享者姓名打字建議：行動大學裡已經用過的分享者與主講人姓名（去重、用得多的在前）。日後講師名單（講師資料表）建好，改由那邊提供。
+      // 分享者姓名打字建議：行動大學裡已經用過的分享者（第 1 位與「其他分享者」）、主講人姓名，加上已綁定會員的分享者名字（去重）。
+      // 已綁定的排最前面、其餘用得多的在前（杜杜龍 2026-12-05 回報：已綁定的人打字時不會出現關聯詞——原本漏了其他分享者、主題教材與只有綁定紀錄的名字）。
       const s = requireMember(ctx);
       if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
-      const { results } = await ctx.db
-        .prepare(
-          "SELECT name, COUNT(*) AS n FROM (SELECT sharer AS name FROM lessons WHERE kind IN ('chapter', 'material') AND is_speaker = 0 UNION ALL SELECT teacher AS name FROM courses) WHERE name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY n DESC, name LIMIT 20",
-        )
-        .bind(q)
-        .all<{ name: string; n: number }>();
-      return results.map((r) => r.name);
+      return sharerNameHints(ctx.db, q);
     },
   ],
   [

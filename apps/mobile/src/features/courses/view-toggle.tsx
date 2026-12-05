@@ -4,18 +4,19 @@ import { AppText } from "@/ui/text";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 
-export type CourseViewMode = "series" | "chapter" | "center";
+export type CourseViewMode = "series" | "chapter";
 
 /**
  * 課程清單的顯示模式切換（右邊兩顆圖示，放在分類下拉旁）：
- * ▦ 系列＝一個系列一張封面；☰ 章節＝一堂課一列；🏢 中心＝依主辦中心分類（取代舊的中心下拉）。目前的模式反白（深綠底白圖示）。
+ * ▦ 系列＝一個系列一張封面；☰ 章節＝一堂課一列。目前的模式反白（深綠底白圖示）。
+ * 「🏢 教育中心」分類方式已永久移除（杜杜龍 2026-12-05），不要加回來；中心改從「寰宇教育中心」專區進入。
  */
 /**
- * wide＝平板（直橫式）與手機橫放（杜杜龍 2026-11-18）：三顆各自獨立的按鈕＋文字，按鈕之間留間距；手機直式維持三顆圖示併成一組。
+ * wide＝平板（直橫式）與手機橫放（杜杜龍 2026-11-18）：各自獨立的按鈕＋文字，按鈕之間留間距；手機直式維持圖示併成一組。
  */
 export function ViewToggle({ value, onChange, wide = false }: { value: CourseViewMode; onChange: (v: CourseViewMode) => void; wide?: boolean }) {
   const { c } = useTheme();
-  const item = (mode: CourseViewMode, icon: "grid-outline" | "list-outline" | "business-outline", label: string) => {
+  const item = (mode: CourseViewMode, icon: "grid-outline" | "list-outline", label: string) => {
     const on = value === mode;
     if (wide)
       return (
@@ -37,14 +38,12 @@ export function ViewToggle({ value, onChange, wide = false }: { value: CourseVie
       <View style={styles.wideWrap} accessibilityRole="radiogroup">
         {item("series", "grid-outline", "所有系列")}
         {item("chapter", "list-outline", "單元")}
-        {item("center", "business-outline", "教育中心")}
       </View>
     );
   return (
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityRole="radiogroup">
       {item("series", "grid-outline", "所有系列")}
       {item("chapter", "list-outline", "單元")}
-      {item("center", "business-outline", "教育中心")}
     </View>
   );
 }

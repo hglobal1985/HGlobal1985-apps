@@ -12,10 +12,10 @@ import { flashText } from "@/ui/flash-notice";
 export type MemberHit = { sub: string; name: string; legalName: string; avatar: string | null; center: string };
 
 /**
- * 把分享者的名字綁到一位會員（方案二，杜杜龍 2026-12-06）：搜尋會員（暱稱或本名）、點選、確認。
+ * 把分享者的名字綁到一位會員（方案二，杜杜龍 2026-12-06）：搜尋會員（本名優先、其次暱稱，杜杜龍 2026-12-05）、點選、確認。
  * 綁定以「名字」為單位：這個名字在所有課程裡一起生效。只有超級管理員（後端檢查）。
  */
-export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClose: () => void; onDone: () => void }) {
+export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClose: () => void; onDone: (m: MemberHit) => void }) {
   const { c } = useTheme();
   const [q, setQ] = useState(name);
   const [hits, setHits] = useState<MemberHit[] | null>(null);
@@ -41,7 +41,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
     try {
       await api("POST", "/admin/sharers/link", { name, memberSub: m.sub, memberName: m.name });
       flashText(`已綁定「${name}」→「${m.name}」`);
-      onDone();
+      onDone(m);
       onClose();
     } catch (e) {
       flashText((e as Error).message);
@@ -52,9 +52,9 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
   return (
     <EditSheet title={`綁定會員：${name}`} onClose={onClose} hideSave>
       <AppText variant="callout" tone="muted">
-        搜尋暱稱或本名（暱稱 2 個字以上可找到所有會員；本名只找得到用過行動大學的會員）。確認姓名與中心再點選，避免同名同姓綁錯人。
+        先列「本名」相符的會員，再列暱稱相符的（本名只找得到用過行動大學的會員；暱稱 2 個字以上可找到所有會員）。確認本名與中心再點選，避免同名同姓綁錯人。
       </AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入暱稱或本名" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
+      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名或暱稱" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
       {q.trim() && hits === null ? <AppText tone="muted">搜尋中…</AppText> : null}
       {hits && !hits.length ? <AppText tone="muted">找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (
@@ -66,13 +66,13 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
             <AppText numberOfLines={1} variant="headline">
               {m.name}
             </AppText>
+            {m.legalName ? (
+              <AppText numberOfLines={1} variant="callout" style={{ fontWeight: "700" }}>{`本名：${m.legalName}`}</AppText>
+            ) : null}
             {m.center ? (
               <AppText numberOfLines={1} variant="caption" tone="muted">
                 {centerTitle(m.center)}
               </AppText>
-            ) : null}
-            {m.legalName ? (
-              <AppText numberOfLines={1} variant="caption" tone="muted">{`本名：${m.legalName}`}</AppText>
             ) : null}
           </View>
         </Pressable>
