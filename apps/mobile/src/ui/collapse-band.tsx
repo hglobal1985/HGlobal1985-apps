@@ -5,6 +5,7 @@ import { setBandExtra } from "@/ui/band-extra";
 import { getBandRect, setBandRect } from "@/ui/band-rect";
 import { resetBandScroll, scrollBandTop, useBandScroll } from "./band-scroll";
 import { MiniWindow } from "./mini-window";
+import { getMiniPref } from "./mini-pref";
 
 /**
  * 「封面區」下滑縮成迷你播放器的模組（杜杜龍 2026-11-24 永久指示：影片播放區和封面區都要，超派、至尊、App、網頁同一份）。
@@ -89,12 +90,12 @@ export function CoverMiniFloat({ cover, enabled = true, label, range = MINI_PX }
   const focused = useIsFocused(); // 堆在後面、沒在看的頁面不出圓球
   const [closed, setClosed] = useState(false);
   // 靜態封面往下滑：一浮出就直接縮到最小的圓球（杜杜龍 2026-11-25）；點圓球才展開成小視窗，回到頂端再往下滑又從圓球開始。
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(getMiniPref() ?? true);
   const p = miniProgress(y, range);
   useEffect(() => {
     if (p <= 0.02) {
       setClosed(false); // 回到頂端就恢復，下次往下滑再浮出
-      setCollapsed(true);
+      setCollapsed(getMiniPref() ?? true); // 回到頂端：恢復成使用者最後選的狀態（沒選過＝小圓圖）
     }
   }, [p]);
   if (!enabled) return null;

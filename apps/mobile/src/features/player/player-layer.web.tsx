@@ -1,5 +1,6 @@
 import { lessonHref } from "@/lib/lesson-href";
 import { MiniWindow } from "@/ui/mini-window";
+import { getMiniPref } from "@/ui/mini-pref";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -47,6 +48,8 @@ export function PlayerLayer() {
   // 往下滑頁面時，內嵌影片慢慢縮成迷你播放器（杜杜龍 2026-11-24）：scrollP＝頁面捲動的進度（0～1）、shrinkC＝畫面上平滑後的進度；
   // 暫停播放且手機橫放（空間不夠）也直接縮成迷你。shrunk＝已完全縮成迷你播放器（顯示三顆按鈕、可拖曳）。
   const scrollP = useRef(0);
+  const prefApplied = useRef(false); // 這一次縮小到底，已套用「最後一次的縮小狀態」
+  const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
   const scroller = useRef<HTMLElement | null>(null);
   const shrinkC = useRef(0);
   const [shrunk, setShrunk] = useState(false);
@@ -292,7 +295,13 @@ export function PlayerLayer() {
           }
           const atMini = pr >= 0.99;
           setShrunk((v) => (v === atMini ? v : atMini));
-          if (pr <= 0 && sn.collapsed) engine.setCollapsed(false); // 回到頁面最上方：小圓圖還原，不留著下次直接變圓
+          if (pr <= 0 && sn.collapsed) engine.setCollapsed(false); // 回到頁面最上方：小圓圖還原
+          if (pr <= 0) prefApplied.current = false;
+          else if (atMini && !prefApplied.current) {
+            prefApplied.current = true; // 每次縮到底只套用一次：照使用者最後一次選的狀態（沒選過＝小視窗）
+            const want = getMiniPref() ?? false;
+            if (want !== sn.collapsed) engine.setCollapsed(want);
+          }
           const m = pr > 0 ? miniRect() : null;
           if (r.width > 0 && pr <= 0) css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
           else if (r.width > 0 && m) {
@@ -308,11 +317,25 @@ export function PlayerLayer() {
           }
         } else if (tr.mode === "audio" && sn.slotKey === tr.key) {
           // 純音檔在課程頁：頁面往下滑過控制列＝自動縮成迷你小視窗（和影片一樣；滑回最上方還原）
-          if (scrollP.current >= 0.99) nextMini = "on";
-          else if (scrollP.current <= 0 && sn.collapsed) engine.setCollapsed(false);
+          if (scrollP.current >= 0.99) {
+            nextMini = "on";
+            if (!prefApplied.current) {
+              prefApplied.current = true; // 純音檔預設小圓圖（和純圖片封面一樣），之後照使用者最後一次選的狀態
+              const want = getMiniPref() ?? true;
+              if (want !== sn.collapsed) engine.setCollapsed(want);
+            }
+          } else if (scrollP.current <= 0) {
+            prefApplied.current = false;
+            if (sn.collapsed) engine.setCollapsed(false);
+          }
         } else if (sn.slotKey !== tr.key && !engine.isPip()) {
           // 影片已經浮到手機桌面（系統浮動視窗）時，頁面內的迷你播放器不顯示，避免出現兩個小視窗。
           nextMini = "on";
+          if (tr.mode === "audio" && audioInit.current !== tr.key) {
+            audioInit.current = tr.key;
+            const want = getMiniPref() ?? true; // 純音檔預設小圓圖（杜杜龍 2026-12-05）
+            if (want !== sn.collapsed) engine.setCollapsed(want);
+          }
           const m = miniRect();
           if (m && tr.mode !== "audio") css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`; // 純音檔沒有影片畫面，小視窗自己放封面
         }
