@@ -315,7 +315,7 @@ export function PlayerLayer() {
             if (atMini) css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`;
             else {
               const f = (a: number, b: number) => Math.round(a + (b - a) * pr);
-              css = `${f(r.left, m.left - FRAME_PAD)}|${f(r.top, m.top - FRAME_PAD)}|${f(r.width, m.width + FRAME_PAD * 2)}|${f(r.height, m.height + FRAME_PAD * 2)}|${sn.collapsed ? 6 : 3}`; // 6＝縮向小圓圖（直接變圓，不先變長方形）
+              css = `${f(r.left, m.left - FRAME_PAD)}|${f(r.top, m.top - FRAME_PAD)}|${f(r.width, m.width + FRAME_PAD * 2)}|${f(r.height, m.height + FRAME_PAD * 2)}|${sn.collapsed ? 6 : 3}${sn.collapsed ? `|${Math.round(MINI_RADIUS + (Math.min(m.width, m.height) / 2 + FRAME_PAD - MINI_RADIUS) * pr)}` : ""}`; // 6＝縮向小圓圖：圓角由矩形的圓角慢慢加大成圓（不用 50%，否則中途會變橢圓）
             }
           } else if (r.width > 0) {
             nextMini = "fade"; // 小視窗剛要出現、還沒量到位置：先留在原處
@@ -360,7 +360,7 @@ export function PlayerLayer() {
         box.style.display = "none";
         return;
       }
-      const [l, tp, w, h, fl] = css.split("|");
+      const [l, tp, w, h, fl, rad] = css.split("|");
       const framed = fl === "3" || fl === "6";
       box.style.setProperty("--pad", framed ? `${FRAME_PAD}px` : "0px");
       Object.assign(box.style, {
@@ -369,7 +369,7 @@ export function PlayerLayer() {
         top: `${tp}px`,
         width: `${w}px`,
         height: `${h}px`,
-        borderRadius: fl === "5" || fl === "6" ? "50%" : fl === "3" ? `${MINI_RADIUS}px` : fl === "4" ? `${Math.max(0, MINI_RADIUS - FRAME_PAD)}px` : "0",
+        borderRadius: fl === "5" ? "50%" : fl === "6" ? `${rad}px` : fl === "3" ? `${MINI_RADIUS}px` : fl === "4" ? `${Math.max(0, MINI_RADIUS - FRAME_PAD)}px` : "0",
         ...frameBoxStyle(framed),
       });
       box.style.animationPlayState = engine.getSnapshot().playing ? "running" : "paused"; // 暫停播放時，外框反光也暫停
