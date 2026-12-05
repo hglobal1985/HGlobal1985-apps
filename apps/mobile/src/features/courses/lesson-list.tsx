@@ -75,6 +75,10 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress }
  * 「其他教材」區塊的清單：外部連結教材（杜杜龍 2026-11-16）——最左側是連結類型的官方 Logo（取代播放鈕）、點一下開啟外部連結、
  * 最右側有「分享」鈕（系統分享選單；文字範本在「設定 > 分享預設值」）。沒有連結的列（完整版課程影片、尚未改版的舊教材）維持原本的播放樣子。
  */
+/** 從「我的成功之路」跳進來時，標出分享者那一堂（杜杜龍 2026-12-06 選方案 3：整列金框＋光暈＋左側金條）。 */
+export const SHARED_GOLD = "#D9A21B";
+const SHARED_FRAME = { borderWidth: 3, borderColor: SHARED_GOLD, ...({ boxShadow: "0 0 0 4px #FFE9A8" } as object) } as ViewStyle;
+
 export function FullVersionList({ course, playingId, onPlay, openBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
@@ -128,7 +132,8 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, layout =
           {visibleBlocks.map((b) => (
             // nativeID＝讓「我的成功之路」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）。
             <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ scrollMarginTop: 72 } as ViewStyle}>
-            <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
+            <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}), ...(openBlock === b.head.id ? SHARED_FRAME : {}) }}>
+              {openBlock === b.head.id ? <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 8, backgroundColor: SHARED_GOLD }} /> : null}
               <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.shortPath} />} />
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}

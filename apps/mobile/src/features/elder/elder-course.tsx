@@ -140,8 +140,8 @@ function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }
         const on = open === b.head.id;
         const hasPlaying = b.items.some((l) => l.id === playingId);
         return (
-          <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ gap: space.sm }}>
-            <ElderBlockHeader title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
+          <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ gap: space.sm }, openBlock === b.head.id ? ({ borderWidth: 3, borderColor: "#D9A21B", borderRadius: 24, padding: 6, borderLeftWidth: 8, boxShadow: "0 0 0 4px #FFE9A8" } as object) : null]}>
+            <ElderBlockHeader tone={openBlock === b.head.id ? "yellow" : undefined} title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
             {on && b.head.blockLocked ? <ElderLock lines={b.head.lockLines} /> : null}
             {on && hasBlockPhotos(b.head) ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`瀏覽本區照片，共 ${blockPhotoCount(b.head)} 張`} onPress={() => (setAlbumOpen(b.head.id), setOpen(ALBUM))} style={[styles.block, { backgroundColor: c.surfaceMuted, borderWidth: 2, borderColor: c.accent }]}>
