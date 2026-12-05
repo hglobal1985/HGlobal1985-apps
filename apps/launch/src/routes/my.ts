@@ -427,7 +427,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return results.map((x): Notice => {
         const category = noticeCategory(x.title, x.link);
         // 審核相關而且還沒處理：待審報名的通知看那筆報名是不是還在待審（就算已讀也算）；其他審核通知（結果、申請進度…）看有沒有讀過。
-        const pending = category === "review" && (x.order_status !== null ? x.order_status === "pending" : !x.read_at);
+        // 報名相關的通知（待審核、已送出、學員回報繳費方式、繳費確認開通…，連到報名紀錄的）一律置頂，不論已讀或報名處理到哪（杜杜龍 2026-12-05）。
+        const orderNotice = /^\/(admin\/)?orders\//.test(x.link);
+        const pending = category === "review" && (orderNotice || !x.read_at);
         return { id: x.id, title: x.title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, category, ...(pending ? { pending: true } : {}) };
       });
     },
