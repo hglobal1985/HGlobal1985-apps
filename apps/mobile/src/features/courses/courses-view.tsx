@@ -30,6 +30,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { useCoverMedia } from "./cover-media";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { SuccessPath } from "./success-path";
+import { CrownIcon } from "@/ui/crown-icon";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
@@ -790,20 +791,22 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
   album: { light: { bg: "#EBDDF7", fg: "#4B2C7A" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
   /** 繳作業連結（杜杜龍 2026-12-02）：統一灰色；至尊模式 elder-zones.tsx 的 PALETTE.homework 要同色。 */
   homework: { light: { bg: "#E3E5E8", fg: "#3A3F47" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } },
+  /** 我的成功之路（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
+  success: { light: { bg: "#FFF1C2", fg: "#9A6B00" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
-function ZoneBand({ zone, text, icon, count, red, album, external, onMove, folded, onFold }: { /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
+export function ZoneBand({ zone, text, icon, count, red, album, external, success, onMove, folded, onFold }: { /** 我的成功之路：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
   const { c, scheme } = useTheme();
   // 專區色帶顏色（杜杜龍 2026-11-18：深色模式的色帶也要變暗色）：每個專區一組「淺色／深色」，深色模式底色暗、文字與按鈕用亮色，全部集中在這裡。
-  const pal = ZONE_PALETTE[external ? "homework" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
-  const look = external && pal ? { ...pal[scheme], icon: "clipboard" as const } : pal ? { ...pal[scheme], icon: album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: c.accentSoft, fg: c.accentText, icon: "library" as const };
+  const pal = ZONE_PALETTE[success ? "success" : external ? "homework" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
+  const look = success && pal ? { ...pal[scheme], icon: "crown" as const } : external && pal ? { ...pal[scheme], icon: "clipboard" as const } : pal ? { ...pal[scheme], icon: album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: c.accentSoft, fg: c.accentText, icon: "library" as const };
   const label = text ?? (zone ? zoneLabel(zone) : "");
   return (
     // 點標題列任意處都能收合／展開（杜杜龍 2026-11-18）；裡面的「移動」「收合」鈕各自處理自己的點擊。
     // 方案 4（杜杜龍 2026-11-20）：極簡標題＋專區色底線（無底色）；數量用方案 1 的淡色圓形徽章靠右；右邊「收合／展開」文字加小箭頭。
     <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={external ? `${label}，在新視窗開啟` : `${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
-      <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />
+      {look.icon === "crown" ? <CrownIcon size={24} color={look.fg} /> : <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />}
       <AppText variant="headline" style={{ fontWeight: "800", color: look.fg, flex: 1, fontSize: 19 }} numberOfLines={2}>
         {label}
       </AppText>

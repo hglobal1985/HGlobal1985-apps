@@ -147,3 +147,5 @@
   - **本人免審核看那門課全部教材**：`memberCourseState().sharer`（本人分享過的課程編號）併入 `lockStateOf`（解鎖與瀏覽範圍）與 `canWatch`；付費課程也免審核。
   - **「我的成功之路」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式：首頁最上面一張金黃色皇冠卡「我的成功之路」（`elder-zones.tsx` 的 `ELDER_SUCCESS_ZONE`，`elder-search.tsx` 讀同一支 API），點開列出他分享過的課程，同系列不合併。
   - 新增任何「分享者」相關功能時，名字一律用 `nameKey` 比對；解除綁定後上述權限與欄位立即消失。
+
+- **我的成功之路的畫面統一（杜杜龍 2026-12-06）**：標題列直接用課程頁其他專區同一個 `ZoneBand`（`success` ＝金黃色、`ui/crown-icon.tsx` 的實心皇冠，風格與其他專區的 Ionicons 一致，不再用 emoji）；至尊模式卡片也用 `CrownIcon`。課程卡點了**不彈上拉選單**，直接 `router.push` 進該門課頁面。自動比對建議**優先核對本名**：有本名相符的會員就只列他們，沒有才退而列暱稱相符的。

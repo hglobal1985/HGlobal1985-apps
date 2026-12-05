@@ -1,3 +1,4 @@
+import { CrownIcon } from "@/ui/crown-icon";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -21,7 +22,7 @@ import { AppText } from "@/ui";
  */
 export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album" | "homework" | "success";
 
-export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard"; unit: string; /** 用表情符號取代圖示（我的成功之路的皇冠）。 */ emoji?: string };
+export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard" | "crown"; unit: string };
 export const ELDER_ZONES: ElderZoneDef[] = [
   { id: "hglobal", label: "寰宇課程活動", icon: "library", unit: "項教材" },
   { id: "centers", label: "寰宇教育中心", icon: "business", unit: "項教材" },
@@ -36,7 +37,7 @@ export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", ic
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
 
 /** 我的成功之路（杜杜龍 2026-12-06）：曾擔任分享者的人，至尊首頁最上面的金黃色皇冠卡；點開是他分享過的課程（每門課各一列、同系列不合併）。顏色與超派模式 success-path.tsx 的 GOLD 同色。 */
-export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的成功之路", icon: "library", unit: "門課", emoji: "👑" };
+export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的成功之路", icon: "crown", unit: "門課" };
 
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠
@@ -73,7 +74,7 @@ export function ElderZoneCard({ zone, count, onPress, sub, external }: { zone: E
   const look = useZoneLook(zone.id);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${zone.label}，${sub}` : `${zone.label}，${count} ${zone.unit}`} onPress={onPress} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, borderRadius: 20, padding: space.lg, backgroundColor: look.bg, opacity: pressed ? 0.85 : 1 }]}>
-      {zone.emoji ? <AppText style={{ fontSize: 34, lineHeight: 40 }}>{zone.emoji}</AppText> : <Ionicons name={zone.icon} size={36} color={look.fg} {...({ uiOnly: true } as object)} />}
+      {zone.icon === "crown" ? <CrownIcon size={36} color={look.fg} /> : <Ionicons name={zone.icon} size={36} color={look.fg} {...({ uiOnly: true } as object)} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <FitTitle text={zone.label} color={look.fg} />
         <AppText variant="callout" style={{ color: look.fg, fontWeight: "700" }}>

@@ -24,7 +24,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/admin\/sharers\/suggestions$/,
     async (ctx) => {
-      // 自動比對（方案四）：還沒綁定的分享者名字，和「用過行動大學的會員」的暱稱或本名完全相同者列成建議，由超級管理員確認。
+      // 自動比對（方案四）：還沒綁定的分享者名字，優先和「用過行動大學的會員」的本名比對（本名沒有人相符才看暱稱），完全相同者列成建議，由超級管理員確認。
       // 本名只在這一次比對時向會員中心讀（不存、不寫日誌）。
       requireSuperAdmin(ctx);
       const [idx, links, pool] = await Promise.all([
@@ -46,7 +46,10 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           const by = nameKey(ln) === k ? "legal" : nameKey(p.name) === k ? "nick" : null;
           if (by) cands.push({ sub: p.sub, name: p.name, legalName: ln, avatar: p.avatar || null, by });
         }
-        if (cands.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands.slice(0, 5) });
+        // 優先核對「本名」（杜杜龍 2026-12-06）：有本名相符的會員就只列他們；完全沒有才退而求其次列暱稱相符的。
+        const legalHits = cands.filter((x) => x.by === "legal");
+        const use = legalHits.length ? legalHits : cands;
+        if (use.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: use.slice(0, 5) });
       }
       return { suggestions: out.sort((a, b) => a.candidates.length - b.candidates.length || b.lessons - a.lessons) };
     },
