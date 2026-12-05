@@ -39,6 +39,8 @@ export function TimeRangePicker({
   start,
   end,
   onChange,
+  onUseCover,
+  coverNote,
 }: {
   kind: MediaType;
   ytId: string | null;
@@ -49,6 +51,10 @@ export function TimeRangePicker({
   start: Hms;
   end: Hms;
   onChange: (patch: { start?: Hms; end?: Hms; toEnd?: boolean }) => void;
+  /** 「使用當前封面」：把紅線這一秒記成縮圖畫面（Mux 影片；杜杜龍 2026-12-05）。 */
+  onUseCover?: (sec: number) => void;
+  /** 目前縮圖秒數的說明文字（顯示在按鈕下方）。 */
+  coverNote?: string;
 }) {
   const { c } = useTheme();
   const total = duration && duration > 0 ? Math.floor(duration) : 3 * 3600;
@@ -281,6 +287,12 @@ export function TimeRangePicker({
         {btn("設為開始", setStart, "start")}
         {btn("設為結束", setEnd, "end")}
       </View>
+      {onUseCover ? (
+        <>
+          <View style={styles.row}>{btn("使用當前封面", () => onUseCover(at))}</View>
+          {coverNote ? <AppText variant="caption" tone="muted">{coverNote}</AppText> : null}
+        </>
+      ) : null}
     </View>
   );
 }
