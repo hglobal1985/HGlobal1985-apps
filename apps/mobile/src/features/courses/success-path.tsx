@@ -23,18 +23,18 @@ import { TileCover } from "./series-tile";
 export function SuccessPath({ width }: { width: number }) {
   const { member } = useSession();
   const [folded, setFolded] = useState(false);
-  const res = useApi<{ courses: CourseSummary[] }>(member ? "/my/success-path" : null);
+  const res = useApi<{ courses: (CourseSummary & { shareBlock?: string | null })[] }>(member ? "/my/success-path" : null);
   const courses = useMemo(() => res.data?.courses ?? [], [res.data]);
   if (!member || !courses.length) return null;
   return (
     <>
-      <ZoneBand success text="我的成功之路" count={courses.reduce((n, x) => n + x.materialCount, 0)} folded={folded} onFold={() => setFolded((v) => !v)} />
+      <ZoneBand success text="我的成功之路" count={courses.length} folded={folded} onFold={() => setFolded((v) => !v)} />
       {folded ? null : courses.map((course) => <SuccessTile key={course.id} course={course} width={width} />)}
     </>
   );
 }
 
-function SuccessTile({ course, width }: { course: CourseSummary; width: number }) {
+function SuccessTile({ course, width }: { course: CourseSummary & { shareBlock?: string | null }; width: number }) {
   const router = useRouter();
   const { c } = useTheme();
   const { member } = useSession();
@@ -48,7 +48,8 @@ function SuccessTile({ course, width }: { course: CourseSummary; width: number }
         accessibilityLabel={`${course.title}，進入課程`}
         onPress={() => {
           trackUsage("card_course", course.id);
-          router.push(`/course/${course.id}`);
+          // 直接跳到他分享的那一堂（區塊自動展開並捲到位置）；找不到區塊就進課程首頁。
+          router.push(course.shareBlock ? { pathname: "/course/[id]", params: { id: course.id, block: course.shareBlock } } : `/course/${course.id}`);
         }}
         style={{ width, height, borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceMuted }}
       >

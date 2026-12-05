@@ -231,7 +231,7 @@ export async function lockStateOf(ctx: Ctx, row: CourseRow, rankMap: Map<string,
   const watchFree = !!s && materialLike(row) && row.status === "published" && row.price_twd === 0 && row.price_tba !== 1 && (row.min_rank_code === "none" || eligibility.get(row.min_rank_code) === true || byPresident(s, row));
   const rankLocked = !manages && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !eligible;
   const scopeBlocked = !manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row) && !state.sharer.has(row.id);
-  const locked = scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || state.sharer.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree)));
+  const locked = !state.sharer.has(row.id) && (scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || state.sharer.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree))));
   if (!locked) return { locked: false, manages, lines: [] };
   const need = row.min_rank_code !== "none" ? `限${rankMap.get(row.min_rank_code)?.name ?? row.min_rank_code}獎銜以上使用${row.allow_president === 1 ? "（會長也可）" : ""}` : "";
   const first = !s ? "登入並符合獎銜才能使用" : !eligible ? "獎銜不符，目前無法使用" : "報名後才能使用";
@@ -372,7 +372,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const admin = manages;
   // 免費課程後來才加上獎銜限制：先前自動完成的報名不算資格，不符合的人看不到章節內容（杜杜龍 2026-11-18）。
   const rankLocked = !admin && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !summaryNow.eligible;
-  const lockedAll = (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
+  const lockedAll = !state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
   // 連結區塊的來源課程各自的鎖定狀態（杜杜龍 2026-11-24）：連結過來的教材與照片，用來源課程最新的報名資格設定判斷。
   const srcLock = new Map<string, LockState>();
   const srcIds = [...new Set(sourceCourses)];

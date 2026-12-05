@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的成功之路（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { lookupLegalNames } from "../central.ts";
+import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -93,8 +94,24 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const ids = await sharerCourseIds(ctx.db, s.sub);
       if (!ids.size) return { courses: [] };
-      const all = await listCourses(ctx, false);
-      return { courses: all.filter((c) => ids.has(c.id)) };
+      const all = (await listCourses(ctx, false)).filter((c) => ids.has(c.id));
+      // 每門課附上「他分享的第一堂」所在的區塊編號（shareBlock）：前端點卡片直接跳到那一堂（杜杜龍 2026-12-06）。
+      const keys = new Set((await ctx.db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(s.sub).all<{ name_key: string }>()).results.map((r) => r.name_key));
+      const blockOf = new Map<string, string>();
+      if (all.length) {
+        const mark = all.map(() => "?").join(",");
+        const { results } = await ctx.db
+          .prepare(`SELECT id, course_id, kind, sharer, extra_sharers FROM lessons WHERE course_id IN (${mark}) ORDER BY course_id, position`)
+          .bind(...all.map((c) => c.id))
+          .all<{ id: string; course_id: string; kind: string; sharer: string; extra_sharers: string }>();
+        const head = new Map<string, string>();
+        for (const r of results) {
+          if (r.kind === "section") head.set(r.course_id, r.id);
+          if (blockOf.has(r.course_id) || !head.has(r.course_id)) continue;
+          if ([r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)].some((n) => n.trim() && keys.has(nameKey(n)))) blockOf.set(r.course_id, head.get(r.course_id)!);
+        }
+      }
+      return { courses: all.map((c) => ({ ...c, shareBlock: blockOf.get(c.id) ?? null })) };
     },
   ],
 ];
