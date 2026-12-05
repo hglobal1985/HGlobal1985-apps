@@ -1,6 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@/theme/tokens";
+import { useStageBoxStyle } from "@/ui/stage-frame";
 import { NoticeBox } from "@/ui";
 import type { MediaPlayerProps } from "./media-player";
 
@@ -9,6 +10,7 @@ import type { MediaPlayerProps } from "./media-player";
  * 支援時間軸區間：載入後跳到 start，播到 end 自動暫停。
  */
 export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlayerProps) {
+  const stageBox = useStageBoxStyle();
   const ref = useRef<HTMLVideoElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,14 +83,14 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
 
   return (
     <>
-      <View style={[styles.frame, audio ? styles.audio : styles.video]}>
+      <View style={[styles.frame, audio ? styles.audio : styles.video, audio ? null : stageBox]}>
         {createElement(audio ? "audio" : "video", {
           ref,
           controls: true,
           playsInline: true,
           preload: "metadata",
           controlsList: "nodownload",
-          style: audio ? { width: "100%", height: "100%" } : { width: "100%", height: "100%", background: "#000" },
+          style: audio ? { width: "100%", height: "100%" } : { width: "100%", height: "100%", background: "#000", objectFit: "cover" }, // 比例不符自動放大填滿
         })}
       </View>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
@@ -98,6 +100,6 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
 
 const styles = StyleSheet.create({
   frame: { width: "100%", borderRadius: radius.md, overflow: "hidden" },
-  video: { aspectRatio: 16 / 9, backgroundColor: "#000" },
+  video: { backgroundColor: "#000" },
   audio: { height: 64, justifyContent: "center" },
 });
