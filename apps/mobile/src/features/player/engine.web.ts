@@ -48,6 +48,11 @@ let hlsAudio: HlsLike | null = null;
 let slotEl: HTMLElement | null = null;
 let ytFrame: HTMLIFrameElement | null = null;
 let endedFlag = false;
+/** 使用者（畫面按鈕、通知欄）最後一次下暫停指令的時間；瀏覽器自己暫停就不是這個。 */
+let userPauseAt = 0;
+/** 頁面剛縮小到背景的時間，以及這次縮小已自動接回播放的次數（避免和系統搶來搶去）。 */
+let hiddenAt = 0;
+let autoResumes = 0;
 let lastSession = 0;
 /** 使用者想要「播放中」：只有使用者自己按暫停（或播完）才會變 false；瀏覽器因為切到背景而自動暫停不算。 */
 let intent = false;
@@ -116,6 +121,14 @@ function wire(el: HTMLMediaElement) {
     // 浮動小視窗裡按了暫停（畫面元件）：主播放器也暫停；一般的背景自動暫停（沒有浮動視窗）不理它
     if (dual && el === video && document.pictureInPictureElement === el && !selfSlave && intent) engine.pause();
     if (!mine()) return;
+    // 縮小瀏覽器的前 8 秒內，不是使用者下的暫停（瀏覽器／系統自己暫停）＝自動接回播放，使用者不必再按（杜杜龍 2026-12-05）；
+    // 最多接 3 次，免得和系統（來電、其他 App 搶聲音）搶來搶去。
+    if (dual && intent && document.hidden && !endedFlag && Date.now() - userPauseAt > 1500 && Date.now() - hiddenAt < 8000 && autoResumes < 3) {
+      autoResumes++;
+      perfMark(`背景自動接回${autoResumes}`);
+      setTimeout(() => void el.play().catch(() => undefined), 150);
+      return;
+    }
     // 主播放器的任何暫停＝真的暫停（使用者、通知欄、來電…）；<video> 因為背景被瀏覽器暫停不算（它不是主播放器）。
     intent = false;
     setSessionState("paused");
@@ -432,6 +445,8 @@ function tryAutoPip() {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      hiddenAt = Date.now();
+      autoResumes = 0;
       tryAutoPip();
       ytKeepPlaying();
     } else {
@@ -712,6 +727,7 @@ export const engine = {
   },
   pause() {
     intent = false;
+    userPauseAt = Date.now();
     userPausedLoad = snap.loadId;
     if (snap.track?.mode === "youtube") ytCommand("pauseVideo");
     else active()?.pause();

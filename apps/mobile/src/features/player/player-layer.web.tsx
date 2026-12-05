@@ -52,6 +52,7 @@ export function PlayerLayer() {
   const dismissed = useRef(false); // 使用者在橫放時自己按了縮小／退出全螢幕：這次橫放不再自動進入
   const realFs = useRef(false);
   const [pFull, setPFull] = useState(false);
+  const [fsHint, setFsHint] = useState(false); // 橫放時只能鋪滿視窗（網址列還在）：提示「點一下」升級成真正全螢幕
   // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。
   const [rotateHint, setRotateHint] = useState(false);
   const hintKey = useRef("");
@@ -216,6 +217,7 @@ export function PlayerLayer() {
     const leave = () => {
       fullRef.current = false;
       setPFull(false);
+      setFsHint(false);
       if (realFs.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       realFs.current = false;
       engine.element().controls = false;
@@ -229,12 +231,13 @@ export function PlayerLayer() {
       setPFull(true);
       const box = boxRef.current;
       if (document.fullscreenEnabled && box && !document.fullscreenElement) {
-        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined); // 被拒絕就維持鋪滿視窗
+        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => setFsHint(true)); // 被拒絕就維持鋪滿視窗，並提示點一下
       }
     };
     // 手機瀏覽器（安卓 Chrome）不准「轉橫放」自己進全螢幕，只能先鋪滿視窗（網址列、狀態列還在）；
     // 杜杜龍 2026-12-04：之後手指在畫面上點第一下，就趁這次點擊升級成真正的全螢幕（收起網址列與狀態列）。
     const upgrade = () => {
+      setFsHint(false);
       const box = boxRef.current;
       if (!fullRef.current || realFs.current || document.fullscreenElement || !box || !document.fullscreenEnabled) return;
       box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined);
@@ -497,6 +500,11 @@ export function PlayerLayer() {
       </div>
       {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
       {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: "auto" }} aria-hidden /> : null}
+      {fsHint && pFull ? (
+        <div style={{ position: "absolute", left: 0, right: 0, bottom: 18, display: "flex", justifyContent: "center", pointerEvents: "none" }} role="status">
+          <div style={{ color: "#fff", font: "800 18px/1.3 sans-serif", background: "rgba(0,0,0,0.6)", borderRadius: 999, padding: "8px 18px" }}>點一下畫面，隱藏網址列</div>
+        </div>
+      ) : null}
       {rotateHint && mini === "off" && !pFull ? (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(0,0,0,0.55)", pointerEvents: "none" }} role="status">
           <div style={{ color: "#fff", font: "800 22px/1.25 sans-serif", textAlign: "center", textShadow: "0 1px 4px rgba(0,0,0,0.9)", padding: "0 12px" }}>轉橫式會自動全螢幕</div>
