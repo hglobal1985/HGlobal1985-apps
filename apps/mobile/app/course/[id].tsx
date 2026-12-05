@@ -1,4 +1,5 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { showUrlAlias } from "@/lib/url-alias";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -108,7 +109,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, album }: 
   useEffect(() => {
     if (Platform.OS !== "web" || !shortPath || typeof window === "undefined") return;
     const t = setTimeout(() => {
-      if (window.location.pathname !== `/${shortPath}`) window.history.replaceState(window.history.state, "", `/${shortPath}${window.location.search}`);
+      if (window.location.pathname !== `/${shortPath}`) showUrlAlias(`/${shortPath}${window.location.search}`); // 不可直接 replaceState：導覽套件會在「上一頁」事件後重設紀錄（lib/url-alias.ts）
     }, 60);
     return () => clearTimeout(t);
   }, [shortPath, lesson, id]);

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { showUrlAlias } from "@/lib/url-alias";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -39,7 +40,7 @@ export function LibraryScreen({ number }: { number: string }) {
   useLibraryChrome();
   useEffect(() => {
     // 自己的書櫃從設定進來時（網址是 /library），網址列換成專屬網址 /會員編號。
-    if (Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname !== `/${number}`) window.history.replaceState(window.history.state, "", `/${number}`);
+    if (Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname !== `/${number}`) showUrlAlias(`/${number}`); // 導覽套件仍記原網址（lib/url-alias.ts）
   }, [number]);
   // 看過的書櫃先顯示上次的內容、背景再更新（杜杜龍 2026-12-04 健康檢查：以前每次進來都從讀取動畫開始）。
   const [view, setView] = useState<LibraryView | null>(() => VIEW_CACHE.get(number) ?? null);
