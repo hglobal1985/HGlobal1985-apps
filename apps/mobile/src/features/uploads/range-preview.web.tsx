@@ -34,7 +34,7 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
   // 使用者拖曳／微調（紅線跟播放位置差很多）→ 跳到那一秒。
   useEffect(() => {
     if (Math.abs(at - lastTime.current) < 1.5 && playing) return;
-    if (Math.abs(at - lastTime.current) < 0.5) return;
+    if (Math.abs(at - lastTime.current) < (kind === "mux" && !playing ? 0.001 : 0.5)) return; // Mux 暫停時任何微小移動（逐格微調）都要跳過去
     const t = setTimeout(() => {
       lastTime.current = at;
       if (kind === "youtube" && loaded.current) {

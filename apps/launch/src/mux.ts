@@ -84,7 +84,7 @@ export async function muxPlaybackUrl(env: Env, playbackId: string, seconds = 6 *
 
 /** 通知欄封面用：回傳「指定秒數」的 Mux 縮圖網址。簽名播放的縮圖參數（time、width）必須寫在 JWT 裡，只放網址上 Mux 會忽略、回預設畫面（杜杜龍 2026-12-04 回報縮圖與影片不符）。金鑰未設定回 null。 */
 export async function muxThumbUrl(env: Env, playbackId: string, timeSeconds: number): Promise<string | null> {
-  const t = String(Math.max(0, Math.round(timeSeconds)));
+  const t = String(Math.max(0, Math.round(timeSeconds * 1000) / 1000)); // 縮圖可以精準到毫秒（杜杜龍 2026-12-05：差 1 秒畫面就差很多）
   const token = await signToken(env, playbackId, "t", 3600, { time: t, width: "480" });
   return token ? `https://image.mux.com/${encodeURIComponent(playbackId)}/thumbnail.jpg?token=${token}` : null;
 }
@@ -93,7 +93,7 @@ export async function muxThumbUrl(env: Env, playbackId: string, timeSeconds: num
 export async function muxThumbnail(env: Env, playbackId: string, timeSeconds: number, width = 1280): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {
   const token = await signToken(env, playbackId, "t", 300);
   if (!token) return null;
-  const t = Math.max(0, Math.round(timeSeconds * 10) / 10);
+  const t = Math.max(0, Math.round(timeSeconds * 1000) / 1000);
   try {
     const res = await muxFetch(`https://image.mux.com/${encodeURIComponent(playbackId)}/thumbnail.jpg?time=${t}&width=${Math.min(1920, Math.max(160, Math.round(width)))}&token=${token}`, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return null;

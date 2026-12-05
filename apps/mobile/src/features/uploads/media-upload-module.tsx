@@ -183,6 +183,9 @@ export function MediaUploadModule({
   );
 }
 
+/** 縮圖時間顯示到小數（例如 1:05.37）。 */
+const preciseTime = (sec: number) => `${formatDuration(Math.floor(sec))}${sec % 1 ? `.${String(Math.round((sec % 1) * 100)).padStart(2, "0")}` : ""}`;
+
 /**
  * 時間軸區間欄位（杜杜龍 2026-11-18 模組化）：拖曳時間軸（TimeRangePicker）＋手動輸入開始／結束時間＋「到影片結尾」勾選＋長度提示。
  * 章節、完整版課程影片（透過 MediaUploadModule）與「清單卡」的 YouTube 教材都用這一個元件，不可在別處另做。
@@ -244,7 +247,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const saveThumb = (sec: number | null) =>
     lesson &&
     api("PUT", `/admin/lessons/${lesson.id}/thumb-second`, { seconds: sec })
-      .then(() => (setThumbSec(sec), flashText(sec === null ? "已恢復預設縮圖" : `已把 ${formatDuration(sec)} 設為縮圖`)))
+      .then(() => (setThumbSec(sec), flashText(sec === null ? "已恢復預設縮圖" : `已把 ${preciseTime(sec)} 設為縮圖`)))
       .catch((e: Error) => flashText(e.message));
   const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
   return (
@@ -264,7 +267,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           end={draft.end}
           onChange={(patch) => set(patch)}
           onUseCover={draft.kind === "mux" && lesson ? (sec) => void saveThumb(sec) : undefined}
-          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${formatDuration(thumbSec)}（你指定的）` : "預設（起始時間＋20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
+          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的）` : "預設（起始時間＋20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
         />
       ) : null}
       {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（起始＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
