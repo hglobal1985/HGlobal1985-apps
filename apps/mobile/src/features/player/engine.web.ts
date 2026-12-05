@@ -646,7 +646,13 @@ export const engine = {
   },
   toggleFullscreen() {
     if (document.fullscreenElement) return void document.exitFullscreen();
-    if (document.fullscreenEnabled && fsTarget) return void fsTarget.requestFullscreen().catch(() => undefined);
+    if (document.fullscreenEnabled && fsTarget) {
+      // 直式按全螢幕要強制轉成橫式（杜杜龍 2026-12-05）：進入全螢幕後鎖定橫向；退出全螢幕時 fullscreenchange 會解除（見下方 unlockOnExit）。不支援鎖定的瀏覽器（例如 iPhone Safari）自動略過。
+      return void fsTarget
+        .requestFullscreen()
+        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape")?.catch(() => undefined))
+        .catch(() => undefined);
+    }
     (video as unknown as { webkitEnterFullscreen?: () => void } | null)?.webkitEnterFullscreen?.();
   },
   /**
@@ -762,3 +768,10 @@ export const engine = {
     emit({ rate: userRate });
   },
 };
+
+// 退出全螢幕就解除方向鎖定（讓手機恢復自由轉向）。
+if (typeof document !== "undefined") {
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) (screen.orientation as unknown as { unlock?: () => void })?.unlock?.();
+  });
+}
