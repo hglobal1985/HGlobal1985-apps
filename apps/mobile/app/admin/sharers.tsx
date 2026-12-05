@@ -22,7 +22,9 @@ export default function SharersScreen() {
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = () => (list.reload(), sug.reload());
+  // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const reload = () => list.reload();
   if (!ready) return <Screen><LoadingView /></Screen>;
   if (!isSuper) return <Screen><ErrorView message="只有超級管理員可以使用" /></Screen>;
 
@@ -34,13 +36,15 @@ export default function SharersScreen() {
     if (!(await confirmAsk("確認綁定", `把分享者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
     try {
       await link(s.name, m.sub, m.name);
+      setDone((d) => new Set(d).add(s.key));
       flashText("已綁定");
       reload();
     } catch (e) {
       flashText((e as Error).message);
     }
   };
-  const unique = (sug.data?.suggestions ?? []).filter((s) => s.candidates.length === 1);
+  const shown = (sug.data?.suggestions ?? []).filter((s) => !done.has(s.key));
+  const unique = shown.filter((s) => s.candidates.length === 1);
   const confirmAll = async () => {
     if (!unique.length || busy) return;
     if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的分享者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
@@ -49,6 +53,7 @@ export default function SharersScreen() {
     for (const s of unique) {
       try {
         await link(s.name, s.candidates[0]!.sub, s.candidates[0]!.name);
+        setDone((d) => new Set(d).add(s.key));
         ok++;
       } catch {
         /* 其餘繼續 */
@@ -75,11 +80,11 @@ export default function SharersScreen() {
       <AppText variant="callout" tone="muted">
         綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的成功之路」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
       </AppText>
-      <Section title={`自動比對建議（${sug.data?.suggestions.length ?? "…"}）`}>
+      <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
-        {sug.data && !sug.data.suggestions.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與分享者名字完全相同的會員）。</AppText> : null}
+        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與分享者名字完全相同的會員）。</AppText> : null}
         {unique.length ? <Button label={`一次確認「只有一位候選」的 ${unique.length} 位`} icon="checkmark-done-outline" loading={busy} disabled={busy} onPress={() => void confirmAll()} fullWidth /> : null}
-        {(sug.data?.suggestions ?? []).map((s) => (
+        {shown.map((s) => (
           <Card key={s.key} style={{ gap: space.xs }}>
             <View style={styles.head}>
               <AppText variant="headline" style={{ flex: 1 }}>{s.name}</AppText>
