@@ -507,7 +507,6 @@ function setupSession(t: Track) {
       /* 這個瀏覽器不支援該動作 */
     }
   };
-  lastThumbAt = 0;
   set("play", () => engine.play());
   set("pause", () => engine.pause());
   set("seekbackward", (d) => engine.skip(-(d.seekOffset ?? 10)));
@@ -532,26 +531,11 @@ function setupSession(t: Track) {
     });
   }
 }
-// 通知欄封面跟著影片畫面（杜杜龍 2026-12-04）：Mux 影片播放中每 10 秒向伺服器要「目前這一秒」的縮圖網址（秒數簽在網址裡）。
-let lastThumbAt = 0;
-function refreshSessionArtwork(el: HTMLMediaElement) {
-  const t = snap.track;
-  if (!t || t.playback.kind !== "hls" || Date.now() - lastThumbAt < 10000) return;
-  lastThumbAt = Date.now();
-  const key = t.key;
-  const at = Math.max(0, Math.floor(el.currentTime));
-  void api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${at}`)
-    .then((r) => {
-      if (!r.url || snap.track?.key !== key) return;
-      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: r.url, sizes: "480x270", type: "image/jpeg" }] });
-    })
-    .catch(() => undefined);
-}
+// 通知欄封面固定用這一堂的封面（沒有就用預設圖示），播放中不更換（杜杜龍 2026-12-05：原本每 10 秒換成當下畫面，通知欄一直跳）。
 function updateSessionPosition(el: HTMLMediaElement) {
   const now = Date.now();
   if (now - lastSession < 1000 || !("mediaSession" in navigator) || !snap.track) return;
   lastSession = now;
-  refreshSessionArtwork(el);
   const { start, end } = segmentOf(snap.track);
   const total = (end ?? (Number.isFinite(el.duration) ? el.duration : 0)) - start;
   if (total > 0) {
