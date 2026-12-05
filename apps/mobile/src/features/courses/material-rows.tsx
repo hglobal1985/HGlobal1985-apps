@@ -51,10 +51,10 @@ export function MaterialRow({ course, lesson, listStyle, playingId, onPlay, onBl
   const playing = !link && playingId === lesson.id;
   const icon = themeBadge(lesson, lesson.iconType && !lesson.locked ? <BrandIcon type={lesson.iconType} fallback={TYPE_INFO[lesson.iconType].icon as never} size={30} /> : undefined, c.accent);
   const leading = (
-    <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
+    <View style={{ width: Math.round(66 * UI_SCALE), alignItems: "center" }}>
       {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />}
       {!playing && !link && !lesson.full && lesson.ready && !lesson.locked && lesson.minutes > 0 ? (
-        <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, lineHeight: 12, marginTop: 1 }}>
+        <AppText variant="caption" tone="muted" numberOfLines={1} ellipsizeMode="clip" style={{ fontSize: 10, lineHeight: 12, marginTop: 1 }}>
           {minutesText(lesson.minutes)}
         </AppText>
       ) : null}
