@@ -8,8 +8,13 @@ import { fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { RangePreview } from "./range-preview";
 
 const STRIP_H = 72;
-/** 拖曳時間軸不可選取文字（網頁版；杜杜龍 2026-12-04：手指按住滑動會變成選取分秒文字）；同時關閉瀏覽器自己的觸控捲動。 */
-const NO_SELECT = { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", touchAction: "none" } as unknown as ViewStyle;
+/** 拖曳時間軸不可選取文字（網頁版；杜杜龍 2026-12-04：手指按住滑動會變成選取分秒文字）。 */
+const NO_SELECT = { userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as unknown as ViewStyle;
+/**
+ * 只有「膠卷」與「放大鏡滑桿」這兩個要用手指拖的地方才關掉瀏覽器的觸控捲動（杜杜龍 2026-12-05：滑到剪輯面板整個卡住滑不動）。
+ * 原本整塊面板都關掉，手指放在預覽、按鈕上也滑不動頁面；其他地方要能正常上下捲動。
+ */
+const DRAG_AREA = { ...(NO_SELECT as object), touchAction: "none" } as unknown as ViewStyle;
 const ZOOM_STEP = 0.12; // 放大鏡 − ＋ 每按一下移動的滑桿比例
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const clock = (s: number) => {
@@ -251,7 +256,7 @@ export function TimeRangePicker({
         </AppText>
       </View>
       {/* 膠卷：左右拖曳；固定的紅線＝目前時間 */}
-      <View style={[styles.strip, { borderColor: c.border, backgroundColor: c.surface }, NO_SELECT]} onLayout={(ev) => setW(Math.max(1, ev.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸，拖曳或點一下" {...pan.panHandlers}>
+      <View style={[styles.strip, { borderColor: c.border, backgroundColor: c.surface }, DRAG_AREA]} onLayout={(ev) => setW(Math.max(1, ev.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸，拖曳或點一下" {...pan.panHandlers}>
         {rangeR > rangeL ? <View pointerEvents="none" style={{ position: "absolute", left: rangeL, width: rangeR - rangeL, top: 0, bottom: 0, backgroundColor: c.accentSoft }} /> : null}
         <View pointerEvents="none" style={[styles.holes, { top: 4 }]} />
         <View pointerEvents="none" style={[styles.holes, { bottom: 4 }]} />
@@ -328,7 +333,7 @@ function ZoomSlider({ value, onChange }: { value: number; onChange: (v: number) 
     }),
   ).current;
   return (
-    <View style={styles.zoomTouch} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸放大鏡，往右拉放大、往左拉縮小" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }} {...responder.panHandlers}>
+    <View style={[styles.zoomTouch, DRAG_AREA]} onLayout={(e) => setWidth(Math.max(1, e.nativeEvent.layout.width))} accessibilityRole="adjustable" accessibilityLabel="時間軸放大鏡，往右拉放大、往左拉縮小" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }} {...responder.panHandlers}>
       <View pointerEvents="none" style={[styles.zoomTrack, { backgroundColor: c.border }]}>
         <View style={{ height: 6, borderRadius: 3, width: `${value * 100}%`, backgroundColor: c.accent }} />
       </View>
