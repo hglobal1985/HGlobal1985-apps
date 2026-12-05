@@ -233,12 +233,14 @@ export function PlayerLayer() {
       dismissed.current = true;
       leave();
     };
+    let fsPending = false; // 轉動手機那一刻的全螢幕要求還在等結果
     const enter = () => {
       fullRef.current = true;
       setPFull(true);
       const box = boxRef.current;
       if (document.fullscreenEnabled && box && !document.fullscreenElement) {
-        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => setFsHint(true)); // 被拒絕就維持鋪滿視窗，並提示點一下
+        if (fsPending) return; // 轉動手機那一刻已經在要求全螢幕了
+        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); setFsHint(false); }).catch(() => !document.fullscreenElement && setFsHint(true)); // 被拒絕就維持鋪滿視窗，並提示點一下
       }
     };
     // 手機瀏覽器（安卓 Chrome）不准「轉橫放」自己進全螢幕，只能先鋪滿視窗（網址列、狀態列還在）；
@@ -250,6 +252,39 @@ export function PlayerLayer() {
       box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined);
     };
     document.addEventListener("pointerup", upgrade, true);
+    // 轉成橫放的「那一刻」直接要求真正的全螢幕（杜杜龍 2026-12-05：打橫還要再點一下，不要分兩步）：
+    // Chrome 只在「使用者轉動手機」的事件（orientationchange／screen.orientation 的 change）裡，允許網頁不經點擊就進全螢幕，
+    // 所以一定要在事件當下同步呼叫 requestFullscreen（不能等計時器或 matchMedia 的 change，那時已經不算轉動手機了）。
+    const isLand = () => {
+      const type = (screen as Screen & { orientation?: { type?: string } }).orientation?.type;
+      if (type) return type.startsWith("landscape");
+      const o = (window as unknown as { orientation?: number }).orientation;
+      return typeof o === "number" ? Math.abs(o) === 90 : land.matches;
+    };
+    const onRotate = () => {
+      if (!isLand() || fsPending || dismissed.current || !coarse.matches) return;
+      const sn = engine.getSnapshot();
+      if (!sn.track || sn.track.mode === "audio" || sn.collapsed || !sn.playing) return;
+      if (!fullRef.current) {
+        fullRef.current = true;
+        setPFull(true);
+      }
+      const box = boxRef.current;
+      if (!box || document.fullscreenElement || !document.fullscreenEnabled) return;
+      fsPending = true;
+      box
+        .requestFullscreen({ navigationUI: "hide" })
+        .then(() => {
+          realFs.current = true;
+          setPFull(false);
+          setFsHint(false);
+        })
+        .catch(() => setFsHint(true)) // 這個瀏覽器不允許：維持鋪滿視窗，提示點一下
+        .finally(() => void (fsPending = false));
+    };
+    window.addEventListener("orientationchange", onRotate);
+    const so = (screen as Screen & { orientation?: EventTarget }).orientation;
+    so?.addEventListener?.("change", onRotate);
     const check = () => {
       const sn = engine.getSnapshot();
       const isVideo = !!sn.track && sn.track.mode !== "audio" && !sn.collapsed;
@@ -277,6 +312,8 @@ export function PlayerLayer() {
       land.removeEventListener("change", check);
       document.removeEventListener("fullscreenchange", onFs);
       document.removeEventListener("pointerup", upgrade, true);
+      window.removeEventListener("orientationchange", onRotate);
+      so?.removeEventListener?.("change", onRotate);
     };
   }, []);
 
