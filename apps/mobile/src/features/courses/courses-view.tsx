@@ -617,7 +617,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
       {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
-        <SegmentTabs options={[{ key: "album", label: "EDM" }, { key: "schedule", label: "課表" }, { key: "course", label: "重播" }, { key: "list", label: "列表" }]} value={tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
+        <SegmentTabs options={[{ key: "list", label: "清單" }, { key: "album", label: "縮圖" }, { key: "schedule", label: "課表" }, { key: "course", label: "重播" }]} value={tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (
         <SegmentTabs options={[{ key: "course", label: `課程 ${nCourse}` }, { key: "list", label: `清單 ${nList}` }]} value={tab} onChange={setKindTab} />
       ) : null}
