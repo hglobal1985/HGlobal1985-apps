@@ -253,8 +253,14 @@ export function ElderCourse({
   const extras = elderExtras(course);
   const downloads = downloadItems(course); // 「下載」標籤（杜杜龍 2026-11-26，與超派模式共用 download-tab.tsx 的規則）：影片以外的檔案／連結
   // 區塊（清單卡的「區塊 > 教材」，杜杜龍 2026-11-24：至尊模式也要顯示、預設收起）：區塊底下的教材＝排在它後面、下一個區塊之前；超派模式 `lesson-list.tsx` 同一規則。
-  const blockMode = course.lessons.some((l) => l.section);
-  const blocks = splitBlocks(course, (l) => l.ready || !!l.linkUrl);
+  // 套裝課程（區塊裡放的是「章節」而不是教材，例如系統複製：第一堂～第六堂）：和超派模式課程頁同一規則（[id].tsx 的 pkgBlocks），
+  // 從第一個區塊起，放進區塊的章節當成教材列；否則區塊清單是空的、整頁一片空白（杜杜龍 2026-12-06 回報至尊模式看不到內容）。
+  const nonFull = course.lessons.filter((l) => !l.full);
+  const firstSec = !course.isList ? nonFull.findIndex((l) => l.section) : -1;
+  const inBlockChapters = new Set(firstSec >= 0 ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
+  const blockCourse: CourseDetail = firstSec >= 0 ? { ...course, lessons: course.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : course;
+  const blockMode = blockCourse.lessons.some((l) => l.section);
+  const blocks = splitBlocks(blockCourse, (l) => l.ready || !!l.linkUrl);
   const ordered = [...(next ? [next] : []), ...rest.filter((l) => !l.completed), ...rest.filter((l) => l.completed)];
   const word = items.some((l) => !l.material) ? "課" : "部";
   const fee = course.isList ? null : course.priceTba ? "費用尚未公布" : course.free || course.freeNow || course.watchFree ? "免費" : course.priceTwd != null ? `NT$ ${course.priceTwd.toLocaleString()}` : "付費課程";
@@ -316,7 +322,7 @@ export function ElderCourse({
                 renderRow={(l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />}
               />
             ) : null}
-            {(blockMode ? [] : ordered).map((l) => (
+            {(blockMode ? ordered.filter((l) => !inBlockChapters.has(l.id) && !l.material) : ordered).map((l) => (
               <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />
             ))}
             {extras.length ? (
