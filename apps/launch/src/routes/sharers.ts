@@ -1,0 +1,97 @@
+/** 行動大學 API 路由：分享者（講師）與會員綁定、我的成功之路（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
+import { lookupLegalNames } from "../central.ts";
+import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
+import type { Handler } from "../api-core.ts";
+
+type Link = { name_key: string; sharer_name: string; member_sub: string; member_name: string };
+
+export const sharersRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/admin\/sharers$/,
+    async (ctx) => {
+      // 所有出現過的分享者名字（含出現幾門課、幾堂）與綁定狀態；超級管理員專用。
+      requireSuperAdmin(ctx);
+      const [idx, links] = await Promise.all([sharerIndex(ctx.db), ctx.db.prepare("SELECT name_key, sharer_name, member_sub, member_name FROM sharer_links").all<Link>()]);
+      const linked = new Map(links.results.map((l) => [l.name_key, l]));
+      const sharers = [...idx.entries()]
+        .map(([k, e]) => ({ key: k, name: e.name, courses: e.courses.size, lessons: e.lessons, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
+      return { sharers };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharers\/suggestions$/,
+    async (ctx) => {
+      // 自動比對（方案四）：還沒綁定的分享者名字，和「用過行動大學的會員」的暱稱或本名完全相同者列成建議，由超級管理員確認。
+      // 本名只在這一次比對時向會員中心讀（不存、不寫日誌）。
+      requireSuperAdmin(ctx);
+      const [idx, links, pool] = await Promise.all([
+        sharerIndex(ctx.db),
+        ctx.db.prepare("SELECT name_key FROM sharer_links").all<{ name_key: string }>(),
+        ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string; name: string; avatar: string }>(),
+      ]);
+      const done = new Set(links.results.map((l) => l.name_key));
+      const wanted = new Set([...idx.keys()].filter((k) => !done.has(k)));
+      const legal = new Map<string, string>();
+      const chunks: string[][] = [];
+      for (let i = 0; i < pool.results.length; i += 100) chunks.push(pool.results.slice(i, i + 100).map((p) => p.sub));
+      for (const m of await Promise.all(chunks.map((c) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, c).catch(() => new Map<string, string>())))) for (const [k, v] of m) legal.set(k, v);
+      const out: { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] }[] = [];
+      for (const k of wanted) {
+        const cands: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] = [];
+        for (const p of pool.results) {
+          const ln = legal.get(p.sub) ?? "";
+          const by = nameKey(ln) === k ? "legal" : nameKey(p.name) === k ? "nick" : null;
+          if (by) cands.push({ sub: p.sub, name: p.name, legalName: ln, avatar: p.avatar || null, by });
+        }
+        if (cands.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands.slice(0, 5) });
+      }
+      return { suggestions: out.sort((a, b) => a.candidates.length - b.candidates.length || b.lessons - a.lessons) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/link$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ name?: unknown; memberSub?: unknown; memberName?: unknown }>(ctx.req);
+      const name = String(b.name ?? "").trim().slice(0, 60);
+      const sub = String(b.memberSub ?? "").trim().slice(0, 80);
+      const mname = String(b.memberName ?? "").trim().slice(0, 60);
+      if (!name || !sub) fail(400, "invalid_input", "請選擇分享者與會員");
+      await ctx.db
+        .prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET member_sub = ?3, member_name = ?4, created_by = ?5, created_at = datetime('now')")
+        .bind(nameKey(name), name, sub, mname, s.sub)
+        .run();
+      await audit(ctx.db, s.sub, "sharer.link", "sharer", nameKey(name), sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/unlink$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ name?: unknown }>(ctx.req);
+      const name = String(b.name ?? "").trim();
+      if (!name) fail(400, "invalid_input", "請選擇分享者");
+      await ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(nameKey(name)).run();
+      await audit(ctx.db, s.sub, "sharer.unlink", "sharer", nameKey(name)).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/my\/success-path$/,
+    async (ctx) => {
+      // 我的成功之路：這位會員本人分享過的課程卡（每門課一張，同系列不合併）；沒有綁定就是空的，前端不顯示這一條。
+      const s = requireMember(ctx);
+      const ids = await sharerCourseIds(ctx.db, s.sub);
+      if (!ids.size) return { courses: [] };
+      const all = await listCourses(ctx, false);
+      return { courses: all.filter((c) => ids.has(c.id)) };
+    },
+  ],
+];

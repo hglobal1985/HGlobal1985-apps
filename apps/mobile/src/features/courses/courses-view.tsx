@@ -29,6 +29,7 @@ import { AlbumUploadButton } from "@/features/uploads/album-upload";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { useCoverMedia } from "./cover-media";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
+import { SuccessPath } from "./success-path";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
@@ -684,6 +685,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               ? centerCounts.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => pickCenter(name)} />)
               : null}
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
+            {/* 我的成功之路（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
+            {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
             {tileW && flat && !(centerPage && tab === "list") ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
             {tileW && !(mode === "center" && center === ALL) && !flat
               ? zoneSections.map(({ zone, items }, zi) => (

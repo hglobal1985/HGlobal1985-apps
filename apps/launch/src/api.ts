@@ -17,12 +17,13 @@ import { ordersRoutes } from "./routes/orders.ts";
 import { centersRoutes } from "./routes/centers.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { recipesRoutes } from "./routes/recipes.ts";
+import { sharersRoutes } from "./routes/sharers.ts";
 import { syncRoutes } from "./routes/sync.ts";
 import { adminCoursesRoutes } from "./routes/admin-courses.ts";
 import { adminRoutes } from "./routes/admin.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

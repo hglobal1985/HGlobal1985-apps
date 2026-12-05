@@ -11,6 +11,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
+import { sharerCourseIds } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -229,8 +230,8 @@ export async function lockStateOf(ctx: Ctx, row: CourseRow, rankMap: Map<string,
   const eligible = row.invite_only === 1 || row.min_rank_code === "none" || eligibility.get(row.min_rank_code) === true || byPresident(s, row);
   const watchFree = !!s && materialLike(row) && row.status === "published" && row.price_twd === 0 && row.price_tba !== 1 && (row.min_rank_code === "none" || eligibility.get(row.min_rank_code) === true || byPresident(s, row));
   const rankLocked = !manages && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !eligible;
-  const scopeBlocked = !manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row);
-  const locked = scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree)));
+  const scopeBlocked = !manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row) && !state.sharer.has(row.id);
+  const locked = scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || state.sharer.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree)));
   if (!locked) return { locked: false, manages, lines: [] };
   const need = row.min_rank_code !== "none" ? `限${rankMap.get(row.min_rank_code)?.name ?? row.min_rank_code}獎銜以上使用${row.allow_president === 1 ? "（會長也可）" : ""}` : "";
   const first = !s ? "登入並符合獎銜才能使用" : !eligible ? "獎銜不符，目前無法使用" : "報名後才能使用";
@@ -469,6 +470,7 @@ export async function canWatch(ctx: Ctx, courseId: string): Promise<boolean> {
       if (can.edit || can.remove || can.restore) return true;
     }
   }
+  if ((await sharerCourseIds(ctx.db, s.sub)).has(courseId)) return true; // 本人是這門課的分享者：免審核看全部教材（杜杜龍 2026-12-06）
   const row = await ctx.db.prepare("SELECT 1 AS ok FROM enrollments WHERE member_sub = ? AND course_id = ? LIMIT 1").bind(s.sub, courseId).first();
   if (row) return !(await freeRankBlocked(ctx, courseId)); // 免費課程的「報名」是自動完成的，不算資格：之後改成有獎銜限制，不符合的人就不能看
   return freeWatchable(ctx, courseId); // 設定免費的課程：符合資格就能直接看，不用報名

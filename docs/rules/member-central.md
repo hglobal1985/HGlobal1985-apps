@@ -141,3 +141,9 @@
 
 ## 報名相關通知一律置頂（杜杜龍 2026-12-05，取代同日較早的「依報名狀態」版本）
 - 「審核」分頁最上方的紅框置頂區（標題「報名與待處理的審核」）：**所有連到報名紀錄的通知一律置頂**——有新的報名待審核（含「該中心尚未設定窗口」）、報名已送出等待審核、學員回報了繳費方式、繳費確認完成課程已開通…（連結是 `/orders/<編號>` 或 `/admin/orders/<編號>`），不論已讀未讀、報名處理到哪一步。其他審核通知（獎銜申請結果等）仍是「還沒讀才置頂」。判斷在 `routes/my.ts` 的 `GET /notifications`（`orderNotice`）。
+- **分享者與會員綁定、本人免審核、我的成功之路（杜杜龍 2026-12-06，方案二＋方案四）**：
+  - 資料：migration 0162 `sharer_links`（`name_key`＝去空白轉小寫的名字為主鍵、綁一位 `member_sub`＋顯示名）。**以名字為單位，所有同名課程一起生效**；課程裡的分享者仍是打字的名字（`lessons.sharer`＋`extra_sharers`），沒有另建講師名冊（方案五日後再評估）。只存名字與會員編號，不存 Amway 資料。程式 `core/sharers.ts`（`nameKey`、`sharerIndex`、`sharerCourseIds`）、路由 `routes/sharers.ts`。
+  - 綁定（只有超級管理員）：①手動＝編輯教材「分享者姓名」下方的「綁定會員」（`features/sharers/bind-row.tsx`、`bind-sheet.tsx`，搜尋沿用 `/admin/recipe-authors`）；②自動比對＝「我 › 管理 › 分享者與會員綁定」（`app/admin/sharers.tsx`）：`GET /admin/sharers/suggestions` 找姓名與會員暱稱／本名完全相同者，逐筆確認，只有一位候選的可一次全部確認；另有全部分享者清單、更換、解除。API：`GET /admin/sharers`、`POST /admin/sharers/link`、`POST /admin/sharers/unlink`。
+  - **本人免審核看那門課全部教材**：`memberCourseState().sharer`（本人分享過的課程編號）併入 `lockStateOf`（解鎖與瀏覽範圍）與 `canWatch`；付費課程也免審核。
+  - **「我的成功之路」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式尚未加（有自己的畫面）。
+  - 新增任何「分享者」相關功能時，名字一律用 `nameKey` 比對；解除綁定後上述權限與欄位立即消失。
