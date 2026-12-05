@@ -41,7 +41,9 @@ function defaultBottomEdge(h: number): number {
  * 三顆按鈕永遠顯示；手指按住可任意拖曳位置，位置記在本機（與影片迷你播放器共用同一個位置）；小圓圖也能拖曳、點一下恢復小視窗。
  * 尺寸、顏色、時間都來自 ui/mini-spec.ts（影片迷你播放器用同一份）。放在頁面最外層（滿版透明層，只有小視窗本身會接觸摸）。
  */
-export function MiniWindow({ visible, opacity = 1, windowContent, circleContent, label, maximizeLabel, onMaximize, onClose, onTap, collapsed: collapsedProp, onCollapsedChange, slotRef, running = true, getBottomEdge, morph, priority = 1 }: {
+export function MiniWindow({ prefKind = "other", visible, opacity = 1, windowContent, circleContent, label, maximizeLabel, onMaximize, onClose, onTap, collapsed: collapsedProp, onCollapsedChange, slotRef, running = true, getBottomEdge, morph, priority = 1 }: {
+  /** 縮小狀態記憶分類：純音檔傳 "audio"（另記一份、預設小圓圖）。 */
+  prefKind?: "audio" | "other";
   visible: boolean;
   opacity?: number;
   /** 小視窗裡的畫面（16:9，填滿）。 */
@@ -89,7 +91,7 @@ export function MiniWindow({ visible, opacity = 1, windowContent, circleContent,
   const [collapsedOwn, setCollapsedOwn] = useState(false);
   const collapsed = collapsedProp ?? collapsedOwn;
   const setCollapsed = (v: boolean) => {
-    setMiniPref(v); // 記住使用者最後選的縮小狀態
+    setMiniPref(v, prefKind); // 記住使用者最後選的縮小狀態
     setCollapsedOwn(v);
     onCollapsedChange?.(v);
   };

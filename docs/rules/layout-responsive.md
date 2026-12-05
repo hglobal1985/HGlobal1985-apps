@@ -15,3 +15,4 @@
 - **純音檔最大化頁顯示封面＋漸變縮小；直接變圓（杜杜龍 2026-12-05）**：純音檔課程頁上方放封面（優先：這堂的人物封面照 > 課程封面圖 > 文字封面圖；`LessonStage` 的 audio 分支＝`CollapseBand`＋`CollapseFollow`），往下滑用和封面同一套的 `MiniWindow` morph 漸變縮小（`player-layer.web.tsx` 音檔分支傳 `morph`）。縮小目標狀態（圓／方）在開始縮的那一刻就依「最後狀態記憶」決定（影片、音檔都是），不再先變長方形再變圓（影片縮小框 `fl=6`＝直接縮向圓形）。目前三種縮小動畫：封面＝`collapse-band.tsx`、影片與音檔＝`player-layer.web.tsx`，共用 `MiniWindow`、`band-scroll`、`mini-pref`；影片因為真的 <video> 要疊在小視窗上，縮放框仍在播放層自己算，尚未完全合併成單一元件。
 - 影片縮向小圓圖的漸變框：圓角用 px 由矩形圓角慢慢加大到圓（`player-layer.web.tsx` fl=6 的第 6 欄），不用 50%（中途會變橢圓，杜杜龍 2026-12-05）；封面／音檔的 `MiniWindow` morph 本來就是 px 插值。
 - **封面縮小：別的播放器佔著迷你視窗時，封面照常平順縮矮、不直接消失（杜杜龍 2026-12-05）**：全站同時只有一個迷你小視窗；漸變框沒畫出來時（`ui/band-morph.ts`，MiniWindow 有 morph 時回報）`CollapseBand` 不再把封面藏起來。
+- **純音檔縮小狀態另外記一份、預設小圓圖；課程卡與教材卡頁預設「清單」檢視（杜杜龍 2026-12-05）**：`mini-pref` 分 `audio`／`other` 兩份（MiniWindow `prefKind`），音檔不受影片選擇影響；小圓圖封面圖不再加 50% 圓角（中途會變橢圓）；課程頁 `listLayout` 預設 `detail`（清單），系列卡頁不變。
