@@ -4,6 +4,7 @@ import { getMiniPref } from "@/ui/mini-pref";
 import { useBandScroll } from "@/ui/band-scroll";
 import { getBandRect } from "@/ui/band-rect";
 import { miniProgress } from "@/ui/collapse-band";
+import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 import { stepToward } from "@/ui/ease-toward";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
@@ -375,9 +376,9 @@ export function PlayerLayer() {
       const live = flNow === "5" && tr?.mode !== "audio"; // 影片的小圓圖：影片本身就是圓圖畫面（不再放封面）
       setCircleLive((v) => (v === live ? v : live));
       {
-        // 比例不符自動放大填滿（杜杜龍 2026-12-05）：頁面內嵌與縮小途中的影片鋪滿畫面（裁掉多的邊）；全螢幕、小視窗保持完整畫面。
+        // 影片一律維持原始比例（杜杜龍 2026-12-05）：Mux 與 YouTube 同一個值（ui/stage-frame.tsx 的 STAGE_VIDEO_FIT）。
         const vid = tr?.mode !== "audio" && engine.element();
-        if (vid && vid.style) vid.style.objectFit = !fullRef.current && (flNow === "0" || flNow === "3" || flNow === "6") ? "cover" : "contain";
+        if (vid && vid.style) vid.style.objectFit = STAGE_VIDEO_FIT;
       }
       box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
       box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）

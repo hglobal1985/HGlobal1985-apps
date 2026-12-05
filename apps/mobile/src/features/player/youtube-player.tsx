@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { radius } from "@/theme/tokens";
-import { FillBox, useStageBoxStyle } from "@/ui/stage-frame";
+import { useStageBoxStyle } from "@/ui/stage-frame";
 
 /** YouTube 內嵌播放（iOS/Android：WebView）。Web 版見 youtube-player.web.tsx。 */
 export function YouTubePlayer({ videoId, start, end }: { videoId: string; start?: number | null; end?: number | null }) {
@@ -10,7 +10,6 @@ export function YouTubePlayer({ videoId, start, end }: { videoId: string; start?
   const stageBox = useStageBoxStyle();
   return (
     <View style={[styles.frame, stageBox]}>
-      <FillBox>
       <WebView
         source={{ uri: src, headers: { Referer: "https://learn.hglobal1985.com/" } }}
         allowsInlineMediaPlayback
@@ -20,7 +19,6 @@ export function YouTubePlayer({ videoId, start, end }: { videoId: string; start?
         setSupportMultipleWindows={false}
         style={{ backgroundColor: "#000" }}
       />
-      </FillBox>
     </View>
   );
 }

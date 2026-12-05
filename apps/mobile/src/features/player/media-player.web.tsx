@@ -1,7 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@/theme/tokens";
-import { useStageBoxStyle } from "@/ui/stage-frame";
+import { STAGE_VIDEO_FIT, useStageBoxStyle } from "@/ui/stage-frame";
 import { NoticeBox } from "@/ui";
 import type { MediaPlayerProps } from "./media-player";
 
@@ -90,7 +90,7 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
           playsInline: true,
           preload: "metadata",
           controlsList: "nodownload",
-          style: audio ? { width: "100%", height: "100%" } : { width: "100%", height: "100%", background: "#000", objectFit: "cover" }, // 比例不符自動放大填滿
+          style: audio ? { width: "100%", height: "100%" } : { width: "100%", height: "100%", background: "#000", objectFit: STAGE_VIDEO_FIT },
         })}
       </View>
       {error ? <NoticeBox tone="danger" text={error} /> : null}

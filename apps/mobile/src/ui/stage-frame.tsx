@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useContext, useState, type ElementRef, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 import { useLayout } from "@/theme/layout";
 
@@ -41,19 +41,10 @@ export function useStageBoxStyle(): { width: "100%"; aspectRatio?: number; heigh
 }
 
 /**
- * 「比例不符自動放大填滿」（杜杜龍 2026-12-05 全 App 規則）：外框是什麼比例都不鎖死，內容（影片 iframe 等固定 16:9 的東西）
- * 依外框大小等比放大到剛好蓋滿，多出的部分裁掉（和圖片的 cover 一樣）。內容用 `ratio`（預設 16:9）。
+ * 影片播放一律維持影片原始比例、完整顯示不裁切（杜杜龍 2026-12-05）：Mux、YouTube、舊版播放器、App 全部讀這一個值，不可各自設定（曾因為只有 Mux 影片放大填滿、YouTube 不會，兩種影片比例不一致）。
+ * 封面圖（EDM）與音檔人物照不受影響（封面照常填滿／模糊襯底）。
  */
-export function FillBox({ children, ratio = 16 / 9 }: { children: ReactNode; ratio?: number }) {
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  const cw = box.w && box.h ? Math.max(box.w, box.h * ratio) : 0;
-  const ch = cw ? cw / ratio : 0;
-  return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <View style={cw ? { position: "absolute", width: cw, height: ch, left: (box.w - cw) / 2, top: (box.h - ch) / 2 } : StyleSheet.absoluteFill}>{children}</View>
-    </View>
-  );
-}
+export const STAGE_VIDEO_FIT = "contain" as const;
 
 /**
  * 照片完整顯示（置中、不裁切），多出來的空白用「同一張照片放大並超級模糊」填滿（杜杜龍 2026-12-05：音檔人物照）。
