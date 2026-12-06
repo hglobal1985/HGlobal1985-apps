@@ -104,7 +104,7 @@ function ElderLock({ lines }: { lines?: string[] }) {
 }
 
 /** 區塊清單：每個區塊一張大列（標題＋教材數＋展開箭頭），預設全部收起、同一時間只展開一個（與超派模式 BLOCK_BEHAVIOR 一致）。 */
-function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的成功經驗點卡進來：這個區塊預設展開（捲動與金色標記在那一列：share-mark.tsx，杜杜龍 2026-12-05）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
+function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的回憶點卡進來：這個區塊預設展開（捲動與金色標記在那一列：share-mark.tsx，杜杜龍 2026-12-05）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
   const { c } = useTheme();
   const [open, setOpen] = useState<string | null>(albumFocus ? ALBUM : openBlock ?? null);
   useEffect(() => {
@@ -202,7 +202,7 @@ export function ElderCourse({
   openBlock,
   markLesson,
 }: {
-  /** 我的成功經驗：標成金色的那一堂（share-mark.tsx，杜杜龍 2026-12-05 只標那一列）。 */
+  /** 我的回憶：標成金色的那一堂（share-mark.tsx，杜杜龍 2026-12-05 只標那一列）。 */
   markLesson?: string;
   /** 從搜尋的「場景」結果進來：直接展開相簿的這個區塊（杜杜龍 2026-11-24）。 */
   albumFocus?: string;

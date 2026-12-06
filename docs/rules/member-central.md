@@ -141,16 +141,16 @@
 
 ## 【2026-12-06 已由 notices.md 取代】報名相關通知一律置頂（杜杜龍 2026-12-05，取代同日較早的「依報名狀態」版本）
 - 「審核」分頁最上方的紅框置頂區（標題「報名與待處理的審核」）：**所有連到報名紀錄的通知一律置頂**——有新的報名待審核（含「該中心尚未設定窗口」）、報名已送出等待審核、學員回報了繳費方式、繳費確認完成課程已開通…（連結是 `/orders/<編號>` 或 `/admin/orders/<編號>`），不論已讀未讀、報名處理到哪一步。其他審核通知（獎銜申請結果等）仍是「還沒讀才置頂」。判斷在 `routes/my.ts` 的 `GET /notifications`（`orderNotice`）。
-- **分享者與會員綁定、本人免審核、我的成功經驗（杜杜龍 2026-12-06，方案二＋方案四）**：
+- **分享者與會員綁定、本人免審核、我的回憶（杜杜龍 2026-12-06，方案二＋方案四）**：
   - 資料：migration 0162 `sharer_links`（`name_key`＝去空白轉小寫的名字為主鍵、綁一位 `member_sub`＋顯示名）。**以名字為單位，所有同名課程一起生效**；課程裡的分享者仍是打字的名字（`lessons.sharer`＋`extra_sharers`），沒有另建講師名冊（方案五日後再評估）。只存名字與會員編號，不存 Amway 資料。程式 `core/sharers.ts`（`nameKey`、`sharerIndex`、`sharerCourseIds`）、路由 `routes/sharers.ts`。
   - 綁定（只有超級管理員）：①手動＝編輯教材「分享者姓名」下方的「綁定會員」（`features/sharers/bind-row.tsx`、`bind-sheet.tsx`，搜尋沿用 `/admin/recipe-authors`）；②自動比對＝「我 › 管理 › 分享者與會員綁定」（`app/admin/sharers.tsx`）：`GET /admin/sharers/suggestions` 找姓名與會員暱稱／本名完全相同者，逐筆確認，只有一位候選的可一次全部確認；另有全部分享者清單、更換、解除。API：`GET /admin/sharers`、`POST /admin/sharers/link`、`POST /admin/sharers/unlink`。
   - **本人免審核看那門課全部教材**：`memberCourseState().sharer`（本人分享過的課程編號）併入 `lockStateOf`（解鎖與瀏覽範圍）與 `canWatch`；付費課程也免審核。
-  - **「我的成功經驗」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式：首頁最上面一張金黃色皇冠卡「我的成功經驗」（`elder-zones.tsx` 的 `ELDER_SUCCESS_ZONE`，`elder-search.tsx` 讀同一支 API），點開列出他分享過的課程，同系列不合併。
+  - **「我的回憶」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式：首頁最上面一張金黃色皇冠卡「我的回憶」（`elder-zones.tsx` 的 `ELDER_SUCCESS_ZONE`，`elder-search.tsx` 讀同一支 API），點開列出他分享過的課程，同系列不合併。
   - 新增任何「分享者」相關功能時，名字一律用 `nameKey` 比對；解除綁定後上述權限與欄位立即消失。
 
-- **我的成功經驗的畫面統一（杜杜龍 2026-12-06）**：標題列直接用課程頁其他專區同一個 `ZoneBand`（`success` ＝金黃色、`ui/crown-icon.tsx` 的實心皇冠，風格與其他專區的 Ionicons 一致，不再用 emoji）；至尊模式卡片也用 `CrownIcon`。課程卡點了**不彈上拉選單**，直接 `router.push` 進該門課頁面。自動比對建議**優先核對本名**：有本名相符的會員就只列他們，沒有才退而列暱稱相符的。
+- **我的回憶的畫面統一（杜杜龍 2026-12-06）**：標題列直接用課程頁其他專區同一個 `ZoneBand`（`success` ＝金黃色、`ui/crown-icon.tsx` 的實心皇冠，風格與其他專區的 Ionicons 一致，不再用 emoji）；至尊模式卡片也用 `CrownIcon`。課程卡點了**不彈上拉選單**，直接 `router.push` 進該門課頁面。自動比對建議**優先核對本名**：有本名相符的會員就只列他們，沒有才退而列暱稱相符的。
 
-- **分享者本人看自己的課（杜杜龍 2026-12-06 補強）**：本人分享過的課「無視任何條件設定」——不看獎銜、瀏覽範圍、報名；`lockStateOf`、課程頁 `lockedAll`、`keepsAccess`、課程清單可見性、`enrollment` 都把 `state.sharer` 當成已開通（不再出現「報名課程」鈕）。「我的成功經驗」專區右側數字＝課程數（不是教材數）；`/my/success-path` 每門課多回 `shareBlock`（他分享的第一堂所在區塊），點卡直接帶 `block` 進課程頁展開並捲到那一堂（至尊模式列表暫時仍進課程首頁）。
+- **分享者本人看自己的課（杜杜龍 2026-12-06 補強）**：本人分享過的課「無視任何條件設定」——不看獎銜、瀏覽範圍、報名；`lockStateOf`、課程頁 `lockedAll`、`keepsAccess`、課程清單可見性、`enrollment` 都把 `state.sharer` 當成已開通（不再出現「報名課程」鈕）。「我的回憶」專區右側數字＝課程數（不是教材數）；`/my/success-path` 每門課多回 `shareBlock`（他分享的第一堂所在區塊），點卡直接帶 `block` 進課程頁展開並捲到那一堂（至尊模式列表暫時仍進課程首頁）。
 
 - **自動比對也查會員中心（杜杜龍 2026-12-06）**：`/admin/sharers/suggestions` 先用本站用過行動大學的會員（本名優先、暱稱其次）比對；沒找到的名字，再用登入者的會員中心權杖 `staffSearch` 依暱稱查（完全相同才列，一次最多 60 個名字、同時 10 個）。沒用過行動大學的會員也會出現在建議裡。
 

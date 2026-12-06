@@ -1,4 +1,4 @@
-/** 行動大學 API 路由：分享者（講師）與會員綁定、我的成功經驗（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
+/** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { lookupLegalNames, staffSearch } from "../central.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
@@ -118,7 +118,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/my\/success-path$/,
     async (ctx) => {
-      // 我的成功經驗：這位會員本人分享過的課程卡（每門課一張，同系列不合併）；沒有綁定就是空的，前端不顯示這一條。
+      // 我的回憶：這位會員本人分享過的課程卡（每門課一張，同系列不合併）；沒有綁定就是空的，前端不顯示這一條。
       const s = requireMember(ctx);
       const ids = await sharerCourseIds(ctx.db, s.sub);
       if (!ids.size) return { courses: [] };
