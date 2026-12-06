@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
-import { Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
@@ -22,7 +22,7 @@ import { SeriesTile } from "./series-tile";
 import { CenterMaterialsCard } from "./center-list";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
-import { CategoryFilterBox, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
+import { CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
 import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
@@ -40,19 +40,19 @@ import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } fro
 import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
-import { ViewToggle, ViewToggleGroup, type CourseViewMode } from "./view-toggle";
+import { type CourseViewMode } from "./view-toggle";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { suggestTerms, type SearchLesson } from "./course-search";
 import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { SceneHits } from "./scene-hits";
 import { SemanticExtras } from "@/features/search/semantic-extras";
-import { GROUP_W, InlineSearch, SearchButton, SearchTextRow, useSearchVoice } from "./search-box";
+import { useSearchVoice } from "./search-box";
+import { CourseToolbar } from "./course-toolbar";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { portraitColumns, tileColumns, useLayout } from "@/theme/layout";
-import { UI_SCALE } from "@/theme/ui-scale";
+import { portraitColumns, tileColumns } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow, LoadingView, LoadingLadybug, Screen, TopBar, TopBarButton } from "@/ui";
@@ -177,7 +177,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [boxW, setBoxW] = useState(0);
   // 搜尋：放大鏡展開後，每打一個字就即時過濾下方清單並列出關聯詞；搜尋時不受分類限制。
   const [searchOpen, setSearchOpen] = useState(() => !!recallQuery("maker")); // 返回時有記住的搜尋字就保持展開
-  const [slotW, setSlotW] = useState(0);
   const [q, setQ] = useRememberedQuery("maker"); // 點了搜尋結果再按返回，回到剛剛的搜尋結果
   const [picked, setPicked] = useState("");
   // 顯示模式：系列（封面牆）／章節（一堂一列）；記住上次的選擇。
@@ -233,7 +232,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       resetAll();
     });
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const [rowW, setRowW] = useState(0);
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
   const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode ? "/search-index" : null);
@@ -474,46 +472,24 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       </View>
     ) : null;
   const sv = useSearchVoice({ value: q, onChange: (v) => (setQ(v), setPicked("")), onOpen: openSearch });
-  // 寬版（平板直橫式、手機橫放；杜杜龍 2026-11-18）：搜尋框一直展開直接輸入、分類框縮窄、三個模式按鈕＋文字且保持間距。
-  const wideBar = useLayout().large;
-  const filterRow = wideBar ? (
-    <View>
-      <View style={[styles.filters, { alignItems: "center", gap: space.sm }]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
-        <View style={{ flex: 1, minWidth: 0, height: minTouch }} onLayout={(e) => setSlotW(Math.floor(e.nativeEvent.layout.width))} />
-        <View style={{ width: Math.round(112 * UI_SCALE), opacity: searchOpen ? 0 : 1 }} pointerEvents={searchOpen ? "none" : "auto"}>
-          <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
-        </View>
-        <View style={{ opacity: searchOpen ? 0 : 1 }} pointerEvents={searchOpen ? "none" : "auto"}>
-          <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} wide onMyCenter={goMyCenter} />
-        </View>
-        <InlineSearch
-          open={searchOpen}
-          onOpen={openSearch}
-          onClose={closeSearch}
-          value={q}
-          onChange={(v) => (setQ(v), setPicked(""))}
-          collapsedWidth={slotW}
-          rowWidth={rowW}
-        />
-      </View>
+  // 工具列＋搜尋：手機、平板、電腦網頁版一模一樣，統一用 CourseToolbar（杜杜龍 2026-12-06）。
+  const filterRow = (
+    <CourseToolbar
+      sv={sv}
+      mode={mode === "center" ? "series" : mode}
+      onMode={pickMode}
+      onMyCenter={goMyCenter}
+      catOn={(brandSel ? 1 : 0) + selCats.length > 0}
+      onCat={() => setCatOpen(true)}
+      onCatClear={() => { pickCategory([]); setBrandSel(null); }}
+      searchOpen={searchOpen}
+      q={q}
+      onQ={(v) => (setQ(v), setPicked(""))}
+      onClearSearch={() => { setQ(""); setPicked(""); closeSearch(); }}
+    >
       {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
       {termsBox}
-    </View>
-  ) : (
-    <View>
-    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝一顆搜尋（語音）按鈕（平常與右邊靠左黏在一起，按下伸長、右邊被推到靠右）＋右邊「全部｜列表｜分類」連成一體；搜尋的文字固定顯示在第二列（可點擊修改、✕ 清除）；其下才是主題／總結／短影音勾選（單元模式）。 */}
-    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap", gap: 0 }]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
-      <SearchButton sv={sv} active={sv.voice.listening} rowWidth={rowW} groupW={GROUP_W + (goMyCenter ? 45 : 0)} />
-      <ViewToggleGroup joined={!sv.voice.listening} onMyCenter={goMyCenter} value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
-    </View>
-    {searchOpen || q || sv.voice.listening ? (
-      <View style={{ marginTop: space.xs }}>
-        <SearchTextRow sv={sv} value={q} onChange={(v) => (setQ(v), setPicked(""))} onClear={() => { setQ(""); setPicked(""); closeSearch(); }} />
-      </View>
-    ) : null}
-    {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
-    {termsBox}
-    </View>
+    </CourseToolbar>
   );
   // 中心專屬頁：網頁進入時多記一筆瀏覽紀錄，瀏覽器／手機的「返回」＝回到寰宇大學「所有系列」；Android 實體返回鍵同理。
   const pushedRef = useRef(false);

@@ -129,7 +129,7 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
   };
   return { voice, press, focusTick };
 }
-type SearchVoice = ReturnType<typeof useSearchVoice>;
+export type SearchVoice = ReturnType<typeof useSearchVoice>;
 
 /** 右邊「全部｜列表｜分類」按鈕組的寬度（3 顆 44＋框線）：搜尋鈕展開時要讓出的位置。 */
 export const GROUP_W = 44 * 3 + 3;
