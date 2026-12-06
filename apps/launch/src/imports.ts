@@ -282,7 +282,7 @@ export function playlistIdOf(input: string): string | null {
 }
 
 /** 命名規則可用的代入欄位（設定頁顯示同一份說明）。 */
-export const SYNC_FORMAT_HELP = "可用：{年}、{月}、{日}（年月日，影片標題寫的優先，沒有就用影片日期）、{主持}（從標題判讀，判讀不到就連同它所在的括號一起省略）、{標題}（影片原標題）";
+export const SYNC_FORMAT_HELP = "可用：{年}、{月}、{日}（年月日，影片標題寫的優先，沒有就用影片日期）、{主持}（從標題判讀，判讀不到就連同它所在的括號一起省略）、{標題}（影片原標題）、{上傳日期}（YouTube 上傳日期，例如 2026年11月16日）";
 
 /** 沒有填規則時的預設：「2026年11月 名稱（主持xxx）」。 */
 export const defaultSyncFormat = (name: string): string => `{年}年{月}月 ${name}（主持{主持}）`;
@@ -306,6 +306,7 @@ export function syncTitle(format: string, videoTitle: string, date: string | nul
   const host = /主持(?:人)?\s*[:：]?\s*([^\s（）()【】[\]|｜,，、/／\-－—~～]{1,8})/.exec(t)?.[1] ?? "";
   const out = format
     .replace(/[（(][^（）()]*\{主持\}[^（）()]*[）)]/g, (m) => (host ? m : ""))
+    .replace(/\{上傳日期\}/g, d ? `${d[1]}年${Number(d[2])}月${Number(d[3])}日` : "")
     .replace(/\{年\}\s*年?/g, year ? `${year}年` : "")
     .replace(/\{月\}\s*月?/g, month ? `${month}月` : "")
     .replace(/\{日\}\s*[日號]?/g, day ? `${day}日` : "")
@@ -320,7 +321,7 @@ export function syncNamesFor(items: { title: string; date: string | null }[], fm
   const base = items.map((it) => syncTitle(fmt, it.title, it.date, strip).slice(0, 120) || it.title);
   const count = new Map<string, number>();
   for (const n of base) count.set(n, (count.get(n) ?? 0) + 1);
-  const hasDay = fmt.includes("{日}");
+  const hasDay = fmt.includes("{日}") || fmt.includes("{上傳日期}");
   return base.map((n, i) => {
     if (hasDay || ((count.get(n) ?? 0) < 2 && !existing.has(n))) return n;
     const d = /^\d{4}-(\d{2})-(\d{2})/.exec(items[i]!.date ?? "");
@@ -412,7 +413,7 @@ export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ ren
   for (const n of base) count.set(n, (count.get(n) ?? 0) + 1);
   const stmts = targets.flatMap((r, i) => {
     let name = base[i]!;
-    if (!fmt.includes("{日}") && (count.get(name) ?? 0) >= 2) {
+    if (!fmt.includes("{日}") && !fmt.includes("{上傳日期}") && (count.get(name) ?? 0) >= 2) {
       const d = /^\d{4}-(\d{2})-(\d{2})/.exec(byVideo.get(r.media_ref)!.date ?? "");
       if (d) name = `${name}（${Number(d[1])}/${Number(d[2])}）`;
     }
