@@ -68,7 +68,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const { key, all, chapters } = eng;
   const scenes = useSceneSearch(q);
   const itemsOf = useZoneItems(all);
-  // 我的成功經驗（杜杜龍 2026-12-06）：本人分享過的課程，每門課一列、同系列不合併；沒有就整張卡不出現。
+  // 我的回憶（杜杜龍 2026-12-06）：本人分享過的課程，每門課一列、同系列不合併；沒有就整張卡不出現。
   const { member: me } = useSession();
   const success = useApi<{ courses: (CourseSummary & SuccessCourse)[] }>(me ? "/my/success-path" : null);
   const successRows: Row[] = useMemo(() => (success.data?.courses ?? []).map((x) => ({ key: x.id, title: x.title, count: x.materialCount, rep: x, success: x })), [success.data]);
@@ -382,7 +382,7 @@ function HeardText({ text, plain = false, budgetPx = 110 }: { text: string; plai
 const WAVE_ANIM = (Platform.OS === "web" ? { transitionProperty: "height", transitionDuration: "90ms", transitionTimingFunction: "ease-out" } : {}) as object;
 
 /** 至尊模式的課程列：大縮圖、大字標題、狀態（已報名／審核中／免費／付費）。整列都可以點。 */
-export type Row = { key: string; title: string; tag?: string; /** 搜尋結果的單元（章節）列。 */ chapter?: ChapterItem; count?: number; rep: CourseSummary; children?: CourseSummary[]; series?: boolean; coverUrl?: string | null; /** 我的成功經驗：點了直接跳到他分享的那一堂（share-mark.tsx 的 successHref）。 */ success?: SuccessCourse };
+export type Row = { key: string; title: string; tag?: string; /** 搜尋結果的單元（章節）列。 */ chapter?: ChapterItem; count?: number; rep: CourseSummary; children?: CourseSummary[]; series?: boolean; coverUrl?: string | null; /** 我的回憶：點了直接跳到他分享的那一堂（share-mark.tsx 的 successHref）。 */ success?: SuccessCourse };
 
 export function ElderCourseRow({ course, title, count, onPress, series, coverUrl, typeTag }: { course: CourseSummary; /** 搜尋結果：資料類別膠囊標籤（課程卡／教材卡）。 */ typeTag?: string; title?: string; /** 有給＝標籤顯示「N 項教材」（分類清單，與超派模式一致）；沒給＝顯示報名狀態。 */ count?: number; onPress?: () => void; /** true＝這列是系列（封面用系列封面）。 */ series?: boolean; /** 中心列：中心封面圖（與超派模式的中心卡一致）。 */ coverUrl?: string | null }) {
   const { c } = useTheme();
