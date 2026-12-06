@@ -21,7 +21,7 @@ import { SeriesTile } from "./series-tile";
 import { CenterMaterialsCard } from "./center-list";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
-import { CategoryFilterBox, CategoryIconButton, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
+import { CategoryFilterBox, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
 import { CenterAddress, CenterHero, centerHeroFull, HeroMiniCover } from "./center-hero";
 import { CoverMiniFloat } from "@/ui/collapse-band";
 import { SearchableAlbum } from "@/features/courses/album-search";
@@ -35,11 +35,11 @@ import { CrownIcon } from "@/ui/crown-icon";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
-import { parseUnitFilter, UnitFilter, UnitFilterButton, unitFilterPass, type UnitFilterValue } from "./unit-filter";
+import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
-import { ViewToggle, type CourseViewMode } from "./view-toggle";
+import { ViewToggle, ViewToggleGroup, type CourseViewMode } from "./view-toggle";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { suggestTerms, type SearchLesson } from "./course-search";
 import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
@@ -490,17 +490,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    {/* 手機直式（杜杜龍 2026-12-06）：分類鈕（一顆圖示，按下才跳上拉選單）＋搜尋欄（佔滿剩下寬度）＋全部／單元切換，強制同一列；篩選鈕（單元模式才有）在下一列。 */}
+    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝搜尋欄（佔滿剩下寬度）＋右邊「分類｜全部｜列表」連成一體的三顆按鈕（圖示下有極小中文）；第二列＝主題／總結／短影音三個勾選直接顯示（單元模式）。 */}
     <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
-      <CategoryIconButton picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
       <SearchField open={searchOpen} onOpen={openSearch} onClose={closeSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
-      <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
+      <ViewToggleGroup value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
-    {chapterMode ? (
-      <View style={[styles.filters, { paddingTop: space.xs }]}>
-        <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} />
-      </View>
-    ) : null}
+    {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
     {termsBox}
     </View>
   );
