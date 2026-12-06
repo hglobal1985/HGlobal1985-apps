@@ -160,9 +160,11 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       </View>
       {/* 第二列：「完整版影片」（只有新增連結教材）、「無分享者」。 */}
       <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
-        </View>
+        {onToggleFull ? (
+          <View style={{ flex: 1 }}>
+            <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} />
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <Check label="無分享者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         </View>
