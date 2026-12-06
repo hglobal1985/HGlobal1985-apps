@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, type CourseDetail } from "@/api/client";
+import { api, HQ_UNIT, type CourseDetail } from "@/api/client";
 import { shareLink } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -27,7 +27,8 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const changed = () => (links.reload(), invalidate()); // 改完連同課程資料一起重讀，邀請、分享、網址列馬上換新
   const cats = (course.category ?? "").split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
   const find = (kind: ShortLinkItem["kind"], value: string, alt?: string): ShortLinkItem => links.data?.find((i) => i.kind === kind && (i.value === value || (alt && i.value === alt))) ?? { kind, value, slug: null };
-  const centerItem = course.hostCenter ? find("center", course.hostCenter, course.hostUnit) : null;
+  // 勾了「指導單位：寰宇總部」的課程不是中心課程，不出現中心的短網址（杜杜龍 2026-12-06）。
+  const centerItem = course.hostCenter && course.guidanceUnit !== HQ_UNIT ? find("center", course.hostCenter, course.hostUnit) : null;
   const seriesItem = course.series ? find("series", course.series) : null;
 
   const [seriesSlug, setSeriesSlug] = useState<string | null>(null); // null＝還沒動過，顯示目前存的
@@ -126,6 +127,12 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
             {adv ? (
               <View style={{ gap: space.lg }}>
                 <AppText variant="caption" tone="muted">下面是「整頁」的網址（不是這張卡）：打開的是中心專屬頁、分類清單頁，同中心／同分類的所有卡共用。</AppText>
+                {seriesItem && !course.isList ? (
+                  <View style={{ gap: space.xs }}>
+                    <AppText variant="caption" tone="muted">{`系列卡的網址（「${course.series}」系列，同系列所有課程共用）`}</AppText>
+                    <ShortLinkRow item={seriesItem} onChanged={changed} />
+                  </View>
+                ) : null}
                 {centerItem ? (
                   <View style={{ gap: space.xs }}>
                     <AppText variant="caption" tone="muted">主辦中心的專屬頁</AppText>
@@ -138,7 +145,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                     <ShortLinkRow item={find("category", cat)} onChanged={changed} />
                   </View>
                 ))}
-                {!centerItem && !cats.length ? <AppText tone="muted">這張卡沒有主辦中心或分類。</AppText> : null}
+                {!centerItem && !cats.length && !(seriesItem && !course.isList) ? <AppText tone="muted">這張卡沒有系列、主辦中心或分類。</AppText> : null}
               </View>
             ) : null}
           </View>
