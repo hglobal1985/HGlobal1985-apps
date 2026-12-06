@@ -8,6 +8,7 @@ import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, SegmentTabs, Section } from "@/ui";
+import { shareLink } from "@/lib/share";
 import { flashText } from "@/ui/flash-notice";
 
 type Suggestion = { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] };
@@ -128,6 +129,7 @@ export default function SharersScreen() {
               <AppText variant="headline" style={{ flex: 1 }}>{r.name}</AppText>
               {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
             </View>
+            {r.code ? <AppText variant="caption" tone="muted" onPress={() => void shareLink(r.name, `https://learn.hglobal1985.com/${r.code}`)}>{`短網址 learn.hglobal1985.com/${r.code}（點一下分享／複製）`}</AppText> : r.link ? <AppText variant="caption" tone="muted">短網址：此會員沒有公開編號</AppText> : null}
             <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText>
             <View style={[styles.head, { justifyContent: "flex-end" }]}>
               <Button variant="secondary" icon="eye-outline" label="個人頁" onPress={() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`)} />

@@ -278,3 +278,76 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
   memo.set(`jt:${sub}`, { value: out, until: Date.now() + ttl });
   return out;
 }
+
+/**
+ * 公開網址代碼（國碼二碼＋會員編號，例如 TW9475831）↔ 會員（杜杜龍 2026-12-06，串接指令 2026-12-06.1、檢查清單 51）。
+ * 需杜杜龍在中央「平台設定」勾選 public_code。編號／代碼只放記憶體最多 10 分鐘，不寫資料庫、不寫日誌（失敗只快取 1 分鐘）。
+ * resolvePublicCode：代碼 → 會員 sub 清單（夫妻共用同一編號會有兩位）；查不到、格式不對、沒登入過、沒勾欄位一律回空陣列。
+ */
+export async function resolvePublicCode(secret: string | undefined, code: string): Promise<string[]> {
+  const c = code.trim().toUpperCase();
+  if (!/^[A-Z]{2}\d{3,15}$/.test(c) || !secret) return [];
+  const hit = memo.get(`pc:${c}`);
+  if (hit && hit.until > Date.now()) return hit.value as string[];
+  const token = await serviceToken(secret);
+  if (!token) return [];
+  let out: string[] = [];
+  let ttl = 60_000;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/resolve-code`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ code: c }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (res.ok) {
+      const b = (await res.json().catch(() => null)) as { member_id?: unknown; member_ids?: unknown } | null;
+      out = (Array.isArray(b?.member_ids) ? b!.member_ids : typeof b?.member_id === "string" ? [b.member_id] : []).filter((x): x is string => typeof x === "string").slice(0, 4);
+    }
+    if (res.ok || res.status === 404) ttl = 600_000;
+  } catch {
+    /* 查不到 */
+  }
+  memo.set(`pc:${c}`, { value: out, until: Date.now() + ttl });
+  return out;
+}
+
+/** 會員 → 公開網址代碼（沒勾欄位、沒編號、失敗就不在結果裡）；一次最多 100 位。 */
+export async function lookupPublicCodes(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const need: string[] = [];
+  for (const id of [...new Set(subs)].slice(0, 100)) {
+    const hit = memo.get(`pcs:${id}`);
+    if (hit && hit.until > Date.now()) {
+      if (hit.value) out.set(id, hit.value as string);
+    } else need.push(id);
+  }
+  if (!need.length || !secret) return out;
+  const token = await serviceToken(secret);
+  if (!token) return out;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: need, fields: ["public_code"], use: "display" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 401) svc.forget();
+    if (res.ok) {
+      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
+      for (const m of b?.members ?? []) {
+        const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+        const v = m.fields?.public_code;
+        const code = typeof v === "string" && /^[A-Za-z]{2}\d+$/.test(v) ? v.toUpperCase() : "";
+        if (id) {
+          memo.set(`pcs:${id}`, { value: code, until: Date.now() + 600_000 });
+          if (code) out.set(id, code);
+        }
+      }
+    }
+  } catch {
+    /* 沒有就不顯示 */
+  }
+  return out;
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { shareLink } from "@/lib/share";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -8,7 +9,9 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, SegmentTabs } from "@/ui";
 
 type Course = { id: string; title: string; total: number; done: number };
+type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
 type Person = {
+  code?: string | null;
   name: string;
   sub: string | null;
   avatar: string | null;
@@ -21,16 +24,30 @@ type Person = {
  * 會員個人頁（杜杜龍 2026-12-06）：從課程清單點分享者姓名旁的「認識他」進入。
  * 分類只有「分享者」「學員」兩個；沒有分享者紀錄就只剩學員內容、兩個標籤都不顯示。
  */
-export default function PeopleScreen() {
+export default function PeopleScreen({ code }: { code?: string } = {}) {
   const { c } = useTheme();
   const { member } = useSession();
-  const p = useLocalSearchParams<{ sub?: string; name?: string }>();
-  const q = p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
-  const { data, error, loading, reload } = useApi<Person>(member ? `/people?${q}` : null);
+  const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
+  const q = code || p.code ? `code=${encodeURIComponent(code ?? p.code ?? "")}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
+  const { data, error, loading, reload } = useApi<Person & Choices>(member ? `/people?${q}` : null);
   const [tab, setTab] = useState<"sharer" | "learner">("sharer");
   if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位分享者與學員。" /></Screen>;
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
+  // 夫妻共用同一個編號：兩位都列出來讓使用者選。
+  if (data.choices)
+    return (
+      <Screen>
+        <AppText variant="title">這個編號有兩位會員</AppText>
+        <Card style={{ gap: 0 }}>
+          {data.choices.map((m) => (
+            <Pressable key={m.sub} accessibilityRole="button" onPress={() => router.replace(`/people?sub=${encodeURIComponent(m.sub)}`)} style={[styles.row, { borderColor: c.border }]}>
+              <AppText style={{ flex: 1 }}>{m.name}</AppText>
+            </Pressable>
+          ))}
+        </Card>
+      </Screen>
+    );
   const hasSharer = !!data.sharer;
   const hasLearner = !!data.learner;
   const both = hasSharer && hasLearner;
@@ -48,6 +65,7 @@ export default function PeopleScreen() {
         {data.avatar ? <Image source={{ uri: data.avatar }} style={styles.avatar} /> : <View style={[styles.avatar, { backgroundColor: c.accentSoft }]} />}
         <View style={{ flex: 1 }}>
           <AppText variant="title">{data.name || "會員"}</AppText>
+          {data.code ? <AppText variant="callout" tone="muted" onPress={() => void shareLink(data.name || "會員", `https://learn.hglobal1985.com/${data.code}`)}>{`learn.hglobal1985.com/${data.code}`}</AppText> : null}
           {hasSharer ? <AppText variant="callout" tone="muted">{`${data.sharer!.courses} 門課、${data.sharer!.lessons.length} 堂教材`}</AppText> : null}
         </View>
       </View>

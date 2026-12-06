@@ -70,3 +70,9 @@ test("會員個人頁 /people：分享者教材（綁定名字也算）、學員
   const none = await call("/people?name=%E6%B2%92%E6%9C%89%E9%80%99%E4%BA%BA", admin);
   assert.equal(none.data.sharer, null);
 });
+
+test("公開網址代碼：格式不對不呼叫中央、沒設定金鑰回空（杜杜龍 2026-12-06）", async () => {
+  const { resolvePublicCode } = await import("../src/central-lookups.ts");
+  assert.deepEqual(await resolvePublicCode("x", "abc"), []);
+  assert.deepEqual(await resolvePublicCode(undefined, "TW9475831"), []);
+});
