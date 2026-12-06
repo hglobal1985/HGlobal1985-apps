@@ -1,4 +1,5 @@
 import { router, type Href } from "expo-router";
+import { PersonLine } from "@/features/people/person-line";
 import { View } from "react-native";
 import { applicantLabel, PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
 import { ntd, noticeTarget } from "@/features/format";
@@ -119,9 +120,10 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
                   {o.centerLabel ? <Pill label={o.centerLabel} tone="accent" /> : null}
                   {!o.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
                 </View>
-                <AppText variant="headline">
-                  {applicantLabel(o.legalName, o.memberName)}・{titleOf(o)}
-                </AppText>
+                <View style={{ flexDirection: "row" }}>
+                  <PersonLine name={o.memberName} legalName={o.legalName} avatarUrl={o.memberAvatar} center={o.centerLabel} size={40} />
+                </View>
+                <AppText variant="headline">{titleOf(o)}</AppText>
                 <AppText variant="callout" tone="muted">
                   {o.totalTwd ? `應繳 ${ntd(o.totalTwd)}` : "免費"}｜報名 {md(o.createdAt)}
                 </AppText>

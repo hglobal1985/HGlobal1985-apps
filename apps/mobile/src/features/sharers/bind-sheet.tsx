@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
+import { PersonLine } from "@/features/people/person-line";
 import { centerTitle } from "@/features/format";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -59,22 +60,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
       {hits && !hits.length ? <AppText tone="muted">找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (
         <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`綁定 ${m.name}`} onPress={() => void pick(m)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-          <View style={[styles.avatar, { backgroundColor: c.surfaceMuted }]}>
-            {m.avatar ? <Image source={{ uri: m.avatar }} style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors /> : <AppText style={{ fontWeight: "800" }}>{m.name.slice(0, 1)}</AppText>}
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText numberOfLines={1} variant="headline">
-              {m.name}
-            </AppText>
-            {m.legalName ? (
-              <AppText numberOfLines={1} variant="callout" style={{ fontWeight: "700" }}>{`本名：${m.legalName}`}</AppText>
-            ) : null}
-            {m.center ? (
-              <AppText numberOfLines={1} variant="caption" tone="muted">
-                {centerTitle(m.center)}
-              </AppText>
-            ) : null}
-          </View>
+          <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} />
         </Pressable>
       ))}
     </EditSheet>
