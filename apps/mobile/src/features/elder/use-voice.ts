@@ -123,7 +123,8 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   const NO_SPEECH_MS = 12000;
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef(false);
-  const lastText = useRef(""); // 這一輪辨識到的字（重連時併入 heard）
+  const lastText = useRef(""); // 這一輪還沒定稿的字（重連時併入 heard）
+  const finals = useRef(""); // 這一輪已定稿的字（重連時併入 heard）
   const heard = useRef(""); // 瀏覽器中途自己斷線重連時，前面聽到的字要保留
 
   const start = useCallback(() => {
@@ -132,6 +133,8 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     rec.current?.abort();
     if (idle.current) clearTimeout(idle.current);
     heard.current = "";
+    finals.current = "";
+    lastText.current = "";
     running.current = true;
     let spoke = false;
     const finish = () => {
@@ -149,18 +152,24 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
       r.interimResults = true;
       r.continuous = true; // 連續聽，不因為短暫停頓就結束
       r.onresult = (e) => {
-        let text = "";
-        let final = false;
-        for (let i = 0; i < e.results.length; i++) {
+        // 依 resultIndex 累積（杜杜龍 2026-12-06：停頓一秒後再念的字不見）：已定稿（isFinal）的段落永遠累加進 finals，
+        // 還在辨識中的（interim）只放在最後面；Android 停頓後常把結果清單重置，只看 results 全部串起來會蓋掉前面或漏掉後面。
+        let interim = "";
+        let anyFinal = false;
+        const fromIdx = (e as { resultIndex?: number }).resultIndex ?? 0;
+        for (let i = fromIdx; i < e.results.length; i++) {
           const res = e.results[i]!;
-          text += res[0]?.transcript ?? "";
-          if (res.isFinal) final = true;
+          const t = res[0]?.transcript ?? "";
+          if (res.isFinal) {
+            finals.current += t;
+            anyFinal = true;
+          } else interim += t;
         }
-        lastText.current = text;
-        const all = (heard.current + text).replace(/[。．.！!？?，,]+$/g, "").trim();
+        lastText.current = interim; // 沒定稿的在斷線重連時也要保留
+        const all = (heard.current + finals.current + interim).replace(/[。．.！!？?，,]+$/g, "").trim();
         if (all) spoke = true;
         arm(); // 每聽到新的字就重新計時
-        cb.current(all, final && !running.current);
+        cb.current(all, anyFinal && !running.current);
       };
       r.onsoundstart = () => {
         sound.current = true;
@@ -177,8 +186,9 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
       r.onend = () => {
         // 還沒到自己設的結束時間、瀏覽器卻先斷了：接著重新聽（Android 常這樣），把已聽到的字留著。
         if (running.current && rec.current === r) {
-          heard.current = (heard.current + lastText.current).trim();
+          heard.current = (heard.current + finals.current + lastText.current).trim();
           lastText.current = "";
+          finals.current = "";
           try {
             if (launch()) return;
           } catch {
