@@ -42,18 +42,18 @@ export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的�
 
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠
-  success: { light: { bg: "#FFF1C2", fg: "#C9A227" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
-  centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
-  amway_material: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
-  amway_brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
-  album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
-  homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
+  success: { light: { bg: "#FFF1C2", fg: "#C9A227" }, dark: { bg: "#3E3210", fg: "#C9A227" } },
+  centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#D4524F" } },
+  amway_material: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2C1E3D", fg: "#A476D8" } },
+  amway_brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#3F9BCB" } },
+  album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#3A2A12", fg: "#D48A2A" } },
+  homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#9AA1AB" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
 };
 
 export function useZoneLook(zone: ElderZone) {
   const { c, scheme } = useTheme();
   const p = PALETTE[zone][scheme];
-  return { bg: p?.bg ?? (scheme === "light" ? "#E4EFE6" : c.accentSoft), fg: p?.fg ?? (scheme === "light" ? "#2E8B4A" : c.accentText) }; // 寰宇課程活動：淺色提亮的綠（杜杜龍 2026-12-06），深色用主題色
+  return { bg: p?.bg ?? (scheme === "light" ? "#E4EFE6" : c.accentSoft), fg: p?.fg ?? (scheme === "light" ? "#2E8B4A" : "#3A9455") }; // 寰宇課程活動：淺色提亮的綠（杜杜龍 2026-12-06），深色用主題色
 }
 
 /** 標題強制單行、依容器寬度與字數自動縮字（杜杜龍 2026-11-24）：畫字時會再乘「平板倍數 × 至尊倍數」，所以在放大前的尺寸上算。 */
