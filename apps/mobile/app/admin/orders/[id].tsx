@@ -42,6 +42,8 @@ function Review() {
   const people = [...new Set([...(data.collectors ?? []), me].filter(Boolean))];
   const who = collector ?? ((data.collectors ?? []).includes(me) || !data.collectors?.length ? me : data.collectors[0]!);
   const needCollect = data.totalTwd > 0 && !/^\d{1,8}$/.test(amount.trim());
+  // 免費（邀請制申請、免費但要審核的課程）沒有收款：標題與按鈕改成「通過申請」，也不顯示 VIP 免繳費（杜杜龍 2026-12-06）。
+  const free = data.totalTwd <= 0;
 
   const act = async (action: ReviewAction) => {
     setBusy(action);
@@ -54,7 +56,7 @@ function Review() {
         note,
         ...(action === "paid" ? { paidTwd: Number(amount), payMethod: how, collector: who } : {}),
       });
-      setResult({ tone: "success", text: done[action] });
+      setResult({ tone: "success", text: action === "paid" && free ? "已通過申請並開通課程，已通知學員。" : done[action] });
       setMode(null);
       setReason(null);
       setMessage("");
@@ -76,7 +78,7 @@ function Review() {
       {pending ? (
         <Section title="審核">
           <Card>
-            <AppText variant="headline">確認收款</AppText>
+            <AppText variant="headline">{free ? "通過申請" : "確認收款"}</AppText>
             {last ? null : data.totalTwd ? (
               <AppText variant="callout" tone="warning">
                 學員沒有回報繳費：請填寫實際收到的金額並選擇收款方式（對帳用）。應繳 {ntd(data.totalTwd)}。
@@ -90,8 +92,8 @@ function Review() {
             ) : null}
             {data.totalTwd > 0 ? <Chips title="收款人（對帳依收款人小計）" label="收款人" options={people.map((p) => ({ key: p, label: p === me ? `${p}（我）` : p }))} value={who} onChange={setCollector} /> : null}
             <View style={{ gap: space.sm }}>
-              <Button label="已收款，開通課程" icon="checkmark-circle" loading={busy === "paid"} disabled={!!busy || (data.totalTwd > 0 && (!how || needCollect))} onPress={() => act("paid")} fullWidth />
-              <Button variant="secondary" label="VIP 免繳費，開通課程" icon="ribbon-outline" loading={busy === "vip"} disabled={!!busy} onPress={() => act("vip")} fullWidth />
+              <Button label={free ? "通過申請，開通課程" : "已收款，開通課程"} icon="checkmark-circle" loading={busy === "paid"} disabled={!!busy || (!free && (!how || needCollect))} onPress={() => act("paid")} fullWidth />
+              {free ? null : <Button variant="secondary" label="VIP 免繳費，開通課程" icon="ribbon-outline" loading={busy === "vip"} disabled={!!busy} onPress={() => act("vip")} fullWidth />}
             </View>
           </Card>
           <Card>

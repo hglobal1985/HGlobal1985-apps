@@ -2,7 +2,7 @@
 import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG } from "../contract.ts";
 import { lookupUplines, lookupLegalNames, centerMembers, centralDecide, centralReviews, staffAssign, staffSearch, centerKey, rankOptions } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
-import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text } from "../api-core.ts";
+import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const ordersRoutes: [string, RegExp, Handler][] = [
@@ -187,7 +187,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       return fail(502, "central_unavailable", UPGRADING_MSG);
     },
   ],
-  ["GET", /^\/admin\/orders$/, async (ctx) => hydrateOrders(ctx.db, (await reviewList(ctx)).rows.slice(0, 300))],
+  ["GET", /^\/admin\/orders$/, async (ctx) => withLegalNames(ctx, await hydrateOrders(ctx.db, (await reviewList(ctx)).rows.slice(0, 300)))],
   ["GET", /^\/admin\/orders\.csv$/, async (ctx) => reviewCsv(ctx)],
   ["POST", /^\/admin\/orders\/([\w-]+)\/review$/, async (ctx, [id]) => reviewOrder(ctx, id, await readJson(ctx.req))],
   // 對帳（杜杜龍 2026-12-06 第 4 題 B）：依收款人、收款方式小計，批次標記已對帳，匯出 Excel。
