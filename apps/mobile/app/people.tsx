@@ -5,6 +5,7 @@ import { shareLink } from "@/lib/share";
 import { showUrlAlias } from "@/lib/url-alias";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect } from "react";
+import { successHref } from "@/features/courses/share-mark";
 import { MemberHeader } from "@/features/member-header";
 import { PageHeader } from "@/features/page-header";
 import { conditionText } from "@/features/achievements/text";
@@ -30,7 +31,7 @@ type Person = {
   sub: string | null;
   avatar: string | null;
   self: boolean;
-  sharer: { lessons: { id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
+  sharer: { lessons: { block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
   learner: { learning: Course[]; completed: Course[]; achievements: Ach[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
 };
 
@@ -110,7 +111,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {cur === "sharer" && data.sharer ? (
         <Card style={{ gap: 0 }}>
           {data.sharer.lessons.map((l) => (
-            <Pressable key={l.id} accessibilityRole="button" onPress={() => open(l.courseId)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
+            <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                 <View style={[styles.play, { backgroundColor: c.accent }]}><Ionicons name="play" size={16} color={c.textOnAccent} /></View>
                 <View style={{ flex: 1 }}>
