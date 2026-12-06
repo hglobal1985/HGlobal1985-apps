@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
@@ -97,9 +98,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const pub = sub ? ((await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [sub])).get(sub) ?? null) : null;
       const nk = [...keys][0];
       const shownCode = pub ?? (nk && sharer ? ((await tempCodes(ctx.db, [nk])).get(nk) ?? null) : null);
-      const lists = sub
-        ? (await ctx.db.prepare("SELECT l.title, l.number, l.slug, (SELECT COUNT(*) FROM my_list_items i WHERE i.list_id = l.id) AS count FROM my_lists l WHERE l.owner_sub = ? ORDER BY l.position, l.created_at").bind(sub).all<{ title: string; number: string; slug: string; count: number }>()).results
-        : [];
+      const lists = sub ? await ownLists(ctx.db, sub) : [];
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
       const rank = sub ? await lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, sub).catch(() => null) : null;

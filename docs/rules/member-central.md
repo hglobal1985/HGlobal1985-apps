@@ -177,3 +177,4 @@
 - 個人頁（杜杜龍 2026-12-06 定版）：標籤四類「分享者、學員、播放清單、成就」（學員＝學習中／已完成課程＋留言），只有一類時隱藏標籤列；網址列用 showUrlAlias 換成會員編號或 speaker 網址，不留 /people?name=…；分享者教材含章節與有影片的教材。
 - 個人頁：上方用共用 `MemberHeader`（和首頁同一組元件，獎銜／獎章／動畫全站統一）、`PageHeader`（邀請）；「播放清單」標籤一律顯示（沒有就顯示「還沒有播放清單」）；點成就圖示用 `BottomSheet` 顯示完成條件（`conditionText`）。個人頁沒有「加入清單」（清單種類沒有「人」）。
 - 個人頁「分享者」標籤點教材：一律走 `share-mark.tsx` 的 `successHref`（和「我的回憶」同一組模組：展開所在區塊、捲到那一列、金色高光）；之後改高光外觀只改 share-mark.tsx，兩邊一起變。`GET /people` 的每堂教材附 `block`（所在區塊編號）。
+- 個人頁列表一律走 `features/people/people-rows.tsx`（PersonLessonRow／PersonCourseRow／PersonListRow：教材列長相、右側加入清單＋分享；教材左側播放圖示、課程用封面、播放清單用用戶自訂封面）；學習中不顯示幾分之幾。個人頁可「加入我的清單」：清單項目種類新增 `person`（migration 0170；ref＝網址代碼、ref2＝加入當下的名字，點開走 `/<代碼>`）。

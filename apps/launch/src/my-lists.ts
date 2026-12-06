@@ -18,7 +18,7 @@ const fail = (status: number, code: string, message: string): never => {
   throw new ListError(status, code, message);
 };
 
-export const LIST_ITEM_KINDS = ["course", "lesson", "series", "center", "recipe"] as const;
+export const LIST_ITEM_KINDS = ["course", "lesson", "series", "center", "recipe", "person"] as const;
 export type ListItemKind = (typeof LIST_ITEM_KINDS)[number];
 export const LIST_ITEM_MAX = 100;
 const NAME_MAX = 30;
@@ -179,6 +179,7 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
       const x = rMap.get(r.ref);
       return { ...r, title: x?.title || "已下架的內容", subtitle: x?.cat ?? "", coverUrl: pub(x?.thumb ?? null, 0), missing: !x || x.status !== "published" };
     }
+    if (r.kind === "person") return { ...r, title: r.ref2 || r.ref, subtitle: "", coverUrl: null, missing: false };
     return { ...r, title: r.ref, subtitle: "", coverUrl: null, missing: false };
   });
 }

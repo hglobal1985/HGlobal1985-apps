@@ -7,6 +7,7 @@ import type { ListKind } from "./store";
 export function itemHref(it: { kind: ListKind; ref: string; ref2: string; block?: boolean }): string {
   if (it.kind === "course") return `/course/${it.ref}`;
   if (it.kind === "lesson") return it.ref2 ? (it.block ? `/course/${it.ref2}?block=${it.ref}` : lessonHref(it.ref2, it.ref)) : "/courses";
+  if (it.kind === "person") return `/${it.ref}`;
   if (it.kind === "recipe") return `/recipe/${it.ref}`;
   if (it.kind === "series") return `/series/${encodeURIComponent(it.ref)}`;
   return `/courses?center=${encodeURIComponent(it.ref)}`;
