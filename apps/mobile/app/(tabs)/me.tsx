@@ -141,7 +141,7 @@ export default function MeScreen() {
           <Card style={{ paddingVertical: 0 }}>
             {canManageEditors(member) ? <ListRow icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null}
             {staffAccess.data?.available ? <ListRow icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="ribbon-outline" title="分享者與會員綁定" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的回憶」" onPress={() => router.push("/admin/sharers")} /> : null}
+            {member.titles.includes("超級管理員") ? <ListRow icon="ribbon-outline" title="分享者統計" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的回憶」" onPress={() => router.push("/admin/sharers")} /> : null}
             {member.titles.includes("超級管理員") ? <ListRow icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null}
             {member.reviewer ? <ListRow icon="receipt-outline" title="報名審核" subtitle="確認收款後開通、看全部報名紀錄" onPress={() => router.push("/admin/orders")} /> : null}
             {member.reviewer ? <ListRow icon="calculator-outline" title="對帳" subtitle="依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel" onPress={() => router.push("/admin/reconcile")} /> : null}

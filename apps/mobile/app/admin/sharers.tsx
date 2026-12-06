@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
@@ -6,7 +7,7 @@ import { type SharerRow } from "@/features/sharers/bind-row";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, Section } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, SegmentTabs, Section } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 type Suggestion = { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] };
@@ -22,6 +23,7 @@ export default function SharersScreen() {
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<"all" | "most" | "unbound">("all");
   // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
   const [done, setDone] = useState<Set<string>>(new Set());
   const reload = () => list.reload();
@@ -74,7 +76,9 @@ export default function SharersScreen() {
     }
   };
 
-  const rows = list.data?.sharers ?? [];
+  const all = list.data?.sharers ?? [];
+  const rows = filter === "unbound" ? all.filter((r) => !r.link) : filter === "most" ? [...all].sort((a, b) => b.lessons - a.lessons) : all;
+  const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
   return (
     <Screen>
       <AppText variant="callout" tone="muted">
@@ -99,6 +103,21 @@ export default function SharersScreen() {
           </Card>
         ))}
       </Section>
+      <Section title="分享者統計">
+        <View style={styles.head}>
+          {[
+            ["分享者", all.length],
+            ["已綁定會員", all.filter((r) => r.link).length],
+            ["教材出現次數", totalLessons],
+          ].map(([k, v]) => (
+            <Card key={String(k)} style={{ flex: 1, minWidth: 100, alignItems: "center", gap: 2 }}>
+              <AppText variant="title">{String(v)}</AppText>
+              <AppText variant="caption" tone="muted">{String(k)}</AppText>
+            </Card>
+          ))}
+        </View>
+        <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "all", label: "全部" }, { key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }]} />
+      </Section>
       <Section title={`所有分享者（${rows.length}）`}>
         {list.loading && !list.data ? <LoadingView /> : null}
         {list.error ? <AppText tone="danger">{list.error}</AppText> : null}
@@ -109,8 +128,9 @@ export default function SharersScreen() {
               <AppText variant="headline" style={{ flex: 1 }}>{r.name}</AppText>
               {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
             </View>
-            <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂`}</AppText>
+            <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText>
             <View style={[styles.head, { justifyContent: "flex-end" }]}>
+              <Button variant="secondary" icon="eye-outline" label="個人頁" onPress={() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`)} />
               {r.link ? <Button variant="cancel" label="解除" onPress={() => void unlink(r)} /> : null}
               <Button variant="secondary" icon="link-outline" label={r.link ? "更換" : "綁定會員"} onPress={() => setBind(r.name)} />
             </View>

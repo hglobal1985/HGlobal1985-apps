@@ -165,3 +165,9 @@
 - **審核人員看報名一律顯示本名（杜杜龍 2026-12-06 回報「邀請制申請的審核頁、待辦卡只有暱稱」）**：付費報名在報名當下存本名快照（`orders.legal_name`）；免費課程、指定邀請制申請、邀請碼加入、舊資料沒有快照，改由 `withLegalNames`（`core/orders.ts`）用報名人的 `member_sub` 即時向會員中心讀 `legal_name`（`lookupLegalNames`，一次最多 100 位、最多 1000 位，只放記憶體 10 分鐘，**不寫資料庫、不寫日誌**），顯示成 `applicantLabel(本名, 暱稱)`＝「本名（暱稱）」。套用在：通知 › 待辦（`GET /my/tasks` 的 reviews）、審核清單（`GET /admin/orders`）、審核明細（`GET /orders/:id`，**只有審核人員看別人的報名才查**，本人看自己的不查；看到本名就照舊寫 `order.view_legal_name` 查看紀錄，只記誰看哪一筆）、匯出審核 CSV。讀不到（中央「平台設定」沒勾 `legal_name`、會員沒填、中央失敗）就只顯示暱稱。同時：**免費的審核（金額 0）標題與按鈕改成「通過申請」「通過申請，開通課程」，不顯示「VIP 免繳費」**（`app/admin/orders/[id].tsx`）。測試：`tests/invite-only.test.ts` 最後一個案例。
 
 - **已綁定分享者自動顯示中央獎銜與頭銜（杜杜龍 2026-12-06）**：分享者已綁定會員（`sharer_links`）、而教材沒有手動指定獎銜／職稱時，前台教材清單自動顯示該會員中央資料的獎銜（`rank_label`）與頭銜（`job_title` 第一個標籤）；**有手動輸入的永遠優先**（同一人不同年份的教材獎銜職稱可能不同）。邏輯在 `core/sharers.ts` 的 `autoSharerInfo`（會員資料只放記憶體 10 分鐘快取、不寫資料庫，中央讀取走 `lookupSharerRank`／`lookupSharerTitle`）。課程詳情（`course-admin.ts`）只多回 `autoRankName`／`autoTitle`，**不改原欄位**，前台顯示用 `手動 || 自動`、編輯面板仍只看手動值（不會把自動值存回教材）；單元／清單列表（`/search-index`、`/center-materials`）直接把自動值填進 `sharerRankName`／`sharerTitle`。**需要杜杜龍在中央「平台設定」替這款 App 勾選 `job_title`（頭銜）與 `rank`**；沒勾或讀不到就維持原本顯示。只處理主分享者，「其他分享者」不套用。
+
+## 會員個人頁與分享者統計（杜杜龍 2026-12-06）
+- 課程清單裡點「分享者姓名」→ 姓名旁冒出「👁 認識他」小膠囊（3 秒自動收起，點範圍已放大）→ 再點才進 `/people`（`app/people.tsx`，元件 `SharerLine` 在 `compact-row.tsx`）。**不可點姓名就直接跳頁。**
+- 個人頁 API：`GET /people?sub=…` 或 `?name=…`（需登入，`routes/sharers.ts`）。分類標籤只有「分享者」「學員」兩個；沒有分享者紀錄就兩個標籤都隱藏、只顯示學員內容。學員＝學習中／已完成課程、成就、未隱藏的留言（只列呼叫者看得到的課程）。
+- 後台「分享者統計」＝`app/admin/sharers.tsx`（統計方塊、教材最多／未綁定篩選、最近日期、個人頁、綁定）；`GET /admin/sharers` 回 `lastDate`。
+- 尚未做：`/<國碼><會員編號>` 短網址與「臨時隨機編號」——要等中央提供 `docs/central-request-member-code.md` 的查詢；行動大學不存 Amway 編號。
