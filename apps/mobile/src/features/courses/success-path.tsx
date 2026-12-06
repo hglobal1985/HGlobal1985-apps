@@ -16,7 +16,7 @@ import { ribbonsFor } from "./ribbons";
 import { TileCover } from "./series-tile";
 
 /**
- * 「我的成功之路」（杜杜龍 2026-12-06）：曾擔任分享者（名字已被超級管理員綁定到這位會員）的人，課程頁最上面多一個金黃色專區，
+ * 「我的成功經驗」（杜杜龍 2026-12-06）：曾擔任分享者（名字已被超級管理員綁定到這位會員）的人，課程頁最上面多一個金黃色專區，
  * 裡面是「他分享過的那幾門課」的課程卡；同一系列的課不合併，每門課各一張卡。沒有分享過就整個專區不出現。
  * 標題列直接用其他專區同一個 ZoneBand（success＝金黃色＋皇冠）；課程卡點了不彈上拉選單，直接進那門課的頁面（杜杜龍 2026-12-06）。
  * 資料：GET /my/success-path（伺服器依綁定關係與課程權限算出）。
@@ -34,7 +34,7 @@ export function SuccessPath({ width }: { width: number }) {
   if (!member || !courses.length) return null;
   return (
     <>
-      <ZoneBand success text="我的成功之路" count={courses.length} folded={folded} onFold={() => toggleZone("success")} />
+      <ZoneBand success text="我的成功經驗" count={courses.length} folded={folded} onFold={() => toggleZone("success")} />
       {folded ? null : courses.map((course) => <SuccessTile key={course.id} course={course} width={width} />)}
     </>
   );

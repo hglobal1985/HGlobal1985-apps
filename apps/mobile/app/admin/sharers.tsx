@@ -64,7 +64,7 @@ export default function SharersScreen() {
     reload();
   };
   const unlink = async (r: SharerRow) => {
-    if (!(await confirmAsk("解除綁定", `解除「${r.name}」與會員「${r.link?.memberName ?? ""}」的綁定？他將不再免審核、「我的成功之路」也會消失。`, "解除"))) return;
+    if (!(await confirmAsk("解除綁定", `解除「${r.name}」與會員「${r.link?.memberName ?? ""}」的綁定？他將不再免審核、「我的成功經驗」也會消失。`, "解除"))) return;
     try {
       await api("POST", "/admin/sharers/unlink", { name: r.name });
       flashText("已解除");
@@ -78,7 +78,7 @@ export default function SharersScreen() {
   return (
     <Screen>
       <AppText variant="callout" tone="muted">
-        綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的成功之路」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
+        綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的成功經驗」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
       </AppText>
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}

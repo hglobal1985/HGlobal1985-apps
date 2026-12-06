@@ -37,8 +37,8 @@ export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", ic
 /** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
 
-/** 我的成功之路（杜杜龍 2026-12-06）：曾擔任分享者的人，至尊首頁最上面的金黃色皇冠卡；點開是他分享過的課程（每門課各一列、同系列不合併）。顏色與超派模式 success-path.tsx 的 GOLD 同色。 */
-export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的成功之路", icon: "crown", unit: "門課" };
+/** 我的成功經驗（杜杜龍 2026-12-06）：曾擔任分享者的人，至尊首頁最上面的金黃色皇冠卡；點開是他分享過的課程（每門課各一列、同系列不合併）。顏色與超派模式 success-path.tsx 的 GOLD 同色。 */
+export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的成功經驗", icon: "crown", unit: "門課" };
 
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠
