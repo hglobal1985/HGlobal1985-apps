@@ -36,7 +36,7 @@ import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
 import { SHRINK_PX } from "@/features/player/shrink";
 import { useBandScroll } from "@/ui/band-scroll";
-import { DOWNLOAD_TAB, DownloadList, downloadItems } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, DownloadList, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -302,6 +302,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const inBlockChapters = new Set(pkgBlocks ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
   const blockView: CourseDetail = pkgBlocks ? { ...course, lessons: course.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : course;
   const materialItems = blockView.lessons.filter((l) => l.material && !l.section);
+  const listView = editing ? blockView : withoutDownloads(blockView); // 清單、縮圖不顯示「下載」的教材（只集中在「下載」分類）
   const hasDownload = downloadItems(blockView).length > 0; // 有影片以外的檔案／連結才顯示「下載」標籤
   // 沒有教材列、只有區塊照片的課程（成交百寶箱）：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
@@ -631,17 +632,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
               {listLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} />
               ) : (
-              <FullVersionList course={blockView} openBlock={block} markLesson={mark} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList course={listView} openBlock={block} markLesson={mark} layout={listLayout === "download" ? "thumb" : listLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
-              {/* 縮圖等其他檢視模式：勾了「開新視窗下載」的教材集中在最下方的「下載」區塊（杜杜龍 2026-12-06） */}
-              {listLayout === "thumb" && hasDownload ? (
-                <View style={{ gap: space.sm, marginTop: space.lg }}>
-                  <AppText variant="title" accessibilityRole="header">
-                    {DOWNLOAD_TAB.label}
-                  </AppText>
-                  <DownloadList course={blockView} />
-                </View>
-              ) : null}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && materialsLocked ? (
                 <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
