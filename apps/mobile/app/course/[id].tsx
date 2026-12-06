@@ -339,7 +339,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     const merged = [...all];
     slots.forEach((slot, k) => (merged[slot] = next[k]!));
     // 套裝課程有區塊時，章節與教材混在一起排，一律送整份順序。
-    const ids = (pkgBlocks ? merged.filter((l) => !l.full) : next).map((l) => l.id);
+    // 伺服器要整組（章節組或教材組）的完整順序：教材組含區塊標題與所有區塊的教材，只改某一個區塊時也要送整組。
+    const ids = (pkgBlocks ? merged.filter((l) => !l.full) : group.some((l) => l.material) ? merged.filter((l) => !l.full && l.material) : next).map((l) => l.id);
     optimistic(renumber(merged), () => api("POST", `/admin/courses/${course!.id}/lessons/order?lite=1`, { ids: ids.map((i) => tmpIds.current[i] ?? i) }));
   };
   const moveLesson = async (group: Lesson[], from: number, to: number) => {
