@@ -11,6 +11,8 @@ import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, S
 type Course = { id: string; title: string; total: number; done: number };
 type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
 type Person = {
+  lists?: { title: string; number: string; slug: string; count: number }[];
+  bookcase?: string | null;
   code?: string | null;
   name: string;
   sub: string | null;
@@ -30,7 +32,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
   const q = code || p.code ? `code=${encodeURIComponent(code ?? p.code ?? "")}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
   const { data, error, loading, reload } = useApi<Person & Choices>(member ? `/people?${q}` : null);
-  const [tab, setTab] = useState<"sharer" | "learner">("sharer");
+  const [tab, setTab] = useState<"sharer" | "learner" | "lists">("sharer");
   if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位分享者與學員。" /></Screen>;
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
@@ -50,8 +52,10 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     );
   const hasSharer = !!data.sharer;
   const hasLearner = !!data.learner;
-  const both = hasSharer && hasLearner;
-  const cur = both ? tab : hasSharer ? "sharer" : "learner";
+  const hasLists = !!data.lists?.length;
+  // 標籤：分享者、學員、播放清單；只有一類內容時，標籤列整個隱藏。
+  const tabs = [hasSharer && { key: "sharer" as const, label: "分享者" }, hasLearner && { key: "learner" as const, label: "學員" }, hasLists && { key: "lists" as const, label: "播放清單" }].filter(Boolean) as { key: "sharer" | "learner" | "lists"; label: string }[];
+  const cur = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const open = (id: string) => router.push(`/course/${id}`);
   const courseRow = (x: Course) => (
     <Pressable key={x.id} accessibilityRole="button" onPress={() => open(x.id)} style={[styles.row, { borderColor: c.border }]}>
@@ -69,7 +73,18 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
           {hasSharer ? <AppText variant="callout" tone="muted">{`${data.sharer!.courses} 門課、${data.sharer!.lessons.length} 堂教材`}</AppText> : null}
         </View>
       </View>
-      {both ? <SegmentTabs value={tab} onChange={setTab} options={[{ key: "sharer", label: "分享者" }, { key: "learner", label: "學員" }]} /> : null}
+      {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
+      {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
+      {cur === "lists" && data.lists ? (
+        <Card style={{ gap: 0 }}>
+          {data.lists.map((l) => (
+            <Pressable key={`${l.number}/${l.slug}`} accessibilityRole="button" onPress={() => router.push(`/${l.number}/${l.slug}` as never)} style={[styles.row, { borderColor: c.border }]}>
+              <AppText style={{ flex: 1 }} numberOfLines={2}>{l.title}</AppText>
+              <AppText variant="caption" tone="muted">{`${l.count} 項`}</AppText>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
       {cur === "sharer" && data.sharer ? (
         <Card style={{ gap: 0 }}>
           {data.sharer.lessons.map((l) => (
@@ -110,7 +125,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
           ) : <AppText tone="muted">還沒有留言</AppText>}
         </View>
       ) : null}
-      {!hasSharer && !hasLearner ? <EmptyState icon="person-outline" title="沒有更多資料" body="這位目前沒有可以顯示的內容。" /> : null}
+      {!tabs.length ? <EmptyState icon="person-outline" title="沒有更多資料" body="這位目前沒有可以顯示的內容。" /> : null}
     </Screen>
   );
 }

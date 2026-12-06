@@ -67,6 +67,15 @@ test("會員個人頁 /people：分享者教材（綁定名字也算）、學員
   const b = await call("/people?sub=sub-p", admin);
   assert.equal(b.data.sharer.lessons.length, 1);
   assert.ok(Array.isArray(b.data.learner.completed));
+  // 未綁定的分享者臨時網址：speaker＋7 位數字；綁定後舊網址仍可用、改看會員。
+  const c2 = (await call("/people?name=%E4%BA%BA%E7%89%A9%E7%94%B2", admin)).data;
+  const tc = (await db.prepare("SELECT code FROM sharer_codes WHERE name_key = '人物甲'").first<{ code: string }>())?.code;
+  assert.ok(tc && /^speaker\d{7}$/.test(tc));
+  assert.equal(c2.code, tc); // 中央沒給編號時，繼續用臨時網址
+  const viaCode = await call(`/people?code=${tc}`, admin);
+  assert.equal(viaCode.status, 200);
+  assert.equal(viaCode.data.sub, "sub-p");
+  assert.equal((await call("/people?code=speaker0000000", admin)).status, 404);
   const none = await call("/people?name=%E6%B2%92%E6%9C%89%E9%80%99%E4%BA%BA", admin);
   assert.equal(none.data.sharer, null);
 });
