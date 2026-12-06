@@ -1,6 +1,7 @@
 /** 行動大學 API 路由：系統：健康檢查、版本、設定、錯誤回報、名言、公告、使用統計回報、搜尋索引（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { DEMO_MEMBERS, type Announcement } from "../contract.ts";
 import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../central.ts";
+import { autoSharerInfo, nameKey } from "../core/sharers.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
 import { extraSharersView, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, sha256, usageHits, ytThumbOf } from "../api-core.ts";
@@ -129,6 +130,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         )
         .bind(...(me && me.role !== "admin" ? [sub, sub] : [sub]))
         .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null }>();
+      const auto = await autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
       return {
         lessons: results.map((r) => ({
           id: r.id,
@@ -136,8 +138,9 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           position: r.position,
           title: r.title,
           sharer: r.sharer,
-          sharerRankName: rankMap.get(r.sharerRank)?.name ?? "",
-          sharerTitle: r.sharerTitle,
+          // 已綁定會員的分享者：沒手動填獎銜／職稱就自動用中央會員資料（手動優先）。
+          sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
+          sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
           extraSharers: extraSharersView(r.extra, rankMap),
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,

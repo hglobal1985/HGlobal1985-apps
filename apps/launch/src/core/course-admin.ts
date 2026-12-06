@@ -11,7 +11,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
-import { sharerCourseIds } from "./sharers.ts";
+import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -296,6 +296,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const completed = new Set(done.results.map((r) => r.lesson_id));
   // 音檔沒有自己的封面時，自動帶出同一位分享者最近設定的人物照（杜杜龍 2026-12-05）；自己上傳或指定別張就以自己的為準。
   const sharerCover = new Map<string, string>();
+  // 已綁定會員的分享者：教材沒手動填獎銜／職稱時，前台自動顯示中央會員資料（手動永遠優先；只回 autoRankName／autoTitle，不動原欄位，編輯畫面才不會把自動值存進去）。
+  const autoInfo = await autoSharerInfo(ctx.db, ctx.env, lessons.results.filter((l) => l.sharer && (!l.sharer_rank || !l.sharer_title)).map((l) => l.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
   const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && !l.cover_key && l.sharer).map((l) => l.sharer))];
   if (needSharers.length) {
     const { results } = await ctx.db
@@ -413,6 +415,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharerRank: l.sharer_rank,
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",
       sharerTitle: l.sharer_title,
+      ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
       // 章節／教材封面：手動上傳的優先；沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面。
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : (l.media_type === "audio" && sharerCover.get(l.sharer)) || ytThumbOf(l.media_type, l.media_ref),

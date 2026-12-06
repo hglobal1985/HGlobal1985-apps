@@ -1,4 +1,6 @@
 import type { D1Database } from "../d1.ts";
+import { lookupSharerRank, lookupSharerTitle } from "../central.ts";
+import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 
 /** 分享者名字的比對鍵：去掉所有空白、轉小寫（「余 鴻」＝「余鴻」）。 */
@@ -50,4 +52,32 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
     .bind(q)
     .all<{ name: string }>();
   return results.map((r) => r.name);
+}
+
+/**
+ * 已綁定會員的分享者，自動帶出中央會員資料的獎銜與頭銜（杜杜龍 2026-12-06）：教材沒有手動指定獎銜／職稱時，前台顯示用；
+ * 有手動輸入的永遠以手動為主（同一個人不同年份的教材獎銜職稱可能不同）。Amway／會員資料只放記憶體短暫快取、不寫資料庫。
+ * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 30 位會員。
+ */
+export async function autoSharerInfo(db: D1Database, env: Env, names: string[]): Promise<Map<string, { rankName: string; title: string }>> {
+  const out = new Map<string, { rankName: string; title: string }>();
+  const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
+  if (!keys.length) return out;
+  // 綁定表很小：整張讀出來再比對（D1 一次最多 100 個參數，名字多時不能用 IN）。
+  const want = new Set(keys);
+  const results = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results.filter((r) => want.has(r.name_key));
+  const subs = [...new Set(results.map((r) => r.member_sub))].slice(0, 30);
+  if (!subs.length) return out;
+  const info = new Map<string, { rankName: string; title: string }>();
+  await Promise.all(
+    subs.map(async (sub) => {
+      const [rank, title] = await Promise.all([lookupSharerRank(env.CENTRAL_SERVICE_SECRET, sub).catch(() => null), lookupSharerTitle(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
+      info.set(sub, { rankName: rank?.rankLabel ?? "", title });
+    }),
+  );
+  for (const r of results) {
+    const v = info.get(r.member_sub);
+    if (v && (v.rankName || v.title)) out.set(r.name_key, v);
+  }
+  return out;
 }

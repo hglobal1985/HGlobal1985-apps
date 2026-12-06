@@ -266,6 +266,9 @@ export type Lesson = {
   /** 分享者的獎銜（中央獎銜代碼）與顯示名稱、職稱。 */
   sharerRank: string;
   sharerRankName: string;
+  /** 已綁定會員的分享者：教材沒手動填時，前台自動顯示的中央會員獎銜／頭銜（手動優先；只供顯示，不要存回教材）。 */
+  autoRankName?: string;
+  autoTitle?: string;
   sharerTitle: string;
   /** 其他分享者（第 2～5 位；每位姓名、獎銜、職稱一組）。 */
   extraSharers?: { name: string; rank: string; rankName: string; title: string }[];

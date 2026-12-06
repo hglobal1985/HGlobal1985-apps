@@ -242,3 +242,39 @@ export async function lookupSharerRank(secret: string | undefined, sub: string):
     return null;
   }
 }
+
+/**
+ * 已綁定分享者的頭銜（欄位 job_title，多項標籤；杜杜龍 2026-12-06：教材沒手動填職稱時，前台自動顯示會員中央資料的頭銜）：
+ * 服務 Token 呼叫 members/lookup 讀 job_title（use＝display），只放記憶體快取 10 分鐘，不寫資料庫、不寫日誌。
+ * **需要杜杜龍在中央「平台設定」替這款 App 勾選 job_title**；沒勾（403）、失敗、逾時一律回空字串（只快取 2 分鐘，免得一直重試）。取第一個標籤。
+ */
+export async function lookupSharerTitle(secret: string | undefined, sub: string): Promise<string> {
+  const hit = memo.get(`jt:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as string;
+  if (!secret) return "";
+  const token = await serviceToken(secret);
+  if (!token) return "";
+  let out = "";
+  let ttl = 120_000;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["job_title"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (res.ok) {
+      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
+      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+      const v = m?.fields?.job_title;
+      const first = Array.isArray(v) ? v.find((x) => typeof x === "string" && x.trim()) : typeof v === "string" ? v.split(/[,，、]/).find((x) => x.trim()) : "";
+      out = typeof first === "string" ? first.trim().slice(0, 50) : "";
+      ttl = 600_000;
+    }
+  } catch {
+    /* 讀不到就不顯示 */
+  }
+  memo.set(`jt:${sub}`, { value: out, until: Date.now() + ttl });
+  return out;
+}
