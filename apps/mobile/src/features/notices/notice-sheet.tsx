@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from "react-native";
+import { Button } from "@/ui/button";
 import type { Notice } from "@/api/client";
 import { dateTime } from "@/features/format";
 import { space } from "@/theme/tokens";
@@ -31,6 +32,8 @@ export function NoticeSheet({ notice, onClose, onOpen }: { notice: Notice; onClo
           {notice.body || "（沒有內文）"}
         </AppText>
       </ScrollView>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

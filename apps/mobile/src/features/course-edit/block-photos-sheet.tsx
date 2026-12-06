@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { Button } from "@/ui/button";
 import type { Lesson } from "@/api/client";
 import { CoverAlbum } from "@/features/courses/album";
 import { useCoverMedia } from "@/features/courses/cover-media";
@@ -24,6 +25,8 @@ export function BlockPhotosSheet({ head, onClose, onChanged }: { head: Lesson; o
           {key ? <CoverAlbum kind="course" ownerKey={key} title={head.title} items={cm.items} canEdit onChanged={done} emptyHint="按上面的「新增照片」新增。" /> : null}
         </View>
       </SheetScroll>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

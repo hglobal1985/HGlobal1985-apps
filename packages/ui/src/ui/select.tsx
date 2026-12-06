@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Button } from "@/ui/button";
 import { useRef, useState, type ElementRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
@@ -103,6 +104,8 @@ export function Select({ label, value, options, onChange, placeholder = "請選�
               );
             })}
           </ScrollView>
+          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setOpen(false)} fullWidth />
         </BottomSheet>
       ) : null}
     </View>

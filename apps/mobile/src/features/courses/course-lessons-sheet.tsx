@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { Button } from "@/ui/button";
 import { StyleSheet, View } from "react-native";
 import type { CourseDetail, CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
@@ -43,6 +44,8 @@ export function CourseLessonsSheet({ course, onClose }: { course: CourseSummary;
           </>
         ) : null}
       </SheetScroll>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

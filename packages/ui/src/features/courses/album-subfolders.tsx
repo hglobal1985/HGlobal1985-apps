@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Button } from "@/ui/button";
 import { useState, type ReactNode } from "react";
 import { Image, Pressable, ScrollView, TextInput, View } from "react-native";
 import { api, resolveUrl, type AlbumSubfolders } from "@/api/client";
@@ -173,6 +174,8 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">{title}</AppText>
       <SheetScroll>{body}</SheetScroll>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

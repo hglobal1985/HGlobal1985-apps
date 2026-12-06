@@ -246,6 +246,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
               <CoverAlbum kind="series" ownerKey={series} title={shownTitle} items={cm.items} canEdit onChanged={cm.reload} />
             </View>
           </SheetScroll>
+          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setAlbumOpen(false)} fullWidth />
         </BottomSheet>
       ) : null}
       {coverOpen ? (

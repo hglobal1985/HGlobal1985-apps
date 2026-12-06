@@ -1,4 +1,5 @@
 import { EdmLightbox, lightboxItem, registerLightboxParts } from "@/features/courses/lightbox";
+import { Button } from "@/ui/button";
 import { useThumb } from "@/lib/thumb";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
@@ -83,6 +84,8 @@ export function EdmStage({ course, stats, canManageAlbum = false }: { course: Co
               <CoverAlbum kind="course" ownerKey={course.id} title={course.title} items={cm.items} canEdit onChanged={cm.reload} />
             </View>
           </SheetScroll>
+          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setAlbumOpen(false)} fullWidth />
         </BottomSheet>
       ) : null}
       {openId !== null && images.length ? <EdmLightbox uri={images[0]!.url} title={course.title} items={images.map((x) => lightboxItem(x, course.title))} index={Math.max(0, images.findIndex((x) => x.id === openId))} onClose={() => setOpenId(null)} /> : null}

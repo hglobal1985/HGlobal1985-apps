@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { Button } from "@/ui/button";
 import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
 import { clearCoursesReset, consumeCoursesReset, onCoursesReset } from "@/lib/courses-reset";
@@ -708,6 +709,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         <AppText variant="headline">{`上傳${centerTitle(activeCenter)}EDM`}</AppText>
         <AppText variant="caption" tone="muted">上傳的照片與短影音會放進「EDM」分頁（和封面輪播照片分開存放；本中心各課程的 EDM 也會自動集中在這裡）；封面是否一起輪播 EDM，到右上角「編輯」的「封面輪播照片」設定（預設會）。</AppText>
         <AlbumUploadButton kind="center" scope="edm" label="上傳EDM" ownerKey={activeCenter} count={cm.edm.filter((x) => !x.courseId).length} onDone={cm.reload} />
+        {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+        <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />
       </BottomSheet>
     ) : null}
     {newOpen && newOpen !== "schedule" && newOpen !== "announce" && newOpen !== "photos" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
