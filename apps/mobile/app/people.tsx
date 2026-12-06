@@ -92,9 +92,6 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} />
-      <View style={{ alignItems: "center", gap: 2 }}>
-        {data.title ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
-      </View>
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}
