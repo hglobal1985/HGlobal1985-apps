@@ -1,6 +1,6 @@
 import { trackFeature } from "@/lib/feature-track";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, type ElementRef } from "react";
+import { useEffect, useRef, useState, type ElementRef } from "react";
 import { Animated, Easing, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { VoiceMic } from "./voice-mic";
@@ -107,14 +107,22 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
  * 平常左邊是放大鏡；點進去（輸入中）放大鏡變成麥克風，按麥克風＝整列變成音波偵測框（說話時音波跟著聲音高低跳動），按一下停止，
  * 回到輸入框，聽到的字已經填在裡面，可以再用鍵盤修改關鍵詞。語音辨識與至尊模式共用 `useVoice`。
  */
-export function SearchField({ onOpen, value, onChange, open }: { open: boolean; onOpen: () => void; onClose?: () => void; value: string; onChange: (v: string) => void }) {
+export function SearchField({ onOpen, value, onChange, open, onVoice }: { open: boolean; onOpen: () => void; onClose?: () => void; value: string; onChange: (v: string) => void; /** 語音聆聽中：回報「正在聽」與目前聽到的字，讓第二列即時顯示。 */ onVoice?: (v: { on: boolean; text: string }) => void }) {
   const { c } = useTheme();
   const input = useRef<ElementRef<typeof TextInput>>(null);
   const base = useRef(""); // 開始說話時輸入框已有的字：說的字接在後面
-  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text));
+  const voice = useVoice((text) => {
+    setHeard(text);
+    onChange((base.current ? base.current + " " : "") + text);
+  });
   useEffect(() => {
     if (open) trackFeature("search");
   }, [open]);
+  const [heard, setHeard] = useState("");
+  useEffect(() => {
+    onVoice?.({ on: voice.listening, text: heard });
+    if (!voice.listening) setHeard("");
+  }, [voice.listening, heard]); // eslint-disable-line react-hooks/exhaustive-deps
   const micPress = () => {
     if (voice.listening) return voice.stop();
     base.current = value.trim();
