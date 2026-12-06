@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：課程：課程頁、教材、留言、分類品牌、系列（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import type { SeriesArt, SeriesSetting } from "../contract.ts";
+import { autoSharerInfo, nameKey } from "../core/sharers.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
@@ -174,6 +175,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         )
         .bind(...ids, ...(me && me.role !== "admin" ? [sub] : []))
         .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; ok: number; attType: string | null }>();
+      const auto = await autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
       const items: object[] = [];
       let curCourse = "";
       let block: string | null = null;
@@ -200,8 +202,9 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           title: r.title,
           kind: r.kind,
           sharer: r.sharer,
-          sharerRankName: rankMap.get(r.sharerRank)?.name ?? "",
-          sharerTitle: r.sharerTitle,
+          // 已綁定會員的分享者：沒手動填獎銜／職稱就自動用中央會員資料（手動優先）。
+          sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
+          sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
           extraSharers: extraSharersView(r.extra, rankMap),
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,
