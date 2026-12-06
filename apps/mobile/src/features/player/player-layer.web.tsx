@@ -1,11 +1,7 @@
 import { lessonHref } from "@/lib/lesson-href";
 import { MiniWindow } from "@/ui/mini-window";
 import { getMiniPref } from "@/ui/mini-pref";
-import { useBandScroll } from "@/ui/band-scroll";
-import { getBandRect } from "@/ui/band-rect";
-import { miniProgress } from "@/ui/collapse-band";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
-import { stepToward } from "@/ui/ease-toward";
 import { MINI_RADIUS } from "@/ui/mini-spec";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
@@ -20,9 +16,7 @@ import { PipHelp } from "./pip-help";
 import { useRotateFullscreen } from "./rotate-fullscreen.web";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 
-/** 頁面往下滑多少像素，影片就完全縮成迷你播放器。 */
 const ROTATE_HINT_OFF = "hglobal:learn:rotate-hint-off";
-const SHRINK_PX = 140;
 
 
 function bottomEdge() {
@@ -56,18 +50,9 @@ export function PlayerLayer() {
   // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。
   const [rotateHint, setRotateHint] = useState(false);
   const hintKey = useRef("");
-  // 往下滑頁面時，內嵌影片慢慢縮成迷你播放器（杜杜龍 2026-11-24）：scrollP＝頁面捲動的進度（0～1）、shrinkC＝畫面上平滑後的進度；
-  // 暫停播放且手機橫放（空間不夠）也直接縮成迷你。shrunk＝已完全縮成迷你播放器（顯示三顆按鈕、可拖曳）。
-  const scrollP = useRef(0);
-  const bandY = useBandScroll();
-  const bandYRef = useRef(0);
-  bandYRef.current = bandY;
-  const prefApplied = useRef(false); // 這一次縮小到底，已套用「最後一次的縮小狀態」
+  // 影片跟著頁面一起上下捲動，不縮小成迷你播放器（杜杜龍 2026-12-06 永久）；只有離開這一頁才由迷你播放器接手。
+  const prefApplied = useRef(false); // 離開頁面後的迷你狀態，已套用「最後一次的縮小狀態」
   const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
-  const scroller = useRef<HTMLElement | null>(null);
-  const shrinkC = useRef(0);
-  const shrinkT = useRef(0);
-  const [shrunk, setShrunk] = useState(false);
   const [barOn, setBarOn] = useState(true); // 全螢幕控制列：2 秒沒動作自動隱藏，點畫面任意處再顯示
   const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const barHold = useRef(false);
@@ -184,10 +169,10 @@ export function PlayerLayer() {
   // 影片／YouTube：在課程頁內嵌，其餘時間是浮動小視窗；純音檔只有「縮小」時才有畫面（小圓圖）。
   const inline = !!t && !isAudio && inlineSlot;
   const floating = !!t && !inlineSlot && true;
-  const windowed = (floating && !s.collapsed) || (inline && shrunk && !s.collapsed);
+  const windowed = floating && !s.collapsed;
 
   // 影片區的點擊擋板（只擋 YouTube 自己的按鈕與連結；播放暫停只用下方控制列）。已移除雙指放大與拖曳（杜杜龍 2026-11-24）。
-  const canBlock = inline && !shrunk && (t?.mode === "video" || t?.mode === "youtube");
+  const canBlock = inline && (t?.mode === "video" || t?.mode === "youtube");
 
   // 播放／暫停時，外框的反光流動跟著動或停。
   useEffect(() => {
@@ -219,30 +204,10 @@ export function PlayerLayer() {
   // 橫放自動真正全螢幕：獨立元件 rotate-fullscreen.web.ts（杜杜龍 2026-12-05，唯一來源，不要寫回這裡）。
   useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRef, setPFull, setFsHint });
 
-  useEffect(() => {
-    const onScroll = (e: Event) => {
-      const el = e.target as HTMLElement | null;
-      // 頁面主要捲動區（data-stable-gutter）一律算：影片舞台縮矮的瞬間內容變短、「可捲高度」會短暫小於 40，原本因此漏掉這次捲動事件，
-      // 縮小進度停在舊值（杜杜龍 2026-12-06 錄影：很慢很慢捲動時迷你播放器與封面來回錯亂）；與 band-scroll.web.ts 同一個判斷。
-      if (!el || el === (document as unknown)) return;
-      if (!el.hasAttribute?.("data-stable-gutter") && (el.clientHeight < 200 || el.scrollHeight - el.clientHeight < 40)) return; // 其他捲動區要夠高、真的能捲才算
-      scroller.current = el;
-      scrollP.current = Math.min(1, Math.max(0, el.scrollTop / SHRINK_PX));
-    };
-    window.addEventListener("scroll", onScroll, true);
-    return () => window.removeEventListener("scroll", onScroll, true);
-  }, []);
-  useEffect(() => {
-    scrollP.current = 0;
-    shrinkC.current = 0;
-  }, [s.slotKey, t?.key]);
-
   // 每個畫面更新時對齊位置：內嵌＝貼齊課程頁的播放區塊；浮動＝使用者拖曳過的位置；縮小＝小圓圖。
   useEffect(() => {
     let raf = 0;
     let last = "";
-    const landMq = window.matchMedia?.("(orientation: landscape)");
-    const coarseMq = window.matchMedia?.("(pointer: coarse)");
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const box = boxRef.current;
@@ -257,6 +222,7 @@ export function PlayerLayer() {
       };
       // fl：0＝內嵌／全螢幕（無邊框）、3＝縮小途中（自帶流光邊框）、4＝在迷你小視窗的畫面格裡、5＝小圓圖（影片藏起來，畫面由 MiniWindow 畫封面）
       let css = "none";
+      let clip = "none";
       let nextMini: "off" | "fade" | "on" = "off";
       if (tr) {
         const slot = sn.slotKey === tr.key ? engine.slotElement() : null;
@@ -264,53 +230,21 @@ export function PlayerLayer() {
           css = `0|0|${window.innerWidth}|${window.innerHeight}|0`; // 橫放全螢幕：鋪滿整個視窗
         } else if (tr.mode !== "audio" && slot && slot.isConnected) {
           const r = slot.getBoundingClientRect();
-          const band = slot.parentElement as HTMLElement | null;
-          const phoneLand = !!coarseMq?.matches && !!landMq?.matches && window.innerHeight < 520;
-          const target = Math.max(scrollP.current, phoneLand && !sn.playing && !fullRef.current ? 1 : 0);
-          shrinkC.current = stepToward(shrinkC.current, target, performance.now() - shrinkT.current); // 等速漸變、最短 MORPH_MS：快速滑動也看得到形狀慢慢變
-          shrinkT.current = performance.now();
-          const pr = shrinkC.current;
-          // 舞台區塊跟著縮矮，頁面的課程文字才看得到更多內容。
-          if (band) {
-            band.style.overflow = pr > 0 ? "hidden" : "";
-            band.style.height = pr > 0 ? `${Math.round(slot.offsetHeight * (1 - pr))}px` : "";
+          // 跟著頁面捲動：影片只露出「頁面捲動區」裡看得到的部分（不蓋到上方工具列與下方選單）。
+          const sc = slot.closest("[data-stable-gutter]") as HTMLElement | null;
+          if (sc) {
+            const sr = sc.getBoundingClientRect();
+            const cutT = Math.max(0, sr.top - r.top);
+            const cutB = Math.max(0, r.bottom - sr.bottom);
+            clip = cutT + cutB >= r.height ? "inset(100%)" : cutT || cutB ? `inset(${cutT}px 0 ${cutB}px 0)` : "none";
           }
-          const atMini = pr >= 0.99;
-          setShrunk((v) => (v === atMini ? v : atMini));
-          if (pr <= 0 && sn.collapsed) engine.setCollapsed(false); // 回到頁面最上方：小圓圖還原
-          if (pr <= 0) prefApplied.current = false;
-          else if (pr > 0.02 && !prefApplied.current) {
-            prefApplied.current = true; // 每次縮到底只套用一次：照使用者最後一次選的狀態（沒選過＝小圓圖，杜杜龍 2026-12-06）
-            const want = getMiniPref() ?? true;
-            if (want !== sn.collapsed) engine.setCollapsed(want);
-          }
-          const m = pr > 0 ? miniRect() : null;
-          if (r.width > 0 && pr <= 0) css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
-          else if (r.width > 0 && m) {
-            nextMini = atMini ? "on" : "fade";
-            if (atMini) css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`;
-            else {
-              const f = (a: number, b: number) => Math.round(a + (b - a) * pr);
-              css = `${f(r.left, m.left - FRAME_PAD)}|${f(r.top, m.top - FRAME_PAD)}|${f(r.width, m.width + FRAME_PAD * 2)}|${f(r.height, m.height + FRAME_PAD * 2)}|${sn.collapsed ? 6 : 3}${sn.collapsed ? `|${Math.round(MINI_RADIUS + (Math.min(m.width, m.height) / 2 + FRAME_PAD - MINI_RADIUS) * pr)}` : ""}`; // 6＝縮向小圓圖：圓角由矩形的圓角慢慢加大成圓（不用 50%，否則中途會變橢圓）
-            }
-          } else if (r.width > 0) {
-            nextMini = "fade"; // 小視窗剛要出現、還沒量到位置：先留在原處
-            css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
-          }
+          if (sn.collapsed) engine.setCollapsed(false); // 回到課程頁：小圓圖還原
+          prefApplied.current = false;
+          if (r.width > 0) css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
         } else if (tr.mode === "audio" && sn.slotKey === tr.key) {
-          // 純音檔在課程頁：頁面往下滑過控制列＝自動縮成迷你小視窗（和影片一樣；滑回最上方還原）
-          const bp = miniProgress(bandYRef.current);
-          if (bp > 0.02) {
-            nextMini = "on"; // 漸變縮小由 MiniWindow 的 morph 畫（和封面同一套，見下方 morph）
-            if (!prefApplied.current) {
-              prefApplied.current = true; // 純音檔預設小圓圖（和純圖片封面一樣），之後照使用者最後一次選的狀態
-              const want = getMiniPref("audio") ?? true;
-              if (want !== sn.collapsed) engine.setCollapsed(want);
-            }
-          } else {
-            prefApplied.current = false;
-            if (sn.collapsed) engine.setCollapsed(false);
-          }
+          // 純音檔在課程頁：控制列在頁面上，沒有迷你小視窗（離開頁面才有）。
+          prefApplied.current = false;
+          if (sn.collapsed) engine.setCollapsed(false);
         } else if (sn.slotKey !== tr.key && !engine.isPip()) {
           // 影片已經浮到手機桌面（系統浮動視窗）時，頁面內的迷你播放器不顯示，避免出現兩個小視窗。
           nextMini = "on";
@@ -338,6 +272,7 @@ export function PlayerLayer() {
       }
       box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
       box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
+      box.style.clipPath = clip;
       if (css === last) return;
       last = css;
       if (css === "none") {
@@ -367,7 +302,6 @@ export function PlayerLayer() {
   /** 最大化＝進入這支影片的課程頁。 */
   const maximize = () => {
     // 已在課程頁、只是被滑動縮成迷你：回到頁面最上方就會自動還原。
-    if ((inline && shrunk) || (isAudio && inlineSlot && scrollP.current >= 0.99)) return void scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
     setStayMini(false); // 最大化＝回到整頁播放
     if (t) router.push(lessonHref(t.courseId, t.lessonId) as never);
   };
@@ -506,7 +440,6 @@ export function PlayerLayer() {
         onMaximize={() => !justSwitched() && maximize()}
         onClose={() => !justSwitched() && engine.close()}
         onTap={() => !justSwitched() && engine.toggle()}
-        morph={isAudio && inlineSlot ? { p: miniProgress(bandY), from: getBandRect() } : undefined}
         collapsed={s.collapsed}
         onCollapsedChange={(v) => engine.setCollapsed(v)}
         priority={2}

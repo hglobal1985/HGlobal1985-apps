@@ -23,8 +23,7 @@ import { CenterMaterialsCard } from "./center-list";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
 import { CategoryFilterBox, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
-import { CenterAddress, CenterHero, centerHeroFull, HeroMiniCover } from "./center-hero";
-import { CoverMiniFloat } from "@/ui/collapse-band";
+import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
 import { AlbumUploadButton } from "@/features/uploads/album-upload";
@@ -564,7 +563,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     }, [activeCenter]), // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 中心頁上方的照片：訂閱鈕＋點閱次數；往上滑時縮成窄橫幅（CenterHero）。
-  const scrollY = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (activeCenter !== ALL) trackFeature("center_page");
   }, [activeCenter]);
@@ -582,9 +580,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     return k ? cm.edm.filter((x) => `${x.eventDate ?? ""} ${x.text ?? ""}`.toLowerCase().includes(k)) : cm.edm;
   }, [cm.edm, q]);
   const centerHero =
-    activeCenter !== ALL ? <CenterHero art={art} media={cm.carousel} scrollY={scrollY} stats={stats} title={centerTitle(activeCenter)} /> : undefined;
+    activeCenter !== ALL ? <CenterHero art={art} media={cm.carousel} stats={stats} title={centerTitle(activeCenter)} /> : undefined;
   const centerAddress = activeCenter !== ALL ? centerInfo.data?.[normCenter(activeCenter)] : undefined;
-  const { width: winWidth, height: winHeight } = useWindowDimensions();
   const archivedBlock =
     manager && archived.length ? (
       <View style={{ gap: space.sm }}>
@@ -613,7 +610,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               <HeaderAddToList target={{ kind: "center", ref: activeCenter }} title={centerTitle(activeCenter)} />
               <HeaderInvite title={centerTitle(activeCenter)} path={shortLink ? `/${shortLink.slug}` : `/courses?center=${encodeURIComponent(activeCenter)}`} />
             </>
-          } /> : undefined} hero={centerHero} heroFooter={centerHero ? <BroadcastZone flush center={activeCenter} title={`${centerTitle(activeCenter)}公告`} reloadKey={bcTick} /> : undefined} heroHeight={centerHeroFull(winWidth, winHeight)} scrollY={centerHero ? scrollY : undefined} top={activeCenter === ALL ? filterRow : undefined}>
+          } /> : undefined} hero={centerHero} heroFooter={centerHero ? <BroadcastZone flush center={activeCenter} title={`${centerTitle(activeCenter)}公告`} reloadKey={bcTick} /> : undefined} top={activeCenter === ALL ? filterRow : undefined}>
       {/* 廣播公告緊貼封面正下方、左右滿版（杜杜龍 2026-11-21），所以放在第一個。 */}
       <LoginPrompt />
       {/* 中心頁順序（杜杜龍 2026-11-21 方案 A）：封面 → 廣播公告（緊接在封面下方）→ 地址 → 本月課表 → 課程／清單。 */}
@@ -702,7 +699,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {canCreateCourse(member) || canEditArt || canAnnounce ? <View style={{ height: 64 }} /> : null}
     </Screen>
     {/* 中心封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格，共用 ui/mini-window）。 */}
-    {activeCenter !== ALL ? <CoverMiniFloat cover={<HeroMiniCover art={art} media={cm.carousel} title={centerTitle(activeCenter)} />} label={centerTitle(activeCenter)} range={centerHeroFull(winWidth, winHeight)} /> : null}
     {canCreateCourse(member) || canEditArt || canAnnounce ? (
       <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canEditArt ? (["photos", "schedule"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}

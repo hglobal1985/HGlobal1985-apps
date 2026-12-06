@@ -15,7 +15,6 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { BlockPhotos, blockPhotoCount, hasBlockPhotos } from "@/features/courses/block-photos";
 import { AppText, NoticeBox, Screen } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
-import { CollapseBand, CoverMiniFloat } from "@/ui/collapse-band";
 
 /** 至尊模式課程頁要列的項目：有章節列章節；只有教材（清單卡）就列教材。分類標題、完整版不列。 */
 export function elderItems(course: CourseDetail): Lesson[] {
@@ -202,12 +201,9 @@ export function ElderCourse({
   albumFocus,
   openBlock,
   markLesson,
-  miniCover,
 }: {
   /** 我的成功之路：標成金色的那一堂（share-mark.tsx，杜杜龍 2026-12-05 只標那一列）。 */
   markLesson?: string;
-  /** 封面縮成圓球／小視窗時裡面顯示的畫面（超派模式同一個 CourseMiniCover）。 */
-  miniCover?: ReactNode;
   /** 從搜尋的「場景」結果進來：直接展開相簿的這個區塊（杜杜龍 2026-11-24）。 */
   albumFocus?: string;
   openBlock?: string;
@@ -258,10 +254,8 @@ export function ElderCourse({
   const teacher = course.noSpeaker ? "" : [course.teacherTitle, course.teacher].filter(Boolean).join(" ");
   return (
     <View style={{ flex: 1 }}>
-      {player}
-      {/* 封面釘在上方、往下滑縮小（杜杜龍 2026-11-25：與超派模式同一個元件 CollapseBand＋CoverMiniFloat，靜態封面縮到最後是圓球）。 */}
-      {player || hideCover ? null : <CollapseBand>{cover}</CollapseBand>}
-      <Screen header={false} footer={tab === "intro" ? action : null}>
+      {/* 播放器／封面跟著頁面一起上下捲動，不縮小、不釘住（杜杜龍 2026-12-06 永久）。 */}
+      <Screen header={false} footer={tab === "intro" ? action : null} lead={player ?? (hideCover ? undefined : cover)}>
         {/* 課程卡首頁（杜杜龍 2026-11-24：與中心卡統一）：最上面封面（含訂閱鈕、點閱數；正在播放時上方已是播放器，不再放封面）→ 公告黃色區塊 → 上課／介紹。 */}
         {announce}
         <View style={[styles.tabs, { backgroundColor: c.surfaceMuted }]} accessibilityRole="tablist">
@@ -351,7 +345,6 @@ export function ElderCourse({
           </>
         )}
       </Screen>
-      {miniCover && !player && !hideCover ? <CoverMiniFloat cover={miniCover} label={course.title} /> : null}
     </View>
   );
 }

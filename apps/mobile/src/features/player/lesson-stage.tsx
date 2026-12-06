@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { Playback } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { AppText, LoadingLadybug } from "@/ui";
-import { CollapseBand, CollapseFollow } from "@/ui/collapse-band";
 import { InlineAudio } from "./audio-bar";
 import { LessonPlayer } from "./lesson-player";
 import { PlayerControls } from "./player-controls";
@@ -24,10 +23,7 @@ export function LessonStage({
   onLegacyEnd,
   idle,
   idleBar,
-  collapseIdle = true,
 }: {
-  /** 還沒播放時，封面隨頁面下滑縮成窄橫幅（杜杜龍 2026-11-24，共用 ui/collapse-band；大螢幕左右分欄傳 false）。 */
-  collapseIdle?: boolean;
   /** 目前釘住的播放軌（沒有＝還沒播放）。 */
   stage: { key: string; audio: boolean } | null;
   /** 舊版 YouTube 播放來源。 */
@@ -44,19 +40,14 @@ export function LessonStage({
       <View>
         {stage.audio ? (
           <>
-            {/* 純音檔：最大化的頁面上方一樣放封面（優先：這堂的人物封面 > 課程封面圖 > 文字封面圖），往下滑和封面、影片同一套漸變縮小（CollapseBand＋播放層的 MiniWindow morph） */}
-            {idle ? <CollapseBand enabled={collapseIdle}>{idle}</CollapseBand> : null}
-            <CollapseFollow enabled={collapseIdle}>
-              <InlineAudio trackKey={stage.key} />
-            </CollapseFollow>
+            {/* 純音檔：最大化的頁面上方一樣放封面（優先：這堂的人物封面 > 課程封面圖 > 文字封面圖） */}
+            {idle}
+            <InlineAudio trackKey={stage.key} />
           </>
         ) : (
           <>
             <PlayerSlot trackKey={stage.key} />
-            {/* 影片縮成小視窗後，控制列（時間軸）也跟著縮掉（杜杜龍 2026-12-04，和待機控制列共用 CollapseFollow；回到頂端自動還原） */}
-            <CollapseFollow enabled={collapseIdle}>
-              <PlayerControls />
-            </CollapseFollow>
+            <PlayerControls />
           </>
         )}
       </View>
@@ -65,10 +56,8 @@ export function LessonStage({
   if (legacy) return <LessonPlayer playback={legacy} onSegmentEnd={onLegacyEnd} />;
   return (
     <>
-      {idle ? <CollapseBand enabled={collapseIdle}>{idle}</CollapseBand> : null}
+      {idle}
       {idleBar ? (
-        // 封面縮成迷你／圓球之後，待機控制列（時間軸）也跟著縮掉（杜杜龍 2026-11-26，共用 CollapseFollow）。
-        <CollapseFollow enabled={collapseIdle}>
         <View style={[styles.idleBar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="播放" onPress={idleBar.onPlay} hitSlop={8} style={styles.idlePlay}>
             {idleBar.loading ? <LoadingLadybug size={32} /> : <Ionicons name="play" size={26} color={c.text} />}
@@ -76,7 +65,6 @@ export function LessonStage({
           <View style={[styles.idleTrack, { backgroundColor: c.border }]} />
           <AppText variant="callout" tone="muted">{`-${Math.floor(idleBar.minutes)}:00`}</AppText>
         </View>
-        </CollapseFollow>
       ) : null}
     </>
   );

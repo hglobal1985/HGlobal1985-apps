@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { resolveUrl } from "@/api/client";
 import { useSession } from "@/state/session";
 import { engine } from "./engine";
-import { scrollPlayerPageTop, useShrink } from "./shrink";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { notePipStarted } from "./pip-help-store";
@@ -37,8 +36,7 @@ function MiniLayer() {
   const cur = useRef(home);
   const spin = useRef(new Animated.Value(0)).current;
   const t = s.track;
-  const shrunk = useShrink() >= 0.99 && !!t && s.slotKey === t.key; // 頁面往下滑到底＝在原頁縮成迷你
-  const away = !!t && (s.slotKey !== t.key || shrunk);
+  const away = !!t && s.slotKey !== t.key; // 離開播放的那一頁＝迷你播放器（往下滑不會縮小）
   const circle = away && s.collapsed;
   const windowed = away && !s.collapsed;
   const size = useRef({ w, h });
@@ -80,7 +78,6 @@ function MiniLayer() {
         if (Math.hypot(g.dx, g.dy) < 6) {
           const sn = engine.getSnapshot();
           if (sn.collapsed) resizeRef.current(false);
-          else if (shrunkRef.current) scrollPlayerPageTop(); // 在課程頁被滑動縮小：點一下回到頁面最上方就還原
           else if (sn.track) (setStayMini(false), router.push(lessonHref(sn.track.courseId, sn.track.lessonId) as never));
           return;
         }
@@ -88,8 +85,6 @@ function MiniLayer() {
       },
     }),
   ).current;
-  const shrunkRef = useRef(shrunk);
-  shrunkRef.current = shrunk;
   const resizeRef = useRef(resize);
   resizeRef.current = resize;
   const placeRef = useRef(place);
