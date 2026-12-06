@@ -71,11 +71,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const scopeArgs = me.role === "admin" ? [] : [me.sub];
       const rows = (
         await ctx.db
-          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
           .bind(...scopeArgs)
-          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; sharer: string; extra: string; eventDate: string | null }>()
+          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null }>()
       ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
-      const sharer = rows.length ? { lessons: rows.map((r) => ({ id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, eventDate: r.eventDate?.slice(0, 10) ?? null })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
+      const sharer = rows.length ? { lessons: rows.map((r) => ({ block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, eventDate: r.eventDate?.slice(0, 10) ?? null })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
       let learner: unknown = null;
       if (sub) {
         const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND c.is_list = 1)))`;
