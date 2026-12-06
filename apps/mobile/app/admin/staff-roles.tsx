@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type StaffMember, type StaffRole, type StaffSearch } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
@@ -12,6 +13,7 @@ import { AppText, Button, EmptyState, Icon, LoadingView, LoadingLadybug, NoticeB
 import { Check } from "@/ui/check";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { flashText } from "@/ui/flash-notice";
+import { BottomSheet } from "@/ui/bottom-sheet";
 
 type Person = { memberId: string; name: string; center: string; legalName?: string; avatarUrl?: string | null };
 type Access = { available: boolean; assignable: StaffRole[] };
@@ -43,6 +45,8 @@ export default function StaffRolesScreen() {
   const [found, setFound] = useState<StaffMember[] | null>(null);
   const [searching, setSearching] = useState(false);
   const seq = useRef(0);
+  const searchSeq = useRef(0);
+  const [detail, setDetail] = useState<Person | null>(null);
   const assignable = access.data?.assignable ?? [];
   const labelOf = (v: string) => assignable.find((r) => r.value === v)?.label ?? v;
   const learn = (list: StaffMember[]) => setRoles((cur) => ({ ...cur, ...Object.fromEntries(list.map((m) => [m.memberId, m.roles])) }));
@@ -87,24 +91,31 @@ export default function StaffRolesScreen() {
     return () => clearTimeout(t);
   }, [center, cq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const search = async () => {
+  // 隨打即搜（杜杜龍 2026-12-06）：停手 0.4 秒就自動查，不用按搜尋鈕；只有 1 個字也會查（後端逐一到各中心找）。
+  useEffect(() => {
     const t = q.trim();
-    if (t.length < 1 || t.length > 30) {
-      flashText("搜尋字請輸入 1 到 30 個字");
+    if (!t) {
+      setFound(null);
+      setSearching(false);
       return;
     }
+    const id = ++searchSeq.current;
     setSearching(true);
-    setError(null);
-    try {
-      const r = await api<StaffSearch>("GET", `/staff-roles?q=${encodeURIComponent(t)}`);
-      setFound(r.members);
-      learn(r.members);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSearching(false);
-    }
-  };
+    const timer = setTimeout(async () => {
+      setError(null);
+      try {
+        const r = await api<StaffSearch>("GET", `/staff-roles?q=${encodeURIComponent(t.slice(0, 30))}`);
+        if (id !== searchSeq.current) return;
+        setFound(r.members);
+        learn(r.members);
+      } catch (e) {
+        if (id === searchSeq.current) setError((e as Error).message);
+      } finally {
+        if (id === searchSeq.current) setSearching(false);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (access.loading && !access.data) return <LoadingView />;
   if (!access.data?.available)
@@ -118,20 +129,27 @@ export default function StaffRolesScreen() {
   const row = (p: Person, key: string, note?: string) => {
     const mine = rolesOf(p.memberId);
     return (
-      <Pressable key={key} accessibilityRole="button" accessibilityLabel={`設定${p.name || "這位會員"}的職務`} onPress={() => setEditing(p)} style={[styles.person, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <PersonLine
-          name={p.name}
-          legalName={p.legalName}
-          avatarUrl={p.avatarUrl}
-          center={p.center}
-          extra={
-            <AppText variant="caption" style={{ color: mine.length ? c.accentText : c.textMuted, fontWeight: "700" }}>
-              {mine.length ? mine.map(labelOf).join("、") : note ?? "沒有職務"}
-            </AppText>
-          }
-        />
-        <Icon name="chevron-forward" size={22} color={c.textMuted} />
-      </Pressable>
+      <View key={key} style={[styles.person, { borderColor: c.border, backgroundColor: c.surface }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`查看${p.name || "這位會員"}的詳細資料`} onPress={() => setDetail(p)} style={styles.personMain}>
+          <PersonLine
+            name={p.name}
+            legalName={p.legalName}
+            avatarUrl={p.avatarUrl}
+            center={p.center}
+            extra={
+              <AppText variant="caption" style={{ color: mine.length ? c.accentText : c.textMuted, fontWeight: "700" }}>
+                {mine.length ? mine.map(labelOf).join("、") : note ?? "沒有職務"}
+              </AppText>
+            }
+          />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`修改${p.name || "這位會員"}的職務`} onPress={() => setEditing(p)} hitSlop={6} style={[styles.iconBtn, { borderColor: c.border }]}>
+          <Icon name="ribbon-outline" size={22} color={c.accentText} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`前往${p.name || "這位會員"}的個人頁`} onPress={() => router.push({ pathname: "/people", params: { sub: p.memberId } })} hitSlop={6} style={[styles.iconBtn, { borderColor: c.border }]}>
+          <Icon name="person-circle-outline" size={24} color={c.accentText} />
+        </Pressable>
+      </View>
     );
   };
   const staffCenters = [...new Set((staff ?? []).map((m) => m.center).filter(Boolean))];
@@ -187,12 +205,24 @@ export default function StaffRolesScreen() {
         <>
           <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Icon name="search" size={20} color={c.textMuted} />
-            <TextInput value={q} onChangeText={setQ} onSubmitEditing={search} returnKeyType="search" placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
           </View>
-          <Button label="搜尋" icon="search" onPress={search} loading={searching} disabled={q.trim().length < 1} fullWidth />
-          {found && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
+          {searching ? <LoadingLadybug /> : null}
+          {found && !searching && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
           {(found ?? []).map((m) => row(m, `f:${m.memberId}`))}
         </>
+      ) : null}
+
+      {detail ? (
+        <MemberDetailSheet
+          person={detail}
+          roleText={rolesOf(detail.memberId).map(labelOf).join("、")}
+          onClose={() => setDetail(null)}
+          onEditRoles={() => {
+            setEditing(detail);
+            setDetail(null);
+          }}
+        />
       ) : null}
 
       {editing ? (
@@ -280,6 +310,49 @@ function RoleSheet({ person, assignable, current, known, onClose, onSaved }: { p
 }
 
 const styles = StyleSheet.create({
-  person: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, padding: space.md, borderWidth: 1, borderRadius: radius.md },
+  person: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, padding: space.md, borderWidth: 1, borderRadius: radius.md },
+  personMain: { flex: 1, minWidth: 0 },
+  iconBtn: { width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md },
   search: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });
+
+type Detail = { memberId: string; legalName: string; center: string; avatarUrl: string | null; rank: string; title: string; canEditAll: boolean };
+
+/**
+ * 會員詳細資料（杜杜龍 2026-12-06）：本名、中心、獎銜、職稱、職務（即時向中央讀、不保存）。
+ * 目前只能「看」與修改職務；修改獎銜／職稱／教育系統／中心要等會員中心開放修改別人資料的介面（docs/central-request-member-edit.md）。
+ */
+function MemberDetailSheet({ person, roleText, onClose, onEditRoles }: { person: Person; roleText: string; onClose: () => void; onEditRoles: () => void }) {
+  const { c } = useTheme();
+  const d = useApi<Detail>(`/staff-roles/member/${encodeURIComponent(person.memberId)}`);
+  const line = (label: string, value: string) => (
+    <View key={label} style={{ gap: 2 }}>
+      <AppText variant="caption" tone="muted">
+        {label}
+      </AppText>
+      <AppText variant="body" style={{ fontWeight: "700" }}>
+        {value || "（未填寫）"}
+      </AppText>
+    </View>
+  );
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
+      <PersonLine name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
+      {d.loading && !d.data ? <LoadingLadybug /> : null}
+      {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
+      {d.data ? (
+        <>
+          {line("本名", d.data.legalName)}
+          {line("中心", d.data.center || person.center)}
+          {line("獎銜", d.data.rank)}
+          {line("職稱", d.data.title)}
+        </>
+      ) : null}
+      {line("職務", roleText)}
+      <NoticeBox text="獎銜、職稱、教育系統、中心的修改：要等會員中心開放修改介面後才能在這裡操作。" />
+      <Button label="修改職務" icon="ribbon-outline" onPress={onEditRoles} fullWidth />
+      <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: person.memberId } }); }} fullWidth />
+    </BottomSheet>
+  );
+}

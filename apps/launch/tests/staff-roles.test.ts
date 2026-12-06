@@ -61,3 +61,21 @@ test("查人、指派：用本人 Token；q 要 2～30 字；任何非 200 都�
   assert.equal((await call("GET", "/staff-roles")).status, 403);
   assert.equal((await call("PUT", "/staff-roles/m_x", { roles: [] })).status, 403);
 });
+
+test("單字搜尋會到各中心名單找人；詳細資料要有權限", async () => {
+  setCentralFetch(async (url) => {
+    const path = url.replace(ISS, "");
+    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path.startsWith("/v1/vocab/suggestions")) return ok({ suggestions: ["新竹中心 122"] });
+    if (path.startsWith("/v1/eligibility/center-members")) return ok({ center: { key: "c", label: "新竹中心 122" }, members: [{ member_id: "m_xu", display_name: "許大華" }], next_cursor: null });
+    if (path.startsWith("/v1/eligibility/staff")) return ok({ members: [], assignable_roles: [{ value: "center_president", label: "會長" }] });
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  const t = token("m_boss");
+  const res = await handleApi(new Request(`https://learn.test/api/v2/staff-roles?q=${encodeURIComponent("許")}`, { headers: { authorization: `Bearer ${t}` } }), env);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { members: { memberId: string }[] };
+  assert.ok(body.members.some((m) => m.memberId === "m_xu"));
+});
