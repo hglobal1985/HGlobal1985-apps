@@ -48,7 +48,7 @@ function SaplingBarInner({ saplings }: { saplings: number }) {
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="學習成就" onPress={() => router.push("/achievements")} style={tile}>
           <Ionicons name="trophy-outline" size={40} color={c.accent} />
-          <AppText style={[styles.num, { color: c.accentText }]}>{data ? `${earned.length}/${data.length}` : "–"}</AppText>
+          <AppText style={[styles.num, { color: c.accentText }]}>{data ? earned.length : "–"}</AppText>
           <AppText variant="caption" tone="muted">
             學習成就
           </AppText>
