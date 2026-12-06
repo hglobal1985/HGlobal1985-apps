@@ -82,7 +82,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const hasBadges = !!data.learner?.achievements.length;
   // 標籤：分享者、學員、播放清單；只有一類內容時，標籤列整個隱藏。
   // 標籤（強制同一列）：分享者、學習、清單、留言、成就（杜杜龍 2026-12-06）。清單一律顯示；沒有分享者紀錄就不顯示「分享者」。
-  const tabs = ([hasSharer && { key: "sharer", label: "分享者" }, hasLearner && { key: "learn", label: "學習" }, { key: "lists", label: "清單" }, hasLearner && { key: "comments", label: "留言" }, hasBadges && { key: "badges", label: "成就" }].filter(Boolean)) as { key: "sharer" | "learn" | "lists" | "comments" | "badges"; label: string }[];
+  const tabs = ([hasSharer && { key: "sharer", label: "分享者" }, hasLearner && { key: "learn", label: "學習" }, (!!data.sub) && { key: "lists", label: "清單" }, hasLearner && { key: "comments", label: "留言" }, hasBadges && { key: "badges", label: "成就" }].filter(Boolean)) as { key: "sharer" | "learn" | "lists" | "comments" | "badges"; label: string }[];
   const cur = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const open = (id: string) => router.push(`/course/${id}`);
   const courseRow = (x: Course) => <PersonCourseRow key={x.id} course={x} />; // 不顯示幾分之幾（杜杜龍 2026-12-06）
