@@ -1,4 +1,4 @@
-import { SharerBindRow } from "@/features/sharers/bind-row";
+import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { CourseDetail, Lesson } from "@/api/client";
@@ -103,6 +103,7 @@ export function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): 
 function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onRemove?: () => void }) {
   const { c } = useTheme();
   const [focus, setFocus] = useState(false);
+  const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
   const hints = useSuggestions(name, "sharer_name", focus);
   return (
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
@@ -118,8 +119,8 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { 
         </AppText>
         <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`分享者 ${n} 姓名`} maxLength={60} />
         {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
-        {focus ? <SharerMemberHints q={name} active={focus} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
-        <SharerBindRow name={name} />
+        {focus ? <SharerMemberHints q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} /> : null}
+        <SharerBindRow name={name} bound={bound} />
       </View>
       <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`分享者 ${n}`} />
     </View>
