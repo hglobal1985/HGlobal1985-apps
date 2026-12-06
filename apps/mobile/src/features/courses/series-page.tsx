@@ -2,6 +2,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { showUrlAlias } from "@/lib/url-alias";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { router } from "expo-router";
 import { Animated, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
 import { api, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
 import { SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
@@ -82,6 +83,11 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const ordered = (items: CourseSummary[]) => seriesOrdered(items, sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
   const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, sheetOpt.order]);
   const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, sheetOpt.order]);
+  // 系列只有一張卡（杜杜龍 2026-12-06）：一般會員直接略過系列頁、進那張卡（用取代，按上一頁不會又彈回系列頁）；超級管理員要用系列頁管理，不略過。
+  const soloCard = !admin && !editing && !!data && !adminList.loading && courseCards.length + listCards.length === 1 ? (courseCards[0] ?? listCards[0])! : null;
+  useEffect(() => {
+    if (soloCard) router.replace(`/course/${soloCard.id}`);
+  }, [soloCard?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleHide = (x: CourseSummary) => {
     const next = !x.seriesHidden;
     setHiddenOver((o) => ({ ...o, [x.id]: next }));
@@ -157,7 +163,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {/* 系列公告緊貼封面下方（杜杜龍 2026-11-21）；課程頁、各中心頁各有自己的公告橫條。 */}
         <LoginPrompt />
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-        {loading && !data ? <LoadingView /> : null}
+        {(loading && !data) || soloCard ? <LoadingView /> : null}
         {hiddenFromMember ? <EmptyState icon="library-outline" title="找不到這個系列" /> : null}
         {admin && editing ? (
           <Card style={{ gap: space.md }}>
