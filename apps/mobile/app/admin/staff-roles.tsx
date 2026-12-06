@@ -4,6 +4,7 @@ import { api, type StaffMember, type StaffRole, type StaffSearch } from "@/api/c
 import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { centerTitle } from "@/features/format";
+import { PersonLine } from "@/features/people/person-line";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -12,9 +13,9 @@ import { Check } from "@/ui/check";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { flashText } from "@/ui/flash-notice";
 
-type Person = { memberId: string; name: string; center: string };
+type Person = { memberId: string; name: string; center: string; legalName?: string; avatarUrl?: string | null };
 type Access = { available: boolean; assignable: StaffRole[] };
-type CenterPage = { center: string; members: { memberId: string; name: string; signedIn: boolean }[]; next: string | null };
+type CenterPage = { center: string; members: { memberId: string; name: string; signedIn: boolean; legalName?: string; avatarUrl?: string | null }[]; next: string | null };
 type Tab = "has" | "center" | "search";
 
 /**
@@ -88,8 +89,8 @@ export default function StaffRolesScreen() {
 
   const search = async () => {
     const t = q.trim();
-    if (t.length < 2 || t.length > 30) {
-      flashText("搜尋字請輸入 2 到 30 個字");
+    if (t.length < 1 || t.length > 30) {
+      flashText("搜尋字請輸入 1 到 30 個字");
       return;
     }
     setSearching(true);
@@ -118,17 +119,17 @@ export default function StaffRolesScreen() {
     const mine = rolesOf(p.memberId);
     return (
       <Pressable key={key} accessibilityRole="button" accessibilityLabel={`設定${p.name || "這位會員"}的職務`} onPress={() => setEditing(p)} style={[styles.person, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="body">{p.name || "（沒有顯示名稱）"}</AppText>
-          {p.center ? (
-            <AppText variant="caption" tone="muted">
-              {centerTitle(p.center)}
+        <PersonLine
+          name={p.name}
+          legalName={p.legalName}
+          avatarUrl={p.avatarUrl}
+          center={p.center}
+          extra={
+            <AppText variant="caption" style={{ color: mine.length ? c.accentText : c.textMuted, fontWeight: "700" }}>
+              {mine.length ? mine.map(labelOf).join("、") : note ?? "沒有職務"}
             </AppText>
-          ) : null}
-          <AppText variant="caption" style={{ color: mine.length ? c.accentText : c.textMuted, fontWeight: "700" }}>
-            {mine.length ? mine.map(labelOf).join("、") : note ?? "沒有職務"}
-          </AppText>
-        </View>
+          }
+        />
         <Icon name="chevron-forward" size={22} color={c.textMuted} />
       </Pressable>
     );
@@ -175,7 +176,7 @@ export default function StaffRolesScreen() {
               先選擇中心，會列出該中心的所有會員。
             </AppText>
           )}
-          {cItems.map((m) => row({ memberId: m.memberId, name: m.name, center }, `c:${m.memberId}`, "還沒有職務（或職務尚未載入）"))}
+          {cItems.map((m) => row({ memberId: m.memberId, name: m.name, center, legalName: m.legalName, avatarUrl: m.avatarUrl }, `c:${m.memberId}`, "還沒有職務（或職務尚未載入）"))}
           {cLoading ? <LoadingLadybug /> : null}
           {center && !cLoading && !cItems.length && !error ? <EmptyState icon="people-outline" title="沒有符合的會員" /> : null}
           {cNext && !cLoading ? <Button variant="secondary" label="載入更多" onPress={() => loadCenter(cNext)} fullWidth /> : null}
@@ -186,9 +187,9 @@ export default function StaffRolesScreen() {
         <>
           <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Icon name="search" size={20} color={c.textMuted} />
-            <TextInput value={q} onChangeText={setQ} onSubmitEditing={search} returnKeyType="search" placeholder="輸入 2 到 30 個字" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+            <TextInput value={q} onChangeText={setQ} onSubmitEditing={search} returnKeyType="search" placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
           </View>
-          <Button label="搜尋" icon="search" onPress={search} loading={searching} disabled={q.trim().length < 2} fullWidth />
+          <Button label="搜尋" icon="search" onPress={search} loading={searching} disabled={q.trim().length < 1} fullWidth />
           {found && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
           {(found ?? []).map((m) => row(m, `f:${m.memberId}`))}
         </>
