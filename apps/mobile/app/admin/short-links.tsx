@@ -45,7 +45,7 @@ export default function ShortLinksScreen() {
         ? GROUPS.map((g) => {
             const items = data.filter((i) => i.kind === g.kind);
             return (
-              <Section fold key={g.kind} title={`${g.title}短網址`}>
+              <Section fold key={g.kind} title={`${g.title}短網址`} action={<AppText variant="headline" tone="muted" accessibilityLabel={`共 ${items.length} 個`}>{`（${items.length}）`}</AppText>}>
                 <AppText variant="callout" tone="muted">
                   {g.hint}
                 </AppText>
