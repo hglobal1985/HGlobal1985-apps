@@ -42,7 +42,7 @@ export function LibraryManage() {
   const locked = !data?.library;
   const lib = data?.library ?? { number: "你的會員編號", title: "我的書櫃", ownerName: "", views: 0, pwSet: false, pwExpiresAt: null, pwExpired: false };
   const lockedTip = () => flashText("尚未解鎖書櫃鑰匙，獲得任意 100 枚徽章就能解鎖");
-  const url = `learn.hglobal1985.com/${lib.number}`;
+  const url = `learn.hglobal1985.com/${lib.number}/bookcase`;
   const call = async (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) => {
     if (locked) return lockedTip();
     setBusy(true);
@@ -78,7 +78,7 @@ export function LibraryManage() {
         </AppText>
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <Button variant="secondary" label="複製網址" icon="copy-outline" onPress={() => locked ? lockedTip() : void Clipboard.setStringAsync(`https://${url}`).then(() => flashText("已複製網址"))} />
-          <Button label="查看書櫃" icon="library-outline" onPress={() => (locked ? lockedTip() : router.push(`/${lib.number}` as never))} />
+          <Button label="查看書櫃" icon="library-outline" onPress={() => (locked ? lockedTip() : router.push(`/${lib.number}/bookcase` as never))} />
         </View>
         <AppText variant="caption" tone="muted">
           {lib.views} 次翻閱

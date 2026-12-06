@@ -4,9 +4,13 @@ import { Platform } from "react-native";
 import { cachedGet } from "@/api/client";
 import { useApi } from "@/state/session";
 import { EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
+import { lazyPart } from "@/lib/lazy-part";
 import { PublicListScreen } from "@/features/my-lists/public-list";
 import { RecipePage } from "@/features/recipes/recipe-page";
 import { chapterFromParams, CourseDetailScreen } from "../course/[id]";
+
+/** 會員書櫃（/會員編號/bookcase）：只有打開書櫃網址才下載。 */
+const LibraryScreen = lazyPart(() => import("@/features/library/library-view"), "LibraryScreen", <LoadingView />);
 
 /**
  * 已知是課程（不是會員清單）的網址（杜杜龍 2026-12-04 健康檢查）：縮寫含數字的課程網址（例如 /136/…）以前每次進來都先查一次清單、
@@ -33,6 +37,12 @@ function rememberCourseUrl(key: string) {
 
 /** 課程專屬網址：learn.hglobal1985.com/中心縮寫/英譯姓名-編號（網址列維持不變，內容就是課程介紹頁）。 */
 export default function CourseUrl() {
+  const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
+  if ((name ?? "").toLowerCase() === "bookcase" && /\d/.test(slug ?? "")) return <LibraryScreen number={(slug ?? "").toLowerCase()} />;
+  return <CourseOrList />;
+}
+
+function CourseOrList() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
   // 別人分享的清單：/會員編號/網址名稱（會員編號含數字；中心縮寫不含數字，不會撞到；杜杜龍 2026-11-21）。
   const maybeList = /\d/.test(slug ?? "") && (slug ?? "").length >= 3 && !courseUrls.has(`${slug}/${name}`);

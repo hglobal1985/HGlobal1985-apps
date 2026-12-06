@@ -4,6 +4,25 @@ import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
+/** 未綁定會員的分享者臨時網址：speaker＋7 位亂數（杜杜龍 2026-12-06）；一個名字永遠同一組，綁定後仍保留。 */
+async function tempCodes(db: import("../d1.ts").D1Database, keys: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const r of (await db.prepare("SELECT code, name_key FROM sharer_codes").all<{ code: string; name_key: string }>()).results) out.set(r.name_key, r.code);
+  const used = new Set(out.values());
+  const fresh: [string, string][] = [];
+  for (const k of new Set(keys)) {
+    if (!k || out.has(k)) continue;
+    let code = "";
+    do code = `speaker${String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000_000).padStart(7, "0")}`;
+    while (used.has(code));
+    used.add(code);
+    out.set(k, code);
+    fresh.push([code, k]);
+  }
+  for (let i = 0; i < fresh.length; i += 50) await db.batch(fresh.slice(i, i + 50).map(([c, k]) => db.prepare("INSERT OR IGNORE INTO sharer_codes (code, name_key) VALUES (?, ?)").bind(c, k)));
+  return out;
+}
+
 type Link = { name_key: string; sharer_name: string; member_sub: string; member_name: string };
 
 export const sharersRoutes: [string, RegExp, Handler][] = [
@@ -16,8 +35,17 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const me = requireMember(ctx);
       const url = ctx.url;
       let sub = (url.searchParams.get("sub") ?? "").trim();
+      let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const code = (url.searchParams.get("code") ?? "").trim();
-      if (code) {
+      if (/^speaker\d{7}$/i.test(code)) {
+        // 分享者臨時網址：已綁定會員就改看會員，否則用名字。
+        const k = (await ctx.db.prepare("SELECT name_key FROM sharer_codes WHERE code = ?").bind(code.toLowerCase()).first<{ name_key: string }>())?.name_key;
+        if (!k) fail(404, "not_found", "找不到會員");
+        const lk = (await ctx.db.prepare("SELECT sharer_name, member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ sharer_name: string; member_sub: string }>()) ?? null;
+        if (lk) sub = lk.member_sub;
+        else name = (await sharerIndex(ctx.db)).get(k!)?.name ?? "";
+        if (!lk && !name) fail(404, "not_found", "找不到會員");
+      } else if (code) {
         // 用公開網址代碼找會員（TW9475831）：夫妻共用同一編號時回兩位讓使用者選；查不到一律「找不到會員」、不說原因。
         const subs = await resolvePublicCode(ctx.env.CENTRAL_SERVICE_SECRET, code);
         if (!subs.length) fail(404, "not_found", "找不到會員");
@@ -28,7 +56,6 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         }
         sub = subs[0]!;
       }
-      let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const links = (await ctx.db.prepare("SELECT name_key, sharer_name, member_sub FROM sharer_links").all<{ name_key: string; sharer_name: string; member_sub: string }>()).results;
       if (!sub && name) sub = links.find((l) => l.name_key === nameKey(name))?.member_sub ?? "";
       if (!sub && !name) fail(400, "bad_request", "請指定會員或分享者");
@@ -65,7 +92,15 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const c = courses.results.map((r) => ({ id: r.id, title: r.title, total: r.total, done: r.done, last: r.last }));
         learner = { learning: c.filter((x) => !(x.total > 0 && x.done >= x.total)), completed: c.filter((x) => x.total > 0 && x.done >= x.total), achievements: ach.results, comments: cm.results };
       }
-      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: sub ? ((await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [sub])).get(sub) ?? null) : null, sharer, learner };
+      // 網址：有會員編號用會員代碼；否則用臨時網址（speaker＋亂數）。
+      const pub = sub ? ((await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [sub])).get(sub) ?? null) : null;
+      const nk = [...keys][0];
+      const shownCode = pub ?? (nk && sharer ? ((await tempCodes(ctx.db, [nk])).get(nk) ?? null) : null);
+      const lists = sub
+        ? (await ctx.db.prepare("SELECT l.title, l.number, l.slug, (SELECT COUNT(*) FROM my_list_items i WHERE i.list_id = l.id) AS count FROM my_lists l WHERE l.owner_sub = ? ORDER BY l.position, l.created_at").bind(sub).all<{ title: string; number: string; slug: string; count: number }>()).results
+        : [];
+      const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
+      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
@@ -92,9 +127,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
-      const codes = await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub));
+      const [codes, temps] = await Promise.all([lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub)), tempCodes(ctx.db, rows.map((r) => r.k))]);
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: linked.has(k) ? (codes.get(linked.get(k)!.member_sub) ?? null) : null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },
