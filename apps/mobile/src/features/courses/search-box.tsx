@@ -126,18 +126,40 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
 }
 type SearchVoice = ReturnType<typeof useSearchVoice>;
 
-/** 第一列的搜尋按鈕（只有按鈕，沒有輸入欄）。 */
-export function SearchButton({ sv }: { sv: SearchVoice }) {
+/** 右邊「全部｜列表｜分類」按鈕組的寬度（3 顆 44＋框線）：搜尋鈕展開時要讓出的位置。 */
+export const GROUP_W = 44 * 3 + 3;
+
+/**
+ * 第一列的搜尋按鈕（只有按鈕，沒有輸入欄；格式與右邊按鈕組一致：圖示＋9px 小字）。
+ * 平常寬 44、與右邊三顆靠左黏在一起；按下（active：聽的時候或搜尋進行中）＝絲滑地伸長到整列剩下的寬度，右邊三顆被推到靠右；
+ * 聽的時候伸長的按鈕裡有音波高低動畫（`useVoice` 的 levels）。收起（✕）時反向滑回。
+ */
+export function SearchButton({ sv, active, rowWidth }: { sv: SearchVoice; active: boolean; rowWidth: number }) {
   const { c } = useTheme();
   const on = sv.voice.listening;
-  // 格式與右邊「全部｜列表｜分類」一致：圖示加下方極小中文（9px），尺寸不變。
+  const w = useRef(new Animated.Value(44)).current;
+  const full = Math.max(44, rowWidth - GROUP_W - space.sm);
+  useEffect(() => {
+    Animated.timing(w, { toValue: active && rowWidth ? full : 44, duration: 320, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
+  }, [active, full, rowWidth, w]);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "搜尋"} onPress={sv.press} style={{ width: 44, height: minTouch, alignItems: "center", justifyContent: "center", gap: 1, borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border }}>
-      <Ionicons name={on ? "stop" : "search"} size={20} color={on ? "#fff" : c.text} />
-      <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
-        {on ? "停止" : "搜尋"}
-      </AppText>
-    </Pressable>
+    <Animated.View style={{ width: w, height: minTouch }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "搜尋"} onPress={sv.press} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : active ? c.accent : c.border }}>
+        <View style={{ alignItems: "center", justifyContent: "center", width: 40, gap: 1 }}>
+          <Ionicons name={on ? "stop" : "search"} size={20} color={on ? "#fff" : c.text} />
+          <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
+            {on ? "停止" : "搜尋"}
+          </AppText>
+        </View>
+        {on ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 }}>
+            {sv.voice.levels.map((l, i) => (
+              <View key={i} style={{ width: 5, height: 4 + Math.round(l * 26), borderRadius: 3, backgroundColor: "#fff" }} />
+            ))}
+          </View>
+        ) : null}
+      </Pressable>
+    </Animated.View>
   );
 }
 

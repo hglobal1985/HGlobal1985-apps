@@ -492,9 +492,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝一顆搜尋（語音）按鈕＋右邊「全部｜列表｜分類」連成一體；搜尋的文字固定顯示在第二列（可點擊修改、✕ 清除）；其下才是主題／總結／短影音勾選（單元模式）。 */}
-    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap", justifyContent: "space-between" }]}>
-      <SearchButton sv={sv} />
+    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝一顆搜尋（語音）按鈕（平常與右邊靠左黏在一起，按下伸長、右邊被推到靠右）＋右邊「全部｜列表｜分類」連成一體；搜尋的文字固定顯示在第二列（可點擊修改、✕ 清除）；其下才是主題／總結／短影音勾選（單元模式）。 */}
+    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
+      <SearchButton sv={sv} active={searchOpen || !!q || sv.voice.listening} rowWidth={rowW} />
       <ViewToggleGroup value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
     {searchOpen || q || sv.voice.listening ? (
