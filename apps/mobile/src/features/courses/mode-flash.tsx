@@ -1,12 +1,10 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { FLASH_ICON, showFlash } from "@/ui/flash-notice";
 import type { CourseViewMode } from "./view-toggle";
 
 /** 顯示模式的正式名稱（杜杜龍 2026-11-15 定名；2026-11-18「系列」正式改名「所有系列」；2026-12-05「教育中心」模式永久移除）。 */
 export const MODE_NAME: Record<CourseViewMode, string> = { series: "所有系列", chapter: "單元" };
-const MODE_ICON = { series: "grid-outline", chapter: "list-outline" } as const;
 
-/** 切換模式時的全螢幕文字提醒（版面與動畫在共用模組 ui/flash-notice.tsx）。 */
-export function flashMode(mode: CourseViewMode, color: string): void {
-  showFlash({ icon: <Ionicons name={MODE_ICON[mode]} size={FLASH_ICON - 3} color={color} />, title: MODE_NAME[mode] });
-}
+/**
+ * 切換模式的提示視窗已移除（杜杜龍 2026-12-06：模式按鈕已經有中文字）。
+ * 保留這個空函式讓各處呼叫不用改；不要再加回全螢幕文字提醒。
+ */
+export function flashMode(_mode: CourseViewMode, _color: string): void {}

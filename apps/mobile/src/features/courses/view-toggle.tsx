@@ -49,7 +49,7 @@ export function ViewToggle({ value, onChange, wide = false }: { value: CourseVie
 }
 
 /**
- * 手機直式右上角的三合一按鈕組（杜杜龍 2026-12-06）：分類｜全部｜列表 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
+ * 手機直式右上角的三合一按鈕組（杜杜龍 2026-12-06）：全部｜列表｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
  * 分類＝按下才跳分類上拉選單（有選時變綠、右上角小 ✕ 清除）；全部＝所有系列；列表＝單元。
  */
 export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: { value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
@@ -64,7 +64,10 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: {
   );
   return (
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }]}>
-      <View>
+      {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
+      {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
+      <View style={{ width: 1, backgroundColor: c.border }} />
+      <View style={{ flexDirection: "row" }}>
         {seg("cat", "pricetags-outline", "分類", catOn, onCat, false)}
         {catOn ? (
           <Pressable accessibilityRole="button" accessibilityLabel="清除分類篩選" onPress={onCatClear} hitSlop={4} style={{ position: "absolute", top: 1, right: 1, width: 16, height: 16, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" }}>
@@ -72,9 +75,6 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: {
           </Pressable>
         ) : null}
       </View>
-      <View style={{ width: 1, backgroundColor: c.border }} />
-      {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
-      {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
     </View>
   );
 }
