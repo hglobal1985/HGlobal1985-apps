@@ -103,61 +103,64 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
 }
 
 /**
- * 手機直式的搜尋欄（杜杜龍 2026-12-06）：一直展開、佔滿一整列剩下的寬度，沒有 ✕。
- * 平常左邊是放大鏡；點進去（輸入中）放大鏡變成麥克風，按麥克風＝整列變成音波偵測框（說話時音波跟著聲音高低跳動），按一下停止，
- * 回到輸入框，聽到的字已經填在裡面，可以再用鍵盤修改關鍵詞。語音辨識與至尊模式共用 `useVoice`。
+ * 手機直式的語音搜尋（杜杜龍 2026-12-06）：第一列只有一顆按鈕（`SearchButton`：麥克風；聽的時候紅色停止鈕），
+ * 搜尋的文字固定顯示在第二列（`SearchTextRow`：點文字可編輯修改、✕ 清除並結束搜尋），不會自動隱藏。
+ * 語音辨識與至尊模式共用 `useVoice`；說的字接在原有文字後面。
  */
-export function SearchField({ onOpen, value, onChange, open, onVoice }: { open: boolean; onOpen: () => void; onClose?: () => void; value: string; onChange: (v: string) => void; /** 語音聆聽中：回報「正在聽」與目前聽到的字，讓第二列即時顯示。 */ onVoice?: (v: { on: boolean; text: string }) => void }) {
-  const { c } = useTheme();
-  const input = useRef<ElementRef<typeof TextInput>>(null);
-  const base = useRef(""); // 開始說話時輸入框已有的字：說的字接在後面
-  const voice = useVoice((text) => {
-    setHeard(text);
-    onChange((base.current ? base.current + " " : "") + text);
-  });
-  useEffect(() => {
-    if (open) trackFeature("search");
-  }, [open]);
-  const [heard, setHeard] = useState("");
-  useEffect(() => {
-    onVoice?.({ on: voice.listening, text: heard });
-    if (!voice.listening) setHeard("");
-  }, [voice.listening, heard]); // eslint-disable-line react-hooks/exhaustive-deps
-  const micPress = () => {
+export function useSearchVoice({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen: () => void }) {
+  const base = useRef(""); // 開始說話時已有的字：說的字接在後面
+  const [focusTick, setFocusTick] = useState(0); // 辨識不支援時，請第二列輸入框取得焦點（改用鍵盤上的麥克風）
+  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text));
+  const press = () => {
     if (voice.listening) return voice.stop();
     base.current = value.trim();
     onOpen();
+    trackFeature("search");
     if (!voice.start()) {
-      input.current?.focus();
+      setFocusTick((n) => n + 1);
       flashText("請按鍵盤上的麥克風說話");
     }
   };
-  const showMic = open || voice.listening;
+  return { voice, press, focusTick };
+}
+type SearchVoice = ReturnType<typeof useSearchVoice>;
+
+/** 第一列的搜尋按鈕（只有按鈕，沒有輸入欄）。 */
+export function SearchButton({ sv }: { sv: SearchVoice }) {
+  const { c } = useTheme();
+  const on = sv.voice.listening;
   return (
-    <View style={[styles.field, { borderColor: open || voice.listening ? c.accent : c.border, backgroundColor: c.surface }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={voice.listening ? "停止語音搜尋" : showMic ? "用說的搜尋" : "搜尋"} onPress={showMic ? micPress : () => input.current?.focus()} style={[styles.icon, voice.listening && { backgroundColor: c.danger, borderRadius: 999 }]}>
-        <Ionicons name={voice.listening ? "stop" : showMic ? "mic" : "search"} size={22} color={voice.listening ? "#fff" : showMic ? c.accentText : c.text} />
+    <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "用說的搜尋"} onPress={sv.press} style={{ width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border }}>
+      <Ionicons name={on ? "stop" : "mic"} size={22} color={on ? "#fff" : c.text} />
+    </Pressable>
+  );
+}
+
+/** 第二列的搜尋文字（固定顯示；點文字可編輯、✕ 清除並結束搜尋）。 */
+export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoice; value: string; onChange: (v: string) => void; onClear: () => void }) {
+  const { c } = useTheme();
+  const input = useRef<ElementRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (sv.focusTick) input.current?.focus();
+  }, [sv.focusTick]);
+  const on = sv.voice.listening;
+  return (
+    <View style={[styles.field, { borderColor: c.accent, backgroundColor: c.surface, flex: undefined, width: "100%" }]}>
+      <TextInput
+        ref={input}
+        value={value}
+        editable={!on}
+        onChangeText={onChange}
+        placeholder={on ? "請說話…" : "點這裡輸入或修改搜尋文字"}
+        placeholderTextColor={c.textMuted}
+        accessibilityLabel="搜尋文字"
+        returnKeyType="search"
+        autoCorrect={false}
+        style={[styles.input, type.body, { color: c.text, paddingHorizontal: space.md }, { outlineStyle: "none" } as object]}
+      />
+      <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋文字" onPress={() => (sv.voice.stop(), onClear())} hitSlop={6} style={styles.icon}>
+        <Ionicons name="close-circle" size={22} color={c.textMuted} />
       </Pressable>
-      {voice.listening ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="停止語音搜尋" onPress={voice.stop} style={styles.wave}>
-          {voice.levels.map((l, i) => (
-            <View key={i} style={{ width: 5, height: 4 + Math.round(l * 26), borderRadius: 3, backgroundColor: c.accent }} />
-          ))}
-        </Pressable>
-      ) : (
-        <TextInput
-          ref={input}
-          value={value}
-          onFocus={onOpen}
-          onChangeText={onChange}
-          placeholder="搜尋主講人、獎銜、系列、章節、日期"
-          placeholderTextColor={c.textMuted}
-          accessibilityLabel="搜尋課程"
-          returnKeyType="search"
-          autoCorrect={false}
-          style={[styles.input, type.body, { color: c.text }, { outlineStyle: "none" } as object]}
-        />
-      )}
     </View>
   );
 }

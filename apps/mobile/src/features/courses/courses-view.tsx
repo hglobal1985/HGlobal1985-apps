@@ -47,7 +47,7 @@ import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { SceneHits } from "./scene-hits";
 import { SemanticExtras } from "@/features/search/semantic-extras";
-import { InlineSearch, SearchField } from "./search-box";
+import { InlineSearch, SearchButton, SearchTextRow, useSearchVoice } from "./search-box";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -176,7 +176,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [showArchived, setShowArchived] = useState(false);
   const [boxW, setBoxW] = useState(0);
   // 搜尋：放大鏡展開後，每打一個字就即時過濾下方清單並列出關聯詞；搜尋時不受分類限制。
-  const [voice, setVoice] = useState({ on: false, text: "" }); // 語音聆聽中：第二列即時顯示聽到的字（杜杜龍 2026-12-06）
   const [searchOpen, setSearchOpen] = useState(() => !!recallQuery("maker")); // 返回時有記住的搜尋字就保持展開
   const [slotW, setSlotW] = useState(0);
   const [q, setQ] = useRememberedQuery("maker"); // 點了搜尋結果再按返回，回到剛剛的搜尋結果
@@ -465,6 +464,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         ))}
       </View>
     ) : null;
+  const sv = useSearchVoice({ value: q, onChange: (v) => (setQ(v), setPicked("")), onOpen: openSearch });
   // 寬版（平板直橫式、手機橫放；杜杜龍 2026-11-18）：搜尋框一直展開直接輸入、分類框縮窄、三個模式按鈕＋文字且保持間距。
   const wideBar = useLayout().large;
   const filterRow = wideBar ? (
@@ -492,18 +492,17 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝搜尋欄（佔滿剩下寬度）＋右邊「分類｜全部｜列表」連成一體的三顆按鈕（圖示下有極小中文）；第二列＝主題／總結／短影音三個勾選直接顯示（單元模式）。 */}
-    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
-      <SearchField open={searchOpen} onOpen={openSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} onVoice={setVoice} />
+    {/* 手機直式（杜杜龍 2026-12-06）：第一列＝一顆搜尋（語音）按鈕＋右邊「全部｜列表｜分類」連成一體；搜尋的文字固定顯示在第二列（可點擊修改、✕ 清除）；其下才是主題／總結／短影音勾選（單元模式）。 */}
+    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap", justifyContent: "space-between" }]}>
+      <SearchButton sv={sv} />
       <ViewToggleGroup value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
-    {voice.on ? (
-      <View style={{ minHeight: minTouch, justifyContent: "center", paddingHorizontal: space.md, marginTop: space.xs, borderRadius: radius.md, borderWidth: 1, borderColor: c.accent, backgroundColor: c.surface }}>
-        <AppText variant="body" style={{ color: voice.text ? c.text : c.textMuted }}>
-          {voice.text || "請說話…"}
-        </AppText>
+    {searchOpen || q || sv.voice.listening ? (
+      <View style={{ marginTop: space.xs }}>
+        <SearchTextRow sv={sv} value={q} onChange={(v) => (setQ(v), setPicked(""))} onClear={() => { setQ(""); setPicked(""); closeSearch(); }} />
       </View>
-    ) : chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
+    ) : null}
+    {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
     {termsBox}
     </View>
   );
