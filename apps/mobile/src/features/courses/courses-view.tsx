@@ -32,6 +32,7 @@ import { useCoverMedia } from "./cover-media";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { SuccessPath } from "./success-path";
 import { CrownIcon } from "@/ui/crown-icon";
+import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
@@ -791,7 +792,7 @@ export function ZoneBand({ zone, text, icon, count, red, album, external, succes
     // 點標題列任意處都能收合／展開（杜杜龍 2026-11-18）；裡面的「移動」「收合」鈕各自處理自己的點擊。
     // 方案 4（杜杜龍 2026-11-20）：極簡標題＋專區色底線（無底色）；數量用方案 1 的淡色圓形徽章靠右；右邊「收合／展開」文字加小箭頭。
     <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={external ? `${label}，${count ? `${count} 個作業，` : ""}在新視窗開啟` : `${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
-      {look.icon === "crown" ? <CrownIcon size={24} color={look.fg} /> : <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />}
+      {look.icon === "crown" ? <CrownIcon size={24} color={look.fg} /> : zone === "amway_material" ? <AmwayIcon size={24} color={look.fg} /> : zone === "amway_brand" ? <ESpringIcon size={24} color={look.fg} /> : <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />}
       <AppText variant="headline" style={{ fontWeight: "800", color: look.fg, flex: 1, fontSize: 19 }} numberOfLines={2}>
         {label}
       </AppText>

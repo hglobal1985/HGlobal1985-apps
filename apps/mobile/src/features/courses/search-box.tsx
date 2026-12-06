@@ -154,7 +154,7 @@ export function SearchButton({ sv, active, rowWidth, groupW = GROUP_W }: { sv: S
         accessibilityRole="button"
         accessibilityLabel={on ? "停止語音搜尋" : "搜尋"}
         onPress={sv.press}
-        style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
+        style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 4, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
       >
         <View style={{ alignItems: "center", justifyContent: "center", width: 43, flexShrink: 0, gap: 1 }}>
           <Ionicons name={on ? "stop" : "search-outline"} size={20} color={on ? "#fff" : c.text} />
@@ -162,7 +162,7 @@ export function SearchButton({ sv, active, rowWidth, groupW = GROUP_W }: { sv: S
             {on ? "停止" : "搜尋"}
           </AppText>
         </View>
-        {on ? <WaveBars /> : null}
+        {on ? <View style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "center" }}><WaveBars /></View> : null}
       </Pressable>
     </Animated.View>
   );
@@ -187,7 +187,7 @@ function WaveBars() {
     return () => loops.forEach((l) => l.stop());
   }, [bars]);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 30 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 30, flexShrink: 0 }}>
       {bars.map((v, i) => (
         <Animated.View key={i} style={{ width: 5, height: 30, borderRadius: 3, backgroundColor: "#fff", transform: [{ scaleY: v }] }} />
       ))}
