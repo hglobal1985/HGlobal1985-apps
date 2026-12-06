@@ -120,7 +120,7 @@ function CommentBoardInner({ courseId, full = false, focusId }: { courseId: stri
         <BottomSheet onClose={() => setOpen(null)} onExpand={() => goFull(open.id)} expandLabel={SHEET_EXPAND_LABEL}>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>{head(open)}</View>
-            <SheetAction accessibilityLabel="進入完整留言板" onPress={() => goFull(open.id)} />
+            <SheetAction onPress={() => goFull(open.id)} />
           </View>
           <ScrollView style={{ maxHeight: 320 }}>
             <AppText selectable>{open.body}</AppText>

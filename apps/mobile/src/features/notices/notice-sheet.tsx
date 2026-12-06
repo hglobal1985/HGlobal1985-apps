@@ -25,7 +25,7 @@ export function NoticeSheet({ notice, onClose, onOpen }: { notice: Notice; onClo
             {dateTime(notice.createdAt)}
           </AppText>
         </View>
-        {onOpen ? <SheetAction accessibilityLabel="前往查看這則通知的內容" onPress={go} /> : null}
+        {onOpen ? <SheetAction onPress={go} /> : null}
       </View>
       <ScrollView style={{ maxHeight: 360 }}>
         <AppText variant="body" selectable>

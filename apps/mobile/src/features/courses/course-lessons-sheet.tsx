@@ -33,7 +33,7 @@ export function CourseLessonsSheet({ course, onClose }: { course: CourseSummary;
             </AppText>
           ) : null}
         </View>
-        <SheetAction accessibilityLabel="完整介紹：進入課程介紹頁" onPress={goDetail} />
+        <SheetAction onPress={goDetail} />
       </View>
       <SheetScroll gap={space.md}>
         {loading && !data ? <LoadingLadybug /> : null}

@@ -23,7 +23,7 @@ export function OrderSheet({ order, onClose }: { order: Order; onClose: () => vo
         <AppText variant="headline" style={{ flex: 1 }}>
           報名摘要
         </AppText>
-        <SheetAction accessibilityLabel="完整明細：進入報名明細頁" onPress={go} />
+        <SheetAction onPress={go} />
       </View>
       <ScrollView style={{ maxHeight: 420 }}>
         <OrderCard order={order} />
