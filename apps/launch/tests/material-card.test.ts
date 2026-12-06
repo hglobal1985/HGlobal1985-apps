@@ -32,7 +32,7 @@ test("教材卡只剩一種：沒章節、免費、沒日期＝純教材（不�
   // 加上章節：就變成一般課程的規則
   assert.equal((await call("POST", `/admin/courses/${id}/lessons`, admin, { title: "第 1 堂" })).status, 200, "教材卡可以新增章節");
   assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, admin)).data.isList, false, "有章節＝一般課程");
-  // 完整版課程影片也開放
+  // 完整版影片也開放
   assert.equal((await call("POST", `/admin/courses/${id}/full-version`, admin)).status, 200);
 
   // 沒章節但有日期＝一般課程（例如線下活動，可以報名）

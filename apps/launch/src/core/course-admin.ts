@@ -822,7 +822,7 @@ export async function deleteR2Files(env: Env, keys: (string | null | undefined)[
 
 /**
  * 新教材放哪裡（杜杜龍 2026-11-20：最新的在最上面）：放在這份清單「第一個教材／區塊」的位置，原本的往後挪一格；
- * 還沒有任何教材就放最後（完整版課程影片永遠在最後）。回傳要放的順序位置與要先執行的搬移指令。
+ * 還沒有任何教材就放最後（完整版影片永遠在最後）。回傳要放的順序位置與要先執行的搬移指令。
  */
 export async function materialSlot(db: D1Database, courseId: string): Promise<{ at: number; pre: D1PreparedStatement[] }> {
   const first = await db.prepare("SELECT MIN(position) AS p FROM lessons WHERE course_id = ? AND is_full = 0 AND kind IN ('material', 'section')").bind(courseId).first<{ p: number | null }>();
@@ -833,7 +833,7 @@ export async function materialSlot(db: D1Database, courseId: string): Promise<{ 
   return full ? { at: full.position, pre: [db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(max + 1, full.id)] } : { at: max + 1, pre: [] };
 }
 
-/** 把已存進 R2 的檔案建成一個「其他教材」（放在完整版課程影片之前），並通知訂閱者。回傳教材編號。 */
+/** 把已存進 R2 的檔案建成一個「其他教材」（放在完整版影片之前），並通知訂閱者。回傳教材編號。 */
 export async function createFileMaterial(ctx: Ctx, admin: Session, courseId: string, f: { name: string; key: string; size: number; contentType: string; attType: AttachmentType; audit: string }): Promise<string> {
   const course = await ctx.db.prepare("SELECT (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number }>();
   if (!course) return fail(404, "not_found", "找不到這門課程");

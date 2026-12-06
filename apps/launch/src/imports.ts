@@ -9,7 +9,7 @@ import { runPlaylistCourse } from "./u40-import.ts";
 type Job = { id: string; course_id: string; block_id: string; kind: "playlist" | "video" | "cover" | "photo" | "link"; url: string; title: string; start_sec: number | null };
 const short = () => crypto.randomUUID().slice(0, 6);
 
-/** 把新建的教材放到某區塊的最後面（區塊＝到下一個區塊標題之前），完整版課程影片永遠在最後；順序重新編號。 */
+/** 把新建的教材放到某區塊的最後面（區塊＝到下一個區塊標題之前），完整版影片永遠在最後；順序重新編號。 */
 export async function placeInBlock(db: D1Database, courseId: string, blockId: string, newIds: string[]): Promise<void> {
   if (!newIds.length) return;
   const { results } = await db.prepare("SELECT id, kind, is_full FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number }>();
@@ -22,7 +22,7 @@ export async function placeInBlock(db: D1Database, courseId: string, blockId: st
   await db.batch([db.prepare("UPDATE lessons SET position = -position WHERE course_id = ?").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
 }
 
-/** 把新建的教材放到這份清單所有教材（含區塊）的最前面，完整版課程影片永遠在最後；順序重新編號。 */
+/** 把新建的教材放到這份清單所有教材（含區塊）的最前面，完整版影片永遠在最後；順序重新編號。 */
 export async function placeOnTop(db: D1Database, courseId: string, newIds: string[]): Promise<void> {
   if (!newIds.length) return;
   const { results } = await db.prepare("SELECT id, kind, is_full FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number }>();
@@ -36,7 +36,7 @@ export async function placeOnTop(db: D1Database, courseId: string, newIds: strin
 
 /**
  * 同步來的教材卡一律「日期最新的在最上面」（杜杜龍 2026-11-20 回報舊影片被放到最下面）：把這張卡的教材依活動日期由新到舊重排
- * （同一天維持原順序、沒有日期的放最後；章節在最前面、「完整版課程影片」在最後）。有區塊的卡是手動編排，不動。
+ * （同一天維持原順序、沒有日期的放最後；章節在最前面、「完整版影片」在最後）。有區塊的卡是手動編排，不動。
  */
 export async function sortMaterialsByDate(db: D1Database, courseId: string): Promise<number> {
   const { results } = await db.prepare("SELECT id, kind, is_full, event_date FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number; event_date: string | null }>();
@@ -84,7 +84,7 @@ async function placeByDate(db: D1Database, courseId: string, fresh: { id: string
   await db.batch([db.prepare("UPDATE lessons SET position = -position WHERE course_id = ?").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
 }
 
-/** 新影片放在這張卡教材的最後面（「完整版課程影片」仍在最後）；其餘順序不動。 */
+/** 新影片放在這張卡教材的最後面（「完整版影片」仍在最後）；其餘順序不動。 */
 async function placeAtEnd(db: D1Database, courseId: string, newIds: string[]): Promise<void> {
   if (!newIds.length) return;
   const { results } = await db.prepare("SELECT id, is_full FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; is_full: number }>();

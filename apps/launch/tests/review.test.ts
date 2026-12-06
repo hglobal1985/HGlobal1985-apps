@@ -264,7 +264,7 @@ test("學習進度百分比：每堂都有長度依長度算，有一堂沒長�
   assert.equal(await pct(), 50, "第 2 堂沒有長度：改依章節數 1／2");
 });
 
-test("完整版課程影片：手動勾選新增一列（自動帶入章節共用影片）、永遠在教材最後、不能複製／排序、不計入進度、可刪除", async () => {
+test("完整版影片：手動勾選新增一列（自動帶入章節共用影片）、永遠在教材最後、不能複製／排序、不計入進度、可刪除", async () => {
   const { call, login } = setup();
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   const c = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "裁切課", priceTwd: 0, status: "published" } })).data;
@@ -281,7 +281,7 @@ test("完整版課程影片：手動勾選新增一列（自動帶入章節共�
   const fullId = made.lessons.find((l) => l.full)!.id;
   const detail = (await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data;
   const full = detail.lessons.find((l) => l.full)!;
-  assert.deepEqual([full.title, full.material, full.start, full.end, full.minutes, full.locked], ["完整版課程影片", true, null, null, 20, false]);
+  assert.deepEqual([full.title, full.material, full.start, full.end, full.minutes, full.locked], ["完整版影片", true, null, null, 20, false]);
   assert.equal(detail.lessonCount, 2, "完整版不算章節總數");
   const pb = (await call<{ kind: string; videoId: string; start: number | null; end: number | null }>("GET", `/courses/${c.id}/lessons/${fullId}/playback`, { token: student })).data;
   assert.deepEqual([pb.kind, pb.videoId, pb.start, pb.end], ["youtube", "dQw4w9WgXcQ", null, null], "整支播放，沒有起訖時間");
@@ -289,7 +289,7 @@ test("完整版課程影片：手動勾選新增一列（自動帶入章節共�
   assert.equal((await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data.completedLessons, 0, "不計入進度");
   // 之後新增的教材排在完整版前面；完整版永遠最後，不能複製、不能被排序。
   const after = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, { token: admin, body: { title: "講義", kind: "material" } })).data;
-  assert.deepEqual(after.lessons.filter((l) => l.material).map((l) => l.title), ["講義", "完整版課程影片"]);
+  assert.deepEqual(after.lessons.filter((l) => l.material).map((l) => l.title), ["講義", "完整版影片"]);
   assert.equal((await call("POST", `/admin/lessons/${fullId}/duplicate`, { token: admin })).status, 400);
   assert.equal((await call("POST", `/admin/courses/${c.id}/lessons/order`, { token: admin, body: { ids: [fullId] } })).status, 400);
   // 取消勾選＝刪除那一列

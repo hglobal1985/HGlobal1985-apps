@@ -214,7 +214,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const course = await ctx.db.prepare("SELECT (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number }>();
       if (!course) return fail(404, "not_found", "找不到這門課程");
       const id = `${courseId}-${randomId(6)}`;
-      // 「完整版課程影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
+      // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
       const full = kind !== "chapter" ? await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first<{ id: string; position: number }>() : null;
       const speaker = speakerNew;
       // 套裝課程：新章節放在第一個區塊的前面（不要掉進最後一個區塊裡）。
@@ -244,7 +244,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/admin\/courses\/([\w-]+)\/full-version$/,
     async (ctx, [courseId]) => {
-      // 勾選「完整版課程影片」：在教材最後新增一列；章節都用同一支影片時自動帶入（秒數留空＝播整支）。已存在就直接回傳。
+      // 勾選「完整版影片」：在教材最後新增一列；章節都用同一支影片時自動帶入（秒數留空＝播整支）。已存在就直接回傳。
       const admin = await requireCourseManager(ctx, courseId);
       if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這門課程");
       if (!(await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first())) {
@@ -258,9 +258,9 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
         const id = `${courseId}-${randomId(6)}`;
         await ctx.db.batch([
           ctx.db
-            .prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, kind, is_full) VALUES (?, ?, ?, '完整版課程影片', ?, ?, ?, 'material', 1)")
+            .prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, kind, is_full) VALUES (?, ?, ?, '完整版影片', ?, ?, ?, 'material', 1)")
             .bind(id, courseId, maxpos + 1, same ? withMedia.reduce((n, l) => n + l.duration_minutes, 0) : 0, same ? withMedia[0]!.media_type : "demo", same ? withMedia[0]!.media_ref : null),
-          audit(ctx.db, admin.sub, "lesson.create", "lesson", id, "material:完整版課程影片"),
+          audit(ctx.db, admin.sub, "lesson.create", "lesson", id, "material:完整版影片"),
         ]);
       }
       return courseDetail(ctx, courseId);
@@ -277,7 +277,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
         .bind(id)
         .first<{ course_id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; auto_cover: number; kind: string; is_full: number }>();
       if (!l) return fail(404, "not_found", "找不到這一堂");
-      if (l.is_full === 1) fail(400, "full_version", "完整版課程影片不能複製");
+      if (l.is_full === 1) fail(400, "full_version", "完整版影片不能複製");
       const audio = l.media_type === "audio";
       const newId = `${l.course_id}-${randomId(6)}`;
       const after = await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND position > ? ORDER BY position DESC").bind(l.course_id, l.position).all<{ id: string; position: number }>();

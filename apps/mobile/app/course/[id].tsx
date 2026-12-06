@@ -306,7 +306,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
   const chapterView: CourseDetail = pkgBlocks ? { ...course, lessons: lessons } : course;
-  /** 重新編號：章節、教材各自從 1 開始（完整版課程影片不編號）。 */
+  /** 重新編號：章節、教材各自從 1 開始（完整版影片不編號）。 */
   const renumber = (list: Lesson[]): Lesson[] => {
     const n = { chapter: 0, material: 0 };
     return list.map((l) => (l.full || l.section ? l : { ...l, position: ++n[l.material ? "material" : "chapter"] }));
@@ -342,7 +342,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     optimistic(renumber(merged), () => api("POST", `/admin/courses/${course!.id}/lessons/order?lite=1`, { ids }));
   };
   const moveLesson = async (group: Lesson[], from: number, to: number) => {
-    const movable = group.filter((l) => !l.full); // 「完整版課程影片」固定在最後，不參與排序
+    const movable = group.filter((l) => !l.full); // 「完整版影片」固定在最後，不參與排序
     const next = [...movable];
     const [x] = next.splice(from, 1);
     next.splice(to, 0, x!);
@@ -422,7 +422,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     }
   };
   const deleteFull = async (l: Lesson) => {
-    if (!(await confirmAsk("取消完整版課程影片", "確定移除「完整版課程影片」這一列？已設定的影片來源與秒數會一併清除。", "移除"))) return;
+    if (!(await confirmAsk("取消完整版影片", "確定移除「完整版影片」這一列？已設定的影片來源與秒數會一併清除。", "移除"))) return;
     setLessonBusy(true);
     try {
       await api("DELETE", `/admin/lessons/${l.id}`);
@@ -588,10 +588,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
 
         {editing && canEditContent ? (
           <>
-            {/* 清單卡（杜杜龍 2026-11-16）：只有其他教材，而且不顯示「其他教材」標題、沒有完整版課程影片。 */}
+            {/* 清單卡（杜杜龍 2026-11-16）：只有其他教材，而且不顯示「其他教材」標題、沒有完整版影片。 */}
             <Section title="區塊">
                 <>
-                {<Check label="顯示完整版課程影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
+                {<Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
                 <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
                 </>
             </Section>
