@@ -10,7 +10,7 @@ export function OrderCard({ order, onPress, showMember }: { order: Order; onPres
     <Card onPress={onPress} accessibilityLabel={`報名 ${order.id}，${s.label}`}>
       <View style={styles.head}>
         <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-          {order.id}{order.payRef ? ` · 付款代碼 ${order.payRef}` : ""} · {dateTime(order.createdAt)}
+          {order.id}{order.payRef ? `·付款代碼 ${order.payRef}` : ""}·{dateTime(order.createdAt)}
         </AppText>
         <Pill label={s.label} tone={s.tone} />
       </View>

@@ -49,7 +49,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const playing = playingId === lesson.id;
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
           const lead = !soon && lesson.completed ? <SaplingIcon /> : !soon && !lesson.locked ? (lesson.isSpeaker ? <SpeakerLead /> : lesson.isSummary ? <SummaryLead /> : undefined) : undefined;
-          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), lesson.completed ? "已完成" : ""].filter(Boolean).join(" · ");
+          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), lesson.completed ? "已完成" : ""].filter(Boolean).join("·");
           return markRow(lesson.id, markLesson,
             <CompactRow
               key={lesson.id}

@@ -170,7 +170,7 @@ function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (
                         {u.label}
                       </AppText>
                       <AppText variant="caption" tone="muted">
-                        {[kb(u.size), day(u.uploadedAt)].filter(Boolean).join(" · ")}
+                        {[kb(u.size), day(u.uploadedAt)].filter(Boolean).join("·")}
                       </AppText>
                     </Pressable>
                     <Button variant="danger" label="永久刪除" icon="trash-outline" disabled={!!busy} onPress={() => remove(u)} fullWidth />

@@ -248,7 +248,7 @@ function BookSheet({ number, b, tokens, onTokens, onClose }: { number: string; b
           {b.type ? <BrandIcon type={b.type} fallback={TYPE_INFO[b.type].icon as never} size={36} /> : null}
           <View style={{ flex: 1 }}>
             <Text style={styles.sheetTitle}>{b.title}</Text>
-            <Text style={styles.sheetSub}>{[b.type ? TYPE_INFO[b.type].label : "", b.eventDate ? eventDays(b.eventDate, null) : ""].filter(Boolean).join(" · ")}</Text>
+            <Text style={styles.sheetSub}>{[b.type ? TYPE_INFO[b.type].label : "", b.eventDate ? eventDays(b.eventDate, null) : ""].filter(Boolean).join("·")}</Text>
           </View>
         </View>
         {b.locked ? (
