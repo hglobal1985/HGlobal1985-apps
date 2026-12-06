@@ -46,7 +46,7 @@ import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { SceneHits } from "./scene-hits";
 import { SemanticExtras } from "@/features/search/semantic-extras";
-import { InlineSearch, SearchButton, SearchTextRow, useSearchVoice } from "./search-box";
+import { GROUP_W, InlineSearch, SearchButton, SearchTextRow, useSearchVoice } from "./search-box";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -285,6 +285,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const normCenter = (v: string) => v.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
   // 中心只在「中心模式」才篩選；其他模式一律看全部中心。
   const activeCenter = mode === "center" ? center : ALL;
+  // 「中心」鈕（杜杜龍 2026-12-06）：進入「我所屬的中心」卡首頁；會員沒設定中心、或不是會員中心（中央）清單裡的中心（非寰宇體系的自訂中心）＝不顯示。
+  const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
+  const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
   const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || x.brandId === brandSel);
   // 中心清單的排序（杜杜龍 2026-11-16）：依「課程數」由多到少，但只計算「有上傳教材」的課程（影音來源或附件）；同數量依名稱。
   const centerCounts = useMemo(
@@ -474,7 +477,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
           <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
         </View>
         <View style={{ opacity: searchOpen ? 0 : 1 }} pointerEvents={searchOpen ? "none" : "auto"}>
-          <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} wide />
+          <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} wide onMyCenter={goMyCenter} />
         </View>
         <InlineSearch
           open={searchOpen}
@@ -493,8 +496,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     <View>
     {/* 手機直式（杜杜龍 2026-12-06）：第一列＝一顆搜尋（語音）按鈕（平常與右邊靠左黏在一起，按下伸長、右邊被推到靠右）＋右邊「全部｜列表｜分類」連成一體；搜尋的文字固定顯示在第二列（可點擊修改、✕ 清除）；其下才是主題／總結／短影音勾選（單元模式）。 */}
     <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap", gap: 0 }]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
-      <SearchButton sv={sv} active={sv.voice.listening} rowWidth={rowW} />
-      <ViewToggleGroup joined={!sv.voice.listening} value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
+      <SearchButton sv={sv} active={sv.voice.listening} rowWidth={rowW} groupW={GROUP_W + (goMyCenter ? 45 : 0)} />
+      <ViewToggleGroup joined={!sv.voice.listening} onMyCenter={goMyCenter} value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
     {searchOpen || q || sv.voice.listening ? (
       <View style={{ marginTop: space.xs }}>
