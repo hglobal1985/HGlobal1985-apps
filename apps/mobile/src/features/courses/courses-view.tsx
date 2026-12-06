@@ -490,16 +490,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    <View style={styles.filters}>
-      <View style={{ flex: 1 }}>
+    {/* 第一列強制同一列（杜杜龍 2026-12-06）：分類（固定寬）＋搜尋欄（佔滿剩下寬度）。第二列：篩選鈕（單元模式才有）靠左、模式切換靠右。 */}
+    <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
+      <View style={{ width: Math.round(112 * UI_SCALE) }}>
         <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
       </View>
-      <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
-    </View>
-    {/* 第二列（杜杜龍 2026-12-06）：篩選＝一顆漏斗鈕（單元模式才有，點開勾選主題／總結／短影音）＋放大鏡搜尋欄佔滿剩下寬度。 */}
-    <View style={[styles.filters, { paddingTop: space.xs }]}>
-      {chapterMode ? <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} /> : null}
       <SearchField open={searchOpen} onOpen={openSearch} onClose={closeSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
+    </View>
+    <View style={[styles.filters, { paddingTop: space.xs, alignItems: "center", justifyContent: "space-between" }]}>
+      {chapterMode ? <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} /> : <View />}
+      <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
     </View>
     {termsBox}
     </View>
