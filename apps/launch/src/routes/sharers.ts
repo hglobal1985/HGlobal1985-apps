@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupLegalNames, lookupPublicCodes, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
@@ -84,7 +84,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
             .prepare(`SELECT c.id, c.title, ${lessonCnt} AS total, (SELECT COUNT(*) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS done, (SELECT MAX(completed_at) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS last FROM courses c WHERE c.status = 'published' AND c.is_list = 0 AND ${scopeSql} AND EXISTS (SELECT 1 FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) ORDER BY last DESC LIMIT 100`)
             .bind(sub, sub, ...scopeArgs, sub)
             .all<{ id: string; title: string; total: number; done: number; last: string }>(),
-          ctx.db.prepare("SELECT a.id, a.name, a.icon FROM member_achievements m JOIN achievements a ON a.id = m.achievement_id WHERE m.member_sub = ? AND a.active = 1 ORDER BY m.earned_at DESC").bind(sub).all<{ id: string; name: string; icon: string }>(),
+          ctx.db.prepare("SELECT a.id, a.name, a.icon, a.description, a.condition_type AS type, a.threshold, a.feature, (SELECT title FROM courses WHERE id = a.course_id) AS courseTitle, (SELECT title FROM lessons WHERE id = a.lesson_id) AS lessonTitle, m.earned_at AS earnedAt FROM member_achievements m JOIN achievements a ON a.id = m.achievement_id WHERE m.member_sub = ? AND a.active = 1 ORDER BY m.earned_at DESC").bind(sub).all<{ id: string; name: string; icon: string; description: string; type: string; threshold: number; feature: string | null; courseTitle: string | null; lessonTitle: string | null; earnedAt: string }>(),
           ctx.db
             .prepare(`SELECT k.id, k.course_id AS courseId, c.title AS courseTitle, k.body, k.created_at AS at FROM course_comments k JOIN courses c ON c.id = k.course_id WHERE k.member_sub = ? AND k.status = 'visible' AND c.status = 'published' AND ${scopeSql} ORDER BY k.created_at DESC LIMIT 100`)
             .bind(sub, ...scopeArgs)
@@ -102,8 +102,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         : [];
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
-      const detail = [info?.rankName, info?.title].filter(Boolean).join("·");
-      return { detail, name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      const rank = sub ? await lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, sub).catch(() => null) : null;
+      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [

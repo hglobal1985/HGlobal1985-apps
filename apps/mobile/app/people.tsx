@@ -5,16 +5,24 @@ import { shareLink } from "@/lib/share";
 import { showUrlAlias } from "@/lib/url-alias";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect } from "react";
+import { MemberHeader } from "@/features/member-header";
+import { PageHeader } from "@/features/page-header";
+import { conditionText } from "@/features/achievements/text";
+import { dateOnly } from "@/features/format";
+import { useLayout } from "@/theme/layout";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
+import { BottomSheet } from "@/ui/bottom-sheet";
 import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, SegmentTabs } from "@/ui";
 
 type Course = { id: string; title: string; total: number; done: number };
 type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
+type Ach = { id: string; name: string; icon: string; description: string; type: string; threshold: number; feature: string | null; courseTitle: string | null; lessonTitle: string | null; earnedAt: string };
 type Person = {
-  detail?: string;
+  title?: string;
+  rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
   lists?: { title: string; number: string; slug: string; count: number }[];
   bookcase?: string | null;
   code?: string | null;
@@ -23,7 +31,7 @@ type Person = {
   avatar: string | null;
   self: boolean;
   sharer: { lessons: { id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
-  learner: { learning: Course[]; completed: Course[]; achievements: { id: string; name: string; icon: string }[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
+  learner: { learning: Course[]; completed: Course[]; achievements: Ach[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
 };
 
 /**
@@ -36,6 +44,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
   const q = code || p.code ? `code=${encodeURIComponent(code ?? p.code ?? "")}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
   const { data, error, loading, reload } = useApi<Person & Choices>(member ? `/people?${q}` : null);
+  const lay = useLayout();
+  const [ach, setAch] = useState<Ach | null>(null);
   const [tab, setTab] = useState<"sharer" | "learner" | "lists" | "badges">("sharer");
   // 網址列改成這個人的網址（會員編號或 speaker 臨時網址），不留 /people?name=…（杜杜龍 2026-12-06 回報網址不正確）。
   const aliasCode = data && !("choices" in data && data.choices) ? data.code : null;
@@ -61,10 +71,10 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     );
   const hasSharer = !!data.sharer;
   const hasLearner = !!data.learner;
-  const hasLists = !!data.lists?.length;
+  const hasLists = true; // 播放清單標籤一律顯示（杜杜龍 2026-12-06），沒有就顯示「還沒有播放清單」
   const hasBadges = !!data.learner?.achievements.length;
   // 標籤：分享者、學員、播放清單；只有一類內容時，標籤列整個隱藏。
-  const tabs = [hasSharer && { key: "sharer" as const, label: "分享者" }, hasLearner && { key: "learner" as const, label: "學員" }, hasLists && { key: "lists" as const, label: "播放清單" }, hasBadges && { key: "badges" as const, label: "成就" }].filter(Boolean) as { key: "sharer" | "learner" | "lists" | "badges"; label: string }[];
+  const tabs = [hasSharer && { key: "sharer" as const, label: "分享者" }, hasLearner && { key: "learner" as const, label: "學員" }, { key: "lists" as const, label: "播放清單" }, hasBadges && { key: "badges" as const, label: "成就" }].filter(Boolean) as { key: "sharer" | "learner" | "lists" | "badges"; label: string }[];
   const cur = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const open = (id: string) => router.push(`/course/${id}`);
   const courseRow = (x: Course) => (
@@ -73,23 +83,21 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       <AppText variant="caption" tone="muted">{x.total ? `${x.done}/${x.total}` : ""}</AppText>
     </Pressable>
   );
+  const pagePath = data.code ? `/${data.code}` : `/people?name=${encodeURIComponent(data.name)}`;
   return (
-    <Screen wide>
-      <View style={styles.hero}>
-        {data.avatar ? <Image source={{ uri: data.avatar }} style={styles.avatarBig} /> : <View style={[styles.avatarBig, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}><AppText variant="title" style={{ color: c.accentText }}>{(data.name || "會").slice(0, 1)}</AppText></View>}
-        <AppText variant="title">{data.name || "會員"}</AppText>
-        {data.detail ? <AppText variant="callout" tone="muted">{data.detail}</AppText> : null}
+    <>
+    <PageHeader title={data.name || "會員"} path={pagePath} shareTitle={data.name || "會員"} backTo="/courses" />
+    <Screen wide header={false}>
+      <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} />
+      <View style={{ alignItems: "center", gap: 2 }}>
+        {data.title ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
         {hasSharer ? <AppText variant="callout" tone="muted">{`${data.sharer!.lessons.length} 堂教材·${data.sharer!.courses} 門課`}</AppText> : null}
-        {data.code ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="分享這個頁面" onPress={() => void shareLink(data.name || "會員", `https://learn.hglobal1985.com/${data.code}`)} style={[styles.shareBtn, { backgroundColor: c.accent }]}>
-            <Ionicons name="share-outline" size={18} color={c.textOnAccent} />
-            <AppText style={{ color: c.textOnAccent, fontWeight: "800" }}>分享這個頁面</AppText>
-          </Pressable>
-        ) : null}
+        {data.code ? <AppText variant="caption" tone="muted">{`learn.hglobal1985.com/${data.code}`}</AppText> : null}
       </View>
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
-      {cur === "lists" && data.lists ? (
+      {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}
+      {cur === "lists" && data.lists?.length ? (
         <Card style={{ gap: 0 }}>
           {data.lists.map((l) => (
             <Pressable key={`${l.number}/${l.slug}`} accessibilityRole="button" onPress={() => router.push(`/${l.number}/${l.slug}` as never)} style={[styles.row, { borderColor: c.border }]}>
@@ -138,10 +146,10 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
           {data.learner.achievements.length ? (
             <View style={styles.badges}>
               {data.learner.achievements.map((a) => (
-                <View key={a.id} style={styles.badge}>
+                <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`${a.name}，查看完成條件`} onPress={() => setAch(a)} style={styles.badge}>
                   <BadgeIcon icon={a.icon} size={44} />
                   <AppText variant="caption" numberOfLines={2} style={{ textAlign: "center" }}>{a.name}</AppText>
-                </View>
+                </Pressable>
               ))}
             </View>
           ) : <AppText tone="muted">還沒有成就</AppText>}
@@ -149,6 +157,17 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       ) : null}
       {!tabs.length ? <EmptyState icon="person-outline" title="沒有更多資料" body="這位目前沒有可以顯示的內容。" /> : null}
     </Screen>
+    {ach ? (
+      <BottomSheet onClose={() => setAch(null)}>
+        <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.md }}>
+          <BadgeIcon icon={ach.icon} size={72} />
+          <AppText variant="headline" style={{ textAlign: "center" }}>{ach.name}</AppText>
+          <AppText tone="muted" style={{ textAlign: "center" }}>{ach.description || conditionText(ach.type as never, ach.threshold, ach.courseTitle, ach.feature ?? undefined, ach.lessonTitle)}</AppText>
+          <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{ach.earnedAt ? `${dateOnly(ach.earnedAt)} 取得` : "已取得"}</AppText>
+        </View>
+      </BottomSheet>
+    ) : null}
+    </>
   );
 }
 
