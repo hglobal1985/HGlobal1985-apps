@@ -31,6 +31,13 @@ export async function bridgeNotices(req: Request, env: Env): Promise<Response> {
   return json({ notices: rows.map((r): Notice => ({ id: String(r.id), title: String(r.title), body: String(r.body), link: String(r.link), read: !!r.read_at, createdAt: String(r.created_at) })) });
 }
 
+/** 行動大學課程首頁「繳作業」色帶的數量（杜杜龍 2026-12-06）：全站作業總數（大家都看得到的作業：進行中＋已截止），不是個人的；只回一個數字。 */
+export async function bridgeStats(req: Request, env: Env): Promise<Response> {
+  if (!bridgeAuthorized(env.APP_BRIDGE_SECRET, req.headers.get("authorization"))) return json({ error: { code: "unauthorized", message: "未授權" } }, 401);
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM activities WHERE status IN ('open', 'closed')").first<Row>();
+  return json({ activities: Number(r?.n ?? 0) });
+}
+
 // ───────────── 反向：通知頁的「行動大學」分頁（杜杜龍 2026-11-28）─────────────
 // 即時向行動大學讀這位會員「指定類別」的通知（預設只有留言），繳作業不存副本；已讀寫回行動大學。會員編號用繳作業已驗證的登入（c.sub）。
 export const LEARN_ORIGIN = "https://learn.hglobal1985.com";

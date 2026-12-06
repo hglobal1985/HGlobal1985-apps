@@ -41,12 +41,12 @@ export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的�
 
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠
-  success: { light: { bg: "#FFF1C2", fg: "#9A6B00" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
-  centers: { light: { bg: "#FCE1DE", fg: "#8F1D18" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
-  amway_material: { light: { bg: "#FFF3C4", fg: "#5A4300" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
-  amway_brand: { light: { bg: "#DCEBFA", fg: "#0F3D6E" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
-  album: { light: { bg: "#EBDDF7", fg: "#4B2C7A" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
-  homework: { light: { bg: "#E3E5E8", fg: "#3A3F47" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
+  success: { light: { bg: "#FFF1C2", fg: "#B7791F" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
+  centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
+  amway_material: { light: { bg: "#FFE6D0", fg: "#C2410C" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
+  amway_brand: { light: { bg: "#DCEBFA", fg: "#1E63C4" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
+  album: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
+  homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
 };
 
 export function useZoneLook(zone: ElderZone) {
@@ -81,7 +81,7 @@ export function ElderZoneCard({ zone, count, onPress, sub, external }: { zone: E
           {sub ?? `${count} ${zone.unit}`}
         </AppText>
       </View>
-      <Ionicons name={external ? "open-outline" : "chevron-forward"} size={30} color={look.fg} {...({ uiOnly: true } as object)} />
+      <Ionicons name="chevron-forward" size={30} color={look.fg} {...({ uiOnly: true } as object)} />
     </Pressable>
   );
 }

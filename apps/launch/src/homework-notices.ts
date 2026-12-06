@@ -21,3 +21,13 @@ export async function readHomeworkNotices(env: Env, memberId: string, id?: strin
   const r = await bridgePost<{ ok?: boolean }>(env.APP_BRIDGE_SECRET, `${HOMEWORK_ORIGIN}/api/internal/notices`, id ? { member_id: memberId, action: "read", id } : { member_id: memberId, action: "read_all" });
   return !!r?.ok;
 }
+
+/** 繳作業全站作業總數（杜杜龍 2026-12-06，課程首頁「繳作業」色帶的數字）：向繳作業讀、記憶體快取 5 分鐘；讀不到回 null（畫面不顯示數字）。 */
+let statsCache: { at: number; n: number | null } | null = null;
+export async function homeworkTotal(env: Env): Promise<number | null> {
+  if (statsCache && Date.now() - statsCache.at < 5 * 60_000) return statsCache.n;
+  const r = await bridgePost<{ activities?: number }>(env.APP_BRIDGE_SECRET, `${HOMEWORK_ORIGIN}/api/internal/stats`, {});
+  const n = typeof r?.activities === "number" ? r.activities : null;
+  if (n !== null) statsCache = { at: Date.now(), n };
+  return n ?? statsCache?.n ?? null;
+}

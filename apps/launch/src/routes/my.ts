@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：我的：會員資料、我的清單、我的書櫃、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
+import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
 import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
@@ -568,6 +568,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
     },
   ],
   // 「繳作業」分頁（杜杜龍 2026-11-28）：即時向繳作業系統讀、不存副本；要放在 /notifications/<id>/read 之前，避免 check 被當成通知編號。
+  ["GET", /^\/homework\/total$/, async (ctx) => ({ total: await homeworkTotal(ctx.env) })], // 公開：只有一個全站數字
+  ["GET", /^\/homework\/total$/, async (ctx) => ({ total: await homeworkTotal(ctx.env) })], // 公開：只有一個全站數字（繳作業作業總數）
   ["GET", /^\/notifications\/homework$/, async (ctx) => loadHomeworkNotices(ctx.env, requireMember(ctx).sub)],
   [
     "POST",

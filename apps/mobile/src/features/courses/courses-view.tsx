@@ -760,20 +760,21 @@ function HomeworkAppBand() {
     if (Platform.OS === "web" && typeof window !== "undefined") window.open(HOMEWORK_APP_URL, "_blank", "noopener");
     else void Linking.openURL(HOMEWORK_APP_URL).catch(() => flashText("無法開啟連結"));
   };
-  return <ZoneBand external text="繳作業" count={0} folded onFold={openHomeworkApp} />;
+  const { data } = useApi<{ total: number | null }>("/homework/total"); // 全站作業總數（不是個人的）
+  return <ZoneBand external text="繳作業" count={data?.total ?? 0} folded onFold={openHomeworkApp} />;
 }
 
 /** 專區色帶的顏色：寰宇專區沿用站內主色（c.accentSoft／c.accentText，本來就有深色），其他專區各有淺色與深色兩組。 */
 const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: string }> | null> = {
   hglobal: null,
-  material: { light: { bg: "#FFF3C4", fg: "#5A4300" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
-  brand: { light: { bg: "#DCEBFA", fg: "#0F3D6E" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
-  centers: { light: { bg: "#FCE1DE", fg: "#8F1D18" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
-  album: { light: { bg: "#EBDDF7", fg: "#4B2C7A" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
+  material: { light: { bg: "#FFE6D0", fg: "#C2410C" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
+  brand: { light: { bg: "#DCEBFA", fg: "#1E63C4" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
+  centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
+  album: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
   /** 繳作業連結（杜杜龍 2026-12-02）：統一灰色；至尊模式 elder-zones.tsx 的 PALETTE.homework 要同色。 */
-  homework: { light: { bg: "#E3E5E8", fg: "#3A3F47" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } },
+  homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } },
   /** 我的成功之路（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
-  success: { light: { bg: "#FFF1C2", fg: "#9A6B00" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
+  success: { light: { bg: "#FFF1C2", fg: "#B7791F" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
@@ -786,7 +787,7 @@ export function ZoneBand({ zone, text, icon, count, red, album, external, succes
   return (
     // 點標題列任意處都能收合／展開（杜杜龍 2026-11-18）；裡面的「移動」「收合」鈕各自處理自己的點擊。
     // 方案 4（杜杜龍 2026-11-20）：極簡標題＋專區色底線（無底色）；數量用方案 1 的淡色圓形徽章靠右；右邊「收合／展開」文字加小箭頭。
-    <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={external ? `${label}，在新視窗開啟` : `${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
+    <Pressable onPress={onFold} disabled={!onFold} accessibilityRole="header" accessibilityState={{ expanded: onFold ? !folded : undefined }} accessibilityLabel={external ? `${label}，${count ? `${count} 個作業，` : ""}在新視窗開啟` : `${label}，${count}`} style={[styles.zone, { borderBottomColor: look.fg }]}>
       {look.icon === "crown" ? <CrownIcon size={24} color={look.fg} /> : <Ionicons name={icon ?? look.icon} size={24} color={look.fg} />}
       <AppText variant="headline" style={{ fontWeight: "800", color: look.fg, flex: 1, fontSize: 19 }} numberOfLines={2}>
         {label}
@@ -799,7 +800,7 @@ export function ZoneBand({ zone, text, icon, count, red, album, external, succes
           </AppText>
         </Pressable>
       ) : null}
-      {external ? null : (
+      {external && !count ? null : (
         <View style={[styles.countDot, { backgroundColor: look.bg }]}>
           <AppText variant="callout" style={{ color: look.fg, fontWeight: "800" }}>
             {count}
@@ -811,7 +812,7 @@ export function ZoneBand({ zone, text, icon, count, red, album, external, succes
           <AppText variant="callout" style={{ color: look.fg, fontWeight: "800" }}>
             {album || external ? "開啟" : folded ? "展開" : "收合"}
           </AppText>
-          <Ionicons name={external ? "open-outline" : album ? "chevron-forward" : folded ? "chevron-down" : "chevron-up"} size={20} color={look.fg} />
+          <Ionicons name={external || album ? "chevron-forward" : folded ? "chevron-down" : "chevron-up"} size={20} color={look.fg} />
         </View>
       ) : null}
     </Pressable>
