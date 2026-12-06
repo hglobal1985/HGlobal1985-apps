@@ -51,7 +51,7 @@ test("取消報名：審核中與免費開通可以取消，已繳費開通不�
   assert.equal(o1!.status, "pending");
   assert.equal((await call("POST", `/courses/${paid.data.id}/cancel-registration`, { token: student, body: {} })).status, 200);
   const [o2] = (await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: [paid.data.id] } })).data;
-  await call("POST", `/admin/orders/${o2!.id}/review`, { token: admin, body: { action: "paid", paidTwd: 500 } });
+  await call("POST", `/admin/orders/${o2!.id}/review`, { token: admin, body: { action: "paid", paidTwd: 500, payMethod: "cash" } });
   assert.equal((await call("POST", `/orders/${o2!.id}/cancel`, { token: student })).status, 409, "已繳費開通不能自行取消");
 });
 

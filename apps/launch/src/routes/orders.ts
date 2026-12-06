@@ -2,7 +2,7 @@
 import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG } from "../contract.ts";
 import { lookupUplines, lookupLegalNames, centerMembers, centralDecide, centralReviews, staffAssign, staffSearch, centerKey, rankOptions } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
-import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text } from "../api-core.ts";
+import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const ordersRoutes: [string, RegExp, Handler][] = [
@@ -190,6 +190,10 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/admin\/orders$/, async (ctx) => hydrateOrders(ctx.db, (await reviewList(ctx)).rows.slice(0, 300))],
   ["GET", /^\/admin\/orders\.csv$/, async (ctx) => reviewCsv(ctx)],
   ["POST", /^\/admin\/orders\/([\w-]+)\/review$/, async (ctx, [id]) => reviewOrder(ctx, id, await readJson(ctx.req))],
+  // 對帳（杜杜龍 2026-12-06 第 4 題 B）：依收款人、收款方式小計，批次標記已對帳，匯出 Excel。
+  ["GET", /^\/admin\/reconcile$/, async (ctx) => reconcileReport(ctx)],
+  ["GET", /^\/admin\/reconcile\.csv$/, async (ctx) => reconcileCsv(ctx)],
+  ["POST", /^\/admin\/reconcile$/, async (ctx) => reconcileMark(ctx, await readJson(ctx.req))],
   ["GET", /^\/admin\/review-groups$/, async (ctx) => listGroups(ctx)],
   [
     "POST",
@@ -229,6 +233,33 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("UPDATE courses SET review_group_id = NULL WHERE review_group_id = ?").bind(id),
         ctx.db.prepare("DELETE FROM review_groups WHERE id = ?").bind(id),
         audit(ctx.db, s.sub, "group.delete", "review_group", id),
+      ]);
+      return listGroups(ctx);
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/review-groups\/([\w-]+)\/pay$/,
+    async (ctx, [id]) => {
+      // 繳費方式（杜杜龍 2026-12-06 第 3、4 題）：每個中心各一份（帳戶、戶名、說明），center 空白＝全部中心共用；四欄都空白＝刪除這一份。
+      const s = await requireGroupManager(ctx, id!);
+      const body = await readJson<{ center?: unknown; bank?: unknown; account?: unknown; holder?: unknown; note?: unknown }>(ctx.req);
+      const label = text(body.center, 100) ?? "";
+      if (label) await assertCentralCenters(ctx, [label]);
+      const key = label ? centerKey(label) : "";
+      const bank = text(body.bank, 40) ?? "";
+      const account = text(body.account, 40) ?? "";
+      const holder = text(body.holder, 40) ?? "";
+      const note = text(body.note, 300) ?? "";
+      await ctx.db.batch([
+        bank || account || holder || note
+          ? ctx.db
+              .prepare(
+                "INSERT INTO review_group_pay (group_id, center_key, center_label, bank, account, holder, note, updated_by_sub, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(group_id, center_key) DO UPDATE SET center_label = excluded.center_label, bank = excluded.bank, account = excluded.account, holder = excluded.holder, note = excluded.note, updated_by_sub = excluded.updated_by_sub, updated_at = excluded.updated_at",
+              )
+              .bind(id, key, label, bank, account, holder, note, s.sub, iso())
+          : ctx.db.prepare("DELETE FROM review_group_pay WHERE group_id = ? AND center_key = ?").bind(id, key),
+        audit(ctx.db, s.sub, "group.pay_info", "review_group", id!, label || "全部中心"),
       ]);
       return listGroups(ctx);
     },

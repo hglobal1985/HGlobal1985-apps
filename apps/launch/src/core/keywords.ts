@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { romanizeName, romanizeTitle } from "../romanize.ts";
-import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type CourseDetail } from "../contract.ts";
+import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
 import { libraryNumber } from "../library.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
 import { memberNumberOf, centerKey } from "../central.ts";
@@ -399,10 +399,11 @@ export async function listGroups(ctx: Ctx): Promise<ReviewGroup[]> {
   // 小編：只能「選用」自己中心的群組（課程設定用），不能管理群組。
   const rights = await rightsOf(ctx);
   if (!manager && !rights.any) fail(403, "forbidden", "沒有管理審核群組的權限");
-  const [g, m, c] = await ctx.db.batch([
+  const [g, m, c, p] = await ctx.db.batch([
     ctx.db.prepare("SELECT id, name, owner_center_key, owner_center_label FROM review_groups ORDER BY created_at"),
     ctx.db.prepare("SELECT group_id, center_key, center_label, member_sub, member_name, duty FROM review_group_members ORDER BY center_label, created_at"),
     ctx.db.prepare("SELECT id, title, review_group_id FROM courses WHERE review_group_id IS NOT NULL"),
+    ctx.db.prepare("SELECT group_id, center_key, center_label, bank, account, holder, note FROM review_group_pay ORDER BY center_key <> '', center_label"),
   ]);
   type G = { id: string; name: string; owner_center_key: string | null; owner_center_label: string };
   type M = { group_id: string; center_key: string; center_label: string; member_sub: string; member_name: string; duty: Duty };
@@ -414,6 +415,7 @@ export async function listGroups(ctx: Ctx): Promise<ReviewGroup[]> {
       ownerCenter: x.owner_center_key ? x.owner_center_label : null,
       courses: (c.results as { id: string; title: string; review_group_id: string }[]).filter((k) => k.review_group_id === x.id).map((k) => ({ id: k.id, title: k.title })),
       members: (m.results as M[]).filter((k) => k.group_id === x.id).map((k) => ({ centerKey: k.center_key, centerLabel: k.center_label, memberSub: k.member_sub, memberName: k.member_name, duty: k.duty })),
+      pay: (p.results as ({ group_id: string; center_key: string; center_label: string } & Omit<GroupPayInfo, "centerKey" | "centerLabel">)[]).filter((k) => k.group_id === x.id).map((k) => ({ centerKey: k.center_key, centerLabel: k.center_label, bank: k.bank, account: k.account, holder: k.holder, note: k.note })),
       canManage: s.role === "admin" || (!!x.owner_center_key && canManageCenter(s, x.owner_center_key)),
     }));
 }

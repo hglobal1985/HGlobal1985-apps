@@ -1,5 +1,5 @@
 /** 前後端共用的資料格式：會員身分、課程、專區、誰能瀏覽、課程頁、系列套用（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
-import type { PaymentReport } from "./orders-central.ts";
+import type { PayInfo, PaymentReport } from "./orders-central.ts";
 import type { AttachmentType, BrandCover, CoverMediaItem, ProfileForm } from "./media-misc.ts";
 
 /**
@@ -449,6 +449,13 @@ export type Order = {
   reviewers?: string[];
   /** 學員回報的繳費方式紀錄（新的在後）。 */
   payments?: PaymentReport[];
+  /** 收款人（窗口確認收款時記下，對帳依它小計）；還沒開通或免費就是空字串。 */
+  collectorName?: string;
+  /** 已對帳的時間（沒對帳＝null）。 */
+  reconciledAt?: string | null;
+  /** 以下只在單筆明細提供：這筆報名要繳到哪裡（審核群組依學員中心的設定，沒設定＝null）與課程的繳費備註。 */
+  payInfo?: PayInfo | null;
+  payNote?: string;
   canReview?: boolean;
   canRevoke?: boolean;
 };

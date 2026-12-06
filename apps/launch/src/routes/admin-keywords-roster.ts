@@ -173,6 +173,18 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "PUT",
+    /^\/admin\/courses\/([\w-]+)\/pay-note$/,
+    async (ctx, [id]) => {
+      // 課程的繳費備註（杜杜龍 2026-12-06 第 3 題）：學員在報名紀錄的繳費方式下方看到。
+      const s = await requireCourseManager(ctx, id);
+      const raw = (await readJson<{ payNote?: unknown }>(ctx.req)).payNote;
+      const note = typeof raw === "string" ? raw.trim().slice(0, 300) : fail(400, "invalid_note", "備註格式不正確");
+      await ctx.db.batch([ctx.db.prepare("UPDATE courses SET pay_note = ? WHERE id = ?").bind(note, id), audit(ctx.db, s.sub, "course.pay_note", "course", id, String(note.length))]);
+      return reviewDesk(ctx, id);
+    },
+  ],
+  [
+    "PUT",
     /^\/admin\/courses\/([\w-]+)\/review-roles$/,
     async (ctx, [id]) => {
       // 指定身份：主辦中心的會長／音控／小編也可以審核這門課（總部主辦的課＝各中心的該身份審核自己中心學員的報名）。

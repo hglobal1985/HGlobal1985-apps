@@ -28,8 +28,10 @@ export type OrderRow = {
   pay_method: Order["payMethod"];
   join_method: Order["joinMethod"];
   revoked_at: string | null;
+  collector_name: string;
+  reconciled_at: string | null;
 };
-export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at FROM orders o";
+export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at, o.collector_name, o.reconciled_at FROM orders o";
 
 export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<Order[]> {
   if (!rows.length) return [];
@@ -55,6 +57,8 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
     memberSub: r.member_sub,
     centerLabel: r.center_label,
     hglobal: r.hglobal === 1,
+    collectorName: r.collector_name ?? "",
+    reconciledAt: r.reconciled_at ?? null,
     items: results
       .filter((i) => i.order_id === r.id)
       .map((i) => ({
@@ -161,6 +165,15 @@ export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: stri
 }
 
 export const METHOD_LABEL: Record<PaymentMethodKey, string> = { cash: "現金", linepay: "LINE Pay", transfer: "網銀轉帳", friend: "託朋友代付" };
+/** 報名開通時記下的收款方式（online＝LINE Pay；杜杜龍 2026-12-06）。 */
+export const PAID_METHOD_LABEL: Record<string, string> = { cash: "現金", transfer: "轉帳", online: "LINE Pay", vip: "VIP 免繳費", free: "免費" };
+
+export type PaymentRow = { id: string; method: PaymentReport["method"]; last5: string | null; friend_name: string | null; paid_at: string | null; created_at: string; amount_twd: number | null };
+export const PAYMENT_COLS = "id, method, last5, friend_name, paid_at, created_at, amount_twd";
+export const paymentOf = (p: PaymentRow): PaymentReport => ({ id: p.id, method: p.method, last5: p.last5, friendName: p.friend_name, paidAt: p.paid_at, createdAt: p.created_at, amountTwd: p.amount_twd ?? null });
+/** 學員回報的一行摘要：「網銀轉帳｜NT$1,200｜末五碼 54321」（對帳與 CSV 用）。 */
+export const paymentText = (p: PaymentReport | undefined): string =>
+  p ? [METHOD_LABEL[p.method], p.amountTwd != null ? `NT$${p.amountTwd.toLocaleString("en-US")}` : "", p.last5 ? `末五碼 ${p.last5}` : "", p.friendName ? `朋友 ${p.friendName}` : ""].filter(Boolean).join("｜") : "";
 
 /** 學員回報繳費方式（現金／LINE Pay／網銀轉帳／託朋友代付），可送出多次；通知審核人員核對。 */
 export async function reportPayment(ctx: Ctx, orderId: string, body: Record<string, unknown>): Promise<Order> {
@@ -187,12 +200,18 @@ export async function reportPayment(ctx: Ctx, orderId: string, body: Record<stri
   } else if (method === "linepay") {
     paidAt = iso8601(body.paidAt, "LINE Pay 的日期時間");
   }
+  // 金額（2026-12-06 起；畫面預設帶應繳金額）。沒帶＝舊版畫面，不擋。
+  let amount: number | null = null;
+  if (body.amountTwd !== undefined && body.amountTwd !== null && body.amountTwd !== "") {
+    amount = Number(body.amountTwd);
+    if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) fail(400, "invalid_amount", "請填寫正確的繳費金額");
+  }
   const count = await ctx.db.prepare("SELECT COUNT(*) AS n FROM order_payments WHERE order_id = ?").bind(orderId).first<{ n: number }>();
   if ((count?.n ?? 0) >= 10) fail(429, "too_many", "回報次數太多了，請聯絡報名窗口");
   const id = crypto.randomUUID();
-  const detail = [METHOD_LABEL[method], last5 ? `末五碼 ${last5}` : "", friendName ? `朋友 ${friendName}` : "", paidAt ? `時間 ${paidAt.slice(0, 16).replace("T", " ")}（UTC）` : ""].filter(Boolean).join("｜");
+  const detail = [METHOD_LABEL[method], amount != null ? `NT$${amount.toLocaleString("en-US")}` : "", last5 ? `末五碼 ${last5}` : "", friendName ? `朋友 ${friendName}` : "", paidAt ? `時間 ${paidAt.slice(0, 16).replace("T", " ")}（UTC）` : ""].filter(Boolean).join("｜");
   await ctx.db.batch([
-    ctx.db.prepare("INSERT INTO order_payments (id, order_id, method, last5, friend_name, paid_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, orderId, method, last5, friendName, paidAt),
+    ctx.db.prepare("INSERT INTO order_payments (id, order_id, method, last5, friend_name, paid_at, amount_twd) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, orderId, method, last5, friendName, paidAt, amount),
     audit(ctx.db, s.sub, "order.payment_report", "order", orderId, detail),
     ...(await reviewerNotices(ctx, { id: orderId, centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id }, "學員回報了繳費方式", `${o.title ?? ""}｜${detail}`)),
   ]);
@@ -317,6 +336,17 @@ export async function canSeeRoster(ctx: Ctx, s: Session | null, row: { id: strin
   return sc.groups.some((g) => g.groupId === row.review_group_id) || sc.courses.some((c) => c.courseId === row.id);
 }
 
+/** 這筆報名的收費窗口姓名：課程審核群組裡學員中心的收費窗口；該中心沒有指定就用「全部中心」的。 */
+export async function orderCollectors(ctx: Ctx, orderId: string, center: string | null): Promise<string[]> {
+  const { results } = await ctx.db
+    .prepare(
+      "SELECT DISTINCT m.member_name FROM review_group_members m JOIN courses c ON c.review_group_id = m.group_id JOIN order_items i ON i.course_id = c.id WHERE i.order_id = ? AND m.duty = 'collect' AND m.member_name <> '' AND (m.center_key = ? OR (m.center_key = '' AND NOT EXISTS (SELECT 1 FROM review_group_members x WHERE x.group_id = m.group_id AND x.duty = 'collect' AND x.center_key = ?)))",
+    )
+    .bind(orderId, center ?? "\u0000", center ?? "\u0000")
+    .all<{ member_name: string }>();
+  return results.map((r) => r.member_name);
+}
+
 /** 幫報名清單補上學員回報的繳費紀錄（待辦卡片與對帳要顯示）。 */
 export async function withPayments(db: D1Database, orders: Order[]): Promise<Order[]> {
   if (!orders.length) return orders;
@@ -324,10 +354,10 @@ export async function withPayments(db: D1Database, orders: Order[]): Promise<Ord
   for (let i = 0; i < orders.length; i += 90) {
     const part = orders.slice(i, i + 90).map((o) => o.id);
     const { results } = await db
-      .prepare(`SELECT id, order_id, method, last5, friend_name, paid_at, created_at FROM order_payments WHERE order_id IN (${part.map(() => "?").join(",")}) ORDER BY created_at, rowid`)
+      .prepare(`SELECT id, order_id, method, last5, friend_name, paid_at, created_at, amount_twd FROM order_payments WHERE order_id IN (${part.map(() => "?").join(",")}) ORDER BY created_at, rowid`)
       .bind(...part)
-      .all<{ id: string; order_id: string; method: PaymentReport["method"]; last5: string | null; friend_name: string | null; paid_at: string | null; created_at: string }>();
-    for (const p of results) map.set(p.order_id, [...(map.get(p.order_id) ?? []), { id: p.id, method: p.method, last5: p.last5, friendName: p.friend_name, paidAt: p.paid_at, createdAt: p.created_at }]);
+      .all<PaymentRow & { order_id: string }>();
+    for (const p of results) map.set(p.order_id, [...(map.get(p.order_id) ?? []), paymentOf(p)]);
   }
   return orders.map((o) => ({ ...o, payments: map.get(o.id) ?? [] }));
 }

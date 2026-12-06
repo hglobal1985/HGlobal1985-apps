@@ -1,11 +1,11 @@
 /** 行動大學 API 共用核心：系列套用到全系列、小編與中心 EDM 檢查（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, NOTICE_KINDS, type NoticeKind, type NotificationSettings, type Order, type PaymentMethodKey, type PaymentReport, type RegistrationReport, type ReportBy, type ReportRow } from "../contract.ts";
+import { REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, NOTICE_KINDS, type NoticeKind, type NotificationSettings, type Order, type RegistrationReport, CONFIRM_METHODS, REPORT_TO_CONFIRM, type PayInfo, type ReportBy, type ReportRow } from "../contract.ts";
 import { centerKey, contactEmail, legalNameOf, reportIntegration } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, payRef, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, earlyActive, inFreeWindow, memberCourseState, scopeAllows } from "./courses.ts";
 import { type EditorFlags, type Rights, rightsOf } from "./course-admin.ts";
-import { ORDER_SELECT, type OrderRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, reviewScope, reviewerNotices, scopeSql, titleOf } from "./orders.ts";
+import { ORDER_SELECT, PAID_METHOD_LABEL, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, paymentText, reviewScope, reviewerNotices, scopeSql, titleOf, withPayments } from "./orders.ts";
 import { assertCentralCenters, text } from "./library.ts";
 import { updateCourseWith } from "./keywords.ts";
 
@@ -266,7 +266,7 @@ export async function orderDetail(ctx: Ctx, id: string): Promise<Order> {
   const [order] = await hydrateOrders(ctx.db, [row]);
   // 審核人員（不是本人）開啟明細會看到真實姓名：留下查看紀錄（只記誰、哪一筆，不記姓名內容）。
   if (reviewer && row.member_sub !== s.sub && row.legal_name) await audit(ctx.db, s.sub, "order.view_legal_name", "order", id).run().catch(() => undefined);
-  const [events, collectors, reviewers, payments] = await Promise.all([
+  const [events, collectors, reviewers, payments, pay] = await Promise.all([
     ctx.db.prepare("SELECT id, actor_sub, actor_name, actor_title, action, reason_code, message, note, created_at FROM order_events WHERE order_id = ? ORDER BY created_at, rowid").bind(id).all<{
       id: string;
       actor_sub: string;
@@ -278,19 +278,19 @@ export async function orderDetail(ctx: Ctx, id: string): Promise<Order> {
       note: string;
       created_at: string;
     }>(),
-    ctx.db
-      .prepare(
-        "SELECT DISTINCT m.member_name FROM review_group_members m JOIN courses c ON c.review_group_id = m.group_id JOIN order_items i ON i.course_id = c.id WHERE i.order_id = ? AND m.duty = 'collect' AND m.member_name <> '' AND (m.center_key = ? OR (m.center_key = '' AND NOT EXISTS (SELECT 1 FROM review_group_members x WHERE x.group_id = m.group_id AND x.duty = 'collect' AND x.center_key = ?)))",
-      )
-      .bind(id, row.center_key ?? "\u0000", row.center_key ?? "\u0000")
-      .all<{ member_name: string }>(),
+    orderCollectors(ctx, id, row.center_key),
     ctx.db
       .prepare(
         "SELECT DISTINCT m.member_name FROM review_group_members m JOIN courses c ON c.review_group_id = m.group_id JOIN order_items i ON i.course_id = c.id WHERE i.order_id = ? AND m.duty = 'review' AND m.member_name <> '' AND (m.center_key = ? OR (m.center_key = '' AND NOT EXISTS (SELECT 1 FROM review_group_members x WHERE x.group_id = m.group_id AND x.duty = 'review' AND x.center_key = ?)))",
       )
       .bind(id, row.center_key ?? "\u0000", row.center_key ?? "\u0000")
       .all<{ member_name: string }>(),
-    ctx.db.prepare("SELECT id, method, last5, friend_name, paid_at, created_at FROM order_payments WHERE order_id = ? ORDER BY created_at, rowid").bind(id).all<{ id: string; method: PaymentMethodKey; last5: string | null; friend_name: string | null; paid_at: string | null; created_at: string }>(),
+    ctx.db.prepare(`SELECT ${PAYMENT_COLS} FROM order_payments WHERE order_id = ? ORDER BY created_at, rowid`).bind(id).all<PaymentRow>(),
+    // 繳費方式（杜杜龍 2026-12-06 第 3、4 題）：課程的審核群組裡，學員中心的那一份優先，沒有就用全部中心共用的。
+    ctx.db
+      .prepare("SELECT p.bank, p.account, p.holder, p.note, c.pay_note FROM order_items i JOIN courses c ON c.id = i.course_id LEFT JOIN review_group_pay p ON p.group_id = c.review_group_id AND p.center_key IN ('', ?) WHERE i.order_id = ? ORDER BY CASE WHEN p.center_key = '' THEN 1 ELSE 0 END LIMIT 1")
+      .bind(row.center_key ?? "\u0000", id)
+      .first<PayInfo & { pay_note: string | null }>(),
   ]);
   return {
     ...order,
@@ -307,9 +307,11 @@ export async function orderDetail(ctx: Ctx, id: string): Promise<Order> {
         ...(reviewer ? { note: e.note } : {}),
         createdAt: e.created_at,
       })),
-    collectors: collectors.results.map((c) => c.member_name),
+    collectors,
     reviewers: reviewers.results.map((c) => c.member_name),
-    payments: payments.results.map((p): PaymentReport => ({ id: p.id, method: p.method, last5: p.last5, friendName: p.friend_name, paidAt: p.paid_at, createdAt: p.created_at })),
+    payments: payments.results.map(paymentOf),
+    payInfo: pay && (pay.bank || pay.account || pay.holder || pay.note) ? { bank: pay.bank ?? "", account: pay.account ?? "", holder: pay.holder ?? "", note: pay.note ?? "" } : null,
+    payNote: pay?.pay_note ?? "",
     canReview: reviewer,
     canRevoke: s.role === "admin" && row.status === "opened" && row.total_twd > 0,
   };
@@ -355,7 +357,7 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   // 審核開放在 App 裡做（杜杜龍 2026-12-06 第 7 題）；學員報名付費課程仍只能在網頁版（App 商店規定）。
   const action = body.action as ReviewAction;
   if (!["paid", "vip", "reject", "defer", "revoke"].includes(action)) fail(400, "invalid_action", "審核動作不正確");
-  const order = await ctx.db.prepare("SELECT id, member_sub, status, total_twd FROM orders WHERE id = ?").bind(id).first<{ id: string; member_sub: string; status: string; total_twd: number }>();
+  const order = await ctx.db.prepare("SELECT id, member_sub, status, total_twd, center_key FROM orders WHERE id = ?").bind(id).first<{ id: string; member_sub: string; status: string; total_twd: number; center_key: string | null }>();
   if (!order || !(await canReviewOrder(ctx, s, id))) return fail(404, "not_found", "找不到這筆報名");
   if (action === "revoke") {
     if (s.role !== "admin") fail(403, "forbidden", "只有總部秘書與超級管理員可以撤銷開通");
@@ -375,13 +377,26 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   const statements: D1PreparedStatement[] = [];
   const guard = action === "revoke" ? "status = 'opened'" : "status = 'pending'";
   if (action === "paid" || action === "vip") {
-    const method = action === "vip" ? "vip" : body.payMethod === "transfer" ? "transfer" : "cash";
-    const paid = action === "vip" ? 0 : body.paidTwd === undefined ? order.total_twd : Number(body.paidTwd);
+    let method = "vip";
+    let paid = 0;
+    let collector = "";
+    if (action === "paid") {
+      const last = await ctx.db.prepare(`SELECT ${PAYMENT_COLS} FROM order_payments WHERE order_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).bind(id).first<PaymentRow>();
+      const given = CONFIRM_METHODS.find((m) => m.key === body.payMethod)?.key ?? null;
+      const hasAmount = body.paidTwd !== undefined && body.paidTwd !== null && body.paidTwd !== "";
+      // 杜杜龍 2026-12-06 第 5 題 C：學員回報繳費是選填；學員沒回報就開通的付費報名，窗口一定要填實收金額與收款方式。
+      if (!last && order.total_twd > 0 && (!given || !hasAmount)) fail(400, "collect_required", "學員還沒回報繳費，請填寫實收金額與收款方式");
+      method = given ?? (last ? REPORT_TO_CONFIRM[last.method] : "cash");
+      paid = hasAmount ? Number(body.paidTwd) : (last?.amount_twd ?? order.total_twd);
+      // 收款人（第 4 題 B：各中心窗口各自收款，對帳依收款人小計）：沒指定就用預設（自己是收費窗口＝自己；否則該中心第一位收費窗口；都沒有＝自己）。
+      const names = await orderCollectors(ctx, id, order.center_key);
+      collector = text(body.collector, 30) || (names.includes(s.name) || !names.length ? s.name : names[0]!);
+    }
     if (!Number.isInteger(paid) || paid < 0 || paid > 10_000_000) fail(400, "invalid_amount", "實收金額不正確");
     statements.push(
       ctx.db
-        .prepare(`UPDATE orders SET status = 'opened', deferred = 0, reject_reason = NULL, reviewed_by_sub = ?, reviewed_at = ?, paid_twd = ?, pay_method = ?, paid_at = ? WHERE id = ? AND ${guard}`)
-        .bind(s.sub, now, paid, method, now, id),
+        .prepare(`UPDATE orders SET status = 'opened', deferred = 0, reject_reason = NULL, reviewed_by_sub = ?, reviewed_at = ?, paid_twd = ?, pay_method = ?, paid_at = ?, collector_name = ? WHERE id = ? AND ${guard}`)
+        .bind(s.sub, now, paid, method, now, collector, id),
       ctx.db
         .prepare("INSERT OR IGNORE INTO enrollments (member_sub, course_id, source_order_id) SELECT o.member_sub, i.course_id, o.id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = ? AND o.status = 'opened'")
         .bind(id),
@@ -471,10 +486,10 @@ export async function reviewCsv(ctx: Ctx): Promise<Response> {
     for (const r of results) reviewers.set(r.order_id, `${r.actor_title} ${r.actor_name}`.trim());
   }
   const statusLabel = (o: Order) => (o.revoked ? "已撤銷" : o.status === "opened" ? "已開通" : o.status === "rejected" ? "已退回" : o.deferred ? "延後再審" : "待審核");
-  const method: Record<string, string> = { cash: "現金", transfer: "轉帳", vip: "VIP 免繳費", online: "線上", free: "免費" };
+  const withPay = await withPayments(ctx.db, orders);
   const lines = [
-    ["報名編號", "付款代碼", "會員 ID", "報名時間", "課程", "姓名", "真實姓名（對帳）", "中心", "寰宇系統", "狀態", "應繳", "實收", "繳費方式", "審核人員", "審核時間", "原因"],
-    ...orders.map((o) => [o.id, o.payRef ?? "", o.memberSub ?? "", o.createdAt, o.items.map((i) => i.title).join("、"), o.memberName, o.legalName ?? "", o.centerLabel, o.hglobal ? "是" : "否", statusLabel(o), o.totalTwd, o.paidTwd ?? "", o.payMethod ? method[o.payMethod] : "", reviewers.get(o.id) ?? "", o.reviewedAt ?? "", o.rejectReason ?? ""]),
+    ["報名編號", "付款代碼", "會員 ID", "報名時間", "課程", "姓名", "真實姓名（對帳）", "中心", "寰宇系統", "狀態", "應繳", "實收", "繳費方式", "收款人", "學員回報", "審核人員", "審核時間", "已對帳", "原因"],
+    ...withPay.map((o) => [o.id, o.payRef ?? "", o.memberSub ?? "", o.createdAt, o.items.map((i) => i.title).join("、"), o.memberName, o.legalName ?? "", o.centerLabel, o.hglobal ? "是" : "否", statusLabel(o), o.totalTwd, o.paidTwd ?? "", o.payMethod ? (PAID_METHOD_LABEL[o.payMethod] ?? o.payMethod) : "", o.collectorName ?? "", paymentText(o.payments?.at(-1)), reviewers.get(o.id) ?? "", o.reviewedAt ?? "", o.reconciledAt ?? "", o.rejectReason ?? ""]),
   ];
   await audit(ctx.db, ctx.session!.sub, "order.export", "report", "csv", String(orders.length)).run();
   return new Response("﻿" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n"), {

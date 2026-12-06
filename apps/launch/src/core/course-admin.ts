@@ -114,7 +114,7 @@ export async function isListCourse(ctx: Ctx, courseId: string): Promise<boolean>
 
 /** 課程「費用與審核」的審核窗口：審核群組（成員）、指定身份、指定的會員。 */
 export async function reviewDesk(ctx: Ctx, id: string): Promise<ReviewDesk> {
-  const c = await ctx.db.prepare("SELECT review_group_id, review_roles FROM courses WHERE id = ?").bind(id).first<{ review_group_id: string | null; review_roles: string }>();
+  const c = await ctx.db.prepare("SELECT review_group_id, review_roles, pay_note FROM courses WHERE id = ?").bind(id).first<{ review_group_id: string | null; review_roles: string; pay_note: string }>();
   if (!c) return fail(404, "not_found", "找不到這門課程");
   const [g, gm, m] = await ctx.db.batch([
     ctx.db.prepare("SELECT name FROM review_groups WHERE id = ?").bind(c.review_group_id ?? ""),
@@ -127,6 +127,7 @@ export async function reviewDesk(ctx: Ctx, id: string): Promise<ReviewDesk> {
     groupMembers: (gm.results as { member_name: string; center_label: string; duty: string }[]).map((r) => ({ name: r.member_name, center: r.center_label, duty: r.duty })),
     roles: c.review_roles.split(",").filter((r): r is ReviewRole => (REVIEW_ROLES as readonly string[]).includes(r)),
     members: (m.results as { member_sub: string; member_name: string; created_at: string }[]).map((r) => ({ sub: r.member_sub, name: r.member_name, addedAt: r.created_at })),
+    payNote: c.pay_note ?? "",
   };
 }
 
