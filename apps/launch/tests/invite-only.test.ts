@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
+import { setCentralFetch } from "../src/central.ts";
 import type { CourseDetail, Order } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
@@ -102,4 +103,46 @@ test("指定邀請制：原本完全公開的免費課，勾選後訪客與未�
   assert.equal(after.isPublic, false);
   assert.equal(after.isList, false, "指定邀請制是要報名的一般課程");
   assert.ok(after.lessons.every((l) => l.locked), "訪客看到的章節與教材全部鎖住");
+});
+
+test("審核人員看免費／邀請制申請：沒有本名快照就即時向會員中心讀本名（不寫進資料庫），本人看自己的不查", async () => {
+  const asked: string[][] = [];
+  setCentralFetch(async (url, init) => {
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (url.endsWith("/v1/service/token")) return ok({ access_token: "svc", expires_in: 300 });
+    if (url.endsWith("/v1/apps/learn/members/lookup")) {
+      const body = JSON.parse(String(init?.body)) as { member_ids: string[]; fields: string[] };
+      asked.push(body.member_ids);
+      assert.deepEqual(body.fields, ["legal_name"]);
+      return ok({ members: body.member_ids.map((id) => ({ member_id: id, fields: { legal_name: id === "demo-student" ? "王大明" : null } })), not_found: [] });
+    }
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", CENTRAL_SERVICE_SECRET: "secret" };
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const tok = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const admin = await tok("demo-admin");
+  await call("GET", "/me", { token: admin });
+  const a = await tok("demo-student");
+  const c = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "邀請課", teacher: "王", status: "published", priceTwd: 0 } })).data;
+  await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { inviteOnly: true } });
+  const [o] = (await call<Order[]>("POST", "/orders", { token: a, body: { courseIds: [c.id] } })).data;
+  assert.equal(o.status, "pending");
+  assert.ok(!o.legalName, "報名當下不存本名（免費／邀請制申請）");
+  // 本人看自己的：不向中央查
+  const before = asked.length;
+  assert.ok(!(await call<Order>("GET", `/orders/${o.id}`, { token: a })).data.legalName);
+  assert.equal(asked.length, before);
+  // 審核人員：待辦、審核清單、明細都看得到本名
+  assert.equal((await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data.reviews.find((x) => x.id === o.id)?.legalName, "王大明");
+  assert.equal((await call<Order[]>("GET", "/admin/orders?status=pending", { token: admin })).data.find((x) => x.id === o.id)?.legalName, "王大明");
+  assert.equal((await call<Order>("GET", `/orders/${o.id}`, { token: admin })).data.legalName, "王大明");
+  // 不寫進資料庫；查看本名留紀錄（不記姓名內容）
+  const db = env.DB;
+  assert.ok(!(await db.prepare("SELECT legal_name FROM orders WHERE id = ?").bind(o.id).first<{ legal_name: string | null }>())?.legal_name, "本名沒有寫進資料庫");
+  assert.ok(await db.prepare("SELECT 1 FROM audit_log WHERE action = 'order.view_legal_name' AND target_id = ?").bind(o.id).first());
+  setCentralFetch(fetch);
 });

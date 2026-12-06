@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：報名與審核、報名名單（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import type { Roster, RosterRow, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
-import { lastUplineError, lookupUplines } from "../central.ts";
+import { lastUplineError, lookupLegalNames, lookupUplines } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
@@ -175,6 +175,21 @@ export async function reviewerSubs(db: D1Database, o: { centerKey: string | null
   if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
   if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);
   return to;
+}
+
+/**
+ * 審核人員看到的報名要顯示本名（杜杜龍 2026-12-06）：付費報名在報名當下已存本名快照；
+ * 沒有快照的（免費課程、邀請制申請、邀請碼加入、舊資料）即時向會員中心讀本名補上——只放記憶體 10 分鐘，不寫資料庫、不寫日誌（同中央申請卡的做法）。
+ * 讀不到（中央「平台設定」沒勾 legal_name、失敗）就只顯示暱稱。
+ */
+export async function withLegalNames(ctx: Ctx, orders: Order[]): Promise<Order[]> {
+  const subs = [...new Set(orders.filter((o) => !o.legalName && o.memberSub).map((o) => o.memberSub!))];
+  if (!subs.length) return orders;
+  const names = new Map<string, string>();
+  const parts: string[][] = [];
+  for (let i = 0; i < subs.length && i < 1000; i += 100) parts.push(subs.slice(i, i + 100));
+  for (const m of await Promise.all(parts.map((p) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, p).catch(() => new Map<string, string>())))) for (const [k, v] of m) names.set(k, v);
+  return orders.map((o) => (!o.legalName && o.memberSub && names.has(o.memberSub) ? { ...o, legalName: names.get(o.memberSub)! } : o));
 }
 
 export const METHOD_LABEL: Record<PaymentMethodKey, string> = { cash: "現金", linepay: "LINE Pay", transfer: "網銀轉帳", friend: "託朋友代付" };
@@ -397,7 +412,7 @@ export async function myTasks(ctx: Ctx): Promise<MyTasks> {
       ? ctx.db.prepare("SELECT id, title, author_name FROM recipes WHERE status = 'pending' ORDER BY updated_at LIMIT 50").all<{ id: string; title: string; author_name: string | null }>().then((r) => r.results.map((x) => ({ id: x.id, title: x.title, authorName: x.author_name ?? "" })))
       : Promise.resolve([]),
   ]);
-  const [mine, reviews] = await Promise.all([hydrateOrders(ctx.db, mineRows).then((o) => withPayments(ctx.db, o)), hydrateOrders(ctx.db, reviewRows).then((o) => withPayments(ctx.db, o))]);
+  const [mine, reviews] = await Promise.all([hydrateOrders(ctx.db, mineRows).then((o) => withPayments(ctx.db, o)), hydrateOrders(ctx.db, reviewRows).then((o) => withPayments(ctx.db, o)).then((o) => withLegalNames(ctx, o))]);
   const reported = (o: Order) => ((o.payments?.length ?? 0) > 0 ? 0 : 1);
   reviews.sort((a, b) => reported(a) - reported(b) || a.createdAt.localeCompare(b.createdAt));
   return { reviews, mine, comments, recipes };

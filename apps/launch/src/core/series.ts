@@ -5,7 +5,7 @@ import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, payRef, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, earlyActive, inFreeWindow, memberCourseState, scopeAllows } from "./courses.ts";
 import { type EditorFlags, type Rights, rightsOf } from "./course-admin.ts";
-import { ORDER_SELECT, PAID_METHOD_LABEL, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, paymentText, reviewScope, reviewerNotices, scopeSql, titleOf, withPayments } from "./orders.ts";
+import { ORDER_SELECT, PAID_METHOD_LABEL, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, paymentText, reviewScope, reviewerNotices, scopeSql, titleOf, withLegalNames, withPayments } from "./orders.ts";
 import { assertCentralCenters, text } from "./library.ts";
 import { updateCourseWith } from "./keywords.ts";
 
@@ -263,9 +263,11 @@ export async function orderDetail(ctx: Ctx, id: string): Promise<Order> {
   if (!row) return fail(404, "not_found", "找不到這筆報名");
   const reviewer = await canReviewOrder(ctx, s, id);
   if (row.member_sub !== s.sub && !reviewer) fail(404, "not_found", "找不到這筆報名");
-  const [order] = await hydrateOrders(ctx.db, [row]);
+  const [hydrated] = await hydrateOrders(ctx.db, [row]);
+  // 審核人員（不是本人）看的明細：沒有本名快照的即時向會員中心讀（不保存；杜杜龍 2026-12-06）。
+  const [order] = reviewer && row.member_sub !== s.sub ? await withLegalNames(ctx, [hydrated!]) : [hydrated];
   // 審核人員（不是本人）開啟明細會看到真實姓名：留下查看紀錄（只記誰、哪一筆，不記姓名內容）。
-  if (reviewer && row.member_sub !== s.sub && row.legal_name) await audit(ctx.db, s.sub, "order.view_legal_name", "order", id).run().catch(() => undefined);
+  if (reviewer && row.member_sub !== s.sub && order?.legalName) await audit(ctx.db, s.sub, "order.view_legal_name", "order", id).run().catch(() => undefined);
   const [events, collectors, reviewers, payments, pay] = await Promise.all([
     ctx.db.prepare("SELECT id, actor_sub, actor_name, actor_title, action, reason_code, message, note, created_at FROM order_events WHERE order_id = ? ORDER BY created_at, rowid").bind(id).all<{
       id: string;
@@ -468,7 +470,7 @@ export const csvCell = (v: unknown) => {
 /** 對帳報表（CSV，Excel 可直接開啟）：範圍與審核清單相同。 */
 export async function reviewCsv(ctx: Ctx): Promise<Response> {
   const { rows } = await reviewList(ctx);
-  const orders = await hydrateOrders(ctx.db, rows);
+  const orders = await withLegalNames(ctx, await hydrateOrders(ctx.db, rows));
   const reviewers = new Map<string, string>();
   if (rows.length) {
     const { results } = await ctx.db
