@@ -34,5 +34,7 @@ export async function pruneNotifications(db: D1Database, now = new Date()): Prom
     .prepare("DELETE FROM notifications WHERE id IN (SELECT id FROM notifications WHERE created_at < ? OR (type = 'task' AND created_at < ?) LIMIT 2000)")
     .bind(cut, taskCut)
     .run();
+  // 每日排程佔位（每日待辦摘要，杜杜龍 2026-12-06 第 3 階段）只留 30 天。
+  await db.prepare("DELETE FROM daily_jobs WHERE day < ?").bind(new Date(now.getTime() - 30 * 86400_000).toISOString().slice(0, 10)).run();
   return r.meta?.changes ?? 0;
 }

@@ -3,15 +3,25 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { PushCard } from "@/features/push-switch";
 import { Switch, View } from "react-native";
-import { api, NOTICE_KINDS, type NotificationSettings } from "@/api/client";
+import { api, NOTICE_TYPES, type EmailMode, type NoticeType, type NotificationSettings } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
+import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { AppText, Button, Card, EmptyState, ErrorView, Field, InstallCard, LoadingView, NoticeBox, Screen, Section } from "@/ui";
 
-/** 通知設定：Email 是會員中心「聯絡信箱」的同一個欄位，這裡改就是改會員中心。 */
+/** 通知種類依 Email 寄送方式分組（給會員看，由超級管理員在「通知寄送設定」統一設定）。 */
+const byMode = (modes: Record<NoticeType, EmailMode>, m: EmailMode) =>
+  (Object.keys(NOTICE_TYPES) as NoticeType[]).filter((t) => modes[t] === m).map((t) => NOTICE_TYPES[t].label).join("、");
+
+/**
+ * 通知設定（杜杜龍 2026-12-06 通知重新規劃第 3 階段簡化）：手機推播（這支裝置）＋Email（信箱與一個總開關）。
+ * 每種通知怎麼寄（立即寄／每日摘要／不寄）、夜間勿擾由超級管理員統一設定，這裡只顯示說明；舊的逐項 Email 開關已移除。
+ * Email 是會員中心「聯絡信箱」的同一個欄位，這裡改就是改會員中心。
+ */
 export default function NotificationSettingsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
+  const app = useUiConfig().config.app;
   const { data, error, reload } = useApi<NotificationSettings>(member ? "/me/notification-settings" : null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,33 +88,30 @@ export default function NotificationSettingsScreen() {
             />
           </View>
           {!data.email ? <AppText variant="caption" tone="muted">還沒有信箱，所以目前不會寄 Email。</AppText> : null}
-          <View style={{ gap: 4, opacity: data.notifyEmail ? 1 : 0.5 }}>
-            <AppText variant="headline">哪些情況要寄 Email</AppText>
-            <AppText variant="caption" tone="muted">
-              預設只寄「付費課程相關的審核通知」，其他想收到再打開。（手機推播不受這裡影響，所有通知都會推播。）
-            </AppText>
-            {NOTICE_KINDS.map((k) => (
-              <View key={k.key} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 6 }}>
-                <View style={{ flex: 1 }}>
-                  <AppText variant="body" style={{ fontWeight: "600" }}>
-                    {k.label}
-                  </AppText>
-                  <AppText variant="caption" tone="muted">
-                    {k.desc}
-                  </AppText>
-                </View>
-                <Switch
-                  value={!!data.emailKinds?.[k.key]}
-                  disabled={busy || !data.notifyEmail}
-                  onValueChange={(v) => save({ emailKinds: { [k.key]: v } }, v ? `已開啟「${k.label}」的 Email` : `已關閉「${k.label}」的 Email`)}
-                  trackColor={{ false: c.border, true: c.accent }}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={c.border}
-                  accessibilityLabel={`${k.label} Email 通知開關`}
-                />
+        </Card>
+        <Card style={{ gap: 6 }}>
+          <AppText variant="headline">什麼時候收到</AppText>
+          {[
+            { title: "立即寄 Email", list: byMode(app.emailModes, "now") },
+            { title: `每日摘要（每天 ${app.digestHour}:30，只寄還沒讀的）`, list: byMode(app.emailModes, "digest") },
+            { title: "只在 App 內與手機推播", list: byMode(app.emailModes, "off") },
+          ]
+            .filter((x) => x.list)
+            .map((x) => (
+              <View key={x.title}>
+                <AppText variant="body" style={{ fontWeight: "700" }}>
+                  {x.title}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {x.list}
+                </AppText>
               </View>
             ))}
-          </View>
+          <AppText variant="caption" tone="muted">
+            {app.quietFrom !== app.quietTo ? `夜間勿擾：晚上 ${app.quietFrom}:00～早上 ${app.quietTo}:00 不推播，時間到了一次補送。` : "手機推播任何時間都會立即送出。"}
+            由總部統一設定。
+          </AppText>
+          {member.titles.includes("超級管理員") ? <Button variant="secondary" label="修改通知寄送設定" icon="options-outline" onPress={() => router.push("/admin/notice-delivery")} /> : null}
         </Card>
       </Section>
       {msg ? <NoticeBox text={msg.text} tone={msg.ok ? "success" : "danger"} /> : null}

@@ -5,7 +5,6 @@
  * - type = "task" 是「有新待辦」的推播／Email 用，不出現在通知清單。
  */
 import type { NoticeCategory } from "./orders-central.ts";
-import type { NoticeKind } from "./media-misc.ts";
 import type { Order } from "./members-courses.ts";
 
 export type NoticeType = "order" | "order_msg" | "pay_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
@@ -19,27 +18,41 @@ export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
   { key: "other", label: "其他" },
 ];
 /**
- * 每種通知：屬於哪個分類、要不要手機推播、Email 依會員設定的哪一項（email＝舊的 Email 分項，第 3 階段改成超級管理員可設定立即／合併寄送）、
- * bridge＝繳作業系統橋接用的舊分類。
+ * Email 寄送方式（杜杜龍 2026-12-06 第 8 題：超級管理員自訂每種通知怎麼寄）：
+ * now＝每封立即寄、digest＝併入每天早上的「每日摘要」信（只寄還沒讀的）、off＝不寄 Email（只在 App 內）。
  */
-export const NOTICE_TYPES: Record<NoticeType, { label: string; group: NoticeGroup; push: boolean; email: NoticeKind; bridge: NoticeCategory }> = {
-  order: { label: "報名結果", group: "order", push: true, email: "paid_review", bridge: "review" },
-  order_msg: { label: "報名留言", group: "order", push: true, email: "paid_review", bridge: "review" },
-  // 未繳費／需補件的提醒（杜杜龍 2026-12-06 第 6 題）：每筆報名只留一則，每次提醒更新它、重新標為未讀。
-  pay_remind: { label: "繳費提醒", group: "order", push: true, email: "paid_review", bridge: "review" },
-  enroll: { label: "報名動態", group: "order", push: true, email: "paid_review", bridge: "review" },
-  apply: { label: "申請結果", group: "other", push: true, email: "other", bridge: "review" },
-  role: { label: "身分與職務", group: "other", push: true, email: "role", bridge: "review" },
-  course_new: { label: "新課程上架", group: "course", push: true, email: "subscribe_new", bridge: "subscribe" },
-  course_update: { label: "課程更新", group: "course", push: true, email: "course_update", bridge: "subscribe" },
-  broadcast: { label: "公告與課表", group: "course", push: true, email: "broadcast", bridge: "subscribe" },
-  reminder: { label: "上課提醒", group: "course", push: true, email: "reminder", bridge: "subscribe" },
+export type EmailMode = "now" | "digest" | "off";
+export const EMAIL_MODES: { key: EmailMode; label: string }[] = [
+  { key: "now", label: "立即寄" },
+  { key: "digest", label: "每日摘要" },
+  { key: "off", label: "不寄" },
+];
+export const isEmailMode = (v: unknown): v is EmailMode => v === "now" || v === "digest" || v === "off";
+
+/**
+ * 每種通知：屬於哪個分類、要不要手機推播、Email 預設寄送方式（mail；超級管理員可在「通知寄送設定」改，存在 AppSettings.emailModes）、
+ * 給超級管理員看的說明（desc）、bridge＝繳作業系統橋接用的舊分類。
+ */
+export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; group: NoticeGroup; push: boolean; mail: EmailMode; bridge: NoticeCategory }> = {
+  order: { label: "報名結果", desc: "報名送出、課程已開通、退回、需補件、撤銷（給學員）", group: "order", push: true, mail: "now", bridge: "review" },
+  order_msg: { label: "報名留言", desc: "報名紀錄裡學員與窗口的留言", group: "order", push: true, mail: "now", bridge: "review" },
+  // 未繳費／需補件的提醒（杜杜龍 2026-12-06 第 6 題）：每筆報名只留一則，每次提醒更新它、重新標為未讀，並重新推播、寄信。
+  pay_remind: { label: "繳費提醒", desc: "還沒回報繳費或需要補件時的每日提醒（給學員）", group: "order", push: true, mail: "now", bridge: "review" },
+  enroll: { label: "報名動態", desc: "有人用邀請碼加入課程（給窗口）", group: "order", push: true, mail: "now", bridge: "review" },
+  apply: { label: "申請結果", desc: "獎銜、中心、系統申請有結果", group: "other", push: true, mail: "now", bridge: "review" },
+  role: { label: "身分與職務", desc: "被指派為審核人員、小編，或職務異動", group: "other", push: true, mail: "now", bridge: "review" },
+  course_new: { label: "新課程上架", desc: "訂閱的中心、系列有新課程或清單", group: "course", push: true, mail: "digest", bridge: "subscribe" },
+  course_update: { label: "課程更新", desc: "已報名課程有新章節、新教材，或日期地點更新", group: "course", push: true, mail: "digest", bridge: "subscribe" },
+  broadcast: { label: "公告與課表", desc: "訂閱的中心發布廣播公告、課表", group: "course", push: true, mail: "digest", bridge: "subscribe" },
+  reminder: { label: "上課提醒", desc: "明天開課的提醒（晚上 8 點後）", group: "course", push: true, mail: "now", bridge: "subscribe" },
   // 徽章每天合併一則、不推播（杜杜龍 2026-12-06 第 9 題）。
-  badge: { label: "學習徽章", group: "achievement", push: false, email: "badge", bridge: "achievement" },
-  recipe: { label: "食譜投稿", group: "other", push: true, email: "other", bridge: "other" },
-  system: { label: "系統", group: "other", push: true, email: "other", bridge: "other" },
-  task: { label: "新的待辦", group: "other", push: true, email: "paid_review", bridge: "review" },
+  badge: { label: "學習徽章", desc: "獲得學習徽章（每天合併一則，不推播）", group: "achievement", push: false, mail: "off", bridge: "achievement" },
+  recipe: { label: "食譜投稿", desc: "食譜投稿的審核結果", group: "other", push: true, mail: "digest", bridge: "other" },
+  system: { label: "系統", desc: "其他系統通知", group: "other", push: true, mail: "digest", bridge: "other" },
+  task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, mail: "now", bridge: "review" },
 };
+/** 各種通知的 Email 預設寄送方式。 */
+export const DEFAULT_EMAIL_MODES = Object.fromEntries(Object.entries(NOTICE_TYPES).map(([k, v]) => [k, v.mail])) as Record<NoticeType, EmailMode>;
 export const isNoticeType = (v: unknown): v is NoticeType => typeof v === "string" && v in NOTICE_TYPES;
 
 /** 通知清單的一則。count＞1＝合併了幾次（徽章、同一門課的更新）。 */

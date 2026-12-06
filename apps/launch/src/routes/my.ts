@@ -1,11 +1,11 @@
 /** 行動大學 API 路由：我的：會員資料、我的清單、我的書櫃、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
-import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, NOTICE_KINDS, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
+import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralDeleteAccount, lastSharerError, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
-import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, emailKindsOf, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
@@ -126,7 +126,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     /^\/me\/notification-settings$/,
     async (ctx) => {
       const s = requireMember(ctx);
-      const body = await readJson<{ email?: unknown; notifyEmail?: unknown; emailKinds?: unknown }>(ctx.req);
+      const body = await readJson<{ email?: unknown; notifyEmail?: unknown }>(ctx.req);
       let email: string | null | undefined;
       if (body.email !== undefined) {
         if (body.email === null || body.email === "") email = null;
@@ -150,15 +150,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
           .prepare("INSERT INTO member_contacts (member_sub, notify_email) VALUES (?, ?) ON CONFLICT(member_sub) DO UPDATE SET notify_email = excluded.notify_email")
           .bind(s.sub, body.notifyEmail ? 1 : 0)
           .run();
-      }
-      if (body.emailKinds && typeof body.emailKinds === "object") {
-        const cur = (await ctx.db.prepare("SELECT email_kinds FROM member_contacts WHERE member_sub = ?").bind(s.sub).first<{ email_kinds: string | null }>())?.email_kinds ?? null;
-        const next = { ...emailKindsOf(cur) } as Record<string, boolean>;
-        for (const k of NOTICE_KINDS) {
-          const v = (body.emailKinds as Record<string, unknown>)[k.key];
-          if (typeof v === "boolean") next[k.key] = v;
-        }
-        await ctx.db.prepare("INSERT INTO member_contacts (member_sub, email_kinds) VALUES (?, ?) ON CONFLICT(member_sub) DO UPDATE SET email_kinds = excluded.email_kinds").bind(s.sub, JSON.stringify(next)).run();
       }
       return contactSettings(ctx, s);
     },

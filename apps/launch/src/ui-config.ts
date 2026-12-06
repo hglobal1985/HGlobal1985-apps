@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -145,6 +145,12 @@ function normalizeListUnlocks(raw: unknown): { achievementId: string; extra: num
 }
 
 /** 整理 APP 數值設定：數字夾在合理範圍（四捨五入成整數）、選項不合法退回預設、缺的欄位用預設補。 */
+/** 每種通知的 Email 寄送方式：沒設定或不認得的值用預設（NOTICE_TYPES 的 mail）。 */
+function normalizeEmailModes(raw: unknown): AppSettings["emailModes"] {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(DEFAULT_EMAIL_MODES).map(([k, def]) => [k, isEmailMode(r[k]) ? r[k] : def])) as AppSettings["emailModes"];
+}
+
 export function normalizeApp(raw: unknown): AppSettings {
   const d = DEFAULT_APP_SETTINGS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -193,6 +199,11 @@ export function normalizeApp(raw: unknown): AppSettings {
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
     payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),
+    emailModes: normalizeEmailModes(r.emailModes),
+    quietFrom: num(r.quietFrom, d.quietFrom, 0, 23),
+    quietTo: num(r.quietTo, d.quietTo, 0, 23),
+    digestHour: num(r.digestHour, d.digestHour, 5, 20),
+    taskDigest: bool(r.taskDigest, d.taskDigest),
   };
 }
 

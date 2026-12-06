@@ -1,4 +1,5 @@
 /** 前後端共用的資料格式：畫面設定（課程排序、緞帶、分享、App 設定）（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
+import { DEFAULT_EMAIL_MODES, type EmailMode, type NoticeType } from "./notices.ts";
 
 // ---------- 畫面設定（課程排序與緞帶）----------
 /** 緞帶可選的顏色：只能用《寰宇生態系固定配色規範》的色（色碼在 App 端的 ribbon 色表）。 */
@@ -280,6 +281,17 @@ export type AppSettings = {
    */
   payRemindDays: number;
   payRemindMax: number;
+  /**
+   * 通知寄送設定（杜杜龍 2026-12-06 通知重新規劃第 3 階段，在「設定 > 通知寄送設定」調整）：
+   * emailModes＝每種通知的 Email 寄送方式（立即寄／每日摘要／不寄）；
+   * quietFrom～quietTo＝夜間勿擾（台灣時間整點；這段時間不推播，結束後同一人的多則合併成一則補推；兩個一樣＝不啟用）；
+   * digestHour＝每日摘要的時間（台灣時間 digestHour 點 30 分）；taskDigest＝每天這時候推播「今天有幾件待辦」給有待辦的人。
+   */
+  emailModes: Record<NoticeType, EmailMode>;
+  quietFrom: number;
+  quietTo: number;
+  digestHour: number;
+  taskDigest: boolean;
 };
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   homeLeftSec: 5,
@@ -316,6 +328,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,
+  emailModes: DEFAULT_EMAIL_MODES,
+  quietFrom: 22,
+  quietTo: 8,
+  digestHour: 8,
+  taskDigest: true,
 };
 export const STATS_ROLE_OPTIONS: { key: string; title: string }[] = [
   { key: "president", title: "會長" },
