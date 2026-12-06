@@ -15,6 +15,7 @@ const must = [
   ["監聽 screen.orientation change", /so\?\.addEventListener\?\.\("change", onRotate\)/.test(src)],
   ["播放器有呼叫 useRotateFullscreen", /useRotateFullscreen\(\{ boxRef, fullRef, realFs, dismissed, exitRef, setPFull, setFsHint \}\)/.test(player)],
   ["播放器裡沒有另一份打橫程式（唯一來源是 rotate-fullscreen.web.ts）", !/orientationchange/.test(player)],
+  ["onRotate 不可因為縮成小視窗／小圓圖（collapsed）就不全螢幕（杜杜龍 2026-12-06 回報失效）", !!m && !/collapsed/.test(m[1]) && !/collapsed/.test((src.match(/const isVideo = \(\) => \{([\s\S]*?)\n    \};/) || [, "collapsed"])[1])],
   ["離開時有移除監聽", /removeEventListener\("orientationchange", onRotate\)/.test(src) && /so\?\.removeEventListener\?\.\("change", onRotate\)/.test(src)],
 ];
 const bad = must.filter(([, ok]) => !ok);

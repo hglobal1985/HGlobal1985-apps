@@ -10,6 +10,8 @@ import { engine } from "./engine.web";
  *   所以 onRotate 裡一定要「同步」呼叫 requestFullscreen，不可包在 setTimeout／await／requestAnimationFrame 裡。
  * - 被拒絕（其他瀏覽器）就維持「鋪滿視窗」的假全螢幕，手指點第一下再升級成真正全螢幕（upgrade）。
  * - 轉回直式自動退出；使用者自己退出全螢幕或按縮小（exitRef）＝這次橫放不再自動進入（dismissed）。
+ * - 影片縮成小視窗或小圓圖（頁面往下捲、在別的頁面浮動）時打橫，一樣進全螢幕，轉回直式就退出（杜杜龍 2026-12-06：
+ *   往下滑預設改成小圓圖後，只要頁面捲過一點點，打橫就沒反應；不可再用 collapsed 擋住打橫全螢幕）。
  * 護欄：apps/mobile/scripts/check-rotate-fullscreen.mjs（npm run typecheck 會跑）檢查上面這些關鍵片段。
  */
 export type RotateFullscreenRefs = {
@@ -30,6 +32,7 @@ export type RotateFullscreenRefs = {
 };
 
 // 橫放自動全螢幕：影片（不含純音檔）播放中、觸控裝置（手機、平板）轉成橫放 → 進入全螢幕；轉回直式 → 退出。
+// 不管影片在課程頁內嵌、縮成小視窗或小圓圖都算（isVideo 不看 collapsed）。
 // 瀏覽器常拒絕「沒有手指點擊」的全螢幕要求，拒絕時改用「鋪滿整個視窗」的假全螢幕，效果一樣（杜杜龍 2026-11-24）。
 export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRef, setPFull, setFsHint }: RotateFullscreenRefs): void {
   useEffect(() => {
@@ -76,10 +79,13 @@ export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRe
       const o = (window as unknown as { orientation?: number }).orientation;
       return typeof o === "number" ? Math.abs(o) === 90 : land.matches;
     };
+    const isVideo = () => {
+      const tr = engine.getSnapshot().track;
+      return !!tr && tr.mode !== "audio";
+    };
     const onRotate = () => {
-      if (!isLand() || fsPending || dismissed.current || !coarse.matches) return;
-      const sn = engine.getSnapshot();
-      if (!sn.track || sn.track.mode === "audio" || sn.collapsed || !sn.playing) return;
+      if (!isLand() || fsPending || dismissed.current || !coarse.matches || document.hidden) return;
+      if (!isVideo() || !engine.getSnapshot().playing) return;
       if (!fullRef.current) {
         fullRef.current = true;
         setPFull(true);
@@ -102,14 +108,14 @@ export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRe
     so?.addEventListener?.("change", onRotate);
     const check = () => {
       const sn = engine.getSnapshot();
-      const isVideo = !!sn.track && sn.track.mode !== "audio" && !sn.collapsed;
+      const video = isVideo();
       if (!land.matches) {
         dismissed.current = false;
         if (fullRef.current) leave();
         return;
       }
-      if (!isVideo && fullRef.current) leave();
-      else if (isVideo && sn.playing && coarse.matches && !fullRef.current && !dismissed.current) enter();
+      if (!video && fullRef.current) leave();
+      else if (video && sn.playing && coarse.matches && !fullRef.current && !dismissed.current && !document.hidden) enter();
     };
     const onFs = () => {
       if (realFs.current && !document.fullscreenElement) {
