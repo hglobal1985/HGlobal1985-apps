@@ -13,7 +13,7 @@ import { commitMediaDraft, MediaUploadModule, TimeRangeFields, mediaDraftBody, m
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, FormBlock, Icon, LoadingView } from "@/ui";
+import { AppText, Button, Check, FormBlock, Icon, LoadingView } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
@@ -114,8 +114,26 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     infoRef.current = v;
     setInfoState(v);
   };
+  const nameByDateRef = useRef(false);
   const lastAuto = useRef<string>(lesson?.title ?? ""); // 最近一次自動填入的名稱：名稱還是這個（或空白）時，換連結才會自動換名稱；自己改過的不會被蓋掉
   const [fetching, setFetching] = useState<Fetch>("idle");
+  // 名稱用「檔案上傳日期」（杜杜龍 2026-12-06）：依連結類型（YouTube、網頁…）由伺服器讀到上傳／發布日期，勾了就拿它當教材名稱，例如「2026年11月16日」。
+  const [nameByDate, setNameByDate] = useState(false);
+  const fetched = useRef<{ title: string; date: string | null }>({ title: "", date: null });
+  const dateName = (d: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+    return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : "";
+  };
+  const applyNameMode = (on: boolean) => {
+    setNameByDate(on);
+    nameByDateRef.current = on;
+    const name = on ? dateName(fetched.current.date ?? "") : fetched.current.title;
+    if (!name) return;
+    lastAuto.current = name;
+    const next = { ...infoRef.current, title: name };
+    infoRef.current = next;
+    setInfoState(next);
+  };
   // 影片時間軸區間（只有 YouTube 影片；杜杜龍 2026-11-17）。
   const [trim, setTrim] = useState<{ start: Hms; end: Hms }>({ start: toHms(lesson?.start ?? null), end: toHms(lesson?.end ?? null) });
   const [toEnd, setToEnd] = useState(false);
@@ -140,7 +158,8 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       api<{ title: string | null; date?: string | null; defaultTitle: string }>("GET", `/admin/link-title?url=${encodeURIComponent(parsed.toString())}`)
         .then((r) => {
           if (!alive) return;
-          const name = r.title ?? r.defaultTitle;
+          fetched.current = { title: r.title ?? r.defaultTitle, date: r.date ?? null };
+          const name = (nameByDateRef.current && r.date && dateName(r.date)) || (r.title ?? r.defaultTitle);
           const cur = infoRef.current;
           const patch: Partial<LessonInfo> = {};
           // 已經自己改過名稱（或勾了總結）：不蓋掉。
@@ -314,6 +333,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           titleHint={fetching === "loading" ? "正在讀取連結的標題…" : fetching === "done" ? "已自動填入連結的標題，可以直接修改。" : fetching === "none" ? "抓不到這個連結的標題，已先填入類型名稱，請自行修改。" : lesson ? undefined : "標題空白時，儲存會自動用連結的標題。"}
         />
       )}
+      {driveMode ? null : <Check label="名稱使用檔案上傳日期（依連結類型自動讀取）" value={nameByDate} onChange={applyNameMode} />}
       {!lesson ? (
         <FormBlock title="YouTube 播放清單" hint="貼播放清單網址，一次匯入所有影片當教材；之後可再同步新影片，也會出現在「設定 › 同步 YouTube 清單」。">
           <Pressable accessibilityRole="button" accessibilityLabel="匯入 YouTube 播放清單" onPress={() => setYtOpen(true)} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
