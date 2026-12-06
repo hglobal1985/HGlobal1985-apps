@@ -67,3 +67,8 @@ test("短網址：設定、重複、格式、改名跟著走、刪除，並可�
   assert.equal(await resolve("nutri"), null);
   assert.equal(await resolve("nutrition"), null, "刪除關鍵字：舊縮寫也一併失效");
 });
+
+test("保留字：people（會員個人頁的內部頁面）不能當短網址（杜杜龍 2026-12-06）", async () => {
+  const { RESERVED_SLUGS } = await import("../src/short-links.ts");
+  assert.ok(RESERVED_SLUGS.has("people"));
+});
