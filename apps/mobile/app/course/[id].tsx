@@ -92,6 +92,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const pickLayout = (v: "thumb" | "detail" | "album" | "download") => (setListLayout(v), v !== "album" && setAlbumOpen(null));
   const [opt, setOpt] = useState<Lesson[] | null>(null);
   const pendingOps = useRef(0);
+  const tmpIds = useRef<Record<string, string>>({}); // 剛複製的教材先用暫時編號顯示；伺服器建好後換成真正編號，排在後面的「移動」請求才找得到它
   const opQueue = useRef<Promise<unknown>>(Promise.resolve());
   const course = base && opt ? { ...base, lessons: opt } : base;
   useEffect(() => {
@@ -339,7 +340,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     slots.forEach((slot, k) => (merged[slot] = next[k]!));
     // 套裝課程有區塊時，章節與教材混在一起排，一律送整份順序。
     const ids = (pkgBlocks ? merged.filter((l) => !l.full) : next).map((l) => l.id);
-    optimistic(renumber(merged), () => api("POST", `/admin/courses/${course!.id}/lessons/order?lite=1`, { ids }));
+    optimistic(renumber(merged), () => api("POST", `/admin/courses/${course!.id}/lessons/order?lite=1`, { ids: ids.map((i) => tmpIds.current[i] ?? i) }));
   };
   const moveLesson = async (group: Lesson[], from: number, to: number) => {
     const movable = group.filter((l) => !l.full); // 「完整版影片」固定在最後，不參與排序
@@ -381,7 +382,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     const all = course!.lessons;
     const at = all.findIndex((x) => x.id === l.id);
     const copy: Lesson = { ...l, id: `tmp-${Date.now()}`, title: `${l.title}（複製）`.slice(0, 120), completed: false };
-    optimistic(renumber([...all.slice(0, at + 1), copy, ...all.slice(at + 1)]), () => api("POST", `/admin/lessons/${l.id}/duplicate?lite=1`));
+    optimistic(renumber([...all.slice(0, at + 1), copy, ...all.slice(at + 1)]), async () => {
+      const r = (await api("POST", `/admin/lessons/${tmpIds.current[l.id] ?? l.id}/duplicate?lite=1`)) as { id?: string };
+      if (r?.id) tmpIds.current[copy.id] = r.id;
+    });
   };
   const deleteLesson = async (l: Lesson) => {
     const what = l.section ? "區塊" : l.material ? "教材" : "章節";
@@ -397,7 +401,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       // danger-ok: 杜杜龍 2026-12-04 指定：單一教材／章節只要再按一次確認，不必輸入 ok
       if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
     }
-    optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${l.id}`));
+    optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${tmpIds.current[l.id] ?? l.id}`));
   };
   // 「未歸區塊」整組刪除（杜杜龍 2026-12-04）：一次刪掉沒歸區塊的所有教材，要打字輸入 ok。
   const deleteUngrouped = async (items: Lesson[]) => {
