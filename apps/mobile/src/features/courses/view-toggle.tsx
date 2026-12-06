@@ -54,7 +54,7 @@ export function ViewToggle({ value, onChange, wide = false }: { value: CourseVie
  */
 export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: { value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
   const { c } = useTheme();
-  const seg = (key: string, icon: "pricetags-outline" | "arrow-undo-outline" | "grid-outline" | "list-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
+  const seg = (key: string, icon: "pricetags-outline" | "refresh-outline" | "grid-outline" | "list-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
     <Pressable key={key} accessibilityRole={radio ? "radio" : "button"} accessibilityState={radio ? { selected: on } : undefined} accessibilityLabel={label} onPress={press} style={[styles.btn, on && { backgroundColor: c.accent }]}>
       <Ionicons name={icon} size={20} color={on ? c.textOnAccent : c.text} />
       <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? c.textOnAccent : c.textMuted, fontWeight: "700" }}>
@@ -67,7 +67,7 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: {
       {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
       {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
       <View style={{ width: 1, backgroundColor: c.border }} />
-      {catOn ? seg("cat", "arrow-undo-outline", "復原", true, onCatClear, false) : seg("cat", "pricetags-outline", "分類", false, onCat, false)}
+      {catOn ? seg("cat", "refresh-outline", "復原", true, onCatClear, false) : seg("cat", "pricetags-outline", "分類", false, onCat, false)}
     </View>
   );
 }

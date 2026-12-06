@@ -492,7 +492,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     <View>
     {/* 手機直式（杜杜龍 2026-12-06）：第一列＝搜尋欄（佔滿剩下寬度）＋右邊「分類｜全部｜列表」連成一體的三顆按鈕（圖示下有極小中文）；第二列＝主題／總結／短影音三個勾選直接顯示（單元模式）。 */}
     <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
-      <SearchField open={searchOpen} onOpen={openSearch} onClose={closeSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
+      <SearchField open={searchOpen} onOpen={openSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
       <ViewToggleGroup value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
     {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
