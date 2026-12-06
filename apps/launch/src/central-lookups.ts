@@ -351,3 +351,37 @@ export async function lookupPublicCodes(secret: string | undefined, subs: string
   }
   return out;
 }
+
+/**
+ * 會員頭像網址（個人頁用，杜杜龍 2026-12-06）：本站沒有存這位會員的頭像（沒登入過行動大學）時，向中央讀公開頭像網址。
+ * 需杜杜龍在中央「平台設定」勾選 avatar；沒勾、失敗一律回空字串。只放記憶體 10 分鐘（失敗 2 分鐘），不寫資料庫。
+ */
+export async function lookupAvatar(secret: string | undefined, sub: string): Promise<string> {
+  const hit = memo.get(`av:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as string;
+  if (!secret) return "";
+  const token = await serviceToken(secret);
+  if (!token) return "";
+  let out = "";
+  let ttl = 120_000;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["avatar"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (res.ok) {
+      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; avatar_url?: unknown; fields?: Record<string, unknown> }[] } | null;
+      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+      const v = m?.fields?.avatar ?? m?.fields?.avatar_url ?? m?.avatar_url;
+      out = typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : "";
+      ttl = 600_000;
+    }
+  } catch {
+    /* 沒有就不顯示 */
+  }
+  memo.set(`av:${sub}`, { value: out, until: Date.now() + ttl });
+  return out;
+}

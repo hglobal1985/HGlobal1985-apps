@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupAvatar, lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
@@ -103,7 +103,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
       const rank = sub ? await lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, sub).catch(() => null) : null;
-      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: profile?.avatar || (sub ? await lookupAvatar(ctx.env.CENTRAL_SERVICE_SECRET, sub) : "") || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
