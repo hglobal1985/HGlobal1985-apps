@@ -36,10 +36,10 @@ export default function AchievementsScreen() {
   return (
     <Screen header={false} wide>
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-      {loading && !data ? <LoadingView /> : null}
+      {!data && !error ? <LoadingView /> : null}
       {data ? (
         <AppText variant="title">
-          已取得 {earned.length} / {data.length} 枚徽章
+          已取得 {earned.length} 枚徽章
         </AppText>
       ) : null}
       {data && !data.length ? <EmptyState icon="trophy-outline" title="目前還沒有徽章" body="管理員設定徽章後，達成條件就能獲得。" /> : null}
