@@ -224,6 +224,8 @@ export type CourseSummary = {
   locationNone: boolean;
   /** 教材列是否顯示活動日期（預設不顯示；設定頁「時間與地點」可打開）。 */
   showLessonDates: boolean;
+  /** 上拉選單要移除的文字（例如課程名稱；多個用「、」分開；空白＝不移除）。 */
+  sheetStrip: string;
   /** 線上課程：地點顯示為「線上課程」。 */
   isOnline: boolean;
   /** 目前是否在限時免費期間；originalPriceTwd 為原價（App 為 null）。 */

@@ -1,0 +1,1 @@
+ALTER TABLE courses ADD COLUMN sheet_strip TEXT NOT NULL DEFAULT '';
