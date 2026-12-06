@@ -43,9 +43,9 @@ const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: stri
   hglobal: { light: null, dark: null }, // 用主題的淡綠
   success: { light: { bg: "#FFF1C2", fg: "#C9A227" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
   centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
-  amway_material: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
+  amway_material: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
   amway_brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
-  album: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
+  album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
   homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
 };
 

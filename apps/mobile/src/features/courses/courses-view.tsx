@@ -767,10 +767,10 @@ function HomeworkAppBand() {
 /** 專區色帶的顏色：寰宇專區沿用站內主色（c.accentSoft／c.accentText，本來就有深色），其他專區各有淺色與深色兩組。 */
 const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: string }> | null> = {
   hglobal: null,
-  material: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
+  material: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#3A3112", fg: "#F2D675" } },
   brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#8EC1F0" } },
   centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#F0A8A2" } },
-  album: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
+  album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
   /** 繳作業連結（杜杜龍 2026-12-02）：統一灰色；至尊模式 elder-zones.tsx 的 PALETTE.homework 要同色。 */
   homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } },
   /** 我的成功之路（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
