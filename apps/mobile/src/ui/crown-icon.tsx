@@ -2,7 +2,7 @@ import Svg, { Path } from "react-native-svg";
 import { UI_SCALE } from "@/theme/ui-scale";
 
 /**
- * 皇冠圖示（我的成功之路，杜杜龍 2026-12-06）：Ionicons 沒有皇冠，自己畫成實心 SVG，
+ * 皇冠圖示（我的成功經驗，杜杜龍 2026-12-06）：Ionicons 沒有皇冠，自己畫成實心 SVG，
  * 風格與其他專區標題的 Ionicons 實心圖示一致；尺寸、顏色用法同 Ionicons（size、color）。
  */
 export function CrownIcon({ size = 24, color }: { size?: number; color: string }) {

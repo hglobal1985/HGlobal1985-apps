@@ -64,9 +64,9 @@ export function chapterFromParams(params: Record<string, unknown>): number | und
   return k ? Number(k) : undefined;
 }
 
-export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的成功之路：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
+export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的成功經驗：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
   const { member, ready, invalidate } = useSession();
-  useScrollToMark(mark, block); // 我的成功之路點卡進來：捲到那一列（沒有 mark 時捲到區塊）
+  useScrollToMark(mark, block); // 我的成功經驗點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   const { c } = useTheme();
   // 至尊模式（杜杜龍 2026-11-24）：沒有管理員編輯模式，版面改成 ElderCourse（上課／介紹兩頁）。
   const profile = useModeProfile();

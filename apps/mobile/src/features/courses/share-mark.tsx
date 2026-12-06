@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { View, type ViewStyle } from "react-native";
 
 /**
- * 「我的成功之路」點卡進課程頁：只把「有這位分享者的那一列教材」標成金色並捲到畫面中間（杜杜龍 2026-12-05：不要框整個區塊；
+ * 「我的成功經驗」點卡進課程頁：只把「有這位分享者的那一列教材」標成金色並捲到畫面中間（杜杜龍 2026-12-05：不要框整個區塊；
  * 樣式沿用 2026-12-06 選的方案 3「整列金框＋光暈＋左側金條」）。超派、至尊兩種模式的課程頁都用這一份，不可各自另寫。
  * 網址參數：block＝那一堂所在的區塊（自動展開），mark＝那一堂的編號（標色、捲動）。
  */
@@ -44,7 +44,7 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
   }, [mark, block]);
 }
 
-/** 「我的成功之路」課程卡要去的網址：那一堂所在的區塊（block）＋那一堂（mark）；都沒有就是課程首頁。超派、至尊共用。 */
+/** 「我的成功經驗」課程卡要去的網址：那一堂所在的區塊（block）＋那一堂（mark）；都沒有就是課程首頁。超派、至尊共用。 */
 export type SuccessCourse = { id: string; shareBlock?: string | null; shareLesson?: string | null };
 export function successHref(c: SuccessCourse) {
   const params: Record<string, string> = { id: c.id };
