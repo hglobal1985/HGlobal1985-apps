@@ -216,7 +216,7 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
       <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} help={help} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
-      <AppText variant="caption" tone="muted">只影響之後匯入的教材；要解除手動排序鎖定或重新命名已匯入的，請到「設定 › 同步 YouTube 清單」。</AppText>
+      <AppText variant="caption" tone="muted">按「同步」時，已匯入的舊教材名稱也會依這個規則一起更新。要解除手動排序鎖定，請到「設定 › 同步 YouTube 清單」。</AppText>
     </EditSheet>
   );
 }
