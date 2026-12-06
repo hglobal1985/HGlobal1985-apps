@@ -8,6 +8,7 @@ import { space } from "@/theme/tokens";
 import { AppText, ErrorView, LoadingLadybug, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { ChapterList } from "./lesson-list";
+import { stripText } from "./series-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 
 /**
@@ -40,7 +41,7 @@ export function CourseLessonsSheet({ course, onClose }: { course: CourseSummary;
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {data ? (
           <>
-            <ChapterList course={data} />
+            <ChapterList course={course.sheetStrip ? { ...data, lessons: data.lessons.map((l) => ({ ...l, title: stripText(l.title, course.sheetStrip) })) } : data} />
           </>
         ) : null}
       </SheetScroll>

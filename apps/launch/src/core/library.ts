@@ -166,6 +166,8 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
   if (loc !== undefined) sets.push(["location", loc]);
   if (body.locationNone !== undefined) sets.push(["location_none", body.locationNone === true ? 1 : 0]);
   if (body.showLessonDates !== undefined) sets.push(["show_lesson_dates", body.showLessonDates === true ? 1 : 0]);
+  const sheetStrip = text(body.sheetStrip, 100);
+  if (sheetStrip !== undefined) sets.push(["sheet_strip", sheetStrip]);
   if (body.isOnline !== undefined) sets.push(["is_online", body.isOnline === true ? 1 : 0]);
   if (body.chapterCovers !== undefined) sets.push(["chapter_covers", body.chapterCovers === true ? 1 : 0]);
   if (body.blockPhotos !== undefined) sets.push(["block_photos", body.blockPhotos === true ? 1 : 0]);

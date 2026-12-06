@@ -211,6 +211,7 @@ function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
   const [f, setF] = useState(init);
   // 素材第二層短網址（杜杜龍 2026-11-17）：只有素材、只有超級管理員；系列那一層仍在「設定 > 短網址設定」集中管理。
   const [matUrl, setMatUrl] = useState(course.matUrl ?? "");
+  const [strip, setStrip] = useState(course.sheetStrip ?? ""); // 上拉選單要移除的文字（與系列卡同一個功能，杜杜龍 2026-12-06）
   const links = useApi<{ kind: string; value: string; slug: string }[]>(course.isList && isSuper ? "/short-links" : null);
   const seriesSlug = links.data?.find((l) => l.kind === "series" && l.value === (course.series || f.series))?.slug;
   const { save, busy, error, setError } = useCourseSave(course, onSaved);
@@ -221,13 +222,13 @@ function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
     const dates = { eventStart: eventStart || null, eventEnd: eventStart ? eventEnd || null : null };
     const important = (eventStart !== init.eventStart || eventEnd !== init.eventEnd) ? ["日期"] : [];
     const matBody = course.isList && isSuper && matUrl.trim().toLowerCase() !== (course.matUrl ?? "") ? { matUrl: matUrl.trim() } : {};
-    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...dates, ...matBody }, { important })) onClose();
+    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...dates, ...matBody, ...(strip.trim() !== (course.sheetStrip ?? "") ? { sheetStrip: strip.trim() } : {}) }, { important })) onClose();
   };
   return (
     <EditSheet
      
       title="基本資料"
-      onClose={onClose} onSave={submit} dirty={!same(init, f) || matUrl.trim().toLowerCase() !== (course.matUrl ?? "")} busy={busy} error={error}>
+      onClose={onClose} onSave={submit} dirty={!same(init, f) || matUrl.trim().toLowerCase() !== (course.matUrl ?? "") || strip.trim() !== (course.sheetStrip ?? "")} busy={busy} error={error}>
       {course.isList && isSuper ? (
         <View style={{ gap: space.xs }}>
           <Label>清單網址（只有超級管理員能設定）</Label>
@@ -252,6 +253,7 @@ function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
         </View>
       ) : null}
       <BasicsFields isList={course.isList} f={f} setF={setF} />
+      {course.isList ? null : <Field label="上拉選單要移除的文字（例如課程名稱；多個用「、」分開）" value={strip} onChange={setStrip} placeholder="例如：創客九力" />}
     </EditSheet>
   );
 }
