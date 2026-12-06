@@ -280,8 +280,8 @@ export function PlayerLayer() {
           if (pr <= 0 && sn.collapsed) engine.setCollapsed(false); // 回到頁面最上方：小圓圖還原
           if (pr <= 0) prefApplied.current = false;
           else if (pr > 0.02 && !prefApplied.current) {
-            prefApplied.current = true; // 每次縮到底只套用一次：照使用者最後一次選的狀態（沒選過＝小視窗）
-            const want = getMiniPref() ?? false;
+            prefApplied.current = true; // 每次縮到底只套用一次：照使用者最後一次選的狀態（沒選過＝小圓圖，杜杜龍 2026-12-06）
+            const want = getMiniPref() ?? true;
             if (want !== sn.collapsed) engine.setCollapsed(want);
           }
           const m = pr > 0 ? miniRect() : null;
