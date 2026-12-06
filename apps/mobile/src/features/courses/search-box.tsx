@@ -115,7 +115,7 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
     setFocusTick((n) => n + 1);
     flashText("請按鍵盤上的麥克風說話");
   };
-  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true, deferMs: 340, onFail: failed });
+  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true, deferMs: 340, silenceMs: 10000, onFail: failed });
   const press = () => {
     if (voice.listening) return voice.stop();
     base.current = value.trim();
