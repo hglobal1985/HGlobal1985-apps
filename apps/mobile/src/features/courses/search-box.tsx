@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ElementRef } from "react";
 import { Animated, Easing, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { VoiceMic } from "./voice-mic";
+import { AppText } from "@/ui/text";
 import { useVoice } from "@/features/elder/use-voice";
 import { flashText } from "@/ui/flash-notice";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -129,9 +130,13 @@ type SearchVoice = ReturnType<typeof useSearchVoice>;
 export function SearchButton({ sv }: { sv: SearchVoice }) {
   const { c } = useTheme();
   const on = sv.voice.listening;
+  // 格式與右邊「全部｜列表｜分類」一致：圖示加下方極小中文（9px），尺寸不變。
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "用說的搜尋"} onPress={sv.press} style={{ width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border }}>
-      <Ionicons name={on ? "stop" : "mic"} size={22} color={on ? "#fff" : c.text} />
+    <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "搜尋"} onPress={sv.press} style={{ width: 44, height: minTouch, alignItems: "center", justifyContent: "center", gap: 1, borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border }}>
+      <Ionicons name={on ? "stop" : "search"} size={20} color={on ? "#fff" : c.text} />
+      <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
+        {on ? "停止" : "搜尋"}
+      </AppText>
     </Pressable>
   );
 }
