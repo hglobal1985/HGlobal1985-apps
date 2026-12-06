@@ -317,7 +317,7 @@ export function ElderCourse({
             {extras.length ? (
               <>
                 <AppText variant="title" accessibilityRole="header" style={{ marginTop: space.md }}>
-                  其他教材
+                  下載
                 </AppText>
                 {extras.map((l) => (
                   markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)

@@ -51,7 +51,7 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (!infoTitle(info)) return setError("請輸入標題");
-    const body = lessonInfoBody(info, course, lesson);
+    const body = lessonInfoBody(info, course, lesson, [], true);
     if (!Object.keys(body).length) return onClose();
     setBusy(true);
     setError(null);
@@ -68,7 +68,7 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
   const info2 = lesson.linkType ? TYPE_INFO[lesson.linkType] : null;
   return (
     <EditSheet title="" onClose={onClose} onSave={submit} dirty={lessonInfoDirty(info, course, lesson)} busy={busy} error={error}>
-      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />
+      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} showOpenNew />
       <FormBlock title="檔案" hint="要換檔案，請刪除這個教材後重新上傳">
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           {lesson.linkType ? <BrandIcon type={lesson.linkType} fallback={info2!.icon as never} size={32} /> : null}
@@ -128,6 +128,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const driveMode = driveFolder && driveSync;
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
+  const showOpenNew = !(ytId && appPlayer); // 影片在 App 內播放的不需要這個勾選
   const dirty = lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course);
 
   // 連結一變（貼上或手動輸入，停下來 0.6 秒後），請伺服器代為讀取網頁標題。
@@ -204,7 +205,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const onFiles = async (d: CourseDetail, hadErrors: boolean) => {
     const fresh = d.lessons.filter((l) => l.material && !l.full && !before.current.has(l.id));
     // 上傳的檔案也套用上面填的基本資料（分享者、獎銜、職稱、日期；主題／總結只在一次上傳一個檔案時套用）；名稱用檔名。
-    const extra = lessonInfoBody(info, course, undefined, ["title"]);
+    const extra = lessonInfoBody(info, course, undefined, ["title"], true);
     if (fresh.length !== 1) {
       delete extra.isSpeaker;
       delete extra.isSummary;
@@ -283,7 +284,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         }
       }
       // 其餘基本資料（分享者、獎銜、職稱、主題／總結）：名稱與日期已跟連結一起存了。主題、總結每個區塊（沒有區塊就整份）各只能有一個，勾新的伺服器會取消原本那個。
-      const extra = lessonInfoBody(info, course, lesson, ["title", "eventDate"]);
+      const extra = lessonInfoBody(info, course, lesson, ["title", "eventDate"], showOpenNew);
       if (lessonId && Object.keys(extra).length) await api("PATCH", `/admin/lessons/${lessonId}`, extra);
       // 影片時間軸區間：連結換成別支影片時伺服器會清空區間，所以一律在儲存連結之後再寫入。
       if (ytId && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
@@ -308,6 +309,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           value={info}
           onChange={setInfo}
           onToggleFull={lesson ? undefined : toggleFull}
+          showOpenNew={showOpenNew}
           titlePlaceholder={fetching === "loading" ? "正在抓取名稱…" : lesson ? "教材名稱" : "貼上連結後自動填入"}
           titleHint={fetching === "loading" ? "正在讀取連結的標題…" : fetching === "done" ? "已自動填入連結的標題，可以直接修改。" : fetching === "none" ? "抓不到這個連結的標題，已先填入類型名稱，請自行修改。" : lesson ? undefined : "標題空白時，儲存會自動用連結的標題。"}
         />

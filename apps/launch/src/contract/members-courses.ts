@@ -321,6 +321,8 @@ export type Lesson = {
   /** 總結與銷售課程（每門課最多一堂，與主講人互斥；用於「全部課程 > 單元」篩選）。 */
   isSummary?: boolean;
   /** 其他教材的外部連結：類型（畫面用官方 Logo）與網址。網址只給有權限看的人（鎖定的課程不給）；沒有連結（舊教材、完整版）沒有這兩個欄位。 */
+  /** 開新視窗下載（勾選的教材集中在「下載」分類；檔案直接跳下載、網址開新網頁）。 */
+  openNew?: boolean;
   linkType?: AttachmentType;
   /** 項目圖示的類型（連結類型；清單裡的 YouTube 影片也是 youtube）。畫面一律用 BrandIcon 顯示。 */
   iconType?: AttachmentType;

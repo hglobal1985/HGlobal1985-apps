@@ -19,7 +19,7 @@ import { Check } from "@/ui/check";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有分享者（收起分享者欄位並清空）。 */ noSharer: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有分享者（收起分享者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -40,6 +40,7 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
     isSummary: !!lesson?.isSummary,
     isFull: false,
     noSharer: false,
+    openNew: lesson ? !!lesson.openNew : true,
   };
 }
 
@@ -55,14 +56,14 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
   if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew;
 }
 
 /**
  * 送給 PATCH /admin/lessons/:id 的欄位：編輯時只送有改的；新增時（沒傳 lesson）只送有填的。
  * `skip`：呼叫端已用別的 API 存過的欄位（例如連結教材的名稱與日期由 /material 一起存）。
  */
-export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Lesson, skip: ("title" | "eventDate")[] = []): Record<string, unknown> {
+export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Lesson, skip: ("title" | "eventDate")[] = [], withOpenNew = false): Record<string, unknown> {
   const b = lessonInfoOf(course, lesson);
   const out: Record<string, unknown> = {};
   const changed = (k: keyof LessonInfo) => (lesson ? v[k] !== b[k] : !!v[k]);
@@ -74,6 +75,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
   if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
+  if (withOpenNew && (lesson ? v.openNew !== b.openNew : true)) out.openNew = v.openNew;
   return out;
 }
 
@@ -122,7 +124,7 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { 
   );
 }
 
-export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint, onToggleFull }: {
+export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint, onToggleFull, showOpenNew }: {
   course: CourseDetail;
   /** 編輯中的教材；沒傳＝新增。 */
   lesson?: Lesson;
@@ -135,6 +137,8 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   titleHint?: string;
   /** 有傳＝顯示「完整版影片」勾選（只有新增連結教材）；由呼叫端把網址帶入同區塊其他教材的來源。 */
   onToggleFull?: (on: boolean) => void;
+  /** 顯示「開新視窗下載」勾選（檔案與連結教材）。 */
+  showOpenNew?: boolean;
 }) {
   const { c } = useTheme();
   const rankOptions = useRankOptions();
@@ -163,6 +167,14 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           <Check label="無分享者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         </View>
       </View>
+      {showOpenNew ? (
+        <View>
+          <Check label="開新視窗下載" value={value.openNew} onChange={(v) => set({ openNew: v })} />
+          <AppText variant="caption" tone="muted">
+            檔案會直接跳出下載視窗、網址會直接開新網頁；勾選的教材會集中放在「下載」分類。
+          </AppText>
+        </View>
+      ) : null}
       {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
       {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
       <View style={{ gap: space.xs }}>
