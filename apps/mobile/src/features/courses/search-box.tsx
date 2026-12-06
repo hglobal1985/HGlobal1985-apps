@@ -111,7 +111,7 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
 export function useSearchVoice({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen: () => void }) {
   const base = useRef(""); // 開始說話時已有的字：說的字接在後面
   const [focusTick, setFocusTick] = useState(0); // 辨識不支援時，請第二列輸入框取得焦點（改用鍵盤上的麥克風）
-  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text));
+  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true });
   const press = () => {
     if (voice.listening) return voice.stop();
     base.current = value.trim();
@@ -137,29 +137,56 @@ export const GROUP_W = 44 * 3 + 3;
 export function SearchButton({ sv, active, rowWidth }: { sv: SearchVoice; active: boolean; rowWidth: number }) {
   const { c } = useTheme();
   const on = sv.voice.listening;
-  const w = useRef(new Animated.Value(44)).current;
+  const p = useRef(new Animated.Value(0)).current; // 0＝縮著（與右邊黏在一起）、1＝伸長
   const full = Math.max(44, rowWidth - GROUP_W - space.sm);
   useEffect(() => {
-    Animated.timing(w, { toValue: active && rowWidth ? full : 44, duration: 320, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [active, full, rowWidth, w]);
+    Animated.timing(p, { toValue: active && rowWidth ? 1 : 0, duration: 320, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
+  }, [active, rowWidth, p]);
+  const joined = !active; // 縮著時右側直角、無右框線，與右邊按鈕組連成一體
   return (
-    <Animated.View style={{ width: w, height: minTouch }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={on ? "停止語音搜尋" : "搜尋"} onPress={sv.press} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : active ? c.accent : c.border }}>
+    <Animated.View style={{ width: p.interpolate({ inputRange: [0, 1], outputRange: [44, full] }), marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={on ? "停止語音搜尋" : "搜尋"}
+        onPress={sv.press}
+        style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
+      >
         <View style={{ alignItems: "center", justifyContent: "center", width: 40, gap: 1 }}>
           <Ionicons name={on ? "stop" : "search"} size={20} color={on ? "#fff" : c.text} />
           <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
             {on ? "停止" : "搜尋"}
           </AppText>
         </View>
-        {on ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 }}>
-            {sv.voice.levels.map((l, i) => (
-              <View key={i} style={{ width: 5, height: 4 + Math.round(l * 26), borderRadius: 3, backgroundColor: "#fff" }} />
-            ))}
-          </View>
-        ) : null}
+        {on ? <WaveBars /> : null}
       </Pressable>
     </Animated.View>
+  );
+}
+
+/** 聽的時候的音波高低動畫：每條自己循環上下跳（原生動畫執行緒，不重繪整個畫面，所以不卡）。 */
+function WaveBars() {
+  const bars = useRef(Array.from({ length: 9 }, () => new Animated.Value(0.2))).current;
+  useEffect(() => {
+    const loops = bars.map((v, i) => {
+      const d = 260 + ((i * 97) % 5) * 70;
+      const hi = 0.55 + ((i * 37) % 5) * 0.11;
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(v, { toValue: hi, duration: d, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0.2, duration: d, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        ]),
+      );
+      setTimeout(() => loop.start(), i * 60);
+      return loop;
+    });
+    return () => loops.forEach((l) => l.stop());
+  }, [bars]);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 30 }}>
+      {bars.map((v, i) => (
+        <Animated.View key={i} style={{ width: 5, height: 30, borderRadius: 3, backgroundColor: "#fff", transform: [{ scaleY: v }] }} />
+      ))}
+    </View>
   );
 }
 
