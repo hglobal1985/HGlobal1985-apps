@@ -141,16 +141,16 @@
 
 ## 【2026-12-06 已由 notices.md 取代】報名相關通知一律置頂（杜杜龍 2026-12-05，取代同日較早的「依報名狀態」版本）
 - 「審核」分頁最上方的紅框置頂區（標題「報名與待處理的審核」）：**所有連到報名紀錄的通知一律置頂**——有新的報名待審核（含「該中心尚未設定窗口」）、報名已送出等待審核、學員回報了繳費方式、繳費確認完成課程已開通…（連結是 `/orders/<編號>` 或 `/admin/orders/<編號>`），不論已讀未讀、報名處理到哪一步。其他審核通知（獎銜申請結果等）仍是「還沒讀才置頂」。判斷在 `routes/my.ts` 的 `GET /notifications`（`orderNotice`）。
-- **分享者與會員綁定、本人免審核、我的回憶（杜杜龍 2026-12-06，方案二＋方案四）**：
+- **分享者與會員綁定、本人免審核、我的上台（杜杜龍 2026-12-06，方案二＋方案四）**：
   - 資料：migration 0162 `sharer_links`（`name_key`＝去空白轉小寫的名字為主鍵、綁一位 `member_sub`＋顯示名）。**以名字為單位，所有同名課程一起生效**；課程裡的分享者仍是打字的名字（`lessons.sharer`＋`extra_sharers`），沒有另建講師名冊（方案五日後再評估）。只存名字與會員編號，不存 Amway 資料。程式 `core/sharers.ts`（`nameKey`、`sharerIndex`、`sharerCourseIds`）、路由 `routes/sharers.ts`。
   - 綁定（只有超級管理員）：①手動＝編輯教材「分享者姓名」下方的「綁定會員」（`features/sharers/bind-row.tsx`、`bind-sheet.tsx`，搜尋沿用 `/admin/recipe-authors`）；②自動比對＝「我 › 管理 › 分享者與會員綁定」（`app/admin/sharers.tsx`）：`GET /admin/sharers/suggestions` 找姓名與會員暱稱／本名完全相同者，逐筆確認，只有一位候選的可一次全部確認；另有全部分享者清單、更換、解除。API：`GET /admin/sharers`、`POST /admin/sharers/link`、`POST /admin/sharers/unlink`。
   - **本人免審核看那門課全部教材**：`memberCourseState().sharer`（本人分享過的課程編號）併入 `lockStateOf`（解鎖與瀏覽範圍）與 `canWatch`；付費課程也免審核。
-  - **「我的回憶」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式：首頁最上面一張金黃色皇冠卡「我的回憶」（`elder-zones.tsx` 的 `ELDER_SUCCESS_ZONE`，`elder-search.tsx` 讀同一支 API），點開列出他分享過的課程，同系列不合併。
+  - **「我的上台」**：`GET /my/success-path` 回本人分享過的課程（`listCourses` 結果再篩）；課程頁（超派模式、系列檢視、沒搜尋時）最上面 `features/courses/success-path.tsx`：金黃色欄＋皇冠，每門課各一張課程卡，**同系列不合併**；沒綁定就整條不出現。至尊模式：首頁最上面一張金黃色皇冠卡「我的上台」（`elder-zones.tsx` 的 `ELDER_SUCCESS_ZONE`，`elder-search.tsx` 讀同一支 API），點開列出他分享過的課程，同系列不合併。
   - 新增任何「分享者」相關功能時，名字一律用 `nameKey` 比對；解除綁定後上述權限與欄位立即消失。
 
-- **我的回憶的畫面統一（杜杜龍 2026-12-06）**：標題列直接用課程頁其他專區同一個 `ZoneBand`（`success` ＝金黃色、`ui/crown-icon.tsx` 的實心皇冠，風格與其他專區的 Ionicons 一致，不再用 emoji）；至尊模式卡片也用 `CrownIcon`。課程卡點了**不彈上拉選單**，直接 `router.push` 進該門課頁面。自動比對建議**優先核對本名**：有本名相符的會員就只列他們，沒有才退而列暱稱相符的。
+- **我的上台的畫面統一（杜杜龍 2026-12-06）**：標題列直接用課程頁其他專區同一個 `ZoneBand`（`success` ＝金黃色、`ui/crown-icon.tsx` 的實心皇冠，風格與其他專區的 Ionicons 一致，不再用 emoji）；至尊模式卡片也用 `CrownIcon`。課程卡點了**不彈上拉選單**，直接 `router.push` 進該門課頁面。自動比對建議**優先核對本名**：有本名相符的會員就只列他們，沒有才退而列暱稱相符的。
 
-- **分享者本人看自己的課（杜杜龍 2026-12-06 補強）**：本人分享過的課「無視任何條件設定」——不看獎銜、瀏覽範圍、報名；`lockStateOf`、課程頁 `lockedAll`、`keepsAccess`、課程清單可見性、`enrollment` 都把 `state.sharer` 當成已開通（不再出現「報名課程」鈕）。「我的回憶」專區右側數字＝課程數（不是教材數）；`/my/success-path` 每門課多回 `shareBlock`（他分享的第一堂所在區塊），點卡直接帶 `block` 進課程頁展開並捲到那一堂（至尊模式列表暫時仍進課程首頁）。
+- **分享者本人看自己的課（杜杜龍 2026-12-06 補強）**：本人分享過的課「無視任何條件設定」——不看獎銜、瀏覽範圍、報名；`lockStateOf`、課程頁 `lockedAll`、`keepsAccess`、課程清單可見性、`enrollment` 都把 `state.sharer` 當成已開通（不再出現「報名課程」鈕）。「我的上台」專區右側數字＝課程數（不是教材數）；`/my/success-path` 每門課多回 `shareBlock`（他分享的第一堂所在區塊），點卡直接帶 `block` 進課程頁展開並捲到那一堂（至尊模式列表暫時仍進課程首頁）。
 
 - **自動比對也查會員中心（杜杜龍 2026-12-06）**：`/admin/sharers/suggestions` 先用本站用過行動大學的會員（本名優先、暱稱其次）比對；沒找到的名字，再用登入者的會員中心權杖 `staffSearch` 依暱稱查（完全相同才列，一次最多 60 個名字、同時 10 個）。沒用過行動大學的會員也會出現在建議裡。
 
@@ -176,7 +176,7 @@
 - **分享者臨時網址**：沒有會員編號可用時（未綁定、或中央沒給編號）用 `speaker＋7 位亂數`（`sharer_codes` 表，一個名字一組、永不改變）；綁定會員後舊網址保留、點開改看會員，主要網址改用會員編號網址。
 - 個人頁（杜杜龍 2026-12-06 定版）：標籤四類「分享者、學員、播放清單、成就」（學員＝學習中／已完成課程＋留言），只有一類時隱藏標籤列；網址列用 showUrlAlias 換成會員編號或 speaker 網址，不留 /people?name=…；分享者教材含章節與有影片的教材。
 - 個人頁：上方用共用 `MemberHeader`（和首頁同一組元件，獎銜／獎章／動畫全站統一）、`PageHeader`（邀請）；「播放清單」標籤一律顯示（沒有就顯示「還沒有播放清單」）；點成就圖示用 `BottomSheet` 顯示完成條件（`conditionText`）。個人頁沒有「加入清單」（清單種類沒有「人」）。
-- 個人頁「分享者」標籤點教材：一律走 `share-mark.tsx` 的 `successHref`（和「我的回憶」同一組模組：展開所在區塊、捲到那一列、金色高光）；之後改高光外觀只改 share-mark.tsx，兩邊一起變。`GET /people` 的每堂教材附 `block`（所在區塊編號）。
+- 個人頁「分享者」標籤點教材：一律走 `share-mark.tsx` 的 `successHref`（和「我的上台」同一組模組：展開所在區塊、捲到那一列、金色高光）；之後改高光外觀只改 share-mark.tsx，兩邊一起變。`GET /people` 的每堂教材附 `block`（所在區塊編號）。
 - 個人頁列表一律走 `features/people/people-rows.tsx`（PersonLessonRow／PersonCourseRow／PersonListRow：教材列長相、右側加入清單＋分享；教材左側播放圖示、課程用封面、播放清單用用戶自訂封面）；學習中不顯示幾分之幾。個人頁可「加入我的清單」：清單項目種類新增 `person`（migration 0170；ref＝網址代碼、ref2＝加入當下的名字，點開走 `/<代碼>`）。
 - 個人頁再調整（杜杜龍 2026-12-06）：標籤強制同一列「分享者、學習、清單、留言、成就」；不顯示網址與教材／門課統計；分享者教材與學習課程一律顯示縮圖（`RowThumb`：封面或預設圖），不用播放圖示；網址代碼→人的對照存記憶體（`people-codes.ts`），上一頁回到 /<代碼> 時不再重查中央。
 - 個人頁不顯示職稱（杜杜龍 2026-12-06）。
@@ -186,3 +186,4 @@
 - **會員一列＝本名＋頭像＋中心（杜杜龍 2026-12-06，所有會員相關頁面）**：用 `features/people/person-line.tsx` 的 `PersonLine`；伺服器用 `enrichPeople`（`routes/orders.ts`）即時向中央補本名（legal_name）、中心（education_center）、頭像（avatar），不保存；讀不到的項目略過。已套用：會員職務指派（三個分頁）。新增任何「選會員／列會員」的畫面都要用同一組。
 - 職務指派的姓名搜尋 1 個字也可以：中央要 2 字以上，所以 1 個字時先在「有職務的人」裡比對；要搜全部會員需中央放寬（`docs/central-request-staff-search-1char.md`）。
 - 個人頁頭像已確認可從中央讀到（2026-12-06），除錯訊息已移除。
+- 「我的回憶」更名「我的上台」；個人頁標籤「分享者」更名「上台」（杜杜龍 2026-12-06）。

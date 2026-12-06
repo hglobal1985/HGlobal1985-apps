@@ -46,7 +46,7 @@ export function PersonLessonRow({ l }: { l: PersonLesson }) {
           <RowShare label={`分享：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${lessonHref(l.courseId, l.id)}`)} />
         </RowButtons>
       }
-      onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} // 和「我的回憶」同一組：展開區塊、捲到那一列、金色高光
+      onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} // 和「我的上台」同一組：展開區塊、捲到那一列、金色高光
     />
   );
 }

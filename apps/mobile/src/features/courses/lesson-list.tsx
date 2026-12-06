@@ -34,7 +34,7 @@ export { RowShare } from "./material-rows";
  * 課程介紹頁傳 onPlay／playingId＝點章節原地播放、正在播放那列顯示動畫三角形；沒傳（中心頁選單）＝進該課程頁並開始播放。
  */
 export type LessonPlayProps = { playingId?: string | null; onPlay?: (lessonId: string) => void };
-export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, markLesson }: { course: CourseDetail; style?: ViewStyle; /** 沒有權限（鎖住、準備中）的章節點下去的動作 */ onBlockedPress?: () => void; /** 我的回憶：標成金色的那一堂（share-mark.tsx）。 */ markLesson?: string } & LessonPlayProps) {
+export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, markLesson }: { course: CourseDetail; style?: ViewStyle; /** 沒有權限（鎖住、準備中）的章節點下去的動作 */ onBlockedPress?: () => void; /** 我的上台：標成金色的那一堂（share-mark.tsx）。 */ markLesson?: string } & LessonPlayProps) {
   const { c } = useTheme();
   const chapters = course.lessons.filter((l) => !l.material);
   const anyReady = chapters.some((l) => l.ready);
@@ -75,7 +75,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
  * 「其他教材」區塊的清單：外部連結教材（杜杜龍 2026-11-16）——最左側是連結類型的官方 Logo（取代播放鈕）、點一下開啟外部連結、
  * 最右側有「分享」鈕（系統分享選單；文字範本在「設定 > 分享預設值」）。沒有連結的列（完整版影片、尚未改版的舊教材）維持原本的播放樣子。
  */
-export function FullVersionList({ course, playingId, onPlay, openBlock, markLesson, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的回憶：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
+export function FullVersionList({ course, playingId, onPlay, openBlock, markLesson, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
   const isBlocks = course.lessons.some((l) => l.section);
@@ -109,7 +109,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, markLess
         <View style={{ gap: space.sm }}>
           {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}</Card> : null}
           {visibleBlocks.map((b) => (
-            // nativeID＝讓「我的回憶」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）；金色只標那一列（2026-12-05），不框整個區塊。
+            // nativeID＝讓「我的上台」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）；金色只標那一列（2026-12-05），不框整個區塊。
             <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ scrollMarginTop: 72 } as ViewStyle}>
             <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
               <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.shortPath} />} />
