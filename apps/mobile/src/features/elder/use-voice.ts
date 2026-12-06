@@ -36,7 +36,7 @@ const canMeter = () => Platform.OS === "web" && typeof navigator !== "undefined"
  * 說話時 levels＝每條音波的高度（0～1），跟著麥克風的聲音大小即時跳動（杜杜龍 2026-11-24：偵測到聲音要有音波高低動態）。
  * 不支援的瀏覽器（或 App）回傳 supported=false，畫面改成提示「按鍵盤上的麥克風說話」。
  */
-export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean }) {
+export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean; deferMs?: number; onFail?: () => void }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<number[]>(QUIET);
@@ -213,17 +213,27 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
     };
     setError(null);
     setListening(true);
-    if (!launch()) {
-      running.current = false;
-      setListening(false);
-      return false;
+    const go = (): boolean => {
+      if (!launch()) {
+        running.current = false;
+        setListening(false);
+        return false;
+      }
+      arm();
+      if (opts?.noMeter) return true; // 呼叫端自己畫音波動畫（不跟著音量），不必量音量、也不會一直重繪畫面
+      if (canMeter()) void startRealMeter();
+      else startFakeMeter();
+      return true;
+    };
+    if (opts?.deferMs) {
+      // 手機（Android）啟動語音辨識會卡住主畫面 1～2 秒：先讓畫面立刻顯示「聽的狀態」與動畫，等動畫放完再啟動辨識（杜杜龍 2026-12-06）。
+      setTimeout(() => {
+        if (running.current && !go()) opts.onFail?.();
+      }, opts.deferMs);
+      return true;
     }
-    arm();
-    if (opts?.noMeter) return true; // 呼叫端自己畫音波動畫（不跟著音量），不必量音量、也不會一直重繪畫面
-    if (canMeter()) void startRealMeter();
-    else startFakeMeter();
-    return true;
-  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter]);
+    return go();
+  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter, opts?.deferMs, opts?.onFail]);
   const stop = useCallback(() => {
     running.current = false;
     if (idle.current) clearTimeout(idle.current);

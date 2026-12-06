@@ -111,16 +111,21 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
 export function useSearchVoice({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen: () => void }) {
   const base = useRef(""); // 開始說話時已有的字：說的字接在後面
   const [focusTick, setFocusTick] = useState(0); // 辨識不支援時，請第二列輸入框取得焦點（改用鍵盤上的麥克風）
-  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true });
+  const failed = () => {
+    setFocusTick((n) => n + 1);
+    flashText("請按鍵盤上的麥克風說話");
+  };
+  const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true, deferMs: 340, onFail: failed });
   const press = () => {
     if (voice.listening) return voice.stop();
     base.current = value.trim();
-    onOpen();
     trackFeature("search");
     if (!voice.start()) {
-      setFocusTick((n) => n + 1);
-      flashText("請按鍵盤上的麥克風說話");
+      onOpen();
+      failed();
+      return;
     }
+    setTimeout(onOpen, 360); // 切到單元模式、載入清單很重：等按鈕動畫放完再做，按下去才會立刻有反應
   };
   return { voice, press, focusTick };
 }
