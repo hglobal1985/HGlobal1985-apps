@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { CourseDetail, CourseSummary, Notice, Order } from "../src/contract.ts";
+import type { CourseDetail, CourseSummary, MyTasks, Notice, Order } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -31,7 +31,7 @@ test("未登入可看課程目錄，但不能領課", async () => {
   assert.equal((await call("POST", "/orders", { body: { courseIds: ["start"] } })).status, 401);
 });
 
-test("免費課程立即開通，重複領取被拒絕，並通知學員", async () => {
+test("免費課程立即開通，重複領取被拒絕；自己操作的不另外通知自己", async () => {
   const { call, login } = setup();
   const token = await login("demo-student");
   const r = await call<Order[]>("POST", "/orders", { token, body: { courseIds: ["start"] }, platform: "ios" });
@@ -40,11 +40,12 @@ test("免費課程立即開通，重複領取被拒絕，並通知學員", async
   const detail = await call<CourseDetail>("GET", "/courses/start", { token });
   assert.equal(detail.data.enrollment, "opened");
   assert.equal((await call("POST", "/orders", { token, body: { courseIds: ["start"] } })).status, 409);
+  // 杜杜龍 2026-12-06 第 2 題：自己剛做的事（免費報名立即開通）畫面上就看得到，不再發通知給自己。
   const notices = await call<Notice[]>("GET", "/notifications", { token });
-  assert.equal(notices.data[0].title, "課程已開通");
+  assert.equal(notices.data.length, 0);
 });
 
-test("一次報名多門：免費立即開通、付費待審；沒有窗口時通知總部；審核通過後開通並通知學員", async () => {
+test("一次報名多門：免費立即開通、付費待審；沒有窗口時進總部的待辦；審核通過後開通並通知學員；審核可在 App 裡做", async () => {
   const { call, login } = setup();
   const student = await login("demo-student");
   const admin = await login("demo-admin");
@@ -56,11 +57,12 @@ test("一次報名多門：免費立即開通、付費待審；沒有窗口時�
   assert.equal(paid.centerLabel, "台北中心");
   assert.equal(r.data.find((o) => o.status === "opened")!.items[0].courseId, "start");
   assert.equal((await call("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).status, 409, "待審報名不可重複送出");
-  const adminNotices = await call<Notice[]>("GET", "/notifications", { token: admin });
-  assert.equal(adminNotices.data.filter((n) => n.title.startsWith("有新的報名待審核")).length, 1);
+  // 待審報名是「待辦」，不是通知（杜杜龍 2026-12-06）：總部的待辦裡有這筆，通知清單沒有。
+  assert.equal((await call<Notice[]>("GET", "/notifications", { token: admin })).data.length, 0);
+  assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: admin })).data.reviews.map((o) => o.id), [paid.id]);
+  assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: student })).data.mine.map((o) => o.id), [paid.id], "學員自己的待辦：待繳費");
   assert.equal((await call("POST", `/admin/orders/${paid.id}/review`, { token: student, body: { action: "paid" } })).status, 404, "學員看不到審核功能");
-  assert.equal((await call("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid" }, platform: "android" })).status, 403);
-  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer" } });
+  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer" }, platform: "android" });
   assert.equal(ok.data.status, "opened");
   assert.equal(ok.data.paidTwd, 1280);
   assert.equal(ok.data.payMethod, "transfer");
@@ -68,6 +70,10 @@ test("一次報名多門：免費立即開通、付費待審；沒有窗口時�
   assert.equal((await call<CourseDetail>("GET", "/courses/lead", { token: student })).data.enrollment, "opened");
   const notes = await call<Notice[]>("GET", "/notifications", { token: student });
   assert.equal(notes.data[0].title, "繳費確認完成，課程已開通");
+  assert.equal(notes.data[0].type, "order");
+  assert.equal(notes.data[0].group, "order");
+  assert.equal((await call<MyTasks>("GET", "/my/tasks", { token: admin })).data.reviews.length, 0, "處理完待辦自動消失");
+  assert.equal((await call<MyTasks>("GET", "/my/tasks", { token: student })).data.mine.length, 0);
 });
 
 test("退回需選原因且不開通；退回後可以重新報名", async () => {
@@ -138,6 +144,7 @@ test("通知已讀、登出、刪除 App 資料", async () => {
   const { call, login } = setup();
   const token = await login("demo-student");
   await call("POST", "/orders", { token, body: { courseIds: ["start"] } });
+  assert.equal((await call("POST", "/push/test", { token })).status, 200);
   const [n] = (await call<Notice[]>("GET", "/notifications", { token })).data;
   await call("POST", `/notifications/${n.id}/read`, { token });
   assert.equal((await call<Notice[]>("GET", "/notifications", { token })).data[0].read, true);

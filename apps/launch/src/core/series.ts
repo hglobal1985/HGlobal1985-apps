@@ -137,7 +137,7 @@ export async function seriesRosterJoin(ctx: Ctx): Promise<SeriesRosterPlan | { a
         ctx.db.prepare("INSERT INTO orders (id, member_sub, member_name_snapshot, status, total_twd, created_at, center_key, center_label, hglobal, paid_twd, pay_method, paid_at, legal_name, pay_ref, join_method) VALUES (?, ?, ?, 'opened', 0, ?, ?, ?, ?, 0, 'vip', ?, '', '', 'batch')").bind(id, sub, m.name, iso(now), m.center_key, m.center_label, m.hglobal, iso(now)),
         ctx.db.prepare("INSERT INTO order_items (order_id, course_id, title_snapshot, price_twd) VALUES (?, ?, ?, 0)").bind(id, t.id, t.title),
         ctx.db.prepare("INSERT OR IGNORE INTO enrollments (member_sub, course_id, source_order_id) VALUES (?, ?, ?)").bind(sub, t.id, id),
-        notify(ctx.db, { sub }, "已加入課程", t.title, "/learning"),
+        notify(ctx.db, { sub }, "order", "已為你加入課程", t.title, "/learning"),
       );
     }
     for (let i = 0; i < stmts.length; i += 60) await ctx.db.batch(stmts.slice(i, i + 60));
@@ -164,7 +164,7 @@ export async function checkInviteCode(ctx: Ctx, sub: string, c: { id: string; in
   if (row) await ctx.db.prepare("DELETE FROM invite_attempts WHERE member_sub = ? AND course_id = ?").bind(sub, c.id).run();
 }
 
-export async function createOrders(ctx: Ctx, body: { courseIds?: unknown; items?: unknown; inviteCode?: unknown }, quiet = false): Promise<Order[]> {
+export async function createOrders(ctx: Ctx, body: { courseIds?: unknown; items?: unknown; inviteCode?: unknown }): Promise<Order[]> {
   const s = requireMember(ctx);
   const raw: RegItem[] = [
     ...(Array.isArray(body.courseIds) ? body.courseIds.filter((x): x is string => typeof x === "string").map((courseId) => ({ courseId })) : []),
@@ -238,13 +238,11 @@ export async function createOrders(ctx: Ctx, body: { courseIds?: unknown; items?
       // 立即開通；PRIMARY KEY 保證同一會員同一場只會開通一次（重複請求整批失敗）。
       statements.push(
         ctx.db.prepare("INSERT INTO enrollments (member_sub, course_id, source_order_id) VALUES (?, ?, ?)").bind(s.sub, c.id, id),
-        ...(quiet ? [] : [notify(ctx.db, { sub: s.sub }, viaInvite ? "已透過邀請碼加入課程" : "課程已開通", title, "/learning")]),
         // 管理員（課程的審核窗口、會長、總部）收到「有人使用邀請碼加入」（杜杜龍 2026-11-20）。
-        ...(viaInvite ? await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id }, "有人使用邀請碼加入課程", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}`) : []),
+        ...(viaInvite ? await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id }, "有人使用邀請碼加入課程", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}`, "enroll") : []),
       );
     } else {
       statements.push(
-        notify(ctx.db, { sub: s.sub }, "報名已送出，等待審核", title, `/orders/${id}`),
         ...(await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id }, "有新的報名待審核", price > 0 ? `${applicantLabel(legal, s.name)}｜${title}｜NT$${price.toLocaleString("en-US")}` : `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}｜指定邀請制申請`)),
       );
     }
@@ -354,7 +352,7 @@ export async function dutyOf(ctx: Ctx, s: Session): Promise<string | undefined> 
 /** 審核：已繳費／VIP 免繳費／退回／延後再審／撤銷開通（撤銷限秘書與超級管理員）。 */
 export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unknown>): Promise<Order> {
   const s = requireMember(ctx);
-  if (ctx.platform !== "web") fail(403, "web_only", "報名審核請至網頁版辦理");
+  // 審核開放在 App 裡做（杜杜龍 2026-12-06 第 7 題）；學員報名付費課程仍只能在網頁版（App 商店規定）。
   const action = body.action as ReviewAction;
   if (!["paid", "vip", "reject", "defer", "revoke"].includes(action)) fail(400, "invalid_action", "審核動作不正確");
   const order = await ctx.db.prepare("SELECT id, member_sub, status, total_twd FROM orders WHERE id = ?").bind(id).first<{ id: string; member_sub: string; status: string; total_twd: number }>();
@@ -387,7 +385,7 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
       ctx.db
         .prepare("INSERT OR IGNORE INTO enrollments (member_sub, course_id, source_order_id) SELECT o.member_sub, i.course_id, o.id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = ? AND o.status = 'opened'")
         .bind(id),
-      notify(ctx.db, { sub: order.member_sub }, order.total_twd === 0 ? "報名審核通過，課程已開通" : action === "vip" ? "報名審核通過（VIP 免繳費），課程已開通" : "繳費確認完成，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", order.total_twd === 0 ? "報名審核通過，課程已開通" : action === "vip" ? "報名審核通過（VIP 免繳費），課程已開通" : "繳費確認完成，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, `/orders/${id}`),
     );
   } else if (action === "reject" || action === "revoke") {
     statements.push(
@@ -395,12 +393,12 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
         .prepare(`UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ?${action === "revoke" ? ", revoked_at = ?" : ""} WHERE id = ? AND ${guard}`)
         .bind(reasonText, s.sub, now, ...(action === "revoke" ? [now] : []), id),
       ...(action === "revoke" ? [ctx.db.prepare("DELETE FROM enrollments WHERE source_order_id = ?").bind(id)] : []),
-      notify(ctx.db, { sub: order.member_sub }, action === "revoke" ? "課程開通已撤銷" : "報名已退回", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", action === "revoke" ? "課程開通已撤銷" : "報名已退回", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
     );
   } else {
     statements.push(
       ctx.db.prepare(`UPDATE orders SET deferred = 1, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ? WHERE id = ? AND ${guard}`).bind(reasonText, s.sub, now, id),
-      notify(ctx.db, { sub: order.member_sub }, "報名延後審核", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", "報名延後審核", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
     );
   }
   statements.push(event(ctx.db, id, actor, action, { reason: code, message, note }), audit(ctx.db, s.sub, `order.${action}`, "order", id, code ?? ""));
@@ -420,11 +418,11 @@ export async function addOrderEvent(ctx: Ctx, id: string, body: Record<string, u
   if (!message && !note) fail(400, "empty", "請輸入內容");
   const actor = { sub: s.sub, name: s.name, title: reviewer ? titleOf(s, await dutyOf(ctx, s)) : "學員" };
   const statements = [event(ctx.db, id, actor, message ? "message" : "note", { message, note })];
-  if (message && reviewer) statements.push(notify(ctx.db, { sub: order.member_sub }, "報名有新留言", `${actor.title} ${actor.name}：${message}`, `/orders/${id}`));
+  if (message && reviewer) statements.push(notify(ctx.db, { sub: order.member_sub }, "order_msg", "報名有新留言", `${actor.title} ${actor.name}：${message}`, `/orders/${id}`));
   if (message && !reviewer) {
     // 學員留言：通知處理過這筆報名的審核人員；還沒有人處理時，審核人員會在審核清單看到。
     const { results } = await ctx.db.prepare("SELECT DISTINCT actor_sub FROM order_events WHERE order_id = ? AND actor_sub <> ? AND action <> 'submit'").bind(id, s.sub).all<{ actor_sub: string }>();
-    for (const r of results) statements.push(notify(ctx.db, { sub: r.actor_sub }, "學員在報名紀錄留言", `${s.name}：${message}`, `/admin/orders/${id}`));
+    for (const r of results) statements.push(notify(ctx.db, { sub: r.actor_sub }, "order_msg", "學員在報名紀錄留言", `${s.name}：${message}`, `/admin/orders/${id}`));
   }
   await ctx.db.batch(statements);
   return orderDetail(ctx, id);

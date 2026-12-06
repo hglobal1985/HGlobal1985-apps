@@ -43,7 +43,9 @@ test("留言板：登入才能看與留言；檢舉通知總部一次；封鎖�
   assert.equal((await call("POST", `/comments/${bad.id}/report`, { token: b, body: {} })).status, 400, "不能檢舉自己");
   await call("POST", `/comments/${bad.id}/report`, { token: a, body: { reason: "廣告" } });
   await call("POST", `/comments/${bad.id}/report`, { token: a, body: { reason: "廣告" } });
-  assert.equal((await call<Notice[]>("GET", "/notifications", { token: admin })).data.filter((n) => n.title === "有留言被檢舉").length, 1);
+  // 被檢舉的留言是總部的待辦（杜杜龍 2026-12-06），不是通知。
+  assert.equal((await call<{ comments: number }>("GET", "/my/tasks", { token: admin })).data.comments, 1);
+  assert.equal((await call<Notice[]>("GET", "/notifications", { token: admin })).data.length, 0);
   // 封鎖：a 不再看到 b 的留言；b 自己仍看得到
   await call("POST", `/comments/${bad.id}/block`, { token: a });
   assert.deepEqual((await call<CourseComment[]>("GET", "/courses/start/comments", { token: a })).data.map((c) => c.body), ["這堂課很棒"]);

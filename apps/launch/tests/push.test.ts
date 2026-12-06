@@ -75,11 +75,11 @@ test("手機推播：訂閱、站內通知自動推播（加密內容手機解�
 
     // 已推過的不會重推
     assert.equal(await flushPushes(env), 0);
-    // 報名付費課 → 總部管理員的通知：管理員沒開推播就不推；學員自己的「報名已送出」會推
+    // 報名付費課 → 總部的「有新待辦」推播：管理員沒開推播就不推；學員自己剛報名不再通知自己（杜杜龍 2026-12-06）
     const paid = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "推播付費課", teacher: "王", priceTwd: 500, status: "published" })).data;
     sent.length = 0;
     await call<Order[]>("POST", "/orders", student, { courseIds: [paid.id] });
-    assert.equal(sent.length, 1, "只推給有開推播的學員本人");
+    assert.equal(sent.length, 0, "沒有人該收到推播");
 
     // 裝置失效（410）→ 自動刪除訂閱
     status = 410;

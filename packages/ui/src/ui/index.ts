@@ -5,7 +5,7 @@ export { Icon, type IconName } from "./icon";
 export { Screen } from "./screen";
 export { Card } from "./card";
 export { Button } from "./button";
-export { Pill } from "./pill";
+export { Pill, type PillTone } from "./pill";
 export { SheetAction } from "./sheet-action";
 export { Section } from "./section";
 export { Fold } from "./fold";

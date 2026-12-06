@@ -1,7 +1,7 @@
 /** 行動大學 API 路由：食譜（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { BODY_MAX, CATEGORY_MAX, cleanBody, cleanTitle as cleanRecipeTitle, assignNumber, deleteRecipe, listRecipes, newId as newRecipeId, purgeStaleDrafts } from "../recipes.ts";
 import { lookupLegalNames, lookupCenterLabels, staffSearch, centerKey } from "../central.ts";
-import { audit, fail, notify, pubUrl, readJson, recipeDetail, recipeManager, recipeRow, requireMember, requireRecipeEdit, requireSuperAdmin } from "../api-core.ts";
+import { adminSubs, audit, fail, notify, notifyEach, pubUrl, readJson, recipeDetail, recipeManager, recipeRow, requireMember, requireRecipeEdit, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const recipesRoutes: [string, RegExp, Handler][] = [
@@ -50,7 +50,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ctx.db.prepare("UPDATE recipes SET title = ?, category_id = ?, body = ?, status = ?, updated_at = datetime('now') WHERE id = ?").bind(title, categoryId, body, status, id),
         audit(ctx.db, s.sub, "recipe.save", "recipe", id!, status),
-        ...(submitted ? [notify(ctx.db, { role: "admin" }, "有新的食譜投稿，等待審核", `${s.name ?? "會員"} 投稿了「${title}」，請到食譜專區審核。`, `/recipe/${id}`)] : []),
+        ...(submitted ? notifyEach(ctx.db, await adminSubs(ctx.db), "task", "有新的食譜投稿，等待審核", `${s.name ?? "會員"} 投稿了「${title}」，請到食譜專區審核。`, `/recipe/${id}`) : []),
       ]);
       if (b.finish === true && row.status === "draft") await assignNumber(ctx.db, id!);
       return recipeDetail(ctx, await recipeRow(ctx, id!));
@@ -68,7 +68,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ctx.db.prepare("UPDATE recipes SET status = 'published', updated_at = datetime('now') WHERE id = ?").bind(id),
         audit(ctx.db, s.sub, "recipe.approve", "recipe", id!),
-        notify(ctx.db, { sub: row.author_sub }, "你投稿的食譜已通過審核", `「${row.title}」已經發佈，所有人都看得到了。`, `/recipe/${id}`),
+        notify(ctx.db, { sub: row.author_sub }, "recipe", "你投稿的食譜已通過審核", `「${row.title}」已經發佈，所有人都看得到了。`, `/recipe/${id}`),
       ]);
       return { ok: true };
     },

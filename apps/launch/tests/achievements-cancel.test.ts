@@ -80,8 +80,12 @@ test("學習成就：超級管理員設定條件、會員完成課程後自動�
   assert.ok(byName("分享達人").earnedAt);
   assert.equal(byName("學習達人").earned, false);
   assert.ok(byName("學習達人").current < 50);
-  const notes = (await call<{ title: string; link: string }[]>("GET", "/notifications", { token: student })).data;
-  assert.ok(notes.some((n) => n.title === "獲得學習徽章" && n.link === "/achievements"));
+  const notes = (await call<{ type: string; title: string; link: string; count: number }[]>("GET", "/notifications", { token: student })).data;
+  // 同一天拿到的徽章合併成一則（杜杜龍 2026-12-06）。
+  const badge = notes.filter((n) => n.type === "badge");
+  assert.equal(badge.length, 1, "今天的徽章只有一則");
+  assert.equal(badge[0]!.link, "/achievements");
+  assert.ok(badge[0]!.count === 1 ? badge[0]!.title === "獲得學習徽章" : badge[0]!.title === `獲得 ${badge[0]!.count} 枚學習徽章`);
   // 停用、修改、刪除
   const id = defs[0]!.id;
   await call("PATCH", `/admin/achievements/${id}`, { token: admin, body: { active: false } });
@@ -89,14 +93,14 @@ test("學習成就：超級管理員設定條件、會員完成課程後自動�
   assert.equal((await call("DELETE", `/admin/achievements/${id}`, { token: admin })).status, 200);
 });
 
-test("會員刪除帳號：審核員收到的相關通知一併清掉（不會留下點了找不到的通知）", async () => {
+test("會員刪除帳號：審核員的待辦一併消失（不會留下點了找不到的報名）", async () => {
   const { call, login } = setup();
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   const paid = await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "付費課", priceTwd: 500, status: "published" } });
   const [o] = (await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: [paid.data.id] } })).data;
-  const before = (await call<{ link: string }[]>("GET", "/notifications", { token: admin })).data;
-  assert.ok(before.some((n) => n.link === `/admin/orders/${o!.id}`), "審核員有收到通知");
+  const before = (await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data;
+  assert.ok(before.reviews.some((r) => r.id === o!.id), "審核員的待辦有這筆報名");
   assert.equal((await call("DELETE", "/me", { token: student })).status, 200);
-  const after = (await call<{ link: string }[]>("GET", "/notifications", { token: admin })).data;
-  assert.equal(after.some((n) => n.link.includes(o!.id)), false, "相關通知已清掉");
+  const after = (await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data;
+  assert.equal(after.reviews.some((r) => r.id === o!.id), false, "報名刪除後待辦自動消失");
 });

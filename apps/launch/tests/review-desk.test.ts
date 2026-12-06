@@ -36,9 +36,9 @@ test("審核窗口：邀請網址（一次性、24 小時）指定會員、可�
   assert.equal((await call("POST", `/review-invites/${token}/accept`, desk)).status, 200, "自己再按一次沒關係");
   assert.equal((await call("POST", `/review-invites/${token}/accept`, taichung)).status, 410, "一次性：別人不能再用");
 
-  // 有人報名 → 指定的審核人員收到通知、看得到、可以審核
+  // 有人報名 → 出現在指定審核人員的待辦、看得到、可以審核
   const [order] = (await call<Order[]>("POST", "/orders", taipei, { courseIds: [id] })).data;
-  assert.ok((await call<Notice[]>("GET", "/notifications", desk)).data.some((n) => n.title === "有新的報名待審核"));
+  assert.deepEqual((await call<{ reviews: Order[] }>("GET", "/my/tasks", desk)).data.reviews.map((o) => o.id), [order!.id]);
   assert.deepEqual((await call<Order[]>("GET", "/admin/orders", desk)).data.map((o) => o.id), [order!.id]);
 
   let deskView = (await call<ReviewDesk>("GET", `/admin/courses/${id}/review-desk`, admin)).data;

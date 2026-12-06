@@ -1,11 +1,11 @@
 /** 行動大學 API 路由：我的：會員資料、我的清單、我的書櫃、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
-import { iconText, type Duty, type Notice, NOTICE_KINDS, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
+import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, NOTICE_KINDS, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralDeleteAccount, lastSharerError, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
-import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, emailKindsOf, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, noticeCategory, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, emailKindsOf, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
@@ -408,7 +408,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       // 只結算這個功能的徽章（便宜），達成就通知；其他徽章等會員打開學習成就頁再算。
       const defs = await ctx.db.prepare("SELECT a.id, a.name, a.icon, a.description FROM achievements a WHERE a.active = 1 AND a.condition_type = 'feature_used' AND a.feature = ? AND NOT EXISTS (SELECT 1 FROM member_achievements m WHERE m.member_sub = ? AND m.achievement_id = a.id) AND (SELECT count FROM feature_uses WHERE member_sub = ? AND feature = ?) >= a.threshold").bind(feature, s.sub, s.sub, feature).all<{ id: string; name: string; icon: string; description: string }>();
       if (defs.results.length)
-        await ctx.db.batch(defs.results.flatMap((a) => [ctx.db.prepare("INSERT OR IGNORE INTO member_achievements (member_sub, achievement_id) VALUES (?, ?)").bind(s.sub, a.id), notify(ctx.db, { sub: s.sub }, "獲得學習徽章", `${iconText(a.icon)} ${a.name}：${a.description}`, "/achievements")]));
+        await ctx.db.batch(defs.results.flatMap((a) => [ctx.db.prepare("INSERT OR IGNORE INTO member_achievements (member_sub, achievement_id) VALUES (?, ?)").bind(s.sub, a.id), ...badgeNotice(ctx.db, s.sub, a)]));
       return { ok: true };
     },
   ],
@@ -417,23 +417,41 @@ export const myRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/notifications$/,
     async (ctx) => {
+      // 通知清單（杜杜龍 2026-12-06 重新規劃）：只有寄給自己的、不含「有新待辦」推播用的那種；種類建立時就標好，合併過的依次數改標題。
       const s = requireMember(ctx);
       const n = noticeScope(s);
       const { results } = await ctx.db
-        // order_status：「有新的報名待審核」連到 /admin/orders/<報名編號>、申請人的「報名已送出，等待審核」連到 /orders/<報名編號>（杜杜龍 2026-12-05：兩種都要置頂），用那筆報名現在的狀態判斷有沒有處理過（杜杜龍 2026-11-23）。
-        .prepare(`SELECT id, title, body, link, read_at, created_at, (SELECT o.status FROM orders o WHERE (notifications.link LIKE '/admin/orders/%' AND o.id = substr(notifications.link, 15)) OR (notifications.link LIKE '/orders/%' AND o.id = substr(notifications.link, 9))) AS order_status FROM notifications WHERE ${n.sql} ORDER BY created_at DESC LIMIT 100`)
+        .prepare(`SELECT id, type, title, body, link, read_at, created_at, cnt FROM notifications WHERE ${n.sql} ORDER BY created_at DESC LIMIT 300`)
         .bind(...n.args)
-        .all<{ id: string; title: string; body: string; link: string; read_at: string | null; created_at: string; order_status: string | null }>();
+        .all<{ id: string; type: string; title: string; body: string; link: string; read_at: string | null; created_at: string; cnt: number }>();
       return results.map((x): Notice => {
-        const category = noticeCategory(x.title, x.link);
-        // 審核相關而且還沒處理：待審報名的通知看那筆報名是不是還在待審（就算已讀也算）；其他審核通知（結果、申請進度…）看有沒有讀過。
-        // 報名相關的通知（待審核、已送出、學員回報繳費方式、繳費確認開通…，連到報名紀錄的）一律置頂，不論已讀或報名處理到哪（杜杜龍 2026-12-05）。
-        const orderNotice = /^\/(admin\/)?orders\//.test(x.link);
-        const pending = category === "review" && (orderNotice || !x.read_at);
-        return { id: x.id, title: x.title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, category, ...(pending ? { pending: true } : {}) };
+        const type: NoticeType = isNoticeType(x.type) ? x.type : "system";
+        const count = x.cnt || 1;
+        const title = count > 1 ? (type === "badge" ? `獲得 ${count} 枚學習徽章` : type === "course_update" ? `${x.title}（共 ${count} 次更新）` : x.title) : x.title;
+        return { id: x.id, type, group: NOTICE_TYPES[type].group, title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, count };
       });
     },
   ],
+  [
+    "GET",
+    /^\/my\/tasks$/,
+    async (ctx) => myTasks(ctx),
+  ],
+  [
+    "GET",
+    /^\/notice-log$/,
+    async (ctx) => {
+      // 發送紀錄（取代「已送出〇〇通知」）：自己發出的；超級管理員看全部。最近 100 筆。
+      const s = requireMember(ctx);
+      const all = s.role === "admin";
+      const { results } = await ctx.db
+        .prepare(`SELECT id, title, link, sent, merged, created_at, actor_name FROM notice_log ${all ? "" : "WHERE actor_sub = ?"} ORDER BY created_at DESC LIMIT 100`)
+        .bind(...(all ? [] : [s.sub]))
+        .all<{ id: string; title: string; link: string; sent: number; merged: number; created_at: string; actor_name: string }>();
+      return results.map((r): NoticeLogItem => ({ id: r.id, title: r.title, link: r.link, sent: r.sent, merged: r.merged, createdAt: r.created_at, byName: r.actor_name }));
+    },
+  ],
+
   [
     "POST",
     /^\/library-invites\/([\w-]{6,40})\/accept$/,
@@ -654,14 +672,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const rank = changes.find((c) => c.key === "rank");
         if (rank) await write(rank);
       }
-      // 送出申請的紀錄（杜杜龍 2026-11-19）：每個需要審核的欄位留一筆，申請人的通知頁也留一則「已送出」。
+      // 送出申請的紀錄（杜杜龍 2026-11-19）：每個需要審核的欄位留一筆。申請人自己不再收到「已送出」通知（杜杜龍 2026-12-06 第 2 題），有結果才通知。
       for (const c of pendingKeys) {
         const label = REVIEW_FIELD_LABEL[c.key];
         if (!label || !c.value) continue;
-        await ctx.db.batch([
-          ctx.db.prepare("INSERT INTO review_log (id, field_key, field_label, applicant_sub, applicant_name) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), c.key, label, s.sub, s.name),
-          notify(ctx.db, { sub: s.sub }, `已送出「${label}」申請，等待審核`, "審核結果會通知你，也會保留在這裡", "/notices"),
-        ]).catch(() => undefined);
+        await ctx.db.prepare("INSERT INTO review_log (id, field_key, field_label, applicant_sub, applicant_name) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), c.key, label, s.sub, s.name).run().catch(() => undefined);
       }
       forgetMember(s.sub);
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
@@ -743,7 +758,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 「傳一則測試通知給我」：建立一則站內通知，送出後會自動推播到自己所有已開啟的裝置。
       const s = requireMember(ctx);
-      await notify(ctx.db, { sub: s.sub }, "推播測試", "看到這則就代表手機推播已經開好了 🎉", "/notices").run();
+      await notify(ctx.db, { sub: s.sub }, "system", "推播測試", "看到這則就代表手機推播已經開好了 🎉", "/notices").run();
       // 回報這個帳號有幾支裝置開了推播（共用的推播設定卡會顯示「已送出到 N 支裝置」；0 支就提示重新開啟）。
       const devices = (await ctx.db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE member_sub = ?").bind(s.sub).first<{ n: number }>())?.n ?? 0;
       return { devices, ok: devices };

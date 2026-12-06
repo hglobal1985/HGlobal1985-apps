@@ -24,12 +24,15 @@ function setup() {
   return { raw, call, login, env };
 }
 const titles = (n: Notice[]) => n.map((x) => x.title);
+/** 「有新待辦」的推播用通知（type = task，不進通知清單；杜杜龍 2026-12-06）寄給了誰。 */
+const taskTitles = async (env: Env, sub: string) => (await env.DB.prepare("SELECT title FROM notifications WHERE recipient_sub = ? AND type = 'task'").bind(sub).all<{ title: string }>()).results.map((r) => r.title);
 
 test("審核群組：依中心通知窗口與會長；只能審核自己中心；學員看得到收費窗口與處理紀錄", async () => {
-  const { call, login } = setup();
+  const { call, login, env } = setup();
   const [admin, desk, pres, taipei, taichung, outsider] = await Promise.all(["demo-admin", "demo-desk", "demo-president", "demo-student", "demo-silver", "demo-outsider"].map(login));
-  // 窗口先登入過（名單才有姓名）
+  // 窗口先登入過（名單才有姓名）；會長、總部打開過 App（登入時記下職務，通知才找得到人）
   await call("GET", "/me", { token: desk });
+  await Promise.all([admin, pres].map((t) => call("GET", "/me", { token: t })));
   assert.equal((await call("POST", "/admin/review-groups", { token: desk, body: { name: "x" } })).status, 403);
   let groups = (await call<ReviewGroup[]>("POST", "/admin/review-groups", { token: admin, body: { name: "分享課" } })).data;
   const gid = groups[0].id;
@@ -43,14 +46,15 @@ test("審核群組：依中心通知窗口與會長；只能審核自己中心�
 
   // 台北學員報名 → 通知台北窗口與台北會長，不通知總部
   const [o1] = (await call<Order[]>("POST", "/orders", { token: taipei, body: { courseIds: ["share"] } })).data;
-  assert.ok(titles((await call<Notice[]>("GET", "/notifications", { token: desk })).data).includes("有新的報名待審核"));
-  assert.ok(titles((await call<Notice[]>("GET", "/notifications", { token: pres })).data).includes("有新的報名待審核"));
-  assert.equal((await call<Notice[]>("GET", "/notifications", { token: admin })).data.length, 0, "總部不被一般報名通知打擾");
+  assert.ok((await taskTitles(env, "demo-desk")).includes("有新的報名待審核"));
+  assert.ok((await taskTitles(env, "demo-president")).includes("有新的報名待審核"));
+  assert.equal((await taskTitles(env, "demo-admin")).length, 0, "總部不被一般報名通知打擾");
+  assert.deepEqual(titles((await call<Notice[]>("GET", "/notifications", { token: desk })).data), ["你已被指派為課程報名審核人員"], "待辦不進通知清單");
+  assert.deepEqual((await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: desk })).data.reviews.map((o) => o.id), [o1.id]);
   // 台中學員（該中心沒有窗口）與非寰宇學員 → 通知總部
   const [o2] = (await call<Order[]>("POST", "/orders", { token: taichung, body: { courseIds: ["share"] } })).data;
   const [o3] = (await call<Order[]>("POST", "/orders", { token: outsider, body: { courseIds: ["share"] } })).data;
-  const hq = titles((await call<Notice[]>("GET", "/notifications", { token: admin })).data);
-  assert.ok(hq.includes("有新的報名待審核（該中心尚未設定窗口）") && hq.includes("有新的報名待審核（非寰宇系統學員）"));
+  assert.deepEqual((await taskTitles(env, "demo-admin")).sort(), ["有新的報名待審核", "有新的報名待審核"]);
 
   // 範圍：窗口與會長只看得到台北；總部看得到全部，並可篩選非寰宇
   assert.deepEqual((await call<Order[]>("GET", "/admin/orders", { token: desk })).data.map((o) => o.id), [o1.id]);
@@ -315,10 +319,10 @@ test("回報繳費方式：四種方式各自的必填欄位、只有本人能�
   const list = last.data.payments!;
   assert.deepEqual(list.map((p) => p.method), ["cash", "transfer", "friend", "linepay"]);
   assert.deepEqual([list[1]!.last5, list[2]!.friendName, list[3]!.paidAt?.slice(0, 16)], ["12345", "王小明", "2026-11-14T06:30"]);
-  // 審核人員（管理員）看得到，並收到通知
+  // 審核人員（管理員）看得到；待辦卡片帶著回報紀錄（杜杜龍 2026-12-06）
   assert.equal((await call<Order>("GET", `/orders/${o.id}`, { token: admin })).data.payments!.length, 4);
-  const notices = (await call<Notice[]>("GET", "/notifications", { token: admin })).data;
-  assert.ok(notices.some((n) => n.title.startsWith("學員回報了繳費方式")));
+  const task = (await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data.reviews.find((r) => r.id === o.id);
+  assert.equal(task?.payments?.length, 4);
   // 刪除回報：只有本人、待審核時
   const gone = list[0]!.id;
   assert.equal((await call("DELETE", `/orders/${o.id}/payments/${gone}`, { token: other })).status, 404);

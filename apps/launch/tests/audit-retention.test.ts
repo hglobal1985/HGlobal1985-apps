@@ -19,17 +19,17 @@ test("稽核紀錄保存 3 個月；付費相關（order）與留言（comment�
   assert.deepEqual(left, ["b", "c", "d", "e"]);
 });
 
-test("站內通知：已讀半年、未讀一年後刪除；付費相關（報名紀錄）永久保留", async () => {
+test("站內通知：一律 90 天後刪除；有新待辦的推播用通知 7 天後刪除（杜杜龍 2026-12-06）", async () => {
   const db = createTestDb();
   const ago = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
-  const add = (id: string, link: string, at: string, read: string | null) =>
-    db.prepare("INSERT INTO notifications (id, recipient_sub, title, link, read_at, created_at) VALUES (?, 'm', 't', ?, ?, ?)").bind(id, link, read, at).run();
-  await add("read-old", "/course/x", ago(200), ago(199));
-  await add("read-new", "/course/x", ago(30), ago(29));
-  await add("unread-200", "/course/x", ago(200), null);
-  await add("unread-400", "/course/x", ago(400), null);
-  await add("order-old", "/orders/abc", ago(800), ago(799));
-  assert.equal(await pruneNotifications(db), 2);
+  const add = (id: string, type: string, at: string, read: string | null) =>
+    db.prepare("INSERT INTO notifications (id, recipient_sub, type, title, link, read_at, created_at) VALUES (?, 'm', ?, 't', '/x', ?, ?)").bind(id, type, read, at).run();
+  await add("read-old", "course_update", ago(100), ago(99));
+  await add("unread-old", "order", ago(95), null);
+  await add("recent", "order", ago(30), null);
+  await add("task-old", "task", ago(10), null);
+  await add("task-new", "task", ago(2), null);
+  assert.equal(await pruneNotifications(db), 3);
   const left = (await db.prepare("SELECT id FROM notifications ORDER BY id").all<{ id: string }>()).results.map((r) => r.id);
-  assert.deepEqual(left, ["order-old", "read-new", "unread-200"]);
+  assert.deepEqual(left, ["recent", "task-new"]);
 });

@@ -4,7 +4,6 @@ import { View } from "react-native";
 import { api, REVIEW_REASONS, type Order, type ReviewAction, type ReviewReason } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
 import { OrderTimeline } from "@/features/orders/timeline";
-import { WebOnly } from "@/features/web-only";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, ErrorView, Field, LoadingView, NoticeBox, Screen, Section } from "@/ui";
@@ -121,8 +120,7 @@ function Review() {
 
 export default function ReviewScreen() {
   return (
-    <WebOnly>
-      <Review />
-    </WebOnly>
+    // 審核開放在 App 裡做（杜杜龍 2026-12-06 第 7 題）。
+    <Review />
   );
 }

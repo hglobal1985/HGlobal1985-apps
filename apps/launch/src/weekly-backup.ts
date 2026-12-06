@@ -4,7 +4,7 @@
  * 資料表與欄位明確列在 LAUNCH_BACKUP_TABLES；新資料表預設不備份，要備份就加進來並更新測試（tests/weekly-backup.test.ts 會檢查欄位真的存在、沒有敏感欄位）。
  * 不含：登入與暫存（sessions、各種 ticket、驗證用資料）、Google 雲端授權（drive_link）、書櫃密碼雜湊、課程邀請碼、推播訂閱、
  *   中央快取（member_profiles、member_contacts、central_snapshots）、統計與用量、搜尋向量與逐字稿、Amway 資料；圖檔與附件本體本來就在 R2。
- * 失敗時寫日誌並發站內通知給管理員（notifications，recipient_role = admin；推播照既有流程）。
+ * 失敗時寫日誌並發站內通知給每位總部管理員（notifications，type = system；推播照既有流程）。
  */
 import { runWeeklyBackup, taipeiNow, type BackupBucket, type BackupConfig, type BackupDb } from "../../../packages/server-shared/src/weekly-backup.ts";
 import { APP_ID, fetchEcoBackupConfig } from "./central.ts";
@@ -52,9 +52,10 @@ export async function runLaunchBackup(env: Env, now: Date, config?: BackupConfig
     config: cfg,
     now,
     onFailure: async ({ date }) => {
+      // 每位總部管理員各一則（杜杜龍 2026-12-06 通知重新規劃：不再有共用的角色通知）。
       await db
-        .prepare("INSERT INTO notifications (id, recipient_sub, recipient_role, recipient_center_key, title, body, link) VALUES (?, NULL, 'admin', NULL, ?, ?, ?)")
-        .bind(crypto.randomUUID(), "每週備份失敗", `${date} 的每週備份沒有完成，請盡快請開發人員檢查（備份只存在 R2，不會影響使用）。`, "/notices")
+        .prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link) SELECT lower(hex(randomblob(16))), member_sub, 'system', ?, ?, ? FROM member_contacts WHERE is_admin = 1")
+        .bind("每週備份失敗", `${date} 的每週備份沒有完成，請盡快請開發人員檢查（備份只存在 R2，不會影響使用）。`, "/notices")
         .run();
     },
   });
