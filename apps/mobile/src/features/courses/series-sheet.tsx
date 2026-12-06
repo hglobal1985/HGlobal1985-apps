@@ -188,7 +188,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
               </SheetThumb>
             }
             // 素材：清單卡名稱＋素材數量（只顯示數字）；課程梯次：日期＋名稱＋狀態標籤（杜杜龍 2026-11-18）
-            title={x.isList ? x.title : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId)}
+            title={x.isList ? stripText(x.title, opt.strip) : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId)}
             subtitle={x.isList ? undefined : opt.title === "name" ? sheetDate(x, currentId) : stripText(x.title, opt.strip)}
             fitTitle={!x.isList && opt.title === "date"}
             fitSubtitle={!x.isList && opt.title === "name"}
