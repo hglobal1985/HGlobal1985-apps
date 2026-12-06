@@ -48,30 +48,30 @@ test("課程專屬網址：中心縮寫＋英譯主講人-編號；同一主講�
   const admin = await login("demo-admin");
   const mk = async (title: string, teacher: string, hostUnit = "南京 062") => (await call<CourseDetail>("POST", "/admin/courses", admin, { title, teacher, hostUnit })).data;
   const c0 = await mk("早先建立", "王小明");
-  assert.equal(c0.shortPath, null, "中心還沒設縮寫＝沒有專屬網址");
+  assert.equal(c0.pagePath, null, "中心還沒設縮寫＝沒有專屬網址");
   assert.equal((await call("PUT", "/admin/short-links", admin, { kind: "center", value: "南京 062", slug: "nj" })).status, 200);
   const c1 = await mk("第一場", "王小明");
   const c2 = await mk("第二場", "王小明");
   const other = await mk("別人", "李華");
   const noTeacher = await mk("沒有主講人", "");
-  assert.equal((await call<CourseDetail>("GET", `/courses/${c0.id}`, admin)).data.shortPath, "nj/wang-xiaoming-1", "設定縮寫後自動補上，依建立順序編號");
-  assert.equal((await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.shortPath, "nj/wang-xiaoming-2");
-  assert.equal(c2.shortPath, "nj/wang-xiaoming-3");
-  assert.equal(other.shortPath, "nj/li-hua-1");
-  assert.equal(noTeacher.shortPath, null);
+  assert.equal((await call<CourseDetail>("GET", `/courses/${c0.id}`, admin)).data.pagePath, "nj/wang-xiaoming-1", "設定縮寫後自動補上，依建立順序編號");
+  assert.equal((await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.pagePath, "nj/wang-xiaoming-2");
+  assert.equal(c2.pagePath, "nj/wang-xiaoming-3");
+  assert.equal(other.pagePath, "nj/li-hua-1");
+  assert.equal(noTeacher.pagePath, null);
   await call("PATCH", `/admin/courses/${c1.id}`, admin, { teacher: "別人" });
   // 改主講人（英譯不同）＝專屬網址跟著換（杜杜龍 2026-11-17）；舊網址變別名，照樣開得到同一門課。
-  const renamed = (await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.shortPath;
+  const renamed = (await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.pagePath;
   assert.ok(renamed && renamed !== "nj/wang-xiaoming-2" && renamed.startsWith("nj/") && renamed.endsWith("-1"), `主講人改了網址要換，實際：${renamed}`);
   assert.equal((await call<{ courseId: string }>("GET", "/short-links/nj/wang-xiaoming-2")).data.courseId, c1.id, "舊網址仍然有效");
   assert.equal((await call<{ courseId: string }>("GET", `/short-links/${renamed}`)).data.courseId, c1.id);
   await call("PATCH", `/admin/courses/${c1.id}`, admin, { teacher: "別人 " });
-  assert.equal((await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.shortPath, renamed, "英譯結果一樣就不再改網址");
+  assert.equal((await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data.pagePath, renamed, "英譯結果一樣就不再改網址");
   const found = await call<{ courseId: string }>("GET", "/short-links/nj/wang-xiaoming-2");
   assert.equal(found.data.courseId, c1.id);
   assert.equal((await call("GET", "/short-links/nj/wang-xiaoming-099")).status, 404);
   await call("PATCH", `/admin/courses/${c2.id}`, admin, { hostUnit: "台北 001" });
-  assert.equal((await call<CourseDetail>("GET", `/courses/${c2.id}`, admin)).data.shortPath, null, "換到沒有縮寫的中心＝沒有網址");
+  assert.equal((await call<CourseDetail>("GET", `/courses/${c2.id}`, admin)).data.pagePath, null, "換到沒有縮寫的中心＝沒有網址");
 });
 
 test("課程專屬網址：縮寫照設定的大小寫顯示、輸入不分大小寫；總部（沒有主辦中心）課程用 hq", async () => {
@@ -82,9 +82,12 @@ test("課程專屬網址：縮寫照設定的大小寫顯示、輸入不分大�
   const a = await mk("中心課", "王小明", "南京 062");
   const h1 = await mk("總部課一", "王儷凱", "寰宇總部");
   const h2 = await mk("總部課二", "王儷凱", "寰宇總部");
-  assert.equal(a.shortPath, "NJ/wang-xiaoming-1", "照設定的大小寫顯示");
-  assert.equal(h1.shortPath, "hq/wang-likai-1", "總部課程用 hq");
-  assert.equal(h2.shortPath, "hq/wang-likai-2", "總部同一主講人依序編號");
+  assert.equal(a.pagePath, "NJ/wang-xiaoming-1", "照設定的大小寫顯示");
+  assert.equal(h1.pagePath, "hq/wang-likai-1", "總部課程用 hq");
+  assert.equal(h2.pagePath, "hq/wang-likai-2", "總部同一主講人依序編號");
+  // 短網址只有一層（杜杜龍 2026-12-06）：課程卡沒勾指導單位＝中心縮寫；總部主辦（沒有主辦中心）沒有一層短網址。
+  assert.equal(a.shortPath, "NJ", "沒勾指導單位＝中心卡短網址（一層）");
+  assert.equal(h1.shortPath, null, "沒有主辦中心＝沒有一層短網址");
   for (const path of ["NJ/wang-xiaoming-1", "nj/wang-xiaoming-1", "Nj/WANG-XIAOMING-1"]) assert.equal((await call<{ courseId: string }>("GET", `/short-links/${path}`)).data.courseId, a.id, path);
   for (const path of ["hq/wang-likai-2", "HQ/Wang-Likai-002"]) assert.equal((await call<{ courseId: string }>("GET", `/short-links/${path}`)).data.courseId, h2.id, path);
   // 舊的補零網址仍可開（相容已分享出去的連結）。

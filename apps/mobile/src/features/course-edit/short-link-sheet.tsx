@@ -26,9 +26,11 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const links = useApi<ShortLinkItem[]>("/admin/short-links");
   const changed = () => (links.reload(), invalidate()); // 改完連同課程資料一起重讀，邀請、分享、網址列馬上換新
   const find = (kind: ShortLinkItem["kind"], value: string, alt?: string): ShortLinkItem => links.data?.find((i) => i.kind === kind && (i.value === value || (alt && i.value === alt))) ?? { kind, value, slug: null };
-  // 勾了「指導單位：寰宇總部」的課程不是中心課程，不出現中心的短網址（杜杜龍 2026-12-06）。
-  const centerItem = course.hostCenter && course.guidanceUnit !== HQ_UNIT ? find("center", course.hostCenter, course.hostUnit) : null;
+  // 短網址只有一層（杜杜龍 2026-12-06）：有勾「指導單位：寰宇總部」→ 用系列卡的短網址（沒設定系列才用中心卡）；沒勾 → 一律用中心卡短網址。
+  const guidance = course.guidanceUnit === HQ_UNIT;
   const seriesItem = course.series ? find("series", course.series) : null;
+  const useSeries = guidance && !!seriesItem?.slug;
+  const centerItem = !useSeries && course.hostCenter ? find("center", course.hostCenter, course.hostUnit) : null;
 
   const [seriesSlug, setSeriesSlug] = useState<string | null>(null); // null＝還沒動過，顯示目前存的
   const [matUrl, setMatUrl] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
             ) : (
               <View style={boxStyle}>
                 <AppText variant="callout" style={{ fontWeight: "800" }}>這種卡的網址由系統自動產生</AppText>
-                <AppText variant="caption" tone="muted">課程卡的短網址＝「主辦中心縮寫／主講人英文名-編號」（例：nj/wang-xiaoming-1），主辦中心或主講人改了會自動更新、舊網址仍有效，不用手動設定。要設定的是「中心縮寫」，在下方「其他網址」。</AppText>
+                <AppText variant="caption" tone="muted">課程卡的短網址只有一層：有勾「指導單位」且有設定系列＝系列縮寫（例：/Travel）；沒勾指導單位、或沒設定系列＝主辦中心縮寫（例：/136）。縮寫在下方「其他網址」設定，舊網址仍有效。</AppText>
               </View>
             )}
 
@@ -125,20 +127,20 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
             </Pressable>
             {adv ? (
               <View style={{ gap: space.lg }}>
-                <AppText variant="caption" tone="muted">下面是「整頁」的網址（不是這張卡）：打開的是系列頁、中心專屬頁，同系列／同中心的所有卡共用。</AppText>
-                {seriesItem && !course.isList ? (
+                <AppText variant="caption" tone="muted">下面是這張卡實際使用的那一層短網址（打開的是系列頁或中心專屬頁，同系列／同中心的所有卡共用）。</AppText>
+                {useSeries && seriesItem && !course.isList ? (
                   <View style={{ gap: space.xs }}>
-                    <AppText variant="caption" tone="muted">{`系列卡的網址（「${course.series}」系列，同系列所有課程共用）`}</AppText>
+                    <AppText variant="caption" tone="muted">{`這張卡用的短網址：系列卡（「${course.series}」系列，有勾指導單位）`}</AppText>
                     <ShortLinkRow item={seriesItem} onChanged={changed} />
                   </View>
                 ) : null}
                 {centerItem ? (
                   <View style={{ gap: space.xs }}>
-                    <AppText variant="caption" tone="muted">主辦中心的專屬頁</AppText>
+                    <AppText variant="caption" tone="muted">這張卡用的短網址：主辦中心卡</AppText>
                     <ShortLinkRow item={centerItem} onChanged={changed} />
                   </View>
                 ) : null}
-                {!centerItem && !(seriesItem && !course.isList) ? <AppText tone="muted">這張卡沒有系列或主辦中心。</AppText> : null}
+                {!centerItem && !(useSeries && !course.isList) ? <AppText tone="muted">這張卡沒有主辦中心，也沒有可用的系列。</AppText> : null}
               </View>
             ) : null}
           </View>
