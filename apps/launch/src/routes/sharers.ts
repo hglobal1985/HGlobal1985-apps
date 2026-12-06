@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { lookupLegalNames, lookupPublicCodes, resolvePublicCode, staffSearch } from "../central.ts";
+import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -70,7 +71,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const scopeArgs = me.role === "admin" ? [] : [me.sub];
       const rows = (
         await ctx.db
-          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND l.kind = 'chapter' AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
           .bind(...scopeArgs)
           .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; sharer: string; extra: string; eventDate: string | null }>()
       ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
@@ -100,7 +101,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         ? (await ctx.db.prepare("SELECT l.title, l.number, l.slug, (SELECT COUNT(*) FROM my_list_items i WHERE i.list_id = l.id) AS count FROM my_lists l WHERE l.owner_sub = ? ORDER BY l.position, l.created_at").bind(sub).all<{ title: string; number: string; slug: string; count: number }>()).results
         : [];
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
-      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
+      const detail = [info?.rankName, info?.title].filter(Boolean).join("·");
+      return { detail, name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
