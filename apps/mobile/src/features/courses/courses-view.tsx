@@ -38,7 +38,7 @@ import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
-import { openZone, toggleZone, useOpenZone } from "./zone-accordion";
+import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { ViewToggle, ViewToggleGroup, type CourseViewMode } from "./view-toggle";
 import { ChapterList, type ChapterItem } from "./chapter-list";
@@ -351,6 +351,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
+  // 每一次進入課程頁，各專區標題都是收合狀態（杜杜龍 2026-12-06）；從清單頁返回定位某張卡（focusKey）時不收。
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusKey) collapseZones();
+    }, [focusKey]),
+  );
   // 搜尋或篩選（分類、品牌）時，專區一律展開顯示結果，不然結果會被收合藏起來；不改變記住的收合狀態。
   const narrowing = !!matched || selCats.length > 0 || !!brandSel;
   const zoneOpen = (key: string) => narrowing || openKey === key;
