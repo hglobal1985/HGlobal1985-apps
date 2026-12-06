@@ -5,7 +5,7 @@ import type { CourseDetail, CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
 import { useApi } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, ErrorView, LoadingLadybug, SheetAction } from "@/ui";
+import { AppText, ErrorView, LoadingLadybug, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { ChapterList } from "./lesson-list";
 import { afterSheetClose } from "@/lib/sheet-back";
@@ -21,7 +21,7 @@ export function CourseLessonsSheet({ course, onClose }: { course: CourseSummary;
     afterSheetClose(() => router.push(`/course/${course.id}`));
   };
   return (
-    <BottomSheet onClose={onClose} onExpand={goDetail} expandLabel="繼續上拉進入完整介紹">
+    <BottomSheet onClose={onClose} onExpand={goDetail} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <AppText variant="headline" numberOfLines={2}>
@@ -33,7 +33,7 @@ export function CourseLessonsSheet({ course, onClose }: { course: CourseSummary;
             </AppText>
           ) : null}
         </View>
-        <SheetAction label="完整介紹" accessibilityLabel="完整介紹：進入課程介紹頁" onPress={goDetail} />
+        <SheetAction accessibilityLabel="完整介紹：進入課程介紹頁" onPress={goDetail} />
       </View>
       <SheetScroll gap={space.md}>
         {loading && !data ? <LoadingLadybug /> : null}

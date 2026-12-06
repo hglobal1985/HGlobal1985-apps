@@ -3,7 +3,7 @@ import { Button } from "@/ui/button";
 import type { Notice } from "@/api/client";
 import { dateTime } from "@/features/format";
 import { space } from "@/theme/tokens";
-import { AppText, SheetAction } from "@/ui";
+import { AppText, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 
@@ -17,7 +17,7 @@ export function NoticeSheet({ notice, onClose, onOpen }: { notice: Notice; onClo
     afterSheetClose(() => onOpen?.());
   };
   return (
-    <BottomSheet onClose={onClose} onExpand={onOpen ? go : undefined} expandLabel="繼續上拉前往查看">
+    <BottomSheet onClose={onClose} onExpand={onOpen ? go : undefined} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
           <AppText variant="headline">{notice.title}</AppText>
@@ -25,7 +25,7 @@ export function NoticeSheet({ notice, onClose, onOpen }: { notice: Notice; onClo
             {dateTime(notice.createdAt)}
           </AppText>
         </View>
-        {onOpen ? <SheetAction label="前往查看" accessibilityLabel="前往查看這則通知的內容" onPress={go} /> : null}
+        {onOpen ? <SheetAction accessibilityLabel="前往查看這則通知的內容" onPress={go} /> : null}
       </View>
       <ScrollView style={{ maxHeight: 360 }}>
         <AppText variant="body" selectable>

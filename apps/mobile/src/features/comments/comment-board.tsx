@@ -8,7 +8,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { confirmAsk } from "@/features/confirm";
-import { AppText, Button, Card, Field, NoticeBox, Pill, Section, SheetAction } from "@/ui";
+import { AppText, Button, Card, Field, NoticeBox, Pill, Section, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 
@@ -117,10 +117,10 @@ function CommentBoardInner({ courseId, full = false, focusId }: { courseId: stri
         ),
       )}
       {open ? (
-        <BottomSheet onClose={() => setOpen(null)} onExpand={() => goFull(open.id)} expandLabel="繼續上拉進入完整留言板">
+        <BottomSheet onClose={() => setOpen(null)} onExpand={() => goFull(open.id)} expandLabel={SHEET_EXPAND_LABEL}>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>{head(open)}</View>
-            <SheetAction label="完整留言板" accessibilityLabel="進入完整留言板" onPress={() => goFull(open.id)} />
+            <SheetAction accessibilityLabel="進入完整留言板" onPress={() => goFull(open.id)} />
           </View>
           <ScrollView style={{ maxHeight: 320 }}>
             <AppText selectable>{open.body}</AppText>

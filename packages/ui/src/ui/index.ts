@@ -6,7 +6,7 @@ export { Screen } from "./screen";
 export { Card } from "./card";
 export { Button } from "./button";
 export { Pill, type PillTone } from "./pill";
-export { SheetAction } from "./sheet-action";
+export { SHEET_ACTION_LABEL, SHEET_EXPAND_LABEL, SheetAction } from "./sheet-action";
 export { Section } from "./section";
 export { Fold } from "./fold";
 export { SettingsFooter } from "./settings-footer";
