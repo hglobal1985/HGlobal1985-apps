@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { shareLink } from "@/lib/share";
 import { showUrlAlias } from "@/lib/url-alias";
 import { Ionicons } from "@expo/vector-icons";
@@ -46,8 +46,10 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const { member } = useSession();
   const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
   const wanted = code ?? p.code;
-  const q = wanted && recallPerson(wanted) ? recallPerson(wanted)! : wanted ? `code=${encodeURIComponent(wanted)}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
-  const { data, error, loading, reload } = useApi<Person & Choices>(member ? `/people?${q}` : null);
+  // 沒帶任何參數（例如從通知頁、底部「課程」分頁回到這一頁時導覽把參數弄丟了）：直接回課程頁，不顯示錯誤（杜杜龍 2026-12-06 回報）。
+  const given = wanted ? (recallPerson(wanted) ?? `code=${encodeURIComponent(wanted)}`) : p.sub ? `sub=${encodeURIComponent(p.sub)}` : p.name ? `name=${encodeURIComponent(p.name)}` : "";
+  const q = given;
+  const { data, error, loading, reload } = useApi<Person & Choices>(member && q ? `/people?${q}` : null);
   const lay = useLayout();
   const [ach, setAch] = useState<Ach | null>(null);
   const [tab, setTab] = useState<"sharer" | "learn" | "lists" | "comments" | "badges">("sharer");
@@ -59,6 +61,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   useEffect(() => {
     if (aliasCode) showUrlAlias(`/${aliasCode}`);
   }, [aliasCode]);
+  if (!q) return <Redirect href="/courses" />;
   if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位分享者與學員。" /></Screen>;
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
