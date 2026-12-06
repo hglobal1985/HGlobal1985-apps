@@ -1,11 +1,11 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { kickFilePhotos } from "../block-photos.ts";
 import { romanizeName, romanizeTitle } from "../romanize.ts";
-import { HQ_UNIT, type CourseDetail, type CourseCan, type AttachmentType, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
+import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { itemIconType } from "../link-rules.ts";
-import { type Ctx, type Session, flatTitle, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, notify, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
+import { type Ctx, type Session, flatTitle, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
@@ -610,31 +610,33 @@ export async function broadcastsOf(ctx: Ctx, keys: string[]): Promise<{ seconds:
   return { seconds: cfg?.seconds ?? 2, items: rows.results.map((r) => ({ id: r.id, text: r.body, date: tw(r.created_at), scope: bcScopeOf(r.center_key), canEdit: canOf.get(r.center_key) ?? false })) };
 }
 
-/** 中心有新課程上架：通知這個中心的訂閱者（私密連結、清單卡、總部主辦的課不通知）。 */
+/**
+ * 中心或系列有新課程／清單上架：通知所在中心與系列的訂閱者（私密連結不通知；同一人只收一則）。
+ * 上架的人自己不再收到「已送出通知」（杜杜龍 2026-12-06 第 2 題），改寫進發送紀錄（設定 > 通知設定 > 發送紀錄）。
+ */
 export async function notifyNewCourse(ctx: Ctx, id: string): Promise<void> {
   try {
     const c = await ctx.db.prepare("SELECT title, host_unit, host_center_key AS hk, view_scope, is_list, series FROM courses WHERE id = ? AND status = 'published'").bind(id).first<{ title: string; host_unit: string; hk: string | null; series: string | null; view_scope: string; is_list: number }>();
-    if (!c) return;
+    if (!c || isPrivate(c.view_scope)) return;
     const me = ctx.session?.sub ?? null;
     const kind = c.is_list === 1 ? "清單" : "課程";
     const title80 = c.title.slice(0, 80);
-    let sent = 0;
-    // 私密連結不通知訂閱者；其餘（課程與清單卡）通知所在中心與系列的訂閱者。
-    if (!isPrivate(c.view_scope)) {
-      if (c.hk) sent += await notifySubscribers(ctx.db, c.hk, `${hostCenterOf(c.host_unit) || c.hk}有新${kind}上架`, title80, `/course/${id}`, me);
-      // 系列訂閱者（杜杜龍 2026-11-17）：系列有新課程上架也通知。
-      if (c.series) sent += await notifySubscribers(ctx.db, seriesSubKey(c.series), `${c.series}有新${kind}上架`, title80, `/course/${id}`, me);
-    }
-    // 杜杜龍 2026-11-17：上架的人自己也會收到一則（不論有沒有訂閱者、是不是私密連結），用來確認通知有送出去。
-    if (me) await notify(ctx.db, { sub: me }, `已送出「新${kind}上架」通知`, `${title80}（通知了 ${sent} 位訂閱者）`, `/course/${id}`).run();
+    const to = new Map<string, string>();
+    // 中心優先：同時訂閱中心與系列的人只收中心那一則。
+    if (c.series) for (const sub of await subscribersOf(ctx.db, seriesSubKey(c.series))) to.set(sub, `${c.series}有新${kind}上架`);
+    if (c.hk) for (const sub of await subscribersOf(ctx.db, c.hk)) to.set(sub, `${hostCenterOf(c.host_unit) || c.hk}有新${kind}上架`);
+    if (me) to.delete(me);
+    const stmts = [...to].map(([sub, title]) => notify(ctx.db, { sub }, "course_new", title, title80, `/course/${id}`));
+    for (let i = 0; i < stmts.length; i += 50) await ctx.db.batch(stmts.slice(i, i + 50));
+    await logNoticeSend(ctx.db, ctx.session, `新${kind}上架：${title80}`, `/course/${id}`, to.size);
   } catch {
     /* 通知失敗不影響上架 */
   }
 }
 
 /**
- * 系列裡的課程或清單新增章節／教材：通知這個系列的訂閱者（杜杜龍 2026-11-17）。已上架且非私密連結才通知訂閱者；
- * 同一門課同一類型 30 分鐘內只通知一次（連續新增很多章節不會一直洗版）；新增的人自己一定收到一則確認（含通知人數或「已合併」）。
+ * 課程或清單新增章節／教材：通知已報名的學員（已開通才算）、這門課的訂閱者、所在系列的訂閱者（後兩者限非私密連結；同一人只收一則）。
+ * 合併（杜杜龍 2026-12-06）：同一個人、同一門課 6 小時內的更新合併成一則（次數累加、重新標成未讀、不再推播），連續上傳 40 張照片也只有一則。
  */
 export async function notifyNewContent(ctx: Ctx, courseId: string, what: "章節" | "教材"): Promise<void> {
   try {
@@ -642,60 +644,40 @@ export async function notifyNewContent(ctx: Ctx, courseId: string, what: "章節
     if (!c || c.status !== "published") return;
     const me = ctx.session?.sub ?? null;
     const link = `/course/${courseId}`;
-    const title = `${c.series || c.title}有新${what}`;
-    let sent = 0;
-    let merged = false;
-    if (c.series && !isPrivate(c.view_scope)) {
-      const recent = await ctx.db.prepare("SELECT 1 AS ok FROM notifications WHERE link = ? AND title = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 minutes') LIMIT 1").bind(link, title).first();
-      if (recent) merged = true;
-      else sent = await notifySubscribers(ctx.db, seriesSubKey(c.series), title, `${c.title.slice(0, 80)}（${c.is_list === 1 ? "清單" : "課程"}）`, link, me);
-    }
-    // 課程類：報名＝訂閱，已報名的學員（已開通、審核中不算）也收到更新通知；系列訂閱者不重複通知（杜杜龍 2026-11-18）。
-    let enrolledSent = 0;
-    if (c.is_list !== 1 && !merged) enrolledSent = await notifyEnrolled(ctx.db, courseId, `${c.title.slice(0, 40)}有新${what}`, "你已報名這門課程，有新內容可以看了", link, me, c.series && !isPrivate(c.view_scope) ? seriesSubKey(c.series) : null);
-    sent += enrolledSent;
-    // 這門課程／清單自己的訂閱者（杜杜龍 2026-11-18）：已經以系列訂閱者或已報名學員身分收過通知的人不重複；30 分鐘內同一類型只通知一次。
-    if (!merged && !isPrivate(c.view_scope)) {
-      const ctitle = `${c.title.slice(0, 40)}有新${what}`;
-      const recent = await ctx.db.prepare("SELECT 1 AS ok FROM notifications WHERE link = ? AND title = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 minutes') LIMIT 1").bind(link, ctitle).first();
-      if (!recent) {
-        const { results } = await ctx.db
-          .prepare("SELECT member_sub FROM center_subscriptions WHERE center_key = ?1 AND (?2 IS NULL OR member_sub NOT IN (SELECT member_sub FROM center_subscriptions WHERE center_key = ?2)) AND member_sub NOT IN (SELECT member_sub FROM enrollments WHERE course_id = ?3)")
-          .bind(courseSubKey(courseId), c.series && !isPrivate(c.view_scope) ? seriesSubKey(c.series) : null, courseId)
-          .all<{ member_sub: string }>();
-        const subs = results.filter((r) => r.member_sub !== me);
-        for (let i = 0; i < subs.length; i += 40) await ctx.db.batch(subs.slice(i, i + 40).map((r) => notify(ctx.db, { sub: r.member_sub }, ctitle, `${c.is_list === 1 ? "清單" : "課程"}有新內容可以看了`, link)));
-        sent += subs.length;
-      }
-    }
-    if (me) {
-      // 給操作者自己的「已送出」回報也合併（杜杜龍 2026-11-24：一次傳 40 張照片＝40 則通知）：30 分鐘內同一份課程只留一則，更新次數並重新標為未讀。
-      const selfTitle = `已送出「新${what}」通知`;
-      const prev = await ctx.db.prepare("SELECT id, body FROM notifications WHERE recipient_sub = ? AND title = ? AND link = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 minutes') ORDER BY created_at DESC LIMIT 1").bind(me, selfTitle, link).first<{ id: string; body: string }>();
-      if (prev) {
-        const n = Number(/共新增 (\d+) 次/.exec(prev.body)?.[1] ?? 1) + 1;
-        const base = prev.body.replace(/（30 分鐘內共新增 \d+ 次[^）]*）$/, "");
-        await ctx.db.prepare("UPDATE notifications SET body = ?, created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), read_at = NULL WHERE id = ?").bind(`${base}（30 分鐘內共新增 ${n} 次，已合併成一則通知）`.slice(0, 300), prev.id).run();
-      } else await notify(ctx.db, { sub: me }, selfTitle, `${c.title.slice(0, 80)}（${merged ? "30 分鐘內已通知過，這次合併不重複發送" : `通知了 ${sent} 位系列訂閱者`}）`, link).run();
-    }
+    const open = !isPrivate(c.view_scope);
+    const to = new Map<string, string>();
+    if (open && c.series) for (const sub of await subscribersOf(ctx.db, seriesSubKey(c.series))) to.set(sub, `你訂閱的系列「${c.series}」有新內容`);
+    if (open) for (const sub of await subscribersOf(ctx.db, courseSubKey(courseId))) to.set(sub, `你訂閱的${c.is_list === 1 ? "清單" : "課程"}有新內容可以看了`);
+    if (c.is_list !== 1) for (const r of (await ctx.db.prepare("SELECT member_sub FROM enrollments WHERE course_id = ?").bind(courseId).all<{ member_sub: string }>()).results) to.set(r.member_sub, "你已報名這門課程，有新內容可以看了");
+    if (me) to.delete(me);
+    const title = `${c.title.slice(0, 40)}有新${what}`;
+    const stmts = [...to].flatMap(([sub, body]) => notifyMerged(ctx.db, sub, "course_update", `course:${courseId}`, 6 * 60, title, body, link));
+    for (let i = 0; i < stmts.length; i += 60) await ctx.db.batch(stmts.slice(i, i + 60));
+    await logNoticeSend(ctx.db, ctx.session, `新${what}：${c.title.slice(0, 80)}`, link, to.size);
   } catch {
     /* 通知失敗不影響新增 */
   }
 }
 
-/** 通知某門課已開通報名的學員（報名＝訂閱更新）。except＝不通知的人；skipSubKey＝已經以訂閱者身分收過通知的人不重複。 */
-export async function notifyEnrolled(db: D1Database, courseId: string, title: string, body: string, link: string, except: string | null, skipSubKey: string | null): Promise<number> {
-  const { results } = await db.prepare("SELECT member_sub FROM enrollments WHERE course_id = ? AND (? IS NULL OR member_sub NOT IN (SELECT member_sub FROM center_subscriptions WHERE center_key = ?))").bind(courseId, skipSubKey, skipSubKey).all<{ member_sub: string }>();
-  const subs = results.filter((r) => r.member_sub !== except);
-  for (let i = 0; i < subs.length; i += 40) await db.batch(subs.slice(i, i + 40).map((r) => notify(db, { sub: r.member_sub }, title, body, link)));
+/** 通知某門課已開通報名的學員（報名＝訂閱更新）。except＝不通知的人；回傳通知人數。 */
+export async function notifyEnrolled(db: D1Database, courseId: string, type: NoticeType, title: string, body: string, link: string, except: string | null): Promise<number> {
+  const { results } = await db.prepare("SELECT member_sub FROM enrollments WHERE course_id = ?").bind(courseId).all<{ member_sub: string }>();
+  const subs = results.map((r) => r.member_sub).filter((sub) => sub !== except);
+  const stmts = notifyEach(db, subs, type, title, body, link);
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   return subs.length;
 }
 
-/** 通知某個中心／系列的所有訂閱者（站內通知；推播由通知機制自動處理）。except＝不重複通知的人（上架者自己，另外收確認通知）；回傳通知人數。 */
-export async function notifySubscribers(db: D1Database, key: string, title: string, body: string, link: string, except: string | null = null): Promise<number> {
-  const { results } = await db.prepare("SELECT member_sub FROM center_subscriptions WHERE center_key = ?").bind(key).all<{ member_sub: string }>();
-  const subs = results.filter((r) => r.member_sub !== except);
-  for (let i = 0; i < subs.length; i += 40) await db.batch(subs.slice(i, i + 40).map((r) => notify(db, { sub: r.member_sub }, title, body, link)));
+/** 某個中心／系列／課程（訂閱鍵）的訂閱者。 */
+export async function subscribersOf(db: D1Database, key: string): Promise<string[]> {
+  return (await db.prepare("SELECT member_sub FROM center_subscriptions WHERE center_key = ?").bind(key).all<{ member_sub: string }>()).results.map((r) => r.member_sub);
+}
+
+/** 通知某個中心／系列的所有訂閱者（站內通知；推播由通知機制自動處理）。except＝不通知的人（操作者自己）；回傳通知人數。 */
+export async function notifySubscribers(db: D1Database, key: string, type: NoticeType, title: string, body: string, link: string, except: string | null = null): Promise<number> {
+  const subs = (await subscribersOf(db, key)).filter((sub) => sub !== except);
+  const stmts = notifyEach(db, subs, type, title, body, link);
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   return subs.length;
 }
 

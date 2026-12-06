@@ -5,9 +5,9 @@
  * 預設只有「留言」。沒設密鑰或密鑰不對一律 401。行動大學不把資料複製給繳作業：繳作業每次即時讀、已讀寫回這裡。
  */
 import { bridgeAuthorized } from "../../../packages/server-shared/src/app-bridge.ts";
-import { fail, noticeCategory } from "./api-core.ts";
+import { fail } from "./api-core.ts";
 import type { Ctx } from "./api-core.ts";
-import type { NoticeCategory } from "./contract.ts";
+import { NOTICE_TYPES, isNoticeType, type NoticeCategory } from "./contract.ts";
 
 export const BRIDGE_CATEGORIES: readonly NoticeCategory[] = ["comment", "review", "subscribe", "achievement"];
 
@@ -29,8 +29,8 @@ export async function bridgeNotices(ctx: Ctx): Promise<unknown> {
   if (!member) return fail(400, "bad_request", "缺少會員");
   const cats = pickCategories(b.categories);
   const rows = (
-    await env.DB.prepare("SELECT id, title, body, link, read_at, created_at FROM notifications WHERE recipient_sub = ? ORDER BY created_at DESC LIMIT 300").bind(member).all<{ id: string; title: string; body: string; link: string; read_at: string | null; created_at: string }>()
-  ).results.filter((r) => (cats as string[]).includes(noticeCategory(r.title, r.link)));
+    await env.DB.prepare("SELECT id, type, title, body, link, read_at, created_at FROM notifications WHERE recipient_sub = ? AND type <> 'task' ORDER BY created_at DESC LIMIT 300").bind(member).all<{ id: string; type: string; title: string; body: string; link: string; read_at: string | null; created_at: string }>()
+  ).results.filter((r) => (cats as string[]).includes(NOTICE_TYPES[isNoticeType(r.type) ? r.type : "system"].bridge));
   if (b.action === "read" && typeof b.id === "string") {
     if (rows.some((r) => r.id === b.id)) await env.DB.prepare("UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND recipient_sub = ?").bind(new Date().toISOString(), b.id, member).run();
     return { ok: true };

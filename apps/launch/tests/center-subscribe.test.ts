@@ -40,8 +40,8 @@ test("中心訂閱（從 688 開始、可取消）與廣播公告（新增、秒
   const made = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "新開的課", teacher: "王小明", hostUnit: "台北中心", priceTwd: 0 } })).data;
   await call("PATCH", `/admin/courses/${made.id}`, { token: admin, body: { status: "published" } });
   assert.ok((await call<{ title: string; body: string }[]>("GET", "/notifications", { token: a })).data.some((n) => n.title.includes("有新課程上架") && n.body.includes("新開的課")));
-  // 上架的人自己也會收到一則確認通知（含通知人數），方便確認有沒有送出去
-  assert.ok((await call<{ title: string; body: string }[]>("GET", "/notifications", { token: admin })).data.some((n) => n.title.includes("已送出") && n.body.includes("新開的課") && n.body.includes("通知了 1 位訂閱者")));
+  // 上架的人自己不收通知，改寫進發送紀錄（含通知人數；杜杜龍 2026-12-06）
+  assert.ok((await call<{ title: string; sent: number }[]>("GET", "/notice-log", { token: admin })).data.some((r) => r.title === "新課程上架：新開的課" && r.sent === 1));
 
   // 系列訂閱：同一套邏輯，系列有新課程上架通知訂閱者
   assert.deepEqual((await call<St>("GET", "/series-subscription?series=美力之星")).data, { count: 688, subscribed: false });
@@ -51,15 +51,15 @@ test("中心訂閱（從 688 開始、可取消）與廣播公告（新增、秒
   await call("PATCH", `/admin/courses/${m2.id}`, { token: admin, body: { status: "published" } });
   assert.ok((await call<{ title: string; body: string }[]>("GET", "/notifications", { token: b })).data.some((n) => n.title.includes("新系列有新課程上架") && n.body.includes("系列新課")));
 
-  // 系列裡的課程新增章節／教材：通知系列訂閱者；30 分鐘內同類型合併；新增的人自己收到確認
-  const before = (await call<{ title: string }[]>("GET", "/notifications", { token: b })).data.filter((n) => n.title === "新系列有新章節").length;
+  // 系列裡的課程新增章節／教材：通知系列訂閱者；同一門課 6 小時內合併成一則（杜杜龍 2026-12-06）；新增的人自己不收通知，改寫進發送紀錄
+  const updates = async () => (await call<{ type: string; title: string; body: string; count: number }[]>("GET", "/notifications", { token: b })).data.filter((n) => n.type === "course_update");
   assert.equal((await call("POST", `/admin/courses/${m2.id}/lessons`, { token: admin, body: { title: "第一堂" } })).status, 200);
+  assert.deepEqual((await updates()).map((n) => [n.title, n.count]), [["系列新課有新章節", 1]]);
+  assert.ok((await updates())[0]!.body.includes("新系列"));
   assert.equal((await call("POST", `/admin/courses/${m2.id}/lessons`, { token: admin, body: { title: "第二堂" } })).status, 200);
-  const after = (await call<{ title: string; body: string }[]>("GET", "/notifications", { token: b })).data.filter((n) => n.title === "新系列有新章節");
-  assert.equal(after.length, before + 1, "30 分鐘內同一門課只通知一次");
-  const mine = (await call<{ title: string; body: string }[]>("GET", "/notifications", { token: admin })).data.filter((n) => n.title === "已送出「新章節」通知");
-  assert.equal(mine.length, 1, "新增的人的確認通知 30 分鐘內合併成一則（杜杜龍 2026-11-24：一次傳 40 張照片不再跳 40 則）");
-  assert.ok(mine[0]!.body.includes("通知了 1 位系列訂閱者") && mine[0]!.body.includes("共新增 2 次"));
   assert.equal((await call("POST", `/admin/courses/${m2.id}/materials`, { token: admin, body: { url: "https://example.com/a.pdf", title: "講義" } })).status, 200);
-  assert.ok((await call<{ title: string }[]>("GET", "/notifications", { token: b })).data.some((n) => n.title === "新系列有新教材"));
+  assert.deepEqual((await updates()).map((n) => [n.title, n.count]), [["系列新課有新教材（共 3 次更新）", 3]], "同一門課合併成一則");
+  assert.equal((await call<{ title: string }[]>("GET", "/notifications", { token: admin })).data.filter((n) => n.title.includes("系列新課")).length, 0, "新增的人自己不收通知");
+  const log = (await call<{ title: string; sent: number; merged: number }[]>("GET", "/notice-log", { token: admin })).data.find((r) => r.title === "新章節：系列新課");
+  assert.deepEqual(log && [log.sent, log.merged], [1, 1], "發送紀錄：兩次新增章節合併成一筆");
 });

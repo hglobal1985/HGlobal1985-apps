@@ -1,8 +1,8 @@
 /** 行動大學 API 共用核心：報名與審核、報名名單（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import type { Roster, RosterRow, Order, PaymentMethodKey } from "../contract.ts";
+import type { Roster, RosterRow, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
 import { lastUplineError, lookupUplines } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { type Ctx, type Session, audit, fail, iso, notify, requireMember } from "./base.ts";
+import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
 import { csvCell, dutyOf, orderDetail } from "./series.ts";
 import { text } from "./library.ts";
@@ -139,24 +139,25 @@ export function event(db: D1Database, orderId: string, actor: { sub: string; nam
     .bind(crypto.randomUUID(), orderId, actor.sub, actor.name, actor.title, action, x.reason ?? null, x.message ?? "", x.note ?? "", iso());
 }
 
-/** 付費報名要通知誰：同中心的群組成員＋該中心會長；非寰宇、沒有中心或該中心沒有窗口時改通知總部（秘書、超級管理員）。 */
-export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, title: string, body: string): Promise<D1PreparedStatement[]> {
+/**
+ * 報名相關要通知審核人員（杜杜龍 2026-12-06 通知重新規劃：每人各一則）：課程直接指定的審核人員、審核群組裡負責這個中心的成員、該中心會長；
+ * 非寰宇、沒有中心或沒有窗口時改通知總部。type 預設 task（＝有新待辦，只推播／寄信，不進通知清單；待辦頁直接看報名現況）。
+ */
+export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
   const link = `/admin/orders/${o.id}`;
-  const out: D1PreparedStatement[] = [];
-  let desk: string[] = [];
-  // 課程直接指定的審核人員也收到通知。
+  const desk: string[] = [];
   if (o.courseId) desk.push(...(await ctx.db.prepare("SELECT member_sub FROM course_reviewers WHERE course_id = ?").bind(o.courseId).all<{ member_sub: string }>()).results.map((r) => r.member_sub));
   if (o.groupId) {
     const { results } = await ctx.db
       .prepare("SELECT DISTINCT member_sub FROM review_group_members WHERE group_id = ? AND (center_key = '' OR center_key = ?)")
       .bind(o.groupId, o.centerKey ?? "\u0000")
       .all<{ member_sub: string }>();
-    desk = [...new Set([...desk, ...results.map((r) => r.member_sub)])];
+    desk.push(...results.map((r) => r.member_sub));
   }
-  for (const sub of desk) out.push(notify(ctx.db, { sub }, title, body, link));
-  if (o.hglobal && o.centerKey) out.push(notify(ctx.db, { role: "president", centerKey: o.centerKey }, title, body, link));
-  if (!o.hglobal || !o.centerKey || !desk.length) out.push(notify(ctx.db, { role: "admin" }, o.hglobal ? `${title}（該中心尚未設定窗口）` : `${title}（非寰宇系統學員）`, body, link));
-  return out;
+  const to = new Set(desk);
+  if (o.hglobal && o.centerKey) for (const sub of await presidentSubs(ctx.db, o.centerKey)) to.add(sub);
+  if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await adminSubs(ctx.db)) to.add(sub);
+  return notifyEach(ctx.db, to, type, title, body, link);
 }
 
 export const METHOD_LABEL: Record<PaymentMethodKey, string> = { cash: "現金", linepay: "LINE Pay", transfer: "網銀轉帳", friend: "託朋友代付" };
@@ -302,7 +303,7 @@ export async function rosterRemove(ctx: Ctx, courseId: string, orderId: string):
     ctx.db.prepare("UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = '審核人員移除報名資格', reviewed_by_sub = ?, reviewed_at = ?, revoked_at = ? WHERE id = ?").bind(a.s.sub, now, now, orderId),
     ctx.db.prepare("DELETE FROM enrollments WHERE source_order_id = ?").bind(orderId),
     event(ctx.db, orderId, { sub: a.s.sub, name: a.s.name, title: titleOf(a.s, await dutyOf(ctx, a.s)) }, "revoke", { reason: null, message: "由報名名單移除資格", note: "" }),
-    notify(ctx.db, { sub: row.member_sub }, "報名資格已被移除", `課程：${title}`, `/orders/${orderId}`),
+    notify(ctx.db, { sub: row.member_sub }, "order", "報名資格已被移除", `課程：${title}`, `/orders/${orderId}`),
     audit(ctx.db, a.s.sub, "roster.remove", "order", orderId, courseId),
   ]);
   return { ok: true };
@@ -314,4 +315,47 @@ export async function canSeeRoster(ctx: Ctx, s: Session | null, row: { id: strin
   if (manages || s.role === "admin") return true;
   const sc = await reviewScope(ctx, s);
   return sc.groups.some((g) => g.groupId === row.review_group_id) || sc.courses.some((c) => c.courseId === row.id);
+}
+
+/** 幫報名清單補上學員回報的繳費紀錄（待辦卡片與對帳要顯示）。 */
+export async function withPayments(db: D1Database, orders: Order[]): Promise<Order[]> {
+  if (!orders.length) return orders;
+  const map = new Map<string, PaymentReport[]>();
+  for (let i = 0; i < orders.length; i += 90) {
+    const part = orders.slice(i, i + 90).map((o) => o.id);
+    const { results } = await db
+      .prepare(`SELECT id, order_id, method, last5, friend_name, paid_at, created_at FROM order_payments WHERE order_id IN (${part.map(() => "?").join(",")}) ORDER BY created_at, rowid`)
+      .bind(...part)
+      .all<{ id: string; order_id: string; method: PaymentReport["method"]; last5: string | null; friend_name: string | null; paid_at: string | null; created_at: string }>();
+    for (const p of results) map.set(p.order_id, [...(map.get(p.order_id) ?? []), { id: p.id, method: p.method, last5: p.last5, friendName: p.friend_name, paidAt: p.paid_at, createdAt: p.created_at }]);
+  }
+  return orders.map((o) => ({ ...o, payments: map.get(o.id) ?? [] }));
+}
+
+/**
+ * 我的待辦（杜杜龍 2026-12-06 通知重新規劃）：不是通知，而是直接看資料現況，誰處理完所有人那邊都會自動消失。
+ * - reviews：我能審核、還在審核中（含延後再審）的報名，不含自己的；學員已回報繳費的排前面，其餘先報名的在前。
+ * - mine：我自己還在審核中的報名（待繳費、窗口核對中、需補件）。
+ * - comments／recipes：總部才有；被檢舉待處理的留言數、待審核的食譜投稿。
+ */
+export async function myTasks(ctx: Ctx): Promise<MyTasks> {
+  const s = requireMember(ctx);
+  const admin = s.role === "admin";
+  const [mineRows, reviewRows, comments, recipes] = await Promise.all([
+    ctx.db.prepare(`${ORDER_SELECT} WHERE o.member_sub = ? AND o.status = 'pending' ORDER BY o.created_at DESC LIMIT 50`).bind(s.sub).all<OrderRow>().then((r) => r.results),
+    (async () => {
+      const sc = await reviewScope(ctx, s);
+      if (!hasScope(sc)) return [];
+      const w = scopeSql(sc);
+      return (await ctx.db.prepare(`${ORDER_SELECT} WHERE ${w.sql} AND o.status = 'pending' AND o.member_sub <> ? ORDER BY o.created_at LIMIT 200`).bind(...w.args, s.sub).all<OrderRow>()).results;
+    })(),
+    admin ? ctx.db.prepare("SELECT COUNT(DISTINCT comment_id) AS n FROM comment_reports").first<{ n: number }>().then((r) => r?.n ?? 0) : Promise.resolve(0),
+    admin
+      ? ctx.db.prepare("SELECT id, title, author_name FROM recipes WHERE status = 'pending' ORDER BY updated_at LIMIT 50").all<{ id: string; title: string; author_name: string | null }>().then((r) => r.results.map((x) => ({ id: x.id, title: x.title, authorName: x.author_name ?? "" })))
+      : Promise.resolve([]),
+  ]);
+  const [mine, reviews] = await Promise.all([hydrateOrders(ctx.db, mineRows).then((o) => withPayments(ctx.db, o)), hydrateOrders(ctx.db, reviewRows).then((o) => withPayments(ctx.db, o))]);
+  const reported = (o: Order) => ((o.payments?.length ?? 0) > 0 ? 0 : 1);
+  reviews.sort((a, b) => reported(a) - reported(b) || a.createdAt.localeCompare(b.createdAt));
+  return { reviews, mine, comments, recipes };
 }

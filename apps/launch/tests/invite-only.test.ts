@@ -13,6 +13,7 @@ test("指定邀請制：沒邀請碼＝人工審核（免費課也要）、邀�
   };
   const tok = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
   const admin = await tok("demo-admin");
+  await call("GET", "/me", { token: admin }); // 打開過 App：記下總部身分，通知才找得到人
   const a = await tok("demo-student");
   const b = await tok("demo-silver");
   const c = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "邀請課", teacher: "王", status: "published", priceTwd: 0, minRankCode: "diamond" } })).data;
@@ -27,12 +28,11 @@ test("指定邀請制：沒邀請碼＝人工審核（免費課也要）、邀�
   assert.equal(JSON.stringify(sum).includes("8888"), false, "課程資料不洩漏邀請碼");
   assert.equal(sum.eligible, true, "指定邀請制不看獎銜");
 
-  // 沒有邀請碼：免費課程也進待審核，審核人員收到通知
+  // 沒有邀請碼：免費課程也進待審核，出現在審核人員的待辦
   const [pending] = (await call<Order[]>("POST", "/orders", { token: a, body: { courseIds: [c.id] } })).data;
   assert.equal(pending.status, "pending");
   assert.equal(pending.joinMethod, "invite_request");
-  const adminTitles = async () => (await call<{ title: string }[]>("GET", "/notifications", { token: admin })).data.map((n) => n.title);
-  assert.ok((await adminTitles()).some((t) => t.includes("新的報名待審核")));
+  assert.ok((await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data.reviews.some((o) => o.id === pending.id));
   const queue = (await call<Order[]>("GET", "/admin/orders?status=pending", { token: admin })).data;
   assert.ok(queue.some((o) => o.id === pending.id), "金額 0 的邀請制申請也出現在審核清單");
   // 審核通過
@@ -59,8 +59,9 @@ test("指定邀請制：沒邀請碼＝人工審核（免費課也要）、邀�
   assert.equal(joined.payMethod, "vip");
   assert.equal(joined.joinMethod, "invite");
   assert.equal(joined.totalTwd, 0);
-  assert.ok((await adminTitles()).some((t) => t.includes("有人使用邀請碼加入課程")));
-  assert.ok((await call<{ title: string }[]>("GET", "/notifications", { token: d })).data.some((n) => n.title === "已透過邀請碼加入課程"));
+  // 審核人員收到「有人使用邀請碼加入」通知（報名動態）；加入的人自己不再收到通知（杜杜龍 2026-12-06）。
+  assert.ok((await call<{ type: string; title: string }[]>("GET", "/notifications", { token: admin })).data.some((n) => n.type === "enroll" && n.title === "有人使用邀請碼加入課程"));
+  assert.equal((await call<{ title: string }[]>("GET", "/notifications", { token: d })).data.length, 0);
 });
 
 test("指定邀請制：先按「無邀請碼」待審核，之後拿到邀請碼可直接加入；付費課程的邀請碼金額記 0", async () => {

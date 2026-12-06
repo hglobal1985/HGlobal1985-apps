@@ -95,6 +95,6 @@ test("系列第七項：把一門課的已開通學員批次加入同系列其�
   assert.equal(roster.rows.length, 2);
   assert.ok(roster.rows.some((r) => r.method === "batch" && r.status === "opened"));
   assert.equal(((await call<CourseDetail>("GET", `/courses/${b.id}`, { token: s2 })).data).enrollment, "opened");
-  assert.ok((await call<{ title: string }[]>("GET", "/notifications", { token: s2 })).data.some((n) => n.title === "已加入課程"));
+  assert.ok((await call<{ title: string }[]>("GET", "/notifications", { token: s2 })).data.some((n) => n.title === "已為你加入課程"));
   assert.equal((await join({ series: "批次系列", sourceCourseId: a.id })).data.added, 0, "再套用一次不會重複加入");
 });

@@ -1,5 +1,5 @@
 /** 行動大學 API 共用核心：基礎：型別、共用小工具、登入身分、資料讀取輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { DEMO_MEMBERS, ACHIEVEMENT_TYPES, ACH_UNITS, iconText, type AchievementType, type AdminAchievement, type ClientPlatform, type Member, type NoticeCategory, type BrandCover, FEATURES, type Rank } from "../contract.ts";
+import { DEMO_MEMBERS, ACHIEVEMENT_TYPES, ACH_UNITS, iconText, type AchievementType, type AdminAchievement, type ClientPlatform, type Member, type NoticeType, NOTICE_TYPES, type BrandCover, FEATURES, type Rank } from "../contract.ts";
 import { amwayMe, centerKey, forgetMember, profileSummary, isAdmin, looksLikeJwt, memberContext, rankEligibility, verifyAccessToken } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { evaluateAchievements } from "../achievements.ts";
@@ -251,20 +251,70 @@ export function audit(db: D1Database, actor: string, action: string, type: strin
     .bind(crypto.randomUUID(), actor, action, type, id, detail);
 }
 
-export function notify(db: D1Database, to: { sub: string } | { role: "admin" } | { role: "president"; centerKey: string }, title: string, body: string, link: string): D1PreparedStatement {
+/**
+ * 發一則通知給一個人（杜杜龍 2026-12-06 通知重新規劃）：一律寄給個人（不再有總部／會長共用一則），建立時就標明種類 type。
+ * 不推播的種類（例如徽章）直接標成已推播；type = "task" 只用來推播／寄信提醒「有新待辦」，不會出現在通知清單。
+ */
+export function notify(db: D1Database, to: { sub: string }, type: NoticeType, title: string, body: string, link: string): D1PreparedStatement {
   return db
-    .prepare("INSERT INTO notifications (id, recipient_sub, recipient_role, recipient_center_key, title, body, link) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), "sub" in to ? to.sub : null, "role" in to ? to.role : null, "centerKey" in to ? to.centerKey : null, title, body, link);
+    .prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link, pushed) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), to.sub, type, title.slice(0, 200), body.slice(0, 600), link, NOTICE_TYPES[type].push ? 0 : 1);
 }
 
-/** 通知分類（杜杜龍 2026-11-17）：留言、訂閱（中心／系列有新課程、章節、教材、公告）、審核（報名審核與結果、審核人員指派），其餘＝其他（只在「全部」看到）。 */
-export function noticeCategory(title: string, link: string): NoticeCategory {
-  if (/獲得學習徽章/.test(title)) return "achievement";
-  if (/留言|回覆/.test(title)) return "comment";
-  if (/有新(課程|清單|章節|教材)|廣播公告|已送出「新/.test(title)) return "subscribe";
-  if (/審核|等待|報名已|課程已開通|繳費確認|開通已撤銷|報名有|邀請碼|已成為課程報名|^你的.{1,6}申請|^已送出.{1,6}申請/.test(title) || link.startsWith("/admin/orders")) return "review";
-  return "other";
+/**
+ * 可合併的通知：同一個人、同一個 groupKey 在 windowMin 分鐘內已經有一則，就更新那一則（次數＋1、內容換成最新或接在後面、重新標成未讀、時間更新、不再推播），
+ * 沒有才新增一則。回傳兩個敘述，放進同一個 batch。
+ */
+export function notifyMerged(db: D1Database, sub: string, type: NoticeType, groupKey: string, windowMin: number, title: string, body: string, link: string, append = false): D1PreparedStatement[] {
+  const cut = new Date(Date.now() - windowMin * 60_000).toISOString();
+  const now = new Date().toISOString();
+  return [
+    db
+      .prepare(
+        `UPDATE notifications SET cnt = cnt + 1, title = ?1, body = ${append ? "substr(body || '、' || ?2, 1, 600)" : "?2"}, link = ?3, read_at = NULL, created_at = ?4
+         WHERE id = (SELECT id FROM notifications WHERE recipient_sub = ?5 AND group_key = ?6 AND created_at > ?7 ORDER BY created_at DESC LIMIT 1)`,
+      )
+      .bind(title.slice(0, 200), body.slice(0, 600), link, now, sub, groupKey, cut),
+    db
+      .prepare(
+        `INSERT INTO notifications (id, recipient_sub, type, group_key, title, body, link, pushed, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE recipient_sub = ?2 AND group_key = ?4 AND created_at > ?10)`,
+      )
+      .bind(crypto.randomUUID(), sub, type, groupKey, title.slice(0, 200), body.slice(0, 600), link, NOTICE_TYPES[type].push ? 0 : 1, now, cut),
+  ];
 }
+
+/** 總部（超級管理員、秘書）：登入時記在 member_contacts.is_admin。 */
+export async function adminSubs(db: D1Database): Promise<string[]> {
+  return (await db.prepare("SELECT member_sub FROM member_contacts WHERE is_admin = 1").all<{ member_sub: string }>()).results.map((r) => r.member_sub);
+}
+/** 某個中心的會長（登入時記在 member_contacts.president_center_key）。 */
+export async function presidentSubs(db: D1Database, centerKey: string): Promise<string[]> {
+  return (await db.prepare("SELECT member_sub FROM member_contacts WHERE president_center_key = ?").bind(centerKey).all<{ member_sub: string }>()).results.map((r) => r.member_sub);
+}
+/** 每人各一則（同一人只發一次）。 */
+export function notifyEach(db: D1Database, subs: Iterable<string>, type: NoticeType, title: string, body: string, link: string): D1PreparedStatement[] {
+  return [...new Set(subs)].map((sub) => notify(db, { sub }, type, title, body, link));
+}
+
+/** 台灣日期（YYYY-MM-DD），合併「今天」的通知用。 */
+export const twDay = (ms = Date.now()) => new Date(ms + 8 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * 發送紀錄（取代「已送出〇〇通知」回報給自己的通知；杜杜龍 2026-12-06 第 2 題）：同一人、同一個標題與連結 6 小時內只留一筆（次數累加、人數取最大）。
+ */
+export async function logNoticeSend(db: D1Database, actor: { sub: string; name?: string | null } | null, title: string, link: string, sent: number): Promise<void> {
+  if (!actor) return;
+  const cut = new Date(Date.now() - 6 * 3600_000).toISOString();
+  const now = new Date().toISOString();
+  const r = await db
+    .prepare("UPDATE notice_log SET merged = merged + 1, sent = MAX(sent, ?1), created_at = ?2 WHERE id = (SELECT id FROM notice_log WHERE actor_sub = ?3 AND title = ?4 AND link = ?5 AND created_at > ?6 ORDER BY created_at DESC LIMIT 1)")
+    .bind(sent, now, actor.sub, title.slice(0, 200), link, cut)
+    .run();
+  if ((r.meta?.changes ?? 0) > 0) return;
+  await db.prepare("INSERT INTO notice_log (id, actor_sub, actor_name, title, link, sent) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), actor.sub, (actor.name ?? "").slice(0, 60), title.slice(0, 200), link, sent).run();
+}
+
 
 /**
  * 中央的獎銜／中心申請有結果時，通知申請人（站內通知＋手機推播；杜杜龍 2026-11-19 回報申請人沒收到通知）。
@@ -272,9 +322,9 @@ export function noticeCategory(title: string, link: string): NoticeCategory {
  */
 export async function notifyReviewResult(db: D1Database, sub: string, what: string): Promise<void> {
   const title = `你的${what}申請有結果了`;
-  const dup = await db.prepare("SELECT 1 AS x FROM notifications WHERE recipient_sub = ? AND title LIKE '你的%申請有結果了' AND created_at > ?").bind(sub, new Date(Date.now() - 120_000).toISOString()).first();
+  const dup = await db.prepare("SELECT 1 AS x FROM notifications WHERE recipient_sub = ? AND type = 'apply' AND created_at > ?").bind(sub, new Date(Date.now() - 120_000).toISOString()).first();
   if (dup) return;
-  await notify(db, { sub }, title, "到「設定」頁看最新的獎銜與中心資料", "/settings").run();
+  await notify(db, { sub }, "apply", title, "到「設定」頁看最新的獎銜與中心資料", "/settings").run();
 }
 /** 申請內容轉成文字（中央的值可能是字串或 {option, custom_text}）。 */
 export const reviewText = (v: unknown): string => (v == null || v === "" ? "" : typeof v === "string" ? v : typeof v === "object" && "option" in (v as object) ? String((v as { option: unknown }).option ?? "") : String(v)).slice(0, 80);
@@ -291,10 +341,15 @@ export async function canViewStats(ctx: Ctx, s: Session): Promise<boolean> {
   return s.roles.some((r) => cfg.statsRoles.includes(r));
 }
 
+/** 獲得徽章的通知：同一天合併成一則（杜杜龍 2026-12-06 第 9 題），不推播；內容接著列出今天拿到的徽章。 */
+export function badgeNotice(db: D1Database, sub: string, a: { icon: string; name: string }): D1PreparedStatement[] {
+  return notifyMerged(db, sub, "badge", `badge:${twDay()}`, 24 * 60, "獲得學習徽章", `${iconText(a.icon)} ${a.name}`, "/achievements", true);
+}
+
 /** 重新計算會員的徽章；新取得的發站內通知，回傳完整清單。 */
 export async function grantAchievements(ctx: Ctx, sub: string) {
   const { list, fresh } = await evaluateAchievements(ctx.db, sub);
-  if (fresh.length) await ctx.db.batch(fresh.map((a) => notify(ctx.db, { sub }, "獲得學習徽章", `${iconText(a.icon)} ${a.name}：${a.description}`, "/achievements")));
+  if (fresh.length) await ctx.db.batch(fresh.flatMap((a) => badgeNotice(ctx.db, sub, a)));
   return list;
 }
 
@@ -397,6 +452,7 @@ export async function purgeMember(db: D1Database, sub: string, actor: string, ac
     db.prepare("DELETE FROM notifications WHERE (link LIKE '/admin/orders/%' AND substr(link, 15) IN (SELECT id FROM orders WHERE member_sub = ?1)) OR (link LIKE '/orders/%' AND substr(link, 9) IN (SELECT id FROM orders WHERE member_sub = ?1))").bind(sub),
     db.prepare("DELETE FROM orders WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM notifications WHERE recipient_sub = ?").bind(sub),
+    db.prepare("DELETE FROM notice_log WHERE actor_sub = ?").bind(sub),
     db.prepare("DELETE FROM member_achievements WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM member_contacts WHERE member_sub = ?").bind(sub),
     // 審核紀錄（中央串接指令 2026-11-22.4 三、16）：待審的直接刪；已處理的只清掉姓名與申請內容快照，整筆紀錄（結果、時間、審核者）保留。

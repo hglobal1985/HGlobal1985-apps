@@ -97,7 +97,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         const d = (ev as { detail?: { name?: unknown; alert?: unknown; note?: unknown } }).detail;
         if (d && typeof d.name === "string" && (d.alert === "down" || d.alert === "recovered")) {
           const title = `${d.alert === "down" ? "網站打不開" : "網站已恢復"}：${d.name.slice(0, 40)}`;
-          await notify(ctx.db, { sub: ev.member_id }, title, typeof d.note === "string" ? d.note.slice(0, 100) : "", "/notices").run().catch(() => undefined);
+          await notify(ctx.db, { sub: ev.member_id }, "system", title, typeof d.note === "string" ? d.note.slice(0, 100) : "", "/notices").run().catch(() => undefined);
         }
       }
       // webhook.test 與不認得的事件：只回 2xx（容忍未來新增的事件）。

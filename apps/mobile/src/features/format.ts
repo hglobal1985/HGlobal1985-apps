@@ -33,7 +33,8 @@ export const eventLabel: Record<string, string> = { submit: "送出報名", paid
 
 /** 通知連結在 App 上若指向 Web 限定頁面（報名、審核），改帶到我的課程。 */
 export function noticeTarget(link: string): string {
-  if (Platform.OS !== "web" && (link.startsWith("/orders") || link.startsWith("/admin/orders"))) return "/learning";
+  // 學員的報名紀錄（含付費報名）只在網頁版；審核頁 App 也能用（杜杜龍 2026-12-06 第 7 題）。
+  if (Platform.OS !== "web" && link.startsWith("/orders")) return "/learning";
   return link;
 }
 

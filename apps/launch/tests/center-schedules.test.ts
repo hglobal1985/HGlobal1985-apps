@@ -46,10 +46,11 @@ test("中心每月課表：上傳、更換、查詢、刪除、權限與通知",
   const img = await handleApi(new Request(`https://learn.test${list[0]!.url}`), env);
   assert.equal(img.status, 200);
 
-  // 新月份通知訂閱者；上傳的人自己收到確認；更換同月不重複通知
+  // 新月份通知訂閱者；上傳的人自己不收通知、改寫進發送紀錄（杜杜龍 2026-12-06）；更換同月不重複通知
   const titles = async (t: string) => (await call<{ title: string; body: string }[]>("GET", "/notifications", { token: t })).data;
   assert.equal((await titles(a)).filter((n) => n.title.includes("課表上架")).length, 2);
-  assert.ok((await titles(admin)).some((n) => n.title === "已送出「課表上架」通知" && n.body.includes("通知了 1 位訂閱者")));
+  assert.equal((await titles(admin)).filter((n) => n.title.includes("課表上架")).length, 0);
+  assert.ok((await call<{ title: string; sent: number }[]>("GET", "/notice-log", { token: admin })).data.some((r) => r.title.includes("課表上架") && r.sent === 1));
   const before = (bucket as unknown as { _keys: () => string[] })._keys().length;
   await call("PUT", `/admin/center-schedules?center=${C}&ym=2026-11`, { token: admin, bytes: jpeg });
   assert.equal((await titles(a)).filter((n) => n.title.includes("課表上架")).length, 2, "更換同一個月不再通知");

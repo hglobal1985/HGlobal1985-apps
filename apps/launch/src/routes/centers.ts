@@ -4,7 +4,7 @@ import { type CenterArt, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { centerKey, centerList } from "../central.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, notify, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
+import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const centersRoutes: [string, RegExp, Handler][] = [
@@ -40,10 +40,12 @@ export const centersRoutes: [string, RegExp, Handler][] = [
         audit(ctx.db, s.sub, "center.schedule_upload", "center", center.key, ym),
       ]);
       if (old?.k) await bucket.delete(old.k).catch(() => undefined);
-      // 新月份才通知訂閱者（更換同月的圖不重複通知）；上傳的人自己會收到確認。
+      // 新月份才通知訂閱者（更換同月的圖不重複通知）；上傳的人自己不再收到確認通知，改寫進發送紀錄（杜杜龍 2026-12-06）。
       if (!old) {
-        const sent = await notifySubscribers(ctx.db, center.key, `${center.label}${ym.replace("-", "年")}月課表上架`, "點進中心頁查看本月課程安排", `/courses?center=${encodeURIComponent(center.label)}`, s.sub);
-        await notify(ctx.db, { sub: s.sub }, "已送出「課表上架」通知", `${center.label}${ym.replace("-", "年")}月（通知了 ${sent} 位訂閱者）`, `/courses?center=${encodeURIComponent(center.label)}`).run();
+        const link = `/courses?center=${encodeURIComponent(center.label)}`;
+        const title = `${center.label}${ym.replace("-", "年")}月課表上架`;
+        const sent = await notifySubscribers(ctx.db, center.key, "broadcast", title, "點進中心頁查看本月課程安排", link, s.sub);
+        await logNoticeSend(ctx.db, s, title, link, sent);
       }
       return schedulesOf(ctx.db, center.key);
     },
@@ -86,8 +88,11 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       if (!text) fail(400, "text_required", "請輸入公告內容");
       const id = crypto.randomUUID();
       await ctx.db.batch([ctx.db.prepare("INSERT INTO center_broadcasts (id, center_key, body, edited_by) VALUES (?, ?, ?, ?)").bind(id, t.key, text, t.s.sub), audit(ctx.db, t.s.sub, `broadcast.add.${t.scope}`, "broadcast", t.key, id)]);
-      if (t.scope === "center") await notifySubscribers(ctx.db, t.key, `${t.label}廣播公告`, text.slice(0, 80), `/courses?center=${encodeURIComponent(t.label)}`);
-      if (t.scope === "series") await notifySubscribers(ctx.db, t.key, `${t.label}廣播公告`, text.slice(0, 80), `/series/${encodeURIComponent(t.label)}`);
+      if (t.scope === "center" || t.scope === "series") {
+        const link = t.scope === "center" ? `/courses?center=${encodeURIComponent(t.label)}` : `/series/${encodeURIComponent(t.label)}`;
+        const sent = await notifySubscribers(ctx.db, t.key, "broadcast", `${t.label}廣播公告`, text.slice(0, 80), link, t.s.sub);
+        await logNoticeSend(ctx.db, t.s, `${t.label}廣播公告`, link, sent);
+      }
       return broadcastsOf(ctx, [t.key]);
     },
   ],

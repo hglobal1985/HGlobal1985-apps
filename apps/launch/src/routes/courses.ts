@@ -4,7 +4,7 @@ import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
-import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
+import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const coursesRoutes: [string, RegExp, Handler][] = [
@@ -265,7 +265,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ctx.db.prepare("INSERT OR IGNORE INTO comment_reports (comment_id, reporter_sub, reason) VALUES (?, ?, ?)").bind(id, s.sub, reason),
         // 同一則留言只在第一次被檢舉時通知總部，避免洗版。
-        ...(first ? [notify(ctx.db, { role: "admin" }, "有留言被檢舉", `${c.title}：${c.body.slice(0, 60)}`, "/admin/comments")] : []),
+        ...(first ? notifyEach(ctx.db, await adminSubs(ctx.db), "task", "有留言被檢舉", `${c.title}：${c.body.slice(0, 60)}`, "/admin/comments") : []),
       ]);
       return { ok: true };
     },

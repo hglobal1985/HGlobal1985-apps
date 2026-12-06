@@ -216,7 +216,7 @@ export async function updateCourseWith(ctx: Ctx, id: string, body: Record<string
   // 上課日期或地點改了：已報名的學員收到更新通知（報名＝訂閱，杜杜龍 2026-11-18）。
   const changed = (col: "event_start" | "event_end" | "location") => sets.some(([c, v]) => c === col && v !== cur[col]);
   if (cur.is_list !== 1 && cur.status === "published" && (changed("event_start") || changed("event_end") || changed("location"))) {
-    await notifyEnrolled(ctx.db, id, `${cur.title.slice(0, 40)}時間或地點有更新`, "請打開課程頁確認最新的日期與地點", `/course/${id}`, admin.sub, null).catch(() => undefined);
+    await notifyEnrolled(ctx.db, id, "course_update", `${cur.title.slice(0, 40)}時間或地點有更新`, "請打開課程頁確認最新的日期與地點", `/course/${id}`, admin.sub).catch(() => undefined);
   }
   return light ? ({ ok: true } as unknown as CourseDetail) : courseDetail(ctx, id);
 }
@@ -376,16 +376,9 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
 
 // ---------- 審核群組、通知範圍 ----------
 
-/** 這位登入者看得到的通知：自己的、（管理員）寄給總部的、（會長）寄給自己中心會長的。 */
+/** 這位登入者看得到的通知：只有寄給自己的（杜杜龍 2026-12-06 起不再有總部／會長共用的角色通知）；「有新待辦」的推播用通知（type = task）不列出。 */
 export function noticeScope(s: Session): { sql: string; args: unknown[] } {
-  const parts = ["recipient_sub = ?"];
-  const args: unknown[] = [s.sub];
-  if (s.role === "admin") parts.push("recipient_role = 'admin'");
-  if (s.roles.includes("president") && s.center) {
-    parts.push("(recipient_role = 'president' AND recipient_center_key = ?)");
-    args.push(s.center.key);
-  }
-  return { sql: `(${parts.join(" OR ")})`, args };
+  return { sql: "(recipient_sub = ? AND type <> 'task')", args: [s.sub] };
 }
 
 /** 中心自辦群組：該中心的會長、音控可管理。 */

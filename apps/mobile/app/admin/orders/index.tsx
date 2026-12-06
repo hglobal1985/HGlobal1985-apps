@@ -3,7 +3,6 @@ import { useState } from "react";
 import { View } from "react-native";
 import { download, type CourseSummary, type Order } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
-import { WebOnly } from "@/features/web-only";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
@@ -89,8 +88,7 @@ function ReviewList() {
 
 export default function AdminOrdersScreen() {
   return (
-    <WebOnly>
-      <ReviewList />
-    </WebOnly>
+    // 審核開放在 App 裡做（杜杜龍 2026-12-06 第 7 題）；學員報名付費課程仍只在網頁版。
+    <ReviewList />
   );
 }

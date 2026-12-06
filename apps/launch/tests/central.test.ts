@@ -179,7 +179,7 @@ test("LEARN_ADMIN_SUBS 指定的會員也是管理員；其他人不是", async 
   assert.equal(erin.data.member.role, "student");
 });
 
-test("中央職務與中心：秘書是管理員；會長只看得到自己中心的報名並收到通知", async () => {
+test("中央職務與中心：秘書是管理員；會長只看得到自己中心的報名，並出現在會長的待辦", async () => {
   const call = setup();
   const alice = token();
   const pres = token({ sub: "m_pres" });
@@ -193,8 +193,8 @@ test("中央職務與中心：秘書是管理員；會長只看得到自己中�
   assert.equal(p.data.member.center, "台北中心");
   const [order] = (await call<Order[]>("POST", "/orders", { token: alice, body: { courseIds: ["share"] } })).data;
   assert.equal(order.centerLabel, "台北中心");
-  const notes = await call<{ title: string }[]>("GET", "/notifications", { token: pres });
-  assert.equal(notes.data.filter((n) => n.title.startsWith("有新的報名待審核")).length, 1, "寄給該中心會長");
+  const tasks = await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: pres });
+  assert.deepEqual(tasks.data.reviews.map((o) => o.id), [order.id], "該中心會長的待辦");
   const list = await call<Order[]>("GET", "/admin/orders", { token: pres });
   assert.deepEqual(list.data.map((o) => o.id), [order.id]);
   const done = await call<Order>("POST", `/admin/orders/${order.id}/review`, { token: pres, body: { action: "vip" } });

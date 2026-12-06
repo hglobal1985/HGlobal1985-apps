@@ -48,7 +48,8 @@ test("食譜：草稿 → 會員投稿待審核 → 管理者核准；權限與�
     const r = (await call<Notices>("GET", "/notifications", { token })).data;
     return Array.isArray(r) ? r : (r.notifications ?? []);
   };
-  assert.ok((await notices(admin)).some((n) => n.title === "有新的食譜投稿，等待審核" && n.link === `/recipe/${id}`), "會員投稿：通知管理者");
+  // 會員投稿＝總部的待辦（杜杜龍 2026-12-06）：待辦頁顯示待審核的食譜數。
+  assert.deepEqual((await call<{ recipes: { id: string }[] }>("GET", "/my/tasks", { token: admin })).data.recipes.map((r) => r.id), [id], "會員投稿：進管理者的待辦");
   assert.equal((await call<List>("GET", "/recipes", { token: b })).data.recipes.length, 0, "別的會員看不到待審核");
   const mine = (await call<List>("GET", "/recipes", { token: a })).data.recipes;
   assert.deepEqual(mine.map((r) => [r.status, r.canEdit, r.videos]), [["pending", true, 1]], "投稿者看得到自己的，可修改");

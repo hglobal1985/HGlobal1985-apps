@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { PushCard } from "@/features/push-switch";
 import { Switch, View } from "react-native";
@@ -107,6 +108,12 @@ export default function NotificationSettingsScreen() {
         </Card>
       </Section>
       {msg ? <NoticeBox text={msg.text} tone={msg.ok ? "success" : "danger"} /> : null}
+      <Section title="發送紀錄">
+        <Card onPress={() => router.push("/settings/notice-log")} accessibilityLabel="查看發送紀錄">
+          <AppText variant="headline">我發出的通知</AppText>
+          <AppText tone="muted">上架課程、新增教材、發布公告時通知了多少人（不再另外通知你自己）。</AppText>
+        </Card>
+      </Section>
     </Screen>
   );
 }

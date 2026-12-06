@@ -23,18 +23,12 @@ export async function sendPush(env: Env, sub: Sub, msg: PushMessage, fetcher: ty
   return sendWith(env.VAPID_PRIVATE_JWK, SUBJECT, sub, msg, fetcher);
 }
 
-type Pending = { id: string; recipient_sub: string | null; recipient_role: string | null; recipient_center_key: string | null; title: string; body: string; link: string };
+type Pending = { id: string; recipient_sub: string | null; title: string; body: string; link: string };
 
-/** 收件人有哪些推播裝置（個人、總部管理員、某中心會長）。 */
+/** 收件人有哪些推播裝置（杜杜龍 2026-12-06 起每則通知都只寄給一個人）。 */
 async function devicesOf(db: D1Database, n: Pending): Promise<Sub[]> {
-  const q = n.recipient_sub
-    ? db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(n.recipient_sub)
-    : n.recipient_role === "admin"
-      ? db.prepare("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN member_contacts m ON m.member_sub = p.member_sub WHERE m.is_admin = 1")
-      : n.recipient_role === "president" && n.recipient_center_key
-        ? db.prepare("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN member_contacts m ON m.member_sub = p.member_sub WHERE m.president_center_key = ?").bind(n.recipient_center_key)
-        : null;
-  return q ? (await q.all<Sub>()).results : [];
+  if (!n.recipient_sub) return [];
+  return (await db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(n.recipient_sub).all<Sub>()).results;
 }
 
 /** 把最近 30 分鐘內還沒推播的站內通知推出去（先標記再推：寧可漏推也不重複推）。回傳推出去的則數。 */
@@ -45,7 +39,7 @@ export async function flushPushes(env: Env, fetcher: typeof fetch = fetch): Prom
   // 推播流程是共用模組（packages/server-shared/src/notice-push.ts，與繳作業系統同一份）；這裡只提供行動大學的資料表怎麼讀寫。
   return flushNoticePushes<Pending>({
     pending: async () =>
-      (await db.prepare("SELECT id, recipient_sub, recipient_role, recipient_center_key, title, body, link FROM notifications WHERE pushed = 0 AND created_at >= ? ORDER BY created_at LIMIT 30").bind(since).all<Pending>()).results,
+      (await db.prepare("SELECT id, recipient_sub, title, body, link FROM notifications WHERE pushed = 0 AND created_at >= ? ORDER BY created_at LIMIT 30").bind(since).all<Pending>()).results,
     claim: async (n) => ((await db.prepare("UPDATE notifications SET pushed = 1 WHERE id = ? AND pushed = 0").bind(n.id).run()).meta?.changes ?? 0) > 0,
     devices: (n) => devicesOf(db, n),
     send: (d, msg) => sendPush(env, d, msg, fetcher),
@@ -77,7 +71,7 @@ export async function courseReminders(env: Env, now = Date.now()): Promise<numbe
     const { results: subs } = await db.prepare("SELECT member_sub FROM enrollments WHERE course_id = ?").bind(c.id).all<{ member_sub: string }>();
     for (const s of subs) {
       await db
-        .prepare("INSERT INTO notifications (id, recipient_sub, title, body, link) VALUES (?, ?, ?, ?, ?)")
+        .prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link) VALUES (?, ?, 'reminder', ?, ?, ?)")
         .bind(crypto.randomUUID(), s.member_sub, "明天開課提醒", `「${c.title}」明天開課，別忘了準時參加！`, `/course/${c.id}`)
         .run();
       n++;

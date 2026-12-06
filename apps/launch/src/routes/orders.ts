@@ -176,7 +176,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
         if (target) {
           const title = result === "approved" ? (modified ? `你的${flabel}申請經審核者修改後通過` : `你的${flabel}申請已通過`) : `你的${flabel}申請未通過`;
           const note = result === "approved" ? `${modified ? `審核者把「${nameOf(to)}」修改為「${shown}」後通過。` : shown ? `申請內容：${shown}。` : ""}到「設定」頁看最新的資料` : `${shown ? `申請內容：${shown}。` : ""}到「設定」頁看最新的資料`;
-          stmts.push(notify(ctx.db, { sub: target }, title, note, "/settings"));
+          stmts.push(notify(ctx.db, { sub: target }, "apply", title, note, "/settings"));
         }
         await ctx.db.batch(stmts).catch(() => undefined);
         return { ok: true, modified };
@@ -262,7 +262,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
           .prepare("INSERT OR IGNORE INTO review_group_members (group_id, center_key, center_label, member_sub, member_name, duty, added_by_sub) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .bind(id, key, label, sub, sub === s.sub ? s.name : (known?.n ?? ""), body.duty, s.sub),
         audit(ctx.db, s.sub, "group.member_add", "review_group", id, `${sub}:${body.duty}`),
-        notify(ctx.db, { sub }, "你已被指派為課程報名審核人員", `群組：${(await ctx.db.prepare("SELECT name FROM review_groups WHERE id = ?").bind(id).first<{ name: string }>())?.name ?? ""}${label ? `｜${label}` : "｜全部中心"}`, "/admin/orders"),
+        notify(ctx.db, { sub }, "role", "你已被指派為課程報名審核人員", `群組：${(await ctx.db.prepare("SELECT name FROM review_groups WHERE id = ?").bind(id).first<{ name: string }>())?.name ?? ""}${label ? `｜${label}` : "｜全部中心"}`, "/admin/orders"),
       ]);
       return listGroups(ctx);
     },
@@ -315,7 +315,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
         ctx.db
           .prepare("INSERT INTO course_editors (center_key, center_label, member_sub, member_name, can_create, can_edit_others, can_delete_others, added_by_sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(center.key, center.label, sub, name, flags.create ? 1 : 0, flags.editOthers ? 1 : 0, flags.deleteOthers ? 1 : 0, s.sub),
-        notify(ctx.db, { sub }, `您已被指派為「${center.label}」的小編`, `${s.name || "管理者"}指派您協助編輯${center.label}的課程與章節。權限：${editorFlagText(flags)}。登入寰宇行動大學後，在課程介紹頁上方按「編輯」即可開始。`, "/courses"),
+        notify(ctx.db, { sub }, "role", `您已被指派為「${center.label}」的小編`, `${s.name || "管理者"}指派您協助編輯${center.label}的課程與章節。權限：${editorFlagText(flags)}。登入寰宇行動大學後，在課程介紹頁上方按「編輯」即可開始。`, "/courses"),
         audit(ctx.db, s.sub, "editor.add", "course_editor", sub, `${center.label}:${editorFlagText(flags)}`),
       ]);
       return listEditors(ctx, center);
@@ -351,7 +351,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
         audit(ctx.db, s.sub, "editor.remove", "course_editor", sub!, center.label),
       ]);
       if (res.meta?.changes === 0) fail(404, "not_found", "找不到這位小編");
-      await ctx.db.batch([notify(ctx.db, { sub: sub! }, `您已不是「${center.label}」的小編`, `${s.name || "管理者"}取消了您在${center.label}的小編身分；之前的課程仍保留。`, "/courses")]);
+      await ctx.db.batch([notify(ctx.db, { sub: sub! }, "role", `您已不是「${center.label}」的小編`, `${s.name || "管理者"}取消了您在${center.label}的小編身分；之前的課程仍保留。`, "/courses")]);
       return listEditors(ctx, center);
     },
   ],
@@ -378,8 +378,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
           ctx.db.prepare("UPDATE review_invites SET used_by_sub = ?, used_at = ? WHERE token_hash = ? AND used_by_sub IS NULL").bind(s.sub, iso(), await sha256(token)),
           ctx.db.prepare("INSERT OR REPLACE INTO course_reviewers (course_id, member_sub, member_name, added_by_sub) VALUES (?, ?, ?, ?)").bind(inv.course_id, s.sub, s.name.slice(0, 60), inv.created_by_sub),
           audit(ctx.db, s.sub, "course.reviewer_accept", "course", inv.course_id),
-          notify(ctx.db, { sub: inv.created_by_sub }, "審核人員已加入", `${s.name}｜${inv.title}`, `/course/${inv.course_id}`),
-          notify(ctx.db, { sub: s.sub }, "你已成為課程報名審核人員", inv.title, "/admin/orders"),
+          notify(ctx.db, { sub: inv.created_by_sub }, "role", "審核人員已加入", `${s.name}｜${inv.title}`, `/course/${inv.course_id}`),
         ]);
       }
       return { courseId: inv.course_id, courseTitle: inv.title };
