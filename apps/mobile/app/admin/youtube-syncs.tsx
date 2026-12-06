@@ -146,7 +146,7 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
   return (
     <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || unlock || appPlayer !== (sync.appPlayer !== 0) || strip !== (sync.stripText ?? "")} busy={busy} error={error}>
       <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} help={help} />
-      <AppText variant="caption" tone="muted">{"範例：「{年}年{月}月{日}日 王老師小線對焦」→「2026年3月14日 王老師小線對焦」。只影響之後匯入的教材；已匯入的請按「依規則重新命名」。"}</AppText>
+      <AppText variant="caption" tone="muted">{"範例：「{年}年{月}月{日}日 王老師小線對焦」→「2026年3月14日 王老師小線對焦」。按「同步」時，已匯入的舊教材名稱也會一起更新（也可單獨按「依規則重新命名」）。"}</AppText>
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppText variant="caption" tone="muted">你在課程頁手動調整過這張卡的順序，系統會自動「鎖定手動排序」：之後同步不會重排你排好的：「依日期」規則會把新影片依日期插入正確位置；選「放最上面／最後面」就照選的放。</AppText>

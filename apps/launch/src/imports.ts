@@ -354,10 +354,13 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
     return out;
   };
   if (!env.YOUTUBE_API_KEY) return finish({ imported: 0, note: "尚未設定 YouTube 金鑰" });
+  // 同步＝新舊一起變（杜杜龍 2026-12-06）：先把已匯入的舊教材依目前的命名規則與移除文字改名，再匯入新影片。
+  const renamed = await renameYoutubeSync(env, syncId).catch(() => ({ renamed: 0, note: "" }));
+  const finishAll = renamed.renamed ? async (out: { imported: number; note: string }) => finish({ ...out, note: `已更新 ${renamed.renamed} 個舊教材名稱\n${out.note}` }) : finish;
   const have = await existingVideoIds(db, sync.course_id);
   const read = await readPlaylist(env.YOUTUBE_API_KEY, sync.playlist_id, have);
-  if ("error" in read) return finish({ imported: 0, note: read.error });
-  if (!read.items.length) return finish({ imported: 0, note: "沒有新的影片（都已經同步過了）" });
+  if ("error" in read) return finishAll({ imported: 0, note: read.error });
+  if (!read.items.length) return finishAll({ imported: 0, note: "沒有新的影片（都已經同步過了）" });
   // 最新的在最上面（杜杜龍 2026-11-20）：新影片依日期由新到舊，加在這份清單所有教材的最前面。
   const items = [...read.items].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   const pos = await nextPos(db, sync.course_id);
@@ -386,7 +389,7 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
   else if (mode === "top") await placeOnTop(db, sync.course_id, ids);
   else if (sync.sort_locked) await placeByDate(db, sync.course_id, items.map((it, i) => ({ id: ids[i]!, date: it.date })));
   else await placeOnTop(db, sync.course_id, ids); // 馬上會在 finish 依日期整張重排
-  return finish({ imported: items.length, note: lines.join("\n").slice(0, 600) });
+  return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) });
 }
 
 /**
