@@ -52,7 +52,7 @@ export function ViewToggle({ value, onChange, wide = false }: { value: CourseVie
  * 手機直式右上角的三合一按鈕組（杜杜龍 2026-12-06）：全部｜列表｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
  * 分類＝按下才跳分類上拉選單；已套用分類時變綠色「復原」（箭頭圖示），按下清除分類；全部＝所有系列；列表＝單元。
  */
-export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: { value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
+export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joined }: { joined?: boolean; value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
   const { c } = useTheme();
   const seg = (key: string, icon: "pricetags-outline" | "refresh-outline" | "grid-outline" | "list-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
     <Pressable key={key} accessibilityRole={radio ? "radio" : "button"} accessibilityState={radio ? { selected: on } : undefined} accessibilityLabel={label} onPress={press} style={[styles.btn, on && { backgroundColor: c.accent }]}>
@@ -63,7 +63,7 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear }: {
     </Pressable>
   );
   return (
-    <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }]}>
+    <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }, joined && { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}>
       {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
       {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
       <View style={{ width: 1, backgroundColor: c.border }} />
