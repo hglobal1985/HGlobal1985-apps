@@ -117,7 +117,7 @@ export function LibraryManage() {
                       {it.title}
                     </AppText>
                     <AppText variant="caption" tone="muted" numberOfLines={1}>
-                      {[it.kind === "shelf" ? "書架（分類標題）" : it.type ? TYPE_INFO[it.type].label : "", it.eventDate ? eventDays(it.eventDate, null) : "", it.pwSet ? (it.pwExpired ? "🔒 密碼已失效" : "🔒 有密碼") : ""].filter(Boolean).join(" · ")}
+                      {[it.kind === "shelf" ? "書架（分類標題）" : it.type ? TYPE_INFO[it.type].label : "", it.eventDate ? eventDays(it.eventDate, null) : "", it.pwSet ? (it.pwExpired ? "🔒 密碼已失效" : "🔒 有密碼") : ""].filter(Boolean).join("·")}
                     </AppText>
                   </View>
                 </Pressable>

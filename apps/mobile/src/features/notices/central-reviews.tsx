@@ -152,7 +152,7 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
                           <AppText variant="caption" tone="muted">{`　${h.field_label}`}</AppText>
                         </AppText>
                         <AppText variant="caption" tone="muted">
-                          {[content, h.decided_by_name ? `審核 ${h.decided_by_name}` : ""].filter(Boolean).join(" · ")}
+                          {[content, h.decided_by_name ? `審核 ${h.decided_by_name}` : ""].filter(Boolean).join("·")}
                         </AppText>
                         {h.has_member ? (
                           <AppText variant="caption" tone="muted">

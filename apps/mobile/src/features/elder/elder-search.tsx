@@ -451,7 +451,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" numberOfLines={3} style={{ fontWeight: "800" }}>{lesson.title}</AppText>
-        <AppText variant="callout" tone="muted" numberOfLines={2}>{[date, course.title].filter(Boolean).join(" · ")}</AppText>
+        <AppText variant="callout" tone="muted" numberOfLines={2}>{[date, course.title].filter(Boolean).join("·")}</AppText>
         {status ? (
           <View style={[styles.tag, { backgroundColor: c.accentSoft }]}>
             <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>{status}</AppText>

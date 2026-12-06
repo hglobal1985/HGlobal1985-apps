@@ -41,7 +41,7 @@ export function AudioBar({ compact }: { compact?: boolean }) {
           </AppText>
           <AppText variant="caption" tone="muted" numberOfLines={1}>
             {remainingText(total - at)}
-            {compact ? ` · ${t.subtitle}` : ""}
+            {compact ? `·${t.subtitle}` : ""}
           </AppText>
         </Pressable>
         {!compact ? (

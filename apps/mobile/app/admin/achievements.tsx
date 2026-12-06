@@ -227,7 +227,7 @@ export default function AdminAchievementsScreen() {
                       {a.name}{!a.active ? "（停用）" : ""}
                     </AppText>
                     <AppText variant="caption" tone="muted" numberOfLines={1}>
-                      {conditionText(a.type, a.threshold, a.courseTitle, a.feature, a.lessonTitle)} · {a.earnedCount} 人（{pct(a)}%）
+                      {conditionText(a.type, a.threshold, a.courseTitle, a.feature, a.lessonTitle)}·{a.earnedCount} 人（{pct(a)}%）
                     </AppText>
                   </View>
                 </Pressable>

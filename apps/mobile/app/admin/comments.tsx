@@ -34,7 +34,7 @@ export default function AdminCommentsScreen() {
             {c.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
           </View>
           <AppText variant="caption" tone="muted">
-            {c.courseTitle} · {dateTime(c.createdAt)}
+            {c.courseTitle}·{dateTime(c.createdAt)}
           </AppText>
           <AppText>{c.body}</AppText>
           <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>

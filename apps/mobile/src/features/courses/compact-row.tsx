@@ -41,7 +41,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
  * 第二行：日期膠囊＋文字（沒有日期也沒有文字就不顯示）。
  * 用橫排 View（不是同一段文字裡塞小字膠囊）：混用不同字級的行內文字會讓整行基線上下偏移，造成標題上方的行距比下方大（杜杜龍 2026-11-21 回報）。
  */
-export function MetaLine({ date, text, sharers }: { date?: string; text?: string; /** 分享者：每位一行（姓名粗體＋獎銜 · 職稱），不截斷。 */ sharers?: { name: string; detail: string }[] }) {
+export function MetaLine({ date, text, sharers }: { date?: string; text?: string; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; detail: string }[] }) {
   const { c } = useTheme();
   if (!date && !text && !sharers?.length) return null;
   return (
@@ -64,7 +64,7 @@ export function MetaLine({ date, text, sharers }: { date?: string; text?: string
       // 只有一位：名字、獎銜、職稱強制同一列（杜杜龍 2026-12-04）；多位：每位一行、不截斷。
       <AppText key={i} variant="callout" tone="muted" numberOfLines={sharers.length === 1 ? 1 : undefined} style={styles.metaText}>
         <Text style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
-        {x.detail ? ` · ${x.detail}` : ""}
+        {x.detail ? `·${x.detail}` : ""}
       </AppText>
     ))}
     </View>

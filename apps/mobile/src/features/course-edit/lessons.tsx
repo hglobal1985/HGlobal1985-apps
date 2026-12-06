@@ -165,7 +165,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
                     {`📂 ${head.title}`}
                   </AppText>
                   <AppText variant="caption" tone="muted" numberOfLines={1}>
-                    {[head.inSheet === false ? "不顯示在上拉選單" : "顯示在上拉選單", head.brandName ?? "", head.categories ?? ""].filter(Boolean).join(" · ")}
+                    {[head.inSheet === false ? "不顯示在上拉選單" : "顯示在上拉選單", head.brandName ?? "", head.categories ?? ""].filter(Boolean).join("·")}
                   </AppText>
                 </Pressable>
                 <IconButton icon="arrow-up" label="區塊上移" onPress={gi > 0 && realIdx > 0 ? () => onMoveBlock(groups, gi, gi - 1) : undefined} disabled={busy} />
@@ -361,7 +361,7 @@ export function EditLessonRows({ group, word, onEdit, onMove, onCopy, onDelete, 
                 {lesson.section ? `📂 ${lesson.title}` : lesson.full ? lesson.title : `${lesson.position}. ${lesson.title}`}
               </AppText>
               <AppText variant="caption" tone="muted" numberOfLines={1}>
-                {lesson.section ? "分類標題" : [lesson.linkType ? TYPE_INFO[lesson.linkType].label : lesson.ready ? (lesson.kind === "audio" ? "音檔" : lesson.media?.type === "youtube" ? "YouTube" : lesson.media?.type === "mux" ? "Mux" : "影片") : "尚未設定內容", sharerLine(lesson), minutesText(lesson.minutes), lesson.eventDate ? eventDays(lesson.eventDate, null) : ""].filter(Boolean).join(" · ")}
+                {lesson.section ? "分類標題" : [lesson.linkType ? TYPE_INFO[lesson.linkType].label : lesson.ready ? (lesson.kind === "audio" ? "音檔" : lesson.media?.type === "youtube" ? "YouTube" : lesson.media?.type === "mux" ? "Mux" : "影片") : "尚未設定內容", sharerLine(lesson), minutesText(lesson.minutes), lesson.eventDate ? eventDays(lesson.eventDate, null) : ""].filter(Boolean).join("·")}
               </AppText>
             </Pressable>
             {onMoveTo && !lesson.section && !lesson.full ? (

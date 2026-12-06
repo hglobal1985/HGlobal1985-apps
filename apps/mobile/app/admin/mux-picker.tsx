@@ -108,7 +108,7 @@ export default function MuxPickerScreen() {
                   {a.title || "未命名影片"}
                 </AppText>
                 <AppText variant="caption" tone="muted">
-                  {[duration(a.durationSeconds), a.createdAt ? dateTime(a.createdAt) : ""].filter(Boolean).join(" · ")}
+                  {[duration(a.durationSeconds), a.createdAt ? dateTime(a.createdAt) : ""].filter(Boolean).join("·")}
                 </AppText>
                 {a.status !== "ready" ? <Pill label="處理中" tone="warning" /> : !a.signedPlaybackId ? <Pill label="公開影片，請先在 Mux 加上 Signed 播放 ID" tone="warning" /> : null}
               </View>

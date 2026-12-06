@@ -52,7 +52,7 @@ function OrderDetail() {
           const parts = [i.series && i.series !== i.title ? i.series : "", i.title, i.eventStart ? eventDays(i.eventStart, i.eventEnd) : "", i.place ?? ""].filter(Boolean);
           return (
             <AppText key={i.courseId} variant="headline" style={{ textAlign: "center" }}>
-              {parts.join(" · ")}
+              {parts.join("·")}
             </AppText>
           );
         })}
