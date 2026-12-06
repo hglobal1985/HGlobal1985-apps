@@ -149,7 +149,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
               </Animated.View>
             </>
           ) : null}
-          <View {...handlePan.panHandlers} style={[styles.handleHit, Platform.OS === "web" ? ({ cursor: "grab", touchAction: "none" } as object) : null]} accessibilityLabel={onExpand ? "按住往上拉進入完整內容，往下拉關閉" : "按住往下拉關閉"}>
+          <View {...handlePan.panHandlers} style={[styles.handleHit, Platform.OS === "web" ? ({ cursor: "grab", touchAction: "none" } as object) : null]} accessibilityLabel={onExpand ? "按住往上拉顯示全部，往下拉關閉" : "按住往下拉關閉"}>
             <View style={[styles.handle, { backgroundColor: c.border }]} />
           </View>
           {children}

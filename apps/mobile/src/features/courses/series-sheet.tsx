@@ -73,7 +73,7 @@ export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {course.title}
         </AppText>
-        <SheetAction accessibilityLabel={`進入「${course.title}」完整清單`} onPress={() => open()} />
+        <SheetAction onPress={() => open()} />
       </View>
       <SheetScroll>
         {shownBlocks(course, admin).map((b) => (
@@ -121,7 +121,7 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {course.title}
         </AppText>
-        <SheetAction accessibilityLabel={`進入「${course.title}」完整內容`} onPress={open} />
+        <SheetAction onPress={open} />
       </View>
       <SheetScroll>
         {loading && !data ? <LoadingLadybug /> : null}
@@ -171,7 +171,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {title}
         </AppText>
-        {showAllSeries ? <SheetAction accessibilityLabel={`顯示「${showAllSeries}」全部梯次`} onPress={showAll} /> : null}
+        {showAllSeries ? <SheetAction onPress={showAll} /> : null}
       </View>
       <SheetScroll>
         {seriesOrdered(items, opt.order).filter((x) => !hideEmptyInSheet(x, x.materialCount, admin)).map((x) => (
