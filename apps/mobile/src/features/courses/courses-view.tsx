@@ -176,6 +176,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [showArchived, setShowArchived] = useState(false);
   const [boxW, setBoxW] = useState(0);
   // 搜尋：放大鏡展開後，每打一個字就即時過濾下方清單並列出關聯詞；搜尋時不受分類限制。
+  const [voice, setVoice] = useState({ on: false, text: "" }); // 語音聆聽中：第二列即時顯示聽到的字（杜杜龍 2026-12-06）
   const [searchOpen, setSearchOpen] = useState(() => !!recallQuery("maker")); // 返回時有記住的搜尋字就保持展開
   const [slotW, setSlotW] = useState(0);
   const [q, setQ] = useRememberedQuery("maker"); // 點了搜尋結果再按返回，回到剛剛的搜尋結果
@@ -493,10 +494,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     <View>
     {/* 手機直式（杜杜龍 2026-12-06）：第一列＝搜尋欄（佔滿剩下寬度）＋右邊「分類｜全部｜列表」連成一體的三顆按鈕（圖示下有極小中文）；第二列＝主題／總結／短影音三個勾選直接顯示（單元模式）。 */}
     <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
-      <SearchField open={searchOpen} onOpen={openSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
+      <SearchField open={searchOpen} onOpen={openSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} onVoice={setVoice} />
       <ViewToggleGroup value={mode === "center" ? "series" : mode} onChange={pickMode} catOn={(brandSel ? 1 : 0) + selCats.length > 0} onCat={() => setCatOpen(true)} onCatClear={() => { pickCategory([]); setBrandSel(null); }} />
     </View>
-    {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
+    {voice.on ? (
+      <View style={{ minHeight: minTouch, justifyContent: "center", paddingHorizontal: space.md, marginTop: space.xs, borderRadius: radius.md, borderWidth: 1, borderColor: c.accent, backgroundColor: c.surface }}>
+        <AppText variant="body" style={{ color: voice.text ? c.text : c.textMuted }}>
+          {voice.text || "請說話…"}
+        </AppText>
+      </View>
+    ) : chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
     {termsBox}
     </View>
   );
