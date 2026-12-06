@@ -126,6 +126,8 @@ function CommentBoardInner({ courseId, full = false, focusId }: { courseId: stri
             <AppText selectable>{open.body}</AppText>
           </ScrollView>
           {actions(open, () => setOpen(null))}
+          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setOpen(null)} fullWidth />
         </BottomSheet>
       ) : null}
     </Section>

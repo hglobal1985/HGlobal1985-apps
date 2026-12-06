@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { Button } from "@/ui/button";
 import { ScrollView, StyleSheet, View } from "react-native";
 import type { Order } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
@@ -27,6 +28,8 @@ export function OrderSheet({ order, onClose }: { order: Order; onClose: () => vo
       <ScrollView style={{ maxHeight: 420 }}>
         <OrderCard order={order} />
       </ScrollView>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

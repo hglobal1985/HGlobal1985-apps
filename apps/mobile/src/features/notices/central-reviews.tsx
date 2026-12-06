@@ -211,6 +211,8 @@ function EditApproveSheet({ review, onClose, onPick }: { review: CentralReview; 
           {!rows.length ? <AppText tone="muted">讀取中…</AppText> : null}
         </SheetScroll>
       )}
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

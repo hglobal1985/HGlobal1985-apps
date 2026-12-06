@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Button } from "@/ui/button";
 import { showUrlAlias } from "@/lib/url-alias";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
@@ -261,6 +262,8 @@ function BookSheet({ number, b, tokens, onTokens, onClose }: { number: string; b
           </Pressable>
         )}
       </View>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }
