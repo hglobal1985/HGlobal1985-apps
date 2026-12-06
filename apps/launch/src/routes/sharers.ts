@@ -9,17 +9,79 @@ type Link = { name_key: string; sharer_name: string; member_sub: string; member_
 export const sharersRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
+    /^\/people$/,
+    async (ctx) => {
+      // 會員個人頁（杜杜龍 2026-12-06）：?sub=會員編號（sub）或 ?name=分享者名字。需登入。
+      // 分享者分頁＝他（依名字）分享過、且你看得到的教材；學員分頁＝學習中／已完成的課程、成就、留言（只列你看得到的課程、未隱藏的留言）。
+      const me = requireMember(ctx);
+      const url = ctx.url;
+      let sub = (url.searchParams.get("sub") ?? "").trim();
+      let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
+      const links = (await ctx.db.prepare("SELECT name_key, sharer_name, member_sub FROM sharer_links").all<{ name_key: string; sharer_name: string; member_sub: string }>()).results;
+      if (!sub && name) sub = links.find((l) => l.name_key === nameKey(name))?.member_sub ?? "";
+      if (!sub && !name) fail(400, "bad_request", "請指定會員或分享者");
+      const keys = new Set(links.filter((l) => l.member_sub === sub && sub).map((l) => l.name_key));
+      if (name) keys.add(nameKey(name));
+      const profile = sub ? await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string }>() : null;
+      if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
+      const scopeSql =
+        me.role === "admin"
+          ? "c.view_scope NOT IN ('link_login', 'link_guest')"
+          : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
+      const scopeArgs = me.role === "admin" ? [] : [me.sub];
+      const rows = (
+        await ctx.db
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND l.kind = 'chapter' AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .bind(...scopeArgs)
+          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; sharer: string; extra: string; eventDate: string | null }>()
+      ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
+      const sharer = rows.length ? { lessons: rows.map((r) => ({ id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, eventDate: r.eventDate?.slice(0, 10) ?? null })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
+      let learner: unknown = null;
+      if (sub) {
+        const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND c.is_list = 1)))`;
+        const [courses, ach, cm] = await Promise.all([
+          ctx.db
+            .prepare(`SELECT c.id, c.title, ${lessonCnt} AS total, (SELECT COUNT(*) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS done, (SELECT MAX(completed_at) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS last FROM courses c WHERE c.status = 'published' AND c.is_list = 0 AND ${scopeSql} AND EXISTS (SELECT 1 FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) ORDER BY last DESC LIMIT 100`)
+            .bind(sub, sub, ...scopeArgs, sub)
+            .all<{ id: string; title: string; total: number; done: number; last: string }>(),
+          ctx.db.prepare("SELECT a.id, a.name, a.icon FROM member_achievements m JOIN achievements a ON a.id = m.achievement_id WHERE m.member_sub = ? AND a.active = 1 ORDER BY m.earned_at DESC").bind(sub).all<{ id: string; name: string; icon: string }>(),
+          ctx.db
+            .prepare(`SELECT k.id, k.course_id AS courseId, c.title AS courseTitle, k.body, k.created_at AS at FROM course_comments k JOIN courses c ON c.id = k.course_id WHERE k.member_sub = ? AND k.status = 'visible' AND c.status = 'published' AND ${scopeSql} ORDER BY k.created_at DESC LIMIT 100`)
+            .bind(sub, ...scopeArgs)
+            .all<{ id: string; courseId: string; courseTitle: string; body: string; at: string }>(),
+        ]);
+        const c = courses.results.map((r) => ({ id: r.id, title: r.title, total: r.total, done: r.done, last: r.last }));
+        learner = { learning: c.filter((x) => !(x.total > 0 && x.done >= x.total)), completed: c.filter((x) => x.total > 0 && x.done >= x.total), achievements: ach.results, comments: cm.results };
+      }
+      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, sharer, learner };
+    },
+  ],
+  [
+    "GET",
     /^\/admin\/sharers$/,
     async (ctx) => {
       // 所有出現過的分享者名字（含出現幾門課、幾堂）與綁定狀態；超級管理員專用。
       requireSuperAdmin(ctx);
-      const [idx, links] = await Promise.all([sharerIndex(ctx.db), ctx.db.prepare("SELECT name_key, sharer_name, member_sub, member_name FROM sharer_links").all<Link>()]);
+      const [idx, links, dates] = await Promise.all([
+        sharerIndex(ctx.db),
+        ctx.db.prepare("SELECT name_key, sharer_name, member_sub, member_name FROM sharer_links").all<Link>(),
+        ctx.db.prepare("SELECT l.sharer, l.extra_sharers, COALESCE(l.event_date, c.event_start) AS d FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.sharer <> '' OR l.extra_sharers <> '[]'").all<{ sharer: string; extra_sharers: string; d: string | null }>(),
+      ]);
+      // 每位分享者最近一次出現的日期（教材日期，沒有就用課程開始日）。
+      const lastDates = new Map<string, string>();
+      for (const r of dates.results) {
+        if (!r.d) continue;
+        for (const n of [r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)]) {
+          const k = nameKey(n);
+          if (k && (lastDates.get(k) ?? "") < r.d) lastDates.set(k, r.d);
+        }
+      }
       const linked = new Map(links.results.map((l) => [l.name_key, l]));
       // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },

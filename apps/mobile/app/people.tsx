@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { Image, Pressable, StyleSheet, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { BadgeIcon } from "@/features/achievements/badge-icon";
+import { useApi, useSession } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { radius, space } from "@/theme/tokens";
+import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, SegmentTabs } from "@/ui";
+
+type Course = { id: string; title: string; total: number; done: number };
+type Person = {
+  name: string;
+  sub: string | null;
+  avatar: string | null;
+  self: boolean;
+  sharer: { lessons: { id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
+  learner: { learning: Course[]; completed: Course[]; achievements: { id: string; name: string; icon: string }[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
+};
+
+/**
+ * 會員個人頁（杜杜龍 2026-12-06）：從課程清單點分享者姓名旁的「認識他」進入。
+ * 分類只有「分享者」「學員」兩個；沒有分享者紀錄就只剩學員內容、兩個標籤都不顯示。
+ */
+export default function PeopleScreen() {
+  const { c } = useTheme();
+  const { member } = useSession();
+  const p = useLocalSearchParams<{ sub?: string; name?: string }>();
+  const q = p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
+  const { data, error, loading, reload } = useApi<Person>(member ? `/people?${q}` : null);
+  const [tab, setTab] = useState<"sharer" | "learner">("sharer");
+  if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位分享者與學員。" /></Screen>;
+  if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
+  if (!data || loading) return <Screen><LoadingView /></Screen>;
+  const hasSharer = !!data.sharer;
+  const hasLearner = !!data.learner;
+  const both = hasSharer && hasLearner;
+  const cur = both ? tab : hasSharer ? "sharer" : "learner";
+  const open = (id: string) => router.push(`/course/${id}`);
+  const courseRow = (x: Course) => (
+    <Pressable key={x.id} accessibilityRole="button" onPress={() => open(x.id)} style={[styles.row, { borderColor: c.border }]}>
+      <AppText style={{ flex: 1 }} numberOfLines={2}>{x.title}</AppText>
+      <AppText variant="caption" tone="muted">{x.total ? `${x.done}/${x.total}` : ""}</AppText>
+    </Pressable>
+  );
+  return (
+    <Screen wide>
+      <View style={styles.head}>
+        {data.avatar ? <Image source={{ uri: data.avatar }} style={styles.avatar} /> : <View style={[styles.avatar, { backgroundColor: c.accentSoft }]} />}
+        <View style={{ flex: 1 }}>
+          <AppText variant="title">{data.name || "會員"}</AppText>
+          {hasSharer ? <AppText variant="callout" tone="muted">{`${data.sharer!.courses} 門課、${data.sharer!.lessons.length} 堂教材`}</AppText> : null}
+        </View>
+      </View>
+      {both ? <SegmentTabs value={tab} onChange={setTab} options={[{ key: "sharer", label: "分享者" }, { key: "learner", label: "學員" }]} /> : null}
+      {cur === "sharer" && data.sharer ? (
+        <Card style={{ gap: 0 }}>
+          {data.sharer.lessons.map((l) => (
+            <Pressable key={l.id} accessibilityRole="button" onPress={() => open(l.courseId)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
+              <AppText>{l.title}</AppText>
+              <AppText variant="caption" tone="muted">{`${l.courseTitle}${l.eventDate ? `·${l.eventDate}` : ""}`}</AppText>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+      {cur === "learner" && data.learner ? (
+        <View style={{ gap: space.md }}>
+          <AppText variant="headline">{`學習中（${data.learner.learning.length}）`}</AppText>
+          {data.learner.learning.length ? <Card style={{ gap: 0 }}>{data.learner.learning.map(courseRow)}</Card> : <AppText tone="muted">目前沒有學習中的課程</AppText>}
+          <AppText variant="headline">{`已完成（${data.learner.completed.length}）`}</AppText>
+          {data.learner.completed.length ? <Card style={{ gap: 0 }}>{data.learner.completed.map(courseRow)}</Card> : <AppText tone="muted">還沒有完成的課程</AppText>}
+          <AppText variant="headline">{`成就（${data.learner.achievements.length}）`}</AppText>
+          {data.learner.achievements.length ? (
+            <View style={styles.badges}>
+              {data.learner.achievements.map((a) => (
+                <View key={a.id} style={styles.badge}>
+                  <BadgeIcon icon={a.icon} size={44} />
+                  <AppText variant="caption" numberOfLines={2} style={{ textAlign: "center" }}>{a.name}</AppText>
+                </View>
+              ))}
+            </View>
+          ) : <AppText tone="muted">還沒有成就</AppText>}
+          <AppText variant="headline">{`留言（${data.learner.comments.length}）`}</AppText>
+          {data.learner.comments.length ? (
+            <Card style={{ gap: 0 }}>
+              {data.learner.comments.map((m) => (
+                <Pressable key={m.id} accessibilityRole="button" onPress={() => open(m.courseId)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
+                  <AppText>{m.body}</AppText>
+                  <AppText variant="caption" tone="muted">{`${m.courseTitle}·${m.at.slice(0, 10)}`}</AppText>
+                </Pressable>
+              ))}
+            </Card>
+          ) : <AppText tone="muted">還沒有留言</AppText>}
+        </View>
+      ) : null}
+      {!hasSharer && !hasLearner ? <EmptyState icon="person-outline" title="沒有更多資料" body="這位目前沒有可以顯示的內容。" /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { flexDirection: "row", alignItems: "center", gap: space.md },
+  avatar: { width: 64, height: 64, borderRadius: 32 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  badge: { width: 76, alignItems: "center", gap: 4, borderRadius: radius.md },
+});

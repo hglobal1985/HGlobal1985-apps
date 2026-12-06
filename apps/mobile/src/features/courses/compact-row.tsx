@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -62,10 +64,7 @@ export function MetaLine({ date, text, sharers }: { date?: string; text?: string
     </View> : null}
     {sharers?.map((x, i) => (
       // 只有一位：名字、獎銜、職稱強制同一列（杜杜龍 2026-12-04）；多位：每位一行、不截斷。
-      <AppText key={i} variant="callout" tone="muted" numberOfLines={sharers.length === 1 ? 1 : undefined} style={styles.metaText}>
-        <Text style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
-        {x.detail ? `·${x.detail}` : ""}
-      </AppText>
+      <SharerLine key={i} x={x} single={sharers.length === 1} />
     ))}
     </View>
   );
@@ -113,3 +112,31 @@ const styles = StyleSheet.create({
   num: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   numText: { fontSize: 13, fontWeight: "800" },
 });
+
+/**
+ * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
+ * 約 3 秒沒點就自動收起。
+ */
+function SharerLine({ x, single }: { x: { name: string; detail: string }; single: boolean }) {
+  const { c } = useTheme();
+  const [ask, setAsk] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    const t = setTimeout(() => setAsk(false), 3000);
+    return () => clearTimeout(t);
+  }, [ask]);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <AppText variant="callout" tone="muted" numberOfLines={single ? 1 : undefined} style={[styles.metaText, { flexShrink: 1 }]}>
+        <Text accessibilityRole="button" suppressHighlighting onPress={x.name ? () => setAsk((v) => !v) : undefined} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
+        {x.detail ? `·${x.detail}` : ""}
+      </AppText>
+      {ask ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`認識${x.name}`} hitSlop={10} onPress={() => { setAsk(false); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} style={[styles.chip, { backgroundColor: c.accent, flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingHorizontal: 10 }]}>
+          <Ionicons name="eye-outline" size={14} color={c.textOnAccent} />
+          <Text style={{ color: c.textOnAccent, fontWeight: "800", fontSize: 13 }}>認識他</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

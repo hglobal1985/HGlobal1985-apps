@@ -45,3 +45,28 @@ test("挑會員排序：本名完全相同 → 本名包含 → 暱稱完全相�
   ];
   assert.deepEqual(rankMemberHits(list, "馬文修").map((x) => x.name), ["阿修", "小馬", "馬文修", "馬文修的朋友"]);
 });
+
+test("會員個人頁 /people：分享者教材（綁定名字也算）、學員資料、未登入擋下（杜杜龍 2026-12-06）", async () => {
+  const { handleApi } = await import("../src/api.ts");
+  const db = createTestDb();
+  const env = { DB: db, DEMO_LOGIN: "on" } as never;
+  const call = async (path: string, token?: string) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, any> };
+  };
+  const login = async (sub: string) => ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub }) }), env)).json()) as { token: string }).token;
+  const admin = await login("demo-admin");
+  await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('pc1', '人物課', 'published', 'all')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('pl1', 'pc1', 0, '人物章', 'chapter', '人物甲')").run();
+  assert.equal((await call("/people?name=人物甲")).status, 401);
+  const r = await call("/people?name=%E4%BA%BA%E7%89%A9%E7%94%B2", admin);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.sharer.lessons.length, 1);
+  assert.equal(r.data.learner, null); // 沒綁定會員：只有分享者分頁
+  await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name) VALUES ('人物甲', '人物甲', 'sub-p', 'P')").run();
+  const b = await call("/people?sub=sub-p", admin);
+  assert.equal(b.data.sharer.lessons.length, 1);
+  assert.ok(Array.isArray(b.data.learner.completed));
+  const none = await call("/people?name=%E6%B2%92%E6%9C%89%E9%80%99%E4%BA%BA", admin);
+  assert.equal(none.data.sharer, null);
+});
