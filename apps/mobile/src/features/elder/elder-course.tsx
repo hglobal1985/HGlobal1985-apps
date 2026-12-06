@@ -1,5 +1,5 @@
 import { markRow } from "@/features/courses/share-mark";
-import { DOWNLOAD_TAB, downloadItems } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBorderW } from "@/lib/elder-mode";
 import { useEffect, useState, type ReactNode } from "react";
@@ -234,20 +234,21 @@ export function ElderCourse({
   const { c } = useTheme();
   const bw = useBorderW(2);
   const [tab, setTab] = useState<"learn" | "intro" | "download">(locked ? "intro" : "learn");
-  const items = elderItems(course);
+  const viewCourse = withoutDownloads(course); // 學習／其他教材不顯示「下載」的教材，它們只放在「下載」標籤
+  const items = elderItems(viewCourse);
   const can = (l: Lesson) => !l.locked && (l.ready || !!l.linkUrl);
   const current = items.find((l) => l.id === playingId);
   const next = current ?? items.find((l) => can(l) && !l.completed) ?? null;
   const rest = items.filter((l) => l !== next);
-  const extras = elderExtras(course);
+  const extras = elderExtras(viewCourse);
   const downloads = downloadItems(course); // 「下載」標籤（杜杜龍 2026-11-26，與超派模式共用 download-tab.tsx 的規則）：影片以外的檔案／連結
   // 區塊（清單卡的「區塊 > 教材」，杜杜龍 2026-11-24：至尊模式也要顯示、預設收起）：區塊底下的教材＝排在它後面、下一個區塊之前；超派模式 `lesson-list.tsx` 同一規則。
   // 套裝課程（區塊裡放的是「章節」而不是教材，例如系統複製：第一堂～第六堂）：和超派模式課程頁同一規則（[id].tsx 的 pkgBlocks），
   // 從第一個區塊起，放進區塊的章節當成教材列；否則區塊清單是空的、整頁一片空白（杜杜龍 2026-12-06 回報至尊模式看不到內容）。
-  const nonFull = course.lessons.filter((l) => !l.full);
+  const nonFull = viewCourse.lessons.filter((l) => !l.full);
   const firstSec = !course.isList ? nonFull.findIndex((l) => l.section) : -1;
   const inBlockChapters = new Set(firstSec >= 0 ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
-  const blockCourse: CourseDetail = firstSec >= 0 ? { ...course, lessons: course.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : course;
+  const blockCourse: CourseDetail = firstSec >= 0 ? { ...viewCourse, lessons: viewCourse.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : viewCourse;
   const blockMode = blockCourse.lessons.some((l) => l.section);
   const blocks = splitBlocks(blockCourse, (l) => l.ready || !!l.linkUrl);
   const ordered = [...(next ? [next] : []), ...rest.filter((l) => !l.completed), ...rest.filter((l) => l.completed)];
@@ -317,7 +318,7 @@ export function ElderCourse({
             {extras.length ? (
               <>
                 <AppText variant="title" accessibilityRole="header" style={{ marginTop: space.md }}>
-                  下載
+                  其他教材
                 </AppText>
                 {extras.map((l) => (
                   markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)
