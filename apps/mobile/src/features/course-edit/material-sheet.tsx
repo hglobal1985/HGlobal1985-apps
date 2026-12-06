@@ -21,7 +21,7 @@ import { BrandIcon } from "@/ui/brand-icon";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
-import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
+import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
 
 /**
  * 「其他教材」的新增與編輯面板（杜杜龍 2026-11-16 改版）：只有三個東西——
@@ -143,7 +143,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           const cur = infoRef.current;
           const patch: Partial<LessonInfo> = {};
           // 已經自己改過名稱（或勾了總結）：不蓋掉。
-          if (!cur.isSummary && (!cur.title.trim() || cur.title === lastAuto.current)) {
+          if (!cur.isSummary && !cur.isFull && (!cur.title.trim() || cur.title === lastAuto.current)) {
             lastAuto.current = name;
             patch.title = name;
           }
@@ -175,6 +175,19 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     }
   };
 
+  // 「完整版影片」勾選（杜杜龍 2026-12-06，只有新增）：網址自動帶入同區塊（沒有區塊就整份）任一個影片教材的相同來源；名稱固定「完整版影片」，不裁切（整支播放）。
+  const toggleFull = (on: boolean) => {
+    if (!on) return setInfo({ ...infoRef.current, isFull: false });
+    const src = peersOf(course, undefined, afterBlock)
+      .map((l) => (l.media?.type === "youtube" && l.media.ref ? `https://www.youtube.com/watch?v=${l.media.ref}` : l.linkType === "youtube" ? (l.linkUrl ?? "") : ""))
+      .find((u) => !!u);
+    if (!src) return flashText("這個區塊還沒有影片教材可以帶入來源，請先新增一個影片教材");
+    setUrl(src);
+    setAppPlayer(true);
+    setTrim({ start: toHms(null), end: toHms(null) });
+    setToEnd(false);
+    setInfo({ ...infoRef.current, isFull: true, isSpeaker: false, isSummary: false, title: "" });
+  };
   const copyLink = async () => {
     if (!parsed) return;
     const link = ytId ? `https://www.youtube.com/watch?v=${ytId}` : parsed.toString();
@@ -294,6 +307,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           block={afterBlock}
           value={info}
           onChange={setInfo}
+          onToggleFull={lesson ? undefined : toggleFull}
           titlePlaceholder={fetching === "loading" ? "正在抓取名稱…" : lesson ? "教材名稱" : "貼上連結後自動填入"}
           titleHint={fetching === "loading" ? "正在讀取連結的標題…" : fetching === "done" ? "已自動填入連結的標題，可以直接修改。" : fetching === "none" ? "抓不到這個連結的標題，已先填入類型名稱，請自行修改。" : lesson ? undefined : "標題空白時，儲存會自動用連結的標題。"}
         />

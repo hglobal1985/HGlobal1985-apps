@@ -19,10 +19,12 @@ import { Check } from "@/ui/check";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有分享者（收起分享者欄位並清空）。 */ noSharer: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
+/** 勾了「完整版影片」的教材，名稱固定為這個。 */
+export const FULL_TITLE = "完整版影片";
 
 export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo {
   return {
@@ -36,11 +38,13 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
     eventDate: (lesson && !lesson.dateFollows ? lesson.eventDate : null) ?? course.eventStart ?? todayStr(),
     isSpeaker: !!lesson?.isSpeaker,
     isSummary: !!lesson?.isSummary,
+    isFull: false,
+    noSharer: false,
   };
 }
 
 /** 實際要存的名稱（勾總結＝固定「總結」）。 */
-export const infoTitle = (v: LessonInfo) => (v.isSummary ? SUMMARY_TITLE : v.title.trim());
+export const infoTitle = (v: LessonInfo) => (v.isSummary ? SUMMARY_TITLE : v.isFull ? FULL_TITLE : v.title.trim());
 /** 實際要存的日期（同課程＝null）。 */
 export const infoDate = (v: LessonInfo) => (v.follow ? null : v.eventDate || null);
 
@@ -50,7 +54,7 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
-  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isSpeaker || v.isSummary || !v.follow;
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
   return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary;
 }
 
@@ -62,7 +66,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   const b = lessonInfoOf(course, lesson);
   const out: Record<string, unknown> = {};
   const changed = (k: keyof LessonInfo) => (lesson ? v[k] !== b[k] : !!v[k]);
-  if (!skip.includes("title") && (v.isSummary ? !b.isSummary : changed("title")) && infoTitle(v)) out.title = infoTitle(v);
+  if (!skip.includes("title") && (v.isSummary ? !b.isSummary : v.isFull ? true : changed("title")) && infoTitle(v)) out.title = infoTitle(v);
   if (changed("sharer")) out.sharer = v.sharer.trim();
   if (changed("sharerRank")) out.sharerRank = v.sharerRank;
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
@@ -74,7 +78,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
 }
 
 /** 同一組（影片教材＝整門課；其他教材＝同一個區塊）裡的其他教材：主題、總結各只能有一個，勾新的會取代原本那個。 */
-function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[] {
+export function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[] {
   if (lesson && !lesson.material) return course.lessons.filter((l) => !l.material && !l.section && l.id !== lesson.id);
   const target = lesson?.id;
   let cur: string | null = null;
@@ -118,7 +122,7 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { 
   );
 }
 
-export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint }: {
+export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint, onToggleFull }: {
   course: CourseDetail;
   /** 編輯中的教材；沒傳＝新增。 */
   lesson?: Lesson;
@@ -129,6 +133,8 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   titlePlaceholder?: string;
   /** 標題下方的小字說明（例如「已自動填入連結的標題」）。 */
   titleHint?: string;
+  /** 有傳＝顯示「完整版影片」勾選（只有新增連結教材）；由呼叫端把網址帶入同區塊其他教材的來源。 */
+  onToggleFull?: (on: boolean) => void;
 }) {
   const { c } = useTheme();
   const rankOptions = useRankOptions();
@@ -142,10 +148,19 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       {/* 「主題」「總結」同一列、互斥；勾總結＝標題固定「總結」。 */}
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
-          <Check label="主題" value={value.isSpeaker} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false } : {}) })} />
+          <Check label="主題" value={value.isSpeaker} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
         </View>
         <View style={{ flex: 1 }}>
-          <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, title: SUMMARY_TITLE } : {}) })} />
+          <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, title: SUMMARY_TITLE } : {}) })} />
+        </View>
+      </View>
+      {/* 第二列：「完整版影片」（只有新增連結教材）、「無分享者」。 */}
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Check label="無分享者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         </View>
       </View>
       {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
@@ -155,14 +170,14 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           標題
         </AppText>
         <TextInput
-          value={value.isSummary ? SUMMARY_TITLE : value.title}
+          value={value.isSummary ? SUMMARY_TITLE : value.isFull ? FULL_TITLE : value.title}
           onChangeText={(v) => set({ title: v })}
-          editable={!value.isSummary}
+          editable={!value.isSummary && !value.isFull}
           placeholder={titlePlaceholder ?? "教材名稱"}
           placeholderTextColor={c.textMuted}
           accessibilityLabel="標題"
           maxLength={80}
-          style={[styles.input, type.body, { color: value.isSummary ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary ? c.surfaceMuted : c.surface }]}
+          style={[styles.input, type.body, { color: value.isSummary || value.isFull ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary || value.isFull ? c.surfaceMuted : c.surface }]}
         />
         {titleHint ? (
           <AppText variant="caption" tone="muted">
@@ -170,12 +185,16 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </AppText>
         ) : null}
       </View>
+      {value.noSharer ? null : (
+        <>
       {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
       <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
       {value.extras.map((x, i) => (
         <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
       ))}
       <Button variant="secondary" icon="add" label={`新增分享者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
+        </>
+      )}
       <View style={{ gap: space.xs }}>
         <View style={styles.dateHead}>
           <AppText variant="callout" style={{ flex: 1 }}>
