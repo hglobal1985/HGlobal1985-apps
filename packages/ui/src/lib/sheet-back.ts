@@ -41,9 +41,28 @@ export function afterSheetClose(go: () => void): void {
   }, 700);
 }
 
+/**
+ * 殘留紀錄清除（杜杜龍 2026-12-06 回報：編輯多次後按上一頁一直停在編輯畫面、退不出去）：
+ * 面板關閉的同一瞬間又開另一個面板時，關閉那一筆「退掉紀錄」的 history.back() 會晚一步執行，
+ * 結果留下一筆同網址、帶面板記號（hgSheet）的紀錄；編輯多次就累積很多筆，按上一頁只是在這些殘留紀錄裡一格一格退。
+ * 這裡全站只裝一次：按上一頁落在「帶面板記號、但目前沒有任何面板開著」的紀錄時，自動再退一步，直到退出殘留紀錄。
+ */
+let skipperOn = false;
+function installStaleSkipper() {
+  if (skipperOn || Platform.OS !== "web" || typeof window === "undefined") return;
+  skipperOn = true;
+  window.addEventListener("popstate", () => {
+    setTimeout(() => {
+      const st = window.history.state as { hgSheet?: number } | null;
+      if (st?.hgSheet && stack.length === 0 && Date.now() >= selfPopUntil) window.history.back();
+    }, 60);
+  });
+}
+
 export function useSheetBack(close: MutableRefObject<() => unknown>): void {
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
+    installStaleSkipper();
     const id = ++seq;
     const order = nextOrder();
     registerSheet(order);
