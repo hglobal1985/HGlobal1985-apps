@@ -70,28 +70,29 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           ? "c.view_scope NOT IN ('link_login', 'link_guest')"
           : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
       const scopeArgs = me.role === "admin" ? [] : [me.sub];
+      const pubUrl = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v ?? 0}` : null);
       const rows = (
         await ctx.db
-          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
           .bind(...scopeArgs)
-          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null }>()
+          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null; coverKey: string | null; coverVer: number | null }>()
       ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
-      const sharer = rows.length ? { lessons: rows.map((r) => ({ block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, eventDate: r.eventDate?.slice(0, 10) ?? null })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
+      const sharer = rows.length ? { lessons: rows.map((r) => ({ coverUrl: pubUrl(r.coverKey, r.coverVer), block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, eventDate: r.eventDate?.slice(0, 10) ?? null })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
       let learner: unknown = null;
       if (sub) {
         const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND c.is_list = 1)))`;
         const [courses, ach, cm] = await Promise.all([
           ctx.db
-            .prepare(`SELECT c.id, c.title, ${lessonCnt} AS total, (SELECT COUNT(*) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS done, (SELECT MAX(completed_at) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS last FROM courses c WHERE c.status = 'published' AND c.is_list = 0 AND ${scopeSql} AND EXISTS (SELECT 1 FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) ORDER BY last DESC LIMIT 100`)
+            .prepare(`SELECT c.id, c.title, ${lessonCnt} AS total, (SELECT COUNT(*) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS done, (SELECT MAX(completed_at) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS last, COALESCE(c.cover_key, c.edm_key) AS coverKey, c.art_version AS coverVer FROM courses c WHERE c.status = 'published' AND c.is_list = 0 AND ${scopeSql} AND EXISTS (SELECT 1 FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) ORDER BY last DESC LIMIT 100`)
             .bind(sub, sub, ...scopeArgs, sub)
-            .all<{ id: string; title: string; total: number; done: number; last: string }>(),
+            .all<{ id: string; title: string; total: number; done: number; last: string; coverKey: string | null; coverVer: number | null }>(),
           ctx.db.prepare("SELECT a.id, a.name, a.icon, a.description, a.condition_type AS type, a.threshold, a.feature, (SELECT title FROM courses WHERE id = a.course_id) AS courseTitle, (SELECT title FROM lessons WHERE id = a.lesson_id) AS lessonTitle, m.earned_at AS earnedAt FROM member_achievements m JOIN achievements a ON a.id = m.achievement_id WHERE m.member_sub = ? AND a.active = 1 ORDER BY m.earned_at DESC").bind(sub).all<{ id: string; name: string; icon: string; description: string; type: string; threshold: number; feature: string | null; courseTitle: string | null; lessonTitle: string | null; earnedAt: string }>(),
           ctx.db
             .prepare(`SELECT k.id, k.course_id AS courseId, c.title AS courseTitle, k.body, k.created_at AS at FROM course_comments k JOIN courses c ON c.id = k.course_id WHERE k.member_sub = ? AND k.status = 'visible' AND c.status = 'published' AND ${scopeSql} ORDER BY k.created_at DESC LIMIT 100`)
             .bind(sub, ...scopeArgs)
             .all<{ id: string; courseId: string; courseTitle: string; body: string; at: string }>(),
         ]);
-        const c = courses.results.map((r) => ({ id: r.id, title: r.title, total: r.total, done: r.done, last: r.last }));
+        const c = courses.results.map((r) => ({ coverUrl: pubUrl(r.coverKey, r.coverVer), id: r.id, title: r.title, total: r.total, done: r.done, last: r.last }));
         learner = { learning: c.filter((x) => !(x.total > 0 && x.done >= x.total)), completed: c.filter((x) => x.total > 0 && x.done >= x.total), achievements: ach.results, comments: cm.results };
       }
       // 網址：有會員編號用會員代碼；否則用臨時網址（speaker＋亂數）。

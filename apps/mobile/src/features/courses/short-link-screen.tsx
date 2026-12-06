@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
+import { recallPerson } from "@/features/people/people-codes";
 import { PageHeader } from "@/features/page-header";
 import { useApi } from "@/state/session";
 import { EmptyState, ErrorView, LoadingView, Screen, Button } from "@/ui";
@@ -22,8 +23,9 @@ export function ShortLinkScreen() {
 
 /** 先試會員代碼；中央查不到（404）才當一般短網址。 */
 function CodeOrShort({ slug }: { slug: string }) {
-  const [state, setState] = useState<"checking" | "person" | "short">("checking");
+  const [state, setState] = useState<"checking" | "person" | "short">(recallPerson(slug) ? "person" : "checking");
   useEffect(() => {
+    if (recallPerson(slug)) return;
     let alive = true;
     api("GET", `/people?code=${encodeURIComponent(slug)}`)
       .then(() => alive && setState("person"))

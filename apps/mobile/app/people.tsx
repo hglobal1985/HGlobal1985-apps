@@ -5,6 +5,7 @@ import { shareLink } from "@/lib/share";
 import { showUrlAlias } from "@/lib/url-alias";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect } from "react";
+import { recallPerson, rememberPerson } from "@/features/people/people-codes";
 import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/people/people-rows";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import { MemberHeader } from "@/features/member-header";
@@ -19,7 +20,7 @@ import { radius, space } from "@/theme/tokens";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, SegmentTabs } from "@/ui";
 
-type Course = { id: string; title: string; total: number; done: number };
+type Course = { coverUrl?: string | null; id: string; title: string; total: number; done: number };
 type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
 type Ach = { id: string; name: string; icon: string; description: string; type: string; threshold: number; feature: string | null; courseTitle: string | null; lessonTitle: string | null; earnedAt: string };
 type Person = {
@@ -44,12 +45,16 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const { c } = useTheme();
   const { member } = useSession();
   const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
-  const q = code || p.code ? `code=${encodeURIComponent(code ?? p.code ?? "")}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
+  const wanted = code ?? p.code;
+  const q = wanted && recallPerson(wanted) ? recallPerson(wanted)! : wanted ? `code=${encodeURIComponent(wanted)}` : p.sub ? `sub=${encodeURIComponent(p.sub)}` : `name=${encodeURIComponent(p.name ?? "")}`;
   const { data, error, loading, reload } = useApi<Person & Choices>(member ? `/people?${q}` : null);
   const lay = useLayout();
   const [ach, setAch] = useState<Ach | null>(null);
-  const [tab, setTab] = useState<"sharer" | "learner" | "lists" | "badges">("sharer");
+  const [tab, setTab] = useState<"sharer" | "learn" | "lists" | "comments" | "badges">("sharer");
   // 網址列改成這個人的網址（會員編號或 speaker 臨時網址），不留 /people?name=…（杜杜龍 2026-12-06 回報網址不正確）。
+  useEffect(() => {
+    if (data?.code && !data.choices) rememberPerson(data.code, data.sub ? `sub=${encodeURIComponent(data.sub)}` : `name=${encodeURIComponent(data.name)}`);
+  }, [data]);
   const aliasCode = data && !("choices" in data && data.choices) ? data.code : null;
   useEffect(() => {
     if (aliasCode) showUrlAlias(`/${aliasCode}`);
@@ -76,7 +81,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const hasLists = true; // 播放清單標籤一律顯示（杜杜龍 2026-12-06），沒有就顯示「還沒有播放清單」
   const hasBadges = !!data.learner?.achievements.length;
   // 標籤：分享者、學員、播放清單；只有一類內容時，標籤列整個隱藏。
-  const tabs = [hasSharer && { key: "sharer" as const, label: "分享者" }, hasLearner && { key: "learner" as const, label: "學員" }, { key: "lists" as const, label: "播放清單" }, hasBadges && { key: "badges" as const, label: "成就" }].filter(Boolean) as { key: "sharer" | "learner" | "lists" | "badges"; label: string }[];
+  // 標籤（強制同一列）：分享者、學習、清單、留言、成就（杜杜龍 2026-12-06）。清單一律顯示；沒有分享者紀錄就不顯示「分享者」。
+  const tabs = ([hasSharer && { key: "sharer", label: "分享者" }, hasLearner && { key: "learn", label: "學習" }, { key: "lists", label: "清單" }, hasLearner && { key: "comments", label: "留言" }, hasBadges && { key: "badges", label: "成就" }].filter(Boolean)) as { key: "sharer" | "learn" | "lists" | "comments" | "badges"; label: string }[];
   const cur = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const open = (id: string) => router.push(`/course/${id}`);
   const courseRow = (x: Course) => <PersonCourseRow key={x.id} course={x} />; // 不顯示幾分之幾（杜杜龍 2026-12-06）
@@ -88,8 +94,6 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} />
       <View style={{ alignItems: "center", gap: 2 }}>
         {data.title ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
-        {hasSharer ? <AppText variant="callout" tone="muted">{`${data.sharer!.lessons.length} 堂教材·${data.sharer!.courses} 門課`}</AppText> : null}
-        {data.code ? <AppText variant="caption" tone="muted">{`learn.hglobal1985.com/${data.code}`}</AppText> : null}
       </View>
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
@@ -104,13 +108,16 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
           {data.sharer.lessons.map((l) => <PersonLessonRow key={l.id} l={l} />)}
         </Card>
       ) : null}
-      {cur === "learner" && data.learner ? (
+      {cur === "learn" && data.learner ? (
         <View style={{ gap: space.md }}>
           <AppText variant="headline">{`學習中（${data.learner.learning.length}）`}</AppText>
           {data.learner.learning.length ? <Card style={LIST_CARD}>{data.learner.learning.map(courseRow)}</Card> : <AppText tone="muted">目前沒有學習中的課程</AppText>}
           <AppText variant="headline">{`已完成（${data.learner.completed.length}）`}</AppText>
           {data.learner.completed.length ? <Card style={LIST_CARD}>{data.learner.completed.map(courseRow)}</Card> : <AppText tone="muted">還沒有完成的課程</AppText>}
-          <AppText variant="headline">{`留言（${data.learner.comments.length}）`}</AppText>
+        </View>
+      ) : null}
+      {cur === "comments" && data.learner ? (
+        <View style={{ gap: space.md }}>
           {data.learner.comments.length ? (
             <Card style={LIST_CARD}>
               {data.learner.comments.map((m) => (
