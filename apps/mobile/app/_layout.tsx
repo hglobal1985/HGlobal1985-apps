@@ -77,6 +77,7 @@ function AppStack() {
             <Stack.Screen name="admin/stats" options={{ title: "統計分析" }} />
             <Stack.Screen name="admin/usage" options={{ title: "使用統計" }} />
             <Stack.Screen name="admin/report" options={{ title: "報名與營收報表" }} />
+            <Stack.Screen name="admin/reconcile" options={{ title: "對帳" }} />
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
             <Stack.Screen name="admin/app-settings" options={{ title: "APP 數值設定" }} />

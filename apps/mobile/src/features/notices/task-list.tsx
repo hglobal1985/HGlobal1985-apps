@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { applicantLabel, PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
 import { ntd, noticeTarget } from "@/features/format";
 import { CentralReviewList } from "@/features/notices/central-reviews";
+import { QuickReview } from "@/features/orders/quick-review";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Pill, type PillTone } from "@/ui";
@@ -31,11 +32,11 @@ const md = (iso: string) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 const methodLabel = (k: string) => PAYMENT_METHODS.find((m) => m.key === k)?.label ?? k;
-/** 學員最新一次回報繳費的摘要：「轉帳 後五碼 54321・12/05 14:30」。 */
+/** 學員最新一次回報繳費的摘要：「轉帳・NT$1,200・後五碼 54321・12/05 14:30」。 */
 function paymentLine(o: Order): string | null {
   const p = o.payments?.at(-1);
   if (!p) return null;
-  return [methodLabel(p.method), p.last5 ? `後五碼 ${p.last5}` : "", p.friendName ? `代付：${p.friendName}` : "", p.paidAt ? md(p.paidAt) : ""].filter(Boolean).join("・");
+  return [methodLabel(p.method), p.amountTwd != null ? ntd(p.amountTwd) : "", p.last5 ? `後五碼 ${p.last5}` : "", p.friendName ? `代付：${p.friendName}` : "", p.paidAt ? md(p.paidAt) : ""].filter(Boolean).join("・");
 }
 const titleOf = (o: Order) => o.items.map((i) => i.title).join("、");
 
@@ -66,7 +67,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function TaskList({ tasks, central, onCentralChanged }: { tasks: MyTasks | null | undefined; central: CentralReviews | null | undefined; onCentralChanged: () => void }) {
+export function TaskList({ tasks, central, onCentralChanged, onChanged }: { tasks: MyTasks | null | undefined; central: CentralReviews | null | undefined; onCentralChanged: () => void; onChanged: () => void }) {
   const mine = tasks?.mine ?? [];
   const reviews = tasks?.reviews ?? [];
   const recipes = tasks?.recipes ?? [];
@@ -125,7 +126,12 @@ export function TaskList({ tasks, central, onCentralChanged }: { tasks: MyTasks 
                   {o.totalTwd ? `應繳 ${ntd(o.totalTwd)}` : "免費"}｜報名 {md(o.createdAt)}
                 </AppText>
                 {pay ? <AppText variant="callout">學員回報：{pay}</AppText> : null}
-                <Button label="審核這筆報名" icon="checkmark-done-outline" onPress={() => router.push(`/admin/orders/${o.id}` as Href)} fullWidth />
+                {o.payments?.at(-1)?.amountTwd != null && o.payments.at(-1)!.amountTwd !== o.totalTwd ? (
+                  <AppText variant="callout" tone="warning" style={{ fontWeight: "700" }}>
+                    ⚠ 回報金額與應繳 {ntd(o.totalTwd)} 不同，請核對
+                  </AppText>
+                ) : null}
+                <QuickReview order={o} onDone={onChanged} />
               </Card>
             );
           })}

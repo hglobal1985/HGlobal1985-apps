@@ -39,6 +39,8 @@ export function PaymentForm({ order, onDone, leftAction }: { order: Order; onDon
   const now = new Date();
   const [method, setMethod] = useState<PaymentMethodKey | null>(null);
   const [last5, setLast5] = useState("");
+  // 金額（杜杜龍 2026-12-06）：預設帶應繳金額，實際繳的不一樣可以改。
+  const [amount, setAmount] = useState(String(order.totalTwd));
   const [friend, setFriend] = useState("");
   const [date, setDate] = useState(todayStr());
   const [hour, setHour] = useState(String(now.getHours()));
@@ -53,6 +55,7 @@ export function PaymentForm({ order, onDone, leftAction }: { order: Order; onDon
     try {
       await api<Order>("POST", `/orders/${order.id}/payments`, {
         method,
+        amountTwd: Number(amount),
         ...(method === "transfer" ? { last5: last5.trim(), paidAt: toIso(date, hour, minute) } : {}),
         ...(method === "linepay" ? { paidAt: toIso(date, hour, minute) } : {}),
         ...(method === "friend" ? { friendName: friend.trim() } : {}),
@@ -67,7 +70,8 @@ export function PaymentForm({ order, onDone, leftAction }: { order: Order; onDon
       setBusy(false);
     }
   };
-  const ready = method === "cash" || (method === "transfer" && /^\d{5}$/.test(last5.trim())) || (method === "linepay" && !!date) || (method === "friend" && !!friend.trim());
+  const amountOk = /^\d{1,8}$/.test(amount.trim());
+  const ready = amountOk && (method === "cash" || (method === "transfer" && /^\d{5}$/.test(last5.trim())) || (method === "linepay" && !!date) || (method === "friend" && !!friend.trim()));
 
   // 「取消報名（左）／送出（右）」固定在頁面下方，往下填欄位、看紀錄時仍然按得到。
   useScreenFooter(
@@ -82,6 +86,7 @@ export function PaymentForm({ order, onDone, leftAction }: { order: Order; onDon
   return (
     <View>
       <Card>
+        <AppText variant="headline">回報繳費（選填）</AppText>
         <View style={styles.grid}>
           {PAYMENT_METHODS.map((m) => {
             const on = method === m.key;
@@ -102,6 +107,20 @@ export function PaymentForm({ order, onDone, leftAction }: { order: Order; onDon
           })}
         </View>
 
+        {method ? (
+          <View style={{ gap: space.xs }}>
+            <AppText variant="callout" tone="muted">
+              繳費金額（新台幣）
+            </AppText>
+            <TextInput
+              value={amount}
+              onChangeText={(v) => setAmount(v.replace(/\D/g, "").slice(0, 8))}
+              keyboardType="number-pad"
+              accessibilityLabel="繳費金額"
+              style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
+            />
+          </View>
+        ) : null}
         {method === "transfer" ? (
           <>
             <View style={{ gap: space.xs }}>
