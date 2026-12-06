@@ -656,12 +656,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             </Pressable>
           ) : null}
           {centerPage && tab === "list" && groups.length ? <CenterMaterialsCard courseIds={groups.map((g) => g.nearest.id)} /> : null}
-          {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的回憶、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
+          {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
           {gateWait ? null : <>
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
-            {/* 我的回憶（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
+            {/* 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
             {tileW && flat && !(centerPage && tab === "list") ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
             {tileW && !flat
@@ -769,12 +769,12 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
   album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#2E2040", fg: "#CDB4EE" } },
   /** 繳作業連結（杜杜龍 2026-12-02）：統一灰色；至尊模式 elder-zones.tsx 的 PALETTE.homework 要同色。 */
   homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#C9CED6" } },
-  /** 我的回憶（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
+  /** 我的上台（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
   success: { light: { bg: "#FFF1C2", fg: "#C9A227" }, dark: { bg: "#3E3210", fg: "#F5C84A" } },
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
-export function ZoneBand({ zone, text, icon, count, red, album, external, success, onMove, folded, onFold }: { /** 我的回憶：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
+export function ZoneBand({ zone, text, icon, count, red, album, external, success, onMove, folded, onFold }: { /** 我的上台：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
   const { c, scheme } = useTheme();
   // 專區色帶顏色（杜杜龍 2026-11-18：深色模式的色帶也要變暗色）：每個專區一組「淺色／深色」，深色模式底色暗、文字與按鈕用亮色，全部集中在這裡。
   const pal = ZONE_PALETTE[success ? "success" : external ? "homework" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
