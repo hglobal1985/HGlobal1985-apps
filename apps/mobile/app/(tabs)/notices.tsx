@@ -8,6 +8,7 @@ import { api, NOTICE_GROUPS, type HomeworkNotices, type Notice, type NoticeGroup
 import { noticeTarget } from "@/features/format";
 import { dayLabel, hhmm, useCentralReviews } from "@/features/notices/central-reviews";
 import { NoticeSheet } from "@/features/notices/notice-sheet";
+import { PushInvite } from "@/features/notices/push-invite";
 import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -200,6 +201,8 @@ export default function NoticesScreen() {
           })}
         </View>
       )}
+      {/* 推播開啟引導（杜杜龍 2026-12-06 第 3 階段）：這支裝置還沒開手機通知時才出現。 */}
+      <PushInvite />
 
       {mode === "task" ? (
         <>

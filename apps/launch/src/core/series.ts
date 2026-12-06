@@ -1,5 +1,5 @@
 /** 行動大學 API 共用核心：系列套用到全系列、小編與中心 EDM 檢查（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, NOTICE_KINDS, type NoticeKind, type NotificationSettings, type Order, type RegistrationReport, CONFIRM_METHODS, REPORT_TO_CONFIRM, type PayInfo, type ReportBy, type ReportRow } from "../contract.ts";
+import { REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, type NotificationSettings, type Order, type RegistrationReport, CONFIRM_METHODS, REPORT_TO_CONFIRM, type PayInfo, type ReportBy, type ReportRow } from "../contract.ts";
 import { centerKey, contactEmail, legalNameOf, reportIntegration } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, payRef, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
@@ -329,21 +329,12 @@ export async function syncContact(ctx: Ctx, s: Session): Promise<void> {
 }
 
 /** 會員的 Email 情境開關：存的是改過的項目，沒存的用預設（只有付費課程審核通知預設要寄）。 */
-export function emailKindsOf(raw: string | null): Record<NoticeKind, boolean> {
-  let saved: Record<string, unknown> = {};
-  try {
-    saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-  } catch {
-    saved = {};
-  }
-  return Object.fromEntries(NOTICE_KINDS.map((k) => [k.key, typeof saved[k.key] === "boolean" ? saved[k.key] : k.emailDefault])) as Record<NoticeKind, boolean>;
-}
 
 export async function contactSettings(ctx: Ctx, s: Session): Promise<NotificationSettings> {
-  const row = await ctx.db.prepare("SELECT email, notify_email, email_kinds FROM member_contacts WHERE member_sub = ?").bind(s.sub).first<{ email: string | null; notify_email: number; email_kinds: string | null }>();
+  const row = await ctx.db.prepare("SELECT email, notify_email FROM member_contacts WHERE member_sub = ?").bind(s.sub).first<{ email: string | null; notify_email: number }>();
   // 中央會員：信箱只即時向中央查，不看本地；模擬會員（測試用）才用本地欄位。
   const email = s.kind === "central" ? ((await contactEmail(s.sub, s.token)) ?? null) : (row?.email ?? null);
-  return { email, notifyEmail: (row?.notify_email ?? 1) === 1, emailKinds: emailKindsOf(row?.email_kinds ?? null), emailReady: !!ctx.env.EMAIL && !!ctx.env.EMAIL_FROM, source: s.kind === "central" ? "central" : "local" };
+  return { email, notifyEmail: (row?.notify_email ?? 1) === 1, emailReady: !!ctx.env.EMAIL && !!ctx.env.EMAIL_FROM, source: s.kind === "central" ? "central" : "local" };
 }
 
 export async function dutyOf(ctx: Ctx, s: Session): Promise<string | undefined> {

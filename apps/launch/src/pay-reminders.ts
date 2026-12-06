@@ -7,7 +7,7 @@ import { loadConfig } from "./ui-config.ts";
  * - 頻率全站統一，由超級管理員在「APP 數值設定」調整（payRemindDays：每幾天一次，0＝不提醒；payRemindMax：每筆最多幾次，0＝不限）。
  * - 對象：還在審核中的付費報名，而且「還沒回報繳費」或「被要求補件」；學員回報繳費後就不再提醒（窗口核對中）。
  * - 課程的活動日期過了就不再提醒；不自動取消報名。
- * - 只在台灣時間 10:00～21:00 之間發；每筆報名的提醒通知只留一則（group_key＝pay:報名編號），每次提醒更新它、重新標為未讀。
+ * - 只在台灣時間 10:00～21:00 之間發；每筆報名的提醒通知只留一則（group_key＝pay:報名編號），每次提醒更新它、重新標為未讀，並重新推播與寄信（2026-12-06 第 3 階段修正：以前只有第一次會推播）。
  * 回傳這次發了幾則。
  */
 export async function payReminders(env: Env, now = Date.now()): Promise<number> {
@@ -45,7 +45,7 @@ export async function payReminders(env: Env, now = Date.now()): Promise<number> 
       o.deferred === 1
         ? { t: "提醒：你的報名需要補件", b: `「${title}」${o.reject_reason ? `窗口說明：${o.reject_reason}。` : ""}請到報名紀錄查看，補好後窗口就會繼續處理。` }
         : { t: "提醒：還沒完成繳費", b: `「${title}」應繳 NT$${o.total_twd.toLocaleString("en-US")}。已經繳費了嗎？到報名紀錄按「回報繳費」，窗口核對後就會開通，也不會再收到這個提醒。` };
-    await db.batch(notifyMerged(db, o.member_sub, "pay_remind", `pay:${o.id}`, 60 * 24 * 365, notice.t, notice.b, `/orders/${o.id}`));
+    await db.batch(notifyMerged(db, o.member_sub, "pay_remind", `pay:${o.id}`, 60 * 24 * 365, notice.t, notice.b, `/orders/${o.id}`, false, true));
     n++;
   }
   return n;

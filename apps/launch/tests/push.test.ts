@@ -46,6 +46,8 @@ test("手機推播：訂閱、站內通知自動推播（加密內容手機解�
     };
     const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub })).data.token;
     const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
+    // 夜間勿擾關掉（測試在任何時間跑都一樣；勿擾另有 notice-delivery.test.ts 測）。
+    assert.equal((await call("PUT", "/admin/ui-config", admin, { app: { quietFrom: 0, quietTo: 0 } })).status, 200);
     const key = (await call<{ publicKey: string }>("GET", "/push/key")).data.publicKey;
     assert.equal(unb64u(key).length, 65, "公鑰是 65 bytes 未壓縮點");
 

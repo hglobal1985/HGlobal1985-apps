@@ -148,20 +148,33 @@ export function event(db: D1Database, orderId: string, actor: { sub: string; nam
  * 非寰宇、沒有中心或沒有窗口時改通知總部。type 預設 task（＝有新待辦，只推播／寄信，不進通知清單；待辦頁直接看報名現況）。
  */
 export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
-  const link = `/admin/orders/${o.id}`;
+  return notifyEach(ctx.db, await reviewerSubs(ctx.db, o), type, title, body, `/admin/orders/${o.id}`);
+}
+
+/**
+ * 負責審核這筆報名的人（通知對象；每日待辦摘要也用這份名單）。
+ * memo：一次算很多筆報名時傳同一個 Map，相同的查詢只查一次（每日摘要用，避免排程查詢次數太多）。
+ */
+export async function reviewerSubs(db: D1Database, o: { centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, memo?: Map<string, Promise<string[]>>): Promise<Set<string>> {
+  const once = (key: string, load: () => Promise<string[]>): Promise<string[]> => {
+    if (!memo) return load();
+    if (!memo.has(key)) memo.set(key, load());
+    return memo.get(key)!;
+  };
+  const subsOf = (rows: { results: { member_sub: string }[] }) => rows.results.map((r) => r.member_sub);
   const desk: string[] = [];
-  if (o.courseId) desk.push(...(await ctx.db.prepare("SELECT member_sub FROM course_reviewers WHERE course_id = ?").bind(o.courseId).all<{ member_sub: string }>()).results.map((r) => r.member_sub));
+  if (o.courseId) desk.push(...(await once(`c:${o.courseId}`, async () => subsOf(await db.prepare("SELECT member_sub FROM course_reviewers WHERE course_id = ?").bind(o.courseId).all<{ member_sub: string }>()))));
   if (o.groupId) {
-    const { results } = await ctx.db
-      .prepare("SELECT DISTINCT member_sub FROM review_group_members WHERE group_id = ? AND (center_key = '' OR center_key = ?)")
-      .bind(o.groupId, o.centerKey ?? "\u0000")
-      .all<{ member_sub: string }>();
-    desk.push(...results.map((r) => r.member_sub));
+    desk.push(
+      ...(await once(`g:${o.groupId}:${o.centerKey ?? ""}`, async () =>
+        subsOf(await db.prepare("SELECT DISTINCT member_sub FROM review_group_members WHERE group_id = ? AND (center_key = '' OR center_key = ?)").bind(o.groupId, o.centerKey ?? "\u0000").all<{ member_sub: string }>()),
+      )),
+    );
   }
   const to = new Set(desk);
-  if (o.hglobal && o.centerKey) for (const sub of await presidentSubs(ctx.db, o.centerKey)) to.add(sub);
-  if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await adminSubs(ctx.db)) to.add(sub);
-  return notifyEach(ctx.db, to, type, title, body, link);
+  if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
+  if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);
+  return to;
 }
 
 export const METHOD_LABEL: Record<PaymentMethodKey, string> = { cash: "現金", linepay: "LINE Pay", transfer: "網銀轉帳", friend: "託朋友代付" };

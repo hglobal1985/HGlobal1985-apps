@@ -262,16 +262,17 @@ export function notify(db: D1Database, to: { sub: string }, type: NoticeType, ti
 }
 
 /**
- * 可合併的通知：同一個人、同一個 groupKey 在 windowMin 分鐘內已經有一則，就更新那一則（次數＋1、內容換成最新或接在後面、重新標成未讀、時間更新、不再推播），
+ * 可合併的通知：同一個人、同一個 groupKey 在 windowMin 分鐘內已經有一則，就更新那一則（次數＋1、內容換成最新或接在後面、重新標成未讀、時間更新），
  * 沒有才新增一則。回傳兩個敘述，放進同一個 batch。
+ * renotify＝更新時也重新推播、重新寄信（例如每日繳費提醒）；預設不重推（例如同一門課連續新增教材，只推第一次）。
  */
-export function notifyMerged(db: D1Database, sub: string, type: NoticeType, groupKey: string, windowMin: number, title: string, body: string, link: string, append = false): D1PreparedStatement[] {
+export function notifyMerged(db: D1Database, sub: string, type: NoticeType, groupKey: string, windowMin: number, title: string, body: string, link: string, append = false, renotify = false): D1PreparedStatement[] {
   const cut = new Date(Date.now() - windowMin * 60_000).toISOString();
   const now = new Date().toISOString();
   return [
     db
       .prepare(
-        `UPDATE notifications SET cnt = cnt + 1, title = ?1, body = ${append ? "substr(body || '、' || ?2, 1, 600)" : "?2"}, link = ?3, read_at = NULL, created_at = ?4
+        `UPDATE notifications SET cnt = cnt + 1, title = ?1, body = ${append ? "substr(body || '、' || ?2, 1, 600)" : "?2"}, link = ?3, read_at = NULL, created_at = ?4${renotify ? `, pushed = ${NOTICE_TYPES[type].push ? 0 : 1}, emailed_at = NULL` : ""}
          WHERE id = (SELECT id FROM notifications WHERE recipient_sub = ?5 AND group_key = ?6 AND created_at > ?7 ORDER BY created_at DESC LIMIT 1)`,
       )
       .bind(title.slice(0, 200), body.slice(0, 600), link, now, sub, groupKey, cut),

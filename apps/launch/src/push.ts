@@ -8,6 +8,7 @@ import type { D1Database, Env } from "./d1.ts";
  */
 
 import { flushNoticePushes } from "../../../packages/server-shared/src/notice-push.ts";
+import { pushWindow } from "./notice-delivery.ts";
 import { encryptPayload, sendPush as sendWith, vapidJwk as parseJwk, vapidPublicKey as publicOf, type PushMessage, type PushSub } from "../../../packages/server-shared/src/web-push.ts";
 export { encryptPayload, type PushMessage };
 type Sub = PushSub;
@@ -31,11 +32,16 @@ async function devicesOf(db: D1Database, n: Pending): Promise<Sub[]> {
   return (await db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(n.recipient_sub).all<Sub>()).results;
 }
 
-/** 把最近 30 分鐘內還沒推播的站內通知推出去（先標記再推：寧可漏推也不重複推）。回傳推出去的則數。 */
-export async function flushPushes(env: Env, fetcher: typeof fetch = fetch): Promise<number> {
+/**
+ * 把最近 30 分鐘內還沒推播的站內通知推出去（先標記再推：寧可漏推也不重複推）。回傳推出去的則數。
+ * 夜間勿擾（杜杜龍 2026-12-06 第 3 階段，notice-delivery.ts）：勿擾時段不推；結束後補推夜裡的（同一人兩則以上合併成一則）。
+ */
+export async function flushPushes(env: Env, fetcher: typeof fetch = fetch, now = Date.now()): Promise<number> {
   if (!vapidJwk(env)) return 0;
   const db = env.DB;
-  const since = new Date(Date.now() - 30 * 60_000).toISOString();
+  const from = await pushWindow(db, now);
+  if (from === null) return 0;
+  const since = new Date(from).toISOString();
   // 推播流程是共用模組（packages/server-shared/src/notice-push.ts，與繳作業系統同一份）；這裡只提供行動大學的資料表怎麼讀寫。
   return flushNoticePushes<Pending>({
     pending: async () =>
