@@ -356,6 +356,8 @@ export async function lookupPublicCodes(secret: string | undefined, subs: string
  * 會員頭像網址（個人頁用，杜杜龍 2026-12-06）：本站沒有存這位會員的頭像（沒登入過行動大學）時，向中央讀公開頭像網址。
  * 需杜杜龍在中央「平台設定」勾選 avatar；沒勾、失敗一律回空字串。只放記憶體 10 分鐘（失敗 2 分鐘），不寫資料庫。
  */
+/** 最近一次讀頭像的結果說明（只給超級管理員除錯看，不含任何會員資料）。 */
+export let lastAvatarNote = "";
 export async function lookupAvatar(secret: string | undefined, sub: string): Promise<string> {
   const hit = memo.get(`av:${sub}`);
   if (hit && hit.until > Date.now()) return hit.value as string;
@@ -372,11 +374,17 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
+    lastAvatarNote = `中央回應 ${res.status}`;
+    if (!res.ok) {
+      const eb = (await res.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
+      if (typeof eb?.error?.code === "string") lastAvatarNote += `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）`;
+    }
     if (res.ok) {
       const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; avatar_url?: unknown; fields?: Record<string, unknown> }[] } | null;
       const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
       const v = m?.fields?.avatar ?? m?.fields?.avatar_url ?? m?.avatar_url;
       out = typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : "";
+      lastAvatarNote += m ? `；欄位 ${Object.keys(m.fields ?? {}).join(",") || "（空）"}；avatar 值類型 ${typeof v}${typeof v === "string" ? `、${v.startsWith("https://") ? "https 網址" : "非 https（" + v.slice(0, 12) + "…）"}` : ""}` : "；沒有回傳這位會員";
       ttl = 600_000;
     }
   } catch {
