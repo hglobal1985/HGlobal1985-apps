@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { CourseSummary } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText } from "@/ui";
+import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
 /** 「未分類」的內部代碼（沒有任何分類的課程）。 */
@@ -111,6 +111,8 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
           </View>
         ) : null}
       </ScrollView>
+      {/* 所有上拉選單一致：底部固定「關閉」鈕（在捲動區外面，不會因為捲動而消失；選擇已即時套用）。 */}
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }
