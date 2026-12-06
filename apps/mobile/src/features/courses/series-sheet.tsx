@@ -10,7 +10,7 @@ import { ChapterList } from "./lesson-list";
 import { eventDays } from "@/features/format";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { BrandCover, AppText, Button, SheetAction, SheetRow, SheetThumb, CardThumb } from "@/ui";
+import { BrandCover, AppText, Button, SheetAction, SHEET_EXPAND_LABEL, SheetRow, SheetThumb, CardThumb } from "@/ui";
 import { SheetIconBox } from "@/ui/sheet-row";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { dateState, daysUntil, ribbonsFor } from "./ribbons";
@@ -68,12 +68,12 @@ export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose
     afterSheetClose(() => router.push(block ? { pathname: "/course/[id]", params: { id: course.id, block } } : `/course/${course.id}`));
   };
   return (
-    <BottomSheet onClose={onClose} onExpand={() => open()} expandLabel="繼續上拉進入清單">
+    <BottomSheet onClose={onClose} onExpand={() => open()} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {course.title}
         </AppText>
-        <SheetAction label="完整清單" accessibilityLabel={`進入「${course.title}」完整清單`} onPress={() => open()} />
+        <SheetAction accessibilityLabel={`進入「${course.title}」完整清單`} onPress={() => open()} />
       </View>
       <SheetScroll>
         {shownBlocks(course, admin).map((b) => (
@@ -116,12 +116,12 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
   };
   const items = (data?.lessons ?? []).filter((l) => l.material && !l.section && !l.full && (l.ready || data?.can?.edit));
   return (
-    <BottomSheet onClose={onClose} onExpand={open} expandLabel="繼續上拉進入完整內容">
+    <BottomSheet onClose={onClose} onExpand={open} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {course.title}
         </AppText>
-        <SheetAction label="完整內容" accessibilityLabel={`進入「${course.title}」完整內容`} onPress={open} />
+        <SheetAction accessibilityLabel={`進入「${course.title}」完整內容`} onPress={open} />
       </View>
       <SheetScroll>
         {loading && !data ? <LoadingLadybug /> : null}
@@ -166,12 +166,12 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
     afterSheetClose(() => router.push(slug ? `/${slug}` : `/series/${encodeURIComponent(showAllSeries ?? "")}`));
   };
   return (
-    <BottomSheet onClose={onClose} onExpand={showAllSeries ? showAll : undefined} expandLabel="繼續上拉顯示全部">
+    <BottomSheet onClose={onClose} onExpand={showAllSeries ? showAll : undefined} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <AppText variant="headline" style={{ flex: 1 }} numberOfLines={2}>
           {title}
         </AppText>
-        {showAllSeries ? <SheetAction label="顯示全部" accessibilityLabel={`顯示「${showAllSeries}」全部梯次`} onPress={showAll} /> : null}
+        {showAllSeries ? <SheetAction accessibilityLabel={`顯示「${showAllSeries}」全部梯次`} onPress={showAll} /> : null}
       </View>
       <SheetScroll>
         {seriesOrdered(items, opt.order).filter((x) => !hideEmptyInSheet(x, x.materialCount, admin)).map((x) => (

@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import type { Order } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
 import { space } from "@/theme/tokens";
-import { AppText, SheetAction } from "@/ui";
+import { AppText, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 
@@ -18,12 +18,12 @@ export function OrderSheet({ order, onClose }: { order: Order; onClose: () => vo
     afterSheetClose(() => router.push(`/orders/${order.id}`));
   };
   return (
-    <BottomSheet onClose={onClose} onExpand={go} expandLabel="繼續上拉進入完整明細">
+    <BottomSheet onClose={onClose} onExpand={go} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
         <AppText variant="headline" style={{ flex: 1 }}>
           報名摘要
         </AppText>
-        <SheetAction label="完整明細" accessibilityLabel="完整明細：進入報名明細頁" onPress={go} />
+        <SheetAction accessibilityLabel="完整明細：進入報名明細頁" onPress={go} />
       </View>
       <ScrollView style={{ maxHeight: 420 }}>
         <OrderCard order={order} />
