@@ -139,11 +139,11 @@ export const GROUP_W = 44 * 3 + 3;
  * 平常寬 44、與右邊三顆靠左黏在一起；按下（active：聽的時候或搜尋進行中）＝絲滑地伸長到整列剩下的寬度，右邊三顆被推到靠右；
  * 聽的時候伸長的按鈕裡有音波高低動畫（`useVoice` 的 levels）。收起（✕）時反向滑回。
  */
-export function SearchButton({ sv, active, rowWidth }: { sv: SearchVoice; active: boolean; rowWidth: number }) {
+export function SearchButton({ sv, active, rowWidth, groupW = GROUP_W }: { sv: SearchVoice; active: boolean; rowWidth: number; /** 右邊按鈕組的寬度（多一顆「中心」時要加寬）。 */ groupW?: number }) {
   const { c } = useTheme();
   const on = sv.voice.listening;
   const p = useRef(new Animated.Value(0)).current; // 0＝縮著（與右邊黏在一起）、1＝伸長
-  const full = Math.max(44, rowWidth - GROUP_W - space.sm);
+  const full = Math.max(44, rowWidth - groupW - space.sm);
   useEffect(() => {
     Animated.timing(p, { toValue: active && rowWidth ? 1 : 0, duration: 320, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
   }, [active, rowWidth, p]);
