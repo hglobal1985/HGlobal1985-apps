@@ -33,7 +33,7 @@ export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTo
   });
   const top = safeTop ? insets.top : 0;
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} nativeID="app-top-bar">
       <View style={[styles.bar, { height: barHeight + top, paddingTop: top, backgroundColor: c.surface }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回上一頁" hitSlop={8} onPress={() => runGuarded(back)} style={styles.back}>
           <Ionicons name="arrow-back" size={26} color={c.text} />

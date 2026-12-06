@@ -36,6 +36,17 @@ function defaultBottomEdge(h: number): number {
   return bar ? bar.getBoundingClientRect().top : h;
 }
 
+/** 網頁版上方標題列（TopBar，nativeID app-top-bar）的下緣；找不到＝0。預設位置不可蓋到它（使用者手動拖曳仍可蓋過）。 */
+function topBarBottom(): number {
+  if (Platform.OS !== "web" || typeof document === "undefined") return 0;
+  let b = 0;
+  document.querySelectorAll("#app-top-bar").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.top < 5) b = Math.max(b, r.bottom);
+  });
+  return b;
+}
+
 /**
  * 封面迷你小視窗（杜杜龍 2026-11-24 永久指示：與影片迷你小視窗一模一樣的參數與功能）：
  * 右下角浮動小視窗（16:9、同樣寬度、流光漸層邊框），上方一條按鈕列——黃＝最小化（縮成小圓圖）、綠＝最大化（onMaximize）、紅＝關閉（onClose）；
@@ -116,7 +127,8 @@ export function MiniWindow({ prefKind = "other", visible: visibleProp, opacity =
   const W = collapsed ? MINI_CIRCLE : mw;
   const H = collapsed ? MINI_CIRCLE : mh + MINI_BAR; // 小視窗＝按鈕列＋畫面；位置記的是整組左上角
   const clampPos = (p: Pos): Pos => ({ x: Math.min(area.w - W - MINI_MARGIN, Math.max(MINI_MARGIN, p.x)), y: Math.min(area.h - H - MINI_MARGIN, Math.max(MINI_MARGIN, p.y)) });
-  const cur = clampPos(saved ?? { x: area.w - W - 12, y: (getBottomEdge?.() ?? defaultBottomEdge(area.h)) - H - 12 });
+  // 預設位置（使用者沒拖曳過）：右下角、分頁列上方，而且不蓋住上方標題列；使用者自己拖曳的位置不受限制（可以蓋過標題列）。
+  const cur = saved ? clampPos(saved) : (() => { const d = clampPos({ x: area.w - W - 12, y: (getBottomEdge?.() ?? defaultBottomEdge(area.h)) - H - 12 }); return { x: d.x, y: Math.max(d.y, topBarBottom() + MINI_MARGIN) }; })();
   const live = useRef<{ cur: Pos; clampPos: (p: Pos) => Pos; onTap?: () => void; collapsed: boolean; restore: () => void }>({ cur, clampPos, onTap, collapsed, restore: () => undefined });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const savedRef = useRef<Pos | null>(null);
@@ -162,8 +174,11 @@ export function MiniWindow({ prefKind = "other", visible: visibleProp, opacity =
     const toH = toCircle ? MINI_CIRCLE : Math.round((to * 9) / 16) + MINI_BAR;
     const right = cur.x + from;
     const p = { x: Math.min(area.w - to - MINI_MARGIN, Math.max(MINI_MARGIN, right - to)), y: Math.min(area.h - toH - MINI_MARGIN, Math.max(MINI_MARGIN, cur.y)) };
-    setSaved(p);
-    persist(p);
+    if (saved) {
+      // 使用者拖曳過：縮小／恢復時小圓圖貼著小視窗右上角並記住；沒拖曳過就維持預設位置（不自己記位置）。
+      setSaved(p);
+      persist(p);
+    }
     setCollapsed(toCircle);
   };
   live.current = { cur, clampPos, onTap, collapsed, restore: () => resize(false) };
