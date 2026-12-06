@@ -1,6 +1,5 @@
-import { CollapseBand } from "@/ui/collapse-band";
-import { useRef, useState } from "react";
-import { Animated, Image, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useState } from "react";
+import { Image, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useThumb } from "@/lib/thumb";
 import { resolveUrl, type CoverMediaItem } from "@/api/client";
@@ -33,30 +32,24 @@ export const centerHeroFull = (winW: number, winH = 10000) => centerHeroSize(win
  * 它是蓋在捲動區上面的浮動層（Screen 的 hero），不會改變捲動區大小，所以課程很少時也不會閃動（修正於 2026-11-16）。
  * scrollY 是頁面捲動位移（Screen 的 scrollY）；縮放範圍剛好讓「照片下緣＝展開高度 − 捲動量」，內容第一列永遠接在照片下方。
  */
-export function CenterHero({ art, media = [], scrollY, stats, title, onEditCover, inline = false }: { /** 封面輪播的照片與短影音（相簿）；沒有時用 art 單張首頁圖。 */ media?: CoverMediaItem[]; onEditCover?: () => void; stats: CoverStats; art?: { edmUrl: string; coverUrl?: string | null }; /** 浮動封面才需要（往上捲時縮小）；inline 不用。 */ scrollY?: Animated.Value; title: string; /** 放在一般內容裡（至尊模式中心卡，杜杜龍 2026-11-24）：寬度＝所在欄寬、16:10、圓角、不隨捲動縮小。 */ inline?: boolean }) {
+export function CenterHero({ art, media = [], stats, title, onEditCover, inline = false }: { /** 封面輪播的照片與短影音（相簿）；沒有時用 art 單張首頁圖。 */ media?: CoverMediaItem[]; onEditCover?: () => void; stats: CoverStats; art?: { edmUrl: string; coverUrl?: string | null }; title: string; /** 放在一般內容裡（至尊模式中心卡，杜杜龍 2026-11-24）：寬度＝所在欄寬、16:10、圓角、不隨捲動縮小。 */ inline?: boolean }) {
   const { width: winW, height: winH } = useWindowDimensions();
   const thumb = useThumb();
-  const { scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [boxW, setBoxW] = useState(0);
-  const still = useRef(new Animated.Value(0)).current;
   const images = media.filter((x) => x.kind === "image");
   const { w: heroW, h: full } = inline ? { w: boxW, h: Math.round((boxW * 10) / 16) } : centerHeroSize(winW, winH);
-  // 往上滑時封面跟著內容一起縮矮到不見（杜杜龍 2026-11-24：封面改縮成迷你小視窗，由 CoverMiniFloat 在右下角浮出；不再縮成窄橫幅）。
-  const range = Math.max(1, full);
-  const at = (a: number, b: number) => (scrollY ?? still).interpolate({ inputRange: [0, range], outputRange: [a, b], extrapolate: "clamp" });
   const url = art ? art.coverUrl ?? art.edmUrl : null;
   const frame = inline
     ? { height: boxW ? full : 200, borderRadius: 18 }
-    : [heroW < winW ? { alignSelf: "center" as const, width: heroW } : null, { height: at(full, 0) }];
+    : [heroW < winW ? { alignSelf: "center" as const, width: heroW } : null, { height: full }];
   const hero = (
-    <Animated.View onLayout={inline ? (e) => setBoxW(Math.round(e.nativeEvent.layout.width)) : undefined} style={[styles.box, url ? { backgroundColor: "#fff" } : null, frame]}>
+    <View onLayout={inline ? (e) => setBoxW(Math.round(e.nativeEvent.layout.width)) : undefined} style={[styles.box, url ? { backgroundColor: "#fff" } : null, frame]}>
       {media.length && heroW ? (
-        // 封面輪播：高度固定為展開高度，往上捲縮成窄橫幅時整組跟著往上移一半，維持置中（杜杜龍 2026-11-21）。
-        <Animated.View style={{ position: "absolute", left: 0, top: 0, width: heroW, height: full, transform: [{ translateY: at(0, -full / 2) }] }}>
+        <View style={{ position: "absolute", left: 0, top: 0, width: heroW, height: full }}>
           <CoverCarousel items={media} width={heroW} height={full} paused={openId !== null} onOpen={setOpenId} />
-        </Animated.View>
+        </View>
       ) : url ? (
         <Image source={{ uri: thumb(resolveUrl(url), winW) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : (
@@ -104,16 +97,10 @@ export function CenterHero({ art, media = [], scrollY, stats, title, onEditCover
       ) : null}
       {open && art && !media.length ? <EdmLightbox uri={art.edmUrl} title={title} onClose={() => setOpen(false)} /> : null}
       {openId !== null && images.length ? <EdmLightbox uri={images[0]!.url} title={title} items={images.map((x) => lightboxItem(x, title))} index={Math.max(0, images.findIndex((x) => x.id === openId))} onClose={() => setOpenId(null)} /> : null}
-    </Animated.View>
-  );
-  // 往下滑縮成迷你小視窗的「大到小封面動畫」直接串接共用模組 CollapseBand（量封面位置、縮小途中隱藏本體；shrink＝false：高度仍由這裡隨捲動縮放）。
-  // 方案 E（杜杜龍 2026-11-25）：封面縮小時，封面區的顏色漸漸變成公告列的黃色、與下方黃色公告列融為一體（黃色蓋層的透明度隨捲動 0→1）。
-  return inline ? hero : (
-    <View>
-      <CollapseBand shrink={false} range={Math.max(1, full)}>{hero}</CollapseBand>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: scheme === "dark" ? "#F5C518" : "#FFD43B", opacity: at(0, 1) }]} />
     </View>
   );
+  // 封面跟著頁面一起上下捲動，不縮小、不釘住（杜杜龍 2026-12-06 永久）。
+  return hero;
 }
 
 /**
@@ -148,18 +135,3 @@ const styles = StyleSheet.create({
   chips: { position: "absolute", left: 12, right: 12, bottom: 10 },
   editCover: { position: "absolute", right: 12, top: 12, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)" },
 });
-
-/** 中心頁、系列頁封面縮成迷你小視窗時裡面顯示的封面（杜杜龍 2026-11-24）：輪播第一張照片 ＞ 首頁圖 ＞ 品牌綠色底＋名稱。 */
-export function HeroMiniCover({ art, media = [], title }: { art: { coverUrl?: string | null; edmUrl?: string | null } | null | undefined; media?: CoverMediaItem[]; title: string }) {
-  const thumb = useThumb();
-  const first = media.find((x) => x.kind === "image");
-  const uri = first ? first.url : art ? art.coverUrl ?? art.edmUrl : null;
-  if (uri) return <Image source={{ uri: thumb(resolveUrl(uri), 480) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />;
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: "#2F5D3A", alignItems: "center", justifyContent: "center", padding: 8 }]}>
-      <AppText variant="headline" numberOfLines={2} {...NO_SCALE} style={{ color: "#fff", fontWeight: "900", textAlign: "center" }}>
-        {title}
-      </AppText>
-    </View>
-  );
-}

@@ -29,13 +29,9 @@ import { PageHeader } from "@/features/page-header";
 import { centerTitle } from "@/features/format";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { albumTotal } from "@/features/courses/block-album";
-import { CourseMiniCover } from "@/features/courses/edm-viewer";
-import { CoverMiniFloat } from "@/ui/collapse-band";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { SHRINK_PX } from "@/features/player/shrink";
-import { useBandScroll } from "@/ui/band-scroll";
 import { DOWNLOAD_TAB, DownloadList, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
@@ -161,12 +157,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const playNext = playLesson && !playLesson.material ? playChapters[playChapters.findIndex((l) => l.id === playLesson.id) + 1] : undefined;
   // 進入課程頁就是「播放器版面」（杜杜龍 2026-11-17）：還沒按播放時，舞台是 EDM 加大播放鈕、下方是待機的控制列；按下去才開始載入並播放第一堂。
   const firstPlayable = course && !editing ? course.lessons.find((l) => !l.locked && !l.full && !l.section && (course.isList ? l.material : !l.material)) : undefined;
-  const bandY = useBandScroll();
   const playLesson_ = (lid: string) => {
     const sn = engine.getSnapshot();
     if (sn.track && sn.collapsed) engine.keepMiniOnce();
-    // 迷你狀態＝影片浮在畫面上（沒有佔用這一頁）、或這一頁往下滑已縮成迷你播放器、或是小圓圖。
-    const stay = !!sn.track && (sn.slotKey !== sn.track.key || sn.collapsed || bandY >= SHRINK_PX - 2);
+    // 迷你狀態＝影片浮在畫面上（沒有佔用這一頁）、或是小圓圖。
+    const stay = !!sn.track && (sn.slotKey !== sn.track.key || sn.collapsed);
     setStayMini(stay);
     engine.expectSwitch(stay);
     setPlayingId(lid);
@@ -197,18 +192,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     }
   }, [playerTrack]);
   useEffect(() => () => setStayMini(false), []);
-  // 迷你播放器狀態下換教材後，頁面往上滑回頂端：播放器回到原本的封面位置（杜杜龍 2026-12-04 回報回不去）。
-  // 要先「離開過頂端」再「回到頂端」才算（剛按下去時人本來就在頂端，不能馬上跳回整頁）。
-  const awayFromTop = useRef(false);
-  useEffect(() => {
-    if (!stayMini) awayFromTop.current = false;
-    else if (bandY > 40) awayFromTop.current = true;
-    else if (bandY <= 2 && awayFromTop.current) {
-      awayFromTop.current = false;
-      setStayMini(false);
-    }
-  }, [stayMini, bandY]);
-
   // 課程介紹頁需登入：未登入導向登入，完成後回到這一頁。「完全公開」的課程例外，訪客直接看得到。
   if (ready && !member && !course && !loading) return <Redirect href={{ pathname: "/me", params: { next: `/course/${id}` } }} />;
   if (!course)
@@ -478,12 +461,42 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           albumFocus={album}
           openBlock={block}
           markLesson={mark}
-          miniCover={<CourseMiniCover course={course} />}
           hideCover={hideTop}
         />
       </View>
     );
   }
+
+  // 影片／封面舞台（杜杜龍 2026-12-06 永久：跟著頁面一起上下捲動，不縮小、不釘住；手機與直式放在 Screen 的 lead，大螢幕左右分欄時放左欄）。
+  const stageNode = (
+    <>
+        {/* 迷你播放器／小圓圖播放中：上方不放封面與時間軸（杜杜龍 2026-11-25）。 */}
+        {hideTop ? null : (
+        <LessonStage
+          stage={stage}
+          legacy={playLegacy ? session.playback : null}
+          onLegacyEnd={session.onLegacyEnd}
+          idle={
+            stage?.audio && audioArt ? (
+              // 純音檔的封面優先順序（杜杜龍 2026-12-05）：這堂的人物封面照 > 課程封面圖 > 文字封面圖
+              <StageFrame>
+                <BlurredContain uri={resolveUrl(playLesson?.photoUrl || audioArt)} label="音檔封面" />
+              </StageFrame>
+            ) : (
+              <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />
+            )
+          }
+          idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
+        />
+        )}
+        {editing && canEditContent ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="編輯 EDM 與封面" onPress={() => setSheet("art")} style={styles.edmEdit}>
+            <Ionicons name="create-outline" size={20} color="#fff" />
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>EDM 與封面</Text>
+          </Pressable>
+        ) : null}
+    </>
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -520,38 +533,13 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       ) : null}
       {/* 大螢幕橫向（平板橫放、電腦）：左欄＝舞台＋控制列，右欄＝章節與其他內容（杜杜龍 2026-11-18）；手機、平板直式維持上下排列。 */}
       <View style={lay.split ? styles.split : styles.stack}>
-      <StageWidth.Provider value={lay.split ? null : undefined}>
-      <View style={lay.split ? [styles.splitLeft, { width: Math.round(lay.width * 0.56) }] : undefined}>
-        {/* 迷你播放器／小圓圖播放中：上方不放封面與時間軸（杜杜龍 2026-11-25）。 */}
-        {hideTop ? null : (
-        <LessonStage
-          stage={stage}
-          legacy={playLegacy ? session.playback : null}
-          onLegacyEnd={session.onLegacyEnd}
-          collapseIdle={!lay.split}
-          idle={
-            stage?.audio && audioArt ? (
-              // 純音檔的封面優先順序（杜杜龍 2026-12-05）：這堂的人物封面照 > 課程封面圖 > 文字封面圖
-              <StageFrame>
-                <BlurredContain uri={resolveUrl(playLesson?.photoUrl || audioArt)} label="音檔封面" />
-              </StageFrame>
-            ) : (
-              <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />
-            )
-          }
-          idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
-        />
-        )}
-        {editing && canEditContent ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="編輯 EDM 與封面" onPress={() => setSheet("art")} style={styles.edmEdit}>
-            <Ionicons name="create-outline" size={20} color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>EDM 與封面</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      </StageWidth.Provider>
+      {lay.split ? (
+        <StageWidth.Provider value={null}>
+          <View style={[styles.splitLeft, { width: Math.round(lay.width * 0.56) }]}>{stageNode}</View>
+        </StageWidth.Provider>
+      ) : null}
       <View style={lay.split ? [styles.splitRight, { borderLeftColor: c.border }] : styles.stack}>
-      <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing ? undefined : stickyAction}>
+      <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing ? undefined : stickyAction} lead={lay.split ? undefined : <StageWidth.Provider value={undefined}>{stageNode}</StageWidth.Provider>}>
         {/* 這個中心與所屬系列的公告：和中心頁、系列頁同一條，位置在封面（播放器）正下方（杜杜龍 2026-11-21）。 */}
         {course.guidanceUnit === HQ_UNIT ? null : <BroadcastZone center={course.hostCenter || undefined} series={course.series || undefined} title="公告" gutter={lay.split ? space.lg : undefined} />}
         {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
@@ -655,8 +643,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       ) : sheet ? (
         <SectionSheet section={sheet} course={course} onClose={() => setSheet(null)} onSaved={onSaved} />
       ) : null}
-      {/* 沒在播放時，封面往下滑縮成右下角的迷你小視窗（杜杜龍 2026-11-24；成對的 CollapseBand 在 LessonStage 的 idle）。 */}
-      <CoverMiniFloat enabled={!hideTop && !stage && !(playLegacy && session.playback) && !lay.split} cover={<CourseMiniCover course={course} />} label={course.title} />
       {photoBlock ? <BlockPhotosSheet head={photoBlock} onClose={() => setPhotoBlock(null)} onChanged={reload} /> : null}
       {pickBlock ? <PickMaterialsSheet items={blockGroup} blockId={pickBlock} onMove={(ids) => (moveManyToBlock(ids, pickBlock), setPickBlock(null))} onClose={() => setPickBlock(null)} /> : null}
       {moveTarget ? <MoveToBlockSheet items={blockGroup} lesson={moveTarget} onPick={(id) => (moveToBlock(moveTarget, id), setMoveTarget(null))} onClose={() => setMoveTarget(null)} /> : null}
