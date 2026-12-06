@@ -104,7 +104,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   }, [edit, manages]);
   const editing = manages && mode === "edit";
   // 網址列＝分享選單給的規則網址（杜杜龍 2026-11-17）：有專屬網址的課程，網頁版把瀏覽器網址換成「/中心縮寫/英譯主講人-1」（重新整理仍回到這一頁）。
-  const shortPath = course?.shortPath;
+  const shortPath = course?.pagePath ?? course?.shortPath; // 網址列用這堂課自己的專屬網址（shortPath 只有一層，是系列／中心頁，重新整理會跳走；杜杜龍 2026-12-06）
   useEffect(() => {
     if (Platform.OS !== "web" || !shortPath || typeof window === "undefined") return;
     const t = setTimeout(() => {
