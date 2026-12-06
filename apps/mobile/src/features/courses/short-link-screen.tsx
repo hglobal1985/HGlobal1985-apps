@@ -5,6 +5,7 @@ import { PageHeader } from "@/features/page-header";
 import { useApi } from "@/state/session";
 import { EmptyState, ErrorView, LoadingView, Screen, Button } from "@/ui";
 import { lazyPart } from "@/lib/lazy-part";
+import PeopleScreen from "../../../app/people";
 import { CoursesView } from "./courses-view";
 import { SeriesPage } from "./series-page";
 
@@ -19,6 +20,7 @@ export function ShortLinkScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   // 「我的書櫃」：網址是會員編號（含數字、至少 3 個字，例如 /tw9475831）；先當書櫃處理，找不到才當短網址（杜杜龍 2026-11-17）。
   if (/\d/.test(slug ?? "") && (slug ?? "").length >= 3) return <LibraryOrShort slug={slug!} />;
+  // 公開網址代碼（國碼二碼＋編號，例如 /TW9475831）：沒有書櫃時改開會員個人頁（杜杜龍 2026-12-06）。
   return <ShortLinkInner />;
 }
 
@@ -35,6 +37,24 @@ function LibraryOrShort({ slug }: { slug: string }) {
   }, [slug]);
   if (state === "checking") return <LoadingView />;
   if (state === "library") return <><Stack.Screen options={{ headerShown: false }} /><LibraryScreen number={slug} /></>;
+  if (/^[A-Za-z]{2}\d{3,15}$/.test(slug)) return <CodeOrShort slug={slug} />;
+  return <ShortLinkInner />;
+}
+
+/** 先試會員代碼；中央查不到（404）才當一般短網址。 */
+function CodeOrShort({ slug }: { slug: string }) {
+  const [state, setState] = useState<"checking" | "person" | "short">("checking");
+  useEffect(() => {
+    let alive = true;
+    api("GET", `/people?code=${encodeURIComponent(slug)}`)
+      .then(() => alive && setState("person"))
+      .catch((e: Error) => alive && setState(/401|登入|login/i.test(e.message) ? "person" : "short"));
+    return () => {
+      alive = false;
+    };
+  }, [slug]);
+  if (state === "checking") return <LoadingView />;
+  if (state === "person") return <PeopleScreen code={slug} />;
   return <ShortLinkInner />;
 }
 

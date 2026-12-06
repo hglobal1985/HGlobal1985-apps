@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的回憶（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupLegalNames, staffSearch } from "../central.ts";
+import { lookupLegalNames, lookupPublicCodes, resolvePublicCode, staffSearch } from "../central.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -16,6 +16,18 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const me = requireMember(ctx);
       const url = ctx.url;
       let sub = (url.searchParams.get("sub") ?? "").trim();
+      const code = (url.searchParams.get("code") ?? "").trim();
+      if (code) {
+        // 用公開網址代碼找會員（TW9475831）：夫妻共用同一編號時回兩位讓使用者選；查不到一律「找不到會員」、不說原因。
+        const subs = await resolvePublicCode(ctx.env.CENTRAL_SERVICE_SECRET, code);
+        if (!subs.length) fail(404, "not_found", "找不到會員");
+        if (subs.length > 1) {
+          const ph = subs.map(() => "?").join(",");
+          const pr = (await ctx.db.prepare(`SELECT sub, name, avatar FROM member_profiles WHERE sub IN (${ph})`).bind(...subs).all<{ sub: string; name: string; avatar: string }>()).results;
+          return { choices: subs.map((x) => ({ sub: x, name: pr.find((p) => p.sub === x)?.name ?? "會員", avatar: pr.find((p) => p.sub === x)?.avatar || null })) };
+        }
+        sub = subs[0]!;
+      }
       let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const links = (await ctx.db.prepare("SELECT name_key, sharer_name, member_sub FROM sharer_links").all<{ name_key: string; sharer_name: string; member_sub: string }>()).results;
       if (!sub && name) sub = links.find((l) => l.name_key === nameKey(name))?.member_sub ?? "";
@@ -53,7 +65,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const c = courses.results.map((r) => ({ id: r.id, title: r.title, total: r.total, done: r.done, last: r.last }));
         learner = { learning: c.filter((x) => !(x.total > 0 && x.done >= x.total)), completed: c.filter((x) => x.total > 0 && x.done >= x.total), achievements: ach.results, comments: cm.results };
       }
-      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, sharer, learner };
+      return { name, sub: sub || null, avatar: profile?.avatar || null, self: sub === me.sub, code: sub ? ((await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [sub])).get(sub) ?? null) : null, sharer, learner };
     },
   ],
   [
@@ -80,8 +92,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
+      const codes = await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub));
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: linked.has(k) ? (codes.get(linked.get(k)!.member_sub) ?? null) : null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },

@@ -4,7 +4,7 @@ import { useApi, useSession } from "@/state/session";
 import { AppText, Button, Pill } from "@/ui";
 import { SharerBindSheet } from "./bind-sheet";
 
-export type SharerRow = { key: string; name: string; courses: number; lessons: number; lastDate?: string | null; link: { memberSub: string; memberName: string } | null };
+export type SharerRow = { key: string; name: string; courses: number; lessons: number; lastDate?: string | null; code?: string | null; link: { memberSub: string; memberName: string } | null };
 export const nameKeyOf = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
 /**

@@ -170,4 +170,5 @@
 - 課程清單裡點「分享者姓名」→ 姓名旁冒出「👁 認識他」小膠囊（3 秒自動收起，點範圍已放大）→ 再點才進 `/people`（`app/people.tsx`，元件 `SharerLine` 在 `compact-row.tsx`）。**不可點姓名就直接跳頁。**
 - 個人頁 API：`GET /people?sub=…` 或 `?name=…`（需登入，`routes/sharers.ts`）。分類標籤只有「分享者」「學員」兩個；沒有分享者紀錄就兩個標籤都隱藏、只顯示學員內容。學員＝學習中／已完成課程、成就、未隱藏的留言（只列呼叫者看得到的課程）。
 - 後台「分享者統計」＝`app/admin/sharers.tsx`（統計方塊、教材最多／未綁定篩選、最近日期、個人頁、綁定）；`GET /admin/sharers` 回 `lastDate`。
-- 尚未做：`/<國碼><會員編號>` 短網址與「臨時隨機編號」——要等中央提供 `docs/central-request-member-code.md` 的查詢；行動大學不存 Amway 編號。
+- 會員編號網址（串接指令 2026-12-06.1、檢查清單 51，`INTEGRATED_VERSION` 已升）：`/<國碼二碼><編號>`（如 `/TW9475831`）→ 先當書櫃、再問中央 `members/resolve-code`（`resolvePublicCode`）→ 個人頁；查不到（404）才當一般短網址。夫妻共用編號回兩位，頁面列出讓人選。會員→代碼用 `lookupPublicCodes`（`members/lookup` 的 `public_code`），後台卡片與個人頁顯示並可分享。編號／代碼只放記憶體 ≤10 分鐘、不寫資料庫與日誌。
+- 注意：有書櫃的會員，`/<編號>` 仍開書櫃（原有行為，書櫃優先）。「臨時隨機編號」尚未做（中央沒有編號的會員查不到）。
