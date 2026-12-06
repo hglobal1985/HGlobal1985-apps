@@ -36,7 +36,7 @@ const canMeter = () => Platform.OS === "web" && typeof navigator !== "undefined"
  * 說話時 levels＝每條音波的高度（0～1），跟著麥克風的聲音大小即時跳動（杜杜龍 2026-11-24：偵測到聲音要有音波高低動態）。
  * 不支援的瀏覽器（或 App）回傳 supported=false，畫面改成提示「按鍵盤上的麥克風說話」。
  */
-export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean; deferMs?: number; onFail?: () => void }) {
+export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean; deferMs?: number; silenceMs?: number; onFail?: () => void }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<number[]>(QUIET);
@@ -144,7 +144,7 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
     };
     const arm = () => {
       if (idle.current) clearTimeout(idle.current);
-      idle.current = setTimeout(finish, spoke ? SILENCE_MS : NO_SPEECH_MS);
+      idle.current = setTimeout(finish, spoke ? (opts?.silenceMs ?? SILENCE_MS) : Math.max(NO_SPEECH_MS, opts?.silenceMs ?? 0));
     };
     const launch = (): boolean => {
       const r = new R();
@@ -233,7 +233,7 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
       return true;
     }
     return go();
-  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter, opts?.deferMs, opts?.onFail]);
+  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter, opts?.deferMs, opts?.silenceMs, opts?.onFail]);
   const stop = useCallback(() => {
     running.current = false;
     if (idle.current) clearTimeout(idle.current);
