@@ -29,7 +29,7 @@ import { notSubmitted, purgeFiles, twTime } from "./routes/files.ts";
 import { clientError } from "./routes/system.ts";
 import { musicFile, musicList } from "./routes/music.ts";
 import { runHomeworkBackup } from "./weekly-backup.ts";
-import { bridgeNotices } from "./routes/bridge.ts";
+import { bridgeNotices, bridgeStats } from "./routes/bridge.ts";
 
 // ───────────── 進入點 ─────────────
 export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>) => void = () => {}): Promise<Response> {
@@ -39,6 +39,7 @@ export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>
     if (path === "/version") return json({ version: API_VERSION, integrated: INTEGRATED_VERSION, sha: env.GIT_SHA ?? null });
     if (path === "/central/webhook" && req.method === "POST") return await webhook(req, env);
     if (path === "/internal/notices" && req.method === "POST") return await bridgeNotices(req, env);
+    if (path === "/internal/stats" && req.method === "POST") return await bridgeStats(req, env);
     if (path === "/client-errors" && req.method === "POST") return await clientError(req, bg);
     // 背景音樂不需登入（杜杜龍 2026-12-04：訪客也要有音樂）：只有唯讀的清單與音檔，新增／刪除仍須超級管理員
     if (req.method === "GET" && path === "/public/music") return json(await musicList(env));

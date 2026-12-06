@@ -500,7 +500,8 @@ function ElderHomeworkCard() {
     if (Platform.OS === "web" && typeof window !== "undefined") window.open(url, "_blank", "noopener");
     else void Linking.openURL(url).catch(() => flashText("無法開啟連結"));
   };
-  return <ElderZoneCard zone={ELDER_HOMEWORK_ZONE} count={0} sub="在新視窗開啟" external onPress={open} />;
+  const { data } = useApi<{ total: number | null }>("/homework/total"); // 全站作業總數（不是個人的）
+  return <ElderZoneCard zone={ELDER_HOMEWORK_ZONE} count={data?.total ?? 0} sub={data?.total ? `${data.total} 個作業` : "在新視窗開啟"} external onPress={open} />;
 }
 
 /** 第五大分類「相簿」卡（杜杜龍 2026-11-25）：與四個分類同款，點開前往相簿專區（/albums）。 */
