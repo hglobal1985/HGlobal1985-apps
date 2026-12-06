@@ -47,7 +47,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
       {err ? <AppText variant="caption" tone="danger">{err}</AppText> : null}
       {preview ? (
         <Card style={{ gap: 4 }}>
-          <AppText variant="caption" tone="muted">{preview.total ? `匯入後的教材名稱（共 ${preview.total} 支${preview.total > preview.names.length ? `，只列前 ${preview.names.length} 支` : ""}）` : "沒有新的影片可匯入"}</AppText>
+          <AppText variant="caption" tone="muted">{preview.total ? `同步後的教材名稱（含已匯入的舊教材，共 ${preview.total} 支${preview.total > preview.names.length ? `，只列前 ${preview.names.length} 支` : ""}）` : "播放清單裡沒有影片"}</AppText>
           {preview.names.map((n, i) => <AppText key={`${i}-${n}`} variant="callout">{`${i + 1}. ${n}`}</AppText>)}
         </Card>
       ) : null}

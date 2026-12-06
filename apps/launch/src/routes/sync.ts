@@ -28,17 +28,13 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const playlistId = typeof body.url === "string" ? playlistIdOf(body.url) : null;
       if (!playlistId) return fail(400, "invalid_playlist", "請貼上 YouTube 播放清單的網址（網址裡要有 list=…）");
       if (!ctx.env.YOUTUBE_API_KEY) return fail(503, "youtube_key_missing", "尚未設定 YouTube 金鑰，無法預覽");
+      // 預覽整份播放清單（杜杜龍 2026-12-06）：同步會把已匯入的舊教材一起改名，所以預覽不再略過已匯入的影片。
       const have = new Set<string>();
-      if (typeof body.courseId === "string" && body.courseId) {
-        const { existingVideoIds } = await import("../imports.ts");
-        for (const id of await existingVideoIds(ctx.db, body.courseId)) have.add(id);
-      }
       const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, playlistId, have);
       if ("error" in read) return fail(502, "playlist_unreadable", read.error);
       const fmt = (typeof body.titleFormat === "string" ? body.titleFormat.trim() : "").slice(0, 120) || defaultSyncFormat(typeof body.titlePrefix === "string" ? body.titlePrefix.trim().slice(0, 80) : "");
       const items = [...read.items].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-      const existing = new Set<string>();
-      if (typeof body.courseId === "string" && body.courseId) for (const r of (await ctx.db.prepare("SELECT title FROM lessons WHERE course_id = ?").bind(body.courseId).all<{ title: string }>()).results) existing.add(r.title);
+      const existing = new Set<string>(); // 舊教材會一起改名，不會跟自己撞名
       const names = syncNamesFor(items, fmt, parseStrip(typeof body.stripText === "string" ? body.stripText : ""), existing);
       return { total: items.length, names: names.slice(0, 30) };
     },
