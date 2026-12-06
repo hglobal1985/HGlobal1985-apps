@@ -1,4 +1,5 @@
 import { CrownIcon } from "@/ui/crown-icon";
+import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -74,7 +75,7 @@ export function ElderZoneCard({ zone, count, onPress, sub, external }: { zone: E
   const look = useZoneLook(zone.id);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${zone.label}，${sub}` : `${zone.label}，${count} ${zone.unit}`} onPress={onPress} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, borderRadius: 20, padding: space.lg, backgroundColor: look.bg, opacity: pressed ? 0.85 : 1 }]}>
-      {zone.icon === "crown" ? <CrownIcon size={36} color={look.fg} /> : <Ionicons name={zone.icon} size={36} color={look.fg} {...({ uiOnly: true } as object)} />}
+      {zone.icon === "crown" ? <CrownIcon size={36} color={look.fg} /> : zone.id === "amway_material" ? <AmwayIcon size={36} color={look.fg} /> : zone.id === "amway_brand" ? <ESpringIcon size={36} color={look.fg} /> : <Ionicons name={zone.icon} size={36} color={look.fg} {...({ uiOnly: true } as object)} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <FitTitle text={zone.label} color={look.fg} />
         <AppText variant="callout" style={{ color: look.fg, fontWeight: "700" }}>
