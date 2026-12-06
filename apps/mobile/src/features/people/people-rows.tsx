@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { View } from "react-native";
 import { CompactRow, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { successHref } from "@/features/courses/share-mark";
@@ -8,8 +7,10 @@ import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { ListCover } from "@/features/my-lists/list-cover";
 import { lessonHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
-import { useTheme } from "@/theme/theme";
 import { radius } from "@/theme/tokens";
+import { Image, StyleSheet } from "react-native";
+import { resolveUrl } from "@/api/client";
+import { useThumb } from "@/lib/thumb";
 import { CardThumb } from "@/ui";
 import { RowShare } from "@/features/courses/material-rows";
 
@@ -20,12 +21,22 @@ import { RowShare } from "@/features/courses/material-rows";
  */
 const ORIGIN = "https://learn.hglobal1985.com";
 
-export type PersonLesson = { block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null };
+/** 個人頁所有列的縮圖（分享者教材、學習課程共用）：有封面用封面，沒有用預設圖。 */
+const THUMB = { width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" };
+function RowThumb({ url, courseId }: { url?: string | null; courseId: string }) {
+  const thumb = useThumb();
+  return (
+    <View style={THUMB}>
+      {url ? <Image source={{ uri: thumb(resolveUrl(url), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={courseId} />}
+    </View>
+  );
+}
+
+export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null };
 export function PersonLessonRow({ l }: { l: PersonLesson }) {
-  const { c } = useTheme();
   return (
     <CompactRow
-      leading={<View style={{ width: 42, alignItems: "center" }}><Ionicons name="play-circle-outline" size={28} color={c.accent} /></View>}
+      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} />}
       title={l.title}
       titleLines={2}
       meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.courseTitle} />}
@@ -40,10 +51,10 @@ export function PersonLessonRow({ l }: { l: PersonLesson }) {
   );
 }
 
-export function PersonCourseRow({ course }: { course: { id: string; title: string } }) {
+export function PersonCourseRow({ course }: { course: { id: string; title: string; coverUrl?: string | null } }) {
   return (
     <CompactRow
-      leading={<View style={{ width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" }}><CardThumb kind="course" id={course.id} /></View>}
+      leading={<RowThumb url={course.coverUrl} courseId={course.id} />}
       title={course.title}
       titleLines={2}
       actions={

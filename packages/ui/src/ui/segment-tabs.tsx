@@ -15,7 +15,7 @@ export function SegmentTabs<T extends string>({ options, value, onChange }: { op
         const on = o.key === value;
         return (
           <Pressable key={o.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={o.label} onPress={() => onChange(o.key)} style={[styles.btn, on ? { backgroundColor: c.accent } : null]}>
-            <AppText variant="callout" style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
+            <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
               {o.label}
             </AppText>
           </Pressable>
