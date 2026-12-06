@@ -24,7 +24,6 @@ type Course = { coverUrl?: string | null; id: string; title: string; total: numb
 type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
 type Ach = { id: string; name: string; icon: string; description: string; type: string; threshold: number; feature: string | null; courseTitle: string | null; lessonTitle: string | null; earnedAt: string };
 type Person = {
-  avatarNote?: string;
   title?: string;
   rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
   lists?: { title: string; url: string; count: number; coverMode: never; coverUrl: string | null; coverBgUrl: string | null; coverColor?: string | null; coverText?: string | null }[];
@@ -93,7 +92,6 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {data.sub ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} /> : null}
-      {data.avatarNote ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{`（只有你看得到）頭像讀取：${data.avatarNote}`}</AppText> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}

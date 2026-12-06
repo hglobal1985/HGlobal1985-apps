@@ -40,7 +40,8 @@ export type ThumbBadgeRow = { kind: ThumbBadgeKind; key: string; label: string; 
 export const THUMB_BADGE_COLORS = ["#0C603C", "#2F5D3A", "#4C8A5B", "#8B6F47", "#B3261E", "#D97706", "#E6B422", "#2563A8", "#6B4FA0", "#374151", "#FFFFFF", "#F4EFE6"] as const;
 export const THUMB_BADGE_KINDS: ThumbBadgeKind[] = ["course", "series", "center"];
 export type StaffRole = { value: string; label: string };
-export type StaffMember = { memberId: string; name: string; center: string; roles: string[] };
+/** legalName＝本名、avatarUrl＝頭像：即時向中央讀、不保存（杜杜龍 2026-12-06：會員相關頁面都要顯示本名＋頭像＋中心）。 */
+export type StaffMember = { memberId: string; name: string; center: string; roles: string[]; legalName?: string; avatarUrl?: string | null };
 /** available＝false：中央判斷沒有權限（任何非 200 都當沒有權限）；members 只在這次請求即時讀取，不保存。 */
 export type StaffSearch = { available: boolean; assignable: StaffRole[]; members: StaffMember[] };
 export type CentralReviews = { available: boolean; scope: "all" | "center" | null; reviews: CentralReview[] };

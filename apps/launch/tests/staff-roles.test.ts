@@ -41,11 +41,11 @@ test("查人、指派：用本人 Token；q 要 2～30 字；任何非 200 都�
   const access = await call("GET", "/staff-roles/access");
   assert.deepEqual(await access.json(), { available: true, assignable: [{ value: "center_president", label: "會長" }, { value: "center_av", label: "center_av" }] });
 
-  assert.equal((await call("GET", "/staff-roles?q=a")).status, 422); // 太短
+  assert.equal((await call("GET", "/staff-roles?q=a")).status, 200); // 1 個字也可以（杜杜龍 2026-12-06：在有職務的人裡比對）
   assert.equal((await call("GET", `/staff-roles?q=${"字".repeat(31)}`)).status, 422); // 太長
   const found = await call("GET", `/staff-roles?q=${encodeURIComponent("小明")}`);
   const body = (await found.json()) as { members: { memberId: string; name: string; center: string; roles: string[] }[] };
-  assert.deepEqual(body.members, [{ memberId: "m_x", name: "王小明", center: "新竹中心 122", roles: ["center_president"] }]);
+  assert.deepEqual(body.members.map((m) => ({ memberId: m.memberId, name: m.name, center: m.center, roles: m.roles })), [{ memberId: "m_x", name: "王小明", center: "新竹中心 122", roles: ["center_president"] }]);
   assert.ok(seen.every((s) => s.auth === `Bearer ${t}`), "一律用呼叫者本人的 Token");
 
   const put = await call("PUT", "/staff-roles/m_x", { roles: ["center_president", "center_president"] });

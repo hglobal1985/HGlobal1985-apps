@@ -1,9 +1,28 @@
 /** 行動大學 API 路由：報名與審核：報名紀錄、審核群組、審核邀請、職務（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG } from "../contract.ts";
-import { lookupUplines, lookupLegalNames, centerMembers, centralDecide, centralReviews, staffAssign, staffSearch, centerKey, rankOptions } from "../central.ts";
+import { lookupAvatar, lookupUplines, lookupLegalNames, lookupCenterLabels, centerMembers, centralDecide, centralReviews, staffAssign, staffSearch, centerKey, rankOptions } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
-import type { Handler } from "../api-core.ts";
+import type { Ctx, Handler } from "../api-core.ts";
+
+
+/**
+ * 會員名單補上「本名＋頭像＋中心」（杜杜龍 2026-12-06：所有會員相關頁面一致）：本名、中心向中央即時讀（需勾 legal_name、education_center），
+ * 頭像先用中央名單給的、沒有再用本站已存的、最後向中央讀；都不保存，讀不到就略過那一項。
+ */
+export async function enrichPeople<T extends { memberId: string; avatarUrl?: string | null; center?: string }>(ctx: Ctx, list: T[]): Promise<(T & { legalName?: string })[]> {
+  if (!list.length) return [];
+  const ids = list.map((m) => m.memberId);
+  const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+  const mark = ids.map(() => "?").join(",");
+  const [legal, centers, prof] = await Promise.all([
+    lookupLegalNames(secret, ids).catch(() => new Map<string, string>()),
+    lookupCenterLabels(secret, ids).catch(() => new Map<string, string>()),
+    ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${mark})`).bind(...ids).all<{ sub: string; avatar: string }>().then((r) => new Map(r.results.map((x) => [x.sub, x.avatar]))),
+  ]);
+  const avatars = await Promise.all(list.map((m, i) => (m.avatarUrl || prof.get(m.memberId) ? Promise.resolve(m.avatarUrl || prof.get(m.memberId) || "") : i < 40 ? lookupAvatar(secret, m.memberId) : Promise.resolve(""))));
+  return list.map((m, i) => ({ ...m, legalName: legal.get(m.memberId), avatarUrl: avatars[i] || null, center: m.center || centers.get(m.memberId) || "" }));
+}
 
 export const ordersRoutes: [string, RegExp, Handler][] = [
   ["POST", /^\/orders$/, async (ctx) => createOrders(ctx, await readJson(ctx.req))],
@@ -56,7 +75,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       if (!center) return fail(400, "center_required", "請先選擇中心");
       try {
         const page = await centerMembers(s.token, { q: (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30), cursor: ctx.url.searchParams.get("cursor"), center, limit: 30 });
-        return { center: page.center?.label ?? center, members: page.members, next: page.next };
+        return { center: page.center?.label ?? center, members: await enrichPeople(ctx, page.members.map((m) => ({ ...m, center: page.center?.label ?? center }))), next: page.next };
       } catch (e) {
         const err = e as { status?: number; code?: string };
         if (err.code === "field_not_allowed") return fail(503, "central_field_not_allowed", "會員中心尚未開放「顯示名稱」給行動大學：請超級管理員到會員中心後台「平台設定」勾選 display_name");
@@ -74,10 +93,15 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
       const q = (ctx.url.searchParams.get("q") ?? "").trim();
-      if (q && (q.length < 2 || q.length > 30)) return fail(422, "invalid_query", "搜尋字請輸入 2 到 30 個字");
-      const r = await staffSearch(s.token, q || undefined);
+      if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
+      let r = await staffSearch(s.token, q.length >= 2 ? q : undefined);
       if (!r.available) return fail(403, "forbidden", "你沒有指派職務的權限");
-      return r;
+      // 只輸入 1 個字（杜杜龍 2026-12-06）：中央的姓名搜尋要 2 字以上，先在「有職務的人」裡找（顯示名稱或本名含這個字）；要搜全部會員請中央放寬（docs/central-request-staff-search-1char.md）。
+      if (q.length === 1) {
+        const all = await enrichPeople(ctx, r.members);
+        return { ...r, members: all.filter((m) => m.name.includes(q) || (m.legalName ?? "").includes(q)) };
+      }
+      return { ...r, members: await enrichPeople(ctx, r.members) };
     },
   ],
   [
