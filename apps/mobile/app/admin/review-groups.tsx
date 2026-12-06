@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { api, DUTY_LABELS, type Duty, type ReviewGroup } from "@/api/client";
+import { api, DUTY_LABELS, type Duty, type GroupPayInfo, type ReviewGroup } from "@/api/client";
+import { confirmDanger } from "@/features/confirm";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -123,6 +125,7 @@ function GroupCard({ group, centers, run, busy }: { group: ReviewGroup; centers:
           </View>
         );
       })}
+      <PayInfoList group={group} centers={centers} run={run} />
       {adding ? (
         <View style={{ gap: space.sm }}>
           <AppText variant="callout" tone="muted">
@@ -153,7 +156,79 @@ function GroupCard({ group, centers, run, busy }: { group: ReviewGroup; centers:
   );
 }
 
+/**
+ * 繳費方式（杜杜龍 2026-12-06 第 3、4 題）：每個中心各一份（帳號、銀行、戶名、說明）；「全部中心」那份是沒設定的中心共用的。
+ * 學員在報名紀錄看到自己中心的那一份，帳號一點就複製。
+ */
+function PayInfoList({ group, centers, run }: { group: ReviewGroup; centers: string[]; run: (fn: () => Promise<unknown>) => Promise<boolean> }) {
+  const { c } = useTheme();
+  const [edit, setEdit] = useState<GroupPayInfo | null>(null);
+  const blank = (centerLabel: string): GroupPayInfo => ({ centerKey: "", centerLabel, bank: "", account: "", holder: "", note: "" });
+  return (
+    <View style={[styles.center, { borderColor: c.border }]}>
+      <AppText variant="headline">繳費方式</AppText>
+      {!group.pay.length ? (
+        <AppText variant="callout" tone="muted">
+          還沒設定。學員報名後會看到「請直接向收費窗口繳費」。
+        </AppText>
+      ) : null}
+      {group.pay.map((p) => (
+        <Pressable
+          key={p.centerKey || "all"}
+          disabled={!group.canManage}
+          onPress={() => setEdit(p)}
+          accessibilityRole="button"
+          accessibilityLabel={`編輯 ${p.centerLabel || "全部中心"} 的繳費方式`}
+          style={[styles.payRow, { borderColor: c.border }]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="callout" style={{ fontWeight: "800" }}>
+              {p.centerLabel || "全部中心（共用）"}
+            </AppText>
+            <AppText variant="callout">{[p.bank, p.account, p.holder ? `戶名 ${p.holder}` : ""].filter(Boolean).join("・") || "（沒有帳戶）"}</AppText>
+            {p.note ? (
+              <AppText variant="caption" tone="muted" numberOfLines={2}>
+                {p.note}
+              </AppText>
+            ) : null}
+          </View>
+          {group.canManage ? <Icon name="create-outline" size={20} color={c.accentText} /> : null}
+        </Pressable>
+      ))}
+      {group.canManage ? <Button variant="secondary" label="新增繳費方式" icon="add" onPress={() => setEdit(blank(""))} /> : null}
+      {edit ? <PaySheet groupId={group.id} start={edit} centers={centers} taken={group.pay.map((p) => p.centerLabel)} run={run} onClose={() => setEdit(null)} /> : null}
+    </View>
+  );
+}
+
+function PaySheet({ groupId, start, centers, taken, run, onClose }: { groupId: string; start: GroupPayInfo; centers: string[]; taken: string[]; run: (fn: () => Promise<unknown>) => Promise<boolean>; onClose: () => void }) {
+  const fresh = !start.bank && !start.account && !start.holder && !start.note;
+  const [v, setV] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof GroupPayInfo) => (x: string) => setV((p) => ({ ...p, [k]: x }));
+  const dirty = JSON.stringify(v) !== JSON.stringify(start);
+  const save = async (clear = false) => {
+    setBusy(true);
+    const ok = await run(() => api("PUT", `/admin/review-groups/${groupId}/pay`, clear ? { center: v.centerLabel, bank: "", account: "", holder: "", note: "" } : { center: v.centerLabel, bank: v.bank, account: v.account, holder: v.holder, note: v.note }));
+    setBusy(false);
+    if (ok) onClose();
+  };
+  // 新增時可以選中心（已經設定過的中心不列出，避免蓋掉）；編輯時中心固定。
+  const options = [{ key: "", label: "全部中心（共用）" }, ...centers.map((x) => ({ key: x, label: x }))].filter((o) => !fresh || o.key === start.centerLabel || !taken.includes(o.key));
+  return (
+    <EditSheet title={fresh ? "新增繳費方式" : `繳費方式：${start.centerLabel || "全部中心（共用）"}`} onClose={onClose} onSave={() => save()} busy={busy} dirty={dirty}>
+      {fresh ? <Chips title="哪個中心的學員用這一份" label="中心" options={options} value={v.centerLabel} onChange={set("centerLabel")} /> : null}
+      <Field label="轉帳帳號" value={v.account} onChange={set("account")} placeholder="例如：1234-5678-9012" />
+      <Field label="銀行（代碼）" value={v.bank} onChange={set("bank")} placeholder="例如：台北富邦 012" />
+      <Field label="戶名" value={v.holder} onChange={set("holder")} />
+      <Field label="其他說明（LINE Pay、現場繳費時間地點…）" value={v.note} onChange={set("note")} multiline />
+      {!fresh ? <Button variant="cancel" label="刪除這一份" disabled={busy} onPress={async () => (await confirmDanger("刪除繳費方式", `刪除後，${start.centerLabel || "沒有另外設定的中心"}的學員會改看「全部中心（共用）」那一份；沒有就只顯示收費窗口。`, "刪除")) && save(true)} /> : null}
+    </EditSheet>
+  );
+}
+
 const styles = StyleSheet.create({
+  payRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, padding: space.sm, borderWidth: 1, borderRadius: radius.md },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
   center: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm, gap: space.xs },
   person: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.sm + 2, paddingVertical: 4, borderRadius: radius.pill },

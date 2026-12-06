@@ -20,7 +20,7 @@ test("報名與營收報表：依中心／課程／月份加總、只算已開�
   await call<Order[]>("POST", "/orders", taichung, { courseIds: [paid.id] });
   await call<Order[]>("POST", "/orders", taipei, { courseIds: [free.id] });
   // 審核開通台北那一筆（實收 800）
-  const done = await call("POST", `/admin/orders/${o1!.id}/review`, admin, { action: "paid", paidTwd: 800 });
+  const done = await call("POST", `/admin/orders/${o1!.id}/review`, admin, { action: "paid", paidTwd: 800, payMethod: "cash" });
   assert.ok(done.status === 200, `開通失敗：${JSON.stringify(done.data)}`);
 
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);

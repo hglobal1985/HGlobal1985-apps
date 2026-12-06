@@ -81,7 +81,7 @@ test("審核群組：依中心通知窗口與會長；只能審核自己中心�
   assert.equal((await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data.events!.some((e) => e.action === "note"), false);
   assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taichung, body: { message: "x" } })).status, 404);
   // 開通
-  const paid = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "paid", paidTwd: 680 } })).data;
+  const paid = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "paid", paidTwd: 680, payMethod: "cash" } })).data;
   assert.deepEqual([paid.status, paid.deferred, paid.paidTwd, paid.payMethod], ["opened", false, 680, "cash"]);
   assert.equal((await call("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "revoke", reasonCode: "unpaid" } })).status, 403);
 
@@ -100,9 +100,9 @@ test("自己的報名：審核人員可以自己審核", async () => {
   const [a] = (await call<Order[]>("POST", "/orders", { token: admin, body: { courseIds: ["share"] } })).data;
   const detail = (await call<Order>("GET", `/orders/${a.id}`, { token: admin })).data;
   assert.equal(detail.canReview, true);
-  assert.equal((await call("POST", `/admin/orders/${a.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0 } })).status, 200);
+  assert.equal((await call("POST", `/admin/orders/${a.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0, payMethod: "cash" } })).status, 200);
   const [p] = (await call<Order[]>("POST", "/orders", { token: pres, body: { courseIds: ["share"] } })).data;
-  assert.equal((await call("POST", `/admin/orders/${p.id}/review`, { token: pres, body: { action: "paid" } })).status, 200, "審核人員可以審核自己");
+  assert.equal((await call("POST", `/admin/orders/${p.id}/review`, { token: pres, body: { action: "paid", paidTwd: p.totalTwd, payMethod: "cash" } })).status, 200, "審核人員可以審核自己");
 });
 
 test("對帳報表 CSV：依權限範圍匯出，含實收與審核人員", async () => {
@@ -110,7 +110,7 @@ test("對帳報表 CSV：依權限範圍匯出，含實收與審核人員", asyn
   const [admin, pres, taipei, taichung] = await Promise.all(["demo-admin", "demo-president", "demo-student", "demo-silver"].map(login));
   const [a] = (await call<Order[]>("POST", "/orders", { token: taipei, body: { courseIds: ["share"] } })).data;
   await call<Order[]>("POST", "/orders", { token: taichung, body: { courseIds: ["share"] } });
-  await call("POST", `/admin/orders/${a.id}/review`, { token: pres, body: { action: "paid", payMethod: "transfer" } });
+  await call("POST", `/admin/orders/${a.id}/review`, { token: pres, body: { action: "paid", payMethod: "transfer", paidTwd: a.totalTwd } });
   const res = await raw("GET", "/admin/orders.csv", { token: admin });
   assert.match(res.headers.get("content-type")!, /text\/csv/);
   const bytes = new Uint8Array(await res.arrayBuffer());
@@ -118,7 +118,7 @@ test("對帳報表 CSV：依權限範圍匯出，含實收與審核人員", asyn
   const csv = new TextDecoder().decode(bytes);
   assert.ok(csv.startsWith("報名編號,"));
   assert.equal(csv.trim().split("\r\n").length, 3);
-  assert.match(csv, new RegExp(`${a.id},.*,台北中心,是,已開通,680,680,轉帳,會長 測試會長`));
+  assert.match(csv, new RegExp(`${a.id},.*,台北中心,是,已開通,680,680,轉帳,測試會長,,會長 測試會長`), "多了收款人（沒有收費窗口＝確認的人自己）與學員回報欄");
   const mineOnly = await (await raw("GET", "/admin/orders.csv", { token: pres })).text();
   assert.equal(mineOnly.trim().split("\r\n").length, 2, "會長只匯出自己中心");
   assert.equal((await raw("GET", "/admin/orders.csv", { token: taipei })).status, 403);

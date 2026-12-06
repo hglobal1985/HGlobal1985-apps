@@ -20,6 +20,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
   order: "receipt-outline",
   order_msg: "chatbubble-ellipses-outline",
+  pay_remind: "wallet-outline",
   enroll: "person-add-outline",
   apply: "ribbon-outline",
   role: "id-card-outline",
@@ -204,7 +205,7 @@ export default function NoticesScreen() {
         <>
           {tasks.loading && !tasks.data ? <LoadingView /> : null}
           {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
-          <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} />
+          <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
         </>
       ) : null}
 

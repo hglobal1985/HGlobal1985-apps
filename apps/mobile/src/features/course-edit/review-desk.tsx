@@ -7,7 +7,8 @@ import { shareReviewerInvite } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Chips, NoticeBox } from "@/ui";
+import { AppText, Button, Chips, Field, NoticeBox } from "@/ui";
+import { EditSheet } from "./edit-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
 
@@ -24,6 +25,7 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
   const groups = useApi<ReviewGroup[]>("/admin/review-groups");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
   const d = desk.data;
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
@@ -124,7 +126,45 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
           還沒有指定的會員。
         </AppText>
       ) : null}
+
+      <View style={[styles.rule, { backgroundColor: c.border }]} />
+      <AppText variant="headline">繳費備註（選填）</AppText>
+      <AppText variant="caption" tone="muted">
+        {"學員在報名紀錄的「繳費方式」下方看到（帳號在「設定 > 審核群組」設定，依中心各一份）。例如：轉帳請在備註寫姓名。"}
+      </AppText>
+      <View style={box}>
+        <AppText variant="callout" tone={d?.payNote ? undefined : "muted"}>
+          {d?.payNote || "（沒有備註）"}
+        </AppText>
+      </View>
+      <Button variant="secondary" icon="create-outline" label="修改繳費備註" disabled={!d || !!busy} onPress={() => setNoteOpen(true)} fullWidth />
+      {noteOpen && d ? <PayNoteSheet courseId={course.id} start={d.payNote} onClose={() => setNoteOpen(false)} onSaved={() => (desk.reload(), flashText("已儲存繳費備註"))} /> : null}
     </View>
+  );
+}
+
+/** 課程的繳費備註（杜杜龍 2026-12-06 第 3 題）：獨立的小面板，有修改沒存時關閉會詢問。 */
+function PayNoteSheet({ courseId, start, onClose, onSaved }: { courseId: string; start: string; onClose: () => void; onSaved: () => void }) {
+  const [note, setNote] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api("PUT", `/admin/courses/${courseId}/pay-note`, { payNote: note });
+      onSaved();
+      onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <EditSheet title="繳費備註" onClose={onClose} onSave={save} busy={busy} error={err} dirty={note !== start}>
+      <Field label="學員會看到的備註（最多 300 字）" value={note} onChange={(v) => setNote(v.slice(0, 300))} multiline />
+    </EditSheet>
   );
 }
 

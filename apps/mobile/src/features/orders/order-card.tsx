@@ -43,7 +43,7 @@ export function OrderCard({ order, onPress, showMember }: { order: Order; onPres
         </AppText>
       ) : order.payMethod && order.payMethod !== "free" ? (
         <AppText variant="callout" tone="muted">
-          實收 {ntd(order.paidTwd ?? 0)}（{payMethodLabel[order.payMethod]}）
+          實收 {ntd(order.paidTwd ?? 0)}（{payMethodLabel[order.payMethod]}）{order.collectorName ? `・收款人 ${order.collectorName}` : ""}{order.reconciledAt ? "・已對帳" : ""}
         </AppText>
       ) : null}
       {order.rejectReason && order.status !== "opened" ? <AppText tone={order.status === "rejected" ? "danger" : "muted"}>原因：{order.rejectReason}</AppText> : null}

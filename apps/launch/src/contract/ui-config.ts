@@ -72,6 +72,8 @@ export type ReviewDesk = {
   groupMembers: { name: string; center: string; duty: string }[];
   roles: ReviewRole[];
   members: { sub: string; name: string; addedAt: string }[];
+  /** 課程的繳費備註（學員在報名紀錄的繳費方式下方看到；杜杜龍 2026-12-06）。 */
+  payNote: string;
 };
 
 export type ShareSettings = {
@@ -272,6 +274,12 @@ export type AppSettings = {
   albumScope: "off" | "treasure" | "all";
   /** Cloudflare 即時縮圖（杜杜龍 2026-11-20 小範圍試用）：封面縮圖的所有選項，在「設定 › Cloudflare即時縮圖」調整。 */
   thumb: ThumbSettings;
+  /**
+   * 未繳費提醒（杜杜龍 2026-12-06 第 6 題：全站統一，不做個別設定；不自動取消報名）：
+   * payRemindDays＝每幾天提醒一次（0＝不提醒），payRemindMax＝每筆報名最多提醒幾次（0＝不限，到開課日為止）。
+   */
+  payRemindDays: number;
+  payRemindMax: number;
 };
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   homeLeftSec: 5,
@@ -306,6 +314,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   albumQuality: 60,
   albumScope: "treasure",
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
+  payRemindDays: 1,
+  payRemindMax: 7,
 };
 export const STATS_ROLE_OPTIONS: { key: string; title: string }[] = [
   { key: "president", title: "會長" },

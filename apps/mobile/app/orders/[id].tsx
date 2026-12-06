@@ -6,6 +6,7 @@ import { api, type Order } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { eventDays, ntd } from "@/features/format";
 import { MoneyArt } from "@/features/orders/money-art";
+import { OrderSteps, PayInfoCard } from "@/features/orders/order-progress";
 import { PaymentForm } from "@/features/orders/payment-form";
 import { OrderTimeline } from "@/features/orders/timeline";
 import { WebOnly } from "@/features/web-only";
@@ -16,7 +17,10 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, ErrorView, LoadingView, NoticeBox, Screen } from "@/ui";
 
-/** 報名明細：金額（超大）、狀態、取消按鈕（第一個畫面就看得到）、審核人員與收費窗口、處理紀錄與留言（直接展開）。付款代碼還沒串金流，先不顯示。 */
+/**
+ * 報名明細：金額（超大）、報名進度（杜杜龍 2026-12-06）、繳費方式（帳號一點就複製）、回報繳費＋取消按鈕、審核人員、處理紀錄與留言（直接展開）。
+ * 付款代碼還沒串金流，先不顯示。
+ */
 function OrderDetail() {
   const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -54,6 +58,8 @@ function OrderDetail() {
         })}
         <FitAmount text={total ? ntd(total) : "免費"} label={`金額 ${total} 元`} color={c.text} />
       </Card>
+      <OrderSteps order={data} />
+      <PayInfoCard order={data} />
       {data.status === "pending" ? (
         <Card>
           <View style={styles.person}>
@@ -65,6 +71,7 @@ function OrderDetail() {
               {data.reviewers?.length ? data.reviewers.join("、") : "總部（尚未指定）"}
             </AppText>
           </View>
+          {data.totalTwd ? null : (
           <View style={styles.person}>
             <Ionicons name="wallet-outline" size={22} color={c.accentText} />
             <AppText variant="callout" tone="muted">
@@ -74,6 +81,7 @@ function OrderDetail() {
               {data.collectors?.length ? data.collectors.join("、") : "總部（尚未指定）"}
             </AppText>
           </View>
+          )}
         </Card>
       ) : null}
       {data.status === "pending" ? <PaymentForm order={data} onDone={reload} leftAction={<Button variant="cancel" label="取消報名" loading={busy} disabled={busy} onPress={cancel} fullWidth />} /> : null}

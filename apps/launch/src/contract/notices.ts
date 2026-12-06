@@ -8,7 +8,7 @@ import type { NoticeCategory } from "./orders-central.ts";
 import type { NoticeKind } from "./media-misc.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -25,6 +25,8 @@ export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
 export const NOTICE_TYPES: Record<NoticeType, { label: string; group: NoticeGroup; push: boolean; email: NoticeKind; bridge: NoticeCategory }> = {
   order: { label: "報名結果", group: "order", push: true, email: "paid_review", bridge: "review" },
   order_msg: { label: "報名留言", group: "order", push: true, email: "paid_review", bridge: "review" },
+  // 未繳費／需補件的提醒（杜杜龍 2026-12-06 第 6 題）：每筆報名只留一則，每次提醒更新它、重新標為未讀。
+  pay_remind: { label: "繳費提醒", group: "order", push: true, email: "paid_review", bridge: "review" },
   enroll: { label: "報名動態", group: "order", push: true, email: "paid_review", bridge: "review" },
   apply: { label: "申請結果", group: "other", push: true, email: "other", bridge: "review" },
   role: { label: "身分與職務", group: "other", push: true, email: "role", bridge: "review" },

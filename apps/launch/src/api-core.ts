@@ -11,3 +11,4 @@ export * from "./core/media.ts";
 export * from "./core/library.ts";
 export * from "./core/keywords.ts";
 export * from "./core/sharers.ts";
+export * from "./core/reconcile.ts";

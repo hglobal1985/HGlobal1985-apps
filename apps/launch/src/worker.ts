@@ -14,6 +14,7 @@ import type { Env } from "./d1.ts";
 import { resolveShareMeta, withShareMeta } from "./og.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
 import { courseReminders, flushPushes } from "./push.ts";
+import { payReminders } from "./pay-reminders.ts";
 import { setSharedKv } from "./ui-config.ts";
 import { runLaunchBackup } from "./weekly-backup.ts";
 
@@ -50,6 +51,7 @@ export function createWorker(staticFiles: StaticFiles) {
       const job = (async () => {
         await revokeLegacyDriveLink(env.DB).catch((e) => console.error("legacy drive cleanup", e instanceof Error ? e.message : "error")); // 舊的「杜杜龍雲端硬碟上傳」授權：撤銷並刪除（杜杜龍 2026-11-18 取消該功能）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
+        await payReminders(env).catch((e) => console.error("pay reminders", e instanceof Error ? e.message : "error")); // 未繳費／需補件提醒，頻率由超級管理員在 APP 數值設定調整（杜杜龍 2026-12-06）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
         await processFirstSyncs(env).catch((e) => console.error("first syncs", e instanceof Error ? e.message : "error"));
         await processWeeklySyncs(env).catch((e) => console.error("weekly syncs", e instanceof Error ? e.message : "error")); // 每週自動同步 YouTube 清單與雲端資料夾（杜杜龍 2026-11-26）
@@ -63,7 +65,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error"));
         await pruneAuditLog(env.DB).catch((e) => console.error("audit prune", e instanceof Error ? e.message : "error")); // 稽核紀錄保存 3 個月；付費相關與留言永久保留（杜杜龍 2026-11-27）
         await runLaunchBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
-        await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知：已讀半年、未讀一年；付費相關永久（杜杜龍 2026-11-27）
+        await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知保存 90 天、「新的待辦」推播列 7 天（杜杜龍 2026-12-06 通知重新規劃）
       })();
       if (exec) exec.waitUntil(job);
       else await job;

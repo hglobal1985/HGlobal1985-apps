@@ -62,7 +62,10 @@ test("一次報名多門：免費立即開通、付費待審；沒有窗口時�
   assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: admin })).data.reviews.map((o) => o.id), [paid.id]);
   assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: student })).data.mine.map((o) => o.id), [paid.id], "學員自己的待辦：待繳費");
   assert.equal((await call("POST", `/admin/orders/${paid.id}/review`, { token: student, body: { action: "paid" } })).status, 404, "學員看不到審核功能");
-  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer" }, platform: "android" });
+  // 杜杜龍 2026-12-06 第 5 題 C：學員沒回報繳費就開通，窗口一定要填實收金額與收款方式。
+  const missing = await call<{ error: { code: string } }>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer" } });
+  assert.deepEqual([missing.status, missing.data.error.code], [400, "collect_required"]);
+  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer", paidTwd: 1280 }, platform: "android" });
   assert.equal(ok.data.status, "opened");
   assert.equal(ok.data.paidTwd, 1280);
   assert.equal(ok.data.payMethod, "transfer");

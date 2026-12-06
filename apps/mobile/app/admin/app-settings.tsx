@@ -13,7 +13,7 @@ type App = UiConfig["app"];
 
 /**
  * 設定 > APP 數值設定（只有超級管理員）：把整個 APP 會用到的數值與規則集中在這一頁調整——
- * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊與公告跑馬燈的自動輪播秒數 ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）。
+ * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊與公告跑馬燈的自動輪播秒數 ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）⑤ 未繳費提醒（頻率、次數上限）。
  * 存檔後所有人重新開啟 APP 就會套用；新增任何新的全站數值，也一律放在這一頁（contract.ts AppSettings）。
  */
 export default function AppSettingsScreen() {
@@ -144,6 +144,16 @@ export default function AppSettingsScreen() {
           {stepper("進度回報的最短間隔", "播放進度每前進 1%、且距離上次回報超過幾秒，才回報一次（影響「學習中」進度條更新的頻率）", app.watchReportSec, 5, 120, (v) => set("watchReportSec", v))}
           <AppText variant="caption" tone="muted">
             只影響之後的播放，已經記錄的進度不會重算。
+          </AppText>
+        </Card>
+      </Section>
+
+      <Section fold title="⑤ 未繳費提醒">
+        <Card>
+          {stepper("每幾天提醒一次", "付費報名還沒回報繳費、或被要求補件時，自動提醒學員（台灣時間 10:00～21:00 之間發送）；0＝不提醒", app.payRemindDays, 0, 30, (v) => set("payRemindDays", v), " 天", "不提醒")}
+          {stepper("每筆最多提醒幾次", "同一筆報名提醒到這個次數就停；0＝不限（到課程活動日為止）", app.payRemindMax, 0, 60, (v) => set("payRemindMax", v), " 次", "不限")}
+          <AppText variant="caption" tone="muted">
+            全站統一，不分課程（杜杜龍 2026-12-06）。學員回報繳費後就不再提醒；課程活動日過了也不再提醒；不會自動取消報名。每筆報名在通知頁只留一則提醒，每次提醒會更新它。
           </AppText>
         </Card>
       </Section>

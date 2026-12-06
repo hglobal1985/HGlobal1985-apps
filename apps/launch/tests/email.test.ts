@@ -68,7 +68,7 @@ test("Email 通知：依設定寄給學員與總部，關閉者不寄；沒綁�
   assert.ok(sent.every((m) => m.from.email === "noreply@mail.example.test"));
   // 審核通過 → 通知學員本人
   const before = sent.length;
-  await call("POST", `/admin/orders/${o.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0 } });
+  await call("POST", `/admin/orders/${o.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0, payMethod: "cash" } });
   assert.ok(sent.slice(before).some((m) => m.to === "out@example.com" && /課程已開通/.test(m.subject)));
   // 關閉 Email → 不再寄
   await call("PUT", "/me/notification-settings", { token: outsider, body: { notifyEmail: false } });

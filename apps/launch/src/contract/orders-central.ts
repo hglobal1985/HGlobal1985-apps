@@ -7,7 +7,44 @@ export const PAYMENT_METHODS = [
   { key: "friend", label: "託朋友代付" },
 ] as const;
 export type PaymentMethodKey = (typeof PAYMENT_METHODS)[number]["key"];
-export type PaymentReport = { id: string; method: PaymentMethodKey; last5: string | null; friendName: string | null; paidAt: string | null; createdAt: string };
+/** amountTwd＝學員回報的金額（2026-12-06 起；之前的回報沒有）。 */
+export type PaymentReport = { id: string; method: PaymentMethodKey; last5: string | null; friendName: string | null; paidAt: string | null; createdAt: string; amountTwd: number | null };
+
+/**
+ * 窗口確認收款時選的「收款方式」（杜杜龍 2026-12-06 第 5 題 C：學員沒回報繳費就開通時，一定要填實收金額與收款方式）。
+ * online 沿用資料庫既有的值，畫面上叫「LINE Pay」（不串第三方金流，線上收款只有 LINE Pay）。
+ */
+export const CONFIRM_METHODS = [
+  { key: "cash", label: "現金" },
+  { key: "transfer", label: "轉帳" },
+  { key: "online", label: "LINE Pay" },
+] as const;
+export type ConfirmMethod = (typeof CONFIRM_METHODS)[number]["key"];
+/** 學員回報的方式 → 窗口確認時預設的收款方式（託朋友代付預設現金，窗口可改）。 */
+export const REPORT_TO_CONFIRM: Record<PaymentMethodKey, ConfirmMethod> = { cash: "cash", transfer: "transfer", linepay: "online", friend: "cash" };
+
+/** 繳費方式（杜杜龍 2026-12-06 第 3、4 題）：設在審核群組，每個中心可各設一份；centerKey＝''＝全部中心共用。 */
+export type PayInfo = { bank: string; account: string; holder: string; note: string };
+export type GroupPayInfo = PayInfo & { centerKey: string; centerLabel: string };
+
+/** 對帳（杜杜龍 2026-12-06 第 4 題 B：各中心窗口各自收款，要依收款人小計）。 */
+export type ReconcileRow = {
+  id: string;
+  memberName: string;
+  legalName: string | null;
+  centerLabel: string;
+  title: string;
+  totalTwd: number;
+  paidTwd: number;
+  payMethod: string;
+  collector: string;
+  paidAt: string | null;
+  reconciledAt: string | null;
+  /** 學員最後一次回報（方式、後五碼、金額…），沒有回報就是空字串。 */
+  report: string;
+};
+export type ReconcileSum = { key: string; count: number; amount: number; open: number; openAmount: number };
+export type ReconcileReport = { rows: ReconcileRow[]; byCollector: ReconcileSum[]; byMethod: ReconcileSum[]; total: ReconcileSum; truncated: boolean };
 
 export type Duty = "register" | "collect" | "review";
 export const DUTY_LABELS: Record<Duty, string> = { register: "報名窗口", collect: "收費窗口", review: "審核員" };
@@ -18,6 +55,8 @@ export type ReviewGroup = {
   ownerCenter: string | null;
   courses: { id: string; title: string }[];
   members: { centerKey: string; centerLabel: string; memberSub: string; memberName: string; duty: Duty }[];
+  /** 繳費方式（每個中心一份；centerKey＝''＝全部中心共用）。 */
+  pay: GroupPayInfo[];
   canManage: boolean;
 };
 

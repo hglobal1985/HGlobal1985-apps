@@ -191,6 +191,8 @@ export function normalizeApp(raw: unknown): AppSettings {
     albumQuality: num(r.albumQuality, d.albumQuality, 30, 100),
     albumScope: pick(r.albumScope, ["off", "treasure", "all"] as const, d.albumScope),
     thumb: normalizeThumb(r.thumb),
+    payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
+    payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),
   };
 }
 
