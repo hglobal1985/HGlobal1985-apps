@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
+import { BottomSheet } from "@/ui/bottom-sheet";
 
 /**
  * 「單元」模式的篩選：三個勾選（由左到右：主題、總結、短影音），強制排成同一排、不換行（杜杜龍 2026-11-16 定案，取代原本的三顆眼睛按鈕）。
@@ -42,6 +44,35 @@ export function UnitFilter({ value, onChange }: { value: UnitFilterValue; onChan
       <CheckItem label="總結" checked={u.summary} onPress={() => onChange(compose({ speaker: u.speaker, summary: !u.summary, shorts: false }))} />
       <CheckItem label="短影音" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? { speaker: false, summary: false, shorts: false } : { speaker: false, summary: false, shorts: true }))} />
     </View>
+  );
+}
+
+/**
+ * 手機直式的篩選鈕（杜杜龍 2026-12-06）：只佔一顆按鈕的寬度（漏斗圖示），點開上拉面板勾選主題／總結／短影音；有勾選時鈕變綠色。
+ * 寬版（平板、手機橫放）仍用上面三個並排的勾選。
+ */
+export function UnitFilterButton({ value, onChange }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const u = parse(value);
+  const on = u.speaker || u.summary || u.shorts;
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={on ? "篩選（已套用）" : "篩選"}
+        onPress={() => setOpen(true)}
+        style={{ width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.accentSoft : c.surface, borderColor: on ? c.accent : c.border }}
+      >
+        <Icon name="funnel-outline" size={22} color={on ? c.accent : c.text} />
+      </Pressable>
+      {open ? (
+        <BottomSheet onClose={() => setOpen(false)}>
+          <AppText variant="headline">篩選</AppText>
+          <UnitFilter value={value} onChange={onChange} />
+        </BottomSheet>
+      ) : null}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { trackFeature } from "@/lib/feature-track";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, type ElementRef } from "react";
-import { Animated, Easing, Pressable, StyleSheet, TextInput } from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { VoiceMic } from "./voice-mic";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -53,6 +53,7 @@ export function SearchBox({ open, onOpen, onClose, value, onChange, rowWidth }: 
 
 const styles = StyleSheet.create({
   box: { position: "absolute", left: 0, bottom: 0, height: minTouch, borderWidth: 1, borderRadius: radius.md, flexDirection: "row", alignItems: "center", overflow: "hidden", zIndex: 5 },
+  field: { flex: 1, minWidth: 0, height: minTouch, borderWidth: 1, borderRadius: radius.md, flexDirection: "row", alignItems: "center", overflow: "hidden" },
   icon: { width: minTouch - 2, height: minTouch - 2, alignItems: "center", justifyContent: "center" },
   input: { flex: 1, minWidth: 0, height: minTouch - 2, paddingHorizontal: space.xs },
 });
@@ -95,5 +96,43 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
         </Pressable>
       ) : null}
     </Animated.View>
+  );
+}
+
+/**
+ * 手機直式的搜尋欄（杜杜龍 2026-12-06）：放大鏡加輸入欄位，一直展開、佔滿一整列剩下的寬度（不再收成一顆圖示）。
+ * 點進去＝開始搜尋（切到單元模式）；按 ✕＝清除並結束搜尋（失去焦點不結束）。
+ */
+export function SearchField({ onOpen, onClose, value, onChange, open }: { open: boolean; onOpen: () => void; onClose: () => void; value: string; onChange: (v: string) => void }) {
+  const { c } = useTheme();
+  const input = useRef<ElementRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (open) trackFeature("search");
+  }, [open]);
+  return (
+    <View style={[styles.field, { borderColor: open ? c.accent : c.border, backgroundColor: c.surface }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="搜尋" onPress={() => input.current?.focus()} style={styles.icon}>
+        <Ionicons name="search" size={22} color={open ? c.accentText : c.text} />
+      </Pressable>
+      <TextInput
+        ref={input}
+        value={value}
+        onFocus={onOpen}
+        // 不在失去焦點時結束搜尋：按旁邊的篩選鈕會讓輸入欄失焦，若此時收起就會切回原本的模式、篩選鈕消失；結束搜尋只用 ✕。
+        onChangeText={onChange}
+        placeholder="搜尋主講人、獎銜、系列、章節、日期"
+        placeholderTextColor={c.textMuted}
+        accessibilityLabel="搜尋課程"
+        returnKeyType="search"
+        autoCorrect={false}
+        style={[styles.input, type.body, { color: c.text }, { outlineStyle: "none" } as object]}
+      />
+      {open || value ? <VoiceMic onText={(t) => (onOpen(), onChange(t))} onUnsupported={() => input.current?.focus()} /> : null}
+      {open || value ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋並收起" onPress={() => (onChange(""), input.current?.blur(), onClose())} hitSlop={6} style={styles.icon}>
+          <Ionicons name="close-circle" size={22} color={c.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }

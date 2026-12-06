@@ -35,7 +35,7 @@ import { CrownIcon } from "@/ui/crown-icon";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
-import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
+import { parseUnitFilter, UnitFilter, UnitFilterButton, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
@@ -46,7 +46,7 @@ import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { SceneHits } from "./scene-hits";
 import { SemanticExtras } from "@/features/search/semantic-extras";
-import { InlineSearch, SEARCH_ICON_W, SearchBox } from "./search-box";
+import { InlineSearch, SearchField } from "./search-box";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -490,24 +490,17 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    <View style={styles.filters} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
-      <View style={{ width: SEARCH_ICON_W }} />
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.sm, opacity: searchOpen ? 0 : 1 }} pointerEvents={searchOpen ? "none" : "auto"}>
+    <View style={styles.filters}>
       <View style={{ flex: 1 }}>
         <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
       </View>
       <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
-      </View>
-        <SearchBox
-          open={searchOpen}
-          onOpen={openSearch}
-          onClose={closeSearch}
-          value={q}
-          onChange={(v) => (setQ(v), setPicked(""))}
-          rowWidth={rowW}
-        />
     </View>
-    {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
+    {/* 第二列（杜杜龍 2026-12-06）：篩選＝一顆漏斗鈕（單元模式才有，點開勾選主題／總結／短影音）＋放大鏡搜尋欄佔滿剩下寬度。 */}
+    <View style={[styles.filters, { paddingTop: space.xs }]}>
+      {chapterMode ? <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} /> : null}
+      <SearchField open={searchOpen} onOpen={openSearch} onClose={closeSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
+    </View>
     {termsBox}
     </View>
   );
