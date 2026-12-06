@@ -100,6 +100,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   }, [initialCenter]);
   // 網頁：網址列跟著篩選變：只選分類或只選中心＝該短網址（有設定才換）；兩個都選＝/courses?center=…&category=…；都沒選＝/courses。
   const links = useApi<{ kind: string; value: string; slug: string }[]>("/short-links");
+  // 專區標題的資料（和下方各專區元件用同一份快取）：到齊才一起顯示。
+  const gateSuccess = useApi<unknown>(member ? "/my/success-path" : null);
+  const gateAlbums = useApi<unknown>("/albums");
+  const gateHomework = useApi<unknown>("/homework/total");
   const urlFor = (cat: string, cen: string) => {
     const slugOf = (kind: string, v: string) => links.data?.find((l) => l.kind === kind && l.value === v)?.slug;
     let url = "/courses";
@@ -322,6 +326,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   };
   // 選了某個中心：該中心的課程一門一張平鋪，同系列也不合併（杜杜龍 2026-11-15）。
   const flat = mode === "center" && center !== ALL;
+  const settled = (r: { data: unknown; error: unknown }) => r.data != null || !!r.error;
+  const gateWait = mode === "series" && !matched && !flat && !q.trim() && !!data && !((!member || settled(gateSuccess)) && settled(gateAlbums) && settled(gateHomework));
   const seriesSettings = useSeriesSettings();
   const groups = useMemo(() => {
     if (flat) return list.map((x) => ({ key: `c:${x.id}`, nearest: x, sessions: [x] }));
@@ -650,7 +656,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             </Pressable>
           ) : null}
           {centerPage && tab === "list" && groups.length ? <CenterMaterialsCard courseIds={groups.map((g) => g.nearest.id)} /> : null}
+          {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的回憶、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
+          {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
+          {gateWait ? null : <>
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的回憶（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
@@ -678,6 +687,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
             {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
             {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
+          </>}
           </View>
         </>
       )}
