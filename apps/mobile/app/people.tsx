@@ -5,7 +5,8 @@ import { shareLink } from "@/lib/share";
 import { showUrlAlias } from "@/lib/url-alias";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect } from "react";
-import { successHref } from "@/features/courses/share-mark";
+import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/people/people-rows";
+import { LIST_CARD } from "@/features/courses/compact-row";
 import { MemberHeader } from "@/features/member-header";
 import { PageHeader } from "@/features/page-header";
 import { conditionText } from "@/features/achievements/text";
@@ -24,7 +25,7 @@ type Ach = { id: string; name: string; icon: string; description: string; type: 
 type Person = {
   title?: string;
   rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
-  lists?: { title: string; number: string; slug: string; count: number }[];
+  lists?: { title: string; url: string; count: number; coverMode: never; coverUrl: string | null; coverBgUrl: string | null; coverColor?: string | null; coverText?: string | null }[];
   bookcase?: string | null;
   code?: string | null;
   name: string;
@@ -61,7 +62,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     return (
       <Screen>
         <AppText variant="title">這個編號有兩位會員</AppText>
-        <Card style={{ gap: 0 }}>
+        <Card style={LIST_CARD}>
           {data.choices.map((m) => (
             <Pressable key={m.sub} accessibilityRole="button" onPress={() => router.replace(`/people?sub=${encodeURIComponent(m.sub)}`)} style={[styles.row, { borderColor: c.border }]}>
               <AppText style={{ flex: 1 }}>{m.name}</AppText>
@@ -78,16 +79,11 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const tabs = [hasSharer && { key: "sharer" as const, label: "分享者" }, hasLearner && { key: "learner" as const, label: "學員" }, { key: "lists" as const, label: "播放清單" }, hasBadges && { key: "badges" as const, label: "成就" }].filter(Boolean) as { key: "sharer" | "learner" | "lists" | "badges"; label: string }[];
   const cur = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const open = (id: string) => router.push(`/course/${id}`);
-  const courseRow = (x: Course) => (
-    <Pressable key={x.id} accessibilityRole="button" onPress={() => open(x.id)} style={[styles.row, { borderColor: c.border }]}>
-      <AppText style={{ flex: 1 }} numberOfLines={2}>{x.title}</AppText>
-      <AppText variant="caption" tone="muted">{x.total ? `${x.done}/${x.total}` : ""}</AppText>
-    </Pressable>
-  );
+  const courseRow = (x: Course) => <PersonCourseRow key={x.id} course={x} />; // 不顯示幾分之幾（杜杜龍 2026-12-06）
   const pagePath = data.code ? `/${data.code}` : `/people?name=${encodeURIComponent(data.name)}`;
   return (
     <>
-    <PageHeader title={data.name || "會員"} path={pagePath} shareTitle={data.name || "會員"} backTo="/courses" />
+    <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} />
       <View style={{ alignItems: "center", gap: 2 }}>
@@ -99,39 +95,24 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}
       {cur === "lists" && data.lists?.length ? (
-        <Card style={{ gap: 0 }}>
-          {data.lists.map((l) => (
-            <Pressable key={`${l.number}/${l.slug}`} accessibilityRole="button" onPress={() => router.push(`/${l.number}/${l.slug}` as never)} style={[styles.row, { borderColor: c.border }]}>
-              <AppText style={{ flex: 1 }} numberOfLines={2}>{l.title}</AppText>
-              <AppText variant="caption" tone="muted">{`${l.count} 項`}</AppText>
-            </Pressable>
-          ))}
+        <Card style={LIST_CARD}>
+          {data.lists.map((l) => <PersonListRow key={l.url} l={l} />)}
         </Card>
       ) : null}
       {cur === "sharer" && data.sharer ? (
-        <Card style={{ gap: 0 }}>
-          {data.sharer.lessons.map((l) => (
-            <Pressable key={l.id} accessibilityRole="button" onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <View style={[styles.play, { backgroundColor: c.accent }]}><Ionicons name="play" size={16} color={c.textOnAccent} /></View>
-                <View style={{ flex: 1 }}>
-                  <AppText style={{ fontWeight: "800" }}>{l.title}</AppText>
-                  <AppText variant="caption" tone="muted">{`${l.courseTitle}${l.eventDate ? `·${l.eventDate}` : ""}`}</AppText>
-                </View>
-              </View>
-            </Pressable>
-          ))}
+        <Card style={LIST_CARD}>
+          {data.sharer.lessons.map((l) => <PersonLessonRow key={l.id} l={l} />)}
         </Card>
       ) : null}
       {cur === "learner" && data.learner ? (
         <View style={{ gap: space.md }}>
           <AppText variant="headline">{`學習中（${data.learner.learning.length}）`}</AppText>
-          {data.learner.learning.length ? <Card style={{ gap: 0 }}>{data.learner.learning.map(courseRow)}</Card> : <AppText tone="muted">目前沒有學習中的課程</AppText>}
+          {data.learner.learning.length ? <Card style={LIST_CARD}>{data.learner.learning.map(courseRow)}</Card> : <AppText tone="muted">目前沒有學習中的課程</AppText>}
           <AppText variant="headline">{`已完成（${data.learner.completed.length}）`}</AppText>
-          {data.learner.completed.length ? <Card style={{ gap: 0 }}>{data.learner.completed.map(courseRow)}</Card> : <AppText tone="muted">還沒有完成的課程</AppText>}
+          {data.learner.completed.length ? <Card style={LIST_CARD}>{data.learner.completed.map(courseRow)}</Card> : <AppText tone="muted">還沒有完成的課程</AppText>}
           <AppText variant="headline">{`留言（${data.learner.comments.length}）`}</AppText>
           {data.learner.comments.length ? (
-            <Card style={{ gap: 0 }}>
+            <Card style={LIST_CARD}>
               {data.learner.comments.map((m) => (
                 <Pressable key={m.id} accessibilityRole="button" onPress={() => open(m.courseId)} style={[styles.row, { borderColor: c.border, flexDirection: "column", alignItems: "flex-start", gap: 2 }]}>
                   <AppText>{m.body}</AppText>
