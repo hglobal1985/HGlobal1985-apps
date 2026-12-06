@@ -143,6 +143,31 @@ export function CategoryFilterBox({ picked, total, onOpen, onClear }: { picked: 
   );
 }
 
+/**
+ * 手機直式的分類鈕（杜杜龍 2026-12-06）：只有一顆圖示（標籤圖），按下才跳出分類上拉選單；有選分類時變綠色、右上角有 ✕ 可清除。
+ */
+export function CategoryIconButton({ picked, onOpen, onClear }: { picked: string[]; onOpen: () => void; onClear: () => void }) {
+  const { c } = useTheme();
+  const on = picked.length > 0;
+  return (
+    <View style={{ width: minTouch, height: minTouch }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={on ? `分類篩選中：${picked.map(catLabel).join("、")}，點一下更改` : "分類篩選"}
+        onPress={onOpen}
+        style={{ width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }}
+      >
+        <Ionicons name="pricetags-outline" size={22} color={on ? c.textOnAccent : c.text} />
+      </Pressable>
+      {on ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="清除分類篩選" onPress={onClear} hitSlop={6} style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: 10, backgroundColor: c.text, alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name="close" size={14} color={c.surface} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingVertical: space.xs },
   chip: { height: minTouch, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1.5 },

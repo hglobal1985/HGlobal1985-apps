@@ -21,7 +21,7 @@ import { SeriesTile } from "./series-tile";
 import { CenterMaterialsCard } from "./center-list";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
-import { CategoryFilterBox, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
+import { CategoryFilterBox, CategoryIconButton, CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
 import { CenterAddress, CenterHero, centerHeroFull, HeroMiniCover } from "./center-hero";
 import { CoverMiniFloat } from "@/ui/collapse-band";
 import { SearchableAlbum } from "@/features/courses/album-search";
@@ -490,17 +490,17 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </View>
   ) : (
     <View>
-    {/* 第一列強制同一列（杜杜龍 2026-12-06）：分類（固定寬）＋搜尋欄（佔滿剩下寬度）。第二列：篩選鈕（單元模式才有）靠左、模式切換靠右。 */}
+    {/* 手機直式（杜杜龍 2026-12-06）：分類鈕（一顆圖示，按下才跳上拉選單）＋搜尋欄（佔滿剩下寬度）＋全部／單元切換，強制同一列；篩選鈕（單元模式才有）在下一列。 */}
     <View style={[styles.filters, { alignItems: "center", flexWrap: "nowrap" }]}>
-      <View style={{ width: Math.round(112 * UI_SCALE) }}>
-        <CategoryFilterBox picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} total={lessonsOf(courses.filter(inCategory))} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
-      </View>
+      <CategoryIconButton picked={brandSel ? [...selCats, brandList.data?.find((b) => b.id === brandSel)?.name ?? "品牌"] : selCats} onOpen={() => setCatOpen(true)} onClear={() => { pickCategory([]); setBrandSel(null); }} />
       <SearchField open={searchOpen} onOpen={openSearch} onClose={closeSearch} value={q} onChange={(v) => (setQ(v), setPicked(""))} />
-    </View>
-    <View style={[styles.filters, { paddingTop: space.xs, alignItems: "center", justifyContent: "space-between" }]}>
-      {chapterMode ? <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} /> : <View />}
       <ViewToggle value={mode === "center" ? "series" : mode} onChange={pickMode} />
     </View>
+    {chapterMode ? (
+      <View style={[styles.filters, { paddingTop: space.xs }]}>
+        <UnitFilterButton value={unitFilter} onChange={pickUnitFilter} />
+      </View>
+    ) : null}
     {termsBox}
     </View>
   );
