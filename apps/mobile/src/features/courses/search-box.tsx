@@ -156,8 +156,8 @@ export function SearchButton({ sv, active, rowWidth }: { sv: SearchVoice; active
         onPress={sv.press}
         style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
       >
-        <View style={{ alignItems: "center", justifyContent: "center", width: 40, gap: 1 }}>
-          <Ionicons name={on ? "stop" : "search"} size={20} color={on ? "#fff" : c.text} />
+        <View style={{ alignItems: "center", justifyContent: "center", width: 43, flexShrink: 0, gap: 1 }}>
+          <Ionicons name={on ? "stop" : "search-outline"} size={20} color={on ? "#fff" : c.text} />
           <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
             {on ? "停止" : "搜尋"}
           </AppText>
