@@ -6,7 +6,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText } from "@/ui";
-import { centerTitle } from "@/features/format";
+import { PersonLine } from "@/features/people/person-line";
 import type { MemberHit } from "./bind-sheet";
 
 /**
@@ -45,17 +45,12 @@ export function SharerMemberHints({ q, active, onPick }: { q: string; active: bo
   return (
     <View style={[styles.list, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityRole="list">
       <AppText variant="caption" tone="muted" style={{ paddingHorizontal: space.md, paddingTop: space.xs }}>
-        符合的會員（本名／暱稱）
+        符合的會員
       </AppText>
       <ScrollView style={{ maxHeight: 264 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
         {hits.map((m, i) => (
           <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`選用會員 ${m.legalName || m.name}`} onPress={() => void choose(m)} style={[styles.row, i > 0 && { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
-            <AppText variant="body" numberOfLines={1} style={{ fontWeight: "700" }}>
-              {m.legalName ? `本名：${m.legalName}` : "本名：（未取得）"}
-            </AppText>
-            <AppText variant="callout" tone="muted" numberOfLines={1}>
-              {`暱稱：${m.name}${m.center ? `・${centerTitle(m.center)}` : ""}`}
-            </AppText>
+            <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} size={36} />
           </Pressable>
         ))}
       </ScrollView>
@@ -65,5 +60,5 @@ export function SharerMemberHints({ q, active, onPick }: { q: string; active: bo
 
 const styles = StyleSheet.create({
   list: { borderWidth: 1, borderRadius: radius.md, overflow: "hidden" },
-  row: { minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, justifyContent: "center" },
+  row: { flexDirection: "row", minHeight: 56, paddingHorizontal: space.md, paddingVertical: space.xs, justifyContent: "center" },
 });

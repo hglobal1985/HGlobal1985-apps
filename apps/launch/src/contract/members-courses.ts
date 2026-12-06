@@ -440,6 +440,8 @@ export type Order = {
   memberName: string;
   /** 付費報名當下的真實姓名快照（對帳用；只有本人與審核人員／管理員看得到）。 */
   legalName?: string | null;
+  /** 審核卡用：申請人頭像（即時讀、不保存）。 */
+  memberAvatar?: string | null;
   /** 付款代碼（付費報名才有）：匯款備註填寫，對帳以代碼為準。 */
   payRef?: string | null;
   /** 會員 ID（對方改名後仍可用它認出同一個人）。 */
