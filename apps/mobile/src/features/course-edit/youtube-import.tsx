@@ -13,6 +13,8 @@ type SyncList = { syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabe
 
 /** 「教材名稱＝YouTube 影片名稱」勾選時使用的命名規則（{標題}＝影片原標題）。 */
 export const TITLE_ONLY = "{標題}";
+/** 教材名稱＝影片上傳日期（杜杜龍 2026-12-06），例如「2026年11月16日」；用 YouTube 的上傳日期，不看標題。 */
+export const UPLOAD_DATE = "{上傳日期}";
 
 /**
  * 命名設定（杜杜龍 2026-11-23）：勾選「教材名稱＝YouTube 影片名稱」＝規則 {標題}；否則自訂命名規則；
@@ -24,6 +26,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const same = format.trim() === TITLE_ONLY;
+  const byDate = format.trim() === UPLOAD_DATE;
   const run = async () => {
     if (!url.trim()) return setErr("請先貼上播放清單網址");
     setBusy(true);
@@ -40,8 +43,9 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
   return (
     <>
       <Check label="教材名稱＝YouTube 影片名稱" value={same} onChange={(v) => setFormat(v ? TITLE_ONLY : "")} />
-      {same ? null : <Field label="命名規則（選填，沒填＝「2026年11月 名稱（主持xxx）」）" value={format} onChange={setFormat} placeholder="{年}年{月}月{日}日 王老師小線對焦" />}
-      {same || !help ? null : <AppText variant="caption" tone="muted">{help}</AppText>}
+      <Check label="教材名稱＝影片上傳日期（例如 2026年11月16日）" value={byDate} onChange={(v) => setFormat(v ? UPLOAD_DATE : "")} />
+      {same || byDate ? null : <Field label="命名規則（選填，沒填＝「2026年11月 名稱（主持xxx）」）" value={format} onChange={setFormat} placeholder="{年}年{月}月{日}日 王老師小線對焦" />}
+      {same || byDate || !help ? null : <AppText variant="caption" tone="muted">{help}</AppText>}
       <Field label="移除文字（選填；多段用逗號或換行分開）" value={strip} onChange={setStrip} placeholder="例如：【直播】, 完整版" />
       <Button variant="secondary" label="預覽教材名稱" icon="eye-outline" loading={busy} onPress={() => void run()} fullWidth />
       {err ? <AppText variant="caption" tone="danger">{err}</AppText> : null}

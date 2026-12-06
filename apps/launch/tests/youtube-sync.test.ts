@@ -274,3 +274,8 @@ test("migration 0130：U40創業學院的 YouTube 外部連結教材改存成影
   const left = (await db.prepare("SELECT lesson_id FROM lesson_attachments WHERE lesson_id IN ('m1', 'm2', 'm3')").all<{ lesson_id: string }>()).results.map((r) => r.lesson_id);
   assert.deepEqual(left, ["m3"]);
 });
+
+test("命名規則 {上傳日期}：用影片上傳日期，不看標題", () => {
+  assert.equal(syncTitle("{上傳日期}", "2025年3月 某某會議", "2026-11-16T10:00:00Z"), "2026年11月16日");
+  assert.equal(syncTitle("{上傳日期}", "任意標題", null), "");
+});
