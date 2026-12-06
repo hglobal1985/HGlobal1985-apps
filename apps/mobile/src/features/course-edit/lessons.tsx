@@ -348,7 +348,7 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
 /** 課程頁編輯模式的章節／教材清單（同一個元件，兩組共用）：每列＝名稱（點了編輯）＋小按鈕 ↑ ↓ 複製 編輯 刪除（32px，讓名稱有空間）。 */
 export function EditLessonRows({ group, word, onEdit, onMove, onCopy, onDelete, busy, bare, onMoveTo }: { /** 放在區塊卡片裡時不再自己畫外框。 */ bare?: boolean; /** 有傳＝每列多一個「移到其他區塊」鈕。 */ onMoveTo?: (l: Lesson) => void; group: Lesson[]; word: string; onEdit: (l: Lesson) => void; onMove: (from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
   const { c } = useTheme();
-  // 「完整版課程影片」永遠在最後一列：不能上下移、不能複製；其他列的上下移只在它們之間進行。
+  // 「完整版影片」永遠在最後一列：不能上下移、不能複製；其他列的上下移只在它們之間進行。
   const movable = group.filter((l) => !l.full).length;
   const Wrap = bare ? View : Card;
   return (

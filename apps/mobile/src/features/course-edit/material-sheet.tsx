@@ -26,7 +26,7 @@ import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty,
 /**
  * 「其他教材」的新增與編輯面板（杜杜龍 2026-11-16 改版）：只有三個東西——
  * ① 外部連結（旁邊有「貼上」鈕）② 教材名稱（貼上連結後自動抓取網頁標題填入，可自行修改）③ 檔案類型（依連結自動判斷，顯示官方 Logo）。
- * 不再有影音上傳、音檔、附件等舊功能。「完整版課程影片」那一列另有影音設定（FullVersionSheet），不受影響。
+ * 不再有影音上傳、音檔、附件等舊功能。「完整版影片」那一列另有影音設定（FullVersionSheet），不受影響。
  */
 export function NewMaterialSheet({ course, onClose, afterBlock }: { course: CourseDetail; onClose: () => void; /** 新增到某個區塊的最後面（區塊的編號）；沒傳＝加在整份清單最後。 */ afterBlock?: string }) {
   // 連結區塊（品牌資訊卡的「新品特惠培訓直播」，杜杜龍 2026-11-18）：內容存在來源清單，新增教材直接加到來源清單的那個區塊，兩邊同步。
@@ -37,7 +37,7 @@ export function NewMaterialSheet({ course, onClose, afterBlock }: { course: Cour
 }
 
 export function EditMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; lesson: Lesson; onClose: () => void }) {
-  // Mux 影片教材、上傳的音檔教材（杜杜龍 2026-12-04，音檔一樣可單獨編輯分享者背景資訊）：和「完整版課程影片」同一個影音模組（更換 Mux 影片、裁切開始／結束時間），另可改名稱。
+  // Mux 影片教材、上傳的音檔教材（杜杜龍 2026-12-04，音檔一樣可單獨編輯分享者背景資訊）：和「完整版影片」同一個影音模組（更換 Mux 影片、裁切開始／結束時間），另可改名稱。
   if (lesson.full || lesson.media?.type === "mux" || (lesson.media?.type === "audio" && !lesson.linkUrl)) return <FullVersionSheet course={course} lesson={lesson} onClose={onClose} />;
   if (isDownloadUrl(lesson.linkUrl)) return <FileMaterialSheet course={course} lesson={lesson} onClose={onClose} />;
   return <LinkMaterialSheet course={course} lesson={lesson} onClose={onClose} />;
@@ -394,7 +394,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
 }
 
 /**
- * 「完整版課程影片」那一列：只設定影音來源與開頭／結束秒數（維持原樣）。
+ * 「完整版影片」那一列：只設定影音來源與開頭／結束秒數（維持原樣）。
  * Mux 影片教材（杜杜龍 2026-12-04）：上方是共用的教材基本資料模組（主題／總結、分享者、標題、獎銜、職稱、活動日期），下方同一個影音模組。
  */
 function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; lesson: Lesson; onClose: () => void }) {

@@ -28,7 +28,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key].filter((k): k is string => !!k));
       await ctx.db.batch([ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(id), audit(ctx.db, admin.sub, "lesson.delete", "lesson", id)]);
       await renumber(ctx.db, lesson.course_id);
-      // 完整版課程影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
+      // 完整版影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
       const shared = lesson.media_ref ? await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE media_ref = ? LIMIT 1").bind(lesson.media_ref).first() : null;
       if (lesson.media_type === "audio" && lesson.media_ref && !shared) await ctx.env.MEDIA?.delete(lesson.media_ref).catch(() => undefined);
       await deleteR2Files(ctx.env, files); // 附件檔案與封面徹底從儲存空間刪除
@@ -150,7 +150,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       // 清單卡貼 YouTube 影片：存成影片來源，在 App 內原地播放（計入學習進度）；其他連結照常開外部網頁。
       // 「使用行動大學播放器」（杜杜龍 2026-11-24，預設勾選）：沒勾＝存成外部連結，點了開新網頁到 YouTube。
       const yt = body.appPlayer === false ? null : youtubeId(u.toString());
-      // 「完整版課程影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
+      // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
       const slot = await materialSlot(ctx.db, courseId);
       const attId = crypto.randomUUID();
       await ctx.db.batch([

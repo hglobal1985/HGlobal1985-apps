@@ -11,7 +11,7 @@ import { MaterialRow } from "./material-rows";
  */
 export const DOWNLOAD_TAB = { key: "download" as const, label: "下載" };
 
-/** 影片以外的教材：有連結或檔案、不是 YouTube／Vimeo、不是區塊標題、不是「完整版課程影片」。 */
+/** 影片以外的教材：有連結或檔案、不是 YouTube／Vimeo、不是區塊標題、不是「完整版影片」。 */
 export const isDownloadItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && !!l.linkType && l.linkType !== "youtube" && l.linkType !== "vimeo";
 
 /** 這張卡「下載」標籤裡的教材（學員只看得到有內容的；管理者全部）；日期新到舊，同日維持原順序，沒有日期的放最後。 */
