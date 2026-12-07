@@ -42,6 +42,9 @@ type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "
 const FIELD_H = 40;
 const OTHER = "__other";
 const NONE_TERM = "無";
+/** 會後會小組白金領導人的兩個專用勾選（杜杜龍 2026-12-08）：存的就是這兩個字。 */
+const AMG_TERMS = ["無", "不固定"] as const;
+type UpKey = "upline_platinum" | "upline_diamond" | "after_meeting_group";
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
 const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
@@ -112,13 +115,13 @@ function Input({ value, onChange, placeholder }: { value: string; onChange: (v: 
 }
 
 /** 與中央會員相同的「無」勾選框：只寫一個字「無」，排在輸入框／下拉選單右邊。 */
-function NoneBox({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
+function NoneBox({ on, onToggle, disabled, text = "無" }: { on: boolean; onToggle: () => void; disabled?: boolean; /** 勾選框旁的字（預設「無」；會後會小組另有「不固定」）。 */ text?: string }) {
   const { c } = useTheme();
   const compact = useContext(CompactForm);
   return (
-    <Pressable onPress={onToggle} disabled={disabled} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel="無" style={[styles.none, compact ? { minHeight: 22 } : null, { opacity: disabled ? 0.45 : 1 }]}>
+    <Pressable onPress={onToggle} disabled={disabled} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={text} style={[styles.none, compact ? { minHeight: 22 } : null, { opacity: disabled ? 0.45 : 1 }]}>
       <Icon name={on ? "checkbox" : "square-outline"} size={18} color={on ? c.accentText : c.textMuted} />
-      <AppText variant="caption" style={{ fontWeight: "700", fontSize: 13 }}>無</AppText>
+      <AppText variant="caption" style={{ fontWeight: "700", fontSize: 13 }}>{text}</AppText>
     </Pressable>
   );
 }
@@ -167,7 +170,7 @@ function formComplete(d: View_ | null): boolean {
   const v = formVals(d);
   if (!v.legal_name.trim()) return false;
   if (!d.enabled) return true;
-  if (!v.member_number.trim() || !v.upline_platinum.trim() || !v.upline_diamond.trim() || !v.education_system.trim() || !v.rank.trim()) return false;
+  if (!v.member_number.trim() || !v.upline_platinum.trim() || !v.upline_diamond.trim() || (!!d.fields.after_meeting_group && !v.after_meeting_group.trim()) || !v.education_system.trim() || !v.rank.trim()) return false;
   const sys = v.education_system.trim();
   const hg = sys !== NONE_TERM && d.hglobalSystems.some((t) => norm(t) === norm(sys));
   return !hg || !!v.education_center.trim();
@@ -226,10 +229,18 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: Key) => (v: string) => setVals((s) => ({ ...s, [k]: v }));
+  const setPlat = (v: string) => setVals((s) => ({ ...s, upline_platinum: v, ...(amgFollow ? { after_meeting_group: v } : {}) }));
+  const setAmg = (v: string) => (setAmgFollow(false), set("after_meeting_group")(v));
+  const setUp = (k: UpKey) => (k === "upline_platinum" ? setPlat : k === "after_meeting_group" ? setAmg : set(k));
 
+  // 會後會小組白金領導人（杜杜龍 2026-12-08）：預設＝上手白金，打上手白金時即時同步過來；會員自己改過（打字、點選、勾無／不固定）就不再跟著變。
+  const [amgFollow, setAmgFollow] = useState(true);
   const apply = useCallback((d: View_) => {
     setData(d);
-    setVals(formVals(d));
+    const v = formVals(d);
+    const follow = !v.after_meeting_group.trim() || v.after_meeting_group.trim() === v.upline_platinum.trim();
+    setAmgFollow(follow);
+    setVals(follow && d.fields.after_meeting_group ? { ...v, after_meeting_group: v.upline_platinum } : v);
     setOtherPick({});
     setTick(d.enabled || !d.legalName.trim());
     setError(null);
@@ -256,7 +267,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const amway = tick;
   // 上手白金／上手鑽石／會後會小組（杜杜龍 2026-11-23、2026-12-08）：自由輸入＋中央建議清單。游標一點進去就打開清單（還沒打字也有）：
   // 中央先列出已註冊、獎銜已審核的會員名字（上手白金與會後會小組＝白金以上、上手鑽石＝鑽石以上），再接關聯詞；名單不自己組、不保存（串接指令 2026-12-08.1）。
-  type UpKey = "upline_platinum" | "upline_diamond" | "after_meeting_group";
   const [uplineFocus, setUplineFocus] = useState<UpKey | null>(null);
   // 上手白金的關聯詞同時來自上手鑽石的詞庫（杜杜龍 2026-11-23）：兩個詞庫合併、去重；會後會小組規則同上手白金。
   const platOwn = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
@@ -265,10 +275,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const amgOwn = useSuggestions(vals.after_meeting_group, "after_meeting_group", amway && uplineFocus === "after_meeting_group", true);
   const amgFromDiamond = useSuggestions(vals.after_meeting_group, "upline_diamond", amway && uplineFocus === "after_meeting_group");
   const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 100);
-  const amgSug = [...new Set([...amgOwn, ...amgFromDiamond])].slice(0, 100);
+  const amgSug = [...new Set([...amgOwn, ...amgFromDiamond])].filter((x) => !(AMG_TERMS as readonly string[]).includes(x.trim())).slice(0, 100);
   // 建議清單（杜杜龍 2026-12-03）：直接排在欄位正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
   const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : uplineFocus === "after_meeting_group" ? amgSug : [];
-  const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: "會後會小組" };
+  const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: "會後會小組白金領導人" };
+  const amgTerm = (AMG_TERMS as readonly string[]).includes(vals.after_meeting_group.trim()) ? vals.after_meeting_group.trim() : null;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
   const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name") && vals[k].trim() !== initial[k].trim()) : [];
@@ -342,7 +353,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       return { ...st, education_system: v, education_center: center };
     })
   );
-  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.member_number.trim() && "member_number", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
+  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.member_number.trim() && "member_number", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !!data.fields.after_meeting_group && !vals.after_meeting_group.trim() && "after_meeting_group", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -574,20 +585,38 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 </Pressable>
                 {amway ? (
                   <>
-                    {/* 上手白金｜上手鑽石（必填）並排；下一列會後會小組（選填，杜杜龍 2026-12-08）。點進欄位就列出會員名字與關聯詞可點選。 */}
+                    {/* 上手白金｜上手鑽石並排；下一列會後會小組白金領導人（杜杜龍 2026-12-08：必填，預設同上手白金，可勾「無」「不固定」）。點進欄位就列出會員名字與關聯詞可點選。 */}
                     {([["upline_platinum", "upline_diamond"], ["after_meeting_group"]] as UpKey[][]).map((row) => (
                     <View key={row.join()} style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 1 }}>
                       {row.map((k) => (
                         <View key={k} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                          <Row fixed anchor={k} bad={showBad && missing.includes(k)}>
                           <Label text={UP_LABEL[k]} />
-                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder={k === "after_meeting_group" ? "選填" : undefined} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
+                          {k === "after_meeting_group" ? (
+                            // 會後會小組白金領導人：輸入框＋「無」「不固定」兩個專用勾選（勾了就存那兩個字；取消勾選＝回到跟著上手白金）。
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <SuggestField value={amgTerm ?? vals[k]} editable={!amgTerm && !readOnly} onChange={setUp(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder="預設同上手白金" inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly || amgTerm ? { color: c.textMuted } : null]} />
+                              </View>
+                              {AMG_TERMS.map((t) => (
+                                <NoneBox key={t} text={t} on={amgTerm === t} disabled={readOnly} onToggle={() => {
+                                  setUplineFocus(null);
+                                  if (amgTerm === t) {
+                                    setAmgFollow(true);
+                                    set(k)(vals.upline_platinum);
+                                  } else setAmg(t);
+                                }} />
+                              ))}
+                            </View>
+                          ) : (
+                            <SuggestField value={vals[k]} onChange={setUp(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
+                          )}
                          </Row>
                          {uplineFocus === k && upList.length ? (
                           <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
                             <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 150 }}>
                               {upList.map((x) => (
-                                <Pressable key={x} onPress={() => (set(k)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
+                                <Pressable key={x} onPress={() => (setUp(k)(x), setUplineFocus(null))} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
                                   <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12, lineHeight: 16 }}>{x}</AppText>
                                 </Pressable>
                               ))}

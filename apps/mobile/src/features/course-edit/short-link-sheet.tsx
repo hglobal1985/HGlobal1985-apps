@@ -38,6 +38,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const [seriesSlug, setSeriesSlug] = useState<string | null>(null); // null＝還沒動過，顯示目前存的
   const [matUrl, setMatUrl] = useState<string | null>(null);
   const [adv, setAdv] = useState(false);
+  const [perm, setPerm] = useState(false); // 永久網址（備用，預設收起；杜杜龍 2026-12-08）
   const settings = useApi<SeriesSetting[]>("/series-settings");
   const seriesMode: TailMode = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
   const isCustomNow = !!course.matUrl && !/^\d+(-\d+)?$/.test(course.matUrl); // 手動取名的（不是數字、年份）
@@ -187,6 +188,26 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                   </View>
                 ) : null}
                 {!centerItem && !(useSeries && !course.isList) ? <AppText tone="muted">這張卡沒有主辦中心，也沒有可用的系列。</AppText> : null}
+              </View>
+            ) : null}
+
+            {/* 永久網址（杜杜龍 2026-12-08）：/course/流水號 永遠不變；很少用到，預設收起、不顯眼。 */}
+            {course.no ? (
+              <View style={{ gap: space.xs }}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: perm }} onPress={() => setPerm((v) => !v)} style={{ minHeight: 44, justifyContent: "center" }}>
+                  <AppText variant="caption" tone="muted">{perm ? "▼ 永久網址（備用）" : "▶ 永久網址（備用）"}</AppText>
+                </Pressable>
+                {perm ? (
+                  <>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                      <AppText variant="callout" style={{ flex: 1, minWidth: 0, fontWeight: "700", ...URL_WRAP_STYLE }}>{breakAtSlash(`https://${host()}/course/${course.no}`)}</AppText>
+                      <Pressable accessibilityRole="button" accessibilityLabel="分享永久網址" onPress={() => void shareLink(course.title, `/course/${course.no}`).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
+                        <ShareIcon size={22} color={c.text} />
+                      </Pressable>
+                    </View>
+                    <AppText variant="caption" tone="muted">這個網址永遠不會變：改縮寫、換系列、換中心或換編號方式都照樣打得開。適合印在海報、QR Code 這類印出去就改不了的地方。</AppText>
+                  </>
+                ) : null}
               </View>
             ) : null}
           </View>

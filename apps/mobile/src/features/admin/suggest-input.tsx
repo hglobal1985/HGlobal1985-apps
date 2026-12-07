@@ -70,12 +70,13 @@ export function SuggestList({ list, q, onPick }: { list: string[]; q: string; on
 
 
 /** 只有輸入框（清單由外面放，例如兩欄並排時清單要放在整列下方）。 */
-export function SuggestField({ value, onChange, onFocusChange, accessibilityLabel, placeholder, maxLength = 50, inputStyle }: { value: string; onChange: (v: string) => void; onFocusChange: (f: boolean) => void; accessibilityLabel: string; placeholder?: string; maxLength?: number; inputStyle?: StyleProp<TextStyle> }) {
+export function SuggestField({ value, onChange, onFocusChange, accessibilityLabel, placeholder, maxLength = 50, inputStyle, editable = true }: { value: string; onChange: (v: string) => void; onFocusChange: (f: boolean) => void; accessibilityLabel: string; placeholder?: string; maxLength?: number; inputStyle?: StyleProp<TextStyle>; /** false＝不能打字（例如勾了「無」）。 */ editable?: boolean }) {
   const { c } = useTheme();
   const bw = useBorderW(1);
   return (
     <TextInput
       value={value}
+      editable={editable}
       onChangeText={(v) => onChange(v.slice(0, maxLength))}
       onFocus={() => onFocusChange(true)}
       onBlur={() => setTimeout(() => onFocusChange(false), 250)}
