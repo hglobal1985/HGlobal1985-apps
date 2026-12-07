@@ -2,6 +2,8 @@ import type { D1Database } from "../d1.ts";
 import { lookupSharerRank, lookupSharerTitle } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
+import { parseCrop, pubUrl } from "./course-admin.ts";
+import type { SharerPhoto } from "../contract.ts";
 
 /** 分享者名字的比對鍵：去掉所有空白、轉小寫（「余 鴻」＝「余鴻」）。 */
 export const nameKey = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
@@ -56,16 +58,16 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
 /**
  * 已綁定會員的分享者，自動帶出中央會員資料的獎銜與頭銜（杜杜龍 2026-12-06）：教材沒有手動指定獎銜／職稱時，前台顯示用；
  * 有手動輸入的永遠以手動為主（同一個人不同年份的教材獎銜職稱可能不同）。Amway／會員資料只放記憶體短暫快取、不寫資料庫。
- * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 30 位會員。
+ * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 limit 位會員（預設 30；課程頁「人物」清單用 100）。
  */
-export async function autoSharerInfo(db: D1Database, env: Env, names: string[]): Promise<Map<string, { rankName: string; title: string }>> {
+export async function autoSharerInfo(db: D1Database, env: Env, names: string[], limit = 30): Promise<Map<string, { rankName: string; title: string }>> {
   const out = new Map<string, { rankName: string; title: string }>();
   const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
   if (!keys.length) return out;
   // 綁定表很小：整張讀出來再比對（D1 一次最多 100 個參數，名字多時不能用 IN）。
   const want = new Set(keys);
   const results = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results.filter((r) => want.has(r.name_key));
-  const subs = [...new Set(results.map((r) => r.member_sub))].slice(0, 30);
+  const subs = [...new Set(results.map((r) => r.member_sub))].slice(0, limit);
   if (!subs.length) return out;
   const info = new Map<string, { rankName: string; title: string }>();
   await Promise.all(
@@ -78,5 +80,50 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[]):
     const v = info.get(r.member_sub);
     if (v && (v.rankName || v.title)) out.set(r.name_key, v);
   }
+  return out;
+}
+
+
+/**
+ * 分享者的人物封面照（杜杜龍 2026-12-07）：先用「分享者與會員綁定」設定的正式人物照（sharer_photos），
+ * 沒有就用這位分享者最近設定的一堂音檔封面（未封存的課程）。以名字鍵比對（「余 鴻」＝「余鴻」）。
+ * keys 給了就只回這些人；不給＝全部。沒有照片的人不在結果裡（畫面再退回會員頭像或預設圖示）。
+ */
+export async function sharerPhotos(db: D1Database, keys?: string[]): Promise<Map<string, SharerPhoto>> {
+  const want = keys ? new Set(keys) : null;
+  const [own, audio] = await db.batch([
+    db.prepare("SELECT name_key, photo_key, photo_crop, cover_key, art_version FROM sharer_photos WHERE cover_key IS NOT NULL"),
+    db.prepare("SELECT l.sharer, l.cover_key, l.photo_key, l.photo_crop, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
+  ]);
+  const out = new Map<string, SharerPhoto>();
+  for (const r of own!.results as { name_key: string; photo_key: string | null; photo_crop: string | null; cover_key: string; art_version: number }[]) {
+    if (want && !want.has(r.name_key)) continue;
+    out.set(r.name_key, { url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: true });
+  }
+  for (const r of audio!.results as { sharer: string; cover_key: string; photo_key: string | null; photo_crop: string | null; art_version: number }[]) {
+    const k = nameKey(r.sharer.trim());
+    if (out.has(k) || (want && !want.has(k))) continue;
+    out.set(k, { url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: false });
+  }
+  return out;
+}
+
+/**
+ * 相簿「人物封面照」（杜杜龍 2026-12-07）：每位分享者一個資料夾，裡面是他的正式人物照＋所有音檔教材的封面（同一張檔案只列一次）。
+ * 回傳：名字鍵 → { 顯示名, 照片（新的在前） }。
+ */
+export async function personAlbum(db: D1Database): Promise<Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>> {
+  const [own, audio] = await db.batch([
+    db.prepare("SELECT name_key, sharer_name, cover_key, art_version, updated_at FROM sharer_photos WHERE cover_key IS NOT NULL"),
+    db.prepare("SELECT l.id, l.sharer, l.cover_key, l.art_version, COALESCE(l.event_date, c.event_start) AS at FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
+  ]);
+  const out = new Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>();
+  const add = (k: string, name: string, p: { id: string; key: string; v: number; at: string | null }) => {
+    const e = out.get(k) ?? { name, photos: [] };
+    if (!e.photos.some((x) => x.key === p.key)) e.photos.push(p);
+    out.set(k, e);
+  };
+  for (const r of own!.results as { name_key: string; sharer_name: string; cover_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.name_key}`, key: r.cover_key, v: r.art_version, at: r.updated_at });
+  for (const r of audio!.results as { id: string; sharer: string; cover_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.cover_key, v: r.art_version, at: r.at });
   return out;
 }

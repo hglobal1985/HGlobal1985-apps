@@ -199,6 +199,12 @@ export default function StorageScreen() {
           </AppText>
           <Stepper label="長邊像素" hint="海報上有小字與 QR code，建議維持高一點（預設 2048）" value={lim.edmMaxSide} min={800} max={4096} step={128} unit="px" onChange={(v) => setLim((x) => ({ ...x, edmMaxSide: v }))} />
           <Stepper label="畫質" hint="數字越大畫質越好、檔案越大（預設 90）" value={lim.edmQuality} min={30} max={100} step={1} unit="%" onChange={(v) => setLim((x) => ({ ...x, edmQuality: v }))} />
+          <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
+            ④ 人物封面照（音檔封面、分享者人物照）
+          </AppText>
+          <AppText variant="caption" tone="muted">
+            {`原始照片保留原始尺寸（不縮長邊），畫質用「② 一般」的 ${lim.imageQuality}%；裁切後的正方形封面照「② 一般」的長邊 ${lim.imageMaxSide}px 與畫質 ${lim.imageQuality}%。`}
+          </AppText>
         </Card>
       </Section>
       <RecompressSection />

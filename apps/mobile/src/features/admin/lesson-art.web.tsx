@@ -7,6 +7,7 @@ import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { EdmCropper } from "./edm-cropper.web";
 import { CoverLibraryPicker, deleteUnusedCover, type PickedCover } from "./cover-library.web";
+import { PersonPhotoCropSheet } from "./person-photo.web";
 import { useUiConfig } from "@/state/ui-config";
 import { cropCompress, loadImage, loadImageUrl, type Rect } from "@/features/admin/image-tools";
 
@@ -139,7 +140,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
       </View>
       <View style={styles.buttons}>
         <Button variant="secondary" label="上傳圖片" icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
-        <CoverLibraryPicker disabled={busy} onPick={fromLibrary} />
+        <CoverLibraryPicker disabled={busy} onPick={fromLibrary} only={audio ? "person" : undefined} />
         {audio && known ? <Button variant="secondary" label={`用「${lesson.sharer}」的人物照`} icon="person-circle-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(known.photoUrl)).then((img) => start(img, undefined, known.crop)).catch((e: Error) => setMsg(e.message))} /> : null}
         {audio && lesson.photoUrl ? <Button variant="secondary" label="重新調整裁切" icon="crop-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(lesson.photoUrl!)).then((img) => start(img, undefined, lesson.photoCrop, true)).catch((e: Error) => setMsg(e.message))} /> : null}
         {canFrames ? <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy} onPress={() => setFrames(true)} /> : null}
@@ -153,28 +154,27 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
 
       {frames && media ? <FramePicker lesson={lesson} onClose={() => setFrames(false)} onSaved={() => (setFrames(false), onChanged())} onPicked={(img) => (setFrames(false), start(img))} /> : null}
 
-      {job ? (
+      {/* 音檔封面＝人物封面照：和「分享者與會員綁定」用同一個正方形裁切面板（杜杜龍 2026-12-07 共用）。 */}
+      {job && audio ? <PersonPhotoCropSheet title="音檔封面（人物封面照，正方形）" img={job.img} crop={job.cover} busy={busy} onChange={(cover) => setJob({ ...job, cover })} onCancel={() => setJob(null)} onSave={() => void saveCoverOnly()} /> : job ? (
         <BottomSheet onClose={() => !busy && setJob(null)}>
-          <AppText variant="headline">{audio ? "音檔封面（正方形）" : job.step === "cover" ? "① 橫式封面（16:9）" : "② 直式封面（3:4）"}</AppText>
+          <AppText variant="headline">{job.step === "cover" ? "① 橫式封面（16:9）" : "② 直式封面（3:4）"}</AppText>
           <AppText variant="caption" tone="muted">
-            {audio ? "播放器、迷你視窗與小圓圖都會顯示這張。拖曳框內移動位置，拖四個角調整大小；儲存時會依「設定」的圖片壓縮方式處理。" : job.step === "cover" ? "章節清單的縮圖。拖曳框內移動位置，拖四個角調整大小。" : "直式封面（海報用）。可以不設定，直接按「略過直式」。"}
+            {job.step === "cover" ? "章節清單的縮圖。拖曳框內移動位置，拖四個角調整大小。" : "直式封面（海報用）。可以不設定，直接按「略過直式」。"}
           </AppText>
           <View style={{ maxHeight: 420, overflow: "scroll" as never }}>
             {job.step === "cover" ? (
-              <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={audio ? 1 : 16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} />
+              <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} />
             ) : (
               <EdmCropper src={job.img.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={POSTER_ASPECT} value={job.poster} onChange={(poster) => setJob({ ...job, poster })} />
             )}
           </View>
           <View style={styles.previews}>
-            {preview.cover ? <img src={preview.cover} alt="封面預覽" style={audio ? { width: 120, aspectRatio: "1 / 1", borderRadius: "50%" } : { width: 160, aspectRatio: "16 / 9", borderRadius: 8 }} /> : null}
+            {preview.cover ? <img src={preview.cover} alt="封面預覽" style={{ width: 160, aspectRatio: "16 / 9", borderRadius: 8 }} /> : null}
             {preview.poster && job.usePoster ? <img src={preview.poster} alt="直式預覽" style={{ height: 90, aspectRatio: "3 / 4", borderRadius: 8 }} /> : null}
           </View>
           <View style={styles.buttons}>
             <Button variant="cancel" label="取消" disabled={busy} onPress={() => setJob(null)} />
-            {audio ? (
-              <Button label="儲存" icon="checkmark-outline" loading={busy} disabled={busy} onPress={saveCoverOnly} />
-            ) : job.step === "cover" ? (
+            {job.step === "cover" ? (
               <>
                 <Button variant="secondary" label="只存橫式" disabled={busy} loading={busy} onPress={saveCoverOnly} />
                 <Button label="下一步：直式" icon="arrow-forward-outline" disabled={busy} onPress={() => setJob({ ...job, step: "poster", usePoster: true })} />

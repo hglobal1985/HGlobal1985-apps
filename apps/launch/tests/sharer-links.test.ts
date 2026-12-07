@@ -85,3 +85,34 @@ test("公開網址代碼：格式不對不呼叫中央、沒設定金鑰回空�
   assert.deepEqual(await resolvePublicCode("x", "abc"), []);
   assert.deepEqual(await resolvePublicCode(undefined, "TW9475831"), []);
 });
+
+test("臨時網址永遠能轉址：分享者改名後，舊的 /speaker 網址轉到新名字（杜杜龍 2026-12-07）", async () => {
+  const { handleApi } = await import("../src/api.ts");
+  const db = createTestDb();
+  const env = { DB: db, DEMO_LOGIN: "on" } as never;
+  const call = async (path: string, token: string, method = "GET", body?: unknown) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, any> };
+  };
+  const admin = ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env)).json()) as { token: string }).token;
+  await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('mc1', '改名課', 'published', 'all')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('ml1', 'mc1', 0, '改名章', 'chapter', 'Ruby呂素如')").run();
+  const list = (await call("/admin/sharers", admin)).data.sharers as { name: string; code: string; tempCode: string }[];
+  const old = list.find((x) => x.name === "Ruby呂素如")!.tempCode;
+  assert.ok(/^speaker\d{2}$/.test(old));
+  // 改第 1 位分享者的名字（第二次再改一次）：舊網址一路轉到最新名字
+  assert.equal((await call("/admin/lessons/ml1", admin, "PATCH", { sharer: "呂素如" })).status, 200);
+  assert.equal((await call(`/people?code=${old}`, admin)).data.name, "呂素如");
+  assert.equal((await call("/admin/lessons/ml1", admin, "PATCH", { sharer: "呂素如老師" })).status, 200);
+  const r = await call(`/people?code=${old}`, admin);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.name, "呂素如老師");
+  assert.equal(r.data.sharer.lessons.length, 1);
+  // 新名字自己的臨時網址也照常
+  const fresh = ((await call("/admin/sharers", admin)).data.sharers as { name: string; tempCode: string }[]).find((x) => x.name === "呂素如老師")!.tempCode;
+  assert.notEqual(fresh, old);
+  assert.equal((await call(`/people?code=${fresh}`, admin)).data.name, "呂素如老師");
+  // 舊名字又被用回來：舊網址回到原本的名字
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('ml2', 'mc1', 1, '回來章', 'chapter', 'Ruby呂素如')").run();
+  assert.equal((await call(`/people?code=${old}`, admin)).data.name, "Ruby呂素如");
+});

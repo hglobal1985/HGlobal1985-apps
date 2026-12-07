@@ -12,7 +12,8 @@ import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCent
 import { type MediaType, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
-import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, splitCats, text } from "./library.ts";
+import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
+import { nameKey as sharerKey } from "./sharers.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -258,13 +259,32 @@ export function clearSummaryInBlock(db: D1Database, courseId: string, id: string
     )
     .bind(courseId, id);
 }
+/**
+ * 分享者改名的轉址紀錄（杜杜龍 2026-12-07）：第 1 位分享者、或「其他分享者」同一個位置的名字從 A 改成 B，就記下 A→B（sharer_key_moves）。
+ * /speaker 臨時網址開到 A、而 A 已經沒有教材也沒綁定會員時，沿著紀錄轉到 B（見 routes/sharers.ts 的 followMoves）。
+ */
+function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: string }, sets: [string, unknown][]): D1PreparedStatement[] {
+  const pairs: [string, string][] = [];
+  const s = sets.find(([c]) => c === "sharer");
+  if (s) pairs.push([cur.sharer ?? "", String(s[1] ?? "")]);
+  const e = sets.find(([c]) => c === "extra_sharers");
+  if (e) {
+    const before = parseExtraSharers(cur.extra_sharers);
+    const after = parseExtraSharers(String(e[1] ?? "[]"));
+    before.forEach((x, i) => after[i] && pairs.push([x.name, after[i]!.name]));
+  }
+  return pairs
+    .map(([a, b]) => [sharerKey(a), sharerKey(b)] as const)
+    .filter(([a, b]) => a && b && a !== b)
+    .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
+}
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
-    .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?")
+    .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
     .bind(id)
-    .first<{ course_id: string; kind: string; is_speaker: number; is_summary: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null }>();
+    .first<{ course_id: string; kind: string; is_speaker: number; is_summary: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; sharer: string; extra_sharers: string }>();
   if (!cur) return fail(404, "not_found", "找不到這個章節");
   const sets: [string, unknown][] = [];
   // 主講人：同一門課只能有一堂；勾新的這堂時，原本那堂自動取消（轉移）。教材不能當主講人。
@@ -368,6 +388,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     ...clearSummary,
     ...(finalSets.length ? [ctx.db.prepare(`UPDATE lessons SET ${finalSets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...finalSets.map(([, v]) => v), id)] : []),
     audit(ctx.db, admin.sub, "lesson.update", "lesson", id, sets.map(([c]) => c).join(",")),
+    ...sharerMoves(ctx.db, cur, finalSets),
   ]);
   if (cur.media_type === "audio" && type !== "audio" && cur.media_ref) await ctx.env.MEDIA?.delete(cur.media_ref).catch(() => undefined);
   // 換影片、改片長或裁切後，這門課的自動短片判斷立刻重算（手動改過的不動）。

@@ -18,6 +18,9 @@ export function createTestDb(opts: { firstLesson?: boolean } = {}): D1Database {
     db.exec("CREATE TRIGGER test_first_lesson AFTER INSERT ON courses WHEN NEW.is_list = 0 AND IFNULL(NEW.created_by_sub, '') <> '' AND NEW.title NOT LIKE '%（複製）' BEGIN INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type) VALUES (NEW.id || '-l1', NEW.id, 1, '第 1 堂', 0, 'demo'); END;");
 
   const statement = (sql: string, values: unknown[] = []): D1PreparedStatement & { exec(): D1Result } => {
+    // 正式 D1 一個 UNION 查詢最多 5 段（超過會「too many terms in compound SELECT」整個請求失敗）；本機 SQLite 沒這個限制，
+    // 所以這裡模擬擋下（2026-12-07 公開圖片的使用中檢查差點因此讓全站圖片壞掉）。只數最外層＋子查詢裡的 UNION 總數，寧可嚴一點。
+    if ((sql.match(/\bUNION\b/gi)?.length ?? 0) > 4) throw new Error("D1_ERROR: too many terms in compound SELECT（D1 一個查詢最多 5 段 UNION）");
     const args = () => values.map((v) => (v === undefined ? null : typeof v === "boolean" ? Number(v) : v)) as never[];
     const exec = (): D1Result => {
       const st = db.prepare(sql);

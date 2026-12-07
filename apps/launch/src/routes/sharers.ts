@@ -1,9 +1,12 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupAvatar, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { shrinkImage } from "../image-store.ts";
+import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
-import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
+import { audit, fail, listCourses, nameKey, pubUrl, ranks, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex, sharerPhotos } from "../api-core.ts";
+import type { PersonCard } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 
 /** 未綁定會員的分享者臨時網址：speaker＋隨機數字（杜杜龍 2026-12-07 改：從 2 位數開始，某個位數用掉一半就改用多一位，永遠不會不夠用）；一個名字永遠同一組，綁定後仍保留。舊的 7 位數編號已永久撤銷（migration 0171）。 */
@@ -29,6 +32,25 @@ async function tempCodes(db: import("../d1.ts").D1Database, keys: string[]): Pro
 
 type Link = { name_key: string; sharer_name: string; member_sub: string; member_name: string };
 
+/**
+ * 臨時網址的名字已經不在了（教材都改成別的名字、也沒綁定會員）：沿著改名紀錄（sharer_key_moves）找到最新、還在用的名字。
+ * 名字還在用（有教材或已綁定）就原樣回傳；最多追 10 次，避免繞圈。
+ */
+export async function followMoves(db: import("../d1.ts").D1Database, key: string, idx: Map<string, unknown>): Promise<string> {
+  const alive = async (k: string) => idx.has(k) || !!(await db.prepare("SELECT 1 AS ok FROM sharer_links WHERE name_key = ?").bind(k).first());
+  if (await alive(key)) return key;
+  let k = key;
+  const seen = new Set([k]);
+  for (let i = 0; i < 10; i++) {
+    const next = (await db.prepare("SELECT new_key FROM sharer_key_moves WHERE old_key = ?").bind(k).first<{ new_key: string }>())?.new_key;
+    if (!next || seen.has(next)) break;
+    seen.add(next);
+    k = next;
+    if (await alive(k)) return k;
+  }
+  return key;
+}
+
 export const sharersRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
@@ -43,11 +65,13 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const code = (url.searchParams.get("code") ?? "").trim();
       if (/^speaker\d{2,}$/i.test(code)) {
         // 分享者臨時網址：已綁定會員就改看會員，否則用名字。
-        const k = (await ctx.db.prepare("SELECT name_key FROM sharer_codes WHERE code = ?").bind(code.toLowerCase()).first<{ name_key: string }>())?.name_key;
-        if (!k) fail(404, "not_found", "找不到會員");
+        const k0 = (await ctx.db.prepare("SELECT name_key FROM sharer_codes WHERE code = ?").bind(code.toLowerCase()).first<{ name_key: string }>())?.name_key;
+        if (!k0) fail(404, "not_found", "找不到會員");
+        const idx = await sharerIndex(ctx.db);
+        const k = await followMoves(ctx.db, k0!, idx); // 改過名字：轉到最新的名字（杜杜龍 2026-12-07：臨時網址永遠可以轉址）
         const lk = (await ctx.db.prepare("SELECT sharer_name, member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ sharer_name: string; member_sub: string }>()) ?? null;
         if (lk) sub = lk.member_sub;
-        else name = (await sharerIndex(ctx.db)).get(k!)?.name ?? "";
+        else name = idx.get(k)?.name ?? "";
         if (!lk && !name) fail(404, "not_found", "找不到會員");
       } else if (code) {
         // 用公開網址代碼找會員（TW9475831）：夫妻共用同一編號時回兩位讓使用者選；查不到一律「找不到會員」、不說原因。
@@ -113,7 +137,84 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         sub ? lookupMemberCard(secret, sub) : null,
         profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
       ]);
-      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: avatar || null, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      // 沒有會員頭像（沒綁定、或會員沒設頭像）就用人物封面照（杜杜龍 2026-12-07）。
+      const pm = avatar || !keys.size ? null : await sharerPhotos(ctx.db, [...keys]);
+      const photo = pm ? ([...keys].map((k) => pm.get(k)?.url).find(Boolean) ?? null) : null;
+      // 沒綁定會員的分享者（杜杜龍 2026-12-07：從課程頁「人物」名片點進來也要看到獎銜、職稱）：用教材上最近一筆手動填的獎銜與職稱。
+      let manual: { rankLabel: string; title: string } | null = null;
+      if (!sub && name) {
+        const { results } = await ctx.db.prepare("SELECT l.sharer_rank AS r, l.sharer_title AS t FROM lessons l JOIN courses c ON c.id = l.course_id WHERE replace(lower(trim(l.sharer)), ' ', '') = ? AND (l.sharer_rank <> '' OR l.sharer_title <> '') ORDER BY COALESCE(l.event_date, c.event_start, '') DESC, l.rowid DESC LIMIT 20").bind(nameKey(name)).all<{ r: string; t: string }>();
+        const rankMap = results.some((x) => x.r) ? await ranks(ctx.db) : null;
+        manual = { rankLabel: rankMap?.get(results.find((x) => x.r && rankMap.has(x.r))?.r ?? "")?.name ?? "", title: results.find((x) => x.t.trim())?.t.trim() ?? "" };
+      }
+      return { rank: rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: null, rankBadgeArt: null } : null), title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+    },
+  ],
+  [
+    "GET",
+    /^\/people\/list$/,
+    async (ctx) => {
+      // 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者的名片——人物封面照、姓名、獎銜、職稱、中心、教材數量。需登入（點名片進「認識他」也要登入）。
+      // 教材與課程數只算你看得到的課程（已上架、在瀏覽範圍內），和「認識他」頁的算法一致；一堂也看不到的分享者不列出。
+      // 獎銜／職稱：已綁定會員用會員中心目前的資料（沒有才用教材上手動填的最近一筆）；沒綁定用教材上最近一筆手動填的。中心只有已綁定會員才有（會員中心資料，只放記憶體不保存）。
+      const me = requireMember(ctx);
+      const scopeSql =
+        me.role === "admin"
+          ? "c.view_scope NOT IN ('link_login', 'link_guest')"
+          : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
+      const scopeArgs = me.role === "admin" ? [] : [me.sub];
+      const [rows, links, rankMap] = await Promise.all([
+        ctx.db
+          .prepare(`SELECT l.course_id AS courseId, l.sharer, l.sharer_rank AS rank, l.sharer_title AS title, l.extra_sharers AS extra FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY COALESCE(l.event_date, c.event_start) DESC, l.rowid DESC`)
+          .bind(...scopeArgs)
+          .all<{ courseId: string; sharer: string; rank: string; title: string; extra: string }>(),
+        ctx.db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>(),
+        ranks(ctx.db),
+      ]);
+      const people = new Map<string, { name: string; lessons: number; courses: Set<string>; rank: string; title: string }>();
+      for (const r of rows.results) {
+        for (const p of [{ name: r.sharer, rank: r.rank, title: r.title }, ...parseExtraSharers(r.extra)]) {
+          const name = p.name.trim();
+          if (!name) continue;
+          const k = nameKey(name);
+          const e = people.get(k) ?? { name, lessons: 0, courses: new Set<string>(), rank: "", title: "" };
+          e.lessons++;
+          e.courses.add(r.courseId);
+          if (!e.rank && p.rank) e.rank = rankMap.get(p.rank)?.name ?? "";
+          if (!e.title && p.title) e.title = p.title.trim();
+          people.set(k, e);
+        }
+      }
+      const subOf = new Map(links.results.filter((l) => people.has(l.name_key)).map((l) => [l.name_key, l.member_sub]));
+      const subs = [...new Set(subOf.values())];
+      const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+      const [photos, info, centers, profiles] = await Promise.all([
+        sharerPhotos(ctx.db, [...people.keys()]),
+        autoSharerInfo(ctx.db, ctx.env, [...subOf.keys()].map((k) => people.get(k)!.name), 100).catch(() => new Map<string, { rankName: string; title: string }>()),
+        subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
+        subs.length ? ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string }>() : { results: [] as { sub: string; avatar: string }[] },
+      ]);
+      // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 30 位，只放記憶體）。
+      const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
+      const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 30);
+      await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
+      const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
+        const sub = subOf.get(k);
+        const auto = info.get(k);
+        return {
+          key: k,
+          name: e.name,
+          photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
+          rankName: auto?.rankName || e.rank,
+          title: auto?.title || e.title,
+          center: sub ? (centers.get(sub) ?? "") : "",
+          lessons: e.lessons,
+          courses: e.courses.size,
+          bound: !!sub,
+        };
+      });
+      out.sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
+      return { people: out };
     },
   ],
   [
@@ -140,9 +241,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
-      const [codes, temps] = await Promise.all([lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub)), tempCodes(ctx.db, rows.map((r) => r.k))]);
+      const [codes, temps, photos] = await Promise.all([lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub)), tempCodes(ctx.db, rows.map((r) => r.k)), sharerPhotos(ctx.db)]);
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, photo: photos.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },
@@ -221,6 +322,61 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         .bind(nameKey(name), name, sub, mname, s.sub)
         .run();
       await audit(ctx.db, s.sub, "sharer.link", "sharer", nameKey(name), sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/sharers\/photo$/,
+    async (ctx) => {
+      // 分享者的正式人物封面照（杜杜龍 2026-12-07：在「分享者與會員綁定」設定頁直接修改）。圖片已在瀏覽器裁切；伺服器再依「設定 › 儲存空間管理」壓縮：
+      // part=original：原始照片，保留原始尺寸（不縮長邊），畫質依一般圖片設定；內容空白＝只更新裁切範圍（crop=x,y,w,h，原圖像素）。
+      // part=cover：裁切後的正方形封面，長邊與畫質依一般圖片設定。前端先傳 original 再傳 cover；cover 存好才會顯示。
+      const s = requireSuperAdmin(ctx);
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
+      const part = ctx.url.searchParams.get("part");
+      if (!name || (part !== "original" && part !== "cover")) fail(400, "invalid_input", "請指定分享者與照片類型");
+      const k = nameKey(name);
+      const cur = await ctx.db.prepare("SELECT photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k).first<{ photo_key: string | null; cover_key: string | null }>();
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      const m = (ctx.url.searchParams.get("crop") ?? "").split(",").map(Number);
+      const crop = m.length === 4 && m.every((n) => Number.isFinite(n) && n >= 0) && m[2]! > 0 && m[3]! > 0 ? JSON.stringify({ x: Math.round(m[0]!), y: Math.round(m[1]!), w: Math.round(m[2]!), h: Math.round(m[3]!) }) : null;
+      if (part === "original" && !data.byteLength) {
+        if (!cur?.photo_key) return fail(409, "no_photo", "還沒有上傳人物照");
+        await ctx.db.prepare("UPDATE sharer_photos SET photo_crop = ? WHERE name_key = ?").bind(crop, k).run();
+        return { ok: true };
+      }
+      const max = part === "original" ? 20 : 3;
+      if (!data.byteLength || data.byteLength > max * 1024 * 1024) fail(413, "invalid_size", `照片需在 ${max}MB 以內`);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, part === "original" ? "photo" : "general");
+      const key = `lesson/sharer/${part === "original" ? "orig-" : ""}${crypto.randomUUID()}.${shrunk.type === img.type ? img.ext : "jpg"}`;
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      const col = part === "original" ? "photo_key" : "cover_key";
+      await ctx.db.batch([
+        ctx.db
+          .prepare(`INSERT INTO sharer_photos (name_key, sharer_name, ${col}, photo_crop, updated_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET sharer_name = ?2, ${col} = ?3, ${part === "original" ? "photo_crop = ?4, " : ""}updated_by = ?5, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`)
+          .bind(k, name, key, part === "original" ? crop : null, s.sub),
+        audit(ctx.db, s.sub, `sharer.photo_${part}`, "sharer", k, key),
+      ]);
+      const old = part === "original" ? cur?.photo_key : cur?.cover_key;
+      if (old) await bucket.delete(old).catch(() => undefined);
+      return { ok: true, url: pubUrl(key, 0) };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/sharers\/photo$/,
+    async (ctx) => {
+      // 移除正式人物照：原始照片與裁切後的封面一起刪掉；之後改用這位分享者最近一堂音檔的封面（沒有就用會員頭像）。
+      const s = requireSuperAdmin(ctx);
+      const k = nameKey((ctx.url.searchParams.get("name") ?? "").trim());
+      if (!k) return fail(400, "invalid_input", "請指定分享者");
+      const cur = await ctx.db.prepare("SELECT photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k).first<{ photo_key: string | null; cover_key: string | null }>();
+      if (!cur) return { ok: true };
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM sharer_photos WHERE name_key = ?").bind(k), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k)]);
+      for (const key of [cur.photo_key, cur.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
       return { ok: true };
     },
   ],

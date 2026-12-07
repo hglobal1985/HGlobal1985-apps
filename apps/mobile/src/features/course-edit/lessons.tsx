@@ -137,10 +137,19 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
  * 清單編輯模式（杜杜龍 2026-11-18）：每個區塊一張卡（區塊標題列＋底下的教材＋「新增教材到這個區塊」），「新增區塊」獨立放在最下面。
  * 區塊的上下移動＝整個區塊（連同底下的教材）一起移；教材的上下移動只在區塊內。
  */
-export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy }: { /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
+export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
   const { c } = useTheme();
-  // 編輯模式的區塊預設全部收起，同一時間只展開一個（杜杜龍 2026-11-18）。
-  const [openId, setOpenId] = useState<string | null>(null);
+  // 編輯模式不強制收起區塊（杜杜龍 2026-12-07，取代 2026-11-18 的「預設全部收起、只展開一個」）：
+  // 一進編輯模式，瀏覽時展開著的區塊照樣展開；可以同時展開多個，各自按「展開／收起」。
+  const [open, setOpen] = useState<Set<string>>(() => new Set(initialOpen ?? []));
+  const isOpen = (id: string) => open.has(id);
+  const toggle = (id: string) => {
+    const next = new Set(open);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setOpen(next);
+    onOpenChange?.([...next]);
+  };
   const rows = items.filter((l) => !l.full);
   // 切成區塊：每組 = [區塊標題, 底下的教材…]；最前面還沒歸區塊的教材自成一組（沒有標題）。
   const groups: Lesson[][] = [];
@@ -159,7 +168,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
         return (
           <Card key={g[0]!.id} style={{ paddingVertical: 0, paddingHorizontal: 0, overflow: "hidden" }}>
             {head ? (
-              <View style={[styles.lessonRow, { backgroundColor: c.accentSoft, borderBottomColor: c.border }]}>
+              <View nativeID={`blk-${head.id}`} style={[styles.lessonRow, { backgroundColor: c.accentSoft, borderBottomColor: c.border }]}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`編輯區塊 ${head.title}`} onPress={() => onEdit(head)} style={styles.lessonMain}>
                   <AppText variant="body" numberOfLines={2} style={{ fontWeight: "800" }}>
                     {`📂 ${head.title}`}
@@ -172,7 +181,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
                 <IconButton icon="arrow-down" label="區塊下移" onPress={realIdx < blockCount - 1 ? () => onMoveBlock(groups, gi, gi + 1) : undefined} disabled={busy} />
                 <IconButton icon="create-outline" label={`編輯區塊 ${head.title}`} onPress={() => onEdit(head)} disabled={busy} />
                 <IconButton icon="trash-outline" label={`刪除區塊 ${head.title}`} onPress={() => onDelete(head)} disabled={busy} danger />
-                <CollapseToggle open={openId === head.id} onPress={() => setOpenId(openId === head.id ? null : head.id)} label={`區塊 ${head.title}`} />
+                <CollapseToggle open={isOpen(head.id)} onPress={() => toggle(head.id)} label={`區塊 ${head.title}`} />
               </View>
             ) : (
               <View style={[styles.lessonRow, { backgroundColor: c.accentSoft, borderBottomColor: c.border, paddingLeft: space.sm }]}>
@@ -180,17 +189,17 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
                   未歸區塊的教材（{body.length}）
                 </AppText>
                 {onDeleteGroup && body.length ? <IconButton icon="trash-outline" label="刪除未歸區塊的全部教材" onPress={() => onDeleteGroup(body)} disabled={busy} danger /> : null}
-                <CollapseToggle open={openId === g[0]!.id} onPress={() => setOpenId(openId === g[0]!.id ? null : g[0]!.id)} label="未歸區塊的教材" />
+                <CollapseToggle open={isOpen(g[0]!.id)} onPress={() => toggle(g[0]!.id)} label="未歸區塊的教材" />
               </View>
             )}
-            {(head ? openId !== head.id : openId !== g[0]!.id) ? null : body.length ? (
+            {!isOpen(head ? head.id : g[0]!.id) ? null : body.length ? (
               <EditLessonRows group={body} word="教材" onEdit={onEdit} onMove={(i, j) => onMoveItem(body, i, j)} onCopy={onCopy} onDelete={onDelete} busy={busy} bare onMoveTo={blockCount > 1 || (!head && blockCount >= 1) ? onMoveTo : undefined} />
             ) : (
               <AppText variant="callout" tone="muted" style={{ padding: space.md }}>
                 這個區塊還沒有教材
               </AppText>
             )}
-            {(head ? openId !== head.id : openId !== g[0]!.id) ? null : <View style={{ padding: space.sm }}>
+            {!isOpen(head ? head.id : g[0]!.id) ? null : <View style={{ padding: space.sm }}>
               <View style={{ flexDirection: "row", gap: space.sm }}>
                 <View style={{ flex: 1 }}>
                   <Button variant="secondary" label={head ? `新增教材` : "新增教材"} icon="add" onPress={() => onAddMaterial(head?.id)} fullWidth />
@@ -354,7 +363,7 @@ export function EditLessonRows({ group, word, onEdit, onMove, onCopy, onDelete, 
   return (
     <Wrap style={bare ? undefined : { paddingVertical: 0 }}>
       {group.map((lesson, i) => (
-        <View key={lesson.id} style={[styles.lessonRow, { borderBottomColor: c.border }]}>
+        <View key={lesson.id} nativeID={`anc-${lesson.id}`} style={[styles.lessonRow, { borderBottomColor: c.border }]}>
 <View style={{ flex: 1, minWidth: 0 }}>
           <Pressable accessibilityRole="button" accessibilityLabel={`編輯${word} ${lesson.position}`} onPress={() => onEdit(lesson)} style={styles.lessonMain}>
               <AppText variant="body" numberOfLines={2} style={lesson.section ? { fontWeight: "800" } : undefined}>

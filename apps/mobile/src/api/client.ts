@@ -8,6 +8,8 @@ import { centralToken, refresh as refreshCentral } from "./central";
 
 export type {
   MuxStats,
+  PersonCard,
+  SharerPhoto,
   RibbonColor,
   RibbonKey,
   SortGroup,

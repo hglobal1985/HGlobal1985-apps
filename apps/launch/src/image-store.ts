@@ -6,7 +6,8 @@ import { loadConfig } from "./ui-config.ts";
  * 瀏覽器上傳前已先壓縮；這裡是伺服器端的最後關卡，涵蓋所有走伺服器存圖的地方（雲端硬碟匯入、匯入工作、舊版／其他管道）。
  * 不保留原圖：存的就是壓縮後的版本，使用者下載到的也是它。任何失敗都照原樣存（不擋上傳）。
  */
-export type ImageClass = "center" | "edm" | "general";
+/** photo＝人物照原圖（杜杜龍 2026-12-07）：保留原始尺寸（不縮長邊），只依「一般」的畫質重新壓縮。 */
+export type ImageClass = "center" | "edm" | "general" | "photo";
 const TYPES: Record<string, "jpeg" | "png" | "webp" | "avif"> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
 
 const EXT_OF: Record<string, string> = { jpeg: "jpg", webp: "webp", avif: "avif" };
@@ -26,7 +27,7 @@ export async function shrinkImage(env: Env, data: ArrayBuffer, type: string, cls
   if (!fmt || !env.IMAGES?.info) return same;
   try {
     const app = (await loadConfig(env.DB)).app;
-    const side = cls === "center" ? app.centerMaxSide : cls === "edm" ? app.edmMaxSide : app.imageMaxSide;
+    const side = cls === "photo" ? 0 : cls === "center" ? app.centerMaxSide : cls === "edm" ? app.edmMaxSide : app.imageMaxSide;
     const quality = override?.quality ?? (cls === "center" ? app.centerQuality : cls === "edm" ? app.edmQuality : app.imageQuality);
     // 全站圖片的存檔格式不再有獨立設定（杜杜龍 2026-11-25）：一般圖片固定 JPEG；相簿照片與教材圖片用「相簿存檔格式」（override）；品牌 logo 保留原格式。
     const target = override?.format ?? (keepFormat ? fmt : "jpeg");
@@ -35,7 +36,7 @@ export async function shrinkImage(env: Env, data: ArrayBuffer, type: string, cls
     // 要保留的 PNG（品牌 logo）沒有畫質參數，長邊在上限內且小於 1MB 就不動。
     if (keepFormat && target === "png" && longSide > 0 && longSide <= side && data.byteLength < 1024 * 1024) return same;
     // 透明背景的圖轉成 JPEG／WebP／AVIF 時用白色墊底（全站規則：透明圖底色一律白色）。
-    const out = await env.IMAGES.input(new Response(data).body!).transform({ width: side, height: side, fit: "scale-down", ...(target === "png" ? {} : { background: "#ffffff" }) }).output({ format: `image/${target}`, ...(target === "png" ? {} : { quality }) });
+    const out = await env.IMAGES.input(new Response(data).body!).transform({ ...(side ? { width: side, height: side, fit: "scale-down" as const } : {}), ...(target === "png" ? {} : { background: "#ffffff" }) }).output({ format: `image/${target}`, ...(target === "png" ? {} : { quality }) });
     const buf = await out.response().arrayBuffer();
     if (!buf.byteLength) return same;
     // 格式有換就一律採用新檔；格式沒換時只有變小才採用。

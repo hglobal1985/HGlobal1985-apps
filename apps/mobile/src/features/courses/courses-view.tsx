@@ -41,6 +41,7 @@ import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { type CourseViewMode } from "./view-toggle";
+import { PeopleGrid } from "./people-grid";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { suggestTerms, type SearchLesson } from "./course-search";
 import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
@@ -197,8 +198,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [mode, setMode] = useState<ViewMode>("series");
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY)
-      // 只記住「所有系列」「單元」；從中心網址進來不套用。
-      .then((v) => (v === "chapter" || v === "series") && !initialCenter && !focusKey && setMode(v))
+      // 只記住「所有系列」「單元」「人物」；從中心網址進來不套用。
+      .then((v) => (v === "chapter" || v === "series" || v === "people") && !initialCenter && !focusKey && setMode(v))
       .catch(() => undefined);
   }, []);
   // 「單元」模式的三個勾選篩選（主講人／短片／總結；短片不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
@@ -636,6 +637,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
           </>
         )
+      ) : mode === "people" && !eng.searching ? (
+        // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。
+        <PeopleGrid />
       ) : chapterMode || eng.searching ? (
         // 有搜尋字＝一律顯示引擎的「單元」清單（杜杜龍 2026-11-25：以超派原本的搜尋結果為準，至尊與它一致）。
         <>

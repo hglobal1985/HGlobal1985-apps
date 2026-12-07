@@ -137,3 +137,9 @@
   - **②品牌可複選（全站適用）**：課程卡／清單卡、清單的區塊、「套用到全系列課程」都用同一個 `BrandField`（`field-groups.tsx`，值是品牌編號陣列，依點選順序；內部用 `MultiChips` 的 `labels`）。資料：`courses.brand_ids`、`lessons.brand_ids`（逗號分隔，migration 0179 由舊的 `brand_id` 回填）＋`brand_id` 保留＝**第一個品牌**（封面 logo、品牌資訊卡、成交百寶箱照舊用它）。API 送 `brandIds: string[]`（後端 `brandIdsFrom`＋`brandSets`，舊 App 送單一 `brandId` 也接受）；回傳 `brandIds`／`brandNames`（`brandId`／`brandName`＝第一個）。品牌篩選（`courses-view.tsx`、`category-sheet.tsx`）與搜尋（`course-search.ts`）看全部品牌。刪除品牌只從清單拿掉那一個，第一個改成剩下的。系列範本裡舊的 `brandId` 已轉成 `brandIds`。新增會用到品牌的地方一律讀 `brandIds`。
   - **③課程卡的「主講人、獎銜、職稱」欄位永久刪除**：migration 0178 刪掉 `courses.teacher`、`teacher_rank`、`teacher_title`、`no_speaker`（刪除前已核對正式站：有填主講人的 25 門課，名字全部已在該課程的教材分享者裡，沒有資料遺失）。分享者一律在教材編輯逐一設定。課程卡要顯示「主講人」的地方（卡片副標、清單列、至尊模式、搜尋、分享文字的 `{teacher}`）改用 `CourseSummary.speaker`／`speakerTitle`／`speakerRankName`＝**第一個有分享者的教材**（不含完整版）。不可再把主講人欄位加回課程。
   - **④清單網址搬到「設定 › 短網址 › 清單卡網址」**：教材卡基本資料不再有「清單網址」。新區塊 `ListUrls`（`app/admin/short-links.tsx`，`GET /admin/list-urls`，只有超級管理員）依系列列出所有教材卡（判斷同 `MATERIAL_LIKE_SQL`）與目前網址，點一列打開共用 `ShortLinkSheet` 修改（舊網址照舊永遠有效）。課程編輯模式的「短網址」列不變。
+
+- **按「編輯」維持捲軸位置、不強制收起區塊（杜杜龍 2026-12-07，取代 2026-11-18「區塊預設收起、只能展開一個」）**：
+  - 教材卡／課程頁切換「瀏覽 ⇄ 編輯 ⇄ 預覽」一律走 `app/course/[id].tsx` 的 `switchMode`：切換前 `captureAnchor()` 記下畫面中間看得到的三列（教材列 `anc-<教材編號>`、區塊標題列 `blk-<區塊編號>`）與它們離捲動區上緣多遠，切換後 `restoreAnchor()` 找同一列把捲軸調回原本高度（`features/courses/scroll-anchor.ts`，只在網頁版作用；原本在最上面就維持最上面）。新增會切換版面的按鈕一律呼叫 `switchMode`，不要直接 `setMode`。
+  - 錨點：`CompactRow` 的 `anchor` 屬性（`material-rows.tsx`、`lesson-list.tsx` 的 ChapterList 已帶）、`BlockEditList` 的區塊標題列與 `EditLessonRows` 每列的 `nativeID`。新增清單列元件時也要帶，否則切換後對不到位置。
+  - 區塊展開：瀏覽時展開的區塊，按「編輯」後照樣展開（`openBlocks` 記住，傳給 `BlockEditList initialOpen`）；編輯模式可同時展開多個區塊（`open` 是 Set），不會自動收起別的。縮圖版面（thumb）維持原本行為。
+
