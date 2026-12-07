@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type AssistMe, type AssistMember, type AssistMembersAll } from "@/api/client";
 import { AssistEditSheet, scopeText } from "@/features/assist/assist-parts";
-import { AssistTable, cellText, sortMembers, yearsOf, type Sort } from "@/features/assist/assist-table";
+import { AssistTable, cellText, sortMembers, type Sort } from "@/features/assist/assist-table";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -13,22 +13,14 @@ import { SheetRow } from "@/ui/sheet-row";
 
 /**
  * 我負責的會員（會員資料協助窗口，杜杜龍 2026-12-08；2026-12-07 改成 D 款表格）：
- * 一次讀完自己負責的全部會員（伺服器每頁 50、最多 1000 位），畫面上依任一欄排序、篩選（中心、上手白金、上手鑽石、會後會小組、獎銜、年資）、搜尋姓名。
+ * 一次讀完自己負責的全部會員（伺服器每頁 50、最多 1000 位），畫面上依任一欄排序、篩選（中心、上手白金、上手鑽石、會後會小組、獎銜）、搜尋姓名。
  * 點一列直接開「協助修改」面板（C 款兩欄）。名單只在這個畫面，不保存、不寫日誌；誰能看誰全由中央判斷。
  */
-type FKey = "center" | "plat" | "diam" | "amg" | "rank" | "years";
+type FKey = "center" | "plat" | "diam" | "amg" | "rank"; // 年資篩選已拿掉（杜杜龍 2026-12-07：沒有這個需求）；年資欄位與排序保留
 type Filters = Partial<Record<FKey, string>>;
-const F_LABEL: Record<FKey, string> = { center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", rank: "獎銜", years: "年資" };
-/** 篩選鈕上的短名稱（六個強制同一列，杜杜龍 2026-12-07）。 */
-const F_SHORT: Record<FKey, string> = { center: "中心", plat: "白金", diam: "鑽石", amg: "會後會", rank: "獎銜", years: "年資" };
-const YEARS: { key: string; label: string; ok: (y: number | null) => boolean }[] = [
-  { key: "0", label: "未滿 1 年", ok: (y) => y !== null && y < 1 },
-  { key: "1", label: "1～3 年", ok: (y) => y !== null && y >= 1 && y < 3 },
-  { key: "3", label: "3～5 年", ok: (y) => y !== null && y >= 3 && y < 5 },
-  { key: "5", label: "5～10 年", ok: (y) => y !== null && y >= 5 && y < 10 },
-  { key: "10", label: "10 年以上", ok: (y) => y !== null && y >= 10 },
-  { key: "none", label: "沒填加入日期", ok: (y) => y === null },
-];
+const F_LABEL: Record<FKey, string> = { center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", rank: "獎銜" };
+/** 篩選鈕上的短名稱（五個強制同一列，杜杜龍 2026-12-07）。 */
+const F_SHORT: Record<FKey, string> = { center: "中心", plat: "白金", diam: "鑽石", amg: "會後會", rank: "獎銜" };
 const PAGE = 200;
 
 export default function AssistMembersScreen() {
@@ -93,9 +85,7 @@ export default function AssistMembersScreen() {
       for (const k of Object.keys(filters) as FKey[]) {
         const v = filters[k];
         if (!v || k === except) continue;
-        if (k === "years") {
-          if (!YEARS.find((y) => y.key === v)?.ok(yearsOf(m.joinDate))) return false;
-        } else if (k === "rank") {
+        if (k === "rank") {
           if (rankGte) {
             if (rankOrder.indexOf(m.rank) < rankOrder.indexOf(v)) return false;
           } else if (m.rank !== v) return false;
@@ -117,7 +107,6 @@ export default function AssistMembersScreen() {
   const chipText = (k: FKey) => {
     const v = filters[k];
     if (!v) return F_LABEL[k];
-    if (k === "years") return `${F_LABEL[k]}：${YEARS.find((y) => y.key === v)?.label ?? v}`;
     if (k === "rank") return `${data?.rankOptions.find((o) => o.value === v)?.label ?? v}${rankGte ? "以上" : ""}`;
     return `${F_LABEL[k]}：${k === "center" ? cellText({ center: v } as AssistMember, "center") : v}`;
   };
@@ -210,7 +199,6 @@ function raw(m: AssistMember, k: FKey): string {
 
 /** 某個篩選的選項與人數（依其他篩選後的名單計算）。 */
 function optionsFor(k: FKey, list: AssistMember[], rankOptions: { value: string; label: string }[]): { key: string; label: string; count: number }[] {
-  if (k === "years") return YEARS.map((y) => ({ key: y.key, label: y.label, count: list.filter((m) => y.ok(yearsOf(m.joinDate))).length }));
   if (k === "rank") return rankOptions.map((o) => ({ key: o.value, label: o.label, count: list.filter((m) => m.rank === o.value).length }));
   const counts = new Map<string, number>();
   for (const m of list) {
