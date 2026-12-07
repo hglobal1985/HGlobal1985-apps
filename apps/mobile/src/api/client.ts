@@ -10,6 +10,7 @@ export type {
   MuxStats,
   PersonCard,
   SharerPhoto,
+  SharerPhotoItem,
   RibbonColor,
   RibbonKey,
   SortGroup,

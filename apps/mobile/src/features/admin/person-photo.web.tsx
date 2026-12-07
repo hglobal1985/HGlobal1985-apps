@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { api, resolveUrl, type SharerPhoto } from "@/api/client";
+import { api, resolveUrl, type SharerPhoto, type SharerPhotoItem } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
@@ -56,10 +56,11 @@ export function PersonPhotoCropSheet({ title, img, crop, busy, onChange, onCance
   );
 }
 
-type Job = { img: HTMLImageElement; crop: Rect; /** 這張就是已存的原始照片：儲存時只更新裁切範圍，不重傳。 */ reuse?: boolean; consumeKey?: string };
+type Job = { img: HTMLImageElement; crop: Rect; /** 要改哪一張正式人物照（沒有＝新增一張）。 */ id?: string; /** 這張就是已存的原始照片：儲存時只更新裁切範圍，不重傳。 */ reuse?: boolean; consumeKey?: string };
 
 /**
  * 分享者的人物封面照（杜杜龍 2026-12-07，「分享者與會員綁定」設定頁）：上傳、從「人物封面照」挑一張、重新調整裁切、移除。
+ * **同一人可以有多張**（杜杜龍 2026-12-07）：上傳／挑選＝新增一張；每張可各自重新裁切或移除；前台每次顯示隨機挑一張。
  * 存成這位分享者的正式人物照：課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它。
  */
 export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; photo: SharerPhoto | null; onChanged: () => void }) {
@@ -68,6 +69,7 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const q = `name=${encodeURIComponent(name)}`;
+  const items = photo?.items ?? [];
   const start = (img: HTMLImageElement, extra?: Partial<Job>) => setJob({ img, crop: squareRect(img), ...extra });
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -84,11 +86,12 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
     setBusy(true);
     try {
       const r = job.crop;
-      await api("PUT", `/admin/sharers/photo?${q}&part=original&crop=${r.x},${r.y},${r.w},${r.h}`, job.reuse ? new Blob([]) : await (await fetch(job.img.src)).blob());
-      await api("PUT", `/admin/sharers/photo?${q}&part=cover`, await cropCompress(job.img, r, config.app.imageMaxSide, config.app.imageQuality / 100));
+      const idq = job.id ? `&id=${encodeURIComponent(job.id)}` : "";
+      const res = await api<{ id: string }>("PUT", `/admin/sharers/photo?${q}${idq}&part=original&crop=${r.x},${r.y},${r.w},${r.h}`, job.reuse ? new Blob([]) : await (await fetch(job.img.src)).blob());
+      await api("PUT", `/admin/sharers/photo?${q}&id=${encodeURIComponent(res.id)}&part=cover`, await cropCompress(job.img, r, config.app.imageMaxSide, config.app.imageQuality / 100));
       await deleteUnusedCover(job.consumeKey);
       setJob(null);
-      flashText("已更新人物封面照");
+      flashText(job.id ? "已更新人物封面照" : "已新增人物封面照");
       onChanged();
     } catch (err) {
       flashText((err as Error).message);
@@ -96,11 +99,12 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
       setBusy(false);
     }
   };
-  const remove = async () => {
-    if (!(await confirmSheet({ title: "移除人物封面照？", message: `「${name}」的人物封面照會刪除；之後改用他最近一堂音檔的封面（沒有就用會員頭像）。`, confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
+  const remove = async (item: SharerPhotoItem, n: number) => {
+    const last = items.length === 1;
+    if (!(await confirmSheet({ title: `移除第 ${n} 張人物封面照？`, message: last ? `這是「${name}」唯一的人物封面照；移除後改用他最近一堂音檔的封面（沒有就用會員頭像）。` : `移除後，「${name}」還有 ${items.length - 1} 張人物封面照會輪流隨機顯示。`, confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
     setBusy(true);
     try {
-      await api("DELETE", `/admin/sharers/photo?${q}`);
+      await api("DELETE", `/admin/sharers/photo?${q}&id=${encodeURIComponent(item.id!)}`);
       onChanged();
     } catch (err) {
       flashText((err as Error).message);
@@ -108,26 +112,39 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
       setBusy(false);
     }
   };
-  const recrop = () =>
-    void loadImageUrl(resolveUrl((photo?.photoUrl ?? photo?.url)!))
-      .then((img) => (photo?.official && photo.photoUrl ? start(img, { crop: photo.photoCrop ?? squareRect(img), reuse: true }) : start(img, photo?.photoCrop ? { crop: photo.photoCrop } : undefined)))
+  const recrop = (item: SharerPhotoItem) =>
+    void loadImageUrl(resolveUrl((item.photoUrl ?? item.url)!))
+      .then((img) => (item.official && item.id && item.photoUrl ? start(img, { id: item.id, crop: item.photoCrop ?? squareRect(img), reuse: true }) : start(img, item.photoCrop ? { crop: item.photoCrop } : undefined)))
       .catch((e: Error) => flashText(e.message));
   return (
     <View style={styles.wrap}>
-      <View style={styles.row}>
-        <PersonAvatar url={photo?.url ?? null} size={72} name={name} />
-        <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-          {photo ? (photo.official ? "人物封面照（在這裡設定的）" : "目前用他最近一堂音檔的封面；在這裡上傳就會改用新的。") : "還沒有人物封面照。"}
-        </AppText>
-      </View>
+      {items.length ? (
+        <>
+          <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>
+          {items.map((it, i) => (
+            <View key={it.id ?? i} style={styles.row}>
+              <PersonAvatar url={it.url} size={64} name={name} />
+              <AppText variant="callout" style={{ flex: 1 }}>{`第 ${i + 1} 張`}</AppText>
+              <Button variant="secondary" label="裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(it)} />
+              <Button variant="ghost" label="移除" icon="trash-outline" disabled={busy} onPress={() => void remove(it, i + 1)} />
+            </View>
+          ))}
+        </>
+      ) : (
+        <View style={styles.row}>
+          <PersonAvatar url={photo?.url ?? null} size={72} name={name} />
+          <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
+            {photo ? "目前用他最近一堂音檔的封面；在這裡上傳就會改用新的（可以放好幾張，每次隨機顯示一張）。" : "還沒有人物封面照（可以放好幾張，每次隨機顯示一張）。"}
+          </AppText>
+        </View>
+      )}
       <View style={styles.buttons}>
-        <Button variant="secondary" label="上傳照片" icon="image-outline" disabled={busy} onPress={() => input.current?.click()} />
+        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" disabled={busy} onPress={() => input.current?.click()} />
         <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} />
-        {photo ? <Button variant="secondary" label="重新調整裁切" icon="crop-outline" disabled={busy} onPress={recrop} /> : null}
-        {photo?.official ? <Button variant="ghost" label="移除" icon="trash-outline" disabled={busy} onPress={remove} /> : null}
+        {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
       </View>
       <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
-      {job ? <PersonPhotoCropSheet title={`${name}的人物封面照`} img={job.img} crop={job.crop} busy={busy} onChange={(crop) => setJob({ ...job, crop })} onCancel={() => setJob(null)} onSave={() => void save()} /> : null}
+      {job ? <PersonPhotoCropSheet title={`${name}的人物封面照${job.id ? `（第 ${items.findIndex((x) => x.id === job.id) + 1} 張）` : "（新增）"}`} img={job.img} crop={job.crop} busy={busy} onChange={(crop) => setJob({ ...job, crop })} onCancel={() => setJob(null)} onSave={() => void save()} /> : null}
     </View>
   );
 }

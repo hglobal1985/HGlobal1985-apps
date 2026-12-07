@@ -76,8 +76,12 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.ok(list.find((x) => x.key === "照片甲")!.photo!.url.includes("lesson%2Fpa1%2Fold.jpg"));
   assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, false);
 
-  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original&crop=1,2,30,30", admin, jpeg)).status, 200);
-  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", admin, jpeg)).status, 200);
+  const up = await call("PUT", "/admin/sharers/photo?name=照片甲&part=original&crop=1,2,30,30", admin, jpeg);
+  assert.equal(up.status, 200);
+  const pid = up.data.id as string;
+  assert.ok(pid);
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", admin, jpeg)).status, 400); // 封面要指定哪一張
+  assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid}`, admin, jpeg)).status, 200);
   const row = (await db.prepare("SELECT photo_key, photo_crop, cover_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ photo_key: string; photo_crop: string; cover_key: string }>())!;
   assert.match(row.photo_key, /^lesson\/sharer\/orig-/);
   assert.match(row.cover_key, /^lesson\/sharer\//);
@@ -86,9 +90,9 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, true);
 
   // 只改裁切（空白內容）不換檔；再上傳一次會刪掉舊檔
-  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original&crop=0,0,40,40", admin, new Uint8Array())).status, 200);
+  assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=original&crop=0,0,40,40&id=${pid}`, admin, new Uint8Array())).status, 200);
   assert.equal((await db.prepare("SELECT photo_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ photo_key: string }>())!.photo_key, row.photo_key);
-  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", admin, jpeg)).status, 200);
+  assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid}`, admin, jpeg)).status, 200);
   assert.ok(!bucket._keys().includes(row.cover_key), "舊的封面檔要刪掉");
 
   // 沒有自己封面的音檔教材：改用正式人物照；有自己封面的維持自己的
@@ -110,10 +114,29 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal(((await call("GET", `/albums/folder?id=${encodeURIComponent(f.id)}`, admin)).data.items as unknown[]).length, 2);
   // 封面庫：人物封面照含正式人物照，原圖（edmUrl）用原始照片
   const lib = (await call("GET", "/admin/cover-library", admin)).data as { people: { id: string; edmUrl: string | null }[]; unused: { key: string }[] };
-  assert.ok(lib.people.some((p) => p.id === "sharer:照片甲" && p.edmUrl?.includes("orig-")));
+  assert.ok(lib.people.some((p) => p.id === `sharer:${pid}` && p.edmUrl?.includes("orig-")));
   assert.ok(!lib.unused.some((u) => u.key.startsWith("lesson/sharer/")), "使用中的人物照不能被當成未使用");
 
-  // 移除：檔案一起刪，退回最近一堂音檔的封面
+  // 一人可以多張（杜杜龍 2026-12-07）：再新增一張，兩張都列出、每次讀取隨機挑一張
+  const up2 = await call("PUT", "/admin/sharers/photo?name=照片 甲&part=original", admin, jpeg);
+  const pid2 = up2.data.id as string;
+  assert.ok(pid2 && pid2 !== pid);
+  assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid2}`, admin, jpeg)).status, 200);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM sharer_photos WHERE name_key = '照片甲'").first<{ n: number }>())!.n, 2);
+  const two = ((await call("GET", "/admin/sharers", admin)).data.sharers as { key: string; photo: { url: string; urls: string[]; items: { id: string }[] } }[]).find((x) => x.key === "照片甲")!.photo;
+  assert.deepEqual(two.items.map((x) => x.id), [pid, pid2]);
+  assert.equal(two.urls.length, 2);
+  assert.ok(two.urls.includes(two.url));
+  const seen = new Set<string>();
+  for (let i = 0; i < 30; i++) seen.add(((await call("GET", "/admin/sharer-photo?name=照片甲", admin)).data.url as string));
+  assert.equal(seen.size, 2, "每次讀取隨機挑一張");
+  const card = ((await call("GET", "/people/list", admin)).data.people as { key: string; photoUrls: string[] }[]).find((x) => x.key === "照片甲")!;
+  assert.equal(card.photoUrls.length, 2);
+  // 只刪其中一張
+  assert.equal((await call("DELETE", `/admin/sharers/photo?name=照片甲&id=${pid2}`, admin)).status, 200);
+  assert.deepEqual((await db.prepare("SELECT id FROM sharer_photos WHERE name_key = '照片甲'").all<{ id: string }>()).results.map((r) => r.id), [pid]);
+
+  // 移除全部：檔案一起刪，退回最近一堂音檔的封面
   assert.equal((await call("DELETE", "/admin/sharers/photo?name=照片甲", admin)).status, 200);
   assert.ok(!bucket._keys().some((k) => k.startsWith("lesson/sharer/")));
   list = (await call("GET", "/admin/sharers", admin)).data.sharers;

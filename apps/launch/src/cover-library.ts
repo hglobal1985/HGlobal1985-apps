@@ -75,7 +75,7 @@ export async function listInUseCards(db: D1Database): Promise<InUseCard[]> {
     // 人物封面照的 edmKey 放原始照片（保留原始尺寸）：挑選時用原圖重新裁切，畫質不會越存越差。
     db.prepare("SELECT l.id AS id, l.title AS title, l.sharer AS sharer, l.cover_key, l.photo_key, l.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.sharer, l.title LIMIT 300"),
     // 「分享者與會員綁定」設定的正式人物照（杜杜龍 2026-12-07）：和音檔封面一起列在「人物封面照」。
-    db.prepare("SELECT name_key AS id, sharer_name AS sharer, cover_key, photo_key, art_version AS v FROM sharer_photos WHERE cover_key IS NOT NULL ORDER BY sharer_name"),
+    db.prepare("SELECT id, sharer_name AS sharer, cover_key, photo_key, art_version AS v FROM sharer_photos WHERE cover_key IS NOT NULL ORDER BY sharer_name, updated_at"), // 一人可以多張（2026-12-07）
   ]);
   const cards: InUseCard[] = [];
   for (const r of official!.results as { id: string; sharer: string; cover_key: string; photo_key: string | null; v: number }[]) cards.push({ kind: "person", id: `sharer:${r.id}`, title: `${r.sharer}｜人物封面照`, edmKey: r.photo_key, coverKey: r.cover_key, version: r.v });
