@@ -122,11 +122,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [modeBeforeCat, setModeBeforeCat] = useState<CourseViewMode | null>(null);
   const pickCategory = (vs: string[]) => {
     setSelCats(vs);
+    if (vs.length) setBrandSel(null); // 分類和品牌只能二選一（杜杜龍 2026-12-07）
     if (vs.length && mode !== "chapter") {
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
-    } else if (!vs.length && modeBeforeCat) {
+    } else if (!vs.length && !brandSel && modeBeforeCat) {
       setMode(modeBeforeCat);
       flashMode(modeBeforeCat, c.accent);
       setModeBeforeCat(null);
@@ -157,10 +158,19 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   };
   const pickBrand = (id: string | null) => {
     setBrandSel(id);
-    if (id && mode !== "chapter") {
+    // 分類和品牌只能二選一（杜杜龍 2026-12-07）：選了品牌就清掉分類（不動模式，品牌一樣看「單元」）。
+    if (id && selCats.length) {
+      setSelCats([]);
+      syncUrl("", ALL);
+    }
+    if (id && mode !== "chapter" && !selCats.length) {
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
+    } else if (!id && !selCats.length && modeBeforeCat) {
+      setMode(modeBeforeCat);
+      flashMode(modeBeforeCat, c.accent);
+      setModeBeforeCat(null);
     }
   };
   // 「寰宇教育中心」專區：點中心卡片＝進入該中心的專屬頁。
