@@ -54,7 +54,7 @@ export function Button({
     >
       <View style={styles.row}>
         {loading ? <LoadingLadybug size={28} /> : icon ? <Icon name={icon} color={look.fg} size={18} /> : null}
-        <AppText variant="headline" numberOfLines={1} style={{ color: look.fg }}>
+        <AppText variant="headline" numberOfLines={1} style={{ color: look.fg, flexShrink: 1 }}>
           {label}
         </AppText>
       </View>
@@ -71,5 +71,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  // maxWidth＋文字 flexShrink：標籤太長時在按鈕內以「…」截斷，不再超出按鈕兩側被切掉（2026-12-08 統計頁「登記這台裝置」按鈕）。
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, maxWidth: "100%" },
 });

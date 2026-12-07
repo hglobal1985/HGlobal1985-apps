@@ -5,17 +5,20 @@ import { createTestDb } from "./sqlite-d1.ts";
 
 const DELAY = 40;
 let calls = 0;
+let t0 = 0;
+const who = () => (new Error().stack ?? '').split('\n').filter((l) => l.includes('/src/') && !l.includes('_rounds')).slice(0, 3).map((l) => /at (?:async )?([\w.<>]+) /.exec(l)?.[1] ?? '?').join('<-');
+const rnd = () => `R${String(Math.round((Date.now() - t0) / DELAY)).padStart(2)}`; // 這個查詢是在第幾趟開始的（同一趟＝同時送出）
 const log: string[] = [];
 const sleep = () => new Promise((r) => setTimeout(r, DELAY));
 function slow(db: D1Database): D1Database {
   const wrap = (st: D1PreparedStatement, sql: string): D1PreparedStatement => ({
     ...st,
     bind: (...v: unknown[]) => wrap(st.bind(...v), sql),
-    first: async <T,>() => { calls++; log.push(sql.slice(0, 90)); await sleep(); return st.first<T>(); },
-    all: async <T,>() => { calls++; log.push(sql.slice(0, 90)); await sleep(); return st.all<T>(); },
-    run: async () => { calls++; log.push(sql.slice(0, 90)); await sleep(); return st.run(); },
+    first: async <T,>() => { calls++; log.push(`${rnd()} ${sql.slice(0, 60)} ⟵ ${who()}`); await sleep(); return st.first<T>(); },
+    all: async <T,>() => { calls++; log.push(`${rnd()} ${sql.slice(0, 60)} ⟵ ${who()}`); await sleep(); return st.all<T>(); },
+    run: async () => { calls++; log.push(`${rnd()} ${sql.slice(0, 60)} ⟵ ${who()}`); await sleep(); return st.run(); },
   } as D1PreparedStatement);
-  return { prepare: (sql: string) => wrap(db.prepare(sql), sql), batch: async (s: D1PreparedStatement[]) => { calls++; log.push(`BATCH x${s.length}`); await sleep(); return db.batch(s); } } as D1Database;
+  return { prepare: (sql: string) => wrap(db.prepare(sql), sql), batch: async (s: D1PreparedStatement[]) => { calls++; log.push(`${rnd()} BATCH x${s.length}`); await sleep(); return db.batch(s); } } as D1Database;
 }
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -68,7 +71,7 @@ const only = process.argv.slice(2).find((a) => a.startsWith("/"));
 const probe = async (label: string, path: string, token?: string, method = "GET", body?: unknown) => {
   if (only && !path.startsWith(only)) return;
   calls = 0; log.length = 0;
-  const t = Date.now();
+  const t = Date.now(); t0 = t;
   const r = await call(envSlow, method, path, token, body);
   const ms = Date.now() - t;
   console.log(`${String(Math.round(ms / DELAY)).padStart(3)} 趟  ${String(calls).padStart(3)} 次查詢  ${r.status}  ${label} ${method} ${path}`);

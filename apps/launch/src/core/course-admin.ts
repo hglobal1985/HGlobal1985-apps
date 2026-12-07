@@ -395,6 +395,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const s = ctx.session;
   // 這一頁需要的資料全部同時查（2026-11-21 載入速度優化：以前一個查完才查下一個，課程頁要等 12 趟資料庫來回）。
   // 權限、可見範圍的判斷仍在查完之後才做，查到的資料不會外流。
+  const brandsP = loadBrands(ctx.db); // 品牌只查一次：loadBlocks 也要用（2026-12-08 深度健康檢查，原本各查一次）
   const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks, singleSeries] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(id).first<CourseRow>(),
     s ? rightsOf(ctx) : Promise.resolve(null),
@@ -408,8 +409,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
     seriesSlugMap(ctx.db),
-    loadBrands(ctx.db),
-    loadBlocks(ctx.db),
+    brandsP,
+    loadBlocks(ctx.db, brandsP),
     singleSeriesSet(ctx.db),
   ]);
   // 未登入的訪客：只有「完全公開」且已上架的課程可以看；其他一律要求登入。
@@ -422,20 +423,21 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   if (row.status !== "published" && !manages && !archivedForMe) return fail(404, "not_found", "找不到這門課程");
   // 誰可以瀏覽：不在範圍內的登入者（管理者、已報名／審核中／學習過的除外）看不到這門課。
   if (!manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row)) return fail(404, "not_found", "找不到這門課程");
+  // 組網址與封面用的共用資料（lockStateOf、summarize 都會讀 ctx，要在這些之前先放好）。
+  ctx.centerSlugs = centerSlugs;
+  ctx.seriesSlugs = seriesSlugs;
+  ctx.singleSeries = singleSeries;
+  ctx.brands = brands;
+  ctx.blocks = blocks;
   const completed = new Set(done.results.map((r) => r.lesson_id));
   // 音檔封面＝分享者的人物照，**每次顯示都隨機挑一張**（杜杜龍 2026-12-07：前台每次看到的人物照片都要隨機，才有新鮮感）：
   // 照片池＝「分享者與會員綁定」設定的人物照＋這位分享者所有音檔上傳的封面；這堂自己上傳的封面也只是池裡的一張，不再固定。
   const sharerCover = new Map<string, string[]>();
   // 已綁定會員的分享者：教材沒手動填獎銜／職稱時，前台自動顯示中央會員資料（手動永遠優先；只回 autoRankName／autoTitle，不動原欄位，編輯畫面才不會把自動值存進去）。
-  const autoInfo = await autoSharerInfo(ctx.db, ctx.env, lessons.results.filter((l) => l.sharer && (!l.sharer_rank || !l.sharer_title)).map((l) => l.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
+  // 資料庫來回趟數（2026-12-08 深度健康檢查）：下面這幾組互不相依的查詢（分享者資料、連結區塊、報名資格）一起送出，不再一組等一組。
+  const autoP = autoSharerInfo(ctx.db, ctx.env, lessons.results.filter((l) => l.sharer && (!l.sharer_rank || !l.sharer_title)).map((l) => l.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
   const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && l.sharer).map((l) => l.sharer))];
-  if (needSharers.length) {
-    const photos = await sharerPhotos(ctx.db, needSharers.map((n) => sharerKey(n.trim())));
-    for (const n of needSharers) {
-      const p = photos.get(sharerKey(n.trim()));
-      if (p?.urls.length) sharerCover.set(n, p.urls);
-    }
-  }
+  const sharerPhotosP = needSharers.length ? sharerPhotos(ctx.db, needSharers.map((n) => sharerKey(n.trim()))) : Promise.resolve(null);
   // 連結區塊（品牌資訊卡，杜杜龍 2026-11-18）：這個區塊的內容與封面來自另一份清單的區塊——把來源區塊底下的項目接在區塊標題後面，編輯、排序、播放都回到來源清單。
   type LRow = (typeof lessons.results)[number] & { src?: string };
   const lessonRows: LRow[] = [];
@@ -445,7 +447,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const photoKeyOf = new Map<string, string>(); // 區塊 → 放照片的區塊編號（課程開放區塊照片時才有；杜杜龍 2026-11-24）
   if (row.block_photos === 1) for (const l of lessons.results) if (l.kind === "section" && !l.link_block_id) photoKeyOf.set(l.id, l.id);
   // 連結區塊（只有品牌卡有）：每個連結區塊各自的來源一起查，再依原本順序接回去。
-  const linked = await Promise.all(
+  const linkedP = Promise.all(
     lessons.results.map(async (l) => {
       if (!l.link_block_id) return null;
       const sec = await ctx.db.prepare("SELECT s.course_id, s.position, c.series, c.cover_key AS ckey, c.art_version AS cver, c.block_photos AS bp FROM lessons s JOIN courses c ON c.id = s.course_id WHERE s.id = ? AND s.kind = 'section'").bind(l.link_block_id).first<{ course_id: string; position: number; series: string | null; ckey: string | null; cver: number; bp: number }>();
@@ -460,6 +462,14 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       return { sec, items, art };
     }),
   );
+  const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
+  const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations]] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP]);
+  if (sharerPhotoMap) {
+    for (const n of needSharers) {
+      const p = sharerPhotoMap.get(sharerKey(n.trim()));
+      if (p?.urls.length) sharerCover.set(n, p.urls);
+    }
+  }
   lessons.results.forEach((l, i) => {
     lessonRows.push(l);
     const hit = linked[i];
@@ -475,7 +485,29 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     else if (sec.ckey) linkCover.set(l.id, pubUrl(sec.ckey, sec.cver)); // 系列沒有封面時用來源課程自己的封面（成交百寶箱，杜杜龍 2026-11-24）
   });
   // 其他教材的外部連結（每個教材一條）：類型給所有人（畫面顯示官方 Logo），網址只給有權限看的人。
-  const linkRows = { results: sourceCourses.length ? [...ownLinks, ...(await linkRowsOf(ctx.db, sourceCourses))] : ownLinks };
+  // 來源課程的附件連結、區塊照片、來源的鎖定狀態：三組互不相依，同時送出（2026-12-08）。
+  const photoKeys = [...new Set(photoKeyOf.values())];
+  const srcIds = [...new Set(sourceCourses)];
+  const [moreLinks, photoRes, srcLock] = await Promise.all([
+    sourceCourses.length ? linkRowsOf(ctx.db, sourceCourses) : Promise.resolve([]),
+    photoKeys.length
+      ? ctx.db
+          .prepare(`SELECT cm.id, cm.owner_key, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.folder_id, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.owner_kind = 'course' AND cm.scope = 'cover' AND cm.owner_key IN (${photoKeys.map(() => "?").join(",")}) ORDER BY cm.owner_key, cm.position`)
+          .bind(...photoKeys)
+          .all<{ id: string; owner_key: string; folder_id: string | null; scene_text: string; ocr_text: string; uploader_name: string | null; uploader_avatar: string | null; scope: CoverScope; kind: "image" | "video"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number }>()
+      : Promise.resolve({ results: [] as { id: string; owner_key: string; folder_id: string | null; scene_text: string; ocr_text: string; uploader_name: string | null; uploader_avatar: string | null; scope: CoverScope; kind: "image" | "video"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number }[] }),
+    (async () => {
+      // 連結區塊的來源課程各自的鎖定狀態（杜杜龍 2026-11-24）：連結過來的教材與照片，用來源課程最新的報名資格設定判斷。
+      const lock = new Map<string, LockState>();
+      if (!srcIds.length) return lock;
+      const srcRows = (await Promise.all(srcIds.map((sid) => ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(sid).first<CourseRow>()))).filter((r): r is CourseRow => !!r);
+      const srcElig = await eligibilityFor(s, rankMap, [...new Set(srcRows.map((r) => r.min_rank_code).filter((c) => c !== "none"))]);
+      const states = await Promise.all(srcRows.map((r) => lockStateOf(ctx, r, rankMap, state, rights, srcElig)));
+      srcRows.forEach((r, i) => lock.set(r.id, states[i]!));
+      return lock;
+    })(),
+  ]);
+  const linkRows = { results: sourceCourses.length ? [...ownLinks, ...moreLinks] : ownLinks };
   const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number }>();
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
   for (const r of linkRows.results) if (!linkOf.has(r.lesson_id)) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0 });
@@ -484,37 +516,16 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     const n = { chapter: 0, material: 0 };
     for (const l of lessonRows) groupPos.set(l.id, l.kind === "section" ? 0 : ++n[l.kind === "material" ? "material" : "chapter"]);
   }
-  ctx.centerSlugs = centerSlugs;
-  ctx.seriesSlugs = seriesSlugs;
-  ctx.singleSeries = singleSeries;
-  ctx.brands = brands;
-  ctx.blocks = blocks;
   // 區塊照片（杜杜龍 2026-11-24）：開放的課程，每個區塊帶出自己的照片（cover_media，owner_key＝區塊編號；連結區塊用來源區塊）。
   if (row.block_photos === 1 && ctx.defer) kickFilePhotos(ctx.env, ctx.defer);
   const photosOf = new Map<string, CoverMediaItem[]>();
-  const photoKeys = [...new Set(photoKeyOf.values())];
-  if (photoKeys.length) {
-    const { results } = await ctx.db
-      .prepare(`SELECT cm.id, cm.owner_key, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.folder_id, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.owner_kind = 'course' AND cm.scope = 'cover' AND cm.owner_key IN (${photoKeys.map(() => "?").join(",")}) ORDER BY cm.owner_key, cm.position`)
-      .bind(...photoKeys)
-      .all<{ id: string; owner_key: string; folder_id: string | null; scene_text: string; ocr_text: string; uploader_name: string | null; uploader_avatar: string | null; scope: CoverScope; kind: "image" | "video"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number }>();
-    for (const r of results) photosOf.set(r.owner_key, [...(photosOf.get(r.owner_key) ?? []), coverItem(r)]);
-  }
-  const [eligibility, canRoster, registrations] = await Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
+  for (const r of photoRes.results) photosOf.set(r.owner_key, [...(photosOf.get(r.owner_key) ?? []), coverItem(r)]);
   const summaryNow = summarize(row, ctx, rankMap, state, eligibility);
   const watchFree = summaryNow.watchFree;
   const admin = manages;
   // 免費課程後來才加上獎銜限制：先前自動完成的報名不算資格，不符合的人看不到章節內容（杜杜龍 2026-11-18）。
   const rankLocked = !admin && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !summaryNow.eligible;
   const lockedAll = !state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
-  // 連結區塊的來源課程各自的鎖定狀態（杜杜龍 2026-11-24）：連結過來的教材與照片，用來源課程最新的報名資格設定判斷。
-  const srcLock = new Map<string, LockState>();
-  const srcIds = [...new Set(sourceCourses)];
-  if (srcIds.length) {
-    const srcRows = (await Promise.all(srcIds.map((sid) => ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(sid).first<CourseRow>()))).filter((r): r is CourseRow => !!r);
-    const srcElig = await eligibilityFor(s, rankMap, [...new Set(srcRows.map((r) => r.min_rank_code).filter((c) => c !== "none"))]);
-    for (const r of srcRows) srcLock.set(r.id, await lockStateOf(ctx, r, rankMap, state, rights, srcElig));
-  }
   const lockOf = (l: { id: string; src?: string }): LockState | undefined => srcLock.get(l.src ?? sourceCourseOf.get(l.id) ?? "");
   return {
     ...summaryNow,
