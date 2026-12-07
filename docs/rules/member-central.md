@@ -193,5 +193,5 @@
 ## 會員職務指派頁：隨打即搜、名片詳細資料（杜杜龍 2026-12-06）
 - 搜尋姓名不用按鈕，停手 0.4 秒自動查；1 個字也要有結果（後端 `GET /staff-roles?q=一個字` 逐一到各中心名單找，再合併有職務的人與本名比對）。
 - 每列：點名片→「會員資料」面板（`GET /staff-roles/member/:id`，本名、中心、獎銜、職稱，即時讀、不保存）；右側兩顆圖示＝修改職務、前往個人頁（`/people?sub=`）。
-- 修改獎銜、職稱、教育系統、中心要等中央開放介面（`docs/central-request-member-edit.md`）；權限：中心審核員只能改獎銜／職稱，超級管理員與寰宇秘書可改全部。
+- 修改資料（串接指令 2026-12-07.1/.2）：`PUT /staff-roles/member/:id` 轉送中央 `PUT /v1/eligibility/members/{id}/profile`（本人 Token；rank、job_title、education_system、education_center）。誰能改全由中央判斷，前端不自己猜，只顯示 403「沒有權限」；422 依 details.reason 顯示中文。單字搜尋已改成直接問中央（q 1～30 字）。`INTEGRATED_VERSION` ＝ 2026-12-07.2。
 - 「本名＋頭像＋中心」已套用到：職務指派頁、綁定會員面板、分享者姓名的關聯詞、通知頁審核卡（`PersonLine`；審核卡頭像由 `withLegalNames` 補 `memberAvatar`，即時讀不保存）。新增會員清單一律用 `PersonLine`。

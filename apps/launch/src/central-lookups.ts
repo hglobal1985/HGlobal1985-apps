@@ -393,3 +393,26 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
   memo.set(`av:${sub}`, { value: out, until: Date.now() + ttl });
   return out;
 }
+
+/** 單一會員的「教育系統」文字（職務指派頁詳細資料用；即時讀、不快取不保存；沒勾欄位或失敗回空字串）。 */
+export async function lookupEducationSystem(secret: string | undefined, sub: string): Promise<string> {
+  if (!secret) return "";
+  const token = await serviceToken(secret);
+  if (!token) return "";
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["education_system"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (!res.ok) return "";
+    const b = (await res.json().catch(() => null)) as { members?: { fields?: Record<string, unknown> }[] } | null;
+    const v = b?.members?.[0]?.fields?.education_system;
+    const t = typeof v === "string" ? v : v && typeof v === "object" ? String((v as Record<string, unknown>).label ?? (v as Record<string, unknown>).value ?? "") : "";
+    return t.trim().slice(0, 60);
+  } catch {
+    return "";
+  }
+}
