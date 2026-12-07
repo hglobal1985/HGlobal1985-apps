@@ -326,9 +326,9 @@ export const hostCenterOf = (hostUnit: string) => splitCats(hostUnit).find((x) =
 /** 教材的外部連結與上傳檔案（每個教材一條，依建立順序）。 */
 export function linkRowsOf(db: D1Database, courseIds: string[]) {
   return db
-    .prepare(`SELECT id, lesson_id, att_type, link_url, kind FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
+    .prepare(`SELECT id, lesson_id, att_type, link_url, kind, size FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
     .bind(...courseIds)
-    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string }>()
+    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string; size: number | null }>()
     .then((r) => r.results);
 }
 /** 連結區塊的來源：來源清單裡，那個區塊之後、下一個區塊之前的項目。 */
@@ -473,9 +473,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   });
   // 其他教材的外部連結（每個教材一條）：類型給所有人（畫面顯示官方 Logo），網址只給有權限看的人。
   const linkRows = { results: sourceCourses.length ? [...ownLinks, ...(await linkRowsOf(ctx.db, sourceCourses))] : ownLinks };
-  const linkOf = new Map<string, { type: AttachmentType; url: string }>();
+  const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number }>();
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id)) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? "") });
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id)) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0 });
   const groupPos = new Map<string, number>();
   {
     const n = { chapter: 0, material: 0 };
@@ -560,6 +560,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(l.kind === "material" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
       ...(l.kind === "material" && !l.is_full && linkOf.get(l.id) ? { openNew: l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
+      ...(l.kind === "material" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}), // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
       ...(l.kind === "material" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
       // 影片來源只給管理員（編輯用）；學員一律透過 playback API 取得授權後的播放資訊。
       ...(admin ? { media: { type: l.media_type, ref: l.media_ref } } : {}),

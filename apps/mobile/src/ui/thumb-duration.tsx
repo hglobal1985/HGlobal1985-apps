@@ -10,8 +10,8 @@ const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object
  * 強制單行、不可出現「…」：依縮圖寬度自動縮小字體（網頁不支援 adjustsFontSizeToFit，所以自己用字數估寬度算字級；App 另加 adjustsFontSizeToFit）。
  * 搜尋結果的單元列（超派 `ChapterList`、至尊 `ElderChapterRow`）共用；放在縮圖容器（relative、overflow hidden）裡，沒有長度（0）不顯示。
  */
-export function ThumbDuration({ minutes, big = false, left = false, reserveRight = 0 }: { minutes: number | null | undefined; /** 至尊模式（縮圖大）用大一點的字。 */ big?: boolean; /** 靠左下角（右下角已有別的標記，例如區塊的教材數膠囊）。 */ left?: boolean; /** 右側要留給別的標記的寬度（px，靠左時用）。 */ reserveRight?: number }) {
-  const text = minutesText(minutes);
+export function ThumbDuration({ minutes, text: given, big = false, left = false, reserveRight = 0 }: { minutes?: number | null | undefined; /** 直接給要顯示的字（例如檔案大小 `sizeText`）；給了就不用 minutes。 */ text?: string; /** 至尊模式（縮圖大）用大一點的字。 */ big?: boolean; /** 靠左下角（右下角已有別的標記，例如區塊的教材數膠囊）。 */ left?: boolean; /** 右側要留給別的標記的寬度（px，靠左時用）。 */ reserveRight?: number }) {
+  const text = given || minutesText(minutes);
   const [w, setW] = useState(0);
   if (!text) return null;
   const base = big ? 18 : 12;

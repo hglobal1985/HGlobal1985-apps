@@ -7,7 +7,8 @@ import { useThumb } from "@/lib/thumb";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { TYPE_INFO } from "@/features/link-types";
-import { eventDays, minutesText, sharerList } from "@/features/format";
+import { eventDays, minutesText, sharerList, sizeText } from "@/features/format";
+import { LeadCaption } from "@/ui/lead-caption";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
@@ -57,11 +58,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
       {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />}
-      {!playing && !link && !lesson.full && lesson.ready && !lesson.locked && lesson.minutes > 0 ? (
-        <AppText variant="caption" tone="muted" numberOfLines={1} ellipsizeMode="clip" style={{ fontSize: 10, lineHeight: 12, marginTop: 1, width: Math.round(66 * UI_SCALE), marginHorizontal: -Math.round(12 * UI_SCALE), textAlign: "center" }}>
-          {minutesText(lesson.minutes)}
-        </AppText>
-      ) : null}
+      {!playing && !lesson.full && lesson.ready && !lesson.locked ? <LeadCaption text={!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)} /> : null}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
@@ -72,6 +69,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       courseId={course.id}
       locked={lesson.locked}
       minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
+      fileBytes={!lesson.full && lesson.ready ? lesson.fileBytes : 0}
       style={{ alignSelf: "flex-start", marginTop: 2 }}
     >
       {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null}
