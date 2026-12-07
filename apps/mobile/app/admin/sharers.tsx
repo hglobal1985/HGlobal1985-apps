@@ -36,7 +36,7 @@ export default function SharersScreen() {
   };
   const confirmOne = async (s: Suggestion, i: number) => {
     const m = s.candidates[i]!;
-    if (!(await confirmAsk("確認綁定", `把分享者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
+    if (!(await confirmAsk("確認綁定", `把上台者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
     try {
       await link(s.name, m.sub, m.name);
       setDone((d) => new Set(d).add(s.key));
@@ -50,7 +50,7 @@ export default function SharersScreen() {
   const unique = shown.filter((s) => s.candidates.length === 1);
   const confirmAll = async () => {
     if (!unique.length || busy) return;
-    if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的分享者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
+    if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的上台者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
     setBusy(true);
     let ok = 0;
     for (const s of unique) {
@@ -87,7 +87,7 @@ export default function SharersScreen() {
       </AppText>
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
-        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與分享者名字完全相同的會員）。</AppText> : null}
+        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與上台者名字完全相同的會員）。</AppText> : null}
         {unique.length ? <Button label={`一次確認「只有一位候選」的 ${unique.length} 位`} icon="checkmark-done-outline" loading={busy} disabled={busy} onPress={() => void confirmAll()} fullWidth /> : null}
         {shown.map((s) => (
           <Card key={s.key} style={{ gap: space.xs }}>
@@ -104,10 +104,10 @@ export default function SharersScreen() {
           </Card>
         ))}
       </Section>
-      <Section title="分享者統計">
+      <Section title="上台者統計">
         <View style={styles.head}>
           {[
-            ["分享者", all.length],
+            ["上台者", all.length],
             ["已綁定會員", all.filter((r) => r.link).length],
             ["教材出現次數", totalLessons],
           ].map(([k, v]) => (
@@ -119,10 +119,10 @@ export default function SharersScreen() {
         </View>
         <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "all", label: "全部" }, { key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }]} />
       </Section>
-      <Section title={`所有分享者（${rows.length}）`}>
+      <Section title={`所有上台者（${rows.length}）`}>
         {list.loading && !list.data ? <LoadingView /> : null}
         {list.error ? <AppText tone="danger">{list.error}</AppText> : null}
-        {list.data && !rows.length ? <EmptyState icon="people-outline" title="還沒有任何分享者" /> : null}
+        {list.data && !rows.length ? <EmptyState icon="people-outline" title="還沒有任何上台者" /> : null}
         {rows.map((r) => (
           <Card key={r.key} style={{ gap: space.xs }}>
             <View style={styles.head}>

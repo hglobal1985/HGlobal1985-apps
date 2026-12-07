@@ -37,7 +37,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
   }, [q]);
   const pick = async (m: MemberHit) => {
     if (busy) return;
-    if (!(await confirmAsk("綁定會員", `把分享者「${name}」綁定給會員「${m.name}」${m.center ? `（${centerTitle(m.center)}）` : ""}？之後他分享過的課程，他本人不用審核就能看全部教材，並出現「我的上台」。`, "綁定"))) return;
+    if (!(await confirmAsk("綁定會員", `把上台者「${name}」綁定給會員「${m.name}」${m.center ? `（${centerTitle(m.center)}）` : ""}？之後他分享過的課程，他本人不用審核就能看全部教材，並出現「我的上台」。`, "綁定"))) return;
     setBusy(true);
     try {
       await api("POST", "/admin/sharers/link", { name, memberSub: m.sub, memberName: m.name });
