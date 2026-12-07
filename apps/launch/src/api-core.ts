@@ -12,3 +12,4 @@ export * from "./core/library.ts";
 export * from "./core/keywords.ts";
 export * from "./core/sharers.ts";
 export * from "./core/reconcile.ts";
+export * from "./core/short-rules.ts";

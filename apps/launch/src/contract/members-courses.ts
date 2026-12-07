@@ -95,7 +95,9 @@ export type SeriesArt = { series: string; edmUrl: string; coverUrl: string | nul
 /** 沒有系列的課程卡一律放進這個系列：只有超級管理員看得到（杜杜龍 2026-11-19）。清單卡沒有系列照舊直接在第一層。 */
 export const UNCATEGORIZED = "未分類";
 /** 系列的設定（標題只改顯示，不動識別名稱 series）。 */
-export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string };
+/** 課程清單類型（杜杜龍 2026-12-07）：shorts 短片類、mixed 混合類（預設）、theme 主題類。 */
+export type ListType = "mixed" | "shorts" | "theme";
+export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 課程清單類型（不是 mixed＝整個系列的教材卡都照它）。 */ listType: ListType; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string };
 
 export type EnrollmentState = "opened" | "pending" | null;
 
@@ -207,8 +209,11 @@ export type CourseSummary = {
   blockPhotos: boolean;
   /** 中心課程：只在「寰宇教育中心」頁出現，不在「全部課程」出現。 */
   centerCourse: boolean;
-  /** 短片專輯：這門課的章節與影音教材在「單元」頁歸類為短片。 */
+  /** 有效的課程清單類型是「短片類」（舊欄位相容；新程式看 listType／seriesListType）。 */
   isShorts: boolean;
+  /** 課程清單類型（杜杜龍 2026-12-07）：教材卡自己的設定；系列卡的設定不是 mixed 時以系列為準。 */
+  listType: ListType;
+  seriesListType: ListType;
   /** 清單卡（杜杜龍 2026-11-16）：只有「其他教材」，沒有章節、時間地點、費用、主講人；影片教材在 App 內播放並計入學習進度。 */
   isList: boolean;
   /** 課程唯一網址路徑（系列縮寫/編號 或 中心縮寫/編號）；沒有時為 null，用 /course/流水號。 */
@@ -337,6 +342,9 @@ export type Lesson = {
   isSpeaker?: boolean;
   /** 總結與銷售課程（每門課最多一堂，與主講人互斥；用於「全部課程 > 單元」篩選）。 */
   isSummary?: boolean;
+  /** 短片（杜杜龍 2026-12-07，只有影片教材有）：自己的標記（自動判斷或手動）；shortManual＝管理員手動改過（自動規則不再改它）。 */
+  isShort?: boolean;
+  shortManual?: boolean;
   /** 其他教材的外部連結：類型（畫面用官方 Logo）與網址。網址只給有權限看的人（鎖定的課程不給）；沒有連結（舊教材、完整版）沒有這兩個欄位。 */
   /** 開新視窗下載（勾選的教材集中在「下載」分類；檔案直接跳下載、網址開新網頁）。 */
   openNew?: boolean;

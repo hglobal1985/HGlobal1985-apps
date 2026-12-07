@@ -1,0 +1,96 @@
+import type { ListType } from "../contract.ts";
+import type { D1Database } from "../d1.ts";
+
+/**
+ * 教材自動分類規則（杜杜龍 2026-12-07，全站唯一一份）：
+ *
+ * 【短片】一個教材是不是短片：
+ * - 自動：只有一個影片來源（YouTube／Mux；音檔不算）、片長未滿門檻（預設 15 分鐘，設定頁可改）、
+ *   不是「同一支影片裁切成多段」（自己有起訖秒數，或同一支影片在別處被裁切過的都不算）。
+ *   新匯入、上傳、換影片後自動判斷（改教材時立刻算該課程，另外每 10 分鐘全站補算一次）。
+ * - 手動：管理員在教材編輯面板勾／取消「短片」＝ short_manual = 1，自動規則不再改它；
+ *   設定頁「重新掃描」時先預覽，手動改過而結果不同的會列出來，由杜杜龍選「保留」或「覆蓋」。
+ *
+ * 【課程清單類型】list_type：mixed 混合類（預設）、shorts 短片類、theme 主題類。
+ * - 系列卡設定優先（不是混合類時，整個系列的教材卡都照系列）；否則看教材卡自己的設定。
+ * - 短片類：底下所有影片一律算短片（不看片長）；主題類：底下所有教材一律算主題。強制的勾勾在編輯面板變灰色、不能取消。
+ */
+export const LIST_TYPES: ListType[] = ["shorts", "mixed", "theme"];
+export const LIST_TYPE_LABEL: Record<ListType, string> = { shorts: "短片類", mixed: "混合類", theme: "主題類" };
+export const listTypeOf = (v: unknown): ListType => (v === "shorts" || v === "theme" ? v : "mixed");
+
+export const SHORT_DEFAULT_MINUTES = 15;
+const KEY = "short_rule";
+
+/** 有效的課程清單類型（SQL；c＝courses 的別名）：系列不是混合類就用系列的，否則用教材卡自己的。 */
+export const effListTypeSql = (c: string) => `COALESCE(NULLIF((SELECT s.list_type FROM series_settings s WHERE s.series = ${c}.series AND ${c}.series <> ''), 'mixed'), ${c}.list_type)`;
+
+/** 影片教材（可以是短片的教材）：章節或教材、不是自動多出的完整版、YouTube／Mux 且有來源。 */
+export const videoLessonSql = (l: string) => `(${l}.kind IN ('chapter', 'material') AND ${l}.is_full = 0 AND ${l}.media_type IN ('youtube', 'mux') AND ${l}.media_ref IS NOT NULL)`;
+
+/** 自動規則（SQL 條件；l＝lessons 的別名；分鐘數是整數，片長以無條件進位的分鐘存，所以「未滿 15 分鐘」＝ ≤ 15）。 */
+export function autoShortSql(l: string, minutes: number): string {
+  const m = Math.max(1, Math.min(600, Math.floor(minutes)));
+  return `(${videoLessonSql(l)} AND ${l}.start_seconds IS NULL AND ${l}.end_seconds IS NULL AND ${l}.duration_minutes > 0 AND ${l}.duration_minutes <= ${m} AND NOT EXISTS (SELECT 1 FROM lessons seg WHERE seg.media_ref = ${l}.media_ref AND seg.id <> ${l}.id AND (seg.start_seconds IS NOT NULL OR seg.end_seconds IS NOT NULL)))`;
+}
+
+export type ShortRule = { maxMinutes: number };
+export async function readShortRule(db: D1Database): Promise<ShortRule> {
+  const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(KEY).first<{ value: string }>().catch(() => null);
+  try {
+    const v = JSON.parse(row?.value ?? "{}") as { maxMinutes?: unknown };
+    const n = Number(v.maxMinutes);
+    return { maxMinutes: Number.isInteger(n) && n >= 1 && n <= 600 ? n : SHORT_DEFAULT_MINUTES };
+  } catch {
+    return { maxMinutes: SHORT_DEFAULT_MINUTES };
+  }
+}
+export const saveShortRuleStmt = (db: D1Database, rule: ShortRule) =>
+  db.prepare("INSERT INTO ui_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(KEY, JSON.stringify(rule));
+
+/** 自動判斷的教材（沒有手動改過的）依目前規則重算；有 courseId 只算那門課。 */
+export async function syncAutoShorts(db: D1Database, courseId?: string): Promise<number> {
+  const { maxMinutes } = await readShortRule(db);
+  const want = `(CASE WHEN ${autoShortSql("lessons", maxMinutes)} THEN 1 ELSE 0 END)`;
+  const res = await db
+    .prepare(`UPDATE lessons SET is_short = ${want} WHERE short_manual = 0 AND is_short <> ${want}${courseId ? " AND course_id = ?" : ""}`)
+    .bind(...(courseId ? [courseId] : []))
+    .run();
+  return res.meta?.changes ?? 0;
+}
+
+export type ShortPreviewItem = { id: string; courseId: string; title: string; courseTitle: string; minutes: number; now: boolean; next: boolean; manual: boolean };
+export type ShortPreview = { maxMinutes: number; toOn: ShortPreviewItem[]; toOff: ShortPreviewItem[]; manual: ShortPreviewItem[]; counts: { toOn: number; toOff: number; manual: number; shortsNow: number; shortsAfter: number } };
+
+/** 預覽：用這個門檻重新掃描全站會改到哪些教材；手動改過、結果不同的另外列出（衝突）。 */
+export async function previewShortRule(db: D1Database, maxMinutes: number, limit = 300): Promise<ShortPreview> {
+  const want = `(CASE WHEN ${autoShortSql("l", maxMinutes)} THEN 1 ELSE 0 END)`;
+  const { results } = await db
+    .prepare(`SELECT l.id, l.course_id AS courseId, l.title, c.title AS courseTitle, l.duration_minutes AS minutes, l.is_short AS now, ${want} AS next, l.short_manual AS manual FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.is_short <> ${want} ORDER BY c.title, l.position`)
+    .all<{ id: string; courseId: string; title: string; courseTitle: string; minutes: number; now: number; next: number; manual: number }>();
+  const items = results.map((r) => ({ id: r.id, courseId: r.courseId, title: r.title, courseTitle: r.courseTitle, minutes: r.minutes, now: r.now === 1, next: r.next === 1, manual: r.manual === 1 }));
+  const auto = items.filter((x) => !x.manual);
+  const toOn = auto.filter((x) => x.next);
+  const toOff = auto.filter((x) => !x.next);
+  const manual = items.filter((x) => x.manual);
+  const now = await db.prepare("SELECT COUNT(*) AS n FROM lessons WHERE is_short = 1").first<{ n: number }>();
+  const shortsNow = now?.n ?? 0;
+  return {
+    maxMinutes,
+    toOn: toOn.slice(0, limit),
+    toOff: toOff.slice(0, limit),
+    manual: manual.slice(0, limit),
+    counts: { toOn: toOn.length, toOff: toOff.length, manual: manual.length, shortsNow, shortsAfter: shortsNow + toOn.length - toOff.length },
+  };
+}
+
+/** 套用：存門檻、自動判斷的全部重算；overwriteManual＝手動改過的也改回自動判斷（清掉手動標記）。 */
+export async function applyShortRule(db: D1Database, maxMinutes: number, overwriteManual: boolean): Promise<{ changed: number; manualReset: number }> {
+  const want = `(CASE WHEN ${autoShortSql("lessons", maxMinutes)} THEN 1 ELSE 0 END)`;
+  const [, a, b] = await db.batch([
+    saveShortRuleStmt(db, { maxMinutes }),
+    db.prepare(`UPDATE lessons SET is_short = ${want} WHERE short_manual = 0 AND is_short <> ${want}`),
+    overwriteManual ? db.prepare(`UPDATE lessons SET is_short = ${want}, short_manual = 0 WHERE short_manual = 1`) : db.prepare("SELECT 1"),
+  ]);
+  return { changed: a?.meta?.changes ?? 0, manualReset: overwriteManual ? (b?.meta?.changes ?? 0) : 0 };
+}
