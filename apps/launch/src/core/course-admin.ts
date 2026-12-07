@@ -143,33 +143,52 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
 }
 
 /**
- * 清單卡的「卡片名稱縮寫」（mat_url）自動補齊（杜杜龍 2026-12-07：清單卡的網址一定要是「系列縮寫/卡片名稱」）：
- * 清單卡、所屬系列已有短網址縮寫、自己還沒有縮寫 → 用卡片名稱英譯（規則同專屬網址，撞名加 -2、-3）。已有縮寫的不動。
+ * 清單卡的「卡片名稱縮寫」（mat_url）自動補齊（杜杜龍 2026-12-07）：清單卡的網址一定要是「系列縮寫/數字」，
+ * 自動產生的縮寫一律是純數字：同一個系列內從 101 開始，已被用掉的（含舊縮寫、手動設定的年份等）就跳過，不夠 3 位數自然變 4 位數。
+ * 只補「自己沒有縮寫」的清單卡；手動設定過的縮寫不動。
  */
 const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
+async function nextNumericMat(db: D1Database, series: string, courseId: string): Promise<string> {
+  const used = new Set<string>();
+  const a = await db.prepare("SELECT mat_url AS n FROM courses WHERE series = ? AND mat_url IS NOT NULL AND id <> ? UNION SELECT name FROM material_url_aliases WHERE series = ?").bind(series, courseId, series).all<{ n: string }>();
+  for (const r of a.results) used.add(String(r.n).toLowerCase());
+  let n = 101;
+  while (used.has(String(n))) n++;
+  return String(n);
+}
 export async function ensureMatUrl(db: D1Database, courseId: string): Promise<boolean> {
   try {
-    const c = await db.prepare("SELECT title, series, is_list, mat_url FROM courses WHERE id = ?").bind(courseId).first<{ title: string; series: string; is_list: number; mat_url: string | null }>();
+    const c = await db.prepare("SELECT series, is_list, mat_url FROM courses WHERE id = ?").bind(courseId).first<{ series: string; is_list: number; mat_url: string | null }>();
     if (!c || c.is_list !== 1 || c.mat_url || !c.series) return false;
     if (!(await seriesSlugMap(db)).has(c.series)) return false;
-    let base = romanizeTitle(c.title).toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "");
-    if (base.length < 2) base = "list";
-    const taken = async (n: string) =>
-      !!(await db.prepare("SELECT id FROM courses WHERE series = ? AND mat_url = ? COLLATE NOCASE AND id <> ? UNION SELECT course_id FROM material_url_aliases WHERE series = ? AND name = ? COLLATE NOCASE").bind(c.series, n, courseId, c.series, n).first());
-    let name = base;
-    for (let i = 2; RESERVED_MAT.has(name) || (await taken(name)); i++) name = `${base}-${i}`;
-    await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(name, courseId).run();
+    await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(await nextNumericMat(db, c.series, courseId), courseId).run();
     return true;
   } catch {
     return false; // 不影響儲存與排程
   }
 }
 
-/** 補齊所有「系列已有縮寫、但自己沒有卡片名稱縮寫」的清單卡（排程每 10 分鐘跑；一次最多 40 張）。 */
+/** 12/07 稍早自動產生的「卡片名稱英譯」縮寫 → 改成數字，舊縮寫存成別名（舊網址永遠有效）。只動「剛好等於標題英譯」的，手動取名的不動。 */
+async function convertAutoMat(db: D1Database, row: { id: string; title: string; series: string; mat_url: string }): Promise<boolean> {
+  if (/^\d+$/.test(row.mat_url)) return false;
+  const base = romanizeTitle(row.title).toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "") || "list";
+  const m = row.mat_url.toLowerCase();
+  if (m !== base && !new RegExp(`^${base.replace(/[^a-z0-9-]/g, "")}-\\d+$`).test(m)) return false;
+  const next = await nextNumericMat(db, row.series, row.id);
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(row.series, row.mat_url, row.id),
+    db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, row.id, row.mat_url),
+  ]);
+  return true;
+}
+
+/** 補齊（與轉成數字）清單卡的卡片名稱縮寫（排程每 10 分鐘跑；一次最多 40 張）。 */
 export async function backfillMatUrls(db: D1Database): Promise<number> {
-  const { results } = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY created_at, id LIMIT 40").all<{ id: string }>();
   let n = 0;
-  for (const r of results) if (await ensureMatUrl(db, r.id)) n++;
+  const miss = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY created_at, id LIMIT 40").all<{ id: string }>();
+  for (const r of miss.results) if (await ensureMatUrl(db, r.id)) n++;
+  const old = await db.prepare("SELECT id, title, series, mat_url FROM courses WHERE is_list = 1 AND mat_url IS NOT NULL AND mat_url NOT GLOB '[0-9]*' AND series <> '' ORDER BY created_at, id LIMIT 60").all<{ id: string; title: string; series: string; mat_url: string }>();
+  for (const r of old.results) if (await convertAutoMat(db, r)) n++;
   return n;
 }
 
