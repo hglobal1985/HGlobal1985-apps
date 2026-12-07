@@ -143,6 +143,17 @@ export function setElder(patch: Partial<ElderPrefs>, opts?: { /** true＝只這�
   emit();
 }
 
+/** 放棄「只這次有效」的暫時設定，回到本機存的習慣模式（分享網址帶 ?m=XL、但對方已登入時用；杜杜龍 2026-12-07）。 */
+export function restoreSavedElder() {
+  if (Platform.OS !== "web") return;
+  const saved = readWebSync();
+  if (saved.on === prefs.on && saved.size === prefs.size && saved.bold === prefs.bold && saved.followSystem === prefs.followSystem) return;
+  prefs = saved;
+  applyWrap();
+  version += 1;
+  emit();
+}
+
 /** 目前的使用模式設定（會隨切換更新）。 */
 export const useElder = () => useSyncExternalStore(subscribe, getElder, getElder);
 /** true＝至尊模式。 */
