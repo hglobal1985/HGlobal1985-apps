@@ -79,6 +79,48 @@ export default function MeScreen() {
     await run("delete", () => deleteCentralAccount());
   };
 
+  // 設定頁「管理」分成四區（杜杜龍 2026-12-07）：管理員功能、秘書功能、超管功能、帳號；每一項誰看得到不變，沒有項目的區塊不顯示。
+  const adminRows = member && features.manageSection ? [
+      canManageEditors(member) ? <ListRow key="小編管理" icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null,
+      assistMe.data?.isHelper ? <ListRow key="我負責的會員" icon="people-outline" title="我負責的會員" subtitle="協助窗口：查看並代為修改負責範圍內會員的基本資料" onPress={() => router.push("/admin/assist-members")} /> : null,
+      isWeb && (member.role === "admin" || member.titles.includes("會長") || member.titles.includes("音控")) ? (
+              <ListRow key="審核群組" icon="people-outline" title="審核群組" subtitle="指定各中心的報名窗口、收費窗口、審核員" onPress={() => router.push("/admin/review-groups")} />
+            ) : null,
+      member.role === "admin" ? <ListRow key="留言檢舉" icon="flag-outline" title="留言檢舉" subtitle="處理被檢舉的留言" onPress={() => router.push("/admin/comments")} /> : null,
+  ].filter(Boolean) : [];
+  const secRows = member && features.manageSection ? [
+      member.reviewer ? <ListRow key="報名審核" icon="receipt-outline" title="報名審核" subtitle="確認收款後開通、看全部報名紀錄" onPress={() => router.push("/admin/orders")} /> : null,
+      member.reviewer ? <ListRow key="對帳" icon="calculator-outline" title="對帳" subtitle="依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel" onPress={() => router.push("/admin/reconcile")} /> : null,
+      member.reviewer ? <ListRow key="報名與營收報表" icon="bar-chart-outline" title="報名與營收報表" subtitle="依中心、課程、月份統計報名與繳費金額，可匯出 Excel" onPress={() => router.push("/admin/report")} /> : null,
+      member.canViewStats ? <ListRow key="統計分析" icon="stats-chart-outline" title="統計分析" subtitle="Mux 免費額度用量、觀看與播放品質統計" onPress={() => router.push("/admin/stats")} /> : null,
+      member.canViewStats ? <ListRow key="使用統計" icon="analytics-outline" title="使用統計" subtitle="手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計" onPress={() => router.push("/admin/usage")} /> : null,
+  ].filter(Boolean) : [];
+  const superRows = member && features.manageSection ? [
+      member.titles.includes("超級管理員") ? <ListRow key="協助窗口管理" icon="git-network-outline" title="協助窗口管理" subtitle="指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法" onPress={() => router.push("/admin/assist")} /> : null,
+      staffAccess.data?.available ? <ListRow key="會員職務指派" icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="上台者統計" icon="ribbon-outline" title="上台者統計" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」" onPress={() => router.push("/admin/sharers")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="編輯學習金句" icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="備份還原" icon="cloud-download-outline" title="備份還原" subtitle="每週備份的預覽與還原（還原正式資料須杜杜龍核准）" onPress={() => router.push("/admin/backups")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="課程排序與條件" icon="swap-vertical-outline" title="課程排序與條件" subtitle="全部課程的排序優先順位、卡片緞帶文字與顏色" onPress={() => router.push("/admin/list-rules")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="關鍵字管理" icon="pricetags-outline" title="關鍵字管理" subtitle="集中新增、改名、刪除課程的分類、系列、場地" onPress={() => router.push("/admin/keywords")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="APP 數值設定" icon="options-outline" title="APP 數值設定" subtitle="首頁推薦規則、輪播秒數與其他全站數值" onPress={() => router.push("/admin/app-settings")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="通知寄送設定" icon="mail-outline" title="通知寄送設定" subtitle="每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾" onPress={() => router.push("/admin/notice-delivery")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="分享預設值" icon="share-social-outline" title="分享預設值" subtitle="分享選單的文字、LINE 預覽卡片的標題與備註格式" onPress={() => router.push("/admin/share-defaults")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="清單解鎖設定" icon="list-outline" title="清單解鎖設定" subtitle="每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份" onPress={() => router.push("/admin/list-unlocks")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="書櫃管理" icon="library-outline" title="書櫃管理" subtitle="產生「我的書櫃」邀請網址、查看與移除書櫃" onPress={() => router.push("/admin/libraries")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="短網址" icon="link-outline" title="短網址" subtitle="集中設定分類、系列、中心的短網址與課程專屬網址" onPress={() => router.push("/admin/short-links")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="AI 模型" icon="sparkles-outline" title="AI 模型" subtitle="切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費" onPress={() => router.push("/admin/ai-models")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="AI 文字辨識" icon="document-text-outline" title="AI 文字辨識" subtitle="自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）" onPress={() => router.push("/admin/ai-text")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="徽章任務設定" icon="trophy-outline" title="徽章任務設定" subtitle="依分類新增、修改所有徽章任務，並設定書櫃鑰匙門檻" onPress={() => router.push("/admin/achievements")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="品牌 Logo" icon="images-outline" title="品牌 Logo" subtitle="上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面" onPress={() => router.push("/admin/brand-logos")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="縮圖符號" icon="happy-outline" title="縮圖符號" subtitle="總覽並設定中心卡、系列卡、課程卡的小縮圖符號（emoji 或文字）與顏色" onPress={() => router.push("/admin/thumb-badges")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="清單封面底圖" icon="albums-outline" title="清單封面底圖" subtitle="上傳「我的清單」文字封面可選的底圖，清單名稱會自動放大並加光暈" onPress={() => router.push("/admin/list-cover-bgs")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="搜尋與 AI 設定" icon="git-compare-outline" title="搜尋與 AI 設定" subtitle="語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞" onPress={() => router.push("/admin/search-settings")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="同步 YouTube 清單" icon="logo-youtube" title="同步 YouTube 清單" subtitle="貼上播放清單網址，手動按同步就把新影片匯成教材" onPress={() => router.push("/admin/youtube-syncs")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="同步雲端資料夾" icon="folder-open-outline" title="同步雲端資料夾" subtitle="貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）" onPress={() => router.push("/admin/drive-syncs")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="Cloudflare即時縮圖" icon="image-outline" title="Cloudflare即時縮圖" subtitle="手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算" onPress={() => router.push("/admin/thumbnails")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="儲存空間管理" icon="cloud-outline" title="儲存空間管理" subtitle="各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例" onPress={() => router.push("/admin/storage")} /> : null,
+  ].filter(Boolean) : [];
   return (
     <Screen>
       {gate.element}
@@ -119,47 +161,13 @@ export default function MeScreen() {
       ) : null}
 
 
-      {member && features.manageSection && (member.reviewer || member.role === "admin" || canManageCourses(member) || member.canViewStats || assistMe.data?.isHelper) ? (
-        <Section title="管理">
-          <Card style={{ paddingVertical: 0 }}>
-            {canManageEditors(member) ? <ListRow icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null}
-            {assistMe.data?.isHelper ? <ListRow icon="people-outline" title="我負責的會員" subtitle="協助窗口：查看並代為修改負責範圍內會員的基本資料" onPress={() => router.push("/admin/assist-members")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="git-network-outline" title="協助窗口管理" subtitle="指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法" onPress={() => router.push("/admin/assist")} /> : null}
-            {staffAccess.data?.available ? <ListRow icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="ribbon-outline" title="上台者統計" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」" onPress={() => router.push("/admin/sharers")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null}
-            {member.reviewer ? <ListRow icon="receipt-outline" title="報名審核" subtitle="確認收款後開通、看全部報名紀錄" onPress={() => router.push("/admin/orders")} /> : null}
-            {member.reviewer ? <ListRow icon="calculator-outline" title="對帳" subtitle="依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel" onPress={() => router.push("/admin/reconcile")} /> : null}
-            {member.reviewer ? <ListRow icon="bar-chart-outline" title="報名與營收報表" subtitle="依中心、課程、月份統計報名與繳費金額，可匯出 Excel" onPress={() => router.push("/admin/report")} /> : null}
-            {isWeb && (member.role === "admin" || member.titles.includes("會長") || member.titles.includes("音控")) ? (
-              <ListRow icon="people-outline" title="審核群組" subtitle="指定各中心的報名窗口、收費窗口、審核員" onPress={() => router.push("/admin/review-groups")} />
-            ) : null}
-            {member.canViewStats ? <ListRow icon="stats-chart-outline" title="統計分析" subtitle="Mux 免費額度用量、觀看與播放品質統計" onPress={() => router.push("/admin/stats")} /> : null}
-            {member.canViewStats ? <ListRow icon="analytics-outline" title="使用統計" subtitle="手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計" onPress={() => router.push("/admin/usage")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="cloud-download-outline" title="備份還原" subtitle="每週備份的預覽與還原（還原正式資料須杜杜龍核准）" onPress={() => router.push("/admin/backups")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="swap-vertical-outline" title="課程排序與條件" subtitle="全部課程的排序優先順位、卡片緞帶文字與顏色" onPress={() => router.push("/admin/list-rules")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="pricetags-outline" title="關鍵字管理" subtitle="集中新增、改名、刪除課程的分類、系列、場地" onPress={() => router.push("/admin/keywords")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="options-outline" title="APP 數值設定" subtitle="首頁推薦規則、輪播秒數與其他全站數值" onPress={() => router.push("/admin/app-settings")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="mail-outline" title="通知寄送設定" subtitle="每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾" onPress={() => router.push("/admin/notice-delivery")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="share-social-outline" title="分享預設值" subtitle="分享選單的文字、LINE 預覽卡片的標題與備註格式" onPress={() => router.push("/admin/share-defaults")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="list-outline" title="清單解鎖設定" subtitle="每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份" onPress={() => router.push("/admin/list-unlocks")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="library-outline" title="書櫃管理" subtitle="產生「我的書櫃」邀請網址、查看與移除書櫃" onPress={() => router.push("/admin/libraries")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="link-outline" title="短網址" subtitle="集中設定分類、系列、中心的短網址與課程專屬網址" onPress={() => router.push("/admin/short-links")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="sparkles-outline" title="AI 模型" subtitle="切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費" onPress={() => router.push("/admin/ai-models")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="document-text-outline" title="AI 文字辨識" subtitle="自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）" onPress={() => router.push("/admin/ai-text")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="trophy-outline" title="徽章任務設定" subtitle="依分類新增、修改所有徽章任務，並設定書櫃鑰匙門檻" onPress={() => router.push("/admin/achievements")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="images-outline" title="品牌 Logo" subtitle="上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面" onPress={() => router.push("/admin/brand-logos")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="happy-outline" title="縮圖符號" subtitle="總覽並設定中心卡、系列卡、課程卡的小縮圖符號（emoji 或文字）與顏色" onPress={() => router.push("/admin/thumb-badges")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="albums-outline" title="清單封面底圖" subtitle="上傳「我的清單」文字封面可選的底圖，清單名稱會自動放大並加光暈" onPress={() => router.push("/admin/list-cover-bgs")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="git-compare-outline" title="搜尋與 AI 設定" subtitle="語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞" onPress={() => router.push("/admin/search-settings")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="logo-youtube" title="同步 YouTube 清單" subtitle="貼上播放清單網址，手動按同步就把新影片匯成教材" onPress={() => router.push("/admin/youtube-syncs")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="folder-open-outline" title="同步雲端資料夾" subtitle="貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）" onPress={() => router.push("/admin/drive-syncs")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="image-outline" title="Cloudflare即時縮圖" subtitle="手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算" onPress={() => router.push("/admin/thumbnails")} /> : null}
-            {member.titles.includes("超級管理員") ? <ListRow icon="cloud-outline" title="儲存空間管理" subtitle="各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例" onPress={() => router.push("/admin/storage")} /> : null}
-            {member.role === "admin" ? <ListRow icon="flag-outline" title="留言檢舉" subtitle="處理被檢舉的留言" onPress={() => router.push("/admin/comments")} /> : null}
-          </Card>
-        </Section>
-      ) : null}
+      {[["管理員功能", adminRows], ["秘書功能", secRows], ["超管功能", superRows]].map(([t, rows]) =>
+        (rows as unknown[]).length ? (
+          <Section key={t as string} title={t as string}>
+            <Card style={{ paddingVertical: 0 }}>{rows as React.ReactNode[]}</Card>
+          </Section>
+        ) : null,
+      )}
 
       {member ? (
         <Section title="帳號">
