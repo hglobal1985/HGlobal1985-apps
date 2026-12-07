@@ -17,7 +17,7 @@ import { afterSheetClose } from "@/lib/sheet-back";
  * 協助修改面板（杜杜龍 2026-12-07：C 款兩欄，且**整個面板一頁塞完、不可上下捲動**，靠排版與間距而不是縮小字）：
  * - 欄位名稱放進框內左上角（不另佔一行）；框與框之間 8 像素。
  * - 上方會員卡只有姓名（點一下就能直接改本名；暱稱不能改）（杜杜龍 2026-12-07 拿掉下方灰色說明），右邊「個人頁 ›」。
- * - 排列（杜杜龍 2026-12-07）：左欄 職稱、獎銜、系統、中心；右欄 上手白金、上手鑽石、會後會白金（佔兩格高，「無／不固定」在框內第二行）；最下面加入日期 年｜月｜日。
+ * - 排列（杜杜龍 2026-12-07）：左欄 職稱、獎銜、系統、中心；右欄 上手白金、上手鑽石、會後會白金小組（佔兩格高，「無／不固定」在框內第二行）；最下面加入日期 年｜月｜日。
  * - 職稱＝中央欄位 job_title（中央畫面叫「頭銜」，杜杜龍指定這裡叫「職稱」），輸入時顯示中央關聯詞（pool=job_title），多個用頓號分開。
  * - 只送有改的欄位；改完直接生效（不用再審核），中央會通知會員。
  */
@@ -28,7 +28,7 @@ const InCol = createContext(false);
 type Opt = { key: string; label: string; danger?: boolean };
 
 /** 框內左上角的小欄名＋內容。 */
-function Box({ label, children, onPress, accessibilityLabel, flex = 1, height, column }: { label: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean }) {
+function Box({ label, children, onPress, accessibilityLabel, flex = 1, height, column, float }: { label: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean; float?: ReactNode }) {
   const { c } = useTheme();
   const body = (
     <>
@@ -36,10 +36,11 @@ function Box({ label, children, onPress, accessibilityLabel, flex = 1, height, c
         {label}
       </Text>
       <View style={[styles.boxBody, column && styles.boxCol]}>{children}</View>
+      {float}
     </>
   );
   const inCol = useContext(InCol);
-  const st = [styles.box, inCol ? { alignSelf: "stretch" as const } : { flex }, { borderColor: c.border, backgroundColor: c.surface }, height ? { height } : null];
+  const st = [styles.box, inCol ? { alignSelf: "stretch" as const } : { flex }, { borderColor: c.border, backgroundColor: c.surface }, height ? { height } : null, float ? { zIndex: 50 } : null];
   return onPress ? (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} style={st}>
       {body}
@@ -83,21 +84,11 @@ function PickBox({ label, value, options, onChange, flex }: { label: string; val
   );
 }
 
-/** 文字輸入框。 */
-function TextBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
-  const { c } = useTheme();
-  return (
-    <Box label={label}>
-      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textMuted} accessibilityLabel={label} autoCapitalize="none" style={[type.body, styles.input, { color: c.text }]} />
-    </Box>
-  );
-}
-
-type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "job_title";
+type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "job_title" | "education_system";
 /** 上手白金／上手鑽石／會後會小組白金領導人：可自由輸入；點進去時，面板在這一排下方列出中央的名字建議（框本身高度不變）。 */
-function NameBox({ label, value, onChange, disabled, right, onFocusChange, height, placeholder = "（未填）" }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string }) {
+function NameBox({ label, value, onChange, disabled, right, onFocusChange, height, placeholder = "（未填）", sug, up }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; /** 關聯詞清單：浮在上層、寬度跟這一格一樣（杜杜龍 2026-12-07）。 */ sug?: ReactNode; /** 往上展開（靠近面板底部的格子）。 */ up?: boolean }) {
   return (
-    <Box label={label} height={height} column={!!height}>
+    <Box label={label} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
       <SuggestField
         value={disabled ? "" : value}
         editable={!disabled}
@@ -215,18 +206,20 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
   const main = v.legal || member.name || "（沒有姓名）";
   const nick = member.name && member.name !== main ? member.name : "";
   const [editName, setEditName] = useState(false);
-  type SK = "plat" | "diam" | "amg" | "title";
+  type SK = "plat" | "diam" | "amg" | "title" | "system";
   const [focusKey, setFocusKey] = useState<SK | null>(null);
   const focusOn = (k: SK) => (f: boolean) => setFocusKey((cur) => (f ? k : cur === k ? null : cur));
   // 職稱可以有好幾個（頓號分開）：關聯詞只查最後正在打的那一個，點選時取代它。
   const titleParts = v.title.split(/[,，、]/);
   const pickTitle = (x: string) => set("title")([...titleParts.slice(0, -1).map((t) => t.trim()).filter(Boolean), x].join("、"));
-  const sug =
-    focusKey === "title" ? (
+  const POOL: Record<Exclude<SK, "title">, Pool> = { plat: "upline_platinum", diam: "upline_diamond", amg: "after_meeting_group", system: "education_system" };
+  /** 只有正在打字的那一格會有關聯詞清單（浮在上層）。 */
+  const sugFor = (k: SK) =>
+    focusKey !== k ? null : k === "title" ? (
       <SugPanel value={titleParts[titleParts.length - 1] ?? ""} pool="job_title" onPick={(x) => (pickTitle(x), setFocusKey(null))} />
-    ) : focusKey && !(focusKey === "amg" && amgTerm) ? (
-      <SugPanel value={v[focusKey]} pool={focusKey === "plat" ? "upline_platinum" : focusKey === "diam" ? "upline_diamond" : "after_meeting_group"} onPick={(x) => (set(focusKey)(x), setFocusKey(null))} />
-    ) : null;
+    ) : k === "amg" && amgTerm ? null : (
+      <SugPanel value={v[k]} pool={POOL[k]} onPick={(x) => (set(k)(x), setFocusKey(null))} />
+    );
 
   return (
     <EditSheet title="" onClose={onClose} onSave={save} dirty={keys.length > 0} busy={busy} error={error} saveLabel="儲存">
@@ -259,21 +252,23 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
         <View style={styles.row}>
           <InCol.Provider value>
             <View style={styles.col}>
-              <NameBox label="職稱" value={v.title} onChange={set("title")} onFocusChange={focusOn("title")} placeholder="例如：講師、經理" />
+              <NameBox label="職稱" value={v.title} onChange={set("title")} onFocusChange={focusOn("title")} placeholder="例如：講師、經理" sug={sugFor("title")} />
               <PickBox label="獎銜" value={v.rank} options={rankOpts} onChange={set("rank")} />
-              <TextBox label="系統" value={v.system} onChange={set("system")} placeholder="例如：寰宇" />
+              <NameBox label="系統" value={v.system} onChange={set("system")} onFocusChange={focusOn("system")} placeholder="例如：寰宇" sug={sugFor("system")} />
               <PickBox label="中心" value={v.center} options={centerOpts} onChange={set("center")} />
             </View>
             <View style={styles.col}>
-              <NameBox label="上手白金" value={v.plat} onChange={set("plat")} onFocusChange={focusOn("plat")} />
-              <NameBox label="上手鑽石" value={v.diam} onChange={set("diam")} onFocusChange={focusOn("diam")} />
+              <NameBox label="上手白金" value={v.plat} onChange={set("plat")} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
+              <NameBox label="上手鑽石" value={v.diam} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={sugFor("diam")} />
               <NameBox
-                label="會後會白金"
+                label="會後會白金小組"
                 height={BOX_H * 2 + space.sm}
                 value={amgTerm ? "" : v.amg}
                 onChange={set("amg")}
                 disabled={!!amgTerm}
                 onFocusChange={focusOn("amg")}
+                sug={sugFor("amg")}
+                up
                 right={
                   <View style={{ flexDirection: "row", gap: space.md }}>
                     {AMG_TERMS.map((t) => (
@@ -285,7 +280,6 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
             </View>
           </InCol.Provider>
         </View>
-        {sug}
         <View style={styles.row}>
           <PickBox label="加入日期・年" value={jy} options={yearOpts} onChange={(y) => (y ? setJoin(y, jm, jd) : setJoin("", "", ""))} flex={1.1} />
           <PickBox label="月" value={jm} options={monthOpts} onChange={(m) => setJoin(jy, m, jd)} flex={0.8} />
@@ -311,7 +305,8 @@ const styles = StyleSheet.create({
   av: { width: 44, height: 44, borderRadius: 22 },
   link: { minHeight: 44, justifyContent: "center", paddingLeft: space.xs },
   item: { minHeight: 48, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
-  sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden" },
+  sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden", ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
+  float: { position: "absolute", left: -1, right: -1 },
   opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
 });

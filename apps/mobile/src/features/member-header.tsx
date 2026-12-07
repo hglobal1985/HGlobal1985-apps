@@ -131,8 +131,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={styles.nameRow}>
-          {/* 名字優先完整顯示（窄螢幕時改縮獎銜標籤，杜杜龍 2026-12-07） */}
-          <AppText variant="title" numberOfLines={1} style={{ flexShrink: 0, maxWidth: "68%", fontWeight: "700", fontSize: fs(20), lineHeight: fs(28) }}>
+          {/* 名字：空間夠就完整顯示，不夠才縮成「…」；獎銜標籤與獎章優先完整顯示（杜杜龍 2026-12-07） */}
+          <AppText variant="title" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontWeight: "700", fontSize: fs(20), lineHeight: fs(28) }}>
             {member.name}
           </AppText>
           {rankTag}
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" },
   textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
-  rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 1, minWidth: 0 },
+  rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
   cam: { position: "absolute", right: -2, bottom: -2, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   stack: { flexDirection: "row", alignItems: "center", gap: space.md },

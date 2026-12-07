@@ -30,7 +30,7 @@ function Highlight({ text, q, color }: { text: string; q: string; color: string 
  * 關連詞查詢：有輸入（≥1 個字）且游標在欄位內才查，延遲 200ms，回傳最多 50 筆。
  * openOnFocus（上手白金、上手鑽石、會後會小組，串接指令 2026-12-08.1）：游標一進欄位、還沒打字也查（中央回達門檻的會員名字＋關聯詞，最多 100 筆）。
  */
-export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond" | "after_meeting_group", active: boolean, openOnFocus = false): string[] {
+export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system", active: boolean, openOnFocus = false): string[] {
   const [list, setList] = useState<string[]>([]);
   const seq = useRef(0);
   const q = value.trim();
