@@ -122,7 +122,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       const show = body.showInAll === undefined ? undefined : body.showInAll === true ? 1 : 0;
       const sheetTitle = body.sheetTitle === "name" ? "name" : body.sheetTitle === "date" ? "date" : undefined;
       const sheetOrder = body.sheetOrder === "asc" ? "asc" : body.sheetOrder === "desc" ? "desc" : undefined;
-      const childUrl = body.childUrl === "year" ? "year" : body.childUrl === "month" ? "month" : body.childUrl === "number" ? "number" : undefined;
+      const childUrl = body.childUrl === "year" || body.childUrl === "month" || body.childUrl === "day" || body.childUrl === "number" ? body.childUrl : undefined;
       // 系列的指導單位：只有「寰宇總部」或空字串（不管）。
       const guidanceUnit = body.guidanceUnit === HQ_UNIT ? HQ_UNIT : body.guidanceUnit === "" ? "" : undefined;
       const sheetStrip = typeof body.sheetStrip === "string" ? body.sheetStrip.trim().slice(0, 100) : undefined;

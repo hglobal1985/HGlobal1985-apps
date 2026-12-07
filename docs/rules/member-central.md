@@ -209,3 +209,9 @@
   - 照片在手機上裁好、縮成 **256×256 JPEG、不超過 128 KB**（畫質 0.9 起逐步降）才送出：`POST /api/v2/me/avatar`（原始位元組）→ 伺服器檢查大小與 JPEG 開頭後，用會員本人的 Token 轉給中央 `POST /v1/me/profile/avatar`；改回 Google＝`POST /api/v2/me/avatar/google` → 中央 `/v1/me/profile/avatar/google`。照片**不存在行動大學**，只更新 `member_profiles.avatar`（中央給的新網址，每次不同不會吃到舊快取）與清單擁有者頭像。iOS／Android App 目前只顯示「請用手機瀏覽器更換」。
 - **加入日期欄位（串接指令 2026-12-07.3，檢查清單第 53 項）**：Amway 欄位 `join_date`（type `"date"`，值 `"YYYY-MM-DD"`，不審核、預設不公開）。會員資料表單（`ProfilePrompt`，上拉面板與至尊模式頁同一份）在 Amway 欄位最下面加一列「加入日期」：**年、月、日三個分開的下拉**（年 1900～今年、月份顯示「數字＋英文縮寫」如 `3 Mar`、日依月份天數），三個都選齊才能儲存（只選一部分會提示「年、月、日要選齊」）、全空＝清空、不能是未來日期。讀 `GET /v1/me/amway` 的 `fields.join_date`、寫 `PUT /v1/me/amway/fields/join_date`（經 `PUT /api/v2/me/central-profile` 的 `join_date`）；中央回 422 顯示白話「加入日期不正確…」。格式不對或以後出現沒見過的欄位型別一律當空白，不讓畫面壞掉。
 - `central.ts` 的 `INTEGRATED_VERSION` 已改為 `2026-12-07.3`。
+- **會後會小組＋三欄會員名字建議（串接指令 2026-12-08.1，三、5 與檢查清單第 54 項；杜杜龍 2026-12-08）**：
+  - Amway 欄位新增「會後會小組」`after_meeting_group`（規則同上手白金：不審核、存名字文字、選填，不列入 `missing`／自動彈出）。會員資料表單（`ProfilePrompt`）排在上手白金／上手鑽石那一列的下一列、整列寬。後端 `central-profile.ts`、`routes/my.ts`（寫入欄位與 `/me/vocab` 的 pool）、`contract/media-misc.ts` 都已加。
+  - 上手白金、上手鑽石、會後會小組三欄**點進去就打開清單**（`useSuggestions(..., openOnFocus = true)`：q 空白也查，最多 100 筆）；中央 `GET /v1/vocab/suggestions?pool=…` 先回已註冊、獎銜已審核且達門檻的會員名字（白金以上／鑽石以上），再接關聯詞；可直接點名字，也可自己輸入。上手白金與會後會小組另外合併 `upline_diamond` 的建議（鑽石以上也是白金以上）。**名單只顯示、不存進行動大學。**
+  - 管理員後台「關聯詞」頁的「會後會小組」在中央（`src/vocab/terms.ts` 已含），行動大學不另做。
+  - 獎銜／系統／中心那一列的欄位標籤固定高度（一般 24、小字版 20）＋標籤字行高固定，三欄的輸入框才會對齊。
+  - `central.ts` 的 `INTEGRATED_VERSION` 已改為 `2026-12-08.1`。

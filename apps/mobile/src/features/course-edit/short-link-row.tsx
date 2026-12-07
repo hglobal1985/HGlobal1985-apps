@@ -6,7 +6,8 @@ import { confirmSheet } from "@/features/confirm";
 import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, SegmentTabs, ShareIcon } from "@/ui";
+import { AppText, Button, ShareIcon } from "@/ui";
+import { Dropdown } from "@/ui/dropdown";
 import { flashText } from "@/ui/flash-notice";
 
 export type ShortLinkItem = { kind: "category" | "series" | "center"; value: string; slug: string | null };
@@ -21,10 +22,12 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
   const list = useApi<SeriesSetting[]>("/series-settings");
   const { invalidate } = useSession();
   const [busy, setBusy] = useState(false);
-  const cur = list.data?.find((x) => x.series === series)?.childUrl ?? "number";
-  const pick = async (next: "number" | "year" | "month") => {
+  const [open, setOpen] = useState(false);
+  const cur: TailMode = list.data?.find((x) => x.series === series)?.childUrl ?? "number";
+  const pick = async (next: TailMode) => {
     if (next === cur || busy) return;
-    const ok = await confirmSheet({ title: "改變子課程網址的編號方式", message: `「${series}」系列底下所有課程的網址最末端會一起改成${next === "month" ? "活動年月（例：/202611）" : next === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}。舊網址仍然有效。`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    const m = tailMode(next);
+    const ok = await confirmSheet({ title: "改變子課程網址的編號方式", message: `「${series}」系列底下所有課程的網址最末端會一起改成${m.label}（例：${m.example}）。舊網址仍然有效。`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
     if (!ok) return;
     setBusy(true);
     try {
@@ -32,7 +35,7 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
       list.reload();
       invalidate();
       onChanged?.();
-      flashText(next === "month" ? "已改用活動年月" : next === "year" ? "已改用活動年份" : "已改用依序數字");
+      flashText(`已改用${m.label}`);
     } catch (e) {
       flashText((e as Error).message);
     } finally {
@@ -40,13 +43,23 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
     }
   };
   return (
-    <View style={{ gap: space.xs }}>
+    <View style={{ gap: space.xs, zIndex: open ? 50 : 1 }}>
       <AppText variant="callout" style={{ fontWeight: "800" }}>子課程網址最末端</AppText>
-      <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "month" as const, label: "活動年月" }]} value={cur} onChange={(k) => void pick(k)} />
-      <AppText variant="caption" tone="muted">{`整個「${series}」系列一致：${cur === "month" ? "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有日期的課程用數字）" : cur === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有活動日期的課程用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+      <Dropdown flow options={TAIL_MODES.map((x) => ({ value: x.key, label: `${x.label}（${x.example}）` }))} value={cur} label={`${tailMode(cur).label}（${tailMode(cur).example}）`} disabled={busy} open={open} onOpenChange={setOpen} onPick={(v) => void pick(v as TailMode)} />
+      <AppText variant="caption" tone="muted">{`整個「${series}」系列一致：${tailMode(cur).desc}`}</AppText>
     </View>
   );
 }
+
+/** 子課程網址最末端的編號方式（杜杜龍 2026-12-07／12-08：五選一含「自訂」，選項多改成下拉選單）。說明文字兩個面板共用這一份。 */
+export type TailMode = "number" | "year" | "month" | "day";
+export const TAIL_MODES: { key: TailMode; label: string; example: string; desc: string }[] = [
+  { key: "number", label: "依序數字", example: "/1、/2", desc: "用依序數字，例如 /1、/2、/3（依活動日期先後）。" },
+  { key: "year", label: "活動年份", example: "/2026", desc: "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）。" },
+  { key: "month", label: "活動年月", example: "/202611", desc: "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有月份的退回年份，都沒有用數字）。" },
+  { key: "day", label: "活動年月日", example: "/20261115", desc: "用活動年月日，例如 /20261115（同一天第二個以後 /20261115-2；沒有日的退回年月、再退回年份，都沒有用數字）。" },
+];
+export const tailMode = (k: TailMode) => TAIL_MODES.find((x) => x.key === k) ?? TAIL_MODES[0]!;
 
 /**
  * 一個分類／系列／中心的短網址（只有超級管理員）：輸入英文縮寫、儲存、分享、清除。
