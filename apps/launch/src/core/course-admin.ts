@@ -142,7 +142,39 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
   return inv.expires_at < iso() ? "expired" : "open";
 }
 
+/**
+ * 清單卡的「卡片名稱縮寫」（mat_url）自動補齊（杜杜龍 2026-12-07：清單卡的網址一定要是「系列縮寫/卡片名稱」）：
+ * 清單卡、所屬系列已有短網址縮寫、自己還沒有縮寫 → 用卡片名稱英譯（規則同專屬網址，撞名加 -2、-3）。已有縮寫的不動。
+ */
+const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
+export async function ensureMatUrl(db: D1Database, courseId: string): Promise<boolean> {
+  try {
+    const c = await db.prepare("SELECT title, series, is_list, mat_url FROM courses WHERE id = ?").bind(courseId).first<{ title: string; series: string; is_list: number; mat_url: string | null }>();
+    if (!c || c.is_list !== 1 || c.mat_url || !c.series) return false;
+    if (!(await seriesSlugMap(db)).has(c.series)) return false;
+    let base = romanizeTitle(c.title).toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "");
+    if (base.length < 2) base = "list";
+    const taken = async (n: string) =>
+      !!(await db.prepare("SELECT id FROM courses WHERE series = ? AND mat_url = ? COLLATE NOCASE AND id <> ? UNION SELECT course_id FROM material_url_aliases WHERE series = ? AND name = ? COLLATE NOCASE").bind(c.series, n, courseId, c.series, n).first());
+    let name = base;
+    for (let i = 2; RESERVED_MAT.has(name) || (await taken(name)); i++) name = `${base}-${i}`;
+    await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(name, courseId).run();
+    return true;
+  } catch {
+    return false; // 不影響儲存與排程
+  }
+}
+
+/** 補齊所有「系列已有縮寫、但自己沒有卡片名稱縮寫」的清單卡（排程每 10 分鐘跑；一次最多 40 張）。 */
+export async function backfillMatUrls(db: D1Database): Promise<number> {
+  const { results } = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY created_at, id LIMIT 40").all<{ id: string }>();
+  let n = 0;
+  for (const r of results) if (await ensureMatUrl(db, r.id)) n++;
+  return n;
+}
+
 export async function ensureCourseUrl(ctx: Ctx, courseId: string): Promise<void> {
+  await ensureMatUrl(ctx.db, courseId);
   try {
     const c = await ctx.db.prepare("SELECT teacher, title, no_speaker, host_center_key, url_name FROM courses WHERE id = ?").bind(courseId).first<{ teacher: string | null; title: string; no_speaker: number; host_center_key: string | null; url_name: string | null }>();
     // 專屬網址的名字：有主講人＝主講人英譯；勾了「無」＝課程名稱英譯（杜杜龍 2026-11-19）。
