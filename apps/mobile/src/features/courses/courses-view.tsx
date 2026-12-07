@@ -437,20 +437,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
   }, [chapterMode, courses, searchData.data, searchIndex, q, category, brandSel, activeCenter, member, shuffleSeed, unitFilter]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 三顆眼睛鈕第二行的教材總數（杜杜龍 2026-12-07）：目前分類／品牌／中心範圍內，各種教材的數量（不受眼睛開關影響）。
-  const unitCounts = useMemo(() => {
-    const n = { speaker: 0, summary: 0, shorts: 0 };
-    if (!chapterMode) return n;
-    const byId = new Map(courses.map((x) => [x.id, x]));
-    for (const l of searchData.data?.lessons ?? []) {
-      const co = byId.get(l.courseId);
-      if (!co || !inCategory(co) || !inCenter(co)) continue;
-      if (l.isSpeaker) n.speaker++;
-      if (l.isSummary) n.summary++;
-      if (l.isShorts) n.shorts++;
-    }
-    return n;
-  }, [chapterMode, courses, searchData.data, category, brandSel, activeCenter]); // eslint-disable-line react-hooks/exhaustive-deps
   // 一排放幾張：手機 2 張，寬一點的畫面 3 張，同一頁容納更多。
   // 一列幾張（杜杜龍 2026-11-18 大螢幕版面，theme/layout.ts）：手機＝中心頁直式 EDM 三張、其他 2～3 張；平板、電腦依寬度增加。
   const cols = flat ? portraitColumns(boxW) : tileColumns(boxW);
@@ -507,7 +493,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       onQ={(v) => (setQ(v), setPicked(""))}
       onClearSearch={() => { setQ(""); setPicked(""); closeSearch(); }}
     >
-      {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} counts={searchData.data ? unitCounts : undefined} /> : null}
+      {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
       {termsBox}
     </CourseToolbar>
   );
