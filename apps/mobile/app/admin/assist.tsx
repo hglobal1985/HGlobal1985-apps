@@ -58,6 +58,7 @@ export default function AssistAdminScreen() {
 
   return (
     <Screen header={false}>
+      <NoticeBox text="🔒 這一頁只有「超級管理員」可以使用（目前＝杜杜龍）。總部秘書、會長、審核員、協助窗口都看不到這一頁。" />
       <AppText variant="callout" tone="muted">指定誰可以代替會員查看、修改基本資料。中心審核員自動負責自己的中心，不用在這裡設定；窗口代改的內容直接生效、不用再審核。</AppText>
       <SegmentTabs value={tab} onChange={setTab} options={[{ key: "helpers", label: "窗口" }, { key: "groups", label: "群組" }]} />
       {error ? <NoticeBox tone="danger" text={error} /> : null}
