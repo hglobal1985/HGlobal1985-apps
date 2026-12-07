@@ -144,7 +144,7 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
 
 /**
  * 清單卡的「卡片名稱縮寫」（mat_url）自動補齊（杜杜龍 2026-12-07）：清單卡的網址一定要是「系列縮寫/數字」，
- * 自動產生的縮寫一律是純數字：同一個系列內從 101 開始，已被用掉的（含舊縮寫、手動設定的年份等）就跳過，不夠 3 位數自然變 4 位數。
+ * 自動產生的縮寫一律是純數字：同一個系列內從 1 開始（杜杜龍 2026-12-07 更正：前面已有系列縮寫，不必 3 位數），已被用掉的（含舊縮寫、手動設定的年份等）就跳過，自然變 2 位、3 位數。
  * 只補「自己沒有縮寫」的清單卡；手動設定過的縮寫不動。
  */
 const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
@@ -152,7 +152,7 @@ async function nextNumericMat(db: D1Database, series: string, courseId: string):
   const used = new Set<string>();
   const a = await db.prepare("SELECT mat_url AS n FROM courses WHERE series = ? AND mat_url IS NOT NULL AND id <> ? UNION SELECT name FROM material_url_aliases WHERE series = ?").bind(series, courseId, series).all<{ n: string }>();
   for (const r of a.results) used.add(String(r.n).toLowerCase());
-  let n = 101;
+  let n = 1; // 每個系列各自從 1 開始（前面已有系列縮寫，杜杜龍 2026-12-07 更正：不再從 101 起）
   while (used.has(String(n))) n++;
   return String(n);
 }
@@ -187,6 +187,16 @@ export async function backfillMatUrls(db: D1Database): Promise<number> {
   let n = 0;
   const miss = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY created_at, id LIMIT 40").all<{ id: string }>();
   for (const r of miss.results) if (await ensureMatUrl(db, r.id)) n++;
+  // 稍早（從 101 起）自動轉成數字的：改成從 1 起，101 存成別名。
+  const moved = await db.prepare("SELECT id, series, mat_url FROM courses WHERE is_list = 1 AND mat_url GLOB '[0-9]*' AND CAST(mat_url AS INTEGER) BETWEEN 101 AND 199 AND mat_url NOT GLOB '*[^0-9]*' AND id IN (SELECT course_id FROM material_url_aliases WHERE name NOT GLOB '[0-9]*') ORDER BY created_at, id LIMIT 60").all<{ id: string; series: string; mat_url: string }>();
+  for (const r of moved.results) {
+    const next = await nextNumericMat(db, r.series, r.id);
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(r.series, r.mat_url, r.id),
+      db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, r.id, r.mat_url),
+    ]);
+    n++;
+  }
   const old = await db.prepare("SELECT id, title, series, mat_url FROM courses WHERE is_list = 1 AND mat_url IS NOT NULL AND mat_url NOT GLOB '[0-9]*' AND series <> '' ORDER BY created_at, id LIMIT 60").all<{ id: string; title: string; series: string; mat_url: string }>();
   for (const r of old.results) if (await convertAutoMat(db, r)) n++;
   return n;
