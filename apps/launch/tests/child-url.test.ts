@@ -37,3 +37,11 @@ test("系列子課程網址最末端：依活動日期自動編數字，可切�
   await call("PUT", "/admin/series-settings", { series: "旅行系列", childUrl: "number" }, admin);
   assert.deepEqual(await mats(), { [c1]: "1", [c2]: "2", [c3]: "3" });
 });
+
+test("活動年份：沒有活動日期的課程改用標題裡的西元年", async () => {
+  const { yearOfCourse } = await import("../src/core/course-admin.ts");
+  assert.equal(yearOfCourse(null, "2017年安麗傑出創業者表揚大會"), "2017");
+  assert.equal(yearOfCourse("2026-12-05", "隨便"), "2026");
+  assert.equal(yearOfCourse(null, "更多鑽石表揚演講"), undefined);
+  assert.equal(yearOfCourse(null, "第12345號"), undefined);
+});
