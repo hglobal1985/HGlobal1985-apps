@@ -1,0 +1,83 @@
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import type { LibraryMine, Order } from "@/api/client";
+import { LIST_CARD } from "@/features/courses/compact-row";
+import { OrderCard } from "@/features/orders/order-card";
+import { OrderSheet } from "@/features/orders/order-sheet";
+import { PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
+import { trackFeature } from "@/lib/feature-track";
+import { useApi } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { space } from "@/theme/tokens";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView } from "@/ui";
+import { BookcaseKeyCard } from "./me-achievements";
+
+/** 自己的個人頁資料（/people?sub=自己）：「我」頁的上台、留言兩格讀這一份。 */
+export type MyPeople = {
+  sharer: { lessons: PersonLesson[]; courses: number } | null;
+  learner: { comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
+};
+
+/** 報名紀錄格（原設定 › 訂單紀錄頁，杜杜龍 2026-12-07 更名並併入「我」、舊頁永久移除；只在網頁版，Apple／Google 規範）。 */
+export function OrdersPanel() {
+  useEffect(() => trackFeature("orders_view"), []);
+  const { data, error, loading, reload } = useApi<Order[]>("/orders");
+  const [preview, setPreview] = useState<Order | null>(null);
+  if (error && !data) return <ErrorView message={error} onRetry={reload} />;
+  if (loading && !data) return <LoadingView />;
+  return (
+    <View style={{ gap: space.md }}>
+      {data && !data.length ? <EmptyState icon="receipt-outline" title="還沒有報名紀錄" /> : null}
+      {data?.map((o) => <OrderCard key={o.id} order={o} onPress={() => setPreview(o)} />)}
+      {preview ? <OrderSheet order={preview} onClose={() => setPreview(null)} /> : null}
+    </View>
+  );
+}
+
+/** 上台格：自己上台過的教材（和個人頁同一套列：縮圖＋長度、加入清單、分享；點了跳到那一堂並金色高光）。 */
+export function StagePanel({ p }: { p: { data?: MyPeople; error: string | null; loading: boolean; reload: () => void } }) {
+  if (p.error && !p.data) return <ErrorView message={p.error} onRetry={p.reload} />;
+  if (p.loading && !p.data) return <LoadingView />;
+  const list = p.data?.sharer?.lessons ?? [];
+  if (!list.length) return <EmptyState icon="mic-outline" title="還沒有上台紀錄" body="管理員把你綁定為上台者後，你上台的教材會出現在這裡。" />;
+  return <Card style={LIST_CARD}>{list.map((l) => <PersonLessonRow key={l.id} l={l} />)}</Card>;
+}
+
+/** 留言格：自己在課程留過的言，點一則進那門課。 */
+export function CommentsPanel({ p }: { p: { data?: MyPeople; error: string | null; loading: boolean; reload: () => void } }) {
+  const { c } = useTheme();
+  if (p.error && !p.data) return <ErrorView message={p.error} onRetry={p.reload} />;
+  if (p.loading && !p.data) return <LoadingView />;
+  const list = p.data?.learner?.comments ?? [];
+  if (!list.length) return <EmptyState icon="chatbubble-outline" title="還沒有留言" />;
+  return (
+    <Card style={LIST_CARD}>
+      {list.map((m) => (
+        <Pressable key={m.id} accessibilityRole="button" onPress={() => router.push(`/course/${m.courseId}`)} style={[styles.row, { borderColor: c.border }]}>
+          <AppText>{m.body}</AppText>
+          <AppText variant="caption" tone="muted">{`${m.courseTitle}·${m.at.slice(0, 10)}`}</AppText>
+        </Pressable>
+      ))}
+    </Card>
+  );
+}
+
+/** 我的書櫃格：已解鎖＝進入書櫃；還沒解鎖＝顯示鑰匙進度（獲得指定數量的徽章）。 */
+export function BookcasePanel({ lib, earned }: { lib: { data?: LibraryMine; error: string | null; loading: boolean; reload: () => void }; earned: number }) {
+  if (lib.error && !lib.data) return <ErrorView message={lib.error} onRetry={lib.reload} />;
+  if (lib.loading && !lib.data) return <LoadingView />;
+  if (lib.data?.library)
+    return (
+      <Card style={{ gap: space.sm }}>
+        <AppText variant="headline">{lib.data.library.title || "我的書櫃"}</AppText>
+        <AppText variant="callout" tone="muted">個人專屬頁面：書架、影片、簡報、連結，可設密碼。{`已被瀏覽 ${lib.data.library.views} 次`}</AppText>
+        <Button label="打開我的書櫃" icon="library-outline" onPress={() => router.push("/library")} fullWidth />
+      </Card>
+    );
+  return <BookcaseKeyCard earned={earned} />;
+}
+
+const styles = StyleSheet.create({
+  row: { paddingVertical: space.sm, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
+});

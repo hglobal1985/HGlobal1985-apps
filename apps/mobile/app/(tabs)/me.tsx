@@ -1,18 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
-import { centerTitle } from "@/features/format";
 import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { confirmDanger } from "@/features/confirm";
-import { MemberHeader } from "@/features/member-header";
 import { useProfileGate } from "@/features/profile-gate";
 import { openAccountCenter } from "@/features/account-link";
-import type { AppConfig, LibraryMine, Member } from "@/api/client";
+import type { AppConfig, Member } from "@/api/client";
 import { canManageCourses, canManageEditors } from "@/lib/roles";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { space } from "@/theme/tokens";
-import { GuestGate, AppText, Button, Card, ListRow, LoadingView, NoticeBox, Pill, SandboxBanner, Screen, Section } from "@/ui";
+import { GuestGate, AppText, Button, Card, ListRow, LoadingView, NoticeBox, SandboxBanner, Screen, Section } from "@/ui";
 
 /**
  * 頁尾：與寰宇中央會員網站的頁尾相同（淡色小字：左邊「隱私權政策」連結、右邊設計者署名）。
@@ -44,15 +41,14 @@ export default function MeScreen() {
   const back = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
   const config = useApi<AppConfig>("/config");
   const gate = useProfileGate(member);
-  const myLibrary = useApi<LibraryMine>(member ? "/library/mine" : null);
   // 「會員職務指派」入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）。
   const staffAccess = useApi<{ available: boolean }>(member ? "/staff-roles/access" : null);
   const demo = useApi<Member[]>(!member && config.data?.demoLogin ? "/demo-members" : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
-  const isWeb = Platform.OS === "web";
   // 至尊模式（杜杜龍 2026-11-24）：這頁只從模式面板的「帳號」進來；不顯示我的清單、我的書櫃與管理功能。
   const { features } = useModeProfile();
+  const isWeb = Platform.OS === "web";
 
   const run = async (key: string, fn: () => Promise<void>, done?: string) => {
     setBusy(key);
@@ -86,16 +82,8 @@ export default function MeScreen() {
       {gate.element}
       {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
       {!ready ? <LoadingView /> : null}
-      {member ? (
-        <View style={styles.headWho}>
-          <MemberHeader member={member} onPress={member.demo ? undefined : gate.open} />
-          <View style={[styles.row, { justifyContent: "center" }]}>
-            {member.titles.length ? member.titles.map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
-            {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
-            {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
-          </View>
-        </View>
-      ) : ready ? (
+      {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的清單、我的書櫃、訂單紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}
+      {!member && ready ? (
         <Section title="">
           <GuestGate
             body="登入後即可報名課程、記錄學習進度。課程的獎銜資格會依你在會員中心的資料自動判斷。"
@@ -128,13 +116,6 @@ export default function MeScreen() {
         </Section>
       ) : null}
 
-      {member && isWeb ? (
-        <Card style={{ paddingVertical: 0 }}>
-          {!features.myLists ? null : <ListRow icon="list-outline" title="我的清單" subtitle="自己建立的清單：分享網址、點擊人數、備註" onPress={() => router.push("/my-lists")} />}
-          {!features.library ? null : <ListRow icon="library-outline" title="我的書櫃" subtitle={myLibrary.data?.library ? "個人專屬頁面：書架、影片、簡報、連結，可設密碼" : "尚未解鎖書櫃鑰匙"} onPress={() => router.push("/library")} />}
-          <ListRow icon="document-text-outline" title="訂單紀錄" onPress={() => router.push("/orders")} />
-        </Card>
-      ) : null}
 
       {member && features.manageSection && (member.reviewer || member.role === "admin" || canManageCourses(member) || member.canViewStats) ? (
         <Section title="管理">
@@ -208,4 +189,4 @@ export default function MeScreen() {
   );
 }
 
-const styles = StyleSheet.create({ foot: { flexDirection: "row", alignItems: "center", gap: 16, paddingTop: 4, paddingBottom: 40 }, footText: { fontSize: 14, lineHeight: 23 }, credit: { flex: 1, textAlign: "right" }, row: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs }, headWho: { alignItems: "center", gap: space.xs } });
+const styles = StyleSheet.create({ foot: { flexDirection: "row", alignItems: "center", gap: 16, paddingTop: 4, paddingBottom: 40 }, footText: { fontSize: 14, lineHeight: 23 }, credit: { flex: 1, textAlign: "right" } });

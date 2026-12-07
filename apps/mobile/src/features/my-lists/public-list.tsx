@@ -53,7 +53,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
       await api("POST", `/my-lists/view/${number}/${slug}/copy`);
       trackFeature("list_copy");
       flashText("已複製到我的清單");
-      router.push("/my-lists");
+      router.push({ pathname: "/learning", params: { tab: "lists" } } as never);
     } catch (e) {
       flashText(e instanceof Error ? e.message : "複製失敗");
     } finally {
