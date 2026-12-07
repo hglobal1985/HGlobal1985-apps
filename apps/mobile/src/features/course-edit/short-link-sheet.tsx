@@ -75,6 +75,8 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const nowUrl = nowPath ? `https://${host()}/${nowPath}` : `https://${host()}/course/${course.id}`;
 
   const save = async () => {
+    // 更換「已經有的」系列縮寫是高度危險動作（杜杜龍 2026-12-07）：要打 ok 才能儲存。
+    if (curSeries && s && s !== curSeries && !(await confirmSheet({ title: "更換系列縮寫", message: `${host()}/${curSeries} 會改成 ${host()}/${s}，「${course.series}」系列所有卡的網址前段都會一起換（舊縮寫仍然有效）。`, confirmLabel: "確定更換", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
     setBusy(true);
     setError(null);
     try {
