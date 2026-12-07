@@ -1,3 +1,4 @@
+import { backfillMatUrls } from "./core/course-admin.ts";
 import { revokeLegacyDriveLink } from "./material-files.ts";
 import { pruneAuditLog, pruneNotifications } from "./audit-retention.ts";
 import { ensureBrandCards } from "./brand-cards.ts";
@@ -51,6 +52,7 @@ export function createWorker(staticFiles: StaticFiles) {
       setSharedKv(env.SHARED);
       const job = (async () => {
         await revokeLegacyDriveLink(env.DB).catch((e) => console.error("legacy drive cleanup", e instanceof Error ? e.message : "error")); // 舊的「杜杜龍雲端硬碟上傳」授權：撤銷並刪除（杜杜龍 2026-11-18 取消該功能）
+        await backfillMatUrls(env.DB).catch((e) => console.error("mat urls", e instanceof Error ? e.message : "error")); // 清單卡自動補「卡片名稱縮寫」（杜杜龍 2026-12-07）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await payReminders(env).catch((e) => console.error("pay reminders", e instanceof Error ? e.message : "error")); // 未繳費／需補件提醒，頻率由超級管理員在 APP 數值設定調整（杜杜龍 2026-12-06）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
