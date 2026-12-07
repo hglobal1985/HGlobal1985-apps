@@ -41,9 +41,9 @@ const forgetLists = (token: string) => {
 /**
  * 先看職務再呼叫（串接指令 2026-12-09.5 效率建議）：eligibility/reviews 與 eligibility/staff 只在 eligibility/context 的 roles
  * 含該職務時才呼叫，一般會員開畫面不再每次被中央拒絕一次。roles 就是 session.roles（來自 eligibility/context）。
- * 審核佇列：超級管理員、秘書、審核員；指派職務與搜尋會員（staff.manage）：目前只有超級管理員。
+ * 審核佇列：超級管理員、秘書、審核員、會長（杜杜龍 2026-12-07：會長要自動可以審核自己中心；中央同步開放）；指派職務與搜尋會員（staff.manage）：目前只有超級管理員。
  */
-export const mayReview = (roles: readonly string[]): boolean => roles.some((r) => r === "super_admin" || r === "secretary" || r === "reviewer");
+export const mayReview = (roles: readonly string[]): boolean => roles.some((r) => r === "super_admin" || r === "secretary" || r === "reviewer" || r === "president");
 export const mayManageStaff = (roles: readonly string[]): boolean => roles.includes("super_admin");
 
 export async function centralReviews(token: string): Promise<CentralReviews> {

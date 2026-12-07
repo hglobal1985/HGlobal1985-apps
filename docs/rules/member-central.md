@@ -181,7 +181,7 @@
 - **呼叫中央的效率規則（串接指令 2026-12-09.5，中央健康檢查建議，以後新功能也要照做）**：
   - **members/lookup 一律整批**：清單畫面要查多位會員的獎銜／頭銜／頭像時，先 `prefetchMemberFields(secret, subs, ["rank","job_title","avatar"])` 一次查完（每次最多 100 位、超過自動分批），再照舊呼叫 `lookupSharerRank`／`lookupSharerTitle`／`lookupAvatar`（直接用 10 分鐘記憶體快取）。不可在迴圈裡一位打一次。
   - **服務 Token 重複使用**：`packages/server-shared/src/central-service.ts` 的 `token()` 用到快過期（剩 30 秒）才換，同時很多查詢在等時共用同一次換發。
-  - **先看職務再呼叫**：`eligibility/reviews` 只在 session.roles 含超級管理員／秘書／審核員時呼叫（`mayReview`）；`eligibility/staff`（查人、指派、職務入口）只在含超級管理員時呼叫（`mayManageStaff`，`central-staff.ts`）。一般會員不再每開畫面就被中央拒絕一次。
+  - **先看職務再呼叫**：`eligibility/reviews` 只在 session.roles 含超級管理員／秘書／審核員／**會長**時呼叫（`mayReview`；杜杜龍 2026-12-07：會長要自動可以審核自己中心的申請，已請中央同步開放）；`eligibility/staff`（查人、指派、職務入口）只在含超級管理員時呼叫（`mayManageStaff`，`central-staff.ts`）。一般會員不再每開畫面就被中央拒絕一次。
 - 注意：有書櫃的會員，`/<編號>` 仍開書櫃（原有行為，書櫃優先）。「臨時隨機編號」尚未做（中央沒有編號的會員查不到）。
 - **書櫃網址改版（杜杜龍 2026-12-06）**：書櫃不再有獨立的 `/<編號>` 網址，改為 `/<編號>/bookcase`（`app/[slug]/[name].tsx` 認 `bookcase`；清單網址名稱不可取 `bookcase`）；`/<編號>` 一律是會員個人頁，個人頁上方有「📚 他的書櫃」入口（會員有書櫃才顯示）。個人頁標籤：分享者、學員、播放清單（該會員建立的清單，點進 `/<編號>/<清單網址>`）；只有一類內容就不顯示標籤列。
 - **分享者臨時網址**：沒有會員編號可用時（未綁定、或中央沒給編號）用 `speaker＋隨機數字`（2 位數起跳，某位數用掉一半就多一位；舊 7 位數編號 2026-12-07 永久撤銷、不轉址；`sharer_codes` 表，一個名字一組、永不改變）；綁定會員後舊網址保留、點開改看會員，主要網址改用會員編號網址。
