@@ -6,6 +6,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { SegmentTabs } from "@/ui/segment-tabs";
 
 /** 「未分類」的內部代碼（沒有任何分類的課程）。 */
 export const NONE = "__none__";
@@ -31,12 +32,15 @@ const GAP = space.sm;
  * 加上去會變成 0 堂的分類灰色虛線、不能點；不勾＝不篩選；勾兩個以上＝同時有這些分類。
  * 沒有確認鈕：點選即時套用；點空白處、或在面板上上滑／下滑＝確定並關閉。
  * 版面：一列固定三個、每個標籤固定大小（勾選前後尺寸、位置完全不變）。
+ * **分類和品牌分開、同一層級、只能二選一（杜杜龍 2026-12-07）**：面板最上方「分類｜品牌」切換標籤（共用 `SegmentTabs`），一次只列一種，
+ * 品牌不會再被擠到最下面；選了品牌就清掉分類、選了分類就清掉品牌；重新打開時停在目前使用中的那一頁。
  */
 export function CategorySheet({ courses, names, picked, brands, brand, onBrand, onApply, onClose }: { courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
   const { c } = useTheme();
   const [sel, setSel] = useState<string[]>(picked);
   const [w, setW] = useState(0);
   const [brandPick, setBrandPick] = useState<string | null>(brand);
+  const [tab, setTab] = useState<"cat" | "brand">(brand && !picked.length ? "brand" : "cat");
   // 數字＝符合的課程裡的章節（堂）總數，不是課程數。
   const count = (s: string[]) => courses.filter((x) => matchesCats(x, s)).reduce((n, x) => n + x.lessonCount, 0);
   const total = count(sel);
@@ -44,18 +48,31 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   // 沒有確認鈕：每點一下就立刻套用到後面的清單；點面板外面的灰色區域關閉。
   const change = (next: string[]) => {
     setSel(next);
+    if (next.length) setBrandPick(null); // 選了分類＝清掉品牌（二選一；清除由 onApply 那邊一起處理）
     onApply(next);
   };
+  const brandLessons = (id: string) => courses.filter((x) => x.brandId === id).reduce((n, x) => n + x.lessonCount, 0);
   const toggle = (name: string) => change(sel.includes(name) ? sel.filter((v) => v !== name) : name === NONE ? [NONE] : [...sel, name]);
-  const title = sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
+  const brandName = brands.find((b) => b.id === brandPick)?.name;
+  const title = tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
       <AppText variant="headline" numberOfLines={2}>
         {title}
       </AppText>
+      {brands.length ? (
+        <SegmentTabs
+          options={[
+            { key: "cat", label: "分類" },
+            { key: "brand", label: "品牌" },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      ) : null}
       <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={styles.wrap} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-        {cell
+        {cell && tab === "cat"
           ? names.map((name) => {
               const on = sel.includes(name);
               const left = on ? count(sel) : name === NONE ? (sel.length ? 0 : count([NONE])) : sel[0] === NONE ? 0 : count([...sel, name]);
@@ -80,29 +97,33 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
               );
             })
           : null}
-        {brands.length ? (
-          <View style={{ width: "100%", gap: space.xs, marginTop: space.sm }}>
-            <AppText variant="callout" tone="muted" style={{ fontWeight: "700" }}>
-              品牌（單選）
-            </AppText>
+        {brands.length && tab === "brand" ? (
+          <View style={{ width: "100%" }}>
             <View style={styles.wrap}>
               {brands.map((b) => {
                 const on = brandPick === b.id;
+                const left = brandLessons(b.id);
+                const dead = !on && !left;
                 return (
                   <Pressable
                     key={b.id}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`品牌 ${b.name}`}
+                    accessibilityState={{ checked: on, disabled: dead }}
+                    accessibilityLabel={`品牌 ${b.name}，${left} 堂`}
+                    disabled={dead}
                     onPress={() => {
                       const next = on ? null : b.id;
                       setBrandPick(next);
+                      if (next) setSel([]); // 選了品牌＝清掉分類（二選一）
                       onBrand(next);
                     }}
-                    style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }]}
+                    style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                   >
-                    <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600", color: on ? c.textOnAccent : c.text }}>
+                    <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                       {b.name}
+                    </AppText>
+                    <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted, opacity: dead ? 0.35 : 1 }}>
+                      {left}
                     </AppText>
                   </Pressable>
                 );
