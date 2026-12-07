@@ -260,7 +260,7 @@ function RoleSheet({ person, assignable, current, known, onClose, onSaved }: { p
     let alive = true;
     (async () => {
       try {
-        if (person.name.trim().length >= 2) {
+        if (person.name.trim().length >= 1) {
           const r = await api<StaffSearch>("GET", `/staff-roles?q=${encodeURIComponent(person.name.trim().slice(0, 30))}`);
           const mine = r.members.find((m) => m.memberId === person.memberId)?.roles;
           if (alive && mine) {
