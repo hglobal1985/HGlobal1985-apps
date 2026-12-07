@@ -63,7 +63,7 @@ type Job = { img: HTMLImageElement; crop: Rect; /** 要改哪一張正式人物�
  * **同一人可以有多張**（杜杜龍 2026-12-07）：上傳／挑選＝新增一張；每張可各自重新裁切或移除；前台每次顯示隨機挑一張。
  * 存成這位分享者的正式人物照：課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它。
  */
-export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; photo: SharerPhoto | null; onChanged: () => void }) {
+export function PersonPhotoEditor({ name, photo, onChanged, library = true }: { name: string; photo: SharerPhoto | null; onChanged: () => void; /** false＝不顯示「從人物封面照選」（分享者本人沒有封面庫權限）。 */ library?: boolean }) {
   const { config } = useUiConfig();
   const input = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,7 +140,7 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
       )}
       <View style={styles.buttons}>
         <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" disabled={busy} onPress={() => input.current?.click()} />
-        <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} />
+        {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
         {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
       </View>
       <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
  * 音檔編輯頁的「人物照」區塊（杜杜龍 2026-12-07：音檔編輯頁上傳的人物照＝「分享者與會員綁定」的人物照，是同一個功能）：
  * 直接用同一個 PersonPhotoEditor 管理這位分享者的人物照；前台每次顯示都從這些照片隨機挑一張。
  */
-export function SharerPhotoPanel({ name }: { name: string }) {
+export function SharerPhotoPanel({ name, library = true }: { name: string; /** 分享者本人（「我 › 上台」）傳 false：沒有封面庫權限。 */ library?: boolean }) {
   const n = name.trim();
   const [photo, setPhoto] = useState<SharerPhoto | null>(null);
   const [tick, setTick] = useState(0);
@@ -179,8 +179,8 @@ export function SharerPhotoPanel({ name }: { name: string }) {
       <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? `「${n}」的人物照（前台每次隨機顯示一張）` : "人物照"}</AppText>
       {n ? (
         <>
-          <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」是同一組照片：這裡新增、裁切、移除，那裡也會一起變。</AppText>
-          <PersonPhotoEditor name={n} photo={photo} onChanged={() => setTick((x) => x + 1)} />
+          <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」、音檔編輯頁是同一組照片：任何一處新增、裁切、移除，其他地方都會一起變；原始照片同步放進相簿「人物封面照」。</AppText>
+          <PersonPhotoEditor name={n} photo={photo} library={library} onChanged={() => setTick((x) => x + 1)} />
         </>
       ) : (
         <AppText variant="caption" tone="muted">先填分享者姓名，就可以上傳他的人物照。</AppText>

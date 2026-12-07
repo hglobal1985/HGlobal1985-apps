@@ -7,6 +7,7 @@ import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
+import { requirePhotoEditor } from "./sharers.ts";
 import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -110,9 +111,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/sharer-photo$/,
     async (ctx) => {
       // 人物照片綁定分享者姓名（杜杜龍 2026-12-04）：音檔教材的專屬封面就是這位分享者的人物照；用姓名找最近設定的一張，供其他音檔一鍵沿用。
-      const s = requireMember(ctx);
-      if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
+      await requirePhotoEditor(ctx, nameKey(name)); // 課程管理者，或分享者本人（杜杜龍 2026-12-07）
       if (!name) return { url: null };
       // 2026-12-07 起先用「分享者與會員綁定」設定的正式人物照，沒有才用最近一堂音檔的封面（sharerPhotos，名字去空白比對）。
       const p = (await sharerPhotos(ctx.db, [nameKey(name)])).get(nameKey(name));
