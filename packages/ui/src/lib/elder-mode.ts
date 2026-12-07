@@ -123,7 +123,7 @@ export const getElder = () => prefs;
 export const elderVersion = () => version;
 
 /** 改設定：存起來並通知畫面。字體或模式有變才重建畫面（version +1）。 */
-export function setElder(patch: Partial<ElderPrefs>) {
+export function setElder(patch: Partial<ElderPrefs>, opts?: { /** true＝只這次開啟有效，不存到本機（分享網址帶的模式用，杜杜龍 2026-12-07）。 */ temp?: boolean }) {
   const next = { ...prefs, ...patch };
   next.size = clamp(round1(next.size), ELDER_MIN, ELDER_MAX);
   const changed = elderTextScale(next) !== elderTextScale(prefs) || next.on !== prefs.on || next.bold !== prefs.bold;
@@ -131,7 +131,9 @@ export function setElder(patch: Partial<ElderPrefs>) {
   applyWrap();
   if (changed) version += 1;
   const raw = JSON.stringify(prefs);
-  if (Platform.OS === "web") {
+  if (opts?.temp) {
+    /* 不存 */
+  } else if (Platform.OS === "web") {
     try {
       localStorage.setItem(KEY, raw);
     } catch {

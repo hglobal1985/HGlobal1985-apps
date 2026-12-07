@@ -10,17 +10,16 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText } from "@/ui/text";
 import { flashText } from "@/ui/flash-notice";
 
-/** 從超派模式切到至尊模式（底部「至尊」鍵）：直接切換並回到首頁（大搜尋框）。 */
+/** 從超派模式切到至尊模式（底部「至尊」鍵）：直接切換，留在目前這一頁（杜杜龍 2026-12-07；原本會回首頁）。 */
 export function switchToElder() {
   setElder({ on: true });
-  router.navigate("/");
   setTimeout(() => flashText(`已切換到${MODE_PROFILES.elder.name}模式`), 300);
 }
 
 /** 換回超派模式：不需確認，直接切換（杜杜龍 2026-11-24 更正，取代原本的確認面板）。 */
 export async function askSwitchToMaker() {
   setElder({ on: false });
-  router.replace("/");
+  router.replace("/"); // 模式頁本身是至尊專用，換回超派時回首頁
   setTimeout(() => flashText(`已換回${MODE_PROFILES.super.name}模式`), 300);
 }
 

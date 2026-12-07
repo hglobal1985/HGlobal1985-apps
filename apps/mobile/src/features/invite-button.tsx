@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
-import { absoluteUrl, recipeShareText, shareLink, shareRecipeText } from "@/lib/share";
+import { shareUrl, recipeShareText, shareLink, shareRecipeText } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
@@ -51,7 +51,7 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
 
 function InviteSheet({ title, path, course, list, recipe, onClose }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; onClose: () => void }) {
   const { c } = useTheme();
-  const url = absoluteUrl(path);
+  const url = shareUrl(path);
   const copy = async () => {
     try {
       await navigator.clipboard?.writeText(url);
