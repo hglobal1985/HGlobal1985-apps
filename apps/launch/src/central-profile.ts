@@ -67,6 +67,14 @@ function fieldLabelOf(b: unknown, key: string): string | undefined {
   return typeof f?.label === "string" && f.label.trim() ? f.label.trim() : undefined;
 }
 
+const AMWAY_SUGGEST_FIELDS = new Set(["upline_platinum", "upline_diamond", "after_meeting_group", "education_system", "education_center"]);
+/** field-definitions 裡某個欄位的建議詞庫（suggest）；沒有或格式不對就用欄位名稱本身。 */
+export function suggestPoolOf(defs: unknown, key: string): string {
+  const list: unknown[] = Array.isArray(defs) ? defs : defs && typeof defs === "object" ? Object.values((defs as { fields?: unknown }).fields ?? defs) : [];
+  const f = list.find((x) => x && typeof x === "object" && (x as { key?: unknown }).key === key) as { suggest?: unknown } | undefined;
+  return typeof f?.suggest === "string" && /^[a-z_]{2,40}$/.test(f.suggest) ? f.suggest : key;
+}
+
 /** 資料補填視窗要顯示的欄位（即時讀取、不快取、不保存）：真實姓名、培訓系統、地區教育中心、獎銜。 */
 export async function centralProfileView(sub: string, token: string): Promise<CentralProfileView | null> {
   const [p, a0, opts, hw, defs] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token), rankOptionList(token), hglobalCenterWords(token).catch(() => undefined), fieldDefinitions(token).catch(() => undefined)]);
@@ -162,7 +170,9 @@ export async function centralWriteMemberNumber(token: string, sub: string, numbe
 
 /** 關聯詞建議（培訓系統、地區教育中心、職稱；上手白金、上手鑽石、會後會小組：中央會先列出達門檻的已註冊會員名字，q 空也回名單，串接指令 2026-12-08.1）。職稱不強迫選，只是建議，會員可自己輸入。 */
 export async function centralSuggest(token: string, pool: "education_system" | "education_center" | "job_title" | "upline_platinum" | "upline_diamond" | "after_meeting_group", q: string): Promise<string[]> {
-  const res = await callCentral(token, `/v1/vocab/suggestions?pool=${pool}&q=${encodeURIComponent(q.slice(0, 30))}`);
+  // Amway 欄位的建議一律照 field-definitions 的 suggest 呼叫（串接指令 2026-12-09.8：會後會小組白金領導人不再有自己的詞庫，suggest＝upline_platinum）；讀不到定義就用欄位名稱。
+  const real = AMWAY_SUGGEST_FIELDS.has(pool) ? suggestPoolOf(await fieldDefinitions(token).catch(() => undefined), pool) : pool;
+  const res = await callCentral(token, `/v1/vocab/suggestions?pool=${encodeURIComponent(real)}&q=${encodeURIComponent(q.slice(0, 30))}`);
   if (!res?.ok) return [];
   const b = (await res.json().catch(() => null)) as { suggestions?: unknown[] } | null;
   return (b?.suggestions ?? []).filter((x): x is string => typeof x === "string").slice(0, q.trim() ? 50 : 100);
