@@ -8,7 +8,7 @@ import { space } from "@/theme/tokens";
 /**
  * 「我負責的會員」表格（杜杜龍 2026-12-07 選 D 款）：
  * - 字級依表格寬度自動算，整張表一定塞進螢幕寬度、不會左右捲動（不跟手機字體放大，才不會超出）。
- * - 每欄最寬三個中文字；超過就顯示前兩個字＋「…」。獎銜例外：字多時自動縮小字級、最多換成三行塞進格子。
+ * - 每欄最寬三個中文字；超過就顯示前兩個字＋「…」。姓名、中心、獎銜例外：字多時自動縮小字級（多小都可以）、最多換成三行塞進格子。
  * - 所有列一樣高（不因內容改變列高）。點欄位標題排序，再點一次反過來；空白的一律排在最後。
  */
 export type SortKey = "name" | "center" | "rank" | "years" | "plat" | "diam" | "amg" | "role";
@@ -27,8 +27,9 @@ const COLS: { key: SortKey; head: string; units: number }[] = [
   { key: "amg", head: "會後會", units: W3 },
   { key: "role", head: "職務", units: W3 },
 ];
+/** 姓名、中心、獎銜：字多時自動縮小字、最多換三行，不截斷（杜杜龍 2026-12-07）；其他欄超過三字顯示「…」。 */
+const WRAP = new Set<SortKey>(["name", "center", "rank"]);
 const SUM_UNITS = COLS.reduce((a, b) => a + b.units, 0);
-export const TABLE_LEGEND = "白金＝上手白金、鑽石＝上手鑽石、會後會＝會後會小組白金領導人";
 
 /** 加入日期（YYYY-MM-DD）到今天的年資（年，可有小數）；沒填回 null。 */
 export function yearsOf(joinDate: string): number | null {
@@ -79,11 +80,11 @@ export function clip3(s: string): string {
 /** 獎銜：從表格字級往下縮，找到最多三行、又放得進固定列高的字級。 */
 export function fitRank(label: string, base: number, inner: number, rowH: number): number {
   const u = unitsOf(label);
-  for (let f = base; f >= 7; f -= 0.5) {
+  for (let f = base; f >= 5; f -= 0.5) {
     const lines = Math.ceil((u * f) / (inner * 0.82));
     if (lines <= 3 && lines * f * 1.18 <= rowH - 4) return f;
   }
-  return 7;
+  return 5;
 }
 
 /** 排序：空白一律在最後；獎銜依中央的獎銜階梯順序，年資依加入日期。 */
@@ -137,11 +138,11 @@ export function AssistTable({ rows, sort, onSort, onOpen }: { rows: AssistMember
         <Pressable key={m.memberId} onPress={() => onOpen(m)} accessibilityRole="button" accessibilityLabel={`協助修改 ${m.legalName || m.name || "這位會員"}`} style={({ pressed }) => ({ flexDirection: "row", height: rowH, backgroundColor: pressed ? c.accentSoft : i % 2 ? c.surfaceMuted : c.surface, borderTopWidth: i ? 1 : 0, borderTopColor: c.border })}>
           {COLS.map((col) => {
             const t = cellText(m, col.key);
-            if (col.key === "rank" && t) {
+            if (WRAP.has(col.key) && t) {
               const f = fitRank(t, fs, inner(col.units), rowH);
               return (
                 <View key={col.key} style={cell(col.units)}>
-                  <Text allowFontScaling={false} numberOfLines={3} style={{ fontSize: f, lineHeight: f * 1.18, textAlign: "center", color: c.text, fontWeight: "700" }}>
+                  <Text allowFontScaling={false} numberOfLines={3} style={{ fontSize: f, lineHeight: f * 1.18, textAlign: "center", color: c.text, fontWeight: col.key === "center" ? "400" : "700" }}>
                     {t}
                   </Text>
                 </View>

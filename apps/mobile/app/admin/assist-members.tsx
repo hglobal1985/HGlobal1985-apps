@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type AssistMe, type AssistMember, type AssistMembersAll } from "@/api/client";
 import { AssistEditSheet, scopeText } from "@/features/assist/assist-parts";
-import { AssistTable, TABLE_LEGEND, cellText, sortMembers, yearsOf, type Sort } from "@/features/assist/assist-table";
+import { AssistTable, cellText, sortMembers, yearsOf, type Sort } from "@/features/assist/assist-table";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -18,7 +18,9 @@ import { SheetRow } from "@/ui/sheet-row";
  */
 type FKey = "center" | "plat" | "diam" | "amg" | "rank" | "years";
 type Filters = Partial<Record<FKey, string>>;
-const F_LABEL: Record<FKey, string> = { center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組", rank: "獎銜", years: "年資" };
+const F_LABEL: Record<FKey, string> = { center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", rank: "獎銜", years: "年資" };
+/** 篩選鈕上的短名稱（六個強制同一列，杜杜龍 2026-12-07）。 */
+const F_SHORT: Record<FKey, string> = { center: "中心", plat: "白金", diam: "鑽石", amg: "會後會", rank: "獎銜", years: "年資" };
 const YEARS: { key: string; label: string; ok: (y: number | null) => boolean }[] = [
   { key: "0", label: "未滿 1 年", ok: (y) => y !== null && y < 1 },
   { key: "1", label: "1～3 年", ok: (y) => y !== null && y >= 1 && y < 3 },
@@ -111,52 +113,51 @@ export default function AssistMembersScreen() {
 
   return (
     <Screen header={false}>
-      <AppText variant="callout" tone="muted">
-        {me.data.all ? "你可以協助全部會員修改基本資料。" : "你負責範圍內的會員。"}點一列就能協助修改，修改後直接生效，會員會收到通知。
-      </AppText>
       {!me.data.all && scopes.length > 1 ? (
         <Select label="範圍" value={scope} options={[{ key: "", label: "全部範圍" }, ...scopes.map((s, i) => ({ key: String(i + 1), label: `${scopeText(s)}${s.source === "auto" ? "（審核員自動）" : ""}` }))]} onChange={setScope} />
       ) : null}
-      <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="搜尋姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+        <View style={[styles.search, { flex: 1, borderColor: c.border, backgroundColor: c.surface }]}>
+          <Icon name="search" size={20} color={c.textMuted} />
+          <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="搜尋姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
+        </View>
+        {data ? (
+          <View style={{ alignItems: "flex-end" }}>
+            <AppText variant="callout" style={{ fontWeight: "800" }}>共 {rows.length} 位</AppText>
+            {sort ? (
+              <Pressable onPress={() => setSort(null)} accessibilityRole="button" hitSlop={8}>
+                <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>清除排序</AppText>
+              </Pressable>
+            ) : rows.length !== all.length ? (
+              <AppText variant="caption" tone="muted">全部 {all.length}</AppText>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       <View style={styles.chips}>
         {(Object.keys(F_LABEL) as FKey[]).map((k) => {
           const on = !!filters[k];
           return (
-            <Pressable key={k} onPress={() => setPicking(k)} accessibilityRole="button" accessibilityLabel={`篩選${F_LABEL[k]}`} style={[styles.chip, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accentSoft : c.surface }]}>
-              <Text numberOfLines={1} style={{ fontWeight: "700", fontSize: 14, color: on ? c.accentText : c.text, maxWidth: 180 }}>
-                {chipText(k)} ▾
+            <Pressable key={k} onPress={() => setPicking(k)} accessibilityRole="button" accessibilityLabel={on ? `篩選中：${chipText(k)}（點一下更換）` : `篩選${F_LABEL[k]}`} style={[styles.chip, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accent : c.surface }]}>
+              <Text allowFontScaling={false} numberOfLines={1} style={{ fontWeight: "800", fontSize: 14, color: on ? c.textOnAccent : c.text }}>
+                {F_SHORT[k]}
               </Text>
             </Pressable>
           );
         })}
-        {active ? (
-          <Pressable onPress={() => setFilters({})} accessibilityRole="button" style={[styles.chip, { borderColor: "transparent" }]}>
-            <Text style={{ fontWeight: "700", fontSize: 14, color: c.danger ?? c.accentText }}>全部清除</Text>
-          </Pressable>
-        ) : null}
       </View>
-      {error ? <NoticeBox tone="danger" text={error} /> : null}
-      {data?.truncated ? <NoticeBox text="負責的會員超過 1000 位，只列出最新加入的 1000 位；請用上方「範圍」縮小。" /> : null}
-      {data ? (
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
-            <AppText variant="callout" style={{ fontWeight: "800" }}>
-              共 {rows.length} 位{rows.length !== all.length ? `（全部 ${all.length}）` : ""}
-            </AppText>
-            {sort ? (
-              <Pressable onPress={() => setSort(null)} accessibilityRole="button" style={{ minHeight: minTouch, justifyContent: "center" }}>
-                <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>清除排序</AppText>
-              </Pressable>
-            ) : (
-              <AppText variant="caption" tone="muted">最新加入在上・點標題排序</AppText>
-            )}
-          </View>
-          <AppText variant="caption" tone="muted">{TABLE_LEGEND}</AppText>
+      {active ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <AppText variant="caption" tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+            {(Object.keys(F_LABEL) as FKey[]).filter((k) => filters[k]).map(chipText).join("・")}
+          </AppText>
+          <Pressable onPress={() => setFilters({})} accessibilityRole="button" hitSlop={8}>
+            <AppText variant="caption" style={{ color: c.danger, fontWeight: "700" }}>清除篩選</AppText>
+          </Pressable>
         </View>
       ) : null}
+      {error ? <NoticeBox tone="danger" text={error} /> : null}
+      {data?.truncated ? <NoticeBox text="負責的會員超過 1000 位，只列出最新加入的 1000 位；請用上方「範圍」縮小。" /> : null}
       {rows.length ? <AssistTable rows={rows.slice(0, shown)} sort={sort} onSort={setSort} onOpen={setOpen} /> : null}
       {rows.length > shown ? <Button variant="secondary" label={`再顯示 ${Math.min(PAGE, rows.length - shown)} 位`} onPress={() => setShown((n) => n + PAGE)} fullWidth /> : null}
       {loading ? <LoadingLadybug /> : null}
@@ -226,6 +227,6 @@ function FilterSheet({ k, options, value, rankGte, onRankGte, onPick, onClose }:
 
 const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 2, justifyContent: "center" },
+  chips: { flexDirection: "row", gap: 5 },
+  chip: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 2, borderRadius: 999, borderWidth: 2, alignItems: "center", justifyContent: "center" },
 });
