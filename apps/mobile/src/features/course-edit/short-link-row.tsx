@@ -111,6 +111,8 @@ export function ShortLinkRow({ item, onChanged, readOnly = false }: { item: Shor
       <View style={styles.btnRow}>
         {readOnly ? null : <Button label={!item.slug && !value ? "自動產生並儲存" : "儲存縮寫"} icon="checkmark-outline" disabled={busy || (item.slug ? !dirty || !value : false)} loading={busy} onPress={async () => {
           // 空白＝系統隨機產生預設縮寫（杜杜龍 2026-11-26），產生後直接顯示在欄位裡。
+          // 更換「已經有的」縮寫是高度危險動作（杜杜龍 2026-12-07）：要打 ok 才能儲存。
+          if (item.slug && value && value !== item.slug && !(await confirmSheet({ title: "更換縮寫", message: `${host()}/${item.slug} 會改成 ${host()}/${value}，同${item.kind === "series" ? "系列" : item.kind === "center" ? "中心" : "分類"}所有卡的網址前段都會一起換（舊縮寫仍然有效）。`, confirmLabel: "確定更換", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
           setBusy(true);
           setMsg(null);
           try {
