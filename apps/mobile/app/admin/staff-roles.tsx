@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { afterSheetClose } from "@/lib/sheet-back";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type StaffMember, type StaffRole, type StaffSearch } from "@/api/client";
@@ -366,7 +367,7 @@ function MemberDetailSheet({ person, roleText, onClose, onEditRoles, onChanged }
         {line("職務", roleText)}
         {d.data ? <Button label="修改資料（獎銜、職稱、系統、中心）" icon="create-outline" onPress={() => setEditing(true)} fullWidth /> : null}
         <Button label="修改職務" icon="ribbon-outline" variant="secondary" onPress={onEditRoles} fullWidth />
-        <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: person.memberId } }); }} fullWidth />
+        <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/people", params: { sub: person.memberId } })); }} fullWidth />
       </BottomSheet>
       {editing && d.data ? (
         <ProfileEditSheet

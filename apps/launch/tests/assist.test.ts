@@ -59,6 +59,11 @@ test("協助窗口：用本人 Token 轉給中央；非 200 當沒有權限；�
   assert.equal(put.status, 200);
   assert.deepEqual(JSON.parse(seen.filter((x) => x.method === "PUT").at(-1)!.body), { upline_platinum: "王白金", job_title: ["講師"], join_date: "2020-05-01" });
   assert.equal((await call("PUT", "/assist/member/m_me", { rank: "platinum" })).status, 403, "不能改自己（中央擋下）");
+  // 本名另外單獨送一次（中央還沒開放時，其他欄位照樣存好）
+  const n0 = seen.filter((x) => x.method === "PUT").length;
+  await call("PUT", "/assist/member/m_a", { upline_platinum: "王白金", legal_name: " 王小安 " });
+  const puts = seen.filter((x) => x.method === "PUT").slice(n0).map((x) => JSON.parse(x.body));
+  assert.deepEqual(puts, [{ upline_platinum: "王白金" }, { legal_name: "王小安" }]);
 
   // 非 200 一律當沒有權限
   helper = false;

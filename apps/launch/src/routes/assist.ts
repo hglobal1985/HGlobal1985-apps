@@ -146,10 +146,29 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         else if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v > new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)) return fail(422, "invalid_field", "加入日期的年、月、日要選齊，而且不能是未來的日期");
         else out.join_date = v;
       }
-      if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的欄位");
-      const r = await assistCall(s.token, `members/${encodeURIComponent(memberId!)}/profile`, { method: "PUT", body: JSON.stringify(out) });
-      if (r.status !== 200) return deny(r, "你沒有權限修改這位會員（窗口只能改自己負責範圍內的會員，也不能改自己）");
-      return { ok: true, changed: Array.isArray(r.body?.changed) ? r.body.changed : [] };
+      // 本名（legal_name，杜杜龍 2026-12-07 要能代改）：另外單獨送一次，中央還沒開放時不影響其他欄位的儲存。本名只轉送、不保存、不寫日誌。
+      let legal: string | null | undefined;
+      if ("legal_name" in body) {
+        const v = body.legal_name;
+        if (v !== null && typeof v !== "string") return fail(422, "invalid_field", "姓名格式不正確");
+        if (typeof v === "string" && [...v.trim()].length > 50) return fail(422, "invalid_field", "姓名最多 50 個字");
+        legal = v === null || !(v as string).trim() ? null : (v as string).trim();
+      }
+      if (!Object.keys(out).length && legal === undefined) return fail(422, "nothing_to_save", "沒有要修改的欄位");
+      const url = `members/${encodeURIComponent(memberId!)}/profile`;
+      const changed: string[] = [];
+      if (Object.keys(out).length) {
+        const r = await assistCall(s.token, url, { method: "PUT", body: JSON.stringify(out) });
+        if (r.status !== 200) return deny(r, "你沒有權限修改這位會員（窗口只能改自己負責範圍內的會員，也不能改自己）");
+        if (Array.isArray(r.body?.changed)) changed.push(...(r.body.changed as string[]));
+      }
+      if (legal !== undefined) {
+        const r = await assistCall(s.token, url, { method: "PUT", body: JSON.stringify({ legal_name: legal }) });
+        if (r.status === 422) return fail(422, "legal_name_not_open", changed.length || Object.keys(out).length ? "其他欄位已儲存；姓名要等中央會員系統開放代改後才能修改" : "姓名要等中央會員系統開放代改後才能修改");
+        if (r.status !== 200) return deny(r, "你沒有權限修改這位會員的姓名");
+        if (Array.isArray(r.body?.changed)) changed.push(...(r.body.changed as string[]));
+      }
+      return { ok: true, changed };
     },
   ],
   [
