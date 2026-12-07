@@ -86,7 +86,7 @@ test("協助窗口表格版：一次讀完全部分頁、帶職務名稱", async
     if (path.startsWith("/v1/eligibility/assist/members")) {
       paths.push(path);
       return path.includes("cursor=c2")
-        ? ok({ members: [{ member_id: "m_b", display_name: "小白", roles: [{ role: "reviewer", label: "審核員" }] }], next_cursor: null })
+        ? ok({ members: [{ member_id: "m_b", display_name: "小白", roles: [{ role: "reviewer", label: "審核員", assignable: true }] }], next_cursor: null })
         : ok({ members: [{ member_id: "m_a", display_name: "小安", roles: ["會長"] }], next_cursor: "c2" });
     }
     return new Response("{}", { status: 404 });
