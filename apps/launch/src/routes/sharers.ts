@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupAvatar, lookupDisplayName, lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupAvatar, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
@@ -106,8 +106,14 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const lists = sub ? await ownLists(ctx.db, sub) : [];
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
-      const rank = sub ? await lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, sub).catch(() => null) : null;
-      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: profile?.avatar || (sub ? await lookupAvatar(ctx.env.CENTRAL_SERVICE_SECRET, sub) : "") || null, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+      // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
+      const [rank, card, avatar] = await Promise.all([
+        sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
+        sub ? lookupMemberCard(secret, sub) : null,
+        profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
+      ]);
+      return { rank, title: info?.title ?? "", name, sub: sub || null, avatar: avatar || null, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [

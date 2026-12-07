@@ -110,7 +110,9 @@ function HomeScreen() {
         <View style={[styles.head, landscape && { flexDirection: "row", justifyContent: "center", gap: space.xl }]}>
           <BrandTitle scale={k} />
           {member ? (
-            <MemberHeader member={member} scale={k} onPress={member.demo ? undefined : gate.open} />
+            <View style={landscape ? { flex: 1, maxWidth: 560 } : { width: "100%", alignItems: "center" }}>
+              <MemberHeader member={member} scale={k} onPress={member.demo ? undefined : gate.open} editAvatar />
+            </View>
           ) : null}
         </View>
         <LoginPrompt />

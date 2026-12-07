@@ -27,7 +27,8 @@ type View_ = {
   enabled: boolean;
   hglobal: boolean;
   hglobalSystems: string[];
-  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", FieldView>;
+  /** join_date＝加入日期（"YYYY-MM-DD"；串接指令 2026-12-07.3）：中央舊版沒有這欄時當空白。 */
+  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", FieldView> & { join_date?: FieldView };
   rankOptions: { value: string; label: string }[];
   /** 會員編號（只顯示編號；國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */
   memberNumber?: string;
@@ -36,15 +37,27 @@ type View_ = {
   hglobalCenterMessage?: string;
 };
 
-type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond";
+type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "join_date";
 
 const FIELD_H = 40;
 const OTHER = "__other";
 const NONE_TERM = "無";
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
-const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond) });
+const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
 const norm = (s: string) => s.trim().toLowerCase();
+
+/** 加入日期（type "date"，杜杜龍 2026-12-07）：表單裡存成「年-月-日」，三個都選了才是 YYYY-MM-DD；全空＝""（清空）；只選一部分＝還沒選齊，不能儲存。 */
+const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const dateParts = (v: string): [string, string, string] => {
+  const [y = "", m = "", d = ""] = v.split("-");
+  return [y, m, d];
+};
+const joinParts = (y: string, m: string, d: string) => (y || m || d ? `${y}-${m}-${d}` : "");
+const datePartial = (v: string) => !!v && !FULL_DATE.test(v);
+/** 月份顯示數字加英文縮寫（串接指令三、5）。 */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const daysIn = (y: string, m: string) => (m ? new Date(Number(y) || 2000, Number(m), 0).getDate() : 31);
 
 /** 欄位標籤：必填欄位旁有橘色「必填」小標籤（中央視覺規範）；「變更需再重新審核」一律固定顯示在第二行（杜杜龍 2026-11-22）；reserveNote＝同一排其他欄位有第二行時，這欄也留一行空間，下拉框才會對齊。 */
 /** 小字版（杜杜龍 2026-12-03）：輸入框、下拉選單的字跟欄位名稱同大（12），每一列的行高、間距也一起縮緊；至尊模式（stack）維持大字寬鬆。 */
@@ -201,7 +214,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const { invalidate, refreshMember } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "" });
+  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", join_date: "" });
   const [terms, setTerms] = useState<{ education_system: string[]; education_center: string[] }>({ education_system: [], education_center: [] });
   const [sysNotice, setSysNotice] = useState<string | null>(null); // 中央擋下自訂系統時的原文提醒（顯示在自訂系統輸入框下方）
   const [otherPick, setOtherPick] = useState<{ education_system?: boolean; education_center?: boolean }>({});
@@ -365,6 +378,16 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 不填寫也可以直接關閉（杜杜龍 2026-12-03 改：取消「有勾選就關不掉」；沒填完下次進來仍會自動彈出提醒）。
   const tryClose = onClose;
   const save = async () => {
+    if (amway && datePartial(vals.join_date)) {
+      setShowBad(true);
+      setMsg({ ok: false, text: "加入日期的年、月、日要選齊（不想填就三個都不選）" });
+      return;
+    }
+    if (amway && FULL_DATE.test(vals.join_date) && vals.join_date > new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)) {
+      setShowBad(true);
+      setMsg({ ok: false, text: "加入日期不能是未來的日期" });
+      return;
+    }
     if (missing.length) {
       setShowBad(true);
       setMsg({ ok: false, text: "還有標示「必填」的欄位沒填" });
@@ -454,6 +477,46 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       ),
     };
   };
+  // 加入日期（串接指令 2026-12-07.3，type "date"）：年、月、日三個分開的下拉；三個都選齊才能儲存，全空＝清空；不審核、預設不公開。
+  const [jy, jm, jd] = dateParts(vals.join_date);
+  const thisYear = new Date(Date.now() + 8 * 3600_000).getUTCFullYear();
+  const setDate = (y: string, m: string, d: string) => set("join_date")(joinParts(y, m, d && Number(d) > daysIn(y, m) ? "" : d));
+  const jdOpen = openKey?.startsWith("jd_") ? openKey : null;
+  const datePick = (part: "y" | "m" | "d", pop: "left" | "center" | "right") => {
+    const cur = part === "y" ? jy : part === "m" ? jm : jd;
+    const options =
+      part === "y"
+        ? Array.from({ length: thisYear - 1900 + 1 }, (_, i) => String(thisYear - i)).map((v) => ({ value: v, label: `${v}年` }))
+        : part === "m"
+          ? MONTHS.map((mon, i) => ({ value: String(i + 1).padStart(2, "0"), label: `${i + 1} ${mon}` }))
+          : Array.from({ length: daysIn(jy, jm) }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => ({ value: v, label: `${Number(v)}日` }));
+    const label = cur ? (part === "y" ? `${cur}年` : part === "m" ? `${Number(cur)} ${MONTHS[Number(cur) - 1] ?? ""}` : `${Number(cur)}日`) : part === "y" ? "年" : part === "m" ? "月" : "日";
+    return (
+      <View key={part} style={{ flex: 1, minWidth: 0, zIndex: openKey === `jd_${part}` ? 100 : 1 }}>
+        <Dropdown
+          compact={!stack}
+          pop={pop}
+          options={[{ value: "", label: "（未選擇）" }, ...options]}
+          value={cur}
+          label={label}
+          disabled={readOnly}
+          open={openKey === `jd_${part}`}
+          onOpenChange={(o) => setOpenKey(o ? `jd_${part}` : null)}
+          onPick={(v) => (part === "y" ? setDate(v, jm, jd) : part === "m" ? setDate(jy, v, jd) : setDate(jy, jm, v))}
+        />
+      </View>
+    );
+  };
+  const joinDateRow = (
+    <Row fixed z={jdOpen ? 100 : 1} anchor="join_date" bad={showBad && (datePartial(vals.join_date) || (FULL_DATE.test(vals.join_date) && vals.join_date > new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)))}>
+      <Label text="加入日期" />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+        {datePick("y", "left")}
+        {datePick("m", "center")}
+        {datePick("d", "right")}
+      </View>
+    </Row>
+  );
   const sysCol = listedCol("education_system", "系統", "center");
   const cenCol = listedCol("education_center", "中心", "right");
 
@@ -568,6 +631,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                       </AppText>
                     ) : null}
                     {!sysCol.other && cenCol.other ? <Input value={vals.education_center} onChange={set("education_center")} placeholder="中心：請輸入自訂內容" /> : null}
+                    {joinDateRow}
                   </>
                 ) : null}
               </View>

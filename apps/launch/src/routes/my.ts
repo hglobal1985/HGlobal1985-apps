@@ -4,8 +4,8 @@ import { vapidPublicKey } from "../push.ts";
 import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralDeleteAccount, lastSharerError, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
-import { type LibRow, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
@@ -104,8 +104,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
     const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
     const view = await viewPublic(ctx.db, number!, slug!, str(b.vid, 40), ctx.session?.sub ?? null, str(b.hint, 30), str(b.referrer, 200));
     // 分享者的獎銜與徽章（Amway 資料：每次載入才向中央查，不保存）；查不到就只有頭像與姓名。超級管理員另外看得到查不到的原因（除錯用）。
-    const sharer = await lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null);
-    return { ...view, sharer, ...(sharer || !ctx.session?.roles.includes("super_admin") ? {} : { sharerError: lastSharerError }) };
+    // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只給登入的會員看（訪客看不到會員編號與中心）。
+    const [sharer, card] = await Promise.all([lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null), ctx.session ? lookupMemberCard(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null) : null]);
+    return { ...view, sharer, card, ...(sharer || !ctx.session?.roles.includes("super_admin") ? {} : { sharerError: lastSharerError }) };
   })],
   // 把別人的清單複製成自己的新清單（額度不夠會提示要完成哪個成就）。
   ["POST", /^\/my-lists\/view\/([\w-]{2,40})\/([\w-]{3,30})\/copy$/, (ctx, [number, slug]) => listGuard(async () => {
@@ -165,7 +166,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const labels: Record<Duty, string> = { register: "報名窗口", collect: "收費窗口", review: "審核員" };
       // 向會員中心的幾個查詢彼此獨立，同時送出（以前是一個接一個，首頁會慢）。
       const central = s.kind === "central" ? s : null;
-      const [{ results }, , rankMap, rv, opts, missing, badgeMap, canStats, rights] = await Promise.all([
+      const [{ results }, , rankMap, rv, opts, missing, badgeMap, canStats, rights, card, avatarSet] = await Promise.all([
         ctx.db.prepare("SELECT DISTINCT duty FROM review_group_members WHERE member_sub = ?").bind(s.sub).all<{ duty: Duty }>(),
         syncContact(ctx, s).catch(() => undefined),
         ranks(ctx.db),
@@ -175,8 +176,16 @@ export const myRoutes: [string, RegExp, Handler][] = [
         central ? rankBadges(central.token).catch(() => undefined) : undefined,
         canViewStats(ctx, s).catch(() => false),
         rightsOf(ctx),
+        central ? centralCardInfo(central.sub, central.token).catch(() => undefined) : undefined,
+        ctx.db.prepare("SELECT avatar_set_at AS at FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ at: string | null }>().catch(() => null),
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
+      // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只回給本人、不保存；換過大頭照就不再顯示相機小圖示。
+      if (card) {
+        member.memberNo = card.memberNo || null;
+        member.joinDate = card.joinDate || null;
+      }
+      member.avatarChanged = !!avatarSet?.at;
       member.canViewStats = canStats;
       if (rights.any) {
         member.courseRights = { all: rights.admin, create: canCreateCourse(rights), manageEditors: rights.admin || rights.staff, center: rights.center?.label ?? null, editor: rights.editor };
@@ -614,12 +623,12 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown }>(ctx.req);
-      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "member_number"; value: string | null };
-      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "member_number"] as const;
+      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "member_number" | "join_date"; value: string | null };
+      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "member_number", "join_date"] as const;
       // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
       const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
       const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null ? [] : [{ key: body.key, value: body.value }];
-      if ((!raw.length && setAmway === null) || raw.length > 9) return fail(400, "invalid_request", "沒有要儲存的內容");
+      if ((!raw.length && setAmway === null) || raw.length > 10) return fail(400, "invalid_request", "沒有要儲存的內容");
       const changes: Change[] = [];
       for (const r of raw as { key?: unknown; value?: unknown }[]) {
         const key = keys.find((k) => k === r?.key);
@@ -627,6 +636,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const v = typeof r.value === "string" ? r.value.trim().slice(0, key === "contact_email" ? 254 : 50) : r.value === null ? null : undefined;
         if (v === undefined) return fail(400, "invalid_value", "內容格式不正確");
         if (key === "contact_email" && v && !validEmail(v.toLowerCase())) return fail(400, "invalid_email", "Email 格式不正確");
+        // 加入日期（串接指令 2026-12-07.3）：年、月、日要選齊（"YYYY-MM-DD"），全空＝清空；是不是未來、存不存在的日期由中央把關（422 原文回畫面）。
+        if (key === "join_date" && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return fail(400, "invalid_date", "加入日期的年、月、日要選齊");
         changes.push({ key, value: v === "" ? null : key === "contact_email" ? v!.toLowerCase() : v });
       }
       // 資料正本在會員中心：直接寫過去（不保存、不寫日誌）。獎銜以外的欄位同時送出，最後再送獎銜（中央 2026-11-23.1 起獎銜不再被系統、中心卡住，順序只是習慣）。
@@ -653,7 +664,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
         }
         const r = await centralWriteField(s.token, c.key, c.value);
         if (!r.ok) {
-          if (c.key === "education_system" && r.reason === "use_hglobal_center") systemNotice = r.message;
+          if (c.key === "join_date" && r.status === 422) errors.push("加入日期不正確：不能是未來的日期、1900 年以前或不存在的日期");
+          else if (c.key === "education_system" && r.reason === "use_hglobal_center") systemNotice = r.message;
           else errors.push(r.message);
         } else if (r.status === "pending") {
           pending = true;
@@ -675,6 +687,35 @@ export const myRoutes: [string, RegExp, Handler][] = [
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
       const form = await centralProfileView(s.sub, s.token).catch(() => null);
       return { ok: errors.length === 0 && !systemNotice, errors, pending, form, systemNotice };
+    },
+  ],
+  [
+    "POST",
+    /^\/me\/avatar(\/google)?$/,
+    async (ctx) => {
+      // 更換大頭照（杜杜龍 2026-12-07）：畫面已裁切、縮成約 256 px 的方形 JPEG（≤128 KB），這裡原封不動用會員本人的 Token 轉給中央；
+      // /me/avatar/google＝改回 Google 大頭照。圖片不存在行動大學；成功後更新本站的頭像紀錄，並記下「換過一次」（相機小圖示從此不再出現）。
+      const s = requireMember(ctx);
+      if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以更換大頭照");
+      const google = ctx.url.pathname.endsWith("/google");
+      let buf: ArrayBuffer | null = null;
+      if (!google) {
+        buf = await ctx.req.arrayBuffer();
+        const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+        if (!buf.byteLength) return fail(400, "invalid_image", "沒有收到照片");
+        if (buf.byteLength > 128 * 1024) return fail(413, "too_large", "照片太大，請裁小一點再試");
+        if (!(head[0] === 0xff && head[1] === 0xd8)) return fail(400, "invalid_image", "照片格式不正確，請重新選一張");
+      }
+      const r = await centralSetAvatar(s.token, buf);
+      if (!r.ok) return fail(r.status, "avatar_failed", r.message);
+      forgetMember(s.sub);
+      profMemo.delete(s.sub);
+      await ctx.db
+        .prepare("INSERT INTO member_profiles (sub, name, avatar, avatar_set_at, updated_at) VALUES (?1, ?2, ?3, datetime('now'), datetime('now')) ON CONFLICT(sub) DO UPDATE SET avatar = ?3, avatar_set_at = datetime('now'), updated_at = datetime('now')")
+        .bind(s.sub, s.name.slice(0, 60), r.url)
+        .run();
+      if (s.name) await refreshOwner(ctx.db, s.sub, s.name, r.url).catch(() => undefined);
+      return { ok: true, avatarUrl: r.url || null };
     },
   ],
   [

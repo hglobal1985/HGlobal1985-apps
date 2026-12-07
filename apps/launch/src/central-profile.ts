@@ -35,7 +35,12 @@ export async function rankBadges(token: string): Promise<Map<string, RankBadgeIn
 }
 
 export type AmwayFieldView = { value: string; pending: string | null; status: string };
-export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string };
+export type CentralProfileView = { /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string };
+/** 加入日期（串接指令 2026-12-07.3，type "date"）：值是 "YYYY-MM-DD"；格式不對（或中央以後換成沒見過的格式）一律當空白，不讓畫面壞掉。 */
+const isoDate = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+function dateField(x: { value?: unknown; pending_value?: unknown; status?: string } | undefined): AmwayFieldView {
+  return { value: isoDate(x?.value), pending: x?.pending_value != null ? isoDate(x.pending_value) || null : null, status: x?.status ?? "not_required" };
+}
 const textOf = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option : "");
 
 /** 會員編號預設空白、必填（杜杜龍 2026-12-03）：中央 member_number.customized 為 false ＝ 仍是系統的隨機編號，畫面留空要會員自己填；true（或中央舊版沒有這個欄位）照常顯示。 */
@@ -63,11 +68,49 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond") }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+}
+
+/**
+ * 頭像資訊卡第二行（杜杜龍 2026-12-07）：本人的會員編號（第一組、不含國碼）與加入日期。
+ * 只有勾了 Amway 會員才有（非會員的編號是系統的隨機編號，不顯示）；會員編號還是系統隨機產生的（customized＝false）也不顯示。
+ * 來源都是已經在記憶體快取的 /v1/me/profile、/v1/me/amway；不保存、不寫日誌。
+ */
+export async function centralCardInfo(sub: string, token: string): Promise<{ memberNo: string; joinDate: string } | undefined> {
+  const [p, a0] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token)]);
+  const a = a0 as { enabled?: boolean; fields?: Record<string, { value?: unknown }> } | undefined;
+  if (!p || !a) return undefined;
+  if (a.enabled !== true) return { memberNo: "", joinDate: "" };
+  return { memberNo: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), joinDate: isoDate(a.fields?.join_date?.value) };
+}
+
+/**
+ * 更換大頭照（杜杜龍 2026-12-07）：用會員本人的 Token 把已裁切、縮好的方形 JPEG（≤128 KB）原封不動送到中央
+ * POST /v1/me/profile/avatar；google＝true 改用 POST /v1/me/profile/avatar/google（改回 Google 大頭照）。成功回中央給的新頭像網址。
+ */
+export async function centralSetAvatar(token: string, body: ArrayBuffer | null): Promise<{ ok: true; url: string } | { ok: false; status: number; message: string }> {
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/me/profile/avatar${body ? "" : "/google"}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "image/jpeg" } : {}) },
+      body: body ?? undefined,
+      signal: AbortSignal.timeout(10000),
+    });
+    const b = (await res.json().catch(() => null)) as { avatar?: { url?: unknown }; error?: { message?: string; details?: { reason?: string } } } | null;
+    if (!res.ok) {
+      const reason = b?.error?.details?.reason;
+      const message = reason === "no_google_picture" ? "你的 Google 帳號沒有大頭照" : res.status === 413 ? "照片太大，請換一張或裁小一點" : res.status === 401 || res.status === 403 ? "沒有權限更換大頭照，請重新登入後再試" : (b?.error?.message ?? "會員中心拒絕了這張照片");
+      return { ok: false, status: res.status === 413 || res.status === 422 ? 422 : res.status === 401 || res.status === 403 ? 403 : 502, message };
+    }
+    const url = typeof b?.avatar?.url === "string" && /^https:\/\//.test(b.avatar.url) ? b.avatar.url.slice(0, 500) : "";
+    return { ok: true, url };
+  } catch {
+    return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
+  }
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
-export async function centralWriteField(token: string, key: "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", value: string | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
+export async function centralWriteField(token: string, key: "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "join_date", value: string | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
   const path = key === "legal_name" || key === "display_name" ? `/v1/me/profile/fields/${key}` : `/v1/me/amway/fields/${key}`;
   const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value }) });
   if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
