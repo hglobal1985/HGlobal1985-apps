@@ -15,3 +15,6 @@ export { SeriesEdm } from "@/features/admin/series-edm";
 export { SeriesCoverSheet } from "@/features/admin/series-cover-sheet";
 export { BlockPhotosSheet } from "@/features/course-edit/block-photos-sheet";
 export { SeriesApplySheet } from "@/features/courses/series-apply-sheet";
+// 管理頁（app/admin/short-links.tsx、youtube-syncs.tsx）與課程編輯共用的面板：兩邊都從這包取，才不會被搬回主程式（2026-12-08）
+export { ShortLinkSheet } from "@/features/course-edit/short-link-sheet";
+export { AppPlayerCheck, SyncNamingFields } from "@/features/course-edit/youtube-import";

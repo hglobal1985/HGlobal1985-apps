@@ -11,10 +11,8 @@ import { EditSheet } from "./edit-sheet";
 type Sync = { appPlayer?: number; stripText?: string; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
 type SyncList = { syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabels: Record<string, string> };
 
-/** 「教材名稱＝YouTube 影片名稱」勾選時使用的命名規則（{標題}＝影片原標題）。 */
-export const TITLE_ONLY = "{標題}";
-/** 教材名稱＝影片上傳日期（杜杜龍 2026-12-06），例如「2026年11月16日」；用 YouTube 的上傳日期，不看標題。 */
-export const UPLOAD_DATE = "{上傳日期}";
+import { TITLE_ONLY, UPLOAD_DATE } from "./youtube-format";
+export { TITLE_ONLY, UPLOAD_DATE };
 
 /**
  * 命名設定（杜杜龍 2026-11-23）：勾選「教材名稱＝YouTube 影片名稱」＝規則 {標題}；否則自訂命名規則；

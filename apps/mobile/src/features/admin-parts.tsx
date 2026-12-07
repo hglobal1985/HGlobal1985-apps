@@ -38,5 +38,10 @@ export const ThumbBadgeEditor = lazyPart(bundle, "ThumbBadgeEditor");
 export const SeriesCoverSheet = lazyPart(bundle, "SeriesCoverSheet");
 export const SeriesApplySheet = lazyPart(bundle, "SeriesApplySheet");
 
+// 管理頁：短網址、YouTube 同步（app/admin/short-links.tsx、youtube-syncs.tsx）
+export const ShortLinkSheet = lazyPart(bundle, "ShortLinkSheet");
+export const AppPlayerCheck = lazyPart(bundle, "AppPlayerCheck");
+export const SyncNamingFields = lazyPart(bundle, "SyncNamingFields");
+
 /** 有管理權限的人進入課程頁時，先在背景下載課程編輯工具（按「編輯」時立刻出現）。 */
 export const preloadCourseEditor = () => preload(bundle);

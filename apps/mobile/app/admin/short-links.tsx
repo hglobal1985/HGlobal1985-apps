@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api, type CourseDetail, type ListUrlItem } from "@/api/client";
 import { ShortLinkRow, type ShortLinkItem } from "@/features/course-edit/short-link-row";
-import { ShortLinkSheet } from "@/features/course-edit/short-link-sheet";
+import { ShortLinkSheet } from "@/features/admin-parts";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, ListRow, LoadingView, NoticeBox, Screen, Section } from "@/ui";
