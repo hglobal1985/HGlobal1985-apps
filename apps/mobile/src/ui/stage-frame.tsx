@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
+import { createContext, createElement, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 import { useLayout } from "@/theme/layout";
 
@@ -53,13 +53,12 @@ export const STAGE_VIDEO_FIT = "contain" as const;
 export function BlurredContain({ uri, label }: { uri: string; label?: string }) {
   return (
     <>
-      <Image
-        source={{ uri }}
-        blurRadius={40}
-        resizeMode="cover"
-        style={[StyleSheet.absoluteFill, Platform.OS === "web" ? ({ filter: "blur(28px)", transform: [{ scale: 1.25 }] } as object) : null]}
-        accessibilityIgnoresInvertColors
-      />
+      {Platform.OS === "web" ? (
+        // 網頁：react-native-web 的 Image 會吃掉 filter 與 blurRadius（杜杜龍 2026-12-07 回報背景沒有模糊），改用一般網頁元素直接套 CSS 模糊。
+        createElement("div", { "aria-hidden": true, style: { position: "absolute", inset: 0, backgroundImage: `url("${uri.replace(/"/g, "%22")}")`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px)", transform: "scale(1.25)" } })
+      ) : (
+        <Image source={{ uri }} blurRadius={40} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+      )}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.15)" }]} />
       <Image source={{ uri }} resizeMode="contain" style={StyleSheet.absoluteFill} accessibilityLabel={label} accessibilityIgnoresInvertColors />
     </>
