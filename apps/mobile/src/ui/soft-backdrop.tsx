@@ -11,9 +11,10 @@ import { Image, Platform, StyleSheet, View } from "react-native";
  * 讀不到圖片像素時（別的網站的圖、不允許跨站讀取）才退回 CSS 模糊，強度同樣依框寬比例。App 版用 blurRadius。
  *
  * 另外判斷 YouTube 自動截圖是不是「直式／非 16:9 影片」（YouTube 會在兩側補黑邊、淡模糊或放大的畫面）：
- * A. 純色邊（黑邊、白邊）：從外往內找到開始有細節的位置，左右對稱才算；
- * B. 接縫線：真正畫面的左右邊界有一條明顯的直線，而且兩側比中間模糊很多。
- * 回傳 strip＝中間真正畫面佔的寬度比例（0＝不是）。2026-12-07 用 168 張正式站縮圖驗證。
+ * 1. 接縫線（優先）：真正畫面的左右邊界有一條明顯的直線，而且兩側比中間模糊很多；
+ * 2. 純色邊（黑邊、白邊）：從外往內找到開始有細節的位置，左右對稱才算。
+ * 找到的邊界再往內縮 2 格（160 寬座標），不帶到邊界的黑線。
+ * 回傳 strip＝中間真正畫面佔的寬度比例（0＝不是）。2026-12-07 用 171 張正式站縮圖驗證。
  */
 export const BACKDROP_DIM = "rgba(0,0,0,0.12)";
 /** 讀不到像素時的 CSS 模糊強度（框寬的比例）。 */
@@ -83,14 +84,6 @@ function detectStrip(img: HTMLImageElement): [number, number] | null {
     gy.push(sy / (y1 - y0));
   }
   const det = (x: number) => gx[Math.min(x, W - 2)]! + gy[x]!;
-  // A：純色邊
-  let kL = 0;
-  while (kL < 75 && det(kL) < 1.2) kL++;
-  let kR = W - 1;
-  while (kR > 85 && det(kR) < 1.2) kR--;
-  const mL = kL;
-  const mR = W - 1 - kR;
-  if (mL >= 10 && mR >= 10 && Math.abs(mL - mR) <= 3) return [mL, W - mR];
   // B：接縫線
   const seam = (k: number) => {
     const nb: number[] = [];
@@ -115,7 +108,16 @@ function detectStrip(img: HTMLImageElement): [number, number] | null {
   for (let x = bk + 2; x < br - 1; x++) mid += gy[x]!;
   mid /= Math.max(1, br - bk - 3);
   const rr = mid ? side / mid : 9;
-  if ((best >= 3 && rr <= 0.5) || (best >= 1.7 && rr <= 0.32)) return [bk, br + 1];
+  // 接縫線優先（有些縮圖最外側還有一條細黑邊，先看純色邊會把 YouTube 補的模糊邊也當成畫面）；往內縮 2 格，不會帶到邊界的黑線。
+  if ((best >= 3 && rr <= 0.5) || (best >= 1.7 && rr <= 0.32)) return [bk + 2, br - 1];
+  // A：純色邊
+  let kL = 0;
+  while (kL < 75 && det(kL) < 1.2) kL++;
+  let kR = W - 1;
+  while (kR > 85 && det(kR) < 1.2) kR--;
+  const mL = kL;
+  const mR = W - 1 - kR;
+  if (mL >= 10 && mR >= 10 && Math.abs(mL - mR) <= 3) return [mL + 2, W - mR - 2];
   return null;
 }
 
