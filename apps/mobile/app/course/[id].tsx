@@ -443,7 +443,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           course={course}
           player={player}
           cover={<EdmStage course={course} stats={{ ...stats, subscribe: undefined }} />}
-          announce={<ElderBroadcastBox center={course.hostCenter || undefined} series={course.series || undefined} label={course.hostCenter ? centerTitle(course.hostCenter) : course.series ? seriesSettings.titleOf(course.series) : undefined} />}
+          announce={course.guidanceUnit === HQ_UNIT ? undefined : <ElderBroadcastBox center={course.hostCenter || undefined} series={course.series || undefined} label={course.hostCenter ? centerTitle(course.hostCenter) : course.series ? seriesSettings.titleOf(course.series) : undefined} />}
           playingId={playLesson ? playLesson.id : null}
           onPlay={playLesson_}
           action={stickyAction}
