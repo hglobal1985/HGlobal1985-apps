@@ -60,7 +60,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       }
       const links = (await ctx.db.prepare("SELECT name_key, sharer_name, member_sub FROM sharer_links").all<{ name_key: string; sharer_name: string; member_sub: string }>()).results;
       if (!sub && name) sub = links.find((l) => l.name_key === nameKey(name))?.member_sub ?? "";
-      if (!sub && !name) fail(400, "bad_request", "請指定會員或分享者");
+      if (!sub && !name) fail(400, "bad_request", "請指定會員或上台者");
       const keys = new Set(links.filter((l) => l.member_sub === sub && sub).map((l) => l.name_key));
       if (name) keys.add(nameKey(name));
       const profile = sub ? await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string }>() : null;
@@ -205,7 +205,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const name = String(b.name ?? "").trim().slice(0, 60);
       const sub = String(b.memberSub ?? "").trim().slice(0, 80);
       const mname = String(b.memberName ?? "").trim().slice(0, 60);
-      if (!name || !sub) fail(400, "invalid_input", "請選擇分享者與會員");
+      if (!name || !sub) fail(400, "invalid_input", "請選擇上台者與會員");
       await ctx.db
         .prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET member_sub = ?3, member_name = ?4, created_by = ?5, created_at = datetime('now')")
         .bind(nameKey(name), name, sub, mname, s.sub)
@@ -221,7 +221,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const s = requireSuperAdmin(ctx);
       const b = await readJson<{ name?: unknown }>(ctx.req);
       const name = String(b.name ?? "").trim();
-      if (!name) fail(400, "invalid_input", "請選擇分享者");
+      if (!name) fail(400, "invalid_input", "請選擇上台者");
       await ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(nameKey(name)).run();
       await audit(ctx.db, s.sub, "sharer.unlink", "sharer", nameKey(name)).run();
       return { ok: true };

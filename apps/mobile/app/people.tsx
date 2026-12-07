@@ -62,7 +62,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     if (aliasCode) showUrlAlias(`/${aliasCode}`);
   }, [aliasCode]);
   if (!q) return <Redirect href="/courses" />;
-  if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位分享者與學員。" /></Screen>;
+  if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位上台者與學員。" /></Screen>;
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
   // 夫妻共用同一個編號：兩位都列出來讓使用者選。

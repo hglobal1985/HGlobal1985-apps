@@ -20,7 +20,7 @@ import { Check } from "@/ui/check";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有分享者（收起分享者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -109,20 +109,20 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove }: { 
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
       <View style={styles.dateHead}>
         <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>
-          {`分享者 ${n}`}
+          {`上台者 ${n}`}
         </AppText>
-        {onRemove ? <IconButton icon="trash-outline" label={`刪除分享者 ${n}`} onPress={onRemove} danger /> : null}
+        {onRemove ? <IconButton icon="trash-outline" label={`刪除上台者 ${n}`} onPress={onRemove} danger /> : null}
       </View>
       <View style={{ gap: space.xs }}>
         <AppText variant="callout" tone="muted">
           姓名
         </AppText>
-        <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`分享者 ${n} 姓名`} maxLength={60} />
+        <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`上台者 ${n} 姓名`} maxLength={60} />
         {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
         {focus ? <SharerMemberHints q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} /> : null}
         <SharerBindRow name={name} bound={bound} />
       </View>
-      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`分享者 ${n}`} />
+      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} />
     </View>
   );
 }
@@ -169,7 +169,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </View>
         ) : null}
         <View style={{ flex: 1 }}>
-          <Check label="無分享者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
+          <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         </View>
       </View>
       {showOpenNew ? (
@@ -209,7 +209,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       {value.extras.map((x, i) => (
         <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
       ))}
-      <Button variant="secondary" icon="add" label={`新增分享者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
+      <Button variant="secondary" icon="add" label={`新增上台者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
         </>
       )}
       <View style={{ gap: space.xs }}>
