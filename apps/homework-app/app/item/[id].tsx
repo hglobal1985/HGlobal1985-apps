@@ -16,14 +16,14 @@ import { Pop } from "@/farm/anim";
 import { F } from "@/farm/palette";
 import { Sprite } from "@/farm/sprite";
 import { Coin, Crop, FarmPanel, GameText, SoilBed, type CropState } from "@/farm/ui";
-import { Avatar, Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T } from "@/kit";
+import { Avatar, Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, Stepper, T, LoadFail } from "@/kit";
 
 export default function ItemPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload, set } = useData<ItemView>(`/items/${id}`);
   useApplyTheme(v?.theme);
   const [mine, setMine] = useState(false);
-  if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="作業">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   // 班主任、助教、組長、學員都能上傳自己的作業（杜杜龍 2026-12-02）；班主任另有「批改名單」畫面（切換鈕）
   return v.role === "student" || mine ? <StudentItem v={v} set={set} reload={reload} onTeacher={v.role === "student" ? undefined : () => setMine(false)} /> : <TeacherItem v={v} reload={reload} onMine={() => setMine(true)} />;
 }

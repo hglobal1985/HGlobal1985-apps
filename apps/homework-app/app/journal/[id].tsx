@@ -5,7 +5,7 @@ import type { ArtName } from "@/farm/art";
 import { Sprite } from "@/farm/sprite";
 import { PageHead, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Empty, Loading, Note, Screen, T } from "@/kit";
+import { Empty, Loading, Screen, T, LoadFail } from "@/kit";
 
 const EV: Record<JournalEntry["event"], { label: string; art: ArtName }> = {
   submit: { label: "送出作業", art: "letter" },
@@ -19,7 +19,7 @@ const EV: Record<JournalEntry["event"], { label: string; art: ArtName }> = {
 export default function Journal() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error } = useData<JournalEntry[]>(`/items/${id}/journal`);
-  if (!data) return <Screen title="花園日誌">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data) return <Screen title="花園日誌">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   return (
     <Screen title="花園日誌">
       <PageHead title="花園日誌" sub="這份作業的每一步都記在這裡" />

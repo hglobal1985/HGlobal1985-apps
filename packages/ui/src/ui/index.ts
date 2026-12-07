@@ -14,6 +14,7 @@ export { EmptyState } from "./empty-state";
 export { SandboxBanner } from "./sandbox-banner";
 export { ListRow } from "./list-row";
 export { LoadingView, ErrorView } from "./state-views";
+export { UpgradingView } from "./upgrading-view";
 export { NoticeBox } from "./notice-box";
 export { Chips } from "./chips";
 export { Slider } from "./slider";

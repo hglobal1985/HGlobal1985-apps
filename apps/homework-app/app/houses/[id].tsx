@@ -7,13 +7,13 @@ import { PixelBox } from "@/farm/pixel-box";
 import { Sprite } from "@/farm/sprite";
 import { PageHead, FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Btn, confirmSheet, Empty, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { Btn, confirmSheet, Empty, flash, flashError, Loading, Note, Screen, T, LoadFail } from "@/kit";
 
 /** 選小屋：學員自選組別（杜杜龍 2026-11-30）。每間小屋的床位＝人數上限；選了就不能自己換。 */
 export default function Houses() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: v, error, reload } = useData<HousesView>(`/activities/${id}/houses`);
-  if (!v) return <Screen title="選小屋">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="選小屋">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   return (
     <Screen title="選小屋">
       <PageHead title="選一間小屋" sub={`分組方式：${GROUP_MODES[v.mode]}`} />

@@ -1,3 +1,4 @@
+import { UpgradingView } from "@/ui/upgrading-view";
 import { router } from "expo-router";
 import { Linking, Platform, View } from "react-native";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export default function Notices() {
             ))}
           </View>
         ) : null}
-        {tab === "learn" && learn.data && !learn.data.available ? <Empty title="暫時讀不到行動大學的通知" note="請稍後再試。" /> : null}
+        {tab === "learn" && learn.data && !learn.data.available ? <UpgradingView compact onRetry={() => void learn.reload()} /> : null}
         {!data ? <Loading /> : !data.length && !(tab === "learn" && learn.data && !learn.data.available) ? <Empty title="還沒有通知" note={tab === "learn" ? "行動大學裡你選的這幾類通知會顯示在這裡。" : "出新作業、評分、退回、留言、截止提醒都會通知你。"} /> : null}
         {data?.map((n) => (
           <Card key={n.id} onPress={() => open(n)}>

@@ -1,5 +1,5 @@
 import * as Crypto from "expo-crypto";
-import { UPGRADING_MSG } from "../../../launch/src/contract";
+import { UPGRADING_MSG, networkFailMessage } from "../../../launch/src/contract";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { CentralError, createTokenVault, isOutdated as sharedIsOutdated } from "@/lib/central-client";
@@ -78,7 +78,7 @@ async function central<T>(path: string, method = "GET", body?: unknown, token?: 
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new CentralError(0, "network", UPGRADING_MSG);
+    throw new CentralError(0, "network", networkFailMessage());
   }
   if (!res.ok) {
     const e = ((await res.json().catch(() => null)) as { error?: { code?: string } } | null)?.error;

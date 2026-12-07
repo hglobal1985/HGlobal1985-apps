@@ -18,7 +18,7 @@ import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
 import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
-import { AppText, TopBarButton } from "@/ui";
+import { AppText, ErrorView, TopBarButton } from "@/ui";
 import { useHeaderSlot } from "@/ui/header-slot";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 
@@ -326,7 +326,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           </View>
         ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 14 }}>
-          {error && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: "#fff" }}>讀取失敗，請稍後再試</AppText> : null}
+          {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
           {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0" }}>讀取中…</AppText> : null}
           {scope === "all" && key ? (
             <>

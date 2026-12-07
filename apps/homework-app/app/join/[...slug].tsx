@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { PageHead } from "@/farm/ui";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { Sprite } from "@/farm/sprite";
-import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { Btn, flash, flashError, Loading, Screen, T, LoadFail } from "@/kit";
 
 type Info = { activityId: string; title: string; groupName: string | null; approval: boolean; joined: string | null };
 
@@ -17,7 +17,7 @@ export default function Join() {
   const code = (Array.isArray(slug) ? slug : [slug]).join("/");
   const { data, error } = useData<Info>(`/join/${code}`);
   const [busy, setBusy] = useState(false);
-  if (!data) return <Screen title="加入作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data) return <Screen title="加入作業">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   return (
     <Screen title="加入作業">
       <PageHead title="居民登記" sub="蓋章，成為花園的一員" />

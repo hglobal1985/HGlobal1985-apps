@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
-import { UPGRADING_MSG, type ApiError } from "../../../launch/src/contract";
+import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launch/src/contract";
 export { classifyLink, parseHttpsUrl } from "../../../launch/src/links";
 export { NOTICE_GROUPS, NOTICE_TYPES, EMAIL_MODES, CONFIRM_METHODS, REPORT_TO_CONFIRM } from "../../../launch/src/contract";
 export { THUMB_BADGE_COLORS, THUMB_BADGE_KINDS, LIST_COVER_COLORS, SERIES_APPLY_GROUPS, THUMB_WIDTH_CHOICES, ZONES, VIEW_SCOPES, VIEW_SCOPE_LABEL, PAYMENT_METHODS, KEYWORD_INFO, ACHIEVEMENT_TYPES, ACHIEVEMENT_CATEGORIES, ACH_VERBS, ACH_TIMES, ACH_UNITS, ACH_ICON_POOL, achTypeOf, achRecipeOf, achDefaultIcon, isImageIcon, textCoverLines, UNCATEGORIZED, FEATURES, applicantLabel, reviewerInviteMessage, REVIEW_ROLES, REVIEW_ROLE_LABEL, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, shareMessage, DUTY_LABELS, HQ_UNIT, REVIEW_REASONS, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUP_INFO, SORT_GROUPS, STATS_ROLE_OPTIONS } from "../../../launch/src/contract";
@@ -158,7 +158,7 @@ export class RequestError extends Error {
 }
 
 /** 上傳檔案並回報進度 0～100（網頁版用 XMLHttpRequest，fetch 拿不到上傳進度）。 */
-/** 伺服器暫時回不出正常結果（部署更新、系統忙碌…）時，全站統一顯示的白話提示（杜杜龍 2026-11-18；文字 2026-11-24 改，定義在 contract.ts 與後端共用）。 */
+/** 伺服器暫時回不出正常結果（部署更新、系統忙碌…）時，全站統一顯示的白話提示「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07 定稿；唯一一份在 packages/server-shared/src/upgrading.ts）。畫面用 UpgradingView／ErrorView。 */
 export { UPGRADING_MSG };
 
 export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: Blob, onProgress: (pct: number) => void, retried = false): Promise<T> {
@@ -172,7 +172,7 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
     xhr.setRequestHeader("content-type", "application/octet-stream");
     if (bearer) xhr.setRequestHeader("authorization", `Bearer ${bearer}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && e.total > 0 && onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
-    xhr.onerror = () => reject(new RequestError(0, "network", "網路連線不穩定，請稍後再試"));
+    xhr.onerror = () => reject(new RequestError(0, "network", networkFailMessage()));
     xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
     xhr.send(body);
   });
@@ -199,7 +199,8 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   try {
     res = await fetch(`${API_BASE}/api/v2${path}`, { method, headers, body: body === undefined ? undefined : raw ? (body as Blob) : JSON.stringify(body) });
   } catch {
-    throw new RequestError(0, "network", "網路連線不穩定，請稍後再試");
+    // 連不上：裝置真的離線＝「請檢查網路」；否則多半是網站正在部署更新＝「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07）。
+    throw new RequestError(0, "network", networkFailMessage());
   }
   // 中央 Access Token 過期：換發一次後重試。
   if (res.status === 401 && central && !retried && (await refreshCentral())) return api<T>(method, path, body, true);

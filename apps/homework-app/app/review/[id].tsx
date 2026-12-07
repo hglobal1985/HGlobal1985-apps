@@ -7,7 +7,7 @@ import { Comments, FileGrid } from "@/features/files";
 import { gradeBody, GradePanel, gradeReady, useGradeForm } from "@/features/grade";
 import { itemRule } from "@/features/items";
 import { useData } from "@/state/session";
-import { Avatar, Btn, Card, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T } from "@/kit";
+import { Avatar, Btn, Card, Chip, Empty, Field, flash, flashError, Loading, Note, Progress, Screen, Sheet, T, LoadFail } from "@/kit";
 
 /** 批改台：一份一份往下批（班主任評分；組長確認或退回）。 */
 export default function Review() {
@@ -23,7 +23,7 @@ export default function Review() {
   const teacher = act.data ? act.data.role !== "student" : null;
   // 評分填了還沒按「批改完成」就要離開：先問儲存／放棄／繼續編輯（useGradeForm）
   const [g, setG] = useGradeForm(e ?? null, !!teacher);
-  if (!data || teacher === null) return <Screen title="批改">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data || teacher === null) return <Screen title="批改">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const total = data.length;
   const next = (sid: string) => setDone((s) => new Set(s).add(sid));
   if (!e)

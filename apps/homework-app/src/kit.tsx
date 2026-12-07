@@ -20,6 +20,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { Check as SharedCheck } from "@/ui/check";
 import { DIM_COLOR } from "@/ui/dim-backdrop";
 import { EmptyState } from "@/ui/empty-state";
+import { ErrorView } from "@/ui/state-views";
 import { FlashHost, showFlash } from "@/ui/flash-notice";
 import { InAppBrowserBanner } from "@/ui/in-app-banner";
 import { NoticeBox } from "@/ui/notice-box";
@@ -246,6 +247,11 @@ export function Progress({ value, light }: { value: number; light?: boolean }) {
 
 /** 讀取中：共用「灌溉小樹苗」。 */
 export const Loading = (_: { label?: string }) => <LoadingView />;
+
+/** 整頁讀取失敗：與行動大學同一個 ErrorView（網站暫時回不出結果＝「網站正在升級中，請3分鐘後再試」升級動畫；找不到、沒有權限才顯示原因）。杜杜龍 2026-12-07。 */
+export function LoadFail({ message }: { message: string }) {
+  return <ErrorView message={message} />;
+}
 
 export function Empty({ title, note, action }: { title: string; note?: string; action?: ReactNode }) {
   return <EmptyState icon={"document-text-outline" as never} title={title} body={note} action={action} />;

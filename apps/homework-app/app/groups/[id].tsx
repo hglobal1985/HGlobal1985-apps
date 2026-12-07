@@ -7,7 +7,7 @@ import { courseLabel, joinText, shareLink } from "@/features/share";
 import { PageHead } from "@/farm/ui";
 import { useData, useSession } from "@/state/session";
 import { Sprite } from "@/farm/sprite";
-import { Avatar, Btn, Card, RoleTag, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T } from "@/kit";
+import { Avatar, Btn, Card, RoleTag, confirmSheet, Empty, Field, flash, flashError, Loading, Note, Screen, Section, Sheet, T, LoadFail } from "@/kit";
 
 type Act = { label: string; run: () => Promise<unknown>; done: string; confirm?: [string, string]; danger?: boolean };
 
@@ -21,7 +21,7 @@ export default function Groups() {
   const { me } = useSession();
   const gifts = useData<{ sent: string[] }>(`/activities/${id}/gifts/today`);
   const act = useData<ActivityView>(`/activities/${id}`).data?.activity ?? { title: "課程", startsOn: null, endsOn: null };
-  if (!v) return <Screen title="分組">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="分組">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const teacher = v.staff.length > 0 || v.canManage;
   const leaderGroup = v.canEditGroupId;
   const person = (p: Person, extra?: string) => (

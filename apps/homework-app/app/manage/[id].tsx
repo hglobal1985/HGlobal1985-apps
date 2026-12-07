@@ -14,7 +14,7 @@ import { DateSelect } from "@/ui/date-select";
 import { Select } from "@/ui/select";
 import { dateOnly, dueText, isoToTwInput, mb, parseTw } from "@/format";
 import { useData, useSession } from "@/state/session";
-import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle } from "@/kit";
+import { Btn, Card, Chip, confirmSheet, Field, flash, flashError, Loading, Note, Screen, Section, Seg, Sheet, T, Toggle, LoadFail } from "@/kit";
 
 /** 管理：作業設定、每一堂與作業項目、加入連結、檔案保存。只有助教。 */
 export default function Manage() {
@@ -40,7 +40,7 @@ export default function Manage() {
     setEndsOn(v?.activity.endsOn ?? "");
   }, [v?.activity.title, v?.activity.startsOn, v?.activity.endsOn]);
   useEffect(() => setRetention(dateOnly(v?.activity.retentionUntil ?? null)), [v?.activity.retentionUntil]);
-  if (!v) return <Screen title="設定">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="設定">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   if (v.role === "student") return <Screen title="設定"><Note tone="bad">只有助教可以設定</Note></Screen>;
   const a = v.activity;
   const patch = async (body: Partial<Record<keyof ActivitySettings, unknown>>, msg = "已儲存") => {

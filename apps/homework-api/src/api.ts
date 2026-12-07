@@ -9,6 +9,7 @@ export * from "./routes/people.ts";
 export * from "./routes/submissions.ts";
 export * from "./routes/files.ts";
 export * from "./routes/system.ts";
+import { UPGRADING_MSG } from "../../../packages/server-shared/src/upgrading.ts";
 import "./routes/account.ts";
 import "./routes/activities.ts";
 import "./routes/people.ts";
@@ -67,7 +68,7 @@ export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>
   } catch (e) {
     if (e instanceof HttpError) return json({ error: { code: "error", message: e.message } }, e.status);
     console.error("api_error", req.method, path, String((e as Error)?.message ?? e).slice(0, 200));
-    return json({ error: { code: "server_error", message: "系統忙碌，請稍後再試" } }, 500);
+    return json({ error: { code: "server_error", message: UPGRADING_MSG } }, 500); // 與行動大學同一句（杜杜龍 2026-12-07）
   }
 }
 export const lastRefresh = new Map<string, number>();
