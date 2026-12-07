@@ -8,10 +8,7 @@ import { ListCover } from "@/features/my-lists/list-cover";
 import { lessonHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
 import { radius } from "@/theme/tokens";
-import { Image, StyleSheet } from "react-native";
-import { resolveUrl } from "@/api/client";
-import { useThumb } from "@/lib/thumb";
-import { CardThumb } from "@/ui";
+import { RowThumb } from "@/ui/row-thumb";
 import { RowShare } from "@/features/courses/material-rows";
 
 /**
@@ -21,22 +18,11 @@ import { RowShare } from "@/features/courses/material-rows";
  */
 const ORIGIN = "https://learn.hglobal1985.com";
 
-/** 個人頁所有列的縮圖（分享者教材、學習課程共用）：有封面用封面，沒有用預設圖。 */
-const THUMB = { width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" };
-function RowThumb({ url, courseId }: { url?: string | null; courseId: string }) {
-  const thumb = useThumb();
-  return (
-    <View style={THUMB}>
-      {url ? <Image source={{ uri: thumb(resolveUrl(url), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={courseId} />}
-    </View>
-  );
-}
-
-export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null };
+export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null; minutes?: number };
 export function PersonLessonRow({ l }: { l: PersonLesson }) {
   return (
     <CompactRow
-      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} />}
+      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} />}
       title={l.title}
       titleLines={2}
       meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.courseTitle} />}

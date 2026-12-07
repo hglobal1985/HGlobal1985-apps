@@ -9,6 +9,7 @@ import { eventDays, sharerLine } from "@/features/format";
 import { LessonMetaLine } from "./lesson-meta";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
+import { RowThumb } from "@/ui/row-thumb";
 import { AppText, NARROW, narrowDate, CardThumb, ThumbDuration, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
@@ -42,15 +43,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push((open ? lessonHref(course.id, lesson.id) : `/course/${course.id}`) as never))}
             style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
           >
-            <View style={styles.thumb}>
-              {lesson.coverUrl || course.coverUrl || course.edmUrl ? (
-                <Image source={{ uri: thumb(resolveUrl((lesson.coverUrl || course.coverUrl || course.edmUrl) as string), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
-              ) : (
-                <CardThumb kind="course" id={course.id} />
-              )}
-              {locked ? <ThumbLock size={26} /> : null}
-              <ThumbDuration minutes={lesson.minutes} />
-            </View>
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} minutes={lesson.minutes} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {lesson.isSpeaker ? <SpeakerMark size={16} /> : null}

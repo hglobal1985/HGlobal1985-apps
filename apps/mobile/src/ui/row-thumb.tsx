@@ -1,0 +1,24 @@
+import { Image, StyleSheet, View } from "react-native";
+import { resolveUrl } from "@/api/client";
+import { useThumb } from "@/lib/thumb";
+import { CardThumb } from "@/ui/thumb-badge";
+import { ThumbDuration } from "@/ui/thumb-duration";
+import { ThumbLock } from "@/ui/thumb-lock";
+
+/**
+ * 清單列的「縮圖模式」統一元件（杜杜龍 2026-12-07：全站統一，個人卡也要像課程卡一樣在縮圖下方顯示長度）：
+ * 16:9、寬 96、有封面用封面（沒有用預設圖）、下方白字顯示影片長度（0 或沒給就不顯示）、鎖住時蓋鎖頭。
+ * 課程頁章節／教材列、搜尋結果、會員個人頁的教材與課程列都用它；要改縮圖列的長相只改這個檔案。
+ */
+export const ROW_THUMB_STYLE = { width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" };
+export function RowThumb({ url, courseId, minutes, locked, direct, style, children }: { url?: string | null; courseId: string; minutes?: number | null; locked?: boolean; /** url 已經是縮好的網址（例如影片截圖），不再轉縮圖網址。 */ direct?: boolean; style?: object; /** 蓋在縮圖上的東西（例如播放中動畫）。 */ children?: React.ReactNode }) {
+  const thumb = useThumb();
+  return (
+    <View style={[ROW_THUMB_STYLE, style]}>
+      {url ? <Image source={{ uri: direct ? url : thumb(resolveUrl(url), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={courseId} />}
+      {locked ? <ThumbLock size={26} /> : null}
+      {children}
+      {!locked && minutes ? <ThumbDuration minutes={minutes} /> : null}
+    </View>
+  );
+}
