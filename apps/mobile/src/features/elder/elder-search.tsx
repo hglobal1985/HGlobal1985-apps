@@ -15,9 +15,10 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { elderTextScale } from "@/lib/elder-mode";
 import { fitFontSize } from "@/ui/course-cover";
 import { ELDER_FIELD } from "@/ui/elder-controls";
-import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbDuration, ThumbLock } from "@/ui";
+import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { lockReason } from "@/features/courses/lock-reason";
+import { ElderThumbDuration } from "./elder-duration";
 import { TileCover } from "@/features/courses/series-tile";
 import { ElderCenterPage } from "./elder-center";
 import { ElderInvite, ElderSeriesHead } from "./elder-heads";
@@ -397,6 +398,7 @@ export function ElderCourseRow({ course, title, count, onPress, series, coverUrl
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}，${tag}`} onPress={onPress ?? (() => router.push(`/course/${course.id}`))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.thumb, { width: w, height: h, backgroundColor: c.surfaceMuted }]}>
         {coverUrl ? <Image source={{ uri: thumb(resolveUrl(coverUrl), w * 2) }} style={{ width: w, height: h }} resizeMode="cover" /> : <TileCover rep={course} width={w} height={h} flat={!series} inSeries={!!series} title={label} />}
+        {count === undefined && !series ? <ElderThumbDuration minutes={course.totalMinutes} /> : null}
       </View>
       <View style={{ flex: 1, height: h, gap: 6, minWidth: 0 }}>
         <FitTitle text={label} />
@@ -447,7 +449,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
         {locked ? <ThumbLock size={Math.round(w * 0.4)} /> : null}
-        <ThumbDuration minutes={lesson.minutes} big />
+        <ElderThumbDuration minutes={lesson.minutes} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" numberOfLines={3} style={{ fontWeight: "800" }}>{lesson.title}</AppText>
