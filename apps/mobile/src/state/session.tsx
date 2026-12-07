@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { endModeLinkForMember } from "@/lib/mode-link";
 import { useFocusEffect } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
@@ -136,8 +137,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   setFeatureTrackSignedIn(!!memberSub);
   // 記住這次的會員（下次開 App 先顯示）；登入檢查確定沒登入才清掉。
   useEffect(() => {
-    if (member) saveLastMember(member);
-    else if (ready) saveLastMember(null);
+    if (member) {
+      saveLastMember(member);
+      endModeLinkForMember(); // 分享網址帶的模式，已登入的人不套用
+    } else if (ready) saveLastMember(null);
   }, [member, ready]);
   // 換帳號（登入、登出）時清掉讀取快取；開啟網站、登入檢查剛完成那一次不清（預先抓的資料已經帶著憑證）。
   const settledSub = useRef<{ sub: string | undefined } | null>(null);
