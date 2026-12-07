@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { currentModeKey } from "@/lib/elder-mode";
 import { Platform, Share } from "react-native";
 import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, type UiConfig } from "@/api/client";
 
@@ -48,6 +49,18 @@ const absolute = (url: string) => {
   return /^https?:/.test(u) || typeof location === "undefined" ? u : `${location.origin}${u.startsWith("/") ? "" : "/"}${u}`;
 };
 
+/**
+ * 分享網址帶「使用模式」（杜杜龍 2026-12-07）：目前是至尊模式就在網址後面加 `?m=XL`（網址已有參數用 `&`），超派模式不加。
+ * 對方打開時由 `lib/mode-link.ts` 讀到後自動進至尊模式（只這次有效）。邀請面板的 QR Code、複製、分享都用這個。
+ */
+export const MODE_PARAM = "m=XL";
+export function shareUrl(path: string): string {
+  const u = absolute(path);
+  if (currentModeKey() !== "elder" || (typeof location !== "undefined" && !u.startsWith(location.origin))) return u; // 只加在自己網站的網址
+  const [base = "", hash = ""] = u.split(/(?=#)/);
+  return `${base}${base.includes("?") ? "&" : "?"}${MODE_PARAM}${hash}`;
+}
+
 /** 分享選單的文字設定（超級管理員在「設定 > 分享預設值」調整；UiConfigProvider 載入後更新這裡）。 */
 let shareSettings: UiConfig["share"] = DEFAULT_SHARE_SETTINGS;
 export const setShareSettings = (s: UiConfig["share"]) => {
@@ -60,7 +73,7 @@ export const setShareSettings = (s: UiConfig["share"]) => {
  * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含邀請文字）。
  */
 export async function shareLink(title: string, url: string, course?: { teacher: string; teacherTitle?: string; title: string }, material?: { title: string }, chapter?: { sharer: string; sharerTitle?: string; title: string }, list?: { title: string; item?: string }): Promise<"shared" | "copied" | "cancelled"> {
-  return shareText(title, shareMessage(shareSettings, absolute(url), course, material, chapter, list));
+  return shareText(title, shareMessage(shareSettings, shareUrl(url), course, material, chapter, list));
 }
 
 /** 邀請特定會員擔任課程審核人員：文字範本在「設定 > 分享預設值」的 reviewerInviteText。 */
