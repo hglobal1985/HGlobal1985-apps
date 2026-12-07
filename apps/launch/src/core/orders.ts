@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：報名與審核、報名名單（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import type { Roster, RosterRow, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
-import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines } from "../central.ts";
+import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetchMemberFields } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
@@ -189,7 +189,9 @@ export async function withLegalNames(ctx: Ctx, orders: Order[]): Promise<Order[]
   if (allSubs.length) {
     const prof = await ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${allSubs.map(() => "?").join(",")})`).bind(...allSubs).all<{ sub: string; avatar: string }>();
     for (const r of prof.results) if (r.avatar) avatars.set(r.sub, r.avatar);
-    await Promise.all(allSubs.filter((x) => !avatars.has(x)).slice(0, 30).map(async (x) => { const a = await lookupAvatar(ctx.env.CENTRAL_SERVICE_SECRET, x).catch(() => ""); if (a) avatars.set(x, a); }));
+    const needAv = allSubs.filter((x) => !avatars.has(x)).slice(0, 100);
+    await prefetchMemberFields(ctx.env.CENTRAL_SERVICE_SECRET, needAv, ["avatar"]).catch(() => undefined); // 一次查完（2026-12-09.5）
+    await Promise.all(needAv.map(async (x) => { const a = await lookupAvatar(ctx.env.CENTRAL_SERVICE_SECRET, x).catch(() => ""); if (a) avatars.set(x, a); }));
     orders = orders.map((o) => (o.memberSub && avatars.has(o.memberSub) ? { ...o, memberAvatar: avatars.get(o.memberSub)! } : o));
   }
   const subs = [...new Set(orders.filter((o) => !o.legalName && o.memberSub).map((o) => o.memberSub!))];

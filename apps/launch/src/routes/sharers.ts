@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -194,9 +194,10 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
         subs.length ? ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string }>() : { results: [] as { sub: string; avatar: string }[] },
       ]);
-      // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 30 位，只放記憶體）。
+      // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 100 位、一次整批查，只放記憶體）。
       const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
-      const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 30);
+      const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 100);
+      await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
         const sub = subOf.get(k);
@@ -281,7 +282,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       }
       // 還沒用過行動大學的會員不在本站名單：沒有找到建議的分享者名字，再向會員中心依暱稱查（完全相同才列；暱稱與本名都以會員中心為準，不存）。
       // 一次最多查 60 個名字（出現堂數多的優先）、同時 10 個，避免拖慢；已用本站名單找到的不再查。
-      const token = ctx.session?.kind === "central" ? ctx.session.token : null;
+      const token = ctx.session?.kind === "central" && mayManageStaff(ctx.session.roles) ? ctx.session.token : null;
       if (token) {
         const found = new Set(out.map((o) => o.key));
         const todo = [...wanted].filter((k) => !found.has(k) && [...idx.get(k)!.name].length >= 2).sort((a, b) => idx.get(b)!.lessons - idx.get(a)!.lessons).slice(0, 60);

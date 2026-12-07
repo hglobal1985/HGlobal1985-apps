@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：報名與審核：報名紀錄、審核群組、審核邀請、職務（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG } from "../contract.ts";
-import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, centerMembers, centralDecide, centralReviews, centerList, staffAssign, staffSearch, centerKey, rankOptions } from "../central.ts";
+import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, prefetchMemberFields, centerMembers, centralDecide, centralReviews, centerList, staffAssign, staffSearch, mayManageStaff, mayReview, centerKey, rankOptions } from "../central.ts";
 import { callCentral } from "../central-base.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
@@ -21,7 +21,8 @@ export async function enrichPeople<T extends { memberId: string; avatarUrl?: str
     lookupCenterLabels(secret, ids).catch(() => new Map<string, string>()),
     ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${mark})`).bind(...ids).all<{ sub: string; avatar: string }>().then((r) => new Map(r.results.map((x) => [x.sub, x.avatar]))),
   ]);
-  const avatars = await Promise.all(list.map((m, i) => (m.avatarUrl || prof.get(m.memberId) ? Promise.resolve(m.avatarUrl || prof.get(m.memberId) || "") : i < 40 ? lookupAvatar(secret, m.memberId) : Promise.resolve(""))));
+  await prefetchMemberFields(secret, list.filter((m) => !m.avatarUrl && !prof.get(m.memberId)).slice(0, 100).map((m) => m.memberId), ["avatar"]).catch(() => undefined); // 一次查完（2026-12-09.5）
+  const avatars = await Promise.all(list.map((m, i) => (m.avatarUrl || prof.get(m.memberId) ? Promise.resolve(m.avatarUrl || prof.get(m.memberId) || "") : i < 100 ? lookupAvatar(secret, m.memberId) : Promise.resolve(""))));
   return list.map((m, i) => ({ ...m, legalName: legal.get(m.memberId), avatarUrl: avatars[i] || null, center: m.center || centers.get(m.memberId) || "" }));
 }
 
@@ -60,7 +61,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
     async (ctx): Promise<{ available: boolean; assignable: { value: string; label: string }[] }> => {
       // 設定頁入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）；只回職務選項，不回名單。
       const s = requireMember(ctx);
-      if (s.kind !== "central") return { available: false, assignable: [] };
+      if (s.kind !== "central" || !mayManageStaff(s.roles)) return { available: false, assignable: [] };
       const r = await staffSearch(s.token);
       return { available: r.available, assignable: r.assignable };
     },
@@ -99,6 +100,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 2026-12-08.3：scope=all＝全部會員（依加入時間、可分頁）；order＝newest／oldest；cursor＝下一頁（杜杜龍 2026-12-08：搜尋姓名預設列出最新加入的會員）。
       const order = sp.get("order") === "oldest" ? "oldest" : sp.get("order") === "newest" ? "newest" : undefined;
       const cursor = (sp.get("cursor") ?? "").slice(0, 300) || null;
+      if (!mayManageStaff(s.roles)) return fail(403, "forbidden", "你沒有指派職務的權限");
       const r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order, cursor, limit: 30 }); // 2026-12-07.2 起中央支援 1～30 字
       if (!r.available) return fail(403, "forbidden", "你沒有指派職務的權限");
       return { ...r, members: await enrichPeople(ctx, r.members) };
@@ -111,8 +113,8 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 會員詳細資料（杜杜龍 2026-12-06）：只有能指派職務的人看得到；本名、中心、獎銜、職稱即時向中央讀，不保存。
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
-      const acc = await staffSearch(s.token);
-      if (!acc.available) return fail(403, "forbidden", "你沒有權限查看會員資料");
+      const acc = mayManageStaff(s.roles) ? await staffSearch(s.token) : null;
+      if (!acc?.available) return fail(403, "forbidden", "你沒有權限查看會員資料");
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       const [rank, title, system, [p]] = await Promise.all([lookupSharerRank(secret, memberId!).catch(() => null), lookupSharerTitle(secret, memberId!).catch(() => ""), lookupEducationSystem(secret, memberId!), enrichPeople(ctx, [{ memberId: memberId!, name: "", center: "", avatarUrl: null as string | null }])]);
       const ranks = await rankOptions(s.token).catch(() => new Map<string, string>());
@@ -170,7 +172,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
     async (ctx): Promise<CentralReviews> => {
       // 通知頁「審核」分類：中央的獎銜、中心新申請（即時讀取、不保存）。非中央會員或沒有權限＝available:false。
       const s = requireMember(ctx);
-      if (s.kind !== "central") return { available: false, scope: null, reviews: [] };
+      if (s.kind !== "central" || !mayReview(s.roles)) return { available: false, scope: null, reviews: [] };
       const res = await centralReviews(s.token);
       // 申請人的本名與上手白金／鑽石（中央即時提供、不保存；任何一項讀不到就不顯示那一項）。
       const subs = res.reviews.map((r) => r.member_id).filter((x): x is string => !!x);

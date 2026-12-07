@@ -13,10 +13,18 @@ export const validEmail = (s: string) => s.length <= 254 && EMAIL_RE.test(s);
 
 export function createServiceClient(central: string, appId: string, getFetch: () => Fetch) {
   let cached: { token: string; until: number } | null = null;
+  let inflight: Promise<string | null> | null = null;
 
-  /** 取得服務 Token（拿不到回 null）。 */
+  /**
+   * 取得服務 Token（拿不到回 null）。有效 10 分鐘，重複使用到快過期（剩 30 秒）才換（串接指令 2026-12-09.5 效率建議）；
+   * 同時有很多查詢在等 Token 時共用同一次換發，不會一起各換一次。
+   */
   async function token(secret: string): Promise<string | null> {
     if (cached && cached.until > Date.now() + 30_000) return cached.token;
+    if (!inflight) inflight = exchange(secret).finally(() => (inflight = null));
+    return inflight;
+  }
+  async function exchange(secret: string): Promise<string | null> {
     try {
       const res = await getFetch()(`${central}/v1/service/token`, {
         method: "POST",
