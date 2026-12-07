@@ -35,7 +35,7 @@ export function AchievementsPanel() {
         </AppText>
       ) : null}
       {data && !data.length ? <EmptyState icon="trophy-outline" title="目前還沒有徽章" body="管理員設定徽章後，達成條件就能獲得。" /> : null}
-      {data ? <BookcaseKeyCard earned={earned.length} /> : null}
+      {/* 「解鎖書櫃」說明不放在成就格（杜杜龍 2026-12-07），只在「我的書櫃」格（還沒解鎖時）顯示。 */}
       <View style={styles.grid} onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))}>
         {(data ?? []).map((a) => (
           <View key={a.id} style={[styles.card, { width: cardW }, { backgroundColor: c.surface, borderColor: a.earned ? c.accent : c.border, opacity: a.earned ? 1 : 0.6 }]} accessibilityLabel={`${a.name}，${a.earned ? "已取得" : "尚未取得"}`}>

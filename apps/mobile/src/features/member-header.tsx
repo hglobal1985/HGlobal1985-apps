@@ -3,6 +3,8 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 import type { Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
+import { elderTextScale } from "@/lib/elder-mode";
+import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
 import { BADGE_SIZE, BADGE_W, RankBadge } from "./rank-badge";
@@ -22,10 +24,19 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
   return y >= 1 ? `${y}年` : "未滿1年";
 }
 
-/** 頭像資訊卡第二行：「年資・會員編號・中心」（會員編號不含國碼、只有第一組；沒有的項目就不顯示，全部沒有＝空字串）。 */
-export function memberInfoLine(m: { joinDate?: string | null; memberNo?: string | null; center?: string | null }): string {
-  return [seniorityText(m.joinDate), (m.memberNo ?? "").replace(/^[A-Za-z]{2}/, ""), m.center ?? ""].filter((x) => x && x.trim()).join("・");
+/** 第二行的分隔點：半形「･」、前後不留空（杜杜龍 2026-12-07）。 */
+const DOT = "\uFF65";
+/**
+ * 頭像資訊卡第二行：「年資･會員編號･中心」（會員編號不含國碼、只有第一組；沒有的項目就不顯示，全部沒有＝空字串）。
+ * shortCenter＝中心名稱只留前四個字、其餘用「…」（整行放不下時用）。
+ */
+export function memberInfoLine(m: { joinDate?: string | null; memberNo?: string | null; center?: string | null }, shortCenter = false): string {
+  const cn = [...(m.center ?? "").trim()];
+  const center = shortCenter && cn.length > 4 ? `${cn.slice(0, 4).join("")}…` : cn.join("");
+  return [seniorityText(m.joinDate), (m.memberNo ?? "").replace(/^[A-Za-z]{2}/, ""), center].filter((x) => x && x.trim()).join(DOT);
 }
+/** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
+const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F\u2026]/.test(ch) ? 1 : ch === DOT ? 0.5 : 0.58), 0);
 
 /**
  * 會員頭像資訊卡（全站共用，杜杜龍 2026-12-07 改版）：頭像在左；右邊第一行「名字＋獎銜」、第二行「年資・會員編號・中心」；獎章在最右邊。
@@ -42,7 +53,16 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const av = Math.round(AVATAR * scale * (stacked ? 1.5 : 1)); // 至尊模式頁的頭像與獎章放大 1.5 倍（杜杜龍 2026-11-24）
   const fs = (n: number) => Math.round(n * scale);
   const canEdit = editAvatar && !member.demo;
-  const info = memberInfoLine(member);
+  // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
+  const [lineW, setLineW] = useState(0);
+  const full = memberInfoLine(member);
+  const baseFs = fs(stacked ? 15 : 13);
+  // 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」（lib/global-scale.ts），所以先除掉再算。
+  const k = UI_SCALE * elderTextScale();
+  const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
+  const useShort = !!lineW && fitFs(full) < baseFs * 0.8;
+  const info = useShort ? memberInfoLine(member, true) : full;
+  const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   const face =
     member.avatarUrl && !failed ? (
@@ -74,9 +94,11 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     </View>
   ) : null;
   const infoText = info ? (
-    <AppText variant="caption" tone="muted" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: fs(stacked ? 15 : 13), lineHeight: fs(stacked ? 21 : 18), textAlign: stacked ? "center" : "left" }}>
-      {info}
-    </AppText>
+    <View onLayout={(e) => setLineW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
+      <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: infoFs, lineHeight: Math.round(infoFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>
+        {info}
+      </AppText>
+    </View>
   ) : null;
   const avatarSheet = sheet ? <AvatarSheet onClose={() => setSheet(false)} /> : null;
   const label = `${member.name}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}`;
@@ -110,7 +132,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={styles.nameRow}>
-          <AppText variant="title" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "700", fontSize: fs(20), lineHeight: fs(28) }}>
+          {/* 名字優先完整顯示（窄螢幕時改縮獎銜標籤，杜杜龍 2026-12-07） */}
+          <AppText variant="title" numberOfLines={1} style={{ flexShrink: 0, maxWidth: "68%", fontWeight: "700", fontSize: fs(20), lineHeight: fs(28) }}>
             {member.name}
           </AppText>
           {rankTag}
@@ -132,7 +155,7 @@ const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560 },
   textCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
-  rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
+  rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 1, minWidth: 0 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
   cam: { position: "absolute", right: -2, bottom: -2, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   stack: { flexDirection: "row", alignItems: "center", gap: space.md },
