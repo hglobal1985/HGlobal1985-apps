@@ -13,6 +13,7 @@ import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
+import { RowThumb } from "@/ui/row-thumb";
 import { AppText, CardThumb, Card, ShareIcon, ThumbDuration, ThumbLock } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { UI_SCALE } from "@/theme/ui-scale";
@@ -44,7 +45,6 @@ function themeBadge(lesson: Lesson, icon: React.ReactElement | undefined, color:
   );
 }
 
-const THUMB_BOX = { alignSelf: "flex-start" as const, marginTop: 2, width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" }; // 與搜尋結果單元列的縮圖同尺寸
 
 /** `onBlockedPress`：這一列沒有權限（鎖住、沒有連結）時點下去的動作；系列頁展開內容用它跳到該課程詳細頁（杜杜龍 2026-11-21）。 */
 export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
@@ -66,12 +66,16 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
   const thumbBox = (
-    <View style={THUMB_BOX}>
-      {cover ? <Image source={{ uri: cover === thumbUrl ? cover : thumb(resolveUrl(cover), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={course.id} />}
-      {lesson.locked ? <ThumbLock size={26} /> : null}
-      {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null} {/* 播放中鈕：置中、白色半透明（杜杜龍 2026-12-06） */}
-      {!link && !lesson.full && lesson.ready && !lesson.locked ? <ThumbDuration minutes={lesson.minutes} /> : null}
-    </View>
+    <RowThumb
+      url={cover}
+      direct={cover === thumbUrl}
+      courseId={course.id}
+      locked={lesson.locked}
+      minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
+      style={{ alignSelf: "flex-start", marginTop: 2 }}
+    >
+      {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null}
+    </RowThumb>
   );
   const leading = thumbLead ? thumbBox : iconLead;
   const text = ""; // 統一長相（杜杜龍 2026-12-05）：一般課程與純教材的教材列一律同一個樣子（不顯示連結類型文字，類型看左側官方圖示）
