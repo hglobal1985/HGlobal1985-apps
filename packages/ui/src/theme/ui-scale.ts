@@ -8,7 +8,7 @@ import { Platform } from "react-native";
  * 注意：不用瀏覽器 viewport 放大（iPad Safari 不一定理會，而且會連圖片一起放大）。
  */
 export const TABLET_UI_SCALE = 1.3;
-export const DESKTOP_UI_SCALE = 1.1;
+export const DESKTOP_UI_SCALE = 1; // 電腦不再逐元件放大（杜杜龍 2026-12-07），改由 lib/narrow-zoom.ts 整頁等比例放大
 
 function decide(): number {
   if (Platform.OS !== "web" || typeof window === "undefined" || typeof screen === "undefined") return 1;
