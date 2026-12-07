@@ -80,14 +80,15 @@ function CheckItem({ label, checked, onPress }: { label: string; checked: boolea
   const { c } = useTheme();
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      accessibilityRole="switch"
       accessibilityState={{ checked }}
       accessibilityLabel={label}
       onPress={onPress}
       style={[styles.item, { backgroundColor: checked ? c.accentSoft : c.surface, borderColor: checked ? c.accent : c.border }]}
     >
-      <Icon name={checked ? "checkbox" : "square-outline"} size={24} color={checked ? c.accent : c.textMuted} />
-      <AppText variant="callout" style={{ color: checked ? c.accentText : c.text, fontWeight: "700", flexShrink: 0 }}>
+      {/* 眼睛（杜杜龍 2026-12-07）：開＝睜眼（綠）；關＝眼睛加一條斜線、灰色。 */}
+      <Icon name={checked ? "eye-outline" : "eye-off-outline"} size={24} color={checked ? c.accent : c.textMuted} />
+      <AppText variant="callout" style={{ color: checked ? c.accentText : c.textMuted, fontWeight: "700", flexShrink: 0 }}>
         {label}
       </AppText>
     </Pressable>
