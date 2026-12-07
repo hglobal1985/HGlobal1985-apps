@@ -35,7 +35,7 @@ export function CourseMiniCover({ course }: { course: CourseSummary }) {
   return <CourseCover theme={course.theme} label={course.category} title={displayName(course)} fill />;
 }
 
-export function EdmStage({ course, stats, canManageAlbum = false }: { course: CourseSummary; stats?: CoverStats; /** 編輯模式：右上角出現「封面相簿」鈕（上傳輪播用的照片與短影音）。 */ canManageAlbum?: boolean }) {
+export function EdmStage({ course, stats, canManageAlbum = false }: { course: CourseSummary; stats?: CoverStats; /** 編輯模式：右上角出現「封面相簿」鈕（上傳輪播用的照片與短片）。 */ canManageAlbum?: boolean }) {
   const thumb = useThumb();
   const { width: winW } = useWindowDimensions();
   const [open, setOpen] = useState(false);
@@ -43,7 +43,7 @@ export function EdmStage({ course, stats, canManageAlbum = false }: { course: Co
   const { member } = useSession();
   const { config } = useUiConfig();
   const ribbons = ribbonsFor(course, member, config);
-  // 封面輪播（杜杜龍 2026-11-21）：這門課上傳了照片或短影音就輪播（手動上傳 > 品牌 logo 的規則之外，輪播最優先）。
+  // 封面輪播（杜杜龍 2026-11-21）：這門課上傳了照片或短片就輪播（手動上傳 > 品牌 logo 的規則之外，輪播最優先）。
   const cm = useCoverMedia("course", course.id);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [openId, setOpenId] = useState<string | null>(null);

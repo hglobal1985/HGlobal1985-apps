@@ -4,7 +4,7 @@ import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
-// 杜杜龍 2026-11-21：封面輪播與相簿（照片、短影音）。
+// 杜杜龍 2026-11-21：封面輪播與相簿（照片、短片）。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
 function memR2(): R2Bucket {
   const m = new Map<string, { body: Uint8Array; httpMetadata?: { contentType?: string } }>();

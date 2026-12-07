@@ -260,7 +260,7 @@ export type AppSettings = {
   /** EDM 海報原圖：長邊像素與畫質（小字與 QR code 要看得清楚，預設較高）。 */
   edmMaxSide: number;
   edmQuality: number;
-  /** 封面輪播與短影音（杜杜龍 2026-11-21，在「儲存空間管理」同一區調整）：照片停留秒數、短影音壓縮規範（在上傳者的瀏覽器內壓縮）。 */
+  /** 封面輪播與短片（杜杜龍 2026-11-21，在「儲存空間管理」同一區調整）：照片停留秒數、短片壓縮規範（在上傳者的瀏覽器內壓縮）。 */
   coverSec: number;
   videoMaxHeight: number;
   videoKbps: number;

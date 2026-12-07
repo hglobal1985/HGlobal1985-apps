@@ -207,7 +207,7 @@ export type CourseSummary = {
   blockPhotos: boolean;
   /** 中心課程：只在「寰宇教育中心」頁出現，不在「全部課程」出現。 */
   centerCourse: boolean;
-  /** 短影音專輯：這門課的章節與影音教材在「單元」頁歸類為短影音。 */
+  /** 短片專輯：這門課的章節與影音教材在「單元」頁歸類為短片。 */
   isShorts: boolean;
   /** 清單卡（杜杜龍 2026-11-16）：只有「其他教材」，沒有章節、時間地點、費用、主講人；影片教材在 App 內播放並計入學習進度。 */
   isList: boolean;

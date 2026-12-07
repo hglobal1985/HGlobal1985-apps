@@ -190,7 +190,7 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
           <Check label="套裝課程（分類用途，不影響版面與功能）" value={f.isPackage} onChange={set("isPackage")} />
         </>
       )}
-      {/* 「短影音專輯」勾選已併入「素材」（杜杜龍 2026-11-17）：素材的項目在「單元」頁一律歸類為短影音。 */}
+      {/* 「短片專輯」勾選已併入「素材」（杜杜龍 2026-11-17）：素材的項目在「單元」頁一律歸類為短片。 */}
       {isSuper ? (
         <>
           <FormBlock collapsible title="系列卡（顯示在課程首頁）" hint="同系列合併成一張系列卡；必須設定系列才會顯示在課程首頁，沒設定就暫時放入「未分類」（只有超級管理員看得到）">

@@ -2,7 +2,7 @@ import type { CoverMediaItem, CoverMediaKind } from "@/api/client";
 import { useApi } from "@/state/session";
 
 /**
- * 封面輪播與相簿（杜杜龍 2026-11-21）：中心、系列、課程共用的照片與短影音清單（key＝中心名稱／系列名稱／課程編號）。沒有 key 就不讀。
+ * 封面輪播與相簿（杜杜龍 2026-11-21）：中心、系列、課程共用的照片與短片清單（key＝中心名稱／系列名稱／課程編號）。沒有 key 就不讀。
  * 杜杜龍 2026-11-23：兩個儲存區各自獨立——cover＝封面編輯上傳的封面輪播照片；edm＝中心「EDM」分頁的照片（系列、課程只有 cover）。
  * 中心封面可以勾「封面輪播顯示 EDM」（預設打勾）：carousel＝封面照片＋（勾選時）EDM 照片，是封面實際輪播的內容。
  */

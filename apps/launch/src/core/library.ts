@@ -171,7 +171,7 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
   if (body.isOnline !== undefined) sets.push(["is_online", body.isOnline === true ? 1 : 0]);
   if (body.chapterCovers !== undefined) sets.push(["chapter_covers", body.chapterCovers === true ? 1 : 0]);
   if (body.blockPhotos !== undefined) sets.push(["block_photos", body.blockPhotos === true ? 1 : 0]);
-  // 短影音專輯：勾了的課程，其章節與影音教材在「單元」頁歸類為短影音。
+  // 短片專輯：勾了的課程，其章節與影音教材在「單元」頁歸類為短片。
   if (body.isShorts !== undefined) sets.push(["is_shorts", body.isShorts === true ? 1 : 0]);
   if (body.earlyBird !== undefined) {
     if (body.earlyBird === true) {

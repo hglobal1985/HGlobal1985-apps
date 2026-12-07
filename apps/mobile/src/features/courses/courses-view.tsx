@@ -191,7 +191,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       .then((v) => (v === "chapter" || v === "series") && !initialCenter && !focusKey && setMode(v))
       .catch(() => undefined);
   }, []);
-  // 「單元」模式的三個勾選篩選（主講人／短影音／總結；短影音不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
+  // 「單元」模式的三個勾選篩選（主講人／短片／總結；短片不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
   const [unitFilter, setUnitFilter] = useState<UnitFilterValue>("speaker");
   useEffect(() => {
     AsyncStorage.multiGet([UNIT_FILTER_KEY, OLD_SPEAKER_KEY])
@@ -707,7 +707,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     {newOpen === "photos" && activeCenter !== ALL ? (
       <BottomSheet onClose={() => setNewOpen(null)}>
         <AppText variant="headline">{`上傳${centerTitle(activeCenter)}EDM`}</AppText>
-        <AppText variant="caption" tone="muted">上傳的照片與短影音會放進「EDM」分頁（和封面輪播照片分開存放；本中心各課程的 EDM 也會自動集中在這裡）；封面是否一起輪播 EDM，到右上角「編輯」的「封面輪播照片」設定（預設會）。</AppText>
+        <AppText variant="caption" tone="muted">上傳的照片與短片會放進「EDM」分頁（和封面輪播照片分開存放；本中心各課程的 EDM 也會自動集中在這裡）；封面是否一起輪播 EDM，到右上角「編輯」的「封面輪播照片」設定（預設會）。</AppText>
         <AlbumUploadButton kind="center" scope="edm" label="上傳EDM" ownerKey={activeCenter} count={cm.edm.filter((x) => !x.courseId).length} onDone={cm.reload} />
         {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
         <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />

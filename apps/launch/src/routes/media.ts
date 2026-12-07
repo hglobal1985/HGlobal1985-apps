@@ -95,7 +95,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/media\/album$/,
     async (ctx) => {
-      // 相簿裡的短影音（公開，支援 Range，手機播放與拖曳進度條需要）。只服務資料庫裡有的檔案。
+      // 相簿裡的短片（公開，支援 Range，手機播放與拖曳進度條需要）。只服務資料庫裡有的檔案。
       const key = ctx.url.searchParams.get("k") ?? "";
       const bucket = ctx.env.MEDIA;
       if (!bucket || !/^album\/[\w-]+\/[\w.-]+$/.test(key)) return new Response("Not found", { status: 404 });
