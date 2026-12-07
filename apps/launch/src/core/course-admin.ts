@@ -165,8 +165,12 @@ const smallestFree = (used: Set<string>): string => {
   return String(n);
 };
 /** 這門課依系列的編號方式該得到的網址最末端。 */
-function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | null): string {
-  const y = /^(\d{4})-/.exec(eventStart ?? "")?.[1];
+/** 活動年份：優先用活動日期；清單卡常沒有日期，改用標題裡的西元年（例「2017年…」）。 */
+export function yearOfCourse(eventStart: string | null, title: string | null): string | undefined {
+  return /^(\d{4})-/.exec(eventStart ?? "")?.[1] ?? /(?:^|[^\d])((?:19|20)\d{2})(?!\d)/.exec(title ?? "")?.[1];
+}
+function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | null, title: string | null = null): string {
+  const y = yearOfCourse(eventStart, title);
   if (mode === "year" && y) {
     let name = y;
     for (let i = 2; used.has(name); i++) name = `${y}-${i}`;
@@ -176,10 +180,10 @@ function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | nul
 }
 export async function ensureMatUrl(db: D1Database, courseId: string): Promise<boolean> {
   try {
-    const c = await db.prepare("SELECT series, mat_url, event_start FROM courses WHERE id = ?").bind(courseId).first<{ series: string; mat_url: string | null; event_start: string | null }>();
+    const c = await db.prepare("SELECT series, mat_url, event_start, title FROM courses WHERE id = ?").bind(courseId).first<{ series: string; mat_url: string | null; event_start: string | null; title: string }>();
     if (!c || c.mat_url || !c.series) return false;
     if (!(await seriesSlugMap(db)).has(c.series)) return false;
-    const name = pickMat(await childUrlMode(db, c.series), await usedMats(db, c.series, courseId), c.event_start);
+    const name = pickMat(await childUrlMode(db, c.series), await usedMats(db, c.series, courseId), c.event_start, c.title);
     await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(name, courseId).run();
     return true;
   } catch {
@@ -192,7 +196,7 @@ export async function ensureMatUrl(db: D1Database, courseId: string): Promise<bo
  * 先全部改成暫時名稱再改成新名稱，避免交換時撞到唯一索引。回傳改了幾門課。
  */
 export async function applyChildMode(db: D1Database, series: string, mode: ChildUrlMode): Promise<number> {
-  const { results } = await db.prepare("SELECT id, mat_url, event_start FROM courses WHERE series = ? ORDER BY (event_start IS NULL OR event_start = ''), event_start, created_at, id").bind(series).all<{ id: string; mat_url: string | null; event_start: string | null }>();
+  const { results } = await db.prepare("SELECT id, mat_url, event_start, title FROM courses WHERE series = ? ORDER BY (event_start IS NULL OR event_start = ''), event_start, created_at, id").bind(series).all<{ id: string; mat_url: string | null; event_start: string | null; title: string }>();
   const custom = (m: string | null) => !!m && !/^\d+(-\d+)?$/.test(m);
   const taken = new Set<string>(RESERVED_MAT);
   for (const r of results) if (custom(r.mat_url)) taken.add(r.mat_url!.toLowerCase());
@@ -201,7 +205,7 @@ export async function applyChildMode(db: D1Database, series: string, mode: Child
   for (const r of results) {
     if (custom(r.mat_url)) continue;
     // 別的課程的舊編號（別名）也不能搶；自己的舊編號可以拿回來。
-    const next = pickMat(mode, new Set([...taken, ...al.results.filter((x) => x.course_id !== r.id).map((x) => x.name.toLowerCase())]), r.event_start);
+    const next = pickMat(mode, new Set([...taken, ...al.results.filter((x) => x.course_id !== r.id).map((x) => x.name.toLowerCase())]), r.event_start, r.title);
     taken.add(next.toLowerCase());
     plan.push({ id: r.id, old: r.mat_url, next });
   }
@@ -245,6 +249,12 @@ export async function backfillMatUrls(db: D1Database): Promise<number> {
       db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, r.id, r.mat_url),
     ]);
     n++;
+  }
+  // 已設成「活動年份」的系列：補排還是數字的（例如清單卡沒有活動日期、靠標題年份）。沒有變動就是 0，不傷資料。
+  const yearSeries = await db.prepare("SELECT series FROM series_settings WHERE child_url_mode = 'year' LIMIT 30").all<{ series: string }>().catch(() => ({ results: [] as { series: string }[] }));
+  for (const r of yearSeries.results) {
+    const hasNum = await db.prepare("SELECT 1 AS x FROM courses WHERE series = ? AND mat_url GLOB '[0-9]*' AND mat_url NOT GLOB '*[^0-9]*' AND mat_url NOT GLOB '[12][0-9][0-9][0-9]' LIMIT 1").bind(r.series).first();
+    if (hasNum) n += await applyChildMode(db, r.series, "year");
   }
   const old = await db.prepare("SELECT id, title, series, mat_url FROM courses WHERE is_list = 1 AND mat_url IS NOT NULL AND mat_url NOT GLOB '[0-9]*' AND series <> '' ORDER BY created_at, id LIMIT 60").all<{ id: string; title: string; series: string; mat_url: string }>();
   for (const r of old.results) if (await convertAutoMat(db, r)) n++;
