@@ -14,7 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import { ListItemRow, type ListItem } from "./item-row";
 import { clickSource, visitorId } from "./links";
 
-type Pub = { sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] };
+type Pub = { /** 頭像資訊卡第二行（年資・會員編號・中心；只給登入的會員）。 */ card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null; sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] };
 
 /**
  * 別人分享的清單（/會員編號/網址名稱，所有清單都公開，訪客也能看；杜杜龍 2026-11-21）。
@@ -60,7 +60,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
       setBusy(false);
     }
   };
-  const sharer = { sub: data.ownerSub, name: data.ownerName || "會員", role: "student", demo: false, rank: null, avatarUrl: data.ownerAvatar, rankLabel: data.sharer?.rankLabel ?? null, rankBadge: data.sharer?.rankBadge ?? null, rankBadgeArt: data.sharer?.rankBadgeArt ?? null } as unknown as Member;
+  const sharer = { sub: data.ownerSub, name: data.ownerName || "會員", role: "student", demo: false, rank: null, avatarUrl: data.ownerAvatar, rankLabel: data.sharer?.rankLabel ?? null, rankBadge: data.sharer?.rankBadge ?? null, rankBadgeArt: data.sharer?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as unknown as Member;
   return (
     <>
       <PageHeader title={data.title} path={`/${data.number}/${data.slug}`} backTo="/courses" />

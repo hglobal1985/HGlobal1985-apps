@@ -442,3 +442,46 @@ export async function lookupDisplayName(secret: string | undefined, sub: string)
     return "";
   }
 }
+
+/**
+ * 單一會員的加入日期（個人頁頭像資訊卡的年資用，杜杜龍 2026-12-07；串接指令 2026-12-07.3）："YYYY-MM-DD"。
+ * 要杜杜龍先在中央「平台設定」勾選 join_date；沒勾（403）、沒填、失敗一律回空字串（只是不顯示年資，不影響其他資料）。
+ * 單獨一次查詢，避免沒勾時連帶讓其他欄位一起失敗；只放記憶體 10 分鐘（失敗 2 分鐘），不寫資料庫、不寫日誌。
+ */
+export async function lookupJoinDate(secret: string | undefined, sub: string): Promise<string> {
+  const hit = memo.get(`jd:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as string;
+  if (!secret) return "";
+  const token = await serviceToken(secret);
+  if (!token) return "";
+  let out = "";
+  let ttl = 120_000;
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["join_date"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (res.ok) {
+      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
+      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub) ?? b?.members?.[0];
+      const v = m?.fields?.join_date;
+      out = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
+      ttl = 600_000;
+    } else if (res.status === 403) ttl = 600_000; // 還沒勾 join_date：10 分鐘內不再問
+  } catch {
+    /* 沒有就不顯示 */
+  }
+  memo.set(`jd:${sub}`, { value: out, until: Date.now() + ttl });
+  return out;
+}
+
+/** 頭像資訊卡第二行（杜杜龍 2026-12-07）：別人的加入日期、會員編號（公開網址代碼去掉國碼＝第一組編號）、中心；讀不到的就是 null。只放記憶體、不保存。 */
+export type MemberCard = { joinDate: string | null; memberNo: string | null; center: string | null };
+export async function lookupMemberCard(secret: string | undefined, sub: string): Promise<MemberCard> {
+  const [joinDate, codes, centers] = await Promise.all([lookupJoinDate(secret, sub).catch(() => ""), lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>())]);
+  const code = codes.get(sub);
+  return { joinDate: joinDate || null, memberNo: code ? code.replace(/^[A-Za-z]{2}/, "") : null, center: centers.get(sub) ?? null };
+}

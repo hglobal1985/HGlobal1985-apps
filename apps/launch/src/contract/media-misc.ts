@@ -154,7 +154,8 @@ export type ProfileForm = {
   hglobal: boolean;
   /** 中央標為寰宇的「培訓系統」詞（選到其中一個，中心改用中心清單）。 */
   hglobalSystems: string[];
-  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", { value: string; pending: string | null; status: string }>;
+  /** join_date＝加入日期（"YYYY-MM-DD"，空字串＝沒填；串接指令 2026-12-07.3）；中央舊版沒有這欄時畫面當空白。 */
+  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", { value: string; pending: string | null; status: string }> & { join_date?: { value: string; pending: string | null; status: string } };
   rankOptions: { value: string; label: string }[];
   /** 中央提供的自訂系統提醒詞與提醒範本（{word} 換成命中的詞）；讀不到就沒有，畫面不顯示提醒。 */
   hglobalCenterWords?: string[];

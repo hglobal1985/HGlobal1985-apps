@@ -4,13 +4,17 @@ import { dateTime, ntd, orderStatus, payMethodLabel } from "@/features/format";
 import { space } from "@/theme/tokens";
 import { AppText, Card, Pill } from "@/ui";
 
-export function OrderCard({ order, onPress, showMember }: { order: Order; onPress?: () => void; showMember?: boolean }) {
+/**
+ * 報名紀錄卡。plain＝簡潔版（「我」頁的報名紀錄清單，杜杜龍 2026-12-07）：不顯示報名編號與付款代碼、只留日期；
+ * 點進去的報名摘要與明細頁照常顯示編號與付款代碼（匯款時要用）。
+ */
+export function OrderCard({ order, onPress, showMember, plain }: { order: Order; onPress?: () => void; showMember?: boolean; plain?: boolean }) {
   const s = orderStatus(order);
   return (
-    <Card onPress={onPress} accessibilityLabel={`報名 ${order.id}，${s.label}`}>
+    <Card onPress={onPress} accessibilityLabel={plain ? `${order.items.map((i) => i.title).join("、")}，${s.label}` : `報名 ${order.id}，${s.label}`}>
       <View style={styles.head}>
         <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-          {order.id}{order.payRef ? `·付款代碼 ${order.payRef}` : ""}·{dateTime(order.createdAt)}
+          {plain ? dateTime(order.createdAt) : `${order.id}${order.payRef ? `·付款代碼 ${order.payRef}` : ""}·${dateTime(order.createdAt)}`}
         </AppText>
         <Pill label={s.label} tone={s.tone} />
       </View>
@@ -22,7 +26,7 @@ export function OrderCard({ order, onPress, showMember }: { order: Order; onPres
           {!order.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
         </View>
       ) : null}
-      {!showMember && order.payRef && order.status === "pending" ? (
+      {!showMember && !plain && order.payRef && order.status === "pending" ? (
         <AppText variant="callout" tone="warning">
           匯款時請在備註填寫付款代碼：{order.payRef}（窗口用代碼核對款項）
         </AppText>

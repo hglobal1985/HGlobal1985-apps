@@ -62,15 +62,16 @@ export function MePage() {
     <Screen wide>
       {gate.element}
       <View style={styles.head}>
-        <MemberHeader member={member} onPress={member.demo ? undefined : gate.open} />
+        <MemberHeader member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
         <View style={styles.pills}>
           {member.titles.length ? member.titles.map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
           {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
-      <ResumeCard l={learning} />
       <MeGrid tiles={tiles} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} />
+      {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
+      {cur === "learning" ? <ResumeCard l={learning} /> : null}
       {cur === "orders" ? <OrdersPanel /> : null}
       {cur === "lists" ? <MyListsPanel /> : null}
       {cur === "comments" ? <CommentsPanel p={people} /> : null}

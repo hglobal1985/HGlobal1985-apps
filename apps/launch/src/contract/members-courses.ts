@@ -36,6 +36,12 @@ export type Member = {
   reviewer: boolean;
   /** 已核准的中心名稱（沒有則 null）。 */
   center: string | null;
+  /** 頭像資訊卡第二行用（杜杜龍 2026-12-07，只給本人、只放記憶體不存資料庫）：會員編號（第一組、不含國碼；非 Amway 會員或還沒填為空）。 */
+  memberNo?: string | null;
+  /** 加入日期 "YYYY-MM-DD"（中央 join_date；用來算年資「xx年」）；沒填為空。 */
+  joinDate?: string | null;
+  /** 是否已在行動大學成功換過一次大頭照（換過後頭像右下角的相機小圖示不再出現，功能照常）。 */
+  avatarChanged?: boolean;
   /** 可以使用「統計分析」頁（超級管理員、總部秘書，或被超級管理員指定的職務）。 */
   canViewStats?: boolean;
   /** 課程管理權限（總部、該中心的會長與音控、小編）。沒有任何課程權限為 undefined。 */

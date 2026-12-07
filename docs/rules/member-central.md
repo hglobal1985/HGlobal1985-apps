@@ -195,3 +195,16 @@
 - 每列：點名片→「會員資料」面板（`GET /staff-roles/member/:id`，本名、中心、獎銜、職稱，即時讀、不保存）；右側兩顆圖示＝修改職務、前往個人頁（`/people?sub=`）。
 - 修改資料（串接指令 2026-12-07.1/.2）：`PUT /staff-roles/member/:id` 轉送中央 `PUT /v1/eligibility/members/{id}/profile`（本人 Token；rank、job_title、education_system、education_center）。誰能改全由中央判斷，前端不自己猜，只顯示 403「沒有權限」；422 依 details.reason 顯示中文。單字搜尋已改成直接問中央（q 1～30 字）。`INTEGRATED_VERSION` ＝ 2026-12-07.2。
 - 「本名＋頭像＋中心」已套用到：職務指派頁、綁定會員面板、分享者姓名的關聯詞、通知頁審核卡（`PersonLine`；審核卡頭像由 `withLegalNames` 補 `memberAvatar`，即時讀不保存）。新增會員清單一律用 `PersonLine`。
+
+## 頭像資訊卡、更換大頭照、加入日期（杜杜龍 2026-12-07；串接指令 2026-12-07.3）
+- **頭像資訊卡（全站共用 `features/member-header.tsx` 的 `MemberHeader`，首頁、「我」、至尊模式頁、別人的個人頁、公開清單的分享者都用它）**：頭像在左；右邊第一行「名字＋獎銜」、第二行「**年資・會員編號・中心**」（例：`11年・0569612・新竹中心`）；獎章在最右邊。要改外觀只改這個檔案。
+  - 年資＝用中央的**加入日期**（`join_date`）推算到今天（台灣時間）滿幾年，格式「xx年」；未滿 1 年顯示「未滿1年」；沒填就不顯示（`seniorityText`）。
+  - 會員編號**一律不顯示國碼**、多組只顯示**第一組**；非 Amway 會員、或編號還是系統隨機產生的（`customized=false`）不顯示。中心＝中央已核准的中心。沒有的項目就略過，全部沒有就不顯示第二行（`memberInfoLine`）。
+  - 本人：`GET /me` 的 `member.memberNo`／`joinDate`（`centralCardInfo`，來源是已快取的 `/v1/me/profile`、`/v1/me/amway`，只回給本人、不存資料庫）。別人（個人頁 `/people` 的 `card`、公開清單 `/my-lists/view/...` 的 `card`）：`lookupMemberCard`＝加入日期（members/lookup `join_date`，單獨一次查詢，沒勾就只是不顯示年資）＋公開網址代碼去掉國碼＋中心，只放記憶體 10 分鐘、不保存；**公開清單只給登入的會員看**（訪客看不到編號與中心）。
+  - **要讀別人的加入日期，杜杜龍要先在中央「平台設定」替行動大學勾選 `join_date`**（還有 `public_code`、`education_center`）；沒勾就不顯示那一項。
+- **更換大頭照**：本人的資訊卡（`MemberHeader editAvatar`：首頁、「我」、至尊模式頁）點**頭像**＝更換大頭照；點名字那一塊仍是開啟會員資料編輯。
+  - 還沒在行動大學成功換過的人，頭像右下角有綠色相機小圖示；成功換過一次（`member_profiles.avatar_set_at`，migration 0172；`GET /me` 的 `avatarChanged`）就不再顯示，**功能照常、可無限次更換**。
+  - 面板（`features/avatar/avatar-sheet.web.tsx`，`avatar-part.tsx` 用到才下載）：「拍照」（`capture` 直接開相機）、「從相簿選擇」、「改回 Google 大頭照」→ 裁切（沿用封面的 `EdmCropper`，鎖 1:1；拖框移動、拖四角／雙指縮放／－＋鈕；下方圓形預覽）→ 儲存。選照片與裁切是**同一個 `EditSheet`**（不可關掉再開新面板，否則瀏覽器上一頁攔不到）；裁切中按取消、上一頁、手機返回手勢都會先問「放棄？」。
+  - 照片在手機上裁好、縮成 **256×256 JPEG、不超過 128 KB**（畫質 0.9 起逐步降）才送出：`POST /api/v2/me/avatar`（原始位元組）→ 伺服器檢查大小與 JPEG 開頭後，用會員本人的 Token 轉給中央 `POST /v1/me/profile/avatar`；改回 Google＝`POST /api/v2/me/avatar/google` → 中央 `/v1/me/profile/avatar/google`。照片**不存在行動大學**，只更新 `member_profiles.avatar`（中央給的新網址，每次不同不會吃到舊快取）與清單擁有者頭像。iOS／Android App 目前只顯示「請用手機瀏覽器更換」。
+- **加入日期欄位（串接指令 2026-12-07.3，檢查清單第 53 項）**：Amway 欄位 `join_date`（type `"date"`，值 `"YYYY-MM-DD"`，不審核、預設不公開）。會員資料表單（`ProfilePrompt`，上拉面板與至尊模式頁同一份）在 Amway 欄位最下面加一列「加入日期」：**年、月、日三個分開的下拉**（年 1900～今年、月份顯示「數字＋英文縮寫」如 `3 Mar`、日依月份天數），三個都選齊才能儲存（只選一部分會提示「年、月、日要選齊」）、全空＝清空、不能是未來日期。讀 `GET /v1/me/amway` 的 `fields.join_date`、寫 `PUT /v1/me/amway/fields/join_date`（經 `PUT /api/v2/me/central-profile` 的 `join_date`）；中央回 422 顯示白話「加入日期不正確…」。格式不對或以後出現沒見過的欄位型別一律當空白，不讓畫面壞掉。
+- `central.ts` 的 `INTEGRATED_VERSION` 已改為 `2026-12-07.3`。

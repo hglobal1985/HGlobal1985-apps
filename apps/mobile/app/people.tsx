@@ -32,6 +32,8 @@ type Person = {
   name: string;
   sub: string | null;
   avatar: string | null;
+  /** 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）；讀不到的項目是 null。 */
+  card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null;
   self: boolean;
   sharer: { lessons: { block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
   learner: { learning: Course[]; completed: Course[]; achievements: Ach[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
@@ -96,7 +98,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <>
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
-      {data.sub ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, center: null, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null } as never} scale={lay.large ? 1.15 : 1} /> : null}
+      {data.sub ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} /> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}

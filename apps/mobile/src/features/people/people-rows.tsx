@@ -37,10 +37,10 @@ export function PersonLessonRow({ l }: { l: PersonLesson }) {
   );
 }
 
-export function PersonCourseRow({ course }: { course: { id: string; title: string; coverUrl?: string | null } }) {
+export function PersonCourseRow({ course }: { course: { id: string; title: string; coverUrl?: string | null; /** 課程總長度（分鐘）：有就在縮圖右下角顯示時間。 */ minutes?: number } }) {
   return (
     <CompactRow
-      leading={<RowThumb url={course.coverUrl} courseId={course.id} />}
+      leading={<RowThumb url={course.coverUrl} courseId={course.id} minutes={course.minutes} />}
       title={course.title}
       titleLines={2}
       actions={

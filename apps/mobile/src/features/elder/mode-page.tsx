@@ -57,7 +57,7 @@ export function ModePage() {
       {!ready ? <LoadingView /> : null}
       {member ? (
         <>
-          <MemberHeader member={member} scale={1.15} stacked />
+          <MemberHeader member={member} scale={1.15} stacked editAvatar />
           {member.demo ? null : <ProfilePrompt inline focusMissing={fill === "1"} initial={member.profileForm ?? null} onClose={() => undefined} />}
         </>
       ) : ready ? (
