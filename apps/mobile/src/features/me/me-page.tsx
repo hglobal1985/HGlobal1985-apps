@@ -1,0 +1,89 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { Platform, StyleSheet, View } from "react-native";
+import type { Achievement, LibraryMine, Order } from "@/api/client";
+import { centerTitle } from "@/features/format";
+import { MemberHeader } from "@/features/member-header";
+import { useProfileGate } from "@/features/profile-gate";
+import { useModeProfile } from "@/lib/app-mode";
+import { useApi, useSession } from "@/state/session";
+import { useLayout } from "@/theme/layout";
+import { space } from "@/theme/tokens";
+import { GuestGate, LoadingView, Pill, Screen } from "@/ui";
+import { AchievementsPanel } from "./me-achievements";
+import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
+import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
+import { MyListsPanel } from "./me-lists";
+import { BookcasePanel, CommentsPanel, OrdersPanel, StagePanel, type MyPeople } from "./me-misc";
+
+/**
+ * 「我」（底部主選單第三格，杜杜龍 2026-12-07 選方案 3「宮格入口式」）：
+ * 個人資訊卡＋原「學習中」頁＋原設定頁前三項（我的清單、我的書櫃、訂單紀錄→更名「報名紀錄」）＋自己的個人頁（上台、留言、成就）
+ * 全部合併在這唯一的窗口，舊頁面永久移除（舊網址 /orders、/my-lists、/achievements 只剩轉到這裡對應的格子）。
+ * 版面：個人資訊卡 → 回到剛才的學習 → 宮格（第一列：報名紀錄、我的清單、留言、我的書櫃；第二列：學習中、已完成、上台、成就）→ 選中那一格的內容。
+ * 選哪一格記在網址 ?tab=（通知、其他頁面可以直接連到某一格）；預設「學習中」。
+ * 至尊模式沿用同一頁：沒有開放的功能（清單、書櫃、留言、成就）格子自動不出現；報名紀錄只在網頁版（Apple／Google 規範）。
+ */
+export function MePage() {
+  const { member, ready } = useSession();
+  const { features, bigLayout } = useModeProfile();
+  const lay = useLayout();
+  const gate = useProfileGate(member);
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const isWeb = Platform.OS === "web";
+  const learning = useMyLearning();
+  const people = useApi<MyPeople>(member ? `/people?sub=${encodeURIComponent(member.sub)}` : null);
+  const orders = useApi<Order[]>(member && isWeb ? "/orders" : null);
+  const lists = useApi<{ quota: { used: number } }>(member && isWeb && features.myLists ? "/my-lists" : null);
+  const lib = useApi<LibraryMine>(member && isWeb && features.library ? "/library/mine" : null);
+  const ach = useApi<Achievement[]>(member && (features.achievements || features.library) ? "/me/achievements" : null);
+  if (!ready) return <Screen><LoadingView /></Screen>;
+  if (!member)
+    return (
+      <Screen>
+        <GuestGate body="登入後，這裡會有你的學習進度、報名紀錄、清單與成就。" />
+      </Screen>
+    );
+  const earned = (ach.data ?? []).filter((a) => a.earned).length;
+  const pendingOrders = (orders.data ?? []).filter((o) => o.status === "pending").length;
+  const n = (v: number | undefined, unit: string) => (v === undefined ? "" : `${v} ${unit}`);
+  const tiles: MeTile[] = [
+    isWeb && { key: "orders", label: "報名紀錄", icon: "receipt-outline", note: pendingOrders ? `${pendingOrders} 筆審核中` : n(orders.data?.length, "筆") },
+    isWeb && features.myLists && { key: "lists", label: "我的清單", icon: "list-outline", note: n(lists.data?.quota.used, "份") },
+    features.comments && { key: "comments", label: "留言", icon: "chatbubble-outline", note: n(people.data ? (people.data.learner?.comments.length ?? 0) : undefined, "則") },
+    isWeb && features.library && { key: "bookcase", label: "我的書櫃", icon: "library-outline", note: lib.data ? (lib.data.library ? "已開通" : "未解鎖") : "" },
+    { key: "learning", label: "學習中", icon: "play-circle-outline", note: n(learning.data ? learning.counts.learning : undefined, "門") },
+    { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data ? learning.counts.finished : undefined, "門") },
+    { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") },
+    features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
+  ].filter((t): t is MeTile => !!t);
+  const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
+  const cols = lay.size === "compact" ? (bigLayout ? 3 : 4) : 8;
+  return (
+    <Screen wide>
+      {gate.element}
+      <View style={styles.head}>
+        <MemberHeader member={member} onPress={member.demo ? undefined : gate.open} />
+        <View style={styles.pills}>
+          {member.titles.length ? member.titles.map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
+          {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
+          {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
+        </View>
+      </View>
+      <ResumeCard l={learning} />
+      <MeGrid tiles={tiles} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} />
+      {cur === "orders" ? <OrdersPanel /> : null}
+      {cur === "lists" ? <MyListsPanel /> : null}
+      {cur === "comments" ? <CommentsPanel p={people} /> : null}
+      {cur === "bookcase" ? <BookcasePanel lib={lib} earned={earned} /> : null}
+      {cur === "learning" ? <LearningPanel l={learning} /> : null}
+      {cur === "finished" ? <FinishedPanel l={learning} /> : null}
+      {cur === "stage" ? <StagePanel p={people} /> : null}
+      {cur === "badges" ? <AchievementsPanel /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { alignItems: "center", gap: space.xs },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
+});

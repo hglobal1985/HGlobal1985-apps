@@ -103,7 +103,7 @@ export default function MyListScreen() {
       await api("DELETE", `/my-lists/${d.id}`);
       resetMarks();
       flashText("已刪除清單");
-      router.replace("/my-lists");
+      router.replace({ pathname: "/learning", params: { tab: "lists" } } as never);
     } catch (e) {
       flashText(e instanceof Error ? e.message : "刪除失敗");
     }

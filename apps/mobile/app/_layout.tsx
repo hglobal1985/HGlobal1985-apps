@@ -100,7 +100,7 @@ function AppStack() {
             <Stack.Screen name="admin/thumbnails" options={{ title: "Cloudflare即時縮圖" }} />
             <Stack.Screen name="admin/storage" options={{ title: "儲存空間管理" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
-            <Stack.Screen name="orders/index" options={{ title: "訂單紀錄" }} />
+            <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="orders/[id]" options={{ title: "報名明細" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />
@@ -135,6 +135,8 @@ function warmTabChunks(): () => void {
   if (Platform.OS !== "web") return () => undefined;
   const t = setTimeout(() => {
     for (const href of ["/notices", "/courses", "/learning", "/me"]) {
+      // 現在所在的分頁不預載：預載會把這一頁的網址參數清掉（杜杜龍 2026-12-07：「我」頁的 ?tab= 被吃掉）。
+      if (typeof window !== "undefined" && window.location.pathname === href) continue;
       try {
         router.prefetch(href as never);
       } catch {

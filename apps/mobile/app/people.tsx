@@ -65,6 +65,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位上台者與學員。" /></Screen>;
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
+  // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、書櫃、報名紀錄合併成唯一的窗口）。
+  if (data.self && !data.choices) return <Redirect href={(data.sharer ? { pathname: "/learning", params: { tab: "stage" } } : "/learning") as never} />;
   // 夫妻共用同一個編號：兩位都列出來讓使用者選。
   if (data.choices)
     return (

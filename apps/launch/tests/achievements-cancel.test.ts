@@ -84,7 +84,7 @@ test("學習成就：超級管理員設定條件、會員完成課程後自動�
   // 同一天拿到的徽章合併成一則（杜杜龍 2026-12-06）。
   const badge = notes.filter((n) => n.type === "badge");
   assert.equal(badge.length, 1, "今天的徽章只有一則");
-  assert.equal(badge[0]!.link, "/achievements");
+  assert.equal(badge[0]!.link, "/learning?tab=badges");
   assert.ok(badge[0]!.count === 1 ? badge[0]!.title === "獲得學習徽章" : badge[0]!.title === `獲得 ${badge[0]!.count} 枚學習徽章`);
   // 停用、修改、刪除
   const id = defs[0]!.id;

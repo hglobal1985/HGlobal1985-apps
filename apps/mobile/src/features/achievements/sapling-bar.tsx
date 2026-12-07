@@ -46,7 +46,7 @@ function SaplingBarInner({ saplings }: { saplings: number }) {
             小樹苗
           </AppText>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="學習成就" onPress={() => router.push("/achievements")} style={tile}>
+        <Pressable accessibilityRole="button" accessibilityLabel="學習成就" onPress={() => router.setParams({ tab: "badges" } as never)} style={tile}>
           <Ionicons name="trophy-outline" size={40} color={c.accent} />
           <AppText style={[styles.num, { color: c.accentText }]}>{data ? earned.length : "–"}</AppText>
           <AppText variant="caption" tone="muted">

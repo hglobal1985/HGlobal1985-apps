@@ -1,31 +1,6 @@
-import { trackFeature } from "@/lib/feature-track";
-import { useState, useEffect } from "react";
-import type { Order } from "@/api/client";
-import { OrderSheet } from "@/features/orders/order-sheet";
-import { OrderCard } from "@/features/orders/order-card";
-import { WebOnly } from "@/features/web-only";
-import { useApi } from "@/state/session";
-import { EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
+import { Redirect } from "expo-router";
 
-function Orders() {
-  useEffect(() => trackFeature("orders_view"), []);
-  const { data, error, loading, reload } = useApi<Order[]>("/orders");
-  const [preview, setPreview] = useState<Order | null>(null);
-  return (
-    <Screen header={false}>
-      {loading && !data ? <LoadingView /> : null}
-      {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-      {data && !data.length ? <EmptyState icon="receipt-outline" title="還沒有報名紀錄" /> : null}
-      {data?.map((o) => <OrderCard key={o.id} order={o} onPress={() => setPreview(o)} />)}
-      {preview ? <OrderSheet order={preview} onClose={() => setPreview(null)} /> : null}
-    </Screen>
-  );
-}
-
-export default function OrdersScreen() {
-  return (
-    <WebOnly>
-      <Orders />
-    </WebOnly>
-  );
+/** 「訂單紀錄」舊頁已永久移除（杜杜龍 2026-12-07 併入「我」）；舊網址與舊通知轉到「我」的對應格子。 */
+export default function Moved() {
+  return <Redirect href={{ pathname: "/learning", params: { tab: "orders" } }} />;
 }

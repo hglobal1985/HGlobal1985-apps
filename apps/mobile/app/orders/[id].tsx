@@ -36,7 +36,7 @@ function OrderDetail() {
     try {
       await api("POST", `/orders/${id}/cancel`);
       invalidate();
-      router.replace("/orders");
+      router.replace({ pathname: "/learning", params: { tab: "orders" } } as never);
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);

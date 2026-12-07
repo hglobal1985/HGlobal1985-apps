@@ -344,7 +344,7 @@ export async function canViewStats(ctx: Ctx, s: Session): Promise<boolean> {
 
 /** 獲得徽章的通知：同一天合併成一則（杜杜龍 2026-12-06 第 9 題），不推播；內容接著列出今天拿到的徽章。 */
 export function badgeNotice(db: D1Database, sub: string, a: { icon: string; name: string }): D1PreparedStatement[] {
-  return notifyMerged(db, sub, "badge", `badge:${twDay()}`, 24 * 60, "獲得學習徽章", `${iconText(a.icon)} ${a.name}`, "/achievements", true);
+  return notifyMerged(db, sub, "badge", `badge:${twDay()}`, 24 * 60, "獲得學習徽章", `${iconText(a.icon)} ${a.name}`, "/learning?tab=badges", true);
 }
 
 /** 重新計算會員的徽章；新取得的發站內通知，回傳完整清單。 */

@@ -228,7 +228,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
               <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="我的清單" onPress={() => { onClose(); afterSheetClose(() => router.push("/my-lists")); }} fullWidth />
+              <Button label="我的清單" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
             </View>
           </View>
         )}

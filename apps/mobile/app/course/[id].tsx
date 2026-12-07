@@ -252,7 +252,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     return (
     <View style={styles.pending}>
       <View style={{ flex: 1 }}>
-        <Button variant="secondary" label={course.inviteOnly && course.free ? "報名審核中（點擊查看）" : "付款審核中（點擊查看）"} icon="time-outline" onPress={() => router.push(orderId ? `/orders/${orderId}` : "/orders")} fullWidth />
+        <Button variant="secondary" label={course.inviteOnly && course.free ? "報名審核中（點擊查看）" : "付款審核中（點擊查看）"} icon="time-outline" onPress={() => router.push((orderId ? `/orders/${orderId}` : { pathname: "/learning", params: { tab: "orders" } }) as never)} fullWidth />
       </View>
       <Button variant="cancel" label="取消" loading={busy === "cancel-course"} disabled={!!busy} onPress={() => cancel()} />
     </View>

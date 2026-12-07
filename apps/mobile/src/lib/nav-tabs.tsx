@@ -56,9 +56,9 @@ export const NAV_TABS: NavTab[] = [
       } else router.navigate((lastCoursesHref ?? "/courses") as Href);
     },
   },
-  { key: "learning", href: "/learning", title: "學習中", icon: "play-circle-outline", active: "play-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") },
+  { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list") },
   { key: "notices", href: "/notices", title: "通知", icon: "notifications-outline", active: "notifications", match: (p) => p === "/notices" },
-  { key: "settings", href: "/me", title: "設定", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/me" || p.startsWith("/orders") || p.startsWith("/admin") || p.startsWith("/settings") },
+  { key: "settings", href: "/me", title: "設定", icon: "settings-outline", active: "settings", match: (p) => p === "/me" || p.startsWith("/admin") || p.startsWith("/settings") },
 ];
 
 export const MODE_PAGE = "/mode";
@@ -81,7 +81,7 @@ export function useNavSkin(): { bg: string; fg: string } | null {
   return useLibraryMode() ? { bg: LIB.card, fg: LIB.muted } : null;
 }
 
-/** 模式鍵：超派模式＝直接切到至尊模式；至尊模式＝打開模式頁（字體大小、訂單紀錄、帳號、換回超派模式）。 */
+/** 模式鍵：超派模式＝直接切到至尊模式；至尊模式＝打開模式頁（字體大小、報名紀錄、帳號、換回超派模式）。 */
 export function onModeKey(): void {
   if (MODE_PROFILES[currentModeKey()].modeKey === "page") router.navigate(MODE_PAGE);
   else switchToElder();
