@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
@@ -14,20 +14,20 @@ import { ListPager, usePaged } from "./list-pager";
 
 /**
  * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照、姓名、獎銜、職稱、中心、年資、教材堂數。
- * **順序隨機**：每次點「人物」或重新進入都重新洗牌（杜杜龍 2026-12-07，不再教材多的排前面）。
+ * **順序隨機**：每次點「人物」（包含已在人物時原地再點一次，和「列表」同一規則）或重新進入都重新洗牌（杜杜龍 2026-12-07，不再教材多的排前面）。
  * **版面和「列表」一致（杜杜龍 2026-12-07）**：一人一列、同一份窄列樣式（chapter-list 的 styles）、一頁 20 位、同一個分頁（list-pager）；
  * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右下「N 堂」（不顯示幾門課）。
  * 點一列前往「認識他」個人頁（/people?name=，已綁定會員會自動顯示會員資料）。需登入。
  * 搜尋照全站規則：按搜尋一律切到「單元」搜尋，關掉搜尋再回到「人物」。
  */
-export function PeopleGrid() {
+export function PeopleGrid({ seed = 0 }: { seed?: number }) {
   const { member } = useSession();
   const list = useApi<{ people: PersonCard[] }>(member ? "/people/list" : null);
   if (!member) return <GuestGate icon="people-outline" body="登入後可以認識所有分享者。" />;
   if (list.error && !list.data) return <ErrorView message={list.error} onRetry={list.reload} />;
   if (!list.data) return <LoadingView />;
   if (!list.data.people.length) return <EmptyState icon="people-outline" title="還沒有分享者" />;
-  return <PeopleRows people={list.data.people} />;
+  return <PeopleRows people={list.data.people} seed={seed} />;
 }
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
@@ -40,12 +40,22 @@ function shuffled<T>(xs: T[]): T[] {
   return a;
 }
 
-function PeopleRows({ people: raw }: { people: PersonCard[] }) {
+function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number }) {
   const { c } = useTheme();
   // 每次點「人物」（畫面重新掛上）或回到課程頁（重新取得焦點）都重新洗牌；同一次瀏覽中換頁、重新讀取資料不會一直跳動。
   const [order, setOrder] = useState(() => shuffled(raw.map((p) => p.key)));
   const keys = raw.map((p) => p.key).join("|");
   useFocusEffect(useCallback(() => setOrder(shuffled(keys.split("|"))), [])); // eslint-disable-line react-hooks/exhaustive-deps
+  // 原地再點一次「人物」按鈕（seed 換新）也重新洗牌，和「列表」同一規則（杜杜龍 2026-12-07）。
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setOrder(shuffled(keys.split("|")));
+    if (typeof document !== "undefined") document.getElementById("people-list-top")?.scrollIntoView({ block: "start" });
+  }, [seed]); // eslint-disable-line react-hooks/exhaustive-deps
   const people = useMemo(() => {
     const at = new Map(order.map((k, i) => [k, i]));
     return [...raw].sort((a, b) => (at.get(a.key) ?? 1e9) - (at.get(b.key) ?? 1e9));
