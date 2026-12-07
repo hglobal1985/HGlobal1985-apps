@@ -638,13 +638,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         {!(editing && canEditContent) && blockView.lessons.some((l) => l.material) ? (
           <Section title="">
             {/* 分類標籤：清單、縮圖（所有課程都有，杜杜龍 2026-12-05）、下載（有影片以外的檔案或連結才有，杜杜龍 2026-11-26，共用模組 download-tab.tsx）、相簿 */}
-            {true ? (
-              <SegmentTabs
-                options={[{ key: "detail" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
-                value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
-                onChange={pickLayout}
-              />
-            ) : null}
+            <SegmentTabs
+              options={[{ key: "detail" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
+              value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
+              onChange={pickLayout}
+            />
             <View style={!editing && materialsLocked ? { minHeight: 230 } : undefined}>
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} markLesson={mark} />

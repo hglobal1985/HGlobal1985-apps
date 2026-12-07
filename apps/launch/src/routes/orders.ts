@@ -99,7 +99,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 2026-12-08.3：scope=all＝全部會員（依加入時間、可分頁）；order＝newest／oldest；cursor＝下一頁（杜杜龍 2026-12-08：搜尋姓名預設列出最新加入的會員）。
       const order = sp.get("order") === "oldest" ? "oldest" : sp.get("order") === "newest" ? "newest" : undefined;
       const cursor = (sp.get("cursor") ?? "").slice(0, 300) || null;
-      let r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order, cursor, limit: 30 }); // 2026-12-07.2 起中央支援 1～30 字
+      const r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order, cursor, limit: 30 }); // 2026-12-07.2 起中央支援 1～30 字
       if (!r.available) return fail(403, "forbidden", "你沒有指派職務的權限");
       return { ...r, members: await enrichPeople(ctx, r.members) };
     },
