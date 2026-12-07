@@ -61,11 +61,10 @@ test("審核窗口：邀請網址（一次性、24 小時）指定會員、可�
   assert.ok((await call<Order[]>("GET", "/admin/orders", pres)).data.some((o) => o.id === o2!.id), "勾了會長身份就看得到這門課所有報名");
 });
 
-test("系列只限超級管理員設定；新增課程可帶主講人獎銜與職稱", async () => {
+test("系列只限超級管理員設定", async () => {
   const { call, login } = setup();
   const [admin, pres] = await Promise.all(["demo-admin", "demo-president"].map(login));
-  const mine = (await call<CourseDetail>("POST", "/admin/courses", pres, { title: "會長的課", teacher: "李四", teacherTitle: "講師" })).data;
-  assert.equal(mine.teacherTitle, "講師");
+  const mine = (await call<CourseDetail>("POST", "/admin/courses", pres, { title: "會長的課" })).data;
   assert.equal((await call("PATCH", `/admin/courses/${mine.id}`, pres, { series: "自己的系列" })).status, 403);
   assert.equal((await call("POST", "/admin/courses", pres, { title: "x", teacher: "李四", series: "偷設系列" })).status, 403);
   assert.equal((await call("PATCH", `/admin/courses/${mine.id}`, admin, { series: "總部系列" })).status, 200);

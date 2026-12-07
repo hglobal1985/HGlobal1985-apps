@@ -15,9 +15,11 @@ test("章節分享者與課程主講人：新增、修改、複製課程都會�
     return { status: res.status, data: (await res.json()) as T };
   };
   const admin = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
+  // 課程卡沒有自己的主講人欄位（杜杜龍 2026-12-07）：舊 App 送 teacher 也忽略；顯示用第一個有填主講人的教材。
   const created = await call<CourseDetail>("POST", "/admin/courses", admin, { title: "測試課", teacher: "王老師" });
   assert.equal(created.status, 200);
-  assert.equal(created.data.teacher, "王老師");
+  assert.equal(created.data.speaker, "");
+  assert.equal("teacher" in created.data, false);
   const id = created.data.id;
 
   const withLesson = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, admin, { title: "第一堂", sharer: " 李講師 " });
@@ -28,6 +30,7 @@ test("章節分享者與課程主講人：新增、修改、複製課程都會�
   await call("PATCH", `/admin/lessons/${l.id}`, admin, { sharer: "陳博士" });
   let d = (await call<CourseDetail>("GET", `/courses/${id}`, admin)).data;
   assert.equal(d.lessons.find((x) => x.id === l.id)?.sharer, "陳博士");
+  assert.equal(d.speaker, "陳博士", "教材卡的主講人＝第一個有填主講人的教材");
   await call("PATCH", `/admin/lessons/${l.id}`, admin, { title: "改名" }); // 沒帶 sharer 不會被清掉
   d = (await call<CourseDetail>("GET", `/courses/${id}`, admin)).data;
   assert.equal(d.lessons.find((x) => x.id === l.id)?.sharer, "陳博士");
@@ -39,12 +42,9 @@ test("章節分享者與課程主講人：新增、修改、複製課程都會�
   const opts = (await call<{ ranks: { value: string; label: string }[] }>("GET", "/admin/central-options", admin)).data.ranks;
   assert.ok(opts.length > 3 && !opts.some((o) => o.value === "none"));
   const rank = opts[2]!;
-  await call("PATCH", `/admin/courses/${id}`, admin, { teacherRank: rank.value, teacherTitle: " 經理 " });
   await call("PATCH", `/admin/lessons/${l.id}`, admin, { sharer: "複製我", sharerRank: rank.value, sharerTitle: "講師" });
   d = (await call<CourseDetail>("GET", `/courses/${id}`, admin)).data;
-  assert.equal(d.teacherRank, rank.value);
-  assert.equal(d.teacherRankName, rank.label);
-  assert.equal(d.teacherTitle, "經理");
+  assert.deepEqual([d.speaker, d.speakerTitle, d.speakerRankName], ["複製我", "講師", rank.label]);
   const l1 = d.lessons.find((x) => x.id === l.id)!;
   assert.deepEqual([l1.sharerRank, l1.sharerRankName, l1.sharerTitle], [rank.value, rank.label, "講師"]);
   await call("PATCH", `/admin/lessons/${l.id}`, admin, { title: "只改名" }); // 沒帶就不動
@@ -52,7 +52,6 @@ test("章節分享者與課程主講人：新增、修改、複製課程都會�
   assert.equal((await call("GET", "/admin/central-options", await (async () => (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-student" })).data.token)())).status, 403);
   await call("PATCH", `/admin/lessons/${l.id}`, admin, { sharer: "複製我" });
   const copy = (await call<CourseDetail>("POST", `/admin/courses/${id}/duplicate`, admin)).data;
-  assert.equal(copy.teacher, "王老師");
   assert.ok(copy.lessons.some((x) => x.sharer === "複製我" && x.sharerRank === rank.value && x.sharerTitle === "講師"));
-  assert.deepEqual([copy.teacherRank, copy.teacherTitle], [rank.value, "經理"]);
+  assert.equal(copy.speaker, "複製我");
 });

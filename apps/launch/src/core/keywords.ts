@@ -7,6 +7,7 @@ import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { AI_JOBS, AI_MODELS, keyStatuses, loadSelection, usageSummary } from "../ai-models.ts";
 import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } from "./base.ts";
+export { splitBrandIds } from "./base.ts";
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
 import { type MediaType, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
@@ -109,7 +110,7 @@ export async function duplicateCourse(ctx: Ctx, id: string, admin: Session) {
   const newId = `c${randomId(7)}`;
   const series = String(row.series || "").trim() || String(row.title ?? "").slice(0, 60);
   const max = await ctx.db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM courses").first<{ m: number }>();
-  const keep = ["zone", "view_scope", "subtitle", "teacher", "teacher_rank", "teacher_title", "no_speaker", "is_package", "category", "price_twd", "min_rank_code", "theme", "description", "guidance_unit", "host_unit", "host_center_key", "review_group_id", "allow_president", "is_public", "price_tba", "hide_home", "brand_id", "diamond_free", "location", "location_none", "show_lesson_dates", "is_online", "chapter_covers", "auto_cover", "center_course", "list_type"];
+  const keep = ["zone", "view_scope", "subtitle", "is_package", "category", "price_twd", "min_rank_code", "theme", "description", "guidance_unit", "host_unit", "host_center_key", "review_group_id", "allow_president", "is_public", "price_tba", "hide_home", "brand_id", "brand_ids", "diamond_free", "location", "location_none", "show_lesson_dates", "is_online", "chapter_covers", "auto_cover", "center_course", "list_type"];
   const cols = ["id", "sort_order", "status", "title", "series", "created_by_sub", "edited_by_name", "edited_at", ...keep];
   const vals = [newId, (max?.m ?? 0) + 1, "draft", `${String(row.title ?? "")}（複製）`.slice(0, 120), series, admin.sub, admin.name.slice(0, 60), iso(), ...keep.map((k) => row[k] ?? null)];
   const stmts: D1PreparedStatement[] = [
@@ -127,15 +128,13 @@ export async function duplicateCourse(ctx: Ctx, id: string, admin: Session) {
   return courseDetail(ctx, newId);
 }
 
-/** 把課程的「名稱、主講人、獎銜、職稱」套到這門課的主講人章節（沒有主講人章節就不動）。 */
-
 export async function updateCourse(ctx: Ctx, id: string) {
   return updateCourseWith(ctx, id, await readJson<Record<string, unknown>>(ctx.req));
 }
 /** 儲存課程設定的核心（單一課程儲存與「套用到全系列課程」共用）；light＝不重建整份課程資料（批次套用用）。 */
 export async function updateCourseWith(ctx: Ctx, id: string, body: Record<string, unknown>, light = false) {
   const { s: admin, can } = await courseRightsFor(ctx, id);
-  const cur = await ctx.db.prepare("SELECT invite_only, status, view_scope, url_name, series, mat_url, host_center_key, guidance_unit, review_group_id, price_twd, is_public, price_tba, min_rank_code, updated_at, edited_by_name, event_start, event_end, location, title, is_list, teacher, no_speaker, zone FROM courses WHERE id = ?").bind(id).first<{ invite_only: number; zone: string | null; event_start: string | null; event_end: string | null; location: string | null; title: string; is_list: number; teacher: string | null; no_speaker: number; status: string; view_scope: string; url_name: string | null; series: string; mat_url: string | null; host_center_key: string | null; guidance_unit: string; review_group_id: string | null; price_twd: number; is_public: number; min_rank_code: string; price_tba: number; updated_at: string; edited_by_name: string }>();
+  const cur = await ctx.db.prepare("SELECT invite_only, status, view_scope, url_name, series, mat_url, host_center_key, guidance_unit, review_group_id, price_twd, is_public, price_tba, min_rank_code, updated_at, edited_by_name, event_start, event_end, location, title, is_list, zone FROM courses WHERE id = ?").bind(id).first<{ invite_only: number; zone: string | null; event_start: string | null; event_end: string | null; location: string | null; title: string; is_list: number; status: string; view_scope: string; url_name: string | null; series: string; mat_url: string | null; host_center_key: string | null; guidance_unit: string; review_group_id: string | null; price_twd: number; is_public: number; min_rank_code: string; price_tba: number; updated_at: string; edited_by_name: string }>();
   if (!cur) return fail(404, "not_found", "找不到這門課程");
   // 狀態：下架封存要「刪除」權限；從封存還原只有總部、會長、音控；其餘修改要「修改」權限。
   const onlyStatus = Object.keys(body).every((k) => k === "status" || k === "ifUpdatedAt" || k === "force");
@@ -227,13 +226,21 @@ export const seconds = (v: unknown): number | null | undefined => {
 };
 
 /** 修改章節：名稱、影片來源（示範／YouTube／Mux）、時間軸區間。音檔由上傳流程設定。 */
-/** 區塊的品牌（單選）與分類（可複選）。 */
-export async function blockBrand(ctx: Ctx, v: unknown): Promise<string | null> {
-  const id = typeof v === "string" ? v.trim() : "";
-  if (!id) return null;
-  if (!(await ctx.db.prepare("SELECT 1 AS ok FROM brand_logos WHERE id = ?").bind(id).first())) fail(400, "invalid_brand", "找不到這個品牌");
-  return id;
+/** 區塊的分類（可複選）。 */
+/** 品牌（可複選，杜杜龍 2026-12-07）：存 brand_ids（逗號分隔，依勾選順序）＋brand_id（第一個，封面 logo 等照舊用它）。 */
+/** 讀請求裡的品牌：brandIds（陣列）優先，舊 App 的 brandId（單一）也接受；都沒帶回傳 undefined。每個都要是存在的品牌。 */
+export async function brandIdsFrom(ctx: Ctx, body: { brandIds?: unknown; brandId?: unknown }): Promise<string[] | undefined> {
+  const raw = body.brandIds !== undefined ? (Array.isArray(body.brandIds) ? body.brandIds : []) : body.brandId !== undefined ? [body.brandId] : undefined;
+  if (raw === undefined) return undefined;
+  const ids = [...new Set(raw.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x)))].slice(0, 30);
+  if (ids.length) {
+    const { results } = await ctx.db.prepare(`SELECT id FROM brand_logos WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).all<{ id: string }>();
+    if (results.length !== ids.length) fail(400, "invalid_brand", "找不到這個品牌");
+  }
+  return ids;
 }
+/** 要寫入的兩個欄位。 */
+export const brandSets = (ids: string[]): [string, string | null][] => [["brand_ids", ids.join(",")], ["brand_id", ids[0] ?? null]];
 export const blockCats = (v: unknown): string => (Array.isArray(v) ? joinCats(splitCats(v.filter((x): x is string => typeof x === "string").join(CAT_SEP))) : typeof v === "string" ? joinCats(splitCats(v)) : "").slice(0, 120);
 /** 「主題」（原主講人標記）：每個區塊（或最前面還沒歸區塊的教材）只能有一個，勾新的時原本那個自動取消。 */
 export function clearThemeInBlock(db: D1Database, courseId: string, id: string): D1PreparedStatement {
@@ -252,7 +259,7 @@ export function clearSummaryInBlock(db: D1Database, courseId: string, id: string
     .bind(courseId, id);
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?")
@@ -291,7 +298,8 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   }
   if (cur.kind === "section") {
     if (body.inSheet !== undefined) sets.push(["in_sheet", body.inSheet === false ? 0 : 1]);
-    if (body.brandId !== undefined) sets.push(["brand_id", await blockBrand(ctx, body.brandId)]);
+    const brands = await brandIdsFrom(ctx, body); // 區塊品牌也可複選（杜杜龍 2026-12-07）
+    if (brands) sets.push(...brandSets(brands));
     if (body.categories !== undefined) sets.push(["categories", blockCats(body.categories)]);
   }
   const sharer = text(body.sharer, 60);

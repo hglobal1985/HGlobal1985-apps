@@ -10,7 +10,7 @@ import { type Ctx, type Session, audit, fail, grantAchievements, iso, ranks, rea
 import { cleanTitle, courseDetail, ensureCourseUrl, notifyNewCourse } from "./course-admin.ts";
 import { withSeriesDefaults } from "./series.ts";
 import { THEMES, randomId } from "./media.ts";
-import { isoOrNull } from "./keywords.ts";
+import { brandIdsFrom, brandSets, isoOrNull } from "./keywords.ts";
 import { listTypeOf } from "./short-rules.ts";
 
 // ---------- 我的書櫃（杜杜龍 2026-11-17） ----------
@@ -119,24 +119,12 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
     const raw = Array.isArray(body.category) ? body.category.filter((x): x is string => typeof x === "string").join(CAT_SEP) : typeof body.category === "string" ? body.category : "";
     sets.push(["category", joinCats(splitCats(raw)).slice(0, 120)]);
   }
-  for (const [k, col, max] of [["subtitle", "subtitle", 200], ["teacher", "teacher", 60], ["teacherTitle", "teacher_title", 50], ["description", "description", 5000]] as const) {
+  // 課程卡的「主講人、獎銜、職稱、無主講人」欄位已刪除（杜杜龍 2026-12-07：一律在教材編輯個別設定）；舊 App 送來也忽略。
+  for (const [k, col, max] of [["subtitle", "subtitle", 200], ["description", "description", 5000]] as const) {
     const v = text(body[k], max);
     if (v !== undefined) sets.push([col, v]);
-    if (k === "teacherTitle" && v) await noteJobTitle(ctx, v);
   }
-  const teacherRank = text(body.teacherRank, 40);
-  if (teacherRank !== undefined) {
-    await assertCentralRank(ctx, teacherRank);
-    sets.push(["teacher_rank", teacherRank]);
-  }
-  // 勾了「無」（沒有主講人、獎銜、職稱；杜杜龍 2026-11-19）：三個欄位一律清空；取消勾選就回到可以填。
   if (body.isPackage !== undefined && !(creating && body.isList === true)) sets.push(["is_package", body.isPackage === true ? 1 : 0]);
-  if (body.noSpeaker !== undefined) {
-    const no = body.noSpeaker === true;
-    for (let i = sets.length - 1; i >= 0 && no; i--) if (["teacher", "teacher_rank", "teacher_title"].includes(sets[i]![0])) sets.splice(i, 1);
-    sets.push(["no_speaker", no ? 1 : 0]);
-    if (no) sets.push(["teacher", ""], ["teacher_rank", ""], ["teacher_title", ""]);
-  }
   if (body.priceTwd !== undefined) {
     const n = Number(body.priceTwd);
     if (!Number.isInteger(n) || n < 0 || n > 10_000_000) fail(400, "invalid_price", "費用請輸入 0 以上的整數");
@@ -211,11 +199,9 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
   }
   if (body.diamondFree !== undefined) sets.push(["diamond_free", body.diamondFree === true ? 1 : 0]);
   if (body.hideFromHome !== undefined) sets.push(["hide_home", body.hideFromHome === true ? 1 : 0]);
-  if (body.brandId !== undefined) {
-    const id = typeof body.brandId === "string" ? body.brandId.trim() : "";
-    if (id && !(await ctx.db.prepare("SELECT 1 AS ok FROM brand_logos WHERE id = ?").bind(id).first())) fail(400, "invalid_brand", "找不到這個品牌");
-    sets.push(["brand_id", id || null]);
-  }
+  // 品牌可複選（杜杜龍 2026-12-07）：brandIds；舊 App 的 brandId 也接受。
+  const brands = await brandIdsFrom(ctx, body);
+  if (brands) sets.push(...brandSets(brands));
   // 封面框與預設停留位置永遠同步：有 coverRect 時，預設位置＝封面框上緣（edm_view_y 由它算出，不接受另外指定）。
   // 只改預設位置（沒有封面框）時，封面框作廢（NULL），免得兩者不一致。
   if (body.coverRect !== undefined) {

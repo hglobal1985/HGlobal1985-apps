@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { api } from "@/api/client";
+import { api, type CourseDetail, type ListUrlItem } from "@/api/client";
 import { ShortLinkRow, type ShortLinkItem } from "@/features/course-edit/short-link-row";
+import { ShortLinkSheet } from "@/features/course-edit/short-link-sheet";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, Section } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, ListRow, LoadingView, NoticeBox, Screen, Section } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
 
 const GROUPS: { kind: ShortLinkItem["kind"]; title: string; hint: string }[] = [
   { kind: "center", title: "中心", hint: "中心專屬頁的短網址；也是課程專屬網址的前段（中心縮寫/主講人英文名-001）。" },
@@ -58,6 +60,7 @@ export default function ShortLinksScreen() {
             );
           })
         : null}
+      {data ? <ListUrls /> : null}
       {data ? (
         <Section fold title="課程專屬網址">
           <AppText variant="callout" tone="muted">
@@ -68,5 +71,56 @@ export default function ShortLinksScreen() {
         </Section>
       ) : null}
     </Screen>
+  );
+}
+
+/**
+ * 清單卡網址（杜杜龍 2026-12-07：從教材卡「基本資料」移過來）：網域/系列縮寫/卡片名稱，依系列分組列出所有清單卡。
+ * 點一張卡 → 打開與課程編輯「短網址」同一個面板（ShortLinkSheet，自動編號或自訂名稱、分享），不另做一份。
+ */
+function ListUrls() {
+  const list = useApi<ListUrlItem[]>("/admin/list-urls");
+  const [open, setOpen] = useState<CourseDetail | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const host = typeof location !== "undefined" ? location.host : "learn.hglobal1985.com";
+  const groups = new Map<string, ListUrlItem[]>();
+  for (const x of list.data ?? []) groups.set(x.series, [...(groups.get(x.series) ?? []), x]);
+  const edit = async (id: string) => {
+    if (loadingId) return;
+    setLoadingId(id);
+    try {
+      setOpen(await api<CourseDetail>("GET", `/courses/${id}`));
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setLoadingId(null);
+    }
+  };
+  return (
+    <Section fold title="清單卡網址" action={<AppText variant="headline" tone="muted" accessibilityLabel={`共 ${list.data?.length ?? 0} 張`}>{`（${list.data?.length ?? 0}）`}</AppText>}>
+      <AppText variant="callout" tone="muted">
+        清單卡的網址＝網域/系列縮寫/卡片名稱（例：{host}/Beauty-Starry/1）。點一張卡就能改最末端（自動編號或自訂名稱）；系列縮寫在上面的「系列短網址」設定。舊網址永遠有效。
+      </AppText>
+      {list.error && !list.data ? <ErrorView compact message={list.error} onRetry={list.reload} /> : null}
+      {list.loading && !list.data ? <LoadingView /> : null}
+      {[...groups].map(([series, items]) => (
+        <Card key={series || "-"} style={{ paddingVertical: 0 }}>
+          <AppText variant="callout" style={{ fontWeight: "800", paddingTop: space.md }}>
+            {series ? `系列：${series}` : "沒有系列（要先放進系列才有網址）"}
+          </AppText>
+          {items.map((x) => (
+            <ListRow
+              key={x.id}
+              icon="link-outline"
+              title={x.title}
+              subtitle={x.seriesSlug && x.matUrl ? `${host}/${x.seriesSlug}/${x.matUrl}` : x.seriesSlug ? "還沒有卡片名稱（點一下設定）" : "這個系列還沒有短網址"}
+              onPress={() => void edit(x.id)}
+            />
+          ))}
+        </Card>
+      ))}
+      {list.data && !list.data.length ? <AppText variant="callout" tone="muted">目前沒有清單卡</AppText> : null}
+      {open ? <ShortLinkSheet course={open} onClose={() => setOpen(null)} onSaved={(d) => (setOpen(d), list.reload())} /> : null}
+    </Section>
   );
 }

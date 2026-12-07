@@ -302,7 +302,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 「中心」鈕（杜杜龍 2026-12-06）：進入「我所屬的中心」卡首頁；會員沒設定中心、或不是會員中心（中央）清單裡的中心（非寰宇體系的自訂中心）＝不顯示。
   const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
   const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
-  const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || x.brandId === brandSel);
+  const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || (x.brandIds ?? []).includes(brandSel) || x.brandId === brandSel);
   // 中心清單的排序（杜杜龍 2026-11-16）：依「課程數」由多到少，但只計算「有上傳教材」的課程（影音來源或附件）；同數量依名稱。
   const centerCounts = useMemo(
     () =>

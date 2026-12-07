@@ -40,8 +40,8 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
   const thumb = useThumb();
   const img = course.coverUrl || course.edmUrl;
   const date = course.eventStart && !course.isList ? eventDays(course.eventStart, course.eventEnd) : undefined;
-  const who = [course.teacher, course.teacherRankName].filter(Boolean).join(" ");
-  const share = () => shareLink(course.title, courseInvitePath(course), course.isList ? undefined : { teacher: course.teacher, teacherTitle: course.teacherTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
+  const who = [course.speaker, course.speakerRankName].filter(Boolean).join(" ");
+  const share = () => shareLink(course.title, courseInvitePath(course), course.isList ? undefined : { teacher: course.speaker, teacherTitle: course.speakerTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
   return (
     <CompactRow
       faded={course.materialCount === 0}

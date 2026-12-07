@@ -7,7 +7,6 @@ import { sniffImage } from "../media.ts";
 import { type BrandRow, audit, brandUrl, fail, randomId, readJson, requireSuperAdmin, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { applyChildMode, applySeriesGuidanceAll } from "../core/course-admin.ts";
-import { listTypeOf } from "../core/short-rules.ts";
 
 export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
   [
@@ -105,7 +104,11 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireSuperAdmin(ctx);
       const old = await ctx.db.prepare("SELECT logo_key, bg_key FROM brand_logos WHERE id = ?").bind(id).first<{ logo_key: string | null; bg_key: string | null }>();
-      await ctx.db.batch([ctx.db.prepare("UPDATE courses SET brand_id = NULL WHERE brand_id = ?").bind(id), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
+      await ctx.db.batch([...["courses", "lessons"].flatMap((t) => [
+          // 品牌可複選（杜杜龍 2026-12-07）：從每張卡／區塊的品牌清單拿掉這個品牌，第一個品牌（封面 logo）改成剩下的第一個。
+          ctx.db.prepare(`UPDATE ${t} SET brand_ids = TRIM(REPLACE(',' || brand_ids || ',', ',' || ?1 || ',', ','), ',') WHERE instr(',' || brand_ids || ',', ',' || ?1 || ',') > 0`).bind(id),
+          ctx.db.prepare(`UPDATE ${t} SET brand_id = CASE WHEN instr(brand_ids, ',') > 0 THEN substr(brand_ids, 1, instr(brand_ids, ',') - 1) ELSE NULLIF(brand_ids, '') END WHERE brand_id = ?1`).bind(id),
+        ]), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
       for (const k of [old?.logo_key, old?.bg_key]) if (k) await ctx.env.MEDIA?.delete(k).catch(() => undefined);
       return { ok: true };
     },
@@ -116,7 +119,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 系列的標題（只改顯示）與是否顯示在「所有系列」：只有超級管理員（杜杜龍 2026-11-19）。
       const s = requireSuperAdmin(ctx);
-      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown; sheetTitle?: unknown; sheetOrder?: unknown; sheetStrip?: unknown; childUrl?: unknown; guidanceUnit?: unknown; listType?: unknown }>(ctx.req);
+      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown; sheetTitle?: unknown; sheetOrder?: unknown; sheetStrip?: unknown; childUrl?: unknown; guidanceUnit?: unknown }>(ctx.req);
       const series = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!series) return fail(400, "invalid_request", "請指定系列");
       const title = body.title === undefined ? undefined : String(body.title).trim().slice(0, 60);
@@ -127,19 +130,16 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       // 系列的指導單位：只有「寰宇總部」或空字串（不管）。
       const guidanceUnit = body.guidanceUnit === HQ_UNIT ? HQ_UNIT : body.guidanceUnit === "" ? "" : undefined;
       const sheetStrip = typeof body.sheetStrip === "string" ? body.sheetStrip.trim().slice(0, 100) : undefined;
-      // 課程清單類型（杜杜龍 2026-12-07）：短片類／混合類／主題類；系列設定優先於教材卡自己的設定。
-      const listType = body.listType === undefined ? undefined : listTypeOf(body.listType);
       await ctx.db.batch([
         ctx.db.prepare("INSERT OR IGNORE INTO series_settings (series) VALUES (?)").bind(series),
         ...(sheetStrip !== undefined ? [ctx.db.prepare("UPDATE series_settings SET sheet_strip = ? WHERE series = ?").bind(sheetStrip, series)] : []),
-        ...(listType ? [ctx.db.prepare("UPDATE series_settings SET list_type = ? WHERE series = ?").bind(listType, series)] : []),
         ...(childUrl ? [ctx.db.prepare("UPDATE series_settings SET child_url_mode = ? WHERE series = ?").bind(childUrl, series)] : []),
         ...(guidanceUnit !== undefined ? [ctx.db.prepare("UPDATE series_settings SET guidance_unit = ? WHERE series = ?").bind(guidanceUnit, series)] : []),
         ...(sheetTitle ? [ctx.db.prepare("UPDATE series_settings SET sheet_title = ? WHERE series = ?").bind(sheetTitle, series)] : []),
         ...(sheetOrder ? [ctx.db.prepare("UPDATE series_settings SET sheet_order = ? WHERE series = ?").bind(sheetOrder, series)] : []),
         ...(title !== undefined ? [ctx.db.prepare("UPDATE series_settings SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(title, series)] : []),
         ...(show !== undefined ? [ctx.db.prepare("UPDATE series_settings SET show_in_all = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(show, series)] : []),
-        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show, sheetTitle, sheetOrder, sheetStrip, childUrl, guidanceUnit, listType })),
+        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show, sheetTitle, sheetOrder, sheetStrip, childUrl, guidanceUnit })),
       ]);
       // 子課程網址編號方式：同系列全體一起重排（舊編號存別名、舊網址照樣能開）。
       if (childUrl) await applyChildMode(ctx.db, series, childUrl);

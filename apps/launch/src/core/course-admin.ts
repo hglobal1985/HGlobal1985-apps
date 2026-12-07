@@ -4,7 +4,7 @@ import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type Attac
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { itemIconType } from "../link-rules.ts";
-import { type Ctx, type Session, flatTitle, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
+import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
@@ -343,7 +343,7 @@ export function parseCrop(raw: string | null): { x: number; y: number; w: number
     return null;
   }
 }
-export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
+export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
 
 /**
  * 某門課程對目前使用者的鎖定狀態（與課程頁 lockedAll 同一條規則）。連結區塊（品牌卡的「成交百寶箱」）與區塊照片，一律用「來源課程最新的報名資格設定」判斷（杜杜龍 2026-11-24）：
@@ -399,9 +399,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
     ctx.db
-      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
+      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
       .bind(id)
-      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
+      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
     s ? ctx.db.prepare("SELECT lesson_id FROM lesson_progress WHERE member_sub = ? AND course_id = ?").bind(s.sub, id).all<{ lesson_id: string }>() : Promise.resolve({ results: [] as { lesson_id: string }[] }),
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
@@ -525,7 +525,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       position: groupPos.get(l.id)!,
       material: l.kind === "material" || l.kind === "section",
       ...(l.kind === "section"
-        ? { section: true, ...(l.link_block_id ? { linkedBlockId: l.link_block_id, linkedCourseId: sourceCourseOf.get(l.id) } : {}), inSheet: l.in_sheet === 1, categories: l.categories, brandId: l.brand_id, brandName: ctx.brands?.find((b) => b.id === l.brand_id)?.name ?? null, brand: brandForBlock(ctx, l.brand_id, l.cover_key), ...(l.link_block_id && lockOf(l)?.locked ? { blockLocked: true, lockLines: lockOf(l)!.lines } : {}), ...(photoKeyOf.has(l.id) ? (() => { const all = photosOf.get(photoKeyOf.get(l.id)!) ?? []; return { photoKey: photoKeyOf.get(l.id), photoCount: all.length, photos: all }; })() : {}) }
+        ? { section: true, ...(l.link_block_id ? { linkedBlockId: l.link_block_id, linkedCourseId: sourceCourseOf.get(l.id) } : {}), inSheet: l.in_sheet === 1, categories: l.categories, brandId: l.brand_id, brandName: ctx.brands?.find((b) => b.id === l.brand_id)?.name ?? null, brandIds: splitBrandIds(l.brand_ids), brandNames: splitBrandIds(l.brand_ids).map((x: string) => ctx.brands?.find((b) => b.id === x)?.name ?? "").filter(Boolean), brand: brandForBlock(ctx, l.brand_id, l.cover_key), ...(l.link_block_id && lockOf(l)?.locked ? { blockLocked: true, lockLines: lockOf(l)!.lines } : {}), ...(photoKeyOf.has(l.id) ? (() => { const all = photosOf.get(photoKeyOf.get(l.id)!) ?? []; return { photoKey: photoKeyOf.get(l.id), photoCount: all.length, photos: all }; })() : {}) }
         : {}),
       ...(l.is_full === 1 ? { full: true } : {}),
       title: l.kind === "section" ? flatTitle(l.title) : l.title,

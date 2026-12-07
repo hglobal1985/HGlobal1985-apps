@@ -38,6 +38,9 @@ export type Ctx = { env: Env; db: D1Database; req: Request; url: URL; platform: 
 export type BrandRow = { id: string; name: string; logo_key: string | null; bg_key: string | null; bg_color: string | null; bg_color_dark: string | null; categories: string; art_version: number };
 export const loadBrands = async (db: D1Database): Promise<BrandRow[]> => (await db.prepare("SELECT id, name, logo_key, bg_key, bg_color, bg_color_dark, categories, art_version FROM brand_logos WHERE logo_key IS NOT NULL ORDER BY sort_order, created_at").all<BrandRow>()).results;
 /** 課程的品牌封面（杜杜龍 2026-11-18）：選了品牌、而且沒有手動上傳封面／EDM 才用品牌 logo（手動上傳 > 品牌 logo > 文字封面）。 */
+/** 品牌（可複選，杜杜龍 2026-12-07）：brand_ids 是逗號分隔的品牌編號（依勾選順序）。 */
+export const splitBrandIds = (v: string | null | undefined): string[] => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
 export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: string | null; cover_key?: string | null }): BrandCover | null {
   if (!row.brand_id || row.edm_key || row.cover_key) return null;
   const b = ctx.brands?.find((x) => x.id === row.brand_id);
@@ -46,11 +49,11 @@ export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: st
 /** 清單的區塊（只列勾了「顯示在上拉選單」的）：上拉選單用；count＝底下有內容的素材數。 */
 /** 區塊名稱的換行只用在封面文字（杜杜龍 2026-12-04）；其他所有地方一律把換行換成空白、單行顯示。 */
 export const flatTitle = (t: string) => t.replace(/\n/g, ""); // 只換行沒打空格＝不補空格（杜杜龍 2026-12-04）
-export type SheetBlock = { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; /** 連結區塊：內容在另一份清單（不算在這份清單自己的教材數裡）。 */ linked?: boolean };
+export type SheetBlock = { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; /** 全部品牌（可複選，依勾選順序；brandId＝第一個）。 */ brandIds: string[]; /** 連結區塊：內容在另一份清單（不算在這份清單自己的教材數裡）。 */ linked?: boolean };
 export async function loadBlocks(db: D1Database): Promise<Map<string, SheetBlock[]>> {
   const { results } = await db
-    .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.categories, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
-    .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; categories: string; in_sheet: number; link_block_id: string | null; has: number }>();
+    .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
+    .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; has: number }>();
   const brands = await loadBrands(db);
   const counts = new Map<string, number>(); // 每個區塊底下有內容的素材數（連結區塊要用來源區塊的數字）
   const links: { block: SheetBlock; src: string }[] = [];
@@ -71,7 +74,7 @@ export async function loadBlocks(db: D1Database): Promise<Map<string, SheetBlock
       if (curShown) {
         const b = r.brand_id ? brands.find((x) => x.id === r.brand_id) : undefined;
         const brand: BrandCover | null = !r.cover_key && b?.logo_key ? { logoUrl: brandUrl(b.logo_key, b.art_version), bgColor: b.bg_color, bgColorDark: b.bg_color_dark, bgUrl: b.bg_key ? brandUrl(b.bg_key, b.art_version) : null } : null;
-        cur = { id: r.id, title: flatTitle(r.title), coverUrl: r.cover_key ? pubUrl(r.cover_key, r.art_version) : null, brand, count: 0, categories: r.categories, brandId: r.brand_id, ...(r.link_block_id ? { linked: true } : {}) };
+        cur = { id: r.id, title: flatTitle(r.title), coverUrl: r.cover_key ? pubUrl(r.cover_key, r.art_version) : null, brand, count: 0, categories: r.categories, brandId: r.brand_id, brandIds: splitBrandIds(r.brand_ids), ...(r.link_block_id ? { linked: true } : {}) };
         if (r.link_block_id) links.push({ block: cur, src: r.link_block_id });
         const list = map.get(r.course_id) ?? [];
         list.push(cur);

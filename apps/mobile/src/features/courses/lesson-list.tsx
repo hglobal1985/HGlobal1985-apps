@@ -180,7 +180,7 @@ function ChapterShare({ course, lesson }: { course: CourseDetail; lesson: Lesson
   return (
     <RowShare
       label={`分享章節：${lesson.title}`}
-      onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson.position), { teacher: course.teacher ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })}
+      onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson.position), { teacher: course.speaker ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })}
     />
   );
 }

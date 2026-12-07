@@ -21,7 +21,7 @@ import { flashText } from "@/ui/flash-notice";
  */
 const LABEL: Record<string, string> = {
   category: "分類",
-  brandId: "品牌",
+  brandIds: "品牌（可複選）",
   location: "地點",
   locationNone: "地點待定",
   isOnline: "線上課程",
@@ -37,7 +37,7 @@ const LABEL: Record<string, string> = {
   chapterCovers: "章節各自有封面",
   status: "上架狀態",
 };
-const DEFAULT: Record<string, unknown> = { category: "", brandId: "", location: "", locationNone: false, isOnline: false, priceTwd: "0", priceTba: false, diamondFree: false, viewScope: "all", minRankCode: "none", allowPresident: true, inviteOnly: false, inviteCode: "", hostUnit: "", chapterCovers: false, status: "published" };
+const DEFAULT: Record<string, unknown> = { category: "", brandIds: [], location: "", locationNone: false, isOnline: false, priceTwd: "0", priceTba: false, diamondFree: false, viewScope: "all", minRankCode: "none", allowPresident: true, inviteOnly: false, inviteCode: "", hostUnit: "", chapterCovers: false, status: "published" };
 
 export function SeriesApplySheet({ series, title, courses, onClose }: { series: string; title: string; courses: CourseSummary[]; onClose: () => void }) {
   const { c } = useTheme();
@@ -95,7 +95,7 @@ export function SeriesApplySheet({ series, title, courses, onClose }: { series: 
     const v = vals[k];
     if (typeof DEFAULT[k] === "boolean") return <Check label={v === true ? "套用的值：開啟" : "套用的值：關閉"} value={v === true} onChange={(x) => set(k, x)} />;
     if (k === "category") return <CategoryField value={String(v ?? "")} onChange={(x) => set(k, x)} />;
-    if (k === "brandId") return <BrandField value={String(v ?? "")} onChange={(x) => set(k, x)} />;
+    if (k === "brandIds") return <BrandField value={Array.isArray(v) ? (v as string[]) : []} onChange={(x) => set(k, x)} />;
     if (k === "viewScope") return <Chips title="瀏覽範圍" options={VIEW_SCOPES.map((x) => ({ key: x, label: VIEW_SCOPE_LABEL[x] }))} value={String(v)} onChange={(x) => set(k, x as ViewScope)} />;
     if (k === "minRankCode") return <Chips title="最低獎銜" options={(ranks.data ?? []).map((r) => ({ key: r.code, label: r.name }))} value={String(v)} onChange={(x) => set(k, x)} />;
     if (k === "status")

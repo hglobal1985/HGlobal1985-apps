@@ -251,7 +251,7 @@ export function ElderCourse({
   const word = items.some((l) => !l.material) ? "課" : "部";
   const fee = course.isList ? null : course.priceTba ? "費用尚未公布" : course.free || course.freeNow || course.watchFree ? "免費" : course.priceTwd != null ? `NT$ ${course.priceTwd.toLocaleString()}` : "付費課程";
   const date = course.eventStart ? (course.eventEnd && course.eventEnd !== course.eventStart ? `${course.eventStart} ～ ${course.eventEnd}` : course.eventStart) : null;
-  const teacher = course.noSpeaker ? "" : [course.teacherTitle, course.teacher].filter(Boolean).join(" ");
+  const teacher = [course.speakerTitle, course.speaker].filter(Boolean).join(" "); // 第一個有填主講人的教材（課程卡已沒有自己的主講人欄位）
   return (
     <View style={{ flex: 1 }}>
       {/* 播放器／封面跟著頁面一起上下捲動，不縮小、不釘住（杜杜龍 2026-12-06 永久）。 */}

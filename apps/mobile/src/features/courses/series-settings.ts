@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { UNCATEGORIZED, type ListType, type SeriesSetting } from "@/api/client";
+import { UNCATEGORIZED, type SeriesSetting } from "@/api/client";
 import { isSuperAdmin } from "@/lib/roles";
 import { useApi, useSession } from "@/state/session";
 
@@ -20,8 +20,6 @@ export function useSeriesSettings() {
       titleOf: (series: string) => map.get(series)?.title?.trim() || series,
       /** 上拉選單的標題用日期或教材名稱、梯次排序方向（預設：日期、遞減＝最新在上）。 */
       sheetOf: (series: string) => ({ title: map.get(series)?.sheetTitle ?? "date", order: map.get(series)?.sheetOrder ?? "desc", strip: map.get(series)?.sheetStrip ?? "" }) as { title: "date" | "name"; order: "desc" | "asc"; strip: string },
-      /** 系列的課程清單類型（沒設定＝混合類；杜杜龍 2026-12-07）。 */
-      listTypeOf: (series: string): ListType => { const t = map.get(series)?.listType; return t === "shorts" || t === "theme" ? t : "mixed"; },
       /** 系列的指導單位（空字串＝沒設定）。 */
       guidanceOf: (series: string) => map.get(series)?.guidanceUnit ?? "",
       /** 設定裡的「顯示在所有系列」（沒設定過＝顯示）。 */

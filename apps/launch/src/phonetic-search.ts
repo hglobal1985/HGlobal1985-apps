@@ -49,11 +49,11 @@ export const resetPhoneticCache = () => { cache = null; };
 async function load(db: D1Database): Promise<Entry[]> {
   if (cache && Date.now() - cache.at < 600_000) return cache.rows;
   const [c, l] = await Promise.all([
-    db.prepare("SELECT id, title, series, teacher FROM courses WHERE status = 'published'").all<{ id: string; title: string; series: string | null; teacher: string | null }>(),
+    db.prepare("SELECT id, title, series FROM courses WHERE status = 'published'").all<{ id: string; title: string; series: string | null }>(),
     db.prepare("SELECT l.id AS id, l.course_id AS course_id, l.title AS title, c.title AS ct, c.series AS cs FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND l.title <> ''").all<{ id: string; course_id: string; title: string; ct: string; cs: string | null }>(),
   ]);
   const rows: Entry[] = [
-    ...c.results.map((r): Entry => ({ kind: "course", id: r.id, courseId: r.id, segs: [{ syl: syllables(r.title), w: 4 }, { syl: syllables(r.teacher ?? ""), w: 2.5 }, { syl: syllables(r.series ?? ""), w: 2.5 }] })),
+    ...c.results.map((r): Entry => ({ kind: "course", id: r.id, courseId: r.id, segs: [{ syl: syllables(r.title), w: 4 }, { syl: syllables(r.series ?? ""), w: 2.5 }] })),
     ...l.results.map((r): Entry => ({ kind: "lesson", id: r.id, courseId: r.course_id, segs: [{ syl: syllables(r.title), w: 2 }, { syl: syllables(r.ct), w: 1 }, { syl: syllables(r.cs ?? ""), w: 1 }] })),
   ];
   cache = { at: Date.now(), rows };

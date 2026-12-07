@@ -66,7 +66,7 @@ test("總結章節的名稱固定是「總結」（勾選當下與之後修改�
   const { call } = setup();
   const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
   const student = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-student" })).data.token;
-  const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "名稱測試", teacher: "課程主講", hostUnit: "寰宇總部", status: "published" });
+  const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "名稱測試", hostUnit: "寰宇總部", status: "published" });
   const id = made.data.id;
   const l1 = made.data.lessons[0]!.id;
   const created = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "亂填的名稱", sharer: "李華", isSummary: true });
@@ -83,7 +83,7 @@ test("總結章節的名稱固定是「總結」（勾選當下與之後修改�
   assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.find((l) => l.id === l1)!.title, "取消後可改名");
 
   const names = await call<string[]>("GET", "/admin/sharer-names?q=", token);
-  assert.deepEqual([names.data.includes("李華"), names.data.includes("課程主講")], [true, true], "分享者與主講人姓名都會建議");
+  assert.equal(names.data.includes("李華"), true, "教材的分享者姓名會建議（課程卡已沒有自己的主講人欄位，杜杜龍 2026-12-07）");
   assert.deepEqual((await call<string[]>("GET", "/admin/sharer-names?q=" + encodeURIComponent("李"), token)).data, ["李華"], "輸入一個字就篩選");
   assert.equal((await call("GET", "/admin/sharer-names?q=", student)).status, 403, "學員不能用");
 });

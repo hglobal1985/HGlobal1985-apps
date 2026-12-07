@@ -35,7 +35,7 @@ export function CourseCard({ course, siblings = [], footer, onPress, onPickSibli
       <View style={styles.infoRow}>
         <View style={styles.meta}>
           {/* 清單卡沒有主講人、費用、日期與地點（杜杜龍 2026-11-16），只留主辦。 */}
-          {course.teacher.trim() && !course.isList ? <Pill label={course.teacher.trim()} /> : null}
+          {course.speaker.trim() && !course.isList ? <Pill label={course.speaker.trim()} /> : null}
           {hostLine(course) ? (
             course.hostCenter ? (
               // 點「XX主辦」：到全部課程並選好該中心，看同中心的其他課。

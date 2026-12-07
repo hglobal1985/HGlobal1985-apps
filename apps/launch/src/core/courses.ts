@@ -2,7 +2,7 @@
 import { HQ_UNIT, type CourseSummary, type Rank, VIEW_SCOPES, type ViewScope, zoneOf } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { sharerCourseIds } from "./sharers.ts";
-import { type Ctx, type Session, brandFor, eligibilityFor, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
+import { type Ctx, type Session, brandFor, eligibilityFor, splitBrandIds, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
 import { type Rights, centerSlugMap, courseCan, hostCenterOf, pubUrl, rightsOf, seriesSlugMap } from "./course-admin.ts";
 import { parseCoverRect } from "./library.ts";
 import { listTypeOf } from "./short-rules.ts";
@@ -13,10 +13,8 @@ export type CourseRow = {
   id: string;
   title: string;
   subtitle: string;
-  teacher: string;
-  teacher_rank: string;
-  teacher_title: string;
-  no_speaker: number;
+  /** 第一個有填主講人的教材（JSON：[主講人, 職稱, 獎銜代碼]；課程卡自己不再有主講人欄位，杜杜龍 2026-12-07）。 */
+  lead_sharer: string | null;
   is_package: number;
   category: string;
   price_twd: number;
@@ -28,9 +26,8 @@ export type CourseRow = {
   host_unit: string;
   host_center_key: string | null;
   is_shorts: number;
-  /** 課程清單類型（杜杜龍 2026-12-07）：mixed／shorts／theme；系列卡設定優先（series_list_type）。 */
+  /** 課程清單類型（杜杜龍 2026-12-07）：mixed／shorts／theme；只在教材卡設定。 */
   list_type: string;
-  series_list_type: string | null;
   is_list: number;
   chapter_n: number;
   url_name: string | null;
@@ -49,6 +46,7 @@ export type CourseRow = {
   price_tba: number;
   hide_home: number;
   brand_id: string | null;
+  brand_ids: string;
   zone: string;
   series_order: number;
   series_hidden: number;
@@ -123,7 +121,19 @@ function invitePathOf(row: CourseRow, ctx: { singleSeries?: Set<string>; seriesS
   return slug && ctx.singleSeries?.has(row.series) ? slug : null;
 }
 
-export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, c.teacher, c.teacher_rank, c.teacher_title, c.no_speaker, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.list_type, (SELECT s.list_type FROM series_settings s WHERE s.series = c.series AND c.series <> '') AS series_list_type, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.course_no, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
+/** 教材卡顯示與分享用的主講人：取第一個有填主講人的教材（唯讀；課程卡自己的主講人／獎銜／職稱欄位已刪除，杜杜龍 2026-12-07）。 */
+function leadSpeaker(raw: string | null, rankMap: Map<string, { name: string }>): { speaker: string; speakerTitle: string; speakerRankName: string } {
+  let v: unknown = null;
+  try {
+    v = raw ? JSON.parse(raw) : null;
+  } catch {
+    v = null;
+  }
+  const [name, title, rank] = Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : "")) : [];
+  return { speaker: name ?? "", speakerTitle: title ?? "", speakerRankName: rank ? (rankMap.get(rank)?.name ?? "") : "" };
+}
+
+export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, (SELECT json_array(l.sharer, l.sharer_title, l.sharer_rank) FROM lessons l WHERE l.course_id = c.id AND l.kind IN ('chapter', 'material') AND l.is_full = 0 AND l.sharer <> '' ORDER BY l.position LIMIT 1) AS lead_sharer, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.list_type, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.course_no, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.brand_ids, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS lesson_count,
   (SELECT COALESCE(SUM(duration_minutes), 0) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS total_minutes,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1))) AND l.duration_minutes = 0) AS zero_minute_lessons,
@@ -197,11 +207,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     id: row.id,
     title: row.title,
     subtitle: row.subtitle,
-    teacher: row.teacher,
-    teacherRank: row.teacher_rank,
-    teacherRankName: rankMap.get(row.teacher_rank)?.name ?? "",
-    teacherTitle: row.teacher_title,
-    noSpeaker: row.no_speaker === 1,
+    ...leadSpeaker(row.lead_sharer, rankMap),
     isPackage: row.is_package === 1,
     category: row.category,
     priceTwd: web ? price : null,
@@ -217,8 +223,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     centerCourse: row.host_center_key != null,
     // 課程清單類型（杜杜龍 2026-12-07）：系列卡不是混合類就照系列；isShorts＝有效類型是短片類（舊欄位相容）。
     listType: listTypeOf(row.list_type),
-    seriesListType: listTypeOf(row.series_list_type),
-    isShorts: (listTypeOf(row.series_list_type) !== "mixed" ? listTypeOf(row.series_list_type) : listTypeOf(row.list_type)) === "shorts",
+    isShorts: listTypeOf(row.list_type) === "shorts",
     isList: materialLike(row),
     // 素材（清單）有第二層網址且系列有短網址：/系列縮寫/素材名稱；否則沿用原本的課程專屬網址。
     // 短網址只有一層（杜杜龍 2026-12-06）：見 shortPathOf；pagePath＝這一堂課自己的專屬網址（舊規則，網址列與章節分享連結用，重新整理才會回到這一頁）。
@@ -245,6 +250,8 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     zone: zoneOf(row.zone, row.is_list === 1),
     brandId: row.brand_id,
     brandName: ctx.brands?.find((x) => x.id === row.brand_id)?.name ?? null,
+    brandIds: splitBrandIds(row.brand_ids),
+    brandNames: splitBrandIds(row.brand_ids).map((b) => ctx.brands?.find((x) => x.id === b)?.name ?? "").filter(Boolean),
     brand: brandFor(ctx, row),
     blocks: ctx.blocks?.get(row.id) ?? [],
     series: row.series,
