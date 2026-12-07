@@ -72,18 +72,23 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
   const centralTiming = takeCentralTimings(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);
   res.headers.set("server-timing", `app;dur=${Date.now() - started}${centralTiming ? `, ${centralTiming}` : ""}`);
   // 有寫入動作時，把新產生的站內通知也寄成 Email、推播到手機（背景處理，失敗不影響回應）。
-  if (req.method !== "GET" && res.status < 400 && env.EMAIL) {
+  // 純統計／已讀回報的 POST（使用統計、瀏覽次數、標已讀、前台錯誤回報）不會產生通知，不必每次多查幾趟資料庫（杜杜龍 2026-12-08 健康檢查：3 天約 3000 次）。
+  const mayNotify = req.method !== "GET" && res.status < 400 && !NO_NOTICE_WRITE.test(path);
+  if (mayNotify && env.EMAIL) {
     const job = flushEmails(env).catch((e) => console.error("flush emails", e instanceof Error ? e.message : "error"));
     if (exec) exec.waitUntil(job);
     else await job;
   }
-  if (req.method !== "GET" && res.status < 400 && env.VAPID_PRIVATE_JWK) {
+  if (mayNotify && env.VAPID_PRIVATE_JWK) {
     const job = flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error"));
     if (exec) exec.waitUntil(job);
     else await job;
   }
   return res;
 }
+
+/** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補寄 Email／補推播）。新增「會發通知」的功能不要放進來。 */
+const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|(my-lists|library)\/view\/.*|cover-media\/[^/]+\/view)$/;
 
 /** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（首頁的公告、金句、設定每次都會打）。 */
 // 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定、公告…）完全不看登入身分，

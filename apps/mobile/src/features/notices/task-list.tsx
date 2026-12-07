@@ -1,7 +1,7 @@
 import { router, type Href } from "expo-router";
 import { PersonLine } from "@/features/people/person-line";
 import { View } from "react-native";
-import { applicantLabel, PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
+import { PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
 import { ntd, noticeTarget } from "@/features/format";
 import { CentralReviewList } from "@/features/notices/central-reviews";
 import { QuickReview } from "@/features/orders/quick-review";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput } from "react-native";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { thisYm, useCenterSchedules, ymLabel } from "@/features/courses/center-schedule";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";

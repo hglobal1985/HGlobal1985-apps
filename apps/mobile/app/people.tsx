@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { shareLink } from "@/lib/share";
+
 import { showUrlAlias } from "@/lib/url-alias";
-import { Ionicons } from "@expo/vector-icons";
+
 import { useEffect } from "react";
 import { recallPerson, rememberPerson } from "@/features/people/people-codes";
 import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/people/people-rows";
@@ -86,7 +86,6 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     );
   const hasSharer = !!data.sharer;
   const hasLearner = !!data.learner;
-  const hasLists = true; // 播放清單標籤一律顯示（杜杜龍 2026-12-06），沒有就顯示「還沒有播放清單」
   const hasBadges = !!data.learner?.achievements.length;
   // 標籤：分享者、學員、播放清單；只有一類內容時，標籤列整個隱藏。
   // 標籤（強制同一列）：分享者、學習、清單、留言、成就（杜杜龍 2026-12-06）。清單一律顯示；沒有分享者紀錄就不顯示「分享者」。

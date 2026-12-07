@@ -3,7 +3,7 @@ import { useFeature } from "@/lib/app-mode";
 import { useEffect, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";

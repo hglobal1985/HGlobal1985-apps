@@ -52,6 +52,19 @@ function recoverFromStaleChunks(): void {
   window.location.reload();
 }
 
+/**
+ * 畫面出錯時（根錯誤邊界、用到才下載的面板）呼叫：如果是「頁面程式檔載入失敗」（網站剛更新、舊網頁找不到新檔案），
+ * 自動重新載入最新版並回傳 true（杜杜龍 2026-12-08 健康檢查：正式站 3 天有 12 次這類錯誤只停在「這個畫面暫時出了點問題」，
+ * 因為錯誤是被畫面接住、不是 Promise 錯誤，原本的自動恢復抓不到）。2 分鐘內最多自動一次，之後仍顯示原本的錯誤畫面。
+ */
+export function reloadIfStaleChunk(error: unknown): boolean {
+  if (Platform.OS !== "web" || typeof window === "undefined") return false;
+  const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  if (!CHUNK_FAIL.test(msg)) return false;
+  recoverFromStaleChunks();
+  return true;
+}
+
 /** 網頁版：接住所有沒被處理的錯誤（在根版面最早呼叫一次）。 */
 export function installErrorReporting(): void {
   if (Platform.OS !== "web" || typeof window === "undefined") return;

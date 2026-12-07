@@ -22,7 +22,7 @@ export function AchievementsPanel() {
   const perRow = lay.size === "compact" ? 2 : lay.size === "medium" ? 3 : lay.width >= 1180 ? 5 : 4;
   const [gridW, setGridW] = useState(0);
   const cardW = gridW ? Math.floor((gridW - space.sm * (perRow - 1)) / perRow) : "48.5%";
-  const { data, error, loading, reload } = useApi<Achievement[]>(member ? "/me/achievements" : null);
+  const { data, error, reload } = useApi<Achievement[]>(member ? "/me/achievements" : null);
   useEffect(() => (member ? trackFeature("achievements_view") : undefined), [member]);
   const earned = (data ?? []).filter((a) => a.earned);
   return (

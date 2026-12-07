@@ -5,7 +5,7 @@ import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
-import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notify, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
+import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const coursesRoutes: [string, RegExp, Handler][] = [

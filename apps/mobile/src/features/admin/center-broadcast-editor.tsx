@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { useBroadcasts } from "@/features/broadcast/use-broadcasts";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";

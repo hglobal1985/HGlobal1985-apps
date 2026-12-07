@@ -5,7 +5,7 @@ import { confirmDanger } from "@/features/confirm";
 import { useProfileGate } from "@/features/profile-gate";
 import { openAccountCenter } from "@/features/account-link";
 import type { AppConfig, Member } from "@/api/client";
-import { canManageCourses, canManageEditors } from "@/lib/roles";
+import { canManageEditors } from "@/lib/roles";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";

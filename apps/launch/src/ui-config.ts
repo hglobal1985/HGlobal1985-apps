@@ -218,15 +218,17 @@ export const setSharedKv = (kv: SharedKv | undefined) => void (sharedKv = kv);
 /**
  * 畫面設定的記憶體快取（杜杜龍 2026-12-04 健康檢查：每張封面縮圖、每次 /ui-config 都要查一次資料庫＋共用儲存區）。
  * 同一個伺服器執行個體 10 秒內共用；儲存設定時立刻清掉（其他執行個體最多 10 秒後跟上）。
+ * 只存「已經讀完的結果」，不存讀取中的 Promise（杜杜龍 2026-12-08 健康檢查）：Workers 的 Promise 只能在建立它的那個請求裡完成，
+ * 把讀取中的 Promise 留給下一個請求等，原請求一結束（例如瀏覽器切頁取消）它就永遠不會完成，所有搭便車的請求一起 500
+ * （正式站 12/7 兩次：ui-config、albums、library/mine、my-lists 同一秒一起失敗）。同時多個請求各自讀一次沒關係，資料庫很快。
  */
-let configMemo: { at: number; p: Promise<UiConfig>; db: D1Database } | null = null;
-export function loadConfig(db: D1Database): Promise<UiConfig> {
+let configMemo: { at: number; v: UiConfig; db: D1Database } | null = null;
+export async function loadConfig(db: D1Database): Promise<UiConfig> {
   // 回傳複本：呼叫端改了內容（例如管理頁先讀再改）不會弄髒快取。
-  if (configMemo && configMemo.db === db && Date.now() - configMemo.at < 10_000) return configMemo.p.then((c) => structuredClone(c));
-  const p = loadConfigFresh(db);
-  configMemo = { at: Date.now(), p, db };
-  p.catch(() => (configMemo = null));
-  return p.then((c) => structuredClone(c));
+  if (configMemo && configMemo.db === db && Date.now() - configMemo.at < 10_000) return structuredClone(configMemo.v);
+  const v = await loadConfigFresh(db);
+  configMemo = { at: Date.now(), v, db };
+  return structuredClone(v);
 }
 async function loadConfigFresh(db: D1Database): Promise<UiConfig> {
   const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(KEY).first<{ value: string }>();

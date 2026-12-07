@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { UpgradingView } from "@/ui/upgrading-view";
-import { reportClientError } from "@/lib/error-report";
+import { reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 
 /**
  * 「用到才下載」的元件（2026-11-21 載入速度優化）：只有管理者會打開的編輯面板、上傳工具……
@@ -41,6 +41,7 @@ class LoadGuard extends Component<{ children: ReactNode }, { failed: boolean }> 
   }
   componentDidCatch(error: unknown) {
     reportClientError("lazy-part", error);
+    reloadIfStaleChunk(error);
   }
   render() {
     // 多半是網站剛更新、舊檔案已不存在：顯示共用的「網站正在升級中」，按「重新整理」重新載入網頁（杜杜龍 2026-12-07 統一）。

@@ -5,7 +5,7 @@ import { recallPerson } from "@/features/people/people-codes";
 import { PageHeader } from "@/features/page-header";
 import { useApi } from "@/state/session";
 import { EmptyState, ErrorView, LoadingView, Screen, Button } from "@/ui";
-import { lazyPart } from "@/lib/lazy-part";
+
 import PeopleScreen from "../../../app/people";
 import { CoursesView } from "./courses-view";
 import { SeriesPage } from "./series-page";
