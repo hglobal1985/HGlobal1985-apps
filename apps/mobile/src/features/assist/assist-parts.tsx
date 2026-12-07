@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, type AssistMember, type AssistMemberDetail, type AssistScopeType } from "@/api/client";
+import { api, type AssistMember, type AssistScopeType } from "@/api/client";
+import { yearsText } from "@/features/assist/assist-table";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
@@ -9,8 +10,7 @@ import { PersonLine } from "@/features/people/person-line";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, DateSelect, Field, Icon, LoadingLadybug, NoticeBox, Select } from "@/ui";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { AppText, DateSelect, Field, Icon, Select } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /**
@@ -22,55 +22,6 @@ export const scopeText = (s: { type: AssistScopeType; label: string }) => (s.typ
 /** 加入中央的日期（只取年月日）。 */
 export const joinedText = (iso: string | null) => (iso ? iso.slice(0, 10).replaceAll("-", "/") : "");
 const AMG_TERMS = ["無", "不固定"];
-
-/** 會員資料面板：基本資料（即時讀）＋「協助修改資料」。 */
-export function AssistMemberSheet({ member, onClose, onChanged }: { member: AssistMember; onClose: () => void; onChanged: () => void }) {
-  const d = useApi<AssistMemberDetail>(`/assist/member/${encodeURIComponent(member.memberId)}`);
-  const [editing, setEditing] = useState(false);
-  const m = d.data ?? member;
-  const line = (label: string, value: string) => (
-    <View key={label} style={{ gap: 2 }}>
-      <AppText variant="caption" tone="muted">{label}</AppText>
-      <AppText variant="body" style={{ fontWeight: "700" }}>{value || "（未填寫）"}</AppText>
-    </View>
-  );
-  return (
-    <>
-      <BottomSheet onClose={onClose}>
-        <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
-        <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} size={56} />
-        {d.loading && !d.data ? <LoadingLadybug /> : null}
-        {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
-        <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ gap: space.sm }}>
-          {line("本名", m.legalName)}
-          {line("獎銜", m.rankLabel)}
-          {line("系統", m.system)}
-          {line("中心", m.center ? centerTitle(m.center) : "")}
-          {line("上手白金", m.uplinePlatinum)}
-          {line("上手鑽石", m.uplineDiamond)}
-          {line("會後會小組白金領導人", m.afterMeetingGroup)}
-          {line("加入日期", m.joinDate.replaceAll("-", "/"))}
-          {line("職稱", m.jobTitle.join("、"))}
-          {line("加入會員中心", joinedText(m.joinedAt))}
-        </ScrollView>
-        {d.data ? <Button label="協助修改資料" icon="create-outline" onPress={() => setEditing(true)} fullWidth /> : null}
-        <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: member.memberId } }); }} fullWidth />
-        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-      </BottomSheet>
-      {editing && d.data ? (
-        <AssistEditSheet
-          detail={d.data}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            d.reload();
-            onChanged();
-          }}
-        />
-      ) : null}
-    </>
-  );
-}
 
 /** 上手白金／上手鑽石／會後會小組白金領導人：自由輸入＋點進去就列出中央的會員名字與關聯詞。 */
 function NameField({ label, value, onChange, pool, disabled }: { label: string; value: string; onChange: (v: string) => void; pool: "upline_platinum" | "upline_diamond" | "after_meeting_group"; disabled?: boolean }) {
@@ -107,18 +58,32 @@ function TermCheck({ text, on, onToggle }: { text: string; on: boolean; onToggle
   );
 }
 
-/** 代改面板：八個欄位，只送有改的；改完直接生效，中央會通知會員。 */
-export function AssistEditSheet({ detail, onClose, onSaved }: { detail: AssistMemberDetail; onClose: () => void; onSaved: () => void }) {
+/** 兩欄並排（C 款）。 */
+function Two({ children }: { children: [React.ReactNode, React.ReactNode] }) {
+  return (
+    <View style={{ flexDirection: "row", gap: space.sm, alignItems: "flex-start" }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{children[0]}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>{children[1]}</View>
+    </View>
+  );
+}
+
+/**
+ * 協助修改面板（杜杜龍 2026-12-07 選 C 款）：上方會員資訊卡（頭像、姓名、獎銜・年資・中心），欄位兩欄並排；
+ * 八個欄位只送有改的，改完直接生效（不用再審核），中央會通知會員。點表格的一列直接打開這裡。
+ */
+export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { member: AssistMember; rankOptions: { value: string; label: string }[]; onClose: () => void; onSaved: () => void }) {
+  const { c } = useTheme();
   const centers = useApi<string[]>("/centers");
   const start = {
-    rank: detail.rank,
-    system: detail.system,
-    center: detail.center,
-    plat: detail.uplinePlatinum,
-    diam: detail.uplineDiamond,
-    amg: detail.afterMeetingGroup,
-    join: detail.joinDate,
-    title: detail.jobTitle.join("、"),
+    rank: member.rank,
+    system: member.system,
+    center: member.center,
+    plat: member.uplinePlatinum,
+    diam: member.uplineDiamond,
+    amg: member.afterMeetingGroup,
+    join: member.joinDate,
+    title: member.jobTitle.join("、"),
   };
   const [v, setV] = useState(start);
   const set = (k: keyof typeof start) => (x: string) => setV((s) => ({ ...s, [k]: x }));
@@ -142,7 +107,7 @@ export function AssistEditSheet({ detail, onClose, onSaved }: { detail: AssistMe
     setBusy(true);
     setError(null);
     try {
-      await api("PUT", `/assist/member/${encodeURIComponent(detail.memberId)}`, body);
+      await api("PUT", `/assist/member/${encodeURIComponent(member.memberId)}`, body);
       flashText("已協助修改，會員會收到通知");
       onSaved();
     } catch (e) {
@@ -151,24 +116,28 @@ export function AssistEditSheet({ detail, onClose, onSaved }: { detail: AssistMe
       setBusy(false);
     }
   };
-  const rankOpts = [{ key: "", label: "（未填）" }, ...detail.rankOptions.map((o) => ({ key: o.value, label: o.label }))];
-  const centerOpts = [{ key: "", label: "（無）" }, ...[...new Set([...(centers.data ?? []), ...(detail.center ? [detail.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
+  const rankOpts = [{ key: "", label: "（未填）" }, ...rankOptions.map((o) => ({ key: o.value, label: o.label })), ...(member.rank && !rankOptions.some((o) => o.value === member.rank) ? [{ key: member.rank, label: member.rankLabel }] : [])];
+  const centerOpts = [{ key: "", label: "（無）" }, ...[...new Set([...(centers.data ?? []), ...(member.center ? [member.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
+  const sub = [member.rankLabel, yearsText(member.joinDate), member.center ? centerTitle(member.center) : ""].filter(Boolean).join("・");
   return (
-    <EditSheet title={`協助修改：${detail.legalName || detail.name || "會員"}`} onClose={onClose} onSave={save} dirty={keys.length > 0} busy={busy} error={error} saveLabel="儲存">
-      <NoticeBox text="你代為修改的內容會直接生效、不用再審核，會員會收到通知。" />
-      <Select label="獎銜" value={v.rank} options={rankOpts} onChange={set("rank")} />
-      <Field label="系統" value={v.system} onChange={set("system")} placeholder="例如：寰宇" />
-      <Select label="中心" value={v.center} options={centerOpts} onChange={set("center")} />
-      <NameField label="上手白金" value={v.plat} onChange={set("plat")} pool="upline_platinum" />
-      <NameField label="上手鑽石" value={v.diam} onChange={set("diam")} pool="upline_diamond" />
+    <EditSheet title="協助修改" onClose={onClose} onSave={save} dirty={keys.length > 0} busy={busy} error={error} saveLabel="儲存">
+      <View style={[styles.card, { borderColor: c.border, backgroundColor: c.surface }]}>
+        <PersonLine name={member.name} legalName={member.legalName} avatarUrl={member.avatarUrl} size={52} extra={sub ? <AppText variant="caption" tone="muted" numberOfLines={2}>{sub}</AppText> : null} />
+        <Pressable onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: member.memberId } }); }} accessibilityRole="button" accessibilityLabel="前往個人頁" style={styles.link}>
+          <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>個人頁 ›</AppText>
+        </Pressable>
+      </View>
+      <AppText variant="caption" tone="muted">修改後直接生效、不用再審核，會員會收到通知。</AppText>
+      <Two>{[<Select key="r" label="獎銜" value={v.rank} options={rankOpts} onChange={set("rank")} />, <Select key="c" label="中心" value={v.center} options={centerOpts} onChange={set("center")} />]}</Two>
+      <Two>{[<Field key="s" label="系統" value={v.system} onChange={set("system")} placeholder="例如：寰宇" />, <Field key="t" label="頭銜" value={v.title} onChange={set("title")} placeholder="講師、經理" />]}</Two>
+      <Two>{[<NameField key="p" label="上手白金" value={v.plat} onChange={set("plat")} pool="upline_platinum" />, <NameField key="d" label="上手鑽石" value={v.diam} onChange={set("diam")} pool="upline_diamond" />]}</Two>
       <NameField label="會後會小組白金領導人" value={amgTerm ? "" : v.amg} onChange={set("amg")} pool="after_meeting_group" disabled={!!amgTerm} />
-      <View style={{ flexDirection: "row", gap: space.lg }}>
+      <View style={{ flexDirection: "row", gap: space.lg, marginTop: -space.sm }}>
         {AMG_TERMS.map((t) => (
           <TermCheck key={t} text={t} on={amgTerm === t} onToggle={() => set("amg")(amgTerm === t ? (start.amg && !AMG_TERMS.includes(start.amg) ? start.amg : v.plat) : t)} />
         ))}
       </View>
       <DateSelect label="加入日期" value={v.join} onChange={set("join")} />
-      <Field label="職稱（多個用逗號或空白分開）" value={v.title} onChange={set("title")} placeholder="例如：講師、經理" />
     </EditSheet>
   );
 }
@@ -177,4 +146,6 @@ const styles = StyleSheet.create({
   sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden" },
   opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
   check: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  card: { flexDirection: "row", alignItems: "center", gap: space.sm, padding: space.md, borderWidth: 1, borderRadius: radius.md },
+  link: { minHeight: 44, justifyContent: "center", paddingLeft: space.sm },
 });

@@ -2,7 +2,7 @@
  * 行動大學 API 路由：會員資料協助窗口（杜杜龍 2026-12-08；中央串接指令 2026-12-09.1，三、17、檢查清單第 56 項）。
  * 全部轉給中央（本人 Token、權限由中央判斷、任何非 200 當沒有權限）；名單、搜尋字與範圍不保存、不寫日誌。
  */
-import type { AssistGroupsPage, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
+import type { AssistGroupsPage, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
 import { UPGRADING_MSG } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
 import { fail, readJson, requireMember } from "../api-core.ts";
@@ -48,6 +48,38 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       const r = await assistCall(s.token, "assist/me");
       if (r.status !== 200 || !r.body) return none;
       return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)) };
+    },
+  ],
+  [
+    "GET",
+    /^\/assist\/members\/all$/,
+    async (ctx): Promise<AssistMembersAll> => {
+      // 表格版（杜杜龍 2026-12-07）：一次把負責的會員全部讀完（每頁 50、最多 20 頁），畫面才能依任一欄排序、篩選。只轉給畫面，不保存。
+      const s = central(ctx);
+      const sp = ctx.url.searchParams;
+      const qs = new URLSearchParams({ limit: "50", order: "newest" });
+      const q = clip(sp.get("q"), 31);
+      if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
+      if (q) qs.set("q", q);
+      const st = sp.get("scope_type");
+      const sv = clip(sp.get("scope_value"), 80);
+      if (st && sv && isAssistScopeType(st)) {
+        qs.set("scope_type", st);
+        qs.set("scope_value", sv);
+      }
+      const ranksP = rankOptionList(s.token).catch(() => []);
+      const out: AssistMembersAll["members"] = [];
+      let cursor = "";
+      for (let page = 0; page < 20; page++) {
+        if (cursor) qs.set("cursor", cursor);
+        const r = await assistCall(s.token, `assist/members?${qs}`);
+        if (r.status !== 200 || !r.body) return deny(r);
+        const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
+        for (const m of rows.map(toAssistMember)) if (m) out.push(m);
+        cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+        if (!cursor) break;
+      }
+      return { members: out, truncated: !!cursor, rankOptions: await ranksP };
     },
   ],
   [
