@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type BrandLogo } from "@/api/client";
 import { logoColors } from "@/lib/logo-colors";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { PickImageButton } from "@/features/admin/pick-image";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useApi, useSession } from "@/state/session";

@@ -432,7 +432,6 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
   const { member } = useSession();
   const w = Math.round(96 * UI_SCALE);
   const h = Math.round((w * 4) / 3);
-  const open = !locked && lesson.ready;
   const date = !lesson.showLessonDates ? "" : lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
   const cover = lesson.coverUrl || course.coverUrl || course.edmUrl;
   const status = lesson.completed ? "已完成" : !lesson.ready ? "敬請期待" : locked ? lockReason(course, !!member) : "";

@@ -1,9 +1,9 @@
 import { trackFeature } from "@/lib/feature-track";
 import { showUrlAlias } from "@/lib/url-alias";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
-import { Animated, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
 import { SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";

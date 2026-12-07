@@ -71,7 +71,7 @@ function FitTitle({ text, color }: { text: string; color: string }) {
 }
 
 /** 一欄四張大卡之一：圖示、名稱、數量、箭頭；整張可點。 */
-export function ElderZoneCard({ zone, count, onPress, sub, external }: { zone: ElderZoneDef; count: number; onPress: () => void; /** 取代「數量＋單位」的副標（外部連結用）。 */ sub?: string; /** 外部連結：右邊箭頭改成外開圖示。 */ external?: boolean }) {
+export function ElderZoneCard({ zone, count, onPress, sub }: { zone: ElderZoneDef; count: number; onPress: () => void; /** 取代「數量＋單位」的副標（外部連結用）。 */ sub?: string; /** 外部連結（目前畫面沒有依它變化，保留給呼叫端標記用）。 */ external?: boolean }) {
   const look = useZoneLook(zone.id);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${zone.label}，${sub}` : `${zone.label}，${count} ${zone.unit}`} onPress={onPress} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, borderRadius: 20, padding: space.lg, backgroundColor: look.bg, opacity: pressed ? 0.85 : 1 }]}>

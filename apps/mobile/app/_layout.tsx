@@ -2,7 +2,7 @@ import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先�
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
-import { installErrorReporting, reportClientError } from "@/lib/error-report";
+import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
 import { useEffect } from "react";
@@ -35,7 +35,10 @@ installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
 /** 任何頁面畫面出錯時顯示的白話畫面（Expo Router 的根錯誤邊界）：自動回報錯誤，提供「重新載入」。 */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
-  useEffect(() => reportClientError("render", error), [error]);
+  useEffect(() => {
+    reportClientError("render", error);
+    reloadIfStaleChunk(error); // 網站剛更新、舊網頁找不到新的頁面檔：自動重新載入最新版（lib/error-report.ts）
+  }, [error]);
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16, backgroundColor: "#F8F6EF" }}>
       <Text style={{ fontSize: 20, fontWeight: "700", color: "#1B2A22", textAlign: "center" }}>這個畫面暫時出了點問題</Text>

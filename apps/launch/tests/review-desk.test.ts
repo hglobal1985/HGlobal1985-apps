@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { CourseDetail, Notice, Order, ReviewDesk } from "../src/contract.ts";
+import type { CourseDetail, Order, ReviewDesk } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 

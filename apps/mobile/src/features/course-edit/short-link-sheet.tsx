@@ -75,7 +75,6 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const m = matUrl ?? curMat;
   const dirty = s !== curSeries || m !== curMat;
   const full = s && m ? `https://${host()}/${s}/${m}` : "";
-  const nowPath = course.pagePath ?? null; // 這門課自己的網址（不是系列頁／中心頁）
   const nowUrl = `https://${host()}${coursePath(course)}`;
 
   const save = async () => {

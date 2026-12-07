@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_TYPES, ACH_ICON_POOL, ACH_TIMES, ACH_UNITS, ACH_VERBS, FEATURES, achDefaultIcon, achRecipeOf, achTypeOf, api, type AchTime, type AchievementCategory, type AchievementType, type AdminAchievement } from "@/api/client";
-import { confirmAsk, confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { achPhrase, conditionText } from "@/features/achievements/text";

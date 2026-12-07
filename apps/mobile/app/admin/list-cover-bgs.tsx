@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { api, resolveUrl } from "@/api/client";
 import { PickImageButton } from "@/features/admin/pick-image";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { ListCover } from "@/features/my-lists/list-cover";
 import { useApi, useSession } from "@/state/session";

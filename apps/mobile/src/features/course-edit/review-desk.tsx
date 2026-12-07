@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, DUTY_LABELS, HQ_UNIT, REVIEW_ROLE_LABEL, REVIEW_ROLES, type CourseDetail, type ReviewDesk, type ReviewGroup, type ReviewRole } from "@/api/client";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { shareReviewerInvite } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";

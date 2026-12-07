@@ -206,7 +206,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [unitFilter, setUnitFilter] = useState<UnitFilterValue>("speaker");
   useEffect(() => {
     AsyncStorage.multiGet([UNIT_FILTER_KEY, OLD_SPEAKER_KEY])
-      .then(([[, v], [, old]]) => setUnitFilter(v ? parseUnitFilter(v) : "speaker"))
+      .then(([[, v]]) => setUnitFilter(v ? parseUnitFilter(v) : "speaker"))
       .catch(() => undefined);
   }, []);
   const pickUnitFilter = (v: UnitFilterValue) => {
