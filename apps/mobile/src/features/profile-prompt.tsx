@@ -275,6 +275,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const platOwn = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
   const platFromDiamond = useSuggestions(vals.upline_platinum, "upline_diamond", amway && uplineFocus === "upline_platinum");
   const diamSug = useSuggestions(vals.upline_diamond, "upline_diamond", amway && uplineFocus === "upline_diamond", true);
+  // 會後會小組白金領導人：傳的是欄位代碼，伺服器照中央欄位定義的 suggest 換成對應詞庫（串接指令 2026-12-09.8 第 60 項，現在是上手白金）；名字去重由中央處理，App 不保存、不去重。
   const amgOwn = useSuggestions(vals.after_meeting_group, "after_meeting_group", amway && uplineFocus === "after_meeting_group", true);
   const amgFromDiamond = useSuggestions(vals.after_meeting_group, "upline_diamond", amway && uplineFocus === "after_meeting_group");
   const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 100);

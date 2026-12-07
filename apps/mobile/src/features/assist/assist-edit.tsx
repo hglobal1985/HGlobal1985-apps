@@ -212,6 +212,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
   // 職稱可以有好幾個（頓號分開）：關聯詞只查最後正在打的那一個，點選時取代它。
   const titleParts = v.title.split(/[,，、]/);
   const pickTitle = (x: string) => set("title")([...titleParts.slice(0, -1).map((t) => t.trim()).filter(Boolean), x].join("、"));
+  // amg 傳的是欄位代碼：伺服器照中央欄位定義的 suggest 換詞庫（串接指令 2026-12-09.8 第 60 項），不在這裡寫死。
   const POOL: Record<Exclude<SK, "title">, Pool> = { plat: "upline_platinum", diam: "upline_diamond", amg: "after_meeting_group", system: "education_system" };
   /** 只有正在打字的那一格會有關聯詞清單（浮在上層）。 */
   const sugFor = (k: SK) =>

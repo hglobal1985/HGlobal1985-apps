@@ -95,6 +95,16 @@ export async function fieldDefinitions(token: string): Promise<unknown | undefin
     return (await res.json().catch(() => null)) ?? undefined;
   });
 }
+/**
+ * 欄位的關聯詞詞庫＝field-definitions 裡該欄位的 suggest（串接指令 2026-12-09.8 第 60 項：會後會小組白金領導人的 suggest 已改成 upline_platinum）。
+ * 不寫死；讀不到定義或沒有 suggest 時沿用欄位代碼（中央仍接受舊的 pool=after_meeting_group）。
+ */
+export async function suggestPoolOf(token: string, key: string): Promise<string> {
+  const defs = await fieldDefinitions(token).catch(() => undefined);
+  const list: unknown[] = Array.isArray(defs) ? defs : defs && typeof defs === "object" ? Object.values((defs as { fields?: unknown }).fields ?? defs) : [];
+  const f = list.find((x) => x && typeof x === "object" && (x as { key?: unknown }).key === key) as { suggest?: unknown } | undefined;
+  return typeof f?.suggest === "string" && /^[a-z_]{1,40}$/.test(f.suggest) ? f.suggest : key;
+}
 type RankFieldDef = { options?: { value?: unknown; label?: unknown }[] };
 export function rankFieldOf(b: unknown): RankFieldDef | undefined {
   const list: unknown[] = Array.isArray(b) ? b : b && typeof b === "object" ? Object.values((b as { fields?: unknown }).fields ?? b) : [];
