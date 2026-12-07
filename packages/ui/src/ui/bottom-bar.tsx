@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { Animated, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
 import { getBottomGap, onBottomGap } from "@/lib/bottom-gap";
@@ -33,77 +33,6 @@ const elderNavHeight = Math.round((UI_SCALE > 1 ? 80 : 72) * UI_SCALE);
 const MAKER_ICON: NavIconName = "rocket-outline";
 /** 只吃平板／電腦倍數、不吃至尊模式倍數（lib/global-scale.ts）。 */
 const UI_ONLY = { dataSet: { uiOnly: "" } } as object;
-
-/** 網頁：最近有捲動（含系統「滾動截圖」自動捲動）就暫停模式鍵動畫（杜杜龍 2026-11-25：手機系統提示「此頁面有影響拼接效果的功能」，畫面一直在變動會讓長截圖拼接失敗）。 */
-let lastScrollAt = 0;
-if (Platform.OS === "web" && typeof window !== "undefined") window.addEventListener("scroll", () => (lastScrollAt = Date.now()), { capture: true, passive: true });
-const recentlyScrolled = () => Platform.OS === "web" && Date.now() - lastScrollAt < 10_000;
-
-/**
- * 超派模式的模式鍵「偷看」動畫（杜杜龍 2026-11-24）：平常顯示「超派＋火箭」，每隔 3 秒換成「至尊＋皇冠」閃爍幾下，再換回「超派＋火箭」，
- * 提醒使用者這裡可以切換到至尊模式。只在超派模式執行（至尊模式固定顯示「至尊＋皇冠」）。
- */
-function useModePeek(enabled: boolean) {
-  const [peek, setPeek] = useState(false);
-  const fade = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (!enabled) {
-      setPeek(false);
-      fade.setValue(1);
-      return;
-    }
-    const native = Platform.OS !== "web";
-    const to = (v: number, d: number) => Animated.timing(fade, { toValue: v, duration: d, useNativeDriver: native });
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let busy = false; // 動畫進行中
-    let lastAt = 0; // 這一輪動畫開始的時間
-    const cycle = () => {
-      timer = setTimeout(() => {
-        if (!alive) return;
-        if (recentlyScrolled()) return cycle(); // 正在捲動／截圖：這一輪不動，3 秒後再看
-        // 淡出火箭 → 換成皇冠 → 閃爍兩下 → 淡出 → 換回火箭
-        busy = true;
-        lastAt = Date.now();
-        to(0, 160).start(() => {
-          if (!alive) return;
-          setPeek(true);
-          Animated.sequence([to(1, 160), to(0.25, 220), to(1, 220), to(0.25, 220), to(1, 220), Animated.delay(250), to(0, 160)]).start(() => {
-            if (!alive) return;
-            setPeek(false);
-            to(1, 160).start(() => {
-              busy = false;
-              if (alive) cycle();
-            });
-          });
-        });
-      }, 3000);
-    };
-    cycle();
-    // 保險（杜杜龍 2026-11-25 回報：右下角模式鍵有時整個消失＝透明度卡在 0，例如分頁在背景時動畫被暫停）：
-    // 動畫超過 3 秒還沒走完，或沒在動畫卻不是完全不透明，就強制還原成完全顯示並重新排程。
-    const watchdog = setInterval(() => {
-      if (!alive) return;
-      if (busy && Date.now() - lastAt > 3000) {
-        fade.stopAnimation();
-        fade.setValue(1);
-        setPeek(false);
-        busy = false;
-        if (timer) clearTimeout(timer);
-        cycle();
-      }
-    }, 1000);
-    return () => {
-      clearInterval(watchdog);
-      alive = false;
-      if (timer) clearTimeout(timer);
-      fade.stopAnimation();
-      fade.setValue(1);
-      setPeek(false);
-    };
-  }, [enabled, fade]);
-  return { peek, fade };
-}
 
 /**
  * 底部分頁列：放在根版面，所有頁面都會顯示，不會被推入的頁面蓋掉。
@@ -147,8 +76,8 @@ export function BottomBar() {
       el.style.backgroundColor = old;
     };
   }, [barBg, hidden]);
-  const { peek, fade: peekFade } = useModePeek(SHOW_MODE_KEY && !skin && !hidden && profile.key !== "elder");
-  const showElder = profile.key === "elder" || peek;
+  // 模式鍵固定顯示目前的模式（杜杜龍 2026-12-07：取消「超派／至尊」輪流閃爍的動畫，常常亂閃）。
+  const showElder = profile.key === "elder";
   if (hidden) return null;
   // 在模式頁時，模式鍵跟其他分頁一樣亮起黃色膠囊。
   const modeOn = !skin && !!MODE_PAGE && pathname === MODE_PAGE;
@@ -198,14 +127,14 @@ export function BottomBar() {
             accessibilityLabel={profile.key === "elder" ? `目前是${profile.name}模式。按這裡調整或換回${MODE_PROFILES.super.name}模式` : `目前是${profile.name}模式。按這裡切換到${MODE_PROFILES.elder.name}模式（大字簡易版）`}
             onPress={() => runGuarded(onModeKey)}
           >
-            <Animated.View style={[styles.cell, elder && styles.cellElder, modeOn && { backgroundColor: c.navPill }, profile.key === "elder" ? null : { opacity: peekFade }]}>
+            <View style={[styles.cell, elder && styles.cellElder, modeOn && { backgroundColor: c.navPill }]}>
               <View style={{ width: iconBox, height: iconBox, alignItems: "center", justifyContent: "center" }}>
                 {showElder ? <CrownIcon size={Math.round(iconSize * UI_SCALE)} color={modeColor} /> : <Ionicons name={MAKER_ICON} size={iconSize} color={modeColor} {...({ uiOnly: true } as object)} />}
               </View>
               <AppText variant="caption" numberOfLines={1} style={{ color: modeColor, fontWeight: "800", fontSize: labelSize, lineHeight: Math.round(labelSize * 1.2) }} {...UI_ONLY}>
                 {showElder ? MODE_PROFILES.elder.name : profile.name}
               </AppText>
-            </Animated.View>
+            </View>
           </Pressable>
         )}
       </View>
