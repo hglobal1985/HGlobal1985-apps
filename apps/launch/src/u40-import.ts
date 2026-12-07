@@ -1,7 +1,6 @@
 import type { D1Database } from "./d1.ts";
 import { fetchYoutubeMeta } from "./youtube.ts";
 import { readPlaylist } from "./imports.ts";
-import { romanizeTitle } from "./romanize.ts";
 
 /**
  * U40創業學院「播放清單 → 課程」一次性匯入（杜杜龍 2026-11-20；不納入「同步 YouTube 清單」，之後不再更新）：
@@ -81,21 +80,7 @@ export async function runPlaylistCourse(db: D1Database, job: { block_id: string;
   const now = new Date().toISOString();
   const cols = (await db.prepare("SELECT name FROM pragma_table_info('courses')").all<{ name: string }>()).results.map((c) => c.name).filter((c) => !KEEP_OUT.has(c));
   const max = (await db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM courses").first<{ m: number }>())?.m ?? 0;
-  // 專屬網址（總部）：課程名稱英譯＋編號，避開現有與舊網址。
-  let urlName: string | null = null;
-  const base = romanizeTitle(title);
-  if (base) {
-    const like = `${base.replace(/[%_\\]/g, "")}-%`;
-    const used = await db.prepare("SELECT url_name FROM courses WHERE host_center_key IS NULL AND url_name LIKE ? ESCAPE '\\'").bind(like).all<{ url_name: string }>();
-    const olds = await db.prepare("SELECT url_name FROM course_url_aliases WHERE scope = '' AND url_name LIKE ? ESCAPE '\\'").bind(like).all<{ url_name: string }>().catch(() => ({ results: [] as { url_name: string }[] }));
-    let n = 0;
-    for (const r of [...used.results, ...olds.results]) {
-      const mm = /-(\d+)$/.exec(r.url_name);
-      if (mm && r.url_name.slice(0, -mm[0].length) === base) n = Math.max(n, Number(mm[1]));
-    }
-    urlName = `${base}-${n + 1}`;
-  }
-  const row: Record<string, unknown> = { id: cid, title, event_start: start || null, event_end: end || null, sort_order: max + 1, url_name: urlName, created_at: now, updated_at: now, edited_by_name: "系統匯入", edited_at: now, art_version: 0 };
+  const row: Record<string, unknown> = { id: cid, title, event_start: start || null, event_end: end || null, sort_order: max + 1, created_at: now, updated_at: now, edited_by_name: "系統匯入", edited_at: now, art_version: 0 };
   for (const c of cols) row[c] = tpl[c];
   const keys = Object.keys(row);
   const stmts = [db.prepare(`INSERT INTO courses (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`).bind(...keys.map((k) => row[k] ?? null))];
@@ -112,5 +97,5 @@ export async function runPlaylistCourse(db: D1Database, job: { block_id: string;
     lines.push(`${label}｜${v.day ?? "無日期"}｜${name}｜${v.p.speaker}${v.p.rank ? `（${v.p.rank}）` : ""}｜原標題：${v.it.title}`);
   });
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
-  return { imported: ordered.length, note: `${cid}｜${urlName ?? "無網址"}\n${lines.join("\n")}`.slice(0, 4000) };
+  return { imported: ordered.length, note: `${cid}\n${lines.join("\n")}`.slice(0, 4000) };
 }

@@ -95,7 +95,7 @@ export type SeriesArt = { series: string; edmUrl: string; coverUrl: string | nul
 /** 沒有系列的課程卡一律放進這個系列：只有超級管理員看得到（杜杜龍 2026-11-19）。清單卡沒有系列照舊直接在第一層。 */
 export const UNCATEGORIZED = "未分類";
 /** 系列的設定（標題只改顯示，不動識別名稱 series）。 */
-export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份（杜杜龍 2026-12-07）。 */ childUrl: "number" | "year" };
+export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）（杜杜龍 2026-12-07）。 */ childUrl: "number" | "year" | "month"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string };
 
 export type EnrollmentState = "opened" | "pending" | null;
 
@@ -135,7 +135,7 @@ export type CourseSummary = {
   teacherRank: string;
   teacherRankName: string;
   teacherTitle: string;
-  /** 勾了「無」：沒有主講人、獎銜、職稱（畫面隱藏這三個欄位），專屬網址用課程名稱的英譯。 */
+  /** 勾了「無」：沒有主講人、獎銜、職稱（畫面隱藏這三個欄位）。 */
   noSpeaker: boolean;
   /** 套裝課程（杜杜龍 2026-11-19）：只是分類篩選用途，不改變版面與功能；日期區間 7 天以上時編輯畫面會自動勾選。 */
   isPackage: boolean;
@@ -211,12 +211,14 @@ export type CourseSummary = {
   isShorts: boolean;
   /** 清單卡（杜杜龍 2026-11-16）：只有「其他教材」，沒有章節、時間地點、費用、主講人；影片教材在 App 內播放並計入學習進度。 */
   isList: boolean;
-  /** 課程專屬網址路徑（中心縮寫/英譯姓名-編號）；缺資料時為 null，用 /course/編號。 */
+  /** 課程唯一網址路徑（系列縮寫/編號 或 中心縮寫/編號）；沒有時為 null，用 /course/流水號。 */
   shortPath: string | null;
-  /** 這一堂課自己的專屬網址（中心縮寫或 hq／英譯姓名-編號，舊規則）；網址列與章節分享連結用，才不會跳到系列頁或中心頁。 */
+  /** 這一堂課唯一的網址（系列縮寫/編號 或 中心縮寫/編號）；網址列與章節分享連結用，才不會跳到系列頁或中心頁。 */
   pagePath?: string | null;
   /** 系列只有這一門課時，邀請／分享用的系列短網址（略過最末端）；否則 null。 */
   invitePath?: string | null;
+  /** 課程流水號：沒有系列／中心網址的課程網址是 /course/流水號（全站從 1 起）。 */
+  no?: number | null;
   /** 素材的第二層網址名稱（/系列縮寫/這個名稱）；沒設定為 null。 */
   matUrl: string | null;
   /** 課程建立時間（ISO）；「分類」選單的「新」標籤用。 */

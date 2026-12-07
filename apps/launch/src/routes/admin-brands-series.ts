@@ -2,11 +2,11 @@
 import { ensureBrandCards } from "../brand-cards.ts";
 import { ensureTreasureLinks } from "../treasure-box.ts";
 import { shrinkImage } from "../image-store.ts";
-import { type BrandLogo, ZONES } from "../contract.ts";
+import { type BrandLogo, HQ_UNIT, ZONES } from "../contract.ts";
 import { sniffImage } from "../media.ts";
 import { type BrandRow, audit, brandUrl, fail, randomId, readJson, requireSuperAdmin, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
-import { applyChildMode } from "../core/course-admin.ts";
+import { applyChildMode, applySeriesGuidanceAll } from "../core/course-admin.ts";
 
 export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
   [
@@ -115,27 +115,32 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 系列的標題（只改顯示）與是否顯示在「所有系列」：只有超級管理員（杜杜龍 2026-11-19）。
       const s = requireSuperAdmin(ctx);
-      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown; sheetTitle?: unknown; sheetOrder?: unknown; sheetStrip?: unknown; childUrl?: unknown }>(ctx.req);
+      const body = await readJson<{ series?: unknown; title?: unknown; showInAll?: unknown; sheetTitle?: unknown; sheetOrder?: unknown; sheetStrip?: unknown; childUrl?: unknown; guidanceUnit?: unknown }>(ctx.req);
       const series = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!series) return fail(400, "invalid_request", "請指定系列");
       const title = body.title === undefined ? undefined : String(body.title).trim().slice(0, 60);
       const show = body.showInAll === undefined ? undefined : body.showInAll === true ? 1 : 0;
       const sheetTitle = body.sheetTitle === "name" ? "name" : body.sheetTitle === "date" ? "date" : undefined;
       const sheetOrder = body.sheetOrder === "asc" ? "asc" : body.sheetOrder === "desc" ? "desc" : undefined;
-      const childUrl = body.childUrl === "year" ? "year" : body.childUrl === "number" ? "number" : undefined;
+      const childUrl = body.childUrl === "year" ? "year" : body.childUrl === "month" ? "month" : body.childUrl === "number" ? "number" : undefined;
+      // 系列的指導單位：只有「寰宇總部」或空字串（不管）。
+      const guidanceUnit = body.guidanceUnit === HQ_UNIT ? HQ_UNIT : body.guidanceUnit === "" ? "" : undefined;
       const sheetStrip = typeof body.sheetStrip === "string" ? body.sheetStrip.trim().slice(0, 100) : undefined;
       await ctx.db.batch([
         ctx.db.prepare("INSERT OR IGNORE INTO series_settings (series) VALUES (?)").bind(series),
         ...(sheetStrip !== undefined ? [ctx.db.prepare("UPDATE series_settings SET sheet_strip = ? WHERE series = ?").bind(sheetStrip, series)] : []),
         ...(childUrl ? [ctx.db.prepare("UPDATE series_settings SET child_url_mode = ? WHERE series = ?").bind(childUrl, series)] : []),
+        ...(guidanceUnit !== undefined ? [ctx.db.prepare("UPDATE series_settings SET guidance_unit = ? WHERE series = ?").bind(guidanceUnit, series)] : []),
         ...(sheetTitle ? [ctx.db.prepare("UPDATE series_settings SET sheet_title = ? WHERE series = ?").bind(sheetTitle, series)] : []),
         ...(sheetOrder ? [ctx.db.prepare("UPDATE series_settings SET sheet_order = ? WHERE series = ?").bind(sheetOrder, series)] : []),
         ...(title !== undefined ? [ctx.db.prepare("UPDATE series_settings SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(title, series)] : []),
         ...(show !== undefined ? [ctx.db.prepare("UPDATE series_settings SET show_in_all = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(show, series)] : []),
-        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show, sheetTitle, sheetOrder, sheetStrip, childUrl })),
+        audit(ctx.db, s.sub, "series.settings", "series", series, JSON.stringify({ title, showInAll: show, sheetTitle, sheetOrder, sheetStrip, childUrl, guidanceUnit })),
       ]);
       // 子課程網址編號方式：同系列全體一起重排（舊編號存別名、舊網址照樣能開）。
       if (childUrl) await applyChildMode(ctx.db, series, childUrl);
+      // 系列指導單位：同系列新舊課程一起改（杜杜龍 2026-12-07）。
+      if (guidanceUnit) await applySeriesGuidanceAll(ctx.db, series);
       return { ok: true };
     },
   ],

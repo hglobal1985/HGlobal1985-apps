@@ -1,8 +1,7 @@
 import { centerKey } from "./central.ts";
 import type { D1Database } from "./d1.ts";
 import { DEFAULT_SHARE_SETTINGS, type ShareSettings } from "./contract.ts";
-import { urlNameVariants } from "./romanize.ts";
-import { HQ_SLUG, RESERVED_SLUGS } from "./short-links.ts";
+import { HQ_SLUG, RESERVED_SLUGS, urlNameVariants } from "./short-links.ts";
 import { loadConfig } from "./ui-config.ts";
 import { recipeByShortPath } from "./recipes.ts";
 
@@ -110,7 +109,7 @@ export async function shortLinkMeta(db: D1Database, slug: string, origin: string
   return { title: titleOf(S, row.value), description: await describe(db, S), url, image };
 }
 
-/** 課程專屬網址（/中心縮寫或 hq/英譯姓名-編號）的分享預覽：標題與備註跟「主辦中心」的預覽卡片一致（總部主辦用總部名稱），圖用課程封面。找不到回 null。 */
+/** 課程專屬網址（/中心縮寫或 hq/編號）的分享預覽：標題與備註跟「主辦中心」的預覽卡片一致（總部主辦用總部名稱），圖用課程封面。找不到回 null。 */
 export async function courseUrlMeta(db: D1Database, slug: string, name: string, origin: string): Promise<ShareMeta | null> {
   // 中心縮寫（照設定的大小寫顯示、輸入不分大小寫）或總部的 hq。
   const hq = slug.toLowerCase() === HQ_SLUG;

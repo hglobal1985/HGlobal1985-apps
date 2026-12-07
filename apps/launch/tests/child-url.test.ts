@@ -45,3 +45,34 @@ test("活動年份：沒有活動日期的課程改用標題裡的西元年", as
   assert.equal(yearOfCourse(null, "更多鑽石表揚演講"), undefined);
   assert.equal(yearOfCourse(null, "第12345號"), undefined);
 });
+
+test("活動年月 202611、系列指導單位強制一致", async () => {
+  const db = createTestDb();
+  const env = { DB: db, DEMO_LOGIN: "on" } as never;
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+  };
+  const admin = ((await call("POST", "/auth/demo", { sub: "demo-admin" })).data as { token: string }).token;
+  const mk = async (title: string, extra: Record<string, unknown> = {}) => {
+    const c = await call("POST", "/admin/courses", { title }, admin);
+    await call("PATCH", `/admin/courses/${c.data.id}`, { series: "銅章", ...extra }, admin);
+    return String(c.data.id);
+  };
+  const a = await mk("銅章會議2026年11月");
+  const b = await mk("銅章會議2026年10月", { eventStart: "2026-10-15", eventEnd: "2026-10-15" });
+  await call("PUT", "/admin/short-links", { kind: "series", value: "銅章", slug: "Bronze" }, admin);
+  await backfillMatUrls(db as never);
+  assert.equal((await call("PUT", "/admin/series-settings", { series: "銅章", childUrl: "month" }, admin)).status, 200);
+  const mat = async (id: string) => (await db.prepare("SELECT mat_url FROM courses WHERE id = ?").bind(id).first<{ mat_url: string }>())!.mat_url;
+  assert.equal(await mat(a), "202611");
+  assert.equal(await mat(b), "202610");
+  // 指導單位：設定後新舊課程一起變，之後新增、修改也維持
+  assert.equal((await call("PUT", "/admin/series-settings", { series: "銅章", guidanceUnit: "寰宇總部" }, admin)).status, 200);
+  const gu = async (id: string) => (await db.prepare("SELECT guidance_unit FROM courses WHERE id = ?").bind(id).first<{ guidance_unit: string }>())!.guidance_unit;
+  assert.equal(await gu(a), "寰宇總部");
+  const c = await mk("銅章會議2026年12月");
+  assert.equal(await gu(c), "寰宇總部");
+  await call("PATCH", `/admin/courses/${c}`, { guidanceUnit: "" }, admin);
+  assert.equal(await gu(c), "寰宇總部", "系列有設定時，課程自己改不掉");
+});

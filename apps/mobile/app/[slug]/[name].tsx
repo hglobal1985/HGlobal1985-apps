@@ -35,7 +35,7 @@ function rememberCourseUrl(key: string) {
   }
 }
 
-/** 課程專屬網址：learn.hglobal1985.com/中心縮寫/英譯姓名-編號（網址列維持不變，內容就是課程介紹頁）。 */
+/** 課程專屬網址：learn.hglobal1985.com/中心縮寫/編號（網址列維持不變，內容就是課程介紹頁）。 */
 export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
   if ((name ?? "").toLowerCase() === "bookcase" && /\d/.test(slug ?? "")) return <LibraryScreen number={(slug ?? "").toLowerCase()} />;

@@ -41,6 +41,7 @@ import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { StageWidth } from "@/ui/stage-frame";
+import { courseInvitePath, coursePath } from "@/lib/course-path";
 import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton } from "@/ui";
 
 type Mode = "view" | "edit" | "preview";
@@ -54,10 +55,19 @@ const isWeb = Platform.OS === "web";
  */
 export default function CourseRoute() {
   const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; mark?: string; album?: string }>();
+  // /course/流水號（沒有系列／中心網址的課程，杜杜龍 2026-12-07）：先換成課程編號再顯示；原本的 /course/亂數編號照常開。
+  if (/^\d{1,9}$/.test(params.id)) return <CourseByNo no={params.id} params={params} />;
   return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
 }
 
-/** 課程介紹頁本體（/course/編號 與課程專屬網址 /中心縮寫/英譯姓名-編號 共用）。 */
+function CourseByNo({ no, params }: { no: string; params: { edit?: string; lesson?: string; block?: string; mark?: string; album?: string } }) {
+  const r = useApi<{ courseId: string }>(`/course-no/${no}`);
+  if (r.loading && !r.data) return <LoadingView />;
+  if (!r.data) return <ErrorView message="找不到這門課程" onRetry={r.reload} />;
+  return <CourseDetailScreen id={r.data.courseId} edit={params.edit} lesson={params.lesson} block={params.block} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
+}
+
+/** 課程介紹頁本體（/course/編號 與課程專屬網址 /系列或中心縮寫/編號 共用）。 */
 /** 網址 ?2（只有數字、沒有值的參數）＝第 2 章；回傳章節編號。 */
 export function chapterFromParams(params: Record<string, unknown>): number | undefined {
   const k = Object.keys(params).find((x) => /^\d{1,3}$/.test(x));
@@ -104,7 +114,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   }, [edit, manages]);
   const editing = manages && mode === "edit";
   // 網址列＝分享選單給的規則網址（杜杜龍 2026-11-17）：有專屬網址的課程，網頁版把瀏覽器網址換成「/中心縮寫/英譯主講人-1」（重新整理仍回到這一頁）。
-  const shortPath = course?.pagePath ?? course?.shortPath; // 網址列用這堂課自己的專屬網址（shortPath 只有一層，是系列／中心頁，重新整理會跳走；杜杜龍 2026-12-06）
+  const shortPath = course ? coursePath(course).slice(1) : null; // 網址列＝這堂課唯一的網址（系列/編號、中心/編號、course/流水號）
   useEffect(() => {
     if (Platform.OS !== "web" || !shortPath || typeof window === "undefined") return;
     const t = setTimeout(() => {
@@ -432,7 +442,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       <View style={{ flex: 1 }}>
         <PageHeader
           title={course.title}
-          path={(course.invitePath ?? course.pagePath ?? course.shortPath) ? `/${course.invitePath ?? course.pagePath ?? course.shortPath}` : `/course/${course.id}`}
+          path={courseInvitePath(course)}
           course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
           list={course.isList ? { title: course.title } : undefined}
           // 沒有上一頁時返回的「上一層」：清單卡回卡片清單；課程一律回寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁）。
@@ -504,7 +514,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       <PageHeader
         title={course.title}
         addToList={{ kind: "course", ref: course.id }}
-        path={(course.invitePath ?? course.pagePath ?? course.shortPath) ? `/${course.invitePath ?? course.pagePath ?? course.shortPath}` : `/course/${course.id}`}
+        path={courseInvitePath(course)}
         course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
         list={course.isList ? { title: course.title } : undefined}
         // 直接從分享網址進來時，返回鍵回到「上一層」：課程一律＝寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁，原 2026-11-17 規則作廢）。
