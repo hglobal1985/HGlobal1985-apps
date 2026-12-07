@@ -192,10 +192,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       .catch(() => undefined);
   }, []);
   // 「單元」模式的三個勾選篩選（主講人／短影音／總結；短影音不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
-  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>("all");
+  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>("speaker");
   useEffect(() => {
     AsyncStorage.multiGet([UNIT_FILTER_KEY, OLD_SPEAKER_KEY])
-      .then(([[, v], [, old]]) => setUnitFilter(v ? parseUnitFilter(v) : old === "1" ? "speaker" : "all"))
+      .then(([[, v], [, old]]) => setUnitFilter(v ? parseUnitFilter(v) : "speaker"))
       .catch(() => undefined);
   }, []);
   const pickUnitFilter = (v: UnitFilterValue) => {
