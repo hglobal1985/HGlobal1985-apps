@@ -20,6 +20,8 @@ import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
+  /** 會後會小組白金領導人的欄位名稱（中央 field-definitions 的 label，串接指令 2026-12-08.2）。 */
+  amgLabel?: string;
   legalName: string;
   nickname: string;
   email: string;
@@ -230,7 +232,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: Key) => (v: string) => setVals((s) => ({ ...s, [k]: v }));
   const setPlat = (v: string) => setVals((s) => ({ ...s, upline_platinum: v, ...(amgFollow ? { after_meeting_group: v } : {}) }));
-  const setAmg = (v: string) => (setAmgFollow(false), set("after_meeting_group")(v));
+  // 會員手動改過（內容和最後一次自動複製的上手白金不一樣）就不再同步（串接指令 2026-12-08.2）。
+  const setAmg = (v: string) => (v !== vals.upline_platinum && setAmgFollow(false), set("after_meeting_group")(v));
   const setUp = (k: UpKey) => (k === "upline_platinum" ? setPlat : k === "after_meeting_group" ? setAmg : set(k));
 
   // 會後會小組白金領導人（杜杜龍 2026-12-08）：預設＝上手白金，打上手白金時即時同步過來；會員自己改過（打字、點選、勾無／不固定）就不再跟著變。
@@ -238,7 +241,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const apply = useCallback((d: View_) => {
     setData(d);
     const v = formVals(d);
-    const follow = !v.after_meeting_group.trim() || v.after_meeting_group.trim() === v.upline_platinum.trim();
+    const follow = !v.after_meeting_group.trim(); // 從來沒存過值才自動帶入上手白金（串接指令 2026-12-08.2）
     setAmgFollow(follow);
     setVals(follow && d.fields.after_meeting_group ? { ...v, after_meeting_group: v.upline_platinum } : v);
     setOtherPick({});
@@ -278,7 +281,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const amgSug = [...new Set([...amgOwn, ...amgFromDiamond])].filter((x) => !(AMG_TERMS as readonly string[]).includes(x.trim())).slice(0, 100);
   // 建議清單（杜杜龍 2026-12-03）：直接排在欄位正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
   const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : uplineFocus === "after_meeting_group" ? amgSug : [];
-  const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: "會後會小組白金領導人" };
+  const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: data?.amgLabel ?? "會後會小組白金領導人" }; // 名稱一律用中央回的 label
   const amgTerm = (AMG_TERMS as readonly string[]).includes(vals.after_meeting_group.trim()) ? vals.after_meeting_group.trim() : null;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
@@ -596,7 +599,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                             // 會後會小組白金領導人：輸入框＋「無」「不固定」兩個專用勾選（勾了就存那兩個字；取消勾選＝回到跟著上手白金）。
                             <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                               <View style={{ flex: 1, minWidth: 0 }}>
-                                <SuggestField value={amgTerm ?? vals[k]} editable={!amgTerm && !readOnly} onChange={setUp(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder="預設同上手白金" inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly || amgTerm ? { color: c.textMuted } : null]} />
+                                <SuggestField value={amgTerm ? "" : vals[k]} editable={!amgTerm && !readOnly} onChange={setUp(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder={amgTerm ? "" : "預設同上手白金"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly || amgTerm ? { color: c.textMuted } : null]} />
                               </View>
                               {AMG_TERMS.map((t) => (
                                 <NoneBox key={t} text={t} on={amgTerm === t} disabled={readOnly} onToggle={() => {

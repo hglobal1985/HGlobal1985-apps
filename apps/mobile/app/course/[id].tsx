@@ -443,6 +443,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         <PageHeader
           title={course.title}
           path={courseInvitePath(course)}
+          permPath={course.no ? `/course/${course.no}` : undefined}
           course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
           list={course.isList ? { title: course.title } : undefined}
           // 沒有上一頁時返回的「上一層」：清單卡回卡片清單；課程一律回寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁）。
@@ -515,6 +516,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         title={course.title}
         addToList={{ kind: "course", ref: course.id }}
         path={courseInvitePath(course)}
+        permPath={course.no ? `/course/${course.no}` : undefined}
         course={course.isList ? undefined : { teacher: course.teacher ?? "", teacherTitle: course.teacherTitle ?? "", title: course.title }}
         list={course.isList ? { title: course.title } : undefined}
         // 直接從分享網址進來時，返回鍵回到「上一層」：課程一律＝寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁，原 2026-11-17 規則作廢）。

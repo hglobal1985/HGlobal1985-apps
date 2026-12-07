@@ -17,13 +17,13 @@ import { flashText } from "@/ui/flash-notice";
 type ShareCourse = { teacher: string; teacherTitle?: string; title: string };
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
-export function HeaderInvite({ title, path, course, list, recipe }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe }) {
+export function HeaderInvite({ title, path, course, list, recipe, permPath }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => setOpen(true)} />
-      {open ? <InviteSheet title={title} path={path} course={course} list={list} recipe={recipe} onClose={() => setOpen(false)} /> : null}
+      {open ? <InviteSheet title={title} path={path} course={course} list={list} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -49,8 +49,11 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
   );
 }
 
-function InviteSheet({ title, path, course, list, recipe, onClose }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; onClose: () => void }) {
+function InviteSheet({ title, path: mainPath, course, list, recipe, permPath, onClose }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
+  // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
+  const [perm, setPerm] = useState(false);
+  const path = perm && permPath ? permPath : mainPath;
   const url = shareUrl(path);
   const copy = async () => {
     try {
@@ -89,6 +92,11 @@ function InviteSheet({ title, path, course, list, recipe, onClose }: { title: st
             </Pressable>
           </View>
         </View>
+        {permPath && permPath !== mainPath ? (
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: perm }} onPress={() => setPerm((v) => !v)} style={{ minHeight: 44, justifyContent: "center", alignSelf: "stretch" }}>
+            <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{perm ? "▼ 永久網址（備用）：永遠不會變，適合印在海報、QR Code。再按一次回到一般網址" : "▶ 永久網址（備用）"}</AppText>
+          </Pressable>
+        ) : null}
         {recipe ? (
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
