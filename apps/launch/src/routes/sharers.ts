@@ -6,7 +6,7 @@ import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
-/** 未綁定會員的分享者臨時網址：speaker＋7 位亂數（杜杜龍 2026-12-06）；一個名字永遠同一組，綁定後仍保留。 */
+/** 未綁定會員的分享者臨時網址：speaker＋隨機數字（杜杜龍 2026-12-07 改：從 2 位數開始，某個位數用掉一半就改用多一位，永遠不會不夠用）；一個名字永遠同一組，綁定後仍保留。舊的 7 位數編號已永久撤銷（migration 0171）。 */
 async function tempCodes(db: import("../d1.ts").D1Database, keys: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   for (const r of (await db.prepare("SELECT code, name_key FROM sharer_codes").all<{ code: string; name_key: string }>()).results) out.set(r.name_key, r.code);
@@ -14,8 +14,10 @@ async function tempCodes(db: import("../d1.ts").D1Database, keys: string[]): Pro
   const fresh: [string, string][] = [];
   for (const k of new Set(keys)) {
     if (!k || out.has(k)) continue;
+    let digits = 2;
+    while ([...used].filter((u) => u.length === 7 + digits).length >= 10 ** digits / 2) digits++; // 這個位數用掉一半就多加一位
     let code = "";
-    do code = `speaker${String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000_000).padStart(7, "0")}`;
+    do code = `speaker${String(Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32) * 10 ** digits)).padStart(digits, "0")}`;
     while (used.has(code));
     used.add(code);
     out.set(k, code);
@@ -39,7 +41,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       let sub = (url.searchParams.get("sub") ?? "").trim();
       let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const code = (url.searchParams.get("code") ?? "").trim();
-      if (/^speaker\d{7}$/i.test(code)) {
+      if (/^speaker\d{2,}$/i.test(code)) {
         // 分享者臨時網址：已綁定會員就改看會員，否則用名字。
         const k = (await ctx.db.prepare("SELECT name_key FROM sharer_codes WHERE code = ?").bind(code.toLowerCase()).first<{ name_key: string }>())?.name_key;
         if (!k) fail(404, "not_found", "找不到會員");

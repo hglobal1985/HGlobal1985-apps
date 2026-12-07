@@ -16,8 +16,8 @@ import { SeriesPage } from "./series-page";
  */
 export function ShortLinkScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  // 會員網址（杜杜龍 2026-12-06）：國碼二碼＋編號（/TW9475831）或分享者臨時網址（/speaker1234567）→ 會員個人頁；書櫃改在 /編號/bookcase。
-  if (/^([A-Za-z]{2}\d{3,15}|speaker\d{7})$/i.test(slug ?? "")) return <CodeOrShort slug={slug!} />;
+  // 會員網址（杜杜龍 2026-12-06）：國碼二碼＋編號（/TW9475831）或分享者臨時網址（/speaker37）→ 會員個人頁；書櫃改在 /編號/bookcase。
+  if (/^([A-Za-z]{2}\d{3,15}|speaker\d{2,})$/i.test(slug ?? "")) return <CodeOrShort slug={slug!} />;
   return <ShortLinkInner />;
 }
 

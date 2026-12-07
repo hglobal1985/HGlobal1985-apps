@@ -70,7 +70,7 @@ test("會員個人頁 /people：分享者教材（綁定名字也算）、學員
   // 未綁定的分享者臨時網址：speaker＋7 位數字；綁定後舊網址仍可用、改看會員。
   const c2 = (await call("/people?name=%E4%BA%BA%E7%89%A9%E7%94%B2", admin)).data;
   const tc = (await db.prepare("SELECT code FROM sharer_codes WHERE name_key = '人物甲'").first<{ code: string }>())?.code;
-  assert.ok(tc && /^speaker\d{7}$/.test(tc));
+  assert.ok(tc && /^speaker\d{2}$/.test(tc));
   assert.equal(c2.code, tc); // 中央沒給編號時，繼續用臨時網址
   const viaCode = await call(`/people?code=${tc}`, admin);
   assert.equal(viaCode.status, 200);
