@@ -143,29 +143,78 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
 }
 
 /**
- * 清單卡的「卡片名稱縮寫」（mat_url）自動補齊（杜杜龍 2026-12-07）：清單卡的網址一定要是「系列縮寫/數字」，
- * 自動產生的縮寫一律是純數字：同一個系列內從 1 開始（杜杜龍 2026-12-07 更正：前面已有系列縮寫，不必 3 位數），已被用掉的（含舊縮寫、手動設定的年份等）就跳過，自然變 2 位、3 位數。
- * 只補「自己沒有縮寫」的清單卡；手動設定過的縮寫不動。
+ * 系列底下「子課程頁」網址最末端的編號（mat_url，杜杜龍 2026-12-07）：網址一律是「系列縮寫/編號」（例 /Travel/4）。
+ * 編號方式由系列設定 child_url_mode 決定、同系列一致：number＝依序數字（同系列從 1 開始，補號依活動日期、建立時間排序，已用掉的跳過）；
+ * year＝活動年份（同年第二個以後加 -2、-3；沒有活動日期的改用數字）。只補「自己沒有編號」的課程（清單卡、一般課程都算）；手動取名的不動。
  */
 const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
-async function nextNumericMat(db: D1Database, series: string, courseId: string): Promise<string> {
-  const used = new Set<string>();
-  const a = await db.prepare("SELECT mat_url AS n FROM courses WHERE series = ? AND mat_url IS NOT NULL AND id <> ? UNION SELECT name FROM material_url_aliases WHERE series = ?").bind(series, courseId, series).all<{ n: string }>();
+export type ChildUrlMode = "number" | "year";
+export async function childUrlMode(db: D1Database, series: string): Promise<ChildUrlMode> {
+  const r = await db.prepare("SELECT child_url_mode AS m FROM series_settings WHERE series = ?").bind(series).first<{ m: string }>().catch(() => null);
+  return r?.m === "year" ? "year" : "number";
+}
+async function usedMats(db: D1Database, series: string, exceptId: string): Promise<Set<string>> {
+  const used = new Set<string>(RESERVED_MAT);
+  const a = await db.prepare("SELECT mat_url AS n FROM courses WHERE series = ? AND mat_url IS NOT NULL AND id <> ? UNION SELECT name FROM material_url_aliases WHERE series = ? AND course_id <> ?").bind(series, exceptId, series, exceptId).all<{ n: string }>();
   for (const r of a.results) used.add(String(r.n).toLowerCase());
-  let n = 1; // 每個系列各自從 1 開始（前面已有系列縮寫，杜杜龍 2026-12-07 更正：不再從 101 起）
+  return used;
+}
+const smallestFree = (used: Set<string>): string => {
+  let n = 1;
   while (used.has(String(n))) n++;
   return String(n);
+};
+/** 這門課依系列的編號方式該得到的網址最末端。 */
+function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | null): string {
+  const y = /^(\d{4})-/.exec(eventStart ?? "")?.[1];
+  if (mode === "year" && y) {
+    let name = y;
+    for (let i = 2; used.has(name); i++) name = `${y}-${i}`;
+    return name;
+  }
+  return smallestFree(used);
 }
 export async function ensureMatUrl(db: D1Database, courseId: string): Promise<boolean> {
   try {
-    const c = await db.prepare("SELECT series, is_list, mat_url FROM courses WHERE id = ?").bind(courseId).first<{ series: string; is_list: number; mat_url: string | null }>();
-    if (!c || c.is_list !== 1 || c.mat_url || !c.series) return false;
+    const c = await db.prepare("SELECT series, mat_url, event_start FROM courses WHERE id = ?").bind(courseId).first<{ series: string; mat_url: string | null; event_start: string | null }>();
+    if (!c || c.mat_url || !c.series) return false;
     if (!(await seriesSlugMap(db)).has(c.series)) return false;
-    await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(await nextNumericMat(db, c.series, courseId), courseId).run();
+    const name = pickMat(await childUrlMode(db, c.series), await usedMats(db, c.series, courseId), c.event_start);
+    await db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url IS NULL").bind(name, courseId).run();
     return true;
   } catch {
     return false; // 不影響儲存與排程
   }
+}
+
+/**
+ * 切換系列的編號方式後，把同系列所有「數字或年份」的編號重排成新方式（手動取的英文名稱不動；舊編號存成別名，舊網址永遠有效）。
+ * 先全部改成暫時名稱再改成新名稱，避免交換時撞到唯一索引。回傳改了幾門課。
+ */
+export async function applyChildMode(db: D1Database, series: string, mode: ChildUrlMode): Promise<number> {
+  const { results } = await db.prepare("SELECT id, mat_url, event_start FROM courses WHERE series = ? ORDER BY (event_start IS NULL OR event_start = ''), event_start, created_at, id").bind(series).all<{ id: string; mat_url: string | null; event_start: string | null }>();
+  const custom = (m: string | null) => !!m && !/^\d+(-\d+)?$/.test(m);
+  const taken = new Set<string>(RESERVED_MAT);
+  for (const r of results) if (custom(r.mat_url)) taken.add(r.mat_url!.toLowerCase());
+  const al = await db.prepare("SELECT name, course_id FROM material_url_aliases WHERE series = ?").bind(series).all<{ name: string; course_id: string }>();
+  const plan: { id: string; old: string | null; next: string }[] = [];
+  for (const r of results) {
+    if (custom(r.mat_url)) continue;
+    // 別的課程的舊編號（別名）也不能搶；自己的舊編號可以拿回來。
+    const next = pickMat(mode, new Set([...taken, ...al.results.filter((x) => x.course_id !== r.id).map((x) => x.name.toLowerCase())]), r.event_start);
+    taken.add(next.toLowerCase());
+    plan.push({ id: r.id, old: r.mat_url, next });
+  }
+  const changed = plan.filter((p) => p.old !== p.next);
+  if (!changed.length) return 0;
+  await db.batch([
+    ...changed.map((p) => db.prepare("UPDATE courses SET mat_url = ? WHERE id = ?").bind(`tmp-${p.id}`, p.id)),
+    ...changed.flatMap((p) => [
+      ...(p.old ? [db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(series, p.old, p.id)] : []),
+      db.prepare("UPDATE courses SET mat_url = ? WHERE id = ?").bind(p.next, p.id),
+    ]),
+  ]);
+  return changed.length;
 }
 
 /** 12/07 稍早自動產生的「卡片名稱英譯」縮寫 → 改成數字，舊縮寫存成別名（舊網址永遠有效）。只動「剛好等於標題英譯」的，手動取名的不動。 */
@@ -174,7 +223,7 @@ async function convertAutoMat(db: D1Database, row: { id: string; title: string; 
   const base = romanizeTitle(row.title).toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "") || "list";
   const m = row.mat_url.toLowerCase();
   if (m !== base && !new RegExp(`^${base.replace(/[^a-z0-9-]/g, "")}-\\d+$`).test(m)) return false;
-  const next = await nextNumericMat(db, row.series, row.id);
+  const next = pickMat(await childUrlMode(db, row.series), await usedMats(db, row.series, row.id), null);
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(row.series, row.mat_url, row.id),
     db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, row.id, row.mat_url),
@@ -185,12 +234,12 @@ async function convertAutoMat(db: D1Database, row: { id: string; title: string; 
 /** 補齊（與轉成數字）清單卡的卡片名稱縮寫（排程每 10 分鐘跑；一次最多 40 張）。 */
 export async function backfillMatUrls(db: D1Database): Promise<number> {
   let n = 0;
-  const miss = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY created_at, id LIMIT 40").all<{ id: string }>();
+  const miss = await db.prepare("SELECT id FROM courses WHERE mat_url IS NULL AND series <> '' AND series IN (SELECT value FROM short_links WHERE kind = 'series') ORDER BY series, (event_start IS NULL OR event_start = ''), event_start, created_at, id LIMIT 40").all<{ id: string }>();
   for (const r of miss.results) if (await ensureMatUrl(db, r.id)) n++;
   // 稍早（從 101 起）自動轉成數字的：改成從 1 起，101 存成別名。
   const moved = await db.prepare("SELECT id, series, mat_url FROM courses WHERE is_list = 1 AND mat_url GLOB '[0-9]*' AND CAST(mat_url AS INTEGER) BETWEEN 101 AND 199 AND mat_url NOT GLOB '*[^0-9]*' AND id IN (SELECT course_id FROM material_url_aliases WHERE name NOT GLOB '[0-9]*') ORDER BY created_at, id LIMIT 60").all<{ id: string; series: string; mat_url: string }>();
   for (const r of moved.results) {
-    const next = await nextNumericMat(db, r.series, r.id);
+    const next = pickMat(await childUrlMode(db, r.series), await usedMats(db, r.series, r.id), null);
     await db.batch([
       db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(r.series, r.mat_url, r.id),
       db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, r.id, r.mat_url),

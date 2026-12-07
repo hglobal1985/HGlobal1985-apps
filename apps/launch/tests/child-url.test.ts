@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import { backfillMatUrls } from "../src/core/course-admin.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+test("系列子課程網址最末端：依活動日期自動編數字，可切換成年份，切換後舊網址仍認得", async () => {
+  const db = createTestDb();
+  const env = { DB: db, DEMO_LOGIN: "on" } as never;
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+  };
+  const admin = ((await call("POST", "/auth/demo", { sub: "demo-admin" })).data as { token: string }).token;
+  const mk = async (title: string, start: string) => {
+    const c = await call("POST", "/admin/courses", { title }, admin);
+    await call("PATCH", `/admin/courses/${c.data.id}`, { series: "旅行系列", eventStart: start, eventEnd: start }, admin);
+    return String(c.data.id);
+  };
+  // 建立順序和活動日期順序不同：晚辦的先建立
+  const c3 = await mk("第3屆", "2026-06-13");
+  const c1 = await mk("第1屆", "2025-06-28");
+  const c2 = await mk("第2屆", "2025-12-20");
+  await call("PUT", "/admin/short-links", { kind: "series", value: "旅行系列", slug: "Trip" }, admin);
+  await backfillMatUrls(db as never);
+  const mats = async () => Object.fromEntries(((await db.prepare("SELECT id, mat_url FROM courses WHERE series = '旅行系列'").all<{ id: string; mat_url: string | null }>()).results).map((r) => [r.id, r.mat_url]));
+  assert.deepEqual(await mats(), { [c1]: "1", [c2]: "2", [c3]: "3" }); // 依活動日期先後，不是建立順序
+  const d = await call("GET", `/courses/${c2}`, undefined, admin);
+  assert.equal(d.data.pagePath, "Trip/2");
+  // 切成年份
+  assert.equal((await call("PUT", "/admin/series-settings", { series: "旅行系列", childUrl: "year" }, admin)).status, 200);
+  assert.deepEqual(await mats(), { [c1]: "2025", [c2]: "2025-2", [c3]: "2026" });
+  // 舊的數字網址仍然找得到同一門課
+  const old = await call("GET", "/short-links/Trip/2");
+  assert.equal(old.data.courseId, c2);
+  // 切回數字：回到 1、2、3
+  await call("PUT", "/admin/series-settings", { series: "旅行系列", childUrl: "number" }, admin);
+  assert.deepEqual(await mats(), { [c1]: "1", [c2]: "2", [c3]: "3" });
+});

@@ -178,7 +178,7 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
   }
   const short = /^\/([A-Za-z0-9-]{2,30})$/.exec(path);
   if (short && !RESERVED_SLUGS.has(short[1]!.toLowerCase())) return shortLinkMeta(db, short[1]!, origin);
-  const courseUrl = /^\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{2,80})$/.exec(path);
+  const courseUrl = /^\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{1,80})$/.exec(path);
   const first = courseUrl?.[1]?.toLowerCase() ?? "";
   if (courseUrl && (first === HQ_SLUG || !RESERVED_SLUGS.has(first)) && first !== "series") return courseUrlMeta(db, courseUrl[1]!, courseUrl[2]!, origin);
 

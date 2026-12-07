@@ -40,7 +40,7 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
   const img = course.coverUrl || course.edmUrl;
   const date = course.eventStart && !course.isList ? eventDays(course.eventStart, course.eventEnd) : undefined;
   const who = [course.teacher, course.teacherRankName].filter(Boolean).join(" ");
-  const share = () => shareLink(course.title, course.shortPath ? `/${course.shortPath}` : `/course/${course.id}`, course.isList ? undefined : { teacher: course.teacher, teacherTitle: course.teacherTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
+  const share = () => shareLink(course.title, (course.pagePath ?? course.shortPath) ? `/${course.pagePath ?? course.shortPath}` : `/course/${course.id}`, course.isList ? undefined : { teacher: course.teacher, teacherTitle: course.teacherTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
   return (
     <CompactRow
       faded={course.materialCount === 0}

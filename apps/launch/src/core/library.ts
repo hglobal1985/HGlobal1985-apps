@@ -189,7 +189,7 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
   if (matUrl !== undefined) {
     if (!who.roles.includes("super_admin")) fail(403, "mat_url_super_admin_only", "只有超級管理員可以設定清單網址");
     const v = matUrl.trim().toLowerCase();
-    if (v && !/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])$/.test(v)) fail(400, "invalid_mat_url", "清單網址只能用英文、數字和短橫線（至少 2 個字）");
+    if (v && !/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(v)) fail(400, "invalid_mat_url", "網址最末端只能用英文、數字和短橫線");
     if (v && ["edit", "share", "api", "new", "admin", "series", "course", "courses"].includes(v)) fail(400, "reserved_mat_url", "這個名稱是系統保留字，請換一個");
     sets.push(["mat_url", v || null]);
   }

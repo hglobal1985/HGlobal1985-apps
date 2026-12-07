@@ -92,7 +92,7 @@ export const MATERIAL_LIKE_SQL = `(invite_only = 0 AND (is_list = 1 OR (NOT EXIS
 
 /** 這一堂課自己的專屬網址（舊規則）：清單卡＝系列縮寫/卡片名稱；其餘＝中心縮寫（總部 hq）/英譯姓名-編號。 */
 function pagePathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string> }): string | null {
-  return row.is_list === 1 && row.mat_url && row.series && ctx.seriesSlugs?.get(row.series) ? `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}` : row.url_name ? (row.host_center_key ? (ctx.centerSlugs?.get(row.host_center_key) ? `${ctx.centerSlugs.get(row.host_center_key)}/${row.url_name}` : null) : `${HQ_SLUG}/${row.url_name}`) : null;
+  return row.mat_url && row.series && ctx.seriesSlugs?.get(row.series) ? `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}` : row.url_name ? (row.host_center_key ? (ctx.centerSlugs?.get(row.host_center_key) ? `${ctx.centerSlugs.get(row.host_center_key)}/${row.url_name}` : null) : `${HQ_SLUG}/${row.url_name}`) : null;
 }
 /**
  * 短網址只有一層（杜杜龍 2026-12-06）：清單卡維持「系列縮寫/卡片名稱」；課程卡＝有勾「指導單位：寰宇總部」且有系列短網址 → 系列縮寫，
