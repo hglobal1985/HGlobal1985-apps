@@ -5,7 +5,7 @@ import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, 
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
-import { type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
@@ -198,6 +198,12 @@ export const myRoutes: [string, RegExp, Handler][] = [
       ]).catch(() => undefined);
       if (ctx.defer) ctx.defer(names);
       else await names;
+      // 獎銜表跟著中央同步（全球獎銜 43 階，2026-12-09.6）：有差異才寫入。
+      if (opts?.size) {
+        const sync = syncRanks(ctx.db, opts, rankMap).catch(() => false);
+        if (ctx.defer) ctx.defer(sync);
+        else await sync;
+      }
       if (central) {
         // 獎銜：值為空或「無／none」顯示「安麗寶寶」；其餘用中央選項的名稱，查不到退回本地階梯名稱。
         if (rv !== undefined) member.rankLabel = rv && rv !== "none" && rv !== "無" ? (opts?.get(rv) ?? rankLabelOf(rv, rankMap)) : "安麗寶寶";

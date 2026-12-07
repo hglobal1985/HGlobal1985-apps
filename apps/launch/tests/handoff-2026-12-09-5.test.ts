@@ -90,3 +90,32 @@ test("先看職務再呼叫：一般會員開畫面不打 eligibility/reviews �
   assert.equal((await get("/staff-roles?q=%E5%B0%8F")).status, 403);
   assert.deepEqual(hit, []);
 });
+
+test("全球獎銜（2026-12-09.6，檢查清單 58）：本站獎銜表跟著中央的選項順序與名稱同步，舊代碼不刪", async () => {
+  const { syncRanks, ranks } = await import("../src/core/base.ts");
+  const db = createTestDb();
+  const before = await ranks(db);
+  const codes = [...before.keys()];
+  const i = codes.indexOf("exec_diamond");
+  assert.ok(i > 0, "測試資料庫有執行專才鑽石");
+  // 中央：在執行專才鑽石後面插入全球獎銜版本
+  const opts = new Map<string, string>();
+  for (const c of codes) {
+    opts.set(c, before.get(c)!.name);
+    if (c === "exec_diamond") opts.set("g_exec_diamond", "全球獎銜執行專才鑽石");
+  }
+  assert.equal(await syncRanks(db, opts, before), true);
+  const after = await ranks(db);
+  const order = [...after.values()].sort((a, b) => a.order - b.order).map((r) => r.code);
+  assert.deepEqual(order.slice(i, i + 3), ["exec_diamond", "g_exec_diamond", codes[i + 1]]);
+  assert.equal(after.get("g_exec_diamond")!.name, "全球獎銜執行專才鑽石");
+  assert.equal(after.size, before.size + 1);
+  assert.equal(await syncRanks(db, opts, after), false, "相同就不再寫");
+});
+
+test("審核入口：職務含秘書、審核員、會長任一個都顯示", async () => {
+  const { memberOf } = await import("../src/core/base.ts");
+  const base = { kind: "central", sub: "x", name: "x", token: "t", rankCode: "none", role: "student", hglobal: true, center: null } as never;
+  for (const r of ["secretary", "reviewer", "president", "super_admin"]) assert.equal(memberOf({ ...(base as object), roles: [r] } as never, new Map()).reviewer, true, r);
+  assert.equal(memberOf({ ...(base as object), roles: ["sound"] } as never, new Map()).reviewer, false);
+});

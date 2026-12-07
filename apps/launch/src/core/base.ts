@@ -215,6 +215,31 @@ export async function loadSession(env: Env, req: Request, warmAmway = false, lig
   };
 }
 
+/**
+ * 本站的獎銜表（ranks）跟著中央同步（串接指令 2026-12-09.6、檢查清單 58：全球獎銜，33 階 → 43 階）：
+ * 獎銜清單、順序、名稱一律以中央 field-definitions 的 rank 選項為準，本站只是副本（課程「最低獎銜」、手動獎銜名稱、排序用）。
+ * 會員開 App（GET /me）讀到中央的選項後，和本站不同就整份更新：順序依中央（10、20、30…），名稱用 label；
+ * 中央沒有的舊代碼保留（排在最後，課程與報名紀錄還會引用），不刪除。讀不到中央選項就不動。
+ */
+export async function syncRanks(db: D1Database, opts: Map<string, string>, local: Map<string, Rank>): Promise<boolean> {
+  const list = [...opts].filter(([code, label]) => code && label);
+  if (!list.length) return false;
+  const same = list.every(([code, label], i) => {
+    const r = local.get(code);
+    return r && r.name === label && [...local.values()].filter((x) => x.order < r.order).length === i;
+  });
+  if (same) return false;
+  // 名稱與順序都有唯一限制：先把所有列暫時改成不會撞的值，再寫入中央的順序與名稱，最後把中央沒有的舊代碼排到最後。
+  await db.batch([
+    db.prepare("UPDATE ranks SET sort_order = -100000 - sort_order, name = code || char(1) || name"),
+    ...list.map(([code, label], i) =>
+      db.prepare("INSERT INTO ranks (code, name, sort_order) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order").bind(code, label.slice(0, 40), (i + 1) * 10),
+    ),
+    db.prepare("UPDATE ranks SET sort_order = 1000000 - sort_order, name = substr(name, instr(name, char(1)) + 1) WHERE sort_order < 0"),
+  ]);
+  return true;
+}
+
 export async function ranks(db: D1Database): Promise<Map<string, Rank>> {
   const { results } = await db.prepare("SELECT code, name, sort_order FROM ranks ORDER BY sort_order").all<{
     code: string;
@@ -232,7 +257,8 @@ export function rankLabelOf(v: string | null, rankMap: Map<string, Rank>): strin
 }
 export function memberOf(s: Session, rankMap: Map<string, Rank>, extra: { duties?: string[] } = {}): Member {
   const titles = [...s.roles.map((r) => ROLE_TITLES[r]).filter(Boolean), ...(extra.duties ?? [])];
-  const base = { sub: s.sub, name: s.name, role: s.role, titles: [...new Set(titles)], reviewer: s.role === "admin" || s.roles.includes("president") || !!extra.duties?.length, center: s.center?.label ?? null };
+  // 審核入口（reviewer）：職務含超管／秘書／審核員／會長任一個（串接指令 2026-12-09.7 第 59 項），或本站審核群組成員。
+  const base = { sub: s.sub, name: s.name, role: s.role, titles: [...new Set(titles)], reviewer: s.role === "admin" || ["super_admin", "secretary", "reviewer", "president"].some((r) => s.roles.includes(r)) || !!extra.duties?.length, center: s.center?.label ?? null };
   // 中央會員的獎銜屬 Amway 資料，App 不取得也不顯示；只有模擬會員帶示範獎銜。
   if (s.kind === "central") return { ...base, rank: null, demo: false, avatarUrl: s.avatarUrl, rankLabel: s.rankLabel ?? (s.rankValue === undefined ? null : rankLabelOf(s.rankValue, rankMap)), rankBadge: null };
   return { ...base, rank: rankMap.get(s.rankCode) ?? null, demo: true, rankBadge: null };
