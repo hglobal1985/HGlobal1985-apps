@@ -9,10 +9,12 @@ import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, r
 import type { PersonCard } from "../contract.ts";
 import type { Ctx, Handler, Session } from "../api-core.ts";
 
-/** 人物照可以由誰上傳／修改／移除：超級管理員，以及能編輯課程的人（音檔編輯頁上傳人物照＝同一個功能）。 */
-async function requirePhotoEditor(ctx: Ctx): Promise<Session> {
+/** 人物照可以由誰上傳／修改／移除：超級管理員、能編輯課程的人（音檔編輯頁上傳人物照＝同一個功能），以及**已綁定這個分享者名字的會員本人**（杜杜龍 2026-12-07）。 */
+export async function requirePhotoEditor(ctx: Ctx, nameKeyOf: string): Promise<Session> {
   const s = requireMember(ctx);
-  if (s.role !== "admin" && !s.roles.includes("super_admin") && !(await rightsOf(ctx)).any) fail(403, "forbidden", "只有課程管理者可以修改人物照");
+  if (s.role === "admin" || s.roles.includes("super_admin")) return s;
+  if (nameKeyOf && (await ctx.db.prepare("SELECT 1 AS ok FROM sharer_links WHERE name_key = ? AND member_sub = ?").bind(nameKeyOf, s.sub).first())) return s;
+  if (!(await rightsOf(ctx)).any) fail(403, "forbidden", "只有課程管理者或分享者本人可以修改人物照");
   return s;
 }
 
@@ -346,7 +348,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // part=original：原始照片，保留原始尺寸（不縮長邊），畫質依一般圖片設定；內容空白＝只更新這張的裁切範圍（crop=x,y,w,h，原圖像素）。
       // part=cover：裁切後的正方形封面，長邊與畫質依一般圖片設定。前端先傳 original 再傳 cover；cover 存好才會顯示。
       // id：要修改哪一張；original 不帶 id＝新增一張（回傳新的 id，cover 再帶這個 id）。
-      const s = await requirePhotoEditor(ctx); // 超級管理員與課程管理者（音檔編輯頁與設定頁是同一個功能，杜杜龍 2026-12-07）
+      const s = await requirePhotoEditor(ctx, nameKey((ctx.url.searchParams.get("name") ?? "").trim())); // 超級管理員、課程管理者、分享者本人（杜杜龍 2026-12-07）
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const part = ctx.url.searchParams.get("part");
       if (!name || (part !== "original" && part !== "cover")) fail(400, "invalid_input", "請指定分享者與照片類型");
@@ -389,7 +391,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/sharers\/photo$/,
     async (ctx) => {
       // 移除正式人物照：id 指定哪一張（不帶 id＝這個人全部）；原始照片與裁切後的封面一起刪掉。全部刪光後改用這位分享者最近一堂音檔的封面（沒有就用會員頭像）。
-      const s = await requirePhotoEditor(ctx); // 超級管理員與課程管理者（音檔編輯頁與設定頁是同一個功能，杜杜龍 2026-12-07）
+      const s = await requirePhotoEditor(ctx, nameKey((ctx.url.searchParams.get("name") ?? "").trim())); // 超級管理員、課程管理者、分享者本人（杜杜龍 2026-12-07）
       const k = nameKey((ctx.url.searchParams.get("name") ?? "").trim());
       if (!k) return fail(400, "invalid_input", "請指定分享者");
       const id = (ctx.url.searchParams.get("id") ?? "").trim();
@@ -411,6 +413,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(nameKey(name)).run();
       await audit(ctx.db, s.sub, "sharer.unlink", "sharer", nameKey(name)).run();
       return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/my\/sharer-names$/,
+    async (ctx) => {
+      // 我被綁定的分享者名字（杜杜龍 2026-12-07：分享者本人可以在「我 › 上台」自己管理人物照）。
+      const s = requireMember(ctx);
+      const { results } = await ctx.db.prepare("SELECT sharer_name FROM sharer_links WHERE member_sub = ? ORDER BY sharer_name").bind(s.sub).all<{ sharer_name: string }>();
+      return { names: results.map((r) => r.sharer_name) };
     },
   ],
   [

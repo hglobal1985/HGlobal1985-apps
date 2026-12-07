@@ -70,7 +70,16 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer, cover_key, art_version) VALUES ('pa1', 'ph1', 0, '有封面', 'material', 'audio', '照片甲', 'lesson/pa1/old.jpg', 3), ('pa2', 'ph1', 1, '沒封面', 'material', 'audio', '照片 甲', NULL, 1)").run();
   await bucket.put("lesson/pa1/old.jpg", jpeg.buffer);
 
-  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", learner, jpeg)).status, 403); // 只有超級管理員
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original", learner, jpeg)).status, 403); // 一般會員不行
+  // 分享者本人（已綁定這個名字的會員）可以自己管理人物照（杜杜龍 2026-12-07）
+  await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES ('照片乙', '照片乙', 'demo-student', '學員', 'x')").run();
+  assert.deepEqual((await call("GET", "/my/sharer-names", learner)).data, { names: ["照片乙"] });
+  const selfUp = await call("PUT", "/admin/sharers/photo?name=照片乙&part=original", learner, jpeg);
+  assert.equal(selfUp.status, 200);
+  assert.equal((await call("PUT", `/admin/sharers/photo?name=照片乙&part=cover&id=${selfUp.data.id}`, learner, jpeg)).status, 200);
+  assert.equal(((await call("GET", "/admin/sharer-photo?name=照片乙", learner)).data.photo.items as unknown[]).length, 1);
+  assert.equal((await call("GET", "/admin/sharer-photo?name=照片甲", learner)).status, 403, "別人的人物照不能看管理資料");
+  assert.equal((await call("DELETE", `/admin/sharers/photo?name=照片乙&id=${selfUp.data.id}`, learner)).status, 200);
   // 還沒設定：沿用最近一堂音檔的封面
   let list = (await call("GET", "/admin/sharers", admin)).data.sharers as { key: string; photo: { url: string; official: boolean } | null }[];
   assert.ok(list.find((x) => x.key === "照片甲")!.photo!.url.includes("lesson%2Fpa1%2Fold.jpg"));

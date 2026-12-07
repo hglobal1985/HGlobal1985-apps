@@ -12,6 +12,7 @@ import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, LoadingView } from "@/ui";
 import { BookcaseKeyCard } from "./me-achievements";
+import { SharerPhotoPanel } from "@/features/admin/person-photo";
 
 /** 自己的個人頁資料（/people?sub=自己）：「我」頁的上台、留言兩格讀這一份。 */
 export type MyPeople = {
@@ -37,11 +38,24 @@ export function OrdersPanel() {
 
 /** 上台格：自己上台過的教材（和個人頁同一套列：縮圖＋長度、加入清單、分享；點了跳到那一堂並金色高光）。 */
 export function StagePanel({ p }: { p: { data?: MyPeople; error: string | null; loading: boolean; reload: () => void } }) {
+  // 分享者本人可以自己管理人物照（杜杜龍 2026-12-07）：和設定頁、音檔編輯頁同一個上傳裁切元件與規則，原始照片同步進相簿。
+  const mine = useApi<{ names: string[] }>("/my/sharer-names");
   if (p.error && !p.data) return <ErrorView message={p.error} onRetry={p.reload} />;
   if (p.loading && !p.data) return <LoadingView />;
   const list = p.data?.sharer?.lessons ?? [];
-  if (!list.length) return <EmptyState icon="mic-outline" title="還沒有上台紀錄" body="管理員把你綁定為上台者後，你上台的教材會出現在這裡。" />;
-  return <Card style={LIST_CARD}>{list.map((l) => <PersonLessonRow key={l.id} l={l} />)}</Card>;
+  const names = mine.data?.names ?? [];
+  const photos = names.length ? (
+    <Card style={{ gap: space.md }}>
+      {names.map((n) => <SharerPhotoPanel key={n} name={n} library={false} />)}
+    </Card>
+  ) : null;
+  if (!list.length) return <View style={{ gap: space.md }}>{photos}<EmptyState icon="mic-outline" title="還沒有上台紀錄" body="管理員把你綁定為上台者後，你上台的教材會出現在這裡。" /></View>;
+  return (
+    <View style={{ gap: space.md }}>
+      {photos}
+      <Card style={LIST_CARD}>{list.map((l) => <PersonLessonRow key={l.id} l={l} />)}</Card>
+    </View>
+  );
 }
 
 /** 留言格：自己在課程留過的言，點一則進那門課。 */
