@@ -86,7 +86,7 @@ export function BottomBar() {
   const tabStyle = [styles.tab, elder && { minHeight: elderNavHeight }];
   return (
     <View style={[styles.bar, elder && { minHeight: elderNavHeight }, { backgroundColor: barBg, paddingBottom: edge > 0 ? 0 : Math.min(insets.bottom, UI_SCALE > 1 ? 8 : 20) }]} accessibilityRole="tablist">
-      <View style={[styles.row, large ? styles.rowLarge : styles.rowPhone]}>
+      <View style={[styles.row, large && styles.rowLarge]}>
         {shown.map((t) => {
           const on = !skin && t.match(pathname);
           // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色（書櫃）維持自己的樣式。
@@ -145,8 +145,6 @@ export function BottomBar() {
 const styles = StyleSheet.create({
   bar: { alignItems: "center", minHeight: navHeight, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: -3 }, elevation: 10 },
   row: { flexDirection: "row", width: "100%" },
-  // 瀏覽器視窗拉不到手機那麼窄時（最窄約 500px），分頁按鈕也集中在中間，間距跟手機版一樣（杜杜龍 2026-12-07）。
-  rowPhone: { maxWidth: 440 },
   rowLarge: { maxWidth: 760 },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 3, paddingBottom: 3, minHeight: navHeight },
   cell: { alignItems: "center", justifyContent: "center", gap: UI_SCALE > 1 ? 4 : 1, paddingVertical: UI_SCALE > 1 ? 6 : 3, paddingHorizontal: UI_SCALE > 1 ? 12 : 8, borderRadius: 16, minWidth: UI_SCALE > 1 ? 100 : 56 },

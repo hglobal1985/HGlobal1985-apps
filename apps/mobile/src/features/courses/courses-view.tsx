@@ -59,7 +59,7 @@ import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow
 
 const ALL = "";
 const MODE_KEY = "hglobal:learn:course-view-mode";
-const UNIT_FILTER_KEY = "hglobal:learn:unit-filter";
+const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v2"; // v2：預設改成只開「主題」（杜杜龍 2026-12-07），舊的選擇作廢
 const OLD_SPEAKER_KEY = "hglobal:learn:speaker-only";
 const GAP = space.md;
 
