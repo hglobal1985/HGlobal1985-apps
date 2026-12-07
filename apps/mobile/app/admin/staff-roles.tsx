@@ -47,6 +47,7 @@ export default function StaffRolesScreen() {
   const seq = useRef(0);
   const searchSeq = useRef(0);
   const [detail, setDetail] = useState<Person | null>(null);
+  const [detailKey, setDetailKey] = useState(0);
   const assignable = access.data?.assignable ?? [];
   const labelOf = (v: string) => assignable.find((r) => r.value === v)?.label ?? v;
   const learn = (list: StaffMember[]) => setRoles((cur) => ({ ...cur, ...Object.fromEntries(list.map((m) => [m.memberId, m.roles])) }));
@@ -215,7 +216,9 @@ export default function StaffRolesScreen() {
 
       {detail ? (
         <MemberDetailSheet
+          key={detailKey}
           person={detail}
+          onChanged={() => setDetailKey((k) => k + 1)}
           roleText={rolesOf(detail.memberId).map(labelOf).join("、")}
           onClose={() => setDetail(null)}
           onEditRoles={() => {
@@ -316,15 +319,16 @@ const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });
 
-type Detail = { memberId: string; legalName: string; center: string; avatarUrl: string | null; rank: string; title: string; canEditAll: boolean };
+type Detail = { memberId: string; legalName: string; center: string; system: string; avatarUrl: string | null; rank: string; title: string; rankOptions: { value: string; label: string }[] };
 
 /**
- * 會員詳細資料（杜杜龍 2026-12-06）：本名、中心、獎銜、職稱、職務（即時向中央讀、不保存）。
- * 目前只能「看」與修改職務；修改獎銜／職稱／教育系統／中心要等會員中心開放修改別人資料的介面（docs/central-request-member-edit.md）。
+ * 會員詳細資料（杜杜龍 2026-12-06）：本名、中心、系統、獎銜、職稱、職務（即時向中央讀、不保存）。
+ * 「修改資料」＝中央 PUT /v1/eligibility/members/{id}/profile（串接指令 2026-12-07.1）：誰能改哪些欄位全由中央判斷，這裡不自己猜，
+ * 沒權限就顯示中央回的 403（超管與秘書四欄都能改；中心審核員只能改自己中心會員的獎銜、職稱）。
  */
-function MemberDetailSheet({ person, roleText, onClose, onEditRoles }: { person: Person; roleText: string; onClose: () => void; onEditRoles: () => void }) {
-  const { c } = useTheme();
+function MemberDetailSheet({ person, roleText, onClose, onEditRoles, onChanged }: { person: Person; roleText: string; onClose: () => void; onEditRoles: () => void; onChanged: () => void }) {
   const d = useApi<Detail>(`/staff-roles/member/${encodeURIComponent(person.memberId)}`);
+  const [editing, setEditing] = useState(false);
   const line = (label: string, value: string) => (
     <View key={label} style={{ gap: 2 }}>
       <AppText variant="caption" tone="muted">
@@ -336,23 +340,81 @@ function MemberDetailSheet({ person, roleText, onClose, onEditRoles }: { person:
     </View>
   );
   return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
-      <PersonLine name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
-      {d.loading && !d.data ? <LoadingLadybug /> : null}
-      {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
-      {d.data ? (
-        <>
-          {line("本名", d.data.legalName)}
-          {line("中心", d.data.center || person.center)}
-          {line("獎銜", d.data.rank)}
-          {line("職稱", d.data.title)}
-        </>
+    <>
+      <BottomSheet onClose={onClose}>
+        <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
+        <PersonLine name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
+        {d.loading && !d.data ? <LoadingLadybug /> : null}
+        {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
+        {d.data ? (
+          <>
+            {line("本名", d.data.legalName)}
+            {line("教育系統", d.data.system)}
+            {line("中心", d.data.center || person.center)}
+            {line("獎銜", d.data.rank)}
+            {line("職稱", d.data.title)}
+          </>
+        ) : null}
+        {line("職務", roleText)}
+        {d.data ? <Button label="修改資料（獎銜、職稱、系統、中心）" icon="create-outline" onPress={() => setEditing(true)} fullWidth /> : null}
+        <Button label="修改職務" icon="ribbon-outline" variant="secondary" onPress={onEditRoles} fullWidth />
+        <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: person.memberId } }); }} fullWidth />
+      </BottomSheet>
+      {editing && d.data ? (
+        <ProfileEditSheet
+          person={person}
+          detail={d.data}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onChanged();
+          }}
+        />
       ) : null}
-      {line("職務", roleText)}
-      <NoticeBox text="獎銜、職稱、教育系統、中心的修改：要等會員中心開放修改介面後才能在這裡操作。" />
-      <Button label="修改職務" icon="ribbon-outline" onPress={onEditRoles} fullWidth />
-      <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); router.push({ pathname: "/people", params: { sub: person.memberId } }); }} fullWidth />
-    </BottomSheet>
+    </>
   );
 }
+
+function ProfileEditSheet({ person, detail, onClose, onSaved }: { person: Person; detail: Detail; onClose: () => void; onSaved: () => void }) {
+  const { c } = useTheme();
+  const centers = useApi<string[]>("/centers");
+  const rankStart = detail.rankOptions.find((o) => o.label === detail.rank)?.value ?? "";
+  const [rank, setRank] = useState(rankStart);
+  const [title, setTitle] = useState(detail.title);
+  const [system, setSystem] = useState(detail.system);
+  const [center, setCenter] = useState(detail.center);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = rank !== rankStart || title !== detail.title || system !== detail.system || center !== detail.center;
+  const save = async () => {
+    const body: Record<string, unknown> = {};
+    if (rank !== rankStart) body.rank = rank || null;
+    if (title !== detail.title) body.job_title = title.split(/[,，、\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (system !== detail.system) body.education_system = system.trim() || null;
+    if (center !== detail.center) body.education_center = center || null;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("PUT", `/staff-roles/member/${encodeURIComponent(person.memberId)}`, body);
+      flashText("會員資料已更新");
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const input = { minHeight: minTouch, borderWidth: 2, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16, borderColor: c.accent, color: c.text, backgroundColor: c.surface } as const;
+  return (
+    <EditSheet title={`修改${person.name || "會員"}的資料`} onClose={onClose} onSave={save} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
+      <Select label="獎銜" value={rank} options={[{ key: "", label: "（無）" }, ...detail.rankOptions.map((o) => ({ key: o.value, label: o.label }))]} onChange={setRank} />
+      <AppText variant="caption" tone="muted">職稱（多個用逗號或空白分開）</AppText>
+      <TextInput value={title} onChangeText={setTitle} placeholder="例如：講師、經理" placeholderTextColor={c.textMuted} maxLength={100} accessibilityLabel="職稱" style={input} />
+      <AppText variant="caption" tone="muted">教育系統</AppText>
+      <TextInput value={system} onChangeText={setSystem} placeholder="例如：寰宇" placeholderTextColor={c.textMuted} maxLength={60} accessibilityLabel="教育系統" style={input} />
+      <Select label="中心" value={center} options={[{ key: "", label: "（無）" }, ...(centers.data ?? []).map((x) => ({ key: x, label: centerTitle(x) }))]} onChange={setCenter} />
+      <NoticeBox text="沒有權限的欄位，儲存時會被會員中心擋下並顯示原因（中心審核員只能改自己中心會員的獎銜、職稱）。" />
+    </EditSheet>
+  );
+}
+
