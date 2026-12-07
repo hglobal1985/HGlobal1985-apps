@@ -1,7 +1,7 @@
 /** 行動大學 API 路由：系統：健康檢查、版本、設定、錯誤回報、名言、公告、使用統計回報、搜尋索引（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { DEMO_MEMBERS, type Announcement } from "../contract.ts";
 import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../central.ts";
-import { autoSharerInfo, nameKey } from "../core/sharers.ts";
+import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
 import { effListTypeSql, videoLessonSql } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
@@ -132,6 +132,13 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         .bind(...(me && me.role !== "admin" ? [sub, sub] : [sub]))
         .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null; isFile: number; blockId: string | null; fileBytes: number | null }>();
       const auto = await autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
+      // 音檔的小圖＝分享者的人物封面照，每次隨機挑一張（杜杜龍 2026-12-07：搜尋結果也要隨機，和課程頁一致）。
+      const audioKeys = [...new Set(results.filter((r) => r.mediaType === "audio" && r.sharer.trim()).map((r) => nameKey(r.sharer.trim())))];
+      const people = audioKeys.length ? await sharerPhotos(ctx.db, audioKeys).catch(() => null) : null;
+      const personPhoto = (r: { mediaType: string; sharer: string }) => {
+        const urls = r.mediaType === "audio" && r.sharer.trim() ? people?.get(nameKey(r.sharer.trim()))?.urls : undefined;
+        return urls?.length ? urls[Math.floor(Math.random() * urls.length)]! : null;
+      };
       return {
         lessons: results.map((r) => ({
           id: r.id,
@@ -155,7 +162,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           ...(r.isFile === 1 && r.fileBytes ? { fileBytes: r.fileBytes } : {}),
           minutes: r.minutes,
           // 上傳的封面優先；沒有且是 YouTube 影片＝YouTube 縮圖（杜杜龍 2026-11-25）；其餘留空，畫面改用課程封面。
-          coverUrl: r.coverKey ? pubUrl(r.coverKey, r.artVersion) : ytThumbOf(r.mediaType, r.mediaRef),
+          coverUrl: personPhoto(r) ?? (r.coverKey ? pubUrl(r.coverKey, r.artVersion) : ytThumbOf(r.mediaType, r.mediaRef)),
           ready: r.isFile === 1 || (r.mediaType !== "demo" && !!r.mediaRef) || r.minutes > 0,
           completed: r.done === 1,
         })),

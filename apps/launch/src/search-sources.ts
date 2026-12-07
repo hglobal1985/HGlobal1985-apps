@@ -4,6 +4,7 @@
  * 只收公開的文字（已上架、非「只限網址」的課程；中心／系列／相簿／EDM 本來就公開），不含會員或 Amway 資料。
  */
 import type { D1Database } from "./d1.ts";
+import { nameKey, sharerPhotos } from "./core/sharers.ts";
 
 export type SourceKind = "course" | "lesson" | "section" | "series" | "center" | "intro" | "edm" | "photo";
 export type Candidate = { kind: SourceKind; ref: string; txt: string };
@@ -73,8 +74,14 @@ async function resolveOne(db: D1Database, h: { kind: SourceKind; ref: string; tx
       const c = await courseOf(h.ref);
       if (c) out.push({ ...base, title: c.title, sub: h.txt.slice(0, 60), link: `/course/${c.id}`, thumb: pub(c.k, c.v ?? 0), courseId: c.id });
     } else if (h.kind === "lesson" || h.kind === "section") {
-      const l = await db.prepare(`SELECT l.title, c.id AS cid, c.title AS ct, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND ${PUBLIC}`).bind(h.ref).first<{ title: string; cid: string; ct: string; k: string | null; v: number | null }>();
-      if (l) out.push({ ...base, title: l.title, sub: l.ct, link: h.kind === "lesson" ? `/course/${l.cid}?lesson=${enc(h.ref)}` : `/course/${l.cid}?block=${enc(h.ref)}`, thumb: pub(l.k, l.v ?? 0), courseId: l.cid });
+      const l = await db.prepare(`SELECT l.title, l.media_type AS mt, l.sharer, c.id AS cid, c.title AS ct, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND ${PUBLIC}`).bind(h.ref).first<{ title: string; mt: string | null; sharer: string | null; cid: string; ct: string; k: string | null; v: number | null }>();
+      // 音檔：小圖＝分享者的人物封面照，每次隨機挑一張（杜杜龍 2026-12-07）；沒有人物照才用課程封面。
+      let person: string | null = null;
+      if (l && h.kind === "lesson" && l.mt === "audio" && l.sharer?.trim()) {
+        const urls = (await sharerPhotos(db, [nameKey(l.sharer.trim())]).catch(() => null))?.get(nameKey(l.sharer.trim()))?.urls ?? [];
+        person = urls.length ? urls[Math.floor(Math.random() * urls.length)]! : null;
+      }
+      if (l) out.push({ ...base, title: l.title, sub: l.ct, link: h.kind === "lesson" ? `/course/${l.cid}?lesson=${enc(h.ref)}` : `/course/${l.cid}?block=${enc(h.ref)}`, thumb: person ?? pub(l.k, l.v ?? 0), courseId: l.cid });
     } else if (h.kind === "edm" || h.kind === "photo") {
       const m = await db.prepare("SELECT owner_kind, owner_key, center_key, kind, r2_key, poster_key FROM cover_media WHERE id = ?").bind(h.ref).first<{ owner_kind: string; owner_key: string; center_key: string | null; kind: string; r2_key: string; poster_key: string | null }>();
       if (!m || m.kind !== "image") return out;
