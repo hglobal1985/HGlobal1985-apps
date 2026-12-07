@@ -29,6 +29,18 @@ const COLS: { key: SortKey; head: string; units: number }[] = [
 ];
 /** 姓名、中心、獎銜：字多時自動縮小字、最多換三行，不截斷（杜杜龍 2026-12-07）；其他欄超過三字顯示「…」。 */
 const WRAP = new Set<SortKey>(["name", "center", "rank"]);
+/** 白金、鑽石、會後會：夫妻二人（用 &、、、/、+、逗號分開）一律分成兩行，一行一人；字多時縮小字讓每行放得下（杜杜龍 2026-12-07）。 */
+const COUPLE = new Set<SortKey>(["plat", "diam", "amg"]);
+export function splitCouple(t: string): [string, string] | null {
+  const parts = t.split(/\s*[&＆、,，/／+＋;；]\s*/).map((x) => x.trim()).filter(Boolean);
+  return parts.length >= 2 ? [parts[0]!, parts.slice(1).join("、")] : null;
+}
+/** 兩行各自一行放得下的字級（多小都可以，最小 5）。 */
+function fitTwo(lines: [string, string], base: number, inner: number, rowH: number): number {
+  const u = Math.max(unitsOf(lines[0]), unitsOf(lines[1]));
+  for (let f = base; f >= 5; f -= 0.5) if (u * f <= inner * 0.9 && 2 * f * 1.18 <= rowH - 4) return f;
+  return 5;
+}
 const SUM_UNITS = COLS.reduce((a, b) => a + b.units, 0);
 
 /** 加入日期（YYYY-MM-DD）到今天的年資（年，可有小數）；沒填回 null。 */
@@ -138,6 +150,19 @@ export function AssistTable({ rows, sort, onSort, onOpen }: { rows: AssistMember
         <Pressable key={m.memberId} onPress={() => onOpen(m)} accessibilityRole="button" accessibilityLabel={`協助修改 ${m.legalName || m.name || "這位會員"}`} style={({ pressed }) => ({ flexDirection: "row", height: rowH, backgroundColor: pressed ? c.accentSoft : i % 2 ? c.surfaceMuted : c.surface, borderTopWidth: i ? 1 : 0, borderTopColor: c.border })}>
           {COLS.map((col) => {
             const t = cellText(m, col.key);
+            const two = COUPLE.has(col.key) && t ? splitCouple(t) : null;
+            if (two) {
+              const f = fitTwo(two, fs, inner(col.units), rowH);
+              return (
+                <View key={col.key} style={cell(col.units)}>
+                  {two.map((x, j) => (
+                    <Text key={j} allowFontScaling={false} numberOfLines={1} style={{ fontSize: f, lineHeight: f * 1.18, textAlign: "center", color: c.text }}>
+                      {x}
+                    </Text>
+                  ))}
+                </View>
+              );
+            }
             if (WRAP.has(col.key) && t) {
               const f = fitRank(t, fs, inner(col.units), rowH);
               return (
