@@ -15,13 +15,14 @@ import { usePlayer } from "./use-player";
 import { PipHelp } from "./pip-help";
 import { useRotateFullscreen } from "./rotate-fullscreen.web";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
+import { pageZoom } from "@/lib/page-zoom";
 
 const ROTATE_HINT_OFF = "hglobal:learn:rotate-hint-off";
 
 
 function bottomEdge() {
   const bar = document.querySelector('[role="tablist"]');
-  return bar ? bar.getBoundingClientRect().top : window.innerHeight;
+  return bar ? bar.getBoundingClientRect().top / pageZoom() : window.innerHeight / pageZoom();
 }
 // 迷你播放器的按鈕：實心黑底白字（杜杜龍 2026-11-17：取消半透明）。
 /** 長按快轉的最高倍數：YouTube 內嵌播放器最高 2 倍（不分會員、免費，Premium 不影響內嵌播放速度）。 */
@@ -214,6 +215,7 @@ export function PlayerLayer() {
       if (!box) return;
       const sn = engine.getSnapshot();
       const tr = sn.track;
+      const pz = pageZoom(); // 整頁 CSS zoom 時，量到的座標是放大後的像素，要除回來才是 fixed 定位用的值（杜杜龍 2026-12-07：電腦版迷你播放器錯位）
       // 共用迷你小視窗（ui/mini-window.tsx）畫好的那一格：影片疊在它上面。MiniWindow 沒顯示時 slotRef 是空的。
       const miniRect = () => {
         const el = slotRef.current as unknown as HTMLElement | null;
@@ -227,7 +229,7 @@ export function PlayerLayer() {
       if (tr) {
         const slot = sn.slotKey === tr.key ? engine.slotElement() : null;
         if (fullRef.current && tr.mode !== "audio") {
-          css = `0|0|${window.innerWidth}|${window.innerHeight}|0`; // 橫放全螢幕：鋪滿整個視窗
+          css = `0|0|${window.innerWidth / pz}|${window.innerHeight / pz}|0`; // 橫放全螢幕：鋪滿整個視窗
         } else if (tr.mode !== "audio" && slot && slot.isConnected) {
           const r = slot.getBoundingClientRect();
           // 跟著頁面捲動：影片只露出「頁面捲動區」裡看得到的部分（不蓋到上方工具列與下方選單）。
@@ -236,11 +238,11 @@ export function PlayerLayer() {
             const sr = sc.getBoundingClientRect();
             const cutT = Math.max(0, sr.top - r.top);
             const cutB = Math.max(0, r.bottom - sr.bottom);
-            clip = cutT + cutB >= r.height ? "inset(100%)" : cutT || cutB ? `inset(${cutT}px 0 ${cutB}px 0)` : "none";
+            clip = cutT + cutB >= r.height ? "inset(100%)" : cutT || cutB ? `inset(${cutT / pz}px 0 ${cutB / pz}px 0)` : "none";
           }
           if (sn.collapsed) engine.setCollapsed(false); // 回到課程頁：小圓圖還原
           prefApplied.current = false;
-          if (r.width > 0) css = `${r.left}|${r.top}|${r.width}|${r.height}|0`;
+          if (r.width > 0) css = `${r.left / pz}|${r.top / pz}|${r.width / pz}|${r.height / pz}|0`;
         } else if (tr.mode === "audio" && sn.slotKey === tr.key) {
           // 純音檔在課程頁：控制列在頁面上，沒有迷你小視窗（離開頁面才有）。
           prefApplied.current = false;
@@ -254,7 +256,7 @@ export function PlayerLayer() {
             if (want !== sn.collapsed) engine.setCollapsed(want);
           }
           const m = miniRect();
-          if (m && tr.mode !== "audio") css = `${m.left}|${m.top}|${m.width}|${m.height}|${sn.collapsed ? 5 : 4}`; // 純音檔沒有影片畫面，小視窗自己放封面
+          if (m && tr.mode !== "audio") css = `${m.left / pz}|${m.top / pz}|${m.width / pz}|${m.height / pz}|${sn.collapsed ? 5 : 4}`; // 純音檔沒有影片畫面，小視窗自己放封面
         }
       }
       if (sn.switching && nextMini === "on") nextMini = "fade"; // 換章節的空檔：小視窗不顯示（聲音照常播）
