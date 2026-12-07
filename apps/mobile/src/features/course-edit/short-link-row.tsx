@@ -22,9 +22,9 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
   const { invalidate } = useSession();
   const [busy, setBusy] = useState(false);
   const cur = list.data?.find((x) => x.series === series)?.childUrl ?? "number";
-  const pick = async (next: "number" | "year") => {
+  const pick = async (next: "number" | "year" | "month") => {
     if (next === cur || busy) return;
-    const ok = await confirmSheet({ title: "改變子課程網址的編號方式", message: `「${series}」系列底下所有課程的網址最末端會一起改成${next === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}。舊網址仍然有效。`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    const ok = await confirmSheet({ title: "改變子課程網址的編號方式", message: `「${series}」系列底下所有課程的網址最末端會一起改成${next === "month" ? "活動年月（例：/202611）" : next === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}。舊網址仍然有效。`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
     if (!ok) return;
     setBusy(true);
     try {
@@ -32,7 +32,7 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
       list.reload();
       invalidate();
       onChanged?.();
-      flashText(next === "year" ? "已改用活動年份" : "已改用依序數字");
+      flashText(next === "month" ? "已改用活動年月" : next === "year" ? "已改用活動年份" : "已改用依序數字");
     } catch (e) {
       flashText((e as Error).message);
     } finally {
@@ -42,8 +42,8 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
   return (
     <View style={{ gap: space.xs }}>
       <AppText variant="callout" style={{ fontWeight: "800" }}>子課程網址最末端</AppText>
-      <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }]} value={cur} onChange={(k) => void pick(k)} />
-      <AppText variant="caption" tone="muted">{`整個「${series}」系列一致：${cur === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有活動日期的課程用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+      <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "month" as const, label: "活動年月" }]} value={cur} onChange={(k) => void pick(k)} />
+      <AppText variant="caption" tone="muted">{`整個「${series}」系列一致：${cur === "month" ? "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有日期的課程用數字）" : cur === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有活動日期的課程用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
     </View>
   );
 }

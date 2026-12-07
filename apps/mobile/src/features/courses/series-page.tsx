@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { router } from "expo-router";
 import { Animated, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
-import { api, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
+import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
 import { SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
@@ -99,7 +99,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -179,6 +179,17 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                     </AppText>
                   </View>
                   <Switch value={settings.showInAll(series)} disabled={busy} onValueChange={(v) => saveSettings({ showInAll: v }, v ? "已顯示在所有系列" : "已從所有系列隱藏")} trackColor={{ true: c.accent, false: c.border }} accessibilityLabel="顯示在所有系列" />
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="callout" style={{ fontWeight: "700" }}>
+                      整個系列的指導單位：寰宇總部
+                    </AppText>
+                    <AppText variant="caption" tone="muted">
+                      打開後，這個系列新舊所有課程的指導單位一律是「寰宇總部」，課程自己改不掉（也會用系列短網址）。
+                    </AppText>
+                  </View>
+                  <Switch value={settings.guidanceOf(series) === HQ_UNIT} disabled={busy} onValueChange={(v) => saveSettings({ guidanceUnit: v ? HQ_UNIT : "" }, v ? "整個系列指導單位已設為寰宇總部" : "已取消系列指導單位（課程各自設定）")} trackColor={{ true: c.accent, false: c.border }} accessibilityLabel="整個系列的指導單位：寰宇總部" />
                 </View>
                 <Field label="系列標題（只改顯示的名稱）" value={titleDraft ?? shownTitle} onChange={setTitleDraft} placeholder={series} />
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}

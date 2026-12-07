@@ -118,7 +118,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/course-urls\/backfill$/,
     async (ctx) => {
       const s = requireSuperAdmin(ctx);
-      const n = await backfillCourseUrls(ctx);
+      const n = await backfillCourseUrls(ctx.db);
       await audit(ctx.db, s.sub, "course_url.backfill", "course", "all", String(n)).run();
       return { total: n };
     },

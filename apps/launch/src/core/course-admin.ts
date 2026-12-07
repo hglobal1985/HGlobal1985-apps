@@ -1,6 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { kickFilePhotos } from "../block-photos.ts";
-import { romanizeName, romanizeTitle } from "../romanize.ts";
 import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
@@ -91,10 +90,6 @@ export async function centerSlugMap(db: D1Database): Promise<Map<string, string>
   return new Map(results.map((r) => [centerKey(r.value), r.slug]));
 }
 
-/**
- * 課程專屬網址：learn.hglobal1985.com/中心縮寫/英譯主講人-1。條件：有主講人、主辦中心已設定短網址；一旦產生就固定。
- * 編號＝同一主辦中心＋同一英譯姓名已有的最大編號 + 1（從 1 開始，不補零，需要時自然增加位數）。
- */
 /** 續播的起點秒數：登入者這一堂還沒看完、上次停在區間中間才回傳；否則 null（從頭播）。 */
 export async function resumePoint(ctx: Ctx, lessonId: string, start: number, end: number | null): Promise<number | null> {
   const s = ctx.session;
@@ -144,14 +139,14 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
 
 /**
  * 系列底下「子課程頁」網址最末端的編號（mat_url，杜杜龍 2026-12-07）：網址一律是「系列縮寫/編號」（例 /Travel/4）。
- * 編號方式由系列設定 child_url_mode 決定、同系列一致：number＝依序數字（同系列從 1 開始，補號依活動日期、建立時間排序，已用掉的跳過）；
+* 編號方式由系列設定 child_url_mode 決定、同系列一致：month＝活動年月（202611，同月第二個以後 -2）；number＝依序數字（同系列從 1 開始，補號依活動日期、建立時間排序，已用掉的跳過）；
  * year＝活動年份（同年第二個以後加 -2、-3；沒有活動日期的改用數字）。只補「自己沒有編號」的課程（清單卡、一般課程都算）；手動取名的不動。
  */
 const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
-export type ChildUrlMode = "number" | "year";
+export type ChildUrlMode = "number" | "year" | "month";
 export async function childUrlMode(db: D1Database, series: string): Promise<ChildUrlMode> {
   const r = await db.prepare("SELECT child_url_mode AS m FROM series_settings WHERE series = ?").bind(series).first<{ m: string }>().catch(() => null);
-  return r?.m === "year" ? "year" : "number";
+  return r?.m === "year" ? "year" : r?.m === "month" ? "month" : "number";
 }
 async function usedMats(db: D1Database, series: string, exceptId: string): Promise<Set<string>> {
   const used = new Set<string>(RESERVED_MAT);
@@ -165,15 +160,23 @@ const smallestFree = (used: Set<string>): string => {
   return String(n);
 };
 /** 這門課依系列的編號方式該得到的網址最末端。 */
-/** 活動年份：優先用活動日期；清單卡常沒有日期，改用標題裡的西元年（例「2017年…」）。 */
-export function yearOfCourse(eventStart: string | null, title: string | null): string | undefined {
-  return /^(\d{4})-/.exec(eventStart ?? "")?.[1] ?? /(?:^|[^\d])((?:19|20)\d{2})(?!\d)/.exec(title ?? "")?.[1];
+/** 活動年月：優先用活動日期；清單卡常沒有日期，改用標題裡的「2026年11月」「2017年」（西元年）。 */
+export function yearMonthOfCourse(eventStart: string | null, title: string | null): { y?: string; m?: string } {
+  const d = /^(\d{4})-(\d{2})/.exec(eventStart ?? "");
+  if (d) return { y: d[1], m: d[2] };
+  const t = title ?? "";
+  const y = /(?:^|[^\d])((?:19|20)\d{2})(?!\d)/.exec(t)?.[1];
+  const mm = y ? new RegExp(`${y}\\s*年\\s*(\\d{1,2})\\s*月`).exec(t)?.[1] : undefined;
+  return { y, m: mm && Number(mm) >= 1 && Number(mm) <= 12 ? mm.padStart(2, "0") : undefined };
 }
+export const yearOfCourse = (eventStart: string | null, title: string | null): string | undefined => yearMonthOfCourse(eventStart, title).y;
 function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | null, title: string | null = null): string {
-  const y = yearOfCourse(eventStart, title);
-  if (mode === "year" && y) {
-    let name = y;
-    for (let i = 2; used.has(name); i++) name = `${y}-${i}`;
+  const { y, m } = yearMonthOfCourse(eventStart, title);
+  const stamp = mode === "year" ? y : mode === "month" && y && m ? `${y}${m}` : undefined; // month 缺月份時退回年份
+  const base = stamp ?? (mode === "month" ? y : undefined);
+  if (base) {
+    let name = base;
+    for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
     return name;
   }
   return smallestFree(used);
@@ -221,20 +224,6 @@ export async function applyChildMode(db: D1Database, series: string, mode: Child
   return changed.length;
 }
 
-/** 12/07 稍早自動產生的「卡片名稱英譯」縮寫 → 改成數字，舊縮寫存成別名（舊網址永遠有效）。只動「剛好等於標題英譯」的，手動取名的不動。 */
-async function convertAutoMat(db: D1Database, row: { id: string; title: string; series: string; mat_url: string }): Promise<boolean> {
-  if (/^\d+$/.test(row.mat_url)) return false;
-  const base = romanizeTitle(row.title).toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "") || "list";
-  const m = row.mat_url.toLowerCase();
-  if (m !== base && !new RegExp(`^${base.replace(/[^a-z0-9-]/g, "")}-\\d+$`).test(m)) return false;
-  const next = pickMat(await childUrlMode(db, row.series), await usedMats(db, row.series, row.id), null);
-  await db.batch([
-    db.prepare("INSERT OR IGNORE INTO material_url_aliases (series, name, course_id) VALUES (?, ?, ?)").bind(row.series, row.mat_url, row.id),
-    db.prepare("UPDATE courses SET mat_url = ? WHERE id = ? AND mat_url = ?").bind(next, row.id, row.mat_url),
-  ]);
-  return true;
-}
-
 /** 補齊（與轉成數字）清單卡的卡片名稱縮寫（排程每 10 分鐘跑；一次最多 40 張）。 */
 export async function backfillMatUrls(db: D1Database): Promise<number> {
   let n = 0;
@@ -250,67 +239,82 @@ export async function backfillMatUrls(db: D1Database): Promise<number> {
     ]);
     n++;
   }
-  // 已設成「活動年份」的系列：補排還是數字的（例如清單卡沒有活動日期、靠標題年份）。沒有變動就是 0，不傷資料。
-  const yearSeries = await db.prepare("SELECT series FROM series_settings WHERE child_url_mode = 'year' LIMIT 30").all<{ series: string }>().catch(() => ({ results: [] as { series: string }[] }));
-  for (const r of yearSeries.results) {
-    const hasNum = await db.prepare("SELECT 1 AS x FROM courses WHERE series = ? AND mat_url GLOB '[0-9]*' AND mat_url NOT GLOB '*[^0-9]*' AND mat_url NOT GLOB '[12][0-9][0-9][0-9]' LIMIT 1").bind(r.series).first();
-    if (hasNum) n += await applyChildMode(db, r.series, "year");
-  }
-  const old = await db.prepare("SELECT id, title, series, mat_url FROM courses WHERE is_list = 1 AND mat_url IS NOT NULL AND mat_url NOT GLOB '[0-9]*' AND series <> '' ORDER BY created_at, id LIMIT 60").all<{ id: string; title: string; series: string; mat_url: string }>();
-  for (const r of old.results) if (await convertAutoMat(db, r)) n++;
+  // 已設成「活動年份／年月」的系列：補排還是數字的（例如清單卡沒有活動日期、靠標題年份）。沒有變動就是 0，不傷資料。
+  const stamped = await db.prepare("SELECT series, child_url_mode AS m FROM series_settings WHERE child_url_mode IN ('year','month') LIMIT 30").all<{ series: string; m: string }>().catch(() => ({ results: [] as { series: string; m: string }[] }));
+  for (const r of stamped.results) n += await applyChildMode(db, r.series, r.m === "month" ? "month" : "year");
   return n;
 }
 
+/** 課程流水號（/course/編號 用，全站從 1 起）：還沒有的補上最大號+1。 */
+export async function ensureCourseNo(db: D1Database, courseId: string): Promise<void> {
+  try {
+    await db.prepare("UPDATE courses SET course_no = (SELECT COALESCE(MAX(course_no), 0) + 1 FROM courses) WHERE id = ? AND course_no IS NULL").bind(courseId).run();
+  } catch {
+    /* 撞號等下次 */
+  }
+}
+
+/**
+ * 課程網址（杜杜龍 2026-12-07，取代舊的羅馬拼音命名：已撤銷，不再用主講人或課程名稱產生網址）：
+ * ① 系列有短網址 → /系列縮寫/編號（mat_url，見 ensureMatUrl）；② 沒有系列短網址但有主辦中心 → /中心縮寫/編號（url_name＝數字，每個中心各自從 1 起）；
+ * ③ 都沒有（孤兒）→ /course/編號（course_no）。舊網址（羅馬拼音、/hq/…）存成別名，永遠打得開。
+ */
 export async function ensureCourseUrl(ctx: Ctx, courseId: string): Promise<void> {
   await ensureMatUrl(ctx.db, courseId);
+  await ensureCourseNo(ctx.db, courseId);
+  await applySeriesGuidance(ctx.db, courseId);
   try {
-    const c = await ctx.db.prepare("SELECT teacher, title, no_speaker, host_center_key, url_name FROM courses WHERE id = ?").bind(courseId).first<{ teacher: string | null; title: string; no_speaker: number; host_center_key: string | null; url_name: string | null }>();
-    // 專屬網址的名字：有主講人＝主講人英譯；勾了「無」＝課程名稱英譯（杜杜龍 2026-11-19）。
-    if (!c || c.url_name || (c.no_speaker !== 1 && !c.teacher?.trim())) return;
-    // 有主辦中心：要用中心的縮寫（中心還沒設定縮寫就先不產生）；沒有主辦中心（總部）：用保留縮寫 hq。
-    if (c.host_center_key && !(await centerSlugMap(ctx.db)).has(c.host_center_key)) return;
-    const base = c.no_speaker === 1 ? romanizeTitle(c.title) : romanizeName(c.teacher ?? "");
-    if (!base) return;
-    const like = `${base.replace(/[%_\\]/g, "")}-%`;
-    const used = c.host_center_key
-      ? await ctx.db.prepare("SELECT url_name FROM courses WHERE host_center_key = ? AND url_name LIKE ? ESCAPE '\\'").bind(c.host_center_key, like).all<{ url_name: string }>()
-      : await ctx.db.prepare("SELECT url_name FROM courses WHERE host_center_key IS NULL AND url_name LIKE ? ESCAPE '\\'").bind(like).all<{ url_name: string }>();
-    const olds = await ctx.db.prepare("SELECT url_name FROM course_url_aliases WHERE scope = ? AND url_name LIKE ? ESCAPE '\\'").bind(c.host_center_key ? centerKey(c.host_center_key) : "", like).all<{ url_name: string }>().catch(() => ({ results: [] as { url_name: string }[] }));
-    let max = 0;
-    for (const r of [...used.results, ...olds.results]) {
-      const m = /-(\d+)$/.exec(r.url_name);
-      if (m && r.url_name.slice(0, -m[0].length) === base) max = Math.max(max, Number(m[1]));
-    }
-    await ctx.db.prepare("UPDATE courses SET url_name = ? WHERE id = ? AND url_name IS NULL").bind(`${base}-${max + 1}`, courseId).run();
+    const c = await ctx.db.prepare("SELECT host_center_key, url_name FROM courses WHERE id = ?").bind(courseId).first<{ host_center_key: string | null; url_name: string | null }>();
+    if (!c || c.url_name || !c.host_center_key) return;
+    if (!(await centerSlugMap(ctx.db)).has(c.host_center_key)) return; // 中心還沒設定縮寫就先不產生
+    await numberCenterCourse(ctx.db, courseId, c.host_center_key);
   } catch {
     /* 不影響儲存 */
   }
 }
+async function numberCenterCourse(db: D1Database, courseId: string, hostKey: string): Promise<void> {
+  const used = new Set<string>();
+  const a = await db.prepare("SELECT url_name AS n FROM courses WHERE host_center_key = ? AND url_name IS NOT NULL AND id <> ? UNION SELECT url_name FROM course_url_aliases WHERE scope = ? AND course_id <> ?").bind(hostKey, courseId, centerKey(hostKey), courseId).all<{ n: string }>();
+  for (const r of a.results) used.add(String(r.n).toLowerCase());
+  await db.prepare("UPDATE courses SET url_name = ? WHERE id = ? AND url_name IS NULL").bind(smallestFree(used), courseId).run();
+}
 
-/** 補齊全站（或某個主辦中心）還沒有專屬網址的課程，依建立時間編號。 */
-export async function backfillCourseUrls(ctx: Ctx, centerKeyOnly?: string): Promise<number> {
-  // 把舊的補零編號（-001）改成不補零（-1）；撞名就略過。
+/** 系列有設定「指導單位」→ 這門課強制一致（新增、修改課程都會經過這裡）。 */
+export async function applySeriesGuidance(db: D1Database, courseId: string): Promise<void> {
   try {
-    const old = await ctx.db.prepare("SELECT id, url_name FROM courses WHERE url_name GLOB '*-0[0-9]*'").all<{ id: string; url_name: string }>();
-    for (const r of old.results) {
-      const m = /^(.*-)(\d+)$/.exec(r.url_name);
-      if (!m) continue;
-      try {
-        await ctx.db.prepare("UPDATE courses SET url_name = ? WHERE id = ?").bind(`${m[1]}${Number(m[2])}`, r.id).run();
-      } catch {
-        /* 撞名略過 */
-      }
-    }
+    await db.prepare("UPDATE courses SET guidance_unit = (SELECT g.guidance_unit FROM series_settings g WHERE g.series = courses.series AND g.guidance_unit <> '') WHERE id = ? AND series IN (SELECT series FROM series_settings WHERE guidance_unit <> '') AND guidance_unit <> (SELECT g.guidance_unit FROM series_settings g WHERE g.series = courses.series)").bind(courseId).run();
   } catch {
-    /* 不影響補網址 */
+    /* 不影響儲存 */
   }
-  const { results } = await ctx.db
-    .prepare(`SELECT id FROM courses WHERE url_name IS NULL AND (teacher <> '' OR no_speaker = 1)${centerKeyOnly ? " AND host_center_key = ?" : ""} ORDER BY created_at, id`)
-    .bind(...(centerKeyOnly ? [centerKeyOnly] : []))
-    .all<{ id: string }>();
-  for (const r of results) await ensureCourseUrl(ctx, r.id);
-  const left = await ctx.db.prepare("SELECT COUNT(*) AS n FROM courses WHERE url_name IS NOT NULL").first<{ n: number }>();
-  return left?.n ?? 0;
+}
+/** 設定系列指導單位後，同系列新舊課程一起改。回傳改了幾門。 */
+export async function applySeriesGuidanceAll(db: D1Database, series: string): Promise<number> {
+  const r = await db.prepare("UPDATE courses SET guidance_unit = (SELECT guidance_unit FROM series_settings WHERE series = ?1) WHERE series = ?1 AND guidance_unit <> (SELECT guidance_unit FROM series_settings WHERE series = ?1) AND (SELECT guidance_unit FROM series_settings WHERE series = ?1) <> ''").bind(series).run();
+  return r.meta?.changes ?? 0;
+}
+
+/**
+ * 補齊、轉換課程網址（排程每 10 分鐘跑；一次最多 60 門）：
+ * ① 舊的羅馬拼音網址（url_name 不是純數字）→ 存成別名，中心課程改成中心內的數字；沒有中心的（hq/…）只留別名、改走 /course/編號；
+ * ② 有主辦中心但還沒網址的補數字；③ 補課程流水號。
+ */
+export async function backfillCourseUrls(db: D1Database): Promise<number> {
+  let n = 0;
+  const old = await db.prepare("SELECT id, url_name, host_center_key FROM courses WHERE url_name IS NOT NULL AND url_name GLOB '*[^0-9]*' ORDER BY created_at, id LIMIT 60").all<{ id: string; url_name: string; host_center_key: string | null }>();
+  for (const r of old.results) {
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO course_url_aliases (scope, url_name, course_id) VALUES (?, ?, ?)").bind(r.host_center_key ? centerKey(r.host_center_key) : "", r.url_name, r.id),
+      db.prepare("UPDATE courses SET url_name = NULL WHERE id = ?").bind(r.id),
+    ]);
+    if (r.host_center_key) await numberCenterCourse(db, r.id, r.host_center_key);
+    n++;
+  }
+  const slugs = await centerSlugMap(db);
+  const need = await db.prepare("SELECT id, host_center_key FROM courses WHERE url_name IS NULL AND host_center_key IS NOT NULL AND (mat_url IS NULL OR series = '' OR series NOT IN (SELECT value FROM short_links WHERE kind = 'series')) ORDER BY created_at, id LIMIT 60").all<{ id: string; host_center_key: string }>();
+  for (const r of need.results) if (slugs.has(r.host_center_key)) { await numberCenterCourse(db, r.id, r.host_center_key); n++; }
+  const noNo = await db.prepare("SELECT id FROM courses WHERE course_no IS NULL ORDER BY created_at, id LIMIT 60").all<{ id: string }>();
+  for (const r of noNo.results) { await ensureCourseNo(db, r.id); n++; }
+  return n;
 }
 
 /** 主辦中心：主辦單位裡第一個不是總部的名稱。 */

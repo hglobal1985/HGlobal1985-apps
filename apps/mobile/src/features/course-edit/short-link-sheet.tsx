@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { api, HQ_UNIT, type CourseDetail, type SeriesSetting } from "@/api/client";
+import { coursePath } from "@/lib/course-path";
 import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -37,15 +38,15 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const [matUrl, setMatUrl] = useState<string | null>(null);
   const [adv, setAdv] = useState(false);
   const settings = useApi<SeriesSetting[]>("/series-settings");
-  const seriesMode: "number" | "year" = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
+  const seriesMode: "number" | "year" | "month" = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
   const isCustomNow = !!course.matUrl && !/^\d+(-\d+)?$/.test(course.matUrl); // 手動取名的（不是數字、年份）
   const [wantCustom, setWantCustom] = useState<boolean | null>(null); // null＝還沒動過，照目前存的
   const custom = wantCustom ?? isCustomNow;
-  const tab: "number" | "year" | "custom" = custom ? "custom" : seriesMode;
-  const pickTab = async (k: "number" | "year" | "custom") => {
+  const tab: "number" | "year" | "month" | "custom" = custom ? "custom" : seriesMode;
+  const pickTab = async (k: "number" | "year" | "month" | "custom") => {
     if (k === tab || busy) return;
     if (k === "custom") return setWantCustom(true);
-    const ok = await confirmSheet({ title: "改成自動編號", message: `「${course.series}」系列的網址最末端會統一用${k === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}，這張卡也會自動改。舊網址仍然有效。${isCustomNow ? "這張卡原本自訂的名稱會被取代（舊網址仍可用）。" : ""}`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    const ok = await confirmSheet({ title: "改成自動編號", message: `「${course.series}」系列的網址最末端會統一用${k === "month" ? "活動年月（例：/202611）" : k === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}，這張卡也會自動改。舊網址仍然有效。${isCustomNow ? "這張卡原本自訂的名稱會被取代（舊網址仍可用）。" : ""}`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
     if (!ok) return;
     setBusy(true);
     setError(null);
@@ -56,7 +57,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
       setMatUrl(null);
       settings.reload();
       changed();
-      flashText(k === "year" ? "已改用活動年份" : "已改用依序數字");
+      flashText(k === "month" ? "已改用活動年月" : k === "year" ? "已改用活動年份" : "已改用依序數字");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -71,8 +72,8 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const m = matUrl ?? curMat;
   const dirty = s !== curSeries || m !== curMat;
   const full = s && m ? `https://${host()}/${s}/${m}` : "";
-  const nowPath = course.pagePath ?? course.shortPath; // 這門課自己的網址（不是系列頁／中心頁）
-  const nowUrl = nowPath ? `https://${host()}/${nowPath}` : `https://${host()}/course/${course.id}`;
+  const nowPath = course.pagePath ?? null; // 這門課自己的網址（不是系列頁／中心頁）
+  const nowUrl = `https://${host()}${coursePath(course)}`;
 
   const save = async () => {
     // 更換「已經有的」系列縮寫是高度危險動作（杜杜龍 2026-12-07）：要打 ok 才能儲存。
@@ -114,7 +115,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
               <AppText variant="caption" tone="muted">這張卡現在的網址</AppText>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                 <AppText variant="callout" style={{ flex: 1, minWidth: 0, fontWeight: "700", ...URL_WRAP_STYLE }}>{breakAtSlash(nowUrl)}</AppText>
-                <Pressable accessibilityRole="button" accessibilityLabel="分享這個網址" onPress={() => void shareLink(course.title, nowPath ? `/${nowPath}` : `/course/${course.id}`).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel="分享這個網址" onPress={() => void shareLink(course.title, coursePath(course)).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
                   <ShareIcon size={22} color={c.text} />
                 </Pressable>
               </View>
@@ -132,15 +133,15 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                 </View>
                 <Field label={`① 系列縮寫（整個「${course.series}」系列共用的前段）`} value={s} onChange={(v) => setSeriesSlug(clean(v))} placeholder="例如：amway（留空＝自動產生）" />
                 <AppText variant="caption" tone="muted">改這一段，同系列所有卡的網址前段都會一起換；舊的縮寫仍然有效。</AppText>
-                <AppText variant="callout" style={{ fontWeight: "800" }}>② 最末端（三選一）</AppText>
-                <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "custom" as const, label: "自訂" }]} value={tab} onChange={(k) => void pickTab(k)} />
+                <AppText variant="callout" style={{ fontWeight: "800" }}>② 最末端（四選一）</AppText>
+                <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "month" as const, label: "活動年月" }, { key: "custom" as const, label: "自訂" }]} value={tab} onChange={(k) => void pickTab(k)} />
                 {custom ? (
                   <>
                     <Field label="自訂名稱（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：vip、more" />
                     <AppText variant="caption" tone="muted">只有這張卡用自訂名稱，同系列其他卡不受影響。</AppText>
                   </>
                 ) : (
-                  <AppText variant="caption" tone="muted">{`整個「${course.series}」系列一致、由系統自動編：${tab === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+                  <AppText variant="caption" tone="muted">{`整個「${course.series}」系列一致、由系統自動編：${tab === "month" ? "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有日期的用數字）" : tab === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
                 )}
                 <View style={{ gap: 2 }}>
                   <AppText variant="caption" tone="muted">儲存後的完整網址</AppText>

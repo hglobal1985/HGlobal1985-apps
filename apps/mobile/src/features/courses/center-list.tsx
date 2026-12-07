@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
 import { router } from "expo-router";
+import { courseInvitePath } from "@/lib/course-path";
 import { Image, StyleSheet, View } from "react-native";
 import { resolveUrl, type CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
@@ -40,7 +41,7 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
   const img = course.coverUrl || course.edmUrl;
   const date = course.eventStart && !course.isList ? eventDays(course.eventStart, course.eventEnd) : undefined;
   const who = [course.teacher, course.teacherRankName].filter(Boolean).join(" ");
-  const share = () => shareLink(course.title, (course.pagePath ?? course.shortPath) ? `/${course.pagePath ?? course.shortPath}` : `/course/${course.id}`, course.isList ? undefined : { teacher: course.teacher, teacherTitle: course.teacherTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
+  const share = () => shareLink(course.title, courseInvitePath(course), course.isList ? undefined : { teacher: course.teacher, teacherTitle: course.teacherTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
   return (
     <CompactRow
       faded={course.materialCount === 0}

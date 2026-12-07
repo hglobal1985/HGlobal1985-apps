@@ -1,5 +1,4 @@
 /** 行動大學 API 共用核心：課程資料：課程清單、課程頁、報名狀態（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { HQ_SLUG } from "../short-links.ts";
 import { HQ_UNIT, type CourseSummary, type Rank, VIEW_SCOPES, type ViewScope, zoneOf } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { sharerCourseIds } from "./sharers.ts";
@@ -32,6 +31,7 @@ export type CourseRow = {
   chapter_n: number;
   url_name: string | null;
   mat_url: string | null;
+  course_no: number | null;
   free_from: string | null;
   free_until: string | null;
   review_group_id: string | null;
@@ -90,9 +90,11 @@ export const materialLike = (r: { invite_only: number; is_list: number; chapter_
 /** 同一個判斷的 SQL 版（FROM courses 的查詢用）。 */
 export const MATERIAL_LIKE_SQL = `(invite_only = 0 AND (is_list = 1 OR (NOT EXISTS (SELECT 1 FROM lessons ch WHERE ch.course_id = courses.id AND ch.kind = 'chapter') AND price_twd = 0 AND price_tba <> 1 AND COALESCE(event_start, '') = '' AND COALESCE(event_end, '') = '')))`;
 
-/** 這一堂課自己的專屬網址（舊規則）：清單卡＝系列縮寫/卡片名稱；其餘＝中心縮寫（總部 hq）/英譯姓名-編號。 */
+/** 這一堂課唯一的網址（杜杜龍 2026-12-07）：系列有短網址＝系列縮寫/編號；沒有但有主辦中心＝中心縮寫/編號；都沒有＝null（用 /course/流水號）。 */
 function pagePathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string> }): string | null {
-  return row.mat_url && row.series && ctx.seriesSlugs?.get(row.series) ? `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}` : row.url_name ? (row.host_center_key ? (ctx.centerSlugs?.get(row.host_center_key) ? `${ctx.centerSlugs.get(row.host_center_key)}/${row.url_name}` : null) : `${HQ_SLUG}/${row.url_name}`) : null;
+  if (row.mat_url && row.series && ctx.seriesSlugs?.get(row.series)) return `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}`;
+  const cs = row.url_name && row.host_center_key ? ctx.centerSlugs?.get(row.host_center_key) : null;
+  return cs ? `${cs}/${row.url_name}` : null;
 }
 /**
  * 短網址只有一層（杜杜龍 2026-12-06）：清單卡維持「系列縮寫/卡片名稱」；課程卡＝有勾「指導單位：寰宇總部」且有系列短網址 → 系列縮寫，
@@ -117,7 +119,7 @@ function invitePathOf(row: CourseRow, ctx: { singleSeries?: Set<string>; seriesS
   return slug && ctx.singleSeries?.has(row.series) ? slug : null;
 }
 
-export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, c.teacher, c.teacher_rank, c.teacher_title, c.no_speaker, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
+export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, c.teacher, c.teacher_rank, c.teacher_title, c.no_speaker, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.course_no, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS lesson_count,
   (SELECT COALESCE(SUM(duration_minutes), 0) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS total_minutes,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1))) AND l.duration_minutes = 0) AS zero_minute_lessons,
@@ -217,6 +219,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     pagePath: pagePathOf(row, ctx),
     invitePath: invitePathOf(row, ctx),
     matUrl: row.mat_url,
+    no: row.course_no,
     createdAt: row.created_at,
     hostCenter: hostCenterOf(row.host_unit),
     hostCenterKey: row.host_center_key,

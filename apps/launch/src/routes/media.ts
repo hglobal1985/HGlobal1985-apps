@@ -1,8 +1,7 @@
 /** 行動大學 API 路由：圖片與相簿：封面、相簿、縮圖、短網址、圖片資訊（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { reserveThumb, thumbUsage } from "../thumb-quota.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
-import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE } from "../short-links.ts";
-import { urlNameVariants } from "../romanize.ts";
+import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE, urlNameVariants } from "../short-links.ts";
 import { type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS } from "../contract.ts";
 import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
 import { centerKey, centerList } from "../central.ts";
@@ -129,7 +128,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       // 食譜短網址：/icook/001（前綴在「設定 › 分享預設值」；舊前綴也認得）→ 食譜編號。
       const rp = await recipeByShortPath(ctx.db, slug!, name!);
       if (rp) return { recipeId: rp };
-      // 課程專屬網址：中心縮寫（或總部 hq）+ 英譯姓名-編號 → 課程編號。網址不分大小寫。
+      // 課程專屬網址：中心縮寫（或舊的總部 hq）+ 編號（或舊的羅馬拼音別名）→ 課程編號。網址不分大小寫。
       // 素材的第二層網址：系列縮寫 + 素材名稱 → 素材編號（改名前的舊名稱也認得）。
       // 系列與中心的縮寫（含改名前的舊縮寫）一次同時查好（杜杜龍 2026-12-04 健康檢查：以前依序查 4 次資料庫，課程網址要多等）。
       const isHq = slug.toLowerCase() === HQ_SLUG;
@@ -159,6 +158,15 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (alias) return { courseId: alias.course_id };
       }
       return fail(404, "not_found", "找不到這個網址");
+    },
+  ],
+  [
+    "GET",
+    /^\/course-no\/(\d{1,9})$/,
+    async (ctx, [no]) => {
+      // /course/流水號（沒有系列／中心網址的課程）→ 課程編號。
+      const row = await ctx.db.prepare("SELECT id FROM courses WHERE course_no = ?").bind(Number(no)).first<{ id: string }>();
+      return row ? { courseId: row.id } : fail(404, "not_found", "找不到這個網址");
     },
   ],
   [
@@ -640,7 +648,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         audit(ctx.db, s.sub, "short_link.set", "short_link", kind, `${value} → ${slug}`),
       ]);
       // 中心縮寫設定好了：補上這個中心還沒有專屬網址的課程。
-      if (kind === "center") await backfillCourseUrls(ctx, centerKey(value));
+      if (kind === "center") await backfillCourseUrls(ctx.db);
       return listShortLinks(ctx);
     },
   ],

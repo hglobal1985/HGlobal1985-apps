@@ -173,11 +173,11 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
       {/* 教材卡只剩一種（杜杜龍 2026-11-20）：主講人、日期、套裝課程欄位一律都有。 */}
       {(
         <>
-          {/* 沒有主講人（杜杜龍 2026-11-19）：勾「無」＝主講人、獎銜、職稱三個欄位隱藏並清空，專屬網址改用課程名稱的英譯＋編號。 */}
+          {/* 沒有主講人（杜杜龍 2026-11-19）：勾「無」＝主講人、獎銜、職稱三個欄位隱藏並清空。 */}
           <Check label="無（這門課沒有主講人、獎銜、職稱）" value={f.noSpeaker} onChange={(v) => setF((x) => ({ ...x, noSpeaker: v, ...(v ? { teacher: "", teacherRank: "", teacherTitle: "" } : {}) }))} />
           {f.noSpeaker ? (
             <AppText variant="caption" tone="muted">
-              分享用的短網址會用課程名稱的英譯加上編號。
+              這門課沒有主講人，畫面不顯示主講人、獎銜、職稱。
             </AppText>
           ) : (
             <>
@@ -595,7 +595,7 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
   return (
     <Card style={{ paddingVertical: 0 }}>
       {/* 短網址（杜杜龍 2026-11-26）：只有超級管理員看得到，設定頁的「短網址」照舊保留、兩邊同步。 */}
-      {isSuperAdmin(member) ? <ListRow icon="link-outline" title="短網址" subtitle={`只有超級管理員才會顯示・${(course.pagePath ?? course.shortPath) ? `/${course.pagePath ?? course.shortPath}` : "設定系列、中心、分類的短網址"}`} onPress={() => onOpen("shortlink")} /> : null}
+      {isSuperAdmin(member) ? <ListRow icon="link-outline" title="短網址" subtitle={`只有超級管理員才會顯示・${course.pagePath ? `/${course.pagePath}` : "設定系列、中心、分類的短網址"}`} onPress={() => onOpen("shortlink")} /> : null}
       <ListRow icon="create-outline" title="基本資料" subtitle={[course.title, course.teacher && `主講 ${course.teacher}`, course.category, course.series && `系列 ${course.series}`].filter(Boolean).join("・")} onPress={() => onOpen("basics")} />
       {/* 清單卡沒有時間地點與費用（一律公開免費）。 */}
       <ListRow icon="calendar-outline" title="時間與地點" subtitle={when} onPress={() => onOpen("when")} />

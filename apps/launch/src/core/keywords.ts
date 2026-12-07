@@ -1,5 +1,4 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { romanizeName, romanizeTitle } from "../romanize.ts";
 import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
 import { libraryNumber } from "../library.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
@@ -160,18 +159,7 @@ export async function updateCourseWith(ctx: Ctx, id: string, body: Record<string
     void reason;
   };
   if (newHost && newHost[1] !== cur.host_center_key) keepOld("host");
-  else {
-    // 主講人改了（或勾了「無」改用課程名稱）：專屬網址（/中心縮寫/英譯-編號）跟著換；英譯結果一樣（只是改錯字等）就不動。
-    const setVal = (col: string) => sets.find(([c]) => c === col)?.[1];
-    const noNow = (setVal("no_speaker") ?? cur.no_speaker) === 1;
-    const touched = sets.some(([c]) => c === "teacher" || c === "no_speaker" || (c === "title" && noNow));
-    if (touched && cur.url_name) {
-      const src = noNow ? String(setVal("title") ?? cur.title) : String(setVal("teacher") ?? cur.teacher ?? "");
-      const base = noNow ? romanizeTitle(src) : src.trim() ? romanizeName(src) : "";
-      const oldBase = cur.url_name.replace(/-\d+$/, "");
-      if (base && base.toLowerCase() !== oldBase.toLowerCase()) keepOld("name");
-    }
-  }
+
   const pick = (col: string, old: unknown) => (sets.find(([c]) => c === col) ?? [col, old])[1];
   // 付費課程的邀請碼：目前只有超級管理員能設定（杜杜龍 2026-11-20）；免費課程由有編輯權的人設定。
   if (sets.some(([c]) => c === "invite_code") && (Number(pick("price_twd", cur.price_twd)) > 0 || pick("price_tba", cur.price_tba) === 1) && !admin.roles.includes("super_admin")) fail(403, "invite_code_super_admin", "付費課程的邀請碼只有超級管理員可以設定");
