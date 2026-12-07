@@ -32,7 +32,7 @@ export const centerHeroFull = (winW: number, winH = 10000) => centerHeroSize(win
  * 它是蓋在捲動區上面的浮動層（Screen 的 hero），不會改變捲動區大小，所以課程很少時也不會閃動（修正於 2026-11-16）。
  * scrollY 是頁面捲動位移（Screen 的 scrollY）；縮放範圍剛好讓「照片下緣＝展開高度 − 捲動量」，內容第一列永遠接在照片下方。
  */
-export function CenterHero({ art, media = [], stats, title, onEditCover, inline = false }: { /** 封面輪播的照片與短影音（相簿）；沒有時用 art 單張首頁圖。 */ media?: CoverMediaItem[]; onEditCover?: () => void; stats: CoverStats; art?: { edmUrl: string; coverUrl?: string | null }; title: string; /** 放在一般內容裡（至尊模式中心卡，杜杜龍 2026-11-24）：寬度＝所在欄寬、16:10、圓角、不隨捲動縮小。 */ inline?: boolean }) {
+export function CenterHero({ art, media = [], stats, title, onEditCover, inline = false }: { /** 封面輪播的照片與短片（相簿）；沒有時用 art 單張首頁圖。 */ media?: CoverMediaItem[]; onEditCover?: () => void; stats: CoverStats; art?: { edmUrl: string; coverUrl?: string | null }; title: string; /** 放在一般內容裡（至尊模式中心卡，杜杜龍 2026-11-24）：寬度＝所在欄寬、16:10、圓角、不隨捲動縮小。 */ inline?: boolean }) {
   const { width: winW, height: winH } = useWindowDimensions();
   const thumb = useThumb();
   const [open, setOpen] = useState(false);

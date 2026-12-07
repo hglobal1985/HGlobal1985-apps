@@ -1,6 +1,7 @@
-import { createContext, createElement, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
+import { createContext, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
+import { Image, StyleSheet, View } from "react-native";
 import { useLayout } from "@/theme/layout";
+import { SoftBackdrop, useSoftInfo } from "@/ui/soft-backdrop";
 
 /**
  * 舞台最大寬度：預設＝手機 720、大螢幕用閱讀寬度（theme/layout.ts 的 readMax）；
@@ -51,15 +52,11 @@ export const STAGE_VIDEO_FIT = "contain" as const;
  * 放在 StageFrame（或任何有固定大小的框）裡；網頁用 CSS 模糊，App 用 blurRadius。
  */
 export function BlurredContain({ uri, label }: { uri: string; label?: string }) {
+  // 底圖一律用共用的超級模糊模組（杜杜龍 2026-12-07 統一：看不出內容、保留色彩漸層，模糊程度全站一致）。
+  const info = useSoftInfo(uri);
   return (
     <>
-      {Platform.OS === "web" ? (
-        // 網頁：react-native-web 的 Image 會吃掉 filter 與 blurRadius（杜杜龍 2026-12-07 回報背景沒有模糊），改用一般網頁元素直接套 CSS 模糊。
-        createElement("div", { "aria-hidden": true, style: { position: "absolute", inset: 0, backgroundImage: `url("${uri.replace(/"/g, "%22")}")`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px)", transform: "scale(1.25)" } })
-      ) : (
-        <Image source={{ uri }} blurRadius={40} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
-      )}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.15)" }]} />
+      <SoftBackdrop uri={uri} info={info} />
       <Image source={{ uri }} resizeMode="contain" style={StyleSheet.absoluteFill} accessibilityLabel={label} accessibilityIgnoresInvertColors />
     </>
   );

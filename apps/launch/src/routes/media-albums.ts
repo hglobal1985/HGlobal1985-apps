@@ -271,7 +271,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/cover-media\/video$/,
     async (ctx) => {
-      // 上傳一支短影音（在上傳者的瀏覽器內已依「設定 › 儲存空間管理 › 封面輪播與短影音」壓縮）。?kind&key&w&h&dur
+      // 上傳一支短片（在上傳者的瀏覽器內已依「設定 › 儲存空間管理 › 封面輪播與短片」壓縮）。?kind&key&w&h&dur
       const o = await requireCoverOwner(ctx);
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "檔案儲存空間尚未啟用");
       const cfg = (await loadConfig(ctx.db)).app;

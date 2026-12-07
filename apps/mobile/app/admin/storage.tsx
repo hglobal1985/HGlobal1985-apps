@@ -125,7 +125,7 @@ export default function StorageScreen() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const dirty = lim.imageMaxSide !== config.app.imageMaxSide || lim.imageQuality !== config.app.imageQuality || lim.centerMaxSide !== config.app.centerMaxSide || lim.centerQuality !== config.app.centerQuality || lim.edmMaxSide !== config.app.edmMaxSide || lim.edmQuality !== config.app.edmQuality || lim.albumFormat !== config.app.albumFormat || lim.albumQuality !== config.app.albumQuality || lim.albumScope !== config.app.albumScope;
-  // 封面輪播與短影音（杜杜龍 2026-11-21）：輪播秒數與影片壓縮規範放在一起，一次儲存。
+  // 封面輪播與短片（杜杜龍 2026-11-21）：輪播秒數與影片壓縮規範放在一起，一次儲存。
   const cvKeys = ["coverSec", "videoMaxHeight", "videoKbps", "videoFps", "videoMaxMb", "videoMaxSec"] as const;
   const cvOf = () => Object.fromEntries(cvKeys.map((k) => [k, config.app[k]])) as Record<(typeof cvKeys)[number], number>;
   const [cv, setCv] = useState(cvOf);
@@ -138,7 +138,7 @@ export default function StorageScreen() {
   useEffect(() => {
     if (data) setFs(data.fileSettings);
   }, [data]);
-  // 整頁只有一個「儲存」（杜杜龍 2026-11-26）：上傳／壓縮設定、封面輪播與短影音、教材檔案設定一起存。
+  // 整頁只有一個「儲存」（杜杜龍 2026-11-26）：上傳／壓縮設定、封面輪播與短片、教材檔案設定一起存。
   const fsDirty = !!fs && !!data && JSON.stringify(fs) !== JSON.stringify(data.fileSettings);
   const allDirty = dirty || cvDirty || fsDirty;
   const saveAll = async (): Promise<boolean> => {
@@ -176,7 +176,7 @@ export default function StorageScreen() {
           </AppText>
           <NoticeBox tone="info" text="圖片存檔格式只在下面「相簿照片」設定：相簿照片與上傳當教材的圖片，格式與畫質都套用那一組；其他圖片（封面、EDM…）固定存成 JPEG，品牌 logo 保留原格式。" />
           <FormatTable />
-          <NoticeBox tone="info" text="一般圖片、中心首頁圖、EDM 海報的長邊與畫質，以及下面短影音的解析度、畫質、每秒格數，和「寰宇繳作業系統」共用同一份設定（杜杜龍 2026-11-26）：在任何一邊修改，另一邊約 1 分鐘內自動套用。" />
+          <NoticeBox tone="info" text="一般圖片、中心首頁圖、EDM 海報的長邊與畫質，以及下面短片的解析度、畫質、每秒格數，和「寰宇繳作業系統」共用同一份設定（杜杜龍 2026-11-26）：在任何一邊修改，另一邊約 1 分鐘內自動套用。" />
           <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
             相簿照片（獨立設定，先在「成交百寶箱」試行）
           </AppText>
@@ -202,15 +202,15 @@ export default function StorageScreen() {
         </Card>
       </Section>
       <RecompressSection />
-      <Section fold title="封面輪播與短影音">
+      <Section fold title="封面輪播與短片">
         <Card>
-          <NoticeBox tone="info" text="中心、系列、課程的封面可放不限張數的照片或 1 分鐘內的短影音，會自動輪播；中心頁的「相簿」與封面輪播是同一份資料。影片在上傳者的瀏覽器內先壓縮再上傳（不需要另外付費），規範如下。" />
+          <NoticeBox tone="info" text="中心、系列、課程的封面可放不限張數的照片或 1 分鐘內的短片，會自動輪播；中心頁的「相簿」與封面輪播是同一份資料。影片在上傳者的瀏覽器內先壓縮再上傳（不需要另外付費），規範如下。" />
           <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
             輪播
           </AppText>
           <Stepper label="照片停留秒數" hint="每張照片停留幾秒後自動換下一張（影片播完才換，手指左右滑可以快速換張；預設 2 秒）" value={cv.coverSec} min={1} max={10} step={1} unit="秒" onChange={(v) => setCv((x) => ({ ...x, coverSec: v }))} />
           <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
-            短影音壓縮規範
+            短片壓縮規範
           </AppText>
           <Chips title="最高解析度（短邊）" value={String(cv.videoMaxHeight)} onChange={(v) => setCv((x) => ({ ...x, videoMaxHeight: Number(v) }))} options={[{ key: "480", label: "480p（最小）" }, { key: "720", label: "720p（預設）" }, { key: "1080", label: "1080p（最清楚）" }]} />
           <Stepper label="畫質（位元率）" hint="數字越大畫質越好、檔案越大；手機封面 2500 就很清楚（預設 2500）" value={cv.videoKbps} min={500} max={8000} step={250} unit="kbps" onChange={(v) => setCv((x) => ({ ...x, videoKbps: v }))} />

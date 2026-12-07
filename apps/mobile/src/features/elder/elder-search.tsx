@@ -440,7 +440,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
     <Pressable accessibilityRole="button" accessibilityLabel={`${lesson.title}，${course.title}`} onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.thumb, { width: w, height: h, backgroundColor: c.surfaceMuted }]}>
         {cover ? (
-          // YouTube 短影音的縮圖是 16:9、直式影片兩側是黑邊：自動放大到「直式影片剛好填滿 3:4 的寬度」（杜杜龍 2026-11-25），上下多的部分裁掉。
+          // YouTube 短片的縮圖是 16:9、直式影片兩側是黑邊：自動放大到「直式影片剛好填滿 3:4 的寬度」（杜杜龍 2026-11-25），上下多的部分裁掉。
           lesson.isShorts && !lesson.coverUrl?.includes("/media/pub") && /ytimg\.com/.test(cover) ? (
             <Image source={{ uri: resolveUrl(cover) }} style={{ position: "absolute", width: w / SHORTS_CONTENT, height: ((w / SHORTS_CONTENT) * 9) / 16, left: (w - w / SHORTS_CONTENT) / 2, top: (h - ((w / SHORTS_CONTENT) * 9) / 16) / 2 }} resizeMode="cover" />
           ) : (

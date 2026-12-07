@@ -6,11 +6,11 @@ import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
 /**
- * 「單元」模式的篩選：三個勾選（由左到右：主題、總結、短影音），強制排成同一排、不換行（杜杜龍 2026-11-16 定案，取代原本的三顆眼睛按鈕）。
+ * 「單元」模式的篩選：三個勾選（由左到右：主題、總結、短片），強制排成同一排、不換行（杜杜龍 2026-11-16 定案，取代原本的三顆眼睛按鈕）。
  * - 主題（原主講人）：只顯示標了主題的章節與教材。
  * - 總結：只顯示「總結與銷售課程」章節。可與主講人同時勾選（兩者都勾＝兩種章節都顯示）。
- * - 短影音：只顯示短影音，其餘不顯示；不能和另外兩個同時存在（勾短影音會取消另外兩個，勾另外兩個會取消短影音）。
- * - 檔案（杜杜龍 2026-12-07）：只顯示「只有附加檔案、沒有影音」的教材；和短影音一樣只能單獨開啟，開了另外三個自動關閉。
+ * - 短片：只顯示短片，其餘不顯示；不能和另外兩個同時存在（勾短片會取消另外兩個，勾另外兩個會取消短片）。
+ * - 檔案（杜杜龍 2026-12-07）：只顯示「只有附加檔案、沒有影音」的教材；和短片一樣只能單獨開啟，開了另外三個自動關閉。
  * 都沒勾＝全部顯示。值（存在手機本機）用「+」連接：speaker、summary、shorts、files；都沒有＝all。舊版的值讀得懂（舊的「不看…」忽略）。
  * 版面（杜杜龍 2026-12-07）：四顆強制同一列、高度＝上方工具列（minTouch）；窄（手機）＝第一行小眼睛、第二行文字；寬＝一行（眼睛＋文字）。
  */
@@ -21,7 +21,7 @@ const NONE: Unit = { speaker: false, summary: false, shorts: false, files: false
 const parse = (v: string | null | undefined): Unit => {
   const set = new Set((v ?? "").split(/[+_]/));
   if (set.has("files")) return { ...NONE, files: true }; // 檔案只能單獨開
-  if (set.has("shorts")) return { ...NONE, shorts: true }; // 短影音不能與其他並存
+  if (set.has("shorts")) return { ...NONE, shorts: true }; // 短片不能與其他並存
   return { ...NONE, speaker: set.has("speaker"), summary: set.has("summary") };
 };
 const compose = (u: Unit): UnitFilterValue => {
@@ -29,7 +29,7 @@ const compose = (u: Unit): UnitFilterValue => {
   return parts.length ? parts.join("+") : "all";
 };
 
-/** 單元清單套用篩選：勾了主講人／總結＝符合其中任何一種就顯示；勾了短影音＝只顯示短影音；勾了檔案＝只顯示檔案教材。 */
+/** 單元清單套用篩選：勾了主講人／總結＝符合其中任何一種就顯示；勾了短片＝只顯示短片；勾了檔案＝只顯示檔案教材。 */
 export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean; isFile?: boolean }) => {
   const u = parse(f);
   if (u.files) return !!l.isFile;
@@ -44,20 +44,20 @@ export const parseUnitFilter = (v: string | null | undefined): UnitFilterValue =
 export function UnitFilter({ value, onChange }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void }) {
   const u = parse(value);
   const [w, setW] = useState(0);
-  // 每顆至少要約 92 像素才放得下「眼睛＋短影音」一行；不夠就改兩行（小眼睛在上、文字在下）。
+  // 每顆至少要約 92 像素才放得下「眼睛＋短片」一行；不夠就改兩行（小眼睛在上、文字在下）。
   const stacked = !w || (w - 6 * 3) / 4 < 92;
   return (
     <View style={styles.row} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <CheckItem stacked={stacked} label="主題" checked={u.speaker} onPress={() => onChange(compose({ ...NONE, speaker: !u.speaker, summary: u.summary }))} />
       <CheckItem stacked={stacked} label="總結" checked={u.summary} onPress={() => onChange(compose({ ...NONE, speaker: u.speaker, summary: !u.summary }))} />
-      <CheckItem stacked={stacked} label="短影音" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? NONE : { ...NONE, shorts: true }))} />
+      <CheckItem stacked={stacked} label="短片" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? NONE : { ...NONE, shorts: true }))} />
       <CheckItem stacked={stacked} label="檔案" checked={u.files} onPress={() => onChange(compose(u.files ? NONE : { ...NONE, files: true }))} />
     </View>
   );
 }
 
 /**
- * 手機直式的篩選鈕（杜杜龍 2026-12-06）：只佔一顆按鈕的寬度（漏斗圖示），點開上拉面板勾選主題／總結／短影音；有勾選時鈕變綠色。
+ * 手機直式的篩選鈕（杜杜龍 2026-12-06）：只佔一顆按鈕的寬度（漏斗圖示），點開上拉面板勾選主題／總結／短片；有勾選時鈕變綠色。
  * 寬版（平板、手機橫放）仍用上面三個並排的勾選。
  */
 export function UnitFilterButton({ value, onChange }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void }) {

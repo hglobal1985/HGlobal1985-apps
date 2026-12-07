@@ -73,10 +73,10 @@ test("有上傳教材（hasMaterial）：任何一堂設了影音來源或有附
   assert.equal(await has(empty.id), false);
 });
 
-test("短影音專輯：勾選存得住；單元索引納入短影音專輯的影音教材、不含非影音", async () => {
+test("短片專輯：勾選存得住；單元索引納入短片專輯的影音教材、不含非影音", async () => {
   const { call, login } = setup();
   const admin = await login("demo-admin");
-  const c = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "短影音課", hostUnit: "寰宇總部", status: "published", isShorts: true })).data;
+  const c = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "短片課", hostUnit: "寰宇總部", status: "published", isShorts: true })).data;
   assert.equal(c.isShorts, true);
   await call("PATCH", `/admin/courses/${c.id}`, admin, { status: "published" });
   const withMedia = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "影音教材", kind: "material" })).data.lessons.find((l) => l.title === "影音教材")!.id;
