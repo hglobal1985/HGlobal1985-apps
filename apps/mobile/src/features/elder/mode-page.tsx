@@ -4,7 +4,7 @@ import { hasUnsaved, runGuarded } from "@/lib/unsaved-guard";
 import { View } from "react-native";
 import { MemberHeader } from "@/features/member-header";
 import { PushSwitchRow } from "@/features/push-switch";
-import { AccountCenterLink, ProfilePrompt } from "@/features/profile-prompt";
+import { AccountCenterLink, ProfilePrompt } from "@/features/profile-prompt-parts";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";

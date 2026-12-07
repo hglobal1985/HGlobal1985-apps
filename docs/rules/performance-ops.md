@@ -70,4 +70,11 @@
 - **舊網頁找不到新的頁面檔會自動重新載入最新版（含畫面接住的錯誤）**：正式站 3 天有 12 次 `AsyncRequireError: Loading module …js failed`，以前只停在「這個畫面暫時出了點問題」，因為錯誤是被畫面（根 `ErrorBoundary`、`lazyPart` 的 `LoadGuard`）接住，不是 Promise 錯誤，原本 `unhandledrejection` 的自動恢復抓不到。現在兩處都呼叫 `lib/error-report.ts` 的 `reloadIfStaleChunk(error)`（符合頁面檔載入失敗才重新載入，2 分鐘內最多一次）。
 - **純統計／已讀的寫入不再補寄 Email、補推播**：`api.ts` 的 `NO_NOTICE_WRITE`（`/usage`、`/usage/owner`、`/course-views`、`/series-views`、`/center-views`、`/client-errors`、`/notifications/…/read`、清單與書櫃的 `/view`、`/cover-media/…/view`）不會產生通知，所以不必每次多查幾趟資料庫（3 天約 3000 次）。**新增「會發通知」的寫入網址不可放進這個清單**。測試 `tests/no-notice-write.test.ts`。
 - **清除沒用到的程式**：程式檢查警告 49 → 2（`engine.web.ts` 的 `pipActive`、`selfSlave` 是播放核心裡只寫不讀的旗標，風險大於好處先保留）。
-- **還能再做、尚未做的建議**：①課程詳情頁（尤其清單類）資料庫來回 11～12 趟，可把重複的查詢（`lessons`、`series_art`、`brand_logos`、`lesson_attachments` 各查 2～3 次）合併；②`/me/achievements` 一次 78 個查詢（141 枚徽章約 70 種算法），可改成單一 `db.batch`；③管理者用的編輯面板（食譜編輯、短網址面板、協助窗口編輯、YouTube 匯入、相簿管理，合計約 100KB）可改走 `admin-parts.tsx` 用到才下載。
+- **第二批（2026-12-08）：不是每個人都會打開的大畫面一律「用到才下載」**：
+  - 看圖放大視窗裡的「相簿資料夾」「圖片資訊」（連帶食譜專區、食譜編輯、相簿管理）改走 `features/courses/lightbox-parts.tsx`（`lazyPart`＋`lightbox-bundle.ts` 整包）；食譜頁 `recipe-page.tsx` 也從這裡取，不可直接 import `recipe-zone`／`recipe-editor`／`lightbox-library`／`edm-info`。
+  - 「完善個人資料」面板（約 23KB，資料齊全的人一輩子不會開）走 `features/profile-prompt-parts.tsx`；`useProfileGate` 判斷會彈出時先 `preloadProfilePrompt()`。至尊模式頁也從這裡取。
+  - 協助窗口編輯面板（`assist-parts.tsx` 的 `AssistEditSheet`）、短網址面板與 YouTube 同步命名欄位（`admin-parts.tsx` 的 `ShortLinkSheet`／`AppPlayerCheck`／`SyncNamingFields`）也改成用到才下載；YouTube 的命名常數 `TITLE_ONLY`／`UPLOAD_DATE` 抽到 `course-edit/youtube-format.ts`（管理頁只要字串，不必載入整個面板）。
+  - **為什麼一定要「整包、從同一個入口」**：打包工具會把「被兩個以上按需下載包（或路由頁）共用」的檔案搬回每個人都要下載的共用檔（`__common`）。這次發現 `short-link-sheet`／`youtube-import`／`assist-edit`／`recipe-editor`／`album-admin` 就是因為「管理頁路由」與「課程編輯整包」各 import 一份而被搬回去。新增這類畫面時，所有使用處都要走同一個 `lazyPart`；改完用 `npx expo export --platform web --source-maps` 後逐模組統計確認沒被搬回去。
+  - 共用檔 `__common` 1.09MB → 0.97MB（壓縮後約 −12KB）、另外拆出的包 `lightbox-bundle` 68KB（壓縮後 16KB）、`profile-prompt` 24KB。至尊模式畫面（`elder-search`、`elder-course`，約 50KB）沒拆：模式切換是畫面一出現就要用，拆了長輩會多等一趟，風險大於好處。
+- **縮圖挑尺寸容許 10% 誤差**（`lib/thumb.ts`）：線上縮圖只開 320、960 兩種寬度，166px 寬的小卡片需要 332px，原本不容許誤差，被迫抓 960 的大圖（首頁圖片 35 張共 1.2MB）；現在 ≥ 需求 90% 的最小尺寸就用，小卡片改抓 320（放大 4% 肉眼看不出）。
+- **還能再做、尚未做的建議**：①課程詳情頁（尤其清單類）資料庫來回 11～12 趟，可把重複的查詢（`lessons`、`series_art`、`brand_logos`、`lesson_attachments` 各查 2～3 次）合併；②`/me/achievements` 一次 78 個查詢（141 枚徽章約 70 種算法），可改成單一 `db.batch`。

@@ -5,7 +5,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { resolveUrl, type CourseSummary } from "@/api/client";
-import { LightboxLibrary } from "@/features/courses/lightbox-library";
 import { displayName } from "./sort";
 import { useTheme } from "@/theme/theme";
 import { useSession } from "@/state/session";
@@ -18,7 +17,7 @@ import { CoverCarousel } from "./cover-carousel";
 import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CoverBadges, type CoverStats } from "./cover-stats";
-import { EdmInfoPanel } from "@/features/courses/edm-info";
+import { EdmInfoPanel, LightboxLibrary } from "@/features/courses/lightbox-parts";
 
 /**
  * 課程介紹頁與教材清單頁上方的封面（杜杜龍 2026-11-18：封面上不放任何提示文字，全部封面一致；左下角固定是封面統計模組的訂閱鈕＋點閱）。

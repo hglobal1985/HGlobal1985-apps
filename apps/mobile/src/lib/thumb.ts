@@ -10,7 +10,9 @@ export function useThumb(): (url: string, cssWidth: number) => string {
   const t = config.app.thumb;
   return (url, cssWidth) => {
     if (!t?.enabled || !url.includes("/media/pub") || /[?&]w=/.test(url)) return url;
-    const need = cssWidth * Math.min(PixelRatio.get(), 2);
+    // 容許 10% 的誤差：166px 的小卡片需要 332px，若只開 320／960 兩種尺寸，不容許誤差就會被迫抓 960 的大圖（首頁圖片多 2 倍以上）；
+    // 320 放大到 332 肉眼看不出差異。（杜杜龍 2026-12-08 深度健康檢查）
+    const need = cssWidth * Math.min(PixelRatio.get(), 2) * 0.9;
     // 手機用設定頁勾選的尺寸；平板、電腦的大圖再加 1280、1600（杜杜龍 2026-11-20，後端固定允許）。
     const sorted = [...new Set([...t.widths, 1280, 1600])].sort((a, b) => a - b);
     const w = sorted.find((x) => x >= need) ?? sorted[sorted.length - 1];

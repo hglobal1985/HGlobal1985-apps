@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import type { Member } from "@/api/client";
-import { ProfilePrompt } from "./profile-prompt";
+import { preloadProfilePrompt, ProfilePrompt } from "./profile-prompt-parts";
 
 /**
  * 「完善個人資料」上拉選單的共用開關（杜杜龍 2026-11-19）：首頁與設定頁都用它。
@@ -31,7 +31,10 @@ export function useProfileGate(member: Member | null | undefined) {
     if (Date.now() - closedAt.current < REOPEN_GUARD_MS) return; // 剛關掉：這次聚焦是關閉動作引起的，不重彈
     // 稍等一下才彈出：面板開啟時會多記一筆瀏覽紀錄，若在導覽套件更新網址（例如切到設定頁）之前就記，
     // 關閉時退回那一筆會跳回上一頁（杜杜龍 2026-12-03 回報：在設定頁關閉視窗卻跳回首頁）。
-    if (!m.demo && m.profileMissing?.length) setTimeout(() => focused.current && setOpen(true), OPEN_DELAY_MS);
+    if (!m.demo && m.profileMissing?.length) {
+      preloadProfilePrompt();
+      setTimeout(() => focused.current && setOpen(true), OPEN_DELAY_MS);
+    }
   }, []);
   useFocusEffect(
     useCallback(() => {
