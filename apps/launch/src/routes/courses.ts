@@ -1,6 +1,7 @@
 /** 行動大學 API 路由：課程：課程頁、教材、留言、分類品牌、系列（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import type { SeriesArt, SeriesSetting } from "../contract.ts";
 import { autoSharerInfo, nameKey } from "../core/sharers.ts";
+import { listTypeOf } from "../core/short-rules.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
@@ -316,8 +317,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/series-settings$/,
     async (ctx) => {
-      const { results } = await ctx.db.prepare("SELECT series, title, show_in_all, sheet_title, sheet_order, sheet_strip, child_url_mode, guidance_unit FROM series_settings").all<{ series: string; title: string; show_in_all: number; sheet_title: string; sheet_order: string; sheet_strip: string; child_url_mode: string; guidance_unit: string }>();
-      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1, sheetTitle: r.sheet_title === "name" ? "name" : "date", sheetOrder: r.sheet_order === "asc" ? "asc" : "desc", sheetStrip: r.sheet_strip, childUrl: r.child_url_mode === "year" || r.child_url_mode === "month" || r.child_url_mode === "day" ? r.child_url_mode : "number", guidanceUnit: r.guidance_unit }));
+      const { results } = await ctx.db.prepare("SELECT series, title, show_in_all, sheet_title, sheet_order, sheet_strip, child_url_mode, guidance_unit, list_type FROM series_settings").all<{ series: string; title: string; show_in_all: number; list_type: string; sheet_title: string; sheet_order: string; sheet_strip: string; child_url_mode: string; guidance_unit: string }>();
+      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1, listType: listTypeOf(r.list_type), sheetTitle: r.sheet_title === "name" ? "name" : "date", sheetOrder: r.sheet_order === "asc" ? "asc" : "desc", sheetStrip: r.sheet_strip, childUrl: r.child_url_mode === "year" || r.child_url_mode === "month" || r.child_url_mode === "day" ? r.child_url_mode : "number", guidanceUnit: r.guidance_unit }));
     },
   ],
   [

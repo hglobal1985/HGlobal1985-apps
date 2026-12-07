@@ -10,6 +10,7 @@ import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } fro
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
 import { type MediaType, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
+import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, splitCats, text } from "./library.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
@@ -102,13 +103,13 @@ export async function duplicateCourse(ctx: Ctx, id: string, admin: Session) {
   const row = await ctx.db.prepare("SELECT * FROM courses WHERE id = ?").bind(id).first<Record<string, unknown>>();
   if (!row) return fail(404, "not_found", "找不到這門課程");
   const { results: lessons } = await ctx.db
-    .prepare("SELECT title, sharer, sharer_rank, sharer_title, position, duration_minutes, media_type, media_ref, start_seconds, end_seconds, kind, is_full FROM lessons WHERE course_id = ? ORDER BY position")
+    .prepare("SELECT title, sharer, sharer_rank, sharer_title, position, duration_minutes, media_type, media_ref, start_seconds, end_seconds, kind, is_full, is_short, short_manual FROM lessons WHERE course_id = ? ORDER BY position")
     .bind(id)
-    .all<{ title: string; sharer: string; sharer_rank: string; sharer_title: string; position: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; kind: string; is_full: number }>();
+    .all<{ title: string; sharer: string; sharer_rank: string; sharer_title: string; position: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; kind: string; is_full: number; is_short: number; short_manual: number }>();
   const newId = `c${randomId(7)}`;
   const series = String(row.series || "").trim() || String(row.title ?? "").slice(0, 60);
   const max = await ctx.db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM courses").first<{ m: number }>();
-  const keep = ["zone", "view_scope", "subtitle", "teacher", "teacher_rank", "teacher_title", "no_speaker", "is_package", "category", "price_twd", "min_rank_code", "theme", "description", "guidance_unit", "host_unit", "host_center_key", "review_group_id", "allow_president", "is_public", "price_tba", "hide_home", "brand_id", "diamond_free", "location", "location_none", "show_lesson_dates", "is_online", "chapter_covers", "auto_cover", "center_course"];
+  const keep = ["zone", "view_scope", "subtitle", "teacher", "teacher_rank", "teacher_title", "no_speaker", "is_package", "category", "price_twd", "min_rank_code", "theme", "description", "guidance_unit", "host_unit", "host_center_key", "review_group_id", "allow_president", "is_public", "price_tba", "hide_home", "brand_id", "diamond_free", "location", "location_none", "show_lesson_dates", "is_online", "chapter_covers", "auto_cover", "center_course", "list_type"];
   const cols = ["id", "sort_order", "status", "title", "series", "created_by_sub", "edited_by_name", "edited_at", ...keep];
   const vals = [newId, (max?.m ?? 0) + 1, "draft", `${String(row.title ?? "")}（複製）`.slice(0, 120), series, admin.sub, admin.name.slice(0, 60), iso(), ...keep.map((k) => row[k] ?? null)];
   const stmts: D1PreparedStatement[] = [
@@ -116,8 +117,8 @@ export async function duplicateCourse(ctx: Ctx, id: string, admin: Session) {
     ...lessons.map((l) => {
       const audio = l.media_type === "audio"; // 音檔是這門課自己的檔案，不共用
       return ctx.db
-        .prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, start_seconds, end_seconds, kind, is_full) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(`${newId}-${randomId(6)}`, newId, l.position, l.title, l.sharer, l.sharer_rank, l.sharer_title, audio ? 0 : l.duration_minutes, audio ? "demo" : l.media_type, audio ? null : l.media_ref, audio ? null : l.start_seconds, audio ? null : l.end_seconds, l.kind, l.is_full);
+        .prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, start_seconds, end_seconds, kind, is_full, is_short, short_manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(`${newId}-${randomId(6)}`, newId, l.position, l.title, l.sharer, l.sharer_rank, l.sharer_title, audio ? 0 : l.duration_minutes, audio ? "demo" : l.media_type, audio ? null : l.media_ref, audio ? null : l.start_seconds, audio ? null : l.end_seconds, l.kind, l.is_full, audio ? 0 : l.is_short, audio ? 0 : l.short_manual);
     }),
     audit(ctx.db, admin.sub, "course.duplicate", "course", newId, id),
   ];
@@ -251,7 +252,7 @@ export function clearSummaryInBlock(db: D1Database, courseId: string, id: string
     .bind(courseId, id);
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown; openNew?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?")
@@ -345,6 +346,9 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   // 有設定區間時，章節長度＝區間長度（分鐘，無條件進位）。
   if (finalEnd != null && (start !== undefined || end !== undefined)) sets.push(["duration_minutes", Math.max(1, Math.ceil((finalEnd - (finalStart ?? 0)) / 60))]);
   else if (minutes !== undefined) sets.push(["duration_minutes", minutes]);
+  // 短片（杜杜龍 2026-12-07）：true／false＝管理員手動勾或取消（自動規則不再改它）；null＝恢復自動判斷。
+  if (body.isShort === true || body.isShort === false) sets.push(["is_short", body.isShort ? 1 : 0], ["short_manual", 1]);
+  else if (body.isShort === null) sets.push(["short_manual", 0]);
   if (!sets.length) fail(400, "nothing_to_update", "沒有要更新的欄位");
   // 主講人章節的名稱、分享者、獎銜、職稱一律等於課程基本資料（不接受另外填的值）。
   // 「總結」章節的名稱固定就是「總結」（杜杜龍 2026-11-16）：勾選當下與之後的每次修改，伺服器都強制。
@@ -358,6 +362,8 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     audit(ctx.db, admin.sub, "lesson.update", "lesson", id, sets.map(([c]) => c).join(",")),
   ]);
   if (cur.media_type === "audio" && type !== "audio" && cur.media_ref) await ctx.env.MEDIA?.delete(cur.media_ref).catch(() => undefined);
+  // 換影片、改片長或裁切後，這門課的自動短片判斷立刻重算（手動改過的不動）。
+  await syncAutoShorts(ctx.db, cur.course_id).catch(() => undefined);
   const row = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
   return { ok: true, mediaType: row?.media_type, mediaRef: row?.media_ref };
 }

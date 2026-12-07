@@ -22,7 +22,6 @@ import { flashText } from "@/ui/flash-notice";
 const LABEL: Record<string, string> = {
   category: "分類",
   brandId: "品牌",
-  isPackage: "套裝課程",
   location: "地點",
   locationNone: "地點待定",
   isOnline: "線上課程",
@@ -38,7 +37,7 @@ const LABEL: Record<string, string> = {
   chapterCovers: "章節各自有封面",
   status: "上架狀態",
 };
-const DEFAULT: Record<string, unknown> = { category: "", brandId: "", isPackage: false, location: "", locationNone: false, isOnline: false, priceTwd: "0", priceTba: false, diamondFree: false, viewScope: "all", minRankCode: "none", allowPresident: true, inviteOnly: false, inviteCode: "", hostUnit: "", chapterCovers: false, status: "published" };
+const DEFAULT: Record<string, unknown> = { category: "", brandId: "", location: "", locationNone: false, isOnline: false, priceTwd: "0", priceTba: false, diamondFree: false, viewScope: "all", minRankCode: "none", allowPresident: true, inviteOnly: false, inviteCode: "", hostUnit: "", chapterCovers: false, status: "published" };
 
 export function SeriesApplySheet({ series, title, courses, onClose }: { series: string; title: string; courses: CourseSummary[]; onClose: () => void }) {
   const { c } = useTheme();

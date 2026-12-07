@@ -11,6 +11,7 @@ import { cleanTitle, courseDetail, ensureCourseUrl, notifyNewCourse } from "./co
 import { withSeriesDefaults } from "./series.ts";
 import { THEMES, randomId } from "./media.ts";
 import { isoOrNull } from "./keywords.ts";
+import { listTypeOf } from "./short-rules.ts";
 
 // ---------- 我的書櫃（杜杜龍 2026-11-17） ----------
 export type LibRow = { member_sub: string; number: string; owner_name: string; title: string; pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null; views: number };
@@ -171,8 +172,10 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
   if (body.isOnline !== undefined) sets.push(["is_online", body.isOnline === true ? 1 : 0]);
   if (body.chapterCovers !== undefined) sets.push(["chapter_covers", body.chapterCovers === true ? 1 : 0]);
   if (body.blockPhotos !== undefined) sets.push(["block_photos", body.blockPhotos === true ? 1 : 0]);
-  // 短片專輯：勾了的課程，其章節與影音教材在「單元」頁歸類為短片。
-  if (body.isShorts !== undefined) sets.push(["is_shorts", body.isShorts === true ? 1 : 0]);
+  // 短片專輯（舊欄位，相容）：勾了＝課程清單類型「短片類」。
+  if (body.isShorts !== undefined && body.listType === undefined) sets.push(["is_shorts", body.isShorts === true ? 1 : 0], ["list_type", body.isShorts === true ? "shorts" : "mixed"]);
+  // 課程清單類型（杜杜龍 2026-12-07）：短片類／混合類／主題類（系列卡設定不是混合類時以系列為準）。
+  if (body.listType !== undefined) sets.push(["list_type", listTypeOf(body.listType)], ["is_shorts", body.listType === "shorts" ? 1 : 0]);
   if (body.earlyBird !== undefined) {
     if (body.earlyBird === true) {
       const price = Number(body.earlyPriceTwd);

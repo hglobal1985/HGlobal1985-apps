@@ -1,4 +1,5 @@
 import { backfillCourseUrls, backfillMatUrls } from "./core/course-admin.ts";
+import { syncAutoShorts } from "./core/short-rules.ts";
 import { revokeLegacyDriveLink } from "./material-files.ts";
 import { pruneAuditLog, pruneNotifications } from "./audit-retention.ts";
 import { ensureBrandCards } from "./brand-cards.ts";
@@ -65,6 +66,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await runRecompress(env, env.DB).catch((e) => console.error("recompress", e instanceof Error ? e.message : "error")); // 舊照片重新壓縮（杜杜龍 2026-11-25，設定頁按「開始」才會跑）
         await runAiBatch(env, env.DB).catch((e) => console.error("ai batch", e instanceof Error ? e.message : "error")); // AI 辨識批次排程：EDM 文字、相簿照片 OCR、場景（杜杜龍 2026-11-25）
         await backfillYoutube(env).catch((e) => console.error("youtube backfill", e instanceof Error ? e.message : "error"));
+        await syncAutoShorts(env.DB).catch((e) => console.error("auto shorts", e instanceof Error ? e.message : "error")); // 新匯入／補到片長的影片自動判斷短片（杜杜龍 2026-12-07，手動改過的不動）
         await indexSearchVectors(env).catch((e) => console.error("search vectors", e instanceof Error ? e.message : "error"));
         await dailyDigest(env).catch((e) => console.error("daily digest", e instanceof Error ? e.message : "error")); // 每日待辦摘要＋每日摘要信（超級管理員在「通知寄送設定」調整，杜杜龍 2026-12-06）
         await flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error")); // 夜間勿擾時段不推，結束後合併補推

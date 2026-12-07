@@ -10,9 +10,57 @@ import { FP_RE, netHash, ownerDevices, registerOwnerDevice, saveOwnerDevices, pa
 import { collectMuxStats } from "../mux-stats.ts";
 import { achievementBody, aiModelsView, audit, canViewStats, cleanAnnouncement, fail, keywordChoices, listAchievements, randomId, readJson, registrationReport, registrationReportCsv, requireCourseStaff, requireMember, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import { SHORT_DEFAULT_MINUTES, applyShortRule, listTypeOf, previewShortRule, readShortRule } from "../core/short-rules.ts";
 import { backupList, backupPlan, backupRestore } from "../backup-admin.ts";
 
 export const adminRoutes: [string, RegExp, Handler][] = [
+  // 教材自動分類規則（杜杜龍 2026-12-07）：短片門檻、目前設為短片類／主題類的系列與教材卡、重新掃描（先預覽、手動改過的另外詢問保留或覆蓋）。
+  [
+    "GET",
+    /^\/admin\/short-rule$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const [rule, series, courses, counts] = await Promise.all([
+        readShortRule(ctx.db),
+        ctx.db.prepare("SELECT series, list_type AS listType FROM series_settings WHERE list_type <> 'mixed' ORDER BY series").all<{ series: string; listType: string }>(),
+        ctx.db.prepare("SELECT id, title, series, list_type AS listType FROM courses WHERE list_type <> 'mixed' AND status <> 'archived' ORDER BY title").all<{ id: string; title: string; series: string; listType: string }>(),
+        ctx.db.prepare("SELECT SUM(is_short = 1) AS shorts, SUM(short_manual = 1) AS manual FROM lessons").first<{ shorts: number | null; manual: number | null }>(),
+      ]);
+      return {
+        maxMinutes: rule.maxMinutes,
+        defaultMinutes: SHORT_DEFAULT_MINUTES,
+        shorts: counts?.shorts ?? 0,
+        manual: counts?.manual ?? 0,
+        series: series.results.map((r) => ({ series: r.series, listType: listTypeOf(r.listType) })),
+        courses: courses.results.map((r) => ({ id: r.id, title: r.title, series: r.series, listType: listTypeOf(r.listType) })),
+      };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/short-rule\/preview$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const n = Number(ctx.url.searchParams.get("minutes") ?? "");
+      const minutes = Number.isInteger(n) && n >= 1 && n <= 600 ? n : (await readShortRule(ctx.db)).maxMinutes;
+      return previewShortRule(ctx.db, minutes);
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/short-rule\/apply$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ maxMinutes?: unknown; overwriteManual?: unknown; confirm?: unknown }>(ctx.req);
+      // 高度危險動作（重算全站）：一定要打字輸入 ok（杜杜龍 2026-11-28）。
+      if (typeof body.confirm !== "string" || body.confirm.trim().toLowerCase() !== "ok") return fail(400, "confirm_required", "請輸入 ok 確認");
+      const n = Number(body.maxMinutes);
+      if (!Number.isInteger(n) || n < 1 || n > 600) return fail(400, "invalid_minutes", "分鐘數請輸入 1～600 的整數");
+      const res = await applyShortRule(ctx.db, n, body.overwriteManual === true);
+      await audit(ctx.db, s.sub, "short_rule.apply", "setting", "short_rule", JSON.stringify({ maxMinutes: n, overwriteManual: body.overwriteManual === true, ...res })).run();
+      return { ok: true, ...res };
+    },
+  ],
   // 備份還原（超級管理員；還原正式資料須杜杜龍核准，見 backup-admin.ts）
   ["GET", /^\/admin\/backups$/, async (ctx) => backupList(ctx)],
   ["GET", /^\/admin\/backups\/(\d{4}-\d{2}-\d{2})$/, async (ctx, [date]) => backupPlan(ctx, date!)],

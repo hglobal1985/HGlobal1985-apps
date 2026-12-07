@@ -104,6 +104,7 @@ export default function MeScreen() {
       member.titles.includes("超級管理員") ? <ListRow key="編輯學習金句" icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="備份還原" icon="cloud-download-outline" title="備份還原" subtitle="每週備份的預覽與還原（還原正式資料須杜杜龍核准）" onPress={() => router.push("/admin/backups")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="課程排序與條件" icon="swap-vertical-outline" title="課程排序與條件" subtitle="全部課程的排序優先順位、卡片緞帶文字與顏色" onPress={() => router.push("/admin/list-rules")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="教材自動分類規則" icon="git-branch-outline" title="教材自動分類規則" subtitle="短片自動判斷（片長門檻、重新掃描）、短片類／主題類清單" onPress={() => router.push("/admin/short-rules")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="關鍵字管理" icon="pricetags-outline" title="關鍵字管理" subtitle="集中新增、改名、刪除課程的分類、系列、場地" onPress={() => router.push("/admin/keywords")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="APP 數值設定" icon="options-outline" title="APP 數值設定" subtitle="首頁推薦規則、輪播秒數與其他全站數值" onPress={() => router.push("/admin/app-settings")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="通知寄送設定" icon="mail-outline" title="通知寄送設定" subtitle="每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾" onPress={() => router.push("/admin/notice-delivery")} /> : null,
