@@ -155,3 +155,36 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   preview: { alignItems: "center" },
 });
+
+/**
+ * 音檔編輯頁的「人物照」區塊（杜杜龍 2026-12-07：音檔編輯頁上傳的人物照＝「分享者與會員綁定」的人物照，是同一個功能）：
+ * 直接用同一個 PersonPhotoEditor 管理這位分享者的人物照；前台每次顯示都從這些照片隨機挑一張。
+ */
+export function SharerPhotoPanel({ name }: { name: string }) {
+  const n = name.trim();
+  const [photo, setPhoto] = useState<SharerPhoto | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!n) return setPhoto(null);
+    let dead = false;
+    api<{ photo: SharerPhoto | null }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(n)}`)
+      .then((r) => !dead && setPhoto(r.photo ?? null))
+      .catch(() => undefined);
+    return () => {
+      dead = true;
+    };
+  }, [n, tick]);
+  return (
+    <View style={styles.wrap}>
+      <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? `「${n}」的人物照（前台每次隨機顯示一張）` : "人物照"}</AppText>
+      {n ? (
+        <>
+          <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」是同一組照片：這裡新增、裁切、移除，那裡也會一起變。</AppText>
+          <PersonPhotoEditor name={n} photo={photo} onChanged={() => setTick((x) => x + 1)} />
+        </>
+      ) : (
+        <AppText variant="caption" tone="muted">先填分享者姓名，就可以上傳他的人物照。</AppText>
+      )}
+    </View>
+  );
+}
