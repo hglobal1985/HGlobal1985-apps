@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, HQ_UNIT, type CourseDetail } from "@/api/client";
+import { api, HQ_UNIT, type CourseDetail, type SeriesSetting } from "@/api/client";
 import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, ErrorView, Field, LoadingLadybug, ShareIcon } from "@/ui";
+import { AppText, Button, ErrorView, Field, LoadingLadybug, SegmentTabs, ShareIcon } from "@/ui";
+import { confirmSheet } from "@/features/confirm";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { ChildUrlModeRow, ShortLinkRow, type ShortLinkItem } from "./short-link-row";
+import { ShortLinkRow, type ShortLinkItem } from "./short-link-row";
 
 const host = () => (typeof location !== "undefined" ? location.host : "learn.hglobal1985.com");
 const clean = (v: string) => v.replace(/[^A-Za-z0-9-]/g, "");
@@ -35,6 +36,33 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const [seriesSlug, setSeriesSlug] = useState<string | null>(null); // null＝還沒動過，顯示目前存的
   const [matUrl, setMatUrl] = useState<string | null>(null);
   const [adv, setAdv] = useState(false);
+  const settings = useApi<SeriesSetting[]>("/series-settings");
+  const seriesMode: "number" | "year" = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
+  const isCustomNow = !!course.matUrl && !/^\d+(-\d+)?$/.test(course.matUrl); // 手動取名的（不是數字、年份）
+  const [wantCustom, setWantCustom] = useState<boolean | null>(null); // null＝還沒動過，照目前存的
+  const custom = wantCustom ?? isCustomNow;
+  const tab: "number" | "year" | "custom" = custom ? "custom" : seriesMode;
+  const pickTab = async (k: "number" | "year" | "custom") => {
+    if (k === tab || busy) return;
+    if (k === "custom") return setWantCustom(true);
+    const ok = await confirmSheet({ title: "改成自動編號", message: `「${course.series}」系列的網址最末端會統一用${k === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}，這張卡也會自動改。舊網址仍然有效。${isCustomNow ? "這張卡原本自訂的名稱會被取代（舊網址仍可用）。" : ""}`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (isCustomNow) await api("PATCH", `/admin/courses/${course.id}`, { matUrl: "", ifUpdatedAt: course.admin?.updatedAt });
+      await api("PUT", "/admin/series-settings", { series: course.series, childUrl: k });
+      setWantCustom(null);
+      setMatUrl(null);
+      settings.reload();
+      changed();
+      flashText(k === "year" ? "已改用活動年份" : "已改用依序數字");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const curSeries = seriesItem?.slug ?? "";
@@ -102,14 +130,22 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                 </View>
                 <Field label={`① 系列縮寫（整個「${course.series}」系列共用的前段）`} value={s} onChange={(v) => setSeriesSlug(clean(v))} placeholder="例如：amway（留空＝自動產生）" />
                 <AppText variant="caption" tone="muted">改這一段，同系列所有卡的網址前段都會一起換；舊的縮寫仍然有效。</AppText>
-                <Field label="② 最末端（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：4 或 2026（留空＝自動編號）" />
+                <AppText variant="callout" style={{ fontWeight: "800" }}>② 最末端（三選一）</AppText>
+                <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "custom" as const, label: "自訂" }]} value={tab} onChange={(k) => void pickTab(k)} />
+                {custom ? (
+                  <>
+                    <Field label="自訂名稱（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：vip、more" />
+                    <AppText variant="caption" tone="muted">只有這張卡用自訂名稱，同系列其他卡不受影響。</AppText>
+                  </>
+                ) : (
+                  <AppText variant="caption" tone="muted">{`整個「${course.series}」系列一致、由系統自動編：${tab === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+                )}
                 <View style={{ gap: 2 }}>
                   <AppText variant="caption" tone="muted">儲存後的完整網址</AppText>
                   <AppText variant="callout" style={{ fontWeight: "800", color: full ? c.accentText : c.textMuted }}>{full || "兩段都填好之後，這裡會顯示完整網址"}</AppText>
                 </View>
                 {error ? <AppText variant="caption" tone="danger">{error}</AppText> : null}
-                <Button label={!s && !m ? "自動產生並儲存" : "儲存網址"} icon="checkmark-outline" loading={busy} disabled={busy || (!dirty && !!(curSeries && curMat))} onPress={() => void save()} fullWidth />
-                <ChildUrlModeRow series={course.series} onChanged={changed} />
+                {custom || s !== curSeries || !curSeries ? <Button label={custom && !m ? "請先輸入自訂名稱" : "儲存網址"} icon="checkmark-outline" loading={busy} disabled={busy || (custom && !m) || (!dirty && !!(curSeries && curMat))} onPress={() => void save()} fullWidth /> : null}
                 <AppText variant="caption" tone="muted">原本的網址（/course/…）和你改掉的舊縮寫都會繼續有效，已經分享出去的連結不會失效。</AppText>
               </View>
             ) : course.isList ? (
