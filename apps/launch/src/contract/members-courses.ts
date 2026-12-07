@@ -343,6 +343,8 @@ export type Lesson = {
   linkType?: AttachmentType;
   /** 項目圖示的類型（連結類型；清單裡的 YouTube 影片也是 youtube）。畫面一律用 BrandIcon 顯示。 */
   iconType?: AttachmentType;
+  /** 上傳檔案的大小（位元組；外部連結沒有）。畫面用 `sizeText` 統一顯示成 MB 小數一位（杜杜龍 2026-12-07）。 */
+  fileBytes?: number;
   linkUrl?: string;
   /** 只有管理員會拿到（編輯影片來源用）。 */
   media?: { type: MediaType; ref: string | null };

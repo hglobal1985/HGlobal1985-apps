@@ -56,7 +56,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} minutes={lesson.minutes} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} minutes={lesson.minutes} fileBytes={lesson.fileBytes} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {lesson.isSpeaker ? <SpeakerMark size={16} /> : null}

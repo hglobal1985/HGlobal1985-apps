@@ -448,7 +448,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
         {locked ? <ThumbLock size={Math.round(w * 0.4)} /> : null}
-        <ElderThumbDuration minutes={lesson.minutes} />
+        <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" style={{ fontWeight: "800" }}>

@@ -5,7 +5,7 @@ import { useBorderW } from "@/lib/elder-mode";
 import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import type { CourseDetail, Lesson } from "@/api/client";
-import { centerTitle, eventDays, minutesText } from "@/features/format";
+import { centerTitle, eventDays, minutesText, sizeText } from "@/features/format";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { flashText } from "@/ui/flash-notice";
@@ -368,7 +368,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
   const { c } = useTheme();
   const circle = Math.round(44 * UI_SCALE);
   const link = !!l.linkType && !l.full && !!l.linkUrl;
-  const status = !l.ready && !link ? "敬請期待" : l.locked ? "報名後才能看" : link ? (isDownloadUrl(l.linkUrl!) ? "按一下下載" : "按一下開啟") : playing ? "播放中" : l.minutes ? `${Math.max(1, Math.round(l.minutes))} 分鐘` : null;
+  const status = !l.ready && !link ? "敬請期待" : l.locked ? "報名後才能看" : link ? (isDownloadUrl(l.linkUrl!) ? ["按一下下載", sizeText(l.fileBytes)].filter(Boolean).join("・") : "按一下開啟") : playing ? "播放中" : l.minutes ? `${Math.max(1, Math.round(l.minutes))} 分鐘` : null;
   const date = showDate && l.eventDate ? eventDays(l.eventDate, null) : null;
   const on = playing; // 正在播放＝整列變色
   // 分享者：只顯示姓名（不帶獎銜、職稱），多位用 & 連起來，太長自動換行完整顯示（杜杜龍 2026-12-07）。

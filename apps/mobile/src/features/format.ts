@@ -91,6 +91,9 @@ export function centerShort(label: string): string {
 
 /** 章節長度：「12分鐘」（超過 60 分鐘也一樣用分鐘，不顯示「小時」、不加「約」；沒有長度回空字串。杜杜龍 2026-11-16）。 */
 /** 影片長度文字：60 分鐘以內「N分鐘」，超過 60 分鐘「X小時Y分鐘」（整點只寫「X小時」；杜杜龍 2026-11-25）。 */
+/** 檔案大小：統一用 MB、小數一位（杜杜龍 2026-12-07；不到 0.1MB 顯示 0.1MB）；沒有大小回空字串。 */
+export const sizeText = (bytes: number | null | undefined): string => (!bytes || bytes <= 0 ? "" : `${Math.max(0.1, Math.round(bytes / 104857.6) / 10).toFixed(1)}MB`);
+
 export const minutesText = (m: number | null | undefined): string => {
   if (!m || m <= 0) return "";
   if (m <= 60) return `${m}分鐘`;
