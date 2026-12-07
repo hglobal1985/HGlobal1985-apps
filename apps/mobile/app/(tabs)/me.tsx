@@ -79,7 +79,10 @@ export default function MeScreen() {
     await run("delete", () => deleteCentralAccount());
   };
 
-  // 設定頁「管理」分成四區（杜杜龍 2026-12-07）：管理員功能、秘書功能、超管功能、帳號；每一項誰看得到不變，沒有項目的區塊不顯示。
+  // 設定頁「管理」分區（杜杜龍 2026-12-07）：報名收費窗口功能、管理員功能、秘書專屬功能、超管專屬功能、帳號；每一項誰看得到不變，沒有項目的區塊不顯示。
+  const payRows = member && features.manageSection ? [
+      member.reviewer ? <ListRow key="報名審核" icon="receipt-outline" title="報名審核" subtitle="確認收款後開通、看全部報名紀錄" onPress={() => router.push("/admin/orders")} /> : null,
+  ].filter(Boolean) : [];
   const adminRows = member && features.manageSection ? [
       canManageEditors(member) ? <ListRow key="小編管理" icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null,
       assistMe.data?.isHelper ? <ListRow key="我負責的會員" icon="people-outline" title="我負責的會員" subtitle="協助窗口：查看並代為修改負責範圍內會員的基本資料" onPress={() => router.push("/admin/assist-members")} /> : null,
@@ -87,10 +90,9 @@ export default function MeScreen() {
               <ListRow key="審核群組" icon="people-outline" title="審核群組" subtitle="指定各中心的報名窗口、收費窗口、審核員" onPress={() => router.push("/admin/review-groups")} />
             ) : null,
       member.role === "admin" ? <ListRow key="留言檢舉" icon="flag-outline" title="留言檢舉" subtitle="處理被檢舉的留言" onPress={() => router.push("/admin/comments")} /> : null,
+      member.reviewer ? <ListRow key="對帳" icon="calculator-outline" title="對帳" subtitle="依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel" onPress={() => router.push("/admin/reconcile")} /> : null,
   ].filter(Boolean) : [];
   const secRows = member && features.manageSection ? [
-      member.reviewer ? <ListRow key="報名審核" icon="receipt-outline" title="報名審核" subtitle="確認收款後開通、看全部報名紀錄" onPress={() => router.push("/admin/orders")} /> : null,
-      member.reviewer ? <ListRow key="對帳" icon="calculator-outline" title="對帳" subtitle="依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel" onPress={() => router.push("/admin/reconcile")} /> : null,
       member.reviewer ? <ListRow key="報名與營收報表" icon="bar-chart-outline" title="報名與營收報表" subtitle="依中心、課程、月份統計報名與繳費金額，可匯出 Excel" onPress={() => router.push("/admin/report")} /> : null,
       member.canViewStats ? <ListRow key="統計分析" icon="stats-chart-outline" title="統計分析" subtitle="Mux 免費額度用量、觀看與播放品質統計" onPress={() => router.push("/admin/stats")} /> : null,
       member.canViewStats ? <ListRow key="使用統計" icon="analytics-outline" title="使用統計" subtitle="手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計" onPress={() => router.push("/admin/usage")} /> : null,
@@ -161,7 +163,7 @@ export default function MeScreen() {
       ) : null}
 
 
-      {[["管理員功能", adminRows], ["秘書功能", secRows], ["超管功能", superRows]].map(([t, rows]) =>
+      {[["報名收費窗口功能", payRows], ["管理員功能", adminRows], ["秘書專屬功能", secRows], ["超管專屬功能", superRows]].map(([t, rows]) =>
         (rows as unknown[]).length ? (
           <Section key={t as string} title={t as string}>
             <Card style={{ paddingVertical: 0 }}>{rows as React.ReactNode[]}</Card>
