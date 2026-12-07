@@ -65,3 +65,4 @@
 
 - **檔案大小與長度的顯示模組（杜杜龍 2026-12-07）**：可下載的檔案一律顯示大小，統一 `sizeText(bytes)`（`features/format.ts`）＝MB、小數一位（例如 2.3MB）；位置比照影音長度——縮圖模式用 `ThumbDuration text={sizeText(…)}`（`RowThumb` 給 `fileBytes` 就會自動顯示，縮圖內下方置中），圖示模式用 `LeadCaption`（`ui/lead-caption.tsx`，圖示下方很小的字；影音給長度、檔案給大小），至尊模式縮圖用 `ElderThumbDuration fileBytes`、教材列狀態寫「按一下下載・x.xMB」。伺服器：課程頁每個上傳檔案教材給 `fileBytes`，`/search-index` 的檔案教材也給。新畫面要顯示長度或大小，一律用這幾個，不要另寫。
 - **縮圖文字與直式封面（杜杜龍 2026-12-07）**：縮圖上的長度／大小文字（`ThumbDuration`）陰影加深＋極細灰色描邊，封面花俏也看得清楚。橫式縮圖框裡的封面一律用 `CoverFill`（`ui/cover-fill.tsx`）：直式圖完整置中、兩側用同一張圖超模糊填滿，參數與影片播放器底圖相同（共用 `BlurredContain`）；`RowThumb` 已套用。
+- **YouTube 直式影片縮圖（杜杜龍 2026-12-07）**：`CoverFill` 在網頁上自動判斷 i.ytimg.com 縮圖是不是直式影片（最外側兩邊幾乎沒有細節＝YouTube 補的模糊或黑邊），是的話只留中間真正的畫面，兩側換成與播放器相同的超級模糊。`BlurredContain` 網頁版改用原生網頁元素套 CSS `blur(28px)`（react-native-web 的 Image 會吃掉 filter）。
