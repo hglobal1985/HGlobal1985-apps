@@ -15,6 +15,7 @@ import { ConfirmSheetHost } from "@/features/confirm";
 import { FlashHost } from "@/ui/flash-notice";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
+import { installNarrowZoom } from "@/lib/narrow-zoom";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
 import { installWebPullRefresh } from "@/lib/web-pull-refresh";
 import { CenterNamesProvider } from "@/state/center-names";
@@ -151,6 +152,7 @@ export default function RootLayout() {
   const { scheme, c } = useTheme();
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
+  useEffect(() => installNarrowZoom(), []);
   useEffect(() => installBottomGap(), []);
   useEffect(() => installWebPullRefresh(), []);
   useEffect(() => installStableScrollbar(), []);
