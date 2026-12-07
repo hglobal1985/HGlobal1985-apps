@@ -56,6 +56,8 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   const brandName = brands.find((b) => b.id === brandPick)?.name;
   const title = tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
+  // 品牌名稱較長（中文＋英文），一列兩個才看得到全名。
+  const cell2 = w ? Math.floor((w - GAP) / 2) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
       <AppText variant="headline" numberOfLines={2}>
@@ -117,7 +119,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                       if (next) setSel([]); // 選了品牌＝清掉分類（二選一）
                       onBrand(next);
                     }}
-                    style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
+                    style={[styles.chip, { width: cell2 || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                   >
                     <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                       {b.name}
