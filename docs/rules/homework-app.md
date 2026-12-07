@@ -213,3 +213,9 @@
   - 圖示一律用單一圖示集的路徑：`import Ionicons from "@expo/vector-icons/Ionicons"`、`import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons"`；不可 `import { … } from "@expo/vector-icons"`（會把 10 多套圖示的對照表全部打包進來）。
   - 檢查方式：`npx expo export --platform web` 後看 `dist/_expo/static/js/web/` 的 `__common-*.js` 與 `entry-*.js` 大小。
 - **讀取失敗與服務暫停（杜杜龍 2026-12-07，與行動大學同一份）**：整頁讀取失敗用 `kit.tsx` 的 `LoadFail`（＝共用 `ErrorView`），伺服器錯誤、部署中連不上一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（`UpgradingView`）；文字只從 `packages/server-shared/src/upgrading.ts` 取，後端 500 也用同一句。規則全文見 `docs/rules/member-central.md`「網站正在升級中」。
+
+## 中央串接指令 2026-12-09.7 檢查（2026-12-07）
+- 第 58 項全球獎銜（43 階）：已符合。獎銜名稱用 field-definitions 的 label，「鑽石以上」用 field-definitions 順序從 diamond 往後算（`diamondUpCodes`），自動包含 g_ 全球獎銜；沒有寫死獎銜清單或數量。
+- 第 59 項會長自動審核：不適用（沒有獎銜／中心申請審核畫面）。
+- 第 48～57 項：不適用（繳作業系統沒有會員資料編輯視窗、會員個人頁、職務指派、協助窗口，只讀取本人資料）。
+- `INTEGRATED_VERSION` 已改成 2026-12-09.7（`apps/homework-api/src/central.ts`、`apps/homework-app/src/central/config.ts`）。
