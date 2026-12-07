@@ -2,6 +2,7 @@ import type { CourseDetail, Lesson } from "@/api/client";
 import { Card } from "@/ui";
 import { LIST_CARD } from "./compact-row";
 import { MaterialRow } from "./material-rows";
+import { markRow } from "./share-mark";
 
 /**
  * 「下載」分類標籤【共用模組】（杜杜龍 2026-11-26，全站設定）：課程卡、清單卡、系列頁展開內容、至尊模式課程頁都用這一份。
@@ -30,14 +31,14 @@ export function downloadItems(course: CourseDetail): Lesson[] {
 }
 
 /** 「下載」標籤的內容：所有影片以外的教材排成一張卡，每列＝教材列模組（點了開啟連結或下載、右側加入清單與分享）。 */
-export function DownloadList({ course, onBlockedPress }: { course: CourseDetail; onBlockedPress?: () => void }) {
+export function DownloadList({ course, onBlockedPress, markLesson }: { course: CourseDetail; onBlockedPress?: () => void; /** 列表「檔案」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string }) {
   const items = downloadItems(course);
   if (!items.length) return null;
   return (
     <Card style={LIST_CARD}>
-      {items.map((l) => (
-        <MaterialRow key={l.id} course={course} lesson={l} listStyle onBlockedPress={onBlockedPress} />
-      ))}
+      {items.map((l) =>
+        markRow(l.id, markLesson, <MaterialRow key={l.id} course={course} lesson={l} listStyle onBlockedPress={onBlockedPress} />),
+      )}
     </Card>
   );
 }

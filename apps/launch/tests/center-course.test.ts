@@ -93,7 +93,10 @@ test("列表「檔案」：只有附加檔案、沒有影音的教材會進單�
   await call("PATCH", `/admin/courses/${c.id}`, admin, { status: "published" });
   const fileId = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "講義", kind: "material" })).data.lessons.find((l) => l.title === "講義")!.id;
   await call("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "空的教材", kind: "material" });
+  const audioId = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "錄音", kind: "material" })).data.lessons.find((l) => l.title === "錄音")!.id;
   await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES ('att1', ?, ?, 'a.pdf', 'file/x/a.pdf', 5, 'application/pdf', 'file', 'pdf', 'demo-admin')").bind(fileId, c.id).run();
+  // 音檔不算「檔案」類（杜杜龍 2026-12-07）
+  await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES ('att2', ?, ?, 'b.MP3', 'file/x/b.mp3', 5, 'application/octet-stream', 'file', 'file', 'demo-admin')").bind(audioId, c.id).run();
   const idx = (await call<{ lessons: { id: string; isFile: boolean; ready: boolean; isMaterial: boolean }[] }>("GET", "/search-index", admin)).data.lessons.filter((l) => l.isMaterial);
   assert.deepEqual(idx.map((l) => [l.id, l.isFile, l.ready]), [[fileId, true, true]]);
 });
