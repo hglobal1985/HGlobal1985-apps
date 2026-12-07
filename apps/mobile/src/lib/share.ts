@@ -54,6 +54,9 @@ const absolute = (url: string) => {
  * 對方打開時由 `lib/mode-link.ts` 讀到後自動進至尊模式（只這次有效）。邀請面板的 QR Code、複製、分享都用這個。
  */
 export const MODE_PARAM = "m=XL";
+/** 顯示用：網址只在「/」之後換行（杜杜龍 2026-12-07）；複製、分享仍用原網址。 */
+export const breakAtSlash = (url: string): string => url.replace(/\//g, "/\u200B");
+export const URL_WRAP_STYLE = { wordBreak: "normal", overflowWrap: "break-word" } as object;
 export function shareUrl(path: string): string {
   const u = absolute(path);
   if (currentModeKey() !== "elder" || (typeof location !== "undefined" && !u.startsWith(location.origin))) return u; // 只加在自己網站的網址

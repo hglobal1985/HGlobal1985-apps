@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
-import { shareUrl, recipeShareText, shareLink, shareRecipeText } from "@/lib/share";
+import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, shareRecipeText } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
@@ -71,8 +71,8 @@ function InviteSheet({ title, path, course, list, recipe, onClose }: { title: st
           邀請朋友：{title}
         </AppText>
         <QrCode value={url} size={220} />
-        <AppText variant="callout" selectable numberOfLines={3} style={{ textAlign: "center", paddingHorizontal: space.md, alignSelf: "stretch", ...(Platform.OS === "web" ? ({ wordBreak: "break-all" } as object) : {}) }}>
-          {url}
+        <AppText variant="callout" selectable numberOfLines={3} style={{ textAlign: "center", paddingHorizontal: space.md, alignSelf: "stretch", ...(Platform.OS === "web" ? URL_WRAP_STYLE : {}) }}>
+          {breakAtSlash(url)}
         </AppText>
         <View style={styles.row}>
           {Platform.OS === "web" ? (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { api, HQ_UNIT, type CourseDetail } from "@/api/client";
-import { shareLink } from "@/lib/share";
+import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -83,7 +83,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
             <View style={{ gap: 2 }}>
               <AppText variant="caption" tone="muted">這張卡現在的網址</AppText>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>{nowUrl}</AppText>
+                <AppText variant="callout" style={{ flex: 1, minWidth: 0, fontWeight: "700", ...URL_WRAP_STYLE }}>{breakAtSlash(nowUrl)}</AppText>
                 <Pressable accessibilityRole="button" accessibilityLabel="分享這個網址" onPress={() => void shareLink(course.title, nowPath ? `/${nowPath}` : `/course/${course.id}`).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
                   <ShareIcon size={22} color={c.text} />
                 </Pressable>
