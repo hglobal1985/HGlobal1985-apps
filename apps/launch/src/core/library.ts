@@ -376,7 +376,9 @@ export async function assertCentralCenters(ctx: Ctx, labels: string[]): Promise<
 
 /** 分類可以複選：存成「、」分隔的文字（例如「達標班、會議」）。 */
 export const CAT_SEP = "、";
-export const splitCats = (v: string): string[] => [...new Set(v.split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean))];
+/** 「一般」已併入「未分類」（杜杜龍 2026-12-07）：存分類時一律拿掉「一般」，沒有其他分類就是未分類。 */
+export const MERGED_INTO_NONE = "一般";
+export const splitCats = (v: string): string[] => [...new Set(v.split(/[、,，;；\n]+/).map((x) => x.trim()).filter((x) => x && x !== MERGED_INTO_NONE))];
 export const joinCats = (list: string[]): string => list.join(CAT_SEP);
 
 /** 教材的「其他分享者」（第 2～5 位；每位姓名、獎銜、職稱一組；杜杜龍 2026-12-04）。 */

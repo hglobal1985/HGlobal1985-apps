@@ -54,7 +54,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/assist\/members\/all$/,
     async (ctx): Promise<AssistMembersAll> => {
-      // 表格版（杜杜龍 2026-12-07）：一次把負責的會員全部讀完（每頁 50、最多 20 頁），畫面才能依任一欄排序、篩選。只轉給畫面，不保存。
+      // 表格版（杜杜龍 2026-12-07）：把負責的會員全部讀完，畫面才能依任一欄排序、篩選。只轉給畫面，不保存。
+      // 不設上限（杜杜龍 2026-12-07：會員至少 1000 位以上）：中央每頁最多 50 位，這裡每次讀 20 頁（1000 位）就先回傳，next 有值時畫面帶 cursor 接著讀。
       const s = central(ctx);
       const sp = ctx.url.searchParams;
       const qs = new URLSearchParams({ limit: "50", order: "newest" });
@@ -67,19 +68,23 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         qs.set("scope_type", st);
         qs.set("scope_value", sv);
       }
-      const ranksP = rankOptionList(s.token).catch(() => []);
+      let cursor = clip(sp.get("cursor"), 300);
+      const ranksP = cursor ? Promise.resolve([]) : rankOptionList(s.token).catch(() => []);
       const out: AssistMembersAll["members"] = [];
-      let cursor = "";
       for (let page = 0; page < 20; page++) {
         if (cursor) qs.set("cursor", cursor);
         const r = await assistCall(s.token, `assist/members?${qs}`);
         if (r.status !== 200 || !r.body) return deny(r);
         const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
         for (const m of rows.map(toAssistMember)) if (m) out.push(m);
-        cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
-        if (!cursor) break;
+        const nextCursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+        if (!nextCursor || nextCursor === cursor) {
+          cursor = "";
+          break;
+        }
+        cursor = nextCursor;
       }
-      return { members: out, truncated: !!cursor, rankOptions: await ranksP };
+      return { members: out, next: cursor || null, rankOptions: await ranksP };
     },
   ],
   [

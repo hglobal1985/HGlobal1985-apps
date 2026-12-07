@@ -59,8 +59,20 @@ export default function AssistMembersScreen() {
       sp.set("scope_value", sc.value);
     }
     try {
-      const r = await api<AssistMembersAll>("GET", `/assist/members/all?${sp}`);
-      if (id === seq.current) setData(r);
+      // 不設上限（杜杜龍 2026-12-07）：伺服器每次回最多 1000 位，next 有值就接著讀，讀到的先顯示。
+      const first = await api<AssistMembersAll>("GET", `/assist/members/all?${sp}`);
+      if (id !== seq.current) return;
+      setData(first);
+      let next = first.next;
+      let members = first.members;
+      for (let i = 0; next && i < 500 && id === seq.current; i++) {
+        sp.set("cursor", next);
+        const r = await api<AssistMembersAll>("GET", `/assist/members/all?${sp}`);
+        if (id !== seq.current) return;
+        members = [...members, ...r.members];
+        next = r.next;
+        setData({ ...first, members, next });
+      }
     } catch (e) {
       if (id === seq.current) setError((e as Error).message);
     } finally {
@@ -157,7 +169,7 @@ export default function AssistMembersScreen() {
         </View>
       ) : null}
       {error ? <NoticeBox tone="danger" text={error} /> : null}
-      {data?.truncated ? <NoticeBox text="負責的會員超過 1000 位，只列出最新加入的 1000 位；請用上方「範圍」縮小。" /> : null}
+      {loading && data?.next ? <NoticeBox text={`已讀取 ${all.length} 位，還在繼續讀取其他會員…（讀完前排序、篩選只算已讀到的）`} /> : null}
       {rows.length ? <AssistTable rows={rows.slice(0, shown)} sort={sort} onSort={setSort} onOpen={setOpen} /> : null}
       {rows.length > shown ? <Button variant="secondary" label={`再顯示 ${Math.min(PAGE, rows.length - shown)} 位`} onPress={() => setShown((n) => n + PAGE)} fullWidth /> : null}
       {loading ? <LoadingLadybug /> : null}
