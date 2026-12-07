@@ -88,13 +88,24 @@ const textOfStaff = (...vs: unknown[]): string => {
   }
   return "";
 };
-export async function staffSearch(token: string, q?: string): Promise<StaffSearch> {
-  // 只快取「有職務的人」清單；搜尋字每次即時查（不保存搜尋字）
-  return q ? loadStaff(token, q) : listCached("staff", token, () => loadStaff(token));
+/**
+ * 2026-12-08.3：scope=all（不帶 q）＝全部啟用會員；order=newest|oldest 依加入中央時間；scope=all 與搜尋可用 limit＋cursor 分頁。
+ * 不帶 q 也不帶 all＝有職務的人（不分頁，可快取）。
+ */
+export type StaffQuery = { all?: boolean; order?: "newest" | "oldest"; cursor?: string | null; limit?: number };
+export async function staffSearch(token: string, q?: string, opt: StaffQuery = {}): Promise<StaffSearch> {
+  // 只快取「有職務的人」清單；搜尋字與全部會員每次即時查（不保存搜尋字與名單）
+  return q || opt.all || opt.cursor || opt.order ? loadStaff(token, q, opt) : listCached("staff", token, () => loadStaff(token));
 }
-async function loadStaff(token: string, q?: string): Promise<StaffSearch> {
+async function loadStaff(token: string, q?: string, opt: StaffQuery = {}): Promise<StaffSearch> {
   const none: StaffSearch = { available: false, assignable: [], members: [] };
-  const res = await callCentral(token, q ? `/v1/eligibility/staff?q=${encodeURIComponent(q)}` : "/v1/eligibility/staff");
+  const qs = new URLSearchParams();
+  if (q) qs.set("q", q);
+  else if (opt.all) qs.set("scope", "all");
+  if (opt.order) qs.set("order", opt.order);
+  if ((q || opt.all) && opt.limit) qs.set("limit", String(opt.limit));
+  if ((q || opt.all) && opt.cursor) qs.set("cursor", opt.cursor);
+  const res = await callCentral(token, `/v1/eligibility/staff${qs.size ? `?${qs}` : ""}`);
   if (!res || res.status !== 200) return none;
   const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b || typeof b !== "object") return none;
@@ -105,10 +116,10 @@ async function loadStaff(token: string, q?: string): Promise<StaffSearch> {
       const o = r as Record<string, unknown>;
       const memberId = [o.member_id, o.id, o.sub].find((v) => typeof v === "string" && v) as string | undefined;
       if (!memberId) return null;
-      return { memberId, name: textOfStaff(o.display_name, o.name), center: textOfStaff(o.education_center, o.center, o.center_label), roles: roleList(o.roles).map((x) => x.value) };
+      return { memberId, name: textOfStaff(o.display_name, o.name), center: textOfStaff(o.education_center, o.center, o.center_label), roles: roleList(o.roles).map((x) => x.value), joinedAt: typeof o.joined_at === "string" ? o.joined_at : null };
     })
     .filter((m): m is StaffMember => !!m);
-  return { available: true, assignable: roleList(b.assignable_roles), members };
+  return { available: true, assignable: roleList(b.assignable_roles), members, next: typeof b.next_cursor === "string" && b.next_cursor ? b.next_cursor : null };
 }
 /** 指派（事後完整清單）。回傳中央的狀態碼與最新的職務清單（成功才有；畫面用它更新）。 */
 export async function staffAssign(token: string, memberId: string, roles: string[]): Promise<{ status: number; roles: string[] | null }> {

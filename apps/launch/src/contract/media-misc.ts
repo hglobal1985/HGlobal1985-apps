@@ -41,9 +41,23 @@ export const THUMB_BADGE_COLORS = ["#0C603C", "#2F5D3A", "#4C8A5B", "#8B6F47", "
 export const THUMB_BADGE_KINDS: ThumbBadgeKind[] = ["course", "series", "center"];
 export type StaffRole = { value: string; label: string };
 /** legalName＝本名、avatarUrl＝頭像：即時向中央讀、不保存（杜杜龍 2026-12-06：會員相關頁面都要顯示本名＋頭像＋中心）。 */
-export type StaffMember = { memberId: string; name: string; center: string; roles: string[]; legalName?: string; avatarUrl?: string | null };
+export type StaffMember = { memberId: string; name: string; center: string; roles: string[]; legalName?: string; avatarUrl?: string | null; /** 加入中央的時間（串接指令 2026-12-08.3）。 */ joinedAt?: string | null };
 /** available＝false：中央判斷沒有權限（任何非 200 都當沒有權限）；members 只在這次請求即時讀取，不保存。 */
-export type StaffSearch = { available: boolean; assignable: StaffRole[]; members: StaffMember[] };
+export type StaffSearch = { available: boolean; assignable: StaffRole[]; members: StaffMember[]; /** 下一頁（scope=all 與搜尋可分頁；null＝最後一頁）。 */ next?: string | null };
+
+/** 會員資料協助窗口（串接指令 2026-12-09.1，三、17）：範圍類型。member＝個別會員（value 是會員 ID）。 */
+export type AssistScopeType = "center" | "upline_diamond" | "upline_platinum" | "after_meeting_group" | "member";
+export type AssistGroupType = Exclude<AssistScopeType, "member">;
+/** 一個負責範圍；source：auto＝中心審核員自動帶的自己中心、assigned＝超級管理員指定。label＝畫面顯示用（個別會員是姓名）。 */
+export type AssistScope = { type: AssistScopeType; value: string; source: "assigned" | "auto"; label: string };
+export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[] };
+/** 窗口看得到的會員基本資料（沒有信箱、電話、會員編號；沒開 Amway 專區的會員 Amway 欄位是空的）。只即時回給窗口本人，不保存。 */
+export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[] };
+export type AssistMembersPage = { members: AssistMember[]; next: string | null };
+export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; label: string }[] };
+export type AssistGroup = { name: string; aliases: string[]; memberCount: number };
+export type AssistGroupsPage = { groups: AssistGroup[]; next: string | null };
+export type AssistHelper = { memberId: string; name: string; legalName?: string; avatarUrl?: string | null; center?: string; scopes: AssistScope[] };
 export type CentralReviews = { available: boolean; scope: "all" | "center" | null; reviews: CentralReview[] };
 
 /** demo 的 url 可能是相對路徑（以 API 網域為準），App 端以 resolveUrl 轉成完整網址。hls 為 Mux 簽名播放網址。 */

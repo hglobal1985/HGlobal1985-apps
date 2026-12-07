@@ -43,6 +43,8 @@ export default function MeScreen() {
   const gate = useProfileGate(member);
   // 「會員職務指派」入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）。
   const staffAccess = useApi<{ available: boolean }>(member ? "/staff-roles/access" : null);
+  // 「我負責的會員」入口：先問中央自己是不是協助窗口（串接指令 2026-12-09.1；任何非 200 都當不是）。
+  const assistMe = useApi<{ isHelper: boolean }>(member ? "/assist/me" : null);
   const demo = useApi<Member[]>(!member && config.data?.demoLogin ? "/demo-members" : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
@@ -117,10 +119,12 @@ export default function MeScreen() {
       ) : null}
 
 
-      {member && features.manageSection && (member.reviewer || member.role === "admin" || canManageCourses(member) || member.canViewStats) ? (
+      {member && features.manageSection && (member.reviewer || member.role === "admin" || canManageCourses(member) || member.canViewStats || assistMe.data?.isHelper) ? (
         <Section title="管理">
           <Card style={{ paddingVertical: 0 }}>
             {canManageEditors(member) ? <ListRow icon="people-circle-outline" title="小編管理" subtitle="指派同中心的會員協助編輯課程與章節" onPress={() => router.push("/admin/editors")} /> : null}
+            {assistMe.data?.isHelper ? <ListRow icon="people-outline" title="我負責的會員" subtitle="協助窗口：查看並代為修改負責範圍內會員的基本資料" onPress={() => router.push("/admin/assist-members")} /> : null}
+            {member.titles.includes("超級管理員") ? <ListRow icon="git-network-outline" title="協助窗口管理" subtitle="指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法" onPress={() => router.push("/admin/assist")} /> : null}
             {staffAccess.data?.available ? <ListRow icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null}
             {member.titles.includes("超級管理員") ? <ListRow icon="ribbon-outline" title="上台者統計" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」" onPress={() => router.push("/admin/sharers")} /> : null}
             {member.titles.includes("超級管理員") ? <ListRow icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null}

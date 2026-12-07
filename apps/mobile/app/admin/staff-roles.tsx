@@ -44,6 +44,9 @@ export default function StaffRolesScreen() {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<StaffMember[] | null>(null);
   const [searching, setSearching] = useState(false);
+  // 搜尋姓名：沒打字時直接列出全部會員、最新加入的在上面（杜杜龍 2026-12-08；中央 2026-12-08.3 scope=all＋order＋cursor 分頁）。
+  const [order, setOrder] = useState<"newest" | "oldest">("newest");
+  const [fNext, setFNext] = useState<string | null>(null);
   const seq = useRef(0);
   const searchSeq = useRef(0);
   const [detail, setDetail] = useState<Person | null>(null);
@@ -92,31 +95,33 @@ export default function StaffRolesScreen() {
     return () => clearTimeout(t);
   }, [center, cq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 隨打即搜（杜杜龍 2026-12-06）：停手 0.4 秒就自動查，不用按搜尋鈕；只有 1 個字也會查（後端逐一到各中心找）。
-  useEffect(() => {
+  // 隨打即搜（杜杜龍 2026-12-06）：停手 0.4 秒就自動查，不用按搜尋鈕；只有 1 個字也會查。沒打字＝全部會員（依加入時間），往下按「載入更多」。
+  const searchPage = async (cursor: string | null) => {
     const t = q.trim();
-    if (!t) {
-      setFound(null);
-      setSearching(false);
-      return;
-    }
     const id = ++searchSeq.current;
     setSearching(true);
-    const timer = setTimeout(async () => {
-      setError(null);
-      try {
-        const r = await api<StaffSearch>("GET", `/staff-roles?q=${encodeURIComponent(t.slice(0, 30))}`);
-        if (id !== searchSeq.current) return;
-        setFound(r.members);
-        learn(r.members);
-      } catch (e) {
-        if (id === searchSeq.current) setError((e as Error).message);
-      } finally {
-        if (id === searchSeq.current) setSearching(false);
-      }
-    }, 400);
+    setError(null);
+    const sp = new URLSearchParams({ order });
+    if (t) sp.set("q", t.slice(0, 30));
+    else sp.set("scope", "all");
+    if (cursor) sp.set("cursor", cursor);
+    try {
+      const r = await api<StaffSearch>("GET", `/staff-roles?${sp}`);
+      if (id !== searchSeq.current) return;
+      setFound((cur) => (cursor ? [...(cur ?? []), ...r.members] : r.members));
+      setFNext(r.next ?? null);
+      learn(r.members);
+    } catch (e) {
+      if (id === searchSeq.current) setError((e as Error).message);
+    } finally {
+      if (id === searchSeq.current) setSearching(false);
+    }
+  };
+  useEffect(() => {
+    if (tab !== "search" || !access.data?.available) return;
+    const timer = setTimeout(() => void searchPage(null), q.trim() ? 400 : 0);
     return () => clearTimeout(timer);
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, order, tab, access.data?.available]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (access.loading && !access.data) return <LoadingView />;
   if (!access.data?.available)
@@ -127,7 +132,7 @@ export default function StaffRolesScreen() {
     );
 
   const rolesOf = (id: string, fallback: string[] = []) => roles[id] ?? fallback;
-  const row = (p: Person, key: string, note?: string) => {
+  const row = (p: Person, key: string, note?: string, joinedAt?: string | null) => {
     const mine = rolesOf(p.memberId);
     return (
       <View key={key} style={[styles.person, { borderColor: c.border, backgroundColor: c.surface }]}>
@@ -140,6 +145,7 @@ export default function StaffRolesScreen() {
             extra={
               <AppText variant="caption" style={{ color: mine.length ? c.accentText : c.textMuted, fontWeight: "700" }}>
                 {mine.length ? mine.map(labelOf).join("、") : note ?? "沒有職務"}
+                {joinedAt ? <AppText variant="caption" tone="muted">{`・${joinedAt.slice(0, 10).replaceAll("-", "/")} 加入`}</AppText> : null}
               </AppText>
             }
           />
@@ -206,11 +212,13 @@ export default function StaffRolesScreen() {
         <>
           <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Icon name="search" size={20} color={c.textMuted} />
-            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（不打字＝全部會員）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
           </View>
-          {searching ? <LoadingLadybug /> : null}
+          <SegmentTabs value={order} onChange={(v) => setOrder(v as "newest" | "oldest")} options={[{ key: "newest", label: "最新加入在上" }, { key: "oldest", label: "最早加入在上" }]} />
           {found && !searching && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
-          {(found ?? []).map((m) => row(m, `f:${m.memberId}`))}
+          {(found ?? []).map((m) => row(m, `f:${m.memberId}`, undefined, m.joinedAt))}
+          {searching ? <LoadingLadybug /> : null}
+          {fNext && !searching ? <Button variant="secondary" label="載入更多" onPress={() => void searchPage(fNext)} fullWidth /> : null}
         </>
       ) : null}
 
