@@ -5,7 +5,7 @@ import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
-import { audit, fail, listCourses, nameKey, pubUrl, ranks, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex, sharerPhotos } from "../api-core.ts";
+import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, sharerCourseIds, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -209,6 +209,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           key: k,
           name: e.name,
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
+          photoUrls: photos.get(k)?.urls ?? (sub && avatar.get(sub) ? [avatar.get(sub)!] : []),
           rankName: auto?.rankName || e.rank,
           title: auto?.title || e.title,
           center: sub ? (centers.get(sub) ?? "") : "",
@@ -334,22 +335,26 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/sharers\/photo$/,
     async (ctx) => {
-      // 分享者的正式人物封面照（杜杜龍 2026-12-07：在「分享者與會員綁定」設定頁直接修改）。圖片已在瀏覽器裁切；伺服器再依「設定 › 儲存空間管理」壓縮：
-      // part=original：原始照片，保留原始尺寸（不縮長邊），畫質依一般圖片設定；內容空白＝只更新裁切範圍（crop=x,y,w,h，原圖像素）。
+      // 分享者的正式人物封面照（杜杜龍 2026-12-07：在「分享者與會員綁定」設定頁直接修改；同一人可以多張，每次顯示隨機挑一張）。圖片已在瀏覽器裁切；伺服器再依「設定 › 儲存空間管理」壓縮：
+      // part=original：原始照片，保留原始尺寸（不縮長邊），畫質依一般圖片設定；內容空白＝只更新這張的裁切範圍（crop=x,y,w,h，原圖像素）。
       // part=cover：裁切後的正方形封面，長邊與畫質依一般圖片設定。前端先傳 original 再傳 cover；cover 存好才會顯示。
+      // id：要修改哪一張；original 不帶 id＝新增一張（回傳新的 id，cover 再帶這個 id）。
       const s = requireSuperAdmin(ctx);
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
       const part = ctx.url.searchParams.get("part");
       if (!name || (part !== "original" && part !== "cover")) fail(400, "invalid_input", "請指定分享者與照片類型");
       const k = nameKey(name);
-      const cur = await ctx.db.prepare("SELECT photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k).first<{ photo_key: string | null; cover_key: string | null }>();
+      const askId = (ctx.url.searchParams.get("id") ?? "").trim().slice(0, 40);
+      const cur = askId ? await ctx.db.prepare("SELECT photo_key, cover_key FROM sharer_photos WHERE id = ? AND name_key = ?").bind(askId, k).first<{ photo_key: string | null; cover_key: string | null }>() : null;
+      if (askId && !cur) return fail(404, "not_found", "找不到這張人物照");
+      if (!askId && part === "cover") return fail(400, "invalid_input", "請指定要修改哪一張人物照");
       const data = new Uint8Array(await ctx.req.arrayBuffer());
       const m = (ctx.url.searchParams.get("crop") ?? "").split(",").map(Number);
       const crop = m.length === 4 && m.every((n) => Number.isFinite(n) && n >= 0) && m[2]! > 0 && m[3]! > 0 ? JSON.stringify({ x: Math.round(m[0]!), y: Math.round(m[1]!), w: Math.round(m[2]!), h: Math.round(m[3]!) }) : null;
       if (part === "original" && !data.byteLength) {
         if (!cur?.photo_key) return fail(409, "no_photo", "還沒有上傳人物照");
-        await ctx.db.prepare("UPDATE sharer_photos SET photo_crop = ? WHERE name_key = ?").bind(crop, k).run();
-        return { ok: true };
+        await ctx.db.prepare("UPDATE sharer_photos SET photo_crop = ? WHERE id = ?").bind(crop, askId).run();
+        return { ok: true, id: askId };
       }
       const max = part === "original" ? 20 : 3;
       if (!data.byteLength || data.byteLength > max * 1024 * 1024) fail(413, "invalid_size", `照片需在 ${max}MB 以內`);
@@ -358,30 +363,33 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, part === "original" ? "photo" : "general");
       const key = `lesson/sharer/${part === "original" ? "orig-" : ""}${crypto.randomUUID()}.${shrunk.type === img.type ? img.ext : "jpg"}`;
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
-      const col = part === "original" ? "photo_key" : "cover_key";
+      const id = askId || randomId(12);
       await ctx.db.batch([
-        ctx.db
-          .prepare(`INSERT INTO sharer_photos (name_key, sharer_name, ${col}, photo_crop, updated_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET sharer_name = ?2, ${col} = ?3, ${part === "original" ? "photo_crop = ?4, " : ""}updated_by = ?5, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`)
-          .bind(k, name, key, part === "original" ? crop : null, s.sub),
+        askId
+          ? part === "original"
+            ? ctx.db.prepare("UPDATE sharer_photos SET sharer_name = ?, photo_key = ?, photo_crop = ?, updated_by = ?, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").bind(name, key, crop, s.sub, id)
+            : ctx.db.prepare("UPDATE sharer_photos SET sharer_name = ?, cover_key = ?, updated_by = ?, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").bind(name, key, s.sub, id)
+          : ctx.db.prepare(`INSERT INTO sharer_photos (id, name_key, sharer_name, photo_key, photo_crop, updated_by) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, k, name, key, crop, s.sub),
         audit(ctx.db, s.sub, `sharer.photo_${part}`, "sharer", k, key),
       ]);
       const old = part === "original" ? cur?.photo_key : cur?.cover_key;
       if (old) await bucket.delete(old).catch(() => undefined);
-      return { ok: true, url: pubUrl(key, 0) };
+      return { ok: true, id, url: pubUrl(key, 0) };
     },
   ],
   [
     "DELETE",
     /^\/admin\/sharers\/photo$/,
     async (ctx) => {
-      // 移除正式人物照：原始照片與裁切後的封面一起刪掉；之後改用這位分享者最近一堂音檔的封面（沒有就用會員頭像）。
+      // 移除正式人物照：id 指定哪一張（不帶 id＝這個人全部）；原始照片與裁切後的封面一起刪掉。全部刪光後改用這位分享者最近一堂音檔的封面（沒有就用會員頭像）。
       const s = requireSuperAdmin(ctx);
       const k = nameKey((ctx.url.searchParams.get("name") ?? "").trim());
       if (!k) return fail(400, "invalid_input", "請指定分享者");
-      const cur = await ctx.db.prepare("SELECT photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k).first<{ photo_key: string | null; cover_key: string | null }>();
-      if (!cur) return { ok: true };
-      await ctx.db.batch([ctx.db.prepare("DELETE FROM sharer_photos WHERE name_key = ?").bind(k), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k)]);
-      for (const key of [cur.photo_key, cur.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
+      const id = (ctx.url.searchParams.get("id") ?? "").trim();
+      const { results } = await (id ? ctx.db.prepare("SELECT id, photo_key, cover_key FROM sharer_photos WHERE name_key = ? AND id = ?").bind(k, id) : ctx.db.prepare("SELECT id, photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k)).all<{ id: string; photo_key: string | null; cover_key: string | null }>();
+      if (!results.length) return { ok: true };
+      await ctx.db.batch([...results.map((r) => ctx.db.prepare("DELETE FROM sharer_photos WHERE id = ?").bind(r.id)), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k, id || "all")]);
+      for (const r of results) for (const key of [r.photo_key, r.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
       return { ok: true };
     },
   ],

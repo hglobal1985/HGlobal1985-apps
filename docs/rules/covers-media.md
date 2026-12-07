@@ -132,6 +132,7 @@
 
 - **分享者正式人物封面照（杜杜龍 2026-12-07）**：
   - 資料：migration 0181 `sharer_photos`（一位分享者＝名字鍵一列：`photo_key` 原始照片、`photo_crop` 正方形裁切範圍、`cover_key` 裁切後封面）；檔案放 `lesson/sharer/…`，已加進 `usedImageKeys`（封面庫不會當成未使用）與公開圖片 `/media/pub` 的使用中檢查。
+  - **一人可以多張，每次顯示隨機挑一張（杜杜龍 2026-12-07）**：`sharer_photos` 改成每張照片一列（主鍵 `id`，名字鍵可重複；migration 0182）。設定頁列出每一張（各自「裁切」「移除」），「再新增一張」／「從人物封面照選」＝新增一張。API：`PUT /admin/sharers/photo?name=&part=original`（不帶 `id`＝新增，回傳 `id`；帶 `id`＝改那張）→ `part=cover&id=`（一定要帶 id）；`DELETE ...?name=&id=`（不帶 id＝這個人全部）。`sharerPhotos()` 每次讀取都隨機挑一張放在 `url`，`urls`／`items` 給全部；課程頁「人物」名片用 `PersonCard.photoUrls` 在每次洗牌時隨機挑。只有在**沒有任何正式人物照**時才退回最近一堂音檔封面。
   - 修改的地方：「分享者與會員綁定」設定頁點分享者的照片 → `PersonPhotoEditor`（`features/admin/person-photo.web.tsx`；App 版只提示到網頁版設定）：上傳照片、從人物封面照選、重新調整裁切、移除。API：`PUT /admin/sharers/photo?name=&part=original&crop=x,y,w,h`（空白內容＝只改裁切）→ `part=cover`；`DELETE /admin/sharers/photo?name=`（超級管理員）。
   - **正方形裁切面板只有一個**：`PersonPhotoCropSheet`（同檔），音檔教材封面（`lesson-art.web.tsx` 的 audio）與分享者人物照共用；不要另做。
   - 顯示順序（全站一致，共用 `sharerPhotos()`，`core/sharers.ts`）：音檔教材自己的封面 → 正式人物照 → 這位分享者最近一堂音檔的封面 →（人物名片與認識他頁）已綁定會員頭像。教材編輯「用某某的人物照」、沒有封面的音檔、課程頁「人物」、認識他頁都走它。

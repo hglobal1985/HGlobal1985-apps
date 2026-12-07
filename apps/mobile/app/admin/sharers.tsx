@@ -172,7 +172,7 @@ export default function SharersScreen() {
         return (
           <BottomSheet onClose={() => setPhotoOf(null)}>
             <AppText variant="headline">{`${r.name}的人物封面照`}</AppText>
-            <AppText variant="caption" tone="muted">課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用這張。</AppText>
+            <AppText variant="caption" tone="muted">課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它；可以放好幾張，每次顯示時隨機挑一張。</AppText>
             <PersonPhotoEditor name={r.name} photo={r.photo ?? null} onChanged={reload} />
             <Button variant="cancel" label="關閉" onPress={() => setPhotoOf(null)} fullWidth />
           </BottomSheet>

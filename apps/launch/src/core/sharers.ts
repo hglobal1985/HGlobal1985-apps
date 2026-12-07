@@ -3,7 +3,7 @@ import { lookupSharerRank, lookupSharerTitle, prefetchMemberFields } from "../ce
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { parseCrop, pubUrl } from "./course-admin.ts";
-import type { SharerPhoto } from "../contract.ts";
+import type { SharerPhoto, SharerPhotoItem } from "../contract.ts";
 
 /** 分享者名字的比對鍵：去掉所有空白、轉小寫（「余 鴻」＝「余鴻」）。 */
 export const nameKey = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
@@ -88,23 +88,29 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
 /**
  * 分享者的人物封面照（杜杜龍 2026-12-07）：先用「分享者與會員綁定」設定的正式人物照（sharer_photos），
  * 沒有就用這位分享者最近設定的一堂音檔封面（未封存的課程）。以名字鍵比對（「余 鴻」＝「余鴻」）。
+ * **一人可以多張正式人物照，每次讀取都隨機挑一張**（杜杜龍 2026-12-07）；urls／items 給全部。
  * keys 給了就只回這些人；不給＝全部。沒有照片的人不在結果裡（畫面再退回會員頭像或預設圖示）。
  */
 export async function sharerPhotos(db: D1Database, keys?: string[]): Promise<Map<string, SharerPhoto>> {
   const want = keys ? new Set(keys) : null;
   const [own, audio] = await db.batch([
-    db.prepare("SELECT name_key, photo_key, photo_crop, cover_key, art_version FROM sharer_photos WHERE cover_key IS NOT NULL"),
+    db.prepare("SELECT id, name_key, photo_key, photo_crop, cover_key, art_version FROM sharer_photos WHERE cover_key IS NOT NULL ORDER BY updated_at, id"),
     db.prepare("SELECT l.sharer, l.cover_key, l.photo_key, l.photo_crop, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
   ]);
-  const out = new Map<string, SharerPhoto>();
-  for (const r of own!.results as { name_key: string; photo_key: string | null; photo_crop: string | null; cover_key: string; art_version: number }[]) {
+  const items = new Map<string, SharerPhotoItem[]>();
+  for (const r of own!.results as { id: string; name_key: string; photo_key: string | null; photo_crop: string | null; cover_key: string; art_version: number }[]) {
     if (want && !want.has(r.name_key)) continue;
-    out.set(r.name_key, { url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: true });
+    const list = items.get(r.name_key) ?? [];
+    list.push({ id: r.id, url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: true });
+    items.set(r.name_key, list);
   }
+  const out = new Map<string, SharerPhoto>();
+  for (const [k, list] of items) out.set(k, { ...list[Math.floor(Math.random() * list.length)]!, urls: list.map((x) => x.url), items: list });
   for (const r of audio!.results as { sharer: string; cover_key: string; photo_key: string | null; photo_crop: string | null; art_version: number }[]) {
     const k = nameKey(r.sharer.trim());
     if (out.has(k) || (want && !want.has(k))) continue;
-    out.set(k, { url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: false });
+    const url = pubUrl(r.cover_key, r.art_version);
+    out.set(k, { id: null, url, photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: false, urls: [url], items: [] });
   }
   return out;
 }
@@ -115,7 +121,7 @@ export async function sharerPhotos(db: D1Database, keys?: string[]): Promise<Map
  */
 export async function personAlbum(db: D1Database): Promise<Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>> {
   const [own, audio] = await db.batch([
-    db.prepare("SELECT name_key, sharer_name, cover_key, art_version, updated_at FROM sharer_photos WHERE cover_key IS NOT NULL"),
+    db.prepare("SELECT id, name_key, sharer_name, cover_key, art_version, updated_at FROM sharer_photos WHERE cover_key IS NOT NULL ORDER BY updated_at DESC"),
     db.prepare("SELECT l.id, l.sharer, l.cover_key, l.art_version, COALESCE(l.event_date, c.event_start) AS at FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
   ]);
   const out = new Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>();
@@ -124,7 +130,7 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
     if (!e.photos.some((x) => x.key === p.key)) e.photos.push(p);
     out.set(k, e);
   };
-  for (const r of own!.results as { name_key: string; sharer_name: string; cover_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.name_key}`, key: r.cover_key, v: r.art_version, at: r.updated_at });
+  for (const r of own!.results as { id: string; name_key: string; sharer_name: string; cover_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.id}`, key: r.cover_key, v: r.art_version, at: r.updated_at });
   for (const r of audio!.results as { id: string; sharer: string; cover_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.cover_key, v: r.art_version, at: r.at });
   return out;
 }
