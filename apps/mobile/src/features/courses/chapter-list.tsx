@@ -53,7 +53,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             key={lesson.id}
             accessibilityRole="button"
             accessibilityLabel={`${lesson.title}${who ? `，${who}` : ""}`}
-            onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push((open ? lessonHref(course.id, lesson.id) : `/course/${course.id}`) as never))}
+            onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push((open ? (lesson.isFile ? `/course/${course.id}?mark=${lesson.id}` : lessonHref(course.id, lesson.id)) : `/course/${course.id}`) as never))}
             style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
           >
             <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} minutes={lesson.minutes} style={{ alignSelf: "flex-start" }} />

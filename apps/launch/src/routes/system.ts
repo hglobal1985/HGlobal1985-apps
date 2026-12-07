@@ -113,7 +113,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/search-index$/,
     async (ctx) => {
-      // 「全部課程」搜尋與「章節」模式用：已上架課程每一堂的章節標題、分享者（姓名、獎銜、職稱）、日期、長度，
+      // 「全部課程」搜尋與「章節」模式用（另含只有附加檔案的「檔案」教材）：已上架課程每一堂的章節標題、分享者（姓名、獎銜、職稱）、日期、長度，
       // 登入時再帶「這位會員是否已完成」。公開資料（章節標題本來就顯示在課程頁），只回需要的欄位。
       const rankMap = await ranks(ctx.db);
       const sub = ctx.session?.sub ?? "";
@@ -126,10 +126,10 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
       const { results } = await ctx.db
         .prepare(
-          `SELECT l.id AS id, l.course_id AS courseId, l.position AS position, l.title, l.sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.is_speaker AS isSpeaker, l.is_summary AS isSummary, (c.is_shorts = 1 OR c.is_list = 1) AS isShorts, c.is_list AS isList, l.kind AS lessonKind, l.duration_minutes AS minutes, l.media_type AS mediaType, l.media_ref AS mediaRef, l.cover_key AS coverKey, l.art_version AS artVersion, (SELECT 1 FROM lesson_progress p WHERE p.lesson_id = l.id AND p.member_sub = ?) AS done FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR ((c.is_shorts = 1 OR c.is_list = 1) AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL)) ORDER BY l.course_id, l.position`,
+          `SELECT l.id AS id, l.course_id AS courseId, l.position AS position, l.title, l.sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.is_speaker AS isSpeaker, l.is_summary AS isSummary, (c.is_shorts = 1 OR c.is_list = 1) AS isShorts, c.is_list AS isList, l.kind AS lessonKind, l.duration_minutes AS minutes, l.media_type AS mediaType, l.media_ref AS mediaRef, l.cover_key AS coverKey, l.art_version AS artVersion, (SELECT 1 FROM lesson_progress p WHERE p.lesson_id = l.id AND p.member_sub = ?) AS done, (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL)) AS isFile FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR ((c.is_shorts = 1 OR c.is_list = 1) AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file'))) ORDER BY l.course_id, l.position`,
         )
         .bind(...(me && me.role !== "admin" ? [sub, sub] : [sub]))
-        .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null }>();
+        .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null; isFile: number }>();
       const auto = await autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
       return {
         lessons: results.map((r) => ({
@@ -148,10 +148,12 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           isSummary: r.isSummary === 1,
           isShorts: r.isShorts === 1,
           isMaterial: r.lessonKind === "material",
+          // 「檔案」教材（杜杜龍 2026-12-07）：沒有影音、只有附加檔案的教材；列表的「檔案」眼睛鈕只看它們。
+          isFile: r.isFile === 1,
           minutes: r.minutes,
           // 上傳的封面優先；沒有且是 YouTube 影片＝YouTube 縮圖（杜杜龍 2026-11-25）；其餘留空，畫面改用課程封面。
           coverUrl: r.coverKey ? pubUrl(r.coverKey, r.artVersion) : ytThumbOf(r.mediaType, r.mediaRef),
-          ready: (r.mediaType !== "demo" && !!r.mediaRef) || r.minutes > 0,
+          ready: r.isFile === 1 || (r.mediaType !== "demo" && !!r.mediaRef) || r.minutes > 0,
           completed: r.done === 1,
         })),
       };

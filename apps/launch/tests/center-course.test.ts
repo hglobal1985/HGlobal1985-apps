@@ -12,7 +12,7 @@ function setup() {
     return { status: res.status, data: (await res.json()) as T };
   };
   const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub })).data.token;
-  return { call, login };
+  return { call, login, env };
 }
 
 test("中心課程由主辦單位自動決定（不再手動勾選）：只有總部＝一般課程，含中心＝中心課程；中心音控建立的一定是中心課程", async () => {
@@ -84,4 +84,16 @@ test("短影音專輯：勾選存得住；單元索引納入短影音專輯的�
   await call("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "沒有影音的教材", kind: "material" });
   const idx = (await call<{ lessons: { id: string; isShorts: boolean; isMaterial: boolean }[] }>("GET", "/search-index", admin)).data.lessons.filter((l) => l.isMaterial);
   assert.deepEqual(idx.map((l) => [l.id, l.isShorts]), [[withMedia, true]]);
+});
+
+test("列表「檔案」：只有附加檔案、沒有影音的教材會進單元索引並標 isFile（杜杜龍 2026-12-07）", async () => {
+  const { call, login, env } = setup();
+  const admin = await login("demo-admin");
+  const c = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "一般課", hostUnit: "寰宇總部", status: "published" })).data;
+  await call("PATCH", `/admin/courses/${c.id}`, admin, { status: "published" });
+  const fileId = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "講義", kind: "material" })).data.lessons.find((l) => l.title === "講義")!.id;
+  await call("POST", `/admin/courses/${c.id}/lessons`, admin, { title: "空的教材", kind: "material" });
+  await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES ('att1', ?, ?, 'a.pdf', 'file/x/a.pdf', 5, 'application/pdf', 'file', 'pdf', 'demo-admin')").bind(fileId, c.id).run();
+  const idx = (await call<{ lessons: { id: string; isFile: boolean; ready: boolean; isMaterial: boolean }[] }>("GET", "/search-index", admin)).data.lessons.filter((l) => l.isMaterial);
+  assert.deepEqual(idx.map((l) => [l.id, l.isFile, l.ready]), [[fileId, true, true]]);
 });

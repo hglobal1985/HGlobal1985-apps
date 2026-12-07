@@ -10,24 +10,29 @@ import { BottomSheet } from "@/ui/bottom-sheet";
  * - 主題（原主講人）：只顯示標了主題的章節與教材。
  * - 總結：只顯示「總結與銷售課程」章節。可與主講人同時勾選（兩者都勾＝兩種章節都顯示）。
  * - 短影音：只顯示短影音，其餘不顯示；不能和另外兩個同時存在（勾短影音會取消另外兩個，勾另外兩個會取消短影音）。
- * 都沒勾＝全部顯示。值（存在手機本機）用「+」連接：speaker、summary、shorts；都沒有＝all。舊版的值讀得懂（舊的「不看…」忽略）。
+ * - 檔案（杜杜龍 2026-12-07）：只顯示「只有附加檔案、沒有影音」的教材；和短影音一樣只能單獨開啟，開了另外三個自動關閉。
+ * 都沒勾＝全部顯示。值（存在手機本機）用「+」連接：speaker、summary、shorts、files；都沒有＝all。舊版的值讀得懂（舊的「不看…」忽略）。
+ * 版面（杜杜龍 2026-12-07）：四顆強制同一列、高度＝上方工具列（minTouch）；窄（手機）＝第一行小眼睛、第二行文字；寬＝一行（眼睛＋文字）。
  */
 export type UnitFilterValue = string;
-type Unit = { speaker: boolean; summary: boolean; shorts: boolean };
+type Unit = { speaker: boolean; summary: boolean; shorts: boolean; files: boolean };
+const NONE: Unit = { speaker: false, summary: false, shorts: false, files: false };
 
 const parse = (v: string | null | undefined): Unit => {
   const set = new Set((v ?? "").split(/[+_]/));
-  const u = { speaker: set.has("speaker"), summary: set.has("summary"), shorts: set.has("shorts") };
-  return u.shorts ? { speaker: false, summary: false, shorts: true } : u; // 短影音不能與其他並存
+  if (set.has("files")) return { ...NONE, files: true }; // 檔案只能單獨開
+  if (set.has("shorts")) return { ...NONE, shorts: true }; // 短影音不能與其他並存
+  return { ...NONE, speaker: set.has("speaker"), summary: set.has("summary") };
 };
 const compose = (u: Unit): UnitFilterValue => {
-  const parts = [u.speaker ? "speaker" : "", u.summary ? "summary" : "", u.shorts ? "shorts" : ""].filter(Boolean);
+  const parts = [u.speaker ? "speaker" : "", u.summary ? "summary" : "", u.shorts ? "shorts" : "", u.files ? "files" : ""].filter(Boolean);
   return parts.length ? parts.join("+") : "all";
 };
 
-/** 單元清單套用篩選：勾了主講人／總結＝符合其中任何一種就顯示；勾了短影音＝只顯示短影音。 */
-export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean }) => {
+/** 單元清單套用篩選：勾了主講人／總結＝符合其中任何一種就顯示；勾了短影音＝只顯示短影音；勾了檔案＝只顯示檔案教材。 */
+export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean; isFile?: boolean }) => {
   const u = parse(f);
+  if (u.files) return !!l.isFile;
   if (u.shorts) return !!l.isShorts;
   if (u.speaker || u.summary) return (u.speaker && !!l.isSpeaker) || (u.summary && !!l.isSummary);
   return true;
@@ -38,11 +43,15 @@ export const parseUnitFilter = (v: string | null | undefined): UnitFilterValue =
 
 export function UnitFilter({ value, onChange }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void }) {
   const u = parse(value);
+  const [w, setW] = useState(0);
+  // 每顆至少要約 92 像素才放得下「眼睛＋短影音」一行；不夠就改兩行（小眼睛在上、文字在下）。
+  const stacked = !w || (w - 6 * 3) / 4 < 92;
   return (
-    <View style={styles.row}>
-      <CheckItem label="主題" checked={u.speaker} onPress={() => onChange(compose({ speaker: !u.speaker, summary: u.summary, shorts: false }))} />
-      <CheckItem label="總結" checked={u.summary} onPress={() => onChange(compose({ speaker: u.speaker, summary: !u.summary, shorts: false }))} />
-      <CheckItem label="短影音" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? { speaker: false, summary: false, shorts: false } : { speaker: false, summary: false, shorts: true }))} />
+    <View style={styles.row} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <CheckItem stacked={stacked} label="主題" checked={u.speaker} onPress={() => onChange(compose({ ...NONE, speaker: !u.speaker, summary: u.summary }))} />
+      <CheckItem stacked={stacked} label="總結" checked={u.summary} onPress={() => onChange(compose({ ...NONE, speaker: u.speaker, summary: !u.summary }))} />
+      <CheckItem stacked={stacked} label="短影音" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? NONE : { ...NONE, shorts: true }))} />
+      <CheckItem stacked={stacked} label="檔案" checked={u.files} onPress={() => onChange(compose(u.files ? NONE : { ...NONE, files: true }))} />
     </View>
   );
 }
@@ -76,7 +85,7 @@ export function UnitFilterButton({ value, onChange }: { value: UnitFilterValue; 
   );
 }
 
-function CheckItem({ label, checked, onPress }: { label: string; checked: boolean; onPress: () => void }) {
+function CheckItem({ label, checked, onPress, stacked }: { label: string; checked: boolean; onPress: () => void; stacked?: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -84,11 +93,11 @@ function CheckItem({ label, checked, onPress }: { label: string; checked: boolea
       accessibilityState={{ checked }}
       accessibilityLabel={label}
       onPress={onPress}
-      style={[styles.item, { backgroundColor: checked ? c.accentSoft : c.surface, borderColor: checked ? c.accent : c.border }]}
+      style={[styles.item, stacked && styles.stacked, { backgroundColor: checked ? c.accentSoft : c.surface, borderColor: checked ? c.accent : c.border }]}
     >
       {/* 眼睛（杜杜龍 2026-12-07）：開＝睜眼（綠）；關＝眼睛加一條斜線、灰色。 */}
-      <Icon name={checked ? "eye-outline" : "eye-off-outline"} size={24} color={checked ? c.accent : c.textMuted} />
-      <AppText variant="callout" style={{ color: checked ? c.accentText : c.textMuted, fontWeight: "700", flexShrink: 0 }}>
+      <Icon name={checked ? "eye-outline" : "eye-off-outline"} size={stacked ? 18 : 24} color={checked ? c.accent : c.textMuted} />
+      <AppText variant="callout" numberOfLines={1} style={[{ color: checked ? c.accentText : c.textMuted, fontWeight: "700", flexShrink: 0 }, stacked && { fontSize: 13, lineHeight: 16 }]}>
         {label}
       </AppText>
     </Pressable>
@@ -99,5 +108,6 @@ const styles = StyleSheet.create({
   // 強制同一排、不換行；文字與勾選框貼近邊框（內距 4、間距 4），文字一律完整顯示、不縮小字體、不用「…」。
   // 各項先依內容寬度，剩下的空間平均分配（flexBasis auto + flexGrow）。
   row: { flexDirection: "row", flexWrap: "nowrap", gap: 6, paddingTop: space.xs },
-  item: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 4 },
+  item: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, height: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 4 },
+  stacked: { flexDirection: "column", gap: 1 },
 });
