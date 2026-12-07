@@ -18,7 +18,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
-import { LessonArt } from "@/features/admin/lesson-art";
+import { SharerPhotoPanel } from "@/features/admin/person-photo";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
@@ -460,7 +460,8 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
   return (
     <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && lessonInfoDirty(info, course, lesson))} busy={busy} error={error}>
       {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />}
-      {lesson.media?.type === "audio" && !lesson.full ? <LessonArt lesson={lesson} onChanged={invalidate} audio /> : null}
+      {/* 音檔的封面＝分享者的人物照，和「分享者與會員綁定」同一個功能（杜杜龍 2026-12-07）；前台每次隨機顯示一張。 */}
+      {lesson.media?.type === "audio" && !lesson.full ? <SharerPhotoPanel name={info.sharer ?? lesson.sharer ?? ""} /> : null}
       <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
     </EditSheet>
   );

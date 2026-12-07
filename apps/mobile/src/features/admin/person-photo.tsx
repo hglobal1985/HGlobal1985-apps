@@ -9,3 +9,12 @@ export function PersonPhotoEditor(_props: { name: string; photo: SharerPhoto | n
     </AppText>
   );
 }
+
+/** iOS／Android：音檔編輯頁的人物照區塊只在網頁版提供。 */
+export function SharerPhotoPanel(_props: { name: string }) {
+  return (
+    <AppText variant="caption" tone="muted">
+      人物照請在網頁版（learn.hglobal1985.com）設定。
+    </AppText>
+  );
+}
