@@ -54,8 +54,8 @@ export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[] 
 /** 窗口看得到的會員基本資料（沒有信箱、電話、會員編號；沒開 Amway 專區的會員 Amway 欄位是空的）。只即時回給窗口本人，不保存。 */
 export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[]; /** 職務名稱（審核員、會長…；中央有提供才有）。 */ roles: string[] };
 export type AssistMembersPage = { members: AssistMember[]; next: string | null };
-/** 我負責的會員「全部」（表格排序與篩選用；最多 1000 位，超過 truncated＝true）。 */
-export type AssistMembersAll = { members: AssistMember[]; truncated: boolean; rankOptions: { value: string; label: string }[] };
+/** 我負責的會員「全部」（表格排序與篩選用；不設上限，杜杜龍 2026-12-07）：每次最多讀 1000 位，next 有值＝還有，畫面帶 cursor 接著讀到讀完。rankOptions 只有第一批有。 */
+export type AssistMembersAll = { members: AssistMember[]; next: string | null; rankOptions: { value: string; label: string }[] };
 export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; label: string }[] };
 export type AssistGroup = { name: string; aliases: string[]; memberCount: number };
 export type AssistGroupsPage = { groups: AssistGroup[]; next: string | null };

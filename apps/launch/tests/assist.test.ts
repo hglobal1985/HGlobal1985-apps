@@ -100,9 +100,32 @@ test("協助窗口表格版：一次讀完全部分頁、帶職務名稱", async
   const t = token("m_me");
   const res = await handleApi(new Request("https://learn.test/api/v2/assist/members/all?scope_type=center&scope_value=%E6%96%B0%E7%AB%B9", { headers: { authorization: `Bearer ${t}` } }), env);
   assert.equal(res.status, 200);
-  const b = (await res.json()) as { members: { memberId: string; roles: string[] }[]; truncated: boolean };
+  const b = (await res.json()) as { members: { memberId: string; roles: string[] }[]; next: string | null };
   assert.deepEqual(b.members.map((m) => [m.memberId, m.roles]), [["m_a", ["會長"]], ["m_b", ["審核員"]]]);
-  assert.equal(b.truncated, false);
+  assert.equal(b.next, null);
   assert.equal(paths.length, 2);
   assert.ok(paths.every((p) => /limit=50/.test(p) && /scope_type=center/.test(p)));
+});
+
+test("協助窗口表格版不設上限：每次讀 20 頁（1000 位）先回傳 next，帶 cursor 接著讀到讀完", async () => {
+  setCentralFetch(async (url) => {
+    const path = url.replace(ISS, "");
+    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
+    if (path.startsWith("/v1/eligibility/assist/members")) {
+      const n = Number(/cursor=p(\d+)/.exec(path)?.[1] ?? "1");
+      return ok({ members: [{ member_id: `m_${n}`, display_name: `會員${n}`, roles: [] }], next_cursor: n < 25 ? `p${n + 1}` : null });
+    }
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  const t = token("m_me");
+  const get = async (q: string) => (await (await handleApi(new Request(`https://learn.test/api/v2/assist/members/all${q}`, { headers: { authorization: `Bearer ${t}` } }), env)).json()) as { members: { memberId: string }[]; next: string | null };
+  const a = await get("");
+  assert.equal(a.members.length, 20);
+  assert.equal(a.next, "p21");
+  const b = await get(`?cursor=${a.next}`);
+  assert.deepEqual(b.members.map((m) => m.memberId), ["m_21", "m_22", "m_23", "m_24", "m_25"]);
+  assert.equal(b.next, null);
 });

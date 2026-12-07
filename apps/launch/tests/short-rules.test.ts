@@ -130,3 +130,17 @@ test("重新掃描全站：先預覽（手動改過的另外列出），要輸�
   assert.equal(r2.manualReset, 1);
   assert.deepEqual(await get(v25), { is_short: 1, short_manual: 0 });
 });
+
+test("「一般」併入「未分類」：沒填分類的新教材卡是未分類；存分類時拿掉「一般」", async () => {
+  const s = setup();
+  const admin = await s.login("demo-admin");
+  const c = (await s.call<{ id: string; category: string }>("POST", "/admin/courses", admin, { title: "沒分類", hostUnit: "寰宇總部" })).data;
+  assert.equal(c.category, "");
+  // 直接寫資料庫、沒給分類（品牌卡、同步建立的教材卡就是這樣）→ 觸發器改成未分類
+  await s.env.DB.prepare("INSERT INTO courses (id, title) VALUES ('craw0001', '同步建立')").run();
+  assert.equal((await s.env.DB.prepare("SELECT category FROM courses WHERE id = 'craw0001'").first<{ category: string }>())?.category, "");
+  const saved = (await s.call<{ category: string }>("PATCH", `/admin/courses/${c.id}`, admin, { category: "一般、培訓" })).data;
+  assert.equal(saved.category, "培訓");
+  const only = (await s.call<{ category: string }>("PATCH", `/admin/courses/${c.id}`, admin, { category: "一般" })).data;
+  assert.equal(only.category, "");
+});
