@@ -332,6 +332,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     args = [s.sub];
   }
   // 全部同時查（以前網址對照表接在後面一個一個查，每一次都多等一趟資料庫來回）。
+  const brandsP = loadBrands(ctx.db);
   const [{ results }, rankMap, state, centerSlugs, seriesSlugs, mine, brands, blocks, singleSeries] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT}${where} ORDER BY c.sort_order, c.created_at`).bind(...args).all<CourseRow>(),
     ranks(ctx.db),
@@ -339,8 +340,8 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     centerSlugMap(ctx.db),
     seriesSlugMap(ctx.db),
     !all && s ? rightsOf(ctx) : Promise.resolve(null),
-    loadBrands(ctx.db), // 品牌與區塊也一起查（2026-11-21：以前排在後面，多等一趟資料庫來回）
-    loadBlocks(ctx.db),
+    brandsP, // 品牌與區塊也一起查（2026-11-21：以前排在後面，多等一趟資料庫來回）；品牌只查一次，區塊共用（2026-12-08）
+    loadBlocks(ctx.db, brandsP),
     singleSeriesSet(ctx.db),
   ]);
   // 瀏覽範圍：管理清單不過濾；公開清單依「誰可以瀏覽」，管理者與已報名／審核中／學習過的人照常看得到。

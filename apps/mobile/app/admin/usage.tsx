@@ -48,7 +48,8 @@ function OwnerDevices() {
           <Button variant="cancel" label="移除" onPress={() => void remove(d.fp)} />
         </View>
       ))}
-      <Button label={has ? "這台裝置與目前網路已登記" : `登記這台裝置與目前網路（${deviceLabel()}）`} icon="phone-portrait-outline" disabled={busy || !!has} loading={busy} onPress={() => void add()} fullWidth />
+      <Button label={has ? "這台裝置與目前網路已登記" : "登記這台裝置與目前網路"} icon="phone-portrait-outline" disabled={busy || !!has} loading={busy} onPress={() => void add()} fullWidth />
+      <AppText variant="caption" tone="muted">{`這台裝置：${deviceLabel()}`}</AppText>
       <AppText variant="caption" tone="muted">注意：無痕模式沒有可記住的識別碼，瀏覽器也拿不到網卡（MAC）位址，所以用「裝置特徵＋網路位置」一起判斷（不存原始 IP）。換到沒登記過的網路（例如手機熱點、別的 Wi-Fi）就認不出，請在那個網路再按一次登記。若登記的是很多人共用的 Wi-Fi，同網路、同型號的別人裝置仍可能被誤認。</AppText>
     </Card>
   );

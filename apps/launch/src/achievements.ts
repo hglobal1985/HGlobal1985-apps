@@ -7,75 +7,104 @@ import type { D1Database } from "./d1.ts";
 
 type Def = { id: string; name: string; description: string; icon: string; condition_type: AchievementType; threshold: number; course_id: string | null; feature: string | null; lesson_id: string | null; unit: string | null; series: string | null };
 
-const one = async (db: D1Database, sql: string, ...args: unknown[]) => Number((await db.prepare(sql).bind(...args).first<{ n: number }>())?.n ?? 0);
+type Q = { sql: string; args: unknown[] };
 
 /** 完整學完某門課（有章節且每一堂都完成）。 */
-const courseDone = (db: D1Database, sub: string, courseId: string) =>
-  one(
-    db,
-    "SELECT CASE WHEN (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') > 0 AND (SELECT COUNT(*) FROM lesson_progress WHERE member_sub = ?2 AND course_id = ?1 AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')) >= (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') THEN 1 ELSE 0 END AS n",
-    courseId,
-    sub,
-  );
+const courseDoneQ = (sub: string, courseId: string): Q => ({
+  sql: "SELECT CASE WHEN (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') > 0 AND (SELECT COUNT(*) FROM lesson_progress WHERE member_sub = ?2 AND course_id = ?1 AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')) >= (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') THEN 1 ELSE 0 END AS n",
+  args: [courseId, sub],
+});
 
-async function current(db: D1Database, sub: string, d: Def): Promise<number> {
+/**
+ * 每種條件要查的那一句（null＝不用查，進度＝0）。series_completed 要先查系列底下有哪些課，另外處理（見 evaluateAchievements）。
+ * 全部徽章的查詢合成一次 db.batch 送出（2026-12-08 深度健康檢查：以前每種條件各送一個查詢，78 個同時排隊，
+ * Workers 同時只能開 6 條連線，實際分十幾批、要等好幾趟）。
+ */
+function plan(sub: string, d: Def): Q | null {
   switch (d.condition_type) {
     case "lessons_completed":
-      return one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')", args: [sub] };
     case "courses_enrolled":
-      return one(db, "SELECT COUNT(DISTINCT course_id) AS n FROM enrollments WHERE member_sub = ?", sub);
+      return { sql: "SELECT COUNT(DISTINCT course_id) AS n FROM enrollments WHERE member_sub = ?", args: [sub] };
     case "learning_days":
-      return one(db, "SELECT COUNT(DISTINCT date(completed_at, '+8 hours')) AS n FROM lesson_progress WHERE member_sub = ?", sub);
+      return { sql: "SELECT COUNT(DISTINCT date(completed_at, '+8 hours')) AS n FROM lesson_progress WHERE member_sub = ?", args: [sub] };
     case "comments_posted":
-      return one(db, "SELECT COUNT(*) AS n FROM course_comments WHERE member_sub = ?", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM course_comments WHERE member_sub = ?", args: [sub] };
     case "courses_completed":
-      return one(
-        db,
-        `SELECT COUNT(*) AS n FROM (SELECT e.course_id FROM enrollments e WHERE e.member_sub = ?1 GROUP BY e.course_id
+      return {
+        sql: `SELECT COUNT(*) AS n FROM (SELECT e.course_id FROM enrollments e WHERE e.member_sub = ?1 GROUP BY e.course_id
            HAVING (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND l.kind = 'chapter') > 0
               AND (SELECT COUNT(*) FROM lesson_progress p WHERE p.member_sub = ?1 AND p.course_id = e.course_id AND p.lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')) >= (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND l.kind = 'chapter'))`,
-        sub,
-      );
+        args: [sub],
+      };
     case "course_completed":
-      return d.course_id ? courseDone(db, sub, d.course_id) : 0;
+      return d.course_id ? courseDoneQ(sub, d.course_id) : null;
     case "feature_used":
-      return d.feature ? one(db, "SELECT COALESCE(MAX(count), 0) AS n FROM feature_uses WHERE member_sub = ? AND feature = ?", sub, d.feature) : 0;
+      return d.feature ? { sql: "SELECT COALESCE(MAX(count), 0) AS n FROM feature_uses WHERE member_sub = ? AND feature = ?", args: [sub, d.feature] } : null;
     case "lists_created":
-      return one(db, "SELECT COUNT(*) AS n FROM my_lists WHERE owner_sub = ?", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM my_lists WHERE owner_sub = ?", args: [sub] };
     case "target_lesson":
-      return d.lesson_id ? one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id = ?", sub, d.lesson_id) : 0;
-    case "series_completed": {
-      if (!d.series) return 0;
-      const { results } = await db.prepare("SELECT id FROM courses WHERE series = ? AND status = 'published'").bind(d.series).all<{ id: string }>();
-      return (await Promise.all(results.map((r) => courseDone(db, sub, r.id)))).reduce((a, b) => a + b, 0);
-    }
-    case "files_downloaded":
-      return one(db, "SELECT COUNT(DISTINCT att_id) AS n FROM material_downloads WHERE member_sub = ?", sub);
-    case "list_people":
-      return one(db, "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM my_list_visitors v JOIN my_lists l ON l.id = v.list_id WHERE l.owner_sub = ? GROUP BY v.list_id)", sub);
     case "material_video":
-      return d.lesson_id ? one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id = ?", sub, d.lesson_id) : 0;
+      return d.lesson_id ? { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id = ?", args: [sub, d.lesson_id] } : null;
+    case "series_completed":
+      return null; // 兩段式，另外處理
+    case "files_downloaded":
+      return { sql: "SELECT COUNT(DISTINCT att_id) AS n FROM material_downloads WHERE member_sub = ?", args: [sub] };
+    case "list_people":
+      return { sql: "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM my_list_visitors v JOIN my_lists l ON l.id = v.list_id WHERE l.owner_sub = ? GROUP BY v.list_id)", args: [sub] };
     case "streak_days":
-      return one(db, "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM (SELECT d, julianday(d) - ROW_NUMBER() OVER (ORDER BY d) AS g FROM (SELECT DISTINCT date(completed_at, '+8 hours') AS d FROM lesson_progress WHERE member_sub = ?)) GROUP BY g)", sub);
+      return { sql: "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM (SELECT d, julianday(d) - ROW_NUMBER() OVER (ORDER BY d) AS g FROM (SELECT DISTINCT date(completed_at, '+8 hours') AS d FROM lesson_progress WHERE member_sub = ?)) GROUP BY g)", args: [sub] };
     case "watch_minutes":
-      return one(db, "SELECT CAST(COALESCE(SUM(COALESCE(NULLIF(l.duration_minutes, 0), (l.end_seconds - l.start_seconds) / 60.0, 0)), 0) AS INTEGER) AS n FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.member_sub = ? AND l.kind = 'chapter'", sub);
+      return { sql: "SELECT CAST(COALESCE(SUM(COALESCE(NULLIF(l.duration_minutes, 0), (l.end_seconds - l.start_seconds) / 60.0, 0)), 0) AS INTEGER) AS n FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.member_sub = ? AND l.kind = 'chapter'", args: [sub] };
     case "centers_subscribed":
-      return one(db, "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ? AND center_key NOT LIKE 'series:%'", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ? AND center_key NOT LIKE 'series:%'", args: [sub] };
     case "subscriptions_total":
-      return one(db, "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ?", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ?", args: [sub] };
     case "series_subscribed":
-      return one(db, "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ? AND center_key LIKE 'series:%'", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ? AND center_key LIKE 'series:%'", args: [sub] };
     case "categories_explored":
-      return one(db, "SELECT COUNT(DISTINCT c.category) AS n FROM lesson_progress p JOIN courses c ON c.id = p.course_id WHERE p.member_sub = ? AND c.category <> ''", sub);
+      return { sql: "SELECT COUNT(DISTINCT c.category) AS n FROM lesson_progress p JOIN courses c ON c.id = p.course_id WHERE p.member_sub = ? AND c.category <> ''", args: [sub] };
     case "early_lessons":
-      return one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) BETWEEN 4 AND 7", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) BETWEEN 4 AND 7", args: [sub] };
     case "night_lessons":
-      return one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND (CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) >= 22 OR CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) < 4)", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND (CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) >= 22 OR CAST(strftime('%H', completed_at, '+8 hours') AS INTEGER) < 4)", args: [sub] };
     case "weekend_lessons":
-      return one(db, "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND strftime('%w', completed_at, '+8 hours') IN ('0', '6')", sub);
+      return { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND strftime('%w', completed_at, '+8 hours') IN ('0', '6')", args: [sub] };
     case "lessons_in_a_day":
-      return one(db, "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM lesson_progress WHERE member_sub = ? GROUP BY date(completed_at, '+8 hours'))", sub);
+      return { sql: "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM lesson_progress WHERE member_sub = ? GROUP BY date(completed_at, '+8 hours'))", args: [sub] };
   }
+}
+
+/** 每一種不同的條件各算一次，一次 db.batch 送出（有「系列全部學完」才會多一趟，查系列底下各課是否學完）。回傳：條件鍵 → 目前進度。 */
+async function currentValues(db: D1Database, sub: string, uniq: Map<string, Def>, keyOf: (d: Def) => string): Promise<Map<string, number>> {
+  const values = new Map<string, number>();
+  const simple: { key: string; q: Q }[] = [];
+  const series: { key: string; name: string }[] = [];
+  for (const d of uniq.values()) {
+    if (d.condition_type === "series_completed") {
+      if (d.series) series.push({ key: keyOf(d), name: d.series });
+      else values.set(keyOf(d), 0);
+      continue;
+    }
+    const q = plan(sub, d);
+    if (q) simple.push({ key: keyOf(d), q });
+    else values.set(keyOf(d), 0);
+  }
+  const stmts = [...simple.map((x) => db.prepare(x.q.sql).bind(...x.q.args)), ...series.map((x) => db.prepare("SELECT id FROM courses WHERE series = ? AND status = 'published'").bind(x.name))];
+  const res = stmts.length ? await db.batch(stmts) : [];
+  simple.forEach((x, i) => values.set(x.key, Number((res[i]!.results[0] as { n: number } | undefined)?.n ?? 0)));
+  if (series.length) {
+    const ids = series.map((_, j) => (res[simple.length + j]!.results as { id: string }[]).map((r) => r.id));
+    const flat = ids.flat();
+    const done = flat.length ? await db.batch(flat.map((id) => { const q = courseDoneQ(sub, id); return db.prepare(q.sql).bind(...q.args); })) : [];
+    let at = 0;
+    series.forEach((x, j) => {
+      let sum = 0;
+      for (let k = 0; k < ids[j]!.length; k++) sum += Number((done[at++]!.results[0] as { n: number } | undefined)?.n ?? 0);
+      values.set(x.key, sum);
+    });
+  }
+  return values;
 }
 
 /**
@@ -93,11 +122,11 @@ export async function evaluateAchievements(db: D1Database, sub: string): Promise
   const list: Achievement[] = [];
   const fresh: Achievement[] = [];
   const inserts = [];
-  // 同一種條件只算一次（100 枚徽章只有十幾種不同的算法），而且全部同時查（以前一枚一枚排隊查，要等好幾秒）。
+  // 同一種條件只算一次（100 枚徽章只有十幾種不同的算法），而且全部合成一次 db.batch 送出（以前一枚一枚排隊查，要等好幾秒；後來改同時送出但仍是幾十個獨立查詢，見 plan 的說明）。
   const keyOf = (d: Def) => `${d.condition_type}|${d.course_id ?? ""}|${d.feature ?? ""}|${d.lesson_id ?? ""}|${d.series ?? ""}`;
   const uniq = new Map<string, Def>();
   for (const d of defs.results) if (!uniq.has(keyOf(d))) uniq.set(keyOf(d), d);
-  const values = new Map<string, number>(await Promise.all([...uniq].map(async ([k, d]) => [k, await current(db, sub, d)] as const)));
+  const values = await currentValues(db, sub, uniq, keyOf);
   for (const d of defs.results) {
     const need = d.condition_type === "course_completed" || d.condition_type === "target_lesson" ? 1 : d.threshold;
     const now = values.get(keyOf(d)) ?? 0;

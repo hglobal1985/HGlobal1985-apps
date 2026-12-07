@@ -50,11 +50,15 @@ export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: st
 /** 區塊名稱的換行只用在封面文字（杜杜龍 2026-12-04）；其他所有地方一律把換行換成空白、單行顯示。 */
 export const flatTitle = (t: string) => t.replace(/\n/g, ""); // 只換行沒打空格＝不補空格（杜杜龍 2026-12-04）
 export type SheetBlock = { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; /** 全部品牌（可複選，依勾選順序；brandId＝第一個）。 */ brandIds: string[]; /** 連結區塊：內容在另一份清單（不算在這份清單自己的教材數裡）。 */ linked?: boolean };
-export async function loadBlocks(db: D1Database): Promise<Map<string, SheetBlock[]>> {
-  const { results } = await db
-    .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
-    .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; has: number }>();
-  const brands = await loadBrands(db);
+/** brandsP：呼叫端已經開始查的品牌（同一個請求裡不必再查一次）；不給就自己查。三個互不相依的查詢（區塊、品牌、區塊照片數）一起送出，只來回一趟。 */
+export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>): Promise<Map<string, SheetBlock[]>> {
+  const [{ results }, brands, photoRows] = await Promise.all([
+    db
+      .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
+      .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; has: number }>(),
+    brandsP ?? loadBrands(db),
+    db.prepare("SELECT owner_key, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'course' AND scope = 'cover' GROUP BY owner_key").all<{ owner_key: string; n: number }>(),
+  ]);
   const counts = new Map<string, number>(); // 每個區塊底下有內容的素材數（連結區塊要用來源區塊的數字）
   const links: { block: SheetBlock; src: string }[] = [];
   let any: string | null = null;
@@ -84,9 +88,7 @@ export async function loadBlocks(db: D1Database): Promise<Map<string, SheetBlock
     if (r.kind !== "section" && cur && r.has) cur.count++;
   }
   // 區塊照片也算內容（杜杜龍 2026-11-24：沒內容的區塊不對外展示，有照片就不是空的）。
-  const photoCounts = new Map<string, number>(
-    (await db.prepare("SELECT owner_key, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'course' AND scope = 'cover' GROUP BY owner_key").all<{ owner_key: string; n: number }>()).results.map((r) => [r.owner_key, r.n]),
-  );
+  const photoCounts = new Map<string, number>(photoRows.results.map((r) => [r.owner_key, r.n]));
   for (const list of map.values()) for (const b of list) if (!links.some((l) => l.block === b)) b.count += photoCounts.get(b.id) ?? 0;
   if (links.length) {
     // 連結區塊（品牌資訊卡）：數量用來源區塊的；封面＝來源清單的系列封面。
