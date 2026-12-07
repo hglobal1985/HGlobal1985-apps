@@ -75,3 +75,29 @@ test("協助窗口：用本人 Token 轉給中央；非 200 當沒有權限；�
   assert.match(seen.filter((x) => x.path.startsWith("/v1/eligibility/staff")).at(-1)!.path, /scope=all.*order=newest.*limit=30/);
   setCentralFetch(fetch);
 });
+
+test("協助窗口表格版：一次讀完全部分頁、帶職務名稱", async () => {
+  const paths: string[] = [];
+  setCentralFetch(async (url) => {
+    const path = url.replace(ISS, "");
+    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
+    if (path.startsWith("/v1/eligibility/assist/members")) {
+      paths.push(path);
+      return path.includes("cursor=c2")
+        ? ok({ members: [{ member_id: "m_b", display_name: "小白", roles: [{ role: "reviewer", label: "審核員" }] }], next_cursor: null })
+        : ok({ members: [{ member_id: "m_a", display_name: "小安", roles: ["會長"] }], next_cursor: "c2" });
+    }
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  const t = token("m_me");
+  const res = await handleApi(new Request("https://learn.test/api/v2/assist/members/all?scope_type=center&scope_value=%E6%96%B0%E7%AB%B9", { headers: { authorization: `Bearer ${t}` } }), env);
+  assert.equal(res.status, 200);
+  const b = (await res.json()) as { members: { memberId: string; roles: string[] }[]; truncated: boolean };
+  assert.deepEqual(b.members.map((m) => [m.memberId, m.roles]), [["m_a", ["會長"]], ["m_b", ["審核員"]]]);
+  assert.equal(b.truncated, false);
+  assert.equal(paths.length, 2);
+  assert.ok(paths.every((p) => /limit=50/.test(p) && /scope_type=center/.test(p)));
+});

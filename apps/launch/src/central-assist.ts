@@ -41,7 +41,14 @@ export function toAssistMember(o: Record<string, unknown>): AssistMember | null 
     afterMeetingGroup: str(o.after_meeting_group),
     joinDate: str(o.join_date),
     jobTitle: Array.isArray(jt) ? jt.filter((x): x is string => typeof x === "string" && !!x) : typeof jt === "string" && jt ? [jt] : [],
+    roles: roleLabels(o.roles),
   };
+}
+
+/** 職務：中央給 [{role,label}] 或字串陣列都接受，只留名稱。 */
+function roleLabels(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? str((x as { label?: unknown }).label) || str((x as { role?: unknown }).role) : "")).filter(Boolean);
 }
 
 /** 中央回的範圍清單 → 畫面格式；個別會員的 label 先放 ID，路由再換成姓名。 */

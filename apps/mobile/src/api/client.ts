@@ -104,6 +104,7 @@ export type {
   AssistMember,
   AssistMemberDetail,
   AssistMembersPage,
+  AssistMembersAll,
   AssistScope,
   AssistScopeType,
   LibraryItem,
