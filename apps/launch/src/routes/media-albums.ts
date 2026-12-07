@@ -9,7 +9,7 @@ import { ocrEdmImage, ocrPending } from "../edm-vision.ts";
 import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRow, FOLDER_NAME_MAX, addCoverRow, canDeleteCover, personItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
+import { type CoverRow, FOLDER_NAME_MAX, addCoverRow, mayDeleteCover, personItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
@@ -436,10 +436,10 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/cover-media\/([\w-]{1,40})\/can-delete$/,
     async (ctx, [id]) => {
-      // 看圖畫面要不要顯示「刪除」鈕（杜杜龍 2026-12-07）：上傳者本人或超級管理員；綁定課程的 EDM 不能刪（只能更換）。沒登入一律 false。
+      // 看圖畫面要不要顯示「刪除」鈕（杜杜龍 2026-12-07）：上傳者本人、管理這個相簿的人或超級管理員；綁定課程的 EDM 不能刪（只能更換）。沒登入一律 false。
       if (!ctx.session) return { canDelete: false };
-      const row = await ctx.db.prepare("SELECT created_by, course_id FROM cover_media WHERE id = ?").bind(id).first<{ created_by: string | null; course_id: string | null }>();
-      return { canDelete: !!row && !row.course_id && canDeleteCover(ctx.session, row.created_by) };
+      const row = await ctx.db.prepare("SELECT owner_kind, center_key, owner_key, scope, created_by, course_id FROM cover_media WHERE id = ?").bind(id).first<CoverRow & { created_by: string | null; course_id: string | null }>();
+      return { canDelete: !!row && !row.course_id && (await mayDeleteCover(ctx, ctx.session, row)) };
     },
   ],
   [
@@ -448,9 +448,9 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const row = await ctx.db.prepare("SELECT owner_kind, center_key, owner_key, r2_key, poster_key, course_id, created_by FROM cover_media WHERE id = ?").bind(id).first<CoverRow & { r2_key: string; course_id: string | null; created_by: string | null }>();
       if (!row) return fail(404, "not_found", "找不到這個項目");
-      // 誰可以刪（杜杜龍 2026-12-07）：上傳者可以刪自己上傳的照片，超級管理員可以刪所有人的照片；其他人（含中心、課程管理者）不能刪別人上傳的。
+      // 誰可以刪（杜杜龍 2026-12-07）：上傳者可以刪自己上傳的照片，超級管理員可以刪所有人的照片；管理這個相簿的人（中心、課程管理者）也照舊可以刪（同日杜杜龍指示改回）。
       const s = requireMember(ctx);
-      if (!canDeleteCover(s, row.created_by)) return fail(403, "forbidden", "只有上傳者本人或超級管理員可以刪除這張照片");
+      if (!(await mayDeleteCover(ctx, s, row))) return fail(403, "forbidden", "只有上傳者本人、管理這個相簿的人或超級管理員可以刪除這張照片");
       // 綁定課程的 EDM 不能刪（杜杜龍 2026-11-23），只能更換照片。
       if (row.course_id) return fail(409, "bound_to_course", "這張 EDM 已經綁定課程，無法刪除，只能更換照片");
       await ctx.db.batch([ctx.db.prepare("DELETE FROM cover_media WHERE id = ?").bind(id), audit(ctx.db, s.sub, "cover_media.delete", row.owner_kind, row.center_key ?? row.owner_key, id)]);

@@ -356,9 +356,10 @@ export async function requireCoverOwnerBase(ctx: Ctx, fromBody = false): Promise
   return { s, kind, lookup: key, centerKey: null, ownerKey: key, scope };
 }
 /** 刪除、換預覽圖時：依資料列所屬的封面檢查權限。 */
-/** 相簿照片誰可以刪（杜杜龍 2026-12-07）：上傳者本人，或超級管理員（可刪所有人的照片）。 */
-export function canDeleteCover(s: Session, createdBy: string | null): boolean {
-  return s.roles.includes("super_admin") || (!!createdBy && createdBy === s.sub);
+/** 相簿照片誰可以刪（杜杜龍 2026-12-07）：上傳者本人、超級管理員（可刪所有人的照片），以及原本管理這個相簿的人（中心、課程管理者；同日改回保留）。 */
+export async function mayDeleteCover(ctx: Ctx, s: Session, row: CoverRow & { created_by: string | null }): Promise<boolean> {
+  if (s.roles.includes("super_admin") || (!!row.created_by && row.created_by === s.sub)) return true;
+  return requireCoverRowOwnerBase(ctx, row).then(() => true, () => false);
 }
 export async function requireCoverRowOwner(ctx: Ctx, row: CoverRow): Promise<Session> {
   try {
