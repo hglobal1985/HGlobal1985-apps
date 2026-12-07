@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { pageZoom } from "@/lib/page-zoom";
 import { PanResponder, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import type { MediaType } from "@/api/client";
 import { useTheme } from "@/theme/theme";
@@ -128,7 +129,7 @@ export function TimeRangePicker({
         lock();
         const gx = geo.current;
         gx.left = e.nativeEvent.pageX - e.nativeEvent.locationX; // 膠卷左緣的位置（算手指點在哪個時間用）
-        const px = e.nativeEvent.pageX - gx.left;
+        const px = (e.nativeEvent.pageX - gx.left) / pageZoom();
         drag.current.px = px;
         drag.current.baseVs = gx.vs;
         const redPx = (gx.pos - gx.vs) * gx.pps;
@@ -154,7 +155,7 @@ export function TimeRangePicker({
       onPanResponderMove: (e, g) => {
         lock();
         const gx = geo.current;
-        const px = e.nativeEvent.pageX - gx.left;
+        const px = (e.nativeEvent.pageX - gx.left) / pageZoom();
         drag.current.px = px;
         if (gx.full || drag.current.mode === "scrub") setPos(snapTo(gx.vs + px / gx.pps));
         else setVs(clampVs(drag.current.baseVs - g.dx / gx.pps));
@@ -165,7 +166,7 @@ export function TimeRangePicker({
         const gx = geo.current;
         if (gx.full || drag.current.mode === "scrub" || Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) return;
         // 放大後點一下（幾乎沒移動）＝紅線直接移到點的位置，膠卷不動。
-        const px = e.nativeEvent.pageX - gx.left;
+        const px = (e.nativeEvent.pageX - gx.left) / pageZoom();
         setPos(snapTo(gx.vs + px / gx.pps));
       },
       onPanResponderTerminate: () => {
@@ -319,7 +320,7 @@ function ZoomSlider({ value, onChange }: { value: number; onChange: (v: number) 
   geo.current.width = width;
   const cb = useRef(onChange);
   cb.current = onChange;
-  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / geo.current.width));
+  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / pageZoom() / geo.current.width));
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,

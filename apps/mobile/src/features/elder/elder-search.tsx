@@ -452,7 +452,10 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
         <ElderThumbDuration minutes={lesson.minutes} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        <AppText variant="headline" numberOfLines={3} style={{ fontWeight: "800" }}>{lesson.title}</AppText>
+        <AppText variant="headline" style={{ fontWeight: "800" }}>
+          {lesson.title}
+          {[lesson.sharer, ...(lesson.extraSharers ?? []).map((x) => x.name)].map((x) => (x ?? "").trim()).filter(Boolean).join("&") ? <AppText variant="headline" tone="muted" style={{ fontWeight: "400" }}>{` ${[lesson.sharer, ...(lesson.extraSharers ?? []).map((x) => x.name)].map((x) => (x ?? "").trim()).filter(Boolean).join("&")}`}</AppText> : null}
+        </AppText>
         <AppText variant="callout" tone="muted" numberOfLines={2}>{[date, course.title].filter(Boolean).join("·")}</AppText>
         {status ? (
           <View style={[styles.tag, { backgroundColor: c.accentSoft }]}>

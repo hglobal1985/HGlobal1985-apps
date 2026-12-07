@@ -371,12 +371,14 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
   const status = !l.ready && !link ? "敬請期待" : l.locked ? "報名後才能看" : link ? (isDownloadUrl(l.linkUrl!) ? "按一下下載" : "按一下開啟") : playing ? "播放中" : l.minutes ? `${Math.max(1, Math.round(l.minutes))} 分鐘` : null;
   const date = showDate && l.eventDate ? eventDays(l.eventDate, null) : null;
   const on = playing; // 正在播放＝整列變色
+  // 分享者：只顯示姓名（不帶獎銜、職稱），多位用 & 連起來，太長自動換行完整顯示（杜杜龍 2026-12-07）。
+  const names = [l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].map((x) => (x ?? "").trim()).filter(Boolean).join("&");
   const fg = on ? c.textOnAccent : c.text;
   const sub = on ? c.textOnAccent : c.textMuted;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`第 ${l.position} ${l.material ? "部" : "課"}：${l.title}${l.completed ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
+      accessibilityLabel={`第 ${l.position} ${l.material ? "部" : "課"}：${l.title}${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&") ? `，${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&")}` : ""}${l.completed ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -392,6 +394,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" style={{ color: fg }}>
           {l.title}
+          {names ? <AppText variant="headline" style={{ color: sub, fontWeight: "400" }}>{` ${names}`}</AppText> : null}
         </AppText>
         {status || date ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space.md }}>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { pageZoom } from "@/lib/page-zoom";
 import { DIM_COLOR } from "@/ui/dim-backdrop";
 import type { Rect } from "@/features/admin/image-tools";
 
@@ -17,7 +18,7 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
   // 寬度不能超過手機畫面（面板左右各留邊），否則右邊的把手會被切掉、拉不到。
   useEffect(() => {
     const fit = () => {
-      const maxW = Math.min(420, Math.max(220, window.innerWidth - 56));
+      const maxW = Math.min(420, Math.max(220, window.innerWidth / pageZoom() - 56));
       const s = Math.min(maxW / imgW, maxH / imgH, 1);
       setView({ w: Math.round(imgW * s), h: Math.round(imgH * s) });
     };
@@ -38,8 +39,8 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
+    const dx = (e.clientX - d.startX) / pageZoom();
+    const dy = (e.clientY - d.startY) / pageZoom();
     const b = d.box;
     if (d.kind === "move") {
       emit({ x: Math.min(Math.max(0, b.x + dx), view.w - b.w), y: Math.min(Math.max(0, b.y + dy), view.h - b.h), w: b.w, h: b.h });

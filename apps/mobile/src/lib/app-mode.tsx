@@ -31,6 +31,7 @@ export type FeatureKey =
   | "addButton"
   /** 學習中頁的「系列」篩選（杜杜龍 2026-11-24：至尊模式拿掉）。 */
   | "seriesFilter"
+  | "meFinished"
   /** 設定頁的「刪除帳號」鈕（杜杜龍 2026-11-24：至尊模式移除，超派模式仍有——上架商店規定 App 內要有刪除帳號入口）。 */
   | "deleteAccount";
 
@@ -82,7 +83,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: true,
     sheets: "page",
     modeKey: "page",
-    features: { addToList: false, comments: false, achievements: false, myLists: false, library: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, deleteAccount: false },
+    features: { addToList: false, comments: false, achievements: false, myLists: false, library: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
   },
   // 超派模式：原本的完整版。
   super: {
@@ -99,7 +100,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: false,
     sheets: "sheet",
     modeKey: "switch",
-    features: { addToList: true, comments: true, achievements: true, myLists: true, library: true, manageSection: true, adminEdit: true, addButton: true, seriesFilter: true, deleteAccount: true },
+    features: { addToList: true, comments: true, achievements: true, myLists: true, library: true, manageSection: true, adminEdit: true, addButton: true, seriesFilter: true, meFinished: true, deleteAccount: true },
   },
 };
 

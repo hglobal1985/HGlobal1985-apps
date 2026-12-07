@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { pageZoom } from "@/lib/page-zoom";
 import { PanResponder, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { minTouch } from "@/theme/tokens";
@@ -14,7 +15,7 @@ export function Slider({ value, onChange, label, trackColor }: { value: number; 
   geo.current.width = width;
   const cb = useRef(onChange);
   cb.current = onChange;
-  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / geo.current.width));
+  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / pageZoom() / geo.current.width));
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
