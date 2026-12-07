@@ -215,6 +215,8 @@ export type CourseSummary = {
   shortPath: string | null;
   /** 這一堂課自己的專屬網址（中心縮寫或 hq／英譯姓名-編號，舊規則）；網址列與章節分享連結用，才不會跳到系列頁或中心頁。 */
   pagePath?: string | null;
+  /** 系列只有這一門課時，邀請／分享用的系列短網址（略過最末端）；否則 null。 */
+  invitePath?: string | null;
   /** 素材的第二層網址名稱（/系列縮寫/這個名稱）；沒設定為 null。 */
   matUrl: string | null;
   /** 課程建立時間（ISO）；「分類」選單的「新」標籤用。 */
