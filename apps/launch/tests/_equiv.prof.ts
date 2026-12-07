@@ -70,6 +70,10 @@ if (DUMP) {
 
 
 const out: Record<string, unknown> = {};
+// 讓測試學員綁定三位分享者，才走得到「我的上台」與「本人免審核」的路徑。
+const { nameKey } = await import("../src/api-core.ts");
+const top = (await raw.prepare("SELECT sharer, COUNT(*) AS n FROM lessons WHERE sharer <> '' GROUP BY sharer ORDER BY n DESC LIMIT 3").all<{ sharer: string }>()).results;
+for (const t of top) await raw.prepare("INSERT OR REPLACE INTO sharer_links (name_key, sharer_name, member_sub) VALUES (?, ?, 'demo-student')").bind(nameKey(t.sharer.trim()), t.sharer).run();
 const all = (await raw.prepare("SELECT id FROM courses ORDER BY id").all<{ id: string }>()).results;
 const strip = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === "coverUrl" || k === "sharerPhotoCount" || k === "ownCoverUrl" ? undefined : x)));
 for (const [who, tok] of [["guest", undefined], ["student", student], ["admin", admin]] as const) {
@@ -79,6 +83,8 @@ for (const [who, tok] of [["guest", undefined], ["student", student], ["admin", 
   }
   const l = await call(env, "GET", "/courses", tok);
   out[`${who}:list`] = strip(l.data);
+  out[`${who}:success-path`] = strip((await call(env, "GET", "/my/success-path", tok)).data);
+  out[`${who}:search-index`] = strip((await call(env, "GET", "/search-index", tok)).data);
 }
 const { writeFileSync } = await import("node:fs");
 writeFileSync(process.argv[2]!, JSON.stringify(out, null, 1));

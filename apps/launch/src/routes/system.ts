@@ -116,7 +116,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 「全部課程」搜尋與「章節」模式用（另含只有附加檔案的「檔案」教材）：已上架課程每一堂的章節標題、分享者（姓名、獎銜、職稱）、日期、長度，
       // 登入時再帶「這位會員是否已完成」。公開資料（章節標題本來就顯示在課程頁），只回需要的欄位。
-      const rankMap = await ranks(ctx.db);
+      const ranksP = ranks(ctx.db); // 獎銜表與下面的主查詢同時送出（2026-12-08：原本先查完獎銜表才查主資料，多一趟）
       const sub = ctx.session?.sub ?? "";
       const me = ctx.session;
       // 誰可以瀏覽：訪客只看「所有人」且沒勾「對訪客隱藏」的；登入者依身份；已報名的課程照常。
@@ -125,16 +125,22 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         : me.role === "admin"
           ? "c.view_scope NOT IN ('link_login', 'link_guest')"
           : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
-      const { results } = await ctx.db
+      const [{ results }, rankMap] = await Promise.all([
+        ctx.db
         .prepare(
           `SELECT l.id AS id, l.course_id AS courseId, l.position AS position, l.title, l.sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, (l.is_speaker = 1 OR ${effListTypeSql("c")} = 'theme') AS isSpeaker, l.is_summary AS isSummary, (${videoLessonSql("l")} AND (l.is_short = 1 OR ${effListTypeSql("c")} = 'shorts')) AS isShorts, c.is_list AS isList, l.kind AS lessonKind, l.duration_minutes AS minutes, l.media_type AS mediaType, l.media_ref AS mediaRef, l.cover_key AS coverKey, l.art_version AS artVersion, (SELECT 1 FROM lesson_progress p WHERE p.lesson_id = l.id AND p.member_sub = ?) AS done, (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL)) AS isFile, (SELECT b.id FROM lessons b WHERE b.course_id = l.course_id AND b.kind = 'section' AND b.position < l.position ORDER BY b.position DESC LIMIT 1) AS blockId, (SELECT SUM(fs.size) FROM lesson_attachments fs WHERE fs.lesson_id = l.id AND fs.kind = 'file') AS fileBytes FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')))) ORDER BY l.course_id, l.position`,
         )
         .bind(...(me && me.role !== "admin" ? [sub, sub] : [sub]))
-        .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null; isFile: number; blockId: string | null; fileBytes: number | null }>();
-      const auto = await autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
+        .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isSpeaker: number; isSummary: number; isShorts: number; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; done: number | null; isFile: number; blockId: string | null; fileBytes: number | null }>(),
+        ranksP,
+      ]);
+      // 分享者獎銜／頭銜（向中央讀）與人物封面照互不相依，同時查。
       // 音檔的小圖＝分享者的人物封面照，每次隨機挑一張（杜杜龍 2026-12-07：搜尋結果也要隨機，和課程頁一致）。
       const audioKeys = [...new Set(results.filter((r) => r.mediaType === "audio" && r.sharer.trim()).map((r) => nameKey(r.sharer.trim())))];
-      const people = audioKeys.length ? await sharerPhotos(ctx.db, audioKeys).catch(() => null) : null;
+      const [auto, people] = await Promise.all([
+        autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
+        audioKeys.length ? sharerPhotos(ctx.db, audioKeys).catch(() => null) : Promise.resolve(null),
+      ]);
       const personPhoto = (r: { mediaType: string; sharer: string }) => {
         const urls = r.mediaType === "audio" && r.sharer.trim() ? people?.get(nameKey(r.sharer.trim()))?.urls : undefined;
         return urls?.length ? urls[Math.floor(Math.random() * urls.length)]! : null;

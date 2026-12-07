@@ -5,7 +5,7 @@ import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
-import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerCourseIds, sharerIndex, sharerPhotos } from "../api-core.ts";
+import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import type { Ctx, Handler, Session } from "../api-core.ts";
 
@@ -431,12 +431,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 我的上台：這位會員本人分享過的課程卡（每門課一張，同系列不合併）；沒有綁定就是空的，前端不顯示這一條。
       const s = requireMember(ctx);
-      const ids = await sharerCourseIds(ctx.db, s.sub);
+      // 資料庫來回趟數（2026-12-08 深度健康檢查，平均 850ms）：綁定名字只查一次；有綁定時，分享者索引與課程清單同時查（原本一個等一個，還重複查了綁定表）。
+      const keys = new Set((await ctx.db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(s.sub).all<{ name_key: string }>()).results.map((r) => r.name_key));
+      if (!keys.size) return { courses: [] };
+      const [idx, everyCourse] = await Promise.all([sharerIndex(ctx.db), listCourses(ctx, false)]);
+      const ids = new Set<string>();
+      for (const k of keys) for (const id of idx.get(k)?.courses ?? []) ids.add(id);
       if (!ids.size) return { courses: [] };
-      const all = (await listCourses(ctx, false)).filter((c) => ids.has(c.id));
+      const all = everyCourse.filter((c) => ids.has(c.id));
       // 每門課附上「他分享的第一堂」所在的區塊編號（shareBlock）與那一堂的編號（shareLesson）：前端點卡片直接跳到那一堂，
       // 只把那一列教材標成金色（杜杜龍 2026-12-05：不要框整個區塊）。
-      const keys = new Set((await ctx.db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(s.sub).all<{ name_key: string }>()).results.map((r) => r.name_key));
       const blockOf = new Map<string, string>();
       const lessonOf = new Map<string, string>();
       if (all.length) {
