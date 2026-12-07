@@ -23,7 +23,6 @@ import { TileCover } from "@/features/courses/series-tile";
 import { ElderCenterPage } from "./elder-center";
 import { ElderInvite, ElderSeriesHead } from "./elder-heads";
 import { centerKeyOf, centerTitle, eventDays } from "@/features/format";
-import { lessonHref } from "@/lib/lesson-href";
 import type { ChapterItem } from "@/features/courses/chapter-list";
 import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
@@ -438,7 +437,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
   const cover = lesson.coverUrl || course.coverUrl || course.edmUrl;
   const status = lesson.completed ? "已完成" : !lesson.ready ? "敬請期待" : locked ? lockReason(course, !!member) : "";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${lesson.title}，${course.title}`} onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push((open ? lessonHref(course.id, lesson.id) : `/course/${course.id}`) as never))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${lesson.title}，${course.title}`} onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.thumb, { width: w, height: h, backgroundColor: c.surfaceMuted }]}>
         {cover ? (
           // YouTube 短影音的縮圖是 16:9、直式影片兩側是黑邊：自動放大到「直式影片剛好填滿 3:4 的寬度」（杜杜龍 2026-11-25），上下多的部分裁掉。
