@@ -48,3 +48,4 @@
 - 電腦不再用 `DESKTOP_UI_SCALE` 逐元件放大（已改 1）。**不要為了瀏覽器另外寫一套元件尺寸**；元件一律照基準尺寸設計。真的手機、平板（觸控）不套用（iPad 仍用 `TABLET_UI_SCALE`）。
 - 「單元」篩選預設＝開主題、關總結、關短影音；眼睛圖示（開＝睜眼綠色、關＝斜線眼睛灰色）跟著狀態變；儲存鍵改 `unit-filter-v2`，舊的選擇作廢。
 - **整頁放大時的座標換算（杜杜龍 2026-12-07）**：電腦瀏覽器整頁 CSS zoom 後，`getBoundingClientRect`／`measureInWindow`／`pageX`／`clientX` 回報的是放大後的像素，版面用的是放大前的。凡是用這些座標算位置的地方（下拉選單 `Dropdown`、迷你小視窗、滑桿／進度條／剪輯時間軸、封面裁切）一律除以 `pageZoom()`（`packages/ui/src/lib/page-zoom.ts`，由 `narrow-zoom.ts` 設定）。新增這類程式也要照做。
+- **迷你播放器座標（杜杜龍 2026-12-07）**：電腦版整頁 CSS zoom 時，`player-layer.web.tsx` 量到的位置（getBoundingClientRect、視窗大小）一律除以 `pageZoom()` 再設給 fixed 的影片框，否則影片會和迷你視窗的畫面格錯位。
