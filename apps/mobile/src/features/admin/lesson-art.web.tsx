@@ -44,18 +44,20 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   const [job, setJob] = useState<Job | null>(null);
   const [preview, setPreview] = useState<{ cover?: string; poster?: string }>({});
   const [frames, setFrames] = useState(false);
-  // 音檔：這位分享者之前設定過人物照，就提供一鍵沿用（姓名自動綁定照片）。
-  const [known, setKnown] = useState<{ photoUrl: string; crop: Rect | null } | null>(null);
+  // 音檔：這位分享者的人物照池（杜杜龍 2026-12-07：前台每次顯示都從這些照片隨機挑一張）——全部列出，不只顯示一張，避免誤會成固定封面。
+  const [pool, setPool] = useState<string[]>([]);
   useEffect(() => {
-    if (!audio || !lesson.sharer || lesson.coverUrl) return setKnown(null);
+    if (!audio || !lesson.sharer) return setPool([]);
     let dead = false;
-    api<{ url: string | null; photoUrl: string | null; photoCrop: Rect | null }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(lesson.sharer)}`)
-      .then((r) => !dead && setKnown(r.photoUrl ?? r.url ? { photoUrl: (r.photoUrl ?? r.url)!, crop: r.photoUrl ? r.photoCrop : null } : null))
+    api<{ urls?: string[] }>("GET", `/admin/sharer-photo?name=${encodeURIComponent(lesson.sharer)}`)
+      .then((r) => !dead && setPool(r.urls ?? []))
       .catch(() => undefined);
     return () => {
       dead = true;
     };
-  }, [audio, lesson.sharer, lesson.coverUrl]);
+  }, [audio, lesson.sharer, lesson.coverUrl, lesson.ownCoverUrl]);
+  // 這堂自己上傳的那張（也只是人物照池裡的一張，不會固定顯示）。
+  const own = audio ? (lesson.ownCoverUrl ?? (lesson.coverUrl && !lesson.coverAuto ? lesson.coverUrl : null)) : null;
   const media = lesson.media;
   const canFrames = media?.type === "mux"; // YouTube 不再提供抓畫面當封面（杜杜龍 2026-11-22）
 
@@ -111,7 +113,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
     }
   };
   const remove = async (part: "cover" | "poster") => {
-    if (!(await confirmSheet({ title: part === "cover" ? "移除橫式封面" : "移除直式封面", message: audio ? "移除後，播放器會改用課程封面。" : "移除後，這個章節會改用課程封面。", confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
+    if (!(await confirmSheet({ title: audio ? "移除這堂上傳的人物照" : part === "cover" ? "移除橫式封面" : "移除直式封面", message: audio ? `移除後，這張不再出現在「${lesson.sharer}」的人物照裡；前台仍從其他人物照隨機挑一張（都沒有就用課程封面）。` : "移除後，這個章節會改用課程封面。", confirmLabel: "移除", cancelLabel: "先不要", danger: true }))) return;
     setBusy(true);
     try {
       await api("DELETE", `/admin/lessons/${lesson.id}/art?part=${part}`);
@@ -126,9 +128,31 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   return (
     <View style={styles.wrap}>
       <AppText variant="callout" style={{ fontWeight: "700" }}>
-        {audio ? "音檔封面" : "章節封面"}
+        {audio ? "音檔封面（人物照，每次隨機顯示）" : "章節封面"}
       </AppText>
-      <View style={styles.thumbs}>
+      {audio ? (
+        <View style={{ gap: space.xs }}>
+          <AppText variant="caption" tone="muted">
+            {pool.length ? `前台每次顯示時，會從「${lesson.sharer}」的 ${pool.length} 張人物照隨機挑一張（不是固定這堂的封面）。在這裡上傳的照片會加入他的人物照；也可以在「設定 › 分享者與會員綁定」管理。` : lesson.sharer ? `「${lesson.sharer}」還沒有人物照。在這裡上傳的照片會成為他的人物照，之後每次隨機顯示。` : "還沒填分享者姓名；填了之後，前台會從這位分享者的人物照隨機挑一張顯示。"}
+          </AppText>
+          {pool.length ? (
+            <View style={styles.pool}>
+              {pool.slice(0, 12).map((u) => (
+                <Image key={u} source={{ uri: resolveUrl(u) }} style={[styles.poolImg, own === u ? styles.poolOwn : null]} resizeMode="cover" accessibilityLabel={own === u ? "這堂上傳的人物照" : "人物照"} />
+              ))}
+              {pool.length > 12 ? <AppText variant="caption" tone="muted">{`＋${pool.length - 12} 張`}</AppText> : null}
+            </View>
+          ) : null}
+          {own ? (
+            <View style={styles.ownRow}>
+              <Image source={{ uri: resolveUrl(own) }} style={styles.poolImg} resizeMode="cover" accessibilityLabel="這堂上傳的人物照" />
+              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>這堂上傳的照片（只是其中一張，一樣隨機出現）</AppText>
+              <Button variant="ghost" label="移除" disabled={busy} onPress={() => remove("cover")} />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {audio ? null : <View style={styles.thumbs}>
         <View style={styles.col}>
           {lesson.coverUrl && !lesson.coverAuto ? <Image source={{ uri: resolveUrl(lesson.coverUrl) }} style={[styles.cover, audio ? SQUARE : null]} resizeMode="cover" accessibilityLabel="橫式封面" /> : <View style={[styles.cover, styles.empty, audio ? SQUARE : null]}><AppText variant="caption" tone="muted">橫式 16:9{"\n"}未設定</AppText></View>}
           {lesson.coverUrl && !lesson.coverAuto ? <Button variant="ghost" label={audio ? "移除封面" : "移除橫式"} disabled={busy} onPress={() => remove("cover")} /> : null}
@@ -137,11 +161,10 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
           {lesson.posterUrl ? <Image source={{ uri: resolveUrl(lesson.posterUrl) }} style={styles.poster} resizeMode="cover" accessibilityLabel="直式封面" /> : <View style={[styles.poster, styles.empty]}><AppText variant="caption" tone="muted">直式 3:4{"\n"}未設定</AppText></View>}
           {lesson.posterUrl ? <Button variant="ghost" label="移除直式" disabled={busy} onPress={() => remove("poster")} /> : null}
         </View>}
-      </View>
+      </View>}
       <View style={styles.buttons}>
-        <Button variant="secondary" label="上傳圖片" icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
+        <Button variant="secondary" label={audio ? "上傳人物照" : "上傳圖片"} icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
         <CoverLibraryPicker disabled={busy} onPick={fromLibrary} only={audio ? "person" : undefined} />
-        {audio && known ? <Button variant="secondary" label={`用「${lesson.sharer}」的人物照`} icon="person-circle-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(known.photoUrl)).then((img) => start(img, undefined, known.crop)).catch((e: Error) => setMsg(e.message))} /> : null}
         {audio && lesson.photoUrl ? <Button variant="secondary" label="重新調整裁切" icon="crop-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(lesson.photoUrl!)).then((img) => start(img, undefined, lesson.photoCrop, true)).catch((e: Error) => setMsg(e.message))} /> : null}
         {canFrames ? <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy} onPress={() => setFrames(true)} /> : null}
       </View>
@@ -318,6 +341,10 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
 
 const styles = StyleSheet.create({
   wrap: { gap: space.xs },
+  pool: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
+  poolImg: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: "#eee" },
+  poolOwn: { borderWidth: 3, borderColor: "#0C603C" },
+  ownRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   thumbs: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
   col: { gap: space.xs, alignItems: "flex-start" },
   cover: { width: 160, height: 90, borderRadius: radius.sm },

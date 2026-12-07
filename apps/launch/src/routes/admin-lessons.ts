@@ -116,7 +116,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (!name) return { url: null };
       // 2026-12-07 起先用「分享者與會員綁定」設定的正式人物照，沒有才用最近一堂音檔的封面（sharerPhotos，名字去空白比對）。
       const p = (await sharerPhotos(ctx.db, [nameKey(name)])).get(nameKey(name));
-      return { url: p?.url ?? null, photoUrl: p?.photoUrl ?? null, photoCrop: p?.photoCrop ?? null };
+      // urls／official（杜杜龍 2026-12-07）：沒有指定封面的音檔每次從這些照片隨機挑一張，編輯畫面把它們全部列出，避免只看到一張而誤會。
+      return { url: p?.url ?? null, photoUrl: p?.photoUrl ?? null, photoCrop: p?.photoCrop ?? null, urls: p?.urls ?? [], official: p?.official ?? false };
     },
   ],
   [

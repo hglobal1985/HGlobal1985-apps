@@ -583,7 +583,7 @@ export function randomId(n: number): string {
 }
 /** 活動日期：YYYY-MM-DD 或 null（清除）。 */
 
-/** 相簿「人物封面照」資料夾裡的照片（杜杜龍 2026-12-07）：正式人物照＋這位分享者所有音檔教材的封面，都是正方形。 */
+/** 相簿「人物封面照」資料夾裡的照片（杜杜龍 2026-12-07）：上傳時的原始照片（原始解析度，不是裁切後的大頭照）；寬高未記錄，看圖時再量。 */
 export async function personItems(db: D1Database, key: string): Promise<CoverMediaItem[]> {
   const p = (await personAlbum(db)).get(key);
   return (p?.photos ?? []).map((x) => ({ id: x.id, scope: "cover" as const, kind: "image" as const, url: pubUrl(x.key, x.v), posterUrl: null, width: 1000, height: 1000, durationSec: 0, ...(x.at ? { createdAt: x.at } : {}) }));
