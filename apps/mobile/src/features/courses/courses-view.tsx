@@ -629,8 +629,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         // 有搜尋字＝一律顯示引擎的「單元」清單（杜杜龍 2026-11-25：以超派原本的搜尋結果為準，至尊與它一致）。
         <>
           {data && searchData.loading && !searchData.data ? <LoadingLadybug /> : null}
-          {data && (eng.searching ? !eng.chapters.length : searchData.data && !chapterItems.length) ? <EmptyState icon="library-outline" title={eng.loading ? "正在找相近的結果…" : q.trim() ? (eng.extras.length ? "沒有符合的章節，請看下方其他項目" : "找不到符合的章節") : "沒有符合條件的章節"} /> : null}
-          <ChapterList items={eng.searching ? eng.chapters : chapterItems} />
+          {data && (eng.searching ? !(chapterMode ? eng.chapters.filter((x) => unitFilterPass(unitFilter, x.lesson)) : eng.chapters).length : searchData.data && !chapterItems.length) ? <EmptyState icon="library-outline" title={eng.loading ? "正在找相近的結果…" : q.trim() ? (eng.extras.length ? "沒有符合的章節，請看下方其他項目" : "找不到符合的章節") : "沒有符合條件的章節"} /> : null}
+          {/* 列表模式搜尋時也套用眼睛鈕的篩選（杜杜龍 2026-12-07：原本搜尋結果不套用，教材會混在一起）。 */}
+          <ChapterList items={eng.searching ? (chapterMode ? eng.chapters.filter((x) => unitFilterPass(unitFilter, x.lesson)) : eng.chapters) : chapterItems} />
           {/* 其他項目（場景相片、EDM…）接在單元結果的最後面，同一個捲動區（杜杜龍 2026-11-25：放在上方會變成兩個區塊、無法下拉）。 */}
           {sceneBox}
         </>
