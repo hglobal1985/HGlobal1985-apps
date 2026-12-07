@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：食譜（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { BODY_MAX, CATEGORY_MAX, cleanBody, cleanTitle as cleanRecipeTitle, assignNumber, deleteRecipe, listRecipes, newId as newRecipeId, purgeStaleDrafts } from "../recipes.ts";
-import { lookupLegalNames, lookupCenterLabels, staffSearch, centerKey } from "../central.ts";
+import { lookupLegalNames, lookupCenterLabels, staffSearch, mayManageStaff, centerKey } from "../central.ts";
 import { adminSubs, audit, fail, notify, notifyEach, pubUrl, readJson, recipeDetail, recipeManager, recipeRow, requireMember, requireRecipeEdit, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -110,7 +110,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
         if (!out.has(p.sub)) out.set(p.sub, { sub: p.sub, name: p.name, legalName: legal.get(p.sub) ?? "", avatar: p.avatar || null, center: "" });
       }
       // 還沒用過行動大學的會員（不在 member_profiles）：向會員中心依暱稱搜尋（2～30 字，任何啟用中的會員，附所屬中心；杜杜龍 2026-11-26 回報查不到會員）。
-      if (ctx.session?.kind === "central" && q.length >= 2) {
+      if (ctx.session?.kind === "central" && mayManageStaff(ctx.session.roles) && q.length >= 2) {
         const st = await staffSearch(ctx.session.token, q).catch(() => null);
         const extra = (st?.members ?? []).filter((m) => !out.has(m.memberId));
         const names = extra.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, extra.map((m) => m.memberId)).catch(() => new Map<string, string>()) : new Map<string, string>();
@@ -134,7 +134,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       await recipeRow(ctx, id!);
       let prof = sub ? await ctx.db.prepare("SELECT name FROM member_profiles WHERE sub = ? AND name <> ''").bind(sub).first<{ name: string }>() : null;
       let label = "";
-      if (!prof && sub && s.kind === "central") {
+      if (!prof && sub && s.kind === "central" && mayManageStaff(s.roles)) {
         // 還沒用過行動大學的會員：再向會員中心確認這位會員存在（暱稱與所屬中心都以會員中心為準，不信任畫面傳來的）。
         const nm = typeof (b as { name?: unknown }).name === "string" ? ((b as { name: string }).name).slice(0, 30) : "";
         const hit = nm.length >= 2 ? (await staffSearch(s.token, nm).catch(() => null))?.members.find((m) => m.memberId === sub) : undefined;

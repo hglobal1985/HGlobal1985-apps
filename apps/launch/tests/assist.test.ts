@@ -25,7 +25,7 @@ test("協助窗口：用本人 Token 轉給中央；非 200 當沒有權限；�
     const path = url.replace(ISS, "");
     const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
     if (path === "/oauth/jwks") return ok({ keys: [jwk] });
-    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [{ role: "super_admin" }], hglobal_verified: true, center: null });
     if (path.startsWith("/v1/eligibility/")) seen.push({ path, method: init?.method ?? "GET", auth: String((init?.headers as Record<string, string>)?.authorization ?? ""), body: String(init?.body ?? "") });
     if (path === "/v1/eligibility/assist/me") return helper ? ok({ is_helper: true, all: false, scopes: [{ type: "center", value: "新竹中心", source: "auto" }, { type: "upline_platinum", value: "王白金", source: "assigned" }] }) : ok({ is_helper: false, all: false, scopes: [] });
     if (path.startsWith("/v1/eligibility/assist/members")) return helper ? ok({ members: [{ member_id: "m_a", display_name: "小安", legal_name: "陳小安", avatar_url: null, joined_at: "2026-12-01T10:00:00+08:00", education_center: "新竹中心", rank: "platinum", rank_label: "白金", job_title: ["講師"], upline_platinum: "王白金" }], next_cursor: "c2" }) : ok({ error: { code: "forbidden", message: "您不是會員資料協助窗口" } }, 403);

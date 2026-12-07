@@ -12,6 +12,7 @@ import { processFirstSyncs, processImportJobs } from "./imports.ts";
 import { processWeeklySyncs } from "./drive-sync.ts";
 import { indexSearchVectors } from "./semantic-search.ts";
 import { handleApi } from "./api.ts";
+import { movedCodeTarget } from "./central.ts";
 import type { Env } from "./d1.ts";
 import { resolveShareMeta, withShareMeta } from "./og.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
@@ -32,6 +33,12 @@ export function createWorker(staticFiles: StaticFiles) {
       const url = new URL(req.url);
       if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) return handleApi(req, env, exec);
       if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+      // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/bookcase）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。
+      const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/bookcase)?\/?$/.exec(url.pathname) : null;
+      if (old) {
+        const to = await movedCodeTarget(env.CENTRAL_SERVICE_SECRET, old[1]!).catch(() => null);
+        if (to) return new Response(null, { status: 308, headers: { location: `/${to}${old[2] ?? ""}${url.search}`, "cache-control": "no-store" } });
+      }
       let res = serveStatic(req, staticFiles);
       // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到就維持預設。
       if (req.method === "GET" && res.status === 200 && (res.headers.get("content-type") ?? "").includes("text/html")) {

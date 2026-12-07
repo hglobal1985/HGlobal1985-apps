@@ -31,7 +31,7 @@ test("查人、指派：用本人 Token；q 要 2～30 字；任何非 200 都�
       if ((init?.method ?? "GET") === "PUT") return ok({ member_id: "m_x", roles: ["center_president"] });
       return ok({ members: [{ member_id: "m_x", display_name: "王小明", center: "新竹中心 122", roles: ["center_president"] }], assignable_roles: [{ value: "center_president", label: "會長" }, "center_av"] });
     }
-    if (path === "/v1/eligibility/context") return ok({ member_id: "m_boss", roles: [], hglobal_verified: true, center: null });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_boss", roles: [{ role: "super_admin" }], hglobal_verified: true, center: null });
     return new Response("{}", { status: 404 });
   });
   const env: Env = { DB: createTestDb() };
@@ -69,6 +69,7 @@ test("單字搜尋直接問中央；修改別人資料轉送本人 Token、錯�
     const path = url.replace(ISS, "");
     const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
     if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_boss", roles: [{ role: "super_admin" }], hglobal_verified: true, center: null });
     if (path.startsWith("/v1/eligibility/members/m_xu/profile")) {
       seen.push(String(init?.body));
       return putStatus === 200 ? ok({ member_id: "m_xu", changed: ["rank"] }) : ok({ error: { code: "invalid", details: { reason: "not_an_option" } } }, putStatus);

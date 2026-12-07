@@ -267,9 +267,7 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
     if (res.ok) {
       const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
       const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
-      const v = m?.fields?.job_title;
-      const first = Array.isArray(v) ? v.find((x) => typeof x === "string" && x.trim()) : typeof v === "string" ? v.split(/[,，、]/).find((x) => x.trim()) : "";
-      out = typeof first === "string" ? first.trim().slice(0, 50) : "";
+      out = parseJobTitle(m?.fields?.job_title);
       ttl = 600_000;
     }
   } catch {
@@ -285,13 +283,22 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
  * resolvePublicCode：代碼 → 會員 sub 清單（夫妻共用同一編號會有兩位）；查不到、格式不對、沒登入過、沒勾欄位一律回空陣列。
  */
 export async function resolvePublicCode(secret: string | undefined, code: string): Promise<string[]> {
+  return (await resolvePublicCodeInfo(secret, code)).subs;
+}
+/**
+ * 同上，另回 moved（串接指令 2026-12-09.5，檢查清單 57）：true＝這是會員「以前用過」的代碼（改過國碼或會員編號），
+ * 要轉到他目前的代碼（movedCodeTarget）。新舊代碼對照不保存，只放記憶體 10 分鐘。
+ */
+export async function resolvePublicCodeInfo(secret: string | undefined, code: string): Promise<{ subs: string[]; moved: boolean }> {
   const c = code.trim().toUpperCase();
-  if (!/^[A-Z]{2}\d{3,15}$/.test(c) || !secret) return [];
+  const none = { subs: [] as string[], moved: false };
+  if (!/^[A-Z]{2}\d{3,15}$/.test(c) || !secret) return none;
   const hit = memo.get(`pc:${c}`);
-  if (hit && hit.until > Date.now()) return hit.value as string[];
+  if (hit && hit.until > Date.now()) return hit.value as { subs: string[]; moved: boolean };
   const token = await serviceToken(secret);
-  if (!token) return [];
+  if (!token) return none;
   let out: string[] = [];
+  let moved = false;
   let ttl = 60_000;
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/resolve-code`, {
@@ -302,15 +309,29 @@ export async function resolvePublicCode(secret: string | undefined, code: string
     });
     if (res.status === 401) svc.forget();
     if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { member_id?: unknown; member_ids?: unknown } | null;
+      const b = (await res.json().catch(() => null)) as { member_id?: unknown; member_ids?: unknown; moved?: unknown } | null;
+      moved = b?.moved === true;
       out = (Array.isArray(b?.member_ids) ? b!.member_ids : typeof b?.member_id === "string" ? [b.member_id] : []).filter((x): x is string => typeof x === "string").slice(0, 4);
     }
     if (res.ok || res.status === 404) ttl = 600_000;
   } catch {
     /* 查不到 */
   }
-  memo.set(`pc:${c}`, { value: out, until: Date.now() + ttl });
-  return out;
+  const value = { subs: out, moved: moved && out.length > 0 };
+  memo.set(`pc:${c}`, { value, until: Date.now() + ttl });
+  return value;
+}
+
+/**
+ * 舊代碼要轉去的新代碼（2026-12-09.5）：中央回 moved:true 時，用 members/lookup 的 public_code 讀會員目前的代碼；
+ * 夫妻共用編號時兩位的新代碼相同才轉。不是舊代碼、讀不到、代碼沒變一律回 null（照原樣顯示）。
+ */
+export async function movedCodeTarget(secret: string | undefined, code: string): Promise<string | null> {
+  const r = await resolvePublicCodeInfo(secret, code);
+  if (!r.moved) return null;
+  const codes = await lookupPublicCodes(secret, r.subs);
+  const now = [...new Set(r.subs.map((x) => codes.get(x) ?? ""))];
+  return now.length === 1 && now[0] && now[0] !== code.trim().toUpperCase() ? now[0] : null;
 }
 
 /** 會員 → 公開網址代碼（沒勾欄位、沒編號、失敗就不在結果裡）；一次最多 100 位。 */
@@ -383,7 +404,7 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
       const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; avatar_url?: unknown; fields?: Record<string, unknown> }[] } | null;
       const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
       const v = m?.fields?.avatar ?? m?.fields?.avatar_url ?? m?.avatar_url;
-      out = typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : "";
+      out = parseAvatar(m);
       lastAvatarNote += m ? `；欄位 ${Object.keys(m.fields ?? {}).join(",") || "（空）"}；avatar 值類型 ${typeof v}${typeof v === "string" ? `、${v.startsWith("https://") ? "https 網址" : "非 https（" + v.slice(0, 12) + "…）"}` : ""}` : "；沒有回傳這位會員";
       ttl = 600_000;
     }
@@ -484,4 +505,75 @@ export async function lookupMemberCard(secret: string | undefined, sub: string):
   const [joinDate, codes, centers] = await Promise.all([lookupJoinDate(secret, sub).catch(() => ""), lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>())]);
   const code = codes.get(sub);
   return { joinDate: joinDate || null, memberNo: code ? code.replace(/^[A-Za-z]{2}/, "") : null, center: centers.get(sub) ?? null };
+}
+
+/** 頭銜欄位（job_title，多項標籤）取第一個。 */
+function parseJobTitle(v: unknown): string {
+  const first = Array.isArray(v) ? v.find((x) => typeof x === "string" && x.trim()) : typeof v === "string" ? v.split(/[,，、]/).find((x) => x.trim()) : "";
+  return typeof first === "string" ? first.trim().slice(0, 50) : "";
+}
+/** 頭像網址（只收 https）。 */
+function parseAvatar(m: { avatar_url?: unknown; fields?: Record<string, unknown> } | undefined): string {
+  const v = m?.fields?.avatar ?? m?.fields?.avatar_url ?? m?.avatar_url;
+  return typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : "";
+}
+
+type LookupRow = { member_id?: unknown; id?: unknown; avatar_url?: unknown; rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> };
+/**
+ * 一次查多位會員的一個欄位（串接指令 2026-12-09.5 效率建議：members/lookup 一次帶多個 member_ids，上限 100）。
+ * 回傳 null＝這次中央沒有正常回應（呼叫端不快取）；否則是 會員 → 中央回的那一列（沒回的會員不在裡面）。
+ */
+async function lookupFieldBatch(secret: string, field: string, subs: string[]): Promise<Map<string, LookupRow> | null> {
+  const token = await serviceToken(secret);
+  if (!token) return null;
+  const out = new Map<string, LookupRow>();
+  for (let i = 0; i < subs.length; i += 100) {
+    try {
+      const t0 = Date.now();
+      const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ member_ids: subs.slice(i, i + 100), fields: [field], use: "display" }),
+        signal: AbortSignal.timeout(8000),
+      });
+      logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+      if (res.status === 401) svc.forget();
+      if (!res.ok) return null;
+      const b = (await res.json().catch(() => null)) as { members?: LookupRow[] } | null;
+      for (const m of b?.members ?? []) {
+        const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+        if (id) out.set(id, m);
+      }
+    } catch {
+      return null;
+    }
+  }
+  return out;
+}
+
+/**
+ * 整批預先讀（2026-12-09.5）：清單畫面要查很多位會員的獎銜、頭銜、頭像時，先呼叫這個一次查完放進記憶體快取（10 分鐘），
+ * 之後照舊呼叫 lookupSharerRank／lookupSharerTitle／lookupAvatar 就會直接用快取，不再一位打一次。已在快取裡的不重查。
+ */
+export async function prefetchMemberFields(secret: string | undefined, subs: string[], fields: ("rank" | "job_title" | "avatar")[]): Promise<void> {
+  if (!secret) return;
+  const ids = [...new Set(subs.filter(Boolean))];
+  const now = Date.now();
+  const spec = { rank: "shr", job_title: "jt", avatar: "av" } as const;
+  await Promise.all(
+    fields.map(async (f) => {
+      const need = ids.filter((id) => !((memo.get(`${spec[f]}:${id}`)?.until ?? 0) > now));
+      if (!need.length) return;
+      const got = await lookupFieldBatch(secret, f, need);
+      if (!got) return;
+      const until = Date.now() + 600_000;
+      for (const id of need) {
+        const m = got.get(id);
+        if (f === "rank") {
+          if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
+        } else if (f === "job_title") memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
+        else memo.set(`av:${id}`, { value: parseAvatar(m), until });
+      }
+    }),
+  );
 }
