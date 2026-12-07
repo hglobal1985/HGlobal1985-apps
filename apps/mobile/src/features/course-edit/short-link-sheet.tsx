@@ -8,7 +8,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, ErrorView, Field, LoadingLadybug, ShareIcon } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { ShortLinkRow, type ShortLinkItem } from "./short-link-row";
+import { ChildUrlModeRow, ShortLinkRow, type ShortLinkItem } from "./short-link-row";
 
 const host = () => (typeof location !== "undefined" ? location.host : "learn.hglobal1985.com");
 const clean = (v: string) => v.replace(/[^A-Za-z0-9-]/g, "");
@@ -43,18 +43,20 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const m = matUrl ?? curMat;
   const dirty = s !== curSeries || m !== curMat;
   const full = s && m ? `https://${host()}/${s}/${m}` : "";
-  const nowUrl = course.shortPath ? `https://${host()}/${course.shortPath}` : `https://${host()}/course/${course.id}`;
+  const nowPath = course.pagePath ?? course.shortPath; // 這門課自己的網址（不是系列頁／中心頁）
+  const nowUrl = nowPath ? `https://${host()}/${nowPath}` : `https://${host()}/course/${course.id}`;
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      // 空白＝系統自動產生預設值（杜杜龍 2026-11-26）：系列縮寫由伺服器產生，卡片名稱這裡產生 5 位小寫英數字。
+      // 空白＝系統自動產生（杜杜龍 2026-12-07）：系列縮寫由伺服器產生；卡片網址最末端照系列的編號方式（依序數字或活動年份）自動編。
       if ((s && s !== curSeries) || (!s && !curSeries)) await api("PUT", "/admin/short-links", { kind: "series", value: course.series, slug: s });
-      const mNew = m || (curMat ? "" : Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""));
-      if (mNew && mNew.toLowerCase() !== curMat.toLowerCase()) {
-        const d = await api<CourseDetail>("PATCH", `/admin/courses/${course.id}`, { matUrl: mNew, ifUpdatedAt: course.admin?.updatedAt });
+      if (m && m.toLowerCase() !== curMat.toLowerCase()) {
+        const d = await api<CourseDetail>("PATCH", `/admin/courses/${course.id}`, { matUrl: m, ifUpdatedAt: course.admin?.updatedAt });
         onSaved(d);
+      } else if (!m && !curMat) {
+        onSaved(await api<CourseDetail>("POST", `/admin/courses/${course.id}/auto-url`, {}));
       }
       flashText("已儲存網址");
       setSeriesSlug(null);
@@ -82,13 +84,13 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
               <AppText variant="caption" tone="muted">這張卡現在的網址</AppText>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                 <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>{nowUrl}</AppText>
-                <Pressable accessibilityRole="button" accessibilityLabel="分享這個網址" onPress={() => void shareLink(course.title, course.shortPath ? `/${course.shortPath}` : `/course/${course.id}`).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel="分享這個網址" onPress={() => void shareLink(course.title, nowPath ? `/${nowPath}` : `/course/${course.id}`).then((r) => r === "copied" && flashText("已複製網址"))} hitSlop={8}>
                   <ShareIcon size={22} color={c.text} />
                 </Pressable>
               </View>
             </View>
 
-            {course.isList && course.series ? (
+            {course.series ? (
               <View style={boxStyle}>
                 <AppText variant="callout" style={{ fontWeight: "800" }}>設定這張卡的短網址</AppText>
                 <AppText variant="caption" tone="muted">網址由兩段組成：</AppText>
@@ -100,13 +102,14 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                 </View>
                 <Field label={`① 系列縮寫（整個「${course.series}」系列共用的前段）`} value={s} onChange={(v) => setSeriesSlug(clean(v))} placeholder="例如：amway（留空＝自動產生）" />
                 <AppText variant="caption" tone="muted">改這一段，同系列所有卡的網址前段都會一起換；舊的縮寫仍然有效。</AppText>
-                <Field label="② 卡片名稱（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：dd（留空＝自動產生）" />
+                <Field label="② 最末端（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：4 或 2026（留空＝自動編號）" />
                 <View style={{ gap: 2 }}>
                   <AppText variant="caption" tone="muted">儲存後的完整網址</AppText>
                   <AppText variant="callout" style={{ fontWeight: "800", color: full ? c.accentText : c.textMuted }}>{full || "兩段都填好之後，這裡會顯示完整網址"}</AppText>
                 </View>
                 {error ? <AppText variant="caption" tone="danger">{error}</AppText> : null}
                 <Button label={!s && !m ? "自動產生並儲存" : "儲存網址"} icon="checkmark-outline" loading={busy} disabled={busy || (!dirty && !!(curSeries && curMat))} onPress={() => void save()} fullWidth />
+                <ChildUrlModeRow series={course.series} onChanged={changed} />
                 <AppText variant="caption" tone="muted">原本的網址（/course/…）和你改掉的舊縮寫都會繼續有效，已經分享出去的連結不會失效。</AppText>
               </View>
             ) : course.isList ? (

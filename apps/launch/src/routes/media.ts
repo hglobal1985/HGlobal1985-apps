@@ -124,7 +124,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
-    /^\/short-links\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{2,80})$/,
+    /^\/short-links\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{1,80})$/,
     async (ctx, [slug, name]) => {
       // 食譜短網址：/icook/001（前綴在「設定 › 分享預設值」；舊前綴也認得）→ 食譜編號。
       const rp = await recipeByShortPath(ctx.db, slug!, name!);

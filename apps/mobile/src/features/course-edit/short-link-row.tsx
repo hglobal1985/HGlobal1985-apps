@@ -1,16 +1,52 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api } from "@/api/client";
+import { api, type SeriesSetting } from "@/api/client";
+import { useApi, useSession } from "@/state/session";
 import { confirmSheet } from "@/features/confirm";
 import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, ShareIcon } from "@/ui";
+import { AppText, Button, SegmentTabs, ShareIcon } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 export type ShortLinkItem = { kind: "category" | "series" | "center"; value: string; slug: string | null };
 const KIND = { category: "分類", series: "系列", center: "中心" } as const;
 const host = () => (typeof location !== "undefined" ? location.host : "learn.hglobal1985.com");
+
+/**
+ * 系列底下「子課程頁」網址最末端的編號方式（杜杜龍 2026-12-07）：依序數字（/Travel/4）或活動年份（/Travel/2026），二選一。
+ * 同系列全體一致：改了之後，這個系列所有課程的網址一起重排，舊網址仍然有效。設定頁「短網址」的系列列與課程短網址面板都用這一個。
+ */
+export function ChildUrlModeRow({ series, onChanged }: { series: string; onChanged?: () => void }) {
+  const list = useApi<SeriesSetting[]>("/series-settings");
+  const { invalidate } = useSession();
+  const [busy, setBusy] = useState(false);
+  const cur = list.data?.find((x) => x.series === series)?.childUrl ?? "number";
+  const pick = async (next: "number" | "year") => {
+    if (next === cur || busy) return;
+    const ok = await confirmSheet({ title: "改變子課程網址的編號方式", message: `「${series}」系列底下所有課程的網址最末端會一起改成${next === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}。舊網址仍然有效。`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api("PUT", "/admin/series-settings", { series, childUrl: next });
+      list.reload();
+      invalidate();
+      onChanged?.();
+      flashText(next === "year" ? "已改用活動年份" : "已改用依序數字");
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: space.xs }}>
+      <AppText variant="callout" style={{ fontWeight: "800" }}>子課程網址最末端</AppText>
+      <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }]} value={cur} onChange={(k) => void pick(k)} />
+      <AppText variant="caption" tone="muted">{`整個「${series}」系列一致：${cur === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有活動日期的課程用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+    </View>
+  );
+}
 
 /**
  * 一個分類／系列／中心的短網址（只有超級管理員）：輸入英文縮寫、儲存、分享、清除。
@@ -103,6 +139,7 @@ export function ShortLinkRow({ item, onChanged, readOnly = false }: { item: Shor
           {msg}
         </AppText>
       ) : null}
+      {item.kind === "series" && !readOnly ? <ChildUrlModeRow series={item.value} /> : null}
     </View>
   );
 }

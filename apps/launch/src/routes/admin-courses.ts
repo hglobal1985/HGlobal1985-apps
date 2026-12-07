@@ -5,7 +5,7 @@ import type { D1PreparedStatement } from "../d1.ts";
 import { TranscribeError, transcribeNext, transcriptView } from "../transcribe.ts";
 import { DEFAULT_FIELDS, OTHER as EDM_OTHER, loadFields, normalizeFields, saveFields, structurePending, structureStats } from "../edm-structure.ts";
 import { AI_MODELS, AiStopped, loadSelection } from "../ai-models.ts";
-import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, blockBrand, blockCats, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
+import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, ensureMatUrl, blockBrand, blockCats, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { adminLessonRoutes } from "./admin-lessons.ts";
 import { adminBrandSeriesRoutes } from "./admin-brands-series.ts";
@@ -149,6 +149,16 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
     },
   ],
   ["PATCH", /^\/admin\/courses\/([\w-]+)$/, async (ctx, [id]) => updateCourse(ctx, id)],
+  [
+    // 短網址面板「自動產生」：照系列的編號方式（數字或年份）補這門課網址最末端的編號（杜杜龍 2026-12-07）。
+    "POST",
+    /^\/admin\/courses\/([\w-]+)\/auto-url$/,
+    async (ctx, [id]) => {
+      requireSuperAdmin(ctx);
+      await ensureMatUrl(ctx.db, id!);
+      return courseDetail(ctx, id!);
+    },
+  ],
   [
     "GET",
     /^\/admin\/courses\/([\w-]+)\/delete-impact$/,
