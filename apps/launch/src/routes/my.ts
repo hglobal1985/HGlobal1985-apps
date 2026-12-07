@@ -4,7 +4,6 @@ import { vapidPublicKey } from "../push.ts";
 import { iconText, type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { suggestPoolOf } from "../central-member.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -733,9 +732,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (s.kind !== "central") return [];
       const pool = ctx.url.searchParams.get("pool");
       if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group") return fail(400, "invalid_pool", "不支援這個詞庫");
-      // 會後會小組白金領導人：照中央欄位定義的 suggest 換詞庫（串接指令 2026-12-09.8 第 60 項，現在是上手白金）；名字去重由中央處理，這裡不保存、不去重。
-      const use = pool === "after_meeting_group" ? await suggestPoolOf(s.token, pool) : pool;
-      return centralSuggest(s.token, (use === "upline_platinum" || use === "upline_diamond" || use === "after_meeting_group" ? use : pool) as typeof pool, ctx.url.searchParams.get("q") ?? "");
+      return centralSuggest(s.token, pool, ctx.url.searchParams.get("q") ?? "");
     },
   ],
   [

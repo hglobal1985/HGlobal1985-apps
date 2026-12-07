@@ -271,15 +271,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 上手白金／上手鑽石／會後會小組（杜杜龍 2026-11-23、2026-12-08）：自由輸入＋中央建議清單。游標一點進去就打開清單（還沒打字也有）：
   // 中央先列出已註冊、獎銜已審核的會員名字（上手白金與會後會小組＝白金以上、上手鑽石＝鑽石以上），再接關聯詞；名單不自己組、不保存（串接指令 2026-12-08.1）。
   const [uplineFocus, setUplineFocus] = useState<UpKey | null>(null);
-  // 上手白金的關聯詞同時來自上手鑽石的詞庫（杜杜龍 2026-11-23）：兩個詞庫合併、去重；會後會小組規則同上手白金。
-  const platOwn = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
-  const platFromDiamond = useSuggestions(vals.upline_platinum, "upline_diamond", amway && uplineFocus === "upline_platinum");
+  // 建議清單照中央（串接指令 2026-12-09.8）：伺服器依 field-definitions 的 suggest 決定詞庫（會後會小組＝上手白金的詞庫）；
+  // 「較低欄位也建議較高詞庫的名字、同名只放最高一邊」由中央處理，App 不再自己合併上手鑽石的詞庫、不去重。
+  const platSug = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
   const diamSug = useSuggestions(vals.upline_diamond, "upline_diamond", amway && uplineFocus === "upline_diamond", true);
-  // 會後會小組白金領導人：傳的是欄位代碼，伺服器照中央欄位定義的 suggest 換成對應詞庫（串接指令 2026-12-09.8 第 60 項，現在是上手白金）；名字去重由中央處理，App 不保存、不去重。
-  const amgOwn = useSuggestions(vals.after_meeting_group, "after_meeting_group", amway && uplineFocus === "after_meeting_group", true);
-  const amgFromDiamond = useSuggestions(vals.after_meeting_group, "upline_diamond", amway && uplineFocus === "after_meeting_group");
-  const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 100);
-  const amgSug = [...new Set([...amgOwn, ...amgFromDiamond])].filter((x) => !(AMG_TERMS as readonly string[]).includes(x.trim())).slice(0, 100);
+  const amgSug = useSuggestions(vals.after_meeting_group, "after_meeting_group", amway && uplineFocus === "after_meeting_group", true).filter((x) => !(AMG_TERMS as readonly string[]).includes(x.trim()));
   // 建議清單（杜杜龍 2026-12-03）：直接排在欄位正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
   const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : uplineFocus === "after_meeting_group" ? amgSug : [];
   const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: data?.amgLabel ?? "會後會小組白金領導人" }; // 名稱一律用中央回的 label
