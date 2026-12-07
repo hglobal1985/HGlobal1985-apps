@@ -212,3 +212,4 @@
   - 國旗（61 國圖案約 0.89 MB）改成用到才下載：交誼廳一律從 `src/farm/ada-flags-lazy.tsx` 拿 `FlagDepth`／`FlagBunting`／`CountryLabel`；任何 `import()` 國旗都只能載入同一個入口 `ada-flags-all.ts`（多個入口會讓打包工具把共用部分放回主程式）。不要在其他檔案直接 import `ada-flags`、`ada-flag-bunting`、`ada-flag-data`（`import type` 可以）。
   - 圖示一律用單一圖示集的路徑：`import Ionicons from "@expo/vector-icons/Ionicons"`、`import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons"`；不可 `import { … } from "@expo/vector-icons"`（會把 10 多套圖示的對照表全部打包進來）。
   - 檢查方式：`npx expo export --platform web` 後看 `dist/_expo/static/js/web/` 的 `__common-*.js` 與 `entry-*.js` 大小。
+- **讀取失敗與服務暫停（杜杜龍 2026-12-07，與行動大學同一份）**：整頁讀取失敗用 `kit.tsx` 的 `LoadFail`（＝共用 `ErrorView`），伺服器錯誤、部署中連不上一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（`UpgradingView`）；文字只從 `packages/server-shared/src/upgrading.ts` 取，後端 500 也用同一句。規則全文見 `docs/rules/member-central.md`「網站正在升級中」。

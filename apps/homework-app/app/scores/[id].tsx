@@ -5,7 +5,7 @@ import { useApplyTheme } from "@/farm/themes";
 import { Coin, PageHead, FarmPanel } from "@/farm/ui";
 import { exportCsv } from "@/lib/export-csv";
 import { useData } from "@/state/session";
-import { Avatar, Btn, Chip, Empty, flash, flashError, Loading, Note, Progress, Screen, T } from "@/kit";
+import { Avatar, Btn, Chip, Empty, flash, flashError, Loading, Progress, Screen, T, LoadFail } from "@/kit";
 
 /** 成績總表（班主任端）：每位學員的總分、各堂完成度、待批改與退回，點一位學員看他最需要處理的作業。 */
 export default function Scores() {
@@ -13,7 +13,7 @@ export default function Scores() {
   const act = useData<ActivityView>(`/activities/${id}`);
   const { data: v, error } = useData<ScoreboardView>(`/activities/${id}/scoreboard`);
   useApplyTheme(act.data?.activity.theme);
-  if (!v) return <Screen title="成績總表">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="成績總表">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const goal = v.lessons.reduce((t, l) => t + l.itemCount, 0);
   return (
     <Screen

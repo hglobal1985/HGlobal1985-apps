@@ -5,7 +5,7 @@ import { StatusChip } from "@/features/items";
 import { useApplyTheme } from "@/farm/themes";
 import { Coin, PageHead, FarmPanel } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Avatar, Btn, Chip, Loading, Note, Screen, T } from "@/kit";
+import { Avatar, Btn, Chip, Loading, Screen, T, LoadFail } from "@/kit";
 
 /** 學員個人頁（班主任端）：這位學員每個作業項目的繳交狀況，點一項看內容、評分。 */
 export default function StudentPage() {
@@ -13,7 +13,7 @@ export default function StudentPage() {
   const act = useData<ActivityView>(`/activities/${id}`);
   const { data: v, error } = useData<StudentRecords>(`/activities/${id}/members/${encodeURIComponent(m ?? "")}/records`);
   useApplyTheme(act.data?.activity.theme);
-  if (!v) return <Screen title="學員">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="學員">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const lessons = [...new Set(v.rows.map((r) => r.lessonTitle))];
   return (
     <Screen title={v.name} footer={<Btn kind="grey" label="回成績總表" onPress={() => router.replace(`/scores/${id}`)} />}>

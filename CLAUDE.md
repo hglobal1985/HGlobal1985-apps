@@ -69,6 +69,7 @@
 - **至尊模式專用控制項（杜杜龍 2026-11-24 永久指示，不可另做）**：`ui/elder-controls.tsx` 的 `ELDER_FIELD`（粗 4px 綠框、大圓角、高度）、`ElderTabs`（標籤列，通知頁用）；至尊模式下拉＝`Dropdown big`（`Select` 自動帶）、搜尋框也用同一份 `ELDER_FIELD`。新增至尊模式頁面的標籤／下拉／輸入框一律用它們。
 - 日期：`DateSelect`；切換鈕：`SegmentTabs`；勾選：`Check`；數量膠囊：`CountPill`／`CardCount`。
 - 讀取中：整頁 `LoadingView`（灌溉小樹苗）、小塊 `LoadingLadybug`；沒有圖的縮圖／封面：`ThumbFallback`（綠色學士帽）。
+- **網站暫時無法使用（部署更新、伺服器錯誤、會員中心連不上）一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（杜杜龍 2026-12-07 永久）**：整頁用 `ErrorView`（自動判斷）、小區塊 `UpgradingView compact`；文字唯一一份在 `packages/server-shared/src/upgrading.ts`，不可另寫。
 - 封面：`ArtUploader`、`EdmManager`、`LessonArt`＋封面庫；圖片存 R2 前一律 `shrinkImage`；顯示縮圖用 `useThumb()`。
 - 課程資訊卡 `CourseCard`、清單列 `CompactRow`、教材列 `MaterialRow(s)`、遮罩 `LockMask`、登入提示 `LoginPrompt`／`GuestGate`、公告 `BroadcastZone`、加入清單 `HeaderAddToList`／`RowAddToList`、放大看圖 `EdmLightbox`。
 - **影片／封面不鎖比例、比例不符自動放大填滿（杜杜龍 2026-12-05 永久）**：外框尺寸用 `StageFrame`／`useStageBoxStyle()`（手機 150、平板電腦 16:9），封面圖 `cover`；**影片播放一律維持原始比例（`STAGE_VIDEO_FIT`，Mux 與 YouTube 同一個值，不放大填滿）**；Logo、圖示、管理頁裁切預覽除外，細節見 docs/rules/layout-responsive.md。

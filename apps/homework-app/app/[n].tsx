@@ -3,7 +3,7 @@ import type { ActivityCard } from "@homework/contract";
 import { noteCourse } from "@/farm/ada-dock";
 import { CourseHall } from "@/farm/ada-hall";
 import { useData } from "@/state/session";
-import { Empty, Loading, Note, Screen } from "@/kit";
+import { Empty, Loading, Screen, LoadFail } from "@/kit";
 
 /**
  * 課程短網址（杜杜龍 2026-12-02）：`/1`、`/2`… 純數字課程編號（從 1 開始，位數自動增加），進該課程的交誼廳。
@@ -12,7 +12,7 @@ import { Empty, Loading, Note, Screen } from "@/kit";
 export default function CoursePage() {
   const { n } = useLocalSearchParams<{ n: string }>();
   const { data, error } = useData<ActivityCard[]>("/home");
-  if (!data) return <Screen title="課程">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data) return <Screen title="課程">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const a = /^\d{1,9}$/.test(n) ? data.find((x) => x.shortNo === Number(n)) : data.find((x) => x.id === n);
   if (!a) return <Screen title="課程"><Empty title="找不到這門課程" note="請確認網址，或到首頁用「我要交作業」選擇你加入的課程。" /></Screen>;
   noteCourse(a.id, a.shortNo);

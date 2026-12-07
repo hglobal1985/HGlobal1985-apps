@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { Text } from "react-native";
+import { UpgradingView } from "@/ui/upgrading-view";
 import { reportClientError } from "@/lib/error-report";
 
 /**
@@ -8,7 +8,7 @@ import { reportClientError } from "@/lib/error-report";
  *
  * 用法：`const EdmManager = lazyPart(() => import("@/features/admin/edm-manager"), "EdmManager");`
  * 之後跟原本的元件一模一樣使用（屬性型別相同）。下載中顯示 fallback（預設什麼都不顯示，面板一下載完就出現）。
- * 下載失敗會自動重試一次；仍失敗（例如網站剛更新、舊檔案已不存在）就顯示「請重新整理」，不會讓整頁壞掉。
+ * 下載失敗會自動重試一次；仍失敗（例如網站剛更新、舊檔案已不存在）就顯示共用的「網站正在升級中」（UpgradingView，可按重新整理），不會讓整頁壞掉。
  * 注意：要真的省下下載量，這個模組就不能在別的「一開始就載入」的檔案被直接 import。
  */
 export function lazyPart<M extends Record<string, unknown>, K extends keyof M>(load: () => Promise<M>, key: K, fallback: ReactNode = null): M[K] {
@@ -43,7 +43,8 @@ class LoadGuard extends Component<{ children: ReactNode }, { failed: boolean }> 
     reportClientError("lazy-part", error);
   }
   render() {
-    if (this.state.failed) return <Text style={{ color: "#B3261E", padding: 12, fontSize: 15 }}>這個功能載入失敗，請重新整理網頁後再試一次。</Text>;
+    // 多半是網站剛更新、舊檔案已不存在：顯示共用的「網站正在升級中」，按「重新整理」重新載入網頁（杜杜龍 2026-12-07 統一）。
+    if (this.state.failed) return <UpgradingView compact />;
     return this.props.children;
   }
 }

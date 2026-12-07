@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { Bob } from "@/farm/anim";
 import { Sprite } from "@/farm/sprite";
 import { PageHead, FarmPanel, GameText } from "@/farm/ui";
-import { Btn, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { Btn, flash, flashError, Loading, Note, Screen, T, LoadFail } from "@/kit";
 
 type Info = { role: string; title: string; groupName: string | null; valid: boolean; usedByMe: boolean };
 
@@ -19,7 +19,7 @@ export function InvitePage({ verb }: { verb: "lead" | "teach" | "admin" }) {
   const [busy, setBusy] = useState(false);
   const leader = data?.role === "leader";
   const title = leader ? "組長邀請" : "班主任邀請";
-  if (!data) return <Screen title="邀請">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data) return <Screen title="邀請">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   return (
     <Screen title={title}>
       <PageHead title={leader ? "小鎮委任狀" : "班主任聘書"} sub="郵差送來一封信" />

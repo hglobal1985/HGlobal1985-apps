@@ -8,7 +8,7 @@ import { gradeBody, GradePanel, gradeReady, useGradeForm } from "@/features/grad
 import { itemRule, StatusChip } from "@/features/items";
 import { PageHead } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, Sheet, T } from "@/kit";
+import { Avatar, Btn, Card, Field, flash, flashError, Loading, Note, Screen, Sheet, T, LoadFail } from "@/kit";
 
 type V = { submission: SubmissionView; item: ItemCard; canGrade: boolean; canLeaderReview: boolean };
 
@@ -20,7 +20,7 @@ export default function SubmissionPage() {
   const [ret, setRet] = useState(false);
   const [retText, setRetText] = useState("");
   const [g, setG] = useGradeForm(v, !!v?.canGrade);
-  if (!v) return <Screen title="作業">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="作業">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const s = v.submission;
   const canReturn = v.canGrade || (v.canLeaderReview && s.status === "submitted");
   const act = async (fn: () => Promise<unknown>, msg: string) => {

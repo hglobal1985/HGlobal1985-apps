@@ -3,6 +3,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { useApi } from "@/state/session";
 import { flashText } from "@/ui/flash-notice";
+import { ErrorView } from "@/ui/state-views";
 import { space } from "@/theme/tokens";
 
 /** 圖片資訊（GET /admin/cover-media/:id/info；只有能管理這個相簿的人讀得到）。 */
@@ -138,7 +139,7 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string
         </Pressable>
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} showsVerticalScrollIndicator>
-        {!info ? <Text style={styles.v}>{r.error ? `讀取失敗：${r.error}` : "讀取中…"}</Text> : null}
+        {!info ? (r.error ? <ErrorView compact message={r.error} onRetry={r.reload} /> : <Text style={styles.v}>讀取中…</Text>) : null}
         {info ? (
           <>
             {info.stored ? sec("status", "儲存格式與辨識狀態", <>

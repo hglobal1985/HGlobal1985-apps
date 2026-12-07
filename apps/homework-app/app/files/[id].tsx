@@ -6,7 +6,7 @@ import { dateOnly, mb } from "@/format";
 import { useData } from "@/state/session";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { Sprite } from "@/farm/sprite";
-import { Btn, Card, Empty, Loading, Note, Screen, T } from "@/kit";
+import { Btn, Card, Empty, Loading, Note, Screen, T, LoadFail } from "@/kit";
 
 type Part = { index: number; files: number; bytes: number; url: string };
 type F = { id: string; kind: Kind; name: string; size: number; url: string; body?: string; member: string; item: string; lesson: string };
@@ -16,7 +16,7 @@ export default function Files() {
   const { id, all } = useLocalSearchParams<{ id: string; all?: string }>();
   const { data, error } = useData<{ retentionUntil: string | null; purged: boolean; files: F[] }>(`/activities/${id}/files${all ? "" : "?mine=1"}`);
   const { data: zip } = useData<{ purged: boolean; retentionUntil: string | null; parts: Part[] }>(`/activities/${id}/backup${all ? "?all=1" : ""}`);
-  if (!data) return <Screen title="備份">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!data) return <Screen title="備份">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const open = (u: string) => {
     const full = u.startsWith("/") ? (Platform.OS === "web" ? "" : WEB_ORIGIN) + u : u;
     if (Platform.OS === "web") window.open(full, "_blank", "noopener");

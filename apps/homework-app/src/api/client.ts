@@ -3,8 +3,10 @@ import { Platform } from "react-native";
 import { accessToken, refresh } from "@/central/auth";
 import { WEB_ORIGIN } from "@/central/config";
 
-/** 共用元件（讀取失敗畫面）用到的訊息。 */
-export const UPGRADING_MSG = "系統升級中，請稍後再試";
+import { networkFailMessage, UPGRADING_MSG } from "../../../../packages/server-shared/src/upgrading";
+
+/** 「網站正在升級中，請3分鐘後再試」：與行動大學同一份文字（杜杜龍 2026-12-07；唯一一份在 packages/server-shared/src/upgrading.ts）。 */
+export { UPGRADING_MSG };
 
 export const API_BASE = Platform.OS === "web" ? "" : WEB_ORIGIN;
 
@@ -23,12 +25,12 @@ async function send(path: string, init: RequestInit, retry = true): Promise<Resp
   try {
     res = await fetch(API_BASE + "/api" + path, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` } });
   } catch {
-    throw new ApiError(0, "網路不穩，請稍後再試");
+    throw new ApiError(0, networkFailMessage()); // 裝置離線＝請檢查網路；否則多半是正在部署更新＝網站正在升級中
   }
   if (res.status === 401 && retry && (await refresh())) return send(path, init, false);
   if (!res.ok) {
     const e = ((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error;
-    throw new ApiError(res.status, e?.message ?? "系統忙碌，請稍後再試");
+    throw new ApiError(res.status, e?.message ?? UPGRADING_MSG);
   }
   return res;
 }

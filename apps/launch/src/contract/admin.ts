@@ -70,5 +70,6 @@ export const LIST_COVER_COLORS: { hex: string; to: string; name: string }[] = [
   { hex: "#137C83", to: "#3FB5AE", name: "湖水青" },
 ];
 
-/** 網站暫時無法服務（部署更新、系統錯誤、會員中心連不上、維護中…）時，全站統一顯示的白話提示（杜杜龍 2026-11-24 改文字）。後端、App 都用這一句。 */
-export const UPGRADING_MSG = "網站功能正在升級中、請稍候再試";
+/** 網站暫時無法服務（部署更新、系統錯誤、會員中心連不上、維護中…）時，全站統一顯示的白話提示：「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07 定稿）。
+ *  唯一一份文字在 packages/server-shared/src/upgrading.ts（繳作業系統也用同一份），這裡只是轉出給後端與 App。 */
+export { UPGRADING_MSG, UPGRADING_TITLE, UPGRADING_HINT, OFFLINE_MSG, isUpgradingMessage, networkFailMessage } from "../../../../packages/server-shared/src/upgrading.ts";

@@ -8,7 +8,7 @@ import { getLastActivity, noteCourse } from "@/farm/ada-dock";
 import { CourseHall } from "@/farm/ada-hall";
 import { setFarmTheme } from "@/farm/themes";
 import { useData } from "@/state/session";
-import { Loading, Note, Screen } from "@/kit";
+import { Loading, Screen, LoadFail } from "@/kit";
 
 /** 該進哪一份：上次進入的（還在）→ 進行中的學員作業 → 第一份。 */
 export function pickActivity(list: ActivityCard[], last: string | null): ActivityCard | null {
@@ -35,7 +35,7 @@ export default function Entry() {
   if ((loading && !data) || (data && last === undefined) || (error && !data)) {
     return (
       <Screen title="寰宇繳作業系統" back={false}>
-        {error && !data ? <Note tone="bad">{error}</Note> : <Loading />}
+        {error && !data ? <LoadFail message={error} /> : <Loading />}
       </Screen>
     );
   }

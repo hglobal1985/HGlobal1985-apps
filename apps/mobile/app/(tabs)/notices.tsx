@@ -13,7 +13,7 @@ import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { ElderTabs } from "@/ui/elder-controls";
-import { AppText, GuestGate, Button, Card, Chips, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
+import { AppText, GuestGate, Button, Card, Chips, EmptyState, ErrorView, LoadingView, Screen, UpgradingView } from "@/ui";
 import { space } from "@/theme/tokens";
 import { UI_SCALE } from "@/theme/ui-scale";
 
@@ -231,7 +231,7 @@ export default function NoticesScreen() {
         </>
       ) : null}
 
-      {mode === "homework" && homeworkRes.data && !homeworkRes.data.available ? <EmptyState icon="cloud-offline-outline" title="暫時讀不到繳作業的通知" /> : null}
+      {mode === "homework" && homeworkRes.data && !homeworkRes.data.available ? <UpgradingView compact onRetry={homeworkRes.reload} /> : null}
       {mode === "homework" && homeworkRes.data?.available && !list.length ? <EmptyState icon="notifications-outline" title="繳作業目前沒有通知" /> : null}
 
       {mode !== "task"

@@ -10,6 +10,7 @@
  */
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
+import { networkFailMessage, OFFLINE_MSG, UPGRADING_MSG } from "../../../server-shared/src/upgrading";
 import { Platform } from "react-native";
 
 const web = Platform.OS === "web";
@@ -26,10 +27,10 @@ export class CentralError extends Error {
 
 /** 預設的中文錯誤訊息（各 App 可以覆蓋）。 */
 export const CENTRAL_FRIENDLY: Record<string, string> = {
-  app_unavailable: "系統維護中，請稍後再試",
+  app_unavailable: UPGRADING_MSG, // 維護中＝網站升級中（杜杜龍 2026-12-07 統一同一句）
   account_disabled: "這個帳號已停用，請聯絡客服",
   rate_limited: "操作太頻繁，請稍後再試",
-  network: "連不上會員中心，請檢查網路後再試",
+  network: UPGRADING_MSG, // 裝置真的離線時改用 OFFLINE_MSG（見下方 createCentralRequest）
 };
 
 /**
@@ -45,7 +46,7 @@ export function createCentralRequest(base: string, messages: Record<string, stri
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw new CentralError(0, "network", messages.network ?? CENTRAL_FRIENDLY.network!);
+      throw new CentralError(0, "network", networkFailMessage() === OFFLINE_MSG ? OFFLINE_MSG : (messages.network ?? CENTRAL_FRIENDLY.network!));
     }
     if (!res.ok) {
       const e = ((await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null)?.error;

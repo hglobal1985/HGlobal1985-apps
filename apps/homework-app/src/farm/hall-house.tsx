@@ -5,13 +5,13 @@ import { api } from "@/api/client";
 import { courseLabel, joinText, shareLink } from "@/features/share";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
-import { Avatar, Btn, Chip, flashError, Loading, Note, RoleTag, T } from "@/kit";
+import { Avatar, Btn, Chip, flashError, Loading, Note, RoleTag, T, LoadFail } from "@/kit";
 
 
 /** 小屋（美國總部亞達城風格：選小屋、本組名單、確認組員作業、花園日誌，以及所有「分享」功能集中在這裡；杜杜龍 2026-12-02）。 */
 export function MyHouse({ id, v, error, go }: { id: string; v: ActivityView | null; error: string | null; go: (path: string) => void }) {
   const people = useData<PeopleView>(`/activities/${id}/people`);
-  if (!v) return error ? <Note tone="bad">{error}</Note> : <Loading />;
+  if (!v) return error ? <LoadFail message={error} /> : <Loading />;
   return (
     <>
       <FarmPanel tone="wood" gap={8}>

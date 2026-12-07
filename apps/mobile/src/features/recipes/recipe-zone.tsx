@@ -12,7 +12,7 @@ import { useSheetBack } from "@/lib/sheet-back";
 import { trackUsage } from "@/lib/usage";
 import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
-import { AppText, TopBarButton } from "@/ui";
+import { AppText, ErrorView, TopBarButton } from "@/ui";
 import { useHeaderSlot } from "@/ui/header-slot";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { RecipeBody } from "./recipe-body";
@@ -129,7 +129,7 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
         </ScrollView>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 110, paddingTop: 2 }}>
-        {error && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: "#fff" }}>讀取失敗，請稍後再試</AppText> : null}
+        {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
         {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0" }}>讀取中…</AppText> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{shown.map(card)}</View>
         {data && !shown.length ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 16, lineHeight: 26 }}>{qs ? "沒有符合的食譜" : "這裡還沒有食譜。按右下角的「＋ 新增食譜」分享第一道吧！"}</AppText> : null}

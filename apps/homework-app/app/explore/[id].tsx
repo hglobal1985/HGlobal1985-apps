@@ -9,7 +9,7 @@ import { PageHead } from "@/farm/ui";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { dueText } from "@/format";
 import { useData } from "@/state/session";
-import { Btn, Chip, Field, flash, flashError, Loading, Note, Screen, T } from "@/kit";
+import { Btn, Chip, Field, flash, flashError, Loading, Note, Screen, T, LoadFail } from "@/kit";
 
 /**
  * 課程介紹頁（杜杜龍 2026-12-02）：所有登入的人都能看——課程名稱、日期、說明、每一堂與作業項目、規則、實體獎勵、組別獎勵；
@@ -20,7 +20,7 @@ export default function ExplorePage() {
   const { data: v, error, reload } = useData<ExploreView>(`/explore/${id}`);
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!v) return <Screen title="課程介紹">{error ? <Note tone="bad">{error}</Note> : <Loading />}</Screen>;
+  if (!v) return <Screen title="課程介紹">{error ? <LoadFail message={error} /> : <Loading />}</Screen>;
   const join = async () => {
     setBusy(true);
     try {
