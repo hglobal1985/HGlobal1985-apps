@@ -200,6 +200,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   }, []);
   const pickUnitFilter = (v: UnitFilterValue) => {
     setUnitFilter(v);
+    setShuffleSeed(Math.floor(Math.random() * 2 ** 31)); // 每按一次眼睛就重新隨機排列（杜杜龍 2026-12-07）
     AsyncStorage.setItem(UNIT_FILTER_KEY, v).catch(() => undefined);
   };
   const pickMode = (m: CourseViewMode) => {

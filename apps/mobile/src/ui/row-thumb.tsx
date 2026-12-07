@@ -1,9 +1,10 @@
 import { sizeText } from "@/features/format";
-import { Image, StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { resolveUrl } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { CardThumb } from "@/ui/thumb-badge";
 import { ThumbDuration } from "@/ui/thumb-duration";
+import { CoverFill } from "@/ui/cover-fill";
 import { ThumbLock } from "@/ui/thumb-lock";
 
 /**
@@ -16,7 +17,7 @@ export function RowThumb({ url, courseId, minutes, fileBytes, locked, direct, st
   const thumb = useThumb();
   return (
     <View style={[ROW_THUMB_STYLE, style]}>
-      {url ? <Image source={{ uri: direct ? url : thumb(resolveUrl(url), 120) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={courseId} />}
+      {url ? <CoverFill uri={direct ? url : thumb(resolveUrl(url), 120)} /> : <CardThumb kind="course" id={courseId} />}
       {locked ? <ThumbLock size={26} /> : null}
       {children}
       {!locked && minutes ? <ThumbDuration minutes={minutes} /> : !locked && fileBytes ? <ThumbDuration text={sizeText(fileBytes)} /> : null}
