@@ -224,6 +224,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       setWantIndex(true);
       setShuffleSeed(Math.floor(Math.random() * 2 ** 31)); // 切到章節模式就重新洗牌
     }
+    if (m === "people") setShuffleSeed(Math.floor(Math.random() * 2 ** 31)); // 「人物」和列表同一規則：原地再點一次也重新洗牌（杜杜龍 2026-12-07）
     AsyncStorage.setItem(MODE_KEY, m).catch(() => undefined);
   };
   // 每一次點底部選單的「課程」（杜杜龍 2026-11-21）：不論目前在哪一頁，一律回到寰宇大學「所有系列」檢視（模式、中心、搜尋、分類、品牌篩選全部還原）。
@@ -639,7 +640,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         )
       ) : mode === "people" && !eng.searching ? (
         // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。
-        <PeopleGrid />
+        <PeopleGrid seed={shuffleSeed} />
       ) : chapterMode || eng.searching ? (
         // 有搜尋字＝一律顯示引擎的「單元」清單（杜杜龍 2026-11-25：以超派原本的搜尋結果為準，至尊與它一致）。
         <>
