@@ -11,6 +11,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, DateSelect, Field, FormBlock, ListRow, NoticeBox, Pill } from "@/ui";
+import { useSeriesSettings } from "@/features/courses/series-settings";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
 import { EditSheet } from "./edit-sheet";
@@ -446,13 +447,15 @@ function EnrollSheet({ course, onClose, onSaved }: SheetProps) {
 function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
   const { member } = useSession();
   const isHq = member?.role === "admin";
+  // 系列已設定指導單位（杜杜龍 2026-12-07／12-08）：整個系列強制一致，這裡變灰不能改、寫明要到系列頁設定。
+  const seriesGuidance = useSeriesSettings().guidanceOf(course.series ?? "");
   const init = { hostUnit: course.hostUnit, guidanceHq: course.guidanceUnit === HQ_UNIT, chapterCovers: course.chapterCovers, blockPhotos: course.blockPhotos };
   const [f, setF] = useState(init);
   const { save, busy, error } = useCourseSave(course, onSaved);
   const submit = async () => {
     const { guidanceHq, ...rest } = f;
     const body: Record<string, unknown> = { ...rest };
-    if (isHq) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）：勾了這門課不顯示黃色「公告」列
+    if (isHq && !seriesGuidance) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）：勾了這門課不顯示黃色「公告」列
     if (!isHq) delete body.hostUnit; // 中心的人不能改主辦中心
     if (!isHq) delete body.blockPhotos;
     if (await save(body)) onClose();
@@ -462,9 +465,11 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
       <HostField title="主辦單位" value={f.hostUnit} fixed={course.hostUnit || member?.center || ""} onChange={(v) => setF((x) => ({ ...x, hostUnit: v }))} />
       {isHq ? (
         <>
-          <Check label={`指導單位：${HQ_UNIT}`} value={f.guidanceHq} onChange={(v) => setF((x) => ({ ...x, guidanceHq: v }))} />
+          <Check label={`指導單位：${HQ_UNIT}`} value={seriesGuidance ? seriesGuidance === HQ_UNIT : f.guidanceHq} disabled={!!seriesGuidance} onChange={(v) => setF((x) => ({ ...x, guidanceHq: v }))} />
           <AppText variant="caption" tone="muted">
-            勾選後，這門課的頁面不會出現黃色「公告」列。
+            {seriesGuidance
+              ? `已由「${course.series}」系列統一設定，這裡不能改；要改請到系列頁的設定（整個系列的指導單位）。`
+              : "勾選後，這門課的頁面不會出現黃色「公告」列。"}
           </AppText>
         </>
       ) : null}

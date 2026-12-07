@@ -28,7 +28,7 @@ type View_ = {
   hglobal: boolean;
   hglobalSystems: string[];
   /** join_date＝加入日期（"YYYY-MM-DD"；串接指令 2026-12-07.3）：中央舊版沒有這欄時當空白。 */
-  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", FieldView> & { join_date?: FieldView };
+  fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond", FieldView> & { after_meeting_group?: FieldView } & { join_date?: FieldView };
   rankOptions: { value: string; label: string }[];
   /** 會員編號（只顯示編號；國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */
   memberNumber?: string;
@@ -37,14 +37,14 @@ type View_ = {
   hglobalCenterMessage?: string;
 };
 
-type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "join_date";
+type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date";
 
 const FIELD_H = 40;
 const OTHER = "__other";
 const NONE_TERM = "無";
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
-const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
+const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** 加入日期（type "date"，杜杜龍 2026-12-07）：表單裡存成「年-月-日」，三個都選了才是 YYYY-MM-DD；全空＝""（清空）；只選一部分＝還沒選齊，不能儲存。 */
@@ -68,13 +68,14 @@ function Label({ text, tag, note, reserveNote, fit }: { /** 一行顯示、太�
   const compact = useContext(CompactForm);
   return (
     <View>
-      <View style={[styles.labelRow, compact ? { minHeight: 16 } : null]}>
+      {/* 標題列固定高度（杜杜龍 2026-12-08：獎銜、中心有「通過」標籤、系統沒有，三欄會上下錯開）：高度足夠放下標籤，有沒有標籤都一樣高。 */}
+      <View style={[styles.labelRow, compact ? { minHeight: 20, height: 20 } : { height: 24 }]}>
         <AppText variant="caption" tone="muted" numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.6 : undefined} style={{ flexShrink: 1 }}>
           {text}
         </AppText>
         {tag ? (
           <View style={[styles.req, { backgroundColor: c.warningSoft, borderColor: c.warning }]}>
-            <Text style={{ color: c.warning, fontSize: 12, fontWeight: "800" }}>{tag}</Text>
+            <Text style={{ color: c.warning, fontSize: 12, fontWeight: "800", lineHeight: compact ? 14 : 16 }}>{tag}</Text>
           </View>
         ) : null}
       </View>
@@ -214,7 +215,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const { invalidate, refreshMember } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", join_date: "" });
+  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", after_meeting_group: "", join_date: "" });
   const [terms, setTerms] = useState<{ education_system: string[]; education_center: string[] }>({ education_system: [], education_center: [] });
   const [sysNotice, setSysNotice] = useState<string | null>(null); // 中央擋下自訂系統時的原文提醒（顯示在自訂系統輸入框下方）
   const [otherPick, setOtherPick] = useState<{ education_system?: boolean; education_center?: boolean }>({});
@@ -253,15 +254,21 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   }, [tick]);
 
   const amway = tick;
-  // 上手白金／上手鑽石（杜杜龍 2026-11-23）：自由輸入＋中央關聯詞（輸入時列出建議、點選填入）；兩欄的建議清單放在兩欄下方整列。
-  const [uplineFocus, setUplineFocus] = useState<"upline_platinum" | "upline_diamond" | null>(null);
-  // 上手白金的關聯詞同時來自上手鑽石的詞庫（杜杜龍 2026-11-23）：兩個詞庫合併、去重。
-  const platOwn = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum");
+  // 上手白金／上手鑽石／會後會小組（杜杜龍 2026-11-23、2026-12-08）：自由輸入＋中央建議清單。游標一點進去就打開清單（還沒打字也有）：
+  // 中央先列出已註冊、獎銜已審核的會員名字（上手白金與會後會小組＝白金以上、上手鑽石＝鑽石以上），再接關聯詞；名單不自己組、不保存（串接指令 2026-12-08.1）。
+  type UpKey = "upline_platinum" | "upline_diamond" | "after_meeting_group";
+  const [uplineFocus, setUplineFocus] = useState<UpKey | null>(null);
+  // 上手白金的關聯詞同時來自上手鑽石的詞庫（杜杜龍 2026-11-23）：兩個詞庫合併、去重；會後會小組規則同上手白金。
+  const platOwn = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
   const platFromDiamond = useSuggestions(vals.upline_platinum, "upline_diamond", amway && uplineFocus === "upline_platinum");
-  const diamSug = useSuggestions(vals.upline_diamond, "upline_diamond", amway && uplineFocus === "upline_diamond");
-  const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 50);
-  // 關聯詞選單（杜杜龍 2026-12-03）：改成直接排在兩欄正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
-  const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : [];
+  const diamSug = useSuggestions(vals.upline_diamond, "upline_diamond", amway && uplineFocus === "upline_diamond", true);
+  const amgOwn = useSuggestions(vals.after_meeting_group, "after_meeting_group", amway && uplineFocus === "after_meeting_group", true);
+  const amgFromDiamond = useSuggestions(vals.after_meeting_group, "upline_diamond", amway && uplineFocus === "after_meeting_group");
+  const platSug = [...new Set([...platOwn, ...platFromDiamond])].slice(0, 100);
+  const amgSug = [...new Set([...amgOwn, ...amgFromDiamond])].slice(0, 100);
+  // 建議清單（杜杜龍 2026-12-03）：直接排在欄位正下方、跟著表單一起捲動（不再用浮在最上層、量位置的選單：鍵盤收起或面板移動時位置會亂跑、還會擋住按鈕）。
+  const upList = uplineFocus === "upline_platinum" ? platSug : uplineFocus === "upline_diamond" ? diamSug : uplineFocus === "after_meeting_group" ? amgSug : [];
+  const UP_LABEL: Record<UpKey, string> = { upline_platinum: "上手白金", upline_diamond: "上手鑽石", after_meeting_group: "會後會小組" };
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
   const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name") && vals[k].trim() !== initial[k].trim()) : [];
@@ -567,13 +574,14 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 </Pressable>
                 {amway ? (
                   <>
-                    {/* 上手白金｜上手鑽石（必填）：兩欄並排，輸入時下方列出中央會員的關聯詞可點選。 */}
-                    <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 1 }}>
-                      {(["upline_platinum", "upline_diamond"] as const).map((k) => (
+                    {/* 上手白金｜上手鑽石（必填）並排；下一列會後會小組（選填，杜杜龍 2026-12-08）。點進欄位就列出會員名字與關聯詞可點選。 */}
+                    {([["upline_platinum", "upline_diamond"], ["after_meeting_group"]] as UpKey[][]).map((row) => (
+                    <View key={row.join()} style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 1 }}>
+                      {row.map((k) => (
                         <View key={k} style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
                          <Row fixed anchor={k} bad={showBad && missing.includes(k)}>
-                          <Label text={k === "upline_platinum" ? "上手白金" : "上手鑽石"} />
-                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={k === "upline_platinum" ? "上手白金" : "上手鑽石"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
+                          <Label text={UP_LABEL[k]} />
+                          <SuggestField value={vals[k]} onChange={set(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder={k === "after_meeting_group" ? "選填" : undefined} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
                          </Row>
                          {uplineFocus === k && upList.length ? (
                           <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
@@ -589,6 +597,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                         </View>
                       ))}
                     </View>
+                    ))}
                     {/* 順序：獎銜 > 系統 > 中心（杜杜龍 2026-11-22）。獎銜一律可選；中心只有系統是寰宇才能選。 */}
                     <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, zIndex: 30, alignItems: "flex-start" }}>
                       {colBox(
@@ -712,7 +721,7 @@ const styles = StyleSheet.create({
   btn: { minHeight: 44, borderRadius: radius.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space.sm },
   line: { flexDirection: "row", alignItems: "center", gap: space.sm },
   labelRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 24 },
-  req: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1 },
+  req: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1, justifyContent: "center" },
   input: { minHeight: FIELD_H, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16 },
   none: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 28, minWidth: 48 },
   dropdown: { position: "absolute", left: 0, right: 0, borderWidth: 1, borderRadius: radius.md, zIndex: 60, overflow: "hidden" },

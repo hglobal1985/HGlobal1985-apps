@@ -139,14 +139,14 @@ export function inviteState(inv: InviteRow, sub: string): "open" | "mine" | "use
 
 /**
  * 系列底下「子課程頁」網址最末端的編號（mat_url，杜杜龍 2026-12-07）：網址一律是「系列縮寫/編號」（例 /Travel/4）。
-* 編號方式由系列設定 child_url_mode 決定、同系列一致：month＝活動年月（202611，同月第二個以後 -2）；number＝依序數字（同系列從 1 開始，補號依活動日期、建立時間排序，已用掉的跳過）；
+* 編號方式由系列設定 child_url_mode 決定、同系列一致：day＝活動年月日（20261115）；month＝活動年月（202611，同月第二個以後 -2）；number＝依序數字（同系列從 1 開始，補號依活動日期、建立時間排序，已用掉的跳過）；
  * year＝活動年份（同年第二個以後加 -2、-3；沒有活動日期的改用數字）。只補「自己沒有編號」的課程（清單卡、一般課程都算）；手動取名的不動。
  */
 const RESERVED_MAT = new Set(["edit", "share", "api", "new", "admin", "series", "course", "courses"]);
-export type ChildUrlMode = "number" | "year" | "month";
+export type ChildUrlMode = "number" | "year" | "month" | "day";
 export async function childUrlMode(db: D1Database, series: string): Promise<ChildUrlMode> {
   const r = await db.prepare("SELECT child_url_mode AS m FROM series_settings WHERE series = ?").bind(series).first<{ m: string }>().catch(() => null);
-  return r?.m === "year" ? "year" : r?.m === "month" ? "month" : "number";
+  return r?.m === "year" || r?.m === "month" || r?.m === "day" ? r.m : "number";
 }
 async function usedMats(db: D1Database, series: string, exceptId: string): Promise<Set<string>> {
   const used = new Set<string>(RESERVED_MAT);
@@ -160,20 +160,22 @@ const smallestFree = (used: Set<string>): string => {
   return String(n);
 };
 /** 這門課依系列的編號方式該得到的網址最末端。 */
-/** 活動年月：優先用活動日期；清單卡常沒有日期，改用標題裡的「2026年11月」「2017年」（西元年）。 */
-export function yearMonthOfCourse(eventStart: string | null, title: string | null): { y?: string; m?: string } {
-  const d = /^(\d{4})-(\d{2})/.exec(eventStart ?? "");
-  if (d) return { y: d[1], m: d[2] };
+/** 活動年月日：優先用活動日期；清單卡常沒有日期，改用標題裡的「2026年11月15日」「2026年11月」「2017年」（西元年）。 */
+export function yearMonthOfCourse(eventStart: string | null, title: string | null): { y?: string; m?: string; d?: string } {
+  const e = /^(\d{4})-(\d{2})-(\d{2})/.exec(eventStart ?? "");
+  if (e) return { y: e[1], m: e[2], d: e[3] };
   const t = title ?? "";
   const y = /(?:^|[^\d])((?:19|20)\d{2})(?!\d)/.exec(t)?.[1];
-  const mm = y ? new RegExp(`${y}\\s*年\\s*(\\d{1,2})\\s*月`).exec(t)?.[1] : undefined;
-  return { y, m: mm && Number(mm) >= 1 && Number(mm) <= 12 ? mm.padStart(2, "0") : undefined };
+  const md = y ? new RegExp(`${y}\\s*年\\s*(\\d{1,2})\\s*月(?:\\s*(\\d{1,2})\\s*日)?`).exec(t) : null;
+  const m = md?.[1] && Number(md[1]) >= 1 && Number(md[1]) <= 12 ? md[1].padStart(2, "0") : undefined;
+  const d = m && md?.[2] && Number(md[2]) >= 1 && Number(md[2]) <= 31 ? md[2].padStart(2, "0") : undefined;
+  return { y, m, d };
 }
 export const yearOfCourse = (eventStart: string | null, title: string | null): string | undefined => yearMonthOfCourse(eventStart, title).y;
+/** 依編號方式取最末端：day＝20261115、month＝202611、year＝2026（同名第二個以後加 -2）；缺日退回年月、缺月退回年份，都沒有用依序數字。 */
 function pickMat(mode: ChildUrlMode, used: Set<string>, eventStart: string | null, title: string | null = null): string {
-  const { y, m } = yearMonthOfCourse(eventStart, title);
-  const stamp = mode === "year" ? y : mode === "month" && y && m ? `${y}${m}` : undefined; // month 缺月份時退回年份
-  const base = stamp ?? (mode === "month" ? y : undefined);
+  const { y, m, d } = yearMonthOfCourse(eventStart, title);
+  const base = mode === "number" || !y ? undefined : mode === "year" ? y : mode === "month" ? (m ? `${y}${m}` : y) : m && d ? `${y}${m}${d}` : m ? `${y}${m}` : y;
   if (base) {
     let name = base;
     for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
@@ -240,8 +242,8 @@ export async function backfillMatUrls(db: D1Database): Promise<number> {
     n++;
   }
   // 已設成「活動年份／年月」的系列：補排還是數字的（例如清單卡沒有活動日期、靠標題年份）。沒有變動就是 0，不傷資料。
-  const stamped = await db.prepare("SELECT series, child_url_mode AS m FROM series_settings WHERE child_url_mode IN ('year','month') LIMIT 30").all<{ series: string; m: string }>().catch(() => ({ results: [] as { series: string; m: string }[] }));
-  for (const r of stamped.results) n += await applyChildMode(db, r.series, r.m === "month" ? "month" : "year");
+  const stamped = await db.prepare("SELECT series, child_url_mode AS m FROM series_settings WHERE child_url_mode IN ('year','month','day') LIMIT 30").all<{ series: string; m: string }>().catch(() => ({ results: [] as { series: string; m: string }[] }));
+  for (const r of stamped.results) n += await applyChildMode(db, r.series, r.m === "month" || r.m === "day" ? r.m : "year");
   return n;
 }
 

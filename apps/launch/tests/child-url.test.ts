@@ -44,6 +44,9 @@ test("活動年份：沒有活動日期的課程改用標題裡的西元年", as
   assert.equal(yearOfCourse("2026-12-05", "隨便"), "2026");
   assert.equal(yearOfCourse(null, "更多鑽石表揚演講"), undefined);
   assert.equal(yearOfCourse(null, "第12345號"), undefined);
+  const { yearMonthOfCourse } = await import("../src/core/course-admin.ts");
+  assert.deepEqual(yearMonthOfCourse(null, "銅章會議2026年11月15日"), { y: "2026", m: "11", d: "15" });
+  assert.deepEqual(yearMonthOfCourse(null, "銅章會議2026年3月"), { y: "2026", m: "03", d: undefined });
 });
 
 test("活動年月 202611、系列指導單位強制一致", async () => {
@@ -67,6 +70,10 @@ test("活動年月 202611、系列指導單位強制一致", async () => {
   const mat = async (id: string) => (await db.prepare("SELECT mat_url FROM courses WHERE id = ?").bind(id).first<{ mat_url: string }>())!.mat_url;
   assert.equal(await mat(a), "202611");
   assert.equal(await mat(b), "202610");
+  // 年月日：有活動日期用 20261015；只有標題年月的退回 202611
+  assert.equal((await call("PUT", "/admin/series-settings", { series: "銅章", childUrl: "day" }, admin)).status, 200);
+  assert.equal(await mat(b), "20261015");
+  assert.equal(await mat(a), "202611");
   // 指導單位：設定後新舊課程一起變，之後新增、修改也維持
   assert.equal((await call("PUT", "/admin/series-settings", { series: "銅章", guidanceUnit: "寰宇總部" }, admin)).status, 200);
   const gu = async (id: string) => (await db.prepare("SELECT guidance_unit FROM courses WHERE id = ?").bind(id).first<{ guidance_unit: string }>())!.guidance_unit;

@@ -6,11 +6,12 @@ import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, ErrorView, Field, LoadingLadybug, SegmentTabs, ShareIcon } from "@/ui";
+import { AppText, Button, ErrorView, Field, LoadingLadybug, ShareIcon } from "@/ui";
+import { Dropdown } from "@/ui/dropdown";
 import { confirmSheet } from "@/features/confirm";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { ShortLinkRow, type ShortLinkItem } from "./short-link-row";
+import { ShortLinkRow, TAIL_MODES, tailMode, type ShortLinkItem, type TailMode } from "./short-link-row";
 
 const host = () => (typeof location !== "undefined" ? location.host : "learn.hglobal1985.com");
 const clean = (v: string) => v.replace(/[^A-Za-z0-9-]/g, "");
@@ -38,15 +39,16 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
   const [matUrl, setMatUrl] = useState<string | null>(null);
   const [adv, setAdv] = useState(false);
   const settings = useApi<SeriesSetting[]>("/series-settings");
-  const seriesMode: "number" | "year" | "month" = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
+  const seriesMode: TailMode = settings.data?.find((x) => x.series === course.series)?.childUrl ?? "number";
   const isCustomNow = !!course.matUrl && !/^\d+(-\d+)?$/.test(course.matUrl); // 手動取名的（不是數字、年份）
   const [wantCustom, setWantCustom] = useState<boolean | null>(null); // null＝還沒動過，照目前存的
   const custom = wantCustom ?? isCustomNow;
-  const tab: "number" | "year" | "month" | "custom" = custom ? "custom" : seriesMode;
-  const pickTab = async (k: "number" | "year" | "month" | "custom") => {
+  const tab: TailMode | "custom" = custom ? "custom" : seriesMode;
+  const [tailOpen, setTailOpen] = useState(false);
+  const pickTab = async (k: TailMode | "custom") => {
     if (k === tab || busy) return;
     if (k === "custom") return setWantCustom(true);
-    const ok = await confirmSheet({ title: "改成自動編號", message: `「${course.series}」系列的網址最末端會統一用${k === "month" ? "活動年月（例：/202611）" : k === "year" ? "活動年份（例：/2026）" : "依序數字（例：/4）"}，這張卡也會自動改。舊網址仍然有效。${isCustomNow ? "這張卡原本自訂的名稱會被取代（舊網址仍可用）。" : ""}`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
+    const ok = await confirmSheet({ title: "改成自動編號", message: `「${course.series}」系列的網址最末端會統一用${tailMode(k).label}（例：${tailMode(k).example}），這張卡也會自動改。舊網址仍然有效。${isCustomNow ? "這張卡原本自訂的名稱會被取代（舊網址仍可用）。" : ""}`, confirmLabel: "確定改變", cancelLabel: "先不要", danger: true, typeOk: true });
     if (!ok) return;
     setBusy(true);
     setError(null);
@@ -57,7 +59,7 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
       setMatUrl(null);
       settings.reload();
       changed();
-      flashText(k === "month" ? "已改用活動年月" : k === "year" ? "已改用活動年份" : "已改用依序數字");
+      flashText(`已改用${tailMode(k).label}`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -133,15 +135,17 @@ export function ShortLinkSheet({ course, onClose, onSaved }: { course: CourseDet
                 </View>
                 <Field label={`① 系列縮寫（整個「${course.series}」系列共用的前段）`} value={s} onChange={(v) => setSeriesSlug(clean(v))} placeholder="例如：amway（留空＝自動產生）" />
                 <AppText variant="caption" tone="muted">改這一段，同系列所有卡的網址前段都會一起換；舊的縮寫仍然有效。</AppText>
-                <AppText variant="callout" style={{ fontWeight: "800" }}>② 最末端（四選一）</AppText>
-                <SegmentTabs options={[{ key: "number" as const, label: "依序數字" }, { key: "year" as const, label: "活動年份" }, { key: "month" as const, label: "活動年月" }, { key: "custom" as const, label: "自訂" }]} value={tab} onChange={(k) => void pickTab(k)} />
+                <AppText variant="callout" style={{ fontWeight: "800" }}>② 最末端（五選一）</AppText>
+                <View style={{ zIndex: tailOpen ? 50 : 1 }}>
+                  <Dropdown flow options={[...TAIL_MODES.map((x) => ({ value: x.key as string, label: `${x.label}（${x.example}）` })), { value: "custom", label: "自訂（只有這張卡）" }]} value={tab} label={tab === "custom" ? "自訂（只有這張卡）" : `${tailMode(tab).label}（${tailMode(tab).example}）`} disabled={busy} open={tailOpen} onOpenChange={setTailOpen} onPick={(v) => void pickTab(v as TailMode | "custom")} />
+                </View>
                 {custom ? (
                   <>
                     <Field label="自訂名稱（只屬於這張卡，同系列內不能重複）" value={m} onChange={(v) => setMatUrl(clean(v).toLowerCase())} placeholder="例如：vip、more" />
                     <AppText variant="caption" tone="muted">只有這張卡用自訂名稱，同系列其他卡不受影響。</AppText>
                   </>
                 ) : (
-                  <AppText variant="caption" tone="muted">{`整個「${course.series}」系列一致、由系統自動編：${tab === "month" ? "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有日期的用數字）" : tab === "year" ? "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）" : "用依序數字，例如 /1、/2、/3（依活動日期先後）"}。`}</AppText>
+                  <AppText variant="caption" tone="muted">{`整個「${course.series}」系列一致、由系統自動編：${tailMode(tab === "custom" ? "number" : tab).desc}`}</AppText>
                 )}
                 <View style={{ gap: 2 }}>
                   <AppText variant="caption" tone="muted">儲存後的完整網址</AppText>

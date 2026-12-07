@@ -623,8 +623,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown }>(ctx.req);
-      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "member_number" | "join_date"; value: string | null };
-      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "member_number", "join_date"] as const;
+      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date"; value: string | null };
+      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date"] as const;
       // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
       const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
       const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null ? [] : [{ key: body.key, value: body.value }];
@@ -725,7 +725,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return [];
       const pool = ctx.url.searchParams.get("pool");
-      if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond") return fail(400, "invalid_pool", "不支援這個詞庫");
+      if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group") return fail(400, "invalid_pool", "不支援這個詞庫");
       return centralSuggest(s.token, pool, ctx.url.searchParams.get("q") ?? "");
     },
   ],

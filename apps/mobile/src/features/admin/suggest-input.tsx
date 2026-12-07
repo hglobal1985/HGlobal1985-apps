@@ -26,13 +26,16 @@ function Highlight({ text, q, color }: { text: string; q: string; color: string 
  * 關連詞以下拉清單顯示在輸入框正下方（放在版面內、不浮動，不會被面板底部按鈕或鍵盤遮住），可捲動，點一列填入。
  * 要改關連詞的呈現只改這個元件；目前用在主講人／分享者的「職稱」（詞庫：中央會員系統 job_title）。
  */
-/** 關連詞查詢：有輸入（≥1 個字）且游標在欄位內才查，延遲 200ms，回傳最多 50 筆。 */
-export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond", active: boolean): string[] {
+/**
+ * 關連詞查詢：有輸入（≥1 個字）且游標在欄位內才查，延遲 200ms，回傳最多 50 筆。
+ * openOnFocus（上手白金、上手鑽石、會後會小組，串接指令 2026-12-08.1）：游標一進欄位、還沒打字也查（中央回達門檻的會員名字＋關聯詞，最多 100 筆）。
+ */
+export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond" | "after_meeting_group", active: boolean, openOnFocus = false): string[] {
   const [list, setList] = useState<string[]>([]);
   const seq = useRef(0);
   const q = value.trim();
   useEffect(() => {
-    if (!active || !q) {
+    if (!active || (!q && !openOnFocus)) {
       setList([]);
       return;
     }
@@ -40,9 +43,9 @@ export function useSuggestions(value: string, pool: "job_title" | "sharer_name" 
     const t = setTimeout(() => {
       // 職稱＝中央詞庫；分享者姓名＝行動大學裡已經用過的名字（日後改由講師名單提供）。
       api<string[]>("GET", pool === "sharer_name" ? `/admin/sharer-names?q=${encodeURIComponent(q)}` : `/me/vocab?pool=${pool}&q=${encodeURIComponent(q)}`)
-        .then((r) => id === seq.current && setList(r.filter((x) => x !== value).slice(0, 50)))
+        .then((r) => id === seq.current && setList(r.filter((x) => x !== value).slice(0, q ? 50 : 100)))
         .catch(() => id === seq.current && setList([]));
-    }, 200);
+    }, q ? 200 : 0);
     return () => clearTimeout(t);
   }, [value, active]); // eslint-disable-line react-hooks/exhaustive-deps
   return list;
