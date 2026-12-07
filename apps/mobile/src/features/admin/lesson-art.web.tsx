@@ -9,7 +9,7 @@ import { EdmCropper } from "./edm-cropper.web";
 import { CoverLibraryPicker, deleteUnusedCover, type PickedCover } from "./cover-library.web";
 import { PersonPhotoCropSheet } from "./person-photo.web";
 import { useUiConfig } from "@/state/ui-config";
-import { cropCompress, loadImage, loadImageUrl, type Rect } from "@/features/admin/image-tools";
+import { cropCompress, loadImage, loadImageUrl, originalBlob, type Rect } from "@/features/admin/image-tools";
 
 const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 const POSTER_ASPECT = 3 / 4; // 直式封面
@@ -224,7 +224,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
         // 人物照：原始完整尺寸照片另存（已存過的不重傳），並記錄手動指定的顯示裁切範圍；顯示用的裁切成品照設定壓縮。
         const c = job.cover;
         const crop = `crop=${c.x},${c.y},${c.w},${c.h}`;
-        await api("PUT", `/admin/lessons/${lesson.id}/photo?${crop}`, job.reuseOriginal ? new Blob([]) : await (await fetch(job.img.src)).blob());
+        await api("PUT", `/admin/lessons/${lesson.id}/photo?${crop}`, job.reuseOriginal ? new Blob([]) : await originalBlob(job.img));
       }
       await api("PUT", `/admin/lessons/${lesson.id}/art?part=cover`, await cropCompress(job.img, job.cover, config.app.imageMaxSide, config.app.imageQuality / 100));
       await deleteUnusedCover(job.consumeKey);

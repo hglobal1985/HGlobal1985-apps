@@ -10,7 +10,7 @@ import { flashText } from "@/ui/flash-notice";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { EdmCropper } from "./edm-cropper.web";
 import { CoverLibraryPicker, deleteUnusedCover, type PickedCover } from "./cover-library.web";
-import { cropCompress, loadImage, loadImageUrl, type Rect } from "@/features/admin/image-tools";
+import { cropCompress, loadImage, loadImageUrl, originalBlob, type Rect } from "@/features/admin/image-tools";
 
 const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
@@ -87,7 +87,7 @@ export function PersonPhotoEditor({ name, photo, onChanged }: { name: string; ph
     try {
       const r = job.crop;
       const idq = job.id ? `&id=${encodeURIComponent(job.id)}` : "";
-      const res = await api<{ id: string }>("PUT", `/admin/sharers/photo?${q}${idq}&part=original&crop=${r.x},${r.y},${r.w},${r.h}`, job.reuse ? new Blob([]) : await (await fetch(job.img.src)).blob());
+      const res = await api<{ id: string }>("PUT", `/admin/sharers/photo?${q}${idq}&part=original&crop=${r.x},${r.y},${r.w},${r.h}`, job.reuse ? new Blob([]) : await originalBlob(job.img));
       await api("PUT", `/admin/sharers/photo?${q}&id=${encodeURIComponent(res.id)}&part=cover`, await cropCompress(job.img, r, config.app.imageMaxSide, config.app.imageQuality / 100));
       await deleteUnusedCover(job.consumeKey);
       setJob(null);

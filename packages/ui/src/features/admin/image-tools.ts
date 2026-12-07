@@ -10,6 +10,17 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 const isHeic = (f: File) => /^image\/hei[cf]$/i.test(f.type) || /\.(heic|heif)$/i.test(f.name);
 
+/** 選檔讀入的圖片 → 原始檔內容（杜杜龍 2026-12-07 回報「Failed to fetch」：暫時網址 10 秒後就失效，裁切超過 10 秒再存，用網址重抓原圖會失敗；改成直接留住原檔）。 */
+const sourceBlobs = new WeakMap<HTMLImageElement, Blob>();
+/** 上傳「原始照片」用：選檔讀入的拿留住的原檔；從網址載入的（封面庫、已存的照片）再用網址抓。 */
+export async function originalBlob(img: HTMLImageElement): Promise<Blob> {
+  const kept = sourceBlobs.get(img);
+  if (kept) return kept;
+  const res = await fetch(img.src);
+  if (!res.ok) throw Error("讀不到原始照片，請重新選一次");
+  return res.blob();
+}
+
 /** 讀入圖片檔（含 iPhone 的 HEIC，轉成 JPEG 再讀）。 */
 export async function loadImage(file: File): Promise<HTMLImageElement> {
   if (file.size > MAX_INPUT_BYTES) throw Error("圖片大小需在 20MB 以內");
@@ -29,7 +40,7 @@ export async function loadImage(file: File): Promise<HTMLImageElement> {
   try {
     return await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
-      img.onload = () => resolve(img);
+      img.onload = () => (sourceBlobs.set(img, blob), resolve(img));
       img.onerror = () => reject(Error("無法讀取這張圖片，請換一張"));
       img.src = url;
     });
