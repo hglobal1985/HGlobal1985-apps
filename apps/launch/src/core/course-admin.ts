@@ -6,7 +6,7 @@ import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { itemIconType } from "../link-rules.ts";
 import { type Ctx, type Session, flatTitle, audit, brandForBlock, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
-import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, summarize } from "./courses.ts";
+import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
@@ -387,7 +387,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const s = ctx.session;
   // 這一頁需要的資料全部同時查（2026-11-21 載入速度優化：以前一個查完才查下一個，課程頁要等 12 趟資料庫來回）。
   // 權限、可見範圍的判斷仍在查完之後才做，查到的資料不會外流。
-  const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks] = await Promise.all([
+  const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks, singleSeries] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(id).first<CourseRow>(),
     s ? rightsOf(ctx) : Promise.resolve(null),
     ranks(ctx.db),
@@ -402,6 +402,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     seriesSlugMap(ctx.db),
     loadBrands(ctx.db),
     loadBlocks(ctx.db),
+    singleSeriesSet(ctx.db),
   ]);
   // 未登入的訪客：只有「完全公開」且已上架的課程可以看；其他一律要求登入。
   if (!s && (!row || row.status !== "published" || (row.view_scope !== "all" && row.view_scope !== "link_guest"))) return fail(401, "unauthenticated", "請先登入");
@@ -476,6 +477,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   }
   ctx.centerSlugs = centerSlugs;
   ctx.seriesSlugs = seriesSlugs;
+  ctx.singleSeries = singleSeries;
   ctx.brands = brands;
   ctx.blocks = blocks;
   // 區塊照片（杜杜龍 2026-11-24）：開放的課程，每個區塊帶出自己的照片（cover_media，owner_key＝區塊編號；連結區塊用來源區塊）。

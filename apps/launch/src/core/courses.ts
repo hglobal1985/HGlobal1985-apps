@@ -107,6 +107,16 @@ function shortPathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; s
   return (row.host_center_key ? ctx.centerSlugs?.get(row.host_center_key) : null) || null;
 }
 
+/** 只有一門課的系列：邀請／分享略過最末端，直接用系列短網址（杜杜龍 2026-12-07）。 */
+export async function singleSeriesSet(db: D1Database): Promise<Set<string>> {
+  const r = await db.prepare("SELECT series FROM courses WHERE series <> '' GROUP BY series HAVING COUNT(*) = 1").all<{ series: string }>().catch(() => ({ results: [] as { series: string }[] }));
+  return new Set(r.results.map((x) => x.series));
+}
+function invitePathOf(row: CourseRow, ctx: { singleSeries?: Set<string>; seriesSlugs?: Map<string, string> }): string | null {
+  const slug = row.series ? ctx.seriesSlugs?.get(row.series) : null;
+  return slug && ctx.singleSeries?.has(row.series) ? slug : null;
+}
+
 export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, c.teacher, c.teacher_rank, c.teacher_title, c.no_speaker, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS lesson_count,
   (SELECT COALESCE(SUM(duration_minutes), 0) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS total_minutes,
@@ -205,6 +215,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     // 短網址只有一層（杜杜龍 2026-12-06）：見 shortPathOf；pagePath＝這一堂課自己的專屬網址（舊規則，網址列與章節分享連結用，重新整理才會回到這一頁）。
     shortPath: shortPathOf(row, ctx),
     pagePath: pagePathOf(row, ctx),
+    invitePath: invitePathOf(row, ctx),
     matUrl: row.mat_url,
     createdAt: row.created_at,
     hostCenter: hostCenterOf(row.host_unit),
@@ -304,7 +315,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     args = [s.sub];
   }
   // 全部同時查（以前網址對照表接在後面一個一個查，每一次都多等一趟資料庫來回）。
-  const [{ results }, rankMap, state, centerSlugs, seriesSlugs, mine, brands, blocks] = await Promise.all([
+  const [{ results }, rankMap, state, centerSlugs, seriesSlugs, mine, brands, blocks, singleSeries] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT}${where} ORDER BY c.sort_order, c.created_at`).bind(...args).all<CourseRow>(),
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
@@ -313,6 +324,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     !all && s ? rightsOf(ctx) : Promise.resolve(null),
     loadBrands(ctx.db), // 品牌與區塊也一起查（2026-11-21：以前排在後面，多等一趟資料庫來回）
     loadBlocks(ctx.db),
+    singleSeriesSet(ctx.db),
   ]);
   // 瀏覽範圍：管理清單不過濾；公開清單依「誰可以瀏覽」，管理者與已報名／審核中／學習過的人照常看得到。
   let visible = results;
@@ -328,6 +340,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
   const eligibility = await eligibilityFor(s, rankMap, [...visible.map((r) => r.min_rank_code), DIAMOND]);
   ctx.centerSlugs = centerSlugs;
   ctx.seriesSlugs = seriesSlugs;
+  ctx.singleSeries = singleSeries;
   ctx.brands = brands;
   ctx.blocks = blocks;
   const out = visible.map((r) => summarize(r, ctx, rankMap, state, eligibility));
