@@ -88,6 +88,8 @@ function AppStack() {
             <Stack.Screen name="admin/share-defaults" options={{ title: "分享預設值" }} />
             <Stack.Screen name="admin/editors" options={{ title: "小編管理" }} />
             <Stack.Screen name="admin/staff-roles" options={{ title: "會員職務指派" }} />
+            <Stack.Screen name="admin/assist" options={{ title: "協助窗口管理" }} />
+            <Stack.Screen name="admin/assist-members" options={{ title: "我負責的會員" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
             <Stack.Screen name="admin/thumb-badges" options={{ title: "縮圖符號" }} />

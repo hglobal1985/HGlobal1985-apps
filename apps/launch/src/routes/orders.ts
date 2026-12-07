@@ -93,9 +93,13 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 查人（杜杜龍 2026-11-21）：不帶 q＝有職務的人；q 為 1～30 字。用本人 Token、不保存名單與搜尋字、不寫日誌。
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
-      const q = (ctx.url.searchParams.get("q") ?? "").trim();
+      const sp = ctx.url.searchParams;
+      const q = (sp.get("q") ?? "").trim();
       if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
-      let r = await staffSearch(s.token, q || undefined); // 2026-12-07.2 起中央支援 1～30 字
+      // 2026-12-08.3：scope=all＝全部會員（依加入時間、可分頁）；order＝newest／oldest；cursor＝下一頁（杜杜龍 2026-12-08：搜尋姓名預設列出最新加入的會員）。
+      const order = sp.get("order") === "oldest" ? "oldest" : sp.get("order") === "newest" ? "newest" : undefined;
+      const cursor = (sp.get("cursor") ?? "").slice(0, 300) || null;
+      let r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order, cursor, limit: 30 }); // 2026-12-07.2 起中央支援 1～30 字
       if (!r.available) return fail(403, "forbidden", "你沒有指派職務的權限");
       return { ...r, members: await enrichPeople(ctx, r.members) };
     },
