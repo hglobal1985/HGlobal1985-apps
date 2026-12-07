@@ -86,8 +86,9 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.match(row.photo_key, /^lesson\/sharer\/orig-/);
   assert.match(row.cover_key, /^lesson\/sharer\//);
   assert.deepEqual(JSON.parse(row.photo_crop), { x: 1, y: 2, w: 30, h: 30 });
-  list = (await call("GET", "/admin/sharers", admin)).data.sharers;
-  assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, true);
+  const after = ((await call("GET", "/admin/sharers", admin)).data.sharers as { key: string; photo: { items: { id: string }[]; urls: string[] } }[]).find((x) => x.key === "照片甲")!.photo;
+  assert.deepEqual(after.items.map((x) => x.id), [pid]);
+  assert.equal(after.urls.length, 2, "照片池＝設定頁的人物照＋音檔上傳的封面");
 
   // 只改裁切（空白內容）不換檔；再上傳一次會刪掉舊檔
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=original&crop=0,0,40,40&id=${pid}`, admin, new Uint8Array())).status, 200);
@@ -95,13 +96,22 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid}`, admin, jpeg)).status, 200);
   assert.ok(!bucket._keys().includes(row.cover_key), "舊的封面檔要刪掉");
 
-  // 沒有自己封面的音檔教材：改用正式人物照；有自己封面的維持自己的
-  const detail = (await call("GET", "/courses/ph1", admin)).data as { lessons: { id: string; coverUrl: string | null }[] };
+  // 音檔封面每次顯示都從照片池隨機（杜杜龍 2026-12-07：前台人物照要有新鮮感）：有沒有自己上傳封面都一樣；自己的封面另外回 ownCoverUrl 給編輯畫面
   const cover = (await db.prepare("SELECT cover_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ cover_key: string }>())!.cover_key;
-  assert.ok(detail.lessons.find((l) => l.id === "pa2")!.coverUrl!.includes(encodeURIComponent(cover)));
-  assert.ok(detail.lessons.find((l) => l.id === "pa1")!.coverUrl!.includes("old.jpg"));
-  // 教材編輯「用某某的人物照」也先用正式人物照
-  assert.ok(((await call("GET", "/admin/sharer-photo?name=照片 甲", admin)).data.url as string).includes(encodeURIComponent(cover)));
+  const shown = { pa1: new Set<string>(), pa2: new Set<string>() };
+  for (let i = 0; i < 30; i++) {
+    const d = (await call("GET", "/courses/ph1", admin)).data as { lessons: { id: string; coverUrl: string; ownCoverUrl?: string; sharerPhotoCount?: number }[] };
+    for (const id of ["pa1", "pa2"] as const) shown[id].add(d.lessons.find((l) => l.id === id)!.coverUrl.includes("old.jpg") ? "old" : d.lessons.find((l) => l.id === id)!.coverUrl.includes(encodeURIComponent(cover)) ? "own" : "?");
+    if (i === 0) {
+      assert.ok(d.lessons.find((l) => l.id === "pa1")!.ownCoverUrl!.includes("old.jpg"));
+      assert.equal(d.lessons.find((l) => l.id === "pa2")!.ownCoverUrl, undefined);
+      assert.equal(d.lessons.find((l) => l.id === "pa2")!.sharerPhotoCount, 2);
+    }
+  }
+  assert.deepEqual([...shown.pa1].sort(), ["old", "own"], "自己上傳封面的音檔也隨機");
+  assert.deepEqual([...shown.pa2].sort(), ["old", "own"]);
+  // 教材編輯畫面：回整個照片池
+  assert.equal(((await call("GET", "/admin/sharer-photo?name=照片 甲", admin)).data.urls as string[]).length, 2);
   // 公開圖片網址服務它（使用中）
   assert.equal((await handleApi(new Request(`https://learn.test/api/v2/media/pub?k=${encodeURIComponent(cover)}&v=1`), env)).status, 200);
   // 相簿「人物封面照」：一個人一個資料夾，含正式人物照＋音檔封面；只能看
@@ -109,9 +119,11 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   const g = albums.groups.find((x) => x.id === "person")!;
   assert.equal(g.label, "人物封面照");
   const f = g.folders.find((x) => x.id === "person:照片甲")!;
-  assert.equal(f.count, 2);
+  assert.equal(f.count, 1); // 只放上傳時的原始照片；裁切後的大頭照、沒有原始檔的舊音檔封面不放（杜杜龍 2026-12-07）
   assert.equal(f.canEdit, false);
-  assert.equal(((await call("GET", `/albums/folder?id=${encodeURIComponent(f.id)}`, admin)).data.items as unknown[]).length, 2);
+  const albumItems = (await call("GET", `/albums/folder?id=${encodeURIComponent(f.id)}`, admin)).data.items as { url: string }[];
+  assert.equal(albumItems.length, 1);
+  assert.ok(albumItems[0]!.url.includes("orig-"), "相簿放原始照片");
   // 封面庫：人物封面照含正式人物照，原圖（edmUrl）用原始照片
   const lib = (await call("GET", "/admin/cover-library", admin)).data as { people: { id: string; edmUrl: string | null }[]; unused: { key: string }[] };
   assert.ok(lib.people.some((p) => p.id === `sharer:${pid}` && p.edmUrl?.includes("orig-")));
@@ -125,13 +137,13 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM sharer_photos WHERE name_key = '照片甲'").first<{ n: number }>())!.n, 2);
   const two = ((await call("GET", "/admin/sharers", admin)).data.sharers as { key: string; photo: { url: string; urls: string[]; items: { id: string }[] } }[]).find((x) => x.key === "照片甲")!.photo;
   assert.deepEqual(two.items.map((x) => x.id), [pid, pid2]);
-  assert.equal(two.urls.length, 2);
+  assert.equal(two.urls.length, 3);
   assert.ok(two.urls.includes(two.url));
   const seen = new Set<string>();
   for (let i = 0; i < 30; i++) seen.add(((await call("GET", "/admin/sharer-photo?name=照片甲", admin)).data.url as string));
-  assert.equal(seen.size, 2, "每次讀取隨機挑一張");
+  assert.equal(seen.size, 3, "每次讀取隨機挑一張");
   const card = ((await call("GET", "/people/list", admin)).data.people as { key: string; photoUrls: string[] }[]).find((x) => x.key === "照片甲")!;
-  assert.equal(card.photoUrls.length, 2);
+  assert.equal(card.photoUrls.length, 3);
   // 只刪其中一張
   assert.equal((await call("DELETE", `/admin/sharers/photo?name=照片甲&id=${pid2}`, admin)).status, 200);
   assert.deepEqual((await db.prepare("SELECT id FROM sharer_photos WHERE name_key = '照片甲'").all<{ id: string }>()).results.map((r) => r.id), [pid]);

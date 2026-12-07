@@ -333,6 +333,10 @@ export type Lesson = {
   coverAuto?: boolean;
   /** true＝音檔自己沒有封面，自動帶出同一位分享者的人物照（播放器要當成自己的封面；編輯畫面仍視為未上傳）。 */
   sharerCover?: boolean;
+  /** 這堂自己上傳的音檔封面（人物照每次隨機顯示時，coverUrl 是隨機挑到的那張；編輯畫面用這個顯示「這堂加入的照片」，杜杜龍 2026-12-07）。 */
+  ownCoverUrl?: string;
+  /** 這位分享者的人物照共幾張（每次隨機挑一張）。 */
+  sharerPhotoCount?: number;
   posterUrl?: string | null;
   /** Mux 影片「縮圖」分頁用的畫面秒數（管理者指定；沒有＝預設起始秒數＋20 秒）。 */
   thumbSecond?: number;

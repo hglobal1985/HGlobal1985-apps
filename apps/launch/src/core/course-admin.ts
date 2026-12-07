@@ -70,6 +70,8 @@ export function courseCan(r: Rights, s: Session, row: { host_center_key: string 
 }
 
 /** 有效報名數：已開通、免費報名、待審核（不含已退回）。大於 0 的課程不能永久刪除，只能「下架封存」。 */
+/** 隨機挑一張（人物照每次顯示隨機，杜杜龍 2026-12-07）。 */
+const pickOne = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
 export async function registrationCount(db: D1Database, courseId: string): Promise<number> {
   const r = await db
     .prepare("SELECT (SELECT COUNT(*) FROM enrollments WHERE course_id = ?1) + (SELECT COUNT(DISTINCT o.id) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE i.course_id = ?1 AND o.status = 'pending') AS n")
@@ -421,16 +423,17 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   // 誰可以瀏覽：不在範圍內的登入者（管理者、已報名／審核中／學習過的除外）看不到這門課。
   if (!manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row)) return fail(404, "not_found", "找不到這門課程");
   const completed = new Set(done.results.map((r) => r.lesson_id));
-  // 音檔沒有自己的封面時，自動帶出同一位分享者的人物照（杜杜龍 2026-12-05；2026-12-07 起先用「分享者與會員綁定」設定的正式人物照，沒有才用最近一堂音檔的封面）；自己上傳或指定別張就以自己的為準。
-  const sharerCover = new Map<string, string>();
+  // 音檔封面＝分享者的人物照，**每次顯示都隨機挑一張**（杜杜龍 2026-12-07：前台每次看到的人物照片都要隨機，才有新鮮感）：
+  // 照片池＝「分享者與會員綁定」設定的人物照＋這位分享者所有音檔上傳的封面；這堂自己上傳的封面也只是池裡的一張，不再固定。
+  const sharerCover = new Map<string, string[]>();
   // 已綁定會員的分享者：教材沒手動填獎銜／職稱時，前台自動顯示中央會員資料（手動永遠優先；只回 autoRankName／autoTitle，不動原欄位，編輯畫面才不會把自動值存進去）。
   const autoInfo = await autoSharerInfo(ctx.db, ctx.env, lessons.results.filter((l) => l.sharer && (!l.sharer_rank || !l.sharer_title)).map((l) => l.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
-  const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && !l.cover_key && l.sharer).map((l) => l.sharer))];
+  const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && l.sharer).map((l) => l.sharer))];
   if (needSharers.length) {
     const photos = await sharerPhotos(ctx.db, needSharers.map((n) => sharerKey(n.trim())));
     for (const n of needSharers) {
       const p = photos.get(sharerKey(n.trim()));
-      if (p) sharerCover.set(n, p.url);
+      if (p?.urls.length) sharerCover.set(n, p.urls);
     }
   }
   // 連結區塊（品牌資訊卡，杜杜龍 2026-11-18）：這個區塊的內容與封面來自另一份清單的區塊——把來源區塊底下的項目接在區塊標題後面，編輯、排序、播放都回到來源清單。
@@ -548,9 +551,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
       // 章節／教材封面：手動上傳的優先；沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面。
-      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.cover_key ? pubUrl(l.cover_key, l.art_version) : (l.media_type === "audio" && sharerCover.get(l.sharer)) || ytThumbOf(l.media_type, l.media_ref),
-      ...(!linkCover.has(l.id) && !l.cover_key && (ytThumbOf(l.media_type, l.media_ref) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
-      ...(!linkCover.has(l.id) && !l.cover_key && l.media_type === "audio" && sharerCover.has(l.sharer) ? { sharerCover: true } : {}),
+      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : ytThumbOf(l.media_type, l.media_ref),
+      ...(!linkCover.has(l.id) && ((!l.cover_key && ytThumbOf(l.media_type, l.media_ref)) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
+      ...(!linkCover.has(l.id) && l.media_type === "audio" && sharerCover.has(l.sharer) ? { sharerCover: true, sharerPhotoCount: sharerCover.get(l.sharer)!.length, ...(l.cover_key ? { ownCoverUrl: pubUrl(l.cover_key, l.art_version) } : {}) } : {}),
       ...(l.thumb_second != null ? { thumbSecond: l.thumb_second } : {}),
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,
       ...(l.photo_key ? { photoUrl: pubUrl(l.photo_key, l.art_version), photoCrop: parseCrop(l.photo_crop) } : {}),

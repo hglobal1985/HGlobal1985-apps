@@ -86,9 +86,9 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
 
 
 /**
- * 分享者的人物封面照（杜杜龍 2026-12-07）：先用「分享者與會員綁定」設定的正式人物照（sharer_photos），
- * 沒有就用這位分享者最近設定的一堂音檔封面（未封存的課程）。以名字鍵比對（「余 鴻」＝「余鴻」）。
- * **一人可以多張正式人物照，每次讀取都隨機挑一張**（杜杜龍 2026-12-07）；urls／items 給全部。
+ * 分享者的人物封面照（杜杜龍 2026-12-07）：「分享者與會員綁定」設定的正式人物照（sharer_photos）＋這位分享者音檔教材上傳的封面（未封存的課程）。
+ * 以名字鍵比對（「余 鴻」＝「余鴻」）。
+ * **每次讀取都從照片池隨機挑一張**（杜杜龍 2026-12-07）：池＝正式人物照＋所有音檔上傳的封面；urls＝整個池，items＝正式人物照（設定頁管理用）。
  * keys 給了就只回這些人；不給＝全部。沒有照片的人不在結果裡（畫面再退回會員頭像或預設圖示）。
  */
 export async function sharerPhotos(db: D1Database, keys?: string[]): Promise<Map<string, SharerPhoto>> {
@@ -104,25 +104,34 @@ export async function sharerPhotos(db: D1Database, keys?: string[]): Promise<Map
     list.push({ id: r.id, url: pubUrl(r.cover_key, r.art_version), photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: true });
     items.set(r.name_key, list);
   }
-  const out = new Map<string, SharerPhoto>();
-  for (const [k, list] of items) out.set(k, { ...list[Math.floor(Math.random() * list.length)]!, urls: list.map((x) => x.url), items: list });
+  // 照片池（每次隨機挑一張，杜杜龍 2026-12-07）：設定頁的人物照＋這位分享者所有音檔上傳的封面（同一張只算一次）。
+  const pool = new Map<string, { item: SharerPhotoItem; key: string }[]>();
+  const add = (k: string, key: string, item: SharerPhotoItem) => {
+    const list = pool.get(k) ?? [];
+    if (!list.some((x) => x.key === key)) list.push({ item, key });
+    pool.set(k, list);
+  };
+  for (const [k, list] of items) for (const it of list) add(k, it.url, it);
   for (const r of audio!.results as { sharer: string; cover_key: string; photo_key: string | null; photo_crop: string | null; art_version: number }[]) {
     const k = nameKey(r.sharer.trim());
-    if (out.has(k) || (want && !want.has(k))) continue;
+    if (want && !want.has(k)) continue;
     const url = pubUrl(r.cover_key, r.art_version);
-    out.set(k, { id: null, url, photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: false, urls: [url], items: [] });
+    add(k, `k:${r.cover_key}`, { id: null, url, photoUrl: r.photo_key ? pubUrl(r.photo_key, r.art_version) : null, photoCrop: r.photo_key ? parseCrop(r.photo_crop) : null, official: false });
   }
+  const out = new Map<string, SharerPhoto>();
+  for (const [k, list] of pool) out.set(k, { ...list[Math.floor(Math.random() * list.length)]!.item, urls: list.map((x) => x.item.url), items: items.get(k) ?? [] });
   return out;
 }
 
 /**
- * 相簿「人物封面照」（杜杜龍 2026-12-07）：每位分享者一個資料夾，裡面是他的正式人物照＋所有音檔教材的封面（同一張檔案只列一次）。
+ * 相簿「人物封面照」（杜杜龍 2026-12-07）：每位分享者一個資料夾，放**上傳時的原始照片**（原始解析度）——
+ * 正式人物照的原始檔＋音檔教材的原始人物照（同一張檔案只列一次）。裁切後給清單顯示用的大頭照不放進相簿（杜杜龍同日指示）；沒有原始檔的舊封面也不列。
  * 回傳：名字鍵 → { 顯示名, 照片（新的在前） }。
  */
 export async function personAlbum(db: D1Database): Promise<Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>> {
   const [own, audio] = await db.batch([
-    db.prepare("SELECT id, name_key, sharer_name, cover_key, art_version, updated_at FROM sharer_photos WHERE cover_key IS NOT NULL ORDER BY updated_at DESC"),
-    db.prepare("SELECT l.id, l.sharer, l.cover_key, l.art_version, COALESCE(l.event_date, c.event_start) AS at FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
+    db.prepare("SELECT id, name_key, sharer_name, photo_key, art_version, updated_at FROM sharer_photos WHERE photo_key IS NOT NULL AND cover_key IS NOT NULL ORDER BY updated_at DESC"),
+    db.prepare("SELECT l.id, l.sharer, l.photo_key, l.art_version, COALESCE(l.event_date, c.event_start) AS at FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.photo_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC"),
   ]);
   const out = new Map<string, { name: string; photos: { id: string; key: string; v: number; at: string | null }[] }>();
   const add = (k: string, name: string, p: { id: string; key: string; v: number; at: string | null }) => {
@@ -130,7 +139,7 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
     if (!e.photos.some((x) => x.key === p.key)) e.photos.push(p);
     out.set(k, e);
   };
-  for (const r of own!.results as { id: string; name_key: string; sharer_name: string; cover_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.id}`, key: r.cover_key, v: r.art_version, at: r.updated_at });
-  for (const r of audio!.results as { id: string; sharer: string; cover_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.cover_key, v: r.art_version, at: r.at });
+  for (const r of own!.results as { id: string; name_key: string; sharer_name: string; photo_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.id}`, key: r.photo_key, v: r.art_version, at: r.updated_at });
+  for (const r of audio!.results as { id: string; sharer: string; photo_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.photo_key, v: r.art_version, at: r.at });
   return out;
 }
