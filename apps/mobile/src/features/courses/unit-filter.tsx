@@ -36,13 +36,13 @@ export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isS
 /** 讀取已存的選擇（不認得的值視為全部）。 */
 export const parseUnitFilter = (v: string | null | undefined): UnitFilterValue => compose(parse(v));
 
-export function UnitFilter({ value, onChange, counts }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void; /** 第二行小字的教材總數（杜杜龍 2026-12-07）；沒給就不顯示。 */ counts?: { speaker: number; summary: number; shorts: number } }) {
+export function UnitFilter({ value, onChange }: { value: UnitFilterValue; onChange: (v: UnitFilterValue) => void }) {
   const u = parse(value);
   return (
     <View style={styles.row}>
-      <CheckItem label="主題" count={counts?.speaker} checked={u.speaker} onPress={() => onChange(compose({ speaker: !u.speaker, summary: u.summary, shorts: false }))} />
-      <CheckItem label="總結" count={counts?.summary} checked={u.summary} onPress={() => onChange(compose({ speaker: u.speaker, summary: !u.summary, shorts: false }))} />
-      <CheckItem label="短影音" count={counts?.shorts} checked={u.shorts} onPress={() => onChange(compose(u.shorts ? { speaker: false, summary: false, shorts: false } : { speaker: false, summary: false, shorts: true }))} />
+      <CheckItem label="主題" checked={u.speaker} onPress={() => onChange(compose({ speaker: !u.speaker, summary: u.summary, shorts: false }))} />
+      <CheckItem label="總結" checked={u.summary} onPress={() => onChange(compose({ speaker: u.speaker, summary: !u.summary, shorts: false }))} />
+      <CheckItem label="短影音" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? { speaker: false, summary: false, shorts: false } : { speaker: false, summary: false, shorts: true }))} />
     </View>
   );
 }
@@ -76,7 +76,7 @@ export function UnitFilterButton({ value, onChange }: { value: UnitFilterValue; 
   );
 }
 
-function CheckItem({ label, checked, onPress, count }: { label: string; checked: boolean; onPress: () => void; count?: number }) {
+function CheckItem({ label, checked, onPress }: { label: string; checked: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Pressable
@@ -88,16 +88,9 @@ function CheckItem({ label, checked, onPress, count }: { label: string; checked:
     >
       {/* 眼睛（杜杜龍 2026-12-07）：開＝睜眼（綠）；關＝眼睛加一條斜線、灰色。 */}
       <Icon name={checked ? "eye-outline" : "eye-off-outline"} size={24} color={checked ? c.accent : c.textMuted} />
-      <View style={{ alignItems: "center", flexShrink: 0 }}>
-        <AppText variant="callout" style={{ color: checked ? c.accentText : c.textMuted, fontWeight: "700" }}>
-          {label}
-        </AppText>
-        {count !== undefined ? (
-          <AppText variant="caption" style={{ color: checked ? c.accentText : c.textMuted, fontSize: 11, lineHeight: 13 }}>
-            {count} 個教材
-          </AppText>
-        ) : null}
-      </View>
+      <AppText variant="callout" style={{ color: checked ? c.accentText : c.textMuted, fontWeight: "700", flexShrink: 0 }}>
+        {label}
+      </AppText>
     </Pressable>
   );
 }
