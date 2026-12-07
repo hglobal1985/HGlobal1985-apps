@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, HQ_UNIT, UNCATEGORIZED, RequestError, VIEW_SCOPE_LABEL, VIEW_SCOPES, type ViewScope, type CourseDetail, type InviteInfo, type Rank } from "@/api/client";
+import { api, HQ_UNIT, UNCATEGORIZED, RequestError, VIEW_SCOPE_LABEL, VIEW_SCOPES, type ViewScope, type CourseDetail, type InviteInfo, type ListType, type Rank } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
 import { confirmSheet } from "@/features/confirm";
 import { centerTitle, dateTime, eventDays, ntd, parseLocal, placeText, toLocal } from "@/features/format";
@@ -10,11 +10,12 @@ import { isSuperAdmin } from "@/lib/roles";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, Chips, DateSelect, Field, FormBlock, ListRow, NoticeBox, Pill } from "@/ui";
+import { AppText, Card, Chips, DateSelect, Field, FormBlock, ListRow, NoticeBox, Pill } from "@/ui";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
 import { EditSheet } from "./edit-sheet";
+import { LIST_TYPE_LABEL, ListTypePicker } from "./list-type";
 import { BrandField, CategoryField, HostField } from "./field-groups";
 import { ReviewDeskBlock } from "./review-desk";
 import { RosterSheet } from "./roster-sheet";
@@ -113,54 +114,8 @@ const same = (a: Record<string, unknown>, b: Record<string, unknown>) => JSON.st
 
 // ---------- 基本資料：名稱、主講人、分類、系列（封面顏色已刪除，無 EDM 時文字封面顏色自動隨機） ----------
 /** 基本資料欄位（杜杜龍 2026-11-17）：編輯面板「基本資料」與「新增課程」是同一組欄位，只在這裡維護。 */
-export type BasicsForm = { isShorts: boolean; title: string; /** 勾了「無」：沒有主講人、獎銜、職稱（杜杜龍 2026-11-19）。 */ noSpeaker: boolean; /** 套裝課程（杜杜龍 2026-11-19）：只是分類篩選用途；日期區間 7 天以上自動勾選，可手動取消。 */ isPackage: boolean; teacher: string; teacherRank: string; teacherTitle: string; eventStart: string; eventEnd: string; category: string; series: string; brandId: string; /** 專區（只有超級管理員能改）。 */ zone: string };
-const DAY_MS = 86_400_000;
-/** 開始到結束相差幾天（沒有結束日期＝0）。 */
-const spanDays = (start: string, end: string) => (start && end ? Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) : 0);
-
-/**
- * 課程日期（杜杜龍 2026-11-19）：勾「修改日期」才顯示開始日期欄位；填了開始日期才出現「＋輸入結束日期」；有日期就有「清除日期」；
- * 取消勾選只收起欄位、日期保留；已經讀到日期（影片或素材系統帶入）時，日期以純文字顯示在勾選框右邊，勾了「修改日期」才能改。
- * 日期區間從不到 7 天變成 7 天以上時，自動勾選「套裝課程」（之後可手動取消）。
- */
-function DateEditor({ f, setF }: { f: BasicsForm; setF: React.Dispatch<React.SetStateAction<BasicsForm>> }) {
-  const { c } = useTheme();
-  const [editing, setEditing] = useState(false);
-  const [showEnd, setShowEnd] = useState(false);
-  const apply = (start: string, end: string) =>
-    setF((x) => ({ ...x, eventStart: start, eventEnd: start ? end : "", ...(spanDays(start, end) >= 7 && spanDays(x.eventStart, x.eventEnd) < 7 ? { isPackage: true } : {}) }));
-  const toggle = () => {
-    setEditing(!editing); // 取消勾選只是收起編輯欄位，已設定的日期保留
-  };
-  const shown = f.eventStart ? `${f.eventStart}${f.eventEnd ? ` ～ ${f.eventEnd}` : ""}` : "";
-  return (
-    <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: editing }} onPress={toggle} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 }}>
-          <Ionicons name={editing ? "checkbox" : "square-outline"} size={28} color={editing ? c.accent : c.textMuted} />
-          <AppText variant="body">修改日期</AppText>
-        </Pressable>
-        {!editing && shown ? <AppText variant="body" tone="muted">{shown}</AppText> : null}
-      </View>
-      {editing ? (
-        <>
-          <DateSelect label="開始日期" value={f.eventStart} onChange={(v) => apply(v, f.eventEnd)} />
-          {f.eventStart && (showEnd || f.eventEnd) ? <DateSelect label="結束日期" value={f.eventEnd} defaultValue={f.eventStart} onChange={(v) => apply(f.eventStart, v)} /> : null}
-          {f.eventStart && !showEnd && !f.eventEnd ? <Button variant="secondary" label="＋輸入結束日期" onPress={() => setShowEnd(true)} fullWidth /> : null}
-          {f.eventStart ? (
-            <View style={{ alignItems: "flex-end" }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="清除日期" onPress={() => (apply("", ""), setShowEnd(false))} style={{ paddingHorizontal: space.sm, paddingVertical: 4, borderRadius: radius.md, borderWidth: 1, borderColor: c.danger }}>
-                <AppText variant="caption" style={{ color: c.danger, fontWeight: "700" }}>
-                  清除日期
-                </AppText>
-              </Pressable>
-            </View>
-          ) : null}
-        </>
-      ) : null}
-    </View>
-  );
-}
+export type BasicsForm = { /** 課程清單類型（杜杜龍 2026-12-07：短片類／混合類／主題類；系列卡設定優先）。 */ listType: ListType; title: string; teacher: string; teacherRank: string; teacherTitle: string; category: string; series: string; brandId: string; /** 專區（只有超級管理員能改）。 */ zone: string };
+// 杜杜龍 2026-12-07 移除：「無（這門課沒有主講人、獎銜、職稱）」（主講人留空就是沒有）、「修改日期」（日期統一在「時間與地點」改）、「套裝課程」（不再使用）。舊資料保留不刪。
 
 export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsForm; setF: React.Dispatch<React.SetStateAction<BasicsForm>> }) {
   const { member } = useSession();
@@ -168,28 +123,16 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
   const set = <K extends keyof BasicsForm>(k: K) => (v: BasicsForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const rankOptions = useRankOptions();
   const series = useApi<string[]>(isSuper ? "/admin/series" : null);
+  const seriesSettings = useSeriesSettings();
+  const seriesType = seriesSettings.listTypeOf(f.series);
   return (
     <>
       <Field label={"教材卡名稱（必填）"} value={f.title} onChange={set("title")} placeholder={isList ? "例如：美力之星精彩回顧" : "例如：翡翠達標班"} />
-      {/* 教材卡只剩一種（杜杜龍 2026-11-20）：主講人、日期、套裝課程欄位一律都有。 */}
-      {(
-        <>
-          {/* 沒有主講人（杜杜龍 2026-11-19）：勾「無」＝主講人、獎銜、職稱三個欄位隱藏並清空。 */}
-          <Check label="無（這門課沒有主講人、獎銜、職稱）" value={f.noSpeaker} onChange={(v) => setF((x) => ({ ...x, noSpeaker: v, ...(v ? { teacher: "", teacherRank: "", teacherTitle: "" } : {}) }))} />
-          {f.noSpeaker ? (
-            <AppText variant="caption" tone="muted">
-              這門課沒有主講人，畫面不顯示主講人、獎銜、職稱。
-            </AppText>
-          ) : (
-            <>
-              <Field label="主講人" value={f.teacher} onChange={set("teacher")} placeholder="例如：王大明（選填）" />
-              <RankTitleRow rank={f.teacherRank} title={f.teacherTitle} onRank={set("teacherRank")} onTitle={set("teacherTitle")} rankOptions={rankOptions} who="主講人" />
-            </>
-          )}
-          <DateEditor f={f} setF={setF} />
-          <Check label="套裝課程（分類用途，不影響版面與功能）" value={f.isPackage} onChange={set("isPackage")} />
-        </>
-      )}
+      {/* 主講人留空＝這門課沒有主講人（杜杜龍 2026-12-07 移除「無」勾選；日期在「時間與地點」改）。 */}
+      <Field label="主講人" value={f.teacher} onChange={set("teacher")} placeholder="例如：王大明（選填，沒有就留空）" />
+      <RankTitleRow rank={f.teacherRank} title={f.teacherTitle} onRank={set("teacherRank")} onTitle={set("teacherTitle")} rankOptions={rankOptions} who="主講人" />
+      {/* 課程清單類型（杜杜龍 2026-12-07）：系列卡不是混合類時照系列、變灰。 */}
+      <ListTypePicker value={seriesType !== "mixed" ? seriesType : f.listType} onChange={set("listType")} locked={seriesType !== "mixed"} lockedHint={`這個系列（${f.series}）設為${LIST_TYPE_LABEL[seriesType]}，教材卡一律照系列。要改請到系列卡的設定，把「課程清單類型」改回混合類。`} />
       {/* 「短片專輯」勾選已併入「素材」（杜杜龍 2026-11-17）：素材的項目在「單元」頁一律歸類為短片。 */}
       {isSuper ? (
         <>
@@ -208,7 +151,7 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
 function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
   const { member } = useSession();
   const isSuper = isSuperAdmin(member);
-  const init: BasicsForm = { isShorts: course.isShorts, title: course.title, noSpeaker: course.noSpeaker ?? false, isPackage: course.isPackage ?? false, teacher: course.teacher ?? "", teacherRank: course.teacherRank ?? "", teacherTitle: course.teacherTitle ?? "", eventStart: course.eventStart ?? "", eventEnd: course.eventEnd ?? "", category: course.category, series: course.series ?? "", brandId: course.brandId ?? "", zone: course.zone };
+  const init: BasicsForm = { listType: course.listType ?? "mixed", title: course.title, teacher: course.teacher ?? "", teacherRank: course.teacherRank ?? "", teacherTitle: course.teacherTitle ?? "", category: course.category, series: course.series ?? "", brandId: course.brandId ?? "", zone: course.zone };
   const [f, setF] = useState(init);
   // 素材第二層短網址（杜杜龍 2026-11-17）：只有素材、只有超級管理員；系列那一層仍在「設定 > 短網址設定」集中管理。
   const [matUrl, setMatUrl] = useState(course.matUrl ?? "");
@@ -218,12 +161,11 @@ function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
   const { save, busy, error, setError } = useCourseSave(course, onSaved);
   const submit = async () => {
     if (!f.title.trim()) return setError("請輸入教材卡名稱");
-    const { series: _series, zone, eventStart, eventEnd, ...rest } = f;
-    // 日期與「時間與地點」面板是同一份資料；清單卡沒有日期，不送。
-    const dates = { eventStart: eventStart || null, eventEnd: eventStart ? eventEnd || null : null };
-    const important = (eventStart !== init.eventStart || eventEnd !== init.eventEnd) ? ["日期"] : [];
+    const { series: _series, zone, ...rest } = f;
+    // 舊資料勾過「無主講人」的課，之後填了主講人就取消那個標記（主講人才會顯示）。
+    const speaker = course.noSpeaker && f.teacher.trim() ? { noSpeaker: false } : {};
     const matBody = course.isList && isSuper && matUrl.trim().toLowerCase() !== (course.matUrl ?? "") ? { matUrl: matUrl.trim() } : {};
-    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...dates, ...matBody, ...(strip.trim() !== (course.sheetStrip ?? "") ? { sheetStrip: strip.trim() } : {}) }, { important })) onClose();
+    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...speaker, ...matBody, ...(strip.trim() !== (course.sheetStrip ?? "") ? { sheetStrip: strip.trim() } : {}) })) onClose();
   };
   return (
     <EditSheet

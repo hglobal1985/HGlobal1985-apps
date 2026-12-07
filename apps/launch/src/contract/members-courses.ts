@@ -428,7 +428,7 @@ export type Roster = {
 };
 /** 系列「套用到全系列課程」（杜杜龍 2026-11-20）：可以套用的欄位（鍵＝課程儲存 API 的欄位名），依課程設定的大項分組；新增欄位只加在這一張表。 */
 export const SERIES_APPLY_GROUPS = [
-  { key: "basics", label: "基本資料", fields: ["category", "brandId", "isPackage"] },
+  { key: "basics", label: "基本資料", fields: ["category", "brandId"] }, // 「套裝課程」杜杜龍 2026-12-07 移除不再使用
   { key: "when", label: "時間與地點", fields: ["location", "locationNone", "isOnline"] },
   { key: "price", label: "費用與審核", fields: ["priceTwd", "priceTba", "diamondFree"] },
   { key: "enroll", label: "報名資格條件", fields: ["viewScope", "minRankCode", "allowPresident", "inviteOnly", "inviteCode"] },

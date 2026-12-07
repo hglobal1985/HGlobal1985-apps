@@ -46,6 +46,7 @@ export type {
   ThumbBadgeRow,
   SeriesArt,
   SeriesSetting,
+  ListType,
   EditorCandidate,
   Duty,
   OrderEvent,

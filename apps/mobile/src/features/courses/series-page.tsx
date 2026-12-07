@@ -4,7 +4,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { router } from "expo-router";
 import { Animated, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
-import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
+import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type ListType, type SeriesArt } from "@/api/client";
+import { LIST_TYPE_LABEL, ListTypePicker } from "@/features/course-edit/list-type";
 import { SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
@@ -99,7 +100,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; listType?: ListType }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -191,6 +192,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                   </View>
                   <Switch value={settings.guidanceOf(series) === HQ_UNIT} disabled={busy} onValueChange={(v) => saveSettings({ guidanceUnit: v ? HQ_UNIT : "" }, v ? "整個系列指導單位已設為寰宇總部" : "已取消系列指導單位（課程各自設定）")} trackColor={{ true: c.accent, false: c.border }} accessibilityLabel="整個系列的指導單位：寰宇總部" />
                 </View>
+                {/* 課程清單類型（杜杜龍 2026-12-07）：短片類／主題類＝整個系列的教材卡都照它，教材編輯面板的勾勾變灰。 */}
+                <ListTypePicker value={settings.listTypeOf(series)} onChange={(v) => (busy || v === settings.listTypeOf(series) ? undefined : void saveSettings({ listType: v }, `整個系列改為${LIST_TYPE_LABEL[v]}`))} />
                 <Field label="系列標題（只改顯示的名稱）" value={titleDraft ?? shownTitle} onChange={setTitleDraft} placeholder={series} />
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>

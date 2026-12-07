@@ -19,20 +19,19 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
   const list = listProp; // 杜杜龍 2026-11-20：新增只有一種「教材卡」，沒有右上角的切換（list 只剩內部舊流程使用）
   const isHq = member?.role === "admin";
   const isSuper = isSuperAdmin(member);
-  const [f, setF] = useState<BasicsForm>({ isShorts: false, title: "", noSpeaker: false, isPackage: false, teacher: "", teacherRank: "", teacherTitle: "", eventStart: "", eventEnd: "", category: "", series: defaultSeries ?? "", brandId: "", zone: listProp ? "amway_material" : "hglobal" });
+  const [f, setF] = useState<BasicsForm>({ listType: "mixed", title: "", teacher: "", teacherRank: "", teacherTitle: "", category: "", series: defaultSeries ?? "", brandId: "", zone: listProp ? "amway_material" : "hglobal" });
   const [host, setHost] = useState(isHq ? (defaultCenter ?? HQ_UNIT) : (member?.courseRights?.center ?? member?.center ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (!f.title.trim()) return setError("請輸入教材卡名稱");
-    if (!list && !f.noSpeaker && !f.teacher.trim()) return setError("請輸入主講人姓名（課程專屬網址要用），沒有主講人請勾選「無」");
     setBusy(true);
     setError(null);
     try {
       const { zone: _z, ...fRest } = f;
       const body: Record<string, unknown> = list
         ? { isList: true, title: f.title.trim(), category: f.category, brandId: f.brandId, ...(isSuper ? { series: f.series.trim(), zone: f.zone } : {}) }
-        : { ...fRest, ...(isSuper ? { zone: f.zone } : {}), title: f.title.trim(), teacher: f.teacher.trim(), teacherTitle: f.teacherTitle.trim(), eventStart: f.eventStart || null, eventEnd: f.eventStart ? f.eventEnd || null : null, ...(isSuper ? { series: f.series.trim() } : { series: undefined }) };
+        : { ...fRest, ...(isSuper ? { zone: f.zone } : {}), title: f.title.trim(), teacher: f.teacher.trim(), teacherTitle: f.teacherTitle.trim(), ...(isSuper ? { series: f.series.trim() } : { series: undefined }) };
       if (isHq) Object.assign(body, { hostUnit: host }); // 指導單位預設不勾（不建議勾選），建好後要的話到進階設定勾
       const d = await api<CourseDetail>("POST", "/admin/courses", body);
       invalidate();

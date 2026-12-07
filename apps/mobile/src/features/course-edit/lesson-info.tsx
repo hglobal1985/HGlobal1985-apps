@@ -11,6 +11,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, DateSelect, Icon, NoticeBox, todayStr } from "@/ui";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
+import { effListType, forcedHint, RedHint } from "./list-type";
 
 /**
  * 【教材基本資料模組】（杜杜龍 2026-12-04：新增、編輯任何教材一律同一種格式，不再有舊的章節格式）
@@ -20,7 +21,7 @@ import { Check } from "@/ui/check";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -42,6 +43,8 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
     isFull: false,
     noSharer: false,
     openNew: lesson ? !!lesson.openNew : true,
+    isShort: !!lesson?.isShort,
+    shortManual: !!lesson?.shortManual,
   };
 }
 
@@ -57,7 +60,7 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
   if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
 }
 
 /**
@@ -77,6 +80,11 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
   if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
   if (withOpenNew && (lesson ? v.openNew !== b.openNew : true)) out.openNew = v.openNew;
+  // 短片：手動勾／取消＝送 true／false（伺服器記成手動）；改回自動判斷＝送 null。
+  if (lesson?.isShort !== undefined) {
+    if (!v.shortManual && b.shortManual) out.isShort = null;
+    else if (v.shortManual && (v.isShort !== b.isShort || !b.shortManual)) out.isShort = v.isShort;
+  }
   return out;
 }
 
@@ -147,19 +155,51 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const rankOptions = useRankOptions();
   const set = (p: Partial<LessonInfo>) => onChange({ ...value, ...p });
   const peers = peersOf(course, lesson, block);
-  const otherSpeaker = value.isSpeaker ? peers.find((l) => l.isSpeaker) : undefined;
+  // 課程清單類型（系列卡優先）：主題類＝「主題」一律打勾、變灰；短片類＝影片教材的「短片」一律打勾、變灰（杜杜龍 2026-12-07）。
+  const listType = effListType(course);
+  const forcedTheme = listType === "theme";
+  const showShort = lesson?.isShort !== undefined;
+  const forcedShort = showShort && listType === "shorts";
+  const otherSpeaker = value.isSpeaker && !forcedTheme ? peers.find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
   const courseDate = course.eventStart ?? undefined;
   return (
     <View style={{ gap: space.md }}>
-      {/* 「主題」「總結」同一列、互斥；勾總結＝標題固定「總結」。 */}
-      <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Check label="主題" value={value.isSpeaker} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
+      {/* 「主題」「總結」「短片」同一列；主題、總結互斥；勾總結＝標題固定「總結」。短片只有影片教材才有。 */}
+      <View style={{ gap: space.xs }}>
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, title: SUMMARY_TITLE } : {}) })} />
+          </View>
+          {showShort ? (
+            <View style={{ flex: 1 }}>
+              <Check label="短片" value={forcedShort || value.isShort} disabled={forcedShort} onChange={(v) => set({ isShort: v, shortManual: true })} />
+            </View>
+          ) : null}
         </View>
-        <View style={{ flex: 1 }}>
-          <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, title: SUMMARY_TITLE } : {}) })} />
-        </View>
+        {forcedTheme ? <RedHint text={forcedHint(course, "主題")} /> : null}
+        {forcedShort ? <RedHint text={forcedHint(course, "短片")} /> : null}
+        {showShort && !forcedShort ? (
+          value.shortManual ? (
+            <View style={styles.autoRow}>
+              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
+                「短片」是手動設定的，自動規則不會改它。
+              </AppText>
+              <Pressable accessibilityRole="button" accessibilityLabel="短片改回自動判斷" onPress={() => set({ shortManual: false, isShort: !!lesson?.isShort })} style={styles.autoBtn} hitSlop={8}>
+                <AppText variant="caption" tone="accent" style={{ fontWeight: "700" }}>
+                  改回自動判斷
+                </AppText>
+              </Pressable>
+            </View>
+          ) : (
+            <AppText variant="caption" tone="muted">
+              {lesson?.shortManual ? "儲存後「短片」改回由系統自動判斷。" : "「短片」由系統自動判斷（單一影片、片長未滿設定的分鐘數）；手動勾選或取消後，自動規則就不再改它。"}
+            </AppText>
+          )
+        ) : null}
       </View>
       {/* 第二列：「完整版影片」（只有新增連結教材）、「無分享者」。 */}
       <View style={styles.row}>
@@ -236,6 +276,8 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  autoRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  autoBtn: { minHeight: 32, justifyContent: "center" },
   dateHead: { flexDirection: "row", alignItems: "center" },
   sameCheck: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: minTouch, paddingLeft: space.sm },
   box: { borderWidth: 2, borderRadius: radius.lg, padding: space.md, gap: space.md },
