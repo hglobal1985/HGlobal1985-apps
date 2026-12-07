@@ -14,7 +14,7 @@ import type { ListRef } from "./my-lists/store";
 /** course＝單堂課程的分享（主講人與課程名稱會帶進分享文字範本）；list＝清單卡的分享（清單範本）；其他頁面不傳。 */
 /** backTo＝直接從分享網址進來（沒有上一頁）時，返回鍵要去的上一層頁面（例如課程 → 主辦中心專屬頁）。 */
 /** addToList＝這一頁可以「加入我的清單」的內容（課程卡、教材卡、系列卡…），工具列會多一顆清單圖示（杜杜龍 2026-11-21）。 */
-export function PageHeader({ title, path, shareTitle, extra, course, list, backTo, backAlways, addToList }: { addToList?: ListRef; backAlways?: boolean; title: string; path: string; shareTitle?: string; extra?: ReactNode; course?: { teacher: string; teacherTitle?: string; title: string }; list?: { title: string }; backTo?: string }) {
+export function PageHeader({ title, path, shareTitle, extra, course, list, backTo, backAlways, addToList, permPath }: { /** 永久網址（/course/流水號）：邀請面板裡收起的備用選項（杜杜龍 2026-12-08）。 */ permPath?: string; addToList?: ListRef; backAlways?: boolean; title: string; path: string; shareTitle?: string; extra?: ReactNode; course?: { teacher: string; teacherTitle?: string; title: string }; list?: { title: string }; backTo?: string }) {
   return (
     <Stack.Screen
       options={{
@@ -24,7 +24,7 @@ export function PageHeader({ title, path, shareTitle, extra, course, list, backT
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             {extra}
             {addToList ? <HeaderAddToList target={addToList} title={shareTitle ?? title} /> : null}
-            <HeaderInvite title={shareTitle ?? title} path={path} course={course} list={list} />
+            <HeaderInvite title={shareTitle ?? title} path={path} course={course} list={list} permPath={permPath} />
           </View>
         ),
       }}

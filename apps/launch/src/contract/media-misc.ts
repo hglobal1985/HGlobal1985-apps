@@ -158,6 +158,8 @@ export type ProfileForm = {
   fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group", { value: string; pending: string | null; status: string }> & { join_date?: { value: string; pending: string | null; status: string } };
   rankOptions: { value: string; label: string }[];
   /** 中央提供的自訂系統提醒詞與提醒範本（{word} 換成命中的詞）；讀不到就沒有，畫面不顯示提醒。 */
+  /** 會後會小組白金領導人的欄位名稱（中央 field-definitions 的 label）。 */
+  amgLabel?: string;
   hglobalCenterWords?: string[];
   hglobalCenterMessage?: string;
 };
