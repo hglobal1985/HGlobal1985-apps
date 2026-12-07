@@ -1,6 +1,7 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { showUrlAlias } from "@/lib/url-alias";
 import { useScrollToMark } from "@/features/courses/share-mark";
+import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -93,6 +94,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   // 封面的訂閱鈕與點閱次數：統一用封面統計模組（進入頁面時點閱 +1，算進主辦中心、所屬系列與這門課自己的封面）。
   const stats = useCoverStats("course", data?.id ?? null, `/course/${id}`, data?.isList ? "清單" : "課程");
   // 教材區右上角「縮圖／詳細列表」切換：每次進入課程卡頁一律從「縮圖」開始（杜杜龍 2026-11-21，不再記住上次的選擇）；區塊預設全部收起。
+  const openBlocks = useRef<string[]>(block ? [block] : []); // 目前展開的區塊（瀏覽／編輯切換時沿用）
   const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）
   const [albumOpen, setAlbumOpen] = useState<string | null>(album ?? null); // 相簿分頁自動展開的區塊（「瀏覽本區照片」跳過來，杜杜龍 2026-11-24）
   const [layoutPicked, setLayoutPicked] = useState(false);
@@ -304,6 +306,18 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
   const chapterView: CourseDetail = pkgBlocks ? { ...course, lessons: lessons } : course;
+  // 切換瀏覽／編輯／預覽（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts），瀏覽時展開的區塊到編輯模式照樣展開（反過來也一樣）。
+  const switchMode = (next: Mode) => {
+    if (next === mode) return;
+    const anchor = captureAnchor();
+    if (next === "edit" && curLayout !== "thumb") {
+      // 「清單」「下載」版面的區塊本來就全部攤開：編輯模式也全部展開（含最前面未歸區塊的教材）。
+      const rows = materials.filter((l) => !l.full);
+      openBlocks.current = [...(rows[0] && !rows[0].section ? [rows[0].id] : []), ...rows.filter((l) => l.section).map((l) => l.id)];
+    }
+    setMode(next);
+    restoreAnchor(anchor);
+  };
   /** 重新編號：章節、教材各自從 1 開始（完整版影片不編號）。 */
   const renumber = (list: Lesson[]): Lesson[] => {
     const n = { chapter: 0, material: 0 };
@@ -527,7 +541,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
         extra={
           manages && mode === "view" ? (
-            <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => setMode("edit")} />
+            <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => switchMode("edit")} />
           ) : null
         }
       />
@@ -538,11 +552,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           </Text>
           {mode === "edit" ? (
             <>
-              <BannerButton label="預覽" onPress={() => setMode("preview")} />
-              <BannerButton label="完成" strong onPress={() => setMode("view")} />
+              <BannerButton label="預覽" onPress={() => switchMode("preview")} />
+              <BannerButton label="完成" strong onPress={() => switchMode("view")} />
             </>
           ) : (
-            <BannerButton label="回到編輯" strong onPress={() => setMode("edit")} />
+            <BannerButton label="回到編輯" strong onPress={() => switchMode("edit")} />
           )}
         </View>
       ) : null}
@@ -601,7 +615,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             <Section title="區塊">
                 <>
                 {<Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
-                <BlockEditList extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+                <BlockEditList initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
                 </>
             </Section>
             {(
@@ -635,7 +649,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} markLesson={mark} />
               ) : (
-              <FullVersionList course={listView} openBlock={block} markLesson={mark} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList course={listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && materialsLocked ? (

@@ -491,3 +491,12 @@ export type Order = {
   canReview?: boolean;
   canRevoke?: boolean;
 };
+
+/**
+ * 課程頁「人物」的一張名片（杜杜龍 2026-12-07）：GET /people/list。
+ * photoUrl＝人物封面照（正式人物照 → 最近一堂音檔封面 → 已綁定會員的頭像；都沒有是 null）；rankName／title＝獎銜與職稱（已綁定用會員中心目前的資料）；
+ * center＝中心（只有已綁定會員有）；lessons／courses＝你看得到的教材數與課程數；點名片前往「認識他」（/people?name=）。
+ */
+export type PersonCard = { key: string; name: string; photoUrl: string | null; rankName: string; title: string; center: string; lessons: number; courses: number; bound: boolean };
+/** 分享者的人物封面照（「分享者與會員綁定」頁）：url＝裁切後的封面；photoUrl／photoCrop＝原始照片與裁切範圍；official＝在設定頁設定的正式人物照（否則是最近一堂音檔的封面）。 */
+export type SharerPhoto = { url: string; photoUrl: string | null; photoCrop: { x: number; y: number; w: number; h: number } | null; official: boolean };

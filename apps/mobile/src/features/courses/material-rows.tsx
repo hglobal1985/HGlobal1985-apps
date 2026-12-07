@@ -79,6 +79,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const text = ""; // 統一長相（杜杜龍 2026-12-05）：一般課程與純教材的教材列一律同一個樣子（不顯示連結類型文字，類型看左側官方圖示）
   return (
     <CompactRow
+      anchor={`anc-${lesson.id}`}
       leading={leading}
       highlight={playing}
       title={lesson.title}

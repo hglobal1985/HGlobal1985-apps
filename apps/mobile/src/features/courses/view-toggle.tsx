@@ -4,7 +4,8 @@ import { AppText } from "@/ui/text";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 
-export type CourseViewMode = "series" | "chapter";
+/** people＝人物（杜杜龍 2026-12-07）：列出所有分享者的名片，放在「列表」右邊。 */
+export type CourseViewMode = "series" | "chapter" | "people";
 
 /**
  * 課程清單的顯示模式切換（右邊兩顆圖示，放在分類下拉旁）：
@@ -16,7 +17,7 @@ export type CourseViewMode = "series" | "chapter";
  */
 export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { value: CourseViewMode; onChange: (v: CourseViewMode) => void; wide?: boolean; /** 有值＝顯示「中心」鈕（我所屬的中心卡首頁）；沒有所屬中心就不傳＝隱藏。 */ onMyCenter?: () => void }) {
   const { c } = useTheme();
-  const item = (mode: CourseViewMode, icon: "grid-outline" | "list-outline", label: string) => {
+  const item = (mode: CourseViewMode, icon: "grid-outline" | "list-outline" | "people-outline", label: string) => {
     const on = value === mode;
     if (wide)
       return (
@@ -38,6 +39,7 @@ export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { valu
       <View style={styles.wideWrap} accessibilityRole="radiogroup">
         {item("series", "grid-outline", "所有系列")}
         {item("chapter", "list-outline", "單元")}
+        {item("people", "people-outline", "人物")}
         {onMyCenter ? (
           <Pressable accessibilityRole="button" accessibilityLabel="我的中心" onPress={onMyCenter} style={[styles.wideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Ionicons name="business-outline" size={22} color={c.text} />
@@ -52,17 +54,18 @@ export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { valu
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityRole="radiogroup">
       {item("series", "grid-outline", "所有系列")}
       {item("chapter", "list-outline", "單元")}
+      {item("people", "people-outline", "人物")}
     </View>
   );
 }
 
 /**
- * 手機直式右上角的三合一按鈕組（杜杜龍 2026-12-06）：全部｜列表｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
+ * 手機直式右上角的按鈕組（杜杜龍 2026-12-06；2026-12-07 在列表右邊加「人物」）：全部｜列表｜人物｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
  * 分類＝按下才跳分類上拉選單；已套用分類時變綠色「復原」（箭頭圖示），按下清除分類；全部＝所有系列；列表＝單元。
  */
 export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joined, onMyCenter }: { joined?: boolean; /** 有值＝最右邊多一顆「中心」（進入我所屬的中心卡首頁）；沒有所屬中心／非寰宇體系的自訂中心就不傳＝隱藏。 */ onMyCenter?: () => void; value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
   const { c } = useTheme();
-  const seg = (key: string, icon: "pricetags-outline" | "refresh-outline" | "grid-outline" | "list-outline" | "business-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
+  const seg = (key: string, icon: "pricetags-outline" | "refresh-outline" | "grid-outline" | "list-outline" | "people-outline" | "business-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
     <Pressable key={key} accessibilityRole={radio ? "radio" : "button"} accessibilityState={radio ? { selected: on } : undefined} accessibilityLabel={label} onPress={press} style={[styles.btn, on && { backgroundColor: c.accent }]}>
       <Ionicons name={icon} size={20} color={on ? c.textOnAccent : c.text} />
       <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? c.textOnAccent : c.textMuted, fontWeight: "700" }}>
@@ -74,6 +77,7 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joi
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }, joined && { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}>
       {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
       {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
+      {seg("people", "people-outline", "人物", value === "people", () => onChange("people"), true)}
       <View style={{ width: 1, backgroundColor: c.border }} />
       {catOn ? seg("cat", "refresh-outline", "復原", true, onCatClear, false) : seg("cat", "pricetags-outline", "分類", false, onCat, false)}
       {onMyCenter ? (

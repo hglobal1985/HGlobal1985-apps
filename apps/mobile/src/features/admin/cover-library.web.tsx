@@ -23,7 +23,7 @@ export type PickedCover = { img: HTMLImageElement; /** 挑的是未使用的檔�
 
 type Card = { kind: "series" | "course" | "list" | "person"; id: string; title: string; edmUrl: string | null; coverUrl: string | null };
 type Unused = { key: string; label: string; size: number; uploadedAt: string | null };
-type Library = { unused: Unused[]; unusedTotal: number; series: Card[]; courses: Card[]; lists: Card[]; /** 人物封面：音檔教材專屬封面。 */ people?: Card[] };
+type Library = { unused: Unused[]; unusedTotal: number; series: Card[]; courses: Card[]; lists: Card[]; /** 人物封面照：分享者的正式人物照＋音檔教材封面（edmUrl＝原始照片，挑選時用原圖重新裁切）。 */ people?: Card[] };
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("zh-TW", { year: "numeric", month: "numeric", day: "numeric" }) : "");
@@ -75,7 +75,10 @@ function CardThumb({ url }: { url: string | null }) {
   );
 }
 
-function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (p: PickedCover) => void }) {
+/** only="person"：音檔封面與分享者人物照只列「人物封面照」，其餘類別不顯示（杜杜龍 2026-12-07）。 */
+type Only = "person";
+
+function CoverLibrarySheet({ onClose, onPick, only }: { onClose: () => void; onPick: (p: PickedCover) => void; only?: Only }) {
   const { c } = useTheme();
   const [lib, setLib] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +162,7 @@ function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (
         ) : null}
         {lib ? (
           <>
+            {only ? null : <>
             {heading("未使用的封面檔", lib.unusedTotal, "沒有任何卡片在用的檔案。可以挑來用，或直接永久刪除（真的刪除伺服器上的檔案）。")}
             {lib.unused.length ? (
               <View style={styles.grid}>
@@ -187,9 +191,10 @@ function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (
                 只列出最新的 {lib.unused.length} 個；刪除一些之後，其餘的會陸續出現。
               </AppText>
             ) : null}
-            {cards("人物封面", lib.people ?? [])}
-            {cards("系列卡的封面", lib.series)}
-            {cards("教材卡的封面", [...lib.courses, ...lib.lists])}
+            </>}
+            {cards("人物封面照", lib.people ?? [])}
+            {only ? null : cards("系列卡的封面", lib.series)}
+            {only ? null : cards("教材卡的封面", [...lib.courses, ...lib.lists])}
           </>
         ) : null}
       </SheetScroll>
@@ -202,14 +207,14 @@ function CoverLibrarySheet({ onClose, onPick }: { onClose: () => void; onPick: (
  * 「從現有封面選取」鈕＋選單。放在每個封面上傳介面的「上傳」鈕旁邊；onPick 拿到載入好的圖片後，
  * 就當成使用者剛選了一個檔案，走原本的裁切、儲存流程。只有超級管理員看得到。
  */
-export function CoverLibraryPicker({ onPick, disabled, label = "從現有封面選取" }: { onPick: (p: PickedCover) => void; disabled?: boolean; label?: string }) {
+export function CoverLibraryPicker({ onPick, disabled, label = "從現有封面選取", only }: { onPick: (p: PickedCover) => void; disabled?: boolean; label?: string; /** 只列某一類（"person"＝人物封面照）。 */ only?: Only }) {
   const { member } = useSession();
   const [open, setOpen] = useState(false);
   if (!isSuperAdmin(member)) return null;
   return (
     <>
       <Button variant="secondary" label={label} icon="images-outline" disabled={disabled} onPress={() => setOpen(true)} />
-      {open ? <CoverLibrarySheet onClose={() => setOpen(false)} onPick={onPick} /> : null}
+      {open ? <CoverLibrarySheet onClose={() => setOpen(false)} onPick={onPick} only={only} /> : null}
     </>
   );
 }

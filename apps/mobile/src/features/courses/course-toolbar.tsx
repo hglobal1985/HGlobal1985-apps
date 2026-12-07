@@ -6,7 +6,7 @@ import { ViewToggleGroup, type CourseViewMode } from "./view-toggle";
 
 /**
  * 課程頁最上方的工具列＋搜尋（杜杜龍 2026-12-06 永久：手機、平板、電腦網頁版一模一樣，只用這一個元件，不可再分寬版另做）。
- * 第一列＝搜尋（語音）按鈕＋「全部｜列表｜分類（｜中心）」連成一體；搜尋文字固定顯示在第二列；其下 children（單元篩選、關聯詞…）。
+ * 第一列＝搜尋（語音）按鈕＋「全部｜列表｜人物｜分類（｜中心）」連成一體；搜尋文字固定顯示在第二列；其下 children（單元篩選、關聯詞…）。
  */
 export function CourseToolbar(p: {
   sv: SearchVoice;

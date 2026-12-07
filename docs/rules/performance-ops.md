@@ -59,3 +59,6 @@
   - 驗證方式：拆之前、拆之後各列出全部網址（方法＋規則＋順序）比對一模一樣（這次 330 條），`central.ts` 原有的 56 個對外名稱全部還在，再跑型別檢查與全部測試。
 
 - **暗色模式重新整理不閃白（杜杜龍 2026-12-07）**：`apps/launch/scripts/embed-static.mjs` 在網頁 `<head>` 最前面注入 `color-scheme` 與 `#hg-bg` 底色（淺色 #F8F6EF／深色 #121515，跟著手機深淺色），瀏覽器第一格畫面就是正確底色；改 tokens 的 background 時這裡也要一起改。
+
+- **D1 一個查詢最多 5 段 UNION（杜杜龍 2026-12-07 差點出事）**：正式 D1 的 `SELECT … UNION SELECT …` 超過 5 段會整個請求失敗（`too many terms in compound SELECT`），本機 SQLite 沒有這個限制。公開圖片 `/media/pub` 的「使用中」檢查已經 5 段，新增圖片來源（例如分享者人物照）要放在後面「依檔名開頭另外查」的分支，不能再接 UNION。測試資料庫（`tests/sqlite-d1.ts`）已模擬這個限制（一個查詢超過 4 個 UNION 就丟錯），測試會直接抓到。
+

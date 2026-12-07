@@ -84,6 +84,7 @@ function AppStack() {
             <Stack.Screen name="admin/reconcile" options={{ title: "對帳" }} />
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
+            <Stack.Screen name="admin/sharers" options={{ title: "分享者與會員綁定" }} />
             <Stack.Screen name="admin/app-settings" options={{ title: "APP 數值設定" }} />
             <Stack.Screen name="admin/notice-delivery" options={{ title: "通知寄送設定" }} />
             <Stack.Screen name="admin/share-defaults" options={{ title: "分享預設值" }} />

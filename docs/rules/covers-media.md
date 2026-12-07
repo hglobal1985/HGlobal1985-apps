@@ -129,3 +129,13 @@
 - **通知欄封面＝這一堂影片的縮圖**（杜杜龍 2026-12-05）：Mux 影片在手機通知欄／鎖定畫面的封面，用「縮圖」分頁同一張畫面（管理者在剪輯面板「使用當前封面」指定的秒數，沒指定＝起點＋20 秒；`lessonThumb()`，同一堂只問一次 `/courses/:cid/lessons/:lid/thumb`），不用課程 EDM；這一堂有自己上傳的封面（`ownArt`）就用它。拿到後固定不換。影片黑邊的模糊背景也共用 `lessonThumb()`。純音檔、YouTube 不變。
 - **打橫直接真正全螢幕，不用再點一下**（杜杜龍 2026-12-05，取代上面「點一下畫面，隱藏網址列」的兩步驟）：Chrome 只在「使用者轉動手機」的事件當下（`window` 的 `orientationchange`，另掛 `screen.orientation` 的 `change` 備用）允許網頁不經點擊就進全螢幕。`player-layer.web.tsx` 的 `onRotate` 在事件裡**同步**呼叫 `requestFullscreen({ navigationUI: "hide" })`（網址列、狀態列都收起來）；計時器與 matchMedia 的 change 已經不算轉動手機，會被拒絕。條件：觸控裝置、影片（不含純音檔）播放中、使用者這次沒有自己退出全螢幕（2026-12-06 起縮成小視窗／小圓圖也算，見 layout-responsive.md「打橫自動真正全螢幕」）。被拒絕（其他瀏覽器）才退回鋪滿視窗＋「點一下畫面」提示。電腦端的測試瀏覽器一律放行全螢幕，無法驗證，要手機實測。
 - **縮圖列播放中鈕、通知欄封面換秒數（杜杜龍 2026-12-06）**：「縮圖」分頁教材列的播放中／暫停鈕改成置中在縮圖上、白色半透明（`NowPlayingIcon color`）。管理者在播放中換了縮圖秒數：課程頁帶進新的 `thumbSecond`，`engine.request()` 偵測到不同就更新 track 並呼叫 `applySessionThumb()`，通知欄封面當下換成新那一格（不必重新播放）；換課重播本來就是新的。
+
+- **分享者正式人物封面照（杜杜龍 2026-12-07）**：
+  - 資料：migration 0181 `sharer_photos`（一位分享者＝名字鍵一列：`photo_key` 原始照片、`photo_crop` 正方形裁切範圍、`cover_key` 裁切後封面）；檔案放 `lesson/sharer/…`，已加進 `usedImageKeys`（封面庫不會當成未使用）與公開圖片 `/media/pub` 的使用中檢查。
+  - 修改的地方：「分享者與會員綁定」設定頁點分享者的照片 → `PersonPhotoEditor`（`features/admin/person-photo.web.tsx`；App 版只提示到網頁版設定）：上傳照片、從人物封面照選、重新調整裁切、移除。API：`PUT /admin/sharers/photo?name=&part=original&crop=x,y,w,h`（空白內容＝只改裁切）→ `part=cover`；`DELETE /admin/sharers/photo?name=`（超級管理員）。
+  - **正方形裁切面板只有一個**：`PersonPhotoCropSheet`（同檔），音檔教材封面（`lesson-art.web.tsx` 的 audio）與分享者人物照共用；不要另做。
+  - 顯示順序（全站一致，共用 `sharerPhotos()`，`core/sharers.ts`）：音檔教材自己的封面 → 正式人物照 → 這位分享者最近一堂音檔的封面 →（人物名片與認識他頁）已綁定會員頭像。教材編輯「用某某的人物照」、沒有封面的音檔、課程頁「人物」、認識他頁都走它。
+  - **壓縮（取代 2026-12-04「原始照片不縮不壓」）**：原始照片保留原始尺寸（不縮長邊），畫質依「設定 › 儲存空間管理」② 一般的畫質重新壓縮（`shrinkImage` 新類別 `photo`）；裁切後的封面依 ② 一般的長邊與畫質。音檔教材的原始人物照（`PUT /admin/lessons/:id/photo`）也一樣。設定頁有「④ 人物封面照」說明。
+  - **「從現有封面選取」只列人物封面照**：音檔封面與分享者人物照的 `CoverLibraryPicker only="person"` 只顯示「人物封面照」一類（其他類別、未使用的檔案都不顯示）；人物封面照的卡片挑選時用**原始照片**重新裁切（封面庫 API 的 `edmUrl` 放原圖）。封面庫分類名稱改為「人物封面照」，含正式人物照與所有音檔封面。
+  - **相簿「人物封面照」分類**：`albumsIndex` 多一個類別 `person`，一位分享者一個資料夾（正式人物照＋他所有音檔教材封面，同檔只列一次，`personAlbum()`），只能看：沒有上傳鈕、沒有資料夾設定、不列在相簿上傳權限裡（要改請到設定頁或教材的音檔封面）。
+

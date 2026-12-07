@@ -12,6 +12,7 @@ import { imageSize } from "../image-size.ts";
 import { type Ctx, type Session, audit, eligibilityFor, fail, ranks, requireMember, requireSuperAdmin } from "./base.ts";
 import { lockStateOfKey, lockStatesOf, pubUrl, requireCourseArt, rightsOf } from "./course-admin.ts";
 import { assertCentralCenters } from "./library.ts";
+import { personAlbum } from "./sharers.ts";
 
 // ---------- 封面輪播與相簿的共用函式 ----------
 export type CoverRow = { owner_kind: string; center_key: string | null; owner_key: string; scope?: string; kind?: string; poster_key?: string | null };
@@ -20,7 +21,7 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
-  const [rows, arts, courses, blocks, cfg, treasure, perms] = await Promise.all([
+  const [rows, arts, courses, blocks, cfg, treasure, perms, people] = await Promise.all([
     ctx.db
       .prepare("SELECT cm.owner_kind AS ok, cm.scope AS scope, cm.center_key AS ck, cm.owner_key AS k, COUNT(*) AS n, (SELECT GROUP_CONCAT(r2_key, '|') FROM (SELECT x.r2_key FROM cover_media x WHERE x.kind = 'image' AND x.owner_kind = cm.owner_kind AND x.scope = cm.scope AND COALESCE(x.center_key, '') = COALESCE(cm.center_key, '') AND x.owner_key = cm.owner_key ORDER BY x.position LIMIT 4)) AS thumbs FROM cover_media cm GROUP BY cm.owner_kind, cm.scope, cm.center_key, cm.owner_key")
       .all<G>(),
@@ -30,6 +31,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     loadConfig(ctx.db),
     treasureCourseId(ctx.db).catch(() => null),
     albumPermMap(ctx.db),
+    personAlbum(ctx.db),
   ]);
   const rights = ctx.session ? await rightsOf(ctx) : null;
   const label = new Map(arts.results.map((a) => [a.center_key, a.center_label]));
@@ -40,7 +42,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     const l = locks.get(courseId);
     return l && l.locked ? { locked: true, lockReason: l.lines.join("、") || "沒有權限進入這個相簿" } : { locked: false };
   };
-  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
+  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], person: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
   for (const r of rows.results) {
     const thumbs = r.thumbs ? r.thumbs.split("|").map((k) => pubUrl(k, 0)) : [];
     const base = { count: r.n, thumb: thumbs[0] ?? null, thumbs };
@@ -61,6 +63,11 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
       }
     }
   }
+  // 人物封面照（杜杜龍 2026-12-07）：每位分享者一個資料夾（正式人物照＋音檔教材封面）；只能看，不能在相簿上傳（請到「分享者與會員綁定」或教材的音檔封面修改）。
+  for (const [k, p] of people) {
+    const thumbs = p.photos.slice(0, 4).map((x) => pubUrl(x.key, x.v));
+    groups.person!.push({ id: `person:${k}`, kind: "person", key: k, title: p.name, groupId: "person", count: p.photos.length, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false });
+  }
   // 獎銜達標的人可以上傳（相簿齒輪的「上傳權限」；資料夾自己的設定優先於類別）。
   if (ctx.session && perms.size) {
     const codes = [...new Set([...perms.values()].filter(Boolean))];
@@ -68,11 +75,11 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     for (const list of Object.values(groups))
       for (const f of list) {
         const eff = perms.get(f.id) ?? perms.get(`group:${f.groupId}`);
-        if (eff && elig.get(eff) === true && !f.locked) f.canEdit = true;
+        if (eff && elig.get(eff) === true && !f.locked && f.kind !== "person") f.canEdit = true;
       }
   }
   const sort = (a: AlbumFolder, b: AlbumFolder) => b.count - a.count || a.title.localeCompare(b.title, "zh-Hant");
-  const defs: [string, string][] = [["edm", "中心 EDM"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["recipe", "食譜"]];
+  const defs: [string, string][] = [["edm", "中心 EDM"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["person", "人物封面照"], ["recipe", "食譜"]];
   const order = cfg.albumOrder ?? [];
   const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 100 + defs.findIndex((d) => d[0] === id));
   const out = defs
@@ -570,3 +577,9 @@ export function randomId(n: number): string {
   return [...crypto.getRandomValues(new Uint8Array(n))].map((b) => a[b % a.length]).join("");
 }
 /** 活動日期：YYYY-MM-DD 或 null（清除）。 */
+
+/** 相簿「人物封面照」資料夾裡的照片（杜杜龍 2026-12-07）：正式人物照＋這位分享者所有音檔教材的封面，都是正方形。 */
+export async function personItems(db: D1Database, key: string): Promise<CoverMediaItem[]> {
+  const p = (await personAlbum(db)).get(key);
+  return (p?.photos ?? []).map((x) => ({ id: x.id, scope: "cover" as const, kind: "image" as const, url: pubUrl(x.key, x.v), posterUrl: null, width: 1000, height: 1000, durationSec: 0, ...(x.at ? { createdAt: x.at } : {}) }));
+}

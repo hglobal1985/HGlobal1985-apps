@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { router } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { type SharerRow } from "@/features/sharers/bind-row";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
+import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { PersonPhotoEditor } from "@/features/admin/person-photo";
+import { BottomSheet } from "@/ui/bottom-sheet";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, SegmentTabs, Section } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, SegmentTabs, Section, ShareIcon } from "@/ui";
+import { useTheme } from "@/theme/theme";
 import { shareLink } from "@/lib/share";
 import { flashText } from "@/ui/flash-notice";
 
@@ -23,8 +28,11 @@ export default function SharersScreen() {
   const list = useApi<{ sharers: SharerRow[] }>(isSuper ? "/admin/sharers" : null);
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
+  const [photoOf, setPhotoOf] = useState<string | null>(null); // 正在改人物封面照的分享者（名字鍵）
   const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState<"all" | "most" | "unbound">("all");
+  const { c } = useTheme();
+  // 分類標籤（杜杜龍 2026-12-07）：拿掉「全部」，新增「已綁定」；預設「教材最多」（＝全部，依教材數排序）。
+  const [filter, setFilter] = useState<"most" | "unbound" | "bound">("most");
   // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
   const [done, setDone] = useState<Set<string>>(new Set());
   const reload = () => list.reload();
@@ -36,7 +44,7 @@ export default function SharersScreen() {
   };
   const confirmOne = async (s: Suggestion, i: number) => {
     const m = s.candidates[i]!;
-    if (!(await confirmAsk("確認綁定", `把上台者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
+    if (!(await confirmAsk("確認綁定", `把分享者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
     try {
       await link(s.name, m.sub, m.name);
       setDone((d) => new Set(d).add(s.key));
@@ -50,7 +58,7 @@ export default function SharersScreen() {
   const unique = shown.filter((s) => s.candidates.length === 1);
   const confirmAll = async () => {
     if (!unique.length || busy) return;
-    if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的上台者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
+    if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的分享者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
     setBusy(true);
     let ok = 0;
     for (const s of unique) {
@@ -78,7 +86,9 @@ export default function SharersScreen() {
   };
 
   const all = list.data?.sharers ?? [];
-  const rows = filter === "unbound" ? all.filter((r) => !r.link) : filter === "most" ? [...all].sort((a, b) => b.lessons - a.lessons) : all;
+  const byLessons = [...all].sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
+  const rows = filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons;
+  const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
   return (
     <Screen>
@@ -87,7 +97,7 @@ export default function SharersScreen() {
       </AppText>
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
-        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱與上台者名字完全相同的會員）。</AppText> : null}
+        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱或本名與分享者名字完全相同的會員）。</AppText> : null}
         {unique.length ? <Button label={`一次確認「只有一位候選」的 ${unique.length} 位`} icon="checkmark-done-outline" loading={busy} disabled={busy} onPress={() => void confirmAll()} fullWidth /> : null}
         {shown.map((s) => (
           <Card key={s.key} style={{ gap: space.xs }}>
@@ -104,10 +114,10 @@ export default function SharersScreen() {
           </Card>
         ))}
       </Section>
-      <Section title="上台者統計">
+      <Section title="統計">
         <View style={styles.head}>
           {[
-            ["上台者", all.length],
+            ["分享者", all.length],
             ["已綁定會員", all.filter((r) => r.link).length],
             ["教材出現次數", totalLessons],
           ].map(([k, v]) => (
@@ -117,19 +127,36 @@ export default function SharersScreen() {
             </Card>
           ))}
         </View>
-        <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "all", label: "全部" }, { key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }]} />
+        <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }, { key: "bound", label: "已綁定" }]} />
       </Section>
-      <Section title={`所有上台者（${rows.length}）`}>
+      <Section title={`${filter === "bound" ? "已綁定的分享者" : filter === "unbound" ? "未綁定的分享者" : "所有分享者"}（${rows.length}）`}>
         {list.loading && !list.data ? <LoadingView /> : null}
         {list.error ? <AppText tone="danger">{list.error}</AppText> : null}
-        {list.data && !rows.length ? <EmptyState icon="people-outline" title="還沒有任何上台者" /> : null}
+        {list.data && !rows.length ? <EmptyState icon="people-outline" title={filter === "bound" ? "還沒有綁定會員的分享者" : filter === "unbound" ? "全部都綁定好了" : "還沒有任何分享者"} /> : null}
         {rows.map((r) => (
           <Card key={r.key} style={{ gap: space.xs }}>
             <View style={styles.head}>
+              {/* 人物封面照（杜杜龍 2026-12-07：在這頁直接修改）：點照片打開上傳／挑選／裁切。 */}
+              <Pressable accessibilityRole="button" accessibilityLabel={`修改 ${r.name} 的人物封面照`} onPress={() => setPhotoOf(r.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <PersonAvatar url={r.photo?.url ?? null} size={52} name={r.name} />
+                <View style={[styles.camBadge, { backgroundColor: c.accent, borderColor: c.surface }]}>
+                  <Ionicons name="camera" size={13} color="#fff" />
+                </View>
+              </Pressable>
               <AppText variant="headline" style={{ flex: 1 }}>{r.name}</AppText>
               {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
             </View>
-            {r.code ? <AppText variant="caption" tone="muted" onPress={() => void shareLink(r.name, `https://learn.hglobal1985.com/${r.code}`)}>{`短網址 learn.hglobal1985.com/${r.code}（點一下分享／複製）`}</AppText> : r.link ? <AppText variant="caption" tone="muted">短網址：此會員沒有公開編號</AppText> : null}
+            {/* 短網址＋分享鈕（杜杜龍 2026-12-07：拿掉「點一下分享／複製」文字，改用分享圖示按鈕）。 */}
+            {r.code ? (
+              <View style={styles.urlRow}>
+                <AppText variant="caption" tone="muted" style={{ flex: 1 }}>{`短網址 learn.hglobal1985.com/${r.code}`}</AppText>
+                <Pressable accessibilityRole="button" accessibilityLabel={`分享 ${r.name} 的短網址`} hitSlop={8} onPress={() => void shareLink(r.name, urlOf(r.code!))} style={({ pressed }) => [styles.shareBtn, { borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
+                  <ShareIcon size={22} color={c.accent} />
+                </Pressable>
+              </View>
+            ) : r.link ? <AppText variant="caption" tone="muted">短網址：此會員沒有公開編號</AppText> : null}
+            {/* 綁定會員後顯示會員編號網址；原本的臨時網址永遠有效（改名、更換或解除綁定都照樣轉到這位分享者）。 */}
+            {r.tempCode && r.code && r.tempCode !== r.code ? <AppText variant="caption" tone="muted">{`舊網址 learn.hglobal1985.com/${r.tempCode} 也永遠有效`}</AppText> : null}
             <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText>
             <View style={[styles.head, { justifyContent: "flex-end" }]}>
               <Button variant="secondary" icon="eye-outline" label="個人頁" onPress={() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`)} />
@@ -140,8 +167,24 @@ export default function SharersScreen() {
         ))}
       </Section>
       {bind ? <SharerBindSheet name={bind} onClose={() => setBind(null)} onDone={reload} /> : null}
+      {photoOf && list.data?.sharers.some((x) => x.key === photoOf) ? (() => {
+        const r = list.data!.sharers.find((x) => x.key === photoOf)!;
+        return (
+          <BottomSheet onClose={() => setPhotoOf(null)}>
+            <AppText variant="headline">{`${r.name}的人物封面照`}</AppText>
+            <AppText variant="caption" tone="muted">課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用這張。</AppText>
+            <PersonPhotoEditor name={r.name} photo={r.photo ?? null} onChanged={reload} />
+            <Button variant="cancel" label="關閉" onPress={() => setPhotoOf(null)} fullWidth />
+          </BottomSheet>
+        );
+      })() : null}
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ head: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" } });
+const styles = StyleSheet.create({
+  head: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  urlRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  shareBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  camBadge: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+});

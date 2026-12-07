@@ -7,7 +7,7 @@ import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
-import { MB, attachmentKeys, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, parseCrop, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const adminLessonRoutes: [string, RegExp, Handler][] = [
@@ -114,11 +114,9 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
       if (!name) return { url: null };
-      const row = await ctx.db
-        .prepare("SELECT l.cover_key, l.photo_key, l.photo_crop, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.sharer = ? AND l.cover_key IS NOT NULL AND c.status <> 'archived' ORDER BY l.art_version DESC, l.rowid DESC LIMIT 1")
-        .bind(name)
-        .first<{ cover_key: string; photo_key: string | null; photo_crop: string | null; art_version: number }>();
-      return { url: row ? pubUrl(row.cover_key, row.art_version) : null, photoUrl: row?.photo_key ? pubUrl(row.photo_key, row.art_version) : null, photoCrop: row ? parseCrop(row.photo_crop) : null };
+      // 2026-12-07 起先用「分享者與會員綁定」設定的正式人物照，沒有才用最近一堂音檔的封面（sharerPhotos，名字去空白比對）。
+      const p = (await sharerPhotos(ctx.db, [nameKey(name)])).get(nameKey(name));
+      return { url: p?.url ?? null, photoUrl: p?.photoUrl ?? null, photoCrop: p?.photoCrop ?? null };
     },
   ],
   [
@@ -395,7 +393,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/lessons\/([\w-]+)\/photo$/,
     async (ctx, [id]) => {
-      // 音檔人物照（杜杜龍 2026-12-04）：原始照片完整尺寸原樣保存（不縮、不壓），另外記錄手動指定的顯示裁切範圍（crop=x,y,w,h，原圖像素）。
+      // 音檔人物照（杜杜龍 2026-12-04）：原始照片保留原始尺寸（2026-12-07 起不縮長邊、但畫質依「設定 › 儲存空間管理」的一般圖片壓縮），另外記錄手動指定的顯示裁切範圍（crop=x,y,w,h，原圖像素）。
       // 內容是空的＝只更新裁切範圍。顯示用的裁切成品另走 /art?part=cover（依設定壓縮）。
       const s = requireMember(ctx);
       const lesson = await ctx.db.prepare("SELECT course_id, media_type, photo_key FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; photo_key: string | null }>();
@@ -413,8 +411,9 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (data.byteLength > 20 * 1024 * 1024) fail(413, "invalid_size", "人物照需在 20MB 以內");
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
-      const key = `lesson/${id}/orig-${crypto.randomUUID()}.${img.ext}`;
-      await bucket.put(key, data.buffer as ArrayBuffer, { httpMetadata: { contentType: img.type } });
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "photo");
+      const key = `lesson/${id}/orig-${crypto.randomUUID()}.${shrunk.type === img.type ? img.ext : "jpg"}`;
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       await ctx.db.batch([ctx.db.prepare("UPDATE lessons SET photo_key = ?, photo_crop = ?, art_version = art_version + 1 WHERE id = ?").bind(key, crop, id), audit(ctx.db, s.sub, "lesson.photo_upload", "lesson", id, key)]);
       if (lesson.photo_key) await bucket.delete(lesson.photo_key).catch(() => undefined);
       return { ok: true, url: pubUrl(key, 0) };

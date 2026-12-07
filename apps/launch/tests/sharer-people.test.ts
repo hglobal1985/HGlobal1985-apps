@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import type { Env } from "../src/d1.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+// 杜杜龍 2026-12-07：課程頁「人物」名片、分享者人物封面照、相簿「人物封面照」。
+type R2Bucket = NonNullable<Env["MEDIA"]>;
+function memR2(): R2Bucket & { _keys: () => string[] } {
+  const m = new Map<string, { body: Uint8Array; httpMetadata?: { contentType?: string } }>();
+  return {
+    put: async (k: string, v: ArrayBuffer | Uint8Array, o?: { httpMetadata?: { contentType?: string } }) => void m.set(k, { body: new Uint8Array(v as ArrayBuffer), httpMetadata: o?.httpMetadata }),
+    get: async (k: string) => (m.has(k) ? { ...m.get(k)!, body: new Response(m.get(k)!.body as unknown as BodyInit).body } : null),
+    head: async (k: string) => (m.has(k) ? { size: m.get(k)!.body.byteLength, httpMetadata: m.get(k)!.httpMetadata } : null),
+    delete: async (k: string) => void m.delete(k),
+    list: async () => ({ objects: [...m.keys()].map((key) => ({ key, size: 1 })), truncated: false }),
+    _keys: () => [...m.keys()],
+  } as unknown as R2Bucket & { _keys: () => string[] };
+}
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 50 }, (_, i) => i)]);
+
+test("課程頁「人物」：需登入、只算看得到的課程、手動獎銜職稱取最近一筆、教材多的排前面", async () => {
+  const db = createTestDb();
+  const env = { DB: db, DEMO_LOGIN: "on" } as never;
+  const login = async (sub: string) => ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub }) }), env)).json()) as { token: string }).token;
+  const get = async (path: string, token?: string) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, any> };
+  };
+  assert.equal((await get("/people/list")).status, 401); // 未登入擋下
+  const rank = (await db.prepare("SELECT code, name FROM ranks WHERE code <> 'none' ORDER BY sort_order LIMIT 1").first<{ code: string; name: string }>())!;
+  await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('pp1', '人物課一', 'published', 'all'), ('pp2', '人物課二', 'published', 'all'), ('pp3', '只限連結', 'published', 'link_login')").run();
+  await db
+    .prepare(
+      `INSERT INTO lessons (id, course_id, position, title, kind, sharer, sharer_rank, sharer_title, event_date, extra_sharers) VALUES
+       ('pq1', 'pp1', 0, '舊的', 'chapter', '名片甲', '', '舊職稱', '2025-01-01', '[]'),
+       ('pq2', 'pp2', 0, '新的', 'chapter', '名片 甲', ?1, '新職稱', '2026-01-01', '[]'),
+       ('pq3', 'pp1', 1, '別人的', 'chapter', '名片乙', '', '', '2026-02-01', ?2),
+       ('pq4', 'pp3', 0, '看不到', 'chapter', '名片丙', '', '', '2026-03-01', '[]')`,
+    )
+    .bind(rank.code, JSON.stringify([{ name: "名片甲", rank: "", title: "" }]))
+    .run();
+  const t = await login("demo-student");
+  const r = await get("/people/list", t);
+  assert.equal(r.status, 200);
+  const people = r.data.people as { key: string; name: string; lessons: number; courses: number; rankName: string; title: string; center: string; photoUrl: string | null; bound: boolean }[];
+  const a = people.find((p) => p.key === "名片甲")!;
+  assert.equal(a.lessons, 3); // 主分享者兩堂（名字有空白也算同一人）＋其他分享者一堂
+  assert.equal(a.courses, 2);
+  assert.equal(a.rankName, rank.name); // 最近一筆手動獎銜
+  assert.equal(a.title, "新職稱");
+  assert.equal(a.center, ""); // 沒綁定沒有中心
+  assert.equal(a.bound, false);
+  assert.equal(people[0]!.key, "名片甲"); // 教材多的排前面
+  assert.ok(!people.some((p) => p.key === "名片丙"), "只限連結的課程不算");
+});
+
+test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代舊檔、音檔與相簿與認識他都用它、移除後退回音檔封面", async () => {
+  const db = createTestDb();
+  const bucket = memR2();
+  const env: Env = { DB: db, DEMO_LOGIN: "on", MEDIA: bucket };
+  const login = async (sub: string) => ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub }) }), env)).json()) as { token: string }).token;
+  const call = async (method: string, path: string, token?: string, body?: BodyInit) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, body }), env);
+    return { status: res.status, data: (await res.json().catch(() => ({}))) as Record<string, any> };
+  };
+  const admin = await login("demo-admin");
+  const learner = await login("demo-student");
+  await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('ph1', '音檔課', 'published', 'all')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer, cover_key, art_version) VALUES ('pa1', 'ph1', 0, '有封面', 'material', 'audio', '照片甲', 'lesson/pa1/old.jpg', 3), ('pa2', 'ph1', 1, '沒封面', 'material', 'audio', '照片 甲', NULL, 1)").run();
+  await bucket.put("lesson/pa1/old.jpg", jpeg.buffer);
+
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", learner, jpeg)).status, 403); // 只有超級管理員
+  // 還沒設定：沿用最近一堂音檔的封面
+  let list = (await call("GET", "/admin/sharers", admin)).data.sharers as { key: string; photo: { url: string; official: boolean } | null }[];
+  assert.ok(list.find((x) => x.key === "照片甲")!.photo!.url.includes("lesson%2Fpa1%2Fold.jpg"));
+  assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, false);
+
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original&crop=1,2,30,30", admin, jpeg)).status, 200);
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", admin, jpeg)).status, 200);
+  const row = (await db.prepare("SELECT photo_key, photo_crop, cover_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ photo_key: string; photo_crop: string; cover_key: string }>())!;
+  assert.match(row.photo_key, /^lesson\/sharer\/orig-/);
+  assert.match(row.cover_key, /^lesson\/sharer\//);
+  assert.deepEqual(JSON.parse(row.photo_crop), { x: 1, y: 2, w: 30, h: 30 });
+  list = (await call("GET", "/admin/sharers", admin)).data.sharers;
+  assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, true);
+
+  // 只改裁切（空白內容）不換檔；再上傳一次會刪掉舊檔
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original&crop=0,0,40,40", admin, new Uint8Array())).status, 200);
+  assert.equal((await db.prepare("SELECT photo_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ photo_key: string }>())!.photo_key, row.photo_key);
+  assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=cover", admin, jpeg)).status, 200);
+  assert.ok(!bucket._keys().includes(row.cover_key), "舊的封面檔要刪掉");
+
+  // 沒有自己封面的音檔教材：改用正式人物照；有自己封面的維持自己的
+  const detail = (await call("GET", "/courses/ph1", admin)).data as { lessons: { id: string; coverUrl: string | null }[] };
+  const cover = (await db.prepare("SELECT cover_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ cover_key: string }>())!.cover_key;
+  assert.ok(detail.lessons.find((l) => l.id === "pa2")!.coverUrl!.includes(encodeURIComponent(cover)));
+  assert.ok(detail.lessons.find((l) => l.id === "pa1")!.coverUrl!.includes("old.jpg"));
+  // 教材編輯「用某某的人物照」也先用正式人物照
+  assert.ok(((await call("GET", "/admin/sharer-photo?name=照片 甲", admin)).data.url as string).includes(encodeURIComponent(cover)));
+  // 公開圖片網址服務它（使用中）
+  assert.equal((await handleApi(new Request(`https://learn.test/api/v2/media/pub?k=${encodeURIComponent(cover)}&v=1`), env)).status, 200);
+  // 相簿「人物封面照」：一個人一個資料夾，含正式人物照＋音檔封面；只能看
+  const albums = (await call("GET", "/albums", admin)).data as { groups: { id: string; label: string; folders: { id: string; count: number; canEdit: boolean }[] }[] };
+  const g = albums.groups.find((x) => x.id === "person")!;
+  assert.equal(g.label, "人物封面照");
+  const f = g.folders.find((x) => x.id === "person:照片甲")!;
+  assert.equal(f.count, 2);
+  assert.equal(f.canEdit, false);
+  assert.equal(((await call("GET", `/albums/folder?id=${encodeURIComponent(f.id)}`, admin)).data.items as unknown[]).length, 2);
+  // 封面庫：人物封面照含正式人物照，原圖（edmUrl）用原始照片
+  const lib = (await call("GET", "/admin/cover-library", admin)).data as { people: { id: string; edmUrl: string | null }[]; unused: { key: string }[] };
+  assert.ok(lib.people.some((p) => p.id === "sharer:照片甲" && p.edmUrl?.includes("orig-")));
+  assert.ok(!lib.unused.some((u) => u.key.startsWith("lesson/sharer/")), "使用中的人物照不能被當成未使用");
+
+  // 移除：檔案一起刪，退回最近一堂音檔的封面
+  assert.equal((await call("DELETE", "/admin/sharers/photo?name=照片甲", admin)).status, 200);
+  assert.ok(!bucket._keys().some((k) => k.startsWith("lesson/sharer/")));
+  list = (await call("GET", "/admin/sharers", admin)).data.sharers;
+  assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, false);
+});

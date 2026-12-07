@@ -131,8 +131,8 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
 }
 export type SearchVoice = ReturnType<typeof useSearchVoice>;
 
-/** 右邊「全部｜列表｜分類」按鈕組的寬度（3 顆 44＋框線）：搜尋鈕展開時要讓出的位置。 */
-export const GROUP_W = 44 * 3 + 3;
+/** 右邊「全部｜列表｜人物｜分類」按鈕組的寬度（4 顆 44＋框線；人物 2026-12-07 加入）：搜尋鈕展開時要讓出的位置。 */
+export const GROUP_W = 44 * 4 + 3;
 
 /**
  * 第一列的搜尋按鈕（只有按鈕，沒有輸入欄；格式與右邊按鈕組一致：圖示＋9px 小字）。

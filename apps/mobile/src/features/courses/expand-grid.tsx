@@ -17,6 +17,7 @@ export function ExpandGrid<T>({
   cols,
   gap = space.sm,
   defaultOpenId,
+  onOpenChange,
   renderCell,
   renderPanel,
 }: {
@@ -25,6 +26,8 @@ export function ExpandGrid<T>({
   cols: (containerWidth: number) => number;
   gap?: number;
   defaultOpenId?: string | null;
+  /** 展開的卡改變時通知（課程頁切換編輯模式時要知道哪個區塊開著，杜杜龍 2026-12-07）。 */
+  onOpenChange?: (id: string | null) => void;
   renderCell: (item: T, state: ExpandCellState) => ReactNode;
   renderPanel: (item: T) => ReactNode;
 }) {
@@ -45,7 +48,7 @@ export function ExpandGrid<T>({
                   {row.map((x) => {
                     const id = keyOf(x);
                     const on = id === openId;
-                    return <View key={id} nativeID={`xg-${id}`}>{renderCell(x, { on, dimmed: !!openId && !on, toggle: () => setOpenId(on ? null : id), width: cell })}</View>;
+                    return <View key={id} nativeID={`xg-${id}`}>{renderCell(x, { on, dimmed: !!openId && !on, toggle: () => (setOpenId(on ? null : id), onOpenChange?.(on ? null : id)), width: cell })}</View>;
                   })}
                   {Array.from({ length: n - row.length }, (_, k) => (
                     <View key={`pad${k}`} style={{ width: cell }} />

@@ -100,7 +100,7 @@ export default function MeScreen() {
   const superRows = member && features.manageSection ? [
       member.titles.includes("超級管理員") ? <ListRow key="協助窗口管理" icon="git-network-outline" title="協助窗口管理" subtitle="指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法" onPress={() => router.push("/admin/assist")} /> : null,
       staffAccess.data?.available ? <ListRow key="會員職務指派" icon="key-outline" title="會員職務指派" subtitle="依中心或姓名找會員，直接修改會員中心的職務" onPress={() => router.push("/admin/staff-roles")} /> : null,
-      member.titles.includes("超級管理員") ? <ListRow key="上台者統計" icon="ribbon-outline" title="上台者統計" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」" onPress={() => router.push("/admin/sharers")} /> : null,
+      member.titles.includes("超級管理員") ? <ListRow key="分享者與會員綁定" icon="ribbon-outline" title="分享者與會員綁定" subtitle="講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」" onPress={() => router.push("/admin/sharers")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="編輯學習金句" icon="chatbubble-ellipses-outline" title="編輯學習金句" subtitle="首頁「繼續學習」下方的金句" onPress={() => router.push("/admin/quotes")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="備份還原" icon="cloud-download-outline" title="備份還原" subtitle="每週備份的預覽與還原（還原正式資料須杜杜龍核准）" onPress={() => router.push("/admin/backups")} /> : null,
       member.titles.includes("超級管理員") ? <ListRow key="課程排序與條件" icon="swap-vertical-outline" title="課程排序與條件" subtitle="全部課程的排序優先順位、卡片緞帶文字與顏色" onPress={() => router.push("/admin/list-rules")} /> : null,
