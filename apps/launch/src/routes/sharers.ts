@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
+import { lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -199,6 +199,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 100);
       await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
+      // 年資（杜杜龍 2026-12-07：人物清單第二行「職稱 中心 年資」）：已綁定會員的加入日期，一次整批查，只放記憶體。
+      await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date"]).catch(() => undefined);
+      const joins = new Map(await Promise.all(subs.slice(0, 100).map(async (x) => [x, await lookupJoinDate(secret, x).catch(() => "")] as const)));
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
         const sub = subOf.get(k);
         const auto = info.get(k);
@@ -209,6 +212,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           rankName: auto?.rankName || e.rank,
           title: auto?.title || e.title,
           center: sub ? (centers.get(sub) ?? "") : "",
+          joinDate: sub ? (joins.get(sub) ?? "") : "",
           lessons: e.lessons,
           courses: e.courses.size,
           bound: !!sub,

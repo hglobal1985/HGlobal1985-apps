@@ -555,11 +555,11 @@ async function lookupFieldBatch(secret: string, field: string, subs: string[]): 
  * 整批預先讀（2026-12-09.5）：清單畫面要查很多位會員的獎銜、頭銜、頭像時，先呼叫這個一次查完放進記憶體快取（10 分鐘），
  * 之後照舊呼叫 lookupSharerRank／lookupSharerTitle／lookupAvatar 就會直接用快取，不再一位打一次。已在快取裡的不重查。
  */
-export async function prefetchMemberFields(secret: string | undefined, subs: string[], fields: ("rank" | "job_title" | "avatar")[]): Promise<void> {
+export async function prefetchMemberFields(secret: string | undefined, subs: string[], fields: ("rank" | "job_title" | "avatar" | "join_date")[]): Promise<void> {
   if (!secret) return;
   const ids = [...new Set(subs.filter(Boolean))];
   const now = Date.now();
-  const spec = { rank: "shr", job_title: "jt", avatar: "av" } as const;
+  const spec = { rank: "shr", job_title: "jt", avatar: "av", join_date: "jd" } as const;
   await Promise.all(
     fields.map(async (f) => {
       const need = ids.filter((id) => !((memo.get(`${spec[f]}:${id}`)?.until ?? 0) > now));
@@ -572,6 +572,10 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
         if (f === "rank") {
           if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
         } else if (f === "job_title") memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
+        else if (f === "join_date") {
+          const v = m?.fields?.join_date;
+          memo.set(`jd:${id}`, { value: typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "", until });
+        }
         else memo.set(`av:${id}`, { value: parseAvatar(m), until });
       }
     }),

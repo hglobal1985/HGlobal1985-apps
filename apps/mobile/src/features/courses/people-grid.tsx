@@ -1,8 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
+import { seniorityText } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -11,9 +13,10 @@ import { styles } from "./chapter-list";
 import { ListPager, usePaged } from "./list-pager";
 
 /**
- * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照、姓名、獎銜、職稱、中心、教材數量；教材多的排前面。
+ * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照、姓名、獎銜、職稱、中心、年資、教材堂數。
+ * **順序隨機**：每次點「人物」或重新進入都重新洗牌（杜杜龍 2026-12-07，不再教材多的排前面）。
  * **版面和「列表」一致（杜杜龍 2026-12-07）**：一人一列、同一份窄列樣式（chapter-list 的 styles）、一頁 20 位、同一個分頁（list-pager）；
- * 左邊人物封面照（圓形，高度和列表縮圖一樣），右邊第一行姓名（粗體）、第二行獎銜・職稱、第三行中心＋教材數量。
+ * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右下「N 堂」（不顯示幾門課）。
  * 點一列前往「認識他」個人頁（/people?name=，已綁定會員會自動顯示會員資料）。需登入。
  * 搜尋照全站規則：按搜尋一律切到「單元」搜尋，關掉搜尋再回到「人物」。
  */
@@ -27,40 +30,53 @@ export function PeopleGrid() {
   return <PeopleRows people={list.data.people} />;
 }
 
-function PeopleRows({ people }: { people: PersonCard[] }) {
+/** 洗牌（每次進入「人物」重新排一次）。 */
+function shuffled<T>(xs: T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+function PeopleRows({ people: raw }: { people: PersonCard[] }) {
   const { c } = useTheme();
+  // 每次點「人物」（畫面重新掛上）或回到課程頁（重新取得焦點）都重新洗牌；同一次瀏覽中換頁、重新讀取資料不會一直跳動。
+  const [order, setOrder] = useState(() => shuffled(raw.map((p) => p.key)));
+  const keys = raw.map((p) => p.key).join("|");
+  useFocusEffect(useCallback(() => setOrder(shuffled(keys.split("|"))), [])); // eslint-disable-line react-hooks/exhaustive-deps
+  const people = useMemo(() => {
+    const at = new Map(order.map((k, i) => [k, i]));
+    return [...raw].sort((a, b) => (at.get(a.key) ?? 1e9) - (at.get(b.key) ?? 1e9));
+  }, [raw, order]);
   const pg = usePaged(people, "people-list-top", (p) => p.key);
   return (
     <View>
       <View nativeID="people-list-top" />
       {pg.shown.map((p) => {
-        const who = [p.rankName, p.title].filter(Boolean).join("・");
-        const center = p.center ? centerTitle(p.center) : "";
+        const line2 = [p.title, p.center ? centerTitle(p.center) : "", seniorityText(p.joinDate)].filter(Boolean).join(" ");
         return (
           <Pressable
             key={p.key}
             accessibilityRole="button"
-            accessibilityLabel={`${p.name}${who ? `，${who}` : ""}${center ? `，${center}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
+            accessibilityLabel={`${p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.7 : 1 }]}
           >
             <PersonAvatar url={p.photoUrl} size={54} name={p.name} />
-            <View style={styles.mid}>
-              <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
-                {p.name}
+            <View style={[styles.mid, { justifyContent: "center" }]}>
+              <AppText variant="callout" numberOfLines={1}>
+                <AppText variant="callout" style={{ fontWeight: "800" }}>{p.name}</AppText>
+                {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>{` ${p.rankName}`}</AppText> : null}
               </AppText>
-              {who ? (
-                <AppText variant="caption" numberOfLines={2} style={{ color: c.accentText, fontWeight: "700" }}>
-                  {who}
-                </AppText>
-              ) : null}
               <View style={styles.meta}>
-                <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {center}
+                <AppText variant="caption" tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>
+                  {line2}
                 </AppText>
                 <View style={[styles.chip, { backgroundColor: c.accentSoft, marginTop: 0 }]}>
                   <Ionicons name="albums-outline" size={13} color={c.accentText} />
-                  <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{`${p.lessons} 堂・${p.courses} 門課`}</AppText>
+                  <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{`${p.lessons} 堂`}</AppText>
                 </View>
               </View>
             </View>
