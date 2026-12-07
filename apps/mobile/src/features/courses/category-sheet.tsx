@@ -25,6 +25,8 @@ export function matchesCats(x: { category: string }, sel: string[]): boolean {
 }
 
 const COLS = 3;
+/** 膠囊文字（杜杜龍 2026-12-07，手機／平板／電腦一致）：一列固定三個、所有膠囊同一個尺寸；字太長自動換行、縮小行高，最多兩行（不改膠囊大小）。 */
+const CHIP_TEXT = { flexShrink: 1, textAlign: "center" as const, fontSize: 14, lineHeight: 16 };
 const GAP = space.sm;
 
 /**
@@ -56,8 +58,6 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   const brandName = brands.find((b) => b.id === brandPick)?.name;
   const title = tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
-  // 品牌名稱較長（中文＋英文），一列兩個才看得到全名。
-  const cell2 = w ? Math.floor((w - GAP) / 2) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
       <AppText variant="headline" numberOfLines={2}>
@@ -73,7 +73,9 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
           onChange={setTab}
         />
       ) : null}
-      <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={styles.wrap} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
+      {/* 寬度量「捲動區裡面」：電腦版有捲軸時，外框寬度會多算捲軸那一條，一列三個會掉成兩個（杜杜龍 2026-12-07）。 */}
+      <ScrollView style={{ maxHeight: 360 }}>
+        <View style={styles.wrap} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
         {cell && tab === "cat"
           ? names.map((name) => {
               const on = sel.includes(name);
@@ -89,7 +91,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                   onPress={() => toggle(name)}
                   style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                 >
-                  <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
+                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                     {catLabel(name)}
                   </AppText>
                   <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted, opacity: dead ? 0.35 : 1 }}>
@@ -119,9 +121,9 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                       if (next) setSel([]); // 選了品牌＝清掉分類（二選一）
                       onBrand(next);
                     }}
-                    style={[styles.chip, { width: cell2 || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
+                    style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                   >
-                    <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
+                    <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                       {b.name}
                     </AppText>
                     <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted, opacity: dead ? 0.35 : 1 }}>
@@ -133,6 +135,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
             </View>
           </View>
         ) : null}
+        </View>
       </ScrollView>
       {/* 所有上拉選單一致：底部固定「關閉」鈕（在捲動區外面，不會因為捲動而消失；選擇已即時套用）。 */}
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
