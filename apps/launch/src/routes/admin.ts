@@ -20,9 +20,8 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/short-rule$/,
     async (ctx) => {
       requireSuperAdmin(ctx);
-      const [rule, series, courses, counts] = await Promise.all([
+      const [rule, courses, counts] = await Promise.all([
         readShortRule(ctx.db),
-        ctx.db.prepare("SELECT series, list_type AS listType FROM series_settings WHERE list_type <> 'mixed' ORDER BY series").all<{ series: string; listType: string }>(),
         ctx.db.prepare("SELECT id, title, series, list_type AS listType FROM courses WHERE list_type <> 'mixed' AND status <> 'archived' ORDER BY title").all<{ id: string; title: string; series: string; listType: string }>(),
         ctx.db.prepare("SELECT SUM(is_short = 1) AS shorts, SUM(short_manual = 1) AS manual FROM lessons").first<{ shorts: number | null; manual: number | null }>(),
       ]);
@@ -31,7 +30,6 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         defaultMinutes: SHORT_DEFAULT_MINUTES,
         shorts: counts?.shorts ?? 0,
         manual: counts?.manual ?? 0,
-        series: series.results.map((r) => ({ series: r.series, listType: listTypeOf(r.listType) })),
         courses: courses.results.map((r) => ({ id: r.id, title: r.title, series: r.series, listType: listTypeOf(r.listType) })),
       };
     },

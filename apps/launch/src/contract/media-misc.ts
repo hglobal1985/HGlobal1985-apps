@@ -179,3 +179,6 @@ export type ProfileForm = {
   hglobalCenterWords?: string[];
   hglobalCenterMessage?: string;
 };
+
+/** 設定 › 短網址「清單卡網址」（杜杜龍 2026-12-07：從教材卡基本資料移過來，只有超級管理員）。完整網址＝網域/seriesSlug/matUrl。 */
+export type ListUrlItem = { id: string; title: string; series: string; seriesSlug: string | null; matUrl: string | null };

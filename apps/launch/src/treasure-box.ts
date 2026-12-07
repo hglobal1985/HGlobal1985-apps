@@ -91,7 +91,7 @@ export async function ensureTreasureLinks(env: Env, only?: string): Promise<numb
     let block = blocks.find((x) => x.brand_id === b.id);
     if (!block) {
       block = { id: `${course}-${short()}`, brand_id: b.id, title: b.name };
-      await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, brand_id, categories, in_sheet, media_type) VALUES (?, ?, ?, ?, 'section', ?, '', 1, 'demo')").bind(block.id, course, ++max, b.name, b.id).run();
+      await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, brand_id, brand_ids, categories, in_sheet, media_type) VALUES (?, ?, ?, ?, 'section', ?, ?, '', 1, 'demo')").bind(block.id, course, ++max, b.name, b.id, b.id).run();
       made++;
     } else if (block.title !== b.name) await db.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(b.name, block.id).run();
     const cardId = brandCardId(b.id);

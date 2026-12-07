@@ -3,7 +3,6 @@ import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, HQ_UNIT, UNCATEGORIZED, RequestError, VIEW_SCOPE_LABEL, VIEW_SCOPES, type ViewScope, type CourseDetail, type InviteInfo, type ListType, type Rank } from "@/api/client";
-import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
 import { confirmSheet } from "@/features/confirm";
 import { centerTitle, dateTime, eventDays, ntd, parseLocal, placeText, toLocal } from "@/features/format";
 import { isSuperAdmin } from "@/lib/roles";
@@ -15,7 +14,7 @@ import { useSeriesSettings } from "@/features/courses/series-settings";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
 import { EditSheet } from "./edit-sheet";
-import { LIST_TYPE_LABEL, ListTypePicker } from "./list-type";
+import { ListTypePicker } from "./list-type";
 import { BrandField, CategoryField, HostField } from "./field-groups";
 import { ReviewDeskBlock } from "./review-desk";
 import { RosterSheet } from "./roster-sheet";
@@ -76,7 +75,7 @@ export function useCourseSave(course: CourseDetail, onSaved: (d: CourseDetail) =
 
 
 /** 可複選的圓角選項（分類、主辦單位）。值是「、」分隔文字。 */
-export function MultiChips({ options, value, onChange, counts }: { options: string[]; value: string; onChange: (v: string) => void; /** 各選項已有幾堂課（顯示在名稱後面）。 */ counts?: Record<string, number> }) {
+export function MultiChips({ options, value, onChange, counts, labels }: { options: string[]; value: string; onChange: (v: string) => void; /** 各選項已有幾堂課（顯示在名稱後面）。 */ counts?: Record<string, number>; /** 選項的顯示名稱（選項本身是編號時用，例如品牌）。 */ labels?: Record<string, string> }) {
   const { c } = useTheme();
   const cur = value.split(/[、,，]+/).map((v) => v.trim()).filter(Boolean);
   return (
@@ -93,7 +92,7 @@ export function MultiChips({ options, value, onChange, counts }: { options: stri
           >
             <Ionicons name={on ? "checkbox" : "square-outline"} size={20} color={on ? c.accent : c.textMuted} />
             <AppText variant="callout" style={{ color: on ? c.accentText : c.text, fontWeight: on ? "700" : "400" }}>
-              {counts ? `${x === HQ_UNIT ? x : centerTitle(x)}（${counts[x] ?? 0}）` : x}
+              {counts ? `${x === HQ_UNIT ? x : centerTitle(x)}（${counts[x] ?? 0}）` : (labels?.[x] ?? x)}
             </AppText>
           </Pressable>
         );
@@ -114,25 +113,19 @@ const same = (a: Record<string, unknown>, b: Record<string, unknown>) => JSON.st
 
 // ---------- 基本資料：名稱、主講人、分類、系列（封面顏色已刪除，無 EDM 時文字封面顏色自動隨機） ----------
 /** 基本資料欄位（杜杜龍 2026-11-17）：編輯面板「基本資料」與「新增課程」是同一組欄位，只在這裡維護。 */
-export type BasicsForm = { /** 課程清單類型（杜杜龍 2026-12-07：短片類／混合類／主題類；系列卡設定優先）。 */ listType: ListType; title: string; teacher: string; teacherRank: string; teacherTitle: string; category: string; series: string; brandId: string; /** 專區（只有超級管理員能改）。 */ zone: string };
-// 杜杜龍 2026-12-07 移除：「無（這門課沒有主講人、獎銜、職稱）」（主講人留空就是沒有）、「修改日期」（日期統一在「時間與地點」改）、「套裝課程」（不再使用）。舊資料保留不刪。
+export type BasicsForm = { /** 課程清單類型（杜杜龍 2026-12-07：短片類／混合類／主題類；只在教材卡設定）。 */ listType: ListType; title: string; category: string; series: string; /** 品牌（可複選，依勾選順序；第一個的 logo 當封面，杜杜龍 2026-12-07）。 */ brandIds: string[]; /** 專區（只有超級管理員能改）。 */ zone: string };
+// 杜杜龍 2026-12-07 移除：「主講人、獎銜、職稱」與「無」（一律在教材編輯逐一個別設定，資料庫欄位已刪除）、「修改日期」（日期統一在「時間與地點」改）、「套裝課程」（不再使用）。
 
 export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsForm; setF: React.Dispatch<React.SetStateAction<BasicsForm>> }) {
   const { member } = useSession();
   const isSuper = isSuperAdmin(member);
   const set = <K extends keyof BasicsForm>(k: K) => (v: BasicsForm[K]) => setF((x) => ({ ...x, [k]: v }));
-  const rankOptions = useRankOptions();
   const series = useApi<string[]>(isSuper ? "/admin/series" : null);
-  const seriesSettings = useSeriesSettings();
-  const seriesType = seriesSettings.listTypeOf(f.series);
   return (
     <>
       <Field label={"教材卡名稱（必填）"} value={f.title} onChange={set("title")} placeholder={isList ? "例如：美力之星精彩回顧" : "例如：翡翠達標班"} />
-      {/* 主講人留空＝這門課沒有主講人（杜杜龍 2026-12-07 移除「無」勾選；日期在「時間與地點」改）。 */}
-      <Field label="主講人" value={f.teacher} onChange={set("teacher")} placeholder="例如：王大明（選填，沒有就留空）" />
-      <RankTitleRow rank={f.teacherRank} title={f.teacherTitle} onRank={set("teacherRank")} onTitle={set("teacherTitle")} rankOptions={rankOptions} who="主講人" />
-      {/* 課程清單類型（杜杜龍 2026-12-07）：系列卡不是混合類時照系列、變灰。 */}
-      <ListTypePicker value={seriesType !== "mixed" ? seriesType : f.listType} onChange={set("listType")} locked={seriesType !== "mixed"} lockedHint={`這個系列（${f.series}）設為${LIST_TYPE_LABEL[seriesType]}，教材卡一律照系列。要改請到系列卡的設定，把「課程清單類型」改回混合類。`} />
+      {/* 課程清單類型（杜杜龍 2026-12-07）：只在教材卡設定（系列卡的設定已移除）。 */}
+      <ListTypePicker value={f.listType} onChange={set("listType")} />
       {/* 「短片專輯」勾選已併入「素材」（杜杜龍 2026-11-17）：素材的項目在「單元」頁一律歸類為短片。 */}
       {isSuper ? (
         <>
@@ -143,7 +136,7 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
         </>
       ) : null}
       <CategoryField collapsible value={f.category} onChange={set("category")} withInput />
-      <BrandField collapsible value={f.brandId} onChange={set("brandId")} />
+      <BrandField collapsible value={f.brandIds} onChange={set("brandIds")} />
     </>
   );
 }
@@ -151,50 +144,21 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
 function BasicsSheet({ course, onClose, onSaved }: SheetProps) {
   const { member } = useSession();
   const isSuper = isSuperAdmin(member);
-  const init: BasicsForm = { listType: course.listType ?? "mixed", title: course.title, teacher: course.teacher ?? "", teacherRank: course.teacherRank ?? "", teacherTitle: course.teacherTitle ?? "", category: course.category, series: course.series ?? "", brandId: course.brandId ?? "", zone: course.zone };
+  const init: BasicsForm = { listType: course.listType ?? "mixed", title: course.title, category: course.category, series: course.series ?? "", brandIds: course.brandIds ?? (course.brandId ? [course.brandId] : []), zone: course.zone };
   const [f, setF] = useState(init);
-  // 素材第二層短網址（杜杜龍 2026-11-17）：只有素材、只有超級管理員；系列那一層仍在「設定 > 短網址設定」集中管理。
-  const [matUrl, setMatUrl] = useState(course.matUrl ?? "");
+  // 「清單網址」已移到「設定 › 短網址」的「清單卡網址」（杜杜龍 2026-12-07）；課程編輯的「短網址」面板也能改。
   const [strip, setStrip] = useState(course.sheetStrip ?? ""); // 上拉選單要移除的文字（與系列卡同一個功能，杜杜龍 2026-12-06）
-  const links = useApi<{ kind: string; value: string; slug: string }[]>(course.isList && isSuper ? "/short-links" : null);
-  const seriesSlug = links.data?.find((l) => l.kind === "series" && l.value === (course.series || f.series))?.slug;
   const { save, busy, error, setError } = useCourseSave(course, onSaved);
   const submit = async () => {
     if (!f.title.trim()) return setError("請輸入教材卡名稱");
     const { series: _series, zone, ...rest } = f;
-    // 舊資料勾過「無主講人」的課，之後填了主講人就取消那個標記（主講人才會顯示）。
-    const speaker = course.noSpeaker && f.teacher.trim() ? { noSpeaker: false } : {};
-    const matBody = course.isList && isSuper && matUrl.trim().toLowerCase() !== (course.matUrl ?? "") ? { matUrl: matUrl.trim() } : {};
-    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...speaker, ...matBody, ...(strip.trim() !== (course.sheetStrip ?? "") ? { sheetStrip: strip.trim() } : {}) })) onClose();
+    if (await save({ ...(isSuper ? { ...rest, series: f.series, ...(zone !== init.zone ? { zone } : {}) } : rest), ...(strip.trim() !== (course.sheetStrip ?? "") ? { sheetStrip: strip.trim() } : {}) })) onClose();
   };
   return (
     <EditSheet
      
       title="基本資料"
-      onClose={onClose} onSave={submit} dirty={!same(init, f) || matUrl.trim().toLowerCase() !== (course.matUrl ?? "") || strip.trim() !== (course.sheetStrip ?? "")} busy={busy} error={error}>
-      {course.isList && isSuper ? (
-        <View style={{ gap: space.xs }}>
-          <Label>清單網址（只有超級管理員能設定）</Label>
-          {seriesSlug ? (
-            <>
-              <AppText variant="caption" tone="muted">
-                learn.hglobal1985.com/{seriesSlug}/
-              </AppText>
-              <Field label="" value={matUrl} onChange={(v) => setMatUrl(v.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="例如：2027-final（英文、數字、短橫線）" />
-              {matUrl ? (
-                <AppText variant="callout" style={{ fontWeight: "700" }}>
-                  完整網址：learn.hglobal1985.com/{seriesSlug}/{matUrl}
-                </AppText>
-              ) : null}
-              <AppText variant="caption" tone="muted">
-                同一個系列內不能重複；改名後舊網址仍然有效。
-              </AppText>
-            </>
-          ) : (
-            <NoticeBox text="這張教材卡還沒有系列短網址。請先把教材卡放進系列，並到「設定 › 短網址設定」替這個系列設定英文短網址，才能設定清單網址。" />
-          )}
-        </View>
-      ) : null}
+      onClose={onClose} onSave={submit} dirty={!same(init, f) || strip.trim() !== (course.sheetStrip ?? "")} busy={busy} error={error}>
       <BasicsFields isList={course.isList} f={f} setF={setF} />
       {course.isList ? null : <Field label="上拉選單要移除的文字（例如課程名稱；多個用「、」分開）" value={strip} onChange={setStrip} placeholder="例如：創客九力" />}
     </EditSheet>
@@ -543,7 +507,7 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
     <Card style={{ paddingVertical: 0 }}>
       {/* 短網址（杜杜龍 2026-11-26）：只有超級管理員看得到，設定頁的「短網址」照舊保留、兩邊同步。 */}
       {isSuperAdmin(member) ? <ListRow icon="link-outline" title="短網址" subtitle={`只有超級管理員才會顯示・${course.pagePath ? `/${course.pagePath}` : "設定系列、中心、分類的短網址"}`} onPress={() => onOpen("shortlink")} /> : null}
-      <ListRow icon="create-outline" title="基本資料" subtitle={[course.title, course.teacher && `主講 ${course.teacher}`, course.category, course.series && `系列 ${course.series}`].filter(Boolean).join("・")} onPress={() => onOpen("basics")} />
+      <ListRow icon="create-outline" title="基本資料" subtitle={[course.title, course.category, course.series && `系列 ${course.series}`].filter(Boolean).join("・")} onPress={() => onOpen("basics")} />
       {/* 清單卡沒有時間地點與費用（一律公開免費）。 */}
       <ListRow icon="calendar-outline" title="時間與地點" subtitle={when} onPress={() => onOpen("when")} />
       <ListRow icon="pricetag-outline" title="費用與審核" subtitle={priceText} onPress={() => onOpen("price")} />

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
-test("勾「無」：主講人、獎銜、職稱清空，不再用名稱產生網址", async () => {
+test("課程卡的主講人、獎銜、職稱、無主講人欄位已刪除（杜杜龍 2026-12-07）：資料表沒有這些欄位，舊 App 送來也忽略", async () => {
   const db = createTestDb();
   const env = { DB: db, DEMO_LOGIN: "on" } as never;
   const call = async (method: string, path: string, token: string, body?: unknown) => {
@@ -11,16 +11,14 @@ test("勾「無」：主講人、獎銜、職稱清空，不再用名稱產生�
     return { status: res.status, data: (await res.json()) as Record<string, unknown> };
   };
   const token = (await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env)).json() as { token: string }).token;
-  const urlOf = async (id: string) => (await db.prepare("SELECT url_name, teacher, teacher_rank, teacher_title, no_speaker FROM courses WHERE id = ?").bind(id).first<Record<string, unknown>>())!;
+  const cols = (await db.prepare("SELECT name FROM pragma_table_info('courses')").all<{ name: string }>()).results.map((r) => r.name);
+  for (const c of ["teacher", "teacher_rank", "teacher_title", "no_speaker"]) assert.ok(!cols.includes(c), `courses 不應該再有 ${c}`);
 
   const a = await call("POST", "/admin/courses", token, { title: "脂肪對身體的影響", noSpeaker: true, teacher: "王大明", teacherTitle: "講師", teacherRank: "gold" });
   assert.equal(a.status, 200);
-  const rowA = await urlOf(a.data.id as string);
-  assert.deepEqual([rowA.teacher, rowA.teacher_rank, rowA.teacher_title, rowA.no_speaker], ["", "", "", 1]);
-  assert.equal(rowA.url_name, null);
-  assert.equal(a.data.noSpeaker, true);
-
-  const c = await call("PATCH", `/admin/courses/${a.data.id}`, token, { noSpeaker: false, teacher: "王大明" });
+  assert.equal(a.data.speaker, "");
+  for (const k of ["teacher", "teacherRank", "teacherTitle", "noSpeaker"]) assert.equal(k in a.data, false);
+  const c = await call("PATCH", `/admin/courses/${a.data.id}`, token, { teacher: "王大明", title: "脂肪對身體的影響（新）" });
   assert.equal(c.status, 200);
-  assert.equal((await urlOf(a.data.id as string)).url_name, null);
+  assert.equal(c.data.speaker, "");
 });

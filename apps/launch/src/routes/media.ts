@@ -2,7 +2,7 @@
 import { reserveThumb, thumbUsage } from "../thumb-quota.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
 import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE, urlNameVariants } from "../short-links.ts";
-import { type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS } from "../contract.ts";
+import { type ListUrlItem, type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS } from "../contract.ts";
 import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
 import { centerKey, centerList } from "../central.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
@@ -13,7 +13,7 @@ import { isCoverKey, isKeyInUse, listInUseCards, listUnusedCovers, type InUseCar
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage, verifyAudioUrl } from "../media.ts";
 import { listMuxAssets, MuxApiError } from "../mux.ts";
-import { assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform } from "../api-core.ts";
+import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { mediaAlbumRoutes } from "./media-albums.ts";
 
@@ -614,6 +614,19 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
     },
   ],
   ["GET", /^\/admin\/short-links$/, async (ctx) => (requireSuperAdmin(ctx), listShortLinks(ctx))],
+  [
+    "GET",
+    /^\/admin\/list-urls$/,
+    async (ctx): Promise<ListUrlItem[]> => {
+      // 清單卡網址（網域/系列縮寫/卡片名稱）：設定 › 短網址集中管理（杜杜龍 2026-12-07 從教材卡基本資料移過來）。
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db
+        // 「清單卡」＝教材卡（舊的清單網址欄位出現在哪些卡，這裡就列哪些：同一個 MATERIAL_LIKE_SQL 判斷）。
+        .prepare(`SELECT courses.id, courses.title, courses.series, s.slug AS seriesSlug, courses.mat_url AS matUrl FROM courses LEFT JOIN short_links s ON s.kind = 'series' AND s.value = courses.series WHERE ${MATERIAL_LIKE_SQL} AND courses.status <> 'archived' ORDER BY courses.series = '', courses.series, (courses.event_start IS NULL OR courses.event_start = ''), courses.event_start, courses.title`)
+        .all<ListUrlItem>();
+      return results.map((r) => ({ ...r, series: r.series ?? "", seriesSlug: r.seriesSlug ?? null, matUrl: r.matUrl ?? null }));
+    },
+  ],
   [
     "PUT",
     /^\/admin\/short-links$/,

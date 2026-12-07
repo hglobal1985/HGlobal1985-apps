@@ -147,7 +147,7 @@ export function guessCenter(title: string, centers: string[]): string {
 }
 
 /** 銅章會議這類「課程播放清單」匯入的欄位不照抄（其餘全部照示範課程的設定，包含費用、獎銜、審核群組、誰能瀏覽…）。 */
-const NOT_COPIED = new Set(["id", "title", "subtitle", "teacher", "host_unit", "host_center_key", "event_start", "event_end", "created_at", "updated_at", "edited_by_name", "edited_at", "created_by_sub", "sort_order", "series_order", "edm_key", "cover_key", "cover_bg_id", "art_version", "cover_rect", "edm_view_y", "url_name", "status", "teacher_rank", "teacher_title", "mat_url"]);
+const NOT_COPIED = new Set(["id", "title", "subtitle", "host_unit", "host_center_key", "event_start", "event_end", "created_at", "updated_at", "edited_by_name", "edited_at", "created_by_sub", "sort_order", "series_order", "edm_key", "cover_key", "cover_bg_id", "art_version", "cover_rect", "edm_view_y", "url_name", "status", "teacher_rank", "teacher_title", "mat_url"]);
 
 /**
  * 播放清單 → 課程（杜杜龍 2026-11-19）：每支影片建一門課，設定照「示範課程」（job.course_id）複製；

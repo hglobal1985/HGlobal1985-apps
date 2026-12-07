@@ -12,7 +12,7 @@ import type { D1Database } from "../d1.ts";
  *   設定頁「重新掃描」時先預覽，手動改過而結果不同的會列出來，由杜杜龍選「保留」或「覆蓋」。
  *
  * 【課程清單類型】list_type：mixed 混合類（預設）、shorts 短片類、theme 主題類。
- * - 系列卡設定優先（不是混合類時，整個系列的教材卡都照系列）；否則看教材卡自己的設定。
+ * - 只在教材卡「基本資料」設定（杜杜龍 2026-12-07 移除系列卡的設定；原本系列的設定已由 0177 搬到底下每張教材卡）。
  * - 短片類：底下所有影片一律算短片（不看片長）；主題類：底下所有教材一律算主題。強制的勾勾在編輯面板變灰色、不能取消。
  */
 export const LIST_TYPES: ListType[] = ["shorts", "mixed", "theme"];
@@ -22,8 +22,8 @@ export const listTypeOf = (v: unknown): ListType => (v === "shorts" || v === "th
 export const SHORT_DEFAULT_MINUTES = 15;
 const KEY = "short_rule";
 
-/** 有效的課程清單類型（SQL；c＝courses 的別名）：系列不是混合類就用系列的，否則用教材卡自己的。 */
-export const effListTypeSql = (c: string) => `COALESCE(NULLIF((SELECT s.list_type FROM series_settings s WHERE s.series = ${c}.series AND ${c}.series <> ''), 'mixed'), ${c}.list_type)`;
+/** 有效的課程清單類型（SQL；c＝courses 的別名）：就是教材卡自己的設定（系列卡不再有這個設定，杜杜龍 2026-12-07）。 */
+export const effListTypeSql = (c: string) => `${c}.list_type`;
 
 /** 影片教材（可以是短片的教材）：章節或教材、不是自動多出的完整版、YouTube／Mux 且有來源。 */
 export const videoLessonSql = (l: string) => `(${l}.kind IN ('chapter', 'material') AND ${l}.is_full = 0 AND ${l}.media_type IN ('youtube', 'mux') AND ${l}.media_ref IS NOT NULL)`;

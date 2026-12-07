@@ -12,7 +12,7 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, Fold, Icon, LoadingView, NoticeBox, Screen, Section, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
-type Rule = { maxMinutes: number; defaultMinutes: number; shorts: number; manual: number; series: { series: string; listType: ListType }[]; courses: { id: string; title: string; series: string; listType: ListType }[] };
+type Rule = { maxMinutes: number; defaultMinutes: number; shorts: number; manual: number; courses: { id: string; title: string; series: string; listType: ListType }[] };
 type Item = { id: string; courseId: string; title: string; courseTitle: string; minutes: number; now: boolean; next: boolean; manual: boolean };
 type Preview = { maxMinutes: number; toOn: Item[]; toOff: Item[]; manual: Item[]; counts: { toOn: number; toOff: number; manual: number; shortsNow: number; shortsAfter: number } };
 
@@ -24,7 +24,7 @@ const MAX = 600;
  * ① 短片自動判斷：單一影片來源（YouTube／Mux）、片長未滿門檻（預設 15 分鐘）、不是同一支影片裁切成多段；新匯入的影片自動套用。
  *    管理員在教材編輯面板手動勾／取消「短片」後，自動規則就不改它。
  *    改門檻或要重新掃描全站：先「預覽」→ 列出會改到的教材，手動改過而結果不同的另外列出，選「保留」或「覆蓋」→ 輸入 ok 才執行。
- * ② 課程清單類型：列出目前設為短片類、主題類的系列卡與教材卡（在系列卡設定、教材卡基本資料修改）。
+ * ② 課程清單類型：列出目前設為短片類、主題類的教材卡（只在教材卡基本資料修改，杜杜龍 2026-12-07 移除系列卡的設定）。
  */
 export default function ShortRulesScreen() {
   const { c } = useTheme();
@@ -105,7 +105,7 @@ export default function ShortRulesScreen() {
 
   return (
     <Screen header={false}>
-      <NoticeBox text="這裡集中管理「教材自動分類」的規則：哪些教材自動算「短片」，以及目前設為短片類、主題類的系列卡與教材卡。改規則或重新掃描全站一定先預覽，手動改過的教材會另外問你要保留還是覆蓋，最後輸入 ok 才會執行。" />
+      <NoticeBox text="這裡集中管理「教材自動分類」的規則：哪些教材自動算「短片」，以及目前設為短片類、主題類的教材卡。改規則或重新掃描全站一定先預覽，手動改過的教材會另外問你要保留還是覆蓋，最後輸入 ok 才會執行。" />
 
       <Section title="短片自動判斷">
         <Card style={{ gap: space.sm }}>
@@ -113,7 +113,7 @@ export default function ShortRulesScreen() {
           <AppText variant="callout">① 只有一個影片來源（YouTube 或 Mux 影片；音檔不算）</AppText>
           <AppText variant="callout">② 片長未滿下面設定的分鐘數</AppText>
           <AppText variant="callout">③ 不是「同一支影片裁切成好幾段」的其中一段</AppText>
-          <AppText variant="caption" tone="muted">新匯入、上傳或換了影片的教材會自動判斷（最慢 10 分鐘）。管理員在教材編輯面板手動勾選或取消「短片」後，自動規則就不會再改它。系列卡或教材卡設為「短片類」的，底下影片一律算短片（不看片長）。</AppText>
+          <AppText variant="caption" tone="muted">新匯入、上傳或換了影片的教材會自動判斷（最慢 10 分鐘）。管理員在教材編輯面板手動勾選或取消「短片」後，自動規則就不會再改它。教材卡設為「短片類」的，底下影片一律算短片（不看片長）。</AppText>
           <AppText variant="callout" style={{ fontWeight: "700" }}>
             片長門檻（未滿幾分鐘算短片）
           </AppText>
@@ -186,27 +186,10 @@ export default function ShortRulesScreen() {
 
       <Section title="課程清單類型">
         <Card style={{ gap: space.sm }}>
-          <AppText variant="callout">短片類：底下影片一律算「短片」；主題類：底下教材一律算「主題」；其他都是混合類（每個教材各自判斷）。系列卡的設定優先於教材卡。</AppText>
-          <AppText variant="caption" tone="muted">修改方式：系列卡在系列頁的「系列設定」；教材卡在「教材卡設定 › 基本資料」。</AppText>
+          <AppText variant="callout">短片類：底下影片一律算「短片」；主題類：底下教材一律算「主題」；其他都是混合類（每個教材各自判斷）。</AppText>
+          <AppText variant="caption" tone="muted">修改方式：在「教材卡設定 › 基本資料」（只在教材卡設定，系列卡沒有這個設定）。</AppText>
         </Card>
-        <Fold title={`系列卡（${data.series.length}）`} defaultOpen>
-          {data.series.length ? (
-            data.series.map((x) => (
-              <Pressable key={x.series} accessibilityRole="link" accessibilityLabel={`系列 ${x.series}`} onPress={() => router.push({ pathname: "/series/[name]", params: { name: x.series } })} style={[styles.item, { borderColor: c.border }]}>
-                <AppText variant="callout" style={{ flex: 1 }} numberOfLines={2}>
-                  {x.series}
-                </AppText>
-                <View style={[styles.tag, { backgroundColor: c.surfaceMuted }]}>
-                  <AppText variant="caption" style={{ fontWeight: "700" }}>{LIST_TYPE_LABEL[x.listType]}</AppText>
-                </View>
-                <Icon name="chevron-forward" size={18} color={c.textMuted} />
-              </Pressable>
-            ))
-          ) : (
-            <AppText variant="caption" tone="muted">沒有系列卡設為短片類或主題類。</AppText>
-          )}
-        </Fold>
-        <Fold title={`教材卡（${data.courses.length}）`}>
+        <Fold title={`教材卡（${data.courses.length}）`} defaultOpen>
           {data.courses.length ? (
             data.courses.map((x) => (
               <Pressable key={x.id} accessibilityRole="link" accessibilityLabel={`教材卡 ${x.title}`} onPress={() => router.push({ pathname: "/course/[id]", params: { id: x.id } })} style={[styles.item, { borderColor: c.border }]}>

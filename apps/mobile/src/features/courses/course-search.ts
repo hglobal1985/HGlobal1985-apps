@@ -47,13 +47,13 @@ export function buildSearchIndex(courses: CourseSummary[], lessons: SearchLesson
   const lessonHay = new Map<string, string>();
   for (const c of courses) {
     // 搜尋範圍也含「主辦中心、主辦／指導單位、分類、品牌」與「EDM」關鍵字（有 EDM 海報的課程；杜杜龍 2026-11-24：搜「新竹 EDM」不可沒有結果）。
-    const parts: string[] = [c.title, c.series, c.teacher, c.teacherRankName, c.teacherTitle, c.hostCenter, c.hostUnit, c.guidanceUnit, c.category, c.brandName ?? "", c.edmUrl ? "EDM 海報" : ""];
+    const parts: string[] = [c.title, c.series, c.speaker, c.speakerRankName, c.speakerTitle, c.hostCenter, c.hostUnit, c.guidanceUnit, c.category, (c.brandNames ?? []).join(" ") || (c.brandName ?? ""), c.edmUrl ? "EDM 海報" : ""];
     const courseParts: string[] = [...parts];
     add("課程", c.title);
     add("系列", c.series);
-    add("主講人", c.teacher);
-    add("獎銜", c.teacherRankName);
-    add("職稱", c.teacherTitle);
+    add("主講人", c.speaker);
+    add("獎銜", c.speakerRankName);
+    add("職稱", c.speakerTitle);
     for (const d of [c.eventStart, c.eventEnd]) {
       parts.push(...dateForms(d));
       courseParts.push(...dateForms(d));

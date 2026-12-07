@@ -5,7 +5,7 @@ import type { D1PreparedStatement } from "../d1.ts";
 import { TranscribeError, transcribeNext, transcriptView } from "../transcribe.ts";
 import { DEFAULT_FIELDS, OTHER as EDM_OTHER, loadFields, normalizeFields, saveFields, structurePending, structureStats } from "../edm-structure.ts";
 import { AI_MODELS, AiStopped, loadSelection } from "../ai-models.ts";
-import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, ensureMatUrl, blockBrand, blockCats, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
+import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, ensureMatUrl, brandIdsFrom, blockCats, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { adminLessonRoutes } from "./admin-lessons.ts";
 import { adminBrandSeriesRoutes } from "./admin-brands-series.ts";
@@ -207,7 +207,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/courses\/([\w-]+)\/lessons$/,
     async (ctx, [courseId]) => {
       const admin = await requireCourseManager(ctx, courseId);
-      const body = await readJson<{ title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; eventDate?: unknown; kind?: unknown; isSpeaker?: unknown; isSummary?: unknown; inSheet?: unknown; brandId?: unknown; categories?: unknown }>(ctx.req);
+      const body = await readJson<{ title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; eventDate?: unknown; kind?: unknown; isSpeaker?: unknown; isSummary?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown }>(ctx.req);
       const isList = await isListCourse(ctx, courseId);
       const kind = body.kind === "section" ? "section" : body.kind === "material" ? "material" : "chapter";
       const sharer = typeof body.sharer === "string" ? body.sharer.trim().slice(0, 60) : "";
@@ -238,12 +238,13 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
           shift.push(...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(-r.position - 1, r.id)), ...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(r.position + 1, r.id)));
         }
       }
+      const blockBrands = kind === "section" ? ((await brandIdsFrom(ctx, body)) ?? []) : []; // 區塊品牌可複選（杜杜龍 2026-12-07）
       await ctx.db.batch([
         ...shift,
         ...(speaker ? [ctx.db.prepare("UPDATE lessons SET is_speaker = 0 WHERE course_id = ? AND kind = 'chapter'").bind(courseId)] : []),
         ...(summaryNew ? [ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND kind = 'chapter'").bind(courseId)] : []),
         ...(full ? [ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(course.maxpos + 1, full.id)] : []),
-        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind, is_speaker, is_summary, brand_id, categories, in_sheet) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'demo', ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, insertAt, title || "主講人", sharer, sharerRank, sharerTitle, eventDate, 0, kind, speaker ? 1 : 0, summaryNew ? 1 : 0, kind === "section" ? await blockBrand(ctx, body.brandId) : null, kind === "section" ? blockCats(body.categories) : "", kind === "section" && body.inSheet === false ? 0 : 1),
+        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind, is_speaker, is_summary, brand_id, brand_ids, categories, in_sheet) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'demo', ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, insertAt, title || "主講人", sharer, sharerRank, sharerTitle, eventDate, 0, kind, speaker ? 1 : 0, summaryNew ? 1 : 0, blockBrands[0] ?? null, blockBrands.join(","), kind === "section" ? blockCats(body.categories) : "", kind === "section" && body.inSheet === false ? 0 : 1),
         audit(ctx.db, admin.sub, "lesson.create", "lesson", id, `${kind}:${title}`),
       ]);
       if (kind !== "section") await notifyNewContent(ctx, courseId, kind === "material" ? "教材" : "章節");

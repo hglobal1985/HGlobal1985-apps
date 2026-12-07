@@ -19,7 +19,7 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
   const list = listProp; // 杜杜龍 2026-11-20：新增只有一種「教材卡」，沒有右上角的切換（list 只剩內部舊流程使用）
   const isHq = member?.role === "admin";
   const isSuper = isSuperAdmin(member);
-  const [f, setF] = useState<BasicsForm>({ listType: "mixed", title: "", teacher: "", teacherRank: "", teacherTitle: "", category: "", series: defaultSeries ?? "", brandId: "", zone: listProp ? "amway_material" : "hglobal" });
+  const [f, setF] = useState<BasicsForm>({ listType: "mixed", title: "", category: "", series: defaultSeries ?? "", brandIds: [], zone: listProp ? "amway_material" : "hglobal" });
   const [host, setHost] = useState(isHq ? (defaultCenter ?? HQ_UNIT) : (member?.courseRights?.center ?? member?.center ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +30,8 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
     try {
       const { zone: _z, ...fRest } = f;
       const body: Record<string, unknown> = list
-        ? { isList: true, title: f.title.trim(), category: f.category, brandId: f.brandId, ...(isSuper ? { series: f.series.trim(), zone: f.zone } : {}) }
-        : { ...fRest, ...(isSuper ? { zone: f.zone } : {}), title: f.title.trim(), teacher: f.teacher.trim(), teacherTitle: f.teacherTitle.trim(), ...(isSuper ? { series: f.series.trim() } : { series: undefined }) };
+        ? { isList: true, title: f.title.trim(), category: f.category, brandIds: f.brandIds, ...(isSuper ? { series: f.series.trim(), zone: f.zone } : {}) }
+        : { ...fRest, ...(isSuper ? { zone: f.zone } : {}), title: f.title.trim(), ...(isSuper ? { series: f.series.trim() } : { series: undefined }) };
       if (isHq) Object.assign(body, { hostUnit: host }); // 指導單位預設不勾（不建議勾選），建好後要的話到進階設定勾
       const d = await api<CourseDetail>("POST", "/admin/courses", body);
       invalidate();
@@ -44,7 +44,7 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
     }
   };
   return (
-    <EditSheet title="新增教材卡" onClose={onClose} onSave={submit} saveLabel="建立" dirty={!!f.title.trim() || !!f.teacher.trim()} busy={busy} error={error}>
+    <EditSheet title="新增教材卡" onClose={onClose} onSave={submit} saveLabel="建立" dirty={!!f.title.trim()} busy={busy} error={error}>
       <BasicsFields isList={list} f={f} setF={setF} />
       <HostField title={list ? "建立單位" : "主辦中心"} value={host} fixed={host} onChange={setHost} />
       <AppText variant="caption" tone="muted">

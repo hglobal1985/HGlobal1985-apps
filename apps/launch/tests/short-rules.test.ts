@@ -5,7 +5,7 @@ import { syncAutoShorts } from "../src/core/short-rules.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
-type Course = { id: string; listType: string; seriesListType: string | null; isShorts: boolean; lessons: { id: string; title: string; isShort?: boolean; shortManual?: boolean }[] };
+type Course = { id: string; listType: string; isShorts: boolean; lessons: { id: string; title: string; isShort?: boolean; shortManual?: boolean }[] };
 type Idx = { lessons: { id: string; isShorts: boolean; isSpeaker: boolean }[] };
 
 function setup() {
@@ -64,7 +64,7 @@ test("短片自動規則：單一影片、未滿 15 分鐘才算；裁切成多�
   assert.equal(idx.find((x) => x.id === long), undefined, "混合類的一般教材卡，不是短片的教材不進單元索引");
 });
 
-test("課程清單類型：系列設定優先；短片類底下影片一律是短片、主題類底下一律是主題", async () => {
+test("課程清單類型只在教材卡設定（系列卡沒有）；短片類底下影片一律是短片、主題類底下一律是主題", async () => {
   const s = setup();
   const admin = await s.login("demo-admin");
   const a = await makeCourse(s, admin, "系列裡的課", { series: "短片系列" });
@@ -74,22 +74,21 @@ test("課程清單類型：系列設定優先；短片類底下影片一律是�
   let idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
   assert.equal(idx.find((x) => x.id === longA), undefined, "還是混合類：40 分以上不是短片");
   assert.equal(idx.find((x) => x.id === vb)?.isSpeaker, true, "教材卡自己設主題類");
-  // 系列設成短片類（只有超級管理員能改）
-  assert.equal((await s.call("PUT", "/admin/series-settings", admin, { series: "短片系列", listType: "shorts" })).status, 200);
-  const settings = (await s.call<{ series: string; listType: string }[]>("GET", "/series-settings")).data;
-  assert.equal(settings.find((x) => x.series === "短片系列")?.listType, "shorts");
+  // 系列卡不再有清單類型：送了也不會改，也不會回傳
+  await s.call("PUT", "/admin/series-settings", admin, { series: "短片系列", listType: "shorts" });
+  const settings = (await s.call<Record<string, unknown>[]>("GET", "/series-settings")).data;
+  assert.equal("listType" in (settings.find((x) => x.series === "短片系列") ?? {}), false);
+  idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
+  assert.equal(idx.find((x) => x.id === longA), undefined, "系列送 shorts 沒有作用");
+  // 教材卡設短片類：不看片長
+  await s.call("PATCH", `/admin/courses/${a}`, admin, { listType: "shorts" });
   idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
   assert.equal(idx.find((x) => x.id === longA)?.isShorts, true, "短片類：不看片長");
   const ca = (await s.call<Course>("GET", `/courses/${a}`, admin)).data;
-  assert.equal(ca.seriesListType, "shorts");
+  assert.equal(ca.listType, "shorts");
   assert.equal(ca.isShorts, true);
-  // 系列優先：教材卡自己設主題類，系列是短片類 → 照系列
+  // 改成主題類
   await s.call("PATCH", `/admin/courses/${a}`, admin, { listType: "theme" });
-  idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
-  assert.equal(idx.find((x) => x.id === longA)?.isShorts, true);
-  assert.equal(idx.find((x) => x.id === longA)?.isSpeaker, false);
-  // 系列改回混合類 → 教材卡自己的主題類生效
-  await s.call("PUT", "/admin/series-settings", admin, { series: "短片系列", listType: "mixed" });
   idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
   assert.equal(idx.find((x) => x.id === longA)?.isSpeaker, true);
   assert.equal(idx.find((x) => x.id === longA)?.isShorts, false);

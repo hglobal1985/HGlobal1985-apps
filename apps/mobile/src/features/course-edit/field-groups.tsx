@@ -1,4 +1,4 @@
-import { Chips, Field, FormBlock, NoticeBox } from "@/ui";
+import { Field, FormBlock, NoticeBox } from "@/ui";
 import { useSession } from "@/state/session";
 import type { CourseSummary } from "@/api/client";
 import { HQ_UNIT } from "@/api/client";
@@ -11,13 +11,18 @@ import { AppText } from "@/ui";
  * 課程基本資料、新增課程／清單、區塊編輯，凡是要選「品牌」「分類」都用這裡的元件；要改版面只改這個檔案。
  */
 
-/** 品牌（單選）：標題列＋直接列出所有品牌，沒有展開／收起。 */
-export function BrandField({ value, onChange, collapsible }: { value: string; onChange: (id: string) => void; collapsible?: boolean }) {
+/**
+ * 品牌（可複選，杜杜龍 2026-12-07 全站適用：課程卡、清單卡、區塊、系列套用都用這一個）。
+ * 依點選順序記錄；沒上傳封面時，用「第一個」品牌的 logo 當封面。全部取消＝沒有品牌。
+ */
+export function BrandField({ value, onChange, collapsible }: { value: string[]; onChange: (ids: string[]) => void; collapsible?: boolean }) {
   const brands = useApi<{ id: string; name: string }[]>("/brands");
   if (!brands.data?.length) return null;
+  const labels = Object.fromEntries(brands.data.map((b) => [b.id, b.name]));
+  const first = value[0] ? labels[value[0]] : undefined;
   return (
-    <FormBlock collapsible={collapsible} title="品牌" hint="單選；沒上傳封面時，用品牌 logo 當封面">
-      <Chips label="品牌" options={[{ key: "", label: "無" }, ...brands.data.map((b) => ({ key: b.id, label: b.name }))]} value={value} onChange={onChange} />
+    <FormBlock collapsible={collapsible} title="品牌" hint={`可複選；沒上傳封面時，用第一個品牌的 logo 當封面${first ? `（目前：${first}）` : ""}`}>
+      <MultiChips options={brands.data.map((b) => b.id)} labels={labels} value={value.join("、")} onChange={(v) => onChange(v.split("、").filter(Boolean))} />
     </FormBlock>
   );
 }

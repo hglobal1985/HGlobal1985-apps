@@ -68,7 +68,7 @@ export function LessonSheet({ course, lesson, onClose }: { course: CourseDetail;
 
 /**
  * 清單的「區塊」新增與編輯（杜杜龍 2026-11-18，由原本的「分類標題」升級）：區塊名稱、「顯示在上拉選單」勾選（預設勾選）；
- * 勾選後出現封面（上傳；沒上傳就用品牌 logo）、品牌（單選）、分類（可複選）。區塊底下（到下一個區塊之前）的教材屬於這個區塊，學員點區塊標題可收合。
+ * 勾選後出現封面（上傳；沒上傳就用品牌 logo）、品牌（可複選，杜杜龍 2026-12-07）、分類（可複選）。區塊底下（到下一個區塊之前）的教材屬於這個區塊，學員點區塊標題可收合。
  * 沒傳 lesson＝新增（加在最後面，之後可用上下移動調整位置）；封面要區塊建立後才能上傳。
  */
 export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseDetail; lesson?: Lesson; onClose: () => void }) {
@@ -76,18 +76,18 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
   const { invalidate } = useSession();
   const [title, setTitle] = useState(lesson?.coverTitle ?? lesson?.title ?? "");
   const [inSheet, setInSheet] = useState(lesson ? lesson.inSheet !== false : true);
-  const [brandId, setBrandId] = useState(lesson?.brandId ?? "");
+  const [brandIds, setBrandIds] = useState<string[]>(lesson?.brandIds ?? (lesson?.brandId ? [lesson.brandId] : []));
   const [cats, setCats] = useState(lesson?.categories ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = !lesson || title.trim() !== (lesson.coverTitle ?? lesson.title) || inSheet !== (lesson.inSheet !== false) || brandId !== (lesson.brandId ?? "") || cats !== (lesson.categories ?? "");
+  const dirty = !lesson || title.trim() !== (lesson.coverTitle ?? lesson.title) || inSheet !== (lesson.inSheet !== false) || brandIds.join(",") !== (lesson.brandIds ?? (lesson.brandId ? [lesson.brandId] : [])).join(",") || cats !== (lesson.categories ?? "");
   const submit = async () => {
     const clean = title.replace(/\r/g, "").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{2,}/g, "\n").trim(); // 換行最多一行、去掉換行前後空白
     if (!clean) return setError("請輸入區塊名稱");
     setBusy(true);
     setError(null);
     try {
-      const body = { title: clean, inSheet, brandId: inSheet ? brandId : "", categories: inSheet ? cats : "" };
+      const body = { title: clean, inSheet, brandIds: inSheet ? brandIds : [], categories: inSheet ? cats : "" };
       if (lesson) await api("PATCH", `/admin/lessons/${lesson.id}`, body);
       else await api("POST", `/admin/courses/${course.id}/lessons`, { kind: "section", ...body });
       invalidate();
@@ -113,7 +113,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
           {lesson ? (
             <View style={{ gap: space.xs }}>
               <AppText variant="callout" tone="muted">
-                區塊封面（沒上傳時，用下面選的品牌 logo）
+                區塊封面（沒上傳時，用下面第一個品牌的 logo）
               </AppText>
               <LessonArt lesson={lesson} onChanged={invalidate} />
             </View>
@@ -122,7 +122,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
               區塊封面要等區塊建立後，再按區塊旁的鉛筆上傳；沒上傳時，有選品牌就用品牌 logo。
             </AppText>
           )}
-          <BrandField value={brandId} onChange={setBrandId} />
+          <BrandField value={brandIds} onChange={setBrandIds} />
           <CategoryField value={cats} onChange={setCats} />
         </>
       ) : null}
@@ -165,7 +165,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
                     {`📂 ${head.title}`}
                   </AppText>
                   <AppText variant="caption" tone="muted" numberOfLines={1}>
-                    {[head.inSheet === false ? "不顯示在上拉選單" : "顯示在上拉選單", head.brandName ?? "", head.categories ?? ""].filter(Boolean).join("·")}
+                    {[head.inSheet === false ? "不顯示在上拉選單" : "顯示在上拉選單", (head.brandNames ?? []).join("、") || (head.brandName ?? ""), head.categories ?? ""].filter(Boolean).join("·")}
                   </AppText>
                 </Pressable>
                 <IconButton icon="arrow-up" label="區塊上移" onPress={gi > 0 && realIdx > 0 ? () => onMoveBlock(groups, gi, gi - 1) : undefined} disabled={busy} />

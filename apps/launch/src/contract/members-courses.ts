@@ -97,7 +97,7 @@ export const UNCATEGORIZED = "未分類";
 /** 系列的設定（標題只改顯示，不動識別名稱 series）。 */
 /** 課程清單類型（杜杜龍 2026-12-07）：shorts 短片類、mixed 混合類（預設）、theme 主題類。 */
 export type ListType = "mixed" | "shorts" | "theme";
-export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 課程清單類型（不是 mixed＝整個系列的教材卡都照它）。 */ listType: ListType; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string };
+export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝日期（預設）、name＝教材名稱。 */ sheetTitle: "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string };
 
 export type EnrollmentState = "opened" | "pending" | null;
 
@@ -132,13 +132,11 @@ export type CourseSummary = {
   id: string;
   title: string;
   subtitle: string;
-  teacher: string;
-  /** 主講人的獎銜（中央獎銜代碼，沒填為空字串）與顯示名稱、職稱。 */
-  teacherRank: string;
-  teacherRankName: string;
-  teacherTitle: string;
-  /** 勾了「無」：沒有主講人、獎銜、職稱（畫面隱藏這三個欄位）。 */
-  noSpeaker: boolean;
+  /** 主講人（唯讀）：第一個有填主講人的教材的主講人、職稱、獎銜名稱；沒有就是空字串。
+   *  課程卡自己的「主講人、獎銜、職稱」欄位已刪除（杜杜龍 2026-12-07：一律在教材編輯逐一個別設定）。 */
+  speaker: string;
+  speakerTitle: string;
+  speakerRankName: string;
   /** 套裝課程（杜杜龍 2026-11-19）：只是分類篩選用途，不改變版面與功能；日期區間 7 天以上時編輯畫面會自動勾選。 */
   isPackage: boolean;
   category: string;
@@ -152,14 +150,17 @@ export type CourseSummary = {
   /** 有上傳教材：任何一堂（章節或其他教材）設了影音來源，或有附件。「寰宇教育中心」清單的排序只算這樣的課程。 */
   hasMaterial: boolean;
   /** 品牌（杜杜龍 2026-11-18，獨立於分類）：brand_logos 的 id 與名稱。 */
+  /** 第一個品牌（封面 logo 用）；完整的複選清單在 brandIds／brandNames（杜杜龍 2026-12-07 品牌改可複選）。 */
   brandId: string | null;
   brandName: string | null;
+  brandIds: string[];
+  brandNames: string[];
   /** 所屬專區（杜杜龍 2026-11-18）。 */
   zone: Zone;
   /** 選了品牌、且沒有手動上傳封面時才有：logo 圖、底色、底圖。 */
   brand: BrandCover | null;
   /** 清單類別：勾了「顯示在上拉選單」的區塊（杜杜龍 2026-11-18）；課程類別永遠是空陣列。 */
-  blocks: { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null }[];
+  blocks: { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; brandIds: string[] }[];
   /** 系列內的手動順序（0＝還沒排過；沒排過的新卡自動排最前面）。 */
   seriesOrder: number;
   /** 在系列頁隱藏（杜杜龍 2026-11-19）：只是不在系列頁顯示，仍可用網址、搜尋、單元找到。 */
@@ -209,11 +210,10 @@ export type CourseSummary = {
   blockPhotos: boolean;
   /** 中心課程：只在「寰宇教育中心」頁出現，不在「全部課程」出現。 */
   centerCourse: boolean;
-  /** 有效的課程清單類型是「短片類」（舊欄位相容；新程式看 listType／seriesListType）。 */
+  /** 課程清單類型是「短片類」（舊欄位相容；新程式看 listType）。 */
   isShorts: boolean;
-  /** 課程清單類型（杜杜龍 2026-12-07）：教材卡自己的設定；系列卡的設定不是 mixed 時以系列為準。 */
+  /** 課程清單類型（杜杜龍 2026-12-07）：只在教材卡「基本資料」設定（系列卡不再有這個設定）。 */
   listType: ListType;
-  seriesListType: ListType;
   /** 清單卡（杜杜龍 2026-11-16）：只有「其他教材」，沒有章節、時間地點、費用、主講人；影片教材在 App 內播放並計入學習進度。 */
   isList: boolean;
   /** 課程唯一網址路徑（系列縮寫/編號 或 中心縮寫/編號）；沒有時為 null，用 /course/流水號。 */
@@ -323,6 +323,9 @@ export type Lesson = {
   categories?: string;
   brandId?: string | null;
   brandName?: string | null;
+  /** 區塊的品牌（可複選，依勾選順序；brandId＝第一個）。 */
+  brandIds?: string[];
+  brandNames?: string[];
   brand?: BrandCover | null;
   /** 章節自己的封面：橫式 16:9（清單縮圖）與直式；沒設定為 null（改用課程封面）。 */
   coverUrl?: string | null;
@@ -428,7 +431,7 @@ export type Roster = {
 };
 /** 系列「套用到全系列課程」（杜杜龍 2026-11-20）：可以套用的欄位（鍵＝課程儲存 API 的欄位名），依課程設定的大項分組；新增欄位只加在這一張表。 */
 export const SERIES_APPLY_GROUPS = [
-  { key: "basics", label: "基本資料", fields: ["category", "brandId"] }, // 「套裝課程」杜杜龍 2026-12-07 移除不再使用
+  { key: "basics", label: "基本資料", fields: ["category", "brandIds"] }, // 「套裝課程」杜杜龍 2026-12-07 移除不再使用
   { key: "when", label: "時間與地點", fields: ["location", "locationNone", "isOnline"] },
   { key: "price", label: "費用與審核", fields: ["priceTwd", "priceTba", "diamondFree"] },
   { key: "enroll", label: "報名資格條件", fields: ["viewScope", "minRankCode", "allowPresident", "inviteOnly", "inviteCode"] },

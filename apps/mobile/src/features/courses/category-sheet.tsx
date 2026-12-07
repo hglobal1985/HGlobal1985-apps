@@ -53,7 +53,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
     if (next.length) setBrandPick(null); // 選了分類＝清掉品牌（二選一；清除由 onApply 那邊一起處理）
     onApply(next);
   };
-  const brandLessons = (id: string) => courses.filter((x) => x.brandId === id).reduce((n, x) => n + x.lessonCount, 0);
+  const brandLessons = (id: string) => courses.filter((x) => (x.brandIds ?? []).includes(id) || x.brandId === id).reduce((n, x) => n + x.lessonCount, 0);
   const toggle = (name: string) => change(sel.includes(name) ? sel.filter((v) => v !== name) : name === NONE ? [NONE] : [...sel, name]);
   const brandName = brands.find((b) => b.id === brandPick)?.name;
   const title = tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
