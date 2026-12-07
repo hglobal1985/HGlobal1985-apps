@@ -7,6 +7,7 @@ import { type SharerRow } from "@/features/sharers/bind-row";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
+import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useApi, useSession } from "@/state/session";
@@ -33,6 +34,8 @@ export default function SharersScreen() {
   const { c } = useTheme();
   // 分類標籤（杜杜龍 2026-12-07）：拿掉「全部」，新增「已綁定」；預設「教材最多」（＝全部，依教材數排序）。
   const [filter, setFilter] = useState<"most" | "unbound" | "bound">("most");
+  const [q, setQ] = useState(""); // 搜尋（杜杜龍 2026-12-07：打字就自動顯示關聯詞）
+  const [qFocus, setQFocus] = useState(false);
   // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
   const [done, setDone] = useState<Set<string>>(new Set());
   const reload = () => list.reload();
@@ -87,7 +90,13 @@ export default function SharersScreen() {
 
   const all = list.data?.sharers ?? [];
   const byLessons = [...all].sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
-  const rows = filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons;
+  // 搜尋比對：分享者名字、綁定會員的名字、短網址代碼（不分大小寫、忽略空白）。
+  const norm = (v: string) => v.toLowerCase().replace(/\s+/g, "");
+  const nq = norm(q);
+  const wordsOf = (r: (typeof all)[number]) => [r.name, r.link?.memberName ?? "", r.code ?? "", r.tempCode ?? ""].filter(Boolean);
+  const hit = (r: (typeof all)[number]) => !nq || wordsOf(r).some((w) => norm(w).includes(nq));
+  const rows = (filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons).filter(hit);
+  const sugg = nq && qFocus ? [...new Set(byLessons.flatMap(wordsOf).filter((w) => norm(w).includes(nq) && w !== q))].slice(0, 50) : [];
   const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
   return (
@@ -128,11 +137,13 @@ export default function SharersScreen() {
           ))}
         </View>
         <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }, { key: "bound", label: "已綁定" }]} />
+        <SuggestField value={q} onChange={setQ} onFocusChange={setQFocus} accessibilityLabel="搜尋分享者" placeholder="搜尋分享者名字、會員名字或短網址代碼" />
+        <SuggestList list={sugg} q={q} onPick={(v) => { setQ(v); setQFocus(false); }} />
       </Section>
       <Section title={`${filter === "bound" ? "已綁定的分享者" : filter === "unbound" ? "未綁定的分享者" : "所有分享者"}（${rows.length}）`}>
         {list.loading && !list.data ? <LoadingView /> : null}
         {list.error ? <AppText tone="danger">{list.error}</AppText> : null}
-        {list.data && !rows.length ? <EmptyState icon="people-outline" title={filter === "bound" ? "還沒有綁定會員的分享者" : filter === "unbound" ? "全部都綁定好了" : "還沒有任何分享者"} /> : null}
+        {list.data && !rows.length ? <EmptyState icon="people-outline" title={nq ? `找不到「${q.trim()}」` : filter === "bound" ? "還沒有綁定會員的分享者" : filter === "unbound" ? "全部都綁定好了" : "還沒有任何分享者"} /> : null}
         {rows.map((r) => (
           <Card key={r.key} style={{ gap: space.xs }}>
             <View style={styles.head}>
