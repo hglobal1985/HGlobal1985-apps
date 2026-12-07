@@ -216,7 +216,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
       <SemanticExtras items={eng.extras} big />
     </View>
   ) : undefined;
-  const renderRow = (item: Row) => item.chapter ? <ElderChapterRow key={item.key} item={item.chapter} /> : <ElderCourseRow course={item.rep} title={item.title} count={item.count} onPress={item.children ? (item.series && item.children.length === 1 ? () => router.push(`/course/${item.children![0]!.id}`) : () => setSub(item)) : item.success ? () => router.push(successHref(item.success!)) : undefined} series={item.series} coverUrl={item.coverUrl} typeTag={item.tag} />;
+  const renderRow = (item: Row) => item.chapter ? <ElderChapterRow key={item.key} item={item.chapter} /> : <ElderCourseRow course={item.rep} title={item.title} count={item.count} onPress={item.children ? (item.series ? () => router.push(`/series/${encodeURIComponent(item.rep.series || item.title)}`) : () => setSub(item)) : item.success ? () => router.push(successHref(item.success!)) : undefined} series={item.series} coverUrl={item.coverUrl} typeTag={item.tag} />;
 
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
