@@ -20,6 +20,7 @@ import { LightboxGrid } from "./lightbox-grid";
 import { loadAlbumPos, saveAlbumPos } from "@/lib/album-memory";
 import { space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
+import { confirmDanger } from "@/features/confirm";
 import { AppText } from "@/ui/text";
 import { ShareIcon } from "@/ui/share-icon";
 import { useDimLayer } from "@/ui/dim-backdrop";
@@ -143,7 +144,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   usePageBack(() => (closeNow.current(), true), 1, inline); // 相簿頁：上方工具列的返回鍵＝按 ✕（單張退回資料夾，最上層離開相簿）
   const win = useWindowDimensions();
   const base: LightboxItem[] = items && items.length ? items : uri ? [{ uri, title, bg }] : [];
-  const list = over ? over.items : base;
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set()); // 這次看圖中刪掉的照片（杜杜龍 2026-12-07）
+  const list = (over ? over.items : base).filter((x) => !x.id || !gone.has(x.id));
   const [idx, setIdx] = useState(Math.min(Math.max(0, index), list.length - 1));
   const cur = list[idx] ?? list[0] ?? { uri: "", title: "" };
   const [scale, setScale] = useState(1);
@@ -270,6 +272,36 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
     const r = await shareImage(cur.title, cur.uri, `${cur.title}.jpg`);
     if (r === "copied") flashText("已複製連結");
   };
+  // 刪除（杜杜龍 2026-12-07）：上傳者可以刪自己上傳的照片，超級管理員可以刪所有人的照片。
+  // 每張相簿照片先問伺服器能不能刪（同一次看圖記住結果），能刪才顯示垃圾桶鈕；刪除要打字輸入 ok（高度危險動作）。
+  const [canDel, setCanDel] = useState<Record<string, boolean>>({});
+  const curId = cur.id;
+  useEffect(() => {
+    if (!curId || curId in canDel) return;
+    let alive = true;
+    api<{ canDelete: boolean }>("GET", `/cover-media/${encodeURIComponent(curId)}/can-delete`)
+      .then((r) => alive && setCanDel((m) => ({ ...m, [curId]: !!r.canDelete })))
+      .catch(() => alive && setCanDel((m) => ({ ...m, [curId]: false })));
+    return () => {
+      alive = false;
+    };
+  }, [curId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove = async () => {
+    const id = cur.id;
+    if (!id) return;
+    if (!(await confirmDanger("刪除照片", "確定刪除這張照片？刪除後無法復原。", "刪除"))) return;
+    try {
+      await api("DELETE", `/admin/cover-media/${encodeURIComponent(id)}`);
+      trackUsage("album_delete", "單張");
+      flashText("已刪除");
+      const left = list.filter((x) => x.id !== id).length;
+      setGone((g) => new Set([...g, id]));
+      if (!left) closeNow.current();
+      else setIdx((i) => Math.min(i, left - 1));
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
   const download = async () => {
     if (cur.id) trackUsage("album_download", "單張");
     try {
@@ -278,8 +310,9 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       flashText("下載失敗，請稍後再試");
     }
   };
-  // 工具列最多 7 顆圓鈕（說明、相簿、檢視全部、資訊、下載、分享、關閉）：窄螢幕自動縮小直徑，一定排得下（杜杜龍 2026-11-25）。
-  const toolSize = Math.min(50, Math.floor((win.width - 32 - 4 * 6) / 7));
+  // 工具列最多 8 顆圓鈕（說明、相簿、檢視全部、資訊、下載、分享、刪除、關閉）：窄螢幕自動縮小直徑，一定排得下（杜杜龍 2026-11-25；2026-12-07 加刪除）。
+  const showDel = !!cur.id && !!canDel[cur.id];
+  const toolSize = Math.min(50, Math.floor((win.width - 32 - 4 * 7) / (showDel ? 8 : 7)));
   const tool = (label: string, onPress: () => void, child: React.ReactNode, disabled?: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[styles.tool, { width: toolSize, height: toolSize, borderRadius: toolSize / 2, opacity: disabled ? 0.45 : 1 }]}>
       {child}
@@ -362,6 +395,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
                 {list.length && canInfo ? tool("圖片資訊", () => (!infoOpen && trackUsage("album_info", cur.id ? "相簿照片" : "其他圖片"), setInfoOpen((v) => !v)), <Ionicons name={infoOpen ? "alert-circle" : "alert-circle-outline"} size={26} color={infoOpen ? "#ffd54f" : "#fff"} {...UI_ONLY} />) : null}
                 {list.length ? tool("下載", download, <Ionicons name="download-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {list.length ? tool("分享", share, <ShareIcon size={24} color="#fff" uiOnly />) : null}
+                {list.length && showDel ? tool("刪除這張照片", () => void remove(), <Ionicons name="trash-outline" size={24} color="#ff8a80" {...UI_ONLY} />) : null}
                 {tool("關閉", () => closeNow.current(), <Ionicons name="close" size={26} color="#fff" {...UI_ONLY} />)}
               </View>
               {/* 上傳者（頭像＋暱稱）在最左、「第幾張，共幾張」在最右，同一列（杜杜龍 2026-11-25；小螢幕橫放時上傳者改放左上 logo 下方）。 */}

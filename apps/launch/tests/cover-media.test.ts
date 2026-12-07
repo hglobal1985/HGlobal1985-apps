@@ -75,6 +75,13 @@ test("封面輪播與相簿：上傳照片與影片、排序、Range 播放、�
   const del = await call<{ items: Item[] }>("DELETE", `/admin/cover-media/${ids[0]}`, { token: admin });
   assert.equal(del.data.items.length, 2);
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before - 1, "雲端檔案一起刪掉");
+  // 誰可以刪（杜杜龍 2026-12-07）：上傳者本人或超級管理員；看圖畫面先問 can-delete 決定要不要顯示刪除鈕
+  assert.deepEqual((await call("GET", `/cover-media/${ids[1]}/can-delete`)).data, { canDelete: false }, "訪客不能刪");
+  assert.deepEqual((await call("GET", `/cover-media/${ids[1]}/can-delete`, { token: a })).data, { canDelete: false }, "不是自己上傳的");
+  assert.deepEqual((await call("GET", `/cover-media/${ids[1]}/can-delete`, { token: admin })).data, { canDelete: true }, "超級管理員可刪所有人");
+  await env.DB.prepare("UPDATE cover_media SET created_by = 'demo-student' WHERE id = ?").bind(ids[1]).run();
+  assert.deepEqual((await call("GET", `/cover-media/${ids[1]}/can-delete`, { token: a })).data, { canDelete: true }, "上傳者本人");
+  assert.equal((await call("DELETE", `/admin/cover-media/${ids[1]}`, { token: a })).status, 200, "上傳者可以刪自己上傳的");
 
   // 系列只有超級管理員
   assert.equal((await call("PUT", "/admin/cover-media?kind=series&key=U40", { token: a, bytes: jpeg })).status, 403);
