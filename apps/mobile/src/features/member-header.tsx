@@ -28,7 +28,7 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
 const DOT = "\uFF65";
 /**
  * 頭像資訊卡第二行：「年資･會員編號･中心」（會員編號不含國碼、只有第一組；沒有的項目就不顯示，全部沒有＝空字串）。
- * shortCenter＝中心名稱只留前四個字、其餘用「…」（整行放不下時用）。
+ * shortCenter＝中心名稱只留前四個字、其餘用「…」（資訊卡一律用）。
  */
 export function memberInfoLine(m: { joinDate?: string | null; memberNo?: string | null; center?: string | null }, shortCenter = false): string {
   const cn = [...(m.center ?? "").trim()];
@@ -55,13 +55,12 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const canEdit = editAvatar && !member.demo;
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
-  const full = memberInfoLine(member);
   const baseFs = fs(stacked ? 15 : 13);
   // 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」（lib/global-scale.ts），所以先除掉再算。
   const k = UI_SCALE * elderTextScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
-  const useShort = !!lineW && fitFs(full) < baseFs * 0.8;
-  const info = useShort ? memberInfoLine(member, true) : full;
+  // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
+  const info = memberInfoLine(member, true);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   const face =
@@ -152,8 +151,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
 }
 
 const styles = StyleSheet.create({
-  who: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560 },
-  textCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
+  // 頭像＋文字＋獎章作為一組、整組置中（杜杜龍 2026-12-07），跟下方職務標籤同一條中線。
+  who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" },
+  textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
   rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 1, minWidth: 0 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
