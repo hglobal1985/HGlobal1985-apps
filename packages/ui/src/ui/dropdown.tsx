@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { pageZoom } from "@/lib/page-zoom";
 import { useBorderW } from "@/lib/elder-mode";
 import { type HostInstance, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useTheme } from "@/theme/theme";
@@ -26,7 +27,9 @@ export function Dropdown({ options, value, label, disabled, onPick, open, onOpen
     const [pos, setPos] = useState({ up: false, max: 240, left: 0, w: 220, h: FIELD_H });
   const toggle = () => {
     if (open) return onOpenChange(false);
-    box.current?.measureInWindow((x, y, w, h) => {
+    box.current?.measureInWindow((rx, ry, rw, rh) => {
+      const z = pageZoom(); // 整頁放大時量到的是放大後的像素
+      const [x, y, w, h] = [rx / z, ry / z, rw / z, rh / z];
       const below = winH - (y + h) - 24;
       const above = y - 24;
       const up = below < 240 && above > below;

@@ -52,7 +52,7 @@ export function MePage() {
     features.comments && { key: "comments", label: "留言", icon: "chatbubble-outline", note: n(people.data ? (people.data.learner?.comments.length ?? 0) : undefined, "則") },
     isWeb && features.library && { key: "bookcase", label: "我的書櫃", icon: "library-outline", note: lib.data ? (lib.data.library ? "已開通" : "未解鎖") : "" },
     { key: "learning", label: "學習中", icon: "play-circle-outline", note: n(learning.data ? learning.counts.learning : undefined, "門") },
-    { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data ? learning.counts.finished : undefined, "門") },
+    features.meFinished && { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data ? learning.counts.finished : undefined, "門") },
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") },
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
   ].filter((t): t is MeTile => !!t);

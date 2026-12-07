@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { pageZoom } from "@/lib/page-zoom";
 import { PanResponder, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 
@@ -13,7 +14,7 @@ export function SeekBar({ value, max, onSeek, onTouch, dark }: { value: number; 
   const geo = useRef({ left: 0, width: 1, max: 1 });
   geo.current.width = width;
   geo.current.max = max;
-  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / geo.current.width));
+  const frac = (pageX: number) => Math.min(1, Math.max(0, (pageX - geo.current.left) / pageZoom() / geo.current.width));
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,

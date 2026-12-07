@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { pageZoom } from "@/lib/page-zoom";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GradientFrame } from "@/ui/gradient-frame";
@@ -33,7 +34,7 @@ const setWant = (id: string, want: boolean, prio: number) => {
 function defaultBottomEdge(h: number): number {
   if (Platform.OS !== "web" || typeof document === "undefined") return h;
   const bar = document.querySelector('[role="tablist"]');
-  return bar ? bar.getBoundingClientRect().top : h;
+  return bar ? bar.getBoundingClientRect().top / pageZoom() : h;
 }
 
 /** 網頁版上方標題列（TopBar，nativeID app-top-bar）的下緣；找不到＝0。預設位置不可蓋到它（使用者手動拖曳仍可蓋過）。 */
@@ -42,7 +43,7 @@ function topBarBottom(): number {
   let b = 0;
   document.querySelectorAll("#app-top-bar").forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.top < 5) b = Math.max(b, r.bottom);
+    if (r.width > 0 && r.height > 0 && r.top < 5 * pageZoom()) b = Math.max(b, r.bottom / pageZoom());
   });
   return b;
 }
@@ -196,7 +197,7 @@ export function MiniWindow({ prefKind = "other", visible: visibleProp, opacity =
     { key: "close", label: "關閉小視窗", glyph: MINI_GLYPHS.close, color: MINI_BTN_COLORS.close, act: onClose },
   ];
   const tree = (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 30 }]} ref={root} onLayout={(e) => (setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }), root.current?.measureInWindow((x: number, y: number) => setOrigin({ x, y })))}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 30 }]} ref={root} onLayout={(e) => (setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }), root.current?.measureInWindow((x: number, y: number) => setOrigin({ x: x / pageZoom(), y: y / pageZoom() })))}>
       {visible && mine && area.w && morphing ? (
         <View pointerEvents="none" style={{ position: "absolute", left: mx, top: my, width: mwid, height: mhei }}>
           <GradientFrame width={mwid} height={mhei} radius={mrad} flush>

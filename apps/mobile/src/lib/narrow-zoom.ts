@@ -1,4 +1,5 @@
 import { Dimensions, Platform } from "react-native";
+import { setPageZoom } from "@/lib/page-zoom";
 
 /**
  * 電腦瀏覽器（網頁、非觸控）整頁等比例放大（杜杜龍 2026-12-07）：整個畫面（文字、按鈕、圖片、間距、底部選單）一起放大，
@@ -33,6 +34,7 @@ export function installNarrowZoom(): void {
     const z = zoomFor(window.innerWidth, window.innerHeight);
     const changed = z !== current;
     current = z;
+    setPageZoom(z);
     const el = document.body;
     const style = el.style as CSSStyleDeclaration & { zoom: string };
     if (z === 1) {
