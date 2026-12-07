@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { lookupAvatar, lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
+import { lookupAvatar, lookupDisplayName, lookupLegalNames, lookupPublicCodes, lookupSharerRank, resolvePublicCode, staffSearch } from "../central.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
@@ -65,6 +65,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (name) keys.add(nameKey(name));
       const profile = sub ? await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string }>() : null;
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
+      // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
+      if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
       const scopeSql =
         me.role === "admin"
           ? "c.view_scope NOT IN ('link_login', 'link_guest')"
