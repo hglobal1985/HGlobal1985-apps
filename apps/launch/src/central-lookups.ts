@@ -416,3 +416,29 @@ export async function lookupEducationSystem(secret: string | undefined, sub: str
     return "";
   }
 }
+
+/** 單一會員的顯示名稱（個人頁本站沒存過這位會員時的備援；10 分鐘記憶體快取、不保存；沒勾 display_name 或失敗回空字串）。 */
+export async function lookupDisplayName(secret: string | undefined, sub: string): Promise<string> {
+  const hit = memo.get(`dn:${sub}`);
+  if (hit && hit.until > Date.now()) return hit.value as string;
+  if (!secret) return "";
+  const token = await serviceToken(secret);
+  if (!token) return "";
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: [sub], fields: ["display_name"], use: "display" }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.status === 401) svc.forget();
+    if (!res.ok) return "";
+    const b = (await res.json().catch(() => null)) as { members?: { fields?: Record<string, unknown> }[] } | null;
+    const v = b?.members?.[0]?.fields?.display_name;
+    const t = (typeof v === "string" ? v : "").trim().slice(0, 60);
+    memo.set(`dn:${sub}`, { value: t, until: Date.now() + (t ? 600_000 : 120_000) });
+    return t;
+  } catch {
+    return "";
+  }
+}
