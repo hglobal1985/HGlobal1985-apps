@@ -1,0 +1,185 @@
+import type { Member } from "@/api/client";
+import type { IconName } from "@/ui";
+
+/**
+ * 設定頁的「功能總表」（杜杜龍 2026-12-08 選定款 5：搜尋＋常用置頂＋分組清單）——設定頁所有管理功能的唯一來源。
+ * 設定頁的分組清單、搜尋、常用，以及各功能頁上方的「同組分頁」都讀這一份；**新增管理功能頁一律加在這裡**（不要再把入口直接寫進設定頁）。
+ * 每一項誰看得到（show）照原本的規則，一個字都沒放寬；後端每個請求仍會再檢查權限。
+ */
+export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
+export type SettingsItem = {
+  /** 頁面堆疊的路由名稱（app/_layout.tsx 的 Stack.Screen name）。 */
+  route: string;
+  path: string;
+  title: string;
+  /** 分頁、常用格子上用的短名（四個字以內）。 */
+  short: string;
+  subtitle: string;
+  icon: IconName;
+  /** 搜尋用的其他說法（空白分隔）。 */
+  words?: string;
+  show: (x: SettingsCtx) => boolean;
+};
+export type SettingsGroup = { key: string; title: string; icon: IconName; items: SettingsItem[] };
+
+const sup = (x: SettingsCtx) => x.member.titles.includes("超級管理員");
+const reviewer = (x: SettingsCtx) => !!x.member.reviewer;
+const stats = (x: SettingsCtx) => !!x.member.canViewStats;
+const item = (route: string, title: string, short: string, icon: IconName, subtitle: string, show: SettingsItem["show"], words?: string): SettingsItem => ({ route, path: `/${route.replace(/\/index$/, "")}`, title, short, subtitle, icon, show, words });
+
+export const SETTINGS_GROUPS: SettingsGroup[] = [
+  {
+    key: "pay",
+    title: "報名與帳務",
+    icon: "receipt-outline",
+    items: [
+      item("admin/orders/index", "報名審核", "報名審核", "receipt-outline", "確認收款後開通、看全部報名紀錄", reviewer, "繳費 收款 開通 審核"),
+      item("admin/reconcile", "對帳", "對帳", "calculator-outline", "依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel", reviewer, "收款 帳 匯出"),
+      item("admin/report", "報名與營收報表", "營收報表", "bar-chart-outline", "依中心、課程、月份統計報名與繳費金額，可匯出 Excel", reviewer, "報表 金額 統計 匯出"),
+    ],
+  },
+  {
+    key: "stats",
+    title: "統計",
+    icon: "stats-chart-outline",
+    items: [
+      item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
+      item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
+      item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
+    ],
+  },
+  {
+    key: "people",
+    title: "人員與權限",
+    icon: "people-outline",
+    items: [
+      item("admin/assist", "協助窗口管理", "協助窗口", "git-network-outline", "指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法", sup, "窗口 上手"),
+      item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員"),
+      item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯"),
+      item("admin/review-groups", "審核群組", "審核群組", "people-outline", "指定各中心的報名窗口、收費窗口、審核員", (x) => x.isWeb && (x.member.role === "admin" || x.member.titles.includes("會長") || x.member.titles.includes("音控")), "窗口 收費 審核員"),
+    ],
+  },
+  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
+  {
+    key: "ai",
+    title: "AI 與搜尋",
+    icon: "sparkles-outline",
+    items: [
+      item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+      item("admin/ai-models", "AI 模型", "AI 模型", "sparkles-outline", "切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費", sup, "逐字稿 花費 模型"),
+      item("admin/ai-text", "AI 文字辨識", "文字辨識", "document-text-outline", "自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）", sup, "EDM 辨識 OCR"),
+    ],
+  },
+  {
+    key: "sync",
+    title: "匯入同步",
+    icon: "sync-outline",
+    items: [
+      item("admin/youtube-syncs", "同步 YouTube 清單", "YouTube 清單", "logo-youtube", "貼上播放清單網址，手動按同步就把新影片匯成教材", sup, "YouTube 影片 匯入 播放清單"),
+      item("admin/drive-syncs", "同步雲端資料夾", "雲端資料夾", "folder-open-outline", "貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）", sup, "Google 雲端 Drive 匯入 檔案"),
+    ],
+  },
+  {
+    key: "look",
+    title: "圖片與外觀",
+    icon: "images-outline",
+    items: [
+      item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
+      item("admin/thumb-badges", "縮圖符號", "縮圖符號", "happy-outline", "總覽並設定中心卡、系列卡、課程卡的小縮圖符號（emoji 或文字）與顏色", sup, "縮圖 符號 emoji"),
+      item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的清單」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
+      item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
+    ],
+  },
+  {
+    key: "tags",
+    title: "分類與網址",
+    icon: "pricetags-outline",
+    items: [
+      item("admin/keywords", "關鍵字管理", "關鍵字", "pricetags-outline", "集中新增、改名、刪除課程的分類、系列、場地", sup, "分類 系列 場地 關鍵字"),
+      item("admin/short-links", "短網址", "短網址", "link-outline", "集中設定分類、系列、中心的短網址與課程專屬網址", sup, "網址 連結"),
+      item("admin/short-rules", "教材自動分類規則", "自動分類", "git-branch-outline", "短片自動判斷（片長門檻、重新掃描）、短片類／主題類清單", sup, "短片 分類 規則"),
+      item("admin/list-rules", "課程排序與條件", "課程排序", "swap-vertical-outline", "全部課程的排序優先順位、卡片緞帶文字與顏色", sup, "排序 緞帶 順序"),
+    ],
+  },
+  {
+    key: "reward",
+    title: "會員獎勵",
+    icon: "trophy-outline",
+    items: [
+      item("admin/achievements", "徽章任務設定", "徽章任務", "trophy-outline", "依分類新增、修改所有徽章任務，並設定書櫃鑰匙門檻", sup, "徽章 成就 任務"),
+      item("admin/list-unlocks", "清單解鎖設定", "清單解鎖", "list-outline", "每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份", sup, "清單 解鎖"),
+      item("admin/libraries", "書櫃管理", "書櫃管理", "library-outline", "產生「我的書櫃」邀請網址、查看與移除書櫃", sup, "書櫃 邀請"),
+    ],
+  },
+  {
+    key: "site",
+    title: "全站設定",
+    icon: "options-outline",
+    items: [
+      item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
+      item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "首頁「繼續學習」下方的金句", sup, "金句"),
+      item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
+      item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
+    ],
+  },
+  { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
+  { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改")] },
+  { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },
+];
+
+/** 這個人看得到的功能（照原本每一項的權限）；一項都看不到的組不列。 */
+export const visibleGroups = (x: SettingsCtx): SettingsGroup[] => SETTINGS_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.show(x)) })).filter((g) => g.items.length);
+/** 路由屬於哪一組、哪一項（不是設定功能頁就是 null）。 */
+export function findSettingsRoute(route: string): { group: SettingsGroup; item: SettingsItem } | null {
+  for (const group of SETTINGS_GROUPS) {
+    const hit = group.items.find((i) => i.route === route);
+    if (hit) return { group, item: hit };
+  }
+  return null;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
+/** 找功能（杜杜龍 2026-12-08）：比對名稱、短名、說明、所屬分組與其他說法（不分大小寫、忽略空白）；名稱有中的排前面。 */
+export function searchSettings(groups: SettingsGroup[], q: string): { group: SettingsGroup; item: SettingsItem }[] {
+  const k = norm(q);
+  if (!k) return [];
+  const hits: { group: SettingsGroup; item: SettingsItem; rank: number }[] = [];
+  for (const group of groups) {
+    for (const it of group.items) {
+      const rank = norm(it.title + it.short).includes(k) ? 0 : norm(group.title).includes(k) ? 1 : norm(`${it.words ?? ""}${it.subtitle}`).includes(k) ? 2 : -1;
+      if (rank >= 0) hits.push({ group, item: it, rank });
+    }
+  }
+  return hits.sort((a, b) => a.rank - b.rank);
+}
+
+/**
+ * 「常用」（自動記住最近用過的功能，最新的在前）：只存在這支裝置（localStorage，個人使用的便利，不上傳伺服器）；沒有 localStorage（App、無痕）就只記在這次開啟期間。
+ */
+const KEY = "hg_settings_recent";
+const KEEP = 8;
+let mem: string[] | null = null;
+export function loadRecent(): string[] {
+  if (mem) return mem;
+  try {
+    const v = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
+    const list = v ? (JSON.parse(v) as unknown) : [];
+    mem = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").slice(0, KEEP) : [];
+  } catch {
+    mem = [];
+  }
+  return mem;
+}
+export function touchRecent(path: string): void {
+  mem = [path, ...loadRecent().filter((x) => x !== path)].slice(0, KEEP);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(KEY, JSON.stringify(mem));
+  } catch {
+    /* 寫不進去就只記在記憶體 */
+  }
+}
+/** 常用的前幾個（只列這個人現在看得到的功能）。 */
+export function recentItems(groups: SettingsGroup[], n = 4): SettingsItem[] {
+  const all = new Map(groups.flatMap((g) => g.items).map((i) => [i.path, i]));
+  return loadRecent().map((p) => all.get(p)).filter((x): x is SettingsItem => !!x).slice(0, n);
+}
