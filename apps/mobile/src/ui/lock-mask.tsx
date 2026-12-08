@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, StyleSheet } from "react-native";
 import { space } from "@/theme/tokens";
 import { AppText } from "@/ui/text";
+import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 
 /**
  * 「沒有權限」的鎖頭遮罩（杜杜龍 2026-11-21 要求做成全站唯一的模組元件）：
@@ -12,9 +13,9 @@ import { AppText } from "@/ui/text";
 export function LockMask({ lines, onPress, label }: { lines: string[]; onPress?: () => void; label?: string }) {
   const body = (
     <>
-      <Ionicons name="lock-closed" size={48} color="#fff" />
+      <Ionicons name="lock-closed" size={48} color="#fff" style={THUMB_TEXT_FX} />
       {lines.map((t, i) => (
-        <AppText key={i} variant={i === 0 ? "title" : "headline"} style={{ color: "#fff", textAlign: "center" }}>
+        <AppText key={i} variant={i === 0 ? "title" : "headline"} style={{ ...THUMB_TEXT_FX, textAlign: "center" }}>
           {t}
         </AppText>
       ))}
