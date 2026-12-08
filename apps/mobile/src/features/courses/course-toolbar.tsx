@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { space } from "@/theme/tokens";
-import { GROUP_W, SearchButton, SearchTextRow, type SearchVoice } from "./search-box";
+import { SearchButton, SearchTextRow, type SearchVoice } from "./search-box";
 import { ViewToggleGroup, type CourseViewMode } from "./view-toggle";
 
 /**
@@ -22,12 +22,11 @@ export function CourseToolbar(p: {
   onClearSearch: () => void;
   children?: ReactNode;
 }) {
-  const [rowW, setRowW] = useState(0);
   const listening = p.sv.voice.listening;
   return (
     <View>
-      <View style={[styles.row]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
-        <SearchButton sv={p.sv} active={listening} rowWidth={rowW} groupW={GROUP_W + (p.onMyCenter ? 45 : 0)} />
+      <View style={[styles.row]}>
+        <SearchButton sv={p.sv} active={listening} />
         <ViewToggleGroup joined={!listening} onMyCenter={p.onMyCenter} value={p.mode} onChange={p.onMode} catOn={p.catOn} onCat={p.onCat} onCatClear={p.onCatClear} />
       </View>
       {p.searchOpen || p.q || listening ? (

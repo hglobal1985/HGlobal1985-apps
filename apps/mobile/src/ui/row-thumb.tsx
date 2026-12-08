@@ -13,12 +13,12 @@ import { ThumbLock } from "@/ui/thumb-lock";
  * 課程頁章節／教材列、搜尋結果、會員個人頁的教材與課程列都用它；要改縮圖列的長相只改這個檔案。
  */
 export const ROW_THUMB_STYLE = { width: 96, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" as const, backgroundColor: "#fff" };
-export function RowThumb({ url, courseId, minutes, fileBytes, locked, direct, style, children }: { url?: string | null; courseId: string; minutes?: number | null; /** 檔案教材的大小：沒有時長時改顯示「x.xMB」（杜杜龍 2026-12-07）。 */ fileBytes?: number | null; locked?: boolean; /** url 已經是縮好的網址（例如影片截圖），不再轉縮圖網址。 */ direct?: boolean; style?: object; /** 蓋在縮圖上的東西（例如播放中動畫）。 */ children?: React.ReactNode }) {
+export function RowThumb({ url, courseId, minutes, fileBytes, locked, lockLabel, direct, style, children }: { url?: string | null; courseId: string; minutes?: number | null; /** 檔案教材的大小：沒有時長時改顯示「x.xMB」（杜杜龍 2026-12-07）。 */ fileBytes?: number | null; locked?: boolean; /** 鎖住時鎖頭下方的字（`unlockLabel`：免費解鎖／付費解鎖）。 */ lockLabel?: string; /** url 已經是縮好的網址（例如影片截圖），不再轉縮圖網址。 */ direct?: boolean; style?: object; /** 蓋在縮圖上的東西（例如播放中動畫）。 */ children?: React.ReactNode }) {
   const thumb = useThumb();
   return (
     <View style={[ROW_THUMB_STYLE, style]}>
       {url ? <CoverFill uri={direct ? url : thumb(resolveUrl(url), 120)} /> : <CardThumb kind="course" id={courseId} />}
-      {locked ? <ThumbLock size={26} /> : null}
+      {locked ? <ThumbLock size={lockLabel ? 22 : 26} label={lockLabel} /> : null}
       {children}
       {!locked && minutes ? <ThumbDuration minutes={minutes} /> : !locked && fileBytes ? <ThumbDuration text={sizeText(fileBytes)} /> : null}
     </View>
