@@ -32,3 +32,16 @@ test("webhook 簽章：正確、錯誤、超過 5 分鐘", async () => {
   assert.equal(await verifyWebhook(secret, ts, sig, raw + " "), false);
   assert.equal(await verifyWebhook(secret, String(Number(ts) - 600), sig, raw), false);
 });
+
+// 串接指令 2026-12-09.11（第 62 項）：「鑽石以上」不寫死代碼，照中央給的名稱與順序判斷；代碼大小寫照原樣比對。
+test("鑽石以上：用名稱找鑽石那一階，代碼怎麼改都照中央順序", async () => {
+  const { diamondIndex, diamondUpCodes, setCentralFetch } = await import("../src/central.ts");
+  const opts = [{ value: "Platinum", label: "白金", label_en: "Platinum" }, { value: "Diamond", label: "鑽石", label_en: "Diamond" }, { value: "GAR_Executive_Diamond", label: "全球獎銜執行專才鑽石", label_en: "GAR Executive Diamond" }];
+  assert.equal(diamondIndex(opts), 1);
+  assert.equal(diamondIndex([{ value: "x", label: "鑽石" }]), 0);
+  assert.equal(diamondIndex([{ value: "Diamond", label: "白金" }]), -1);
+  setCentralFetch(async () => new Response(JSON.stringify({ fields: [{ key: "rank", options: opts }] }), { status: 200 }));
+  const up = await diamondUpCodes("tok");
+  assert.deepEqual([...(up ?? [])], ["Diamond", "GAR_Executive_Diamond"]);
+  assert.equal(up?.has("diamond"), false);
+});
