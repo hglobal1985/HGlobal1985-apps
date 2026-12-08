@@ -455,6 +455,25 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/admin\/lessons\/([\w-]+)\/yt-frame$/,
+    async (ctx, [id]) => {
+      // YouTube 影片任一秒的畫面（伺服器端瀏覽器擷取），手機、電腦都能用來設定教材封面（杜杜龍 2026-12-08）。
+      await requireLessonManager(ctx, id);
+      const l = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
+      if (!l || l.media_type !== "youtube" || !l.media_ref) return fail(400, "not_youtube", "這個教材不是 YouTube 影片");
+      const t = Number(ctx.url.searchParams.get("time"));
+      if (!Number.isFinite(t) || t < 0 || t > 86400) return fail(400, "invalid_time", "時間不正確");
+      const { youtubeFrame } = await import("../yt-frame.ts");
+      try {
+        const bytes = await youtubeFrame(ctx.env, l.media_ref, t);
+        return new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+      } catch (e) {
+        return fail(502, "yt_frame_failed", `擷取畫面失敗：${(e as Error).message}`);
+      }
+    },
+  ],
+  [
+    "GET",
     /^\/admin\/lessons\/([\w-]+)\/mux-frame$/,
     async (ctx, [id]) => {
       // Mux 影片任一秒的截圖（簽名縮圖），讓管理員挑章節封面。只代理圖片，不回傳 Playback ID。

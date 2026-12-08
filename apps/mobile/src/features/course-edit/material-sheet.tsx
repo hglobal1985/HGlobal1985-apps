@@ -424,7 +424,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           showHint
         />
       ) : null}
-      {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube＝電腦版 Chrome／Edge）。新增時要先建立。 */}
+      {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube 由伺服器擷取，手機、電腦都可以）。新增時要先建立。 */}
       {ytId && lesson?.media?.type === "youtube" ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
         </>
       )}

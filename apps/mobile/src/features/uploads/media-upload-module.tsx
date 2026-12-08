@@ -274,7 +274,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       {/* YouTube 沒有「使用當前封面」（杜杜龍 2026-12-08 回報找不到按鈕）：YouTube 不開放擷取影片畫面（2026-11-22 已移除 YouTube 抓封面），在同一個位置說明原因，避免以為功能壞了。 */}
       {draft.kind === "youtube" && canPick ? (
         <AppText variant="caption" tone="muted">
-          YouTube 影片要換封面：用這個面板的「封面」區（上傳圖片，或在電腦版 Chrome／Edge「從影片選畫面」截取）。
+          YouTube 影片要換封面：用這個面板的「封面」區（上傳圖片，或按「從影片選畫面」指定影片某一秒的畫面當封面，手機、電腦都可以）。
         </AppText>
       ) : null}
       <TimeInput label="開始" value={draft.start} onChange={(v) => set({ start: v })} />
