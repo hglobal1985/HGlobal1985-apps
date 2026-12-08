@@ -24,6 +24,7 @@ import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
 import { SpeakerMark } from "./speaker-mark";
 import { SummaryMark } from "./summary-mark";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -70,6 +71,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       lockLabel={unlockLabel(course)}
       minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
       fileBytes={!lesson.full && lesson.ready ? lesson.fileBytes : 0}
+      marks={lesson.full ? undefined : lessonMarks(lesson)}
       style={{ alignSelf: "flex-start", marginTop: 2 }}
     >
       {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null}

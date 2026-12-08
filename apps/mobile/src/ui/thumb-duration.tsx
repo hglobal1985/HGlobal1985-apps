@@ -27,8 +27,13 @@ export function ThumbDuration({ minutes, text: given, big = false, left = false,
   );
 }
 
+/**
+ * 縮圖上白字／白色圖示共用的描邊＋陰影（杜杜龍 2026-12-07：封面圖花俏時也要看得清楚，陰影加深＋極細灰色描邊；網頁用 text-stroke，App 只有陰影）。
+ * 影片長度、鎖頭下方的字、縮圖右上角的主題／總結小圖示（`ThumbCornerMark`）都用這一份，改一處全部一起變。
+ */
+export const THUMB_TEXT_FX = { color: "#fff", textShadowColor: "rgba(0,0,0,1)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4, ...(Platform.OS === "web" ? ({ WebkitTextStroke: "0.5px rgba(70,70,70,0.9)", paintOrder: "stroke fill", textShadow: "0 1px 4px rgba(0,0,0,1), 0 0 2px rgba(0,0,0,0.9)" } as object) : null) } as const;
+
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: 4, alignItems: "center", paddingHorizontal: 4 },
-  // 封面圖花俏時也要看得清楚（杜杜龍 2026-12-07）：陰影加深＋極細灰色描邊（網頁用 text-stroke，App 只有陰影）。
-  text: { color: "#fff", fontWeight: "800", textShadowColor: "rgba(0,0,0,1)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4, ...(Platform.OS === "web" ? ({ WebkitTextStroke: "0.5px rgba(70,70,70,0.9)", paintOrder: "stroke fill", textShadow: "0 1px 4px rgba(0,0,0,1), 0 0 2px rgba(0,0,0,0.9)" } as object) : null) },
+  text: { ...THUMB_TEXT_FX, fontWeight: "800" },
 });
