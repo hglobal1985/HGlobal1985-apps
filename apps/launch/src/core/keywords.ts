@@ -9,7 +9,7 @@ import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } from "./base.ts";
 export { splitBrandIds } from "./base.ts";
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
-import { type MediaType, youtubeId } from "./series.ts";
+import { type MediaType, forceSeriesHost, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
@@ -148,6 +148,7 @@ export async function updateCourseWith(ctx: Ctx, id: string, body: Record<string
   // 別人剛改過：帶 ifUpdatedAt 的儲存，若資料已被改過就先提醒（force 仍要覆蓋）。
   if (typeof body.ifUpdatedAt === "string" && body.ifUpdatedAt !== cur.updated_at && body.force !== true)
     fail(409, "edit_conflict", `這門課程剛被${cur.edited_by_name || "其他管理者"}修改過，請重新載入後再改，或選擇仍要覆蓋`);
+  await forceSeriesHost(ctx, body, cur.series); // 系列設了主辦單位：教材卡改不掉（杜杜龍 2026-12-08）
   const sets = await courseFields(ctx, body, false, admin);
   if (!sets.length) fail(400, "nothing_to_update", "沒有要更新的欄位");
   // 換了主辦中心：專屬網址在新中心底下重新產生（主辦中心沒變就維持原網址）。

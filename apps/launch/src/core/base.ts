@@ -48,14 +48,16 @@ export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: st
 }
 /** 清單的區塊（只列勾了「顯示在上拉選單」的）：上拉選單用；count＝底下有內容的素材數。 */
 /** 區塊名稱的換行只用在封面文字（杜杜龍 2026-12-04）；其他所有地方一律把換行換成空白、單行顯示。 */
+/** 區塊的分類＝自己的＋教材卡的（上層鎖住、下層可再加，杜杜龍 2026-12-08）；品牌同理。封面 logo 仍只看區塊自己的品牌。 */
+const withParent = (own: string, parent: string) => [...new Set(`${own}、${parent}`.split(/[、,，]+/).map((x) => x.trim()).filter(Boolean))].join("、");
 export const flatTitle = (t: string) => t.replace(/\n/g, ""); // 只換行沒打空格＝不補空格（杜杜龍 2026-12-04）
 export type SheetBlock = { id: string; title: string; coverUrl: string | null; brand: BrandCover | null; count: number; categories: string; brandId: string | null; /** 全部品牌（可複選，依勾選順序；brandId＝第一個）。 */ brandIds: string[]; /** 連結區塊：內容在另一份清單（不算在這份清單自己的教材數裡）。 */ linked?: boolean };
 /** brandsP：呼叫端已經開始查的品牌（同一個請求裡不必再查一次）；不給就自己查。三個互不相依的查詢（區塊、品牌、區塊照片數）一起送出，只來回一趟。 */
 export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>): Promise<Map<string, SheetBlock[]>> {
   const [{ results }, brands, photoRows] = await Promise.all([
     db
-      .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
-      .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; has: number }>(),
+      .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, c.brand_ids AS course_brands, c.category AS course_cats, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
+      .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; course_brands: string; course_cats: string; in_sheet: number; link_block_id: string | null; has: number }>(),
     brandsP ?? loadBrands(db),
     db.prepare("SELECT owner_key, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'course' AND scope = 'cover' GROUP BY owner_key").all<{ owner_key: string; n: number }>(),
   ]);
@@ -78,7 +80,7 @@ export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>):
       if (curShown) {
         const b = r.brand_id ? brands.find((x) => x.id === r.brand_id) : undefined;
         const brand: BrandCover | null = !r.cover_key && b?.logo_key ? { logoUrl: brandUrl(b.logo_key, b.art_version), bgColor: b.bg_color, bgColorDark: b.bg_color_dark, bgUrl: b.bg_key ? brandUrl(b.bg_key, b.art_version) : null } : null;
-        cur = { id: r.id, title: flatTitle(r.title), coverUrl: r.cover_key ? pubUrl(r.cover_key, r.art_version) : null, brand, count: 0, categories: r.categories, brandId: r.brand_id, brandIds: splitBrandIds(r.brand_ids), ...(r.link_block_id ? { linked: true } : {}) };
+        cur = { id: r.id, title: flatTitle(r.title), coverUrl: r.cover_key ? pubUrl(r.cover_key, r.art_version) : null, brand, count: 0, categories: withParent(r.categories, r.course_cats), brandId: r.brand_id, brandIds: [...new Set([...splitBrandIds(r.brand_ids), ...splitBrandIds(r.course_brands)])], ...(r.link_block_id ? { linked: true } : {}) };
         if (r.link_block_id) links.push({ block: cur, src: r.link_block_id });
         const list = map.get(r.course_id) ?? [];
         list.push(cur);

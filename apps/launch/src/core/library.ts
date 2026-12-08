@@ -8,7 +8,7 @@ import { fetchLinkTitle } from "../link-title.ts";
 import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, audit, fail, grantAchievements, iso, ranks, readJson, requireMember } from "./base.ts";
 import { cleanTitle, courseDetail, ensureCourseUrl, notifyNewCourse } from "./course-admin.ts";
-import { withSeriesDefaults } from "./series.ts";
+import { forceSeriesHost, withSeriesDefaults } from "./series.ts";
 import { THEMES, randomId } from "./media.ts";
 import { brandIdsFrom, brandSets, isoOrNull } from "./keywords.ts";
 import { listTypeOf } from "./short-rules.ts";
@@ -286,6 +286,7 @@ export function deriveIsPublic(sets: [string, unknown][], cur: { view_scope: str
 export async function createCourse(ctx: Ctx, admin: Session) {
   const body = await readJson<Record<string, unknown>>(ctx.req);
   await withSeriesDefaults(ctx, body); // 系列最後一次「套用到全系列課程」的設定，當新課程的預設值
+  await forceSeriesHost(ctx, body); // 系列設了主辦單位：新教材卡一律跟系列（杜杜龍 2026-12-08）
   const sets = await courseFields(ctx, body, true, admin);
   checkPublicFree(Number(sets.find(([c]) => c === "price_twd")?.[1] ?? 0), sets.find(([c]) => c === "is_public")?.[1] === 1, sets.find(([c]) => c === "price_tba")?.[1] === 1);
   if (!sets.some(([c]) => c === "allow_president")) sets.push(["allow_president", 1]); // 新課程預設「會長不受獎銜限制也可報名」

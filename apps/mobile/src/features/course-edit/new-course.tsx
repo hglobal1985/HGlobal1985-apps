@@ -6,6 +6,7 @@ import { AppText } from "@/ui";
 import { isSuperAdmin } from "@/lib/roles";
 import { BasicsFields, type BasicsForm } from "./course-sections";
 import { HostField } from "./field-groups";
+import { useSeriesSettings } from "@/features/courses/series-settings";
 import { EditSheet } from "./edit-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 
@@ -21,6 +22,7 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
   const isSuper = isSuperAdmin(member);
   const [f, setF] = useState<BasicsForm>({ listType: "mixed", title: "", category: "", series: defaultSeries ?? "", brandIds: [], zone: listProp ? "amway_material" : "hglobal" });
   const [host, setHost] = useState(isHq ? (defaultCenter ?? HQ_UNIT) : (member?.courseRights?.center ?? member?.center ?? ""));
+  const seriesHost = useSeriesSettings().hostOf(f.series.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
@@ -32,7 +34,7 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
       const body: Record<string, unknown> = list
         ? { isList: true, title: f.title.trim(), category: f.category, brandIds: f.brandIds, ...(isSuper ? { series: f.series.trim(), zone: f.zone } : {}) }
         : { ...fRest, ...(isSuper ? { zone: f.zone } : {}), title: f.title.trim(), ...(isSuper ? { series: f.series.trim() } : { series: undefined }) };
-      if (isHq) Object.assign(body, { hostUnit: host }); // 指導單位預設不勾（不建議勾選），建好後要的話到進階設定勾
+      if (isHq && !seriesHost) Object.assign(body, { hostUnit: host }); // 系列設了主辦單位就跟系列（後端也會強制） // 指導單位預設不勾（不建議勾選），建好後要的話到進階設定勾
       const d = await api<CourseDetail>("POST", "/admin/courses", body);
       invalidate();
       onClose();
@@ -46,7 +48,7 @@ export function NewCourseSheet({ onClose, defaultCenter, defaultSeries, list: li
   return (
     <EditSheet title="新增教材卡" onClose={onClose} onSave={submit} saveLabel="建立" dirty={!!f.title.trim()} busy={busy} error={error}>
       <BasicsFields isList={list} f={f} setF={setF} />
-      <HostField title={list ? "建立單位" : "主辦中心"} value={host} fixed={host} onChange={setHost} />
+      <HostField title={list ? "建立單位" : "主辦中心"} value={seriesHost || host} fixed={host} onChange={setHost} lockedBy={seriesHost && isHq ? `「${f.series.trim()}」系列` : undefined} />
       <AppText variant="caption" tone="muted">
         {list ? "建立後是「未上架」，學員看不到；在清單頁用「新增教材」加入影片或檔案，再上架。清單一律完全公開、免費。" : "建立後是「未上架」，學員看不到；在課程頁補好資料再上架。"}
       </AppText>

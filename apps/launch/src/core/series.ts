@@ -1,12 +1,12 @@
 /** 行動大學 API 共用核心：系列套用到全系列、小編與中心 EDM 檢查（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, type NotificationSettings, type Order, type RegistrationReport, CONFIRM_METHODS, REPORT_TO_CONFIRM, type PayInfo, type ReportBy, type ReportRow } from "../contract.ts";
+import { HQ_UNIT, REVIEW_REASONS, applicantLabel, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, type NotificationSettings, type Order, type RegistrationReport, CONFIRM_METHODS, REPORT_TO_CONFIRM, type PayInfo, type ReportBy, type ReportRow } from "../contract.ts";
 import { centerKey, contactEmail, legalNameOf, reportIntegration } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, payRef, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, earlyActive, inFreeWindow, memberCourseState, scopeAllows } from "./courses.ts";
 import { type EditorFlags, type Rights, rightsOf } from "./course-admin.ts";
 import { ORDER_SELECT, PAID_METHOD_LABEL, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, paymentText, reviewScope, reviewerNotices, scopeSql, titleOf, withLegalNames, withPayments } from "./orders.ts";
-import { assertCentralCenters, text } from "./library.ts";
+import { assertCentralCenters, joinCats, splitCats, text } from "./library.ts";
 import { updateCourseWith } from "./keywords.ts";
 
 // ---------- 系列「套用到全系列課程」（杜杜龍 2026-11-20）：系列只是設定範本，沒有報名鈕；只有超級管理員 ----------
@@ -613,3 +613,29 @@ export async function listEditors(ctx: Ctx, only?: { key: string; label: string 
 }
 
 /** 中心 EDM：總部任何中心（名稱必須在會員中心清單內）；會長、音控、有「修改別人」權限的小編只能改自己中心。 */
+
+/**
+ * 系列卡的主辦單位（杜杜龍 2026-12-08）：系列有設定時，整個系列新舊教材卡的主辦單位一律跟系列，教材卡改不掉。
+ * 新增或修改教材卡時呼叫：body 有送主辦單位或換了系列，就把主辦單位換成系列的（curSeries＝目前所在系列，新增時不給）。
+ */
+export async function forceSeriesHost(ctx: Ctx, body: Record<string, unknown>, curSeries?: string): Promise<void> {
+  if (body.hostUnit === undefined && body.series === undefined && curSeries !== undefined) return;
+  const series = typeof body.series === "string" ? body.series.trim() : (curSeries ?? "");
+  if (!series) return;
+  const row = await ctx.db.prepare("SELECT host_unit FROM series_settings WHERE series = ?").bind(series).first<{ host_unit: string }>();
+  if (row?.host_unit) body.hostUnit = row.host_unit;
+}
+/** 系列主辦單位的值整理（「、」分隔、去重）；中心一律要在中央清單內。 */
+export async function seriesHostValue(ctx: Ctx, raw: unknown): Promise<string | undefined> {
+  if (typeof raw !== "string") return undefined;
+  const list = splitCats(raw);
+  await assertCentralCenters(ctx, list.filter((x) => x !== HQ_UNIT));
+  return joinCats(list).slice(0, 300);
+}
+/** 設定系列主辦單位後，同系列新舊教材卡一起改（走一般的課程儲存流程：主辦中心、網址別名都照常處理）。回傳改了幾張。 */
+export async function applySeriesHostAll(ctx: Ctx, series: string, host: string): Promise<number> {
+  if (!host) return 0;
+  const { results } = await ctx.db.prepare("SELECT id FROM courses WHERE series = ? AND host_unit <> ?").bind(series, host).all<{ id: string }>();
+  for (const r of results) await updateCourseWith(ctx, r.id, { hostUnit: host }, true);
+  return results.length;
+}

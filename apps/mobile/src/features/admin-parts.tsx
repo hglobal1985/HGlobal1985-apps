@@ -37,6 +37,7 @@ export const ThumbBadgeEditor = lazyPart(bundle, "ThumbBadgeEditor");
 // 系列頁（features/courses/series-page.tsx）
 export const SeriesCoverSheet = lazyPart(bundle, "SeriesCoverSheet");
 export const SeriesApplySheet = lazyPart(bundle, "SeriesApplySheet");
+export const HostField = lazyPart(bundle, "HostField");
 
 // 管理頁：短網址、YouTube 同步（app/admin/short-links.tsx、youtube-syncs.tsx）
 export const ShortLinkSheet = lazyPart(bundle, "ShortLinkSheet");

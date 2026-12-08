@@ -143,3 +143,9 @@
   - 錨點：`CompactRow` 的 `anchor` 屬性（`material-rows.tsx`、`lesson-list.tsx` 的 ChapterList 已帶）、`BlockEditList` 的區塊標題列與 `EditLessonRows` 每列的 `nativeID`。新增清單列元件時也要帶，否則切換後對不到位置。
   - 區塊展開：瀏覽時展開的區塊，按「編輯」後照樣展開（`openBlocks` 記住，傳給 `BlockEditList initialOpen`）；編輯模式可同時展開多個區塊（`open` 是 Set），不會自動收起別的。縮圖版面（thumb）維持原本行為。
 
+
+- **上層鎖住下層（杜杜龍 2026-12-08，全站通則；新增類似欄位一律照做）**：順序固定「系列卡 → 教材卡 → 區塊／教材」，**上層有設定才鎖，上層留空就讓下層各自設定**。
+  - **只能選一個性質的欄位（主辦單位、指導單位、課程清單類型）→ 完全鎖住**：上層設了，下層整欄變灰不能改，旁邊紅字寫「已由○○設定，要改請到○○」（`RedHint`，`features/course-edit/list-type.tsx`）。
+  - **系列卡的主辦單位**：`series_settings.host_unit`（migration 0184，「、」分隔，空字串＝不統一）。系列頁「編輯系列卡」裡的「整個系列的主辦單位」（`HostField`，經 `admin-parts` 用到才下載；按「儲存系列主辦單位」先 `confirmSheet` 確認）→ `PUT /admin/series-settings {hostUnit}` → `applySeriesHostAll`（`core/series.ts`）把同系列新舊教材卡逐張走一般的 `updateCourseWith` 改掉（主辦中心、網址別名照常處理），回傳 `hostChanged`。新增教材卡、修改教材卡（含換進這個系列）都經過 `forceSeriesHost`，主辦單位一律換成系列的，教材卡改不掉。前端 `useSeriesSettings().hostOf(series)`；進階設定與新增教材卡的 `HostField` 帶 `lockedBy`（整欄變灰＋紅字）。取消系列主辦單位＝教材卡恢復各自設定（已改過的值不會自動變回）。中心改名時 `center-reconcile.ts` 也會更新系列主辦單位。
+  - **教材（章節／素材）沒有自己的主辦單位**（杜杜龍 2026-12-08 決定不要）：一律跟教材卡。
+  - **可以複選的標籤欄位（品牌、分類）→ 上層鎖住、下層可再加**：區塊編輯面板（`SectionTitleSheet`）的 `BrandField`／`CategoryField` 帶 `locked`＝教材卡的品牌／分類、`lockedBy="教材卡"`：這些選項固定勾選、變灰（`MultiChips` 的 `locked`），只能另外再加，下面紅字說明。區塊自己存的只有「額外加的」（不改掉原本存的值；教材卡哪天拿掉，區塊原本的設定照樣在）。後端 `loadBlocks` 回傳的區塊 `brandIds`／`categories`＝自己的＋教材卡的；區塊封面 logo 仍只看區塊自己的第一個品牌（不會因此換封面）。系列卡沒有自己的品牌／分類（只有一次性的「套用到全系列課程」）。

@@ -122,8 +122,9 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
               區塊封面要等區塊建立後，再按區塊旁的鉛筆上傳；沒上傳時，有選品牌就用品牌 logo。
             </AppText>
           )}
-          <BrandField value={brandIds} onChange={setBrandIds} />
-          <CategoryField value={cats} onChange={setCats} />
+          {/* 教材卡已設定的品牌、分類：區塊固定帶著、不能取消，只能再加（杜杜龍 2026-12-08 上層鎖住、下層可再加）。 */}
+          <BrandField value={brandIds} onChange={setBrandIds} locked={course.brandIds ?? []} lockedBy="教材卡" />
+          <CategoryField value={cats} onChange={setCats} locked={(course.category ?? "").split(/[、,，]+/).map((x) => x.trim()).filter(Boolean)} lockedBy="教材卡" />
         </>
       ) : null}
       <AppText variant="caption" tone="muted">
