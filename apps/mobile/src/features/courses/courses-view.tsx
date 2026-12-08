@@ -340,7 +340,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       centers
         .filter((name) => !HIDDEN_FROM_CENTER_LIST.has(normCenter(name))) // 杜杜龍 2026-11-17：「安麗公司」不顯示在中心清單（仍可當主辦單位）
         .map((name) => {
-          const mine = courses.filter((x) => x.centerCourse && x.hasMaterial && normCenter(x.hostCenter) === normCenter(name) && inCategory(x));
+          const mine = courses.filter((x) => x.centerCourse && x.hasMaterial && normCenter(x.hostCenter) === normCenter(name) && isCenterOwnCard(x) && inCategory(x)); // 有勾指導單位的卡不算中心的課（杜杜龍 2026-12-08）
           return { name, count: mine.length, materials: mine.reduce((n, x) => n + x.materialCount, 0) }; // materials＝該中心所有課程內含的教材總數（專區標題列數字用）
         })
         .sort((a, b) => b.materials - a.materials || a.name.localeCompare(b.name, "zh-Hant")),
@@ -348,8 +348,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   );
   const art = activeCenter !== ALL ? centerArt.data?.find((a) => a.centerKey === centerKeyOf(activeCenter) || a.center === activeCenter) : undefined;
   const canEditArt = activeCenter !== ALL && canEditCenterArt(member, activeCenter);
-  const archived = (adminList.data ?? []).filter((x) => x.status === "archived" && (activeCenter === ALL || normCenter(x.hostCenter) === normCenter(activeCenter)));
-  const inCenter = (x: CourseSummary) => activeCenter === ALL || normCenter(x.hostCenter) === normCenter(activeCenter);
+  const archived = (adminList.data ?? []).filter((x) => x.status === "archived" && (activeCenter === ALL || (normCenter(x.hostCenter) === normCenter(activeCenter) && isCenterOwnCard(x))));
+  // 中心頁不出現有勾「指導單位」的卡（杜杜龍 2026-12-08：不應該在中心卡的任何頁面出現——重播、縮圖、列表、檔案、已封存都一樣）
+  const inCenter = (x: CourseSummary) => activeCenter === ALL || (normCenter(x.hostCenter) === normCenter(activeCenter) && isCenterOwnCard(x));
   // 搜尋引擎：與至尊模式是同一個模組（features/search/use-search-engine.ts，杜杜龍 2026-11-25：同樣的關鍵字兩邊結果要一樣）。
   // 有搜尋字時，結果一律是引擎排好的教材卡（不受分類、中心限制）＋其他類別的相近項目；章節模式只在沒搜尋字時使用。
   const eng = useSearchEngine(q, courses);
