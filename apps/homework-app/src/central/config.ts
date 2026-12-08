@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 export const CENTRAL_URL = "https://id.hglobal1985.com";
 export const APP_ID = "homework";
 /** 採用的串接指令版本（每次依新版指令更新完才改）。 */
-export const INTEGRATED_VERSION = "2026-12-09.8";
+export const INTEGRATED_VERSION = "2026-12-09.11";
 export const WEB_ORIGIN = "https://homework.hglobal1985.com";
 export const NATIVE_RETURN = "homework://auth/google";
 export const PRIVACY_URL = `${CENTRAL_URL}/privacy`;

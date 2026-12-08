@@ -11,7 +11,7 @@ import { createServiceClient } from "../../../packages/server-shared/src/central
 export const CENTRAL = "https://id.hglobal1985.com";
 export const APP_ID = "homework";
 /** 採用的串接指令版本（每次依新版指令更新完才改）。 */
-export const INTEGRATED_VERSION = "2026-12-09.8";
+export const INTEGRATED_VERSION = "2026-12-09.11";
 /** 已做到的平台標準（只列真的做到的）。 */
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "least_scope", "in_app_delete"];
 
@@ -252,7 +252,7 @@ export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 
 /**
  * 「鑽石以上」的獎銜代碼集合（杜杜龍 2026-12-03：一律以中央會員的獎銜階梯順序判斷，不用名稱猜）。
- * field-definitions 的 rank 選項由低到高；從代碼 "Diamond"（鑽石）起往後都算。讀不到回 undefined（不快取失敗）。
+ * field-definitions 的 rank 選項由低到高；從「鑽石」那一階（依中央給的名稱 label_en／label 找，不看代碼）起往後都算。讀不到回 undefined（不快取失敗）。
  */
 export async function diamondUpCodes(token: string): Promise<Set<string> | undefined> {
   return cached("diamond-up", 300_000, async () => {
@@ -261,10 +261,16 @@ export async function diamondUpCodes(token: string): Promise<Set<string> | undef
     const d = (await df.json().catch(() => null)) as any;
     const list: any[] = Array.isArray(d?.fields) ? d.fields : Object.values(d?.fields ?? d ?? {});
     const rank = list.find((f: any) => f?.key === "rank" || f?.field_key === "rank") ?? d?.fields?.rank ?? d?.rank;
-    const codes: string[] = (rank?.options ?? []).map((o: any) => (typeof o?.value === "string" ? o.value : typeof o?.code === "string" ? o.code : ""));
-    const at = codes.indexOf("Diamond");
+    const opts: any[] = rank?.options ?? [];
+    const codes: string[] = opts.map((o: any) => (typeof o?.value === "string" ? o.value : typeof o?.code === "string" ? o.code : ""));
+    // 不寫死獎銜代碼（串接指令 2026-12-09.11 第 62 項）：用中央給的名稱找「鑽石」那一階
+    const at = diamondIndex(opts);
     return at < 0 ? undefined : new Set(codes.slice(at).filter(Boolean));
   });
+}
+/** rank 選項裡「鑽石」那一階的位置：比對中央給的名稱（label_en「Diamond」或中文 label「鑽石」），不看代碼；找不到回 -1。 */
+export function diamondIndex(options: { value?: unknown; label?: unknown; label_en?: unknown }[]): number {
+  return options.findIndex((o) => o?.label_en === "Diamond" || (typeof o?.label === "string" && o.label.trim() === "鑽石"));
 }
 /** 本人的獎銜代碼（只放記憶體；沒有或選「無」為 null）。 */
 export async function ownRankCode(sub: string, token: string): Promise<string | null> {
