@@ -14,8 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
 import { lockReason, unlockLabel } from "./lock-reason";
 import type { SearchLesson } from "./course-search";
-import { SpeakerMark } from "./speaker-mark";
-import { SummaryMark } from "./summary-mark";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ListPager, usePaged } from "./list-pager";
 
 export type ChapterItem = { lesson: SearchLesson; course: CourseSummary; locked: boolean };
@@ -44,15 +43,12 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson)} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                {lesson.isSpeaker ? <SpeakerMark size={16} /> : null}
-                {lesson.isSummary ? <SummaryMark size={16} /> : null}
-                <AppText variant="callout" style={{ fontWeight: "800", flexShrink: 1 }} numberOfLines={2}>
-                  {lesson.title}
-                </AppText>
-              </View>
+              {/* 主題／總結圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
+              <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
+                {lesson.title}
+              </AppText>
               <LessonMetaLine lesson={lesson} showDate={lesson.showLessonDates} />
               <View style={styles.meta}>
                 <AppText variant="caption" tone="muted" numberOfLines={1} style={[{ flexShrink: 1 }, NARROW]}>
