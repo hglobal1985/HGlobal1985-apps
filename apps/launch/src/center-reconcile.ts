@@ -61,7 +61,9 @@ export async function reconcileCenters(db: D1Database, labels: string[]): Promis
   }
   // 課程「主辦單位」文字裡出現的中心（多中心主辦時，後面的中心不一定有存在鑰匙欄位）也要對應。
   const hosts = await db.prepare("SELECT id, host_unit FROM courses WHERE host_unit <> ''").all<{ id: string; host_unit: string }>();
-  for (const h of hosts.results) for (const p of h.host_unit.split(/[、,，;；\n]+/)) if (p.trim() && p.trim() !== "寰宇總部") old.add(centerKey(p));
+  // 系列卡的主辦單位（2026-12-08）同理。
+  const seriesHosts = await db.prepare("SELECT series AS id, host_unit FROM series_settings WHERE host_unit <> ''").all<{ id: string; host_unit: string }>();
+  for (const h of [...hosts.results, ...seriesHosts.results]) for (const p of h.host_unit.split(/[、,，;；\n]+/)) if (p.trim() && p.trim() !== "寰宇總部") old.add(centerKey(p));
   const map = new Map<string, string>(); // 舊鑰匙 → 中央新名稱
   for (const k of old) {
     if (newByKey.has(k) || k.startsWith("series:")) continue;
@@ -86,7 +88,7 @@ export async function reconcileCenters(db: D1Database, labels: string[]): Promis
     stmts.push(db.prepare("UPDATE OR IGNORE course_url_aliases SET scope = ? WHERE scope = ?").bind(nk, oldKey));
   }
   // 課程的「主辦單位」文字（多個中心用「、」連接）與中心短網址的對應名稱，逐一換成新名稱。
-  for (const h of hosts.results) {
+  for (const [table, idCol, rows] of [["courses", "id", hosts.results], ["series_settings", "series", seriesHosts.results]] as const) for (const h of rows) {
     const parts: string[] = h.host_unit.split(/([、,，;；\n]+)/);
     let changed = false;
     const next = parts.map((p) => {
@@ -94,7 +96,7 @@ export async function reconcileCenters(db: D1Database, labels: string[]): Promis
       if (t) changed = true;
       return t ?? p;
     });
-    if (changed) stmts.push(db.prepare("UPDATE courses SET host_unit = ? WHERE id = ?").bind(next.join(""), h.id));
+    if (changed) stmts.push(db.prepare(`UPDATE ${table} SET host_unit = ? WHERE ${idCol} = ?`).bind(next.join(""), h.id));
   }
   const links = await db.prepare("SELECT slug, value FROM short_links WHERE kind = 'center'").all<{ slug: string; value: string }>();
   for (const l of links.results) {

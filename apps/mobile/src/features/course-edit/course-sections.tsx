@@ -75,20 +75,24 @@ export function useCourseSave(course: CourseDetail, onSaved: (d: CourseDetail) =
 
 
 /** 可複選的圓角選項（分類、主辦單位）。值是「、」分隔文字。 */
-export function MultiChips({ options, value, onChange, counts, labels }: { options: string[]; value: string; onChange: (v: string) => void; /** 各選項已有幾堂課（顯示在名稱後面）。 */ counts?: Record<string, number>; /** 選項的顯示名稱（選項本身是編號時用，例如品牌）。 */ labels?: Record<string, string> }) {
+export function MultiChips({ options, value, onChange, counts, labels, locked }: { options: string[]; value: string; onChange: (v: string) => void; /** 各選項已有幾堂課（顯示在名稱後面）。 */ counts?: Record<string, number>; /** 選項的顯示名稱（選項本身是編號時用，例如品牌）。 */ labels?: Record<string, string>; /** 上層已設定、這裡固定勾選不能取消的選項（變灰；杜杜龍 2026-12-08「上層鎖住、下層可再加」）。 */ locked?: string[] }) {
   const { c } = useTheme();
   const cur = value.split(/[、,，]+/).map((v) => v.trim()).filter(Boolean);
+  const lock = locked ?? [];
+  const all = [...lock.filter((x) => !options.includes(x)), ...options];
   return (
     <View style={styles.chips}>
-      {options.map((x) => {
-        const on = cur.includes(x);
+      {all.map((x) => {
+        const fixed = lock.includes(x);
+        const on = fixed || cur.includes(x);
         return (
           <Pressable
             key={x}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
+            accessibilityState={{ checked: on, disabled: fixed }}
+            disabled={fixed}
             onPress={() => onChange((on ? cur.filter((v) => v !== x) : [...cur, x]).join("、"))}
-            style={[styles.catChip, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : c.surface }]}
+            style={[styles.catChip, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : c.surface }, fixed && { opacity: 0.5 }]}
           >
             <Ionicons name={on ? "checkbox" : "square-outline"} size={20} color={on ? c.accent : c.textMuted} />
             <AppText variant="callout" style={{ color: on ? c.accentText : c.text, fontWeight: on ? "700" : "400" }}>
@@ -354,7 +358,10 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
   const { member } = useSession();
   const isHq = member?.role === "admin";
   // 系列已設定指導單位（杜杜龍 2026-12-07／12-08）：整個系列強制一致，這裡變灰不能改、寫明要到系列頁設定。
-  const seriesGuidance = useSeriesSettings().guidanceOf(course.series ?? "");
+  const seriesSet = useSeriesSettings();
+  const seriesGuidance = seriesSet.guidanceOf(course.series ?? "");
+  // 系列已設定主辦單位（杜杜龍 2026-12-08）：整個系列一致，這裡變灰不能改。
+  const seriesHost = seriesSet.hostOf(course.series ?? "");
   const init = { hostUnit: course.hostUnit, guidanceHq: course.guidanceUnit === HQ_UNIT, chapterCovers: course.chapterCovers, blockPhotos: course.blockPhotos };
   const [f, setF] = useState(init);
   const { save, busy, error } = useCourseSave(course, onSaved);
@@ -362,13 +369,13 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
     const { guidanceHq, ...rest } = f;
     const body: Record<string, unknown> = { ...rest };
     if (isHq && !seriesGuidance) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）：勾了這門課不顯示黃色「公告」列
-    if (!isHq) delete body.hostUnit; // 中心的人不能改主辦中心
+    if (!isHq || seriesHost) delete body.hostUnit; // 中心的人不能改主辦中心；系列已設定的也不送
     if (!isHq) delete body.blockPhotos;
     if (await save(body)) onClose();
   };
   return (
     <EditSheet title="進階設定" onClose={onClose} onSave={submit} dirty={!same(init, f)} busy={busy} error={error}>
-      <HostField title="主辦單位" value={f.hostUnit} fixed={course.hostUnit || member?.center || ""} onChange={(v) => setF((x) => ({ ...x, hostUnit: v }))} />
+      <HostField title="主辦單位" value={seriesHost || f.hostUnit} fixed={course.hostUnit || member?.center || ""} onChange={(v) => setF((x) => ({ ...x, hostUnit: v }))} lockedBy={seriesHost && isHq ? `「${course.series}」系列` : undefined} />
       {isHq ? (
         <>
           <Check label={`指導單位：${HQ_UNIT}`} value={seriesGuidance ? seriesGuidance === HQ_UNIT : f.guidanceHq} disabled={!!seriesGuidance} onChange={(v) => setF((x) => ({ ...x, guidanceHq: v }))} />

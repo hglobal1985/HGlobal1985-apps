@@ -22,6 +22,8 @@ export function useSeriesSettings() {
       sheetOf: (series: string) => ({ title: map.get(series)?.sheetTitle ?? "date", order: map.get(series)?.sheetOrder ?? "desc", strip: map.get(series)?.sheetStrip ?? "" }) as { title: "date" | "name"; order: "desc" | "asc"; strip: string },
       /** 系列的指導單位（空字串＝沒設定）。 */
       guidanceOf: (series: string) => map.get(series)?.guidanceUnit ?? "",
+      /** 系列的主辦單位（空字串＝沒設定，教材卡各自設定；杜杜龍 2026-12-08）。 */
+      hostOf: (series: string) => map.get(series)?.hostUnit ?? "",
       /** 設定裡的「顯示在所有系列」（沒設定過＝顯示）。 */
       showInAll: (series: string) => map.get(series)?.showInAll !== false,
       /** 這個系列在第一層（所有系列）看得到嗎：未分類只有超級管理員；關掉「顯示在所有系列」的只有超級管理員。 */

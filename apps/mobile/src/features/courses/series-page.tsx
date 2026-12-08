@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
-import { SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
+import { HostField, SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
@@ -27,6 +27,8 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CenterListCard } from "./center-list";
 import { SeriesCardTile } from "./series-card-tile";
 import { useSeriesSettings } from "./series-settings";
+
+import { confirmSheet } from "@/features/confirm";
 import { seriesOrdered } from "./sort";
 import { useCoverStats } from "./cover-stats";
 
@@ -60,6 +62,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const shownTitle = settings.titleOf(series);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [stripDraft, setStripDraft] = useState<string | null>(null);
+  const [hostDraft, setHostDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     trackFeature("series_page");
@@ -99,7 +102,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -191,6 +194,24 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                   </View>
                   <Switch value={settings.guidanceOf(series) === HQ_UNIT} disabled={busy} onValueChange={(v) => saveSettings({ guidanceUnit: v ? HQ_UNIT : "" }, v ? "整個系列指導單位已設為寰宇總部" : "已取消系列指導單位（課程各自設定）")} trackColor={{ true: c.accent, false: c.border }} accessibilityLabel="整個系列的指導單位：寰宇總部" />
                 </View>
+                {/* 整個系列的主辦單位（杜杜龍 2026-12-08）：設定後系列新舊教材卡一律跟系列、教材卡改不掉；全部取消＝不管（教材卡各自設定）。 */}
+                <HostField title="整個系列的主辦單位" value={hostDraft ?? settings.hostOf(series)} fixed="" onChange={setHostDraft} />
+                <AppText variant="caption" tone="muted">
+                  設定後，這個系列新舊所有教材卡的主辦單位一律跟系列，教材卡自己改不掉；全部不勾＝不統一（教材卡各自設定，已改過的不會變回來）。
+                </AppText>
+                {hostDraft !== null && hostDraft !== settings.hostOf(series) ? (
+                  <Button
+                    label="儲存系列主辦單位"
+                    disabled={busy}
+                    onPress={async () => {
+                      const v = hostDraft.split(/[、,，]+/).map((x) => x.trim()).filter(Boolean).join("、");
+                      if (v && !(await confirmSheet({ title: "統一整個系列的主辦單位？", message: `「${settings.titleOf(series)}」系列所有教材卡（${all.length} 張）的主辦單位都會改成「${v}」，之後教材卡不能各自修改。`, confirmLabel: "統一修改" }))) return;
+                      await saveSettings({ hostUnit: v }, v ? `整個系列的主辦單位已設為「${v}」` : "已取消系列主辦單位（教材卡各自設定）");
+                      setHostDraft(null);
+                    }}
+                    fullWidth
+                  />
+                ) : null}
                 <Field label="系列標題（只改顯示的名稱）" value={titleDraft ?? shownTitle} onChange={setTitleDraft} placeholder={series} />
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>
