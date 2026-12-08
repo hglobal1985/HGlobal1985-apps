@@ -95,7 +95,7 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
 
 /**
  * 靜態獎章圖（杜杜龍 2026-12-08：課程頁「人物」清單右側的獎章，**不要動畫**——沒有呼吸、沒有閃光球）。
- * 和會員抬頭的 `RankBadge` 同一張中央徽章圖、同一個對比加強；高度由呼叫端給，寬度依直式比例（380×720）。圖讀不到就不顯示。
+ * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；高度由呼叫端給，寬度依直式比例（380×720）。圖讀不到就不顯示。
  */
 export function StaticRankBadge({ url, height, label }: { url: string; height: number; label?: string | null }) {
   const [failed, setFailed] = useState(false);
@@ -109,7 +109,7 @@ export function StaticRankBadge({ url, height, label }: { url: string; height: n
       accessible
       accessibilityRole="image"
       accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"}
-      style={[{ width: w, height }, CONTRAST_FILTER]}
+      style={{ width: w, height }}
       accessibilityIgnoresInvertColors
     />
   );
