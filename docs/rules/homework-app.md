@@ -220,7 +220,9 @@
 - 第 48～57 項：不適用（繳作業系統沒有會員資料編輯視窗、會員個人頁、職務指派、協助窗口，只讀取本人資料）。
 - `INTEGRATED_VERSION` 已改成 2026-12-09.7（`apps/homework-api/src/central.ts`、`apps/homework-app/src/central/config.ts`）。
 - 串接指令 2026-12-09.8（第 60 項上手名字關聯詞）：不適用（繳作業系統只用中心詞庫，沒有上手欄位建議與關聯詞管理）；版本常數已改為 2026-12-09.8。
-- 串接指令 2026-12-09.9～.11（第 61、62 項，杜杜龍 2026-12-08 指示核對）：
-  - 61 服務呼叫速度：已符合——後花園同學資訊卡把 rank＋education_center 合成一次 members/lookup（100 人一包）；國旗用的 member_number 刻意分開查（這個欄位要杜杜龍另外勾選，沒勾會讓整批 403）；服務 Token 由共用 `central-service.ts` 在同一個執行個體重複使用、同時的查詢共用一次換發。2026-12-08 補上：members/lookup、contacts/lookup 也把 Server-Timing 記進伺服器紀錄（`central-timing …`，只記毫秒數字）。
-  - 62 獎銜代碼：已符合——繳作業系統資料庫沒有存任何獎銜代碼（`rank` 欄位都是名次數字），會員獎銜只放記憶體 10 分鐘；「鑽石以上」照中央順序從 `Diamond` 起算，比對不轉小寫；畫面只顯示中文獎銜，不自己轉英文。
-  - 版本常數已改為 2026-12-09.11（`apps/homework-api/src/central.ts`、`apps/homework-app/src/central/config.ts`）。
+- 串接指令 2026-12-09.11（2026-12-08 檢查）：
+  - 第 60 項：不適用（只用中心詞庫）。
+  - 第 61 項服務呼叫速度：已符合（共用模組 `central-service.ts`：服務 Token 重複使用到快過期、同時查詢共用一次換發、記錄 Server-Timing 數字；後花園的獎銜＋中心合成一次 members/lookup；國家代碼另查是因為 member_number 授權不同，合在一起沒授權會整批 403）。
+  - 第 62 項獎銜代碼：資料庫沒有存任何獎銜代碼（`group_rewards.rank` 是名次不是獎銜），不需轉換；「鑽石以上」改成用中央給的名稱（label_en「Diamond」或 label「鑽石」）找那一階再照順序往後算（`diamondIndex`），程式不寫死任何獎銜代碼、比對不轉小寫；獎銜名稱照中央的 label 顯示。
+  - 第 61 項補充（2026-12-08）：除了換 Token，members/lookup、contacts/lookup 每一趟也把 Server-Timing 記進伺服器紀錄（`central-timing …`，只記毫秒數字，共用 `central-service.ts`）。
+  - `INTEGRATED_VERSION` 改為 2026-12-09.11。
