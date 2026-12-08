@@ -16,6 +16,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { fitFontSize } from "@/ui/course-cover";
 import { ELDER_FIELD } from "@/ui/elder-controls";
 import { ThumbDone } from "@/ui/thumb-done";
+import { lessonMarks, ThumbCornerMark } from "@/ui/thumb-corner-mark";
 import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { lockReason, unlockLabel } from "@/features/courses/lock-reason";
@@ -449,6 +450,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
         {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} />}
         {lesson.completed ? <ThumbDone size={Math.round(w * 0.22)} /> : null}
+        <ThumbCornerMark kinds={lessonMarks(lesson, course)} size={Math.round(w * 0.18)} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" style={{ fontWeight: "800" }}>

@@ -94,3 +94,20 @@ export async function applyShortRule(db: D1Database, maxMinutes: number, overwri
   ]);
   return { changed: a?.meta?.changes ?? 0, manualReset: overwriteManual ? (b?.meta?.changes ?? 0) : 0 };
 }
+
+/**
+ * 縮圖右上角小圖示（安麗、主題學士帽、總結、短片底片、檔案迴紋針、音檔音符）要用的旗標：全站只算這一份（杜杜龍 2026-12-08 要求打包成模組）。
+ * 任何回傳「教材列表＋縮圖」的 API（列表搜尋索引 `/search-index`、會員個人頁 `/people` 的上台教材…）都在 SELECT 裡放 `lessonMarkColsSql("l","c")`，
+ * 回傳時展開 `lessonMarkFlags(row)`；前端一律 `RowThumb marks={lessonMarks(lesson, { hostUnit })}`。新增這類 API 不可自己另寫判斷。
+ */
+export const lessonMarkColsSql = (l: string, c: string) =>
+  `(${l}.is_speaker = 1 OR ${effListTypeSql(c)} = 'theme') AS mkSpeaker, ${l}.is_summary AS mkSummary, (${videoLessonSql(l)} AND (${l}.is_short = 1 OR ${effListTypeSql(c)} = 'shorts')) AS mkShorts, (${l}.kind = 'material' AND (${l}.media_type = 'demo' OR ${l}.media_ref IS NULL)) AS mkFile, (${l}.media_type = 'audio') AS mkAudio, ${c}.host_unit AS mkHost`;
+export type LessonMarkRow = { mkSpeaker: number | null; mkSummary: number | null; mkShorts: number | null; mkFile: number | null; mkAudio: number | null; mkHost: string | null };
+export const lessonMarkFlags = (r: LessonMarkRow) => ({
+  isSpeaker: r.mkSpeaker === 1,
+  isSummary: r.mkSummary === 1,
+  isShorts: r.mkShorts === 1,
+  isFile: r.mkFile === 1,
+  ...(r.mkAudio === 1 ? { isAudio: true } : {}),
+  hostUnit: r.mkHost ?? "",
+});
