@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -38,6 +38,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   order_msg: { label: "報名留言", desc: "報名紀錄裡學員與窗口的留言", group: "order", push: true, mail: "now", bridge: "review" },
   // 未繳費／需補件的提醒（杜杜龍 2026-12-06 第 6 題）：每筆報名只留一則，每次提醒更新它、重新標為未讀，並重新推播、寄信。
   pay_remind: { label: "繳費提醒", desc: "還沒回報繳費或需要補件時的每日提醒（給學員）", group: "order", push: true, mail: "now", bridge: "review" },
+  // 課表上傳提醒（杜杜龍 2026-12-08）：還沒上傳課表的中心，提醒該中心的會長與音控；頻率由超級管理員與總部秘書在「課表上傳進度」設定。
+  schedule_remind: { label: "課表上傳提醒", desc: "中心還沒上傳這個月（或下個月）的課表時，提醒該中心的會長與音控", group: "other", push: true, mail: "now", bridge: "other" },
   enroll: { label: "報名動態", desc: "有人用邀請碼加入課程（給窗口）", group: "order", push: true, mail: "now", bridge: "review" },
   apply: { label: "申請結果", desc: "獎銜、中心、系統申請有結果", group: "other", push: true, mail: "now", bridge: "review" },
   role: { label: "身分與職務", desc: "被指派為審核人員、小編，或職務異動", group: "other", push: true, mail: "now", bridge: "review" },

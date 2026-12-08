@@ -375,7 +375,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const lesson = await ctx.db.prepare("SELECT l.course_id, l.cover_key, l.poster_key, c.chapter_covers, l.kind, l.media_type FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?").bind(id).first<{ course_id: string; cover_key: string | null; poster_key: string | null; chapter_covers: number; kind: string; media_type: string }>();
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
       await requireCourseArt(ctx, s, lesson.course_id);
-      if (lesson.chapter_covers !== 1 && lesson.kind !== "section" && lesson.media_type !== "audio") fail(409, "chapter_covers_off", "這門課程尚未勾選「章節各自設定封面」");
+      // 影片教材（YouTube、Mux）不必勾「章節各自設定封面」也能自訂封面（杜杜龍 2026-12-08 統一）。
+      if (lesson.chapter_covers !== 1 && lesson.kind !== "section" && !["audio", "youtube", "mux"].includes(lesson.media_type ?? "")) fail(409, "chapter_covers_off", "這門課程尚未勾選「章節各自設定封面」");
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const data = new Uint8Array(await ctx.req.arrayBuffer());
       if (!data.byteLength || data.byteLength > 3 * 1024 * 1024) fail(413, "invalid_size", "封面大小需在 3MB 以內（上傳時會自動壓縮）");

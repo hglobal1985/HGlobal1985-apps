@@ -102,6 +102,9 @@
 - **推播開啟引導**（`features/notices/push-invite.tsx`）：這支裝置還沒開推播、而且可以開時，通知頁上方顯示「開啟手機通知」卡（開啟通知／以後再說＝14 天內不再出現）；iPhone 未加入主畫面時改成教怎麼加入。已開啟、被封鎖、不支援的裝置不顯示。
 - migration `0167_notice_delivery.sql`：`daily_jobs`（保留 30 天，`pruneNotifications` 清）、`idx_notifications_created`。
 
+## 課表上傳提醒（杜杜龍 2026-12-08）
+- 通知種類 `schedule_remind`「課表上傳提醒」（`group: other`、推播、Email 立即），用 `notifyMerged` 發，同一中心同一月份合併成一則。設定與收件人規則見 center-page.md「課表上傳自動提醒」。
+
 ## 之後可以再考慮（杜杜龍還沒要求）
 - App 商店版上架後，原生 App 的推播（目前只有網頁版推播）。
 

@@ -23,6 +23,7 @@ const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
   order: "receipt-outline",
   order_msg: "chatbubble-ellipses-outline",
   pay_remind: "wallet-outline",
+  schedule_remind: "calendar-outline",
   enroll: "person-add-outline",
   apply: "ribbon-outline",
   role: "id-card-outline",
