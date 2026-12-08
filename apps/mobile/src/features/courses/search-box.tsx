@@ -147,12 +147,12 @@ export function SearchButton({ sv, active }: { sv: SearchVoice; active: boolean 
   const joined = !active; // 縮著時右側直角、無右框線，與右邊按鈕組連成一體
   return (
     <Animated.View style={{ flex: 1, minWidth: 44, marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
-      {on ? <BreathRing color={c.danger} /> : null}
+      {on ? <BreathRing color={c.dangerFill} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={on ? "停止語音搜尋" : "搜尋"}
         onPress={sv.press}
-        style={{ flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.dangerFill : c.surface, borderColor: on ? c.dangerFill : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
       >
         <View style={{ alignItems: "center", justifyContent: "center", gap: on ? 0 : 1 }}>
           <Ionicons name={on ? "stop" : "search-outline"} size={on ? 15 : 20} color={on ? "#fff" : c.text} />

@@ -110,7 +110,7 @@ function JobOrder({ jobs, setJobs, dirty, reload }: { jobs: JobRow[]; setJobs: (
     <Fold title="辨識優先順序與開關">
       <AppText variant="caption" tone="muted">排在上面的先辨識；額度或時間不夠時，後面的會等前面的做完。關掉開關＝排程不再辨識這一類圖檔（已辨識的不受影響）。</AppText>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={running ? "停止辨識" : "立即開始辨識"} onPress={() => (running ? (stop.current = true) : void start())} style={{ flex: 1, minHeight: 50, borderRadius: 25, backgroundColor: running ? c.danger : c.accent, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={running ? "停止辨識" : "立即開始辨識"} onPress={() => (running ? (stop.current = true) : void start())} style={{ flex: 1, minHeight: 50, borderRadius: 25, backgroundColor: running ? c.dangerFill : c.accent, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 }}>
           <Ionicons name={running ? "stop-circle-outline" : "flash-outline"} size={22} color={running ? c.dangerSoft : c.textOnAccent} />
           <AppText variant="callout" style={{ color: running ? c.dangerSoft : c.textOnAccent, fontWeight: "800" }}>{running ? `辨識中…已處理 ${total} 張（點一下停止）` : "立即開始辨識"}</AppText>
         </Pressable>

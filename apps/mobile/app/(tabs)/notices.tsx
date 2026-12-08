@@ -115,7 +115,7 @@ export default function NoticesScreen() {
       >
         <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: n.read ? c.surfaceMuted : c.accentSoft }}>
           <Ionicons name={ICON[n.type] ?? "notifications-outline"} size={20} color={n.read ? c.textMuted : c.accentText} />
-          {!n.read ? <View style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: c.danger, borderWidth: 2, borderColor: c.surface }} /> : null}
+          {!n.read ? <View style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: c.dangerFill, borderWidth: 2, borderColor: c.surface }} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
@@ -194,7 +194,7 @@ export default function NoticesScreen() {
                   {m.label}
                 </AppText>
                 {m.count ? (
-                  <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: on ? c.textOnAccent : c.danger, alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: on ? c.textOnAccent : c.dangerFill, alignItems: "center", justifyContent: "center" }}>
                     <AppText variant="caption" style={{ color: on ? c.accent : "#fff", fontWeight: "800", fontSize: 12, lineHeight: 15 }}>
                       {m.count > 99 ? "99+" : m.count}
                     </AppText>

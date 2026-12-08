@@ -110,7 +110,7 @@ export default function AiModelsScreen() {
                   {u.used.toLocaleString()} ／ {u.dailyCap.toLocaleString()} 點{u.stopped ? "　已自動停止" : ""}
                 </AppText>
                 <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
-                  <View style={{ height: 10, width: `${Math.min(100, (u.used / u.dailyCap) * 100)}%`, backgroundColor: u.stopped ? c.danger : c.accent }} />
+                  <View style={{ height: 10, width: `${Math.min(100, (u.used / u.dailyCap) * 100)}%`, backgroundColor: u.stopped ? c.dangerFill : c.accent }} />
                 </View>
                 <AppText variant="callout">限制在免費額度內（用完自動停止）</AppText>
                 <View style={styles.chips}>
@@ -172,7 +172,7 @@ export default function AiModelsScreen() {
                   {u.claude.stopped ? "　已自動停止" : ""}
                 </AppText>
                 <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
-                  <View style={{ height: 10, width: `${Math.min(100, (u.claude.spentUsd / u.claude.capUsd) * 100)}%`, backgroundColor: u.claude.stopped ? c.danger : c.accent }} />
+                  <View style={{ height: 10, width: `${Math.min(100, (u.claude.spentUsd / u.claude.capUsd) * 100)}%`, backgroundColor: u.claude.stopped ? c.dangerFill : c.accent }} />
                 </View>
                 <AppText variant="caption" tone="muted">
                   每個月最多花這個金額，用到就完全停止呼叫 Claude（不會超過），下個月 1 日早上 8:00（台灣時間）自動恢復。上限最高 US$100，沒有關閉開關。

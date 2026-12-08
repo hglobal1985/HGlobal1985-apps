@@ -77,7 +77,7 @@ export function PushSwitchRow({ banner, compact }: { banner?: boolean; /** ç¸®å°
     );
   }
   if (banner) {
-    const bg = on ? c.accent : c.danger;
+    const bg = on ? c.accent : c.dangerFill;
     const fg = on ? c.textOnAccent : scheme === "dark" ? "#601410" : "#FFFFFF";
     return (
       <View style={{ gap: 4 }}>

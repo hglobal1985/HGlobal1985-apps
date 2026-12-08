@@ -35,7 +35,7 @@ export function Button({
     // 取消／關閉／放棄：紅色外框＋紅字＋不填色（杜杜龍 2026-11-19 全站統一）；儲存／確定一律用 primary（深綠）。
     cancel: { bg: "transparent", fg: c.danger, border: c.danger },
     // 危險動作的確認（刪除、移除…）：實心紅底白字。
-    dangerSolid: { bg: c.danger, fg: "#fff", border: c.danger },
+    dangerSolid: { bg: c.dangerFill, fg: "#fff", border: c.dangerFill },
   }[variant];
   const inactive = disabled || loading;
   return (
