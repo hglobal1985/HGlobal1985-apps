@@ -60,7 +60,8 @@ import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow
 
 const ALL = "";
 const MODE_KEY = "hglobal:learn:course-view-mode";
-const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v2"; // v2：預設改成只開「主題」（杜杜龍 2026-12-07），舊的選擇作廢
+const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v3"; // v3：預設改成「主題＋總結」都開（杜杜龍 2026-12-08），舊的選擇作廢
+const UNIT_FILTER_DEFAULT: UnitFilterValue = "speaker+summary";
 const OLD_SPEAKER_KEY = "hglobal:learn:speaker-only";
 const GAP = space.md;
 
@@ -203,10 +204,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       .catch(() => undefined);
   }, []);
   // 「單元」模式的三個勾選篩選（主講人／短片／總結；短片不能與另外兩個並存）：記住上次的選擇；舊版「只顯示主講人」的設定轉成「只看主講」。
-  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>("speaker");
+  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>(UNIT_FILTER_DEFAULT);
   useEffect(() => {
     AsyncStorage.multiGet([UNIT_FILTER_KEY, OLD_SPEAKER_KEY])
-      .then(([[, v]]) => setUnitFilter(v ? parseUnitFilter(v) : "speaker"))
+      .then(([[, v]]) => setUnitFilter(v ? parseUnitFilter(v) : UNIT_FILTER_DEFAULT))
       .catch(() => undefined);
   }, []);
   const pickUnitFilter = (v: UnitFilterValue) => {
