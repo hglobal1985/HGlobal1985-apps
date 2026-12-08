@@ -381,18 +381,18 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`第 ${l.position} ${l.material ? "部" : "課"}：${l.title}${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&") ? `，${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&")}` : ""}${l.completed ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
+      accessibilityLabel={`第 ${l.position} ${l.material ? "部" : "課"}：${l.title}${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&") ? `，${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&")}` : ""}${l.completed && !l.locked ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
         { borderBottomColor: c.border },
         on ? { backgroundColor: c.accent } : highlight ? { backgroundColor: c.accentSoft } : null,
-        l.completed && !on && { opacity: 0.6 },
+        l.completed && !l.locked && !on && { opacity: 0.6 },
         pressed && { opacity: 0.8 },
       ]}
     >
       <View style={[styles.num, { width: circle, height: circle, backgroundColor: on ? c.textOnAccent : c.accentSoft }]}>
-        {l.completed ? <Ionicons name="checkmark" size={24} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
+        {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" style={{ color: fg }}>

@@ -48,8 +48,9 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const playing = playingId === lesson.id;
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
           // 左側一律是播放鈕／音符／看完的小樹苗；主題、總結、安麗、短片統一用右下角綠色小徽章（杜杜龍 2026-12-08，不再把播放鈕換成大學士帽／大電源）。
-          const lead = !soon && lesson.completed ? <SaplingIcon /> : undefined;
-          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), lesson.completed ? "已完成" : ""].filter(Boolean).join("·");
+          const done = lesson.completed && !lesson.locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
+          const lead = !soon && done ? <SaplingIcon /> : undefined;
+          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), done ? "已完成" : ""].filter(Boolean).join("·");
           return markRow(lesson.id, markLesson,
             <CompactRow
               key={lesson.id}

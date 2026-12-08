@@ -436,7 +436,8 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
   const h = Math.round((w * 4) / 3);
   const date = !lesson.showLessonDates ? "" : lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
   const cover = lesson.coverUrl || course.coverUrl || course.edmUrl;
-  const status = !lesson.ready && !lesson.completed ? "敬請期待" : ""; // 已完成改成縮圖左下角綠勾勾（杜杜龍 2026-12-08）； // 鎖住的字改在縮圖鎖頭下方（杜杜龍 2026-12-08）
+  const done = lesson.completed && !locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
+  const status = !lesson.ready && !done ? "敬請期待" : ""; // 已完成改成縮圖左下角綠勾勾（杜杜龍 2026-12-08）； // 鎖住的字改在縮圖鎖頭下方（杜杜龍 2026-12-08）
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${lesson.title}，${course.title}`} onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.thumb, { width: w, height: h, backgroundColor: c.surfaceMuted }]}>
@@ -448,8 +449,8 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
             <Image source={{ uri: thumb(resolveUrl(cover), w * 2) }} style={{ width: w, height: h }} resizeMode="cover" />
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
-        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big reserveLeft={lesson.completed ? Math.round(w * 0.22) : 0} /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} left={lesson.completed ? Math.round(w * 0.22) + 8 : 6} />}
-        {lesson.completed ? <ThumbDone size={Math.round(w * 0.22)} /> : null}
+        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big reserveLeft={done ? Math.round(w * 0.22) : 0} /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} left={done ? Math.round(w * 0.22) + 8 : 6} />}
+        {done ? <ThumbDone size={Math.round(w * 0.22)} /> : null}
         <ThumbCornerMark kinds={lessonMarks(lesson, course)} size={Math.round(w * 0.18)} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
