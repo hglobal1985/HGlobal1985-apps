@@ -20,7 +20,7 @@ export function VoiceMic({ onText, onUnsupported }: { onText: (t: string) => voi
     }
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={voice.listening ? "停止語音搜尋" : "用說的搜尋"} onPress={press} hitSlop={6} style={[styles.btn, voice.listening && { backgroundColor: c.danger }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={voice.listening ? "停止語音搜尋" : "用說的搜尋"} onPress={press} hitSlop={6} style={[styles.btn, voice.listening && { backgroundColor: c.dangerFill }]}>
       <Ionicons name={voice.listening ? "stop" : "mic"} size={22} color={voice.listening ? "#fff" : c.accentText} />
     </Pressable>
   );

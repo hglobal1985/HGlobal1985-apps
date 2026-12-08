@@ -22,7 +22,7 @@ function UsageBar({ label, used, cap, remaining }: { label: string; used: number
     <View style={{ gap: 4 }}>
       <AppText variant="body" style={{ fontWeight: "700" }}>{label}</AppText>
       <View style={{ height: 10, borderRadius: 5, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
-        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: pct >= 100 ? c.danger : c.accent }} />
+        <View style={{ width: `${pct}%`, height: "100%", backgroundColor: pct >= 100 ? c.dangerFill : c.accent }} />
       </View>
       <AppText variant="caption" tone="muted">{`已用 ${used} 張／上限 ${cap} 張・剩餘 ${remaining} 張`}</AppText>
     </View>

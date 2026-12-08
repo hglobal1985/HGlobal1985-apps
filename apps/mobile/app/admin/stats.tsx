@@ -50,7 +50,7 @@ function Block({ b }: { b: StatBlock }) {
                 </AppText>
               </View>
               <View style={[styles.track, { backgroundColor: c.border }]}>
-                <View style={{ height: 8, width: `${Math.min(100, (x.value / (x.max || 1)) * 100)}%`, backgroundColor: x.value / (x.max || 1) > 0.85 ? c.danger : c.accent, borderRadius: 4 }} />
+                <View style={{ height: 8, width: `${Math.min(100, (x.value / (x.max || 1)) * 100)}%`, backgroundColor: x.value / (x.max || 1) > 0.85 ? c.dangerFill : c.accent, borderRadius: 4 }} />
               </View>
             </View>
           ))}

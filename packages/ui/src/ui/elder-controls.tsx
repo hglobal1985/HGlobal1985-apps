@@ -41,7 +41,7 @@ export function ElderTabs<K extends string>({ tabs, value, onChange }: { tabs: E
               {t.label}
             </AppText>
             {n ? (
-              <View style={{ position: "absolute", top: -6, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: on ? c.textOnAccent : c.danger, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ position: "absolute", top: -6, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: on ? c.textOnAccent : c.dangerFill, alignItems: "center", justifyContent: "center" }}>
                 <AppText variant="caption" style={{ color: on ? c.accent : "#fff", fontWeight: "800", fontSize: 11, lineHeight: 14 }}>
                   {n > 99 ? "99+" : n}
                 </AppText>

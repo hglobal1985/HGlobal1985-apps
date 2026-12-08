@@ -22,6 +22,8 @@ const palettes = {
     warningSoft: "#FDF0E3",
     danger: "#B3261E",
     dangerSoft: "#FBEAE8",
+    // 紅色「填滿」用（錄音中麥克風、停止鈕、未讀紅點、數量膠囊；杜杜龍 2026-12-08）：上面放白字。淺色同 danger。
+    dangerFill: "#B3261E",
     success: "#1B7A43",
     successSoft: "#E7F1EA",
     tabBar: "#FFFFFF",
@@ -45,6 +47,8 @@ const palettes = {
     warningSoft: "#3A2E17",
     danger: "#F2B8B5",
     dangerSoft: "#3C1E1C",
+    // 深色模式的紅色填滿一律暗紅（杜杜龍 2026-12-08：麥克風錄音中不可用粉紅）；danger 的粉紅只給紅字用。
+    dangerFill: "#A8322C",
     success: "#4FA774",
     successSoft: "#1B3022",
     tabBar: "#171B1B",

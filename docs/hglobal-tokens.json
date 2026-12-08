@@ -13,7 +13,7 @@
     "text": "#1d2a22", "textMuted": "#5d6b62", "textOnAccent": "#ffffff",
     "accent": "#0c603c", "accentSoft": "#e7f1ea", "accentText": "#0c603c",
     "warning": "#a86408", "warningSoft": "#fdf0e3",
-    "danger": "#b3261e", "dangerSoft": "#fbeae8",
+    "danger": "#b3261e", "dangerSoft": "#fbeae8", "dangerFill": "#b3261e",
     "success": "#1b7a43", "successSoft": "#e7f1ea",
     "tabBar": "#ffffff", "navBar": "#0c603c", "navPill": "#f5c842", "navPillText": "#1f1a00", "bright": "#ffd43b", "onBright": "#5a3b00"
   },
@@ -22,7 +22,7 @@
     "text": "#eeefeb", "textMuted": "#a6adab", "textOnAccent": "#ffffff",
     "accent": "#2f8a5b", "accentSoft": "#1d3226", "accentText": "#5db383",
     "warning": "#f2c063", "warningSoft": "#3a2e17",
-    "danger": "#f2b8b5", "dangerSoft": "#3c1e1c",
+    "danger": "#f2b8b5", "dangerSoft": "#3c1e1c", "dangerFill": "#a8322c",
     "success": "#4fa774", "successSoft": "#1b3022",
     "tabBar": "#171b1b", "navBar": "#14573a", "navPill": "#f2c063", "navPillText": "#1f1a00", "bright": "#f5c518", "onBright": "#2a1d00"
   },
