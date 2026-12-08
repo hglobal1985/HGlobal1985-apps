@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname, type Href } from "expo-router";
-import { useEffect, useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
 import { getBottomGap, onBottomGap } from "@/lib/bottom-gap";
@@ -11,12 +11,14 @@ import { MODE_PAGE, NAV_TABS, onModeKey, useNavBadges, useNavHidden, useNavSkin,
 
 /** App 在 lib/nav-tabs.tsx 宣告 `export const SHOW_MODE_KEY = false` 就不顯示右邊的模式鍵（繳作業系統已取消至尊模式；沒宣告的 App 照舊顯示）。 */
 const SHOW_MODE_KEY = (NavConfig as { SHOW_MODE_KEY?: boolean }).SHOW_MODE_KEY !== false;
+/** App 選擇性提供的迷你新手提示（nav-types 的 NavHint）；沒提供就永遠沒有。 */
+const useNavHint: (pathname: string) => NavHint | null = (NavConfig as { useNavHint?: (p: string) => NavHint | null }).useNavHint ?? (() => null);
 import { CrownIcon } from "@/features/elder/crown-icon";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText } from "@/ui/text";
-import type { NavIconName } from "./nav-types";
+import type { NavHint, NavIconName } from "./nav-types";
 
 /**
  * 底部主選單（共用元件：寰宇行動大學與寰宇繳作業系統同一個；杜杜龍 2026-11-26）。
@@ -64,6 +66,20 @@ export function BottomBar() {
     return () => (show.remove(), hide.remove());
   }, []);
   useNavTrack(pathname);
+  const hint = useNavHint(pathname);
+  const [rowW, setRowW] = useState(0);
+  const bubble = useRef<unknown>(null);
+  // 提示出現時，點螢幕任意處就關掉（網頁：不攔截那一下點擊，照常作用；點在提示本身不算）。
+  useEffect(() => {
+    if (!hint || Platform.OS !== "web" || typeof document === "undefined") return;
+    const off = (e: Event) => {
+      const el = bubble.current as Element | null;
+      if (el && e.target instanceof Node && el.contains(e.target)) return;
+      hint.dismiss();
+    };
+    document.addEventListener("pointerdown", off, true);
+    return () => document.removeEventListener("pointerdown", off, true);
+  }, [hint]);
   // 網頁（加到主畫面的 App）：選單下方若有沒被畫面蓋到的區塊，底色與選單同色，不會露出白色。
   const barBg = skin ? skin.bg : c.navBar;
   const hidden = pathname.startsWith("/auth") || keyboard;
@@ -86,7 +102,30 @@ export function BottomBar() {
   const tabStyle = [styles.tab, elder && { minHeight: elderNavHeight }];
   return (
     <View style={[styles.bar, elder && { minHeight: elderNavHeight }, { backgroundColor: barBg, paddingBottom: edge > 0 ? 0 : Math.min(insets.bottom, UI_SCALE > 1 ? 8 : 20) }]} accessibilityRole="tablist">
-      <View style={[styles.row, large && styles.rowLarge]}>
+      {/* App 上（沒有網頁的點擊監聽）：提示出現時鋪一層透明遮罩，點任意處關掉提示。 */}
+      {hint && Platform.OS !== "web" ? <Pressable accessibilityLabel="關閉提示" onPress={hint.dismiss} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Dimensions.get("window").height }} /> : null}
+      <View style={[styles.row, large && styles.rowLarge]} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
+        {hint && rowW ? (() => {
+          const n = shown.length + (skin || !SHOW_MODE_KEY ? 0 : 1);
+          const i = shown.findIndex((t) => t.key === hint.key);
+          if (i < 0) return null;
+          const cx = ((i + 0.5) / n) * rowW;
+          const W = 230;
+          const left = Math.max(8, Math.min(rowW - W - 8, cx - W / 2));
+          return (
+            <View ref={(r: unknown) => { bubble.current = r; }} style={[styles.hint, { left, width: W, backgroundColor: c.text }]} accessibilityRole="alert">
+              <AppText variant="callout" style={{ color: "#FFFFFF", fontWeight: "800", flex: 1 }} {...UI_ONLY}>
+                {hint.text}
+              </AppText>
+              <Pressable accessibilityRole="button" accessibilityLabel="不再提醒" onPress={hint.never} hitSlop={6} style={[styles.hintBtn, { borderColor: "#FFFFFF" }]}>
+                <AppText variant="caption" style={{ color: "#FFFFFF", fontWeight: "800" }} {...UI_ONLY}>
+                  不再提醒
+                </AppText>
+              </Pressable>
+              <View style={[styles.hintArrow, { left: cx - left - 7, borderTopColor: c.text }]} />
+            </View>
+          );
+        })() : null}
         {shown.map((t) => {
           const on = !skin && t.match(pathname);
           // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色（書櫃）維持自己的樣式。
@@ -149,5 +188,8 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 3, paddingBottom: 3, minHeight: navHeight },
   cell: { alignItems: "center", justifyContent: "center", gap: UI_SCALE > 1 ? 4 : 1, paddingVertical: UI_SCALE > 1 ? 6 : 3, paddingHorizontal: UI_SCALE > 1 ? 12 : 8, borderRadius: 16, minWidth: UI_SCALE > 1 ? 100 : 56 },
   cellElder: { paddingHorizontal: 6, paddingVertical: UI_SCALE > 1 ? 8 : 6, minWidth: UI_SCALE > 1 ? 110 : 66 },
+  hint: { position: "absolute", bottom: "100%", marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingLeft: 12, paddingRight: 8, borderRadius: 12, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 12, zIndex: 50 },
+  hintBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  hintArrow: { position: "absolute", bottom: -7, width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 7, borderLeftColor: "transparent", borderRightColor: "transparent" },
   badge: { position: "absolute", top: -4, right: -12, minWidth: 16, height: 16, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: 3, alignItems: "center", justifyContent: "center" },
 });
