@@ -14,8 +14,6 @@ import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
 import { AppText, BrandCover, Card, ListRow, LockMask, SaplingIcon, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
-import { SpeakerLead } from "./speaker-mark";
-import { SummaryLead } from "./summary-mark";
 import { LeadMarks, lessonMarks } from "@/ui/thumb-corner-mark";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
@@ -49,7 +47,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const soon = !lesson.ready;
           const playing = playingId === lesson.id;
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
-          const lead = !soon && lesson.completed ? <SaplingIcon /> : !soon && !lesson.locked ? (lesson.isSpeaker ? <SpeakerLead /> : lesson.isSummary ? <SummaryLead /> : undefined) : undefined;
+          // 左側一律是播放鈕／音符／看完的小樹苗；主題、總結、安麗、短片統一用右下角綠色小徽章（杜杜龍 2026-12-08，不再把播放鈕換成大學士帽／大電源）。
+          const lead = !soon && lesson.completed ? <SaplingIcon /> : undefined;
           const text = soon ? "敬請期待" : [minutesText(lesson.minutes), lesson.completed ? "已完成" : ""].filter(Boolean).join("·");
           return markRow(lesson.id, markLesson,
             <CompactRow
@@ -59,8 +58,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
                     const main = lead ?? <Ionicons name={icon} size={28} color={c.textMuted} />;
-                    // 安麗公司主辦、短片：左側圖示右下角加小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；主題／總結左側已是大圖示，音檔左側已是音符，不重複。
-                    const extra = soon ? [] : lessonMarks(lesson, course).filter((k) => k === "company" || k === "shorts");
+                    // 安麗、主題、總結、短片：左側圖示右下角的綠色小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；音檔左側已是音符，不重複。
+                    const extra = soon ? [] : lessonMarks(lesson, course);
                     return extra.length ? <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>{main}<LeadMarks kinds={extra} color={c.accent} /></View> : main;
                   })()}
                 </View>
