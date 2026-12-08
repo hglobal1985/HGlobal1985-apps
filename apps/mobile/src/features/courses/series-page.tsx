@@ -24,7 +24,8 @@ import { CoverAlbum } from "@/features/courses/album";
 import { AlbumUploadButton } from "@/features/uploads/album-upload";
 import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { CenterListCard } from "./center-list";
+import { CenterListCard, CenterMaterialsCard, useHasFiles } from "./center-list";
+import { VIEW_TAB_LABEL } from "./download-tab";
 import { SeriesCardTile } from "./series-card-tile";
 import { useSeriesSettings } from "./series-settings";
 
@@ -32,7 +33,7 @@ import { confirmSheet } from "@/features/confirm";
 import { seriesOrdered } from "./sort";
 import { useCoverStats } from "./cover-stats";
 
-type View_ = "list" | "thumb";
+type View_ = "list" | "thumb" | "files";
 const GAP = space.md;
 
 /**
@@ -124,6 +125,9 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   }, [slug, sharePath]);
   const art = artList.data?.find((x) => x.series === series);
   const pick = (v: View_) => setView(v);
+  // 「檔案」分類標籤（杜杜龍 2026-12-08，全站同一套）：這個系列的卡片裡有檔案／連結教材才顯示，沒有內容就隱藏。
+  const fileCardIds = useMemo(() => (editing ? [] : shown.map((x) => x.id)), [editing, shown]);
+  const hasFiles = useHasFiles(fileCardIds);
   const colsOf = (n: number) => Math.max(1, n);
   const courseCols = colsOf(portraitColumns(boxW)); // 課程卡：直式 3:4，手機一列三張，大螢幕依寬度增加
   const listCols = colsOf(tileColumns(boxW)); // 清單卡：橫式 4:3，手機一列兩張，大螢幕依寬度增加
@@ -237,15 +241,16 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         ) : null}
         {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
         {!hiddenFromMember && shown.length ? (
-          <SegmentTabs options={[{ key: "list" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }]} value={view} onChange={pick} />
+          <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : [])]} value={view === "files" && !hasFiles ? "thumb" : view} onChange={pick} />
         ) : null}
+        {!hiddenFromMember && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
         {!hiddenFromMember && view === "list" ? (
           <View style={{ gap: space.md }}>
             {listBlock("課程卡", courseCards)}
             {listBlock("清單卡", listCards)}
           </View>
         ) : null}
-        {!hiddenFromMember && view === "thumb" ? (
+        {!hiddenFromMember && (view === "thumb" || (view === "files" && !hasFiles)) ? (
           <View style={{ gap: space.lg }} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
             {gridBlock("課程卡", courseCards, courseCols)}
             {gridBlock("清單卡", listCards, listCols)}

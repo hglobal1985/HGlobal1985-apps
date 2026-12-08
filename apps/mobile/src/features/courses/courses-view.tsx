@@ -19,7 +19,8 @@ import { HeaderInvite } from "@/features/invite-button";
 import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { useCenterNames } from "@/state/center-names";
 import { SeriesTile } from "./series-tile";
-import { CenterMaterialsCard } from "./center-list";
+import { CenterMaterialsCard, useHasFiles } from "./center-list";
+import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
 import { CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
@@ -381,7 +382,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const zoneSections = useMemo(() => ZONES.map((z) => ({ zone: z.id, items: flat ? [] : groups.filter((g) => g.nearest.zone === z.id) })), [flat, groups]);
   // 中心頁的「課程｜清單」切換（杜杜龍 2026-11-21 方案 A）：兩種都有才顯示切換，只有一種就直接顯示那一種。
   // 杜杜龍 2026-11-21：中心頁第一個分頁是「相簿」（與封面輪播同一份資料）；預設仍停在課程，課程與清單都沒有時預設相簿。
-  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list">("course");
+  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files">("course");
   const nList = flat ? groups.filter((g) => g.nearest.isList).length : 0;
   const nCourse = flat ? groups.length - nList : 0;
   const centerPage = flat && activeCenter !== ALL;
@@ -389,9 +390,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [tabPicked, setTabPicked] = useState(false);
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
-  const autoTab: "album" | "schedule" | "course" | "list" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
-  const tab: "album" | "schedule" | "course" | "list" = centerPage && tabPicked ? kindTab : autoTab;
+  const autoTab: "album" | "schedule" | "course" | "list" | "files" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
+  const tab: "album" | "schedule" | "course" | "list" | "files" = centerPage && tabPicked ? kindTab : autoTab;
   const flatShown = groups;
+  // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
+  const centerCardIds = useMemo(() => (centerPage ? groups.map((g) => g.nearest.id) : []), [centerPage, groups]);
+  const hasCenterFiles = useHasFiles(centerCardIds);
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
@@ -663,7 +667,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
       {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
-        <SegmentTabs options={[{ key: "list", label: "清單" }, { key: "album", label: "縮圖" }, { key: "schedule", label: "課表" }, { key: "course", label: "重播" }]} value={tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
+        <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "album" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasCenterFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), { key: "schedule" as const, label: "課表" }, { key: "course" as const, label: "重播" }]} value={tab === "files" && !hasCenterFiles ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (
         <SegmentTabs options={[{ key: "course", label: `課程 ${nCourse}` }, { key: "list", label: `清單 ${nList}` }]} value={tab} onChange={setKindTab} />
       ) : null}
@@ -712,7 +716,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               </AppText>
             </Pressable>
           ) : null}
-          {centerPage && tab === "list" && groups.length ? <CenterMaterialsCard courseIds={groups.map((g) => g.nearest.id)} /> : null}
+          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
@@ -720,7 +724,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
-            {tileW && flat && !(centerPage && tab === "list") ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
+            {tileW && flat && !(centerPage && (tab === "list" || tab === "files")) ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
             {tileW && !flat
               ? zoneSections.map(({ zone, items }, zi) => (
                   <Fragment key={zone}>
