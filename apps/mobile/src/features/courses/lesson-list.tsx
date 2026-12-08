@@ -23,7 +23,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { MaterialRow, RowActions, RowShare, SectionActions } from "./material-rows";
 import { BlockPhotos, blockPhotoCount, hasBlockPhotos } from "./block-photos";
 import { BlockAlbum, BrowsePhotosRow } from "./block-album";
-import { markRow } from "./share-mark";
+import { markBlockStyle, markRow } from "./share-mark";
 export { RowShare } from "./material-rows";
 
 /**
@@ -81,7 +81,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
  * 「其他教材」區塊的清單：外部連結教材（杜杜龍 2026-11-16）——最左側是連結類型的官方 Logo（取代播放鈕）、點一下開啟外部連結、
  * 最右側有「分享」鈕（系統分享選單；文字範本在「設定 > 分享預設值」）。沒有連結的列（完整版影片、尚未改版的舊教材）維持原本的播放樣子。
  */
-export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBlock, markLesson, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
+export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
   const isBlocks = course.lessons.some((l) => l.section);
@@ -116,7 +116,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBl
           {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}</Card> : null}
           {visibleBlocks.map((b) => (
             // nativeID＝讓「我的上台」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）；金色只標那一列（2026-12-05），不框整個區塊。
-            <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ scrollMarginTop: 72 } as ViewStyle}>
+            <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ scrollMarginTop: 72 } as ViewStyle, markBlockStyle(b.head.id, markBlock) && { ...markBlockStyle(b.head.id, markBlock), borderRadius: radius.md + 4 }]}>
             <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
               <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
@@ -141,7 +141,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBl
           onOpenChange={onOpenBlock}
           renderCell={(b, { on, dimmed, toggle, width: cell }) => (
             <Pressable nativeID={`blk-${b.head.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${b.head.title}，${on ? "點一下收合" : "點一下展開"}`} onPress={toggle} style={({ pressed }) => [{ width: cell, scrollMarginTop: 72 } as ViewStyle, dimmed || (!b.items.some(shown) && !hasBlockPhotos(b.head)) ? fadedStyle : null, pressed && { opacity: 0.75 }]}>
-              <View style={{ width: cell, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: "#fff", borderWidth: on ? 3 : 1, borderColor: on ? c.accent : c.border }}>
+              <View style={{ width: cell, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: "#fff", borderWidth: on ? 3 : 1, borderColor: on ? c.accent : c.border, ...markBlockStyle(b.head.id, markBlock) }}>
                 {b.head.coverUrl ? (
                   <Image source={{ uri: thumb(resolveUrl(b.head.coverUrl), 240) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors />
                 ) : b.head.brand ? (

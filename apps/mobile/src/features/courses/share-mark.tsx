@@ -20,6 +20,31 @@ export function markRow(id: string, mark: string | undefined, row: ReactNode): R
 }
 
 /**
+ * 從上拉選單點「區塊」進課程頁（杜杜龍 2026-12-08）：那個區塊的標題／封面也加同一個金框高光（只在沒有 mark 時；有 mark 就只標那一列）。
+ * 回傳要疊加在區塊外框上的樣式；不是那個區塊回傳 null。
+ */
+export const MARK_BLOCK: ViewStyle = { borderWidth: 4, borderColor: SHARED_GOLD, ...({ boxShadow: "0 0 0 4px #FFE9A8" } as object) } as ViewStyle;
+export function markBlockStyle(id: string, markBlock: string | undefined): ViewStyle | null {
+  return markBlock && id === markBlock ? MARK_BLOCK : null;
+}
+
+/** 教材在課程裡屬於哪個區塊：往前找最近的區塊標題（沒有區塊回 undefined）。上拉選單點教材時一起帶 block，課程頁才會先展開它。 */
+export function blockOfLesson(lessons: { id: string; section?: boolean }[], lessonId: string): string | undefined {
+  let cur: string | undefined;
+  for (const l of lessons) {
+    if (l.section) cur = l.id;
+    else if (l.id === lessonId) return cur;
+  }
+  return undefined;
+}
+
+/** 上拉選單點某一個教材進課程頁：展開它的區塊、捲到那一列並金框高光（和「我的上台」同一套；不自動播放）。 */
+export function lessonMarkHref(courseId: string, lessons: { id: string; section?: boolean }[], lessonId: string) {
+  const block = blockOfLesson(lessons, lessonId);
+  return { pathname: "/course/[id]" as const, params: { id: courseId, mark: lessonId, ...(block ? { block } : {}) } };
+}
+
+/**
  * 進課程頁後捲到被標記的那一列（放在畫面中間）；沒有 mark 時捲到 block 區塊。
  * 課程資料、區塊展開都要一點時間：每 150ms 找一次（最多約 5 秒），找到就捲過去，展開動畫之後再校正一次。
  */

@@ -20,6 +20,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { seriesOrdered } from "./sort";
 import { useSeriesSettings } from "./series-settings";
 import { afterSheetClose } from "@/lib/sheet-back";
+import { lessonMarkHref } from "./share-mark";
 
 
 /** 狀態標籤：與課程卡左邊緞帶同步的文字與顏色；沒有左緞帶時用右邊緞帶（倒數、進行中…）。 */
@@ -114,6 +115,11 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
     onClose();
     afterSheetClose(() => router.push(`/course/${course.id}`));
   };
+  // 點某一個教材（杜杜龍 2026-12-08）：進課程頁後自動捲到那一列並金框高光（share-mark.tsx，和「我的上台」同一套）。
+  const openLesson = (lessonId: string) => {
+    onClose();
+    afterSheetClose(() => router.push(lessonMarkHref(course.id, data?.lessons ?? [], lessonId)));
+  };
   const items = (data?.lessons ?? []).filter((l) => l.material && !l.section && !l.full && (l.ready || data?.can?.edit));
   return (
     <BottomSheet onClose={onClose} onExpand={open} expandLabel={SHEET_EXPAND_LABEL}>
@@ -131,7 +137,7 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
           <SheetRow
             key={l.id}
             accessibilityLabel={l.title}
-            onPress={open}
+            onPress={() => openLesson(l.id)}
             leading={<SheetIconBox>{l.iconType ? <BrandIcon type={l.iconType} fallback={TYPE_INFO[l.iconType].icon as never} size={36} /> : <Ionicons name="play-circle-outline" size={32} color={c.accent} />}</SheetIconBox>}
             title={l.title}
           />
