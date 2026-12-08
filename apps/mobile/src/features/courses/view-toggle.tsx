@@ -66,7 +66,7 @@ export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { valu
 export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joined, onMyCenter }: { joined?: boolean; /** 有值＝最右邊多一顆「中心」（進入我所屬的中心卡首頁）；沒有所屬中心／非寰宇體系的自訂中心就不傳＝隱藏。 */ onMyCenter?: () => void; value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
   const { c } = useTheme();
   const seg = (key: string, icon: "pricetags-outline" | "refresh-outline" | "grid-outline" | "list-outline" | "people-outline" | "business-outline", label: string, on: boolean, press: () => void, radio: boolean) => (
-    <Pressable key={key} accessibilityRole={radio ? "radio" : "button"} accessibilityState={radio ? { selected: on } : undefined} accessibilityLabel={label} onPress={press} style={[styles.btn, on && { backgroundColor: c.accent }]}>
+    <Pressable key={key} accessibilityRole={radio ? "radio" : "button"} accessibilityState={radio ? { selected: on } : undefined} accessibilityLabel={label} onPress={press} style={[styles.btn, styles.fill, on && { backgroundColor: c.accent }]}>
       <Ionicons name={icon} size={20} color={on ? c.textOnAccent : c.text} />
       <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? c.textOnAccent : c.textMuted, fontWeight: "700" }}>
         {label}
@@ -74,7 +74,8 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joi
     </Pressable>
   );
   return (
-    <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }, joined && { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}>
+    // 第一列分散對齊、填滿螢幕寬度（杜杜龍 2026-12-08）：每顆按鈕一樣寬，整組佔「按鈕數」份，左邊的搜尋鈕佔 1 份。
+    <View style={[styles.wrap, { flex: onMyCenter ? 5 : 4, borderColor: c.border, backgroundColor: c.surface }, joined && { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}>
       {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
       {seg("people", "people-outline", "人物", value === "people", () => onChange("people"), true)}
       {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
@@ -95,4 +96,5 @@ const styles = StyleSheet.create({
   wideWrap: { flexDirection: "row", gap: space.sm },
   wideBtn: { height: minTouch, flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: 10, borderWidth: 1, borderRadius: radius.md },
   btn: { width: 44, height: "100%", alignItems: "center", justifyContent: "center", gap: 1 },
+  fill: { width: undefined, flex: 1, minWidth: 44 },
 });

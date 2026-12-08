@@ -133,7 +133,7 @@ export type SearchVoice = ReturnType<typeof useSearchVoice>;
 
 /**
  * 第一列的搜尋按鈕（只有按鈕，沒有輸入欄；格式與右邊按鈕組一致：圖示＋9px 小字）。
- * 平常寬 44、與右邊按鈕組靠左黏在一起。
+ * 和右邊按鈕組每顆一樣寬、整列分散填滿螢幕寬度（杜杜龍 2026-12-08），與右邊按鈕組黏在一起。
  * **聽的時候（杜杜龍 2026-12-08 選方案三-B）**：按鈕不再伸長（以前伸長後右邊按鈕組一多，音波就被擠到看不到），
  * 改成同樣大小的紅色停止鈕＋外圈一圈圈擴散的「呼吸光環」＋「停止」字下方一排小音波；與右邊按鈕組分開一點，光環才看得到。
  */
@@ -146,7 +146,7 @@ export function SearchButton({ sv, active }: { sv: SearchVoice; active: boolean 
   }, [active, p]);
   const joined = !active; // 縮著時右側直角、無右框線，與右邊按鈕組連成一體
   return (
-    <Animated.View style={{ width: 44, marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
+    <Animated.View style={{ flex: 1, minWidth: 44, marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
       {on ? <BreathRing color={c.danger} /> : null}
       <Pressable
         accessibilityRole="button"
