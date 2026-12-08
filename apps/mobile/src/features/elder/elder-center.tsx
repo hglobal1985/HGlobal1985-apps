@@ -35,7 +35,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const stats = useCoverStats("center", center, `/courses?center=${encodeURIComponent(center)}`);
   // 公告（杜杜龍 2026-11-24）：黃色區塊排第一個，有未讀時右邊是紅色數字氣球；展開＝全部公告的完整內容並標為已讀。
   const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
-  const cardIds = courses.map((x) => x.id);
+  const cardIds = centerListIds(courses); // 有勾指導單位的清單卡不列（杜杜龍 2026-12-08：列表、檔案都不列）
   const hasFiles = useHasFiles(cardIds);
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
@@ -47,7 +47,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
         sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>,
     },
     { key: "course", title: "重播", sub: `${courses.length} 堂課`, body: renderCourses },
-    { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={centerListIds(courses)} /> : <AppText tone="muted">還沒有教材。</AppText>) },
+    { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={cardIds} /> : <AppText tone="muted">還沒有教材。</AppText>) },
     // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套）：有檔案／連結教材才出現。
     ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
   ];

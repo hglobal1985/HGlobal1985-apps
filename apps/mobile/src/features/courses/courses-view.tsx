@@ -392,11 +392,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const autoTab: "album" | "schedule" | "course" | "list" | "files" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
   const tab: "album" | "schedule" | "course" | "list" | "files" = centerPage && tabPicked ? kindTab : autoTab;
-  const flatShown = groups;
+  // 有勾「指導單位」的清單卡不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
+  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => !(g.nearest.isList && g.nearest.guidanceUnit)) : groups), [centerPage, groups]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
-  const centerCardIds = useMemo(() => (centerPage ? groups.map((g) => g.nearest.id) : []), [centerPage, groups]);
+  const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest)) : []), [centerPage, groups]);
   const hasCenterFiles = useHasFiles(centerCardIds);
-  const centerListCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest)) : []), [centerPage, groups]); // 有勾指導單位的清單卡不列進中心頁「列表」
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
@@ -717,7 +717,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               </AppText>
             </Pressable>
           ) : null}
-          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={tab === "files" && hasCenterFiles ? centerCardIds : centerListCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
+          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>

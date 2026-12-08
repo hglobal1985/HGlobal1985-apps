@@ -19,6 +19,7 @@ import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
 import { SharerPhotoPanel } from "@/features/admin/person-photo";
+import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
@@ -423,6 +424,8 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           showHint
         />
       ) : null}
+      {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube＝電腦版 Chrome／Edge）。新增時要先建立。 */}
+      {ytId && lesson?.media?.type === "youtube" ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
         </>
       )}
     </EditSheet>
@@ -462,6 +465,7 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
       {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />}
       {/* 音檔的封面＝分享者的人物照，和「分享者與會員綁定」同一個功能（杜杜龍 2026-12-07）；前台每次隨機顯示一張。 */}
       {lesson.media?.type === "audio" && !lesson.full ? <SharerPhotoPanel name={info.sharer ?? lesson.sharer ?? ""} /> : null}
+      {(lesson.media?.type === "mux" || lesson.media?.type === "youtube") && !lesson.full ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
       <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
     </EditSheet>
   );

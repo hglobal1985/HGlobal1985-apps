@@ -31,6 +31,40 @@ type Job = { /** 音檔人物照：這張就是已保存的原始照片（儲存
 const SQUARE = { width: 96, height: 96, aspectRatio: 1 } as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
+/** 把目前分頁裡那個 YouTube 播放框的畫面截下來（電腦版 Chrome／Edge；每次要在瀏覽器跳出的視窗按「允許」分享這個分頁）。 */
+async function captureIframe(iframe: HTMLIFrameElement): Promise<HTMLImageElement> {
+  const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (o: unknown) => Promise<MediaStream> };
+  if (!md?.getDisplayMedia) throw Error("這個瀏覽器不支援畫面擷取，請改用電腦版 Chrome 或 Edge，或自己截圖後用「上傳圖片」");
+  let stream: MediaStream;
+  try {
+    stream = await md.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include" });
+  } catch {
+    throw Error("已取消擷取。請在跳出的視窗選「這個分頁」並按分享");
+  }
+  try {
+    const track = stream.getVideoTracks()[0]!;
+    if ((track.getSettings() as { displaySurface?: string }).displaySurface && (track.getSettings() as { displaySurface?: string }).displaySurface !== "browser") throw Error("請選擇「這個分頁」，不要選整個螢幕或其他視窗");
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+    await new Promise((r) => setTimeout(r, 350)); // 等分享提示收起、畫面穩定
+    const r = iframe.getBoundingClientRect();
+    const sx = video.videoWidth / window.innerWidth;
+    const sy = video.videoHeight / window.innerHeight;
+    const w = Math.round(r.width * sx);
+    const h = Math.round(r.height * sy);
+    if (w < 160 || h < 90) throw Error("擷取到的畫面太小，請把視窗放大後再試");
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c.getContext("2d")!.drawImage(video, r.left * sx, r.top * sy, w, h, 0, 0, w, h);
+    return await loadImageUrl(c.toDataURL("image/jpeg", 0.95));
+  } finally {
+    stream.getTracks().forEach((t) => t.stop());
+  }
+}
+
 /**
  * 章節封面（網頁版，課程勾選「章節各自設定封面」才會出現）：
  * 每個章節各自一張「橫式 16:9」（章節清單縮圖）與一張「直式 3:4」封面（兩種都可只設其中一種）；沒設定就用課程封面。
@@ -59,7 +93,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   // 這堂自己上傳的那張（也只是人物照池裡的一張，不會固定顯示）。
   const own = audio ? (lesson.ownCoverUrl ?? (lesson.coverUrl && !lesson.coverAuto ? lesson.coverUrl : null)) : null;
   const media = lesson.media;
-  const canFrames = media?.type === "mux"; // YouTube 不再提供抓畫面當封面（杜杜龍 2026-11-22）
+  const canFrames = media?.type === "youtube" || media?.type === "mux"; // YouTube 截取畫面恢復（杜杜龍 2026-12-08，取代 11-22 的移除）
 
   const start = (img: HTMLImageElement, consumeKey?: string, crop?: Rect | null, reuseOriginal?: boolean) => setJob({ reuseOriginal, img, cover: crop ?? defaultRect(img, audio ? 1 : 16 / 9), poster: defaultRect(img, POSTER_ASPECT), step: "cover", usePoster: true, consumeKey });
   const fromLibrary = ({ img, consumeKey }: PickedCover) => start(img, consumeKey);
@@ -239,8 +273,10 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   }
 }
 
-/** 從 Mux 影片選畫面：指定秒數，伺服器直接給該秒的截圖。 */
+/** 從影片選畫面：YouTube＝拖時間軸＋截取目前畫面（電腦版 Chrome／Edge）；Mux＝指定秒數，伺服器直接給該秒的截圖。 */
 function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; onClose: () => void; onPicked: (img: HTMLImageElement) => void; /** 存好「縮圖秒數」（不存圖片）。 */ onSaved: () => void }) {
+  const media = lesson.media!;
+  const isYt = media.type === "youtube";
   const lo = lesson.start ?? 0;
   const hi = lesson.end ?? lo + Math.max(60, (lesson.minutes || 10) * 60);
   const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? lo + 20))); // 預設＝縮圖分頁用的畫面（起始秒數＋20 秒，或之前指定的秒數）
@@ -248,6 +284,9 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
   const tRef = useRef(t);
+  const [playerOk, setPlayerOk] = useState(false);
+  const [reload, setReload] = useState(0);
+  const iframe = useRef<HTMLIFrameElement | null>(null);
 
   const saveSecond = async (sec: number | null) => {
     setBusy(true);
@@ -261,8 +300,43 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
     }
   };
 
+  const cmd = (func: string, args: unknown[] = []) => iframe.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  // YouTube：先靜音自動播放（播放器才會真的啟動、畫面才不會一直是黑的），開始播放後停在選定的那一秒；之後時間軸一動就跳過去再暫停。
+  const started = useRef(false);
+  useEffect(() => {
+    if (!isYt) return;
+    const onMsg = (e: MessageEvent) => {
+      if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || e.source !== iframe.current?.contentWindow) return;
+      let d: { event?: string; info?: { playerState?: number } | number };
+      try {
+        d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      } catch {
+        return;
+      }
+      const state = d.event === "onStateChange" ? (d.info as number) : d.event === "infoDelivery" && typeof d.info === "object" ? d.info?.playerState : undefined;
+      if (state === 1 && !started.current) {
+        started.current = true;
+        setPlayerOk(true);
+        cmd("mute");
+        cmd("seekTo", [tRef.current, true]);
+        setTimeout(() => cmd("pauseVideo"), 500);
+      }
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [isYt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!isYt || !playerOk) return;
+    const id = setTimeout(() => {
+      cmd("seekTo", [t, true]);
+      cmd("playVideo");
+      setTimeout(() => cmd("pauseVideo"), 450);
+    }, 200);
+    return () => clearTimeout(id);
+  }, [t, playerOk, isYt]); // eslint-disable-line react-hooks/exhaustive-deps
   // Mux：每次換秒數重新取截圖（0.4 秒後）。
   useEffect(() => {
+    if (isYt) return;
     let dead = false;
     setBusy(true);
     const id = setTimeout(async () => {
@@ -281,13 +355,14 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
       dead = true;
       clearTimeout(id);
     };
-  }, [t, lesson.id]);
+  }, [t, isYt, lesson.id]);
 
   const use = async () => {
     setBusy(true);
     setErr(null);
     try {
-      if (frame) onPicked(await loadImageUrl(frame));
+      if (isYt) onPicked(await captureIframe(iframe.current!));
+      else if (frame) onPicked(await loadImageUrl(frame));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -299,17 +374,37 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
 
   return (
     <BottomSheet onClose={() => !busy && onClose()}>
-      <AppText variant="headline">從 Mux 影片選畫面</AppText>
+      <AppText variant="headline">{isYt ? "從 YouTube 影片選畫面" : "從 Mux 影片選畫面"}</AppText>
       <AppText variant="caption" tone="muted">
-        拖動時間軸，預覽就是影片那一秒的畫面。可以「只記住這一秒當縮圖」（縮圖分頁用，不存圖片），或「使用這張畫面」存成這一堂的封面。
+        {isYt ? "拖動時間軸找到想要的畫面，按「擷取這個畫面」。瀏覽器會跳出分享視窗，請選「這個分頁」並按分享（只有電腦版 Chrome／Edge 可用；手機請自己截圖後用「上傳圖片」）。" : "拖動時間軸，預覽就是影片那一秒的畫面。可以「只記住這一秒當縮圖」（縮圖分頁用，不存圖片），或「使用這張畫面」存成這一堂的封面。"}
       </AppText>
-      {frame ? (
+      {isYt ? (
+        <iframe
+          key={reload}
+          ref={iframe}
+          title="影片預覽"
+          onLoad={() => {
+            started.current = false;
+            iframe.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+          }}
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(media.ref ?? "")}?controls=0&disablekb=1&fs=0&modestbranding=1&rel=0&iv_load_policy=3&cc_load_policy=0&playsinline=1&autoplay=1&mute=1&enablejsapi=1&start=${Math.floor(lo)}&origin=${encodeURIComponent(location.origin)}`}
+          style={{ width: "100%", maxWidth: 480, aspectRatio: "16 / 9", border: 0, borderRadius: 8, background: "#000" }}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      ) : frame ? (
         <img src={frame} alt={`影片 ${mmss(t)} 的畫面`} style={{ width: "100%", maxWidth: 480, aspectRatio: "16 / 9", objectFit: "contain", background: "#000", borderRadius: 8 }} />
       ) : (
         <View style={{ width: "100%", maxWidth: 480, aspectRatio: 16 / 9, backgroundColor: "#000", borderRadius: 8, alignItems: "center", justifyContent: "center" }}>
           <AppText style={{ color: "#fff" }}>{busy ? "取得畫面中…" : "—"}</AppText>
         </View>
       )}
+      {isYt && !playerOk ? (
+        <AppText variant="caption" tone="muted">
+          播放器啟動中…如果超過 10 秒仍是黑畫面，請確認這支影片允許嵌入（YouTube 工作室 → 內容 → 影片 → 嵌入），或按「重新載入播放器」。也可以改用「上傳圖片」。
+        </AppText>
+      ) : null}
       <View style={styles.timeRow}>
         <AppText variant="callout" style={{ minWidth: 56, fontWeight: "700" }}>
           {mmss(t)}
@@ -328,12 +423,13 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
         </AppText>
       ) : null}
       <View style={styles.buttons}>
-        <Button variant="secondary" label="只記住這一秒當縮圖（不存圖片）" disabled={busy} onPress={() => saveSecond(Math.round(t))} />
-        {lesson.thumbSecond != null ? <Button variant="ghost" label="恢復預設（起始＋20 秒）" disabled={busy} onPress={() => saveSecond(null)} /> : null}
+        {isYt ? null : <Button variant="secondary" label="只記住這一秒當縮圖（不存圖片）" disabled={busy} onPress={() => saveSecond(Math.round(t))} />}
+        {!isYt && lesson.thumbSecond != null ? <Button variant="ghost" label="恢復預設（起始＋20 秒）" disabled={busy} onPress={() => saveSecond(null)} /> : null}
       </View>
       <View style={styles.buttons}>
-        <Button variant="cancel" label="取消" onPress={onClose} />
-        <Button label="使用這張畫面" icon="camera-outline" loading={busy} disabled={busy || !frame} onPress={use} />
+        {isYt ? <Button variant="secondary" label="重新載入播放器" icon="refresh-outline" onPress={() => (setPlayerOk(false), setReload((n) => n + 1))} /> : null}
+        <Button variant="cancel" label="取消" disabled={busy && isYt} onPress={onClose} />
+        <Button label={isYt ? "擷取這個畫面" : "使用這張畫面"} icon="camera-outline" loading={busy} disabled={busy || (!isYt && !frame)} onPress={use} />
       </View>
     </BottomSheet>
   );

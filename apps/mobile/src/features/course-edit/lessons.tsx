@@ -338,7 +338,7 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       error={msg?.tone === "danger" ? msg.text : null}
     >
       <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />
-      {lesson && course.chapterCovers ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
+      {lesson && (course.chapterCovers || lesson.media?.type === "youtube" || lesson.media?.type === "mux") ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
       <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="影片長度" />
       {isNew && (allowMux || course.chapterCovers) ? (
         <AppText variant="caption" tone="muted">
