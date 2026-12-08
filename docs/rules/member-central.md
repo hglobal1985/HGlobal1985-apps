@@ -265,3 +265,10 @@
 - 上手白金、上手鑽石、會後會小組白金領導人、系統、中心的建議清單：後端 `centralSuggest` 先讀 field-definitions，照每個欄位的 `suggest` 決定向中央要哪個詞庫（`suggestPoolOf`）；會後會小組現在是 `upline_platinum`。不要寫死 `pool=after_meeting_group`。
 - 「同一個名字只放最高一邊（皇冠大使＞上手鑽石＞上手白金）、較低欄位也建議較高詞庫的名字」由中央處理：前端不再自己合併上手鑽石的詞庫、不自己去重或保存關聯詞。
 - 行動大學沒有後台關聯詞管理的寫死詞庫清單（不適用）。
+
+## 服務呼叫的速度（中央串接指令 2026-12-09.9，檢查清單 61，2026-12-08 已補上）
+- **同一批會員要用的欄位合成一次 `members/lookup`**：`prefetchMemberFields(secret, subs, ["rank","job_title","avatar","join_date"])` 會把要查的會員取聯集、欄位一起帶，一次呼叫（100 位一批）；之後 `lookupSharerRank`／`lookupSharerTitle`／`lookupAvatar`／`lookupJoinDate` 直接用記憶體快取。新增「要一次讀好幾位或好幾個欄位」的畫面，一律先呼叫它，不要每個欄位各打一次（也省中央每分鐘 120 次的額度）。
+- 中央的限制：只要有一個欄位沒授權，整批回 403 `field_not_allowed`。程式遇到這種情況自動退回「每個欄位各查一次」，有授權的欄位照常顯示。
+- 服務 Token 照舊（中央不開簽章式呼叫）：同一個執行個體重複使用到剩 30 秒才換、同時的查詢共用同一次換發（`packages/server-shared/src/central-service.ts`）。
+- **分段量測**：換 Token 與 `members/lookup` 每次都在伺服器紀錄寫一行 `central-timing <路徑> total=<我們等的毫秒> central=<中央處理毫秒>[ cold]`（取自中央回應的 `Server-Timing`），**只記數字與路徑，不記會員資料**。在 Cloudflare Workers Observability 用 `central-timing` 搜尋，就能分辨慢在中央處理還是網路。
+- 測試：`apps/launch/tests/handoff-2026-12-09-9.test.ts`。

@@ -26,12 +26,16 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
   }
   async function exchange(secret: string): Promise<string | null> {
     try {
+      const t0 = Date.now();
       const res = await getFetch()(`${central}/v1/service/token`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ app_id: appId, client_secret: secret }),
         signal: AbortSignal.timeout(5000),
       });
+      // 分段量測（中央串接指令 2026-12-09.9 第 61 項，可選）：換 Token 這一趟的總時間與中央處理毫秒，只記數字。
+      const st = res.headers?.get?.("server-timing") ?? "";
+      console.log(`central-timing service/token total=${Date.now() - t0} central=${/app;dur=([\d.]+)/.exec(st)?.[1] ?? "?"}${/\bcold\b/.test(st) ? " cold" : ""}`);
       if (!res.ok) return null;
       const b = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
       if (typeof b.access_token !== "string") return null;

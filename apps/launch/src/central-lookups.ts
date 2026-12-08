@@ -520,10 +520,10 @@ function parseAvatar(m: { avatar_url?: unknown; fields?: Record<string, unknown>
 
 type LookupRow = { member_id?: unknown; id?: unknown; avatar_url?: unknown; rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> };
 /**
- * 一次查多位會員的一個欄位（串接指令 2026-12-09.5 效率建議：members/lookup 一次帶多個 member_ids，上限 100）。
- * 回傳 null＝這次中央沒有正常回應（呼叫端不快取）；否則是 會員 → 中央回的那一列（沒回的會員不在裡面）。
+ * 一次查多位會員的多個欄位（串接指令 2026-12-09.9，檢查清單 61：同一批會員要用的欄位合成一次 members/lookup，中央查詢次數固定、不因欄位多而變慢；上限 100 位）。
+ * 回傳 null＝這次中央沒有正常回應（呼叫端不快取）；"forbidden"＝有欄位沒授權（中央整批回 403 field_not_allowed）；否則是 會員 → 中央回的那一列。
  */
-async function lookupFieldBatch(secret: string, field: string, subs: string[]): Promise<Map<string, LookupRow> | null> {
+async function lookupFieldsBatch(secret: string, fields: string[], subs: string[]): Promise<Map<string, LookupRow> | null | "forbidden"> {
   const token = await serviceToken(secret);
   if (!token) return null;
   const out = new Map<string, LookupRow>();
@@ -533,11 +533,14 @@ async function lookupFieldBatch(secret: string, field: string, subs: string[]): 
       const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ member_ids: subs.slice(i, i + 100), fields: [field], use: "display" }),
+        body: JSON.stringify({ member_ids: subs.slice(i, i + 100), fields, use: "display" }),
         signal: AbortSignal.timeout(8000),
       });
-      logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+      const ms = Date.now() - t0;
+      logCall(token, "/v1/apps/learn/members/lookup", ms);
+      logCentralTiming("members/lookup", ms, res.headers.get("server-timing"));
       if (res.status === 401) svc.forget();
+      if (res.status === 403 && fields.length > 1) return "forbidden";
       if (!res.ok) return null;
       const b = (await res.json().catch(() => null)) as { members?: LookupRow[] } | null;
       for (const m of b?.members ?? []) {
@@ -552,6 +555,16 @@ async function lookupFieldBatch(secret: string, field: string, subs: string[]): 
 }
 
 /**
+ * 分段量測（串接指令 2026-12-09.9 第 61 項，可選）：中央回應的 Server-Timing（app;dur＝中央處理毫秒，新執行個體第一個請求另加 cold）
+ * 和我們這邊等的總時間一起寫進伺服器紀錄（Workers Observability），用來分辨「中央處理」與「網路」各花多久。**只記數字與路徑，不記會員資料。**
+ */
+export function logCentralTiming(path: string, totalMs: number, serverTiming: string | null): void {
+  const dur = /app;dur=([\d.]+)/.exec(serverTiming ?? "")?.[1];
+  const cold = /\bcold\b/.test(serverTiming ?? "");
+  console.log(`central-timing ${path} total=${totalMs} central=${dur ?? "?"}${cold ? " cold" : ""}`);
+}
+
+/**
  * 整批預先讀（2026-12-09.5）：清單畫面要查很多位會員的獎銜、頭銜、頭像時，先呼叫這個一次查完放進記憶體快取（10 分鐘），
  * 之後照舊呼叫 lookupSharerRank／lookupSharerTitle／lookupAvatar 就會直接用快取，不再一位打一次。已在快取裡的不重查。
  */
@@ -560,24 +573,35 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
   const ids = [...new Set(subs.filter(Boolean))];
   const now = Date.now();
   const spec = { rank: "shr", job_title: "jt", avatar: "av", join_date: "jd" } as const;
+  const needOf = new Map(fields.map((f) => [f, ids.filter((id) => !((memo.get(`${spec[f]}:${id}`)?.until ?? 0) > now))] as const));
+  const want = fields.filter((f) => needOf.get(f)!.length);
+  if (!want.length) return;
+  const store = (f: (typeof fields)[number], need: string[], got: Map<string, LookupRow>) => {
+    const until = Date.now() + 600_000;
+    for (const id of need) {
+      const m = got.get(id);
+      if (f === "rank") {
+        if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
+      } else if (f === "job_title") memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
+      else if (f === "join_date") {
+        const v = m?.fields?.join_date;
+        memo.set(`jd:${id}`, { value: typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "", until });
+      } else memo.set(`av:${id}`, { value: parseAvatar(m), until });
+    }
+  };
+  // 合成一次呼叫（檢查清單 61）：要查的會員取聯集、欄位一起帶。
+  const all = [...new Set(want.flatMap((f) => needOf.get(f)!))];
+  const got = await lookupFieldsBatch(secret, want, all);
+  if (got && got !== "forbidden") {
+    for (const f of want) store(f, needOf.get(f)!, got);
+    return;
+  }
+  if (got !== "forbidden") return;
+  // 有欄位沒授權時中央整批回 403：退回每個欄位各查一次，有授權的照常顯示。
   await Promise.all(
-    fields.map(async (f) => {
-      const need = ids.filter((id) => !((memo.get(`${spec[f]}:${id}`)?.until ?? 0) > now));
-      if (!need.length) return;
-      const got = await lookupFieldBatch(secret, f, need);
-      if (!got) return;
-      const until = Date.now() + 600_000;
-      for (const id of need) {
-        const m = got.get(id);
-        if (f === "rank") {
-          if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
-        } else if (f === "job_title") memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
-        else if (f === "join_date") {
-          const v = m?.fields?.join_date;
-          memo.set(`jd:${id}`, { value: typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "", until });
-        }
-        else memo.set(`av:${id}`, { value: parseAvatar(m), until });
-      }
+    want.map(async (f) => {
+      const one = await lookupFieldsBatch(secret, [f], needOf.get(f)!);
+      if (one && one !== "forbidden") store(f, needOf.get(f)!, one);
     }),
   );
 }
