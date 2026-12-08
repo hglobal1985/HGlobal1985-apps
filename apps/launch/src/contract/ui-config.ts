@@ -236,8 +236,9 @@ export type AppSettings = {
   /** 首頁公告跑馬燈換下一則的間隔（秒）與手指滑過後的暫停（秒）。 */
   tickerSec: number;
   tickerPauseSec: number;
-  /** 人物封面照輪播（杜杜龍 2026-12-08）：一位分享者有多張人物封面照時，每隔幾秒換一張（0＝不輪播，固定顯示一張）。 */
-  personPhotoSec: number;
+  /** 人物封面照輪播（杜杜龍 2026-12-08）：一位分享者有多張人物封面照時，每張停留「最短～最長」之間的隨機秒數再換下一張（可到 0.5 秒；最長＝0 就不輪播，固定顯示一張）。 */
+  personPhotoMinSec: number;
+  personPhotoMaxSec: number;
   rec: RecommendRules;
   /** 課程「新」標籤：建立幾天內算新。 */
   freshDays: number;
@@ -303,7 +304,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   homePauseSec: 8,
   tickerSec: 4,
   tickerPauseSec: 8,
-  personPhotoSec: 1,
+  personPhotoMinSec: 1.5,
+  personPhotoMaxSec: 3,
   rec: { scope: "myCenter", includeHq: true, onlyEligible: true, hideEnded: false, collapseSeries: true, order: "list", max: 0 },
   freshDays: 7,
   blurStrength: 18,

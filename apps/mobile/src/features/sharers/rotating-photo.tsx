@@ -45,20 +45,22 @@ function useOnScreen(ref: RefObject<ElementRef<typeof View> | null>): boolean {
 const FADE_MS = 250;
 
 /**
- * 會自動輪播的圓形人物照（杜杜龍 2026-12-08）：一位分享者有多張人物封面照時，每隔「APP 數值設定 › 人物封面照換下一張」秒（預設 1 秒，0＝不輪播）換一張。
+ * 會自動輪播的圓形人物照（杜杜龍 2026-12-08）：一位分享者有多張人物封面照時，每張停留「最短～最長」之間的隨機秒數再換下一張（「APP 數值設定 › 人物封面照」，預設隨機 1.5～3 秒；最長 0＝不輪播）。
  * 省流量與省電的規則（不可拿掉）：①只輪播畫面上看得到的，滑出畫面、App 切到背景就停；②下一張先下載好才換（淡入），下載失敗就跳過；
- * ③每個頭像起跑時間錯開，不會整頁同一瞬間一起閃；④手機開「減少動態效果」就不輪播。
+ * ③每個頭像每次停留的秒數各自隨機，不會整頁同一瞬間一起閃；④手機開「減少動態效果」就不輪播。
  * uris＝已經處理好的完整網址（第一張＝一開始顯示的那張）；只有一張時就是一張普通的圖。
  */
 export function RotatingPhoto({ uris, size, label }: { uris: string[]; size: number; label: string }) {
   const { c } = useTheme();
-  const sec = useUiConfig().config.app.personPhotoSec ?? 1;
+  const app = useUiConfig().config.app;
+  const max = app.personPhotoMaxSec ?? 3;
+  const min = Math.min(max, app.personPhotoMinSec ?? 1.5);
   const box = useRef<ElementRef<typeof View>>(null);
   const reduce = useReduceMotion();
   const active = useAppActive();
   const seen = useOnScreen(box);
   const list = uris.join("\n");
-  const run = uris.length > 1 && sec > 0 && !reduce && active && seen;
+  const run = uris.length > 1 && max > 0 && !reduce && active && seen;
   // 兩層圖輪流在上面：新的一張在上層淡入，舊的留在下層，換圖時不會閃一下底色。
   const [layers, setLayers] = useState<[string, string | null]>([uris[0]!, null]);
   const [top, setTop] = useState<0 | 1>(0);
@@ -76,6 +78,8 @@ export function RotatingPhoto({ uris, size, label }: { uris: string[]; size: num
     if (!run) return;
     let dead = false;
     let timer: ReturnType<typeof setTimeout>;
+    // 每張停留的時間：最短～最長之間隨機（每個頭像、每一次都各自抽），整頁的頭像不會同一瞬間一起換。
+    const wait = () => Math.max(300, (min + Math.random() * (max - min)) * 1000);
     const step = () => {
       const next = (at.current.idx + 1) % uris.length;
       const uri = uris[next]!;
@@ -92,16 +96,15 @@ export function RotatingPhoto({ uris, size, label }: { uris: string[]; size: num
             setTop(up);
             Animated.timing(fade[up]!, { toValue: 1, duration: FADE_MS, useNativeDriver: Platform.OS !== "web" }).start();
           }
-          timer = setTimeout(step, sec * 1000);
+          timer = setTimeout(step, wait());
         });
     };
-    // 起跑時間錯開（0.4～1 個間隔）：整頁的頭像不會同一瞬間一起換。
-    timer = setTimeout(step, sec * 1000 * (0.4 + Math.random() * 0.6));
+    timer = setTimeout(step, wait());
     return () => {
       dead = true;
       clearTimeout(timer);
     };
-  }, [run, sec, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run, min, max, list]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View ref={box} accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: c.accentSoft }}>
       <Animated.Image source={{ uri: layers[0] }} resizeMode="cover" style={[styles.fill, { opacity: fade[0], zIndex: top === 0 ? 2 : 1 }]} />
