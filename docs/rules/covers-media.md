@@ -161,4 +161,4 @@
 
 - **正方形照片在橫式縮圖裡完整顯示＋模糊底（杜杜龍 2026-12-08）**：人物封面照（音檔的封面）是杜杜龍裁切好的正方形，原本被當成橫式圖放大填滿、上下被切掉。共用封面模組 `ui/cover-fill.tsx` 的 `CoverFill` 判斷改成「寬不到高的 1.2 倍」（直式、正方形、接近正方形）一律用 `BlurredContain`：照片完整顯示在中間、兩側用同一張圖的超級模糊底填滿；橫式圖照舊鋪滿。所有用 `RowThumb`／`CoverFill` 的縮圖（列表、搜尋結果、課程頁縮圖分頁、個人頁）一起生效，不要各自另寫。
 
-- **「認識他」頁點頭像＝彈出他所有的大頭照（杜杜龍 2026-12-08）**：別人的個人頁（`app/people.tsx`）點頭像，原地彈出小視窗（`features/people/avatar-popover.tsx`）：上面大圓圖、下面一排他所有**已裁切**的大頭照（會員頭像＋全部人物封面照，後端 `/people` 的 `avatarPhotos`），點小圖換大圖；有相簿資料夾就有「到相簿看完整照片」鈕（`albumFolder`＝`person:名字鍵`，先 `saveAlbumPos` 再開 `/album`，直接進他在「人物封面照」的資料夾看原始照片）。點暗處、✕、瀏覽器上一頁、手機返回都會關閉（`useBackToClose`）。`MemberHeader` 的 `onAvatarPress` 就是給這個用；本人的資訊卡仍是 `editAvatar`（更換大頭照）。
+- **「認識他」頁點頭像＝彈出他所有的大頭照（杜杜龍 2026-12-08）**：別人的個人頁（`app/people.tsx`）點頭像，原地彈出小視窗（`features/people/avatar-popover.tsx`）：他所有**已裁切**的大頭照（會員頭像＋全部人物封面照，後端 `/people` 的 `avatarPhotos`）一次全部排開，一列 3 張圓圖、太多可捲動，**不做點擊放大**（杜杜龍同日指示）；有相簿資料夾就有「到相簿看完整照片」鈕（`albumFolder`＝`person:名字鍵`，先 `saveAlbumPos` 再開 `/album`，直接進他在「人物封面照」的資料夾看原始照片）。點暗處、✕、瀏覽器上一頁、手機返回都會關閉（`useBackToClose`）。`MemberHeader` 的 `onAvatarPress` 就是給這個用；本人的資訊卡仍是 `editAvatar`（更換大頭照）。
