@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useApi, useSession } from "@/state/session";
 import type { CourseSummary } from "@/api/client";
 import type { ChapterItem } from "@/features/courses/chapter-list";
-import { buildSearchIndex, charsCourses, fuzzyCourses, fuzzyLessons, looseLessons, matchCourses, matchLessons, rankCourses, type SearchLesson } from "@/features/courses/course-search";
+import { buildSearchIndex, personScore, stripFillers, charsCourses, fuzzyCourses, fuzzyLessons, looseLessons, matchCourses, matchLessons, rankCourses, type SearchLesson } from "@/features/courses/course-search";
 import { useSearchSettings } from "@/features/courses/use-search-settings";
 import { usePhonetic } from "@/features/courses/use-phonetic";
 import { useSemantic } from "@/features/courses/use-semantic";
@@ -22,7 +22,8 @@ export const listable = (x: CourseSummary) => x.status === "published" && x.view
  */
 export function useSearchEngine(q: string, courses: CourseSummary[]) {
   // 語音辨識有時會在句中加標點（「線上，白金」）：比對前一律換成空白。
-  const key = useMemo(() => q.replace(/[。．.！!？?，,、；;：:「」“”"'（）()]+/g, " ").trim(), [q]);
+  // 語音的口頭語（哈囉、幫我找、…的影片）也先去掉（杜杜龍 2026-12-08）。
+  const key = useMemo(() => stripFillers(q.replace(/[。．.！!？?，,、；;：:「」“”"'（）()]+/g, " ").trim()), [q]);
   const all = useMemo(() => courses.filter(listable), [courses]);
   const idx = useApi<{ lessons: SearchLesson[] }>(key ? "/search-index" : null);
   const synonyms = useSynonyms();
@@ -73,7 +74,9 @@ export function useSearchEngine(q: string, courses: CourseSummary[]) {
       }
     }
     // 字面符合太少（不到 8 個）時，補上「至少有兩個相鄰兩字片段命中」的單元排在後面（杜杜龍 2026-11-25：搜「晚安修護面膜」只有 1 個單元、關聯結果太少）。
-    const extraRel: string[] = exactL && exactL.size && searchSt.relatedEnabled && exactL.size < searchSt.relatedBelow ? looseLessons(index, key, searchSt.relatedMax, searchSt.relatedMinScore, gram).filter((id) => !exactL.has(id)) : [];
+    // 搜的剛好是某位分享者的全名：只列他有分享的單元，不補「相近」的（杜杜龍 2026-12-08：搜吳政儒混進吳佳諺）。
+    const isPerson = index.terms.some((t) => t.kind === "主講人" && t.text.toLowerCase() === key.toLowerCase());
+    const extraRel: string[] = exactL && exactL.size && !isPerson && searchSt.relatedEnabled && exactL.size < searchSt.relatedBelow ? looseLessons(index, key, searchSt.relatedMax, searchSt.relatedMinScore, gram).filter((id) => !exactL.has(id)) : [];
     for (const id of extraRel) hit.add(id);
     const byId = new Map(all.map((x) => [x.id, x]));
     const canWatch = (x: CourseSummary) => (member?.role === "admin" && x.isList) || x.enrollment === "opened" || (x.isPublic && x.isList) || x.watchFree;
@@ -100,7 +103,8 @@ export function useSearchEngine(q: string, courses: CourseSummary[]) {
       const order = new Map(extraRel.map((id, i) => [id, i + 1]));
       return out.sort((a, b) => (order.get(a.lesson.id) ?? 0) - (order.get(b.lesson.id) ?? 0) || rand(a.lesson.id) - rand(b.lesson.id));
     }
-    return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
+    // 字面符合：本人主講的排最前、共同分享的其次，其餘洗牌（杜杜龍 2026-12-08）。
+    return out.sort((a, b) => personScore(b.lesson, key) - personScore(a.lesson, key) || rand(a.lesson.id) - rand(b.lesson.id));
   }, [key, index, all, idx.data, semOnly, semantic.lessons, semantic.loading, phonetic.lessons, phonetic.loading, member, seed, searchSt]);
   // 其他類別命中裡的「單一教材」已經在單元清單裡，不重複列。
   const extras = useMemo(() => semantic.extras.filter((h) => h.kind !== "lesson"), [semantic.extras]);
