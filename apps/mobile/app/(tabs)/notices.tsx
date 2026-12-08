@@ -3,7 +3,7 @@ import { trackFeature } from "@/lib/feature-track";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Linking, Platform, Pressable, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, NOTICE_GROUPS, type HomeworkNotices, type Notice, type NoticeGroup, type NoticeType } from "@/api/client";
 import { noticeTarget } from "@/features/format";
 import { dayLabel, hhmm, useCentralReviews } from "@/features/notices/central-reviews";
@@ -13,7 +13,8 @@ import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { ElderTabs } from "@/ui/elder-controls";
-import { AppText, GuestGate, Button, Card, Chips, EmptyState, ErrorView, LoadingView, Screen, UpgradingView } from "@/ui";
+import { SegmentTabs } from "@/ui/segment-tabs";
+import { AppText, GuestGate, Button, Card, EmptyState, ErrorView, LoadingView, Screen, UpgradingView } from "@/ui";
 import { space } from "@/theme/tokens";
 import { UI_SCALE } from "@/theme/ui-scale";
 
@@ -102,32 +103,35 @@ export default function NoticesScreen() {
     else void Linking.openURL(url);
   };
 
-  const renderRow = (n: Notice) => {
+  // 排版（杜杜龍 2026-12-08 優化）：時間放在標題同一行右邊、未讀紅點貼在圖示右上角、同一天的通知之間用細線分隔，一則通知更矮、一屏看得更多。
+  const renderRow = (n: Notice, i: number) => {
     const row = (
       <Pressable
         key={n.id}
         accessibilityRole="button"
         accessibilityLabel={`${n.title}${n.read ? "" : "，未讀"}`}
         onPress={() => open(n)}
-        style={({ pressed }) => [{ flexDirection: "row", alignItems: elder ? "flex-start" : "center", gap: 10, paddingVertical: 12, paddingHorizontal: 4, opacity: pressed ? 0.7 : 1 }]}
+        style={({ pressed }) => [{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12, paddingHorizontal: space.md, opacity: pressed ? 0.7 : 1 }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
       >
         <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: n.read ? c.surfaceMuted : c.accentSoft }}>
           <Ionicons name={ICON[n.type] ?? "notifications-outline"} size={20} color={n.read ? c.textMuted : c.accentText} />
+          {!n.read ? <View style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: c.danger, borderWidth: 2, borderColor: c.surface }} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <AppText variant="body" numberOfLines={elder ? undefined : 2} style={{ fontWeight: n.read ? "600" : "800", color: n.read ? c.textMuted : c.text }}>
-            {n.title}
-          </AppText>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+            <AppText variant="body" numberOfLines={elder ? undefined : 2} style={{ flex: 1, minWidth: 0, fontWeight: n.read ? "600" : "800", color: n.read ? c.textMuted : c.text }}>
+              {n.title}
+            </AppText>
+            <AppText variant="caption" tone="muted" style={{ marginTop: 2 }}>
+              {hhmm(n.createdAt)}
+            </AppText>
+          </View>
           {n.body ? (
-            <AppText variant="caption" tone="muted" numberOfLines={elder ? undefined : 1}>
+            <AppText variant="caption" tone="muted" numberOfLines={elder ? undefined : 2}>
               {n.body}
             </AppText>
           ) : null}
-          <AppText variant="caption" tone="muted">
-            {hhmm(n.createdAt)}
-          </AppText>
         </View>
-        {!n.read ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.danger, marginTop: elder ? 6 : 0 }} /> : <View style={{ width: 10 }} />}
       </Pressable>
     );
     return mode === "notice" && (n.group === "course" || n.group === "achievement") ? (
@@ -217,15 +221,17 @@ export default function NoticesScreen() {
           {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
           {loading && !data ? <LoadingView /> : null}
           {!elder ? (
-            <Chips
-              label="通知分類"
-              options={NOTICE_GROUPS.map((g) => {
-                const n = groupUnread(g.key);
-                return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
-              })}
-              value={group}
-              onChange={(k) => (trackFeature("notices_filter"), setGroup(k))}
-            />
+            // 分類一列排完（杜杜龍 2026-12-08：原本的膠囊會折成兩行）。
+            <View style={{ marginBottom: space.xs }}>
+              <SegmentTabs
+                options={NOTICE_GROUPS.map((g) => {
+                  const n = groupUnread(g.key);
+                  return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
+                })}
+                value={group}
+                onChange={(k) => (trackFeature("notices_filter"), setGroup(k))}
+              />
+            </View>
           ) : null}
           {data && !list.length ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有通知" : "這個分類目前沒有通知"} /> : null}
         </>
@@ -236,11 +242,11 @@ export default function NoticesScreen() {
 
       {mode !== "task"
         ? days.map((d) => (
-            <View key={d.label} style={{ gap: 6, marginTop: space.sm }}>
-              <AppText variant="callout" tone="muted" style={{ fontWeight: "800" }}>
+            <View key={d.label} style={{ gap: 6, marginTop: space.md }}>
+              <AppText variant="caption" tone="muted" style={{ fontWeight: "800", paddingHorizontal: space.xs }}>
                 {d.label}
               </AppText>
-              <Card style={{ paddingVertical: 2 }}>{d.items.map(renderRow)}</Card>
+              <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>{d.items.map(renderRow)}</Card>
             </View>
           ))
         : null}
