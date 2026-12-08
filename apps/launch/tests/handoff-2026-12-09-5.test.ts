@@ -96,19 +96,19 @@ test("全球獎銜（2026-12-09.6，檢查清單 58）：本站獎銜表跟著�
   const db = createTestDb();
   const before = await ranks(db);
   const codes = [...before.keys()];
-  const i = codes.indexOf("exec_diamond");
+  const i = codes.indexOf("Executive_Diamond");
   assert.ok(i > 0, "測試資料庫有執行專才鑽石");
   // 中央：在執行專才鑽石後面插入全球獎銜版本
   const opts = new Map<string, string>();
   for (const c of codes) {
     opts.set(c, before.get(c)!.name);
-    if (c === "exec_diamond") opts.set("g_exec_diamond", "全球獎銜執行專才鑽石");
+    if (c === "Executive_Diamond") opts.set("GAR_Executive_Diamond", "全球獎銜執行專才鑽石");
   }
   assert.equal(await syncRanks(db, opts, before), true);
   const after = await ranks(db);
   const order = [...after.values()].sort((a, b) => a.order - b.order).map((r) => r.code);
-  assert.deepEqual(order.slice(i, i + 3), ["exec_diamond", "g_exec_diamond", codes[i + 1]]);
-  assert.equal(after.get("g_exec_diamond")!.name, "全球獎銜執行專才鑽石");
+  assert.deepEqual(order.slice(i, i + 3), ["Executive_Diamond", "GAR_Executive_Diamond", codes[i + 1]]);
+  assert.equal(after.get("GAR_Executive_Diamond")!.name, "全球獎銜執行專才鑽石");
   assert.equal(after.size, before.size + 1);
   assert.equal(await syncRanks(db, opts, after), false, "相同就不再寫");
 });

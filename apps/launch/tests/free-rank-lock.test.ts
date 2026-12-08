@@ -21,7 +21,7 @@ test("免費課程後來才加獎銜限制：先前報名的不符合者，章�
   const open = (await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data;
   assert.equal(open.enrollment, "opened");
   assert.ok(open.lessons.some((l) => !l.locked));
-  await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { minRankCode: "crown" } });
+  await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { minRankCode: "Crown" } });
   const after = (await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data;
   assert.ok(after.lessons.length > 0 && after.lessons.every((l) => l.locked), "加上獎銜限制後，不符合者章節要鎖住");
 });

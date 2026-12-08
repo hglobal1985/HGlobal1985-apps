@@ -178,7 +178,7 @@ export const earlyActive = (row: { early_bird: number; early_price_twd: number |
   row.early_bird === 1 && row.early_price_twd != null && row.early_price_twd < row.price_twd && !!row.early_until && new Date(Date.parse(now) + 8 * 3600_000).toISOString().slice(0, 10) <= row.early_until;
 
 /** 「鑽石免費」判斷用的獎銜代碼：鑽石（含）以上。 */
-export const DIAMOND = "diamond";
+export const DIAMOND = "Diamond";
 
 /** 「會長也可報名」：課程開啟此條件時，會長不受獎銜限制。 */
 export const byPresident = (s: Session | null, c: { allow_president: number }) => c.allow_president === 1 && !!s?.roles.includes("president");

@@ -273,3 +273,10 @@
 - 服務 Token 照舊（中央不開簽章式呼叫）：同一個執行個體重複使用到剩 30 秒才換、同時的查詢共用同一次換發（`packages/server-shared/src/central-service.ts`）。
 - **分段量測**：換 Token 與 `members/lookup` 每次都在伺服器紀錄寫一行 `central-timing <路徑> total=<我們等的毫秒> central=<中央處理毫秒>[ cold]`（取自中央回應的 `Server-Timing`），**只記數字與路徑，不記會員資料**。在 Cloudflare Workers Observability 用 `central-timing` 搜尋，就能分辨慢在中央處理還是網路。
 - 測試：`apps/launch/tests/handoff-2026-12-09-9.test.ts`。
+
+## 獎銜代碼改成官方英文名稱（串接指令 2026-12-09.11，取代 .10；杜杜龍 2026-12-08）
+- 中央獎銜代碼是官方英文名稱、單字之間用底線：Bronze、Silver_Producer、Platinum、Founders_Platinum、Diamond、GAR_Executive_Diamond、Percent_15、Percent_12_Basic…（共 43 階，「無」仍是 none）。大小寫有分別，比對不可轉小寫。
+- 行動大學存過的舊代碼（r15b、f_platinum…）與 .10 的無底線寫法（FoundersPlatinum…）用 migration `0187_rank_codes_official.sql` 一次換掉：課程獎銜門檻 `courses.min_rank_code`、單元主講人獎銜 `lessons.sharer_rank`、`sessions.rank_code`、相簿上傳門檻 `album_permissions.upload_min_rank`、`ranks` 階梯本身；已有新代碼列時只刪舊列。測試 `tests/rank-codes-migration.test.ts`。
+- 獎銜高低一律照中央 field-definitions 的順序（`syncRanks`）。唯一保留的寫死代碼是「鑽石免費」門檻 `DIAMOND = "Diamond"`（`core/courses.ts`）與繳作業系統「鑽石以上」（`diamondUpCodes`），因為功能本身就是「鑽石以上」；U40 匯入從標題判讀獎銜的對照（`u40-import.ts`）也已改新代碼。
+- 前台目前只顯示中文獎銜名稱，沒有地方顯示英文；之後要顯示英文時一律用中央的 `label_en`／`rank_label_en`，不可自己把代碼轉文字。
+- 行動大學 `INTEGRATED_VERSION` 升 2026-12-09.11。繳作業系統仍是 2026-12-09.8（.9 的項目 61「服務呼叫速度」還沒逐項核對），但已改好 `Diamond` 比對。

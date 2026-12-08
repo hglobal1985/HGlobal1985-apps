@@ -25,7 +25,7 @@ test("播放清單匯入成課程：照示範課程設定、日期取上傳日�
   const db = createTestDb();
   await db.prepare("INSERT INTO central_snapshots (key, value) VALUES ('centers', ?)").bind(JSON.stringify(CENTERS)).run();
   await db.prepare("INSERT INTO review_groups (id, name) VALUES ('g1', '群組')").run().catch(() => undefined);
-  await db.prepare("INSERT INTO courses (id, title, category, price_twd, min_rank_code, status, series, host_unit, host_center_key, event_start, allow_president, location_none, show_full, view_scope) VALUES ('tpl', '銅章會議2026年10月', '培訓、事業', 50, 'r15', 'published', '銅章會議', '圓滿屏東中心 221', '圓滿屏東中心 221', '2026-10-13', 1, 1, 1, 'all')").run();
+  await db.prepare("INSERT INTO courses (id, title, category, price_twd, min_rank_code, status, series, host_unit, host_center_key, event_start, allow_president, location_none, show_full, view_scope) VALUES ('tpl', '銅章會議2026年10月', '培訓、事業', 50, 'Percent_15', 'published', '銅章會議', '圓滿屏東中心 221', '圓滿屏東中心 221', '2026-10-13', 1, 1, 1, 'all')").run();
   await db.prepare("INSERT INTO lessons (id, course_id, position, title, media_type, media_ref, kind) VALUES ('tpl-1', 'tpl', 1, '銅章會議2026年10月', 'youtube', 'vidOld', 'chapter')").run();
   await db.prepare("INSERT INTO import_jobs (id, course_id, block_id, kind, url) VALUES ('j1', 'tpl', 'course:tpl', 'playlist', 'PLX')").run();
   const real = globalThis.fetch;
@@ -45,7 +45,7 @@ test("播放清單匯入成課程：照示範課程設定、日期取上傳日�
   const { results } = await db.prepare("SELECT c.title, c.status, c.host_unit, c.event_start, c.price_twd, c.min_rank_code, c.series, c.category, c.view_scope, l.media_ref FROM courses c JOIN lessons l ON l.course_id = c.id WHERE c.series = '銅章會議' AND c.id <> 'tpl' ORDER BY c.event_start").all<Record<string, unknown>>();
   assert.equal(results.length, 2);
   // 影片上傳時間 2026-08-14T16:30Z ＝ 台灣 8/15
-  assert.deepEqual({ ...results[0] }, { title: "銅章會議2026年8月", status: "draft", host_unit: "", event_start: "2026-08-15", price_twd: 50, min_rank_code: "r15", series: "銅章會議", category: "培訓、事業", view_scope: "all", media_ref: "vidB" });
+  assert.deepEqual({ ...results[0] }, { title: "銅章會議2026年8月", status: "draft", host_unit: "", event_start: "2026-08-15", price_twd: 50, min_rank_code: "Percent_15", series: "銅章會議", category: "培訓、事業", view_scope: "all", media_ref: "vidB" });
   assert.equal(results[1]!.host_unit, "自強中心 061");
   assert.equal(results[1]!.title, "銅章會議2026年11月");
 });
