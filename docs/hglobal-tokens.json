@@ -22,7 +22,7 @@
     "text": "#eeefeb", "textMuted": "#a6adab", "textOnAccent": "#ffffff",
     "accent": "#2f8a5b", "accentSoft": "#1d3226", "accentText": "#5db383",
     "warning": "#f2c063", "warningSoft": "#3a2e17",
-    "danger": "#f2b8b5", "dangerSoft": "#3c1e1c", "dangerFill": "#a8322c",
+    "danger": "#e5534b", "dangerSoft": "#3c1e1c", "dangerFill": "#a8322c",
     "success": "#4fa774", "successSoft": "#1b3022",
     "tabBar": "#171b1b", "navBar": "#14573a", "navPill": "#f2c063", "navPillText": "#1f1a00", "bright": "#f5c518", "onBright": "#2a1d00"
   },

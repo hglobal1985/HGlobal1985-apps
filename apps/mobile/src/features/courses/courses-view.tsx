@@ -36,7 +36,7 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
-import { lessonRanks } from "./category-sheet";
+import { matchesSharerPick } from "./category-sheet";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
@@ -472,7 +472,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       if (!co) continue;
       if (!inCategory(co) || !inCenter(co)) continue; // 單元頁顯示全部課程（含中心課程）；有搜尋字時不走這裡
       if (!unitFilterPass(unitFilter, l, co)) continue;
-      if (rankSel && !lessonRanks(l).includes(rankSel)) continue;
+      if (rankSel && !matchesSharerPick(l, rankSel)) continue;
       out.push({ lesson: l, course: co, locked: !canWatch(co) });
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));

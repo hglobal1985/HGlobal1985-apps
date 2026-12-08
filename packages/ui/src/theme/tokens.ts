@@ -45,9 +45,10 @@ const palettes = {
     accentText: "#5DB383",
     warning: "#F2C063",
     warningSoft: "#3A2E17",
-    danger: "#F2B8B5",
+    // 深色模式的紅字／紅框一律「紅色」不可粉紅（杜杜龍 2026-12-08 寫死：語音辨識的文字、取消／關閉鈕…）。
+    danger: "#E5534B",
     dangerSoft: "#3C1E1C",
-    // 深色模式的紅色填滿一律暗紅（杜杜龍 2026-12-08：麥克風錄音中不可用粉紅）；danger 的粉紅只給紅字用。
+    // 深色模式的紅色填滿一律暗紅（杜杜龍 2026-12-08：麥克風錄音中不可用粉紅），上面放白字。
     dangerFill: "#A8322C",
     success: "#4FA774",
     successSoft: "#1B3022",
