@@ -94,6 +94,28 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
 }
 
 /**
+ * 靜態獎章圖（杜杜龍 2026-12-08：課程頁「人物」清單右側的獎章，**不要動畫**——沒有呼吸、沒有閃光球）。
+ * 和會員抬頭的 `RankBadge` 同一張中央徽章圖、同一個對比加強；高度由呼叫端給，寬度依直式比例（380×720）。圖讀不到就不顯示。
+ */
+export function StaticRankBadge({ url, height, label }: { url: string; height: number; label?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const w = Math.round((height * 380) / 720);
+  return (
+    <Image
+      source={{ uri: resolveUrl(url) }}
+      resizeMode="contain"
+      onError={() => setFailed(true)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"}
+      style={[{ width: w, height }, CONTRAST_FILTER]}
+      accessibilityIgnoresInvertColors
+    />
+  );
+}
+
+/**
  * 徽章對比加強（杜杜龍 2026-11-26：Amway 徽章「又灰又小」）：中央的徽章圖本身就是銀灰色（例如鑽石系列），
  * 沒有被我們淡化（程式沒有任何透明度）；所以只在顯示時加一圈細深色描邊陰影＋略提高對比與飽和度，讓淺色圖在白底上也看得出輪廓。
  * 只動顯示效果，不改圖（圖以中央為準）。native 不支援圖片陰影濾鏡，維持原樣。

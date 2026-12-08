@@ -139,7 +139,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     }
     syncUrl(vs.join("、"), vs.length ? ALL : center);
   };
-  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式按搜尋，一律自動切到「單元」模式的搜尋介面；離開搜尋＝點上方模式鈕（2026-12-08 起 ✕ 只清文字）。
+  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式按搜尋，一律自動切到「單元」模式的搜尋介面；離開搜尋＝點上方模式鈕，或輸入框已空時按 ✕（2026-12-08：有文字時 ✕ 只清文字）。
   const openSearch = () => {
     setWantIndex(true);
     setSearchOpen(true);
@@ -525,7 +525,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       searchOpen={searchOpen}
       q={q}
       onQ={(v) => (setQ(v), setPicked(""))}
-      onClearSearch={() => { setQ(""); setPicked(""); }} // ✕ 只清掉文字，輸入框保留（杜杜龍 2026-12-08）；離開搜尋改點上方的模式按鈕
+      onClearSearch={() => {
+        // ✕（杜杜龍 2026-12-08）：有文字時只清掉文字、輸入框保留；已經是空的再按一次就關閉搜尋框（留在列表）。
+        if (q.trim()) { setQ(""); setPicked(""); return; }
+        sv.voice.stop();
+        setSearchOpen(false);
+        setPicked("");
+      }}
     >
       {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
       {termsBox}
