@@ -72,16 +72,29 @@ export function parsePageFiles(html: string, pageUrl: string): PageFile[] {
   return out;
 }
 
+/** 對方網站連不上時的技術原因（寫進「上次結果」給管理員與工程師看，例如逾時、憑證問題）。 */
+const why = (e: unknown) => (e instanceof Error ? `${e.name}${e.message ? `：${e.message}` : ""}` : "unknown").slice(0, 80);
+
 async function readPage(url: string): Promise<{ files: PageFile[] } | { error: string }> {
-  let res: Response;
-  try {
-    res = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,*/*" }, signal: AbortSignal.timeout(20_000) });
-  } catch {
-    return { error: "連不上這個網頁（對方網站沒有回應），下次會再試" };
+  // 先用 https；連不上（逾時、憑證有問題）再用 http 試一次——有些官方網站的 https 設定不完整，但 http 讀得到。
+  const tries = [url, ...(url.startsWith("https://") ? [`http://${url.slice(8)}`] : [])];
+  let last = "";
+  for (const u of tries) {
+    let res: Response;
+    try {
+      res = await fetch(u, { headers: { "user-agent": UA, accept: "text/html,*/*", "accept-language": "zh-TW,zh;q=0.9" }, signal: AbortSignal.timeout(15_000) });
+    } catch (e) {
+      last = `連不上這個網頁（對方網站沒有回應：${why(e)}），明天會再試`;
+      continue;
+    }
+    if (!res.ok) {
+      last = `網頁讀取失敗（對方回應 ${res.status}），明天會再試`;
+      continue;
+    }
+    const html = (await res.text()).slice(0, 2_000_000);
+    return { files: parsePageFiles(html, url) };
   }
-  if (!res.ok) return { error: `網頁讀取失敗（對方回應 ${res.status}），下次會再試` };
-  const html = (await res.text()).slice(0, 2_000_000);
-  return { files: parsePageFiles(html, url) };
+  return { error: last };
 }
 
 /** 把新教材放到區塊標題的正下方（區塊最前面），維持傳入的順序；找不到區塊就放整張卡最前面。 */
@@ -141,9 +154,14 @@ export async function runPageSync(env: Env, syncId: string): Promise<{ imported:
   return finish({ imported: fresh.length, total, note: fresh.map((f) => f.title).join("\n").slice(0, 600) });
 }
 
-/** 每週自動同步（跟 YouTube 清單、雲端資料夾共用「自動同步」開關；每次最多 2 份）。 */
+/** 每週自動同步（跟 YouTube 清單、雲端資料夾共用「自動同步」開關；每次最多 2 份）。還沒同步過的也在這裡跑第一次。 */
 export async function processWeeklyPageSyncs(db: D1Database, env: Env, cutoff: string): Promise<number> {
-  const { results } = await db.prepare("SELECT id FROM page_syncs WHERE last_synced_at IS NULL OR last_synced_at < ? ORDER BY last_synced_at LIMIT 2").bind(cutoff).all<{ id: string }>();
+  // 上次沒讀到任何檔案（對方網站連不上、或頁面暫時是空的）的，隔一天就再試，不用等一週。
+  const retry = new Date(Date.now() - 86_400_000).toISOString();
+  const { results } = await db
+    .prepare("SELECT id FROM page_syncs WHERE last_synced_at IS NULL OR last_synced_at < ? OR (last_total = 0 AND last_synced_at < ?) ORDER BY last_synced_at LIMIT 2")
+    .bind(cutoff, retry)
+    .all<{ id: string }>();
   for (const r of results) await runPageSync(env, r.id);
   return results.length;
 }
