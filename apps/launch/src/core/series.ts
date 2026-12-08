@@ -322,9 +322,10 @@ export async function orderDetail(ctx: Ctx, id: string): Promise<Order> {
 /** 登入時記下是否為管理員／哪個中心的會長（寄給角色型通知時用來找收件人）。聯絡信箱不保存，寄信時才向中央查。 */
 export async function syncContact(ctx: Ctx, s: Session): Promise<void> {
   const president = s.roles.includes("president") && s.center ? s.center.key : null;
+  const staff = s.center && (s.roles.includes("president") || s.roles.includes("sound")) ? s.center.key : null; // 中心管理員（會長、音控）：課表上傳提醒的收件人
   await ctx.db
-    .prepare("INSERT INTO member_contacts (member_sub, is_admin, president_center_key) VALUES (?, ?, ?) ON CONFLICT(member_sub) DO UPDATE SET is_admin = excluded.is_admin, president_center_key = excluded.president_center_key")
-    .bind(s.sub, s.role === "admin" ? 1 : 0, president)
+    .prepare("INSERT INTO member_contacts (member_sub, is_admin, president_center_key, staff_center_key) VALUES (?, ?, ?, ?) ON CONFLICT(member_sub) DO UPDATE SET is_admin = excluded.is_admin, president_center_key = excluded.president_center_key, staff_center_key = excluded.staff_center_key")
+    .bind(s.sub, s.role === "admin" ? 1 : 0, president, staff)
     .run();
   // 超級管理員登入時順便向中央回報採用的串接版本（背景、每小時一次、失敗不影響）。
   if (s.kind === "central" && s.role === "admin") void reportIntegration(s.token).catch(() => undefined);

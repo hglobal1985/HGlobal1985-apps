@@ -1,18 +1,23 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useMemo, useState } from "react";
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { resolveUrl } from "@/api/client";
+import { useEffect, useMemo, useState } from "react";
+import { Image, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { api, resolveUrl } from "@/api/client";
+import { confirmSheet } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { centerTitle } from "@/features/format";
+import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Card, EmptyState, ErrorView, LoadingView, Screen, Section, SegmentTabs } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Screen, Section, SegmentTabs, Select, SettingsFooter } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
 
 type MonthInfo = { url: string; at: string; by: string };
 type Row = { key: string; label: string; gone?: boolean; months: Record<string, MonthInfo> };
 type Progress = { thisMonth: string; firstMonth: string; centers: Row[] };
+type Remind = { on: boolean; target: "this" | "next"; startDay: number; everyDays: number; hour: number };
+type RemindData = { settings: Remind; preview: { ym: string; centers: { label: string; staff: number }[] } };
 
 const ymText = (ym: string) => `${ym.slice(0, 4)} 年 ${Number(ym.slice(5))} 月`;
 const shift = (ym: string, d: number) => {
@@ -29,6 +34,8 @@ const dayText = (iso: string) => {
  * 設定 › 課表上傳進度（杜杜龍 2026-12-08，超級管理員與總部秘書）：
  * 「本月進度」＝選一個月份，看哪些中心還沒上傳課表、哪些已上傳（上傳日期、上傳的人，點縮圖放大看）；
  * 「歷年紀錄」＝選一個年份，每個中心 12 個月的格子（綠＝有上傳），點綠格看那個月的課表。
+ * 「自動提醒」＝設定每月幾號開始、每隔幾天、幾點，自動通知還沒上傳的中心管理員（會長、音控）上傳課表；
+ * 也可以「立即提醒一次」。通知走通知頁＋推播，Email 依各人的通知寄送設定。
  * 中心清單以中央會員系統為準；資料只讀不改（上傳課表仍在各中心頁）。
  */
 export default function ScheduleProgressScreen() {
@@ -38,7 +45,39 @@ export default function ScheduleProgressScreen() {
   const { member } = useSession();
   const allowed = !!member && (member.titles.includes("超級管理員") || member.titles.includes("總部秘書"));
   const { data, error, loading, reload } = useApi<Progress>(allowed ? "/admin/schedule-progress" : null);
-  const [tab, setTab] = useState<"month" | "years">("month");
+  const [tab, setTab] = useState<"month" | "years" | "remind">("month");
+  const [draft, setDraft] = useState<Remind | null>(null);
+  const [saving, setSaving] = useState(false);
+  const thisMonth = data?.thisMonth ?? "";
+  const remind = useApi<RemindData>(allowed && data ? "/admin/schedule-reminder" : null);
+  const saved = remind.data?.settings ?? null;
+  const cur = draft ?? saved;
+  // 「還沒上傳」名單跟著畫面上選的月份（這個月／下個月）即時換
+  const curYm = cur ? (cur.target === "next" ? shift(thisMonth, 1) : thisMonth) : null;
+  const preview = useApi<RemindData>(curYm && curYm !== remind.data?.preview.ym ? `/admin/schedule-reminder?ym=${curYm}` : null);
+  const shown = curYm && preview.data?.preview.ym === curYm ? preview.data : remind.data;
+  const dirty = !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
+  useEffect(() => {
+    if (draft && saved && JSON.stringify(draft) === JSON.stringify(saved)) setDraft(null);
+  }, [draft, saved]);
+  const saveRemind = async (): Promise<boolean> => {
+    if (!draft) return true;
+    setSaving(true);
+    try {
+      await api("PUT", "/admin/schedule-reminder", draft);
+      setDraft(null);
+      remind.reload();
+      preview.reload();
+      flashText("已儲存提醒設定");
+      return true;
+    } catch (e) {
+      flashText((e as Error).message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  useUnsavedPrompt({ dirty, save: saveRemind, discard: () => setDraft(null) });
   const [ymPick, setYmPick] = useState<string | null>(null);
   const [yearPick, setYearPick] = useState<number | null>(null);
   const [view, setView] = useState<{ url: string; title: string } | null>(null);
@@ -67,9 +106,11 @@ export default function ScheduleProgressScreen() {
     </Pressable>
   );
   return (
-    <Screen header={false}>
-      <SegmentTabs options={[{ key: "month" as const, label: "本月進度" }, { key: "years" as const, label: "歷年紀錄" }]} value={tab} onChange={setTab} />
-      {tab === "month" ? (
+    <Screen header={false} footer={tab === "remind" && cur ? <SettingsFooter dirty={dirty} saving={saving} onSave={() => void saveRemind()} onDiscard={() => setDraft(null)} /> : undefined}>
+      <SegmentTabs options={[{ key: "month" as const, label: "本月進度" }, { key: "years" as const, label: "歷年紀錄" }, { key: "remind" as const, label: "自動提醒" }]} value={tab} onChange={setTab} />
+      {tab === "remind" ? (
+        <RemindPanel cur={cur} data={shown ?? null} error={remind.error} reload={remind.reload} onChange={(v) => setDraft(v)} />
+      ) : tab === "month" ? (
         <>
           <View style={styles.monthBar}>
             {arrow("上個月", "chevron-back", shift(ym, -1), ym <= data.firstMonth)}
@@ -196,7 +237,86 @@ export default function ScheduleProgressScreen() {
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const DAY_OPTS = Array.from({ length: 28 }, (_, i) => ({ key: String(i + 1), label: `每月 ${i + 1} 號` }));
+const EVERY_OPTS = [{ key: "0", label: "只提醒一次" }, ...[1, 2, 3, 5, 7, 10, 14].map((n) => ({ key: String(n), label: n === 1 ? "之後每天" : `之後每隔 ${n} 天` }))];
+const HOUR_OPTS = Array.from({ length: 13 }, (_, i) => ({ key: String(i + 8), label: `${pad2(i + 8)}:00` }));
+
+/** 「自動提醒」分頁：提醒頻率設定＋這次會提醒哪些中心＋立即提醒一次。 */
+function RemindPanel({ cur, data, error, reload, onChange }: { cur: Remind | null; data: RemindData | null; error: string | null; reload: () => void; onChange: (v: Remind) => void }) {
+  const { c } = useTheme();
+  const [sending, setSending] = useState(false);
+  if (!cur || !data) return error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />;
+  const set = <K extends keyof Remind>(k: K, v: Remind[K]) => onChange({ ...cur, [k]: v });
+  const ym = data.preview.ym;
+  const todo = data.preview.centers;
+  const people = todo.reduce((n, x) => n + x.staff, 0);
+  const noStaff = todo.filter((x) => !x.staff);
+  const sendNow = async () => {
+    const ok = await confirmSheet({ title: "立即提醒一次", message: `現在通知 ${todo.length} 個還沒上傳 ${ymText(ym)}課表的中心管理員（共 ${people} 人）？`, confirmLabel: "立即提醒" });
+    if (!ok) return;
+    setSending(true);
+    try {
+      const r = await api<{ centers: number; people: number }>("POST", "/admin/schedule-reminder/send", { ym });
+      flashText(r.people ? `已提醒 ${r.centers} 個中心、${r.people} 人` : "沒有需要提醒的人");
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+  const rule = cur.on ? `每月 ${cur.startDay} 號 ${pad2(cur.hour)}:00 開始提醒${cur.everyDays ? `，之後每隔 ${cur.everyDays} 天再提醒一次，直到上傳為止` : "（只提醒一次）"}。` : "目前沒有開啟，不會自動提醒。";
+  return (
+    <>
+      <Card style={{ gap: space.md }}>
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="headline">自動提醒中心上傳課表</AppText>
+            <AppText variant="caption" tone="muted">
+              {rule}
+            </AppText>
+          </View>
+          <Switch value={cur.on} onValueChange={(v) => set("on", v)} trackColor={{ false: c.border, true: c.accent }} accessibilityLabel="自動提醒中心上傳課表" />
+        </View>
+        <SegmentTabs options={[{ key: "this" as const, label: "提醒上傳這個月" }, { key: "next" as const, label: "提醒上傳下個月" }]} value={cur.target} onChange={(v) => set("target", v)} />
+        <Select label="從幾號開始提醒" value={String(cur.startDay)} options={DAY_OPTS} onChange={(k) => set("startDay", Number(k))} />
+        <Select label="提醒頻率" value={String(cur.everyDays)} options={EVERY_OPTS} onChange={(k) => set("everyDays", Number(k))} />
+        <Select label="提醒時間（台灣時間）" value={String(cur.hour)} options={HOUR_OPTS} onChange={(k) => set("hour", Number(k))} />
+        <AppText variant="caption" tone="muted">
+          通知會出現在中心管理員（會長、音控）的通知頁並推播；Email 依各人在「通知寄送設定」選的方式寄送。已經上傳的中心不會再收到。
+        </AppText>
+      </Card>
+      <Section title={`${ymText(ym)}還沒上傳（${todo.length}）`}>
+        {todo.length ? (
+          <Card style={{ paddingVertical: 0 }}>
+            {todo.map((x, i) => (
+              <View key={x.label} style={[styles.row, i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border } : null]}>
+                <Ionicons name={x.staff ? "notifications-outline" : "warning-outline"} size={24} color={x.staff ? c.accentText : c.danger} />
+                <View style={{ flex: 1 }}>
+                  <AppText variant="headline">{centerTitle(x.label)}</AppText>
+                  <AppText variant="caption" tone={x.staff ? "muted" : "danger"}>
+                    {x.staff ? `會通知 ${x.staff} 位管理員` : "找不到登入過行動大學的管理員，收不到提醒"}
+                  </AppText>
+                </View>
+              </View>
+            ))}
+          </Card>
+        ) : (
+          <AppText tone="muted">全部中心都上傳了，不會提醒任何人。</AppText>
+        )}
+        {noStaff.length ? (
+          <AppText variant="caption" tone="muted">
+            只有登入過行動大學的中心會長、音控才收得到提醒；紅色的中心請另外聯絡。
+          </AppText>
+        ) : null}
+      </Section>
+      <Button label={`立即提醒一次（${ymText(ym)}）`} icon="paper-plane-outline" onPress={() => void sendNow()} loading={sending} disabled={!people || sending} fullWidth />
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  switchRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch },
   monthBar: { flexDirection: "row", alignItems: "center", gap: space.sm },
   arrow: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   barBg: { height: 12, borderRadius: 6, overflow: "hidden" },

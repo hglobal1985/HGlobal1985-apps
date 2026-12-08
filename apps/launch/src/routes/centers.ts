@@ -7,6 +7,13 @@ import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
+/** 超級管理員與總部秘書（課表上傳進度、課表上傳提醒；杜杜龍 2026-12-08）。 */
+const requireHq = (ctx: Parameters<Handler>[0]) => {
+  const s = requireMember(ctx);
+  if (!s.roles.includes("super_admin") && !s.roles.includes("secretary")) fail(403, "forbidden", "只有超級管理員與總部秘書可以使用");
+  return s;
+};
+
 export const centersRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
@@ -24,8 +31,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 課表上傳進度與歷年紀錄（杜杜龍 2026-12-08）：超級管理員與總部秘書看「每個中心、每個月」有沒有上傳課表。
       // 中心清單以中央為準（最近一次成功的副本；沒有才即時向中央要）；已不在中央清單、但有歷史課表的中心排在最後（gone）。
-      const s = requireMember(ctx);
-      if (!s.roles.includes("super_admin") && !s.roles.includes("secretary")) fail(403, "forbidden", "只有超級管理員與總部秘書可以查看課表上傳進度");
+      const s = requireHq(ctx);
       const [snap, rows] = await Promise.all([
         ctx.db.prepare("SELECT value FROM central_snapshots WHERE key = 'centers'").first<{ value: string }>(),
         ctx.db
@@ -49,6 +55,44 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       }
       const thisMonth = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7); // 台灣時間的這個月
       return { thisMonth, firstMonth: rows.results[0]?.ym ?? thisMonth, centers: [...centers.values()] };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/schedule-reminder$/,
+    async (ctx) => {
+      // 課表上傳提醒的設定＋這次會提醒哪些中心（杜杜龍 2026-12-08，超級管理員與總部秘書）。
+      requireHq(ctx);
+      const m = await import("../schedule-reminders.ts");
+      const settings = await m.getRemind(ctx.db);
+      const ym = ctx.url.searchParams.get("ym");
+      return { settings, preview: await m.remindPreview(ctx.db, ym && /^\d{4}-\d{2}$/.test(ym) ? ym : m.targetYm(settings)) };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/schedule-reminder$/,
+    async (ctx) => {
+      const s = requireHq(ctx);
+      const m = await import("../schedule-reminders.ts");
+      const v = m.cleanRemind(await readJson<unknown>(ctx.req));
+      await m.setRemind(ctx.db, v);
+      await audit(ctx.db, s.sub, "schedule_remind.update", "ui_settings", "schedule_remind", v.on ? `on ${v.target} ${v.startDay}/${v.everyDays} ${v.hour}h` : "off").run();
+      return { settings: v, preview: await m.remindPreview(ctx.db, m.targetYm(v)) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/schedule-reminder\/send$/,
+    async (ctx) => {
+      // 立即提醒一次（不管開關與日期）：ym 沒給＝設定裡的月份。
+      const s = requireHq(ctx);
+      const m = await import("../schedule-reminders.ts");
+      const body = await readJson<{ ym?: unknown }>(ctx.req);
+      const ym = typeof body.ym === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(body.ym) ? body.ym : m.targetYm(await m.getRemind(ctx.db));
+      const r = await m.sendScheduleReminders(ctx.db, ym);
+      await audit(ctx.db, s.sub, "schedule_remind.send", "center_schedules", ym, `${r.centers}/${r.people}`).run();
+      return { ym, ...r };
     },
   ],
   [
