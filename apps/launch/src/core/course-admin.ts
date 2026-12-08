@@ -462,7 +462,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       return { sec, items, art };
     }),
   );
-  const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
+  const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), materialLike(row) ? Promise.resolve(!!s && (manages || s.role === "admin")) : canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
   const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations]] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP]);
   if (sharerPhotoMap) {
     for (const n of needSharers) {

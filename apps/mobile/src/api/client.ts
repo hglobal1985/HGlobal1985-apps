@@ -69,6 +69,8 @@ export type {
   SeriesRosterPlan,
   Roster,
   RosterRow,
+  Subscribers,
+  SubscriberRow,
   Lesson,
   MediaType,
   Member,

@@ -283,6 +283,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     inviteOnly: row.invite_only === 1,
     inviteHasCode: row.invite_only === 1 && row.invite_code !== "",
     canRoster: false, // 課程頁（courseDetail）再依登入者的權限補上
+    rosterKind: materialLike(row) ? "subscribe" : "enroll",
     enrollment: state.enrolled.has(row.id) || state.sharer.has(row.id) ? "opened" : state.pending.has(row.id) ? "pending" : null,
     completedLessons: state.done.get(row.id) ?? 0,
     // 學習進度百分比：每一堂都有長度就以「（已完成的長度＋沒看完章節已播放的部分）／總長度」算；有任何一堂沒有長度（例如 YouTube 抓不到時間），改用章節數（已完成章節數＋沒看完章節的播放比例）／章節總數。
