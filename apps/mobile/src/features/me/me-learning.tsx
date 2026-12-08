@@ -2,7 +2,10 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { CourseSummary } from "@/api/client";
+import { ChapterList, type ChapterItem } from "@/features/courses/chapter-list";
 import { LIST_CARD } from "@/features/courses/compact-row";
+import type { SearchLesson } from "@/features/courses/course-search";
+import { canWatchCourse } from "@/features/courses/lock-reason";
 import { PersonCourseRow } from "@/features/people/people-rows";
 import { loadLastLesson, type LastLesson } from "@/lib/last-lesson";
 import { lessonHref } from "@/lib/lesson-href";
@@ -13,10 +16,13 @@ import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox } 
 /**
  * 「我」頁的學習資料（原「學習中」分頁，杜杜龍 2026-12-07 併入「我」）：學習中＝已開通或播放超過 1% 的課程（清單卡不算）；
  * 等待審核另外提示；依最近一次學習排序。學習中、已完成兩格與「回到剛才的學習」都讀這一份。
+ * 已完成（杜杜龍 2026-12-08「明明一大堆綠勾勾卻是 0」）＝看完的「每一堂」（和列表縮圖左下角綠勾勾同一份資料，`/search-index` 的 `completed`），
+ * 格子數字是「N 堂」；整門課每一堂都看完的另外列在最上面。
  */
 export function useMyLearning() {
   const { member } = useSession();
   const { data, error, loading, reload } = useApi<CourseSummary[]>(member ? "/courses" : null);
+  const idx = useApi<{ lessons: SearchLesson[] }>(member ? "/search-index" : null);
   const [last, setLast] = useState<LastLesson | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -29,6 +35,17 @@ export function useMyLearning() {
   const byRecent = (a: CourseSummary, b: CourseSummary) => (b.lastLearnedAt ?? "").localeCompare(a.lastLearnedAt ?? "");
   const mine = shown.filter(inLearning).sort(byRecent);
   const all = (data ?? []).filter(inLearning);
+  const isAdmin = member?.role === "admin";
+  // 看完的每一堂：最新看完的排最上面（和列表綠勾勾同一份資料）。
+  const doneLessons = useMemo<ChapterItem[]>(() => {
+    const byId = new Map((data ?? []).map((c) => [c.id, c]));
+    const out: ChapterItem[] = [];
+    for (const l of idx.data?.lessons ?? []) {
+      const co = l.completed ? byId.get(l.courseId) : undefined;
+      if (co) out.push({ lesson: l, course: co, locked: !canWatchCourse(co, isAdmin) });
+    }
+    return out.sort((a, b) => (b.lesson.completedAt ?? "").localeCompare(a.lesson.completedAt ?? ""));
+  }, [data, idx.data, isAdmin]);
   return {
     data,
     error,
@@ -38,8 +55,11 @@ export function useMyLearning() {
     pending: shown.filter((c) => c.enrollment === "pending"),
     inProgress: mine.filter((c) => c.completedLessons < c.lessonCount),
     finished: mine.filter((c) => c.lessonCount > 0 && c.completedLessons >= c.lessonCount),
-    /** 格子上的數量。 */
-    counts: { learning: all.filter((c) => c.completedLessons < c.lessonCount).length, finished: all.filter((c) => c.lessonCount > 0 && c.completedLessons >= c.lessonCount).length },
+    doneLessons,
+    /** 看完的單元讀取狀態（已完成格用）。 */
+    idx: { ready: !!idx.data, error: idx.error, loading: idx.loading, reload: idx.reload },
+    /** 格子上的數量（已完成＝看完幾堂）。 */
+    counts: { learning: all.filter((c) => c.completedLessons < c.lessonCount).length, doneLessons: doneLessons.length },
     resume: last && all.some((c) => c.id === last.courseId) ? last : null,
   };
 }
@@ -73,7 +93,7 @@ function CourseRows({ list }: { list: CourseSummary[] }) {
 export function LearningPanel({ l }: { l: MyLearning }) {
   if (l.error && !l.data) return <ErrorView message={l.error} onRetry={l.reload} />;
   if (l.loading && !l.data) return <LoadingView />;
-  const any = l.enrolled.some((c) => !c.isList && c.enrollment !== "pending") || l.counts.learning + l.counts.finished > 0;
+  const any = l.enrolled.some((c) => !c.isList && c.enrollment !== "pending") || l.counts.learning + l.finished.length > 0;
   return (
     <View style={{ gap: space.md }}>
       {l.pending.length ? <NoticeBox tone="warning" text={`${l.pending.length} 堂課程等待管理員確認，開通後會通知你。`} /> : null}
@@ -88,9 +108,26 @@ export function LearningPanel({ l }: { l: MyLearning }) {
   );
 }
 
-/** 已完成格。 */
+/** 已完成格：整門看完的課程（有才顯示）＋看完的每一堂（最新看完的在最上面，縮圖左下角綠勾勾，和列表同一種列）。 */
 export function FinishedPanel({ l }: { l: MyLearning }) {
   if (l.error && !l.data) return <ErrorView message={l.error} onRetry={l.reload} />;
-  if (l.loading && !l.data) return <LoadingView />;
-  return l.finished.length ? <CourseRows list={l.finished} /> : <EmptyState icon="checkmark-circle-outline" title="還沒有完成的課程" />;
+  if (l.idx.error && !l.idx.ready) return <ErrorView message={l.idx.error} onRetry={l.idx.reload} />;
+  if ((l.loading && !l.data) || (l.idx.loading && !l.idx.ready)) return <LoadingView />;
+  if (!l.finished.length && !l.doneLessons.length) return <EmptyState icon="checkmark-circle-outline" title="還沒有看完的單元" body="每看完一堂，縮圖左下角會出現綠色勾勾，也會列在這裡。" />;
+  return (
+    <View style={{ gap: space.md }}>
+      {l.finished.length ? (
+        <View style={{ gap: space.xs }}>
+          <AppText variant="callout" style={{ fontWeight: "800" }}>{`整門看完的課程（${l.finished.length} 門）`}</AppText>
+          <CourseRows list={l.finished} />
+        </View>
+      ) : null}
+      {l.doneLessons.length ? (
+        <View style={{ gap: space.xs }}>
+          <AppText variant="callout" style={{ fontWeight: "800" }}>{`看完的單元（${l.doneLessons.length} 堂）`}</AppText>
+          <ChapterList items={l.doneLessons} />
+        </View>
+      ) : null}
+    </View>
+  );
 }

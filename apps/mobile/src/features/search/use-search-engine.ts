@@ -7,6 +7,7 @@ import { useSearchSettings } from "@/features/courses/use-search-settings";
 import { usePhonetic } from "@/features/courses/use-phonetic";
 import { useSemantic } from "@/features/courses/use-semantic";
 import { useSynonyms } from "@/features/courses/use-synonyms";
+import { canWatchCourse } from "@/features/courses/lock-reason";
 
 /** 搜尋找得到的課程：上架中、不是「只限網址」（清單卡也列）。超派、至尊共用同一條件。 */
 export const listable = (x: CourseSummary) => x.status === "published" && x.viewScope !== "link_login" && x.viewScope !== "link_guest";
@@ -79,7 +80,7 @@ export function useSearchEngine(q: string, courses: CourseSummary[]) {
     const extraRel: string[] = exactL && exactL.size && !isPerson && searchSt.relatedEnabled && exactL.size < searchSt.relatedBelow ? looseLessons(index, key, searchSt.relatedMax, searchSt.relatedMinScore, gram).filter((id) => !exactL.has(id)) : [];
     for (const id of extraRel) hit.add(id);
     const byId = new Map(all.map((x) => [x.id, x]));
-    const canWatch = (x: CourseSummary) => (member?.role === "admin" && x.isList) || x.enrollment === "opened" || (x.isPublic && x.isList) || x.watchFree;
+    const canWatch = (x: CourseSummary) => canWatchCourse(x, member?.role === "admin");
     const rand = (id: string) => {
       if (!searchSt.chaptersShuffle) return 0;
       let h = seed | 0;

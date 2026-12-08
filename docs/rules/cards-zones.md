@@ -214,4 +214,4 @@
   - 列出**區塊**（`BlockSheet`）：點某一個區塊＝帶 `block`，課程頁展開並捲到那個區塊，區塊外框加同一個金色高光（`markBlockStyle`；有 `mark` 時只標那一列）。超派（`FullVersionList markBlock`，縮圖版與清單版）與至尊（`elder-course` 的區塊標題）都有。
   - 「我的清單」裡存的區塊（`?block=`）也會自動有區塊高光。中心頁課程的章節選單（`CourseLessonsSheet`）點章節＝原地播放（`?lesson=`），維持原樣。
   - 新增任何「上拉選單點某一項進課程頁」都用 `lessonMarkHref`／`block` 參數，不可只帶課程編號。
-- **「已完成」改成縮圖左下角綠色勾勾（杜杜龍 2026-12-08）**：列表（單元）的每一列不再顯示「已完成」膠囊，改成縮圖左下角只有圖示的綠勾勾（`ui/thumb-done.tsx` 的 `ThumbDone`；`RowThumb completed`），描邊陰影和縮圖上的白字、右上角小圖示同一份 `THUMB_TEXT_FX`。至尊模式的單元列同樣改用它。
+- **「已完成」改成縮圖左下角綠色勾勾（杜杜龍 2026-12-08）**：列表（單元）的每一列不再顯示「已完成」膠囊，改成縮圖左下角只有圖示的綠勾勾（`ui/thumb-done.tsx` 的 `ThumbDone`；`RowThumb completed`），描邊陰影和縮圖上的白字、右上角小圖示同一份 `THUMB_TEXT_FX`。至尊模式的單元列同樣改用它。**綠勾勾不可蓋到縮圖下方的字**（杜杜龍 2026-12-08 截圖「✓1小時11分鐘」疊在一起）：有綠勾勾時，影片長度／檔案大小／鎖頭下方的「免費解鎖」一律往右讓開（`ThumbDuration`／`ThumbLock` 的 `reserveLeft`，`RowThumb` 自動帶 18；至尊模式 `ElderThumbDuration` 的 `left`、`ThumbLock reserveLeft`）。

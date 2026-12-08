@@ -14,3 +14,8 @@ export function lockReason(course: CourseSummary, loggedIn: boolean): string {
   if (!course.eligible && course.minRank && course.minRank.code !== "none") return `獎銜不符，目前無法使用（限${course.minRank.name}獎銜以上${course.allowPresident ? "，會長也可" : ""}）`;
   return "報名後才能使用";
 }
+
+/** 這門課現在能不能直接看（列表章節模式、搜尋結果、「我」頁已完成共用同一份，杜杜龍 2026-12-08）。 */
+export function canWatchCourse(course: CourseSummary, isAdmin: boolean): boolean {
+  return (isAdmin && course.isList) || course.enrollment === "opened" || (course.isPublic && course.isList) || !!course.watchFree;
+}

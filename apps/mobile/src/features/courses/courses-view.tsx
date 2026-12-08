@@ -44,6 +44,7 @@ import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { type CourseViewMode } from "./view-toggle";
 import { PeopleGrid } from "./people-grid";
 import { ChapterList, type ChapterItem } from "./chapter-list";
+import { canWatchCourse } from "./lock-reason";
 import { suggestTerms, type SearchLesson } from "./course-search";
 import { recallQuery, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
@@ -460,7 +461,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const chapterItems = useMemo<ChapterItem[]>(() => {
     if (!chapterMode) return [];
     const byId = new Map(courses.map((x) => [x.id, x]));
-    const canWatch = (x: (typeof courses)[number]) => (member?.role === "admin" && x.isList) || x.enrollment === "opened" || (x.isPublic && x.isList) || x.watchFree;
+    const canWatch = (x: (typeof courses)[number]) => canWatchCourse(x, member?.role === "admin");
     const rand = (id: string) => {
       let h = shuffleSeed | 0;
       for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2654435761);

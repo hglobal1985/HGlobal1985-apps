@@ -448,7 +448,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
             <Image source={{ uri: thumb(resolveUrl(cover), w * 2) }} style={{ width: w, height: h }} resizeMode="cover" />
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
-        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} />}
+        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big reserveLeft={lesson.completed ? Math.round(w * 0.22) : 0} /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} left={lesson.completed ? Math.round(w * 0.22) + 8 : 6} />}
         {lesson.completed ? <ThumbDone size={Math.round(w * 0.22)} /> : null}
         <ThumbCornerMark kinds={lessonMarks(lesson, course)} size={Math.round(w * 0.18)} />
       </View>
