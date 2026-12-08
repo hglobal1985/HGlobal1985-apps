@@ -19,7 +19,7 @@ import { HeaderInvite } from "@/features/invite-button";
 import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { useCenterNames } from "@/state/center-names";
 import { SeriesTile } from "./series-tile";
-import { CenterMaterialsCard, useHasFiles } from "./center-list";
+import { CenterMaterialsCard, centerListIds, useHasFiles } from "./center-list";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
@@ -396,6 +396,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
   const centerCardIds = useMemo(() => (centerPage ? groups.map((g) => g.nearest.id) : []), [centerPage, groups]);
   const hasCenterFiles = useHasFiles(centerCardIds);
+  const centerListCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest)) : []), [centerPage, groups]); // 有勾指導單位的清單卡不列進中心頁「列表」
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
@@ -716,7 +717,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               </AppText>
             </Pressable>
           ) : null}
-          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
+          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={tab === "files" && hasCenterFiles ? centerCardIds : centerListCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>

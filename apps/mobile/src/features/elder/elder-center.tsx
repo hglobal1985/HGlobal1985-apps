@@ -4,7 +4,7 @@ import type { CenterArt, CourseSummary } from "@/api/client";
 import { CenterHero } from "@/features/courses/center-hero";
 import { useCoverStats } from "@/features/courses/cover-stats";
 import { SearchableAlbum } from "@/features/courses/album-search";
-import { CenterMaterialsCard, useHasFiles } from "@/features/courses/center-list";
+import { CenterMaterialsCard, centerListIds, useHasFiles } from "@/features/courses/center-list";
 import { VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ScheduleCard, useCenterSchedules } from "@/features/courses/center-schedule";
 import { useCoverMedia } from "@/features/courses/cover-media";
@@ -47,7 +47,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
         sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>,
     },
     { key: "course", title: "重播", sub: `${courses.length} 堂課`, body: renderCourses },
-    { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={cardIds} /> : <AppText tone="muted">還沒有教材。</AppText>) },
+    { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={centerListIds(courses)} /> : <AppText tone="muted">還沒有教材。</AppText>) },
     // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套）：有檔案／連結教材才出現。
     ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
   ];

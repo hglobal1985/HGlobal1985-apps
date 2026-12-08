@@ -145,3 +145,5 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
     </View>
   );
 }
+
+export { centerListIds } from "./center-list-ids";
