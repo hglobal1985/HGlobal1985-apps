@@ -105,7 +105,7 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
 
 /**
  * 手機直式的語音搜尋（杜杜龍 2026-12-06）：第一列只有一顆按鈕（`SearchButton`：麥克風；聽的時候紅色停止鈕），
- * 搜尋的文字固定顯示在第二列（`SearchTextRow`：點文字可編輯修改、✕ 只清掉文字，輸入框保留，杜杜龍 2026-12-08），不會自動隱藏。
+ * 搜尋的文字固定顯示在第二列（`SearchTextRow`：點文字可編輯修改、✕ 有文字時只清文字、空了再按就關閉搜尋，杜杜龍 2026-12-08），不會自動隱藏。
  * 語音辨識與至尊模式共用 `useVoice`；說的字接在原有文字後面。
  */
 export function useSearchVoice({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen: () => void }) {
@@ -229,7 +229,7 @@ function WaveBars({ count = 9, height = 30, width = 5, gap = 5 }: { count?: numb
   );
 }
 
-/** 第二列的搜尋文字（固定顯示；點文字可編輯、左邊 ✕ 只清掉文字、輸入框保留；錄音中「請說話…」與辨識中的文字紅字，杜杜龍 2026-12-08）。 */
+/** 第二列的搜尋文字（固定顯示；點文字可編輯、左邊 ✕ 有文字時只清文字、空了再按就關閉搜尋；錄音中「請說話…」與辨識中的文字紅字，杜杜龍 2026-12-08）。 */
 export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoice; value: string; onChange: (v: string) => void; onClear: () => void }) {
   const { c } = useTheme();
   const input = useRef<ElementRef<typeof TextInput>>(null);

@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -6,6 +5,7 @@ import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { seniorityText } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { StaticRankBadge } from "@/features/rank-badge";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { AppText, EmptyState, ErrorView, GuestGate, LoadingView } from "@/ui";
@@ -16,7 +16,7 @@ import { ListPager, usePaged } from "./list-pager";
  * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照（一人多張時每次洗牌隨機挑一張開始、之後自動輪播，杜杜龍 2026-12-08）、姓名、獎銜、職稱、中心、年資、教材堂數。
  * **順序隨機**：每次點「人物」（包含已在人物時原地再點一次，和「列表」同一規則）或重新進入都重新洗牌（杜杜龍 2026-12-07，不再教材多的排前面）。
  * **版面和「列表」一致（杜杜龍 2026-12-07）**：一人一列、同一份窄列樣式（chapter-list 的 styles，列與列相黏、細線分隔，杜杜龍 2026-12-08）、一頁 20 位、同一個分頁（list-pager）；
- * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右下「N 堂」（不顯示幾門課）。
+ * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右側靠右放獎銜的獎章圖（靜態、不要動畫；中央沒有獎章就不放），不顯示堂數（杜杜龍 2026-12-08 移除「N 堂」標籤）。
  * 點一列前往「認識他」個人頁（/people?name=，已綁定會員會自動顯示會員資料）。需登入。
  * 搜尋照全站規則：按搜尋一律切到「單元」搜尋，關掉搜尋再回到「人物」。
  */
@@ -83,16 +83,13 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
                 <AppText variant="callout" style={{ fontWeight: "800" }}>{p.name}</AppText>
                 {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "400" }}>{` ${p.rankName}`}</AppText> : null}
               </AppText>
-              <View style={styles.meta}>
-                <AppText variant="caption" tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>
+              {line2 ? (
+                <AppText variant="caption" tone="muted" numberOfLines={2}>
                   {line2}
                 </AppText>
-                <View style={[styles.chip, { backgroundColor: c.accentSoft, marginTop: 0 }]}>
-                  <Ionicons name="albums-outline" size={13} color={c.accentText} />
-                  <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{`${p.lessons} 堂`}</AppText>
-                </View>
-              </View>
+              ) : null}
             </View>
+            {p.rankBadge ? <View style={{ alignSelf: "center" }}><StaticRankBadge url={p.rankBadge} height={56} label={p.rankName} /></View> : null}
           </Pressable>
         );
       })}
