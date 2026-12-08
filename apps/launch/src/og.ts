@@ -165,6 +165,16 @@ async function recipeMeta(db: D1Database, id: string, url: string, origin: strin
   return { title: titleOf(S, r.t), description: await describe(db, S), url, image: r.k ? `${origin}/api/v2/recipes/${id}/cover?v=${encodeURIComponent(r.k.split("/").pop()!.slice(0, 12))}` : `${origin}/icon-512.png` };
 }
 
+/**
+ * 預設預覽卡（杜杜龍 2026-12-08：全站統一）：找不到對應內容的網址（首頁、草稿或未上架的課程、其他頁面）也一樣——
+ * 第一行「寰宇行動大學 🎓」、第二行隨機學習金句、圖用網站圖示；不顯示未上架課程的名稱。
+ */
+export async function defaultShareMeta(db: D1Database, url: URL): Promise<ShareMeta> {
+  const S = await shareCfg(db);
+  const title = `${S.siteName}${S.titleBadge && !S.siteName.includes(S.titleBadge) ? ` ${S.titleBadge}` : ""}`;
+  return { title, description: await describe(db, S), url: `${url.origin}${url.pathname}${url.search}`, image: pubImage(url.origin, null, null) };
+}
+
 export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareMeta | null> {
   const origin = url.origin;
   const path = url.pathname;

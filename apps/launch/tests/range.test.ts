@@ -29,7 +29,7 @@ test("影片支援 Range（iOS Safari 需要 206）", async () => {
 test("App 路由回傳 index.html；缺檔 404；舊 /api 404；安全與快取標頭", async () => {
   const page = await get("/me");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /<title>app<\/title>/);
+  assert.match(await page.text(), /<title>寰宇行動大學 🎓<\/title>/); // 預設預覽卡（杜杜龍 2026-12-08）
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
   assert.equal(page.headers.get("cache-control"), "public, max-age=0, must-revalidate");
   assert.equal((await get("/missing.png")).status, 404);

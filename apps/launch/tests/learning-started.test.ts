@@ -98,7 +98,7 @@ test("搜尋索引：已上架課程的章節標題、分享者與日期（未�
   };
   const admin = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
   const pub = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "上架課", priceTwd: 0 })).data;
-  const draft = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "草稿課", priceTwd: 0 })).data;
+  const draft = (await call<CourseDetail>("POST", "/admin/courses", admin, { title: "草稿課", priceTwd: 0, status: "draft" })).data;
   await call("PATCH", `/admin/courses/${pub.id}`, admin, { status: "published" });
   await call("POST", `/admin/courses/${pub.id}/lessons`, admin, { title: "搜尋章節", sharer: "李講師", sharerTitle: "經理", eventDate: "2026-11-03" });
   await call("POST", `/admin/courses/${draft.id}/lessons`, admin, { title: "不該出現" });

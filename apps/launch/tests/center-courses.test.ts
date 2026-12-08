@@ -34,7 +34,7 @@ test("各中心自行上架：會長只能管理主辦單位是自己中心的�
   assert.equal(made.status, 200);
   const id = made.data.id;
   assert.equal(made.data.hostUnit, "台北中心");
-  assert.equal(made.data.status, "draft");
+  assert.equal(made.data.status, "published"); // 新增教材卡預設已上架（杜杜龍 2026-12-08）
   // 不能自稱總部指導
   assert.equal((await call("PATCH", `/admin/courses/${id}`, { token: pres, body: { guidanceUnit: "寰宇總部" } })).status, 403);
   // 可以編輯、加章節、上架

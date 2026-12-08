@@ -71,7 +71,7 @@ test("小編：會長從同中心名單指派；三種權限各自生效；換�
   assert.equal((await call("GET", "/admin/editors", { token: desk })).status, 403, "小編不能管理小編");
 
   // 會長的課、小編自己的課
-  const presCourse = (await call<CourseDetail>("POST", "/admin/courses", { token: pres, body: { title: "會長的課" } })).data.id;
+  const presCourse = (await call<CourseDetail>("POST", "/admin/courses", { token: pres, body: { title: "會長的課", status: "draft" } })).data.id;
   const mine = await call<CourseDetail>("POST", "/admin/courses", { token: desk, body: { title: "小編的課", hostUnit: "台中中心" } });
   assert.equal(mine.status, 200);
   assert.equal(mine.data.hostUnit, "台北中心", "主辦中心固定是自己的中心");

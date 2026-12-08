@@ -88,11 +88,11 @@ test("管理員新增、修改、刪除課程；新課程預設未上架；學�
   assert.equal((await call("POST", "/admin/courses", { token: admin, body: { title: " " } })).status, 400);
   const created = await call<CourseDetail>("POST", "/admin/courses", {
     token: admin,
-    body: { title: "銅章會議", subtitle: "每月一次", teacher: "寰宇總部", category: "系列課程", priceTwd: 50, minRankCode: "r15", viewScope: "members", theme: "gold", description: "介紹" },
+    body: { title: "銅章會議", subtitle: "每月一次", teacher: "寰宇總部", category: "系列課程", priceTwd: 50, minRankCode: "r15", viewScope: "members", theme: "gold", description: "介紹", status: "draft" },
   });
   assert.equal(created.status, 200);
   const c = created.data;
-  assert.equal(c.status, "draft");
+  assert.equal(c.status, "draft"); // 明確送 draft 才是草稿；預設已上架見 center-courses.test.ts
   assert.equal(c.description, "介紹");
   assert.equal(c.minRank.code, "r15");
   // 新增課程不再自動建立第 1 堂（杜杜龍 2026-11-16）：見 auto-cover.test.ts；這裡的測試資料由 createTestDb 的 firstLesson 捷徑補一堂。

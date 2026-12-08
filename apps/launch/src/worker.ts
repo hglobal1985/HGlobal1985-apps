@@ -14,7 +14,7 @@ import { indexSearchVectors } from "./semantic-search.ts";
 import { handleApi } from "./api.ts";
 import { movedCodeTarget } from "./central.ts";
 import type { Env } from "./d1.ts";
-import { resolveShareMeta, withShareMeta } from "./og.ts";
+import { defaultShareMeta, resolveShareMeta, withShareMeta } from "./og.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
 import { courseReminders, flushPushes } from "./push.ts";
 import { payReminders } from "./pay-reminders.ts";
@@ -40,13 +40,14 @@ export function createWorker(staticFiles: StaticFiles) {
         if (to) return new Response(null, { status: 308, headers: { location: `/${to}${old[2] ?? ""}${url.search}`, "cache-control": "no-store" } });
       }
       let res = serveStatic(req, staticFiles);
-      // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到就維持預設。
+      // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到（首頁、草稿課程…）就用 defaultShareMeta：「寰宇行動大學 🎓」＋隨機學習金句（杜杜龍 2026-12-08 全站統一）。
       if (req.method === "GET" && res.status === 200 && (res.headers.get("content-type") ?? "").includes("text/html")) {
-        const meta = await resolveShareMeta(env.DB, url).catch(() => null);
+        const found = await resolveShareMeta(env.DB, url).catch(() => null);
+        const meta = found ?? (await defaultShareMeta(env.DB, url).catch(() => null));
         if (meta) {
           const headers = new Headers(res.headers);
           headers.delete("content-length");
-          headers.set("cache-control", "no-cache");
+          if (found) headers.set("cache-control", "no-cache"); // 預設卡維持原本的快取標頭
           res = new Response(withShareMeta(await res.text(), meta), { status: 200, headers });
         }
       }
