@@ -297,15 +297,21 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   // 學員看的版面：區塊裡的章節要顯示在區塊格子裡（當成教材列），課程章節清單只剩區塊前面的章節。
   const inBlockChapters = new Set(pkgBlocks ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
   const blockView: CourseDetail = pkgBlocks ? { ...course, lessons: course.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : course;
-  const materialItems = blockView.lessons.filter((l) => l.material && !l.section);
-  const listView = editing ? blockView : withoutDownloads(blockView); // 清單、縮圖不顯示「下載」的教材（只集中在「下載」分類）
+  // 有章節清單時，「完整版影片」併進章節那一塊的最後一列，不再單獨一塊（杜杜龍 2026-12-08）。
+  const showChapters = !((editing && !!course.can?.edit) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)));
+  const fullLessons = course.lessons.filter((l) => l.full);
+  const mergeFull = showChapters && fullLessons.length > 0;
+  const matView: CourseDetail = mergeFull ? { ...blockView, lessons: blockView.lessons.filter((l) => !l.full) } : blockView;
+  const materialItems = matView.lessons.filter((l) => l.material && !l.section);
+  const listView = editing ? matView : withoutDownloads(matView); // 清單、縮圖不顯示「下載」的教材（只集中在「下載」分類）
   const hasDownload = downloadItems(blockView).length > 0; // 有影片以外的檔案／連結才顯示「下載」標籤
   // 列表「檔案」點進來（mark 是下載教材，杜杜龍 2026-12-07）：檔案只放在「下載」分頁，先切到那裡才標得到、捲得到；使用者自己換分頁後就照他選的。
   const curLayout = !layoutPicked && !editing && !!mark && downloadItems(blockView).some((l) => l.id === mark) ? "download" : listLayout;
   // 沒有教材列、只有區塊照片的課程（成交百寶箱）：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
-  const chapterView: CourseDetail = pkgBlocks ? { ...course, lessons: lessons } : course;
+  const chapterView: CourseDetail = { ...course, lessons: [...(pkgBlocks ? lessons : course.lessons.filter((l) => !l.material)), ...(mergeFull ? fullLessons.map((l) => ({ ...l, material: false })) : [])] };
+  const showMaterials = !(editing && !!course.can?.edit) && matView.lessons.some((l) => l.material);
   // 切換瀏覽／編輯／預覽（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts），瀏覽時展開的區塊到編輯模式照樣展開（反過來也一樣）。
   const switchMode = (next: Mode) => {
     if (next === mode) return;
@@ -632,7 +638,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             )}
           </>
         ) : null}
-        {(editing && canEditContent) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
+        {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿。
+            一律放在最上方（報名名單下方、章節之前，杜杜龍 2026-12-08）。 */}
+        {showMaterials ? (
+          <SegmentTabs
+            options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
+            value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
+            onChange={pickLayout}
+          />
+        ) : null}
+        {!showChapters ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
           <View>
           <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked ? (
@@ -640,14 +655,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           ) : null}
           </View>
         )}
-        {!(editing && canEditContent) && blockView.lessons.some((l) => l.material) ? (
+        {/* 列表／縮圖沒有東西可顯示（剩下的都是「檔案」分頁的教材）就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
+        {showMaterials && (curLayout === "download" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
           <Section title="">
-            {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿 */}
-            <SegmentTabs
-              options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
-              value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
-              onChange={pickLayout}
-            />
             <View style={!editing && materialsLocked ? { minHeight: 230 } : undefined}>
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} markLesson={mark} />
