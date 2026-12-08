@@ -44,6 +44,8 @@ export interface Env {
   DB: D1Database;
   /** 即時縮圖綁定（wrangler.jsonc 的 images）；沒有就不縮圖、一律回原圖。 */
   IMAGES?: ImagesBinding;
+  /** Cloudflare 伺服器端瀏覽器（wrangler.jsonc 的 browser；不是金鑰）：擷取 YouTube 影片指定秒數的畫面當封面（src/yt-frame.ts）。 */
+  BROWSER?: { fetch: typeof fetch };
   /** 這次部署的程式版本（git 提交編號，由 scripts/safe-deploy.mjs 部署時寫入）；GET /api/v2/version 回報，部署前用來確認不會蓋掉別人較新的版本。 */
   GIT_SHA?: string;
   /** YouTube Data API 金鑰（Secret，由杜杜龍在 Cloudflare 後台設定）：補教材的影片長度與發布日期。沒設定就不補。 */

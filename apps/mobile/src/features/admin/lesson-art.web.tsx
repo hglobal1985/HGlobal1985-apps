@@ -31,44 +31,10 @@ type Job = { /** 音檔人物照：這張就是已保存的原始照片（儲存
 const SQUARE = { width: 96, height: 96, aspectRatio: 1 } as const;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 
-/** 把目前分頁裡那個 YouTube 播放框的畫面截下來（電腦版 Chrome／Edge；每次要在瀏覽器跳出的視窗按「允許」分享這個分頁）。 */
-async function captureIframe(iframe: HTMLIFrameElement): Promise<HTMLImageElement> {
-  const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (o: unknown) => Promise<MediaStream> };
-  if (!md?.getDisplayMedia) throw Error("這個瀏覽器不支援畫面擷取，請改用電腦版 Chrome 或 Edge，或自己截圖後用「上傳圖片」");
-  let stream: MediaStream;
-  try {
-    stream = await md.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include" });
-  } catch {
-    throw Error("已取消擷取。請在跳出的視窗選「這個分頁」並按分享");
-  }
-  try {
-    const track = stream.getVideoTracks()[0]!;
-    if ((track.getSettings() as { displaySurface?: string }).displaySurface && (track.getSettings() as { displaySurface?: string }).displaySurface !== "browser") throw Error("請選擇「這個分頁」，不要選整個螢幕或其他視窗");
-    const video = document.createElement("video");
-    video.muted = true;
-    video.srcObject = stream;
-    await video.play();
-    await new Promise((r) => setTimeout(r, 350)); // 等分享提示收起、畫面穩定
-    const r = iframe.getBoundingClientRect();
-    const sx = video.videoWidth / window.innerWidth;
-    const sy = video.videoHeight / window.innerHeight;
-    const w = Math.round(r.width * sx);
-    const h = Math.round(r.height * sy);
-    if (w < 160 || h < 90) throw Error("擷取到的畫面太小，請把視窗放大後再試");
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    c.getContext("2d")!.drawImage(video, r.left * sx, r.top * sy, w, h, 0, 0, w, h);
-    return await loadImageUrl(c.toDataURL("image/jpeg", 0.95));
-  } finally {
-    stream.getTracks().forEach((t) => t.stop());
-  }
-}
-
 /**
  * 章節封面（網頁版，課程勾選「章節各自設定封面」才會出現）：
  * 每個章節各自一張「橫式 16:9」（章節清單縮圖）與一張「直式 3:4」封面（兩種都可只設其中一種）；沒設定就用課程封面。
- * 來源：①上傳圖片　②從影片挑畫面——YouTube（拖時間軸＋截取目前畫面）、Mux（指定秒數直接截圖）。圖片在瀏覽器裁切、壓縮後才上傳。
+ * 來源：①上傳圖片　②從影片挑畫面——YouTube（拖時間軸，伺服器擷取那一秒的畫面；手機、電腦都可以）、Mux（指定秒數直接截圖）。圖片在瀏覽器裁切、壓縮後才上傳。
  */
 export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChanged: () => void; /** 音檔教材：只有一張正方形封面（播放器、迷你視窗與小圓圖都用它；杜杜龍 2026-12-04）。 */ audio?: boolean }) {
   const { config } = useUiConfig();
@@ -273,7 +239,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   }
 }
 
-/** 從影片選畫面：YouTube＝拖時間軸＋截取目前畫面（電腦版 Chrome／Edge）；Mux＝指定秒數，伺服器直接給該秒的截圖。 */
+/** 從影片選畫面：YouTube＝拖時間軸，伺服器擷取那一秒的畫面（手機、電腦都可以）；Mux＝指定秒數，伺服器直接給該秒的截圖。 */
 function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; onClose: () => void; onPicked: (img: HTMLImageElement) => void; /** 存好「縮圖秒數」（不存圖片）。 */ onSaved: () => void }) {
   const media = lesson.media!;
   const isYt = media.type === "youtube";
@@ -361,7 +327,8 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
     setBusy(true);
     setErr(null);
     try {
-      if (isYt) onPicked(await captureIframe(iframe.current!));
+      // YouTube：由伺服器打開影片、跳到這一秒擷取畫面（手機、電腦都能用，杜杜龍 2026-12-08）
+      if (isYt) onPicked(await loadImageUrl(URL.createObjectURL(await apiBlob(`/admin/lessons/${lesson.id}/yt-frame?time=${t}`))));
       else if (frame) onPicked(await loadImageUrl(frame));
     } catch (e) {
       setErr((e as Error).message);
@@ -376,7 +343,7 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
     <BottomSheet onClose={() => !busy && onClose()}>
       <AppText variant="headline">{isYt ? "從 YouTube 影片選畫面" : "從 Mux 影片選畫面"}</AppText>
       <AppText variant="caption" tone="muted">
-        {isYt ? "拖動時間軸找到想要的畫面，按「擷取這個畫面」。瀏覽器會跳出分享視窗，請選「這個分頁」並按分享（只有電腦版 Chrome／Edge 可用；手機請自己截圖後用「上傳圖片」）。" : "拖動時間軸，預覽就是影片那一秒的畫面。可以「只記住這一秒當縮圖」（縮圖分頁用，不存圖片），或「使用這張畫面」存成這一堂的封面。"}
+        {isYt ? "拖動時間軸（或按 ±1 秒、±10 秒）找到想要的畫面，按「擷取這個畫面」，伺服器會擷取影片這一秒的原始畫面（約 5～10 秒），裁切後存成這一堂的固定封面。手機、電腦都可以用。" : "拖動時間軸，預覽就是影片那一秒的畫面。可以「只記住這一秒當縮圖」（縮圖分頁用，不存圖片），或「使用這張畫面」存成這一堂的封面。"}
       </AppText>
       {isYt ? (
         <iframe
@@ -429,7 +396,7 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
       <View style={styles.buttons}>
         {isYt ? <Button variant="secondary" label="重新載入播放器" icon="refresh-outline" onPress={() => (setPlayerOk(false), setReload((n) => n + 1))} /> : null}
         <Button variant="cancel" label="取消" disabled={busy && isYt} onPress={onClose} />
-        <Button label={isYt ? "擷取這個畫面" : "使用這張畫面"} icon="camera-outline" loading={busy} disabled={busy || (!isYt && !frame)} onPress={use} />
+        <Button label={isYt ? (busy ? "擷取中（約 10 秒）" : "擷取這個畫面") : "使用這張畫面"} icon="camera-outline" loading={busy} disabled={busy || (!isYt && !frame)} onPress={use} />
       </View>
     </BottomSheet>
   );

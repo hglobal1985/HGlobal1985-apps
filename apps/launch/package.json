@@ -11,6 +11,7 @@
     "deploy": "node scripts/safe-deploy.mjs"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
     "pinyin-pro": "^3.29.5"
   }
 }

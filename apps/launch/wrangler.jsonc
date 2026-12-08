@@ -16,6 +16,8 @@
   "kv_namespaces": [{ "binding": "SHARED", "id": "0287ee74946943298b5a7b7885930829" }],
   // Cloudflare Images 綁定：封面縮圖即時縮小（免費方案每月 5,000 次不重複縮圖，超過不收費、改回傳原圖；杜杜龍 2026-11-20）。
   "images": { "binding": "IMAGES" },
+  // 伺服器端瀏覽器（Browser Rendering）：擷取 YouTube 影片指定秒數的畫面當教材封面（杜杜龍 2026-12-08；src/yt-frame.ts）。
+  "browser": { "binding": "BROWSER" },
   // Cloudflare Email Service（網域 learn.hglobal1985.com 已開通寄信）；只用來寄通知，不需要金鑰。
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@learn.hglobal1985.com"] }],
   "vars": { "DEMO_LOGIN": "off", "EMAIL_FROM": "noreply@learn.hglobal1985.com", "CF_ZONE_ID": "1c9558ed07ec981a87ff0f9a005ec9c4" },
