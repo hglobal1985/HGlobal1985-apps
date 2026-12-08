@@ -69,6 +69,7 @@
 - **同組分頁**（`features/settings/group-tabs.tsx` 的 `SettingsGroupTabs`）：放在全站上方返回工具列正下方（`app/_layout.tsx` 的 Stack `header`），固定不捲動；目前這頁屬於哪一組就列出同組裡這個人看得到的功能（`SegmentTabs`，文字用短名），點分頁＝`router.replace` 換頁（按返回一樣回設定頁）。**各功能頁本身不用改、也不要自己再加一排同組分頁。**
   - **未儲存攔截不可繞過**：分頁切換一律走 `runGuarded`，有未存的修改會先跳出「儲存後離開／放棄修改並離開／繼續編輯」。網頁上要等 `useUnsavedPrompt` 多記的那筆瀏覽紀錄退掉才換頁（`switchTo`，否則會被退回原頁）。2026-12-08 實測：放棄、繼續編輯、儲存後離開、瀏覽器上一頁四種都正確。
   - 開過哪個設定功能頁，就記進「常用」。
+- **新增管理功能頁的檢查清單（2026-12-08 補；當天新增「課表上傳進度」「同步網頁檔案」後共 36 個）**：①頁面檔 `app/admin/xxx.tsx`；②`menu.ts` 加一項（權限函式：`sup` 超級管理員、`hq` 超級管理員＋總部秘書…）；③`app/_layout.tsx` 加 `Stack.Screen` 標題；④**`apps/mobile/tests/settings-menu.test.ts` 的功能總數要跟著改**（這個測試故意寫死總數，防止功能被不小心刪掉）。合併前本機要跑完 `.github/workflows/checks.yml` 列的每一步（含 `npm test -w @learn/mobile`、`npm run lint`、繳作業系統的測試），不能只跑後端測試與型別檢查。
 
 - **檔案大小與長度的顯示模組（杜杜龍 2026-12-07）**：可下載的檔案一律顯示大小，統一 `sizeText(bytes)`（`features/format.ts`）＝MB、小數一位（例如 2.3MB）；位置比照影音長度——縮圖模式用 `ThumbDuration text={sizeText(…)}`（`RowThumb` 給 `fileBytes` 就會自動顯示，縮圖內下方置中），圖示模式用 `LeadCaption`（`ui/lead-caption.tsx`，圖示下方很小的字；影音給長度、檔案給大小），至尊模式縮圖用 `ElderThumbDuration fileBytes`、教材列狀態寫「按一下下載・x.xMB」。伺服器：課程頁每個上傳檔案教材給 `fileBytes`，`/search-index` 的檔案教材也給。新畫面要顯示長度或大小，一律用這幾個，不要另寫。
 - **縮圖文字與直式封面（杜杜龍 2026-12-07）**：縮圖上的長度／大小文字（`ThumbDuration`）陰影加深＋極細灰色描邊，封面花俏也看得清楚。橫式縮圖框裡的封面一律用 `CoverFill`（`ui/cover-fill.tsx`）：直式圖完整置中、兩側用同一張圖超模糊填滿，參數與影片播放器底圖相同（共用 `BlurredContain`）；`RowThumb` 已套用。
