@@ -647,7 +647,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} markLesson={mark} />
               ) : (
-              <FullVersionList course={listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList course={listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && materialsLocked ? (

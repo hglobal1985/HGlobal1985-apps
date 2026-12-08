@@ -1,4 +1,4 @@
-import { markRow } from "@/features/courses/share-mark";
+import { markBlockStyle, markRow } from "@/features/courses/share-mark";
 import { DOWNLOAD_TAB, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBorderW } from "@/lib/elder-mode";
@@ -104,7 +104,7 @@ function ElderLock({ lines }: { lines?: string[] }) {
 }
 
 /** 區塊清單：每個區塊一張大列（標題＋教材數＋展開箭頭），預設全部收起、同一時間只展開一個（與超派模式 BLOCK_BEHAVIOR 一致）。 */
-function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }: { albumFocus?: string; /** 我的上台點卡進來：這個區塊預設展開（捲動與金色標記在那一列：share-mark.tsx，杜杜龍 2026-12-05）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
+function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock, markBlock }: { albumFocus?: string; /** 從上拉選單點區塊進來：區塊標題加金框高光（杜杜龍 2026-12-08）。 */ markBlock?: string; /** 我的上台點卡進來：這個區塊預設展開（捲動與金色標記在那一列：share-mark.tsx，杜杜龍 2026-12-05）。 */ openBlock?: string; lead: Lesson[]; blocks: BlockGroup[]; playingId: string | null; renderRow: (l: Lesson) => ReactNode }) {
   const { c } = useTheme();
   const [open, setOpen] = useState<string | null>(albumFocus ? ALBUM : openBlock ?? null);
   useEffect(() => {
@@ -126,7 +126,9 @@ function BlockList({ lead, blocks, playingId, renderRow, albumFocus, openBlock }
         const hasPlaying = b.items.some((l) => l.id === playingId);
         return (
           <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={{ gap: space.sm }}>
-            <ElderBlockHeader title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
+            <View style={[markBlockStyle(b.head.id, markBlock), markBlockStyle(b.head.id, markBlock) && { borderRadius: 16, overflow: "hidden" }]}>
+              <ElderBlockHeader title={b.head.title} sub={`${b.items.length + blockPhotoCount(b.head)} 項教材`} on={on} active={on || hasPlaying} onPress={() => setOpen(on ? null : b.head.id)} />
+            </View>
             {on && b.head.blockLocked ? <ElderLock lines={b.head.lockLines} /> : null}
             {on && hasBlockPhotos(b.head) ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`瀏覽本區照片，共 ${blockPhotoCount(b.head)} 張`} onPress={() => (setAlbumOpen(b.head.id), setOpen(ALBUM))} style={[styles.block, { backgroundColor: c.surfaceMuted, borderWidth: 2, borderColor: c.accent }]}>
@@ -300,6 +302,7 @@ export function ElderCourse({
               <BlockList
                 albumFocus={albumFocus}
                 openBlock={openBlock}
+                markBlock={markLesson ? undefined : openBlock}
                 lead={blocks.lead}
                 blocks={blocks.blocks}
                 playingId={playingId}

@@ -1,6 +1,5 @@
 import { successHref } from "@/features/courses/share-mark";
 import { markFromSearch } from "@/lib/search-memory";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { CourseSummary } from "@/api/client";
@@ -21,7 +20,7 @@ export type ChapterItem = { lesson: SearchLesson; course: CourseSummary; locked:
 
 /**
  * 課程清單的「章節模式」：一堂一列，不分組、不顯示系列標題，順序每次打開都隨機。
- * 每列：課程封面縮圖、章節標題、分享者（獎銜、職稱）、日期與所屬課程、狀態（已完成／報名後觀看／敬請期待）。
+ * 每列：課程封面縮圖（已完成＝左下角綠勾勾）、章節標題、分享者（獎銜、職稱）、日期與所屬課程、狀態（敬請期待）。
  * 點一列：能看就直接進該章節播放，不能看（尚未報名、內容準備中）進課程介紹頁。
  * 一頁只顯示 20 個（杜杜龍 2026-12-07），超過要手動按「下一頁」；換頁後捲回清單最上面。篩選、搜尋、分類改變時回到第 1 頁。
  */
@@ -44,7 +43,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { borderColor: c.border }, i === pg.shown.length - 1 && styles.last]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} completed={lesson.completed} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
               {/* 安麗／主題／總結／短片／檔案／音檔圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
               <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
@@ -59,14 +58,8 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
                   {course.title}
                 </AppText>
               </View>
-              {lesson.completed ? (
-                <View style={[styles.chip, { backgroundColor: c.accentSoft }]}>
-                  <Ionicons name="checkmark-circle" size={14} color={c.accentText} />
-                  <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>
-                    已完成
-                  </AppText>
-                </View>
-              ) : !lesson.ready ? (
+              {/* 已完成改成縮圖左下角的綠色勾勾（杜杜龍 2026-12-08，不再顯示「已完成」膠囊） */}
+              {!lesson.ready && !lesson.completed ? (
                 <AppText variant="caption" tone="muted">
                   敬請期待
                 </AppText>
