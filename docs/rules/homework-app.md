@@ -220,3 +220,7 @@
 - 第 48～57 項：不適用（繳作業系統沒有會員資料編輯視窗、會員個人頁、職務指派、協助窗口，只讀取本人資料）。
 - `INTEGRATED_VERSION` 已改成 2026-12-09.7（`apps/homework-api/src/central.ts`、`apps/homework-app/src/central/config.ts`）。
 - 串接指令 2026-12-09.8（第 60 項上手名字關聯詞）：不適用（繳作業系統只用中心詞庫，沒有上手欄位建議與關聯詞管理）；版本常數已改為 2026-12-09.8。
+- 串接指令 2026-12-09.9～.11（第 61、62 項，杜杜龍 2026-12-08 指示核對）：
+  - 61 服務呼叫速度：已符合——後花園同學資訊卡把 rank＋education_center 合成一次 members/lookup（100 人一包）；國旗用的 member_number 刻意分開查（這個欄位要杜杜龍另外勾選，沒勾會讓整批 403）；服務 Token 由共用 `central-service.ts` 在同一個執行個體重複使用、同時的查詢共用一次換發。2026-12-08 補上：members/lookup、contacts/lookup 也把 Server-Timing 記進伺服器紀錄（`central-timing …`，只記毫秒數字）。
+  - 62 獎銜代碼：已符合——繳作業系統資料庫沒有存任何獎銜代碼（`rank` 欄位都是名次數字），會員獎銜只放記憶體 10 分鐘；「鑽石以上」照中央順序從 `Diamond` 起算，比對不轉小寫；畫面只顯示中文獎銜，不自己轉英文。
+  - 版本常數已改為 2026-12-09.11（`apps/homework-api/src/central.ts`、`apps/homework-app/src/central/config.ts`）。
