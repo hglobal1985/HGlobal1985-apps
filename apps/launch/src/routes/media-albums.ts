@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：封面輪播與相簿（中心、系列、課程共用 cover_media；杜杜龍 2026-12-04 從 routes/media.ts 拆出，在 mediaRoutes 裡原位展開，順序不變）。 */
+import { currentRankCode } from "../rank-codes.ts";
 import { scenePending } from "../scene-vision.ts";
 import { photoOcrPending } from "../photo-ocr.ts";
 import { loadJob, recompressStatus, runRecompress, saveJob } from "../recompress.ts";
@@ -63,7 +64,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       if (b.uploadMinRank === null && !key.startsWith("group:")) {
         await ctx.db.prepare("DELETE FROM album_permissions WHERE key = ?").bind(key).run();
       } else {
-        const code = typeof b.uploadMinRank === "string" ? b.uploadMinRank : "";
+        const code = typeof b.uploadMinRank === "string" ? currentRankCode(b.uploadMinRank) : "";
         if (code && !(await ranks(ctx.db)).has(code)) return fail(400, "invalid_rank", "獎銜不正確");
         await ctx.db.prepare("INSERT INTO album_permissions (key, upload_min_rank, updated_by, updated_at) VALUES (?1, ?2, ?3, datetime('now')) ON CONFLICT(key) DO UPDATE SET upload_min_rank = ?2, updated_by = ?3, updated_at = datetime('now')").bind(key, code, s.sub).run();
       }
