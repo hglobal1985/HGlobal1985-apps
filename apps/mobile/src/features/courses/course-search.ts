@@ -48,7 +48,9 @@ export function buildSearchIndex(courses: CourseSummary[], lessons: SearchLesson
   for (const c of courses) {
     // 搜尋範圍也含「主辦中心、主辦／指導單位、分類、品牌」與「EDM」關鍵字（有 EDM 海報的課程；杜杜龍 2026-11-24：搜「新竹 EDM」不可沒有結果）。
     const parts: string[] = [c.title, c.series, c.speaker, c.speakerRankName, c.speakerTitle, c.hostCenter, c.hostUnit, c.guidanceUnit, c.category, (c.brandNames ?? []).join(" ") || (c.brandName ?? ""), c.edmUrl ? "EDM 海報" : ""];
-    const courseParts: string[] = [...parts];
+    // 單元自己的搜尋文字不含課程的「主講人／獎銜／職稱」（杜杜龍 2026-12-08：課程主講人＝第一位分享者，
+    // 放進來會讓同一門課的每一集都被當成他的，搜「吳政儒」跑出整門課）；人名只看這一集自己的分享者。
+    const courseParts: string[] = [c.title, c.series, c.hostCenter, c.hostUnit, c.guidanceUnit, c.category, (c.brandNames ?? []).join(" ") || (c.brandName ?? ""), c.edmUrl ? "EDM 海報" : ""];
     add("課程", c.title);
     add("系列", c.series);
     add("主講人", c.speaker);
@@ -60,12 +62,19 @@ export function buildSearchIndex(courses: CourseSummary[], lessons: SearchLesson
       if (d) add("日期", dateForms(d)[0]);
     }
     for (const l of byCourse.get(c.id) ?? []) {
-      parts.push(l.title, l.sharer, l.sharerRankName, l.sharerTitle, ...dateForms(l.eventDate));
-      lessonHay.set(l.id, syn([...courseParts, l.title, l.sharer, l.sharerRankName, l.sharerTitle, ...dateForms(l.eventDate)].filter(Boolean).join("\u0001").toLowerCase()));
+      // 第二、第三位分享者也要搜得到（杜杜龍 2026-12-08）。
+      const extra = (l.extraSharers ?? []).flatMap((x) => [x.name, x.rankName, x.title]);
+      parts.push(l.title, l.sharer, l.sharerRankName, l.sharerTitle, ...extra, ...dateForms(l.eventDate));
+      lessonHay.set(l.id, syn([...courseParts, l.title, l.sharer, l.sharerRankName, l.sharerTitle, ...extra, ...dateForms(l.eventDate)].filter(Boolean).join("\u0001").toLowerCase()));
       add("章節", l.title);
       add("主講人", l.sharer);
       add("獎銜", l.sharerRankName);
       add("職稱", l.sharerTitle);
+      for (const x of l.extraSharers ?? []) {
+        add("主講人", x.name);
+        add("獎銜", x.rankName);
+        add("職稱", x.title);
+      }
       if (l.eventDate) add("日期", dateForms(l.eventDate)[0]);
     }
     haystack.set(c.id, syn(parts.filter(Boolean).join("\u0001").toLowerCase()));
@@ -212,4 +221,29 @@ export function rankCourses(index: SearchIndex, list: CourseSummary[], q: string
     // 只是「相近」（同音、模糊、AI 語意）的品牌／清單卡排在課程後面（杜杜龍 2026-11-25）；字面完全符合的不受影響。
     .sort((a, b) => (TUNE.listCardsLast ? Number(a.c.isList && a.r < 3) - Number(b.c.isList && b.r < 3) : 0) || b.r - a.r || (date(b.c) > date(a.c) ? 1 : date(b.c) < date(a.c) ? -1 : 0) || enrolled(b.c) - enrolled(a.c))
     .map((x) => x.c);
+}
+
+/**
+ * 語音口頭語（杜杜龍 2026-12-08：說「哈囉吳政儒」整串送去找，跑出一堆不相干的）：搜尋前去掉開頭的招呼語／請求語與結尾的語助詞。
+ * 只去頭尾、不動中間；去完是空的就維持原樣。打字搜尋也適用。
+ */
+const FILLER_HEAD = ["哈囉", "哈啰", "哈嘍", "嗨", "你好", "您好", "喂", "請問", "請幫我找", "請幫我搜尋", "幫我找", "幫我搜尋", "我要找", "我想找", "我要看", "我想看", "請搜尋", "搜尋", "查詢", "請", "麻煩"];
+const FILLER_TAIL = ["的影片", "的課程", "的分享", "的教材", "一下", "好嗎", "好不好", "謝謝", "謝謝你", "喔", "哦", "吧", "呢"];
+export function stripFillers(q: string): string {
+  let s = q.trim();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const f of FILLER_HEAD) if (s.startsWith(f) && s.length > f.length) { s = s.slice(f.length).trim(); changed = true; }
+    for (const f of FILLER_TAIL) if (s.endsWith(f) && s.length > f.length) { s = s.slice(0, -f.length).trim(); changed = true; }
+  }
+  return s || q.trim();
+}
+
+/** 單元和人名的符合程度（杜杜龍 2026-12-08：搜人名，他本人主講的那一集排第一）：2＝這集主講人就是他、1＝共同分享者、0＝其他。 */
+export function personScore(l: SearchLesson, q: string): number {
+  const k = q.trim().toLowerCase();
+  if (!k) return 0;
+  if (l.sharer.trim().toLowerCase() === k) return 2;
+  if ((l.extraSharers ?? []).some((x) => x.name.trim().toLowerCase() === k)) return 1;
+  return 0;
 }
