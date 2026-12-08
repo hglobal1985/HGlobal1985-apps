@@ -43,7 +43,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { borderColor: c.border }, i === pg.shown.length - 1 && styles.last]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} completed={lesson.completed} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} completed={lesson.completed && !locked} /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
               {/* 安麗／主題／總結／短片／檔案／音檔圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
               <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
@@ -59,7 +59,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
                 </AppText>
               </View>
               {/* 已完成改成縮圖左下角的綠色勾勾（杜杜龍 2026-12-08，不再顯示「已完成」膠囊） */}
-              {!lesson.ready && !lesson.completed ? (
+              {!lesson.ready && !(lesson.completed && !locked) ? (
                 <AppText variant="caption" tone="muted">
                   敬請期待
                 </AppText>

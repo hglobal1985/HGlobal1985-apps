@@ -42,7 +42,7 @@ export function useMyLearning() {
     const out: ChapterItem[] = [];
     for (const l of idx.data?.lessons ?? []) {
       const co = l.completed ? byId.get(l.courseId) : undefined;
-      if (co) out.push({ lesson: l, course: co, locked: !canWatchCourse(co, isAdmin) });
+      if (co && canWatchCourse(co, isAdmin)) out.push({ lesson: l, course: co, locked: false }); // 沒解鎖的不算看完（杜杜龍 2026-12-08）
     }
     return out.sort((a, b) => (b.lesson.completedAt ?? "").localeCompare(a.lesson.completedAt ?? ""));
   }, [data, idx.data, isAdmin]);
