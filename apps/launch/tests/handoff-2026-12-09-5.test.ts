@@ -54,8 +54,8 @@ test("整批查：150 位一次預先讀成 2 次 lookup（上限 100），之�
   });
   const subs = Array.from({ length: 150 }, (_, i) => `b_${i}`);
   await prefetchMemberFields("s2", subs, ["rank", "job_title", "avatar"]);
-  assert.equal(calls.length, 6, "三個欄位各 2 次（100＋50）");
-  assert.ok(calls.every((c) => c.ids <= 100 && c.fields.length === 1));
+  assert.equal(calls.length, 2, "三個欄位合成一次呼叫，只分 100＋50 兩批（2026-12-09.9 檢查清單 61）");
+  assert.ok(calls.every((c) => c.ids <= 100 && c.fields.length === 3));
   const before = calls.length;
   assert.equal((await lookupSharerRank("s2", "b_7"))?.rankLabel, "白金");
   assert.equal(await lookupSharerTitle("s2", "b_7"), "講師");

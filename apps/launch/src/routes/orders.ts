@@ -116,7 +116,9 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       const acc = mayManageStaff(s.roles) ? await staffSearch(s.token) : null;
       if (!acc?.available) return fail(403, "forbidden", "你沒有權限查看會員資料");
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
-      const [rank, title, system, [p]] = await Promise.all([lookupSharerRank(secret, memberId!).catch(() => null), lookupSharerTitle(secret, memberId!).catch(() => ""), lookupEducationSystem(secret, memberId!), enrichPeople(ctx, [{ memberId: memberId!, name: "", center: "", avatarUrl: null as string | null }])]);
+      // 獎銜與職稱合成一次中央呼叫（串接指令 2026-12-09.9，檢查清單 61），之後的單筆查詢直接用快取。
+      const rankTitle = prefetchMemberFields(secret, [memberId!], ["rank", "job_title"]).catch(() => undefined).then(() => Promise.all([lookupSharerRank(secret, memberId!).catch(() => null), lookupSharerTitle(secret, memberId!).catch(() => "")]));
+      const [[rank, title], system, [p]] = await Promise.all([rankTitle, lookupEducationSystem(secret, memberId!), enrichPeople(ctx, [{ memberId: memberId!, name: "", center: "", avatarUrl: null as string | null }])]);
       const ranks = await rankOptions(s.token).catch(() => new Map<string, string>());
       return { memberId, legalName: p?.legalName ?? "", center: p?.center ?? "", system, avatarUrl: p?.avatarUrl ?? null, rank: rank?.rankLabel ?? "", title, rankOptions: [...ranks].map(([value, label]) => ({ value, label })) };
     },
