@@ -39,7 +39,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       } catch {
         labels = [];
       }
-      if (!labels.length && s.kind === "central") labels = await centerList(s.token).catch(() => []);
+      if (!labels.length) labels = s.kind === "central" ? await centerList(s.token).catch(() => []) : ["台北中心", "台中中心", "高雄中心"]; // 測試身分：和 /centers 同一份假清單
       const centers = new Map<string, { key: string; label: string; gone?: boolean; months: Record<string, { url: string; at: string; by: string }> }>();
       for (const label of labels) centers.set(centerKey(label), { key: centerKey(label), label, months: {} });
       for (const r of rows.results) {

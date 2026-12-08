@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { resolveUrl } from "@/api/client";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { centerTitle } from "@/features/format";
@@ -34,6 +34,7 @@ const dayText = (iso: string) => {
 export default function ScheduleProgressScreen() {
   const { c } = useTheme();
   const thumb = useThumb();
+  const oneRow = useWindowDimensions().width >= 700; // 手機一列 6 格（兩列），格子才夠大好點；平板電腦一列 12 格
   const { member } = useSession();
   const allowed = !!member && (member.titles.includes("超級管理員") || member.titles.includes("總部秘書"));
   const { data, error, loading, reload } = useApi<Progress>(allowed ? "/admin/schedule-progress" : null);
@@ -173,11 +174,13 @@ export default function ScheduleProgressScreen() {
                           accessibilityLabel={`${mi + 1} 月${m ? "已上傳，點一下看課表" : "沒有上傳"}`}
                           disabled={!m}
                           onPress={() => m && setView({ url: m.url, title: `${centerTitle(r.label)} ${ymText(k)}課表` })}
-                          style={[styles.cell, { backgroundColor: m ? c.accent : "transparent", borderColor: m ? c.accent : c.border, opacity: future && !m ? 0.4 : 1 }]}
+                          style={[styles.cellBox, oneRow ? styles.cellBoxWide : null]}
                         >
-                          <AppText variant="caption" style={{ color: m ? c.textOnAccent : c.textMuted, fontWeight: "700" }}>
-                            {mi + 1}
-                          </AppText>
+                          <View style={[styles.cell, { backgroundColor: m ? c.accent : "transparent", borderColor: m ? c.accent : c.border, opacity: future && !m ? 0.4 : 1 }]}>
+                            <AppText variant="caption" style={{ color: m ? c.textOnAccent : c.textMuted, fontWeight: "700" }}>
+                              {mi + 1} 月
+                            </AppText>
+                          </View>
                         </Pressable>
                       );
                     })}
@@ -201,6 +204,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64, paddingVertical: space.sm },
   thumb: { width: 44, height: 56, borderRadius: radius.sm },
   yearRow: { paddingVertical: space.md, gap: space.sm },
-  cells: { flexDirection: "row", gap: 4 },
-  cell: { flex: 1, minHeight: 36, maxWidth: 56, borderWidth: 1, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  cells: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -3 },
+  cellBox: { width: "16.666%", padding: 3 },
+  cellBoxWide: { width: "8.333%" },
+  cell: { minHeight: 44, borderWidth: 1, borderRadius: 8, alignItems: "center", justifyContent: "center" },
 });

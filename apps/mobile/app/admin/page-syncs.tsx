@@ -109,7 +109,7 @@ function AddSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void
     <EditSheet title="新增同步網頁" onClose={onClose} onSave={submit} saveLabel="新增並同步" dirty={!!(url.trim() || label.trim() || newBlock.trim() || courseId)} busy={busy} error={error}>
       <Field label="網頁網址" value={url} onChange={setUrl} placeholder="https://…（有檔案下載連結的那一頁）" />
       <Field label="名稱（自己看的，可不填）" value={label} onChange={setLabel} placeholder="例如：希望工場年度報告" />
-      <Chips label="放進哪一張教材卡（只列純教材卡）" options={noChapter.map((x) => ({ key: x.id, label: x.title }))} value={courseId} onChange={(v) => { setCourseId(v); setBlock(""); }} />
+      <Chips title="放進哪一張教材卡" label="放進哪一張教材卡（只列純教材卡）" options={noChapter.map((x) => ({ key: x.id, label: x.title }))} value={courseId} onChange={(v) => { setCourseId(v); setBlock(""); }} />
       <BlockPick courseId={courseId} value={block} onChange={setBlock} />
       {courseId && !block ? <Field label="或是新增一個區塊（可不填）" value={newBlock} onChange={setNewBlock} placeholder="例如：年度報告" /> : null}
       <AppText variant="caption" tone="muted">教材名稱會用檔名（自動去掉副檔名與結尾的上傳時間）。同名的教材視為同一份，不會重複加入。</AppText>
