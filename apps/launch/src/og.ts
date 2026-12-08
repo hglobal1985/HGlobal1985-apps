@@ -74,7 +74,7 @@ async function centerCard(db: D1Database, S: ShareSettings, label: string | null
 }
 
 const clip = (v: string | null | undefined, n = 60) => (v ?? "").trim().slice(0, n);
-const pubImage = (origin: string, k: string | null | undefined, v: number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${v ?? 0}` : `${origin}/icon-512.png`);
+const pubImage = (origin: string, k: string | null | undefined, v: number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${v ?? 0}&og=1` : `${origin}/icon-512.png`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
 
 /** 縮寫 → {現在的縮寫, 種類, 值}；改名前的舊縮寫（別名）也認得，但回傳現在的縮寫，預覽網址永遠是最新的（杜杜龍 2026-11-26）。 */
 async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ slug: string; kind: string; value: string } | null> {
