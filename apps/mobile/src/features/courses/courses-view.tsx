@@ -20,6 +20,7 @@ import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { useCenterNames } from "@/state/center-names";
 import { SeriesTile } from "./series-tile";
 import { CenterMaterialsCard, centerListIds, useHasFiles } from "./center-list";
+import { isCenterOwnCard } from "./center-list-ids";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
@@ -392,8 +393,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const autoTab: "album" | "schedule" | "course" | "list" | "files" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
   const tab: "album" | "schedule" | "course" | "list" | "files" = centerPage && tabPicked ? kindTab : autoTab;
-  // 有勾「指導單位」的清單卡不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
-  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => !(g.nearest.isList && g.nearest.guidanceUnit)) : groups), [centerPage, groups]);
+  // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
+  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isCenterOwnCard(g.nearest)) : groups), [centerPage, groups]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
   const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest)) : []), [centerPage, groups]);
   const hasCenterFiles = useHasFiles(centerCardIds);
