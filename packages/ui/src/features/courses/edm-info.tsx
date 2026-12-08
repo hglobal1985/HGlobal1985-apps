@@ -1,4 +1,4 @@
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { useApi } from "@/state/session";
@@ -94,6 +94,8 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string
   const info = r.data;
   const isEdm = info?.ownerKind === "center" && info?.scope === "edm"; // 中心 EDM 只有文字辨識，沒有場景辨識
   const [showRaw, setShowRaw] = useState(false);
+  // 寬螢幕（平板橫式、電腦）：面板不再左右滿版（杜杜龍 2026-12-08 回報太難看），固定寬度靠右，左邊仍看得到圖片；手機照舊滿版。
+  const wide = useWindowDimensions().width >= 900;
   // 每個區塊預設收起，點標題才展開（杜杜龍 2026-11-25）。
   const [open, setOpen] = useState<Set<string>>(new Set());
   const sec = (id: string, title: string, body: React.ReactNode, color?: string) => {
@@ -131,7 +133,7 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string
   const f = info?.file ?? {};
   const gps = exif.latitude != null && exif.longitude != null ? `https://www.google.com/maps/search/?api=1&query=${exif.latitude},${exif.longitude}` : null;
   return (
-    <View style={[styles.panel, { top }]} {...NO_PULL}>
+    <View style={[styles.panel, { top }, wide ? styles.panelWide : null]} {...NO_PULL}>
       <View style={styles.head}>
         <Text style={styles.title}>圖片資訊</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="關閉圖片資訊" onPress={onClose} hitSlop={8} style={styles.x}>
@@ -240,6 +242,7 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string
 
 const styles = StyleSheet.create({
   panel: { position: "absolute", left: 12, right: 12, top: 140, bottom: 16, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.9)", overflow: "hidden" },
+  panelWide: { left: "auto", right: 16, width: 460 },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 6, paddingTop: 6, minHeight: 52 },
   title: { color: "#fff", fontSize: 18, fontWeight: "800" },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.15)" },

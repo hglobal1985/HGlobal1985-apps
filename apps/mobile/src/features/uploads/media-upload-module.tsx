@@ -271,6 +271,12 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
         />
       ) : null}
       {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（起始＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
+      {/* YouTube 沒有「使用當前封面」（杜杜龍 2026-12-08 回報找不到按鈕）：YouTube 不開放擷取影片畫面（2026-11-22 已移除 YouTube 抓封面），在同一個位置說明原因，避免以為功能壞了。 */}
+      {draft.kind === "youtube" && canPick ? (
+        <AppText variant="caption" tone="muted">
+          這是 YouTube 影片：YouTube 不開放擷取影片畫面，所以沒有「使用當前封面」按鈕（上傳到行動大學的影片才有）。
+        </AppText>
+      ) : null}
       <TimeInput label="開始" value={draft.start} onChange={(v) => set({ start: v })} />
       <TimeInput label="結束" value={draft.end} onChange={(v) => set({ end: v })} disabled={!!draft.toEnd} />
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!draft.toEnd }} accessibilityLabel="到影片結尾" onPress={() => set({ toEnd: !draft.toEnd })} style={styles.endCheck}>
