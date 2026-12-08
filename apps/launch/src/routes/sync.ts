@@ -256,6 +256,64 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       return { ok: true };
     },
   ],
+  // ---------- 同步網頁檔案（杜杜龍 2026-12-08，超級管理員；page-sync.ts）----------
+  [
+    "GET",
+    /^\/admin\/page-syncs$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db
+        .prepare("SELECT d.id, d.label, d.url, d.course_id AS courseId, c.title AS courseTitle, d.block_id AS blockId, COALESCE(b.title, '') AS blockTitle, d.last_synced_at AS lastSyncedAt, d.last_imported AS lastImported, d.last_total AS lastTotal, d.last_note AS lastNote FROM page_syncs d JOIN courses c ON c.id = d.course_id LEFT JOIN lessons b ON b.id = d.block_id ORDER BY d.created_at")
+        .all<{ id: string }>();
+      const { getAutoSync } = await import("../drive-sync.ts");
+      return { syncs: results, weekly: (await getAutoSync(ctx.db)).weekly };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/page-syncs$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ url?: unknown; courseId?: unknown; blockId?: unknown; newBlock?: unknown; label?: unknown }>(ctx.req);
+      const { parseHttpsUrl } = await import("../links.ts");
+      const url = parseHttpsUrl(body.url) ?? fail(400, "invalid_url", "請貼上網頁的網址（https:// 開頭）");
+      const courseId = typeof body.courseId === "string" ? body.courseId : "";
+      if (!courseId || !(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(400, "card_required", "請選擇要放進的教材卡");
+      let blockId = typeof body.blockId === "string" ? body.blockId : "";
+      if (blockId && !(await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE id = ? AND course_id = ? AND kind = 'section'").bind(blockId, courseId).first())) return fail(400, "block_not_found", "找不到這個區塊");
+      // 可以順便新增一個區塊（放在這張卡所有區塊的最後面）。
+      const newBlock = typeof body.newBlock === "string" ? body.newBlock.trim().slice(0, 60) : "";
+      if (!blockId && newBlock) {
+        const { nextPos } = await import("../imports.ts");
+        blockId = `${courseId}-${randomId(6)}`;
+        await ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, kind) VALUES (?, ?, ?, ?, 0, 'demo', 'section')").bind(blockId, courseId, await nextPos(ctx.db, courseId), newBlock).run();
+      }
+      const id = `ps${randomId(8)}`;
+      await ctx.db.prepare("INSERT INTO page_syncs (id, label, url, course_id, block_id) VALUES (?, ?, ?, ?, ?)").bind(id, typeof body.label === "string" ? body.label.trim().slice(0, 60) : "", url.toString().slice(0, 500), courseId, blockId).run();
+      await audit(ctx.db, s.sub, "page_sync.create", "page_sync", id, url.hostname).run();
+      const { runPageSync } = await import("../page-sync.ts");
+      return { id, ...(await runPageSync(ctx.env, id)) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/page-syncs\/([\w-]+)\/sync$/,
+    async (ctx, [id]) => {
+      requireSuperAdmin(ctx);
+      const { runPageSync } = await import("../page-sync.ts");
+      return runPageSync(ctx.env, id!);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/page-syncs\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      // 只刪除同步設定；已經匯入的教材留著（要刪請到那張卡的編輯模式）。
+      const s = requireSuperAdmin(ctx);
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM page_syncs WHERE id = ?").bind(id), audit(ctx.db, s.sub, "page_sync.delete", "page_sync", id!, "")]);
+      return { ok: true };
+    },
+  ],
   [
     "GET",
     /^\/admin\/sync-settings$/,

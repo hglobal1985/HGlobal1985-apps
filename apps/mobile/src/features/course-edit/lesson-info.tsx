@@ -216,7 +216,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
         <View>
           <Check label="開新視窗下載" value={value.openNew} onChange={(v) => set({ openNew: v })} />
           <AppText variant="caption" tone="muted">
-            檔案會直接跳出下載視窗、網址會直接開新網頁；勾選的教材會集中放在「下載」分類。
+            檔案會直接跳出下載視窗、網址會直接開新網頁；勾選的教材會集中放在「檔案」分類。
           </AppText>
         </View>
       ) : null}

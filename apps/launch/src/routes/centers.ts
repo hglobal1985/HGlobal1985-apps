@@ -19,6 +19,39 @@ export const centersRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "GET",
+    /^\/admin\/schedule-progress$/,
+    async (ctx) => {
+      // 課表上傳進度與歷年紀錄（杜杜龍 2026-12-08）：超級管理員與總部秘書看「每個中心、每個月」有沒有上傳課表。
+      // 中心清單以中央為準（最近一次成功的副本；沒有才即時向中央要）；已不在中央清單、但有歷史課表的中心排在最後（gone）。
+      const s = requireMember(ctx);
+      if (!s.roles.includes("super_admin") && !s.roles.includes("secretary")) fail(403, "forbidden", "只有超級管理員與總部秘書可以查看課表上傳進度");
+      const [snap, rows] = await Promise.all([
+        ctx.db.prepare("SELECT value FROM central_snapshots WHERE key = 'centers'").first<{ value: string }>(),
+        ctx.db
+          .prepare("SELECT s.center_key AS k, s.center_label AS label, s.ym AS ym, s.image_key AS img, s.version AS v, s.updated_at AS at, COALESCE(p.name, '') AS by FROM center_schedules s LEFT JOIN member_profiles p ON p.sub = s.edited_by ORDER BY s.ym")
+          .all<{ k: string; label: string; ym: string; img: string; v: number; at: string; by: string }>(),
+      ]);
+      let labels: string[] = [];
+      try {
+        const v = JSON.parse(snap?.value ?? "[]") as unknown;
+        if (Array.isArray(v)) labels = v.filter((x): x is string => typeof x === "string");
+      } catch {
+        labels = [];
+      }
+      if (!labels.length) labels = s.kind === "central" ? await centerList(s.token).catch(() => []) : ["台北中心", "台中中心", "高雄中心"]; // 測試身分：和 /centers 同一份假清單
+      const centers = new Map<string, { key: string; label: string; gone?: boolean; months: Record<string, { url: string; at: string; by: string }> }>();
+      for (const label of labels) centers.set(centerKey(label), { key: centerKey(label), label, months: {} });
+      for (const r of rows.results) {
+        const c = centers.get(r.k) ?? { key: r.k, label: r.label || r.k, gone: true, months: {} };
+        c.months[r.ym] = { url: pubUrl(r.img, r.v), at: r.at, by: r.by };
+        centers.set(r.k, c);
+      }
+      const thisMonth = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7); // 台灣時間的這個月
+      return { thisMonth, firstMonth: rows.results[0]?.ym ?? thisMonth, centers: [...centers.values()] };
+    },
+  ],
+  [
     "PUT",
     /^\/admin\/center-schedules$/,
     async (ctx) => {

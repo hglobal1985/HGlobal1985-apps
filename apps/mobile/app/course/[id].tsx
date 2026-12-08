@@ -33,7 +33,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { DOWNLOAD_TAB, DownloadList, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, DownloadList, downloadItems, withoutDownloads, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -642,9 +642,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         )}
         {!(editing && canEditContent) && blockView.lessons.some((l) => l.material) ? (
           <Section title="">
-            {/* 分類標籤：清單、縮圖（所有課程都有，杜杜龍 2026-12-05）、下載（有影片以外的檔案或連結才有，杜杜龍 2026-11-26，共用模組 download-tab.tsx）、相簿 */}
+            {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿 */}
             <SegmentTabs
-              options={[{ key: "detail" as const, label: "清單" }, { key: "thumb" as const, label: "縮圖" }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
+              options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
               value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
               onChange={pickLayout}
             />

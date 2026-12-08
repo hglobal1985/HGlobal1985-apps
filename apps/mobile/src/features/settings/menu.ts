@@ -23,6 +23,8 @@ export type SettingsItem = {
 export type SettingsGroup = { key: string; title: string; icon: IconName; items: SettingsItem[] };
 
 const sup = (x: SettingsCtx) => x.member.titles.includes("超級管理員");
+/** 總部：超級管理員與總部秘書。 */
+const hq = (x: SettingsCtx) => sup(x) || x.member.titles.includes("總部秘書");
 const reviewer = (x: SettingsCtx) => !!x.member.reviewer;
 const stats = (x: SettingsCtx) => !!x.member.canViewStats;
 const item = (route: string, title: string, short: string, icon: IconName, subtitle: string, show: SettingsItem["show"], words?: string): SettingsItem => ({ route, path: `/${route.replace(/\/index$/, "")}`, title, short, subtitle, icon, show, words });
@@ -46,6 +48,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
+      item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
   },
   {
@@ -77,6 +80,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/youtube-syncs", "同步 YouTube 清單", "YouTube 清單", "logo-youtube", "貼上播放清單網址，手動按同步就把新影片匯成教材", sup, "YouTube 影片 匯入 播放清單"),
       item("admin/drive-syncs", "同步雲端資料夾", "雲端資料夾", "folder-open-outline", "貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）", sup, "Google 雲端 Drive 匯入 檔案"),
+      item("admin/page-syncs", "同步網頁檔案", "網頁檔案", "globe-outline", "貼上官方網頁的網址，把那一頁的檔案（PDF、簡報…）加成教材放進「檔案」分頁（每週也會自動檢查有沒有新檔案）", sup, "網頁 官網 PDF 年度報告 匯入 檔案 下載 自動"),
     ],
   },
   {
