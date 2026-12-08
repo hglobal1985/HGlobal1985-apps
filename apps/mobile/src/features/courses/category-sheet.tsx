@@ -1,7 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import type { CourseSummary } from "@/api/client";
+import type { CourseSummary, Rank } from "@/api/client";
+import { useApi } from "@/state/session";
+import type { SearchLesson } from "./course-search";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
@@ -15,6 +17,8 @@ export const courseCats = (x: { category: string }) => x.category.split("、").m
 /** 課程清單裡的章節（堂）總數。 */
 export const lessonsOf = (list: { lessonCount: number }[]) => list.reduce((n, x) => n + x.lessonCount, 0);
 export const catLabel = (v: string) => (v === NONE ? "未分類" : v);
+/** 一堂的分享者獎銜（第一位＋第二、三位分享者，去掉空白與重複；杜杜龍 2026-12-08 獎銜篩選用）。 */
+export const lessonRanks = (l: { sharerRankName?: string; extraSharers?: { rankName?: string }[] }) => [...new Set([l.sharerRankName, ...(l.extraSharers ?? []).map((x) => x.rankName)].map((x) => (x ?? "").trim()).filter(Boolean))];
 
 /** 課程是否同時符合所選的每一個分類（多個＝交集）；沒選＝全部符合；「未分類」只能單獨選。 */
 export function matchesCats(x: { category: string }, sel: string[]): boolean {
@@ -36,13 +40,24 @@ const GAP = space.sm;
  * 版面：一列固定三個、每個標籤固定大小（勾選前後尺寸、位置完全不變）。
  * **分類和品牌分開、同一層級、只能二選一（杜杜龍 2026-12-07）**：面板最上方「分類｜品牌」切換標籤（共用 `SegmentTabs`），一次只列一種，
  * 品牌不會再被擠到最下面；選了品牌就清掉分類、選了分類就清掉品牌；重新打開時停在目前使用中的那一頁。
+ * **第三頁「獎銜」（杜杜龍 2026-12-08）**：看每一堂的分享者獎銜（含第二、三位分享者），單選；分類、品牌、獎銜三選一。
+ * 只列出至少有 1 堂的獎銜，順序＝獎銜階梯由高到低；數字＝該獎銜的堂數。
  */
-export function CategorySheet({ courses, names, picked, brands, brand, onBrand, onApply, onClose }: { courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
+export function CategorySheet({ courses, names, picked, brands, brand, onBrand, lessons, rank, onRank, onApply, onClose }: { courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 單元索引（算每個獎銜有幾堂）。 */ lessons?: SearchLesson[]; rank: string | null; onRank: (name: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
   const { c } = useTheme();
   const [sel, setSel] = useState<string[]>(picked);
   const [w, setW] = useState(0);
   const [brandPick, setBrandPick] = useState<string | null>(brand);
-  const [tab, setTab] = useState<"cat" | "brand">(brand && !picked.length ? "brand" : "cat");
+  const [rankPick, setRankPick] = useState<string | null>(rank);
+  const [tab, setTab] = useState<"cat" | "brand" | "rank">(rank ? "rank" : brand && !picked.length ? "brand" : "cat");
+  const ladder = useApi<Rank[]>("/ranks");
+  const rankRows = useMemo(() => {
+    const ids = new Set(courses.map((x) => x.id));
+    const n = new Map<string, number>();
+    for (const l of lessons ?? []) if (ids.has(l.courseId)) for (const r of lessonRanks(l)) n.set(r, (n.get(r) ?? 0) + 1);
+    const order = new Map((ladder.data ?? []).map((r) => [r.name, r.order]));
+    return [...n.entries()].sort((a, b) => (order.get(b[0]) ?? -1) - (order.get(a[0]) ?? -1) || b[1] - a[1]).map(([name, count]) => ({ name, count }));
+  }, [courses, lessons, ladder.data]);
   // 數字＝符合的課程裡的章節（堂）總數，不是課程數。
   const count = (s: string[]) => courses.filter((x) => matchesCats(x, s)).reduce((n, x) => n + x.lessonCount, 0);
   const total = count(sel);
@@ -50,29 +65,28 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   // 沒有確認鈕：每點一下就立刻套用到後面的清單；點面板外面的灰色區域關閉。
   const change = (next: string[]) => {
     setSel(next);
-    if (next.length) setBrandPick(null); // 選了分類＝清掉品牌（二選一；清除由 onApply 那邊一起處理）
+    if (next.length) (setBrandPick(null), setRankPick(null)); // 選了分類＝清掉品牌、獎銜（三選一；清除由 onApply 那邊一起處理）
     onApply(next);
   };
   const brandLessons = (id: string) => courses.filter((x) => (x.brandIds ?? []).includes(id) || x.brandId === id).reduce((n, x) => n + x.lessonCount, 0);
   const toggle = (name: string) => change(sel.includes(name) ? sel.filter((v) => v !== name) : name === NONE ? [NONE] : [...sel, name]);
   const brandName = brands.find((b) => b.id === brandPick)?.name;
-  const title = tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
+  const title = tab === "rank" ? (rankPick ? `已選獎銜：${rankPick}（${rankRows.find((r) => r.name === rankPick)?.count ?? 0} 堂）` : "選擇獎銜") : tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
       <AppText variant="headline" numberOfLines={2}>
         {title}
       </AppText>
-      {brands.length ? (
-        <SegmentTabs
-          options={[
-            { key: "cat", label: "分類" },
-            { key: "brand", label: "品牌" },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      ) : null}
+      <SegmentTabs
+        options={[
+          { key: "cat", label: "分類" },
+          ...(brands.length ? [{ key: "brand" as const, label: "品牌" }] : []),
+          { key: "rank", label: "獎銜" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
       {/* 寬度量「捲動區裡面」：電腦版有捲軸時，外框寬度會多算捲軸那一條，一列三個會掉成兩個（杜杜龍 2026-12-07）。 */}
       <ScrollView style={{ maxHeight: 360 }}>
         <View style={styles.wrap} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
@@ -118,7 +132,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                     onPress={() => {
                       const next = on ? null : b.id;
                       setBrandPick(next);
-                      if (next) setSel([]); // 選了品牌＝清掉分類（二選一）
+                      if (next) (setSel([]), setRankPick(null)); // 選了品牌＝清掉分類、獎銜（三選一）
                       onBrand(next);
                     }}
                     style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
@@ -134,6 +148,39 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
               })}
             </View>
           </View>
+        ) : null}
+        {cell && tab === "rank" ? (
+          !lessons ? (
+            <AppText variant="callout" tone="muted">讀取中…</AppText>
+          ) : !rankRows.length ? (
+            <AppText variant="callout" tone="muted">目前沒有標了獎銜的分享者</AppText>
+          ) : (
+            rankRows.map((r) => {
+              const on = rankPick === r.name;
+              return (
+                <Pressable
+                  key={r.name}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`獎銜 ${r.name}，${r.count} 堂`}
+                  onPress={() => {
+                    const next = on ? null : r.name;
+                    setRankPick(next);
+                    if (next) (setSel([]), setBrandPick(null)); // 選了獎銜＝清掉分類、品牌（三選一）
+                    onRank(next);
+                  }}
+                  style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }]}
+                >
+                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : c.text }}>
+                    {r.name}
+                  </AppText>
+                  <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
+                    {r.count}
+                  </AppText>
+                </Pressable>
+              );
+            })
+          )
         ) : null}
         </View>
       </ScrollView>

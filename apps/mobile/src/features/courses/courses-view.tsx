@@ -36,6 +36,7 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
+import { lessonRanks } from "./category-sheet";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
@@ -90,6 +91,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 品牌篩選（杜杜龍 2026-11-18：品牌與分類分開，單選）；null＝全部品牌。
   const brandList = useApi<{ id: string; name: string }[]>("/brands");
   const [brandSel, setBrandSel] = useState<string | null>(null);
+  // 獎銜篩選（杜杜龍 2026-12-08，分類面板第三頁）：看每一堂的分享者獎銜（含第二、三位分享者）；單選；和分類、品牌三選一。null＝不篩選。
+  const [rankSel, setRankSel] = useState<string | null>(null);
   const [center, setCenter] = useState(initialCenter || ALL);
   useEffect(() => {
     if (initialCategory) setSelCats(initialCategory.split("、").filter(Boolean));
@@ -124,42 +127,31 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [modeBeforeCat, setModeBeforeCat] = useState<CourseViewMode | null>(null);
   const pickCategory = (vs: string[]) => {
     setSelCats(vs);
-    if (vs.length) setBrandSel(null); // 分類和品牌只能二選一（杜杜龍 2026-12-07）
+    if (vs.length) (setBrandSel(null), setRankSel(null)); // 分類、品牌、獎銜只能三選一（杜杜龍 2026-12-07／12-08）
     if (vs.length && mode !== "chapter") {
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
-    } else if (!vs.length && !brandSel && modeBeforeCat) {
+    } else if (!vs.length && !brandSel && !rankSel && modeBeforeCat) {
       setMode(modeBeforeCat);
       flashMode(modeBeforeCat, c.accent);
       setModeBeforeCat(null);
     }
     syncUrl(vs.join("、"), vs.length ? ALL : center);
   };
-  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式按搜尋，一律自動切到「單元」模式的搜尋介面；關掉搜尋就回到原本的模式（不改變記住的模式）。
-  const [modeBeforeSearch, setModeBeforeSearch] = useState<CourseViewMode | null>(null);
+  // 搜尋（杜杜龍 2026-11-20）：不論在哪一個模式按搜尋，一律自動切到「單元」模式的搜尋介面；離開搜尋＝點上方模式鈕（2026-12-08 起 ✕ 只清文字）。
   const openSearch = () => {
     setWantIndex(true);
     setSearchOpen(true);
     if (mode !== "chapter") {
-      setModeBeforeSearch(mode === "center" ? "series" : mode);
       setMode("chapter");
       setShuffleSeed(Math.floor(Math.random() * 2 ** 31));
       flashMode("chapter", c.accent);
     }
   };
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setQ("");
-    setPicked("");
-    if (modeBeforeSearch && !selCats.length && !brandSel) {
-      setMode(modeBeforeSearch);
-      flashMode(modeBeforeSearch, c.accent);
-    }
-    setModeBeforeSearch(null);
-  };
   const pickBrand = (id: string | null) => {
     setBrandSel(id);
+    if (id) setRankSel(null);
     // 分類和品牌只能二選一（杜杜龍 2026-12-07）：選了品牌就清掉分類（不動模式，品牌一樣看「單元」）。
     if (id && selCats.length) {
       setSelCats([]);
@@ -169,7 +161,27 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
-    } else if (!id && !selCats.length && modeBeforeCat) {
+    } else if (!id && !selCats.length && !rankSel && modeBeforeCat) {
+      setMode(modeBeforeCat);
+      flashMode(modeBeforeCat, c.accent);
+      setModeBeforeCat(null);
+    }
+  };
+  // 獎銜（杜杜龍 2026-12-08）：做法和品牌一樣——選了就清掉分類、品牌，切到「列表」（單元）；清除時回到原本的模式。
+  const pickRank = (name: string | null) => {
+    setRankSel(name);
+    if (name) {
+      setBrandSel(null);
+      if (selCats.length) {
+        setSelCats([]);
+        syncUrl("", ALL);
+      }
+      if (mode !== "chapter") {
+        setModeBeforeCat(mode === "center" ? "series" : mode);
+        setMode("chapter");
+        flashMode("chapter", c.accent);
+      }
+    } else if (!selCats.length && !brandSel && modeBeforeCat) {
       setMode(modeBeforeCat);
       flashMode(modeBeforeCat, c.accent);
       setModeBeforeCat(null);
@@ -216,6 +228,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     AsyncStorage.setItem(UNIT_FILTER_KEY, v).catch(() => undefined);
   };
   const pickMode = (m: CourseViewMode) => {
+    // 搜尋中點上方模式鈕＝離開搜尋（✕ 只清文字不再關閉搜尋，杜杜龍 2026-12-08）。
+    if (searchOpen) {
+      sv.voice.stop();
+      setSearchOpen(false);
+      setQ("");
+      setPicked("");
+    }
     setMode(m);
     setCenter(ALL);
     trackFeature("view_mode");
@@ -235,10 +254,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     setSearchOpen(false);
     setQ("");
     setPicked("");
-    setModeBeforeSearch(null);
     setModeBeforeCat(null);
     setSelCats([]);
     setBrandSel(null);
+    setRankSel(null);
     syncUrl(ALL, ALL);
     AsyncStorage.setItem(MODE_KEY, "series").catch(() => undefined);
   };
@@ -252,7 +271,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
-  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode ? "/search-index" : null);
+  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
   const { c } = useTheme();
   const { config, reload: reloadConfig } = useUiConfig();
   // 卡片排序模式（杜杜龍 2026-11-18：方案 2，◀ ▶ 與相鄰交換）：只有超級管理員、只在「所有系列」；課程系列與清單專區各排各的。
@@ -447,10 +466,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       if (!co) continue;
       if (!inCategory(co) || !inCenter(co)) continue; // 單元頁顯示全部課程（含中心課程）；有搜尋字時不走這裡
       if (!unitFilterPass(unitFilter, l, co)) continue;
+      if (rankSel && !lessonRanks(l).includes(rankSel)) continue;
       out.push({ lesson: l, course: co, locked: !canWatch(co) });
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
-  }, [chapterMode, courses, searchData.data, searchIndex, q, category, brandSel, activeCenter, member, shuffleSeed, unitFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chapterMode, courses, searchData.data, searchIndex, q, category, brandSel, activeCenter, member, shuffleSeed, unitFilter, rankSel]); // eslint-disable-line react-hooks/exhaustive-deps
   // 一排放幾張：手機 2 張，寬一點的畫面 3 張，同一頁容納更多。
   // 一列幾張（杜杜龍 2026-11-18 大螢幕版面，theme/layout.ts）：手機＝中心頁直式 EDM 三張、其他 2～3 張；平板、電腦依寬度增加。
   const cols = flat ? portraitColumns(boxW) : tileColumns(boxW);
@@ -499,13 +519,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       mode={mode === "center" ? "series" : mode}
       onMode={pickMode}
       onMyCenter={goMyCenter}
-      catOn={(brandSel ? 1 : 0) + selCats.length > 0}
+      catOn={(brandSel || rankSel ? 1 : 0) + selCats.length > 0}
       onCat={() => setCatOpen(true)}
-      onCatClear={() => { pickCategory([]); setBrandSel(null); }}
+      onCatClear={() => { pickCategory([]); setBrandSel(null); setRankSel(null); }}
       searchOpen={searchOpen}
       q={q}
       onQ={(v) => (setQ(v), setPicked(""))}
-      onClearSearch={() => { setQ(""); setPicked(""); closeSearch(); }}
+      onClearSearch={() => { setQ(""); setPicked(""); }} // ✕ 只清掉文字，輸入框保留（杜杜龍 2026-12-08）；離開搜尋改點上方的模式按鈕
     >
       {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
       {termsBox}
@@ -717,7 +737,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canEditArt ? (["photos", "schedule"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
-    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
+    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
     {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
     {newOpen === "schedule" && activeCenter !== ALL ? <CenterScheduleSheet center={activeCenter} onClose={() => setNewOpen(null)} onChanged={sch.reload} /> : null}
     {newOpen === "photos" && activeCenter !== ALL ? (
