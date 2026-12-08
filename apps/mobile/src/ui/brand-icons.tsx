@@ -5,11 +5,13 @@ import { UI_SCALE } from "@/theme/ui-scale";
  * 專區標題列的品牌圖示（杜杜龍 2026-12-06）：跟標題文字同色。
  * 安麗官方資源＝安麗標誌（只有 A 與底線斜槓，沒有外框底色，形狀依杜杜龍提供的原圖描出）；安麗品牌館＝eSpring 標誌（圓底、白色杯形 e，依原圖描出）。
  */
-export function AmwayIcon({ size = 24, color }: { size?: number; color: string }) {
+export function AmwayIcon({ size = 24, color, outline, noScale }: { size?: number; color: string; /** 外框描邊色（縮圖上的白色小標記用，杜杜龍 2026-12-08）。 */ outline?: string; /** 不乘 UI_SCALE（固定大小的縮圖標記）。 */ noScale?: boolean }) {
+  const px = noScale ? size : size * UI_SCALE;
+  const st = outline ? { stroke: outline, strokeWidth: 18, strokeLinejoin: "round" as const } : {};
   return (
-    <Svg width={size * UI_SCALE} height={size * UI_SCALE} viewBox="175 148 556 608" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Path d="M398 153H503L647 597H543L519 503H385L361 597H259Z M451 252L495 422H409Z" fill={color} fillRule="evenodd" />
-      <Path d="M205 710L725 673L722 690L181 751Z" fill={color} />
+    <Svg width={px} height={px} viewBox="175 148 556 608" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Path d="M398 153H503L647 597H543L519 503H385L361 597H259Z M451 252L495 422H409Z" fill={color} fillRule="evenodd" {...st} />
+      <Path d="M205 710L725 673L722 690L181 751Z" fill={color} {...st} />
     </Svg>
   );
 }
