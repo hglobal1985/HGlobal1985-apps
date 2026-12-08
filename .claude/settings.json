@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__Cloudflare_API__execute",
+      "mcp__Cloudflare_API__d1_studio",
+      "mcp__Cloudflare_API__search",
+      "mcp__Cloudflare_API__docs"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
