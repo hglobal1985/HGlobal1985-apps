@@ -56,6 +56,23 @@ test("中心每月課表：上傳、更換、查詢、刪除、權限與通知",
   assert.equal((await titles(a)).filter((n) => n.title.includes("課表上架")).length, 2, "更換同一個月不再通知");
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before, "更換後舊檔被刪掉，不留殘檔");
 
+  // 課表上傳進度（杜杜龍 2026-12-08）：只有超級管理員與總部秘書能看；中心清單以中央為準，沒上傳的中心也要列出來
+  await env.DB.prepare("INSERT INTO central_snapshots (key, value) VALUES ('centers', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(["台北中心", "中山中心"])).run();
+  await env.DB.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('舊中心', '舊中心', '2026-05', 'schedule/x/old.jpg', 'demo-admin')").run();
+  type Prog = { thisMonth: string; firstMonth: string; centers: { key: string; label: string; gone?: boolean; months: Record<string, { url: string; at: string; by: string }> }[] };
+  assert.equal((await call("GET", "/admin/schedule-progress")).status, 401, "沒登入不能看");
+  assert.equal((await call("GET", "/admin/schedule-progress", { token: a })).status, 403, "一般會員不能看");
+  assert.equal((await call("GET", "/admin/schedule-progress", { token: await login("demo-president") })).status, 403, "會長不能看");
+  const prog = (await call<Prog>("GET", "/admin/schedule-progress", { token: admin })).data;
+  assert.match(prog.thisMonth, /^\d{4}-\d{2}$/);
+  assert.equal(prog.firstMonth, "2026-05");
+  assert.deepEqual(prog.centers.map((c) => c.label), ["台北中心", "中山中心", "舊中心"]);
+  assert.deepEqual(Object.keys(prog.centers[0]!.months).sort(), ["2026-10", "2026-11"]);
+  assert.match(prog.centers[0]!.months["2026-11"]!.url, /^\/api\/v2\//);
+  assert.deepEqual(prog.centers[1]!.months, {}, "沒上傳過的中心也要列出來");
+  assert.equal(prog.centers[2]!.gone, true, "已不在中央清單、但有歷史課表的中心排最後");
+  await env.DB.prepare("DELETE FROM center_schedules WHERE center_key = '舊中心'").run();
+
   assert.equal((await call("DELETE", `/admin/center-schedules?center=${C}&ym=2026-10`, { token: a })).status, 403);
   const del = await call<Sch>("DELETE", `/admin/center-schedules?center=${C}&ym=2026-10`, { token: admin });
   assert.deepEqual(del.data.items.map((x) => x.ym), ["2026-11"]);

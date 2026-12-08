@@ -190,5 +190,8 @@ export async function processWeeklySyncs(env: Env): Promise<number> {
     const { results } = await env.DB.prepare("SELECT id FROM drive_syncs WHERE last_synced_at IS NOT NULL AND last_synced_at < ? ORDER BY last_synced_at LIMIT 2").bind(cutoff).all<{ id: string }>();
     for (const r of results) (await runDriveSync(env, r.id), n++);
   }
+  // 網頁檔案（杜杜龍 2026-12-08，page-sync.ts）：不需要金鑰；還沒同步過的也在這裡跑第一次。
+  const { processWeeklyPageSyncs } = await import("./page-sync.ts");
+  n += await processWeeklyPageSyncs(env.DB, env, cutoff);
   return n;
 }
