@@ -24,6 +24,12 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
     if (!inflight) inflight = exchange(secret).finally(() => (inflight = null));
     return inflight;
   }
+  /** 分段量測（中央串接指令 2026-12-09.9 第 61 項，可選）：這一趟的總毫秒與中央 Server-Timing 的處理毫秒，只記數字，不記會員資料。 */
+  function logTiming(what: string, res: Response, t0: number) {
+    const st = res.headers?.get?.("server-timing") ?? "";
+    console.log(`central-timing ${what} total=${Date.now() - t0} central=${/app;dur=([\d.]+)/.exec(st)?.[1] ?? "?"}${/\bcold\b/.test(st) ? " cold" : ""}`);
+  }
+
   async function exchange(secret: string): Promise<string | null> {
     try {
       const t0 = Date.now();
@@ -34,8 +40,7 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
         signal: AbortSignal.timeout(5000),
       });
       // 分段量測（中央串接指令 2026-12-09.9 第 61 項，可選）：換 Token 這一趟的總時間與中央處理毫秒，只記數字。
-      const st = res.headers?.get?.("server-timing") ?? "";
-      console.log(`central-timing service/token total=${Date.now() - t0} central=${/app;dur=([\d.]+)/.exec(st)?.[1] ?? "?"}${/\bcold\b/.test(st) ? " cold" : ""}`);
+      logTiming("service/token", res, t0);
       if (!res.ok) return null;
       const b = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
       if (typeof b.access_token !== "string") return null;
@@ -62,12 +67,14 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
     if (!t) return out;
     for (let i = 0; i < ids.length; i += 50) {
       try {
+        const t0 = Date.now();
         const res = await getFetch()(`${central}/v1/apps/${appId}/contacts/lookup`, {
           method: "POST",
           headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
           body: JSON.stringify({ member_ids: ids.slice(i, i + 50), purpose }),
           signal: AbortSignal.timeout(5000),
         });
+        logTiming("contacts/lookup", res, t0);
         if (res.status === 401) forget();
         if (!res.ok) continue;
         const b = (await res.json()) as { contacts?: { member_id?: unknown; email?: unknown }[] };
@@ -92,12 +99,14 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
     if (!t) return out;
     for (let i = 0; i < ids.length; i += 100) {
       try {
+        const t0 = Date.now();
         const res = await getFetch()(`${central}/v1/apps/${appId}/members/lookup`, {
           method: "POST",
           headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
           body: JSON.stringify({ member_ids: ids.slice(i, i + 100), fields, use }),
           signal: AbortSignal.timeout(5000),
         });
+        logTiming("members/lookup", res, t0);
         if (res.status === 401) forget();
         if (!res.ok) continue;
         const b = (await res.json()) as { members?: Record<string, unknown>[] };

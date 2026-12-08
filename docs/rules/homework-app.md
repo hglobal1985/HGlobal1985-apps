@@ -224,4 +224,5 @@
   - 第 60 項：不適用（只用中心詞庫）。
   - 第 61 項服務呼叫速度：已符合（共用模組 `central-service.ts`：服務 Token 重複使用到快過期、同時查詢共用一次換發、記錄 Server-Timing 數字；後花園的獎銜＋中心合成一次 members/lookup；國家代碼另查是因為 member_number 授權不同，合在一起沒授權會整批 403）。
   - 第 62 項獎銜代碼：資料庫沒有存任何獎銜代碼（`group_rewards.rank` 是名次不是獎銜），不需轉換；「鑽石以上」改成用中央給的名稱（label_en「Diamond」或 label「鑽石」）找那一階再照順序往後算（`diamondIndex`），程式不寫死任何獎銜代碼、比對不轉小寫；獎銜名稱照中央的 label 顯示。
+  - 第 61 項補充（2026-12-08）：除了換 Token，members/lookup、contacts/lookup 每一趟也把 Server-Timing 記進伺服器紀錄（`central-timing …`，只記毫秒數字，共用 `central-service.ts`）。
   - `INTEGRATED_VERSION` 改為 2026-12-09.11。
