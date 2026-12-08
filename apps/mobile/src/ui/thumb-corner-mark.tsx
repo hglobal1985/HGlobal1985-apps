@@ -7,15 +7,15 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-duration";
 /**
  * 教材的小標記種類（杜杜龍 2026-12-08）：
  * company＝安麗公司主辦（安麗 A 標誌，和課程首頁「安麗官方資源」同一個）、speaker＝主題（學士帽）、summary＝總結（電源）、
- * shorts＝短片（直式手機）、file＝檔案（不分 PPT／PDF／網址…，一律附件文件圖示）、audio＝純音檔（音符）。一堂可以同時有好幾個。
+ * shorts＝短片（底片，杜杜龍 2026-12-08 從 20 款選 2）、file＝檔案（不分 PPT／PDF／網址…，一律迴紋針）、audio＝純音檔（音符）。一堂可以同時有好幾個。
  */
 export type ThumbMarkKind = "company" | "speaker" | "summary" | "shorts" | "file" | "audio";
 
-const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "school" | "power" | "phone-portrait" | "document-attach" | "musical-note"; label: string }> = {
+const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "school" | "power" | "film" | "attach" | "musical-note"; label: string }> = {
   speaker: { name: "school", label: "主題" },
   summary: { name: "power", label: "總結與銷售課程" },
-  shorts: { name: "phone-portrait", label: "短片" },
-  file: { name: "document-attach", label: "檔案" },
+  shorts: { name: "film", label: "短片" },
+  file: { name: "attach", label: "檔案" },
   audio: { name: "musical-note", label: "音檔" },
 };
 
