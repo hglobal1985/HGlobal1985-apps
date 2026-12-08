@@ -7,6 +7,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
+import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { BADGE_SIZE, BADGE_W, RankBadge } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
@@ -43,7 +44,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
  * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
  */
-export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false }: { member: Member; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean }) {
+export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos }: { member: Member; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[] }) {
   const { c, scheme } = useTheme();
   // 換了新大頭照（網址變了）要重新嘗試載入，所以「載入失敗」記的是哪一個網址。
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -63,8 +64,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const info = memberInfoLine(member, true);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
-  const face =
-    member.avatarUrl && !failed ? (
+  const face = photos?.length ? (
+    <PersonAvatar url={photos[0]!} urls={photos} size={av} name={member.name} />
+  ) : member.avatarUrl && !failed ? (
       <Image source={{ uri: member.avatarUrl }} onError={setFailed} style={[styles.avatar, { width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
     ) : (
       <View style={[styles.avatar, { width: av, height: av, borderRadius: av / 2, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}>

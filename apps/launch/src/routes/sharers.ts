@@ -150,6 +150,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 沒有會員頭像（沒綁定、或會員沒設頭像）就用人物封面照（杜杜龍 2026-12-07）。
       const pm = avatar || !keys.size ? null : await sharerPhotos(ctx.db, [...keys]);
       const photo = pm ? ([...keys].map((k) => pm.get(k)?.url).find(Boolean) ?? null) : null;
+      // 頁首用人物封面照時，把這個人全部的人物照一起回（杜杜龍 2026-12-08：多張就輪播）；用會員頭像時是空的。
+      const photos = pm ? [...new Set([...keys].flatMap((k) => pm.get(k)?.urls ?? []))] : [];
       // 沒綁定會員的分享者（杜杜龍 2026-12-07：從課程頁「人物」名片點進來也要看到獎銜、職稱）：用教材上最近一筆手動填的獎銜與職稱。
       let manual: { rankLabel: string; title: string } | null = null;
       if (!sub && name) {
@@ -157,7 +159,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const rankMap = results.some((x) => x.r) ? await ranks(ctx.db) : null;
         manual = { rankLabel: rankMap?.get(results.find((x) => x.r && rankMap.has(x.r))?.r ?? "")?.name ?? "", title: results.find((x) => x.t.trim())?.t.trim() ?? "" };
       }
-      return { rank: rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: null, rankBadgeArt: null } : null), title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank: rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: null, rankBadgeArt: null } : null), title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [

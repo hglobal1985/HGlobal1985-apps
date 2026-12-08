@@ -163,6 +163,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     homePauseSec: num(r.homePauseSec, d.homePauseSec, 0, 120),
     tickerSec: num(r.tickerSec, d.tickerSec, 2, 60),
     tickerPauseSec: num(r.tickerPauseSec, d.tickerPauseSec, 0, 120),
+    personPhotoSec: num(r.personPhotoSec, d.personPhotoSec, 0, 30),
     rec: {
       scope: rr.scope === "all" || rr.scope === "myCenter" ? rr.scope : d.rec.scope,
       includeHq: bool(rr.includeHq, d.rec.includeHq),

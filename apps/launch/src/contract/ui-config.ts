@@ -223,6 +223,8 @@ export type ThumbSettings = {
 export const THUMB_WIDTH_CHOICES = [240, 320, 480, 640, 800, 960, 1280, 1600];
 /** 平板、電腦用的大尺寸（杜杜龍 2026-11-20）：固定可用，不必在設定頁勾選。 */
 export const THUMB_WIDE_WIDTHS = [1280, 1600];
+/** 圓形大頭照專用的小縮圖（杜杜龍 2026-12-08）：固定可用、不必在設定頁勾選；一律 160×160 正方形、以人臉為中心裁切。只有人物封面照（PersonAvatar）會用，其他卡片不受影響。 */
+export const THUMB_AVATAR_WIDTH = 160;
 
 export type AppSettings = {
   /** 首頁左邊「繼續學習」自動輪播間隔（秒；0＝不自動輪播）。 */
@@ -234,6 +236,8 @@ export type AppSettings = {
   /** 首頁公告跑馬燈換下一則的間隔（秒）與手指滑過後的暫停（秒）。 */
   tickerSec: number;
   tickerPauseSec: number;
+  /** 人物封面照輪播（杜杜龍 2026-12-08）：一位分享者有多張人物封面照時，每隔幾秒換一張（0＝不輪播，固定顯示一張）。 */
+  personPhotoSec: number;
   rec: RecommendRules;
   /** 課程「新」標籤：建立幾天內算新。 */
   freshDays: number;
@@ -299,6 +303,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   homePauseSec: 8,
   tickerSec: 4,
   tickerPauseSec: 8,
+  personPhotoSec: 1,
   rec: { scope: "myCenter", includeHq: true, onlyEligible: true, hideEnded: false, collapseSeries: true, order: "list", max: 0 },
   freshDays: 7,
   blurStrength: 18,

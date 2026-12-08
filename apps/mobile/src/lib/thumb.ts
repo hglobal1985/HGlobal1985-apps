@@ -1,4 +1,5 @@
 import { PixelRatio } from "react-native";
+import { THUMB_AVATAR_WIDTH } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
 
 /**
@@ -29,4 +30,19 @@ export function useThumbAlpha(): (url: string, cssWidth: number) => string {
   const thumb = useThumb();
   const f = config.app.thumb?.format;
   return (url, cssWidth) => (f === "webp" || f === "avif" || f === "png" ? thumb(url, cssWidth) : url);
+}
+
+/**
+ * 圓形大頭照專用（杜杜龍 2026-12-08）：頭像在畫面上只有 52～72 點，抓 160×160 的小縮圖就夠（每張約 3～5KB，是 320 寬的四分之一）；
+ * 後端固定允許 160、正方形並以人臉為中心裁切，不必在設定頁勾選、也不影響其他卡片。頭像比 160 還大時照一般規則（useThumb）。
+ */
+export function useAvatarThumb(): (url: string, cssSize: number) => string {
+  const { config } = useUiConfig();
+  const thumb = useThumb();
+  const on = !!config.app.thumb?.enabled;
+  return (url, cssSize) => {
+    if (!on || !url.includes("/media/pub") || /[?&]w=/.test(url)) return url;
+    if (cssSize * Math.min(PixelRatio.get(), 2) * 0.9 > THUMB_AVATAR_WIDTH) return thumb(url, cssSize);
+    return `${url}${url.includes("?") ? "&" : "?"}w=${THUMB_AVATAR_WIDTH}&r=3`;
+  };
 }

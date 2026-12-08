@@ -860,6 +860,8 @@ export function thumbTransform(t: ThumbSettings, w: number): Record<string, unkn
   if (t.borderWidth) o.border = { color: t.borderColor, width: t.borderWidth };
   return o;
 }
+/** 圓形大頭照的小縮圖（杜杜龍 2026-12-08）：160×160 正方形、填滿裁切、以人臉為中心（找不到臉就取中央）；其餘調整（銳利化、亮度…）照設定頁。 */
+export const avatarTransform = (t: ThumbSettings, w: number): Record<string, unknown> => ({ ...thumbTransform({ ...t, height: 0, trim: 0, borderWidth: 0 }, w), height: w, fit: "cover", gravity: "face" });
 export const thumbOutput = (t: ThumbSettings): Record<string, unknown> => ({ quality: t.qualityLevel || t.quality, ...(t.anim ? {} : { anim: false }), ...(t.metadata !== "none" ? { metadata: t.metadata } : {}) });
 /** YouTube 教材沒有指定封面時的預設縮圖（杜杜龍 2026-11-25 全網新規則，取代 2026-11-22「完全移除 YouTube 抓封面」）：用 YouTube 自己的 16:9 縮圖。 */
 export const ytThumbOf = (type: string | null | undefined, ref: string | null | undefined) => (type === "youtube" && ref ? `https://i.ytimg.com/vi/${encodeURIComponent(ref)}/mqdefault.jpg` : null);
