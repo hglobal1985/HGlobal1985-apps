@@ -108,7 +108,7 @@ export function BottomBar() {
           const W = 170;
           const left = Math.max(8, Math.min(rowW - W - 8, cx - W / 2));
           return (
-            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.accent, borderColor: c.accentSoft }]}>
+            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.accent, borderColor: c.navPill }]}>
               <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
                 {hint.text}
               </AppText>
