@@ -2,7 +2,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { Button } from "@/ui/button";
 import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
-import { clearCoursesReset, consumeCoursesReset, onCoursesReset } from "@/lib/courses-reset";
+import { clearCoursesReset, consumeCoursesReset, onCoursesReset, setCoursesHome } from "@/lib/courses-reset";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
@@ -269,6 +269,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       resetAll();
     });
   }); // eslint-disable-line react-hooks/exhaustive-deps
+  // 告訴底部選單：課程主畫面現在是不是主頁（不是就顯示「再按一次返回主頁」提示，杜杜龍 2026-12-08）。
+  const homeKey = `${mode}|${center}|${searchOpen ? 1 : 0}|${selCats.join(",")}|${brandSel ?? ""}|${rankSel ?? ""}`;
+  const isHome = mode === "series" && center === ALL && !searchOpen && !selCats.length && !brandSel && !rankSel;
+  useEffect(() => {
+    if (!inStack) setCoursesHome(isHome, homeKey);
+  }, [inStack, isHome, homeKey]);
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
   const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂

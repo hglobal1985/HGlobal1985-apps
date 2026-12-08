@@ -25,6 +25,6 @@ export type NavTab = {
 
 /**
  * 底部選單上方的迷你新手提示（杜杜龍 2026-12-08）：App 在 lib/nav-tabs.tsx 選擇性提供 `useNavHint(pathname)`，
- * 回傳要指向哪個分頁（key）、文字、關掉（點任意處；下次仍會再提醒）與「不再提醒」；沒有提示回 null。
+ * 回傳要指向哪個分頁（key）、文字、關掉（點任意處含提示本身；下次仍會再提醒）；沒有提示回 null。何時永遠不再顯示由 App 自己決定。
  */
-export type NavHint = { key: string; text: string; dismiss: () => void; never: () => void };
+export type NavHint = { key: string; text: string; dismiss: () => void };
