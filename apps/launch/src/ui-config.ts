@@ -163,7 +163,13 @@ export function normalizeApp(raw: unknown): AppSettings {
     homePauseSec: num(r.homePauseSec, d.homePauseSec, 0, 120),
     tickerSec: num(r.tickerSec, d.tickerSec, 2, 60),
     tickerPauseSec: num(r.tickerPauseSec, d.tickerPauseSec, 0, 120),
-    personPhotoSec: num(r.personPhotoSec, d.personPhotoSec, 0, 30),
+    // 人物封面照輪播：每張停留「最短～最長」之間的隨機秒數（0.5 秒一格）；最長 0＝不輪播；最短不會超過最長。
+    ...(() => {
+      const half = (v: unknown, def: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(30, Math.max(0, Math.round(v * 2) / 2)) : def);
+      const max = half(r.personPhotoMaxSec, d.personPhotoMaxSec);
+      const min = Math.min(max, Math.max(max > 0 ? 0.5 : 0, half(r.personPhotoMinSec, d.personPhotoMinSec)));
+      return { personPhotoMinSec: min, personPhotoMaxSec: max };
+    })(),
     rec: {
       scope: rr.scope === "all" || rr.scope === "myCenter" ? rr.scope : d.rec.scope,
       includeHq: bool(rr.includeHq, d.rec.includeHq),
