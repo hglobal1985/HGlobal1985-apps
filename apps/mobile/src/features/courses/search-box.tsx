@@ -229,7 +229,7 @@ function WaveBars({ count = 9, height = 30, width = 5, gap = 5 }: { count?: numb
   );
 }
 
-/** 第二列的搜尋文字（固定顯示；點文字可編輯、✕ 清除並結束搜尋）。 */
+/** 第二列的搜尋文字（固定顯示；點文字可編輯、左邊 ✕ 清除並結束搜尋；錄音中「請說話…」紅字，杜杜龍 2026-12-08）。 */
 export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoice; value: string; onChange: (v: string) => void; onClear: () => void }) {
   const { c } = useTheme();
   const input = useRef<ElementRef<typeof TextInput>>(null);
@@ -239,21 +239,22 @@ export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoic
   const on = sv.voice.listening;
   return (
     <View style={[styles.field, { borderColor: c.accent, backgroundColor: c.surface, flex: undefined, width: "100%" }]}>
+      {/* ✕ 放在左邊（杜杜龍 2026-12-08）。 */}
+      <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋文字" onPress={() => (sv.voice.stop(), onClear())} hitSlop={6} style={styles.icon}>
+        <Ionicons name="close-circle" size={22} color={c.textMuted} />
+      </Pressable>
       <TextInput
         ref={input}
         value={value}
         editable={!on}
         onChangeText={onChange}
         placeholder={on ? "請說話…" : "點這裡輸入或修改搜尋文字"}
-        placeholderTextColor={c.textMuted}
+        placeholderTextColor={on ? c.danger : c.textMuted} // 錄音中「請說話…」用紅字明顯提醒（杜杜龍 2026-12-08）
         accessibilityLabel="搜尋文字"
         returnKeyType="search"
         autoCorrect={false}
-        style={[styles.input, type.body, { color: c.text, paddingHorizontal: space.md }, { outlineStyle: "none" } as object]}
+        style={[styles.input, type.body, { color: c.text, paddingLeft: space.xs, paddingRight: space.md }, on && { fontWeight: "700" }, { outlineStyle: "none" } as object]}
       />
-      <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋文字" onPress={() => (sv.voice.stop(), onClear())} hitSlop={6} style={styles.icon}>
-        <Ionicons name="close-circle" size={22} color={c.textMuted} />
-      </Pressable>
     </View>
   );
 }
