@@ -60,8 +60,8 @@ import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow
 
 const ALL = "";
 const MODE_KEY = "hglobal:learn:course-view-mode";
-const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v3"; // v3：預設改成「主題＋總結」都開（杜杜龍 2026-12-08），舊的選擇作廢
-const UNIT_FILTER_DEFAULT: UnitFilterValue = "speaker+summary";
+const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v4"; // v4：預設＝主題、總結打開，公司關閉（杜杜龍 2026-12-08），舊的選擇作廢
+const UNIT_FILTER_DEFAULT: UnitFilterValue = "speaker+summary+nocompany";
 const OLD_SPEAKER_KEY = "hglobal:learn:speaker-only";
 const GAP = space.md;
 
