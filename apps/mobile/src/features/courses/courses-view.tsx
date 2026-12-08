@@ -610,9 +610,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const edmShown = useMemo(() => {
     const k = q.trim().toLowerCase();
     const hit = k ? cm.edm.filter((x) => `${x.eventDate ?? ""} ${x.text ?? ""}`.toLowerCase().includes(k)) : cm.edm;
-    // AI 還沒辨識出活動日期的 EDM（剛上傳的）放最上面、最新上傳的在前（杜杜龍 2026-12-08）；其餘照原本順序（活動日期新到舊）。
-    const fresh = hit.filter((x) => !x.eventDate).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-    return fresh.length ? [...fresh, ...hit.filter((x) => x.eventDate)] : hit;
+    // 排序（杜杜龍 2026-12-08）：① AI 還沒辨識出活動日期的上傳 EDM 放最上面、最新上傳的在前；② 綁定課程的 EDM 照原本順序；
+    // ③ 已辨識出日期的依活動日期新到舊（辨識完成後新的日期也要排在前面，不能因為上傳順序掉到最後）。
+    const fresh = hit.filter((x) => !x.eventDate && !x.courseId).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    const linked = hit.filter((x) => !x.eventDate && x.courseId);
+    const dated = hit.filter((x) => x.eventDate).sort((a, b) => b.eventDate!.localeCompare(a.eventDate!));
+    return [...fresh, ...linked, ...dated];
   }, [cm.edm, q]);
   const centerHero =
     activeCenter !== ALL ? <CenterHero art={art} media={cm.carousel} stats={stats} title={centerTitle(activeCenter)} /> : undefined;
