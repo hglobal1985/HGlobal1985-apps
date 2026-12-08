@@ -7,6 +7,7 @@ import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
+import type { D1PreparedStatement } from "../d1.ts";
 import type { Ctx, Handler, Session } from "../api-core.ts";
 
 /** 人物照可以由誰上傳／修改／移除：超級管理員、能編輯課程的人（音檔編輯頁上傳人物照＝同一個功能），以及**已綁定這個分享者名字的會員本人**（杜杜龍 2026-12-07）。 */
@@ -400,6 +401,52 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([...results.map((r) => ctx.db.prepare("DELETE FROM sharer_photos WHERE id = ?").bind(r.id)), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k, id || "all")]);
       for (const r of results) for (const key of [r.photo_key, r.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
       return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/rename$/,
+    async (ctx) => {
+      // 分享者改名（杜杜龍 2026-12-08）：只有超級管理員（綁定的會員本人不能改）。一次改掉所有教材的分享者／其他分享者、
+      // 綁定、臨時網址、人物封面照（相簿裡的人物名稱跟著變），並記下改名紀錄讓舊的 /speaker 臨時網址照樣轉得到。
+      // 新名字已經是另一位分享者＝合併成同一人；兩邊綁定不同會員時不能合併。
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ from?: unknown; to?: unknown }>(ctx.req);
+      const from = String(b.from ?? "").trim();
+      const to = String(b.to ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+      if (!from || !to) fail(400, "invalid_input", "請輸入新的名字");
+      const fk = nameKey(from);
+      const tk = nameKey(to);
+      if (from === to) return { ok: true, lessons: 0 };
+      const [fl, tl] = await Promise.all([
+        ctx.db.prepare("SELECT member_sub, member_name FROM sharer_links WHERE name_key = ?").bind(fk).first<{ member_sub: string; member_name: string }>(),
+        fk === tk ? Promise.resolve(null) : ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(tk).first<{ member_sub: string }>(),
+      ]);
+      if (fl && tl && fl.member_sub !== tl.member_sub) fail(409, "sharer_conflict", `「${to}」已經綁定另一位會員，不能合併；請先解除其中一邊的綁定`);
+      const rows = (await ctx.db.prepare("SELECT id, sharer, extra_sharers FROM lessons WHERE sharer <> '' OR extra_sharers <> '[]'").all<{ id: string; sharer: string; extra_sharers: string }>()).results;
+      const stmts: D1PreparedStatement[] = [];
+      let n = 0;
+      for (const r of rows) {
+        const extra = parseExtraSharers(r.extra_sharers);
+        const hitMain = nameKey(r.sharer) === fk;
+        const hitExtra = extra.some((x) => nameKey(x.name) === fk);
+        if (!hitMain && !hitExtra) continue;
+        n++;
+        const next = extra.map((x) => (nameKey(x.name) === fk ? { ...x, name: to } : x));
+        stmts.push(ctx.db.prepare("UPDATE lessons SET sharer = ?, extra_sharers = ? WHERE id = ?").bind(hitMain ? to : r.sharer, hitExtra ? JSON.stringify(next) : r.extra_sharers, r.id));
+      }
+      stmts.push(ctx.db.prepare("UPDATE sharer_photos SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
+      if (fl && !tl) stmts.push(ctx.db.prepare("UPDATE OR REPLACE sharer_links SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
+      else if (fl) stmts.push(ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(fk)); // 同一位會員：留新名字那筆
+      if (fk !== tk) {
+        // 臨時網址：新名字還沒有代碼就沿用舊的；已經有就保留新名字的，舊網址靠改名紀錄轉過去。
+        stmts.push(ctx.db.prepare("UPDATE OR IGNORE sharer_codes SET name_key = ? WHERE name_key = ?").bind(tk, fk));
+        stmts.push(ctx.db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(fk, tk));
+        stmts.push(ctx.db.prepare("DELETE FROM sharer_key_moves WHERE old_key = ?").bind(tk)); // 改回舊名字時不要轉圈
+      }
+      stmts.push(audit(ctx.db, s.sub, "sharer.rename", "sharer", fk, `${from} → ${to}`));
+      for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
+      return { ok: true, lessons: n };
     },
   ],
   [
