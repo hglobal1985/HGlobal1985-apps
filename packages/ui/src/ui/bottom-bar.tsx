@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
@@ -68,15 +68,10 @@ export function BottomBar() {
   useNavTrack(pathname);
   const hint = useNavHint(pathname);
   const [rowW, setRowW] = useState(0);
-  const bubble = useRef<unknown>(null);
-  // 提示出現時，點螢幕任意處就關掉（網頁：不攔截那一下點擊，照常作用；點在提示本身不算）。
+  // 提示出現時，點螢幕任意處（包括提示本身）就關掉（網頁：不攔截那一下點擊，照常作用）。
   useEffect(() => {
     if (!hint || Platform.OS !== "web" || typeof document === "undefined") return;
-    const off = (e: Event) => {
-      const el = bubble.current as Element | null;
-      if (el && e.target instanceof Node && el.contains(e.target)) return;
-      hint.dismiss();
-    };
+    const off = () => hint.dismiss();
     document.addEventListener("pointerdown", off, true);
     return () => document.removeEventListener("pointerdown", off, true);
   }, [hint]);
@@ -110,20 +105,15 @@ export function BottomBar() {
           const i = shown.findIndex((t) => t.key === hint.key);
           if (i < 0) return null;
           const cx = ((i + 0.5) / n) * rowW;
-          const W = 230;
+          const W = 170;
           const left = Math.max(8, Math.min(rowW - W - 8, cx - W / 2));
           return (
-            <View ref={(r: unknown) => { bubble.current = r; }} style={[styles.hint, { left, width: W, backgroundColor: c.text }]} accessibilityRole="alert">
-              <AppText variant="callout" style={{ color: "#FFFFFF", fontWeight: "800", flex: 1 }} {...UI_ONLY}>
+            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.accentSoft, borderColor: c.accent }]}>
+              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
                 {hint.text}
               </AppText>
-              <Pressable accessibilityRole="button" accessibilityLabel="不再提醒" onPress={hint.never} hitSlop={6} style={[styles.hintBtn, { borderColor: "#FFFFFF" }]}>
-                <AppText variant="caption" style={{ color: "#FFFFFF", fontWeight: "800" }} {...UI_ONLY}>
-                  不再提醒
-                </AppText>
-              </Pressable>
-              <View style={[styles.hintArrow, { left: cx - left - 7, borderTopColor: c.text }]} />
-            </View>
+              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.accent }]} />
+            </Pressable>
           );
         })() : null}
         {shown.map((t) => {
@@ -188,8 +178,7 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 3, paddingBottom: 3, minHeight: navHeight },
   cell: { alignItems: "center", justifyContent: "center", gap: UI_SCALE > 1 ? 4 : 1, paddingVertical: UI_SCALE > 1 ? 6 : 3, paddingHorizontal: UI_SCALE > 1 ? 12 : 8, borderRadius: 16, minWidth: UI_SCALE > 1 ? 100 : 56 },
   cellElder: { paddingHorizontal: 6, paddingVertical: UI_SCALE > 1 ? 8 : 6, minWidth: UI_SCALE > 1 ? 110 : 66 },
-  hint: { position: "absolute", bottom: "100%", marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingLeft: 12, paddingRight: 8, borderRadius: 12, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 12, zIndex: 50 },
-  hintBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  hintArrow: { position: "absolute", bottom: -7, width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 7, borderLeftColor: "transparent", borderRightColor: "transparent" },
+  hint: { position: "absolute", bottom: "100%", marginBottom: 10, flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 12, zIndex: 50 },
+  hintArrow: { position: "absolute", bottom: -10, width: 0, height: 0, borderLeftWidth: 8, borderRightWidth: 8, borderTopWidth: 8, borderLeftColor: "transparent", borderRightColor: "transparent" },
   badge: { position: "absolute", top: -4, right: -12, minWidth: 16, height: 16, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: 3, alignItems: "center", justifyContent: "center" },
 });
