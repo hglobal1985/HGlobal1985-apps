@@ -21,7 +21,7 @@ function setup() {
 test("會長也可報名：開啟後會長不受獎銜限制，其他人仍依獎銜", async () => {
   const { call, login } = setup();
   const [admin, pres, silver] = await Promise.all(["demo-admin", "demo-president", "demo-silver"].map(login));
-  await call("PATCH", "/admin/courses/growth", { token: admin, body: { minRankCode: "diamond" } });
+  await call("PATCH", "/admin/courses/growth", { token: admin, body: { minRankCode: "Diamond" } });
   assert.equal((await call<CourseDetail>("GET", "/courses/growth", { token: pres })).data.eligible, false, "翡翠會長未達鑽石");
   assert.equal((await call("POST", "/orders", { token: pres, body: { courseIds: ["growth"] } })).status, 403);
   const c = (await call<CourseDetail>("PATCH", "/admin/courses/growth", { token: admin, body: { allowPresident: true } })).data;

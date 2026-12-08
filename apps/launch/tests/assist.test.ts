@@ -28,7 +28,7 @@ test("協助窗口：用本人 Token 轉給中央；非 200 當沒有權限；�
     if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [{ role: "super_admin" }], hglobal_verified: true, center: null });
     if (path.startsWith("/v1/eligibility/")) seen.push({ path, method: init?.method ?? "GET", auth: String((init?.headers as Record<string, string>)?.authorization ?? ""), body: String(init?.body ?? "") });
     if (path === "/v1/eligibility/assist/me") return helper ? ok({ is_helper: true, all: false, scopes: [{ type: "center", value: "新竹中心", source: "auto" }, { type: "upline_platinum", value: "王白金", source: "assigned" }] }) : ok({ is_helper: false, all: false, scopes: [] });
-    if (path.startsWith("/v1/eligibility/assist/members")) return helper ? ok({ members: [{ member_id: "m_a", display_name: "小安", legal_name: "陳小安", avatar_url: null, joined_at: "2026-12-01T10:00:00+08:00", education_center: "新竹中心", rank: "platinum", rank_label: "白金", job_title: ["講師"], upline_platinum: "王白金" }], next_cursor: "c2" }) : ok({ error: { code: "forbidden", message: "您不是會員資料協助窗口" } }, 403);
+    if (path.startsWith("/v1/eligibility/assist/members")) return helper ? ok({ members: [{ member_id: "m_a", display_name: "小安", legal_name: "陳小安", avatar_url: null, joined_at: "2026-12-01T10:00:00+08:00", education_center: "新竹中心", rank: "Platinum", rank_label: "白金", job_title: ["講師"], upline_platinum: "王白金" }], next_cursor: "c2" }) : ok({ error: { code: "forbidden", message: "您不是會員資料協助窗口" } }, 403);
     if (path === "/v1/eligibility/members/m_a/profile") return (init?.method ?? "GET") === "PUT" ? ok({ member_id: "m_a", fields: {}, changed: ["upline_platinum"] }) : ok({ member_id: "m_a", display_name: "小安", job_title: null });
     if (path === "/v1/eligibility/members/m_me/profile") return ok({ error: { code: "forbidden", message: "不能修改自己" } }, 403);
     if (path.startsWith("/v1/eligibility/staff")) return ok({ assignable_roles: [], members: [{ member_id: "m_new", display_name: "新會員", joined_at: "2026-12-09T09:00:00+08:00", education_center: null, roles: [] }], next_cursor: "n2" });
@@ -58,7 +58,7 @@ test("協助窗口：用本人 Token 轉給中央；非 200 當沒有權限；�
   const put = await call("PUT", "/assist/member/m_a", { upline_platinum: " 王白金 ", job_title: ["講師", "講師", ""], join_date: "2020-05-01" });
   assert.equal(put.status, 200);
   assert.deepEqual(JSON.parse(seen.filter((x) => x.method === "PUT").at(-1)!.body), { upline_platinum: "王白金", job_title: ["講師"], join_date: "2020-05-01" });
-  assert.equal((await call("PUT", "/assist/member/m_me", { rank: "platinum" })).status, 403, "不能改自己（中央擋下）");
+  assert.equal((await call("PUT", "/assist/member/m_me", { rank: "Platinum" })).status, 403, "不能改自己（中央擋下）");
   // 本名和其他欄位一起送（串接指令 2026-12-09.4）
   const n0 = seen.filter((x) => x.method === "PUT").length;
   await call("PUT", "/assist/member/m_a", { upline_platinum: "王白金", legal_name: " 王小安 " });

@@ -20,13 +20,13 @@ test("U40 播放清單影片標題判讀：日期、名稱（沒有適當名稱�
   assert.equal(p("20220924U40 不一樣的安麗").name, "不一樣的安麗");
   assert.equal(p("20240615-U40創客九力").name, "");
   const r = p("2025/11/1 蘇致豪翡翠、魏程緯白金、主持黃子芯（2025寰宇U40創業學院）");
-  assert.deepEqual([r.date, r.name, r.speaker, r.rank], ["2025-11-01", "蘇致豪翡翠、魏程緯白金", "蘇致豪", "emerald"]);
+  assert.deepEqual([r.date, r.name, r.speaker, r.rank], ["2025-11-01", "蘇致豪翡翠、魏程緯白金", "蘇致豪", "Emerald"]);
   const r2 = p("2025/7/5 Nikki F白金、陳泰榮EDC、主持ViVi（2025寰宇U40創業學院）");
-  assert.deepEqual([r2.speaker, r2.rank], ["Nikki", "f_platinum"]);
+  assert.deepEqual([r2.speaker, r2.rank], ["Nikki", "Founders_Platinum"]);
   const r3 = p("2025/5/3彭炫中白金、李育霖翡翠、主持潘佳琪（2025寰宇U40創業學院）");
-  assert.deepEqual([r3.date, r3.speaker, r3.rank], ["2025-05-03", "彭炫中", "platinum"]);
-  assert.equal(p("2025/2/15劉愛梅藍寶石、黃美蓁鑽石、主持巧茹（2025寰宇U40創業學院）").rank, "sapphire");
-  assert.equal(p("2025/4/5陳宜觀F白金、吳佳諺鑽石、主持姿婷（2025寰宇U40創業學院）").rank, "f_platinum");
+  assert.deepEqual([r3.date, r3.speaker, r3.rank], ["2025-05-03", "彭炫中", "Platinum"]);
+  assert.equal(p("2025/2/15劉愛梅藍寶石、黃美蓁鑽石、主持巧茹（2025寰宇U40創業學院）").rank, "Sapphire");
+  assert.equal(p("2025/4/5陳宜觀F白金、吳佳諺鑽石、主持姿婷（2025寰宇U40創業學院）").rank, "Founders_Platinum");
   assert.equal(p("➍工作熱忱由自己建立～總結王老師（2024/02/03 U40潮流創業）").name, "工作熱忱由自己建立～總結王老師");
 });
 

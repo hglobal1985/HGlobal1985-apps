@@ -273,3 +273,11 @@
 - 服務 Token 照舊（中央不開簽章式呼叫）：同一個執行個體重複使用到剩 30 秒才換、同時的查詢共用同一次換發（`packages/server-shared/src/central-service.ts`）。
 - **分段量測**：換 Token 與 `members/lookup` 每次都在伺服器紀錄寫一行 `central-timing <路徑> total=<我們等的毫秒> central=<中央處理毫秒>[ cold]`（取自中央回應的 `Server-Timing`），**只記數字與路徑，不記會員資料**。在 Cloudflare Workers Observability 用 `central-timing` 搜尋，就能分辨慢在中央處理還是網路。
 - 測試：`apps/launch/tests/handoff-2026-12-09-9.test.ts`。
+
+## 獎銜代碼＝官方英文名稱（串接指令 2026-12-09.11、檢查清單第 62 項，杜杜龍 2026-12-08）
+- 中央的獎銜代碼改成官方英文名稱、單字用底線（`Bronze`、`Founders_Platinum`、`GAR_Executive_Diamond`、`Percent_12_Basic`；「無」仍是 `none`），回應一律是新代碼，大小寫有分別、比對不轉小寫。
+- 本站存過代碼的地方已由 migration `0187_rank_codes_official.sql` 一次換掉：獎銜表 `ranks`（名稱、順序不變）、`courses.min_rank_code`、`sessions.rank_code`、`lessons.sharer_rank`、`lessons.extra_sharers` JSON、`album_permissions.upload_min_rank`、`review_log`（獎銜審核紀錄）。**新增任何存獎銜代碼的欄位，都要存中央給的新代碼。**
+- 收到舊代碼（舊版 App、舊網址）一律先過 `currentRankCode()`（`apps/launch/src/rank-codes.ts`，對照表與中央相同）再存；程式裡不寫死獎銜代碼，唯一例外是「鑽石免費」的 `DIAMOND = "Diamond"` 與本機測試身分。
+- 中文名稱用本站 `ranks` 表（跟中央同步）；前台若要英文名稱，用中央給的 `label_en`／`rank_label_en`，不要自己把代碼轉成文字。
+- `syncRanks` 防呆：中央沒有的舊代碼若名稱撞到新代碼，名稱後面加「（舊代碼）」，避免整批同步失敗（改代碼前就是因為撞名稱，本站獎銜表一直沒跟上）。
+- 測試：`apps/launch/tests/rank-codes-migration.test.ts`。

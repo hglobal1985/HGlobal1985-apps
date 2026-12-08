@@ -239,7 +239,8 @@ export async function syncRanks(db: D1Database, opts: Map<string, string>, local
     ...list.map(([code, label], i) =>
       db.prepare("INSERT INTO ranks (code, name, sort_order) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order").bind(code, label.slice(0, 40), (i + 1) * 10),
     ),
-    db.prepare("UPDATE ranks SET sort_order = 1000000 - sort_order, name = substr(name, instr(name, char(1)) + 1) WHERE sort_order < 0"),
+    // 舊代碼的名稱若已被中央的新代碼用掉（例如代碼改名），在名稱後面加上（舊代碼）避免撞名稱唯一限制而整批失敗。
+    db.prepare("UPDATE ranks SET sort_order = 1000000 - sort_order, name = substr(name, instr(name, char(1)) + 1) || CASE WHEN EXISTS (SELECT 1 FROM ranks r WHERE r.sort_order > 0 AND r.name = substr(ranks.name, instr(ranks.name, char(1)) + 1)) THEN '（' || code || '）' ELSE '' END WHERE sort_order < 0"),
   ]);
   return true;
 }

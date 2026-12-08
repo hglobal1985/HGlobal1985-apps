@@ -32,8 +32,8 @@ test("獎銜定義全站只問一次；回應帶中央呼叫計時；職務過�
       return ok({ member_id: "m_swr", roles: roles.map((role) => ({ role })), hglobal_verified: true, center: null });
     }
     if (path === "/v1/me/profile") return ok({ fields: { display_name: { value: "會員" } } });
-    if (path === "/v1/me/amway") return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" } } });
-    if (path === "/v1/amway/field-definitions") return ok([{ key: "rank", options: [{ value: "gold", label: "金牌", badge_url: null, badge: null }] }]);
+    if (path === "/v1/me/amway") return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "Gold_Producer" } } });
+    if (path === "/v1/amway/field-definitions") return ok([{ key: "rank", options: [{ value: "Gold_Producer", label: "金牌", badge_url: null, badge: null }] }]);
     if (path.startsWith("/v1/vocab")) return ok({ suggestions: [] });
     return new Response("{}", { status: 404 });
   });

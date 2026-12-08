@@ -87,8 +87,8 @@ test("單字搜尋直接問中央；修改別人資料轉送本人 Token、錯�
   assert.equal(res.status, 200);
   assert.ok(seen.some((x) => x.includes("q=")));
   assert.ok(((await res.json()) as { members: { memberId: string }[] }).members.some((m) => m.memberId === "m_xu"));
-  assert.equal((await call("PUT", "/staff-roles/member/m_xu", { rank: "diamond", job_title: " 講師 " })).status, 200);
-  assert.deepEqual(JSON.parse(seen.at(-1)!), { rank: "diamond", job_title: "講師" });
+  assert.equal((await call("PUT", "/staff-roles/member/m_xu", { rank: "Diamond", job_title: " 講師 " })).status, 200);
+  assert.deepEqual(JSON.parse(seen.at(-1)!), { rank: "Diamond", job_title: "講師" });
   assert.equal((await call("PUT", "/staff-roles/member/m_xu", {})).status, 422);
   putStatus = 422;
   const bad = await call("PUT", "/staff-roles/member/m_xu", { rank: "zzz" });

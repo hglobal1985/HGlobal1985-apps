@@ -98,7 +98,7 @@ test("獎銜不足、下架課程不能領；管理員可調整獎銜限制", as
   const silver = await login("demo-silver");
   const admin = await login("demo-admin");
   assert.equal((await call("POST", "/orders", { token: silver, body: { courseIds: ["growth"] } })).status, 403);
-  const patched = await call<CourseDetail>("PATCH", "/admin/courses/growth", { token: admin, body: { minRankCode: "silver" } });
+  const patched = await call<CourseDetail>("PATCH", "/admin/courses/growth", { token: admin, body: { minRankCode: "Silver_Producer" } });
   assert.equal(patched.data.minRank.name, "銀章");
   assert.equal((await call("POST", "/orders", { token: silver, body: { courseIds: ["growth"] } })).status, 200);
   await call("PATCH", "/admin/courses/talk", { token: admin, body: { status: "draft" } });

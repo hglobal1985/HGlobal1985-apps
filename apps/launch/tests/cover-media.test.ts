@@ -265,7 +265,7 @@ test("相簿權限：獎銜達標可上傳、資料夾設定優先於類別、�
   assert.equal(idx.groups.find((g) => g.id === "block")!.folders[0]!.canEdit, true);
   // 資料夾設成很高的獎銜：優先於類別，會員不能上傳
   await call("PUT", "/admin/albums/permission", { token: admin, json: { key: "group:block", uploadMinRank: "none" } });
-  await call("PUT", "/admin/albums/permission", { token: admin, json: { key: "block:bx", uploadMinRank: "diamond" } });
+  await call("PUT", "/admin/albums/permission", { token: admin, json: { key: "block:bx", uploadMinRank: "Diamond" } });
   assert.equal((await up(stu)).status, 403, "資料夾自己的設定優先於類別");
   await call("PUT", "/admin/albums/permission", { token: admin, json: { key: "block:bx", uploadMinRank: null } });
   assert.equal((await up(stu)).status, 200, "清掉資料夾設定＝沿用類別");

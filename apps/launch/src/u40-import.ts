@@ -12,7 +12,7 @@ import { readPlaylist } from "./imports.ts";
 const SERIES_WORDS = ["你所不知道的安麗", "你不知道的安麗", "致富的黃金八法", "成功的八大習慣", "創玩家創玩計畫", "AI知識變現術", "視野造就財富", "創玩家培訓", "創業家培訓", "創玩計劃", "創玩計畫", "你的收入該升級了", "創業學院", "創客九力", "系統複製", "潮流創業", "U40"];
 const CN = "一二三四五六七八九十";
 const RANKS: [RegExp, string][] = [
-  [/F\s*白金$/i, "f_platinum"], [/F\s*鑽石$/i, "f_diamond"], [/F\s*翡翠$/i, "f_emerald"], [/白金$/, "platinum"], [/鑽石$/, "diamond"], [/翡翠$/, "emerald"], [/EDC$/i, "exec_diamond"], [/明珠$/, "pearl"], [/藍寶石$/, "sapphire"],
+  [/F\s*白金$/i, "Founders_Platinum"], [/F\s*鑽石$/i, "Founders_Diamond"], [/F\s*翡翠$/i, "Founders_Emerald"], [/白金$/, "Platinum"], [/鑽石$/, "Diamond"], [/翡翠$/, "Emerald"], [/EDC$/i, "Executive_Diamond"], [/明珠$/, "Pearl"], [/藍寶石$/, "Sapphire"],
 ];
 
 export type ParsedTitle = { date: string | null; name: string; seq: number | null; speaker: string; rank: string };

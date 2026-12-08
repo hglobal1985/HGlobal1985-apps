@@ -14,7 +14,7 @@ test("課程卡的主講人、獎銜、職稱、無主講人欄位已刪除（�
   const cols = (await db.prepare("SELECT name FROM pragma_table_info('courses')").all<{ name: string }>()).results.map((r) => r.name);
   for (const c of ["teacher", "teacher_rank", "teacher_title", "no_speaker"]) assert.ok(!cols.includes(c), `courses 不應該再有 ${c}`);
 
-  const a = await call("POST", "/admin/courses", token, { title: "脂肪對身體的影響", noSpeaker: true, teacher: "王大明", teacherTitle: "講師", teacherRank: "gold" });
+  const a = await call("POST", "/admin/courses", token, { title: "脂肪對身體的影響", noSpeaker: true, teacher: "王大明", teacherTitle: "講師", teacherRank: "Gold_Producer" });
   assert.equal(a.status, 200);
   assert.equal(a.data.speaker, "");
   for (const k of ["teacher", "teacherRank", "teacherTitle", "noSpeaker"]) assert.equal(k in a.data, false);

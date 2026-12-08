@@ -27,7 +27,7 @@ test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會�
     const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
     if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
     if (url.endsWith("/v1/me/amway")) return amwayDown ? Promise.resolve(new Response("{}", { status: 503 })) : ok(amway);
-    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "gold", label: "金章" }] }]);
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "Gold_Producer", label: "金章" }] }]);
     if (url.endsWith("/v1/me/profile")) return ok({ fields: { display_name: { value: "新會員" }, legal_name: { value: legalName } }, info: { google_email: "g@example.com" } });
     if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: "m_new", roles: [], hglobal_verified: false, center: null });
     if (url.includes("/v1/vocab/suggestions")) return ok({ suggestions: [] });
@@ -47,7 +47,7 @@ test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會�
   assert.ok(((await me("?fresh=1")).profileMissing ?? []).length > 0);
 
   // ③ 會員中心審核通過獎銜後：一般請求可能還是舊的快取，fresh=1 一定拿到最新
-  amway = { enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } };
+  amway = { enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "Gold_Producer" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } };
   const fresh = await me("?fresh=1");
   assert.equal(fresh.rankLabel, "金章");
   assert.deepEqual(fresh.profileMissing ?? [], []);
@@ -101,8 +101,8 @@ test("會員編號預設空白、必填：中央 customized 為 false 時畫面�
     const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
     if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
     if (url.endsWith("/v1/me/profile")) return ok({ fields: { legal_name: { value: "王小明" }, member_number: { value: [{ country: "TW", number: "TW0112342" }], ...(customized === undefined ? {} : { customized }) } }, info: {} });
-    if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } });
-    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "gold", label: "金章" }] }]);
+    if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "Gold_Producer" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } });
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "Gold_Producer", label: "金章" }] }]);
     if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: "m_n", roles: [], hglobal_verified: false, center: null });
     if (url.includes("/v1/vocab/suggestions")) return ok({ suggestions: [] });
     return Promise.resolve(new Response("{}", { status: 404 }));

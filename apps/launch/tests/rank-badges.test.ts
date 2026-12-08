@@ -12,13 +12,13 @@ test("中央徽章資料解析：只收 https 完整網址與完整範圍，沒�
   const m = parseRankBadges([
     { key: "rank", options: [
       { value: "none", label: "無", badge_url: null, badge: null },
-      { value: "diamond", label: "鑽石", badge_url: "https://id.hglobal1985.com/badges/diamond.png?v=1", badge: { width: 380, height: 720, art_top: 137, art_bottom: 593 } },
+      { value: "Diamond", label: "鑽石", badge_url: "https://id.hglobal1985.com/badges/diamond.png?v=1", badge: { width: 380, height: 720, art_top: 137, art_bottom: 593 } },
       { value: "bad1", label: "x", badge_url: "http://insecure/x.png", badge: { width: 380, height: 720, art_top: 1, art_bottom: 2 } },
       { value: "bad2", label: "y", badge_url: "https://ok/y.png", badge: { width: 380, height: 0, art_top: 1, art_bottom: 2 } },
     ] },
   ]);
   assert.equal(m.get("none"), null);
-  assert.deepEqual(m.get("diamond"), { url: "https://id.hglobal1985.com/badges/diamond.png?v=1", width: 380, height: 720, top: 137, bottom: 593 });
+  assert.deepEqual(m.get("Diamond"), { url: "https://id.hglobal1985.com/badges/diamond.png?v=1", width: 380, height: 720, top: 137, bottom: 593 });
   assert.equal(m.get("bad1"), null);
   assert.equal(m.get("bad2"), null);
 });
@@ -34,11 +34,11 @@ test("/me：徽章用中央給的網址與圖案範圍；中央說沒有徽章�
     const p = b64({ iss: ISS, aud: ISS, app_id: "learn", sub, exp: now + 600 });
     return `${h}.${p}.${createSign("RSA-SHA256").update(`${h}.${p}`).sign(privateKey).toString("base64url")}`;
   };
-  let rankValue = "diamond";
+  let rankValue = "Diamond";
   const defsDown = false;
   const options = [
     { value: "none", label: "無", badge_url: null, badge: null },
-    { value: "diamond", label: "鑽石", badge_url: "https://id.hglobal1985.com/badges/diamond.png?v=3", badge: { width: 380, height: 720, art_top: 137, art_bottom: 593 } },
+    { value: "Diamond", label: "鑽石", badge_url: "https://id.hglobal1985.com/badges/diamond.png?v=3", badge: { width: 380, height: 720, art_top: 137, art_bottom: 593 } },
   ];
   setCentralFetch((url) => {
     const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));

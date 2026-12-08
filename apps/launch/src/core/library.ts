@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：我的書櫃（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { currentRankCode } from "../rank-codes.ts";
 import { HQ_UNIT, UNCATEGORIZED, type AttachmentType, type LibraryItem, type LibraryMine, LIBRARY_KEY_BADGES, VIEW_SCOPES, ZONES, UPGRADING_MSG } from "../contract.ts";
 import { checkPasswordInput, expiresAt, hashPassword, libraryNumber, pwActive } from "../library.ts";
 import { memberNumberOf, centralAddJobTitle, centerKey, centerList, rankOptionList, centralSuggest } from "../central.ts";
@@ -135,8 +136,9 @@ export async function courseFields(ctx: Ctx, body: Record<string, unknown>, crea
     sets.push(["theme", body.theme]);
   }
   if (body.minRankCode !== undefined) {
-    if (typeof body.minRankCode !== "string" || !(await ranks(ctx.db)).has(body.minRankCode)) fail(400, "invalid_rank", "獎銜不存在");
-    sets.push(["min_rank_code", body.minRankCode]);
+    const code = typeof body.minRankCode === "string" ? currentRankCode(body.minRankCode) : ""; // 舊代碼自動換成新代碼（2026-12-09.11）
+    if (!code || !(await ranks(ctx.db)).has(code)) fail(400, "invalid_rank", "獎銜不存在");
+    sets.push(["min_rank_code", code]);
   }
   if (body.status !== undefined) {
     if (body.status !== "draft" && body.status !== "published" && body.status !== "archived") fail(400, "invalid_status", "狀態不正確");

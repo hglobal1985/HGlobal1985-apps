@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { currentRankCode } from "../rank-codes.ts";
 import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
 import { libraryNumber } from "../library.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
@@ -328,7 +329,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   const sharerTitle = text(body.sharerTitle, 50);
   if (sharerTitle !== undefined) sets.push(["sharer_title", sharerTitle]);
   if (sharerTitle) await noteJobTitle(ctx, sharerTitle);
-  const sharerRank = text(body.sharerRank, 40);
+  const sharerRank = ((r) => (r === undefined ? r : currentRankCode(r)))(text(body.sharerRank, 40)); // 舊代碼自動換成新代碼（2026-12-09.11）
   if (sharerRank !== undefined) {
     await assertCentralRank(ctx, sharerRank);
     sets.push(["sharer_rank", sharerRank]);
@@ -340,7 +341,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     for (const x of list as { name?: unknown; rank?: unknown; title?: unknown }[]) {
       const name = text(x?.name, 60) ?? "";
       if (!name) continue;
-      const rank = text(x?.rank, 40) ?? "";
+      const rank = currentRankCode(text(x?.rank, 40) ?? "");
       const title = text(x?.title, 50) ?? "";
       await assertCentralRank(ctx, rank);
       if (title) await noteJobTitle(ctx, title);
