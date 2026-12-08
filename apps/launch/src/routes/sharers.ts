@@ -6,6 +6,7 @@ import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
+import { isTextAvatar } from "../core/text-avatar.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import type { D1PreparedStatement } from "../d1.ts";
@@ -143,13 +144,17 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
-      const [rank, card, avatar] = await Promise.all([
+      const [rank, card, avatarRaw] = await Promise.all([
         sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
         sub ? lookupMemberCard(secret, sub) : null,
         profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
       ]);
       // 沒有會員頭像（沒綁定、或會員沒設頭像）就用人物封面照（杜杜龍 2026-12-07）。
-      const all = keys.size ? await sharerPhotos(ctx.db, [...keys]) : null;
+      const [all, textAvatar] = await Promise.all([keys.size ? sharerPhotos(ctx.db, [...keys]) : null, isTextAvatar(avatarRaw)]);
+      // 文字大頭照（Google 沒放照片時自動產生的彩色底＋名字，例如「H」）：這個人已經有上傳的人物照，就永遠不用它（杜杜龍 2026-12-08），
+      // 頁首改用人物照輪播、彈出視窗也不列；完全沒有照片的人才照舊顯示。
+      const hasPhotos = !!all && [...keys].some((k) => all.get(k)?.urls?.length);
+      const avatar = textAvatar && hasPhotos ? "" : avatarRaw;
       const pm = avatar ? null : all;
       const photo = pm ? ([...keys].map((k) => pm.get(k)?.url).find(Boolean) ?? null) : null;
       // 頁首用人物封面照時，把這個人全部的人物照一起回（杜杜龍 2026-12-08：多張就輪播）；用會員頭像時是空的。

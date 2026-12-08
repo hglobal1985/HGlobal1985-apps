@@ -5,6 +5,7 @@
  */
 import type { MuxStats, StatBlock } from "./contract.ts";
 import type { Env } from "./d1.ts";
+import { countryLabel } from "./country-name.ts";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -170,7 +171,7 @@ export async function collectCfStats(env: Env): Promise<MuxStats> {
       };
     }),
     // ================= 常看 =================
-    zoneTop("cf_country", "國家／地區（近 30 天）", "more"),
+    zoneTop("cf_country", "國家／地區（近 30 天）", "more", countryLabel), // 國碼補中文（杜杜龍 2026-12-08）
     zoneTop("cf_device", "手機或電腦（近 30 天）", "more", (v) => DEVICE[v] ?? (v || "（未知）")),
     rumTop("cf_pages", "最常被打開的網頁（瀏覽器版）", "more", "pages"),
     zoneTop("cf_paths", "最常被呼叫的功能（含 App）", "more", (v) => v || "/", "近 30 天請求次數；/api/v2/… 是 App 與網頁讀寫資料的功能，/cdn-cgi/rum 是流量統計本身。"),
@@ -221,7 +222,7 @@ export async function collectCfStats(env: Env): Promise<MuxStats> {
     }),
     // ================= 進階（少用）=================
     rumTop("cf_ref", "來源網站（瀏覽器版）", "advanced", "ref", (v) => v || "（直接輸入網址或從 App 開啟）"),
-    rumTop("cf_rcountry", "網頁瀏覽：國家／地區", "advanced", "rcountry"),
+    rumTop("cf_rcountry", "網頁瀏覽：國家／地區", "advanced", "rcountry", countryLabel),
     rumTop("cf_rdevice", "網頁瀏覽：手機或電腦", "advanced", "rdevice", (v) => DEVICE[v] ?? (v || "（未知）")),
     zoneTop("cf_status", "回應結果（狀態碼）", "advanced", (v) => ({ "200": "200 成功", "204": "204 成功（無內容）", "206": "206 部分內容（影音）", "301": "301 轉址", "302": "302 轉址", "304": "304 未變更", "400": "400 請求有誤", "401": "401 未登入", "403": "403 沒有權限", "404": "404 找不到", "409": "409 衝突", "429": "429 太頻繁", "500": "500 伺服器錯誤" })[v] ?? v),
     zoneTop("cf_method", "請求方式", "advanced", (v) => ({ GET: "GET 讀取", POST: "POST 新增", PUT: "PUT 取代", PATCH: "PATCH 修改", DELETE: "DELETE 刪除", HEAD: "HEAD 檢查" })[v] ?? v),

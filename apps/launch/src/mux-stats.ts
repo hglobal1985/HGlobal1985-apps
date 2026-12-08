@@ -7,6 +7,7 @@
 import type { StatBlock, MuxStats } from "./contract.ts";
 import type { Env } from "./d1.ts";
 import { MuxApiError, muxGetJson } from "./mux.ts";
+import { countryLabel } from "./country-name.ts";
 
 /** Mux 免費方案每月的影片傳輸額度（分鐘）；實際額度以你的 Mux 方案為準。 */
 export const FREE_DELIVERY_MINUTES = 100_000;
@@ -151,7 +152,7 @@ export async function collectMuxStats(env: Env): Promise<MuxStats> {
       block(`dim_${dim}`, dim === "operating_system" ? "作業系統分布（近 30 天）" : dim === "browser" ? "瀏覽器分布（近 30 天）" : "國家／地區分布（近 30 天）", "advanced", true, async () => {
         const rows = await breakdown(env, "views", dim, 30, 8);
         const max = Math.max(1, ...rows.map((r) => num(r.views) || num(r.value)));
-        return { bars: rows.map((r) => ({ label: String(r.field ?? "（未知）"), value: num(r.views) || num(r.value), max, text: `${fmt(num(r.views) || num(r.value))} 次` })) };
+        return { bars: rows.map((r) => ({ label: dim === "country" ? countryLabel(r.field == null ? "" : String(r.field)) : String(r.field ?? "（未知）"), value: num(r.views) || num(r.value), max, text: `${fmt(num(r.views) || num(r.value))} 次` })) };
       }),
     ),
     block("errors", "播放錯誤（近 7 天）", "advanced", true, async () => {

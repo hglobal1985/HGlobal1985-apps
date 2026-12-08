@@ -20,11 +20,11 @@ export function RowThumb({ url, courseId, minutes, fileBytes, locked, lockLabel,
   return (
     <View style={[ROW_THUMB_STYLE, style]}>
       {url ? <CoverFill uri={direct ? url : thumb(resolveUrl(url), 120)} /> : <CardThumb kind="course" id={courseId} />}
-      {locked ? <ThumbLock size={lockLabel ? 22 : 26} label={lockLabel} /> : null}
+      {locked ? <ThumbLock size={lockLabel ? 22 : 26} label={lockLabel} reserveLeft={completed ? 18 : 0} /> : null}
       {children}
       {marks?.length ? <ThumbCornerMark kinds={marks} /> : null}
       {completed ? <ThumbDone /> : null}
-      {!locked && minutes ? <ThumbDuration minutes={minutes} /> : !locked && fileBytes ? <ThumbDuration text={sizeText(fileBytes)} /> : null}
+      {!locked && minutes ? <ThumbDuration minutes={minutes} reserveLeft={completed ? 18 : 0} /> : !locked && fileBytes ? <ThumbDuration text={sizeText(fileBytes)} reserveLeft={completed ? 18 : 0} /> : null /* 有綠勾勾時字往右讓開（杜杜龍 2026-12-08） */}
     </View>
   );
 }
