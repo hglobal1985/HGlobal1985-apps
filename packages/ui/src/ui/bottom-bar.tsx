@@ -112,7 +112,7 @@ export function BottomBar() {
               <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
                 {hint.text}
               </AppText>
-              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.accent }]} />
+              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.navPill }]} />
             </Pressable>
           );
         })() : null}

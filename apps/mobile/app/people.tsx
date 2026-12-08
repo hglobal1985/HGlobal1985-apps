@@ -9,6 +9,7 @@ import { recallPerson, rememberPerson } from "@/features/people/people-codes";
 import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/people/people-rows";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import { MemberHeader } from "@/features/member-header";
+import { AvatarPopover } from "@/features/people/avatar-popover";
 import { PageHeader } from "@/features/page-header";
 import { conditionText } from "@/features/achievements/text";
 import { dateOnly } from "@/features/format";
@@ -35,6 +36,9 @@ type Person = {
   avatar: string | null;
   /** 頁首用人物封面照時，這個人全部的人物照（多張就輪播，杜杜龍 2026-12-08）；用會員頭像時是空的。 */
   photos?: string[];
+  /** 點頭像彈出的小視窗（杜杜龍 2026-12-08）：會員頭像＋所有已裁切的人物照；albumFolder＝相簿裡他的資料夾。 */
+  avatarPhotos?: string[];
+  albumFolder?: string | null;
   /** 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）；讀不到的項目是 null。 */
   card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null;
   self: boolean;
@@ -57,6 +61,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const { data, error, loading, reload } = useApi<Person & Choices>(member && q ? `/people?${q}` : null);
   const lay = useLayout();
   const [ach, setAch] = useState<Ach | null>(null);
+  const [avOpen, setAvOpen] = useState(false);
   const [tab, setTab] = useState<"sharer" | "learn" | "lists" | "comments" | "badges">("sharer");
   // 網址列改成這個人的網址（會員編號或 speaker 臨時網址），不留 /people?name=…（杜杜龍 2026-12-06 回報網址不正確）。
   useEffect(() => {
@@ -101,7 +106,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
-      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} /> : null}
+      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} /> : null}
+      {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
       {data.title ? <AppText variant="callout" tone="muted">{`職稱：${data.title}`}</AppText> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
