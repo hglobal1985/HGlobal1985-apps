@@ -17,7 +17,7 @@ import { fitFontSize } from "@/ui/course-cover";
 import { ELDER_FIELD } from "@/ui/elder-controls";
 import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
-import { lockReason } from "@/features/courses/lock-reason";
+import { lockReason, unlockLabel } from "@/features/courses/lock-reason";
 import { ElderThumbDuration } from "./elder-duration";
 import { TileCover } from "@/features/courses/series-tile";
 import { ElderCenterPage } from "./elder-center";
@@ -434,7 +434,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
   const h = Math.round((w * 4) / 3);
   const date = !lesson.showLessonDates ? "" : lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
   const cover = lesson.coverUrl || course.coverUrl || course.edmUrl;
-  const status = lesson.completed ? "已完成" : !lesson.ready ? "敬請期待" : locked ? lockReason(course, !!member) : "";
+  const status = lesson.completed ? "已完成" : !lesson.ready ? "敬請期待" : ""; // 鎖住的字改在縮圖鎖頭下方（杜杜龍 2026-12-08）
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${lesson.title}，${course.title}`} onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))} style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.85 : 1 }]}>
       <View style={[styles.thumb, { width: w, height: h, backgroundColor: c.surfaceMuted }]}>
@@ -446,8 +446,7 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
             <Image source={{ uri: thumb(resolveUrl(cover), w * 2) }} style={{ width: w, height: h }} resizeMode="cover" />
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
-        {locked ? <ThumbLock size={Math.round(w * 0.4)} /> : null}
-        <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} />
+        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} />}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" style={{ fontWeight: "800" }}>

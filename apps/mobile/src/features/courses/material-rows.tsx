@@ -1,3 +1,4 @@
+import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
@@ -66,6 +67,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       direct={cover === thumbUrl}
       courseId={course.id}
       locked={lesson.locked}
+      lockLabel={unlockLabel(course)}
       minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
       fileBytes={!lesson.full && lesson.ready ? lesson.fileBytes : 0}
       style={{ alignSelf: "flex-start", marginTop: 2 }}

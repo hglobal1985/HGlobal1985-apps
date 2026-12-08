@@ -131,47 +131,81 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
 }
 export type SearchVoice = ReturnType<typeof useSearchVoice>;
 
-/** 右邊「全部｜列表｜人物｜分類」按鈕組的寬度（4 顆 44＋框線；人物 2026-12-07 加入）：搜尋鈕展開時要讓出的位置。 */
-export const GROUP_W = 44 * 4 + 3;
-
 /**
  * 第一列的搜尋按鈕（只有按鈕，沒有輸入欄；格式與右邊按鈕組一致：圖示＋9px 小字）。
- * 平常寬 44、與右邊三顆靠左黏在一起；按下（active：聽的時候或搜尋進行中）＝絲滑地伸長到整列剩下的寬度，右邊三顆被推到靠右；
- * 聽的時候伸長的按鈕裡有音波高低動畫（`useVoice` 的 levels）。收起（✕）時反向滑回。
+ * 平常寬 44、與右邊按鈕組靠左黏在一起。
+ * **聽的時候（杜杜龍 2026-12-08 選方案三-B）**：按鈕不再伸長（以前伸長後右邊按鈕組一多，音波就被擠到看不到），
+ * 改成同樣大小的紅色停止鈕＋外圈一圈圈擴散的「呼吸光環」＋「停止」字下方一排小音波；與右邊按鈕組分開一點，光環才看得到。
  */
-export function SearchButton({ sv, active, rowWidth, groupW = GROUP_W }: { sv: SearchVoice; active: boolean; rowWidth: number; /** 右邊按鈕組的寬度（多一顆「中心」時要加寬）。 */ groupW?: number }) {
+export function SearchButton({ sv, active }: { sv: SearchVoice; active: boolean }) {
   const { c } = useTheme();
   const on = sv.voice.listening;
-  const p = useRef(new Animated.Value(0)).current; // 0＝縮著（與右邊黏在一起）、1＝伸長
-  const full = Math.max(44, rowWidth - groupW - space.sm);
+  const p = useRef(new Animated.Value(0)).current; // 0＝與右邊黏在一起、1＝分開一點（聽的時候）
   useEffect(() => {
-    Animated.timing(p, { toValue: active && rowWidth ? 1 : 0, duration: 320, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-  }, [active, rowWidth, p]);
+    Animated.timing(p, { toValue: active ? 1 : 0, duration: 220, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
+  }, [active, p]);
   const joined = !active; // 縮著時右側直角、無右框線，與右邊按鈕組連成一體
   return (
-    <Animated.View style={{ width: p.interpolate({ inputRange: [0, 1], outputRange: [44, full] }), marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
+    <Animated.View style={{ width: 44, marginRight: p.interpolate({ inputRange: [0, 1], outputRange: [0, space.sm] }), height: minTouch }}>
+      {on ? <BreathRing color={c.danger} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={on ? "停止語音搜尋" : "搜尋"}
         onPress={sv.press}
-        style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 4, borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md, overflow: "hidden", backgroundColor: on ? c.danger : c.surface, borderColor: on ? c.danger : c.border, ...(joined ? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 } : null) }}
       >
-        <View style={{ alignItems: "center", justifyContent: "center", width: 43, flexShrink: 0, gap: 1 }}>
-          <Ionicons name={on ? "stop" : "search-outline"} size={20} color={on ? "#fff" : c.text} />
+        <View style={{ alignItems: "center", justifyContent: "center", gap: on ? 0 : 1 }}>
+          <Ionicons name={on ? "stop" : "search-outline"} size={on ? 15 : 20} color={on ? "#fff" : c.text} />
           <AppText variant="caption" numberOfLines={1} style={{ fontSize: 9, lineHeight: 10, color: on ? "#fff" : c.textMuted, fontWeight: "700" }}>
             {on ? "停止" : "搜尋"}
           </AppText>
+          {on ? <WaveBars count={7} height={10} width={3} gap={2} /> : null}
         </View>
-        {on ? <View style={{ flex: 1, minWidth: 0, overflow: "hidden", alignItems: "center" }}><WaveBars /></View> : null}
       </Pressable>
     </Animated.View>
   );
 }
 
-/** 聽的時候的音波高低動畫：每條自己循環上下跳（原生動畫執行緒，不重繪整個畫面，所以不卡）。 */
-function WaveBars() {
-  const bars = useRef(Array.from({ length: 9 }, () => new Animated.Value(0.2))).current;
+/** 停止鈕外圈的呼吸光環：一圈圈向外擴散、淡出（原生動畫執行緒，不重繪畫面）。不擋點擊。 */
+function BreathRing({ color }: { color: string }) {
+  const rings = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
   useEffect(() => {
+    const loops = rings.map((v, i) => {
+      const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+      const t = setTimeout(() => loop.start(), i * 700);
+      return { loop, t };
+    });
+    return () => loops.forEach(({ loop, t }) => (clearTimeout(t), loop.stop()));
+  }, [rings]);
+  return (
+    <>
+      {rings.map((v, i) => (
+        <Animated.View
+          key={i}
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            borderRadius: radius.md,
+            borderWidth: 3,
+            borderColor: color,
+            opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0] }),
+            transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.32] }) }],
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+/** 聽的時候的音波高低動畫：每條自己循環上下跳（原生動畫執行緒，不重繪整個畫面，所以不卡）。 */
+function WaveBars({ count = 9, height = 30, width = 5, gap = 5 }: { count?: number; height?: number; width?: number; gap?: number }) {
+  const bars = useRef(Array.from({ length: count }, () => new Animated.Value(0.2))).current;
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const loops = bars.map((v, i) => {
       const d = 260 + ((i * 97) % 5) * 70;
       const hi = 0.55 + ((i * 37) % 5) * 0.11;
@@ -181,15 +215,15 @@ function WaveBars() {
           Animated.timing(v, { toValue: 0.2, duration: d, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         ]),
       );
-      setTimeout(() => loop.start(), i * 60);
+      timers.push(setTimeout(() => loop.start(), i * 60));
       return loop;
     });
-    return () => loops.forEach((l) => l.stop());
+    return () => (timers.forEach(clearTimeout), loops.forEach((l) => l.stop()));
   }, [bars]);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 30, flexShrink: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap, height, flexShrink: 0 }}>
       {bars.map((v, i) => (
-        <Animated.View key={i} style={{ width: 5, height: 30, borderRadius: 3, backgroundColor: "#fff", transform: [{ scaleY: v }] }} />
+        <Animated.View key={i} style={{ width, height, borderRadius: width / 2, backgroundColor: "#fff", transform: [{ scaleY: v }] }} />
       ))}
     </View>
   );

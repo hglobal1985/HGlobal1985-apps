@@ -12,7 +12,7 @@ import { RowThumb } from "@/ui/row-thumb";
 import { AppText, NARROW, narrowDate } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
-import { lockReason } from "./lock-reason";
+import { lockReason, unlockLabel } from "./lock-reason";
 import type { SearchLesson } from "./course-search";
 import { SpeakerMark } from "./speaker-mark";
 import { SummaryMark } from "./summary-mark";
@@ -44,7 +44,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} minutes={lesson.minutes} fileBytes={lesson.fileBytes} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {lesson.isSpeaker ? <SpeakerMark size={16} /> : null}
@@ -73,14 +73,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
                 <AppText variant="caption" tone="muted">
                   敬請期待
                 </AppText>
-              ) : locked ? (
-                <View style={styles.lock}>
-                  <Ionicons name="lock-closed-outline" size={13} color={c.textMuted} />
-                  <AppText variant="caption" tone="muted">
-                    {lockReason(course, !!member)}
-                  </AppText>
-                </View>
-              ) : null}
+              ) : null /* 鎖住的原因改寫在縮圖鎖頭下方（免費解鎖／付費解鎖，杜杜龍 2026-12-08） */}
             </View>
           </Pressable>
         );
