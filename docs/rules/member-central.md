@@ -279,4 +279,7 @@
 - 行動大學存過的舊代碼（r15b、f_platinum…）與 .10 的無底線寫法（FoundersPlatinum…）用 migration `0187_rank_codes_official.sql` 一次換掉：課程獎銜門檻 `courses.min_rank_code`、單元主講人獎銜 `lessons.sharer_rank`、`sessions.rank_code`、相簿上傳門檻 `album_permissions.upload_min_rank`、`ranks` 階梯本身；已有新代碼列時只刪舊列。測試 `tests/rank-codes-migration.test.ts`。
 - 獎銜高低一律照中央 field-definitions 的順序（`syncRanks`）。唯一保留的寫死代碼是「鑽石免費」門檻 `DIAMOND = "Diamond"`（`core/courses.ts`）與繳作業系統「鑽石以上」（`diamondUpCodes`），因為功能本身就是「鑽石以上」；U40 匯入從標題判讀獎銜的對照（`u40-import.ts`）也已改新代碼。
 - 前台目前只顯示中文獎銜名稱，沒有地方顯示英文；之後要顯示英文時一律用中央的 `label_en`／`rank_label_en`，不可自己把代碼轉文字。
+- **補漏（2026-12-08，migration `0188_rank_codes_sharers_reviews.sql`）**：0187 沒換到「其他分享者」`lessons.extra_sharers` JSON 裡的 `rank`（正式站 13 個單元）與獎銜審核紀錄 `review_log`（field_key='rank' 的 from／to／final，正式站 47 筆，舊代碼會在審核紀錄畫面直接露出英文代碼），0188 補上。**新增任何存獎銜代碼的欄位（含 JSON 裡的），都要存中央給的新代碼。**測試 `tests/rank-codes-0188.test.ts`。
+- 收到舊代碼（舊版 App 快取、舊網址）一律先過 `currentRankCode()`（`apps/launch/src/rank-codes.ts`，對照表與中央 `src/amway/rank-codes.ts` 相同）再存：課程最低獎銜、單元分享者與其他分享者獎銜、相簿上傳獎銜。不要拿它把代碼轉成顯示文字（中文用 `ranks` 表、英文用中央的 `label_en`／`rank_label_en`）。
+- `syncRanks` 防呆：中央沒有的舊代碼若名稱撞到中央的新代碼，名稱後面加「（舊代碼）」，避免撞名稱唯一限制而整批同步失敗（代碼改名時本站獎銜表就是因此一直沒跟上中央）。
 - 行動大學 `INTEGRATED_VERSION` 升 2026-12-09.11。繳作業系統仍是 2026-12-09.8（.9 的項目 61「服務呼叫速度」還沒逐項核對），但已改好 `Diamond` 比對。
