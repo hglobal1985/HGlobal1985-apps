@@ -9,6 +9,7 @@ import { lessonHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
 import { radius } from "@/theme/tokens";
 import { RowThumb } from "@/ui/row-thumb";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { RowShare } from "@/features/courses/material-rows";
 
 /**
@@ -18,11 +19,12 @@ import { RowShare } from "@/features/courses/material-rows";
  */
 const ORIGIN = "https://learn.hglobal1985.com";
 
-export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null; minutes?: number };
+/** 縮圖右上角小圖示的旗標（後端 short-rules.ts 的 lessonMarkFlags，全站同一份）。 */
+export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null; minutes?: number; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isFile?: boolean; isAudio?: boolean; hostUnit?: string };
 export function PersonLessonRow({ l }: { l: PersonLesson }) {
   return (
     <CompactRow
-      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} />}
+      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={lessonMarks(l, { hostUnit: l.hostUnit })} />}
       title={l.title}
       titleLines={2}
       meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.courseTitle} />}

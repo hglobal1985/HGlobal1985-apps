@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { resolveUrl } from "@/api/client";
@@ -20,8 +21,10 @@ export function AvatarPopover({ name, photos, albumFolder, onClose }: { name: st
   useBackToClose(onClose);
   useDimLayer();
   const w = Math.min(360, width - space.lg * 2);
-  const cols = 3; // 一次全部排開，一列 3 張（杜杜龍 2026-12-08：不用點擊放大）
-  const size = Math.floor((w - space.lg * 2 - space.md * (cols - 1)) / cols);
+  const cols = 3; // 一次全部排開，一列固定 3 張（杜杜龍 2026-12-08：不用點擊放大；手機上曾掉成 2 張，改成量實際寬度再算）
+  const [gridW, setGridW] = useState(0);
+  const gap = space.sm;
+  const size = gridW ? Math.floor((gridW - gap * (cols - 1)) / cols) - 1 : Math.floor((w - space.lg * 2 - gap * (cols - 1)) / cols) - 4;
   const toAlbum = () => {
     if (!albumFolder) return;
     saveAlbumPos({ group: "person", folder: albumFolder, photo: null, mode: "library" });
@@ -43,7 +46,7 @@ export function AvatarPopover({ name, photos, albumFolder, onClose }: { name: st
               <Icon name="close" size={26} color={c.textMuted} />
             </Pressable>
           </View>
-          <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={styles.grid}>
+          <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={[styles.grid, { gap }]} onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))}>
             {photos.map((u) => (
               <Image key={u} source={{ uri: resolveUrl(thumb(u, size)) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surfaceMuted }} accessibilityLabel={`${name}的大頭照`} />
             ))}
@@ -60,7 +63,7 @@ export function AvatarPopover({ name, photos, albumFolder, onClose }: { name: st
 const styles = StyleSheet.create({
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", padding: space.lg },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.md },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
   x: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
 });
