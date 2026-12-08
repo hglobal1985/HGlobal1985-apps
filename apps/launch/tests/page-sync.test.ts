@@ -75,3 +75,33 @@ test("同步網頁檔案：新檔案放進區塊最前面、再按不重複、�
     globalThis.fetch = realFetch;
   }
 });
+
+test("同步網頁檔案：https 連不上就改用 http 再試；都連不上只記下原因，隔天再試", async () => {
+  const db = createTestDb();
+  const env: Env = { DB: db };
+  await db.prepare("INSERT INTO courses (id, title, status) VALUES ('c1', '希望工場', 'published')").run();
+  await db.prepare("INSERT INTO page_syncs (id, url, course_id, block_id) VALUES ('p1', ?, 'c1', '')").bind(PAGE).run();
+  const realFetch = globalThis.fetch;
+  const seen: string[] = [];
+  let httpOk = false;
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    seen.push(String(u));
+    if (String(u).startsWith("https://") || !httpOk) throw new DOMException("The operation timed out", "TimeoutError");
+    return new Response(html([link(930, "112年度報告_20260211185509.pdf")]), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const a = await runPageSync(env, "p1");
+    assert.equal(a.imported, 0);
+    assert.match(a.note, /連不上這個網頁.*TimeoutError/);
+    assert.deepEqual(seen.map((x) => x.slice(0, 5)), ["https", "http:"]);
+    // 剛試過：不會馬上重試；超過一天沒讀到檔案的才再試
+    assert.equal(await processWeeklyPageSyncs(db, env, "2000-01-01T00:00:00.000Z"), 0);
+    await db.prepare("UPDATE page_syncs SET last_synced_at = ? WHERE id = 'p1'").bind(new Date(Date.now() - 2 * 86_400_000).toISOString()).run();
+    httpOk = true;
+    assert.equal(await processWeeklyPageSyncs(db, env, "2000-01-01T00:00:00.000Z"), 1);
+    const row = await db.prepare("SELECT a.link_url AS url FROM lesson_attachments a WHERE a.course_id = 'c1'").first<{ url: string }>();
+    assert.equal(row?.url, "https://www.example.org/UploadURL.aspx?uid=930&ApName=ContentDescFile", "存的連結仍是 https");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
