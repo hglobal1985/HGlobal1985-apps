@@ -23,12 +23,19 @@ export function elderItems(course: CourseDetail): Lesson[] {
 }
 
 /**
- * 有章節時，課程頁最後面另外列「其他教材」：完整版影片＋其他教材（簡報、文件、外部連結、下載）。
+ * 有章節時，課程頁最後面另外列「其他教材」：其他教材（簡報、文件、外部連結、下載）。
+ * 完整版影片不在這裡：和超派模式一樣併進章節清單的最後一列（杜杜龍 2026-12-08，見 elderFull）。
  * 超派模式的課程頁都有這一區，至尊模式原本漏掉（杜杜龍 2026-11-24 要求對照超派模式補齊）。分類標題不列。
  */
 export function elderExtras(course: CourseDetail): Lesson[] {
   if (!course.lessons.some((l) => !l.material && !l.section && !l.full)) return [];
-  return [...course.lessons.filter((l) => l.full && !l.section), ...course.lessons.filter((l) => l.material && !l.section && !l.full)];
+  return course.lessons.filter((l) => l.material && !l.section && !l.full);
+}
+
+/** 有章節時，完整版影片固定接在章節清單最後一列（不編號、不跟著「看完排後面」移動；杜杜龍 2026-12-08，與超派模式一致）。 */
+export function elderFull(course: CourseDetail): Lesson[] {
+  if (!course.lessons.some((l) => !l.material && !l.section && !l.full)) return [];
+  return course.lessons.filter((l) => l.full && !l.section);
 }
 
 type BlockGroup = { head: Lesson; items: Lesson[] };
@@ -239,6 +246,7 @@ export function ElderCourse({
   const next = current ?? items.find((l) => can(l) && !l.completed) ?? null;
   const rest = items.filter((l) => l !== next);
   const extras = elderExtras(viewCourse);
+  const fullRows = elderFull(viewCourse);
   const downloads = downloadItems(course); // 「下載」標籤（杜杜龍 2026-11-26，與超派模式共用 download-tab.tsx 的規則）：影片以外的檔案／連結
   // 區塊（清單卡的「區塊 > 教材」，杜杜龍 2026-11-24：至尊模式也要顯示、預設收起）：區塊底下的教材＝排在它後面、下一個區塊之前；超派模式 `lesson-list.tsx` 同一規則。
   // 套裝課程（區塊裡放的是「章節」而不是教材，例如系統複製：第一堂～第六堂）：和超派模式課程頁同一規則（[id].tsx 的 pkgBlocks），
@@ -312,6 +320,9 @@ export function ElderCourse({
             {(blockMode ? ordered.filter((l) => !inBlockChapters.has(l.id) && !l.material) : ordered).map((l) => (
               markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={l === next} playing={l.id === playingId} onPress={() => (can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : l.locked ? setTab("intro") : undefined)} />)
             ))}
+            {fullRows.map((l) => (
+              markRow(l.id, markLesson, <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={l.id === playingId} onPress={() => (l.locked ? setTab("intro") : can(l) ? onPlay(l.id) : undefined)} />)
+            ))}
             {extras.length ? (
               <>
                 <AppText variant="title" accessibilityRole="header" style={{ marginTop: space.md }}>
@@ -381,7 +392,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`第 ${l.position} ${l.material ? "部" : "課"}：${l.title}${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&") ? `，${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&")}` : ""}${l.completed && !l.locked ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
+      accessibilityLabel={`${l.full ? "" : `第 ${l.position} ${l.material ? "部" : "課"}：`}${l.title}${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&") ? `，${[l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)].filter(Boolean).join("&")}` : ""}${l.completed && !l.locked ? "，已上完" : ""}${status ? `，${status}` : ""}${date ? `，${date}` : ""}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -392,7 +403,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
       ]}
     >
       <View style={[styles.num, { width: circle, height: circle, backgroundColor: on ? c.textOnAccent : c.accentSoft }]}>
-        {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
+        {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : l.full ? <Ionicons name="film" size={22} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" style={{ color: fg }}>
