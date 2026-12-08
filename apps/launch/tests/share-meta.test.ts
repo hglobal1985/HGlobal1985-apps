@@ -23,10 +23,12 @@ test("分享預覽：短網址標題＝名稱 | 寰宇行動大學，說明＝�
   assert.match(page, /property="og:description" content="心若向陽，無畏悲傷 &amp; &quot;成長&quot;"/);
   assert.match(page, /property="og:image" content="https:\/\/learn\.test\/icon-512\.png"/);
   assert.match(page, /property="og:url" content="https:\/\/learn\.test\/us"/);
-  // 不存在的縮寫、一般頁面：維持原本的網頁
-  assert.equal(await get("/nope"), html);
-  assert.equal(await get("/courses"), html);
-  assert.equal(await get("/"), html);
+  // 不存在的縮寫、一般頁面：預設預覽卡「寰宇行動大學 🎓」＋隨機金句（杜杜龍 2026-12-08 全站統一）
+  for (const pth of ["/nope", "/courses", "/"]) {
+    const pg = await get(pth);
+    assert.match(pg, /property="og:title" content="寰宇行動大學 🎓"/);
+    assert.match(pg, /property="og:description" content="心若向陽，無畏悲傷 &amp; &quot;成長&quot;"/);
+  }
   // 沒有任何金句時，說明退回網站名稱
   await db.prepare("DELETE FROM quotes").run();
   assert.match(await get("/us"), /property="og:description" content="寰宇行動大學"/);
@@ -66,10 +68,10 @@ test("分享預覽：沒設短網址的中心／分類／系列、已上架課�
   assert.equal(title(await get("/course/pub1")), "公開課 &lt;b&gt; | 寰宇行動大學 🎓", "單堂課程＝課程名稱（杜杜龍 2026-11-26 一律格式）");
   assert.equal(title(await get("/course/pub2")), "員林的課 | 寰宇行動大學 🎓", "中心主辦的課程也是課程名稱");
   assert.equal(title(await get("/learn/pub1/l1")), "公開課 &lt;b&gt; | 寰宇行動大學 🎓", "章節也用課程名稱");
-  assert.equal(await get("/course/dr1"), html, "未上架課程不洩漏名稱");
-  assert.equal(await get("/learn/dr1/l2"), html, "未上架章節不洩漏");
-  assert.equal(await get("/course/nope"), html);
-  assert.equal(await get("/courses"), html, "沒有參數的 /courses 維持預設");
+  assert.equal(title(await get("/course/dr1")), "寰宇行動大學 🎓", "未上架課程不洩漏名稱（用預設預覽卡）");
+  assert.equal(title(await get("/learn/dr1/l2")), "寰宇行動大學 🎓", "未上架章節不洩漏");
+  assert.equal(title(await get("/course/nope")), "寰宇行動大學 🎓");
+  assert.equal(title(await get("/courses")), "寰宇行動大學 🎓", "沒有參數的 /courses 用預設預覽卡");
 });
 
 test("中心分享預覽：標題＝中心名稱 | 寰宇行動大學 🎓；中心卡第二行＝地址（沒填地址才用金句）；短網址與 /courses?center= 一致", async () => {

@@ -301,10 +301,8 @@ export async function createCourse(ctx: Ctx, admin: Session) {
   await checkGuidanceGroup(ctx, body.guidanceUnit, body.reviewGroupId);
   const id = `c${randomId(7)}`;
   const max = await ctx.db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM courses").first<{ m: number }>();
-  // 新課程一律先是草稿（小編也一樣，自己再決定上架）；記下建立者。
-  // 新增「清單卡」＝自動直接上架（杜杜龍 2026-11-18）；課程仍先是草稿。
-  const isListNew = sets.some(([c, v]) => c === "is_list" && (v === 1 || v === true));
-  const status = isListNew || sets.find(([c]) => c === "status")?.[1] === "published" ? "published" : "draft";
+  // 新增的教材卡／清單卡一律預設「已上架」（杜杜龍 2026-12-08：除非手動按「下架」）；只有明確送 status: draft 才是草稿。記下建立者。
+  const status = sets.find(([c]) => c === "status")?.[1] === "draft" ? "draft" : "published";
   const rest = sets.filter(([c]) => c !== "status");
   const cols = ["id", "sort_order", "status", "created_by_sub", "edited_by_name", "edited_at", ...rest.map(([c]) => c)];
   const vals = [id, (max?.m ?? 0) + 1, status, admin.sub, admin.name.slice(0, 60), iso(), ...rest.map(([, v]) => v)];
