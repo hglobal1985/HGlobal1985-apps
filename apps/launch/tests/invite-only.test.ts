@@ -17,7 +17,7 @@ test("指定邀請制：沒邀請碼＝人工審核（免費課也要）、邀�
   await call("GET", "/me", { token: admin }); // 打開過 App：記下總部身分，通知才找得到人
   const a = await tok("demo-student");
   const b = await tok("demo-silver");
-  const c = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "邀請課", teacher: "王", status: "published", priceTwd: 0, minRankCode: "diamond" } })).data;
+  const c = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "邀請課", teacher: "王", status: "published", priceTwd: 0, minRankCode: "Diamond" } })).data;
   // 設定：指定邀請制＋邀請碼
   assert.equal((await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { inviteOnly: true, inviteCode: "8888" } })).status, 200);
   const inv = (await call<{ inviteOnly: boolean; code: string }>("GET", `/admin/courses/${c.id}/invite`, { token: admin })).data;

@@ -119,7 +119,7 @@ test("成交百寶箱的報名資格（12% 以上、會長也可、不用報名�
   const env: Env = { DB: db, DEMO_LOGIN: "on", MEDIA: memR2() };
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
   await run("INSERT INTO brand_logos (id, name, sort_order) VALUES ('ba', '紐崔萊', 1)");
-  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, zone, block_photos, min_rank_code, allow_president) VALUES ('cqqxw4z2', '成交百寶箱', 0, 'published', '成交百寶箱', 'all', 0, 'hglobal', 1, 'r12', 1)");
+  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, zone, block_photos, min_rank_code, allow_president) VALUES ('cqqxw4z2', '成交百寶箱', 0, 'published', '成交百寶箱', 'all', 0, 'hglobal', 1, 'Percent_12', 1)");
   await ensureBrandCards(env);
   await ensureTreasureLinks(env);
   const blk = (await db.prepare("SELECT id FROM lessons WHERE course_id = 'cqqxw4z2' AND brand_id = 'ba'").first<{ id: string }>())!.id;

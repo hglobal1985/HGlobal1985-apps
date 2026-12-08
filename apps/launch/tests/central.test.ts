@@ -22,7 +22,7 @@ function token(claims: Record<string, unknown> = {}, header: Record<string, unkn
 
 /** 模擬中央：alice 是白金（符合 ≤ platinum），bob 是超級管理員。 */
 let central = { down: false, eligibilityCalls: 0 };
-const ladder = ["none", "silver", "gold", "platinum", "emerald", "diamond"];
+const ladder = ["none", "Silver_Producer", "Gold_Producer", "Platinum", "Emerald", "Diamond"];
 function fakeCentral(url: string, init?: RequestInit): Promise<Response> {
   const auth = new Headers(init?.headers).get("authorization") ?? "";
   const sub = auth ? JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString()).sub : null;
@@ -42,14 +42,14 @@ function fakeCentral(url: string, init?: RequestInit): Promise<Response> {
     return ok({ member_id: sub, roles: [], hglobal_verified: false, center: null });
   }
   if (url.endsWith("/v1/eligibility/reviews")) {
-    if (sub === "m_pres") return ok({ scope: "center", reviews: [{ id: "r1", display_name: "阿甲", field_key: "rank", field_label: "獎銜", center: "台北中心", current_value: "silver", requested_value: "gold", created_at: "2026-11-17T10:00:00+08:00" }] });
+    if (sub === "m_pres") return ok({ scope: "center", reviews: [{ id: "r1", display_name: "阿甲", field_key: "rank", field_label: "獎銜", center: "台北中心", current_value: "Silver_Producer", requested_value: "Gold_Producer", created_at: "2026-11-17T10:00:00+08:00" }] });
     return Promise.resolve(new Response("{}", { status: 403 }));
   }
   if (/\/v1\/eligibility\/reviews\/[^/]+\/decision$/.test(url)) return Promise.resolve(new Response("{}", { status: url.includes("/other/") ? 403 : url.includes("/gone/") ? 404 : sub === "m_pres" ? 200 : 403 }));
   if (url.endsWith("/v1/eligibility/check-batch")) {
     central.eligibilityCalls++;
     const { rules } = JSON.parse(String(init?.body)) as { rules: { min_rank: string }[] };
-    const mine = sub === "m_alice" ? ladder.indexOf("platinum") : 0;
+    const mine = sub === "m_alice" ? ladder.indexOf("Platinum") : 0;
     return ok({ results: rules.map((r) => ({ allowed: ladder.indexOf(r.min_rank) !== -1 && ladder.indexOf(r.min_rank) <= mine, reason: "x" })) });
   }
   return Promise.resolve(new Response("{}", { status: 404 }));
@@ -325,8 +325,8 @@ test("審核紀錄：待審時不存申請內容，審核完成才寫入內容�
   };
   // 申請送出時留下的待審紀錄：只有誰、哪個欄位，沒有申請內容
   await env.DB.prepare("INSERT INTO review_log (id, field_key, field_label, applicant_sub, applicant_name) VALUES ('p1', 'rank', '獎銜', 'm_alice', '王小明')").run();
-  const item = { display_name: "王小明", field_key: "rank", field_label: "獎銜", current_value: "silver", requested_value: "gold" };
+  const item = { display_name: "王小明", field_key: "rank", field_label: "獎銜", current_value: "Silver_Producer", requested_value: "Gold_Producer" };
   assert.equal((await call("POST", "/central-reviews/r1/decision", { token: token({ sub: "m_pres" }), body: { decision: "approve", item } })).status, 200);
   const row = await env.DB.prepare("SELECT status, applicant_name, to_text, from_text FROM review_log WHERE id = 'p1'").first<Record<string, string>>();
-  assert.deepEqual(JSON.parse(JSON.stringify(row)), { status: "approved", applicant_name: "王小明", to_text: "gold", from_text: "silver" }, "對應到待審紀錄，審核後補上內容");
+  assert.deepEqual(JSON.parse(JSON.stringify(row)), { status: "approved", applicant_name: "王小明", to_text: "Gold_Producer", from_text: "Silver_Producer" }, "對應到待審紀錄，審核後補上內容");
 });

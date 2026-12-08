@@ -46,7 +46,7 @@ test("場景搜尋：比對標籤、依區塊分組、鎖住的課程標上鎖�
   const db = createTestDb();
   const env: Env = { DB: db, DEMO_LOGIN: "on" };
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
-  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code) VALUES ('c1', '成交百寶箱', 0, 'published', '', 'all', 0, 'none'), ('c2', '限定課', 0, 'published', '', 'all', 0, 'diamond')");
+  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code) VALUES ('c1', '成交百寶箱', 0, 'published', '', 'all', 0, 'none'), ('c2', '限定課', 0, 'published', '', 'all', 0, 'Diamond')");
   await run("INSERT INTO lessons (id, course_id, position, title, kind, media_type) VALUES ('b1', 'c1', 1, '家庭清潔', 'section', 'demo'), ('b2', 'c2', 1, '限定區', 'section', 'demo')");
   await run("INSERT INTO cover_media (id, owner_kind, owner_key, kind, r2_key, position, scope, scene_status, scene_text) VALUES ('m1', 'course', 'b1', 'image', 'album/a/1.jpg', 0, 'cover', 'done', '室內，講師，白板'), ('m2', 'course', 'b1', 'image', 'album/a/2.jpg', 1, 'cover', 'done', '戶外，聽講'), ('m3', 'course', 'b2', 'image', 'album/a/3.jpg', 0, 'cover', 'done', '室內，講師')");
   const login = async (sub: string) => ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub }) }), env)).json()) as { token: string }).token;
@@ -75,7 +75,7 @@ test("圖片資訊：訪客也能看，GPS 與上傳者帳號拿掉；鎖住課�
   const db = createTestDb();
   const env: Env = { DB: db, DEMO_LOGIN: "on" };
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
-  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code) VALUES ('c1', '公開課', 0, 'published', '', 'all', 1, 'none'), ('c2', '限定課', 0, 'published', '', 'all', 0, 'diamond')");
+  await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code) VALUES ('c1', '公開課', 0, 'published', '', 'all', 1, 'none'), ('c2', '限定課', 0, 'published', '', 'all', 0, 'Diamond')");
   await run("INSERT INTO lessons (id, course_id, position, title, kind, media_type) VALUES ('b1', 'c1', 1, '區', 'section', 'demo'), ('b2', 'c2', 1, '限', 'section', 'demo')");
   await run("INSERT INTO cover_media (id, owner_kind, owner_key, kind, r2_key, position, scope, created_by, meta) VALUES ('m1', 'course', 'b1', 'image', 'a/1.jpg', 0, 'cover', 'u1', ?), ('m2', 'course', 'b2', 'image', 'a/2.jpg', 0, 'cover', 'u1', '{}')", JSON.stringify({ exif: { Make: "X", latitude: 25, longitude: 121 } }));
   const get = (id: string) => handleApi(new Request(`https://learn.test/api/v2/cover-media/${id}/info`), env);

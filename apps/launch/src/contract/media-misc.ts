@@ -86,12 +86,12 @@ export type ApiError = { error: { code: string; message: string } };
 export const HQ_UNIT = "寰宇總部";
 
 export const DEMO_MEMBERS: { sub: string; name: string; rankCode: string; role: Role; roles?: string[]; hglobal?: boolean; center?: string }[] = [
-  { sub: "demo-student", name: "測試學員", rankCode: "platinum", role: "student", hglobal: true, center: "台北中心" },
-  { sub: "demo-silver", name: "測試學員（銀章）", rankCode: "silver", role: "student", hglobal: true, center: "台中中心" },
+  { sub: "demo-student", name: "測試學員", rankCode: "Platinum", role: "student", hglobal: true, center: "台北中心" },
+  { sub: "demo-silver", name: "測試學員（銀章）", rankCode: "Silver_Producer", role: "student", hglobal: true, center: "台中中心" },
   { sub: "demo-outsider", name: "測試學員（非寰宇）", rankCode: "none", role: "student" },
-  { sub: "demo-desk", name: "測試窗口", rankCode: "gold", role: "student", hglobal: true, center: "台北中心" },
-  { sub: "demo-president", name: "測試會長", rankCode: "emerald", role: "student", roles: ["president"], hglobal: true, center: "台北中心" },
-  { sub: "demo-admin", name: "測試管理員", rankCode: "diamond", role: "admin", roles: ["super_admin"], hglobal: true },
+  { sub: "demo-desk", name: "測試窗口", rankCode: "Gold_Producer", role: "student", hglobal: true, center: "台北中心" },
+  { sub: "demo-president", name: "測試會長", rankCode: "Emerald", role: "student", roles: ["president"], hglobal: true, center: "台北中心" },
+  { sub: "demo-admin", name: "測試管理員", rankCode: "Diamond", role: "admin", roles: ["super_admin"], hglobal: true },
 ];
 
 export type CourseComment = {

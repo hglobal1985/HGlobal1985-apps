@@ -252,7 +252,7 @@ export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 
 /**
  * 「鑽石以上」的獎銜代碼集合（杜杜龍 2026-12-03：一律以中央會員的獎銜階梯順序判斷，不用名稱猜）。
- * field-definitions 的 rank 選項由低到高；從代碼 "diamond"（鑽石）起往後都算。讀不到回 undefined（不快取失敗）。
+ * field-definitions 的 rank 選項由低到高；從代碼 "Diamond"（鑽石）起往後都算。讀不到回 undefined（不快取失敗）。
  */
 export async function diamondUpCodes(token: string): Promise<Set<string> | undefined> {
   return cached("diamond-up", 300_000, async () => {
@@ -262,7 +262,7 @@ export async function diamondUpCodes(token: string): Promise<Set<string> | undef
     const list: any[] = Array.isArray(d?.fields) ? d.fields : Object.values(d?.fields ?? d ?? {});
     const rank = list.find((f: any) => f?.key === "rank" || f?.field_key === "rank") ?? d?.fields?.rank ?? d?.rank;
     const codes: string[] = (rank?.options ?? []).map((o: any) => (typeof o?.value === "string" ? o.value : typeof o?.code === "string" ? o.code : ""));
-    const at = codes.indexOf("diamond");
+    const at = codes.indexOf("Diamond");
     return at < 0 ? undefined : new Set(codes.slice(at).filter(Boolean));
   });
 }
