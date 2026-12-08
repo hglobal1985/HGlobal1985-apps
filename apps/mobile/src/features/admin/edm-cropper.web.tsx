@@ -104,7 +104,11 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
   };
   const btn: React.CSSProperties = { minWidth: 96, minHeight: 44, borderRadius: 22, border: "2px solid #2F5D3A", background: "#fff", color: "#2F5D3A", font: "700 16px sans-serif" };
 
-  // 四角把手：放在框的內側（不會被圖片邊緣切掉），觸控範圍 40px、看得到的圓點 24px。
+  // 四角把手：平常放在框的內側（不會被圖片邊緣切掉），觸控範圍 40px、看得到的圓點 24px。
+  // 框太小時（杜杜龍 2026-12-08：小框整個被四個把手蓋滿，按不到中間、不能移動）：把手改放到框的外側，框內留給「移動」。
+  const small = box.w < 100 || box.h < 100;
+  const mark = Math.min(28, Math.min(box.w, box.h) * 0.45); // 中間十字記號跟著框大小縮，不蓋住框
+  const out = small ? -36 : 0; // 觸控範圍 40px，往外推 36px＝只碰到框角 4px，框中間一定按得到「移動」
   const handle = (kind: "nw" | "ne" | "sw" | "se", style: React.CSSProperties) => (
     <div onPointerDown={start(kind)} style={{ position: "absolute", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", cursor: kind === "nw" || kind === "se" ? "nwse-resize" : "nesw-resize", ...style }}>
       <div style={{ width: 24, height: 24, background: "#fff", border: "3px solid #2F5D3A", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,.5)" }} />
@@ -113,12 +117,15 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
   return (
     <div>
     <div ref={wrap} onPointerDownCapture={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ position: "relative", width: view.w, height: view.h, overflow: "hidden", userSelect: "none", touchAction: "none", background: "#000", borderRadius: 8, margin: "0 auto" }}>
-      <img src={src} alt="" draggable={false} style={{ width: view.w, height: view.h, display: "block" }} />
+      {/* 框外的圖片也能拖（杜杜龍 2026-12-08）：在圖片任何地方按住拖曳＝移動裁切框，框再小都移得動。 */}
+      <img src={src} alt="" draggable={false} onPointerDown={start("move")} style={{ width: view.w, height: view.h, display: "block", cursor: "move", touchAction: "none" }} />
       <div onPointerDown={start("move")} style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, boxSizing: "border-box", boxShadow: `0 0 0 9999px ${DIM_COLOR}`, border: "5px solid #fff", cursor: "move", touchAction: "none" }}>
-        {handle("nw", { left: 0, top: 0 })}
-        {handle("ne", { right: 0, top: 0 })}
-        {handle("sw", { left: 0, bottom: 0 })}
-        {handle("se", { right: 0, bottom: 0 })}
+        {/* 中間的十字移動記號（只是提示，按下去一樣是移動）。 */}
+        {mark >= 12 ? <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: mark, height: mark, borderRadius: mark / 2, background: "rgba(255,255,255,.85)", display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", color: "#2F5D3A", font: `700 ${Math.round(mark * 0.65)}px sans-serif` }}>✥</div> : null}
+        {handle("nw", { left: out, top: out })}
+        {handle("ne", { right: out, top: out })}
+        {handle("sw", { left: out, bottom: out })}
+        {handle("se", { right: out, bottom: out })}
       </div>
     </div>
     <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 10 }}>
