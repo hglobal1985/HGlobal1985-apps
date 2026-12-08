@@ -66,7 +66,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
                 </View>
               }
               highlight={playing}
-              title={`${lesson.position}. ${lesson.title}`}
+              title={lesson.full ? lesson.title : `${lesson.position}. ${lesson.title}`} // 併進來的「完整版影片」不編號（杜杜龍 2026-12-08）
               meta={<LessonMetaLine lesson={soon ? {} : lesson} showDate={course.showLessonDates} text={text} />}
               actions={soon ? undefined : <RowActions course={course} lesson={lesson}>{chapters.length >= 2 ? <ChapterShare course={course} lesson={lesson} /> : null}</RowActions>}
               onPress={lesson.locked || soon ? onBlockedPress : playing ? () => engine.toggle() : () => (onPlay ? onPlay(lesson.id) : router.push(lessonHref(course.id, lesson.id) as never))} // 正在播放的這一列再點一下＝暫停／繼續
