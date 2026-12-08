@@ -1,4 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, type Href } from "expo-router";
+import { useEffect, useState } from "react";
 import { requestCoursesReset } from "@/lib/courses-reset";
 import { requestHomeReset } from "@/lib/home-reset";
 import { LIB, useLibraryMode } from "@/lib/library-mode";
@@ -7,7 +9,7 @@ import { currentModeKey } from "@/lib/elder-mode";
 import { switchToElder } from "@/features/elder/mode-actions";
 import { useUnreadCount } from "@/state/unread";
 import { UniversityIcon } from "@/ui/university-icon";
-import type { NavTab } from "@/ui/nav-types";
+import type { NavHint, NavTab } from "@/ui/nav-types";
 
 /**
  * 行動大學的底部主選單設定（共用 BottomBar 讀這裡；杜杜龍 2026-11-26 拆出來，外觀與動畫在 packages/ui/src/ui/bottom-bar.tsx）。
@@ -90,4 +92,33 @@ export function useNavSkin(): { bg: string; fg: string } | null {
 export function onModeKey(): void {
   if (MODE_PROFILES[currentModeKey()].modeKey === "page") router.navigate(MODE_PAGE);
   else switchToElder();
+}
+
+/**
+ * 「課程」按鈕的迷你提示（杜杜龍 2026-12-08）：人在課程分頁裡、但不是課程主頁（/courses）時，課程按鈕上方跳出「再按一次返回主頁」＋「不再提醒」。
+ * 點螢幕任意處就消失，但換到下一頁仍會再提醒；按「不再提醒」才永久不再出現（存在這台裝置）。
+ */
+const HINT_OFF_KEY = "nav-hint-courses-home-off";
+let hintOff: boolean | null = null;
+export function useNavHint(pathname: string): NavHint | null {
+  const [off, setOff] = useState(hintOff);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (hintOff !== null) return;
+    AsyncStorage.getItem(HINT_OFF_KEY)
+      .then((v) => setOff((hintOff = v === "1")))
+      .catch(() => setOff((hintOff = false)));
+  }, []);
+  useEffect(() => setClosed(false), [pathname]);
+  if (off !== false || closed || pathname === "/courses" || !coursesMatch(pathname)) return null;
+  return {
+    key: "courses",
+    text: "再按一次返回主頁",
+    dismiss: () => setClosed(true),
+    never: () => {
+      hintOff = true;
+      setOff(true);
+      AsyncStorage.setItem(HINT_OFF_KEY, "1").catch(() => undefined);
+    },
+  };
 }
