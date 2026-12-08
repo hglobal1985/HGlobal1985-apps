@@ -30,6 +30,7 @@ import { restoreScroll, trackScroll } from "@/lib/keep-scroll";
 import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
+import { SettingsGroupTabs } from "@/features/settings/group-tabs";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -60,7 +61,13 @@ function AppStack() {
     <Stack
             screenOptions={{
               // 全站上方返回工具列只用一個元件 TopBar（src/ui/top-bar.tsx）：頁面用 Stack.Screen／PageHeader 設定的 title 與 headerRight 會傳給它。
-              header: ({ options }) => <TopBar title={typeof options.title === "string" ? options.title : ""} right={options.headerRight?.({ canGoBack: true })} backTo={(options as { backTo?: string }).backTo} backAlways={(options as { backAlways?: boolean }).backAlways} safeTop />,
+              // 設定功能頁（功能總表 features/settings/menu.ts 裡的頁面）在工具列正下方多一排「同組分頁」（杜杜龍 2026-12-08 設定頁整合）；其他頁面不受影響。
+              header: ({ options, route }) => (
+                <>
+                  <TopBar title={typeof options.title === "string" ? options.title : ""} right={options.headerRight?.({ canGoBack: true })} backTo={(options as { backTo?: string }).backTo} backAlways={(options as { backAlways?: boolean }).backAlways} safeTop />
+                  <SettingsGroupTabs route={route.name} />
+                </>
+              ),
               contentStyle: { backgroundColor: c.background },
             }}
           >

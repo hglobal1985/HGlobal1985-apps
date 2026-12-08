@@ -75,6 +75,7 @@
 - **影片／封面不鎖比例、比例不符自動放大填滿（杜杜龍 2026-12-05 永久）**：外框尺寸用 `StageFrame`／`useStageBoxStyle()`（手機 150、平板電腦 16:9），封面圖 `cover`；**影片播放一律維持原始比例（`STAGE_VIDEO_FIT`，Mux 與 YouTube 同一個值，不放大填滿）**；Logo、圖示、管理頁裁切預覽除外，細節見 docs/rules/layout-responsive.md。
 - 排版：新頁面用 `Screen`＋`useLayout()`（不寫死欄數、不自己乘字體倍數）；手機 390px 優先，另驗 iPad 820×1180 與 1180×820。
 - 管理者專用大面板一律走 `features/admin-parts.tsx`（用到才下載）；圖示名稱寫成字串；伺服器不相依的查詢放同一個 `Promise.all`。
+- **設定頁的管理功能（杜杜龍 2026-12-08 整合）**：入口、分組、搜尋、常用、各功能頁上方的同組分頁，全部讀功能總表 `features/settings/menu.ts`；新增管理功能頁一律加進總表（不要把入口寫進設定頁、也不要在功能頁自己加同組分頁），細節見 docs/rules/ui-modules.md「設定頁整合」。
 - 新增任何以中心為鍵的資料表要加進 `center-reconcile.ts` 的 `KEY_COLS`；新增存封面圖的欄位要加進 `usedImageKeys`。
 
 ## 開發與流程
