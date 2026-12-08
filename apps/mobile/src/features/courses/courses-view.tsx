@@ -609,7 +609,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心 EDM 搜尋（杜杜龍 2026-11-23）：上方搜尋框輸入的字，比對 AI 從海報辨識出的文字與活動日期。
   const edmShown = useMemo(() => {
     const k = q.trim().toLowerCase();
-    return k ? cm.edm.filter((x) => `${x.eventDate ?? ""} ${x.text ?? ""}`.toLowerCase().includes(k)) : cm.edm;
+    const hit = k ? cm.edm.filter((x) => `${x.eventDate ?? ""} ${x.text ?? ""}`.toLowerCase().includes(k)) : cm.edm;
+    // AI 還沒辨識出活動日期的 EDM（剛上傳的）放最上面、最新上傳的在前（杜杜龍 2026-12-08）；其餘照原本順序（活動日期新到舊）。
+    const fresh = hit.filter((x) => !x.eventDate).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    return fresh.length ? [...fresh, ...hit.filter((x) => x.eventDate)] : hit;
   }, [cm.edm, q]);
   const centerHero =
     activeCenter !== ALL ? <CenterHero art={art} media={cm.carousel} stats={stats} title={centerTitle(activeCenter)} /> : undefined;
