@@ -207,8 +207,11 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
 
   const course = /^\/course\/([\w-]+)$/.exec(path);
   const lesson = /^\/learn\/([\w-]+)\/([\w-]+)$/.exec(path);
-  const courseId = course?.[1] ?? lesson?.[1];
-  if (courseId) {
+  const rawId = course?.[1] ?? lesson?.[1];
+  if (rawId) {
+    // /course/流水號（例如 /course/135，沒有系列／中心網址的課程）：數字先當課程編號 course_no 找（杜杜龍 2026-12-08：以前只認內部編號，LINE 預覽退回只剩站名）。
+    const byNo = /^\d{1,9}$/.test(rawId) ? await db.prepare("SELECT id FROM courses WHERE course_no = ?").bind(Number(rawId)).first<{ id: string }>().catch(() => null) : null;
+    const courseId = byNo?.id ?? rawId;
     const c = await db
       .prepare("SELECT title AS t, COALESCE(cover_key, edm_key) AS k, art_version AS v FROM courses WHERE id = ? AND status = 'published'")
       .bind(courseId)
