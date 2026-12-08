@@ -147,6 +147,7 @@ export default function ThumbnailsScreen() {
               <Check key={w} label={`${w}px`} value={t.widths.includes(w)} onChange={() => toggleWidth(w)} />
             ))}
           </View>
+          <AppText variant="caption" tone="muted">另外固定啟用：平板與電腦的大圖 1280、1600px；圓形大頭照（人物封面照）專用 160×160px（正方形、以人臉為中心裁切，每張約 3～5KB）。這幾種不必勾選。</AppText>
           <Stepper label="高度比例" hint="高度＝寬度的幾％（0＝依原圖比例；56＝16:9）" value={pctVal(t.height)} min={0} max={300} step={5} unit="%" onChange={(v) => set("height", v / 100)} />
           <Chips title="裁切方式 fit" value={t.fit} onChange={(v) => set("fit", v)} options={[{ key: "scale-down", label: "只縮小" }, { key: "contain", label: "完整放入" }, { key: "cover", label: "填滿裁切" }, { key: "crop", label: "裁切" }, { key: "pad", label: "補邊" }, { key: "squeeze", label: "拉伸" }]} />
           <Chips title="裁切重心 gravity" value={t.gravity} onChange={(v) => set("gravity", v)} options={[{ key: "auto", label: "自動" }, { key: "center", label: "中央" }, { key: "face", label: "人臉" }, { key: "left", label: "左" }, { key: "right", label: "右" }, { key: "top", label: "上" }, { key: "bottom", label: "下" }]} />

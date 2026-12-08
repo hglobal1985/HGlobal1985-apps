@@ -2,7 +2,7 @@
 import { reserveThumb, thumbUsage } from "../thumb-quota.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
 import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE, urlNameVariants } from "../short-links.ts";
-import { type ListUrlItem, type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS } from "../contract.ts";
+import { type ListUrlItem, type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS, THUMB_AVATAR_WIDTH } from "../contract.ts";
 import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
 import { centerKey, centerList } from "../central.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
@@ -13,7 +13,7 @@ import { isCoverKey, isKeyInUse, listInUseCards, listUnusedCovers, type InUseCar
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage, verifyAudioUrl } from "../media.ts";
 import { listMuxAssets, MuxApiError } from "../mux.ts";
-import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform } from "../api-core.ts";
+import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform, avatarTransform } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { mediaAlbumRoutes } from "./media-albums.ts";
 
@@ -388,7 +388,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (!wq) return new Request(`${ctx.url.origin}/__orig/${encodeURIComponent(key)}?v=${vq}`);
         if (!ctx.env.IMAGES) return null;
         const t = (await loadConfig(ctx.db)).app.thumb;
-        if (!t.widths.includes(wq) && !THUMB_WIDE_WIDTHS.includes(wq)) return null;
+        if (!t.widths.includes(wq) && !THUMB_WIDE_WIDTHS.includes(wq) && wq !== THUMB_AVATAR_WIDTH) return null;
         return new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
       };
       if (edgeCache) {
@@ -410,7 +410,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       if (ctx.env.IMAGES && w && /^image\/(jpeg|png|webp)$/.test(type)) {
        try {
         const t = (await loadConfig(ctx.db)).app.thumb;
-        if (t.widths.includes(w) || THUMB_WIDE_WIDTHS.includes(w)) {
+        if (t.widths.includes(w) || THUMB_WIDE_WIDTHS.includes(w) || w === THUMB_AVATAR_WIDTH) {
           const fmt = thumbFormat(t.format);
           // 快取（Cache API）出任何問題都當作沒有快取，不能讓整個請求丟出錯誤（錯誤會變成 1101，圖片整片空白）。
           let cacheKey: Request | null = null;
@@ -430,7 +430,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
             return new Response(obj.body, { headers: { "content-type": type, "cache-control": "public, max-age=600", "x-content-type-options": "nosniff", "x-thumb": "quota" } });
           }
           try {
-            const src = await ctx.env.IMAGES.input(obj.body).transform(thumbTransform(t, w)).output({ format: `image/${fmt}`, ...thumbOutput(t) });
+            const src = await ctx.env.IMAGES.input(obj.body).transform(w === THUMB_AVATAR_WIDTH ? avatarTransform(t, w) : thumbTransform(t, w)).output({ format: `image/${fmt}`, ...thumbOutput(t) });
             const body = await src.response().arrayBuffer();
             const done = new Response(body, { headers: { "content-type": `image/${fmt}`, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "x-thumb": `w=${w},f=${fmt},kb=${Math.round(body.byteLength / 1024)}` } });
             if (cache && cacheKey) await cache.put(cacheKey, done.clone()).catch(() => undefined);

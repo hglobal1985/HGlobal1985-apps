@@ -13,7 +13,7 @@ import { styles } from "./chapter-list";
 import { ListPager, usePaged } from "./list-pager";
 
 /**
- * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照（一人多張時每次洗牌隨機挑一張）、姓名、獎銜、職稱、中心、年資、教材堂數。
+ * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照（一人多張時每次洗牌隨機挑一張開始、之後自動輪播，杜杜龍 2026-12-08）、姓名、獎銜、職稱、中心、年資、教材堂數。
  * **順序隨機**：每次點「人物」（包含已在人物時原地再點一次，和「列表」同一規則）或重新進入都重新洗牌（杜杜龍 2026-12-07，不再教材多的排前面）。
  * **版面和「列表」一致（杜杜龍 2026-12-07）**：一人一列、同一份窄列樣式（chapter-list 的 styles）、一頁 20 位、同一個分頁（list-pager）；
  * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右下「N 堂」（不顯示幾門課）。
@@ -76,7 +76,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.7 : 1 }]}
           >
-            <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} size={54} name={p.name} />
+            <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
             <View style={[styles.mid, { justifyContent: "center" }]}>
               <AppText variant="callout" numberOfLines={1}>
                 <AppText variant="callout" style={{ fontWeight: "800" }}>{p.name}</AppText>

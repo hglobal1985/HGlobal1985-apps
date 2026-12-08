@@ -56,3 +56,14 @@ test("即時縮圖設定：壞資料退回預設、數值夾在合法範圍、�
   assert.equal(t.borderColor, "#abcdef");
   assert.equal(t.rotate, 0);
 });
+
+test("人物封面照輪播秒數（杜杜龍 2026-12-08）：預設 1 秒、0＝不輪播、最多 30；大頭照小縮圖固定 160 正方形、以人臉為中心", async () => {
+  assert.equal(normalizeApp(undefined).personPhotoSec, 1);
+  assert.deepEqual([normalizeApp({ personPhotoSec: 0 }).personPhotoSec, normalizeApp({ personPhotoSec: 99 }).personPhotoSec, normalizeApp({ personPhotoSec: "x" }).personPhotoSec], [0, 30, 1]);
+  const { avatarTransform, thumbTransform } = await import("../src/api-core.ts");
+  const { THUMB_AVATAR_WIDTH } = await import("../src/contract.ts");
+  const t = { ...DEFAULT_APP_SETTINGS.thumb, height: 0.56, fit: "scale-down" as const };
+  const a = avatarTransform(t, THUMB_AVATAR_WIDTH);
+  assert.deepEqual([a.width, a.height, a.fit, a.gravity], [160, 160, "cover", "face"], "不受設定頁的高度比例與裁切方式影響");
+  assert.equal(thumbTransform(t, 320).fit, "scale-down", "其他卡片的縮圖不變");
+});

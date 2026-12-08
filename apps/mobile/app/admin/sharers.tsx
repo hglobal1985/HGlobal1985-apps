@@ -151,7 +151,7 @@ export default function SharersScreen() {
             <View style={styles.head}>
               {/* 人物封面照（杜杜龍 2026-12-07：在這頁直接修改）：點照片打開上傳／挑選／裁切。 */}
               <Pressable accessibilityRole="button" accessibilityLabel={`修改 ${r.name} 的人物封面照`} onPress={() => setPhotoOf(r.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <PersonAvatar url={r.photo?.url ?? null} size={52} name={r.name} />
+                <PersonAvatar url={r.photo?.url ?? null} urls={r.photo?.urls} size={52} name={r.name} />
                 <View style={[styles.camBadge, { backgroundColor: c.accent, borderColor: c.surface }]}>
                   <Ionicons name="camera" size={13} color="#fff" />
                 </View>
