@@ -164,6 +164,8 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           isMaterial: r.lessonKind === "material",
           // 「檔案」教材（杜杜龍 2026-12-07）：沒有影音、只有附加檔案的教材；列表的「檔案」眼睛鈕只看它們。
           isFile: r.isFile === 1,
+          // 純音檔（杜杜龍 2026-12-08）：列表縮圖右上角顯示音符小圖示。
+          ...(r.mediaType === "audio" ? { isAudio: true } : {}),
           blockId: r.blockId ?? null,
           ...(r.isFile === 1 && r.fileBytes ? { fileBytes: r.fileBytes } : {}),
           minutes: r.minutes,

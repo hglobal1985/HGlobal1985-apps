@@ -16,6 +16,7 @@ import { AppText, BrandCover, Card, ListRow, LockMask, SaplingIcon, ThumbDuratio
 import { fadedStyle } from "@/ui/fade-style";
 import { SpeakerLead } from "./speaker-mark";
 import { SummaryLead } from "./summary-mark";
+import { LeadMarks, lessonMarks } from "@/ui/thumb-corner-mark";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection } from "./compact-row";
@@ -56,7 +57,12 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               anchor={`anc-${lesson.id}`}
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-                  {playing ? <NowPlayingIcon lessonId={lesson.id} /> : lead ?? <Ionicons name={icon} size={28} color={c.textMuted} />}
+                  {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
+                    const main = lead ?? <Ionicons name={icon} size={28} color={c.textMuted} />;
+                    // 安麗公司主辦、短片：左側圖示右下角加小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；主題／總結左側已是大圖示，音檔左側已是音符，不重複。
+                    const extra = soon ? [] : lessonMarks(lesson, course).filter((k) => k === "company" || k === "shorts");
+                    return extra.length ? <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>{main}<LeadMarks kinds={extra} color={c.accent} /></View> : main;
+                  })()}
                 </View>
               }
               highlight={playing}

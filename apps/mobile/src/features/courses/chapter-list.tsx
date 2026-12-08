@@ -44,9 +44,9 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
             style={[styles.row, { borderColor: c.border }, i === pg.shown.length - 1 && styles.last]}
           >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson)} style={{ alignSelf: "flex-start" }} />
+            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
-              {/* 主題／總結圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
+              {/* 安麗／主題／總結／短片／檔案／音檔圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
               <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
                 {lesson.title}
               </AppText>

@@ -1,29 +1,74 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
+import { isCompanyHost } from "@/features/courses/unit-filter";
+import { AmwayIcon } from "@/ui/brand-icons";
 import { THUMB_TEXT_FX } from "@/ui/thumb-duration";
 
-/** 縮圖右上角的標記種類：主題（學士帽）、總結（電源）。 */
-export type ThumbMarkKind = "speaker" | "summary";
+/**
+ * 教材的小標記種類（杜杜龍 2026-12-08）：
+ * company＝安麗公司主辦（安麗 A 標誌，和課程首頁「安麗官方資源」同一個）、speaker＝主題（學士帽）、summary＝總結（電源）、
+ * shorts＝短片（直式手機）、file＝檔案（不分 PPT／PDF／網址…，一律附件文件圖示）、audio＝純音檔（音符）。一堂可以同時有好幾個。
+ */
+export type ThumbMarkKind = "company" | "speaker" | "summary" | "shorts" | "file" | "audio";
 
-const ICON: Record<ThumbMarkKind, { name: "school" | "power"; label: string }> = {
+const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "school" | "power" | "phone-portrait" | "document-attach" | "musical-note"; label: string }> = {
   speaker: { name: "school", label: "主題" },
   summary: { name: "power", label: "總結與銷售課程" },
+  shorts: { name: "phone-portrait", label: "短片" },
+  file: { name: "document-attach", label: "檔案" },
+  audio: { name: "musical-note", label: "音檔" },
 };
 
-/** 教材要在縮圖右上角顯示哪些標記（標了主題＝學士帽、標了總結＝電源，兩個都標就兩個都顯示）。 */
-export const lessonMarks = (l: { isSpeaker?: boolean; isSummary?: boolean }): ThumbMarkKind[] => [...(l.isSpeaker ? (["speaker"] as const) : []), ...(l.isSummary ? (["summary"] as const) : [])];
+/** 教材要顯示哪些標記（順序固定：安麗、主題、總結、短片、檔案、音檔）。course＝所屬教材卡（判斷主辦單位是不是安麗公司）。 */
+export const lessonMarks = (
+  l: { isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isShort?: boolean; isFile?: boolean; isAudio?: boolean },
+  course?: { hostUnit?: string | null },
+): ThumbMarkKind[] => {
+  const out: ThumbMarkKind[] = [];
+  if (isCompanyHost(course?.hostUnit)) out.push("company");
+  if (l.isSpeaker) out.push("speaker");
+  if (l.isSummary) out.push("summary");
+  if (l.isShorts || l.isShort) out.push("shorts");
+  if (l.isFile) out.push("file");
+  if (l.isAudio) out.push("audio");
+  return out;
+};
+
+/** 單一個標記圖示（白色＋描邊陰影用在縮圖上；綠色用在課程頁播放清單的圖示徽章）。 */
+export function MarkIcon({ kind, size, color, fx }: { kind: ThumbMarkKind; size: number; color: string; /** 縮圖上的白字特效（描邊＋陰影）。 */ fx?: boolean }) {
+  if (kind === "company") {
+    // SVG 沒有文字陰影：描邊直接畫在路徑上，陰影用外層的 drop-shadow（網頁）／shadow（iOS）。
+    return (
+      <View accessibilityLabel="安麗公司" style={fx ? (Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 2px rgba(0,0,0,1)) drop-shadow(0 0 1px rgba(0,0,0,0.9))" } as object) : { shadowColor: "#000", shadowOpacity: 1, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }) : undefined}>
+        <AmwayIcon size={size} color={color} outline={fx ? "rgba(70,70,70,0.9)" : undefined} noScale />
+      </View>
+    );
+  }
+  return <Ionicons name={ION[kind].name} size={size} color={color} accessibilityLabel={ION[kind].label} style={fx ? THUMB_TEXT_FX : undefined} />;
+}
 
 /**
- * 縮圖內右上角的白色小圖示（杜杜龍 2026-12-08）：清單列標題前面不再放綠色的學士帽（主題）／電源（總結），改成縮圖右上角的白色小圖示，
+ * 縮圖內右上角的白色小圖示（杜杜龍 2026-12-08）：清單列標題前面不放任何圖示，安麗／主題／總結／短片／檔案／音檔一律改成縮圖右上角的白色小圖示，
  * 描邊與陰影和縮圖上的白字（影片長度）完全一樣（`THUMB_TEXT_FX`）。放在縮圖容器（relative、overflow hidden）裡；鎖住時也照樣顯示。
  */
 export function ThumbCornerMark({ kinds, size = 14 }: { kinds: ThumbMarkKind[]; size?: number }) {
   if (!kinds.length) return null;
   return (
-    <View pointerEvents="none" style={{ position: "absolute", top: 3, right: 4, flexDirection: "row", gap: 2 }}>
-      {kinds.map((k) => (
-        <Ionicons key={k} name={ICON[k].name} size={size} color="#fff" accessibilityLabel={ICON[k].label} style={THUMB_TEXT_FX} />
-      ))}
+    <View pointerEvents="none" style={{ position: "absolute", top: 3, right: 4, flexDirection: "row", alignItems: "center", gap: 3 }}>
+      {kinds.map((k) => <MarkIcon key={k} kind={k} size={size} color="#fff" fx />)}
+    </View>
+  );
+}
+
+/**
+ * 課程頁播放清單左側圖示（播放鈕／官方 Logo／大學士帽）右下角的綠色小徽章（白底圓角膠囊，杜杜龍 2026-11-19 起的學士帽徽章同一個樣子）：
+ * 和縮圖右上角同一組標記、同一個判斷（`lessonMarks`），一堂有好幾個就並排。
+ */
+export function LeadMarks({ kinds, color }: { kinds: ThumbMarkKind[]; color: string }) {
+  if (!kinds.length) return null;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", right: -6, bottom: -6, flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#fff", borderRadius: 11, padding: 2 }}>
+      {kinds.map((k) => <MarkIcon key={k} kind={k} size={14} color={color} />)}
     </View>
   );
 }

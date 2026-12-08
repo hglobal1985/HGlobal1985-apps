@@ -22,9 +22,7 @@ import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, RowButtons } from "./compact-row";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
-import { SpeakerMark } from "./speaker-mark";
-import { SummaryMark } from "./summary-mark";
-import { lessonMarks } from "@/ui/thumb-corner-mark";
+import { LeadMarks, lessonMarks } from "@/ui/thumb-corner-mark";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -34,15 +32,17 @@ import { lessonMarks } from "@/ui/thumb-corner-mark";
  * `listStyle`（預設跟著 `course.isList`）＝只決定分享文字用哪個範本（長相兩邊已統一：日期膠囊、2 行標題、右側加入清單＋分享鈕）；要改教材列的樣子只改這個檔案。
  */
 
-/** 教材標了「主題」（杜杜龍 2026-11-19）：圖示右下角加學士帽小徽章；標了「總結」（2026-12-04）加總結（電源）小徽章；沒有自訂圖示時用預設播放圖示加徽章。 */
-function themeBadge(lesson: Lesson, icon: React.ReactElement | undefined, color: string): React.ReactElement | undefined {
-  if ((!lesson.isSpeaker && !lesson.isSummary) || lesson.full) return icon;
+/**
+ * 播放清單左側圖示右下角的小徽章（杜杜龍 2026-11-19 學士帽起；2026-12-08 擴大）：安麗公司主辦（A 標誌）、主題、總結、短片，
+ * 和列表縮圖右上角同一組標記（`lessonMarks`）；檔案、音檔左側圖示本身已經看得出來（官方 Logo／音符），不再加徽章。沒有自訂圖示時用預設播放圖示加徽章。
+ */
+function themeBadge(course: CourseDetail, lesson: Lesson, icon: React.ReactElement | undefined, color: string): React.ReactElement | undefined {
+  const kinds = lesson.full ? [] : lessonMarks(lesson, course);
+  if (!kinds.length) return icon;
   return (
     <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
       {icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={32} color={color} />}
-      <View style={{ position: "absolute", right: -6, bottom: -6, backgroundColor: "#fff", borderRadius: 11, padding: 2 }}>
-        {lesson.isSpeaker ? <SpeakerMark size={14} /> : <SummaryMark size={14} />}
-      </View>
+      <LeadMarks kinds={kinds} color={color} />
     </View>
   );
 }
@@ -54,7 +54,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const ls = listStyle ?? course.isList;
   const link = lesson.linkType && !lesson.full ? lesson : null;
   const playing = !link && playingId === lesson.id;
-  const icon = themeBadge(lesson, lesson.iconType && !lesson.locked ? <BrandIcon type={lesson.iconType} fallback={TYPE_INFO[lesson.iconType].icon as never} size={30} /> : undefined, c.accent);
+  const icon = themeBadge(course, lesson, lesson.iconType && !lesson.locked ? <BrandIcon type={lesson.iconType} fallback={TYPE_INFO[lesson.iconType].icon as never} size={30} /> : undefined, c.accent);
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
       {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />}
@@ -71,7 +71,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       lockLabel={unlockLabel(course)}
       minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
       fileBytes={!lesson.full && lesson.ready ? lesson.fileBytes : 0}
-      marks={lesson.full ? undefined : lessonMarks(lesson)}
+      marks={lesson.full ? undefined : lessonMarks({ ...lesson, isFile: !!link, isAudio: lesson.kind === "audio" }, course)}
       style={{ alignSelf: "flex-start", marginTop: 2 }}
     >
       {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null}
