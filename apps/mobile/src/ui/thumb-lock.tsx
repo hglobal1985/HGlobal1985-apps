@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { View } from "react-native";
 import { ThumbDuration } from "@/ui/thumb-duration";
+import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 
 /**
  * 縮圖中央的鎖頭標記（杜杜龍 2026-11-25）：搜尋結果裡「沒有權限」的課程、教材、照片也要找得到，
@@ -11,7 +12,7 @@ import { ThumbDuration } from "@/ui/thumb-duration";
 export function ThumbLock({ size = 32, label, big = false }: { size?: number; label?: string; /** 至尊模式（縮圖大）用大一點的字。 */ big?: boolean }) {
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(70,76,72,0.62)", alignItems: "center", justifyContent: "center", paddingBottom: label ? (big ? 26 : 16) : 0 }}>
-      <Ionicons name="lock-closed" size={size} color="#fff" {...({ uiOnly: true } as object)} />
+      <Ionicons name="lock-closed" size={size} color="#fff" style={THUMB_TEXT_FX} {...({ uiOnly: true } as object)} /> {/* 描邊陰影和縮圖上的白字一致（杜杜龍 2026-12-08） */}
       {label ? <ThumbDuration text={label} big={big} /> : null}
     </View>
   );

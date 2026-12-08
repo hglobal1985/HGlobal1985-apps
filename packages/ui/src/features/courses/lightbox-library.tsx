@@ -1,5 +1,6 @@
 import { lightboxItem } from "@/features/courses/edm-viewer";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMediaItem, type RecipesResponse } from "@/api/client";
@@ -138,8 +139,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           ))}
           {f.locked ? (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.62)", alignItems: "center", justifyContent: "center", gap: 4, padding: 8 }]}>
-              <Ionicons name="lock-closed" size={30} color="#fff" {...UI_ONLY} />
-              <AppText variant="caption" numberOfLines={2} {...UI_ONLY_TEXT} style={{ color: "#fff", textAlign: "center", fontWeight: "700" }}>{f.lockReason || "沒有權限"}</AppText>
+              <Ionicons name="lock-closed" size={30} color="#fff" style={THUMB_TEXT_FX} {...UI_ONLY} />
+              <AppText variant="caption" numberOfLines={2} {...UI_ONLY_TEXT} style={{ ...THUMB_TEXT_FX, textAlign: "center", fontWeight: "700" }}>{f.lockReason || "沒有權限"}</AppText>
             </View>
           ) : null}
         </View>
