@@ -105,7 +105,7 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
 
 /**
  * 手機直式的語音搜尋（杜杜龍 2026-12-06）：第一列只有一顆按鈕（`SearchButton`：麥克風；聽的時候紅色停止鈕），
- * 搜尋的文字固定顯示在第二列（`SearchTextRow`：點文字可編輯修改、✕ 清除並結束搜尋），不會自動隱藏。
+ * 搜尋的文字固定顯示在第二列（`SearchTextRow`：點文字可編輯修改、✕ 只清掉文字，輸入框保留，杜杜龍 2026-12-08），不會自動隱藏。
  * 語音辨識與至尊模式共用 `useVoice`；說的字接在原有文字後面。
  */
 export function useSearchVoice({ value, onChange, onOpen }: { value: string; onChange: (v: string) => void; onOpen: () => void }) {
@@ -229,7 +229,7 @@ function WaveBars({ count = 9, height = 30, width = 5, gap = 5 }: { count?: numb
   );
 }
 
-/** 第二列的搜尋文字（固定顯示；點文字可編輯、左邊 ✕ 清除並結束搜尋；錄音中「請說話…」紅字，杜杜龍 2026-12-08）。 */
+/** 第二列的搜尋文字（固定顯示；點文字可編輯、左邊 ✕ 只清掉文字、輸入框保留；錄音中「請說話…」與辨識中的文字紅字，杜杜龍 2026-12-08）。 */
 export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoice; value: string; onChange: (v: string) => void; onClear: () => void }) {
   const { c } = useTheme();
   const input = useRef<ElementRef<typeof TextInput>>(null);
@@ -249,11 +249,11 @@ export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoic
         editable={!on}
         onChangeText={onChange}
         placeholder={on ? "請說話…" : "點這裡輸入或修改搜尋文字"}
-        placeholderTextColor={on ? c.danger : c.textMuted} // 錄音中「請說話…」用紅字明顯提醒（杜杜龍 2026-12-08）
+        placeholderTextColor={on ? c.danger : c.textMuted} // 錄音中「請說話…」與正在辨識的文字都用紅字（不加粗）明顯提醒（杜杜龍 2026-12-08）
         accessibilityLabel="搜尋文字"
         returnKeyType="search"
         autoCorrect={false}
-        style={[styles.input, type.body, { color: c.text, paddingLeft: space.xs, paddingRight: space.md }, on && { fontWeight: "700" }, { outlineStyle: "none" } as object]}
+        style={[styles.input, type.body, { color: on ? c.danger : c.text, paddingLeft: space.xs, paddingRight: space.md }, { outlineStyle: "none" } as object]}
       />
     </View>
   );

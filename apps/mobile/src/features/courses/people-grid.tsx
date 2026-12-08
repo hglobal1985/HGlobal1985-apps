@@ -81,7 +81,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
             <View style={[styles.mid, { justifyContent: "center" }]}>
               <AppText variant="callout" numberOfLines={1}>
                 <AppText variant="callout" style={{ fontWeight: "800" }}>{p.name}</AppText>
-                {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>{` ${p.rankName}`}</AppText> : null}
+                {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "400" }}>{` ${p.rankName}`}</AppText> : null}
               </AppText>
               <View style={styles.meta}>
                 <AppText variant="caption" tone="muted" numberOfLines={2} style={{ flexShrink: 1 }}>
