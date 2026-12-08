@@ -14,6 +14,7 @@ import type { CenterArt, CourseSummary } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText } from "@/ui";
+import { isCenterOwnCard } from "@/features/courses/center-list-ids";
 
 /**
  * 至尊模式「課程」頁的四大分類（杜杜龍 2026-11-24，選定 D 款：一欄四張大卡）。
@@ -149,7 +150,7 @@ export function useZoneItems(all: CourseSummary[]): (zone: ElderZone) => ZoneIte
       (centers.data ?? [])
         .filter((name) => !HIDDEN_CENTERS.has(norm(name)))
         .map((name) => {
-          const mine = sorted.filter((x) => x.centerCourse && x.hasMaterial && norm(x.hostCenter ?? "") === norm(name));
+          const mine = sorted.filter((x) => x.centerCourse && x.hasMaterial && norm(x.hostCenter ?? "") === norm(name) && isCenterOwnCard(x)); // 有勾指導單位的卡不在中心頁出現（杜杜龍 2026-12-08）
           return { name, mine };
         })
         .filter((x) => x.mine.length)
