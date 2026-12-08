@@ -2,7 +2,7 @@
 import { shrinkImage } from "../image-store.ts";
 import { type InviteInfo, REVIEW_ROLES, type ReviewRole } from "../contract.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRect, KEYWORD_COLUMN, audit, fail, joinCats, keywordKind, keywordText, listKeywords, readJson, requireCourseManager, requireSuperAdmin, reviewDesk, rewriteCategories, rosterCsv, rosterOf, rosterRemove, seriesApply, seriesRosterJoin, sha256 } from "../api-core.ts";
+import { type CoverRect, KEYWORD_COLUMN, audit, fail, joinCats, keywordKind, keywordText, listKeywords, readJson, requireCourseManager, requireSuperAdmin, reviewDesk, rewriteCategories, rosterCsv, rosterOf, rosterRemove, subscribersCsv, subscribersOfCourse, seriesApply, seriesRosterJoin, sha256 } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
@@ -137,6 +137,8 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
   ],
   ["GET", /^\/admin\/courses\/([\w-]+)\/roster$/, async (ctx, [id]) => rosterOf(ctx, id)],
   ["GET", /^\/admin\/courses\/([\w-]+)\/roster\.csv$/, async (ctx, [id]) => rosterCsv(ctx, id)],
+  ["GET", /^\/admin\/courses\/([\w-]+)\/subscribers$/, async (ctx, [id]) => subscribersOfCourse(ctx, id)],
+  ["GET", /^\/admin\/courses\/([\w-]+)\/subscribers\.csv$/, async (ctx, [id]) => subscribersCsv(ctx, id)],
   ["DELETE", /^\/admin\/courses\/([\w-]+)\/roster\/([\w-]+)$/, async (ctx, [id, orderId]) => rosterRemove(ctx, id, orderId)],
   ["POST", /^\/admin\/series-apply$/, async (ctx) => seriesApply(ctx)],
   ["POST", /^\/admin\/series-apply-roster$/, async (ctx) => seriesRosterJoin(ctx)],

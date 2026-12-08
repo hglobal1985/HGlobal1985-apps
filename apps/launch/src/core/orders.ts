@@ -1,5 +1,5 @@
 /** 行動大學 API 共用核心：報名與審核、報名名單（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import type { Roster, RosterRow, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
+import type { Roster, RosterRow, Subscribers, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
 import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetchMemberFields } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
@@ -365,6 +365,45 @@ export async function rosterRemove(ctx: Ctx, courseId: string, orderId: string):
     audit(ctx.db, a.s.sub, "roster.remove", "order", orderId, courseId),
   ]);
   return { ok: true };
+}
+
+// ---------- 訂閱名單（杜杜龍 2026-12-08）：不需要報名的課程，「報名名單」改成「訂閱名單」；只有超級管理員與能編輯這門課的人看得到 ----------
+async function subscriberAccess(ctx: Ctx, courseId: string): Promise<Session> {
+  const s = requireMember(ctx);
+  const c = await ctx.db.prepare("SELECT host_center_key, created_by_sub FROM courses WHERE id = ?").bind(courseId).first<{ host_center_key: string | null; created_by_sub: string }>();
+  if (!c) return fail(404, "not_found", "找不到這門課程");
+  if (s.role === "admin") return s;
+  const rights = await rightsOf(ctx);
+  if (!(rights.any && courseCan(rights, s, c).edit)) fail(403, "forbidden", "只有課程管理者可以看訂閱名單");
+  return s;
+}
+const SUB_FROM = "FROM center_subscriptions cs LEFT JOIN member_profiles mp ON mp.sub = cs.member_sub WHERE cs.center_key = ?";
+async function subscriberRows(ctx: Ctx, courseId: string, q: string, limit: number, offset: number) {
+  const term = q.trim().slice(0, 30);
+  const qSql = term ? " AND COALESCE(mp.name, '') LIKE ? ESCAPE '\\'" : "";
+  const args: unknown[] = [`course:${courseId}`, ...(term ? [`%${term.replace(/[%_\\]/g, "\\$&")}%`] : [])];
+  const [list, cnt] = await ctx.db.batch([
+    ctx.db.prepare(`SELECT COALESCE(mp.name, '') AS name, COALESCE(mp.avatar, '') AS avatar, cs.created_at ${SUB_FROM}${qSql} ORDER BY cs.created_at DESC LIMIT ? OFFSET ?`).bind(...args, limit, offset),
+    ctx.db.prepare(`SELECT COUNT(*) AS n ${SUB_FROM}${qSql}`).bind(...args),
+  ]);
+  const rows = (list.results as { name: string; avatar: string; created_at: string }[]).map((r) => ({ name: r.name, avatar: r.avatar, subscribedAt: r.created_at }));
+  return { rows, total: ((cnt.results[0] ?? {}) as { n?: number }).n ?? 0 };
+}
+export async function subscribersOfCourse(ctx: Ctx, courseId: string): Promise<Subscribers> {
+  await subscriberAccess(ctx, courseId);
+  const page = Math.max(1, Number(ctx.url.searchParams.get("page")) || 1);
+  const pageSize = 50;
+  const { rows, total } = await subscriberRows(ctx, courseId, ctx.url.searchParams.get("q") ?? "", pageSize, (page - 1) * pageSize);
+  return { rows, total, page, pageSize };
+}
+export async function subscribersCsv(ctx: Ctx, courseId: string): Promise<Response> {
+  const s = await subscriberAccess(ctx, courseId);
+  const { rows } = await subscriberRows(ctx, courseId, "", 5000, 0);
+  await audit(ctx.db, s.sub, "subscribers.export", "course", courseId, String(rows.length)).run();
+  const lines = [["暱稱", "訂閱時間"], ...rows.map((r) => [r.name || "（未提供暱稱）", r.subscribedAt])];
+  return new Response("\ufeff" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n"), {
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="subscribers-${courseId}-${iso().slice(0, 10)}.csv"`, "cache-control": "no-store" },
+  });
 }
 
 /** 這位登入者能不能看這門課的報名名單（只用來決定要不要顯示入口；真正的權限在 rosterAccess）。 */

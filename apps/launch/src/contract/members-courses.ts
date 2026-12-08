@@ -176,6 +176,8 @@ export type CourseSummary = {
   inviteHasCode: boolean;
   /** 這位登入者能不能看這門課的報名名單（管理者、有審核權限的人；杜杜龍 2026-11-20）。 */
   canRoster: boolean;
+  /** 名單種類（杜杜龍 2026-12-08）：enroll＝要報名的課程顯示「報名名單」；subscribe＝不需要報名的課程（清單卡、免費教材）改顯示「訂閱名單」。 */
+  rosterKind: "enroll" | "subscribe";
   /** 指導單位、主辦單位（空字串表示未設定）。 */
   guidanceUnit: string;
   hostUnit: string;
@@ -433,6 +435,9 @@ export type Roster = {
   /** 讀不到上手資料的原因（狀態碼或錯誤代碼，除錯用）。 */
   uplineError?: string;
 };
+/** 訂閱名單（杜杜龍 2026-12-08）：不需要報名的課程，名單改列「訂閱這門課的人」。暱稱與頭像取會員最新的公開資料。 */
+export type SubscriberRow = { name: string; avatar: string; subscribedAt: string };
+export type Subscribers = { rows: SubscriberRow[]; total: number; page: number; pageSize: number };
 /** 系列「套用到全系列課程」（杜杜龍 2026-11-20）：可以套用的欄位（鍵＝課程儲存 API 的欄位名），依課程設定的大項分組；新增欄位只加在這一張表。 */
 export const SERIES_APPLY_GROUPS = [
   { key: "basics", label: "基本資料", fields: ["category", "brandIds"] }, // 「套裝課程」杜杜龍 2026-12-07 移除不再使用

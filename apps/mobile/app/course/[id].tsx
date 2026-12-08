@@ -584,7 +584,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         {/* 有審核權限的人（不是編輯模式）也能看報名名單（杜杜龍 2026-11-20）。 */}
         {!editing && course.canRoster ? (
           <Card style={{ paddingVertical: 0 }}>
-            <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => setSheet("roster")} />
+            {/* 不需要報名的課程（清單卡、免費教材）改成「訂閱名單」（杜杜龍 2026-12-08）。 */}
+            {course.rosterKind === "subscribe" ? (
+              <ListRow icon="notifications-outline" title="訂閱名單" subtitle="查看訂閱這門課的會員、匯出 CSV" onPress={() => setSheet("roster")} />
+            ) : (
+              <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => setSheet("roster")} />
+            )}
           </Card>
         ) : null}
         {manages && mode === "view" && course.status !== "published" ? <NoticeBox tone="warning" text={course.status === "archived" ? "這門課已下架封存：學員在全部課程看不到，已報名的人照常上課。" : "這門課尚未上架：只有管理者看得到。按右上「編輯」可以上架。"} /> : null}

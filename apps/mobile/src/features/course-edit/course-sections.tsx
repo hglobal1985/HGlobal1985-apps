@@ -18,6 +18,7 @@ import { ListTypePicker } from "./list-type";
 import { BrandField, CategoryField, HostField } from "./field-groups";
 import { ReviewDeskBlock } from "./review-desk";
 import { RosterSheet } from "./roster-sheet";
+import { SubscriberSheet } from "./subscriber-sheet";
 import { YoutubeSyncSheet } from "./youtube-import";
 import { ShortLinkSheet } from "./short-link-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
@@ -497,7 +498,7 @@ export function SectionSheet({ section, ...p }: SheetProps & { section: SectionK
   if (section === "price") return <PriceSheet {...p} />;
   if (section === "enroll") return <EnrollSheet {...p} />;
   if (section === "advanced") return <AdvancedSheet {...p} />;
-  if (section === "roster") return <RosterSheet course={p.course} onClose={p.onClose} />;
+  if (section === "roster") return p.course.rosterKind === "subscribe" ? <SubscriberSheet course={p.course} onClose={p.onClose} /> : <RosterSheet course={p.course} onClose={p.onClose} />;
   if (section === "shortlink") return <ShortLinkSheet {...p} />;
   if (section === "youtube") return <YoutubeSyncSheet course={p.course} onClose={p.onClose} />;
   return <StatusSheet {...p} />;
@@ -521,7 +522,12 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
       <ListRow icon="people-outline" title="報名資格條件" subtitle={`${course.minRank.name}以上${course.allowPresident ? "（會長也可）" : ""}・${VIEW_SCOPE_LABEL[course.viewScope]}`} onPress={() => onOpen("enroll")} />
       <ListRow icon="options-outline" title="進階設定" subtitle={`主辦：${course.hostUnit || "未設定"}${course.guidanceUnit === HQ_UNIT ? `・指導：${HQ_UNIT}` : ""}${course.admin?.editedAt ? `・最後修改 ${course.admin.editedByName}` : ""}`} onPress={() => onOpen("advanced")} />
       <ListRow icon="eye-outline" title="上架與刪除" subtitle={statusText} onPress={() => onOpen("status")} />
-      <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => onOpen("roster")} />
+      {/* 不需要報名的課程（清單卡、免費教材）改成「訂閱名單」（杜杜龍 2026-12-08）。 */}
+      {course.rosterKind === "subscribe" ? (
+        <ListRow icon="notifications-outline" title="訂閱名單" subtitle="查看訂閱這門課的會員、匯出 CSV" onPress={() => onOpen("roster")} />
+      ) : (
+        <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => onOpen("roster")} />
+      )}
       <ListRow icon="logo-youtube" title="YouTube 播放清單" subtitle="匯入播放清單、同步新影片" onPress={() => onOpen("youtube")} />
     </Card>
   );
