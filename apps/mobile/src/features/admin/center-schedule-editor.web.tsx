@@ -18,12 +18,9 @@ export function CenterScheduleEditor({ center, onChanged }: { center: string; on
   const list = useCenterSchedules(center);
   const { config } = useUiConfig();
   const now = thisYm();
-  const next = (() => {
-    const d = new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5)), 1)); // 預設下個月
-    return d.toISOString().slice(0, 7);
-  })();
-  const [year, setYear] = useState(next.slice(0, 4));
-  const [month, setMonth] = useState(next.slice(5));
+  // 預設本月（杜杜龍 2026-12-08：以前預設下個月，12 月上傳會跳到隔年 1 月）。
+  const [year, setYear] = useState(now.slice(0, 4));
+  const [month, setMonth] = useState(now.slice(5));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const items = list.data?.items ?? [];
