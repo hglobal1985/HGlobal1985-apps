@@ -384,7 +384,10 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       } catch {
         edgeCache = null;
       }
+      // 分享預覽圖（杜杜龍 2026-12-08 台南中心 LINE 預覽沒有封面）：LINE／Facebook 看不懂 AVIF、WebP，?og=1 一律轉成 JPEG（最寬 1200）。
+      const og = ctx.url.searchParams.get("og") === "1";
       const cacheReq = async (): Promise<Request | null> => {
+        if (og) return new Request(`${ctx.url.origin}/__og/${encodeURIComponent(key)}?v=${vq}`);
         if (!wq) return new Request(`${ctx.url.origin}/__orig/${encodeURIComponent(key)}?v=${vq}`);
         if (!ctx.env.IMAGES) return null;
         const t = (await loadConfig(ctx.db)).app.thumb;
@@ -407,6 +410,23 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       // 縮不了、超過免費額度或設定有問題，一律回原圖，網站不會壞；錯誤原因記下來給「設定 › Cloudflare即時縮圖」顯示。
       const w = Number(ctx.url.searchParams.get("w"));
       const type = obj.httpMetadata?.contentType ?? "image/jpeg";
+      if (og) {
+        if (!/^image\/(jpeg|png)$/.test(type) && ctx.env.IMAGES) {
+          try {
+            const src = await ctx.env.IMAGES.input(obj.body).transform({ width: 1200, fit: "scale-down" }).output({ format: "image/jpeg", quality: 85 });
+            const body = await src.response().arrayBuffer();
+            const done = new Response(body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+            if (edgeCache) await edgeCache.put(new Request(`${ctx.url.origin}/__og/${encodeURIComponent(key)}?v=${vq}`), done.clone()).catch(() => undefined);
+            return done;
+          } catch (e) {
+            console.log("og_jpeg_failed", key, e instanceof Error ? e.message : String(e));
+            return new Response(null, { status: 302, headers: { location: `${ctx.url.origin}/icon-512.png`, "cache-control": "public, max-age=600" } }); // 轉不了就給網站圖示，不給 LINE 看不懂的格式
+          }
+        }
+        const plain = new Response(obj.body, { headers: { "content-type": type, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+        if (edgeCache) await edgeCache.put(new Request(`${ctx.url.origin}/__og/${encodeURIComponent(key)}?v=${vq}`), plain.clone()).catch(() => undefined);
+        return plain;
+      }
       if (ctx.env.IMAGES && w && /^image\/(jpeg|png|webp)$/.test(type)) {
        try {
         const t = (await loadConfig(ctx.db)).app.thumb;
