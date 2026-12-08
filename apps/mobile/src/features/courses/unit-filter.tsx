@@ -11,34 +11,37 @@ import { BottomSheet } from "@/ui/bottom-sheet";
  * - 總結：只顯示「總結與銷售課程」章節。可與主講人同時勾選（兩者都勾＝兩種章節都顯示）。
  * - 短片：只顯示短片，其餘不顯示；不能和另外兩個同時存在（勾短片會取消另外兩個，勾另外兩個會取消短片）。
  * - 檔案（杜杜龍 2026-12-07）：只顯示「只有附加檔案、沒有影音」的教材；和短片一樣只能單獨開啟，開了另外三個自動關閉。
- * - 公司（杜杜龍 2026-12-08）：教材卡設定頁「主辦單位」選了「安麗公司」的素材；和主題、總結一樣可以同時勾（勾了幾個就顯示符合其中任何一個的），開短片或檔案會關掉它。
- * 都沒勾＝全部顯示。值（存在手機本機）用「+」連接：speaker、summary、company、shorts、files；都沒有＝all。舊版的值讀得懂（舊的「不看…」忽略）。
+ * - 公司（杜杜龍 2026-12-08）：和其他四顆不同，它是「顯示／隱藏」開關，**預設打開**。關掉＝教材卡設定頁「主辦單位」選了「安麗公司」的教材全部隱藏
+ *   （不管是不是主題、總結、短片、檔案）；打開＝照其他眼睛的規則顯示。它和其他四顆互不影響（開短片或檔案不會動到它）。
+ * 都沒勾＝全部顯示。值（存在手機本機）用「+」連接：speaker、summary、shorts、files，公司關掉時多一個 nocompany；都沒有＝all。舊版的值讀得懂（舊的「不看…」忽略）。
  * 版面（杜杜龍 2026-12-07）：五顆強制同一列、高度＝上方工具列（minTouch）；窄（手機）＝第一行小眼睛、第二行文字；寬＝一行（眼睛＋文字）。
  */
 export type UnitFilterValue = string;
 type Unit = { speaker: boolean; summary: boolean; company: boolean; shorts: boolean; files: boolean };
-const NONE: Unit = { speaker: false, summary: false, company: false, shorts: false, files: false };
+const NONE: Unit = { speaker: false, summary: false, company: true, shorts: false, files: false };
 /** 主辦單位是「安麗公司」的教材卡（主辦單位可複選，用頓號等分隔）。 */
 export const COMPANY_HOST = "安麗公司";
 export const isCompanyHost = (hostUnit: string | null | undefined) => (hostUnit ?? "").split(/[、,，;；\n]+/).some((x) => x.normalize("NFKC").trim() === COMPANY_HOST);
 
 const parse = (v: string | null | undefined): Unit => {
   const set = new Set((v ?? "").split(/[+_]/));
-  if (set.has("files")) return { ...NONE, files: true }; // 檔案只能單獨開
-  if (set.has("shorts")) return { ...NONE, shorts: true }; // 短片不能與其他並存
-  return { ...NONE, speaker: set.has("speaker"), summary: set.has("summary"), company: set.has("company") };
+  const company = !set.has("nocompany");
+  if (set.has("files")) return { ...NONE, files: true, company }; // 檔案只能單獨開（公司開關不受影響）
+  if (set.has("shorts")) return { ...NONE, shorts: true, company }; // 短片不能與主題、總結並存
+  return { ...NONE, speaker: set.has("speaker"), summary: set.has("summary"), company };
 };
 const compose = (u: Unit): UnitFilterValue => {
-  const parts = [u.speaker ? "speaker" : "", u.summary ? "summary" : "", u.company ? "company" : "", u.shorts ? "shorts" : "", u.files ? "files" : ""].filter(Boolean);
+  const parts = [u.speaker ? "speaker" : "", u.summary ? "summary" : "", u.company ? "" : "nocompany", u.shorts ? "shorts" : "", u.files ? "files" : ""].filter(Boolean);
   return parts.length ? parts.join("+") : "all";
 };
 
-/** 單元清單套用篩選：勾了主題／總結／公司＝符合其中任何一種就顯示；勾了短片＝只顯示短片；勾了檔案＝只顯示檔案教材。course＝這堂所屬的教材卡（判斷主辦單位）。 */
+/** 單元清單套用篩選：公司關掉＝安麗公司主辦的一律不顯示；其餘照舊：勾了主題／總結＝符合其中任何一種就顯示；勾了短片＝只顯示短片；勾了檔案＝只顯示檔案教材。course＝這堂所屬的教材卡（判斷主辦單位）。 */
 export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean; isFile?: boolean }, course?: { hostUnit?: string | null }) => {
   const u = parse(f);
+  if (!u.company && isCompanyHost(course?.hostUnit)) return false;
   if (u.files) return !!l.isFile;
   if (u.shorts) return !!l.isShorts;
-  if (u.speaker || u.summary || u.company) return (u.speaker && !!l.isSpeaker) || (u.summary && !!l.isSummary) || (u.company && isCompanyHost(course?.hostUnit));
+  if (u.speaker || u.summary) return (u.speaker && !!l.isSpeaker) || (u.summary && !!l.isSummary);
   return true;
 };
 
@@ -54,9 +57,9 @@ export function UnitFilter({ value, onChange }: { value: UnitFilterValue; onChan
     <View style={styles.row} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <CheckItem stacked={stacked} label="主題" checked={u.speaker} onPress={() => onChange(compose({ ...NONE, speaker: !u.speaker, summary: u.summary, company: u.company }))} />
       <CheckItem stacked={stacked} label="總結" checked={u.summary} onPress={() => onChange(compose({ ...NONE, speaker: u.speaker, summary: !u.summary, company: u.company }))} />
-      <CheckItem stacked={stacked} label="公司" checked={u.company} onPress={() => onChange(compose({ ...NONE, speaker: u.speaker, summary: u.summary, company: !u.company }))} />
-      <CheckItem stacked={stacked} label="短片" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? NONE : { ...NONE, shorts: true }))} />
-      <CheckItem stacked={stacked} label="檔案" checked={u.files} onPress={() => onChange(compose(u.files ? NONE : { ...NONE, files: true }))} />
+      <CheckItem stacked={stacked} label="公司" checked={u.company} onPress={() => onChange(compose({ ...u, company: !u.company }))} />
+      <CheckItem stacked={stacked} label="短片" checked={u.shorts} onPress={() => onChange(compose(u.shorts ? { ...NONE, company: u.company } : { ...NONE, shorts: true, company: u.company }))} />
+      <CheckItem stacked={stacked} label="檔案" checked={u.files} onPress={() => onChange(compose(u.files ? { ...NONE, company: u.company } : { ...NONE, files: true, company: u.company }))} />
     </View>
   );
 }
@@ -69,7 +72,7 @@ export function UnitFilterButton({ value, onChange }: { value: UnitFilterValue; 
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const u = parse(value);
-  const on = u.speaker || u.summary || u.company || u.shorts || u.files;
+  const on = u.speaker || u.summary || !u.company || u.shorts || u.files;
   return (
     <>
       <Pressable
