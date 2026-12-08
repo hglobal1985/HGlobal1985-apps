@@ -32,7 +32,8 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
   return (
     <View>
       <View nativeID="chapter-list-top" />
-      {pg.shown.map(({ lesson, course, locked }) => {
+      {pg.shown.length ? <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
+      {pg.shown.map(({ lesson, course, locked }, i) => {
         const who = sharerLine({ sharer: lesson.sharer, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle, extraSharers: lesson.extraSharers });
         const date = lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
         return (
@@ -41,7 +42,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
             accessibilityRole="button"
             accessibilityLabel={`${lesson.title}${who ? `，${who}` : ""}`}
             onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
-            style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
+            style={[styles.row, { borderColor: c.border }, i === pg.shown.length - 1 && styles.last]}
           >
             <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson)} style={{ alignSelf: "flex-start" }} />
             <View style={styles.mid}>
@@ -74,14 +75,18 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
           </Pressable>
         );
       })}
+      </View> : null}
       <ListPager {...pg} />
     </View>
   );
 }
 
-/** 窄列的共用樣式（單元模式的章節列、系列頁的課程列共用，改一處兩邊一致）。 */
+/** 窄列的共用樣式（列表的單元列、人物列共用，改一處兩邊一致）：外框 `box` 包住所有列，列與列相黏、細線分隔。 */
 export const styles = StyleSheet.create({
-  row: { flexDirection: "row", gap: space.sm, borderWidth: 1, borderRadius: radius.md, padding: space.sm, marginBottom: space.sm },
+  // 每一列相黏（杜杜龍 2026-12-08）：整份清單一個外框（box），列與列之間只用細線分隔，不再一張張分開的卡片。
+  box: { borderWidth: 1, borderRadius: radius.md, overflow: "hidden", marginBottom: space.sm },
+  row: { flexDirection: "row", gap: space.sm, padding: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  last: { borderBottomWidth: 0 },
   thumb: { width: 96, aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: "hidden", backgroundColor: "#fff", alignSelf: "flex-start" },
   mid: { flex: 1, minWidth: 0, gap: 2 },
   meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.sm },

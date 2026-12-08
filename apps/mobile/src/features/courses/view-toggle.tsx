@@ -38,8 +38,8 @@ export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { valu
     return (
       <View style={styles.wideWrap} accessibilityRole="radiogroup">
         {item("series", "grid-outline", "所有系列")}
-        {item("chapter", "list-outline", "單元")}
         {item("people", "people-outline", "人物")}
+        {item("chapter", "list-outline", "單元")}
         {onMyCenter ? (
           <Pressable accessibilityRole="button" accessibilityLabel="我的中心" onPress={onMyCenter} style={[styles.wideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Ionicons name="business-outline" size={22} color={c.text} />
@@ -53,14 +53,14 @@ export function ViewToggle({ value, onChange, wide = false, onMyCenter }: { valu
   return (
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityRole="radiogroup">
       {item("series", "grid-outline", "所有系列")}
-      {item("chapter", "list-outline", "單元")}
       {item("people", "people-outline", "人物")}
+      {item("chapter", "list-outline", "單元")}
     </View>
   );
 }
 
 /**
- * 手機直式右上角的按鈕組（杜杜龍 2026-12-06；2026-12-07 在列表右邊加「人物」）：全部｜列表｜人物｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
+ * 手機直式右上角的按鈕組（杜杜龍 2026-12-06；2026-12-07 加「人物」；2026-12-08 人物與列表交換位置）：全部｜人物｜列表｜分類 連成一體；每顆圖示下方有極小的中文字（不影響按鈕尺寸）。
  * 分類＝按下才跳分類上拉選單；已套用分類時變綠色「復原」（箭頭圖示），按下清除分類；全部＝所有系列；列表＝單元。
  */
 export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joined, onMyCenter }: { joined?: boolean; /** 有值＝最右邊多一顆「中心」（進入我所屬的中心卡首頁）；沒有所屬中心／非寰宇體系的自訂中心就不傳＝隱藏。 */ onMyCenter?: () => void; value: CourseViewMode; onChange: (v: CourseViewMode) => void; catOn: boolean; onCat: () => void; onCatClear: () => void }) {
@@ -76,8 +76,8 @@ export function ViewToggleGroup({ value, onChange, catOn, onCat, onCatClear, joi
   return (
     <View style={[styles.wrap, { borderColor: c.border, backgroundColor: c.surface }, joined && { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}>
       {seg("series", "grid-outline", "全部", value === "series", () => onChange("series"), true)}
-      {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
       {seg("people", "people-outline", "人物", value === "people", () => onChange("people"), true)}
+      {seg("chapter", "list-outline", "列表", value === "chapter", () => onChange("chapter"), true)}
       <View style={{ width: 1, backgroundColor: c.border }} />
       {catOn ? seg("cat", "refresh-outline", "復原", true, onCatClear, false) : seg("cat", "pricetags-outline", "分類", false, onCat, false)}
       {onMyCenter ? (
