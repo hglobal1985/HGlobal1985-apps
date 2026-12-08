@@ -12,7 +12,8 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen, SegmentTabs, Section, ShareIcon } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, Pill, Screen, SegmentTabs, Section, ShareIcon } from "@/ui";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useTheme } from "@/theme/theme";
 import { shareLink } from "@/lib/share";
 import { flashText } from "@/ui/flash-notice";
@@ -29,7 +30,8 @@ export default function SharersScreen() {
   const list = useApi<{ sharers: SharerRow[] }>(isSuper ? "/admin/sharers" : null);
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
-  const [photoOf, setPhotoOf] = useState<string | null>(null); // 正在改人物封面照的分享者（名字鍵）
+  const [photoOf, setPhotoOf] = useState<string | null>(null);
+  const [renameOf, setRenameOf] = useState<SharerRow | null>(null); // 正在改名字的分享者 // 正在改人物封面照的分享者（名字鍵）
   const [busy, setBusy] = useState(false);
   const { c } = useTheme();
   // 分類標籤（杜杜龍 2026-12-07）：拿掉「全部」，新增「已綁定」；預設「教材最多」（＝全部，依教材數排序）。
@@ -154,7 +156,11 @@ export default function SharersScreen() {
                   <Ionicons name="camera" size={13} color="#fff" />
                 </View>
               </Pressable>
-              <AppText variant="headline" style={{ flex: 1 }}>{r.name}</AppText>
+              {/* 直接改名字（杜杜龍 2026-12-08）：點名字或鉛筆開改名面板；所有教材、相簿人物名稱、綁定、臨時網址一起改。 */}
+              <Pressable accessibilityRole="button" accessibilityLabel={`修改分享者 ${r.name} 的名字`} onPress={() => setRenameOf(r)} style={({ pressed }) => [styles.nameBtn, { opacity: pressed ? 0.6 : 1 }]}>
+                <AppText variant="headline" style={{ flexShrink: 1 }}>{r.name}</AppText>
+                <Ionicons name="create-outline" size={20} color={c.accent} />
+              </Pressable>
               {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
             </View>
             {/* 短網址＋分享鈕（杜杜龍 2026-12-07：拿掉「點一下分享／複製」文字，改用分享圖示按鈕）。 */}
@@ -177,6 +183,7 @@ export default function SharersScreen() {
           </Card>
         ))}
       </Section>
+      {renameOf ? <SharerRenameSheet row={renameOf} all={list.data?.sharers ?? []} onClose={() => setRenameOf(null)} onDone={reload} /> : null}
       {bind ? <SharerBindSheet name={bind} onClose={() => setBind(null)} onDone={reload} /> : null}
       {photoOf && list.data?.sharers.some((x) => x.key === photoOf) ? (() => {
         const r = list.data!.sharers.find((x) => x.key === photoOf)!;
@@ -193,7 +200,43 @@ export default function SharersScreen() {
   );
 }
 
+/**
+ * 分享者改名（杜杜龍 2026-12-08）：只有超級管理員（綁定的會員本人不能改）。新名字已經是另一位分享者＝合併成同一人（先確認）。
+ */
+function SharerRenameSheet({ row, all, onClose, onDone }: { row: SharerRow; all: SharerRow[]; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(row.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const to = name.trim().replace(/\s+/g, " ");
+  const submit = async () => {
+    if (!to) return setError("請輸入名字");
+    const other = all.find((x) => x.key !== row.key && x.key === to.replace(/\s+/g, "").toLowerCase());
+    if (other && !(await confirmAsk("合併成同一人？", `「${to}」已經是另一位分享者（${other.lessons} 堂）。改名後兩人會合併成同一位，教材與人物照都歸在「${to}」。`, "合併"))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ lessons: number }>("POST", "/admin/sharers/rename", { from: row.name, to });
+      flashText(`已改名，${r.lessons} 堂教材一起更新`);
+      onDone();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <EditSheet title="修改分享者名字" onClose={onClose} onSave={() => void submit()} dirty={to !== row.name} busy={busy} error={error}>
+      <Field label="分享者名字" value={name} onChange={setName} placeholder="例如：王小明" />
+      <AppText variant="caption" tone="muted">
+        {`改名後，所有教材的分享者（含其他分享者）、相簿「人物」裡的名稱、會員綁定與短網址會一起改；舊的短網址照樣有效。${row.link ? "已綁定會員：綁定不變，會員本人不能改這個名字。" : ""}`}
+      </AppText>
+    </EditSheet>
+  );
+}
+
 const styles = StyleSheet.create({
+  nameBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   urlRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   shareBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
