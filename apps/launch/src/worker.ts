@@ -73,6 +73,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await ensureTreasureLinks(env).catch((e) => console.error("treasure links", e instanceof Error ? e.message : "error")); // 成交百寶箱 ↔ 品牌館（杜杜龍 2026-11-24）
         await migrateFilePhotos(env).catch((e) => console.error("block photos", e instanceof Error ? e.message : "error")); // 區塊裡以教材檔案上傳的圖片 → 相簿（杜杜龍 2026-11-24）
         await runRecompress(env, env.DB).catch((e) => console.error("recompress", e instanceof Error ? e.message : "error")); // 舊照片重新壓縮（杜杜龍 2026-11-25，設定頁按「開始」才會跑）
+        await import("./schedule-convert.ts").then((m) => m.convertSchedules(env)).catch((e) => console.error("schedule convert", e instanceof Error ? e.message : "error")); // 舊的 JPEG／PNG 課表自動轉成相簿存檔格式（杜杜龍 2026-12-09）
         await runAiBatch(env, env.DB).catch((e) => console.error("ai batch", e instanceof Error ? e.message : "error")); // AI 辨識批次排程：EDM 文字、相簿照片 OCR、場景（杜杜龍 2026-11-25）
         await backfillYoutube(env).catch((e) => console.error("youtube backfill", e instanceof Error ? e.message : "error"));
         await syncAutoShorts(env.DB).catch((e) => console.error("auto shorts", e instanceof Error ? e.message : "error")); // 新匯入／補到片長的影片自動判斷短片（杜杜龍 2026-12-07，手動改過的不動）
