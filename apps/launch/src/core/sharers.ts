@@ -149,17 +149,18 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
  * 人物照（照片池隨機一張，`sharerPhotos`）；沒有人物照、但已綁定會員的，用本站存過的會員頭像（不另外向會員中心查，維持速度）。
  * 回傳：名字鍵 → 圖片網址；沒有照片的人不在結果裡（畫面維持原本的播放三角形）。
  */
-export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<string, string>> {
+export type SharerFace = { url: string; /** 這個人全部的人物照（兩張以上前端自動輪播，和課程頁「人物」同一套 PersonAvatar，杜杜龍 2026-12-09）。 */ urls: string[] };
+export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<string, SharerFace>> {
   const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
-  const out = new Map<string, string>();
+  const out = new Map<string, SharerFace>();
   if (!keys.length) return out;
   const ph = keys.map(() => "?").join(",");
   const [photos, avatars] = await Promise.all([
     sharerPhotos(db, keys),
     db.prepare(`SELECT s.name_key AS k, p.avatar AS avatar FROM sharer_links s JOIN member_profiles p ON p.sub = s.member_sub WHERE s.name_key IN (${ph}) AND p.avatar <> ''`).bind(...keys).all<{ k: string; avatar: string }>(),
   ]);
-  for (const r of avatars.results) out.set(r.k, r.avatar);
-  for (const [k, p] of photos) out.set(k, p.url); // 人物照優先
+  for (const r of avatars.results) out.set(r.k, { url: r.avatar, urls: [r.avatar] });
+  for (const [k, p] of photos) out.set(k, { url: p.url, urls: p.urls ?? [p.url] }); // 人物照優先（照片池全部給前端輪播）
   return out;
 }
 
@@ -170,16 +171,16 @@ export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<
  */
 export function pickSharerFace(
   people: { name: string; rank?: string; rankName?: string }[],
-  faces: Map<string, string>,
+  faces: Map<string, SharerFace>,
   rankMap: Map<string, { name: string; order: number }>,
-): string | undefined {
+): { sharerFace: string; sharerFaceUrls?: string[] } | undefined {
   const byName = new Map([...rankMap.values()].map((r) => [r.name, r.order]));
-  let best: { order: number; face: string } | undefined;
+  let best: { order: number; face: SharerFace } | undefined;
   for (const p of people) {
     const face = p.name ? faces.get(nameKey(p.name.trim())) : undefined;
     if (!face) continue;
     const order = (p.rank && rankMap.get(p.rank)?.order) || (p.rankName && byName.get(p.rankName)) || 0;
     if (!best || order >= best.order) best = { order, face };
   }
-  return best?.face;
+  return best ? { sharerFace: best.face.url, ...(best.face.urls.length > 1 ? { sharerFaceUrls: best.face.urls } : {}) } : undefined;
 }
