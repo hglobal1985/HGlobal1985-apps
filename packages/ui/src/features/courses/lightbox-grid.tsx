@@ -92,12 +92,17 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
     const w = Math.min(cell, Math.round(maxH * r));
     return { w, h: Math.round(w / r) };
   };
-  const onLoaded = (it: LightboxItem, e: unknown) => {
-    if (!single) return;
-    const r = ratioOfLoad(e);
-    if (!r || Math.abs((ratios[it.uri] ?? 0) - r) < 0.001) return;
+  // 每張照片載入時都記下比例（小格子時也記，只存起來不重畫）：放大到一列一張時，網址沒變的圖片不會再載入一次，要靠先記好的比例。
+  const keepRatio = (it: LightboxItem, r: number) => {
+    if (!r || Math.abs((ratioMemory.get(it.uri) ?? 0) - r) < 0.001) return;
     ratioMemory.set(it.uri, r);
-    setRatios((m) => ({ ...m, [it.uri]: r }));
+    if (single) setRatios((m) => ({ ...m, [it.uri]: r }));
+  };
+  // 網頁版的載入事件在圖片解碼後已拿不到尺寸（target 變成空的），改用 Image.getSize 讀（圖片已在瀏覽器快取，不會多花流量）。
+  const onLoaded = (it: LightboxItem, src: string, e: unknown) => {
+    const r = ratioOfLoad(e);
+    if (r) keepRatio(it, r);
+    else if (!ratioMemory.has(it.uri)) Image.getSize(src, (w, h) => keepRatio(it, w > 0 && h > 0 ? w / h : 0), () => undefined);
   };
   // 從單張看圖按 ✕ 回到縮圖清單：自動捲到剛剛那張照片的位置，不跳回最上面（杜杜龍 2026-11-25）。
   const scroller = useRef<ScrollViewInstance | null>(null);
@@ -167,6 +172,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           const box = single ? boxOf(it) : { w: cell, h: cell };
+          const src = thumb(resolveUrl(it.uri), cell < 100 ? cell : Math.max(320, cell));
           const tile = (
             <Pressable
               key={`${it.id ?? it.uri}-${i}`}
@@ -178,7 +184,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
               delayLongPress={350}
               style={[{ width: box.w, height: box.h, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
             >
-              <Image source={{ uri: thumb(resolveUrl(it.uri), cell < 100 ? cell : Math.max(320, cell)) }} onLoad={single ? (e) => onLoaded(it, e) : undefined} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors />
+              <Image source={{ uri: src }} onLoad={(e) => onLoaded(it, src, e)} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors />
               {i === current && !sel ? <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderColor: ink.themed ? ink.icon : "#fff" }]} pointerEvents="none" /> : null}
               {sel ? (
                 <View style={[styles.mark, on && { backgroundColor: "#2e7d32", borderColor: "#2e7d32" }]} pointerEvents="none">
