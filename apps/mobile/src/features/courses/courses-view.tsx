@@ -404,10 +404,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
   // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
-  // 預設打開 EDM；EDM 被隱藏就開第一個。
+  // 預設打開「課表」（杜杜龍 2026-12-09，全部中心卡一樣，取代原本預設 EDM）；課表被隱藏（例如寰宇總部）就開 EDM，再沒有就開第一個。
   // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09，centerTabsFor）。
   const centerTabs = useMemo(() => centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(activeCenter)), [config.centerTabs, activeCenter]);
-  const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
+  const firstCenterTab = centerTabs.some((x) => x.key === "schedule") ? "schedule" : centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
   const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
   const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
