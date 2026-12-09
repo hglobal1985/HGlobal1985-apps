@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
+import { useLoadingSolo } from "./loading-solo";
 
 /**
  * 全站「讀取中」動畫：灌溉小樹苗（杜杜龍 2026-11-17 定稿）。網頁版；iOS／Android 版在 loading-sapling.tsx（先用系統轉圈圈）。
@@ -29,11 +30,14 @@ function pick(): number {
 export function LoadingSapling({ compact = false }: { compact?: boolean }) {
   const { c } = useTheme();
   const [idx] = useState(pick);
+  // 全站同一時間只播一個（杜杜龍 2026-12-09，見 loading-solo.ts）；compact 小版本不參與。
+  const solo = useLoadingSolo("sapling", !compact);
   // iPad 與電腦（UI_SCALE > 1）：大型讀取動畫放大三倍（杜杜龍 2026-11-18），但不超過畫面可容納的大小。
   const big = !compact && UI_SCALE > 1;
   const fit = typeof window === "undefined" ? 660 : Math.max(220, Math.min(660, window.innerWidth - 48, window.innerHeight - 400));
   const size = compact ? 88 : big ? fit : 220;
   const h = Math.round((size * 164) / 160);
+  if (!solo) return null;
   return (
     <div className="hgls" role="status" aria-label="載入中" style={{ padding: compact ? 8 : 16, color: c.accentText }}>
       <style>{CSS}</style>

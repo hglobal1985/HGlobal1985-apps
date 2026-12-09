@@ -1,3 +1,5 @@
+import { useLoadingSolo } from "./loading-solo";
+
 const CSS =
   ".hgll{display:block;overflow:visible;pointer-events:none}" +
   ".hgll .fly{transform-box:fill-box;transform-origin:50% 50%;animation:hgll-hover 1.6s ease-in-out infinite}" +
@@ -17,7 +19,11 @@ const CSS =
  * 紅色硬殼開闔、透明翅膀快速拍動、原地輕輕飛舞。整頁／整個區塊讀取用 LoadingSapling。網頁版；iOS／Android 在 loading-ladybug.tsx。
  * 要改動畫只改這個檔案。
  */
-export function LoadingLadybug({ size = 44 }: { size?: number }) {
+export function LoadingLadybug({ size: given }: { size?: number }) {
+  // 沒指定大小＝區塊讀取：全站同一時間只播一個，有小樹苗在播就不顯示（杜杜龍 2026-12-09，見 loading-solo.ts）；按鈕／播放鈕裡的（有指定大小）不受限。
+  const show = useLoadingSolo("ladybug", given === undefined);
+  const size = given ?? 44;
+  if (!show) return null;
   return (
     <svg className="hgll" viewBox="0 0 64 64" width={size} height={size} role="status" aria-label="載入中">
       <style>{CSS}</style>
