@@ -148,10 +148,15 @@ export function StaticRankBadge({ url, width = BADGE_WIDTH, label, art, maxHeigh
   );
 }
 
-/** 只露出獎章本體：外框 w×h、超出隱藏，整張圖照原比例畫大、往左上移（圖檔本身不裁切）。web 的對比濾鏡加在外框上，描邊陰影才不會被切掉。 */
+/**
+ * 獎章圖：外框 w×h＝獎章本體（排版、置中、對齊都用本體的大小），整張圖照原比例畫大、往左上移（圖檔本身不裁切）。
+ * **完整顯示、含陰影（杜杜龍 2026-12-09「右邊和下面被裁切，要完整顯示包括陰影」，取代串接指令「超出外框隱藏、藏起陰影」）**：
+ * 外框不再 overflow hidden，本體以外的半透明陰影與邊緣照樣畫出來（只是不佔版面）；四周的透明空白本來就看不到。
+ * 整塊不接收點擊（pointerEvents none），露在外框外的透明區域不會擋到旁邊的按鈕。web 的對比濾鏡加在外框上。
+ */
 function BadgeBody({ url, box, onError, style }: { url: string; box: BadgeBox; onError: () => void; style?: object | null }) {
   return (
-    <View style={[{ width: box.w, height: box.h, overflow: "hidden" }, style]}>
+    <View pointerEvents="none" style={[{ width: box.w, height: box.h, overflow: "visible" }, style]}>
       <Image source={{ uri: resolveUrl(url) }} resizeMode="stretch" onError={onError} style={{ position: "absolute", left: box.img.x, top: box.img.y, width: box.img.w, height: box.img.h }} accessibilityIgnoresInvertColors />
     </View>
   );
