@@ -19,7 +19,7 @@ export { NoticeBox } from "./notice-box";
 export { Chips } from "./chips";
 export { Slider } from "./slider";
 export { SheetRow, SheetThumb, CountPill, NARROW_FONT, NARROW, narrowDate } from "./sheet-row";
-export { FormBlock } from "./form-block";
+export { FormBlock, SettingsBlocks } from "./form-block";
 export { Ticker } from "./ticker";
 export { Field } from "./field";
 export { TopBar, TopBarButton, TopBarShadow } from "./top-bar";

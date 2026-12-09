@@ -36,12 +36,36 @@ export const SORT_GROUP_INFO: Record<SortGroup, { title: string; hint: string }>
   ineligible_started: { title: "不符合資格・已開課", hint: "獎銜不符、已開始或沒有日期" },
 };
 
+/** 中心頁的四個分類標籤（「檔案」有內容才自動出現，排在「重播」後面，不在這裡設定）。 */
+export const CENTER_TAB_KEYS = ["schedule", "album", "list", "photos"] as const;
+export type CenterTabKey = (typeof CENTER_TAB_KEYS)[number];
+export const CENTER_TAB_DEFAULT_LABEL: Record<CenterTabKey, string> = { schedule: "課表", album: "EDM", list: "重播", photos: "相簿" };
+export type CenterTabSetting = { key: CenterTabKey; label: string; hidden: boolean };
+export const DEFAULT_CENTER_TABS: CenterTabSetting[] = CENTER_TAB_KEYS.map((key) => ({ key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false }));
+/** 整理成完整的四個（缺的補在後面、名稱空白用預設、最多 8 個字）；全部隱藏時至少留第一個。 */
+export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
+  const list = Array.isArray(v) ? (v as Partial<CenterTabSetting>[]) : [];
+  const seen = new Set<string>();
+  const out: CenterTabSetting[] = [];
+  for (const x of list) {
+    const key = x?.key as CenterTabKey;
+    if (!(CENTER_TAB_KEYS as readonly string[]).includes(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, label: String(x.label ?? "").trim().slice(0, 8) || CENTER_TAB_DEFAULT_LABEL[key], hidden: x.hidden === true });
+  }
+  for (const key of CENTER_TAB_KEYS) if (!seen.has(key)) out.push({ key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false });
+  if (out.every((x) => x.hidden)) out[0] = { ...out[0]!, hidden: false };
+  return out;
+}
+
 export type UiConfig = {
   sortGroups: SortGroup[];
   /** 「全部課程 > 系列」小卡的手動排序：由上到下的小卡代碼（系列＝s:系列名稱、單一課程＝c:課程編號）；沒列到的排在後面。 */
   seriesOrder: string[];
   /** 「相簿」專區大類別的由上到下順序（超級管理員在相簿側邊欄調整；代碼 edm／cover／series／course／block；沒列到的接在後面）。子項目一律按張數多到少，不能移動。 */
   albumOrder: string[];
+  /** 中心卡（中心頁）的分類標籤（杜杜龍 2026-12-09，超級管理員在中心頁「編輯 › 設定 › 分類標籤」調整，全部中心卡共用）：由左到右的順序、顯示名稱、是否隱藏。 */
+  centerTabs: CenterTabSetting[];
   ribbons: Record<RibbonKey, { label: string; color: RibbonColor; enabled: boolean }>;
   /** 除了超級管理員、總部秘書之外，哪些職務可以看「統計分析」（職務代碼：president、sound、course、reviewer）。 */
   statsRoles: string[];
@@ -351,6 +375,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
   sortGroups: [...SORT_GROUPS],
   seriesOrder: [],
   albumOrder: [],
+  centerTabs: DEFAULT_CENTER_TABS,
   ribbons: {
     public_free: { label: "免費公開", color: "ok", enabled: true },
     learning: { label: "學習中", color: "green", enabled: true },
