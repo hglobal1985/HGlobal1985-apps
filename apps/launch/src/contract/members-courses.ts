@@ -340,7 +340,7 @@ export type Lesson = {
   /** 這位分享者的人物照共幾張（每次隨機挑一張）。 */
   sharerPhotoCount?: number;
   /** 分享者大頭照（人物照或已綁定會員的頭像；杜杜龍 2026-12-09：播放清單左側的播放圖示換成它）。沒有就不給。 */
-  /** 多位分享者時，編輯指定當封面大頭照的那一位（空字串＝不指定）。 */ faceSharer?: string; sharerFace?: string; /** 這位分享者全部的人物照（兩張以上自動輪播，PersonAvatar）。 */ sharerFaceUrls?: string[];
+  /** 多位分享者時，編輯指定當封面大頭照的那一位（空字串＝不指定）。 */ faceSharer?: string; /** 勾了「主講」：同一門課只有一堂，課程顯示的主講人用這一堂的分享者（杜杜龍 2026-12-09）。 */ isLead?: boolean; sharerFace?: string; /** 這位分享者全部的人物照（兩張以上自動輪播，PersonAvatar）。 */ sharerFaceUrls?: string[];
   posterUrl?: string | null;
   /** Mux 影片「縮圖」分頁用的畫面秒數（管理者指定；沒有＝預設起始秒數＋20 秒）。 */
   thumbSecond?: number;

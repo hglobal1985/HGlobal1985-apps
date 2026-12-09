@@ -89,3 +89,21 @@ test("總結的名稱可自訂、空白才用「總結」（杜杜龍 2026-12-09
   assert.deepEqual((await call<string[]>("GET", "/admin/sharer-names?q=" + encodeURIComponent("李"), token)).data, ["李華"], "輸入一個字就篩選");
   assert.equal((await call("GET", "/admin/sharer-names?q=", student)).status, 403, "學員不能用");
 });
+
+test("主講：同一門課只能勾一堂、勾新的取代；課程顯示的主講人＝勾主講那堂的分享者（杜杜龍 2026-12-09）", async () => {
+  const { call } = setup();
+  const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
+  const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "主講測試", hostUnit: "寰宇總部", status: "published" });
+  const id = made.data.id;
+  const l1 = made.data.lessons[0]!.id;
+  await call("PATCH", `/admin/lessons/${l1}`, token, { title: "第一堂", sharer: "王小明" });
+  const l2 = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "第二堂", sharer: "陳大文" })).data.lessons.find((l) => l.title === "第二堂")!.id;
+  const speaker = async () => (await call<CourseDetail>("GET", `/courses/${id}`, token)).data.speaker;
+  assert.equal(await speaker(), "王小明", "沒勾主講＝第一個有分享者的教材");
+  assert.equal((await call("PATCH", `/admin/lessons/${l2}`, token, { isLead: true })).status, 200);
+  assert.equal(await speaker(), "陳大文", "勾了主講＝那一堂的分享者");
+  await call("PATCH", `/admin/lessons/${l1}`, token, { isLead: true });
+  const leads = (await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.filter((l) => l.isLead).map((l) => l.id);
+  assert.deepEqual(leads, [l1], "同一門課只能一堂，勾新的取代");
+  assert.equal(await speaker(), "王小明");
+});

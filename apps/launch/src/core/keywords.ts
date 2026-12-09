@@ -281,7 +281,7 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
     .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; faceSharer?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; faceSharer?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
@@ -299,6 +299,11 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     }
     sets.push(["is_speaker", body.isSpeaker === true ? 1 : 0]);
     if (body.isSpeaker === true && body.isSummary === undefined && cur.kind !== "section") sets.push(["is_summary", 0]); // 與「總結」互斥
+  }
+  // 「主講」（杜杜龍 2026-12-09）：同一門課只能勾一堂，勾新的自動取消原本那堂；課程顯示的主講人＝這一堂的分享者。
+  if (body.isLead === true || body.isLead === false) {
+    if (body.isLead === true) clearSpeaker.push(ctx.db.prepare("UPDATE lessons SET is_lead = 0 WHERE course_id = ? AND is_lead = 1 AND id <> ?").bind(cur.course_id, id));
+    sets.push(["is_lead", body.isLead ? 1 : 0]);
   }
   // 總結與銷售課程：同一門課只能有一堂（勾新的，原本那堂轉移）；與主講人互斥；只有章節可以勾。
   const clearSummary: D1PreparedStatement[] = [];
