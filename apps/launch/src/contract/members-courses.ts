@@ -517,4 +517,4 @@ export type SharerPhotoItem = { /** 正式人物照的編號（音檔封面退�
 export type SharerPhoto = SharerPhotoItem & { urls: string[]; items: SharerPhotoItem[] };
 
 /** 獎銜徽章的尺寸資訊（中央 badge：width、height、art_top→top、art_bottom→bottom、art_left→left、art_right→right、ref_height→ref）。畫面只顯示 top～bottom、left～right 的本體（串接指令 2026-12-09.13）。 */
-export type RankBadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; ref?: number };
+export type RankBadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; /** 獎章本身沿斜邊的真實寬度（像素，串接指令 2026-12-09.15）。 */ plate?: number; /** 這套樣式的獎章本身要顯示多寬（以 48 換算：實拍版 34、平面版 40、2016 版 54）。 */ display?: number; ref?: number };

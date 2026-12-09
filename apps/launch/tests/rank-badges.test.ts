@@ -173,3 +173,14 @@ test("個人頁與人物清單（串接指令 2026-12-09.13）：手動填的獎
   const row = rows.find((x) => x.name === "講師甲");
   assert.match(row?.rankBadge ?? "", /\/2016\//);
 });
+
+test("獎章本身一樣寬（串接指令 2026-12-09.15）：讀中央的真實寬度 plate_width 與顯示寬度 plate_display；缺一個或不合理就不帶", async () => {
+  const { parseCentralBadge, badgeArtOf } = await import("../src/central-lookups.ts");
+  const base = { width: 1033, height: 1118, art_top: 86, art_bottom: 968, art_left: 107, art_right: 913, ref_height: 1392 };
+  const b = parseCentralBadge("https://id.hglobal1985.com/badges/2019_A60_PHOTO/Diamond.png?v=1", { ...base, plate_width: 575, plate_display: 34 });
+  assert.deepEqual(badgeArtOf(b), { width: 1033, height: 1118, top: 86, bottom: 968, left: 107, right: 913, plate: 575, display: 34, ref: 1392 });
+  const old = parseCentralBadge("https://id.hglobal1985.com/badges/2019_A60_PHOTO/Diamond.png?v=1", { ...base, plate_width: 575 });
+  assert.equal(badgeArtOf(old)?.plate, undefined);
+  const bad = parseCentralBadge("https://id.hglobal1985.com/badges/2019_A60_PHOTO/Diamond.png?v=1", { ...base, plate_width: 0, plate_display: 34 });
+  assert.equal(badgeArtOf(bad)?.display, undefined);
+});
