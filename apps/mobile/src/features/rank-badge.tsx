@@ -2,10 +2,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View } from "react-native";
 import { resolveUrl } from "@/api/client";
 
-/** 徽章高度：92（杜杜龍 2026-11-14：48→72→108，再縮小 15% 到 92）。圖是直式（380×720），寬度依比例。要改大小只改這裡，閃光球大小會跟著縮放。 */
+/** 徽章高度：92（杜杜龍 2026-11-14：48→72→108，再縮小 15% 到 92）。要改大小只改這裡，閃光球大小會跟著縮放。 */
 export const BADGE_SIZE = 92;
-const K = BADGE_SIZE / 72; // 閃光球的大小以 72 高為基準，隨徽章等比縮放
+/** 舊平面版（380×720）的寬度；中央沒給尺寸時的備援，也是會員抬頭預留的最小寬度。 */
 export const BADGE_W = Math.round((BADGE_SIZE * 380) / 720);
+
+/** 中央給的徽章尺寸（width×height 畫布、圖案上下緣 top／bottom、ref＝同一獎章版本最高那張圖的高度）。 */
+export type BadgeArt = { width: number; height: number; top: number; bottom: number; ref?: number };
+
+/**
+ * 徽章的顯示大小（串接指令 2026-12-09.12，三套獎章圖尺寸各不相同、原圖不壓縮）：
+ * 同一版本用同一個縮放比例——顯示高度＝base×height÷ref，寬度照這張圖的比例（不拉長、不裁切）；獎銜越高圖越大。
+ * 沒給尺寸就用舊的 380×720 直式比例。2016 版有橫式的圖（例如鑽石 365×220），太寬時等比例縮到 maxW（不壓扁），以免擠掉旁邊的姓名。
+ */
+export const BADGE_MAX_W = 110;
+export function badgeBox(art: BadgeArt | null | undefined, base = BADGE_SIZE, maxW = Math.round((BADGE_MAX_W * base) / BADGE_SIZE)): { w: number; h: number } {
+  if (!art || !(art.height > 0) || !(art.width > 0)) return { w: Math.round((base * 380) / 720), h: base };
+  const ref = art.ref && art.ref > 0 ? art.ref : art.height;
+  let h = (base * art.height) / ref;
+  let w = (h * art.width) / art.height;
+  if (w > maxW) [h, w] = [(h * maxW) / w, maxW];
+  return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+}
 
 /** 閃光球的位置（圖案範圍內的比例 x、y）、大小、出現時間點。多顆錯開，像星星此起彼落地閃。 */
 const SPARKS = [
@@ -53,7 +71,7 @@ function Spark({ cx, cy, size, delay, period, still }: { cx: number; cy: number;
  * 獎銜徽章圖＋星星般閃爍的閃光球：在徽章圖案上，幾顆小星形光球此起彼落地亮起、旋轉、淡出。
  * 系統開啟「減少動態效果」時只顯示靜態徽章。
  */
-export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url: string; label?: string | null; art?: { width: number; height: number; top: number; bottom: number } | null; layoutHeight?: number }) {
+export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url: string; label?: string | null; art?: BadgeArt | null; layoutHeight?: number }) {
   const [failed, setFailed] = useState(false);
   const breathe = useRef(new Animated.Value(0)).current;
   const [still, setStill] = useState(false);
@@ -79,15 +97,18 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
   const scale = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
   // 圖案範圍以會員中心給的為準（badge.art_top／art_bottom、畫布高 height）；沒給就用整張圖。閃光球就落在圖案上。
   const [top, bottom, canvasH] = useMemo((): [number, number, number] => (art && art.height > 0 ? [art.top, art.bottom, art.height] : [0, 720, 720]), [art]);
+  const { w, h } = badgeBox(art);
   if (failed) return null;
-  const y0 = (top / canvasH) * BADGE_SIZE;
-  const artH = ((bottom - top) / canvasH) * BADGE_SIZE;
+  const y0 = (top / canvasH) * h;
+  const artH = ((bottom - top) / canvasH) * h;
+  const K = h / 72; // 閃光球的大小以 72 高為基準，隨徽章等比縮放
   return (
     // 外層只佔 layoutHeight 的高度（會員抬頭傳 48＝頭像高度，所以徽章放大後上下間距不變）；徽章本體（BADGE_SIZE 高）置中，上下溢出到外面。
-    <View style={{ width: BADGE_W, height: layoutHeight, overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
-      <Animated.View style={[styles.box, { position: "absolute", top: (layoutHeight - BADGE_SIZE) / 2, transform: [{ scale }] }]}>
-        <Image source={{ uri: resolveUrl(url) }} resizeMode="contain" onError={() => setFailed(true)} style={[styles.img, CONTRAST_FILTER]} accessibilityIgnoresInvertColors />
-        {!still ? SPARKS.map((s, i) => <Spark key={i} cx={s.x * BADGE_W} cy={y0 + s.y * artH} size={s.size * K} delay={s.delay} period={s.period} still={still} />) : null}
+    // 外框寬度＝這張圖的實際寬度；圖的高度依版本比例（badgeBox），垂直置中。
+    <View style={{ width: w, height: layoutHeight, overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
+      <Animated.View style={{ width: w, height: h, position: "absolute", top: (layoutHeight - h) / 2, transform: [{ scale }] }}>
+        <Image source={{ uri: resolveUrl(url) }} resizeMode="contain" onError={() => setFailed(true)} style={[{ width: w, height: h }, CONTRAST_FILTER]} accessibilityIgnoresInvertColors />
+        {!still ? SPARKS.map((s, i) => <Spark key={i} cx={s.x * w} cy={y0 + s.y * artH} size={s.size * K} delay={s.delay} period={s.period} still={still} />) : null}
       </Animated.View>
     </View>
   );
@@ -95,12 +116,12 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
 
 /**
  * 靜態獎章圖（杜杜龍 2026-12-08：課程頁「人物」清單右側的獎章，**不要動畫**——沒有呼吸、沒有閃光球）。
- * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；高度由呼叫端給，寬度依直式比例（380×720）。圖讀不到就不顯示。
+ * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；height＝這個版本最高那張的顯示高度，實際大小照 `badgeBox`（同版本同比例、寬度照圖的比例）。圖讀不到就不顯示。
  */
-export function StaticRankBadge({ url, height, label }: { url: string; height: number; label?: string | null }) {
+export function StaticRankBadge({ url, height, label, art, maxWidth }: { url: string; height: number; label?: string | null; art?: BadgeArt | null; /** 最寬多少（橫式的圖等比例縮小）；不給就照 BADGE_MAX_W 的比例。 */ maxWidth?: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
-  const w = Math.round((height * 380) / 720);
+  const { w, h } = badgeBox(art, height, maxWidth);
   return (
     <Image
       source={{ uri: resolveUrl(url) }}
@@ -109,7 +130,7 @@ export function StaticRankBadge({ url, height, label }: { url: string; height: n
       accessible
       accessibilityRole="image"
       accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"}
-      style={{ width: w, height }}
+      style={{ width: w, height: h }}
       accessibilityIgnoresInvertColors
     />
   );
@@ -123,8 +144,6 @@ export function StaticRankBadge({ url, height, label }: { url: string; height: n
 const CONTRAST_FILTER = Platform.OS === "web" ? ({ filter: "contrast(1.15) saturate(1.2) drop-shadow(0 0 1px rgba(40,30,10,0.7)) drop-shadow(0 2px 3px rgba(40,30,10,0.35))" } as object) : null;
 
 const styles = StyleSheet.create({
-  box: { width: BADGE_W, height: BADGE_SIZE },
-  img: { width: BADGE_W, height: BADGE_SIZE },
   glow: { position: "absolute", backgroundColor: "rgba(255,236,150,0.55)", shadowColor: "#ffd54a", shadowOpacity: 1, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
   core: { position: "absolute", backgroundColor: "#ffffff", shadowColor: "#fff3b0", shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
 });

@@ -4,7 +4,7 @@ import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -173,7 +173,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         central ? rankValue(central.sub, central.token).catch(() => undefined) : undefined,
         central ? rankOptions(central.token).catch(() => new Map<string, string>()) : undefined,
         central ? profileGaps(central.sub, central.token, null).catch(() => []) : undefined,
-        central ? rankBadges(central.token).catch(() => undefined) : undefined,
+        central ? rankBadges(central.token, central.sub).catch(() => undefined) : undefined,
         canViewStats(ctx, s).catch(() => false),
         rightsOf(ctx),
         central ? centralCardInfo(central.sub, central.token).catch(() => undefined) : undefined,
@@ -213,7 +213,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
           const info = b && rv ? b.get(rv) : undefined;
           if (b && rv) {
             member.rankBadge = info?.url ?? null;
-            member.rankBadgeArt = info ? { width: info.width, height: info.height, top: info.top, bottom: info.bottom } : null;
+            member.rankBadgeArt = info ? { width: info.width, height: info.height, top: info.top, bottom: info.bottom, ref: info.ref } : null;
           }
         }
         // 會員中心資料有空白就提示（只傳「缺什麼」，不保存內容）。
@@ -620,6 +620,31 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       return (await centralProfileView(s.sub, s.token)) ?? fail(502, "central_unavailable", UPGRADING_MSG);
+    },
+  ],
+  // 我的獎章樣式（串接指令 2026-12-09.12，杜杜龍 2026-12-09）：獎章圖有三個版本，會員選了之後所有寰宇 App 都顯示那個版本。
+  // 版本清單、示意圖都即時讀中央（不保存、不寫死）；變更直接寫回中央（PUT /v1/me/badge-set），點選就存。
+  [
+    "GET",
+    /^\/me\/badge-set$/,
+    async (ctx) => {
+      const s = requireMember(ctx);
+      if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
+      return (await badgeSetView(s.sub, s.token)) ?? fail(502, "central_unavailable", UPGRADING_MSG);
+    },
+  ],
+  [
+    "PUT",
+    /^\/me\/badge-set$/,
+    async (ctx) => {
+      const s = requireMember(ctx);
+      if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
+      const body = await readJson<{ set?: unknown }>(ctx.req);
+      const set = typeof body.set === "string" && /^[A-Za-z0-9_]{1,40}$/.test(body.set) ? body.set : body.set === null ? null : undefined;
+      if (set === undefined) return fail(400, "invalid_value", "請選擇一個獎章版本");
+      const r = await centralSetBadgeSet(s.sub, s.token, set);
+      if (!r.ok) return fail(r.status, "central_rejected", r.message);
+      return { ok: true, set: r.set };
     },
   ],
   [

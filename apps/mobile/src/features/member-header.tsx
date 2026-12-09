@@ -8,7 +8,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { BADGE_SIZE, BADGE_W, RankBadge } from "./rank-badge";
+import { BADGE_SIZE, BADGE_W, RankBadge, badgeBox } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
 const BADGE_STACK_SCALE = 1.8;
@@ -122,7 +122,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
         </Pressable>
         {hasBadge ? (
           // 獎章放大用 transform（不佔版面），列高只等於頭像高度，上下不留大片空白（杜杜龍 2026-11-24）。
-          <View style={{ width: Math.round(BADGE_W * BADGE_STACK_SCALE), height: av, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: Math.round(Math.max(BADGE_W, badgeBox(member.rankBadgeArt).w) * BADGE_STACK_SCALE), height: av, alignItems: "center", justifyContent: "center" }}>
             <View style={{ transform: [{ scale: BADGE_STACK_SCALE }] }}>
               <RankBadge url={member.rankBadge!} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={BADGE_SIZE} />
             </View>

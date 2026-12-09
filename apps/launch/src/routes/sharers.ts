@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
+import { type RankBadgeInfo, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -189,10 +189,10 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const scopeArgs = me.role === "admin" ? [] : [me.sub];
       // 獎章圖（杜杜龍 2026-12-08：人物清單右側放獎銜的獎章圖，不要動畫）：中央 field-definitions 的獎銜選項（名稱→徽章），用目前登入會員的 token 讀（服務 Token 讀不了），讀不到就不顯示。
       const badgeOf = (async () => {
-        if (me.kind !== "central") return new Map<string, string>();
-        const [opts, badges] = await Promise.all([rankOptionList(me.token), rankBadges(me.token)]);
-        return new Map(opts.flatMap((o) => { const b = badges?.get(o.value); return b ? [[o.label.trim(), b.url] as const] : []; }));
-      })().catch(() => new Map<string, string>());
+        if (me.kind !== "central") return new Map<string, RankBadgeInfo>();
+        const [opts, badges] = await Promise.all([rankOptionList(me.token), rankBadges(me.token, me.sub)]);
+        return new Map(opts.flatMap((o) => { const b = badges?.get(o.value); return b ? [[o.label.trim(), b] as const] : []; }));
+      })().catch(() => new Map<string, RankBadgeInfo>());
       const [rows, links, rankMap] = await Promise.all([
         ctx.db
           .prepare(`SELECT l.course_id AS courseId, l.sharer, l.sharer_rank AS rank, l.sharer_title AS title, l.extra_sharers AS extra FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY COALESCE(l.event_date, c.event_start) DESC, l.rowid DESC`)
@@ -243,7 +243,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
           photoUrls: photos.get(k)?.urls ?? (sub && avatar.get(sub) ? [avatar.get(sub)!] : []),
           rankName,
-          rankBadge: badges.get(rankName.trim()) ?? null,
+          rankBadge: badges.get(rankName.trim())?.url ?? null,
+          rankBadgeArt: ((b) => (b ? { width: b.width, height: b.height, top: b.top, bottom: b.bottom, ref: b.ref } : null))(badges.get(rankName.trim())),
           title: auto?.title || e.title,
           center: sub ? (centers.get(sub) ?? "") : "",
           joinDate: sub ? (joins.get(sub) ?? "") : "",
