@@ -1,6 +1,7 @@
 import { TagPill } from "@/features/search/semantic-extras";
 import { trackUsage } from "@/lib/usage";
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { resolveUrl, UNCATEGORIZED, type CourseSummary } from "@/api/client";
 import { useSession } from "@/state/session";
@@ -10,7 +11,6 @@ import { useTheme } from "@/theme/theme";
 import { radius } from "@/theme/tokens";
 import { BrandCover, CornerRibbon, CourseCover } from "@/ui";
 import { ribbonsFor } from "./ribbons";
-import { CourseLessonsSheet } from "./course-lessons-sheet";
 import { CardCount } from "@/ui/card-count";
 import { BlockSheet, MaterialsSheet, SeriesSheet, shownBlocks } from "./series-sheet";
 import { useSeriesSettings } from "./series-settings";
@@ -102,6 +102,8 @@ export function SeriesTile({ group, width, flat = false, typeTag = false }: { gr
   // 第一層任何卡（中心卡除外）點了都先彈上拉選單：系列＝卡片清單；單張卡／獨立卡＝區塊 > 教材 > 章節（杜杜龍 2026-11-20）。
   const open = () => {
     if (!flat) trackUsage(inSeries ? "card_series" : "card_course", inSeries ? rep.series : rep.id); // 首頁卡片點閱統計（中心頁的卡不算）
+    // 只有一張課程卡（杜杜龍 2026-12-09 全站一致，取代 2026-11-20「單張卡也先彈上拉選單」）：系列卡只綁一門課、獨立卡、中心頁的卡，一律跳過上拉選單直接進課程卡。
+    if (flat || sessions.length === 1) return void router.push(`/course/${rep.id}`);
     setSheet(true);
   };
   const unlisted = inSeries && !settings.listed(rep.series); // 只有超級管理員會看到：關掉了「顯示在所有系列」或是「未分類」
@@ -131,7 +133,6 @@ export function SeriesTile({ group, width, flat = false, typeTag = false }: { gr
         ) : null}
       </Pressable>
       {sheet && hasSeries && !soloSeries ? <SeriesSheet title={settings.titleOf(rep.series)} items={sessions} showAllSeries={rep.series} onClose={() => setSheet(false)} /> : null}
-      {sheet && flat ? <CourseLessonsSheet course={rep} onClose={() => setSheet(false)} /> : null}
       {sheet && !flat && (soloSeries || !hasSeries) && shownBlocks(rep, isAdmin).length ? <BlockSheet course={rep} onClose={() => setSheet(false)} /> : null}
       {sheet && !flat && (soloSeries || !hasSeries) && !shownBlocks(rep, isAdmin).length ? <MaterialsSheet course={rep} onClose={() => setSheet(false)} /> : null}
     </View>

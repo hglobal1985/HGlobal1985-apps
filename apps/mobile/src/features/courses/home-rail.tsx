@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { BrandCover, AppText, CourseCover, Icon, type IconName } from "@/ui";
 import { CoursePriceTag } from "./course-card";
-import { CourseLessonsSheet } from "./course-lessons-sheet";
+import { router } from "expo-router";
 import { displayName } from "./sort";
 
 /** 首頁海報（EDM）完整顯示（杜杜龍 2026-11-22 選 A，取代「填滿裁切」）：整張圖等比縮到框裡放得下的最大尺寸、置中，不裁切；比例和框不同時兩側（或上下）留底色。 */
@@ -54,7 +54,6 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
   const [box, setBox] = useState({ w: 0, h: 0 });
     const [page, setPage] = useState(0);
   // 點圖或名稱：先彈出這門課的章節摘要（右上角「完整介紹」，往上拉到最高處也會進入課程介紹頁），不直接跳頁。
-  const [preview, setPreview] = useState<CourseSummary | null>(null);
   const cur = courses[Math.min(page, Math.max(0, courses.length - 1))];
   const x = useRef(new Animated.Value(0)).current;
   const live = useRef({ page: 0, w: 0, n: 0 });
@@ -149,7 +148,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
             <View style={{ width: box.w, height: box.h, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "pan-y", userSelect: "none" } as object) : {}) }} {...pan.panHandlers}>
               <Animated.View style={{ flexDirection: "row", width: box.w * courses.length, height: box.h, transform: [{ translateX: x }] }}>
                 {courses.map((course) => (
-                  <Pressable key={course.id} onPress={() => setPreview(course)} accessibilityRole="button" accessibilityLabel={displayName(course)} style={{ width: box.w, height: box.h }}>
+                  <Pressable key={course.id} onPress={() => router.push(`/course/${course.id}`)} accessibilityRole="button" accessibilityLabel={displayName(course)} style={{ width: box.w, height: box.h }}>
                     <Slide course={course} w={box.w} h={box.h} />
                   </Pressable>
                 ))}
@@ -176,7 +175,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
       </View>
       {!cur && !hideInfo ? <View style={[styles.info, compact && { minHeight: 0 }]} /> : null}
       {cur && !hideInfo ? (
-        <Pressable onPress={() => setPreview(cur)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
+        <Pressable onPress={() => router.push(`/course/${cur.id}`)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
           {hostLine(cur) ? (
             <AppText variant="caption" tone="muted" numberOfLines={2} style={info}>
               {hostLine(cur)}
@@ -204,7 +203,6 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
           ) : null}
         </Pressable>
       ) : null}
-      {preview ? <CourseLessonsSheet course={preview} onClose={() => setPreview(null)} /> : null}
     </View>
   );
 }
