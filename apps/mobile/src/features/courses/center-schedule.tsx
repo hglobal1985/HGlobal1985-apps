@@ -1,3 +1,4 @@
+import { albumKey } from "@/lib/album-open";
 import { useMemo, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { resolveUrl } from "@/api/client";
@@ -77,7 +78,7 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
       <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={styles.img}>
         <Image source={{ uri: thumb(resolveUrl(sel.url), Math.min(winW, 720)) }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
-      {zoom ? <EdmLightbox uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, items.findIndex((x) => x.ym === sel.ym))} onClose={() => setZoom(false)} /> : null}
+      {zoom ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, items.findIndex((x) => x.ym === sel.ym))} onClose={() => setZoom(false)} /> : null}
     </View>
   );
 }
