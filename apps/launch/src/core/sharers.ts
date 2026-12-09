@@ -165,22 +165,16 @@ export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<
 }
 
 /**
- * 一個教材有多位分享者時，播放圖示用誰的大頭照（杜杜龍 2026-12-09）：
- * 只看有大頭照的人，取獎銜最高的（獎銜階梯 sort_order 越大越高；手動填的獎銜優先，沒填用中央會員資料的獎銜名稱）；
- * 同獎銜有好幾位，就取排在最後的那一位（主分享者在前，共同分享者依填寫順序在後）。
+ * 教材播放圖示用誰的大頭照（杜杜龍 2026-12-09 更新，取代「最高獎銜」）：
+ * 只有一位分享者＝他的照片；多位分享者＝只用編輯時勾選「封面大頭照」的那一位（`lessons.face_sharer`），沒勾＝不顯示照片（播放三角形）。
  */
 export function pickSharerFace(
-  people: { name: string; rank?: string; rankName?: string }[],
+  people: { name: string }[],
   faces: Map<string, SharerFace>,
-  rankMap: Map<string, { name: string; order: number }>,
+  pick?: string | null,
 ): { sharerFace: string; sharerFaceUrls?: string[] } | undefined {
-  const byName = new Map([...rankMap.values()].map((r) => [r.name, r.order]));
-  let best: { order: number; face: SharerFace } | undefined;
-  for (const p of people) {
-    const face = p.name ? faces.get(nameKey(p.name.trim())) : undefined;
-    if (!face) continue;
-    const order = (p.rank && rankMap.get(p.rank)?.order) || (p.rankName && byName.get(p.rankName)) || 0;
-    if (!best || order >= best.order) best = { order, face };
-  }
-  return best ? { sharerFace: best.face.url, ...(best.face.urls.length > 1 ? { sharerFaceUrls: best.face.urls } : {}) } : undefined;
+  const named = people.map((p) => (p.name ?? "").trim()).filter(Boolean);
+  const who = named.length === 1 ? named[0] : named.length > 1 && pick?.trim() && named.some((n) => nameKey(n) === nameKey(pick.trim())) ? pick.trim() : undefined;
+  const face = who ? faces.get(nameKey(who)) : undefined;
+  return face ? { sharerFace: face.url, ...(face.urls.length > 1 ? { sharerFaceUrls: face.urls } : {}) } : undefined;
 }

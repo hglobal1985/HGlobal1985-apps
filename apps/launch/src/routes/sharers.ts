@@ -467,6 +467,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const next = extra.map((x) => (nameKey(x.name) === fk ? { ...x, name: to } : x));
         stmts.push(ctx.db.prepare("UPDATE lessons SET sharer = ?, extra_sharers = ? WHERE id = ?").bind(hitMain ? to : r.sharer, hitExtra ? JSON.stringify(next) : r.extra_sharers, r.id));
       }
+      // 指定的封面大頭照也跟著改名（杜杜龍 2026-12-09）。
+      stmts.push(ctx.db.prepare("UPDATE lessons SET face_sharer = ? WHERE face_sharer <> '' AND lower(replace(face_sharer, ' ', '')) = lower(replace(?, ' ', ''))").bind(to, from));
       stmts.push(ctx.db.prepare("UPDATE sharer_photos SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
       if (fl && !tl) stmts.push(ctx.db.prepare("UPDATE OR REPLACE sharer_links SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
       else if (fl) stmts.push(ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(fk)); // 同一位會員：留新名字那筆
