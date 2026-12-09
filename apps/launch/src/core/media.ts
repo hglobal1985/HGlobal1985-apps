@@ -601,7 +601,7 @@ export function randomId(n: number): string {
 /** 相簿「中心課表」資料夾裡的課表圖（杜杜龍 2026-12-09）：新月份在前；文字＝「YYYY 年 M 月課表」（搜尋與看圖標題用）。 */
 export async function scheduleItems(db: D1Database, ck: string): Promise<CoverMediaItem[]> {
   const { results } = await db.prepare("SELECT ym, image_key, version, updated_at FROM center_schedules WHERE center_key = ? ORDER BY ym DESC").bind(ck).all<{ ym: string; image_key: string; version: number; updated_at: string }>();
-  return results.map((r) => ({ id: `schedule:${ck}:${r.ym}`, scope: "cover" as const, kind: "image" as const, url: pubUrl(r.image_key, r.version), posterUrl: null, width: 1000, height: 1414, durationSec: 0, createdAt: r.updated_at, text: `${r.ym.slice(0, 4)} 年 ${Number(r.ym.slice(5, 7))} 月課表` }));
+  return results.map((r) => ({ id: `schedule:${ck}:${r.ym}`, scope: "cover" as const, kind: "image" as const, url: pubUrl(r.image_key, r.version), posterUrl: null, width: 1000, height: 1414, durationSec: 0, createdAt: r.updated_at, eventDate: `${r.ym}-01`, text: `${r.ym.slice(0, 4)} 年 ${Number(r.ym.slice(5, 7))} 月課表` }));
 }
 /** 相簿「人物封面照」資料夾裡的照片（杜杜龍 2026-12-07）：上傳時的原始照片（原始解析度，不是裁切後的大頭照）；寬高未記錄，看圖時再量。 */
 export async function personItems(db: D1Database, key: string): Promise<CoverMediaItem[]> {
