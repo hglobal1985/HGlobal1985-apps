@@ -1,3 +1,4 @@
+import { FULL_ICON } from "@/features/courses/full-icon";
 import { markBlockStyle, markRow } from "@/features/courses/share-mark";
 import { DOWNLOAD_TAB, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -403,7 +404,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
       ]}
     >
       <View style={[styles.num, { width: circle, height: circle, backgroundColor: on ? c.textOnAccent : c.accentSoft }]}>
-        {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : l.full ? <Ionicons name="film" size={22} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
+        {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : l.full ? <Ionicons name={FULL_ICON} size={22} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" style={{ color: fg }}>

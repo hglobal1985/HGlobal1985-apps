@@ -1,3 +1,4 @@
+import { FULL_ICON } from "./full-icon";
 import { useApi } from "@/state/session";
 import { useThumb } from "@/lib/thumb";
 import { BLOCK_BEHAVIOR } from "@/features/courses/block-module";
@@ -58,7 +59,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
-                    const main = lead ?? <Ionicons name={icon} size={28} color={c.textMuted} />;
+                    // 完整版影片＝綠色立體箱子（杜杜龍 2026-12-08 選箱子系列 1 號 cube），鎖住時仍顯示鎖頭。
+                    const main = lead ?? (lesson.full && !soon && !lesson.locked ? <Ionicons name={FULL_ICON} size={28} color={c.accent} /> : <Ionicons name={icon} size={28} color={c.textMuted} />);
                     // 安麗、主題、總結、短片：左側圖示右下角的綠色小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；音檔左側已是音符，不重複。
                     const extra = soon ? [] : lessonMarks(lesson, course);
                     return extra.length ? <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>{main}<LeadMarks kinds={extra} color={c.accent} /></View> : main;

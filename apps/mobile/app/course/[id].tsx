@@ -311,7 +311,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
   const chapterView: CourseDetail = { ...course, lessons: [...(pkgBlocks ? lessons : course.lessons.filter((l) => !l.material)), ...(mergeFull ? fullLessons.map((l) => ({ ...l, material: false })) : [])] };
-  const showMaterials = !(editing && !!course.can?.edit) && matView.lessons.some((l) => l.material);
+  // 「列表／縮圖」分類標籤所有教材卡、清單卡永遠固定顯示（杜杜龍 2026-12-08 再次確認，見 course-edit.md）。
+  const showTabs = !(editing && !!course.can?.edit);
+  // 有章節的課程切到「縮圖」：章節（含併進來的完整版影片）也改成縮圖列，和教材同一套（ChapterList 只負責列表樣式）。
+  const chapterThumb = showTabs && showChapters && curLayout === "thumb";
+  const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...withoutDownloads(blockView).lessons.filter((l) => l.material)] };
   // 切換瀏覽／編輯／預覽（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts），瀏覽時展開的區塊到編輯模式照樣展開（反過來也一樣）。
   const switchMode = (next: Mode) => {
     if (next === mode) return;
@@ -640,14 +644,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         ) : null}
         {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿。
             一律放在最上方（報名名單下方、章節之前，杜杜龍 2026-12-08）。 */}
-        {showMaterials ? (
+        {showTabs ? (
           <SegmentTabs
             options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
             value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
             onChange={pickLayout}
           />
         ) : null}
-        {!showChapters ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
+        {!showChapters || chapterThumb ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
           <View>
           <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked ? (
@@ -656,16 +660,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           </View>
         )}
         {/* 列表／縮圖沒有東西可顯示（剩下的都是「檔案」分頁的教材）就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
-        {showMaterials && (curLayout === "download" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
+        {showTabs && (chapterThumb || curLayout === "download" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
           <Section title="">
-            <View style={!editing && materialsLocked ? { minHeight: 230 } : undefined}>
+            <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={blockView} markLesson={mark} />
               ) : (
-              <FullVersionList course={listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
-              {!editing && materialsLocked ? (
+              {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
                 <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
               ) : null}
             </View>
