@@ -2,25 +2,15 @@ import type { SeriesArt } from "@/api/client";
 import { CenterHero } from "@/features/courses/center-hero";
 import { useCoverMedia } from "@/features/courses/cover-media";
 import { useCoverStats } from "@/features/courses/cover-stats";
-import { HeaderInvite } from "@/features/invite-button";
+import { LinkInvite } from "@/features/invite-button";
 import { useApi } from "@/state/session";
 import { View } from "react-native";
 import { space } from "@/theme/tokens";
 import { ElderBroadcastBox } from "./elder-broadcast";
 
-type ShortLink = { kind: string; value: string; slug: string };
-
-/** 分享／邀請用的網址：有設定短網址就用短網址，沒有就用原本的網址（與超派模式中心頁、系列頁同一條規則）。 */
-export function useSharePath(kind: "center" | "series", value: string, fallback: string): string {
-  const links = useApi<ShortLink[]>("/short-links");
-  const slug = links.data?.find((l) => l.kind === kind && l.value === value)?.slug;
-  return slug ? `/${slug}` : fallback;
-}
-
 /** 至尊模式標題區右上角的「邀請」鈕（杜杜龍 2026-11-24：和超派同一個 HeaderInvite，只放邀請、不放加入清單）。 */
 export function ElderInvite({ kind, value, title, fallback }: { kind: "center" | "series"; value: string; title: string; fallback: string }) {
-  const path = useSharePath(kind, value, fallback);
-  return <HeaderInvite title={title} path={path} />;
+  return <LinkInvite kind={kind} value={value} title={title} fallback={fallback} />;
 }
 
 /**

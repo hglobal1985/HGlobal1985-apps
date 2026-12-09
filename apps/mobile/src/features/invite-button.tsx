@@ -8,6 +8,7 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { useApi } from "@/state/session";
 
 /**
  * 上方工具列「＋邀請」（杜杜龍 2026-11-20；在分享鈕的左邊，全站可分享的內容頁都放）：
@@ -26,6 +27,17 @@ export function HeaderInvite({ title, path, course, list, recipe, permPath }: { 
       {open ? <InviteSheet title={title} path={path} course={course} list={list} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
     </>
   );
+}
+
+/**
+ * 中心／系列頁的「邀請」（杜杜龍 2026-12-09 共用元件：照美力之星課程頁的做法）：
+ * QR Code 與網址優先用好看的短網址（/339、寰宇總部＝/hq）；面板下方灰色小字「▶ 永久網址（備用）」＝`fallback`
+ * （例如 /courses?center=中心名稱，短網址改了也永遠有效）。中心、系列頁一律用它，不要自己組網址。
+ */
+export function LinkInvite({ kind, value, title, fallback }: { kind: "center" | "series"; value: string; title: string; fallback: string }) {
+  const links = useApi<{ kind: string; value: string; slug: string }[]>("/short-links");
+  const slug = links.data?.find((l) => l.kind === kind && l.value === value)?.slug;
+  return <HeaderInvite title={title} path={slug ? `/${slug}` : fallback} permPath={fallback} />;
 }
 
 /**
