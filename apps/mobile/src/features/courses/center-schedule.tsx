@@ -50,7 +50,8 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
         // 月份小鈕在左、「歷年課表」在同一列最右邊（杜杜龍 2026-11-21）；上方不再有「本月課表」標題。
         <View style={styles.chipRow}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.chips}>
-            {items.slice(0, 8).map((x) => {
+            {/* 固定只顯示最近三個月的月份鈕（杜杜龍 2026-12-09），更早的從「歷年課表 ›」看。 */}
+            {items.slice(0, 3).map((x) => {
               const on = x.ym === sel.ym;
               return (
                 <Pressable key={x.ym} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={ymLabel(x.ym)} onPress={() => setPicked(x.ym)} style={[styles.chip, { backgroundColor: on ? c.accent : c.surfaceMuted, borderColor: on ? c.accent : c.border }]}>
