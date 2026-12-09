@@ -93,31 +93,36 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
                 </AppText>
               </View>
             ) : null}
-            {x.courseId ? (
-              <View style={[styles.courseTag, { backgroundColor: c.accent, bottom: editUi ? 40 : 0 }]} pointerEvents="none">
-                <Ionicons name="school" size={13} color="#fff" {...NO_SCALE} />
-                <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 }} {...NO_SCALE}>
-                  可重播
-                </AppText>
-              </View>
-            ) : null}
-            {editUi ? (
-              <View style={styles.tools} pointerEvents="box-none">
-                {<Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="往前移" disabled={i === 0} onPress={() => move(x.id, -1)} style={[styles.tbtn, i === 0 && { opacity: 0.35 }]}>
-                  <Ionicons name="chevron-back" size={16} color="#fff" {...NO_SCALE} />
-                </Pressable>}
+            {/* 下方一疊（杜杜龍 2026-12-09 回報「可重播的標題跑掉了」）：編輯模式的移動／更換按鈕在上、「可重播」橫條固定貼在最底下（以前橫條被往上推到卡片中間）。 */}
+            {editUi || x.courseId ? (
+              <View style={styles.bottomStack} pointerEvents="box-none">
+                {editUi ? (
+                  <View style={styles.tools} pointerEvents="box-none">
+                    {<Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="往前移" disabled={i === 0} onPress={() => move(x.id, -1)} style={[styles.tbtn, i === 0 && { opacity: 0.35 }]}>
+                      <Ionicons name="chevron-back" size={16} color="#fff" {...NO_SCALE} />
+                    </Pressable>}
+                    {x.courseId ? (
+                      <Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="更換照片" onPress={() => replace(x)} style={[styles.tbtn, { backgroundColor: "rgba(12,96,60,0.95)" }]}>
+                        <Ionicons name="swap-horizontal" size={16} color="#fff" {...NO_SCALE} />
+                      </Pressable>
+                    ) : (
+                      <Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="刪除" onPress={() => remove(x)} style={[styles.tbtn, { backgroundColor: "rgba(179,38,30,0.9)" }]}>
+                        <Ionicons name="trash" size={15} color="#fff" {...NO_SCALE} />
+                      </Pressable>
+                    )}
+                    {<Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="往後移" disabled={i === items.length - 1} onPress={() => move(x.id, 1)} style={[styles.tbtn, i === items.length - 1 && { opacity: 0.35 }]}>
+                      <Ionicons name="chevron-forward" size={16} color="#fff" {...NO_SCALE} />
+                    </Pressable>}
+                  </View>
+                ) : null}
                 {x.courseId ? (
-                  <Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="更換照片" onPress={() => replace(x)} style={[styles.tbtn, { backgroundColor: "rgba(12,96,60,0.95)" }]}>
-                    <Ionicons name="swap-horizontal" size={16} color="#fff" {...NO_SCALE} />
-                  </Pressable>
-                ) : (
-                  <Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="刪除" onPress={() => remove(x)} style={[styles.tbtn, { backgroundColor: "rgba(179,38,30,0.9)" }]}>
-                    <Ionicons name="trash" size={15} color="#fff" {...NO_SCALE} />
-                  </Pressable>
-                )}
-                {<Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="往後移" disabled={i === items.length - 1} onPress={() => move(x.id, 1)} style={[styles.tbtn, i === items.length - 1 && { opacity: 0.35 }]}>
-                  <Ionicons name="chevron-forward" size={16} color="#fff" {...NO_SCALE} />
-                </Pressable>}
+                  <View style={[styles.courseTag, { backgroundColor: c.accent }]} pointerEvents="none">
+                    <Ionicons name="school" size={13} color="#fff" {...NO_SCALE} />
+                    <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 }} {...NO_SCALE}>
+                      可重播
+                    </AppText>
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -145,9 +150,10 @@ function VideoModal({ item, onClose }: { item: CoverMediaItem; onClose: () => vo
 }
 
 const styles = StyleSheet.create({
-  courseTag: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 },
+  bottomStack: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  courseTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 },
   playBadge: { position: "absolute", right: 6, bottom: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
-  tools: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.35)" },
+  tools: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.35)" },
   tbtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
   backdrop: { flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
   close: { position: "absolute", top: 16, right: 16, width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },

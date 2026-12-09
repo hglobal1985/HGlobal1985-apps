@@ -11,14 +11,15 @@ import { canCreateCourse } from "@/lib/roles";
 import { useSession } from "@/state/session";
 import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { albumCurrent, bumpAlbum, requestNewRecipe, subscribeAlbumCurrent } from "@/lib/album-memory";
+import { albumCurrent, bumpAlbum, requestNewAlbum, requestNewRecipe, subscribeAlbumCurrent } from "@/lib/album-memory";
 import { useSyncExternalStore } from "react";
 
 /**
  * 右下角綠色「＋」上傳／新增的共用模組（杜杜龍 2026-12-09 永久：全站上傳一律走右下角＋，不再放長條上傳按鈕）。
  * 同一個對象（中心、系列、課程、區塊相簿）不論在哪一頁打開，＋裡面的選項都一樣、都只看使用者的權限：
  * - 中心：`CenterAddFab`（中心頁與相簿頁的中心 EDM／活動相片／課表資料夾共用）＝新增教材卡、上傳EDM、活動相片、上傳課表、新增公告。
- * - 相簿頁：`AlbumAddFab` 依目前開著的資料夾決定（中心→CenterAddFab；系列／課程／區塊→新增教材卡＋上傳照片或影片）。
+ * - 相簿頁：`AlbumAddFab` 依目前開著的資料夾決定（中心→CenterAddFab；系列／課程／區塊→新增教材卡＋上傳照片或影片；自建相簿→上傳照片或影片）；
+ *   可以新增相簿的畫面（超級管理員；中心底下＝該中心能管相片的人）一律多一個「新增相簿」（杜杜龍 2026-12-09）。
  * - 上傳面板：`UploadSheet`（標題＋說明＋上傳鈕＋關閉），所有「上傳照片」選項共用。
  */
 
@@ -45,14 +46,14 @@ export function useCenterAddKinds(center: string): AddKind[] {
   return [...(canCreateCourse(member) ? (["course"] as const) : []), ...(canArt ? (["photos", "activity", "schedule", "announce"] as const) : [])];
 }
 
-/** 中心的右下角＋（中心頁、相簿頁的中心資料夾共用）。onChanged：上傳／新增完通知頁面重新讀取。 */
-export function CenterAddFab({ center, onChanged }: { center: string; onChanged?: (what: CenterChange) => void }) {
-  const kinds = useCenterAddKinds(center);
+/** 中心的右下角＋（中心頁、相簿頁的中心資料夾共用）。onChanged：上傳／新增完通知頁面重新讀取；addAlbum：相簿頁的中心資料夾多一個「新增相簿」。 */
+export function CenterAddFab({ center, onChanged, addAlbum }: { center: string; onChanged?: (what: CenterChange) => void; addAlbum?: () => void }) {
+  const kinds = [...useCenterAddKinds(center), ...(addAlbum ? (["album"] as const) : [])];
   const [open, setOpen] = useState<AddKind | null>(null);
   if (!kinds.length) return null;
   return (
     <>
-      <AddMaterialFab kinds={kinds} onPick={setOpen} />
+      <AddMaterialFab kinds={kinds} onPick={(k) => (k === "album" ? addAlbum?.() : setOpen(k))} />
       <CenterAddSheets center={center} open={open} onClose={() => setOpen(null)} onChanged={onChanged} />
     </>
   );
@@ -86,28 +87,41 @@ export function AlbumAddFab() {
   const { member } = useSession();
   const [open, setOpen] = useState<AddKind | null>(null);
   if (!cur) return null;
-  if (cur.kind === "center" || cur.kind === "schedule") return <CenterAddFab center={cur.kind === "schedule" ? cur.title : cur.key} onChanged={(w) => (w === "schedule" ? bumpAlbum() : undefined)} />;
-  // 相簿首頁／類別（杜杜龍 2026-12-09「這裡也要有＋」）：新增教材卡、新增食譜（會員）、自己中心的上傳EDM／活動相片／課表；食譜類別＝只有新增食譜。
+  // 新增相簿（杜杜龍 2026-12-09）：這個畫面可以新增時才有；按了由相簿在目前畫面打開新增面板。
+  const albumKind: AddKind[] = cur.addAlbum ? ["album"] : [];
+  if (cur.kind === "center" || cur.kind === "schedule") return <CenterAddFab center={cur.kind === "schedule" ? cur.title : cur.key} onChanged={(w) => (w === "schedule" ? bumpAlbum() : undefined)} addAlbum={cur.addAlbum ? requestNewAlbum : undefined} />;
+  // 相簿首頁／類別（杜杜龍 2026-12-09「這裡也要有＋」）：新增教材卡、新增相簿、新增食譜（會員）、自己中心的上傳EDM／活動相片／課表；食譜類別＝只有新增食譜。
   if (cur.kind === "home" || cur.kind === "recipe") {
     const own = member?.courseRights?.center ?? "";
     const centerKinds: AddKind[] = cur.kind === "home" && own && canEditCenterArt(member, own) ? ["photos", "activity", "schedule"] : [];
-    const homeKinds: AddKind[] = [...(cur.kind === "home" && canCreateCourse(member) ? (["course"] as const) : []), ...(member ? (["recipe"] as const) : []), ...centerKinds];
+    const homeKinds: AddKind[] = [...(cur.kind === "home" && canCreateCourse(member) ? (["course"] as const) : []), ...albumKind, ...(member ? (["recipe"] as const) : []), ...centerKinds];
     if (!homeKinds.length) return null;
     return (
       <>
-        <AddMaterialFab kinds={homeKinds} onPick={(k) => (k === "recipe" ? requestNewRecipe() : setOpen(k))} />
+        <AddMaterialFab kinds={homeKinds} onPick={(k) => (k === "recipe" ? requestNewRecipe() : k === "album" ? requestNewAlbum() : setOpen(k))} />
         {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} /> : null}
         {own && open && open !== "course" ? <CenterAddSheets center={own} open={open} onClose={() => setOpen(null)} onChanged={() => bumpAlbum()} /> : null}
       </>
     );
   }
-  if (cur.kind !== "series" && cur.kind !== "course" && cur.kind !== "block") return null;
-  const kinds: AddKind[] = [...(canCreateCourse(member) ? (["course"] as const) : []), ...(cur.canEdit ? (["upload"] as const) : [])];
+  // 自建相簿（杜杜龍 2026-12-09）：上傳照片或影片（照片存在 course 類、owner_key＝alb:編號）＋再往下一層新增相簿。
+  if (cur.kind === "album") {
+    const kinds: AddKind[] = [...(cur.canEdit ? (["upload"] as const) : []), ...albumKind];
+    if (!kinds.length) return null;
+    return (
+      <>
+        <AddMaterialFab kinds={kinds} onPick={(k) => (k === "album" ? requestNewAlbum() : setOpen(k))} />
+        {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind="course" ownerKey={cur.key} label="上傳照片或影片" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
+      </>
+    );
+  }
+  if (cur.kind !== "series" && cur.kind !== "course" && cur.kind !== "block") return albumKind.length ? <AddMaterialFab kinds={albumKind} onPick={() => requestNewAlbum()} /> : null; // 人物封面照：只有新增相簿
+  const kinds: AddKind[] = [...(canCreateCourse(member) ? (["course"] as const) : []), ...albumKind, ...(cur.canEdit ? (["upload"] as const) : [])];
   if (!kinds.length) return null;
   const kind: CoverMediaKind = cur.kind === "series" ? "series" : "course";
   return (
     <>
-      <AddMaterialFab kinds={kinds} onPick={setOpen} />
+      <AddMaterialFab kinds={kinds} onPick={(k) => (k === "album" ? requestNewAlbum() : setOpen(k))} />
       {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} defaultSeries={cur.kind === "series" ? cur.key : undefined} /> : null}
       {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind={kind} ownerKey={cur.key} folder={cur.sub || undefined} label="上傳照片或影片" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
     </>

@@ -33,6 +33,7 @@ const KEY_COLS: [string, string][] = [
   ["center_views", "center_key"],
   ["center_schedules", "center_key"],
   ["cover_media", "center_key"],
+  ["custom_albums", "center_key"], // 中心底下的自建相簿（杜杜龍 2026-12-09）
   ["center_cover_cfg", "center_key"],
   ["recipes", "author_center_key"],
 ];

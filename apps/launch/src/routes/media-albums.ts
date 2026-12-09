@@ -10,7 +10,7 @@ import { ocrEdmImage, ocrPending } from "../edm-vision.ts";
 import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRow, FOLDER_NAME_MAX, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
+import { type CoverRow, FOLDER_NAME_MAX, CUSTOM_ALBUM_NAME_MAX, CUSTOM_ALBUM_PREFIX, customAlbumIdOfKey, customParentOf, requireCustomAlbumEdit, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
@@ -188,18 +188,78 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       return subfoldersOf(ctx, key);
     },
   ],
+  // ---------- 自建相簿（杜杜龍 2026-12-09「新增相簿」）：超級管理員在相簿任何一層新增（可多層）；中心底下的相簿另外開放給該中心能管理相片的人 ----------
+  [
+    "POST",
+    /^\/admin\/custom-albums$/,
+    async (ctx) => {
+      // parent＝目前所在的畫面：''＝相簿首頁、group:類別代碼、或資料夾 id（含 album:編號）。
+      const s = requireMember(ctx);
+      const b = await readJson<{ parent?: unknown; name?: unknown }>(ctx.req);
+      const ref = typeof b.parent === "string" ? b.parent.slice(0, 200) : "";
+      const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
+      if (!name) return fail(400, "name_required", "請輸入相簿名稱");
+      if (name.length > CUSTOM_ALBUM_NAME_MAX) return fail(400, "invalid_name", `相簿名稱最多 ${CUSTOM_ALBUM_NAME_MAX} 字`);
+      const idx = await albumsIndex(ctx);
+      const customs = idx.customs ?? [];
+      const here =
+        ref === "" ? !!idx.canAddAlbum : ref.startsWith("group:") ? !!idx.canAddAlbum && ref !== "group:recipe" && idx.order.includes(ref.slice(6)) : !![...idx.groups.flatMap((g) => g.folders), ...customs].find((f) => f.id === ref)?.canAddAlbum;
+      if (!here) return fail(403, "forbidden", "沒有權限在這裡新增相簿");
+      let depth = 0;
+      for (let p = ref; p.startsWith("album:") && depth <= 10; depth++) p = customs.find((c) => c.id === p)?.parent ?? "";
+      if (depth >= 10) return fail(400, "too_deep", "相簿最多 10 層");
+      const { parent, centerKey: ck } = await customParentOf(ctx.db, ref);
+      if (await ctx.db.prepare("SELECT 1 AS ok FROM custom_albums WHERE parent = ? AND COALESCE(center_key, '') = ? AND name = ?").bind(parent, ck ?? "", name).first()) return fail(409, "name_taken", "這裡已經有同名的相簿");
+      const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO custom_albums (id, parent, name, center_key, created_by) VALUES (?, ?, ?, ?, ?)").bind(id, parent, name, ck, s.sub),
+        audit(ctx.db, s.sub, "custom_album.create", "album", id, `${ref} ${name}`),
+      ]);
+      return { id: `album:${id}`, key: `${CUSTOM_ALBUM_PREFIX}${id}` };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/custom-albums\/([\w-]{1,40})$/,
+    async (ctx, [id]) => {
+      const { s, row } = await requireCustomAlbumEdit(ctx, id!);
+      const b = await readJson<{ name?: unknown }>(ctx.req);
+      const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
+      if (!name) return fail(400, "name_required", "請輸入相簿名稱");
+      if (name.length > CUSTOM_ALBUM_NAME_MAX) return fail(400, "invalid_name", `相簿名稱最多 ${CUSTOM_ALBUM_NAME_MAX} 字`);
+      if (await ctx.db.prepare("SELECT 1 AS ok FROM custom_albums WHERE parent = ? AND COALESCE(center_key, '') = ? AND name = ? AND id <> ?").bind(row.parent, row.center_key ?? "", name, id).first()) return fail(409, "name_taken", "這裡已經有同名的相簿");
+      await ctx.db.batch([ctx.db.prepare("UPDATE custom_albums SET name = ? WHERE id = ?").bind(name, id), audit(ctx.db, s.sub, "custom_album.rename", "album", id!, name)]);
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/custom-albums\/([\w-]{1,40})$/,
+    async (ctx, [id]) => {
+      // 只能刪空的相簿（裡面沒有照片、也沒有下一層相簿），避免一次刪掉救不回來的照片。
+      const { s } = await requireCustomAlbumEdit(ctx, id!);
+      const [photo, child] = await Promise.all([
+        ctx.db.prepare("SELECT 1 AS ok FROM cover_media WHERE owner_kind = 'course' AND owner_key = ? LIMIT 1").bind(`${CUSTOM_ALBUM_PREFIX}${id}`).first(),
+        ctx.db.prepare("SELECT 1 AS ok FROM custom_albums WHERE parent = ? LIMIT 1").bind(`album:${id}`).first(),
+      ]);
+      if (photo || child) return fail(409, "not_empty", "相簿裡還有照片或下一層相簿，請先刪除裡面的內容");
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM custom_albums WHERE id = ?").bind(id), audit(ctx.db, s.sub, "custom_album.delete", "album", id!, "")]);
+      return { ok: true };
+    },
+  ],
   [
     "GET",
     /^\/albums\/folder$/,
     async (ctx) => {
       // 相簿專區的一個資料夾（杜杜龍 2026-11-25）：沒有權限的人禁止進入（鎖定的課程、區塊相簿回 403 與原因）。
       const id = (ctx.url.searchParams.get("id") ?? "").slice(0, 200);
-      const f = (await albumsIndex(ctx)).groups.flatMap((g) => g.folders).find((x) => x.id === id);
+      const idx = await albumsIndex(ctx);
+      const f = [...idx.groups.flatMap((g) => g.folders), ...(idx.customs ?? [])].find((x) => x.id === id);
       if (!f) return fail(404, "not_found", "找不到這個相簿");
       if (f.locked) return fail(403, "locked", f.lockReason || "沒有權限進入這個相簿");
       if (f.kind === "person") return { folder: f, items: await personItems(ctx.db, f.key) };
       if (f.kind === "schedule") return { folder: f, items: await scheduleItems(ctx.db, f.key) };
-      const kind: CoverMediaKind = f.kind === "block" ? "course" : f.kind;
+      const kind: CoverMediaKind = f.kind === "block" || f.kind === "album" ? "course" : f.kind; // 自建相簿的照片＝course 類、owner_key alb:編號
       const lookup = f.kind === "center" ? centerKey(f.key) : f.key;
       return { folder: f, items: await coverItems(ctx.db, kind, lookup, f.scope) };
     },
@@ -224,10 +284,12 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
         ? (await ctx.db.prepare(`SELECT cm.id, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.event_date, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar, cm.owner_kind, cm.center_key, cm.owner_key FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.kind = 'image' AND cm.id IN (${moreIds.map(() => "?").join(",")})`).bind(...moreIds).all<{ id: string; scope: CoverScope; kind: "image"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number; scene_text: string; ocr_text: string; event_date: string | null; uploader_name: string | null; uploader_avatar: string | null; owner_kind: string; center_key: string | null; owner_key: string }>()).results
         : [];
       const results = [...byText, ...byMeaning];
-      const folders = new Map((await albumsIndex(ctx)).groups.flatMap((g) => g.folders).map((f) => [f.id, f]));
+      const idx = await albumsIndex(ctx);
+      const folders = new Map([...idx.groups.flatMap((g) => g.folders), ...(idx.customs ?? [])].map((f) => [f.id, f]));
       const items = [];
       for (const r of results) {
-        const fid = r.owner_kind === "center" ? `center:${r.center_key}:${r.scope === "edm" ? "edm" : "cover"}` : r.owner_kind === "series" ? `series:${r.owner_key}` : folders.has(`course:${r.owner_key}`) ? `course:${r.owner_key}` : `block:${r.owner_key}`;
+        const aid = r.owner_kind === "course" ? customAlbumIdOfKey(r.owner_key) : null; // 自建相簿的照片
+        const fid = aid ? `album:${aid}` : r.owner_kind === "center" ? `center:${r.center_key}:${r.scope === "edm" ? "edm" : "cover"}` : r.owner_kind === "series" ? `series:${r.owner_key}` : folders.has(`course:${r.owner_key}`) ? `course:${r.owner_key}` : `block:${r.owner_key}`;
         const f = folders.get(fid);
         if (!f || f.locked) continue;
         items.push({ ...coverItem(r), folderId: f.id, folderTitle: f.title });
