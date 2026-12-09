@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { api, type CoverMediaItem } from "@/api/client";
 import { useModeProfile } from "@/lib/app-mode";
+import { useAlbumInk } from "./album-ink";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, ELDER_FIELD } from "@/ui";
@@ -66,8 +67,9 @@ export function useAlbumSearch() {
 export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placeholder }: { q: string; setQ: (v: string) => void; /** 全黑看圖畫面（相簿資料夾檢視）用深色款式。 */ dark?: boolean; /** 有給 onScope 才顯示「此頁／全部」切換（相簿資料夾檢視：預設只搜此頁，可切成全部相簿）。 */ scope?: "page" | "all"; onScope?: (s: "page" | "all") => void; placeholder?: string }) {
   const { c } = useTheme();
   const elder = useModeProfile().coursePage === "twoTabs";
-  const text = dark ? "#fff" : c.text;
-  const muted = dark ? "#9a9aa0" : c.textMuted;
+  const ink = useAlbumInk(); // 深色款的顏色（相簿頁跟著全站主題，杜杜龍 2026-12-09）
+  const text = dark ? ink.text : c.text;
+  const muted = dark ? ink.muted : c.textMuted;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
       {dark ? null : (
@@ -75,7 +77,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
           <AppText variant={elder ? "callout" : "caption"} style={{ color: c.textOnAccent, fontWeight: "800" }}>照片</AppText>
         </View>
       )}
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: dark ? 48 : elder ? ELDER_FIELD.height() : 44, borderWidth: dark ? 0 : elder ? ELDER_FIELD.borderWidth : 1, borderColor: elder ? c.accent : c.border, borderRadius: dark ? 24 : elder ? ELDER_FIELD.radius : radius.md, paddingLeft: space.md, paddingRight: dark ? 6 : space.md, backgroundColor: dark ? "#262629" : c.surface }}>
+      <View style={[{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: dark ? 48 : elder ? ELDER_FIELD.height() : 44, borderWidth: dark ? 0 : elder ? ELDER_FIELD.borderWidth : 1, borderColor: elder ? c.accent : c.border, borderRadius: dark ? 24 : elder ? ELDER_FIELD.radius : radius.md, paddingLeft: space.md, paddingRight: dark ? 6 : space.md, backgroundColor: dark ? ink.card : c.surface }, dark && ink.themed ? { borderWidth: 1, borderColor: c.border } : null]}>
         <TextInput
           value={q}
           onChangeText={setQ}
@@ -93,7 +95,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
         {onScope
           ? (["page", "all"] as const).map((x) => (
               <Pressable key={x} accessibilityRole="button" accessibilityState={{ selected: scope === x }} onPress={() => onScope(x)} style={{ paddingHorizontal: 12, minHeight: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: scope === x ? "#2e7d32" : "transparent" }}>
-                <AppText variant="caption" style={{ color: "#fff", fontWeight: "800" }}>{x === "page" ? "此頁" : "全部"}</AppText>
+                <AppText variant="caption" style={{ color: scope === x ? "#fff" : dark ? ink.text : c.text, fontWeight: "800" }}>{x === "page" ? "此頁" : "全部"}</AppText>
               </Pressable>
             ))
           : null}

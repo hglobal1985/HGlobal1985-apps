@@ -8,12 +8,12 @@ import { AppText, Icon } from "@/ui";
 /**
  * 中心頁「課表／EDM／相簿」分頁最下方的文字連結（杜杜龍 2026-12-09）：跳到「課程 › 相簿」直接打開這個中心的資料夾看完整版。
  * 做法和人物頭像跳相簿一樣：先記下「上次位置」＝這個中心的資料夾，再開相簿頁（相簿頁會開回那個資料夾）。
- * scope：edm＝中心 EDM 資料夾；cover＝中心封面照片（活動相片）資料夾。課表沒有自己的相簿資料夾，用 EDM。
+ * scope：edm＝中心 EDM 資料夾；cover＝中心封面照片（活動相片）資料夾；schedule＝相簿「中心課表」類別裡這個中心的資料夾。
  */
-export function CenterAlbumLink({ center, scope }: { center: string; scope: "edm" | "cover" }) {
+export function CenterAlbumLink({ center, scope }: { center: string; scope: "edm" | "cover" | "schedule" }) {
   const { c } = useTheme();
   const open = () => {
-    saveAlbumPos({ group: scope, folder: `center:${centerKeyOf(center)}:${scope}`, photo: null, mode: "library" });
+    saveAlbumPos({ group: scope, folder: scope === "schedule" ? `schedule:${centerKeyOf(center)}` : `center:${centerKeyOf(center)}:${scope}`, photo: null, mode: "library" });
     router.push("/album");
   };
   return (

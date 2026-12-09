@@ -17,6 +17,7 @@ import { useThumb } from "@/lib/thumb";
 import { useApi } from "@/state/session";
 import { AppText } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { useAlbumInk, type AlbumInk } from "@/features/courses/album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -42,6 +43,7 @@ export function RecipeSheet({ title, onClose, children }: { title: string; onClo
  * 上一頁／返回手勢＝呼叫 `onCancel`（有未存內容的會問「儲存／放棄／繼續編輯」）。
  */
 export function RecipeFullPage({ title, onCancel, onSave, saving, children, overlay }: { title: string; onCancel: () => unknown; onSave: () => unknown; saving?: boolean; children: React.ReactNode; /** 疊在整頁上面的面板（要放在這裡才不會被整頁蓋住）。 */ overlay?: React.ReactNode }) {
+  const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   const insets = useInsets();
   const safe = useSafeAreaInsets();
   const ref = useRef(onCancel);
@@ -51,12 +53,12 @@ export function RecipeFullPage({ title, onCancel, onSave, saving, children, over
   // 整頁編輯：網頁用 fixed 蓋住內容區，但要留出上方工具列（TopBar）的高度，取消／儲存鈕才不會被工具列遮住（杜杜龍 2026-11-26）。
   const frame = Platform.OS === "web" ? ({ position: "fixed", top: safe.top + barHeight, left: 0, right: 0, bottom: 0 } as object) : StyleSheet.absoluteFill;
   return (
-    <View style={[frame, { zIndex: 40, backgroundColor: "#101010" }]}>
-      <View style={{ paddingTop: 10, paddingBottom: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#333", backgroundColor: "#101010" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={() => void onCancel()} style={{ minHeight: 48, minWidth: 84, paddingHorizontal: 16, borderRadius: 24, borderWidth: 2, borderColor: "#ff6b6b", alignItems: "center", justifyContent: "center" }}>
-          <AppText {...UI_ONLY_TEXT} style={{ color: "#ff6b6b", fontWeight: "800", fontSize: 16 }}>取消</AppText>
+    <View style={[frame, { zIndex: 40, backgroundColor: ink.field }]}>
+      <View style={{ paddingTop: 10, paddingBottom: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ink.fieldBorder, backgroundColor: ink.field }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={() => void onCancel()} style={{ minHeight: 48, minWidth: 84, paddingHorizontal: 16, borderRadius: 24, borderWidth: 2, borderColor: ink.danger, alignItems: "center", justifyContent: "center" }}>
+          <AppText {...UI_ONLY_TEXT} style={{ color: ink.danger, fontWeight: "800", fontSize: 16 }}>取消</AppText>
         </Pressable>
-        <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: "#fff", fontWeight: "800", fontSize: 18, textAlign: "center" }}>{title}</AppText>
+        <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "800", fontSize: 18, textAlign: "center" }}>{title}</AppText>
         <Pressable accessibilityRole="button" accessibilityLabel="儲存" disabled={saving} onPress={() => void onSave()} style={[{ minHeight: 48, minWidth: 84, paddingHorizontal: 16, borderRadius: 24, backgroundColor: "#0c603c", alignItems: "center", justifyContent: "center" }, saving && { opacity: 0.5 }]}>
           <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>{saving ? "儲存中…" : "儲存"}</AppText>
         </Pressable>
@@ -67,9 +69,9 @@ export function RecipeFullPage({ title, onCancel, onSave, saving, children, over
   );
 }
 
-const chip = (label: string, on: boolean, onPress: () => void, key = label) => (
-  <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: "center", backgroundColor: on ? "#2e7d32" : "#2e2e31" }}>
-    <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>{label}</AppText>
+const chip = (ink: AlbumInk, label: string, on: boolean, onPress: () => void, key = label) => (
+  <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={{ minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: "center", backgroundColor: on ? "#2e7d32" : ink.tile2 }}>
+    <AppText {...UI_ONLY_TEXT} style={{ color: on ? "#fff" : ink.text, fontSize: 15, fontWeight: "700" }}>{label}</AppText>
   </Pressable>
 );
 
@@ -78,6 +80,7 @@ const chip = (label: string, on: boolean, onPress: () => void, key = label) => (
  * 新增時先建一筆草稿（照片要有地方放）：按「儲存」才送出（管理者直接發佈、會員進待審核）；取消／放棄會刪掉草稿。有改動就離開（取消、上一頁、返回手勢）會問「儲存／放棄／繼續編輯」。
  */
 export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged, onDeleted }: { id: string; isNew: boolean; cats: RecipeCategory[]; manager: boolean; onClose: (saved: boolean) => void; onCatsChanged: () => void; /** 在編輯頁刪除這道食譜之後（呼叫端要把食譜頁一起關掉）。 */ onDeleted?: () => void }) {
+  const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   const thumb = useThumb();
   const detail = useApi<RecipeDetail>(isNew ? null : `/recipes/${id}`);
   const photos = useApi<CoverMediaItem[]>(`/cover-media?kind=course&key=${encodeURIComponent(`rcp:${id}`)}`);
@@ -230,37 +233,37 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
     }
   };
 
-  const field = { borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: "#0b0b0b" } as const;
+  const field = { borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: ink.text, backgroundColor: ink.field } as const;
   const label = (t: string, hint?: string) => (
-    <AppText {...UI_ONLY_TEXT} style={{ color: "#9fe3b8", fontSize: 14, fontWeight: "700" }}>{t}{hint ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontWeight: "400" }}>{`　${hint}`}</AppText> : null}</AppText>
+    <AppText {...UI_ONLY_TEXT} style={{ color: ink.mint, fontSize: 14, fontWeight: "700" }}>{t}{hint ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontWeight: "400" }}>{`　${hint}`}</AppText> : null}</AppText>
   );
   const tool = (text: string, icon: string, onPress: () => void) => (
-    <Pressable key={text} accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#1f3d2d" }}>
-      <Ionicons name={icon as never} size={18} color="#9fe3b8" {...UI_ONLY} />
-      <AppText {...UI_ONLY_TEXT} style={{ color: "#9fe3b8", fontSize: 15, fontWeight: "700" }}>{text}</AppText>
+    <Pressable key={text} accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: ink.mintSoft }}>
+      <Ionicons name={icon as never} size={18} color={ink.mint} {...UI_ONLY} />
+      <AppText {...UI_ONLY_TEXT} style={{ color: ink.mint, fontSize: 15, fontWeight: "700" }}>{text}</AppText>
     </Pressable>
   );
 
   return (
     <RecipeFullPage title={isNew ? "新增食譜" : "修改食譜"} onCancel={requestClose} onSave={() => void save().then((ok) => ok && finish(true))} saving={busy} overlay={authorOpen && detail.data ? <AuthorSheet recipeId={id} current={detail.data.authorName} onClose={() => setAuthorOpen(false)} onChanged={() => (detail.reload(), onCatsChanged())} /> : null}>
       {!ready ? (
-        <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0" }}>讀取中…</AppText>
+        <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>讀取中…</AppText>
       ) : (
         <>
           <View style={{ gap: 6 }}>
             {label("食譜名稱", "必填")}
-            <TextInput value={title} onChangeText={(t) => setTitle(t.slice(0, TITLE_MAX))} placeholder="例如：瑪格麗特披薩" placeholderTextColor="#6f6f75" accessibilityLabel="食譜名稱" style={field} />
+            <TextInput value={title} onChangeText={(t) => setTitle(t.slice(0, TITLE_MAX))} placeholder="例如：瑪格麗特披薩" placeholderTextColor={ink.muted} accessibilityLabel="食譜名稱" style={field} />
           </View>
           <View style={{ gap: 6 }}>
             {label("分類")}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {chip("未分類", cat === "", () => setCat(""))}
-              {cats.map((c) => chip(c.name, cat === c.id, () => setCat(c.id), c.id))}
-              {manager ? chip("＋ 新分類", newCat !== null, () => setNewCat(newCat === null ? "" : null)) : null}
+              {chip(ink, "未分類", cat === "", () => setCat(""))}
+              {cats.map((c) => chip(ink, c.name, cat === c.id, () => setCat(c.id), c.id))}
+              {manager ? chip(ink, "＋ 新分類", newCat !== null, () => setNewCat(newCat === null ? "" : null)) : null}
             </ScrollView>
             {newCat !== null ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <TextInput value={newCat} onChangeText={(t) => setNewCat(t.slice(0, CAT_MAX))} placeholder={`新分類名稱（最多 ${CAT_MAX} 字）`} placeholderTextColor="#6f6f75" autoFocus accessibilityLabel="新分類名稱" style={[field, { flex: 1 }]} />
+                <TextInput value={newCat} onChangeText={(t) => setNewCat(t.slice(0, CAT_MAX))} placeholder={`新分類名稱（最多 ${CAT_MAX} 字）`} placeholderTextColor={ink.muted} autoFocus accessibilityLabel="新分類名稱" style={[field, { flex: 1 }]} />
                 <Pressable accessibilityRole="button" onPress={() => void addCategory()} style={{ minHeight: 50, paddingHorizontal: 18, borderRadius: 12, backgroundColor: "#2e7d32", justifyContent: "center" }}>
                   <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>新增</AppText>
                 </Pressable>
@@ -272,7 +275,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {photoList.map((p, i) => (
                 <View key={p.id} style={{ width: 96 }}>
-                  <View style={{ width: 96, height: 96, borderRadius: 10, overflow: "hidden", backgroundColor: "#2e2e31" }}>
+                  <View style={{ width: 96, height: 96, borderRadius: 10, overflow: "hidden", backgroundColor: ink.tile2 }}>
                     <Image source={{ uri: thumb(resolveUrl(p.url), 240) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors />
                     <Pressable accessibilityRole="button" accessibilityLabel="刪除這張照片" onPress={() => void removePhoto(p)} style={{ position: "absolute", top: 4, right: 4, width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.7)", alignItems: "center", justifyContent: "center" }}>
                       <Ionicons name="close" size={18} color="#fff" {...UI_ONLY} />
@@ -280,7 +283,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
                   </View>
                   {i === 0 ? <AppText {...UI_ONLY_TEXT} style={{ color: "#F5C842", fontSize: 13, textAlign: "center", marginTop: 4, fontWeight: "700" }}>封面</AppText> : (
                     <Pressable accessibilityRole="button" accessibilityLabel="設為封面" onPress={() => void makeCover(p)} style={{ minHeight: 32, justifyContent: "center" }}>
-                      <AppText {...UI_ONLY_TEXT} style={{ color: "#9fe3b8", fontSize: 13, textAlign: "center" }}>設為封面</AppText>
+                      <AppText {...UI_ONLY_TEXT} style={{ color: ink.mint, fontSize: 13, textAlign: "center" }}>設為封面</AppText>
                     </Pressable>
                   )}
                 </View>
@@ -296,9 +299,9 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
               {body ? tool("清空", "trash-outline", () => void confirmSheet({ title: "清空食譜文字", message: "整篇文字會被清掉。", confirmLabel: "清空", danger: true }).then((ok) => ok && setBody(""))) : null}
             </View>
             {yt !== null ? (
-              <View style={{ gap: 8, borderRadius: 12, backgroundColor: "#262629", padding: 10 }}>
-                <AppText {...UI_ONLY_TEXT} style={{ color: "#cfcfd4", fontSize: 14 }}>貼上 YouTube 網址，會插在文字游標的位置（獨立一行）。</AppText>
-                <TextInput value={yt} onChangeText={setYt} placeholder="https://youtu.be/…" placeholderTextColor="#6f6f75" autoCapitalize="none" autoCorrect={false} accessibilityLabel="YouTube 網址" style={field} />
+              <View style={{ gap: 8, borderRadius: 12, backgroundColor: ink.card, padding: 10 }}>
+                <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted2, fontSize: 14 }}>貼上 YouTube 網址，會插在文字游標的位置（獨立一行）。</AppText>
+                <TextInput value={yt} onChangeText={setYt} placeholder="https://youtu.be/…" placeholderTextColor={ink.muted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="YouTube 網址" style={field} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {tool("貼上網址", "clipboard-outline", () => void pasteYt())}
                   <Pressable accessibilityRole="button" onPress={() => addVideo(yt)} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: "#2e7d32", justifyContent: "center" }}>
@@ -314,11 +317,11 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
               multiline
               textAlignVertical="top"
               placeholder={"從 LINE 或備忘錄複製整篇食譜後按「貼上」，或直接輸入。\n獨立一行的 YouTube 網址會變成影片卡片。"}
-              placeholderTextColor="#6f6f75"
+              placeholderTextColor={ink.muted}
               accessibilityLabel="食譜文字"
               style={[field, { minHeight: 260, fontSize: 16, lineHeight: 26 }]}
             />
-            <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 13, textAlign: "right" }}>{`${body.length} / ${BODY_MAX}`}</AppText>
+            <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 13, textAlign: "right" }}>{`${body.length} / ${BODY_MAX}`}</AppText>
           </View>
           {/* 管理（杜杜龍 2026-11-26，從單道食譜頁上方移到這裡）：更換上傳者（超級管理員）、刪除這道食譜（有權限者；新增中的草稿用「取消」就會丟掉，不顯示） */}
           {!isNew && (detail.data?.admin || detail.data?.canEdit) ? (
@@ -328,7 +331,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
               {detail.data?.canEdit ? <ManageButton danger icon="trash-outline" text="刪除這道食譜" onPress={() => void removeRecipe()} /> : null}
             </View>
           ) : null}
-          {!manager && isNew ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 13, textAlign: "center" }}>會員投稿的食譜會先送給管理者審核，通過後所有人才看得到。</AppText> : null}
+          {!manager && isNew ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 13, textAlign: "center" }}>會員投稿的食譜會先送給管理者審核，通過後所有人才看得到。</AppText> : null}
         </>
       )}
     </RecipeFullPage>
@@ -336,10 +339,11 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
 }
 
 function ManageButton({ icon, text, onPress, danger = false }: { icon: string; text: string; onPress: () => void; danger?: boolean }) {
+  const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={{ minHeight: 52, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, backgroundColor: danger ? "#3a1c1c" : "#262629" }}>
-      <Ionicons name={icon as never} size={22} color={danger ? "#ff8a80" : "#fff"} {...UI_ONLY} />
-      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: danger ? "#ff8a80" : "#fff", fontWeight: "700", fontSize: 16 }}>{text}</AppText>
+    <Pressable accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={{ minHeight: 52, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, backgroundColor: danger ? ink.dangerSoft : ink.card }}>
+      <Ionicons name={icon as never} size={22} color={danger ? ink.danger : ink.text} {...UI_ONLY} />
+      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: danger ? ink.danger : ink.text, fontWeight: "700", fontSize: 16 }}>{text}</AppText>
     </Pressable>
   );
 }
@@ -350,6 +354,7 @@ type AuthorHit = { sub: string; name: string; legalName: string; avatar: string 
  * 換了以後，上傳者暱稱與所屬中心跟著變（中心取自會員中心，不能手動填）。本名只給超級管理員在這裡辨識同名的人，不存進資料庫。
  */
 function AuthorSheet({ recipeId, current, onClose, onChanged }: { recipeId: string; current: string; onClose: () => void; onChanged: () => void }) {
+  const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<AuthorHit[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -384,19 +389,19 @@ function AuthorSheet({ recipeId, current, onClose, onChanged }: { recipeId: stri
   };
   return (
     <RecipeSheet title="更換上傳者" onClose={onClose}>
-      <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 14 }}>{`目前上傳者：${current || "（沒有）"}。暱稱可以搜尋所有會員中心的會員（2 個字以上）；本名只找得到用過行動大學的會員。`}</AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入暱稱或本名" placeholderTextColor="#6f6f75" accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: "#0b0b0b" }} />
-      {q.trim() && hits === null ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0" }}>搜尋中…</AppText> : null}
-      {hits && !hits.length ? <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0" }}>找不到符合的會員</AppText> : null}
+      <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{`目前上傳者：${current || "（沒有）"}。暱稱可以搜尋所有會員中心的會員（2 個字以上）；本名只找得到用過行動大學的會員。`}</AppText>
+      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入暱稱或本名" placeholderTextColor={ink.muted} accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: ink.field }} />
+      {q.trim() && hits === null ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>搜尋中…</AppText> : null}
+      {hits && !hits.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (
-        <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`選擇 ${m.name}`} onPress={() => void pick(m)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, borderRadius: 12, backgroundColor: "#262629", paddingHorizontal: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", backgroundColor: "#3a3a3d", alignItems: "center", justifyContent: "center" }}>
-            {m.avatar ? <Image source={{ uri: m.avatar }} style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors /> : <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800" }}>{m.name.slice(0, 1)}</AppText>}
+        <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`選擇 ${m.name}`} onPress={() => void pick(m)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, borderRadius: 12, backgroundColor: ink.card, paddingHorizontal: 12 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", backgroundColor: ink.fieldBorder, alignItems: "center", justifyContent: "center" }}>
+            {m.avatar ? <Image source={{ uri: m.avatar }} style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors /> : <AppText {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800" }}>{m.name.slice(0, 1)}</AppText>}
           </View>
           <View style={{ flex: 1 }}>
-            <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>{m.name}</AppText>
-            {m.center ? <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: "#9fe3b8", fontSize: 13 }}>{centerTitle(m.center)}</AppText> : null}
-            {m.legalName ? <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 13 }}>{`本名：${m.legalName}`}</AppText> : null}
+            <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 16 }}>{m.name}</AppText>
+            {m.center ? <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.mint, fontSize: 13 }}>{centerTitle(m.center)}</AppText> : null}
+            {m.legalName ? <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 13 }}>{`本名：${m.legalName}`}</AppText> : null}
           </View>
         </Pressable>
       ))}

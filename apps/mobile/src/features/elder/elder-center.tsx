@@ -47,7 +47,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
       body: () =>
         <>
           {sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
-          <CenterAlbumLink center={center} scope="edm" />
+          <CenterAlbumLink center={center} scope="schedule" />
         </>,
     },
     { key: "course", title: "重播", sub: `${courses.length} 堂課`, body: renderCourses },

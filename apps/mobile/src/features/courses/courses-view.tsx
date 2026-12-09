@@ -708,8 +708,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
             </>
           )}
-          {/* 課表沒有自己的相簿資料夾：連到這個中心的 EDM 資料夾（杜杜龍 2026-12-09）。 */}
-          <CenterAlbumLink center={activeCenter} scope="edm" />
+          {/* 連到相簿「中心課表」裡這個中心的資料夾（杜杜龍 2026-12-09）。 */}
+          <CenterAlbumLink center={activeCenter} scope="schedule" />
         </>
       ) : mode === "people" && !eng.searching ? (
         // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。

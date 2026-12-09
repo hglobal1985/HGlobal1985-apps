@@ -11,6 +11,7 @@ import { AppText } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { Sheet } from "./album-admin";
+import { useAlbumInk } from "./album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -52,11 +53,12 @@ export function useFolderActions(blockKey: string, done: () => void) {
 /** 4 格預覽（資料夾卡與標籤旁的縮圖共用）。 */
 export function Mosaic({ thumbs, size, radiusPx = 9 }: { thumbs: string[]; size: number; radiusPx?: number }) {
   const thumb = useThumb();
+  const ink = useAlbumInk();
   const half = Math.floor((size - 2) / 2);
   return (
-    <View style={{ width: size, height: size, borderRadius: radiusPx, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", gap: 2, backgroundColor: "#1a1a1c" }}>
+    <View style={{ width: size, height: size, borderRadius: radiusPx, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", gap: 2, backgroundColor: ink.tile }}>
       {[0, 1, 2, 3].map((i) => (
-        <View key={i} style={{ width: half, height: half, backgroundColor: "#2e2e31" }}>
+        <View key={i} style={{ width: half, height: half, backgroundColor: ink.tile2 }}>
           {thumbs[i] ? <Image source={{ uri: thumb(resolveUrl(thumbs[i]!), 200) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
         </View>
       ))}
@@ -83,13 +85,14 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
   const [err, setErr] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const onClose = () => setSheet(null);
-  const rowStyle = dark ? { backgroundColor: "#262629" } : { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border };
-  const fg = dark ? "#fff" : c.text;
-  const muted = dark ? "#9a9aa0" : c.textMuted;
+  const ink = useAlbumInk(); // 深色款＝相簿畫面的配色（相簿頁跟著全站主題，album-ink.tsx）
+  const rowStyle = dark ? (ink.themed ? { backgroundColor: ink.card, borderWidth: 1, borderColor: c.border } : { backgroundColor: ink.card }) : { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border };
+  const fg = dark ? ink.text : c.text;
+  const muted = dark ? ink.muted : c.textMuted;
   const row = (label: string, onPress: () => void, o: { danger?: boolean; right?: string; icon?: string } = {}) => (
     <Pressable key={label} accessibilityRole="button" onPress={onPress} style={[{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, borderRadius: dark ? 10 : radius.md, paddingHorizontal: 14, marginBottom: 8 }, rowStyle]}>
-      <Ionicons name={(o.icon ?? "folder-outline") as never} size={20} color={o.danger ? "#ff8a80" : fg} {...UI_ONLY} />
-      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: o.danger ? "#ff8a80" : fg, fontSize: 16, fontWeight: "700" }}>{label}</AppText>
+      <Ionicons name={(o.icon ?? "folder-outline") as never} size={20} color={o.danger ? (dark ? ink.danger : c.danger) : fg} {...UI_ONLY} />
+      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: o.danger ? (dark ? ink.danger : c.danger) : fg, fontSize: 16, fontWeight: "700" }}>{label}</AppText>
       {o.right ? <AppText {...UI_ONLY_TEXT} style={{ color: muted, fontSize: 14 }}>{o.right}</AppText> : null}
     </Pressable>
   );
@@ -139,9 +142,9 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
           placeholderTextColor={muted}
           accessibilityLabel="資料夾名稱"
           autoFocus
-          style={[{ minHeight: 50, borderRadius: dark ? 10 : radius.md, paddingHorizontal: 12, fontSize: 16, color: fg, marginBottom: 6 }, dark ? { backgroundColor: "#0f0f10", borderWidth: 1, borderColor: "#3a3a3f" } : { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }]}
+          style={[{ minHeight: 50, borderRadius: dark ? 10 : radius.md, paddingHorizontal: 12, fontSize: 16, color: fg, marginBottom: 6 }, dark ? { backgroundColor: ink.field, borderWidth: 1, borderColor: ink.fieldBorder } : { backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }]}
         />
-        <AppText {...UI_ONLY_TEXT} style={{ color: "#ff8a80", fontSize: 13, minHeight: 20, marginBottom: 6 }}>{err}</AppText>
+        <AppText {...UI_ONLY_TEXT} style={{ color: dark ? ink.danger : c.danger, fontSize: 13, minHeight: 20, marginBottom: 6 }}>{err}</AppText>
         {row(sheet.t === "new" ? (sheet.move ? "建立並移入選取的照片" : "建立") : "儲存", () => void go(), { icon: "checkmark-circle-outline" })}
       </>
     );
@@ -186,19 +189,20 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
  */
 export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad }: { subs: AlbumSubfolders; onOpen: (id: string) => void; onNew: () => void; onMenu: (id: string) => void; bottomPad: number }) {
   const [w, setW] = useState(0);
+  const ink = useAlbumInk();
   const gap = 12;
   const cw = w ? Math.floor((w - gap) / 2) : 0;
   const card = (key: string, label: string, count: number, thumbs: string[], onPress: () => void, menu?: () => void) => (
-    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${label}，${count} 張`} onPress={onPress} style={{ width: cw, backgroundColor: "#1c1c1f", borderRadius: 14, padding: 10, gap: 8 }}>
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${label}，${count} 張`} onPress={onPress} style={{ width: cw, backgroundColor: ink.card, borderRadius: 14, padding: 10, gap: 8 }}>
       <Mosaic thumbs={thumbs} size={cw - 20} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>{label}</AppText>
-          <AppText {...UI_ONLY_TEXT} style={{ color: "#9a9aa0", fontSize: 13 }}>{`${count} 張`}</AppText>
+          <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 15 }}>{label}</AppText>
+          <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 13 }}>{`${count} 張`}</AppText>
         </View>
         {menu ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${label} 選項`} onPress={menu} hitSlop={6} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" }}>
-            <Ionicons name="ellipsis-horizontal" size={20} color="#fff" {...UI_ONLY} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`${label} 選項`} onPress={menu} hitSlop={6} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: ink.soft }}>
+            <Ionicons name="ellipsis-horizontal" size={20} color={ink.icon} {...UI_ONLY} />
           </Pressable>
         ) : null}
       </View>
@@ -210,9 +214,9 @@ export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad }: { subs
         <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap, paddingBottom: bottomPad }}>
           {subs.folders.map((f) => card(f.id, f.name, f.count, f.thumbs, () => onOpen(f.id), subs.canManage ? () => onMenu(f.id) : undefined))}
           {subs.canManage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="新增資料夾" onPress={onNew} style={{ width: cw, minHeight: 150, borderRadius: 14, borderWidth: 2, borderStyle: "dashed", borderColor: "#4a4a50", alignItems: "center", justifyContent: "center", gap: 6 }}>
-              <Ionicons name="add-circle-outline" size={34} color="#cfcfd4" {...UI_ONLY} />
-              <AppText {...UI_ONLY_TEXT} style={{ color: "#cfcfd4", fontWeight: "800", fontSize: 15 }}>新增資料夾</AppText>
+            <Pressable accessibilityRole="button" accessibilityLabel="新增資料夾" onPress={onNew} style={{ width: cw, minHeight: 150, borderRadius: 14, borderWidth: 2, borderStyle: "dashed", borderColor: ink.dashed, alignItems: "center", justifyContent: "center", gap: 6 }}>
+              <Ionicons name="add-circle-outline" size={34} color={ink.muted} {...UI_ONLY} />
+              <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontWeight: "800", fontSize: 15 }}>新增資料夾</AppText>
             </Pressable>
           ) : null}
           {subs.uncat.count ? card("uncat", "未分類", subs.uncat.count, subs.uncat.thumbs, () => onOpen("")) : null}
