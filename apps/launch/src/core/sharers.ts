@@ -143,3 +143,22 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
   for (const r of audio!.results as { id: string; sharer: string; photo_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.photo_key, v: r.art_version, at: r.at });
   return out;
 }
+
+/**
+ * 分享者的大頭照（杜杜龍 2026-12-09：播放清單的播放圖示改成分享者大頭照）：和「人物」清單同一個來源——
+ * 人物照（照片池隨機一張，`sharerPhotos`）；沒有人物照、但已綁定會員的，用本站存過的會員頭像（不另外向會員中心查，維持速度）。
+ * 回傳：名字鍵 → 圖片網址；沒有照片的人不在結果裡（畫面維持原本的播放三角形）。
+ */
+export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<string, string>> {
+  const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!keys.length) return out;
+  const ph = keys.map(() => "?").join(",");
+  const [photos, avatars] = await Promise.all([
+    sharerPhotos(db, keys),
+    db.prepare(`SELECT s.name_key AS k, p.avatar AS avatar FROM sharer_links s JOIN member_profiles p ON p.sub = s.member_sub WHERE s.name_key IN (${ph}) AND p.avatar <> ''`).bind(...keys).all<{ k: string; avatar: string }>(),
+  ]);
+  for (const r of avatars.results) out.set(r.k, r.avatar);
+  for (const [k, p] of photos) out.set(k, p.url); // 人物照優先
+  return out;
+}
