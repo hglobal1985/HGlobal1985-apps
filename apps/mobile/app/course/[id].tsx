@@ -1,3 +1,4 @@
+import { UploadSheet } from "@/features/uploads/add-fab";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { showUrlAlias } from "@/lib/url-alias";
 import { useScrollToMark } from "@/features/courses/share-mark";
@@ -135,6 +136,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const [pickBlock, setPickBlock] = useState<string | null>(null); // 「移動教材」要移進哪個區塊
   const [photoBlock, setPhotoBlock] = useState<Lesson | null>(null); // 「新增照片」的區塊（杜杜龍 2026-11-24）
   const [newCardOpen, setNewCardOpen] = useState(false);
+  const [coverUpOpen, setCoverUpOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [materialBlock, setMaterialBlock] = useState<string | undefined>(undefined); // 新增教材要加到哪個區塊
   const [lessonSheet, setLessonSheet] = useState<Lesson | null>(null);
@@ -696,7 +698,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       {pickBlock ? <PickMaterialsSheet items={blockGroup} blockId={pickBlock} onMove={(ids) => (moveManyToBlock(ids, pickBlock), setPickBlock(null))} onClose={() => setPickBlock(null)} /> : null}
       {moveTarget ? <MoveToBlockSheet items={blockGroup} lesson={moveTarget} onPick={(id) => (moveToBlock(moveTarget, id), setMoveTarget(null))} onClose={() => setMoveTarget(null)} /> : null}
       {/* 右下角「＋新增教材」（杜杜龍 2026-11-23：每張卡的頁面都要有新增鈕）：有修改權限就顯示（不必先進編輯模式，杜杜龍 2026-11-23 再次回報點進卡片沒有新增鈕）；播放中隱藏。 */}
-      {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && (editing || !playLesson) ? <AddMaterialFab kinds={["material", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : setNewCardOpen(true))} /> : null}
+      {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && (editing || !playLesson) ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
+      {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet；原本在「封面相簿」面板裡的長條按鈕移到這裡）。 */}
+      {coverUpOpen ? <UploadSheet title="上傳封面照片" hint="放進這張教材卡的封面輪播相簿（也會出現在相簿頁的課程資料夾）。" kind="course" ownerKey={course.id} onClose={() => setCoverUpOpen(false)} onDone={() => undefined} /> : null}
       {newCardOpen ? <NewCourseSheet onClose={() => setNewCardOpen(false)} defaultSeries={course.series || undefined} /> : null}
       {composeOpen ? <BroadcastComposer targets={[...(course.series ? [{ scope: "series" as const, name: course.series, label: `${course.series}系列公告` }] : []), { scope: "home" as const, label: "首頁公告" }]} onClose={() => setComposeOpen(false)} onDone={() => undefined} /> : null}
       {lessonSheet ? <LessonSheet course={course} lesson={course.lessons.find((l) => l.id === lessonSheet.id) ?? lessonSheet} onClose={() => setLessonSheet(null)} /> : null}

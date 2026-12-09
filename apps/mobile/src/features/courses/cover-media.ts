@@ -1,5 +1,7 @@
 import type { CoverMediaItem, CoverMediaKind } from "@/api/client";
+import { useEffect, useRef } from "react";
 import { useApi } from "@/state/session";
+import { onAlbumBump } from "@/lib/album-memory";
 
 /**
  * 封面輪播與相簿（杜杜龍 2026-11-21）：中心、系列、課程共用的照片與短片清單（key＝中心名稱／系列名稱／課程編號）。沒有 key 就不讀。
@@ -13,6 +15,10 @@ export function useCoverMedia(kind: CoverMediaKind, key: string | null | undefin
   const cover = all.filter((x) => x.scope !== "edm");
   const edm = all.filter((x) => x.scope === "edm");
   const showEdm = cfg.data?.showEdm !== false;
+  // 右下角＋上傳完（任何頁面，bumpAlbum）：所有顯示照片的地方一起重新讀取（杜杜龍 2026-12-09 共用＋上傳模組）。
+  const again = useRef(() => undefined as void);
+  again.current = () => void (r.reload(), cfg.reload());
+  useEffect(() => onAlbumBump(() => again.current()), []);
   return { items: all, cover, edm, showEdm, carousel: showEdm ? [...cover, ...edm] : cover, loading: r.loading && !r.data, reload: () => (r.reload(), cfg.reload()) };
 }
 

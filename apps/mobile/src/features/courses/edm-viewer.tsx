@@ -13,7 +13,6 @@ import { useUiConfig } from "@/state/ui-config";
 import { BrandCover, AppText, CornerRibbon, CourseCover, StageFrame } from "@/ui";
 import { ribbonsFor } from "./ribbons";
 import { CoverAlbum } from "@/features/courses/album";
-import { AlbumUploadButton } from "@/features/uploads/album-upload";
 import { CoverCarousel } from "./cover-carousel";
 import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
@@ -80,7 +79,7 @@ export function EdmStage({ course, stats, canManageAlbum = false }: { course: Co
           <AppText variant="headline">封面輪播相簿</AppText>
           <SheetScroll>
             <View style={{ gap: 12 }}>
-              <AlbumUploadButton kind="course" ownerKey={course.id} count={cm.items.length} onDone={cm.reload} />
+              <AppText variant="caption" tone="muted">上傳照片請按右下角綠色＋ ›「上傳封面照片」。</AppText>
               <CoverAlbum kind="course" ownerKey={course.id} title={course.title} items={cm.items} canEdit onChanged={cm.reload} />
             </View>
           </SheetScroll>
