@@ -5,23 +5,25 @@ import { useThumb } from "@/lib/thumb";
 import { resolveUrl, type CoverMediaItem } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { layoutOf } from "@/theme/layout";
-import { maxContentWidth, space } from "@/theme/tokens";
+import { space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { EdmLightbox, lightboxItem } from "./edm-viewer";
+import { STAGE_PHONE_H } from "@/ui/stage-frame";
 import { CoverBadges, type CoverStats } from "./cover-stats";
 import { CoverCarousel } from "./cover-carousel";
 
 const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
 
 /**
- * 照片完全展開時的寬與高。手機：左右滿版、16:10。頁面用高度在捲動內容最上方墊出同樣高的空間（Screen 的 heroHeight）。
+ * 照片完全展開時的寬與高。手機：左右滿版、高度＝課程卡封面的 STAGE_PHONE_H（杜杜龍 2026-12-09，原本 16:10）。頁面用高度在捲動內容最上方墊出同樣高的空間（Screen 的 heroHeight）。
  * 大螢幕（杜杜龍 2026-11-18）：寬度跟內容寬版一樣（置中），高度最多畫面高度的 42%，橫放平板、電腦不會被照片佔滿整個畫面。
  */
 export function centerHeroSize(winW: number, winH: number): { w: number; h: number } {
   const lay = layoutOf(winW, winH);
-  if (!lay.large) return { w: winW, h: Math.round((Math.min(winW, maxContentWidth) * 10) / 16) };
+  // 高度和課程卡／教材卡的封面（StageFrame）同一個設定（杜杜龍 2026-12-09「封面高度要統一、會連動」）：手機＝STAGE_PHONE_H，平板電腦＝16:9。
+  if (!lay.large) return { w: winW, h: STAGE_PHONE_H };
   const w = Math.min(winW, lay.wideMax + lay.gutter * 2);
-  return { w, h: Math.round(Math.min((w * 10) / 16, winH * 0.42)) };
+  return { w, h: Math.round(Math.min((w * 9) / 16, winH * 0.42)) };
 }
 export const centerHeroFull = (winW: number, winH = 10000) => centerHeroSize(winW, winH).h;
 
@@ -39,7 +41,8 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
   const [openId, setOpenId] = useState<string | null>(null);
   const [boxW, setBoxW] = useState(0);
   const images = media.filter((x) => x.kind === "image");
-  const { w: heroW, h: full } = inline ? { w: boxW, h: Math.round((boxW * 10) / 16) } : centerHeroSize(winW, winH);
+  // 至尊模式（inline）也跟課程卡封面同一個高度：手機 STAGE_PHONE_H，其他 16:9（杜杜龍 2026-12-09）。
+  const { w: heroW, h: full } = inline ? { w: boxW, h: layoutOf(winW, winH).large ? Math.round((boxW * 9) / 16) : STAGE_PHONE_H } : centerHeroSize(winW, winH);
   const url = art ? art.coverUrl ?? art.edmUrl : null;
   const frame = inline
     ? { height: boxW ? full : 200, borderRadius: 18 }
