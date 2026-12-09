@@ -15,8 +15,8 @@ import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
 import { AppText, BrandCover, Card, ListRow, LockMask, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
-import { LeadWithMarks, lessonMarks } from "@/ui/thumb-corner-mark";
-import { LeadIcon } from "./lead-face";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
+import { LessonLead } from "./lead-face";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection } from "./compact-row";
@@ -57,13 +57,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               anchor={`anc-${lesson.id}`}
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-                  {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
-                    // 主圖示＝分享者大頭照（有的話，杜杜龍 2026-12-09）或播放三角形；準備中＝沙漏。
-                    const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : <LeadIcon lesson={lesson} color={c.textMuted} />;
-                    // 鎖住、安麗、完整版、主題、總結、短片、看完：一律是右下角的綠色小徽章（杜杜龍 2026-12-08／12-09）。
-                    return <LeadWithMarks main={main} kinds={soon ? [] : lessonMarks(lesson, course)} color={c.accent} done={!soon && done} locked={!soon && lesson.locked} />;
-                  })()}
-                  {!playing && !soon && !lesson.locked ? <LeadCaption text={minutesText(lesson.minutes)} /> : null}
+                  {/* 全站教材列左側圖示唯一模組（LessonLead）：大頭照或播放三角形＋右下角徽章＋底下淡色時間；準備中＝沙漏 */}
+                  {playing ? <NowPlayingIcon lessonId={lesson.id} /> : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />}
                 </View>
               }
               highlight={playing}

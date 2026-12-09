@@ -9,8 +9,6 @@ import { useThumb } from "@/lib/thumb";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { BrandCover, Card, LoadingLadybug, CardThumb } from "@/ui";
-import { BrandIcon } from "@/ui/brand-icon";
-import { TYPE_INFO } from "@/features/link-types";
 import { lessonHref } from "@/lib/lesson-href";
 import { useApi } from "@/state/session";
 import type { Attachment } from "@/api/client";
@@ -19,8 +17,7 @@ import { CompactRow, LIST_CARD, ListSection, MetaLine, RowButtons } from "./comp
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { RowShare } from "./lesson-list";
 import { SectionActions } from "./material-rows";
-import { LeadIcon } from "./lead-face";
-import { LeadCaption } from "@/ui/lead-caption";
+import { LessonLead } from "./lead-face";
 import { minutesText } from "@/features/format";
 
 /**
@@ -137,8 +134,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
                 leading={
                   <View style={{ width: 42, alignItems: "center" }}>
                     {/* 和課程頁章節列同一套：連結教材＝官方 Logo；其他＝分享者大頭照（沒有就播放三角形），底下淡色時間長度（杜杜龍 2026-12-09） */}
-                    {m.iconType ? <BrandIcon type={m.iconType} fallback={TYPE_INFO[m.iconType].icon as never} size={30} /> : <LeadIcon lesson={{ sharerFace: m.sharerFace, kind: m.kind as never }} color={c.textMuted} />}
-                    {!m.iconType && m.minutes ? <LeadCaption text={minutesText(m.minutes)} /> : null}
+                    <LessonLead lesson={{ sharerFace: m.sharerFace, kind: m.kind as never, iconType: m.iconType }} caption={m.minutes ? minutesText(m.minutes) : ""} />
                   </View>
                 }
                 title={m.title}
