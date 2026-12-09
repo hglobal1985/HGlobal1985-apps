@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CoverMediaItem } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { useUiConfig } from "@/state/ui-config";

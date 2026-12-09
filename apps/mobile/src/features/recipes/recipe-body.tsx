@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { YouTubePlayer } from "@/features/player/youtube-player";
 import { parseRecipe } from "@/lib/recipe-text";
 import { AppText } from "@/ui";

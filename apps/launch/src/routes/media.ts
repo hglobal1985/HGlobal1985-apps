@@ -11,6 +11,7 @@ import { loadFileSettings, normalizeFileSettings, saveFileSettings } from "../ma
 import type { StorageKind } from "../files.ts";
 import { isCoverKey, isKeyInUse, listInUseCards, listUnusedCovers, type InUseCard } from "../cover-library.ts";
 import { loadConfig } from "../ui-config.ts";
+import { SITE_ICON } from "../og.ts";
 import { sniffImage, verifyAudioUrl } from "../media.ts";
 import { listMuxAssets, MuxApiError } from "../mux.ts";
 import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform, avatarTransform } from "../api-core.ts";
@@ -420,7 +421,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
             return done;
           } catch (e) {
             console.log("og_jpeg_failed", key, e instanceof Error ? e.message : String(e));
-            return new Response(null, { status: 302, headers: { location: `${ctx.url.origin}/icon-512.png`, "cache-control": "public, max-age=600" } }); // 轉不了就給網站圖示，不給 LINE 看不懂的格式
+            return new Response(null, { status: 302, headers: { location: `${ctx.url.origin}${SITE_ICON}`, "cache-control": "public, max-age=600" } }); // 轉不了就給網站圖示，不給 LINE 看不懂的格式
           }
         }
         const plain = new Response(obj.body, { headers: { "content-type": type, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });

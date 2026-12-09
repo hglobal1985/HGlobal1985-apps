@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { CompactRow, MetaLine } from "@/features/courses/compact-row";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";

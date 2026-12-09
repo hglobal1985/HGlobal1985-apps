@@ -1,6 +1,7 @@
 import { useThumb } from "@/lib/thumb";
 import { router } from "expo-router";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseDetail, type CourseSummary } from "@/api/client";
 import { LessonLead } from "./lead-face";
 import { lessonMarks } from "@/ui/thumb-corner-mark";

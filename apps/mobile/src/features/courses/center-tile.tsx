@@ -1,5 +1,6 @@
 import { trackUsage } from "@/lib/usage";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { useThumb } from "@/lib/thumb";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { resolveUrl } from "@/api/client";

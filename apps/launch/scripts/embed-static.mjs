@@ -70,8 +70,8 @@ for (const path of Object.keys(files)) {
 // 桌面／主畫面圖示：Expo 單頁輸出不會自動加這些標籤，這裡統一補上（網頁「加到主畫面」與瀏覽器分頁都用同一個圖案）。
 if (files["/index.html"]) {
   const tags = [
-    '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"/>',
-    '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>',
+    '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2"/>',
+    '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"/>',
     '<link rel="manifest" href="/manifest.webmanifest"/>',
     '<meta name="theme-color" content="#2F5D3A"/>',
     '<meta name="apple-mobile-web-app-capable" content="yes"/>',
@@ -82,7 +82,7 @@ if (files["/index.html"]) {
     '<meta property="og:type" content="website"/>',
     '<meta property="og:title" content="寰宇行動大學"/>',
     '<meta property="og:description" content="寰宇行動大學"/>',
-    '<meta property="og:image" content="https://learn.hglobal1985.com/icon-512.png"/>',
+    '<meta property="og:image" content="https://learn.hglobal1985.com/icon-512.png?v=2"/>',
   ].join("");
   const html = Buffer.from(files["/index.html"].data, "base64").toString("utf8");
   let out = html;

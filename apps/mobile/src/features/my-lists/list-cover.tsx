@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { LIST_COVER_COLORS, resolveUrl } from "@/api/client";
 import { radius } from "@/theme/tokens";
 import { AppText, ThumbFallback } from "@/ui";
@@ -17,7 +18,7 @@ export function coverFill(hex: string | null | undefined): object {
 
 /**
  * 我的清單封面（杜杜龍 2026-11-22，全站清單封面唯一來源）：
- * - item＝清單內容的圖，沒有圖就是綠色學士帽；
+ * - item＝清單內容的圖，沒有圖就是 App 圖示預設封面（ThumbFallback，新版書本幼苗）；
  * - 自訂封面（text，杜杜龍 2026-11-22；會員不能上傳封面圖）＝底（管理員的清單專用底圖 `bgUrl`，或 10 種單色 `color`，沒選＝森林綠）＋可選的文字 `text`（預設清單名稱，可自訂，null＝不顯示）疊在底上。
  * 文字封面要在各種複雜底圖上都清楚，所以：字級自動放到框裡的適中大小（`fitFontSize`，最大約框高 42%）、白字粗體，
  * 底圖先蓋一層暗化，再加「緊貼的陰影＋光暈」（沒有描邊，網頁版；App 版用單層陰影），字級已算好、不吃全站字體放大。

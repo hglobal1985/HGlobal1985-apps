@@ -1,6 +1,7 @@
 import { router, type Href } from "expo-router";
 import { useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
 import { markFromSearch } from "@/lib/search-memory";
 import { useThumb } from "@/lib/thumb";
