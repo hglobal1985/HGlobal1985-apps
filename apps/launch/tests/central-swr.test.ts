@@ -44,7 +44,8 @@ test("獎銜定義全站只問一次；回應帶中央呼叫計時；職務過�
 
   const first = await get("/me?fresh=1");
   assert.equal(first.status, 200);
-  assert.equal(calls["/v1/amway/field-definitions"], 1, "獎銜名稱、選項、徽章共用同一次查詢");
+  // 獎銜名稱與選項共用全站一份；徽章是會員自己選的獎章版本（串接指令 2026-12-09.12），依會員另外快取，所以共 2 次。
+  assert.equal(calls["/v1/amway/field-definitions"], 2, "獎銜名稱與選項共用一次、徽章依會員一次");
   assert.match(first.headers.get("server-timing") ?? "", /central\d;desc="\/v1\//);
 
   await get("/me"); // fresh=1 會清掉快取；再來一次把快取暖起來

@@ -283,3 +283,10 @@
 - 收到舊代碼（舊版 App 快取、舊網址）一律先過 `currentRankCode()`（`apps/launch/src/rank-codes.ts`，對照表與中央 `src/amway/rank-codes.ts` 相同）再存：課程最低獎銜、單元分享者與其他分享者獎銜、相簿上傳獎銜。不要拿它把代碼轉成顯示文字（中文用 `ranks` 表、英文用中央的 `label_en`／`rank_label_en`）。
 - `syncRanks` 防呆：中央沒有的舊代碼若名稱撞到中央的新代碼，名稱後面加「（舊代碼）」，避免撞名稱唯一限制而整批同步失敗（代碼改名時本站獎銜表就是因此一直沒跟上中央）。
 - 行動大學 `INTEGRATED_VERSION` 升 2026-12-09.11。繳作業系統仍是 2026-12-09.8（.9 的項目 61「服務呼叫速度」還沒逐項核對），但已改好 `Diamond` 比對。
+
+## 獎章版本與「我的獎章樣式」（串接指令 2026-12-09.12，杜杜龍 2026-12-09）
+- 中央的獎章圖改成三套：**2019 A60 實拍版（2019_A60_PHOTO，預設）**、2019 A60 平面版（原本那套）、2016 版。原圖不壓縮、每張尺寸都不同（2016 版還有橫式的圖，例如鑽石 365×220）。版本清單一律讀中央，不寫死。
+- **大小**（`features/rank-badge.tsx` 的 `badgeBox`，全站唯一一份）：同一個版本用同一個比例——顯示高度＝92×`height`÷`ref`（`ref`＝中央的 `badge.ref_height`，那個版本最高那張圖的高度），寬度照這張圖的比例，不拉長、不裁切；太寬（超過 110，依基準高度等比例）就整張等比例縮小，免得擠掉姓名。`RankBadge`（會員抬頭，閃光球仍用 art_top／art_bottom 定位）、`StaticRankBadge`（課程頁人物清單，可給 `maxWidth`）都用它。後端把 `ref_height` 轉成 `rankBadgeArt.ref`（`central-profile.ts`、`central-lookups.ts` 的 `badgeRef`），中央沒給就等於圖高。
+- **徽章不能用全站共用的快取**：field-definitions 的 `badge_url` 是「這位會員選的版本」，所以 `rankBadges(token, sub)` 給 sub 時依會員另外快取 5 分鐘（`fdefs:<sub>`）；獎銜名稱與選項仍用全站那一份。別人的獎章（清單分享者名片）用 members/lookup 的 `rank_badge`，已經是對方選的版本。
+- **選擇畫面**：設定頁「帳號」區的「我的獎章樣式」（`app/settings/badge-set.tsx`）。三個版本並排（手機一列三格），每格顯示這位會員目前獎銜在那個版本的圖（沒有獎銜就用鑽石示意並註明），目前用的標「使用中」。**點一下就存**（沒有儲存鈕，所以不需要攔上一頁）；失敗退回原本的選擇並用 `flashText` 提示；成功後 `reloadMember()`，個人資訊卡立刻換新版本。選預設版本時送 `null`（之後杜杜龍換預設就跟著換）。
+- 後端：`GET /api/v2/me/badge-set`（中央 GET /v1/me/badge-set＋field-definitions 的 `badges` 陣列組成示意圖；某版本沒有這個獎銜的圖時用預設版本的圖）、`PUT /api/v2/me/badge-set` body `{set: 版本代碼 | null}`（中央 PUT /v1/me/badge-set，需要 amway.write；成功清掉這位會員的徽章快取；中央 422 原文回畫面）。只限中央會員。

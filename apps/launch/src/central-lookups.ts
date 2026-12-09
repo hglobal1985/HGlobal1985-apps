@@ -190,15 +190,17 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
  * 服務 Token 讀不了 field-definitions，所以不再自己對照。沒開 Amway 或獎銜未審核＝全是 null，只顯示頭像與姓名。
  * 失敗、403（平台設定沒勾 rank）、422、429、逾時一律回 null，不快取失敗；失敗原因只記狀態碼與錯誤代碼。
  */
-export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null };
+/** badge.ref_height：正數才用，否則等於圖高（舊格式＝每張都 92 高）。 */
+export const badgeRef = (m: { height?: unknown; ref_height?: unknown }): number => (typeof m.ref_height === "number" && Number.isFinite(m.ref_height) && m.ref_height > 0 ? m.ref_height : (m.height as number));
+export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number; ref?: number } | null };
 export let lastSharerError = "";
 export function parseSharerRank(m: { rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> }): SharerRank | null {
   const label = typeof m.rank_label === "string" ? m.rank_label.trim() : typeof m.fields?.rank_label === "string" ? (m.fields.rank_label as string).trim() : "";
   if (!label) return null;
-  const rb = (m.rank_badge ?? m.fields?.rank_badge) as { badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown } | null } | null | undefined;
+  const rb = (m.rank_badge ?? m.fields?.rank_badge) as { badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; ref_height?: unknown } | null } | null | undefined;
   const b = rb?.badge;
   const ok = typeof rb?.badge_url === "string" && /^https:\/\//.test(rb.badge_url) && !!b && [b.width, b.height, b.art_top, b.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (b.height as number) > 0;
-  return { rankLabel: label.slice(0, 30), rankBadge: ok ? (rb!.badge_url as string) : null, rankBadgeArt: ok ? { width: b!.width as number, height: b!.height as number, top: b!.art_top as number, bottom: b!.art_bottom as number } : null };
+  return { rankLabel: label.slice(0, 30), rankBadge: ok ? (rb!.badge_url as string) : null, rankBadgeArt: ok ? { width: b!.width as number, height: b!.height as number, top: b!.art_top as number, bottom: b!.art_bottom as number, ref: badgeRef(b!) } : null };
 }
 export async function lookupSharerRank(secret: string | undefined, sub: string): Promise<SharerRank | null> {
   const hit = memo.get(`shr:${sub}`);

@@ -1,7 +1,7 @@
 /** 中央會員串接：獎銜選項與徽章、資料補填視窗（讀取與寫回欄位、Amway 勾選、會員編號）、關聯詞建議、職稱（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
-import { CENTRAL, callCentral, centralFetch } from "./central-base.ts";
-import { amwayMe, fieldDefinitions, hglobalCenterWords, profileDoc, rankFieldOf } from "./central-member.ts";
-import { serviceToken } from "./central-lookups.ts";
+import { CENTRAL, cached, callCentral, centralFetch, memo } from "./central-base.ts";
+import { amwayMe, fieldDefinitions, hglobalCenterWords, profileDoc, rankFieldOf, rankValue } from "./central-member.ts";
+import { badgeRef, serviceToken } from "./central-lookups.ts";
 
 export type RankOption = { value: string; label: string };
 /** 獎銜選項清單（依階梯順序）。 */
@@ -10,28 +10,77 @@ export async function rankOptionList(token: string): Promise<RankOption[]> {
 }
 
 /** 中央提供的獎銜徽章：公開完整網址＋圖案範圍（畫布 width×height 內，圖案的上下緣）。 */
-export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number };
+export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number; /** 同一版本最高那張圖的高度（串接指令 2026-12-09.12：顯示高度＝92×height÷ref）；中央沒給就等於 height。 */ ref: number };
 
 /** 從 field-definitions 回應取出每個獎銜的徽章（沒有徽章＝null）。網址一律用中央給的完整網址（必須是 https）。 */
 export function parseRankBadges(b: unknown): Map<string, RankBadgeInfo | null> {
   const out = new Map<string, RankBadgeInfo | null>();
   const list: unknown[] = Array.isArray(b) ? b : b && typeof b === "object" ? Object.values((b as { fields?: unknown }).fields ?? b) : [];
-  const rank = list.find((f) => f && typeof f === "object" && (f as { key?: unknown }).key === "rank") as { options?: { value?: unknown; badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown } | null }[] } | undefined;
+  const rank = list.find((f) => f && typeof f === "object" && (f as { key?: unknown }).key === "rank") as { options?: { value?: unknown; badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; ref_height?: unknown } | null }[] } | undefined;
   for (const o of rank?.options ?? []) {
     if (typeof o.value !== "string") continue;
     const m = o.badge;
     const ok = typeof o.badge_url === "string" && /^https:\/\//.test(o.badge_url) && m && [m.width, m.height, m.art_top, m.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (m.height as number) > 0;
-    out.set(o.value, ok ? { url: o.badge_url as string, width: m!.width as number, height: m!.height as number, top: m!.art_top as number, bottom: m!.art_bottom as number } : null);
+    out.set(o.value, ok ? { url: o.badge_url as string, width: m!.width as number, height: m!.height as number, top: m!.art_top as number, bottom: m!.art_bottom as number, ref: badgeRef(m!) } : null);
   }
   return out;
 }
 
-/** 獎銜徽章清單（中央是唯一來源）；讀不到回 undefined（呼叫端暫用備援）。 */
-export async function rankBadges(token: string): Promise<Map<string, RankBadgeInfo | null> | undefined> {
-  const b = await fieldDefinitions(token);
+/**
+ * 這位會員看到的 field-definitions（串接指令 2026-12-09.12：獎章圖是「會員自己選的獎章版本」，每個人可能不同，
+ * 所以徽章不能用全站共用的那份快取；這份依會員分開放記憶體 5 分鐘，換版本後立刻清掉）。
+ */
+function memberFieldDefs(sub: string, token: string): Promise<unknown | undefined> {
+  return cached(`fdefs:${sub}`, 300_000, async () => {
+    const res = await callCentral(token, "/v1/amway/field-definitions");
+    if (!res?.ok) return undefined;
+    return (await res.json().catch(() => null)) ?? undefined;
+  });
+}
+
+/** 獎銜徽章清單（中央是唯一來源）；給 sub 就是那位會員選的獎章版本。讀不到回 undefined（呼叫端暫用備援）。 */
+export async function rankBadges(token: string, sub?: string): Promise<Map<string, RankBadgeInfo | null> | undefined> {
+  const b = sub ? await memberFieldDefs(sub, token) : await fieldDefinitions(token);
   if (b === undefined) return undefined;
   const m = parseRankBadges(b);
   return m.size ? m : undefined;
+}
+
+/** 「我的獎章樣式」畫面：每個獎章版本＋這位會員目前獎銜在那個版本的示意圖（沒有獎銜或沒有徽章時用鑽石 Diamond 示意）。 */
+export type BadgeSetChoice = { id: string; label: string; isDefault: boolean; preview: RankBadgeInfo | null };
+export type BadgeSetView = { set: string; chosen: boolean; defaultSet: string; sample: boolean; sets: BadgeSetChoice[] };
+
+type CentralBadge = { set?: unknown; badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; ref_height?: unknown } | null };
+const badgeInfoOf = (o: CentralBadge | undefined): RankBadgeInfo | null => {
+  const m = o?.badge;
+  const ok = !!o && typeof o.badge_url === "string" && /^https:\/\//.test(o.badge_url) && !!m && [m.width, m.height, m.art_top, m.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (m.height as number) > 0;
+  return ok ? { url: o!.badge_url as string, width: m!.width as number, height: m!.height as number, top: m!.art_top as number, bottom: m!.art_bottom as number, ref: badgeRef(m!) } : null;
+};
+
+/** 讀會員目前的獎章版本（GET /v1/me/badge-set，需要 amway.read）；版本清單一律以中央回的為準，不寫死。讀不到回 null。 */
+export async function badgeSetView(sub: string, token: string): Promise<BadgeSetView | null> {
+  const [res, defs, rv] = await Promise.all([callCentral(token, "/v1/me/badge-set"), memberFieldDefs(sub, token).catch(() => undefined), rankValue(sub, token).catch(() => undefined)]);
+  if (!res?.ok) return null;
+  const b = (await res.json().catch(() => null)) as { set?: unknown; chosen?: unknown; default?: unknown; sets?: { id?: unknown; label?: unknown; is_default?: unknown }[] } | null;
+  if (!b || typeof b.set !== "string" || !Array.isArray(b.sets)) return null;
+  const opts = (rankFieldOf(defs)?.options ?? []) as { value?: unknown; badges?: CentralBadge[] }[];
+  const hasArt = (o: { badges?: CentralBadge[] } | undefined) => !!o?.badges?.some((x) => badgeInfoOf(x));
+  const mine = opts.find((o) => o.value === rv);
+  const pick = hasArt(mine) ? mine : opts.find((o) => o.value === "Diamond" && hasArt(o)) ?? opts.find(hasArt);
+  const defaultSet = typeof b.default === "string" ? b.default : "";
+  const byset = (id: string) => badgeInfoOf(pick?.badges?.find((x) => x.set === id));
+  const sets = b.sets.flatMap((x) => (typeof x.id === "string" && typeof x.label === "string" ? [{ id: x.id, label: x.label.slice(0, 40), isDefault: x.is_default === true, preview: byset(x.id) ?? byset(defaultSet) }] : []));
+  return { set: b.set, chosen: b.chosen === true, defaultSet, sample: pick !== mine, sets };
+}
+
+/** 變更會員的獎章版本（PUT /v1/me/badge-set，需要 amway.write；null＝回到預設）。成功後清掉這位會員的徽章快取，畫面立刻換新版本。 */
+export async function centralSetBadgeSet(sub: string, token: string, set: string | null): Promise<{ ok: true; set: string } | { ok: false; status: number; message: string }> {
+  const res = await callCentral(token, "/v1/me/badge-set", { method: "PUT", body: JSON.stringify({ set }) });
+  if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
+  const b = (await res.json().catch(() => null)) as { set?: unknown; error?: { message?: string } } | null;
+  if (!res.ok) return { ok: false, status: res.status === 403 ? 403 : res.status === 422 ? 422 : 502, message: b?.error?.message ?? "會員中心拒絕了這次修改" };
+  memo.delete(`fdefs:${sub}`);
+  return { ok: true, set: typeof b?.set === "string" ? b.set : (set ?? "") };
 }
 
 export type AmwayFieldView = { value: string; pending: string | null; status: string };

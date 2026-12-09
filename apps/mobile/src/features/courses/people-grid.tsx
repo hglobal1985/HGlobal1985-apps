@@ -90,7 +90,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
               ) : null}
             </View>
             {/* 獎章放大（杜杜龍 2026-12-08）但不可改變行高：外框高度＝頭像 54，獎章 70 高置中、上下各溢出 8（＝列的上下留白），不撐高這一列。 */}
-            {p.rankBadge ? <View style={{ alignSelf: "center", height: 54, justifyContent: "center", overflow: "visible" }}><StaticRankBadge url={p.rankBadge} height={70} label={p.rankName} /></View> : null}
+            {p.rankBadge ? <View style={{ alignSelf: "center", height: 54, justifyContent: "center", overflow: "visible" }}><StaticRankBadge url={p.rankBadge} height={70} label={p.rankName} art={p.rankBadgeArt} /></View> : null}
           </Pressable>
         );
       })}
