@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：中心：中心頁、中心資訊、課表、公告、訂閱（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { renameForType, shrinkImage } from "../image-store.ts";
-import { type CenterArt, UPGRADING_MSG } from "../contract.ts";
+import { type CenterArt, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
 import { centerKey, centerList } from "../central.ts";
@@ -24,7 +24,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       // 列表單元＝和中心頁「列表」分頁同一個條件（searchLessonSql＋瀏覽權限 viewScopeSql；有勾指導單位的卡不算中心的課）；
       // EDM＝中心 EDM 空間自己上傳的＋已發佈課程的 EDM（和 reconcileCenterEdm 自動併入的條件相同，沒進過中心頁也算得到）。
       const me = ctx.session;
-      const [lessons, edm, sch] = await Promise.all([
+      const [lessons, edm, sch, hq] = await Promise.all([
         ctx.db
           .prepare(`SELECT c.host_center_key AS k, COUNT(*) AS n FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND c.host_center_key IS NOT NULL AND COALESCE(c.guidance_unit, '') = '' AND ${viewScopeSql(me)} AND ${searchLessonSql()} GROUP BY c.host_center_key`)
           .bind(...(me && me.role !== "admin" ? [me.sub] : []))
@@ -33,12 +33,18 @@ export const centersRoutes: [string, RegExp, Handler][] = [
           .prepare("SELECT k, SUM(n) AS n FROM (SELECT center_key AS k, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'center' AND scope = 'edm' AND course_id IS NULL GROUP BY center_key UNION ALL SELECT host_center_key AS k, COUNT(*) AS n FROM courses WHERE host_center_key IS NOT NULL AND status = 'published' AND edm_key IS NOT NULL GROUP BY host_center_key) GROUP BY k")
           .all<{ k: string; n: number }>(),
         ctx.db.prepare("SELECT center_key AS k, COUNT(*) AS n FROM center_schedules GROUP BY center_key").all<{ k: string; n: number }>(),
+        // 「寰宇總部」中心卡（杜杜龍 2026-12-09）：列表單元＝指導單位或主辦單位是寰宇總部的課（和前端 center-list-ids.ts 的 isHqCard 同條件）。
+        ctx.db
+          .prepare(`SELECT COUNT(*) AS n FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND (c.guidance_unit = '${HQ_UNIT}' OR ('、' || REPLACE(REPLACE(c.host_unit, ',', '、'), '，', '、') || '、') LIKE '%、${HQ_UNIT}、%') AND ${viewScopeSql(me)} AND ${searchLessonSql()}`)
+          .bind(...(me && me.role !== "admin" ? [me.sub] : []))
+          .first<{ n: number }>(),
       ]);
       const out: Record<string, { lessons: number; edm: number; schedules: number }> = {};
       const at = (k: string) => (out[k] ??= { lessons: 0, edm: 0, schedules: 0 });
       for (const r of lessons.results) at(r.k).lessons = r.n;
       for (const r of edm.results) at(r.k).edm = r.n;
       for (const r of sch.results) at(r.k).schedules = r.n;
+      at(centerKey(HQ_UNIT)).lessons = hq?.n ?? 0;
       return out;
     },
   ],

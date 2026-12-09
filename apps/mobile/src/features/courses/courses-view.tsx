@@ -21,7 +21,7 @@ import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { useCenterNames } from "@/state/center-names";
 import { SeriesTile } from "./series-tile";
 import { CenterMaterialsCard, centerListIds, useHasFiles } from "./center-list";
-import { isCenterOwnCard } from "./center-list-ids";
+import { cardInCenter, isCenterOwnCard, isHqCard, isHqCenter } from "./center-list-ids";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
@@ -299,7 +299,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const courses = useMemo(() => sortCourses(merged, member, config.sortGroups), [merged, member, config.sortGroups]);
   // 兩頁內容互不重複（杜杜龍 2026-11-15）：「寰宇教育中心」頁只有「中心課程」，「相同系列」「單元」只有一般課程。
   // 「寰宇教育中心」頁＝主辦單位含中心的課程；「相同系列」「單元」＝總部主辦的課程，加上所有有指定「系列」標籤的課程（不論主辦單位）。
-  const pool = useMemo(() => courses.filter((x) => (mode === "center" ? !!x.centerCourse : !x.centerCourse || !!x.series?.trim())), [courses, mode]);
+  // 中心模式：中心課程；「寰宇總部」中心卡另外包含主辦單位只有寰宇總部的課（它們沒有主辦中心，杜杜龍 2026-12-09）。
+  const pool = useMemo(() => courses.filter((x) => (mode === "center" ? !!x.centerCourse || (isHqCenter(center) && isHqCard(x)) : !x.centerCourse || !!x.series?.trim())), [courses, mode, center]);
   // 分類下拉＝「關鍵字管理」的分類清單（同步，沒有課程使用的分類也要列出）；載入前先用課程上出現過的分類。
   // 「地區教育中心」不放進下拉（杜杜龍 2026-11-15）；課程上的這個標籤仍保留，只是不當篩選項目。
   const categoryList = useApi<string[]>("/categories");
@@ -356,9 +357,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   );
   const art = activeCenter !== ALL ? centerArt.data?.find((a) => a.centerKey === centerKeyOf(activeCenter) || a.center === activeCenter) : undefined;
   const canEditArt = activeCenter !== ALL && canEditCenterArt(member, activeCenter);
-  const archived = (adminList.data ?? []).filter((x) => x.status === "archived" && (activeCenter === ALL || (normCenter(x.hostCenter) === normCenter(activeCenter) && isCenterOwnCard(x))));
+  const archived = (adminList.data ?? []).filter((x) => x.status === "archived" && (activeCenter === ALL || cardInCenter(x, activeCenter, normCenter)));
   // 中心頁不出現有勾「指導單位」的卡（杜杜龍 2026-12-08：不應該在中心卡的任何頁面出現——重播、縮圖、列表、檔案、已封存都一樣）
-  const inCenter = (x: CourseSummary) => activeCenter === ALL || (normCenter(x.hostCenter) === normCenter(activeCenter) && isCenterOwnCard(x));
+  // 「寰宇總部」中心卡相反：只列指導單位或主辦單位是寰宇總部的卡（杜杜龍 2026-12-09，center-list-ids.ts 的 cardInCenter）。
+  const inCenter = (x: CourseSummary) => activeCenter === ALL || cardInCenter(x, activeCenter, normCenter);
   // 搜尋引擎：與至尊模式是同一個模組（features/search/use-search-engine.ts，杜杜龍 2026-11-25：同樣的關鍵字兩邊結果要一樣）。
   // 有搜尋字時，結果一律是引擎排好的教材卡（不受分類、中心限制）＋其他類別的相近項目；章節模式只在沒搜尋字時使用。
   const eng = useSearchEngine(q, courses);
@@ -403,9 +405,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
   const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage && tabPicked ? kindTab : autoTab;
   // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
-  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isCenterOwnCard(g.nearest)) : groups), [centerPage, groups]);
+  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
-  const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest)) : []), [centerPage, groups]);
+  const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest), activeCenter) : []), [centerPage, groups, activeCenter]);
   const hasCenterFiles = useHasFiles(centerCardIds);
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
