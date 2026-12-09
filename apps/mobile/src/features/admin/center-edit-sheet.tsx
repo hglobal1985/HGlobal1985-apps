@@ -8,14 +8,10 @@ import { CenterScheduleEditor } from "./center-schedule-editor";
 import { CenterNameField } from "./center-name-field";
 import { ThumbBadgeEditor } from "./thumb-badge-editor";
 import { CenterTabsEditor } from "./center-tabs-editor";
-import { isSuperAdmin } from "@/lib/roles";
-import { useSession } from "@/state/session";
 import { FormBlock, SettingsBlocks } from "@/ui";
 
 /** 中心頁 TopBar「編輯」面板：名稱、地址、中心首頁圖、封面輪播照片、廣播公告（2026-11-21 由 courses-view.tsx 拆出來，只有管理者打開時才下載）。 */
 export function CenterEditSheet({ center, address, onClose, onAddressSaved, onArtChanged, onBroadcastChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onBroadcastChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
-  const { member } = useSession();
-  const admin = isSuperAdmin(member);
   return (
     <EditSheet title={`編輯${centerTitle(center)}`} onClose={onClose} hideSave>
       {/* 設定面板的區塊一律「標題＋展開／收起」、預設收起（杜杜龍 2026-12-09，SettingsBlocks＝全站唯一模組）。 */}
@@ -24,11 +20,9 @@ export function CenterEditSheet({ center, address, onClose, onAddressSaved, onAr
           <CenterNameField key={center} center={center} />
           <CenterAddressField center={center} current={address} onSaved={onAddressSaved} />
         </FormBlock>
-        {admin ? (
-          <FormBlock title="分類標籤（全部中心卡共用）" hint="中心頁上方「課表／EDM／重播／相簿」的名稱、順序、顯示或隱藏；改一次，所有中心卡一起變。">
-            <CenterTabsEditor />
-          </FormBlock>
-        ) : null}
+        <FormBlock title="分類標籤" hint="這個中心頁上方「課表／EDM／重播／相簿」的名稱、順序、顯示或隱藏；只改這個中心，其他中心卡不受影響。">
+          <CenterTabsEditor center={center} onSaved={onCoverChanged} />
+        </FormBlock>
         <CenterCoverPhotos center={center} onChanged={() => { onCoverChanged(); onArtChanged(); }} />
         <ThumbBadgeEditor kind="center" id={center} label={centerTitle(center)} />
         <FormBlock title="廣播公告">

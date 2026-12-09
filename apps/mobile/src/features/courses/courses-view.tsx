@@ -58,7 +58,7 @@ import { CourseToolbar } from "./course-toolbar";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { normalizeCenterTabs, type CenterTabKey } from "@/api/client";
+import { type CenterTabKey } from "@/api/client";
 import { portraitColumns, tileColumns } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -403,9 +403,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [tabPicked, setTabPicked] = useState(false);
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
-  // 中心卡分類標籤（杜杜龍 2026-12-09）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs，全部中心卡共用）。
+  const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
+  // 中心卡分類標籤（杜杜龍 2026-12-09）：名稱、順序、隱藏由能編輯這個中心的人在中心頁「編輯 › 設定 › 分類標籤」設定——各中心卡獨立，非共用（存在 center_cover_cfg.tabs）。
   // 預設打開 EDM；EDM 被隱藏就開第一個。
-  const centerTabs = useMemo(() => normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden), [config.centerTabs]);
+  const centerTabs = useMemo(() => cm.tabs.filter((x) => !x.hidden), [cm.tabs]);
   const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs[0]?.key ?? "album");
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
   const pickedOk = kindTab === "files" || kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
@@ -635,7 +636,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心的公告；其他頁面只有超級管理員（首頁公告）。
   const canAnnounce = activeCenter !== ALL ? canEditArt : isSuperAdmin(member);
   const announceTargets: BroadcastTarget[] = activeCenter !== ALL ? [{ scope: "center", name: activeCenter, label: `${centerTitle(activeCenter)}公告` }] : [{ scope: "home", label: "首頁公告" }];
-  const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
   // 中心 EDM 搜尋（杜杜龍 2026-11-23）：上方搜尋框輸入的字，比對 AI 從海報辨識出的文字與活動日期。
   const edmShown = useMemo(() => {
     const k = q.trim().toLowerCase();
@@ -687,7 +687,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {/* 中心頁順序（杜杜龍 2026-11-21 方案 A）：封面 → 廣播公告（緊接在封面下方）→ 地址 → 本月課表 → 課程／清單。 */}
       {/* 有課表時，地址收進課表卡最下面（杜杜龍 2026-11-21 方案二）；沒有課表才單獨顯示地址卡。 */}
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
-      {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
+      {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
         // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
         // 原本的「重播」（卡片格）移除；檔案有內容才出現，排在重播後面。
@@ -700,25 +700,21 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {loading && !data ? <LoadingView /> : null}
       {centerPage && tab === "album" ? (
         <>
-          <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} />
-          <CenterAlbumLink center={activeCenter} scope="edm" />
+          <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} searchRight={<CenterAlbumLink center={activeCenter} scope="edm" />} />
         </>
       ) : centerPage && tab === "photos" ? (
         // 相簿＝中心封面照片（和「編輯 › 設定 › 封面輪播照片」、相簿頁「中心封面照片」同一份資料；杜杜龍 2026-12-09）。
         <>
-          <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" />
-          <CenterAlbumLink center={activeCenter} scope="cover" />
+          <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" searchRight={<CenterAlbumLink center={activeCenter} scope="cover" />} />
         </>
       ) : centerPage && tab === "schedule" ? (
         <>
-          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : (
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} /> : (
             <>
               {centerAddress ? <CenterAddress address={centerAddress} /> : null}
               <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
             </>
           )}
-          {/* 連到相簿「中心課表」裡這個中心的資料夾（杜杜龍 2026-12-09）。 */}
-          <CenterAlbumLink center={activeCenter} scope="schedule" />
         </>
       ) : mode === "people" && !eng.searching ? (
         // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。

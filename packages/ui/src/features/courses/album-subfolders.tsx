@@ -197,7 +197,7 @@ export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad }: { subs
       <Mosaic thumbs={thumbs} size={cw - 20} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 15 }}>{label}</AppText>
+          <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: ink.nameWeight, fontSize: 15 }}>{label}</AppText>
           <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 13 }}>{`${count} 張`}</AppText>
         </View>
         {menu ? (

@@ -35,9 +35,12 @@ export type AlbumInk = {
   dangerSoft: string;
   heading: string;
   text2: string;
+  /** 資料夾名稱、類別標題的字重（杜杜龍 2026-12-09：相簿頁取消粗體；全黑相簿維持原樣）。 */
+  nameWeight: "400" | "800";
+  headWeight: "500" | "900";
 };
 
-const DARK: AlbumInk = { themed: false, bg: "#000", card: "#262629", tile: "#1a1a1c", tile2: "#2e2e31", text: "#fff", muted: "#9a9aa0", icon: "#fff", soft: "rgba(255,255,255,0.18)", field: "#0f0f10", fieldBorder: "#3a3a3f", dashed: "#4a4a50", danger: "#ff8a80", sheet: "#1c1c1f", panel: "#232326", chip: "#2a2a2e", muted2: "#cfcfd4", faint: "#7c7c82", gold: "#ffd54f", mint: "#9fe3b8", mintSoft: "#1f3d2d", dangerSoft: "#3a1c1c", heading: "#F5C842", text2: "#e8e8ea" };
+const DARK: AlbumInk = { themed: false, bg: "#000", card: "#262629", tile: "#1a1a1c", tile2: "#2e2e31", text: "#fff", muted: "#9a9aa0", icon: "#fff", soft: "rgba(255,255,255,0.18)", field: "#0f0f10", fieldBorder: "#3a3a3f", dashed: "#4a4a50", danger: "#ff8a80", sheet: "#1c1c1f", panel: "#232326", chip: "#2a2a2e", muted2: "#cfcfd4", faint: "#7c7c82", gold: "#ffd54f", mint: "#9fe3b8", mintSoft: "#1f3d2d", dangerSoft: "#3a1c1c", heading: "#F5C842", text2: "#e8e8ea", nameWeight: "800", headWeight: "900" };
 
 const Ctx = createContext(false);
 
@@ -50,5 +53,5 @@ export function useAlbumInk(): AlbumInk {
   const themed = useContext(Ctx);
   const { c } = useTheme();
   if (!themed) return DARK;
-  return { themed: true, bg: c.background, card: c.surface, tile: c.surfaceMuted, tile2: c.border, text: c.text, muted: c.textMuted, icon: c.accentText, soft: c.accentSoft, field: c.surface, fieldBorder: c.border, dashed: c.border, danger: c.danger, sheet: c.background, panel: c.surface, chip: c.surfaceMuted, muted2: c.textMuted, faint: c.textMuted, gold: c.warning, mint: c.accentText, mintSoft: c.accentSoft, dangerSoft: c.dangerSoft, heading: c.accentText, text2: c.text };
+  return { themed: true, bg: c.background, card: c.surface, tile: c.surfaceMuted, tile2: c.border, text: c.text, muted: c.textMuted, icon: c.accentText, soft: c.accentSoft, field: c.surface, fieldBorder: c.border, dashed: c.border, danger: c.danger, sheet: c.background, panel: c.surface, chip: c.surfaceMuted, muted2: c.textMuted, faint: c.textMuted, gold: c.warning, mint: c.accentText, mintSoft: c.accentSoft, dangerSoft: c.dangerSoft, heading: c.accentText, text2: c.text, nameWeight: "400", headWeight: "500" };
 }

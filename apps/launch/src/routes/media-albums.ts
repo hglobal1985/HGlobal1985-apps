@@ -4,7 +4,7 @@ import { scenePending } from "../scene-vision.ts";
 import { photoOcrPending } from "../photo-ocr.ts";
 import { loadJob, recompressStatus, runRecompress, saveJob } from "../recompress.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
-import { type CoverMediaKind, type CoverScope, type AlbumInfo, type AlbumSubfolders, type AlbumPermissions } from "../contract.ts";
+import { type CoverMediaKind, type CoverScope, type AlbumInfo, type AlbumSubfolders, type AlbumPermissions, normalizeCenterTabs } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { ocrEdmImage, ocrPending } from "../edm-vision.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -412,10 +412,14 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
     /^\/cover-media\/config$/,
     async (ctx) => {
       // 中心封面「是否輪播 EDM」（杜杜龍 2026-11-23）：公開讀取；沒有設定＝預設打勾（true）。?center=中心名稱
+      // 杜杜龍 2026-12-09：也回這個中心自己的分類標籤 tabs（各中心獨立；沒設定＝沿用舊的全站設定／預設）。
       const key = (ctx.url.searchParams.get("center") ?? "").trim().slice(0, 100);
-      if (!key) return { showEdm: true };
-      const row = await ctx.db.prepare("SELECT show_edm FROM center_cover_cfg WHERE center_key = ?").bind(centerKey(key)).first<{ show_edm: number }>();
-      return { showEdm: row ? row.show_edm === 1 : true };
+      const fallback = async () => normalizeCenterTabs((await loadConfig(ctx.db)).centerTabs);
+      if (!key) return { showEdm: true, tabs: await fallback() };
+      const row = await ctx.db.prepare("SELECT show_edm, tabs FROM center_cover_cfg WHERE center_key = ?").bind(centerKey(key)).first<{ show_edm: number; tabs: string }>();
+      let tabs: unknown = null;
+      try { tabs = row?.tabs ? JSON.parse(row.tabs) : null; } catch { tabs = null; }
+      return { showEdm: row ? row.show_edm === 1 : true, tabs: Array.isArray(tabs) && tabs.length ? normalizeCenterTabs(tabs) : await fallback() };
     },
   ],
   [
@@ -425,7 +429,16 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       // 設定中心封面要不要連 EDM 分頁的照片一起輪播；權限＝能編輯該中心封面的人。body: { kind: "center", key, showEdm }
       const o = await requireCoverOwner(ctx, true);
       if (o.kind !== "center") return fail(400, "center_only", "只有中心封面可以設定");
-      const body = await readJson<{ showEdm?: unknown }>(ctx.req);
+      // 杜杜龍 2026-12-09：也可只存 tabs（這個中心的分類標籤，各中心獨立）；兩個欄位各自更新，不會互相蓋掉。
+      const body = await readJson<{ showEdm?: unknown; tabs?: unknown }>(ctx.req);
+      if (Array.isArray(body.tabs)) {
+        const tabs = normalizeCenterTabs(body.tabs);
+        await ctx.db.batch([
+          ctx.db.prepare("INSERT INTO center_cover_cfg (center_key, tabs) VALUES (?, ?) ON CONFLICT(center_key) DO UPDATE SET tabs = excluded.tabs").bind(o.lookup, JSON.stringify(tabs)),
+          audit(ctx.db, o.s.sub, "center.tabs", "center", o.lookup, JSON.stringify(tabs).slice(0, 500)),
+        ]);
+        return { tabs };
+      }
       const show = body.showEdm === false ? 0 : 1;
       await ctx.db.batch([
         ctx.db.prepare("INSERT INTO center_cover_cfg (center_key, show_edm) VALUES (?, ?) ON CONFLICT(center_key) DO UPDATE SET show_edm = excluded.show_edm").bind(o.lookup, show),

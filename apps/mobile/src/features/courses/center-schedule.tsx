@@ -5,8 +5,8 @@ import { useThumb } from "@/lib/thumb";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Icon, SheetRow, SheetThumb } from "@/ui";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { AppText, Icon } from "@/ui";
+import { openCenterAlbum } from "./center-album-link";
 import { EdmLightbox } from "./edm-viewer";
 
 /**
@@ -24,13 +24,12 @@ export function useCenterSchedules(center: string) {
 export const thisYm = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7);
 export const ymLabel = (ym: string) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
 
-export function ScheduleCard({ items, title, address }: { items: Schedules["items"]; title: string; address?: string }) {
+export function ScheduleCard({ items, title, address, center }: { items: Schedules["items"]; title: string; address?: string; /** 中心原始名稱：有給才顯示「歷年課表 ›」（跳到相簿的中心課表資料夾）。 */ center?: string }) {
   const { c } = useTheme();
   const { width: winW } = useWindowDimensions();
   const thumb = useThumb();
   const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
-  const [all, setAll] = useState(false);
   const now = thisYm();
   // 預設顯示本月；本月沒有就用「不晚於本月」最新的一張，再沒有就用最新的。
   const def = useMemo(() => (items.find((x) => x.ym === now) ?? items.find((x) => x.ym <= now) ?? items[0])?.ym ?? "", [items, now]);
@@ -54,11 +53,12 @@ export function ScheduleCard({ items, title, address }: { items: Schedules["item
               );
             })}
           </ScrollView>
-          <Pressable accessibilityRole="button" accessibilityLabel="歷年課表" onPress={() => setAll(true)} hitSlop={8} style={styles.linkBtn}>
+          {/* 歷年課表＝跳到「課程 › 相簿 › 中心課表」這個中心的資料夾（杜杜龍 2026-12-09，取代上拉選單）；沒給中心就不顯示。 */}
+          {center ? <Pressable accessibilityRole="link" accessibilityLabel="歷年課表（到課程 › 相簿）" onPress={() => openCenterAlbum(center, "schedule")} hitSlop={8} style={styles.linkBtn}>
             <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
               歷年課表 ›
             </AppText>
-          </Pressable>
+          </Pressable> : null}
         </View>
       ) : null}
       {/* 地址收在課表卡最下面（杜杜龍 2026-11-21 方案二）：細線分隔、小字地址、右邊「導航 ›」與「歷年課表 ›」同樣大小；點整列開啟 Google 地圖。 */}
@@ -78,27 +78,6 @@ export function ScheduleCard({ items, title, address }: { items: Schedules["item
         <Image source={{ uri: thumb(resolveUrl(sel.url), Math.min(winW, 720)) }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
       {zoom ? <EdmLightbox uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, items.findIndex((x) => x.ym === sel.ym))} onClose={() => setZoom(false)} /> : null}
-      {all ? (
-        <BottomSheet onClose={() => setAll(false)}>
-          <AppText variant="headline">{`${title}歷年課表`}</AppText>
-          <SheetScroll>
-            {items.map((x) => (
-              <SheetRow
-                key={x.ym}
-                leading={
-                  <SheetThumb>
-                    <Image source={{ uri: thumb(resolveUrl(x.url), 160) }} style={styles.fill} resizeMode="cover" />
-                  </SheetThumb>
-                }
-                title={ymLabel(x.ym)}
-                subtitle={x.ym === now ? "本月" : undefined}
-                onPress={() => (setPicked(x.ym), setAll(false))}
-              />
-            ))}
-          </SheetScroll>
-          <Button variant="cancel" label="關閉" onPress={() => setAll(false)} fullWidth />
-        </BottomSheet>
-      ) : null}
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { api, type CoverMediaItem } from "@/api/client";
 import { useModeProfile } from "@/lib/app-mode";
@@ -64,7 +64,7 @@ export function useAlbumSearch() {
   return { q, setQ, key, sem: useAlbumSemantic(key) };
 }
 
-export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placeholder }: { q: string; setQ: (v: string) => void; /** 全黑看圖畫面（相簿資料夾檢視）用深色款式。 */ dark?: boolean; /** 有給 onScope 才顯示「此頁／全部」切換（相簿資料夾檢視：預設只搜此頁，可切成全部相簿）。 */ scope?: "page" | "all"; onScope?: (s: "page" | "all") => void; placeholder?: string }) {
+export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placeholder, noTag = false, right }: { /** 不顯示左邊「照片」膠囊。 */ noTag?: boolean; /** 搜尋框右邊同一列的東西（例如「完整版 ›」連結）。 */ right?: ReactNode; q: string; setQ: (v: string) => void; /** 全黑看圖畫面（相簿資料夾檢視）用深色款式。 */ dark?: boolean; /** 有給 onScope 才顯示「此頁／全部」切換（相簿資料夾檢視：預設只搜此頁，可切成全部相簿）。 */ scope?: "page" | "all"; onScope?: (s: "page" | "all") => void; placeholder?: string }) {
   const { c } = useTheme();
   const elder = useModeProfile().coursePage === "twoTabs";
   const ink = useAlbumInk(); // 深色款的顏色（相簿頁跟著全站主題，杜杜龍 2026-12-09）
@@ -72,7 +72,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
   const muted = dark ? ink.muted : c.textMuted;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-      {dark ? null : (
+      {dark || noTag ? null : (
         <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: c.accent }}>
           <AppText variant={elder ? "callout" : "caption"} style={{ color: c.textOnAccent, fontWeight: "800" }}>照片</AppText>
         </View>
@@ -100,18 +100,19 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
             ))
           : null}
       </View>
+      {right}
     </View>
   );
 }
 
 type AlbumProps = Parameters<typeof CoverAlbum>[0];
 /** 搜尋框＋相簿照片格：有搜尋字時只列符合的照片，且暫時不能排序／刪除（避免在篩選結果上誤動順序）。 */
-export function SearchableAlbum(props: AlbumProps) {
+export function SearchableAlbum({ searchRight, ...props }: AlbumProps & { /** 中心頁 EDM／相簿分頁（杜杜龍 2026-12-09）：搜尋框一律顯示、不要「照片」膠囊，右邊放這個（「完整版 ›」連結）。 */ searchRight?: ReactNode }) {
   const { q, setQ, key, sem } = useAlbumSearch();
   const shown = key ? props.items.filter((p) => matchAlbumItem(p, key, sem)) : props.items;
   return (
     <View style={{ gap: space.sm }}>
-      {albumSearchable(props.items) ? <AlbumSearchBar q={q} setQ={setQ} /> : null}
+      {searchRight !== undefined ? <AlbumSearchBar q={q} setQ={setQ} noTag right={searchRight} /> : albumSearchable(props.items) ? <AlbumSearchBar q={q} setQ={setQ} /> : null}
       {key && !shown.length ? <AppText tone="muted">沒有符合的照片</AppText> : <CoverAlbum {...props} items={shown} canEdit={props.canEdit && !key} />}
     </View>
   );

@@ -14,7 +14,7 @@ import { SubfolderHome, SubfolderSheet, useSubfolders, type FolderSheetState } f
 import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
-import { saveAlbumPos } from "@/lib/album-memory";
+import { albumDirect, saveAlbumPos } from "@/lib/album-memory";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
@@ -147,7 +147,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           ) : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
-          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "800" }}>{folderName(f)}</AppText>
+          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{folderName(f)}</AppText>
           <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{f.count}</AppText>
         </View>
         {f.subtitle ? <AppText variant="caption" numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.muted, paddingHorizontal: 6, paddingBottom: 6 }}>{f.subtitle}</AppText> : null}
@@ -187,7 +187,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           <Ionicons name="folder" size={16} color={ink.muted} {...UI_ONLY} />
-          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "800" }}>{g.label}</AppText>
+          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{g.label}</AppText>
           <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{g.folders.length}</AppText>
         </View>
       </Pressable>
@@ -209,7 +209,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           <Ionicons name="folder" size={16} color={ink.muted} {...UI_ONLY} />
-          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "800" }}>食譜</AppText>
+          <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>食譜</AppText>
           <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{recipeList.length}</AppText>
         </View>
       </Pressable>
@@ -264,6 +264,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   // 上方工具列（TopBar）：右側「設定」鈕（超級管理員）——相簿首頁／類別＝全部相簿的上傳權限；打開資料夾＝這個資料夾的資訊與權限。返回鍵＝退一層（資料夾 → 類別 → 首頁；已在首頁回傳 false，交給相簿看圖離開頁面）。
   useHeaderSlot(1, admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null);
   usePageBack(() => {
+    // 從中心卡的連結直接開這個資料夾：返回＝回到真正的上一頁（album-memory.ts 的 albumDirect，杜杜龍 2026-12-09）。
+    if (view && !(hasSubs && sub !== null) && albumDirect() === view.folder.id) return false;
     if (view) {
       if (hasSubs && sub !== null) setSub(null);
       else (setGroup(cur?.id ?? null), setView(null), setSortBy(null));
@@ -307,7 +309,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         ) : view && hasSubs && sub === null && !key && sf.subs ? (
           <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 6, gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "900", fontSize: 18 }}>{folderName(view.folder)}</AppText>
+              <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.headWeight, fontSize: 18 }}>{folderName(view.folder)}</AppText>
               {sf.subs.canManage ? btn("管理資料夾", () => setFsheet({ t: "manage" }), "folder-open-outline") : null}
             </View>
             <SubfolderHome subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} onNew={() => setFsheet({ t: "new", move: false })} onMenu={(id) => setFsheet({ t: "menu", id })} />
