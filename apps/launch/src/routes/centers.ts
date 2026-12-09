@@ -1,5 +1,7 @@
 /** 行動大學 API 路由：中心：中心頁、中心資訊、課表、公告、訂閱（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { renameForType, shrinkImage } from "../image-store.ts";
+import { shrinkImage } from "../image-store.ts";
+import { scheduleKey, scheduleOverride } from "../schedule-convert.ts";
+import { loadConfig } from "../ui-config.ts";
 import { type CenterArt, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
@@ -147,8 +149,9 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       if (!data.byteLength || data.byteLength > 8 * 1024 * 1024) fail(413, "invalid_size", "圖片大小需在 8MB 以內（上傳時會自動壓縮）");
       const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
       const old = await ctx.db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = ? AND ym = ?").bind(center.key, ym).first<{ k: string }>();
-      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "edm"); // 課表有小字，用 EDM 的高畫質設定
-      const key = `schedule/${crypto.randomUUID().slice(0, 8)}/${crypto.randomUUID()}.${renameForType("x.jpg", shrunk.type).split(".").pop()}`;
+      // 課表有小字，長邊用 EDM 的上限；格式與畫質套用「相簿存檔格式」（預設 AVIF 60，杜杜龍 2026-12-09，見 schedule-convert.ts）
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "edm", false, scheduleOverride((await loadConfig(ctx.db)).app));
+      const key = scheduleKey(shrunk.type);
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       await ctx.db.batch([
         ctx.db
