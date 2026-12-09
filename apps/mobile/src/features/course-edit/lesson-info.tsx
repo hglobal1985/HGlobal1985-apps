@@ -21,7 +21,7 @@ import { effListType, forcedHint, RedHint } from "./list-type";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 多位上台者時，勾選當封面大頭照的那一位姓名（空＝不指定，顯示播放三角形；杜杜龍 2026-12-09）。 */ faceSharer: string; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; /** 多位上台者時，勾選當封面大頭照的那一位姓名（空＝不指定，顯示播放三角形；杜杜龍 2026-12-09）。 */ faceSharer: string; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -32,6 +32,7 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
   return {
     extras: (lesson?.extraSharers ?? []).map((x) => ({ name: x.name, rank: x.rank, title: x.title })),
     faceSharer: lesson?.faceSharer ?? "",
+    isLead: !!lesson?.isLead,
     title: lesson?.title ?? "",
     sharer: lesson?.sharer ?? "",
     sharerRank: lesson?.sharerRank ?? "",
@@ -60,8 +61,8 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
-  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || !!v.faceSharer || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.faceSharer !== b.faceSharer || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || !!v.faceSharer || v.isLead || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.faceSharer !== b.faceSharer || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
 }
 
 /**
@@ -78,6 +79,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
   if (lesson ? extrasKey(v) !== extrasKey(b) : extrasKey(v) !== "[]") out.extraSharers = v.extras.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim() }));
   if (changed("faceSharer")) out.faceSharer = v.faceSharer.trim();
+  if (lesson ? v.isLead !== b.isLead : v.isLead) out.isLead = v.isLead;
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
   if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
@@ -169,12 +171,17 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const forcedShort = showShort && listType === "shorts";
   const otherSpeaker = value.isSpeaker && !forcedTheme ? peers.find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
+  // 主講：整門課只能一堂（不分區塊），勾新的會取代原本那堂。
+  const otherLead = value.isLead ? course.lessons.find((l) => l.isLead && l.id !== lesson?.id) : undefined;
   const courseDate = course.eventStart ?? undefined;
   return (
     <View style={{ gap: space.md }}>
       {/* 「主題」「總結」「短片」同一列；主題、總結互斥；勾總結＝標題固定「總結」。短片只有影片教材才有。 */}
       <View style={{ gap: space.xs }}>
         <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Check label="主講" value={value.isLead} onChange={(v) => set({ isLead: v })} />
+          </View>
           <View style={{ flex: 1 }}>
             <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
           </View>
@@ -228,6 +235,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
         </View>
       ) : null}
       {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
+      {otherLead ? <NoticeBox text={`目前「${otherLead.title}」是主講，儲存後會改成這一個。`} /> : null}
       {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
       <View style={{ gap: space.xs }}>
         <AppText variant="callout" tone="muted">
