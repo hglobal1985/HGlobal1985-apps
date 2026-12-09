@@ -334,17 +334,22 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
   const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
   const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || (x.brandIds ?? []).includes(brandSel) || x.brandId === brandSel);
-  // 中心清單的排序（杜杜龍 2026-11-16）：依「課程數」由多到少，但只計算「有上傳教材」的課程（影音來源或附件）；同數量依名稱。
+  // 中心卡右下角的數字與排序（杜杜龍 2026-12-09，取代 2026-11-16 只算課程教材數）：該中心「所有內容」都算——
+  // EDM 張數＋列表單元數（和中心頁「列表」分頁同一個東西）＋課表張數，由多到少排，同數量依名稱。數字由後端一次算好（/center-counts）；
+  // 還沒讀到時先用舊算法（課程內含的教材數）頂著。
+  const centerNums = useApi<Record<string, { lessons: number; edm: number; schedules: number }>>("/center-counts");
   const centerCounts = useMemo(
     () =>
       centers
         .filter((name) => !HIDDEN_FROM_CENTER_LIST.has(normCenter(name))) // 杜杜龍 2026-11-17：「安麗公司」不顯示在中心清單（仍可當主辦單位）
         .map((name) => {
-          const mine = courses.filter((x) => x.centerCourse && x.hasMaterial && normCenter(x.hostCenter) === normCenter(name) && isCenterOwnCard(x) && inCategory(x)); // 有勾指導單位的卡不算中心的課（杜杜龍 2026-12-08）
-          return { name, count: mine.length, materials: mine.reduce((n, x) => n + x.materialCount, 0) }; // materials＝該中心所有課程內含的教材總數（專區標題列數字用）
+          const n = centerNums.data?.[centerKeyOf(name)];
+          if (centerNums.data) return { name, materials: n ? n.lessons + n.edm + n.schedules : 0 }; // materials＝中心卡與專區標題列的數字
+          const mine = courses.filter((x) => x.centerCourse && x.hasMaterial && normCenter(x.hostCenter) === normCenter(name) && isCenterOwnCard(x)); // 有勾指導單位的卡不算中心的課（杜杜龍 2026-12-08）
+          return { name, materials: mine.reduce((m, x) => m + x.materialCount, 0) };
         })
         .sort((a, b) => b.materials - a.materials || a.name.localeCompare(b.name, "zh-Hant")),
-    [centers, courses, category, brandSel], // eslint-disable-line react-hooks/exhaustive-deps
+    [centers, courses, centerNums.data],
   );
   const art = activeCenter !== ALL ? centerArt.data?.find((a) => a.centerKey === centerKeyOf(activeCenter) || a.center === activeCenter) : undefined;
   const canEditArt = activeCenter !== ALL && canEditCenterArt(member, activeCenter);

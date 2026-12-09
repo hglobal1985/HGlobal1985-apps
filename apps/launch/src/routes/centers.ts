@@ -2,6 +2,7 @@
 import { renameForType, shrinkImage } from "../image-store.ts";
 import { type CenterArt, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
+import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
 import { centerKey, centerList } from "../central.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
@@ -15,6 +16,32 @@ const requireHq = (ctx: Parameters<Handler>[0]) => {
 };
 
 export const centersRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/center-counts$/,
+    async (ctx) => {
+      // 課程頁「中心」卡右下角的數字（杜杜龍 2026-12-09）：每個中心的 EDM 張數＋列表單元數＋課表張數，數字越大排越前面。
+      // 列表單元＝和中心頁「列表」分頁同一個條件（searchLessonSql＋瀏覽權限 viewScopeSql；有勾指導單位的卡不算中心的課）；
+      // EDM＝中心 EDM 空間自己上傳的＋已發佈課程的 EDM（和 reconcileCenterEdm 自動併入的條件相同，沒進過中心頁也算得到）。
+      const me = ctx.session;
+      const [lessons, edm, sch] = await Promise.all([
+        ctx.db
+          .prepare(`SELECT c.host_center_key AS k, COUNT(*) AS n FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND c.host_center_key IS NOT NULL AND COALESCE(c.guidance_unit, '') = '' AND ${viewScopeSql(me)} AND ${searchLessonSql()} GROUP BY c.host_center_key`)
+          .bind(...(me && me.role !== "admin" ? [me.sub] : []))
+          .all<{ k: string; n: number }>(),
+        ctx.db
+          .prepare("SELECT k, SUM(n) AS n FROM (SELECT center_key AS k, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'center' AND scope = 'edm' AND course_id IS NULL GROUP BY center_key UNION ALL SELECT host_center_key AS k, COUNT(*) AS n FROM courses WHERE host_center_key IS NOT NULL AND status = 'published' AND edm_key IS NOT NULL GROUP BY host_center_key) GROUP BY k")
+          .all<{ k: string; n: number }>(),
+        ctx.db.prepare("SELECT center_key AS k, COUNT(*) AS n FROM center_schedules GROUP BY center_key").all<{ k: string; n: number }>(),
+      ]);
+      const out: Record<string, { lessons: number; edm: number; schedules: number }> = {};
+      const at = (k: string) => (out[k] ??= { lessons: 0, edm: 0, schedules: 0 });
+      for (const r of lessons.results) at(r.k).lessons = r.n;
+      for (const r of edm.results) at(r.k).edm = r.n;
+      for (const r of sch.results) at(r.k).schedules = r.n;
+      return out;
+    },
+  ],
   [
     "GET",
     /^\/center-schedules$/,

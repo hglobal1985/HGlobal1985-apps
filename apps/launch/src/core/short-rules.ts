@@ -111,3 +111,17 @@ export const lessonMarkFlags = (r: LessonMarkRow) => ({
   ...(r.mkAudio === 1 ? { isAudio: true } : {}),
   hostUnit: r.mkHost ?? "",
 });
+
+/**
+ * 搜尋索引（/search-index）與中心「列表」分頁裡會出現的單元條件（全站唯一一份；杜杜龍 2026-12-09 中心卡數字也用它算，兩邊一致）：
+ * 章節一律算；教材只算清單卡、短片、短片類／主題類卡裡有影音來源的；另含只有附加檔案（非音檔）的「檔案」教材。表別名固定 l（單元）、c（課程）。
+ */
+export const searchLessonSql = () => `(l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac'))))`;
+
+/** 誰可以瀏覽哪些課程（搜尋索引與中心數字共用）：訪客只看「所有人」；登入者依身份；已報名的課程照常（非管理員要多綁一次會員編號 sub）。 */
+export const viewScopeSql = (me: { role: string; hglobal?: boolean; center?: unknown } | null | undefined): string =>
+  !me
+    ? "c.view_scope = 'all'"
+    : me.role === "admin"
+      ? "c.view_scope NOT IN ('link_login', 'link_guest')"
+      : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;

@@ -1,5 +1,6 @@
 // 把 Expo Web 輸出（apps/mobile/dist）打包成 Worker 模組，部署時不需另外上傳靜態資源。
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { extname, join, relative } from "node:path";
 import { subsetFont, usedIconNames } from "./subset-icons.mjs";
 
@@ -44,6 +45,27 @@ for (const file of walk(root)) {
   const data = slimIcons(path, readFileSync(file));
   bytes += data.length;
   files[path] = { type: types[extname(file).toLowerCase()] ?? "application/octet-stream", data: data.toString("base64") };
+}
+// 瘦身後的圖示字型改用「內容」決定檔名（杜杜龍 2026-12-09 回報完整版影片的箱子圖示出不來）：
+// Expo 的檔名編號是依原始完整字型算的，新增圖示後瘦身結果變了、檔名卻不變；/assets 一律「一年不重抓」（site.ts），
+// 看過舊版的手機就一直用舊字型，新圖示變空白。這裡把檔名加上瘦身後內容的編號，並把網頁程式裡的舊檔名一起換掉。
+for (const path of Object.keys(files)) {
+  const m = /\/(Ionicons\.[0-9a-f]+)\.ttf$/.exec(path);
+  if (!m) continue;
+  const oldName = `${m[1]}.ttf`;
+  const newName = `${m[1]}.${createHash("sha256").update(files[path].data).digest("hex").slice(0, 10)}.ttf`;
+  files[path.slice(0, -oldName.length) + newName] = files[path];
+  delete files[path];
+  let refs = 0;
+  for (const [p, f] of Object.entries(files)) {
+    if (!/\.(js|html|css|json)$/.test(p)) continue;
+    const text = Buffer.from(f.data, "base64").toString("utf8");
+    if (!text.includes(oldName)) continue;
+    f.data = Buffer.from(text.split(oldName).join(newName), "utf8").toString("base64");
+    refs++;
+  }
+  if (!refs) throw Error(`圖示字型改名後找不到引用它的程式（${oldName}），停止部署以免圖示全部消失`);
+  console.log(`icon font renamed: ${oldName} → ${newName} (${refs} files)`);
 }
 // 桌面／主畫面圖示：Expo 單頁輸出不會自動加這些標籤，這裡統一補上（網頁「加到主畫面」與瀏覽器分頁都用同一個圖案）。
 if (files["/index.html"]) {

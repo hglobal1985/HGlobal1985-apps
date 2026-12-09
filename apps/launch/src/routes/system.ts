@@ -2,7 +2,7 @@
 import { DEMO_MEMBERS, type Announcement } from "../contract.ts";
 import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../central.ts";
 import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
-import { effListTypeSql, lessonMarkColsSql, lessonMarkFlags, videoLessonSql, type LessonMarkRow } from "../core/short-rules.ts";
+import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, videoLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
 import { extraSharersView, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, sha256, usageHits, ytThumbOf } from "../api-core.ts";
@@ -120,15 +120,11 @@ export const systemRoutes: [string, RegExp, Handler][] = [
       const sub = ctx.session?.sub ?? "";
       const me = ctx.session;
       // 誰可以瀏覽：訪客只看「所有人」且沒勾「對訪客隱藏」的；登入者依身份；已報名的課程照常。
-      const scopeSql = !me
-        ? "c.view_scope = 'all'"
-        : me.role === "admin"
-          ? "c.view_scope NOT IN ('link_login', 'link_guest')"
-          : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
+      const scopeSql = viewScopeSql(me);
       const [{ results }, rankMap] = await Promise.all([
         ctx.db
         .prepare(
-          `SELECT l.id AS id, l.course_id AS courseId, l.position AS position, l.title, l.sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, ${lessonMarkColsSql("l", "c")}, c.is_list AS isList, l.kind AS lessonKind, l.duration_minutes AS minutes, l.media_type AS mediaType, l.media_ref AS mediaRef, l.cover_key AS coverKey, l.art_version AS artVersion, (SELECT p.completed_at FROM lesson_progress p WHERE p.lesson_id = l.id AND p.member_sub = ? LIMIT 1) AS doneAt, (SELECT b.id FROM lessons b WHERE b.course_id = l.course_id AND b.kind = 'section' AND b.position < l.position ORDER BY b.position DESC LIMIT 1) AS blockId, (SELECT SUM(fs.size) FROM lesson_attachments fs WHERE fs.lesson_id = l.id AND fs.kind = 'file') AS fileBytes FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')))) ORDER BY l.course_id, l.position`,
+          `SELECT l.id AS id, l.course_id AS courseId, l.position AS position, l.title, l.sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, ${lessonMarkColsSql("l", "c")}, c.is_list AS isList, l.kind AS lessonKind, l.duration_minutes AS minutes, l.media_type AS mediaType, l.media_ref AS mediaRef, l.cover_key AS coverKey, l.art_version AS artVersion, (SELECT p.completed_at FROM lesson_progress p WHERE p.lesson_id = l.id AND p.member_sub = ? LIMIT 1) AS doneAt, (SELECT b.id FROM lessons b WHERE b.course_id = l.course_id AND b.kind = 'section' AND b.position < l.position ORDER BY b.position DESC LIMIT 1) AS blockId, (SELECT SUM(fs.size) FROM lesson_attachments fs WHERE fs.lesson_id = l.id AND fs.kind = 'file') AS fileBytes FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND ${searchLessonSql()} ORDER BY l.course_id, l.position`,
         )
         .bind(...(me && me.role !== "admin" ? [sub, sub] : [sub]))
         .all<{ id: string; courseId: string; position: number; title: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; isList: number; lessonKind: string; minutes: number; mediaType: string; mediaRef: string | null; coverKey: string | null; artVersion: number; doneAt: string | null; blockId: string | null; fileBytes: number | null } & LessonMarkRow>(),
