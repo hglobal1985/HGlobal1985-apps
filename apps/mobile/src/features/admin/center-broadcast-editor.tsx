@@ -50,7 +50,7 @@ export function CenterBroadcastEditor({ center, onChanged }: { center: string; o
   const setSecs = (n: number) => run(() => api("PUT", "/admin/center-broadcast-seconds", { center, seconds: Math.min(60, Math.max(1, n)) }));
   return (
     <View style={styles.wrap} accessibilityLabel="廣播公告設定">
-      <AppText variant="title">廣播公告</AppText>
+      {/* 標題由外層的 FormBlock 顯示（設定面板的收合區塊，杜杜龍 2026-12-09） */}
       <AppText variant="caption" tone="muted">
         顯示在中心頁與這個中心各課程頁的封面下方，多則會自動輪播。新增時，訂閱這個中心的人會收到通知。
       </AppText>

@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -31,8 +31,8 @@ export function normalizeConfig(raw: unknown): UiConfig {
   const roles = Array.isArray(r.statsRoles) ? (r.statsRoles as unknown[]).filter((x): x is string => STATS_ROLE_OPTIONS.some((o) => o.key === x)) : [];
   // 系列手動排序：只收「s:」「c:」開頭的字串，去重、限長、最多 1000 筆。
   const so = Array.isArray(r.seriesOrder) ? (r.seriesOrder as unknown[]).filter((x): x is string => typeof x === "string" && /^[sc]:.{1,120}$/.test(x)) : [];
-  const ao = Array.isArray(r.albumOrder) ? (r.albumOrder as unknown[]).filter((x): x is string => typeof x === "string" && ["edm", "cover", "series", "course", "block", "treasure", "recipe"].includes(x)) : [];
-  return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
+  const ao = Array.isArray(r.albumOrder) ? (r.albumOrder as unknown[]).filter((x): x is string => typeof x === "string" && ["edm", "schedule", "cover", "series", "course", "block", "treasure", "person", "recipe"].includes(x)) : [];
+  return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], centerTabs: normalizeCenterTabs(r.centerTabs), ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
 }
 
 /** 2026-11-16 以前的單堂課程預設範本（沒有 {職稱}）。 */

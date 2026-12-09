@@ -43,7 +43,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { StageWidth } from "@/ui/stage-frame";
 import { courseInvitePath, coursePath } from "@/lib/course-path";
-import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton } from "@/ui";
+import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SettingsBlocks } from "@/ui";
 
 type Mode = "view" | "edit" | "preview";
 
@@ -681,8 +681,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
       </View>
       {sheet === "art" ? (
         <EditSheet title="EDM 與封面" onClose={() => setSheet(null)} hideSave>
-          <EdmManager course={course} onChanged={invalidate} />
-          <ThumbBadgeEditor kind="course" id={course.id} label={course.title} />
+          {/* 設定面板的次要區塊預設收起（SettingsBlocks，杜杜龍 2026-12-09）；EDM 是這個面板的主功能，維持展開。 */}
+          <SettingsBlocks>
+            <EdmManager course={course} onChanged={invalidate} />
+            <ThumbBadgeEditor kind="course" id={course.id} label={course.title} />
+          </SettingsBlocks>
         </EditSheet>
       ) : sheet === "newLesson" || sheet === "newMaterial" || sheet === "newSection" ? (
         sheet === "newMaterial" ? <NewMaterialSheet course={course} afterBlock={materialBlock} onClose={() => setSheet(null)} /> : sheet === "newSection" ? <SectionTitleSheet course={course} onClose={() => setSheet(null)} /> : <NewLessonSheet course={course} onClose={() => setSheet(null)} />

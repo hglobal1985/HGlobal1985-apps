@@ -58,7 +58,7 @@ export function CenterScheduleEditor({ center, onChanged }: { center: string; on
   };
   return (
     <View style={styles.wrap} accessibilityLabel="課表管理">
-      <AppText variant="title">課表管理</AppText>
+      {/* 標題由外層的 FormBlock 顯示（設定面板的收合區塊，杜杜龍 2026-12-09） */}
       <AppText variant="caption" tone="muted">
         每個月一張圖片，顯示在中心頁的「本月課表」。新月份上傳時，訂閱這個中心的人會收到通知。
       </AppText>

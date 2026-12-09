@@ -1,16 +1,29 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText } from "./text";
 import { CollapseToggle } from "./collapse-toggle";
 
+const SettingsCtx = createContext(false);
+
+/**
+ * 【設定面板的區塊：全站唯一模組】（杜杜龍 2026-12-09：所有設定功能的區塊都要「標題＋收起／展開」，預設收起，比照課程卡基本資料的編輯模式）
+ * 把設定面板的內容包在 `SettingsBlocks` 裡，裡面的每個 `FormBlock` 都自動變成「預設收起、標題右邊有展開／收起鈕」；
+ * 個別區塊要一直展開，寫 `collapsible={false}`。新增任何設定面板一律用它，不要自己做收合。
+ */
+export function SettingsBlocks({ children }: { children?: ReactNode }) {
+  return <SettingsCtx.Provider value>{children}</SettingsCtx.Provider>;
+}
+
 /**
  * 表單區塊（杜杜龍 2026-11-18：所有區塊的標題要明顯區隔）：淡綠標題列（左邊一條深綠粗線）＋框起來的內容。
  * 編輯面板裡「分類、品牌、系列、建立單位…」每一組都用它，標題一眼可辨。
  */
-export function FormBlock({ title, hint, children, collapsible }: { title: string; hint?: string; children: ReactNode; /** 有傳＝預設收起，標題右側有展開／收起鈕（杜杜龍 2026-11-19）。 */ collapsible?: boolean }) {
+export function FormBlock({ title, hint, children, collapsible: given }: { title: string; hint?: string; children: ReactNode; /** 有傳＝預設收起，標題右側有展開／收起鈕（杜杜龍 2026-11-19）。沒傳＝看外層有沒有包 `SettingsBlocks`。 */ collapsible?: boolean }) {
   const { c } = useTheme();
+  const inSettings = useContext(SettingsCtx);
+  const collapsible = given ?? inSettings;
   const [open, setOpen] = useState(!collapsible);
   return (
     <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surface }]}>
