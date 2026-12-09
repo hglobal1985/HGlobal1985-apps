@@ -16,7 +16,7 @@ import { UploadProgress } from "@/features/uploads/upload-progress";
  * 照片先在瀏覽器壓縮（中心封面的畫質設定）；影片依「設定 › 儲存空間管理 › 封面輪播與短片」的規範在瀏覽器內壓縮後再上傳，並擷取第一格當預覽圖。
  * 中心「相簿」、系列封面、課程封面都用這一個元件。
  */
-export function AlbumUploadButton({ kind, ownerKey, count, onDone, scope, label = "上傳照片或影片", folder }: { kind: CoverMediaKind; ownerKey: string; count: number; onDone: () => void; /** 按鈕文字（中心 EDM 分頁用「上傳EDM」）。 */ label?: string; /** 中心的儲存區：cover＝封面輪播照片（封面編輯）；edm＝EDM 分頁。系列、課程不用給。 */ scope?: CoverScope; /** 區塊相簿的子資料夾編號：上傳的照片直接放進這個資料夾。 */ folder?: string }) {
+export function AlbumUploadButton({ kind, ownerKey, count, onDone, scope, label = "上傳照片或影片", folder, photosOnly }: { kind: CoverMediaKind; ownerKey: string; count: number; onDone: () => void; /** 按鈕文字（中心 EDM 分頁用「上傳EDM」）。 */ label?: string; /** 中心的儲存區：cover＝封面輪播照片（封面編輯）；edm＝EDM 分頁。系列、課程不用給。 */ scope?: CoverScope; /** 區塊相簿的子資料夾編號：上傳的照片直接放進這個資料夾。 */ folder?: string; /** 只收照片（中心「活動相片」，杜杜龍 2026-12-09）。 */ photosOnly?: boolean }) {
   const { config } = useUiConfig();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -38,6 +38,7 @@ export function AlbumUploadButton({ kind, ownerKey, count, onDone, scope, label 
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
         const tag = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
+        if (f.type.startsWith("video/") && photosOnly) throw Error("活動相片不支援影片，請只選照片");
         if (f.type.startsWith("video/")) {
           const info = await probeVideo(f);
           if (info.durationSec > spec.maxSec + 0.5) throw Error(`影片太長（${Math.round(info.durationSec)} 秒），上限 ${spec.maxSec} 秒`);
@@ -76,7 +77,7 @@ export function AlbumUploadButton({ kind, ownerKey, count, onDone, scope, label 
         ref={input}
         type="file"
         multiple
-        accept="image/png,image/jpeg,image/webp,image/heic,video/*"
+        accept={photosOnly ? "image/png,image/jpeg,image/webp,image/heic" : "image/png,image/jpeg,image/webp,image/heic,video/*"}
         style={{ display: "none" }}
         onChange={(e) => {
           releaseFullscreenClose();

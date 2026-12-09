@@ -68,7 +68,8 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
       {!items.length ? <EmptyState icon="images-outline" title={scope === "edm" ? "還沒有 EDM" : "還沒有照片"} body={editUi ? emptyHint ?? (scope === "edm" ? "按右下角「新增教材 › 上傳EDM」新增。" : undefined) : undefined} /> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
         {items.map((x, i) => (
-          <View key={x.id} style={{ width: tile || "33%", height: tile ? (scope === "edm" ? Math.round((tile * 4) / 3) : tile) : 100, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+          // 已連結教材卡的 EDM 更醒目（杜杜龍 2026-12-09）：整張加粗綠框，下方一條實心綠色「教材卡：名稱」橫條。
+          <View key={x.id} style={{ width: tile || "33%", height: tile ? (scope === "edm" ? Math.round((tile * 4) / 3) : tile) : 100, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted, ...(x.courseId ? { borderWidth: 3, borderColor: c.accent } : {}) }}>
             <Pressable accessibilityRole="button" accessibilityLabel={x.kind === "video" ? "播放影片" : "放大照片"} onPress={() => (x.kind === "video" ? setPlay(x) : setView(x.id))} style={StyleSheet.absoluteFill}>
               {x.kind === "image" || x.posterUrl ? <Image source={{ uri: thumb(resolveUrl(x.kind === "video" ? x.posterUrl! : x.url), 480) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#222" }]} />}
               {x.kind === "video" ? (
@@ -90,10 +91,10 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
               </View>
             ) : null}
             {x.courseId ? (
-              <View style={styles.courseTag} pointerEvents="none">
-                <Ionicons name="link" size={11} color="#fff" {...NO_SCALE} />
-                <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 11, lineHeight: 14, flexShrink: 1 }} {...NO_SCALE}>
-                  {x.courseTitle || "課程"}
+              <View style={[styles.courseTag, { backgroundColor: c.accent, bottom: editUi ? 40 : 0 }]} pointerEvents="none">
+                <Ionicons name="school" size={13} color="#fff" {...NO_SCALE} />
+                <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 }} {...NO_SCALE}>
+                  {`教材卡：${x.courseTitle || "課程"}`}
                 </AppText>
               </View>
             ) : null}
@@ -141,7 +142,7 @@ function VideoModal({ item, onClose }: { item: CoverMediaItem; onClose: () => vo
 }
 
 const styles = StyleSheet.create({
-  courseTag: { position: "absolute", left: 4, right: 4, top: 4, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(12,96,60,0.88)" },
+  courseTag: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 },
   playBadge: { position: "absolute", right: 6, bottom: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
   tools: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.35)" },
   tbtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
