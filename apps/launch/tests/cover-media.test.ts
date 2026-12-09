@@ -121,23 +121,12 @@ test("封面輪播照片與 EDM 分頁照片分開儲存：各自上限、各自
   assert.equal((await call<Item[]>("GET", `/cover-media?kind=series&key=${encodeURIComponent("某系列")}`)).data[0]!.scope, "cover");
 
   // 封面輪播是否顯示 EDM：沒設定＝預設打勾；只有能編輯該中心封面的人可以改
-  const cfg0 = (await call("GET", `/cover-media/config?center=${C}`)).data as { showEdm: boolean; tabs: { key: string; label: string; hidden: boolean }[] };
-  assert.equal(cfg0.showEdm, true);
-  assert.deepEqual(cfg0.tabs.map((t) => t.key), ["schedule", "album", "list", "photos"]);
+  assert.deepEqual((await call("GET", `/cover-media/config?center=${C}`)).data, { showEdm: true });
   assert.equal((await call("PUT", "/admin/cover-media/config", { token: student, body: { kind: "center", key: "台北中心", showEdm: false } })).status, 403);
   assert.deepEqual((await call("PUT", "/admin/cover-media/config", { token: admin, body: { kind: "center", key: "台北中心", showEdm: false } })).data, { showEdm: false });
-  assert.equal((await call("GET", `/cover-media/config?center=${C}`)).data.showEdm, false);
+  assert.deepEqual((await call("GET", `/cover-media/config?center=${C}`)).data, { showEdm: false });
   assert.deepEqual((await call("PUT", "/admin/cover-media/config", { token: admin, body: { kind: "center", key: "台北中心", showEdm: true } })).data, { showEdm: true });
-  assert.equal((await call("GET", `/cover-media/config?center=${C}`)).data.showEdm, true);
-  // 分類標籤各中心獨立（杜杜龍 2026-12-09）：只改台北中心，存 tabs 不會蓋掉 showEdm；別的中心仍是預設。
-  const mine = [{ key: "photos", label: "活動照", hidden: false }, { key: "album", label: "EDM", hidden: false }, { key: "schedule", label: "課表", hidden: true }, { key: "list", label: "重播", hidden: false }];
-  assert.equal((await call("PUT", "/admin/cover-media/config", { token: student, body: { kind: "center", key: "台北中心", tabs: mine } })).status, 403);
-  assert.deepEqual((await call("PUT", "/admin/cover-media/config", { token: admin, body: { kind: "center", key: "台北中心", tabs: mine } })).data, { tabs: mine });
-  const cfg1 = (await call("GET", `/cover-media/config?center=${C}`)).data as typeof cfg0;
-  assert.equal(cfg1.showEdm, true);
-  assert.deepEqual(cfg1.tabs, mine);
-  const other = (await call("GET", `/cover-media/config?center=${encodeURIComponent("台中中心")}`)).data as typeof cfg0;
-  assert.deepEqual(other.tabs.map((t) => t.key), ["schedule", "album", "list", "photos"]);
+  assert.deepEqual((await call("GET", `/cover-media/config?center=${C}`)).data, { showEdm: true });
 });
 
 test("課程 EDM 併入中心 EDM 空間：已上傳與未來上傳的自動綁定；綁定的不能刪只能更換；同步換圖、下架、改中心（杜杜龍 2026-11-23）", async () => {
