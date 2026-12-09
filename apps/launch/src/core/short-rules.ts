@@ -113,10 +113,16 @@ export const lessonMarkFlags = (r: LessonMarkRow) => ({
 });
 
 /**
- * 搜尋索引（/search-index）與中心「列表」分頁裡會出現的單元條件（全站唯一一份；杜杜龍 2026-12-09 中心卡數字也用它算，兩邊一致）：
- * 章節一律算；教材只算清單卡、短片、短片類／主題類卡裡有影音來源的；另含只有附加檔案（非音檔）的「檔案」教材。表別名固定 l（單元）、c（課程）。
+ * 「開新視窗下載」的連結教材（杜杜龍 2026-12-09：安麗希望工場的「年度報告」是連結型的下載檔，列表「檔案」眼睛卻看不到）：
+ * 有外部連結附件，且教材勾了「開新視窗下載」；沒設定過的＝不是 YouTube／Vimeo 就算（和課程頁 `openNew`、中心頁／系列頁「檔案」分頁同一個判斷）。
  */
-export const searchLessonSql = () => `(l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac'))))`;
+export const downloadLinkSql = (l: string) =>
+  `EXISTS (SELECT 1 FROM lesson_attachments da WHERE da.lesson_id = ${l}.id AND da.kind = 'link' AND (CASE WHEN ${l}.open_new IS NULL THEN COALESCE(da.att_type, '') NOT IN ('youtube', 'vimeo') ELSE ${l}.open_new = 1 END))`;
+/**
+ * 搜尋索引（/search-index）與中心「列表」分頁裡會出現的單元條件（全站唯一一份；杜杜龍 2026-12-09 中心卡數字也用它算，兩邊一致）：
+ * 章節一律算；教材只算清單卡、短片、短片類／主題類卡裡有影音來源的；另含只有附加檔案（非音檔）或「開新視窗下載」連結（downloadLinkSql）的「檔案」教材。表別名固定 l（單元）、c（課程）。
+ */
+export const searchLessonSql = () => `(l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND (EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) OR ${downloadLinkSql("l")}) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac'))))`;
 
 /** 誰可以瀏覽哪些課程（搜尋索引與中心數字共用）：訪客只看「所有人」；登入者依身份；已報名的課程照常（非管理員要多綁一次會員編號 sub）。 */
 export const viewScopeSql = (me: { role: string; hglobal?: boolean; center?: unknown } | null | undefined): string =>

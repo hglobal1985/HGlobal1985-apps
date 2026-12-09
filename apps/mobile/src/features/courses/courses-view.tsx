@@ -57,7 +57,7 @@ import { CourseToolbar } from "./course-toolbar";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { normalizeCenterTabs, type CenterTabKey } from "@/api/client";
+import { centerTabsFor, normalizeCenterTabs, type CenterTabKey } from "@/api/client";
 import { portraitColumns, tileColumns } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -65,8 +65,8 @@ import { AppText, Card, SegmentTabs, EmptyState, LoginPrompt, ErrorView, ListRow
 
 const ALL = "";
 const MODE_KEY = "hglobal:learn:course-view-mode";
-const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v4"; // v4：預設＝主題、總結打開，公司關閉（杜杜龍 2026-12-08），舊的選擇作廢
-const UNIT_FILTER_DEFAULT: UnitFilterValue = "speaker+summary+nocompany";
+const UNIT_FILTER_KEY = "hglobal:learn:unit-filter-v4"; // v4：預設＝主題、總結打開（杜杜龍 2026-12-08）；2026-12-09 起公司關閉＝不篩選
+const UNIT_FILTER_DEFAULT: UnitFilterValue = "speaker+summary"; // 公司眼睛關閉＝不篩選（杜杜龍 2026-12-09），已存的舊值 nocompany 讀到會忽略
 const OLD_SPEAKER_KEY = "hglobal:learn:speaker-only";
 const GAP = space.md;
 
@@ -405,7 +405,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
   // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
   // 預設打開 EDM；EDM 被隱藏就開第一個。
-  const centerTabs = useMemo(() => normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden), [config.centerTabs]);
+  // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09，centerTabsFor）。
+  const centerTabs = useMemo(() => centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(activeCenter)), [config.centerTabs, activeCenter]);
   const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
   const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
@@ -414,7 +415,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
   const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest), activeCenter) : []), [centerPage, groups, activeCenter]);
-  const hasCenterFiles = useHasFiles(centerCardIds);
+  const hasCenterFiles = useHasFiles(centerCardIds, data);
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();

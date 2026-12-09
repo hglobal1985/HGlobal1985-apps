@@ -6,6 +6,7 @@ import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
 import { canEditCenterArt } from "@/features/courses/center-rights";
 import { useCoverMedia } from "@/features/courses/cover-media";
 import { centerTitle } from "@/features/format";
+import { isHqCenter } from "@/features/courses/center-list-ids";
 import { AlbumUploadButton } from "@/features/uploads/album-upload";
 import { canCreateCourse } from "@/lib/roles";
 import { useSession } from "@/state/session";
@@ -43,7 +44,9 @@ export type CenterChange = "course" | "edm" | "activity" | "schedule" | "announc
 export function useCenterAddKinds(center: string): AddKind[] {
   const { member } = useSession();
   const canArt = canEditCenterArt(member, center);
-  return [...(canCreateCourse(member) ? (["course"] as const) : []), ...(canArt ? (["photos", "activity", "schedule", "announce"] as const) : [])];
+  // 寰宇總部沒有「課表」分頁（杜杜龍 2026-12-09），＋也不列「上傳課表」。
+  const art: AddKind[] = isHqCenter(center) ? ["photos", "activity", "announce"] : ["photos", "activity", "schedule", "announce"];
+  return [...(canCreateCourse(member) ? (["course"] as const) : []), ...(canArt ? art : [])];
 }
 
 /** 中心的右下角＋（中心頁、相簿頁的中心資料夾共用）。onChanged：上傳／新增完通知頁面重新讀取；addAlbum：相簿頁的中心資料夾多一個「新增相簿」。 */

@@ -29,9 +29,9 @@ export function ThumbDuration({ minutes, text: given, big = false, left = false,
 
 /** 縮圖上白字／白色圖示共用的描邊＋陰影：正本在共用元件 `ui/thumb-fx.ts`（杜杜龍 2026-12-08 搬過去，相簿等共用元件也要用）。 */
 export { THUMB_TEXT_FX } from "@/ui/thumb-fx";
-import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
+import { THUMB_TEXT_FX, THUMB_TEXT_ROOM } from "@/ui/thumb-fx";
 
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: 4, alignItems: "center", paddingHorizontal: 4 },
-  text: { ...THUMB_TEXT_FX, fontWeight: "800" },
+  text: { ...THUMB_TEXT_FX, ...THUMB_TEXT_ROOM, fontWeight: "800" }, // 陰影不被字框切掉（杜杜龍 2026-12-09）
 });

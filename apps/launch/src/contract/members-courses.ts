@@ -268,6 +268,8 @@ export type CourseSummary = {
   hostCenterKey: string | null;
   /** 只有管理清單（/admin/courses）與管理者看課程頁時才有：這位管理者能做什麼。 */
   can?: CourseCan;
+  /** 這張卡有「開新視窗下載」的檔案／連結教材（公開清單 /courses 才有；杜杜龍 2026-12-09「檔案的分類標籤要延遲一秒鐘才會顯示」：中心頁、系列頁一開始就知道要不要顯示「檔案」分頁）。 */
+  hasFiles?: boolean;
 };
 
 export type MediaType = "demo" | "youtube" | "mux" | "audio";

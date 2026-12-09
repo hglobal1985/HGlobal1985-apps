@@ -65,6 +65,11 @@ export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
   return out;
 }
 
+/** 寰宇總部中心頁不顯示的分類標籤（杜杜龍 2026-12-09「總部：隱藏課表，重播，檔案」）：總部只留 EDM、相簿；其他中心照全部共用的設定。 */
+export const HQ_HIDDEN_CENTER_TABS: readonly CenterTabKey[] = ["schedule", "list", "files"];
+/** 某個中心實際要顯示的分類標籤：共用設定裡沒隱藏的，寰宇總部再拿掉 `HQ_HIDDEN_CENTER_TABS`。超派、至尊中心頁都用這一個。 */
+export const centerTabsFor = (tabs: CenterTabSetting[], isHq: boolean): CenterTabSetting[] => tabs.filter((x) => !x.hidden && !(isHq && HQ_HIDDEN_CENTER_TABS.includes(x.key)));
+
 export type UiConfig = {
   sortGroups: SortGroup[];
   /** 「全部課程 > 系列」小卡的手動排序：由上到下的小卡代碼（系列＝s:系列名稱、單一課程＝c:課程編號）；沒列到的排在後面。 */

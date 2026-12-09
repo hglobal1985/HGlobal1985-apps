@@ -111,6 +111,20 @@ function shortPathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; s
   return (row.host_center_key ? ctx.centerSlugs?.get(row.host_center_key) : null) || null;
 }
 
+/**
+ * 有「檔案」的卡片（杜杜龍 2026-12-09：中心頁、系列頁的「檔案」分頁不要等第二次讀取才出現）：
+ * 判斷和 `/center-materials` 的 download 一樣——教材（不含完整版影片）的第一個連結／檔案附件，勾了「開新視窗下載」；沒設定過的＝不是 YouTube／Vimeo 就算。
+ */
+export async function fileCourseSet(db: D1Database): Promise<Set<string>> {
+  const r = await db
+    .prepare(
+      "SELECT DISTINCT l.course_id AS id FROM lessons l WHERE l.kind = 'material' AND l.is_full = 0 AND EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file')) AND (CASE WHEN l.open_new IS NULL THEN COALESCE((SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1), '') NOT IN ('youtube', 'vimeo') ELSE l.open_new = 1 END)",
+    )
+    .all<{ id: string }>()
+    .catch(() => ({ results: [] as { id: string }[] }));
+  return new Set(r.results.map((x) => x.id));
+}
+
 /** 只有一門課的系列：邀請／分享略過最末端，直接用系列短網址（杜杜龍 2026-12-07）。 */
 export async function singleSeriesSet(db: D1Database): Promise<Set<string>> {
   const r = await db.prepare("SELECT series FROM courses WHERE series <> '' GROUP BY series HAVING COUNT(*) = 1").all<{ series: string }>().catch(() => ({ results: [] as { series: string }[] }));
@@ -334,7 +348,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
   }
   // 全部同時查（以前網址對照表接在後面一個一個查，每一次都多等一趟資料庫來回）。
   const brandsP = loadBrands(ctx.db);
-  const [{ results }, rankMap, state, centerSlugs, seriesSlugs, mine, brands, blocks, singleSeries] = await Promise.all([
+  const [{ results }, rankMap, state, centerSlugs, seriesSlugs, mine, brands, blocks, singleSeries, fileCourses] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT}${where} ORDER BY c.sort_order, c.created_at`).bind(...args).all<CourseRow>(),
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
@@ -344,6 +358,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     brandsP, // 品牌與區塊也一起查（2026-11-21：以前排在後面，多等一趟資料庫來回）；品牌只查一次，區塊共用（2026-12-08）
     loadBlocks(ctx.db, brandsP),
     singleSeriesSet(ctx.db),
+    all ? Promise.resolve(new Set<string>()) : fileCourseSet(ctx.db), // 「檔案」分頁一開始就決定要不要顯示（杜杜龍 2026-12-09）
   ]);
   // 瀏覽範圍：管理清單不過濾；公開清單依「誰可以瀏覽」，管理者與已報名／審核中／學習過的人照常看得到。
   let visible = results;
@@ -362,7 +377,10 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
   ctx.singleSeries = singleSeries;
   ctx.brands = brands;
   ctx.blocks = blocks;
-  const out = visible.map((r) => summarize(r, ctx, rankMap, state, eligibility));
+  const out = visible.map((r) => {
+    const c = summarize(r, ctx, rankMap, state, eligibility);
+    return fileCourses.has(r.id) ? { ...c, hasFiles: true } : c;
+  });
   if (!rights || !s) return out;
   const r = rights;
   return out.flatMap((c, i) => {

@@ -44,7 +44,8 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { StageWidth } from "@/ui/stage-frame";
 import { courseInvitePath, coursePath } from "@/lib/course-path";
-import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SettingsBlocks } from "@/ui";
+import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SettingsBlocks, SpecialRulesBanner } from "@/ui";
+import { courseSpecialRules } from "@/features/special-rules";
 
 type Mode = "view" | "edit" | "preview";
 
@@ -614,6 +615,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
               </AppText>
               <CollapseToggle open={settingsOpen} onPress={() => setSettingsOpen((v) => !v)} label="設定" />
             </View>
+            {/* 設定的第一行：本卡特殊規則（杜杜龍 2026-12-09，有特殊才顯示、只能看，設定收起時也看得到） */}
+            <SpecialRulesBanner rules={courseSpecialRules(course)} />
             {settingsOpen ? (
               <>
                 {canEditContent ? <SectionList course={course} onOpen={setSheet} /> : (

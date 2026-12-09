@@ -20,6 +20,7 @@ export { Chips } from "./chips";
 export { Slider } from "./slider";
 export { SheetRow, SheetThumb, CountPill, NARROW_FONT, NARROW, narrowDate } from "./sheet-row";
 export { FormBlock, SettingsBlocks } from "./form-block";
+export { SpecialRulesBanner } from "./special-rules-banner";
 export { Ticker } from "./ticker";
 export { Field } from "./field";
 export { TopBar, TopBarButton, TopBarShadow } from "./top-bar";

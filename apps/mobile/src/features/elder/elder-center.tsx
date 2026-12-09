@@ -5,6 +5,7 @@ import { CenterHero } from "@/features/courses/center-hero";
 import { useCoverStats } from "@/features/courses/cover-stats";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { CenterMaterialsCard, centerListIds, useHasFiles } from "@/features/courses/center-list";
+import { isHqCenter } from "@/features/courses/center-list-ids";
 import { VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ScheduleCard, useCenterSchedules } from "@/features/courses/center-schedule";
 import { useCoverMedia } from "@/features/courses/cover-media";
@@ -13,7 +14,7 @@ import { CenterAlbumLink } from "@/features/courses/center-album-link";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { CENTER_TAB_DEFAULT_LABEL, normalizeCenterTabs, type CenterTabKey } from "@/api/client";
+import { CENTER_TAB_DEFAULT_LABEL, centerTabsFor, normalizeCenterTabs, type CenterTabKey } from "@/api/client";
 import { space } from "@/theme/tokens";
 import { AppText } from "@/ui";
 import { ElderBlockHeader } from "./elder-course";
@@ -40,7 +41,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   // 公告（杜杜龍 2026-11-24）：黃色區塊排第一個，有未讀時右邊是紅色數字氣球；展開＝全部公告的完整內容並標為已讀。
   const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
   const cardIds = centerListIds(courses, center); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
-  const hasFiles = useHasFiles(cardIds);
+  const hasFiles = useHasFiles(cardIds, courses);
   // 中心卡分類標籤（杜杜龍 2026-12-09，與超派同一份設定 centerTabs，全部中心卡共用）：課表／EDM／列表／相簿的順序、名稱、隱藏照設定；
   // 至尊模式多一條「重播」（這個中心的課程列），固定排在「列表」前面；「檔案」有內容才出現，排在「列表」後面。
   const byKey: Record<CenterTabKey, ElderBlock[]> = {
@@ -63,7 +64,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
     // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
     photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
   };
-  const tabs = normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden);
+  const tabs = centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(center)); // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09）
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
     // 自訂名稱：有改過才換（「列表」的預設名稱在至尊模式仍是「列表」，因為「重播」是上面那條課程列）。

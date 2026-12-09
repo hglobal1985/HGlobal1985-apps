@@ -10,7 +10,9 @@ import { ThumbBadgeEditor } from "./thumb-badge-editor";
 import { CenterTabsEditor } from "./center-tabs-editor";
 import { isSuperAdmin } from "@/lib/roles";
 import { useSession } from "@/state/session";
-import { FormBlock, SettingsBlocks } from "@/ui";
+import { FormBlock, SettingsBlocks, SpecialRulesBanner } from "@/ui";
+import { isHqCenter } from "@/features/courses/center-list-ids";
+import { centerSpecialRules } from "@/features/special-rules";
 
 /** 中心頁 TopBar「編輯」面板：名稱、地址、中心首頁圖、封面輪播照片、廣播公告（2026-11-21 由 courses-view.tsx 拆出來，只有管理者打開時才下載）。 */
 export function CenterEditSheet({ center, address, onClose, onAddressSaved, onArtChanged, onBroadcastChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onBroadcastChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
@@ -20,6 +22,8 @@ export function CenterEditSheet({ center, address, onClose, onAddressSaved, onAr
     <EditSheet title={`編輯${centerTitle(center)}`} onClose={onClose} hideSave>
       {/* 設定面板的區塊一律「標題＋展開／收起」、預設收起（杜杜龍 2026-12-09，SettingsBlocks＝全站唯一模組）。 */}
       <SettingsBlocks>
+        {/* 第一行：本卡特殊規則（杜杜龍 2026-12-09，有特殊才顯示、只能看） */}
+        <SpecialRulesBanner rules={centerSpecialRules(center)} />
         <FormBlock title="基本資料">
           <CenterNameField key={center} center={center} />
           <CenterAddressField center={center} current={address} onSaved={onAddressSaved} />
@@ -34,9 +38,12 @@ export function CenterEditSheet({ center, address, onClose, onAddressSaved, onAr
         <FormBlock title="廣播公告">
           <CenterBroadcastEditor center={center} onChanged={onBroadcastChanged} />
         </FormBlock>
-        <FormBlock title="課表管理">
-          <CenterScheduleEditor center={center} onChanged={onScheduleChanged} />
-        </FormBlock>
+        {/* 寰宇總部沒有「課表」分頁，不顯示課表管理（杜杜龍 2026-12-09） */}
+        {isHqCenter(center) ? null : (
+          <FormBlock title="課表管理">
+            <CenterScheduleEditor center={center} onChanged={onScheduleChanged} />
+          </FormBlock>
+        )}
       </SettingsBlocks>
     </EditSheet>
   );
