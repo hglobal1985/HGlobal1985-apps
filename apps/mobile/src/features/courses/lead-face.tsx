@@ -11,8 +11,8 @@ import { useTheme } from "@/theme/theme";
  */
 export const SHARER_FACE_LEAD = true;
 
-/** 大頭照圓形的直徑（和播放三角形外圈差不多大）。 */
-const FACE = 32;
+/** 大頭照圓形的直徑（杜杜龍 2026-12-09：再放大，比播放三角形大一些）。 */
+const FACE = 40;
 
 /**
  * 播放清單左側的主圖示（尚未播放時；播放中／暫停／讀取中仍由 `NowPlayingIcon` 負責，不經過這裡）：
