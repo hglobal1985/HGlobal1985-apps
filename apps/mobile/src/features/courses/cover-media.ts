@@ -1,4 +1,4 @@
-import type { CoverMediaItem, CoverMediaKind } from "@/api/client";
+import { normalizeCenterTabs, type CenterTabSetting, type CoverMediaItem, type CoverMediaKind } from "@/api/client";
 import { useApi } from "@/state/session";
 
 /**
@@ -8,12 +8,14 @@ import { useApi } from "@/state/session";
  */
 export function useCoverMedia(kind: CoverMediaKind, key: string | null | undefined) {
   const r = useApi<CoverMediaItem[]>(key ? `/cover-media?kind=${kind}&key=${encodeURIComponent(key)}` : null);
-  const cfg = useApi<{ showEdm: boolean }>(key && kind === "center" ? `/cover-media/config?center=${encodeURIComponent(key)}` : null);
+  const cfg = useApi<{ showEdm: boolean; tabs?: CenterTabSetting[] }>(key && kind === "center" ? `/cover-media/config?center=${encodeURIComponent(key)}` : null);
   const all = r.data ?? [];
   const cover = all.filter((x) => x.scope !== "edm");
   const edm = all.filter((x) => x.scope === "edm");
   const showEdm = cfg.data?.showEdm !== false;
-  return { items: all, cover, edm, showEdm, carousel: showEdm ? [...cover, ...edm] : cover, loading: r.loading && !r.data, reload: () => (r.reload(), cfg.reload()) };
+  // 這個中心自己的分類標籤（杜杜龍 2026-12-09：各中心卡獨立設定，非共用）；還沒讀到先用預設。
+  const tabs = normalizeCenterTabs(cfg.data?.tabs ?? []);
+  return { items: all, cover, edm, showEdm, tabs, carousel: showEdm ? [...cover, ...edm] : cover, loading: r.loading && !r.data, reload: () => (r.reload(), cfg.reload()) };
 }
 
 /** 橫式：寬高都知道、而且明顯比較寬（寬 ÷ 高 ≥ 1.2）；尺寸未知的也當橫式。接近 1:1 的方形照片不算橫式（杜杜龍 2026-11-23：一律三張合併）。 */

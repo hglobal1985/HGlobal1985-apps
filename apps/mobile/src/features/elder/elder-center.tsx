@@ -12,8 +12,7 @@ import { canEditCenterArt } from "@/features/courses/center-rights";
 import { CenterAlbumLink } from "@/features/courses/center-album-link";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
-import { useUiConfig } from "@/state/ui-config";
-import { CENTER_TAB_DEFAULT_LABEL, normalizeCenterTabs, type CenterTabKey } from "@/api/client";
+import { CENTER_TAB_DEFAULT_LABEL, type CenterTabKey } from "@/api/client";
 import { space } from "@/theme/tokens";
 import { AppText } from "@/ui";
 import { ElderBlockHeader } from "./elder-course";
@@ -27,7 +26,6 @@ import { useElderBroadcastBlock, type ElderBlock } from "./elder-broadcast";
  */
 export function ElderCenterPage({ center, courses, renderCourses }: { center: string; courses: CourseSummary[]; renderCourses: () => ReactNode }) {
   const { member } = useSession();
-  const { config } = useUiConfig();
   const [open, setOpen] = useState<string | null>(null);
   const cm = useCoverMedia("center", center);
   const sch = useCenterSchedules(center);
@@ -41,17 +39,16 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
   const cardIds = centerListIds(courses, center); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
   const hasFiles = useHasFiles(cardIds);
-  // 中心卡分類標籤（杜杜龍 2026-12-09，與超派同一份設定 centerTabs）：課表／EDM／列表／相簿的順序、名稱、隱藏照設定；
+  // 中心卡分類標籤（杜杜龍 2026-12-09，與超派同一份設定：這個中心自己的 tabs，各中心獨立）：課表／EDM／列表／相簿的順序、名稱、隱藏照設定；
   // 至尊模式多一條「重播」（這個中心的課程列），固定排在「列表」前面；「檔案」有內容才出現，排在「列表」後面。
   const byKey: Record<CenterTabKey, ElderBlock[]> = {
-    album: [{ key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} /><CenterAlbumLink center={center} scope="edm" /></> }],
+    album: [{ key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="edm" />} /></> }],
     schedule: [{
       key: "schedule",
       title: "課表",
       body: () => (
         <>
-          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
-          <CenterAlbumLink center={center} scope="schedule" />
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={center} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
         </>
       ),
     }],
@@ -62,9 +59,9 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
       ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
     ],
     // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
-    photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} /><CenterAlbumLink center={center} scope="cover" /></> }],
+    photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
   };
-  const tabs = normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden);
+  const tabs = cm.tabs.filter((x) => !x.hidden);
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
     // 自訂名稱：有改過才換（「列表」的預設名稱在至尊模式仍是「列表」，因為「重播」是上面那條課程列）。

@@ -75,7 +75,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
         {/* 資料夾名稱（杜杜龍 2026-11-25）：沒有張數統計、太長自動變兩行；右邊的排序按鈕固定顯示，不會被名稱擠掉。 */}
         <View style={[styles.label, { backgroundColor: ink.soft }, embedded && heading && !sel ? { flex: 1, minWidth: 0, maxWidth: undefined } : null]}>
           {parent && !sel ? <AppText {...UI_ONLY_TEXT} numberOfLines={1} style={{ color: ink.muted, fontSize: 12 }}>{parent}</AppText> : null}
-          <AppText variant="callout" {...UI_ONLY_TEXT} numberOfLines={embedded && heading && !sel ? 2 : 1} style={{ color: ink.text, fontWeight: "800" }}>
+          <AppText variant="callout" {...UI_ONLY_TEXT} numberOfLines={embedded && heading && !sel ? 2 : 1} style={{ color: ink.text, fontWeight: ink.themed ? ink.headWeight : "800" }}>
             {sel ? `已選 ${picked.length} 張` : heading ? heading : `全部 ${list.length} 張・長按可複選`}
           </AppText>
         </View>

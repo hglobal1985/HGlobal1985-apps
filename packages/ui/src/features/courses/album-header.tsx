@@ -25,7 +25,7 @@ export function AlbumBackHeader({ title, meta, right }: { title: string; meta?: 
   const ink = useAlbumInk();
   return (
     <View style={{ paddingHorizontal: 16, paddingTop: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: "900", fontSize: 18 }}>{title}</AppText>
+      <AppText numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.headWeight, fontSize: 18 }}>{title}</AppText>
       {meta ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{meta}</AppText> : null}
       {right}
     </View>

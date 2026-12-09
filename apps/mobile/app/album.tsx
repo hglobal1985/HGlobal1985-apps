@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { router } from "expo-router";
+import { setAlbumDirect } from "@/lib/album-memory";
 import { Platform, View } from "react-native";
 import { AlbumViewer } from "@/features/courses/edm-viewer";
 import { HeaderSlotScreen } from "@/ui/header-slot";
@@ -11,6 +13,7 @@ import { useTheme } from "@/theme/theme";
  */
 export default function AlbumRoute() {
   const { c } = useTheme();
+  useEffect(() => () => setAlbumDirect(null), []); // 離開相簿頁：清掉「從中心卡直接開」的標記
   const leave = () => {
     if (router.canGoBack()) return router.back();
     if (Platform.OS === "web" && typeof window !== "undefined") return window.location.replace("/courses");

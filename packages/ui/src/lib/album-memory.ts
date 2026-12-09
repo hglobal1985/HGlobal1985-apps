@@ -25,3 +25,15 @@ export function saveAlbumPos(p: Partial<AlbumPos>): void {
     /* 寫不進去就只記在記憶體 */
   }
 }
+
+/**
+ * 從別的頁面（中心卡的「完整版」「歷年課表」連結）直接開某個資料夾（杜杜龍 2026-12-09）：
+ * 在這個資料夾按上方工具列的返回＝回到真正的上一頁（中心卡），不是退回相簿首頁／類別。相簿頁離開時清掉。
+ */
+let direct: string | null = null;
+export function setAlbumDirect(folder: string | null): void {
+  direct = folder;
+}
+export function albumDirect(): string | null {
+  return direct;
+}
