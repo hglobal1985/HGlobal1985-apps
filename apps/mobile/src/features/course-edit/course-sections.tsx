@@ -22,6 +22,7 @@ import { SubscriberSheet } from "./subscriber-sheet";
 import { YoutubeSyncSheet } from "./youtube-import";
 import { ShortLinkSheet } from "./short-link-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
+import { bumpAlbum } from "@/lib/album-memory";
 
 /** 編輯面板的種類（每一區各自一個底部面板、各自儲存）。 */
 export type SectionKey = "basics" | "when" | "price" | "enroll" | "advanced" | "status" | "roster" | "youtube" | "shortlink";
@@ -59,6 +60,7 @@ export function useCourseSave(course: CourseDetail, onSaved: (d: CourseDetail) =
         d = await send(true);
       }
       invalidate();
+      bumpAlbum(); // 改了指導單位、主辦、EDM 等，中心頁的 EDM／相簿立即重新讀取（杜杜龍 2026-12-09：勾寰宇總部要立即出現）
       onSaved(d);
       flashText(opts.done ?? "已儲存");
       return true;

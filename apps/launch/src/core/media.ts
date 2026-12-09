@@ -174,6 +174,14 @@ export async function reconcileCenterEdm(db: D1Database, key: string): Promise<v
     )
     .bind(key)
     .first();
+  // 寰宇總部（杜杜龍 2026-12-09 回報「美力之星勾了指導單位，寰宇總部頁沒有立即出現」）：有主辦中心的寰宇總部課程，
+  // EDM 綁在主辦中心，但那個中心頁沒被打開過就還沒綁；讀寰宇總部時順便替這些主辦中心同步，勾了就立即出現。
+  if (key === HQ_KEY) {
+    const { results } = await db
+      .prepare(`SELECT DISTINCT c.host_center_key AS k FROM courses c WHERE c.host_center_key IS NOT NULL AND c.host_center_key <> '' AND c.status = 'published' AND c.edm_key IS NOT NULL AND ${hqCourseSql("c")} AND NOT EXISTS (SELECT 1 FROM cover_media m WHERE m.course_id = c.id AND m.r2_key = c.edm_key) LIMIT 10`)
+      .all<{ k: string }>();
+    for (const r of results) if (r.k !== HQ_KEY) await reconcileCenterEdm(db, r.k);
+  }
   if (!need) return;
   const base = "(SELECT COALESCE(MAX(position), -1) FROM cover_media WHERE owner_kind = 'center' AND center_key = ?1 AND scope = 'edm')";
   await db.batch([
