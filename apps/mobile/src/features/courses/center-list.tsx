@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
 });
 
 /** 中心頁「列表」「檔案」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：只放在「檔案」分頁（杜杜龍 2026-12-08）。 */ download?: boolean };
+type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：只放在「檔案」分頁（杜杜龍 2026-12-08）。 */ download?: boolean };
 
 /** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「檔案」兩個分頁共用）。 */
 function useCenterMaterials(courseIds: string[]) {
@@ -134,7 +134,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
                 leading={
                   <View style={{ width: 42, alignItems: "center" }}>
                     {/* 和課程頁章節列同一套：連結教材＝官方 Logo；其他＝分享者大頭照（沒有就播放三角形），底下淡色時間長度（杜杜龍 2026-12-09） */}
-                    <LessonLead lesson={{ sharerFace: m.sharerFace, kind: m.kind as never, iconType: m.iconType }} caption={m.minutes ? minutesText(m.minutes) : ""} />
+                    <LessonLead lesson={{ sharerFace: m.sharerFace, sharerFaceUrls: m.sharerFaceUrls, sharer: m.sharer, kind: m.kind as never, iconType: m.iconType }} caption={m.minutes ? minutesText(m.minutes) : ""} />
                   </View>
                 }
                 title={m.title}

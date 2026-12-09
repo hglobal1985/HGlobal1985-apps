@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：課程：課程頁、教材、留言、分類品牌、系列（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import type { SeriesArt, SeriesSetting } from "../contract.ts";
-import { autoSharerInfo, nameKey, pickSharerFace, sharerFaces } from "../core/sharers.ts";
+import { autoSharerInfo, nameKey, pickSharerFace, sharerFaces, type SharerFace } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
@@ -179,7 +179,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 分享者大頭照（杜杜龍 2026-12-09：中心頁「重播」也和課程頁一樣用大頭照當播放圖示）。
       const [auto, faces] = await Promise.all([
         autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
-        sharerFaces(ctx.db, results.flatMap((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, string>()),
+        sharerFaces(ctx.db, results.flatMap((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, SharerFace>()),
       ]);
       const items: object[] = [];
       let curCourse = "";
@@ -211,7 +211,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
           sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
           extraSharers: extraSharersView(r.extra, rankMap),
-          ...((f) => (f ? { sharerFace: f } : {}))(pickSharerFace([{ name: r.sharer, rank: r.sharerRank, rankName: auto.get(nameKey((r.sharer ?? "").trim()))?.rankName }, ...parseExtraSharers(r.extra)], faces, rankMap)), // 多位分享者：最高獎銜、同獎銜取最後一位
+          ...(pickSharerFace([{ name: r.sharer, rank: r.sharerRank, rankName: auto.get(nameKey((r.sharer ?? "").trim()))?.rankName }, ...parseExtraSharers(r.extra)], faces, rankMap) ?? {}), // 多位分享者：最高獎銜、同獎銜取最後一位
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,
           minutes: r.minutes ?? 0,
