@@ -1,6 +1,7 @@
 /** 中央會員串接：服務金鑰查詢（聯絡信箱、上手、真實姓名、中心、分享者獎銜）（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import { createServiceClient, type ContactPurpose } from "../../../packages/server-shared/src/central-service.ts";
 import { APP_ID, CENTRAL, centralFetch, logCall, memo } from "./central-base.ts";
+import type { RankBadgeArt } from "./contract/members-courses.ts";
 
 
 // 服務 Token 與聯絡查詢：伺服器共用模組（packages/server-shared/src/central-service.ts，兩個 App 同一份）。
@@ -190,17 +191,33 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
  * 服務 Token 讀不了 field-definitions，所以不再自己對照。沒開 Amway 或獎銜未審核＝全是 null，只顯示頭像與姓名。
  * 失敗、403（平台設定沒勾 rank）、422、429、逾時一律回 null，不快取失敗；失敗原因只記狀態碼與錯誤代碼。
  */
-/** badge.ref_height：正數才用，否則等於圖高（舊格式＝每張都 92 高）。 */
-export const badgeRef = (m: { height?: unknown; ref_height?: unknown }): number => (typeof m.ref_height === "number" && Number.isFinite(m.ref_height) && m.ref_height > 0 ? m.ref_height : (m.height as number));
-export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number; ref?: number } | null };
+/** 中央提供的獎銜徽章：公開完整網址＋圖片寬高＋圖案本體的上下左右緣（串接指令 2026-12-09.13 補左右緣）＋同版本最高那張圖的高度。 */
+export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number; left: number; right: number; ref: number };
+/** 中央 badge 物件的原始格式。 */
+export type CentralBadgeRaw = { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; art_left?: unknown; art_right?: unknown; ref_height?: unknown } | null | undefined;
+const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+/**
+ * 中央的 {badge_url, badge} 轉成 RankBadgeInfo（全站唯一一份）：網址必須是 https 完整網址、寬高與上下緣要齊全，否則當作沒有徽章。
+ * 左右緣（2026-12-09.13 新增）沒給或不合理就當作整張寬；ref_height 沒給就等於圖高。
+ */
+export function parseCentralBadge(url: unknown, m: CentralBadgeRaw): RankBadgeInfo | null {
+  if (typeof url !== "string" || !/^https:\/\//.test(url) || !m || ![m.width, m.height, m.art_top, m.art_bottom].every(num) || !((m.height as number) > 0) || !((m.width as number) > 0)) return null;
+  const width = m.width as number;
+  const sides = num(m.art_left) && num(m.art_right) && m.art_left >= 0 && m.art_right > m.art_left && m.art_right <= width;
+  return { url, width, height: m.height as number, top: m.art_top as number, bottom: m.art_bottom as number, left: sides ? (m.art_left as number) : 0, right: sides ? (m.art_right as number) : width, ref: num(m.ref_height) && m.ref_height > 0 ? m.ref_height : (m.height as number) };
+}
+/** 給畫面用的尺寸資訊（不含網址）。 */
+export const badgeArtOf = (b: RankBadgeInfo | null | undefined): RankBadgeArt | null => (b ? { width: b.width, height: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right, ref: b.ref } : null);
+/** rankCode：中央 fields.rank 的獎銜代碼（顯示別人的獎章時，用來對照「看的人」自己選的版本；只放記憶體）。 */
+export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: RankBadgeArt | null; rankCode?: string | null };
 export let lastSharerError = "";
 export function parseSharerRank(m: { rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> }): SharerRank | null {
   const label = typeof m.rank_label === "string" ? m.rank_label.trim() : typeof m.fields?.rank_label === "string" ? (m.fields.rank_label as string).trim() : "";
   if (!label) return null;
-  const rb = (m.rank_badge ?? m.fields?.rank_badge) as { badge_url?: unknown; badge?: { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; ref_height?: unknown } | null } | null | undefined;
-  const b = rb?.badge;
-  const ok = typeof rb?.badge_url === "string" && /^https:\/\//.test(rb.badge_url) && !!b && [b.width, b.height, b.art_top, b.art_bottom].every((n) => typeof n === "number" && Number.isFinite(n)) && (b.height as number) > 0;
-  return { rankLabel: label.slice(0, 30), rankBadge: ok ? (rb!.badge_url as string) : null, rankBadgeArt: ok ? { width: b!.width as number, height: b!.height as number, top: b!.art_top as number, bottom: b!.art_bottom as number, ref: badgeRef(b!) } : null };
+  const rb = (m.rank_badge ?? m.fields?.rank_badge) as { badge_url?: unknown; badge?: CentralBadgeRaw } | null | undefined;
+  const b = parseCentralBadge(rb?.badge_url, rb?.badge);
+  const code = typeof m.fields?.rank === "string" && m.fields.rank.trim() ? m.fields.rank.trim().slice(0, 60) : null;
+  return { rankLabel: label.slice(0, 30), rankBadge: b?.url ?? null, rankBadgeArt: badgeArtOf(b), rankCode: code };
 }
 export async function lookupSharerRank(secret: string | undefined, sub: string): Promise<SharerRank | null> {
   const hit = memo.get(`shr:${sub}`);

@@ -130,7 +130,7 @@ export default function MeScreen() {
             {!member.demo ? (
               <ListRow icon="person-circle-outline" title="完整版會員中心" subtitle="修改基本資料" onPress={openAccountCenter} />
             ) : null}
-            {!member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇獎章圖的版本（所有寰宇 App 通用）" onPress={() => router.push("/settings/badge-set")} /> : null}
+            {!member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇你看到的獎章圖版本（只有自己看得到）" onPress={() => router.push("/settings/badge-set")} /> : null}
             {features.deleteAccount ? <ListRow icon="trash-outline" title="刪除帳號" subtitle="刪除你在所有寰宇 App 的帳號與資料" onPress={removeAccount} /> : null}
           </Card>
         </Section>
