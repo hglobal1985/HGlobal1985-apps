@@ -370,7 +370,9 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
           <View style={[styles.top, { top: topY }, smallLand ? { left: undefined, right: 12 } : null, !smallLand && land && { flexDirection: "row-reverse", alignItems: "flex-start" }]} pointerEvents="box-none">
             <View style={{ alignItems: "flex-end", gap: space.xs }} pointerEvents="box-none">
               <View style={[styles.row, smallLand && { flexDirection: "column", alignItems: "flex-end" }]} pointerEvents="box-none">
-                {many ? tool("檢視全部", () => (over?.folder ? setLibOpen(true) : setGrid(true)), <Ionicons name="grid-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
+                {/* 四宮格「回到縮圖清單」（杜杜龍 2026-12-09 統一）：所有看圖畫面一律都有（只有一張照片也有）；
+                    點了＝離開全螢幕，回到剛剛有上方工具列的縮圖清單——相簿頁＝回到這個資料夾的縮圖，其他入口（中心頁 EDM／相簿、課程 EDM…）＝關閉看圖回到原頁面。 */}
+                {list.length ? tool("回到縮圖清單", () => (over?.folder ? setLibOpen(true) : onClose()), <Ionicons name="grid-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {list.length && canInfo ? tool("圖片資訊", () => (!infoOpen && trackUsage("album_info", cur.id ? "相簿照片" : "其他圖片"), setInfoOpen((v) => !v)), <Ionicons name={infoOpen ? "alert-circle" : "alert-circle-outline"} size={26} color={infoOpen ? "#ffd54f" : "#fff"} {...UI_ONLY} />) : null}
                 {list.length ? tool("下載", download, <Ionicons name="download-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {list.length ? tool("分享", share, <ShareIcon size={24} color="#fff" uiOnly />) : null}
