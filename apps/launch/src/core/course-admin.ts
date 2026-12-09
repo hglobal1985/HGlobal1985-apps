@@ -10,7 +10,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
-import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos } from "./sharers.ts";
+import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -464,7 +464,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   );
   const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), materialLike(row) ? Promise.resolve(!!s && (manages || s.role === "admin")) : canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
   // 播放清單左側的分享者大頭照（杜杜龍 2026-12-09）：每位分享者一張（人物照或已綁定會員的頭像）。
-  const facesP = sharerFaces(ctx.db, lessons.results.map((l) => l.sharer).filter(Boolean)).catch(() => new Map<string, string>());
+  const facesP = sharerFaces(ctx.db, lessons.results.flatMap((l) => [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, string>());
   const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations], faces] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP, facesP]);
   if (sharerPhotoMap) {
     for (const n of needSharers) {
@@ -561,7 +561,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharerRank: l.sharer_rank,
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",
       sharerTitle: l.sharer_title,
-      ...(l.sharer && faces.has(sharerKey(l.sharer.trim())) ? { sharerFace: faces.get(sharerKey(l.sharer.trim()))! } : {}),
+      ...((f) => (f ? { sharerFace: f } : {}))(pickSharerFace([{ name: l.sharer, rank: l.sharer_rank, rankName: autoInfo.get(sharerKey((l.sharer ?? "").trim()))?.rankName }, ...parseExtraSharers(l.extra_sharers)], faces, rankMap)), // 多位分享者：最高獎銜、同獎銜取最後一位（杜杜龍 2026-12-09）
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
       // 章節／教材封面：手動上傳的優先；沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面。

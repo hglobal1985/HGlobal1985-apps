@@ -6,6 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Pressable, View, type ViewStyle } from "react-native";
 import { resolveUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { minutesText } from "@/features/format";
+import { LeadCaption } from "@/ui/lead-caption";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
@@ -49,7 +50,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const playing = playingId === lesson.id;
           // 左側一律是播放鈕／音符；主題、總結、安麗、短片、完整版影片、看完，統一用右下角小徽章（杜杜龍 2026-12-08；2026-12-09 完整版箱子與看完勾勾也改成小徽章，不再換掉播放三角形、不再用小樹苗）。
           const done = lesson.completed && !lesson.locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
-          const text = soon ? "敬請期待" : minutesText(lesson.minutes); // 看完只用右下角綠勾勾表示，不再寫「已完成」小字（杜杜龍 2026-12-09）
+          const text = soon ? "敬請期待" : ""; // 時間長度改放在左側圖示底下的淡色小字（LeadCaption，杜杜龍 2026-12-09），和其他教材列一致 // 看完只用右下角綠勾勾表示，不再寫「已完成」小字（杜杜龍 2026-12-09）
           return markRow(lesson.id, markLesson,
             <CompactRow
               key={lesson.id}
@@ -62,6 +63,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
                     // 鎖住、安麗、完整版、主題、總結、短片、看完：一律是右下角的綠色小徽章（杜杜龍 2026-12-08／12-09）。
                     return <LeadWithMarks main={main} kinds={soon ? [] : lessonMarks(lesson, course)} color={c.accent} done={!soon && done} locked={!soon && lesson.locked} />;
                   })()}
+                  {!playing && !soon && !lesson.locked ? <LeadCaption text={minutesText(lesson.minutes)} /> : null}
                 </View>
               }
               highlight={playing}

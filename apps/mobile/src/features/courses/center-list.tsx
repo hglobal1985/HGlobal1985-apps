@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
 import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
@@ -20,6 +19,9 @@ import { CompactRow, LIST_CARD, ListSection, MetaLine, RowButtons } from "./comp
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { RowShare } from "./lesson-list";
 import { SectionActions } from "./material-rows";
+import { LeadIcon } from "./lead-face";
+import { LeadCaption } from "@/ui/lead-caption";
+import { minutesText } from "@/features/format";
 
 /**
  * 全站「列表」格式唯一來源（杜杜龍 2026-11-21；分頁 2026-12-08 改名「列表」）：中心頁「列表」分頁、系列頁「列表」都用它（格式比照教材清單）：一張卡，一列一張 EDM 卡片，兩行緊密排列——
@@ -71,7 +73,7 @@ const styles = StyleSheet.create({
 });
 
 /** 中心頁「列表」「檔案」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 勾了「開新視窗下載」的檔案／連結教材：只放在「檔案」分頁（杜杜龍 2026-12-08）。 */ download?: boolean };
+type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：只放在「檔案」分頁（杜杜龍 2026-12-08）。 */ download?: boolean };
 
 /** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「檔案」兩個分頁共用）。 */
 function useCenterMaterials(courseIds: string[]) {
@@ -107,17 +109,25 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
     if ((m.eventDate ?? "") > g.latest) g.latest = m.eventDate ?? "";
     groups.set(k, g);
   }
-  // 只有一個教材的區塊／課程，全部合併成同一個區塊「尚未分段章節」（杜杜龍 2026-11-21），放在最後；沒有「加入清單／分享」鈕（它不是真的區塊）。
-  // 「檔案」分頁不合併：每個檔案都留在自己的區塊名稱底下（杜杜龍 2026-12-08）。
+  // 2026-12-09 杜杜龍：取消「尚未分段章節」合併區塊，改成依課程分區塊——只有一個教材的區塊併回它所屬的課程（標題＝課程名稱）；
+  // 組與組之間依最新的日期由新到舊。「檔案」分頁照舊每個檔案留在自己的區塊名稱底下。
   const all = [...groups.values()];
-  const multi = all.filter((g) => files || g.items.length > 1).sort((x, y) => (y.latest > x.latest ? 1 : y.latest < x.latest ? -1 : 0));
-  const singles = files ? [] : all.filter((g) => g.items.length === 1).flatMap((g) => g.items).sort((x, y) => ((y.eventDate ?? "") > (x.eventDate ?? "") ? 1 : (y.eventDate ?? "") < (x.eventDate ?? "") ? -1 : 0));
-  const ordered: { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; bucket?: boolean }[] = [...multi, ...(singles.length ? [{ title: "尚未分段章節", courseId: "", blockId: null, items: singles, bucket: true }] : [])];
+  const byCourse = new Map<string, { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; latest: string }>();
+  const kept: typeof all = [];
+  for (const g of all) {
+    if (files || g.items.length > 1) { kept.push(g); continue; }
+    const cg = byCourse.get(g.courseId) ?? { title: g.items[0]!.courseTitle, courseId: g.courseId, blockId: null, items: [], latest: "" };
+    cg.items.push(...g.items);
+    if (g.latest > cg.latest) cg.latest = g.latest;
+    byCourse.set(g.courseId, cg);
+  }
+  const desc = (x: string, y: string) => (y > x ? 1 : y < x ? -1 : 0);
+  const ordered = [...kept, ...byCourse.values()].sort((x, y) => desc(x.latest, y.latest));
   return (
     <View style={{ gap: space.sm }}>
       {ordered.map((g, gi) => (
         <Card key={gi} style={LIST_CARD}>
-          <ListSection title={g.title} count={g.items.length} actions={g.bucket ? undefined : <SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
+          <ListSection title={g.title} count={g.items.length} actions={<SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
           {g.items.map((m) => {
             return (
               <CompactRow
@@ -125,8 +135,10 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
                 label={m.title}
                 onPress={() => router.push((files ? { pathname: "/course/[id]", params: { id: m.courseId, mark: m.id, ...(m.blockId ? { block: m.blockId } : {}) } } : m.kind === "chapter" ? lessonHref(m.courseId, m.id) : `/course/${m.courseId}`) as never)}
                 leading={
-                  <View style={{ width: 40, alignItems: "center" }}>
-                    {m.iconType ? <BrandIcon type={m.iconType} fallback={TYPE_INFO[m.iconType].icon as never} size={30} /> : <Ionicons name="play-circle-outline" size={28} color={c.accent} />}
+                  <View style={{ width: 42, alignItems: "center" }}>
+                    {/* 和課程頁章節列同一套：連結教材＝官方 Logo；其他＝分享者大頭照（沒有就播放三角形），底下淡色時間長度（杜杜龍 2026-12-09） */}
+                    {m.iconType ? <BrandIcon type={m.iconType} fallback={TYPE_INFO[m.iconType].icon as never} size={30} /> : <LeadIcon lesson={{ sharerFace: m.sharerFace, kind: m.kind as never }} color={c.textMuted} />}
+                    {!m.iconType && m.minutes ? <LeadCaption text={minutesText(m.minutes)} /> : null}
                   </View>
                 }
                 title={m.title}

@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useState } from "react";
 import { Image, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -68,9 +69,9 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
       {!items.length ? <EmptyState icon="images-outline" title={scope === "edm" ? "還沒有 EDM" : "還沒有照片"} body={editUi ? emptyHint ?? (scope === "edm" ? "按右下角「新增教材 › 上傳EDM」新增。" : undefined) : undefined} /> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
         {items.map((x, i) => (
-          // 已連結教材卡的 EDM 更醒目（杜杜龍 2026-12-09）：整張加粗綠框，下方一條實心綠色「教材卡：名稱」橫條。
+          // 已連結教材卡的 EDM 更醒目（杜杜龍 2026-12-09）：整張加粗綠框，下方一條實心綠色「學士帽＋可重播」橫條；點了直接開該課程卡。
           <View key={x.id} style={{ width: tile || "33%", height: tile ? (scope === "edm" ? Math.round((tile * 4) / 3) : tile) : 100, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted, ...(x.courseId ? { borderWidth: 3, borderColor: c.accent } : {}) }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={x.kind === "video" ? "播放影片" : "放大照片"} onPress={() => (x.kind === "video" ? setPlay(x) : setView(x.id))} style={StyleSheet.absoluteFill}>
+            <Pressable accessibilityRole="button" accessibilityLabel={x.courseId && !editUi ? `開啟課程：${x.courseTitle || ""}` : x.kind === "video" ? "播放影片" : "放大照片"} onPress={() => (x.courseId && !editUi ? router.push(`/course/${x.courseId}` as never) : x.kind === "video" ? setPlay(x) : setView(x.id))} /* 綁定教材卡的 EDM：點了直接開那張課程卡，不放大（杜杜龍 2026-12-09）；編輯狀態仍可放大看 */ style={StyleSheet.absoluteFill}>
               {x.kind === "image" || x.posterUrl ? <Image source={{ uri: thumb(resolveUrl(x.kind === "video" ? x.posterUrl! : x.url), 480) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#222" }]} />}
               {x.kind === "video" ? (
                 <View style={styles.playBadge}>
@@ -84,9 +85,10 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
               </Pressable>
             ) : null}
             {scope === "edm" && x.eventDate ? (
-              <View style={{ position: "absolute", left: 4, top: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.6)" }} pointerEvents="none">
-                <AppText variant="caption" style={{ color: "#fff", fontSize: 11, lineHeight: 14, fontWeight: "700" }} {...NO_SCALE}>
-                  {x.eventDate.slice(5).replace("-", "/")}
+              <View style={{ position: "absolute", left: 3, top: 3, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: "rgba(0,0,0,0.55)" }} pointerEvents="none">
+                {/* 日期標籤含年份、再縮小（杜杜龍 2026-12-09） */}
+                <AppText variant="caption" style={{ color: "#fff", fontSize: 9, lineHeight: 12, fontWeight: "700" }} {...NO_SCALE}>
+                  {x.eventDate.slice(0, 10).replace(/-/g, "/")}
                 </AppText>
               </View>
             ) : null}
@@ -94,7 +96,7 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
               <View style={[styles.courseTag, { backgroundColor: c.accent, bottom: editUi ? 40 : 0 }]} pointerEvents="none">
                 <Ionicons name="school" size={13} color="#fff" {...NO_SCALE} />
                 <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 }} {...NO_SCALE}>
-                  {`教材卡：${x.courseTitle || "課程"}`}
+                  可重播
                 </AppText>
               </View>
             ) : null}
