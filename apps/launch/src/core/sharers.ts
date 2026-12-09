@@ -165,16 +165,14 @@ export async function sharerFaces(db: D1Database, names: string[]): Promise<Map<
 }
 
 /**
- * 教材播放圖示用誰的大頭照（杜杜龍 2026-12-09 更新，取代「最高獎銜」）：
- * 只有一位分享者＝他的照片；多位分享者＝只用編輯時勾選「封面大頭照」的那一位（`lessons.face_sharer`），沒勾＝不顯示照片（播放三角形）。
+ * 教材播放圖示的大頭照（杜杜龍 2026-12-09 最終版，取代「最高獎銜」與「手動勾選」）：
+ * 只有一位分享者＝他全部的人物照輪播；多位分享者＝**依教材裡分享者名單的順序**，每人一張照片輪流顯示（沒有照片的人略過）。
  */
-export function pickSharerFace(
-  people: { name: string }[],
-  faces: Map<string, SharerFace>,
-  pick?: string | null,
-): { sharerFace: string; sharerFaceUrls?: string[] } | undefined {
+export function pickSharerFace(people: { name: string }[], faces: Map<string, SharerFace>): { sharerFace: string; sharerFaceUrls?: string[] } | undefined {
   const named = people.map((p) => (p.name ?? "").trim()).filter(Boolean);
-  const who = named.length === 1 ? named[0] : named.length > 1 && pick?.trim() && named.some((n) => nameKey(n) === nameKey(pick.trim())) ? pick.trim() : undefined;
-  const face = who ? faces.get(nameKey(who)) : undefined;
-  return face ? { sharerFace: face.url, ...(face.urls.length > 1 ? { sharerFaceUrls: face.urls } : {}) } : undefined;
+  const found = named.map((n) => faces.get(nameKey(n))).filter((f): f is SharerFace => !!f);
+  if (!found.length) return undefined;
+  if (named.length === 1) return { sharerFace: found[0]!.url, ...(found[0]!.urls.length > 1 ? { sharerFaceUrls: found[0]!.urls } : {}) };
+  const urls = [...new Set(found.map((f) => f.url))];
+  return { sharerFace: urls[0]!, ...(urls.length > 1 ? { sharerFaceUrls: urls } : {}) };
 }

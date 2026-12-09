@@ -21,7 +21,7 @@ import { effListType, forcedHint, RedHint } from "./list-type";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 多位上台者時，勾選當封面大頭照的那一位姓名（空＝不指定，顯示播放三角形；杜杜龍 2026-12-09）。 */ faceSharer: string; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -31,7 +31,6 @@ export const FULL_TITLE = "完整版影片";
 export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo {
   return {
     extras: (lesson?.extraSharers ?? []).map((x) => ({ name: x.name, rank: x.rank, title: x.title })),
-    faceSharer: lesson?.faceSharer ?? "",
     isLead: !!lesson?.isLead,
     title: lesson?.title ?? "",
     sharer: lesson?.sharer ?? "",
@@ -61,8 +60,8 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
-  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || !!v.faceSharer || v.isLead || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.faceSharer !== b.faceSharer || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isLead || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
 }
 
 /**
@@ -78,7 +77,6 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (changed("sharerRank")) out.sharerRank = v.sharerRank;
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
   if (lesson ? extrasKey(v) !== extrasKey(b) : extrasKey(v) !== "[]") out.extraSharers = v.extras.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim() }));
-  if (changed("faceSharer")) out.faceSharer = v.faceSharer.trim();
   if (lesson ? v.isLead !== b.isLead : v.isLead) out.isLead = v.isLead;
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
@@ -112,7 +110,7 @@ export function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): 
 }
 
 /** 一位分享者的框框：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。第 2 位起可以刪除。 */
-function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove, face }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onRemove?: () => void; /** 多位上台者時才有：勾選＝用這位的照片當教材封面大頭照（只能勾一位）。 */ face?: { checked: boolean; onChange: (v: boolean) => void } }) {
+function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove}: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onRemove?: () => void}) {
   const { c } = useTheme();
   const [focus, setFocus] = useState(false);
   const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
@@ -135,7 +133,6 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove, face
         <SharerBindRow name={name} bound={bound} />
       </View>
       <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} />
-      {face ? <Check label="用他的照片當封面大頭照" value={face.checked} onChange={face.onChange} /> : null}
     </View>
   );
 }
@@ -159,10 +156,6 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const { c } = useTheme();
   const rankOptions = useRankOptions();
   const set = (p: Partial<LessonInfo>) => onChange({ ...value, ...p });
-  // 封面大頭照勾選（杜杜龍 2026-12-09）：只有 2 位以上上台者才出現；用姓名對應（空白不算）。
-  const many = [value.sharer, ...value.extras.map((x) => x.name)].filter((n) => n.trim()).length > 1;
-  const isFace = (name: string) => !!name.trim() && !!value.faceSharer.trim() && name.trim() === value.faceSharer.trim();
-  const faceOf = (name: string) => (many && name.trim() ? { checked: isFace(name), onChange: (v: boolean) => set({ faceSharer: v ? name.trim() : "" }) } : undefined);
   const peers = peersOf(course, lesson, block);
   // 課程清單類型（系列卡優先）：主題類＝「主題」一律打勾、變灰；短片類＝影片教材的「短片」一律打勾、變灰（杜杜龍 2026-12-07）。
   const listType = effListType(course);
@@ -223,7 +216,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </View>
         ) : null}
         <View style={{ flex: 1 }}>
-          <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [], faceSharer: "" } : { noSharer: false })} />
+          <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         </View>
       </View>
       {showOpenNew ? (
@@ -260,10 +253,9 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       {value.noSharer ? null : (
         <>
       {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
-      {/* 多位上台者：每位多一個「用他的照片當封面大頭照」勾選（只能勾一位；都不勾＝播放三角形，杜杜龍 2026-12-09）。改姓名時勾選跟著那一位。 */}
-      <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} face={faceOf(value.sharer)} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name, ...(isFace(value.sharer) ? { faceSharer: p.name } : {}) } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
+      <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
       {value.extras.map((x, i) => (
-        <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} face={faceOf(x.name)} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)), ...(p.name !== undefined && isFace(x.name) ? { faceSharer: p.name } : {}) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i), ...(isFace(x.name) ? { faceSharer: "" } : {}) })} />
+        <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
       ))}
       <Button variant="secondary" icon="add" label={`新增上台者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
         </>
