@@ -107,8 +107,8 @@ test("課表存檔格式套用相簿設定（杜杜龍 2026-12-09）：上傳存
   const row = await env.DB.prepare("SELECT image_key AS k FROM center_schedules WHERE ym = '2026-11'").first<{ k: string }>();
   assert.match(row!.k, /^schedule\/.+\.avif$/, "新上傳的課表存成 AVIF");
   // 舊課表（JPEG）
-  await bucket.put("schedule/a/old1.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
-  await bucket.put("schedule/a/old2.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+  await bucket.put("schedule/a/old1.jpg", jpeg.buffer, { httpMetadata: { contentType: "image/jpeg" } });
+  await bucket.put("schedule/a/old2.jpg", jpeg.buffer, { httpMetadata: { contentType: "image/jpeg" } });
   await env.DB.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('台北中心', '台北中心', '2026-05', 'schedule/a/old1.jpg', 'demo-admin'), ('台北中心', '台北中心', '2026-04', 'schedule/a/old2.jpg', 'demo-admin')").run();
   assert.equal(await convertSchedules(env), 2);
   const { results } = await env.DB.prepare("SELECT ym, image_key AS k, version FROM center_schedules WHERE ym IN ('2026-04', '2026-05') ORDER BY ym").all<{ ym: string; k: string; version: number }>();
@@ -119,7 +119,7 @@ test("課表存檔格式套用相簿設定（杜杜龍 2026-12-09）：上傳存
   assert.equal(await convertSchedules(env), 0, "都轉好了就不再處理");
   assert.equal(calls, before);
   // 轉檔失敗：原樣保留、記下來不再重試
-  await bucket.put("schedule/a/bad.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+  await bucket.put("schedule/a/bad.jpg", jpeg.buffer, { httpMetadata: { contentType: "image/jpeg" } });
   await env.DB.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('台北中心', '台北中心', '2026-03', 'schedule/a/bad.jpg', 'demo-admin')").run();
   broken = true;
   assert.equal(await convertSchedules(env), 0);
