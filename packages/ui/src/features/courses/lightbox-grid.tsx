@@ -16,6 +16,15 @@ const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
 /** 兩指縮放後的欄數（這次開啟網站期間記住，換資料夾不重來；杜杜龍 2026-12-09）。0＝用預設。小縮圖抓小尺寸的圖，一次顯示很多張也不會太慢。 */
 let colsMemory = 0;
+/** 照片寬高比（寬÷高）快取：一列一張時依原始比例排版用，這次開啟網站期間記住，回到資料夾不會再跳動一次。 */
+const ratioMemory = new Map<string, number>();
+/** 從圖片載入事件取原始寬高比：App 版在 nativeEvent.source，網頁版在 nativeEvent.target（img 元素）。 */
+const ratioOfLoad = (e: unknown): number => {
+  const n = (e as { nativeEvent?: { source?: { width?: number; height?: number }; target?: { naturalWidth?: number; naturalHeight?: number } } })?.nativeEvent;
+  const sw = n?.source?.width ?? n?.target?.naturalWidth ?? 0;
+  const sh = n?.source?.height ?? n?.target?.naturalHeight ?? 0;
+  return sw > 0 && sh > 0 ? sw / sh : 0;
+};
 const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as object) : null;
 
 /**
@@ -69,13 +78,40 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
     },
   };
   const cell = Math.floor((areaW - gap * (cols + 1)) / cols);
+  // 放到最大＝一列一張（杜杜龍 2026-12-09）：不再是固定的正方形格子，每張照片依自己的原始比例決定高度，上下照片緊接著排（只留格子間距）。
+  // 手機（窄畫面）：寬度撐滿、高度跟著比例；平板、電腦（寬 600 以上）：一張照片要完整放進目前看得到的範圍，不跨頁（寬、高都不超過可視區，置中）。
+  const single = cols === 1;
+  const fitView = single && areaW >= 600;
+  const [viewH, setViewH] = useState(0);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const ratioOf = (it: LightboxItem) => ratios[it.uri] ?? ratioMemory.get(it.uri) ?? 1; // 還沒載入的先當正方形，載入後馬上換成真正比例
+  const boxOf = (it: LightboxItem) => {
+    const r = ratioOf(it);
+    if (!fitView) return { w: cell, h: Math.round(cell / r) };
+    const maxH = Math.max(120, Math.min(viewH || win.height, win.height) - gap * 2);
+    const w = Math.min(cell, Math.round(maxH * r));
+    return { w, h: Math.round(w / r) };
+  };
+  // 每張照片載入時都記下比例（小格子時也記，只存起來不重畫）：放大到一列一張時，網址沒變的圖片不會再載入一次，要靠先記好的比例。
+  const keepRatio = (it: LightboxItem, r: number) => {
+    if (!r || Math.abs((ratioMemory.get(it.uri) ?? 0) - r) < 0.001) return;
+    ratioMemory.set(it.uri, r);
+    if (single) setRatios((m) => ({ ...m, [it.uri]: r }));
+  };
+  // 網頁版的載入事件在圖片解碼後已拿不到尺寸（target 變成空的），改用 Image.getSize 讀（圖片已在瀏覽器快取，不會多花流量）。
+  const onLoaded = (it: LightboxItem, src: string, e: unknown) => {
+    const r = ratioOfLoad(e);
+    if (r) keepRatio(it, r);
+    else if (!ratioMemory.has(it.uri)) Image.getSize(src, (w, h) => keepRatio(it, w > 0 && h > 0 ? w / h : 0), () => undefined);
+  };
   // 從單張看圖按 ✕ 回到縮圖清單：自動捲到剛剛那張照片的位置，不跳回最上面（杜杜龍 2026-11-25）。
   const scroller = useRef<ScrollViewInstance | null>(null);
   const focused = useRef(false);
   useEffect(() => {
     if (focused.current || current < 0 || !list.length || cell <= 0 || (embedded && !boxW)) return;
     focused.current = true;
-    const y = Math.max(0, Math.floor(current / cols) * (cell + gap) - Math.round(cell * 0.6));
+    // 一列一張時每張高度不同：把前面每張的高度加起來。
+    const y = single ? list.slice(0, current).reduce((t, it) => t + boxOf(it).h + gap, 0) : Math.max(0, Math.floor(current / cols) * (cell + gap) - Math.round(cell * 0.6));
     const t = setTimeout(() => scroller.current?.scrollTo({ y, animated: false }), 30);
     return () => clearTimeout(t);
   }, [current, list.length, cols, cell, boxW]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -132,10 +168,12 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
         )}
       </View>
       {extra && !sel ? <View style={{ paddingHorizontal: embedded ? 0 : 16, paddingBottom: 8 }}>{extra}</View> : null}
-      <ScrollView ref={scroller} {...pinchProps} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
+      <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
         {list.map((it, i) => {
           const on = !!sel?.has(i);
-          return (
+          const box = single ? boxOf(it) : { w: cell, h: cell };
+          const src = thumb(resolveUrl(it.uri), cell < 100 ? cell : Math.max(320, cell));
+          const tile = (
             <Pressable
               key={`${it.id ?? it.uri}-${i}`}
               accessibilityRole="button"
@@ -144,9 +182,9 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
               onPress={() => (Date.now() - pinchedAt.current < 600 ? undefined : sel ? toggle(i) : onPick(i))}
               onLongPress={() => (Date.now() - pinchedAt.current < 600 || pinch.current ? undefined : sel ? toggle(i) : setSel(new Set([i])))}
               delayLongPress={350}
-              style={[{ width: cell, height: cell, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
+              style={[{ width: box.w, height: box.h, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
             >
-              <Image source={{ uri: thumb(resolveUrl(it.uri), cell < 100 ? cell : Math.max(320, cell)) }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={cols === 1 ? "contain" : "cover"} accessibilityIgnoresInvertColors />
+              <Image source={{ uri: src }} onLoad={(e) => onLoaded(it, src, e)} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors />
               {i === current && !sel ? <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderColor: ink.themed ? ink.icon : "#fff" }]} pointerEvents="none" /> : null}
               {sel ? (
                 <View style={[styles.mark, on && { backgroundColor: "#2e7d32", borderColor: "#2e7d32" }]} pointerEvents="none">
@@ -154,6 +192,14 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
                 </View>
               ) : null}
             </Pressable>
+          );
+          // 一列一張：外面包一層整列寬度，照片比畫面窄時（平板、電腦的直式照片）置中，也不會和下一張擠在同一列。
+          return single ? (
+            <View key={`${it.id ?? it.uri}-${i}`} style={{ width: cell, alignItems: "center" }}>
+              {tile}
+            </View>
+          ) : (
+            tile
           );
         })}
       </ScrollView>
