@@ -75,7 +75,7 @@ if (files["/index.html"]) {
     '<link rel="manifest" href="/manifest.webmanifest"/>',
     '<meta name="theme-color" content="#2F5D3A"/>',
     '<meta name="apple-mobile-web-app-capable" content="yes"/>',
-    '<meta name="apple-mobile-web-app-title" content="寰宇行動大學"/>',
+    '<meta name="apple-mobile-web-app-title" content="寰宇大學"/>',
     // 一般網址分享到 LINE 等的預設預覽（短網址的預覽由 Worker 依內容替換，見 src/og.ts）。
     '<meta name="description" content="寰宇行動大學"/>',
     '<meta property="og:site_name" content="寰宇行動大學"/>',
