@@ -19,7 +19,7 @@ export function useSeriesSettings() {
       /** 系列顯示的名稱（有設定標題就用標題）。 */
       titleOf: (series: string) => map.get(series)?.title?.trim() || series,
       /** 上拉選單的標題用日期或教材名稱、梯次排序方向（預設：日期、遞減＝最新在上）。 */
-      sheetOf: (series: string) => ({ title: map.get(series)?.sheetTitle ?? "date", order: map.get(series)?.sheetOrder ?? "desc", strip: map.get(series)?.sheetStrip ?? "" }) as { title: "date" | "name"; order: "desc" | "asc"; strip: string },
+      sheetOf: (series: string) => ({ title: map.get(series)?.sheetTitle ?? "date", order: map.get(series)?.sheetOrder ?? "desc", strip: map.get(series)?.sheetStrip ?? "" }) as { title: "date" | "month" | "name"; order: "desc" | "asc"; strip: string },
       /** 系列的指導單位（空字串＝沒設定）。 */
       guidanceOf: (series: string) => map.get(series)?.guidanceUnit ?? "",
       /** 系列的主辦單位（空字串＝沒設定，教材卡各自設定；杜杜龍 2026-12-08）。 */

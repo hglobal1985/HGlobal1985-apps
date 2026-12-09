@@ -125,7 +125,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       if (!series) return fail(400, "invalid_request", "請指定系列");
       const title = body.title === undefined ? undefined : String(body.title).trim().slice(0, 60);
       const show = body.showInAll === undefined ? undefined : body.showInAll === true ? 1 : 0;
-      const sheetTitle = body.sheetTitle === "name" ? "name" : body.sheetTitle === "date" ? "date" : undefined;
+      const sheetTitle = body.sheetTitle === "name" || body.sheetTitle === "month" || body.sheetTitle === "date" ? body.sheetTitle : undefined;
       const sheetOrder = body.sheetOrder === "asc" ? "asc" : body.sheetOrder === "desc" ? "desc" : undefined;
       const childUrl = body.childUrl === "year" || body.childUrl === "month" || body.childUrl === "day" || body.childUrl === "number" ? body.childUrl : undefined;
       // 系列的指導單位：只有「寰宇總部」或空字串（不管）。

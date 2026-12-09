@@ -103,7 +103,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "month" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -220,8 +220,9 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>
                   <AppText variant="callout">上拉選單的標題</AppText>
-                  <SegmentTabs options={[{ key: "date" as const, label: "日期" }, { key: "name" as const, label: "教材名稱" }]} value={sheetOpt.title} onChange={(v) => saveSettings({ sheetTitle: v }, v === "date" ? "標題改用日期" : "標題改用教材名稱")} />
-                  <AppText variant="caption" tone="muted">選日期時，日期固定一列，太長會自動縮小字體。</AppText>
+                  {/* 三選一（杜杜龍 2026-12-09：和「子課程網址末端」的年月／年月日同一套說法） */}
+                  <SegmentTabs options={[{ key: "date" as const, label: "年月日" }, { key: "month" as const, label: "年月" }, { key: "name" as const, label: "教材名稱" }]} value={sheetOpt.title} onChange={(v) => saveSettings({ sheetTitle: v }, v === "date" ? "標題改用活動年月日" : v === "month" ? "標題改用活動年月" : "標題改用教材名稱")} />
+                  <AppText variant="caption" tone="muted">年月日：例如 2026/11/15（多天活動顯示起訖）；年月：例如 2026年11月。日期固定一列，太長會自動縮小字體。</AppText>
                 </View>
                 <Field label="上拉選單要移除的文字（例如系列名稱；多個用「、」分開）" value={stripDraft ?? sheetOpt.strip} onChange={setStripDraft} placeholder="例如：海外旅遊特攻營" />
                 {stripDraft !== null && stripDraft.trim() !== sheetOpt.strip ? <Button label="儲存移除文字" disabled={busy} onPress={() => saveSettings({ sheetStrip: stripDraft.trim() }, "已儲存").then(() => setStripDraft(null))} fullWidth /> : null}
