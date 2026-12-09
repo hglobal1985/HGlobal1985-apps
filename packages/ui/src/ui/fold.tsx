@@ -27,7 +27,22 @@ export function Fold({ title, right, children, defaultOpen = false, card = true 
   );
 }
 
+/**
+ * 展開後「下一層」的內容外框（杜杜龍 2026-12-09：統計分析「進階統計」展開後底下一層和上一層長得一模一樣，會錯亂）：
+ * 左邊一條綠色直線＋往右縮排，一眼看出「這些是上面那一列裡面的東西」；巢狀幾層就縮幾層。
+ * 可展開的標題列打開時，請搭配 `foldHeadOpen(c)` 讓標題列變淡綠底、綠框，和底下的直線同一個顏色。
+ */
+export function FoldNest({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  return <View style={[styles.nest, { borderLeftColor: c.accent }]}>{children}</View>;
+}
+/** 已展開的標題列樣式：淡綠底＋綠框（和 `FoldNest` 的直線同色）。 */
+export function foldHeadOpen(c: { accent: string; accentSoft: string }) {
+  return { backgroundColor: c.accentSoft, borderColor: c.accent, borderWidth: 2 };
+}
+
 const styles = StyleSheet.create({
+  nest: { borderLeftWidth: 3, marginLeft: space.sm, paddingLeft: space.sm, gap: space.sm },
   card: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56 },
   body: { gap: space.md, paddingBottom: space.md },
