@@ -21,7 +21,7 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
-  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds] = await Promise.all([
+  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds, customRows] = await Promise.all([
     ctx.db
       .prepare("SELECT cm.owner_kind AS ok, cm.scope AS scope, cm.center_key AS ck, cm.owner_key AS k, COUNT(*) AS n, (SELECT GROUP_CONCAT(r2_key, '|') FROM (SELECT x.r2_key FROM cover_media x WHERE x.kind = 'image' AND x.owner_kind = cm.owner_kind AND x.scope = cm.scope AND COALESCE(x.center_key, '') = COALESCE(cm.center_key, '') AND x.owner_key = cm.owner_key ORDER BY x.position LIMIT 4)) AS thumbs FROM cover_media cm GROUP BY cm.owner_kind, cm.scope, cm.center_key, cm.owner_key")
       .all<G>(),
@@ -34,6 +34,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     personAlbum(ctx.db),
     // 中心課表（杜杜龍 2026-12-09：相簿多一個「中心課表」類別，中心頁「課表」分頁的連結開到這裡）：新月份在前。
     ctx.db.prepare("SELECT center_key AS ck, MAX(center_label) AS label, COUNT(*) AS n, (SELECT GROUP_CONCAT(image_key || '#' || version, '|') FROM (SELECT x.image_key, x.version FROM center_schedules x WHERE x.center_key = s.center_key ORDER BY x.ym DESC LIMIT 4)) AS thumbs FROM center_schedules s GROUP BY center_key").all<{ ck: string; label: string; n: number; thumbs: string | null }>(),
+    // 自建相簿（杜杜龍 2026-12-09）
+    ctx.db.prepare("SELECT id, parent, name, center_key, created_at FROM custom_albums").all<CustomAlbumRow>(),
   ]);
   const rights = ctx.session ? await rightsOf(ctx) : null;
   const label = new Map(arts.results.map((a) => [a.center_key, a.center_label]));
@@ -45,10 +47,12 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     return l && l.locked ? { locked: true, lockReason: l.lines.join("、") || "沒有權限進入這個相簿" } : { locked: false };
   };
   const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], person: [], schedule: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
+  const customStat = new Map<string, { count: number; thumb: string | null; thumbs: string[] }>();
   for (const r of rows.results) {
     const thumbs = r.thumbs ? r.thumbs.split("|").map((k) => pubUrl(k, 0)) : [];
     const base = { count: r.n, thumb: thumbs[0] ?? null, thumbs };
-    if (r.ok === "center" && r.ck) {
+    if (r.ok === "course" && customAlbumIdOfKey(r.k)) customStat.set(r.k, base);
+    else if (r.ok === "center" && r.ck) {
       const title = label.get(r.ck) ?? r.ck;
       const scope: CoverScope = r.scope === "edm" ? "edm" : "cover";
       const canEdit = !!rights && (rights.admin || (!!rights.center && centerKey(rights.center.label) === r.ck && (rights.staff || !!rights.editor?.editOthers)));
@@ -86,16 +90,41 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
         if (eff && elig.get(eff) === true && !f.locked && f.kind !== "person" && f.kind !== "schedule") f.canEdit = true;
       }
   }
+  // 自建相簿（杜杜龍 2026-12-09）：超級管理員可在相簿首頁、任何類別、任何相簿裡新增（可多層）；中心的相簿（EDM、封面照片、課表）裡，該中心能管理相片的人也可以新增。
+  const superAdmin = !!ctx.session?.roles.includes("super_admin");
+  const manages = (ck: string | null) => customAlbumManages(superAdmin, rights, ck);
+  for (const list of Object.values(groups))
+    for (const f of list) if (manages(folderCenterKey(f.id))) f.canAddAlbum = true;
+  const known = new Map(Object.values(groups).flatMap((l) => l.map((f) => [f.id, f] as const)));
+  const customs: AlbumFolder[] = customRows.results.map((a) => {
+    const st = customStat.get(CUSTOM_ALBUM_PREFIX + a.id);
+    const m = manages(a.center_key);
+    return { id: `album:${a.id}`, kind: "album", key: CUSTOM_ALBUM_PREFIX + a.id, title: a.name, groupId: "album", parent: customParentId(a), count: st?.count ?? 0, thumb: st?.thumb ?? null, thumbs: st?.thumbs ?? [], locked: false, canEdit: m, ...(m ? { canAddAlbum: true } : {}) };
+  });
+  const customById = new Map(customs.map((c) => [c.id, c]));
+  for (const c of customs) {
+    // 往上找到第一個不是自建相簿的位置：上層資料夾鎖住＝這裡也鎖；上層資料夾已經不在（例如照片都刪光）＝改放到它的類別裡，不會找不到。
+    let p = c.parent ?? "";
+    for (let i = 0; i < 20 && customById.has(p); i++) p = customById.get(p)!.parent ?? "";
+    const host = known.get(p);
+    if (host?.locked) Object.assign(c, { locked: true, lockReason: host.lockReason });
+    if (p && !p.startsWith("group:") && !host && !customById.has(c.parent ?? "") && c.parent === p) c.parent = `group:${folderGroupOf(p)}`;
+  }
+  // 沒有照片（含底下各層）的自建相簿，只給能管理的人看（其他人看到空相簿沒有用）。
+  const kids = new Map<string, AlbumFolder[]>();
+  for (const c of customs) kids.set(c.parent ?? "", [...(kids.get(c.parent ?? "") ?? []), c]);
+  const deep = (c: AlbumFolder, d = 0): number => c.count + (d > 20 ? 0 : (kids.get(c.id) ?? []).reduce((n, k) => n + deep(k, d + 1), 0));
+  const shown = customs.filter((c) => c.canEdit || deep(c) > 0);
   const sort = (a: AlbumFolder, b: AlbumFolder) => b.count - a.count || a.title.localeCompare(b.title, "zh-Hant");
   const defs: [string, string][] = [["edm", "中心 EDM"], ["schedule", "中心課表"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["person", "人物封面照"], ["recipe", "食譜"]];
   const order = cfg.albumOrder ?? [];
   const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 100 + defs.findIndex((d) => d[0] === id));
   const out = defs
     .map(([id, l]) => ({ id, label: l, folders: groups[id]!.sort(sort) }))
-    .filter((g) => g.folders.length)
+    .filter((g) => g.folders.length || shown.some((c) => c.parent === `group:${g.id}`))
     .sort((a, b) => pos(a.id) - pos(b.id));
   const orderAll = [...out.map((g) => g.id), "recipe"].sort((a, b) => pos(a) - pos(b)); // 食譜專區不是照片資料夾，但和其他類別一起排順序
-  return { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0), groups: out, order: orderAll };
+  return { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + c.count, 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true } : {}) };
 }
 /** 全站 AI 辨識（文字 OCR、場景）還沒處理的張數與預估完成時間（圖片資訊「藍字」區給所有人看；杜杜龍 2026-11-26）。速度取最近 3 小時實際完成的張數。 */
 export async function aiQueueInfo(db: D1Database, edm: boolean): Promise<{ pending: number; perHour: number; etaMin: number | null; quotaOut: boolean; sceneOn: boolean; ocrOn: boolean }> {
@@ -232,6 +261,7 @@ export async function albumRefOf(db: D1Database, kind: CoverMediaKind, key: stri
     return { folderId: `center:${centerKey(key)}:${sc}`, groupId: sc };
   }
   if (kind === "series") return { folderId: `series:${key}`, groupId: "series" };
+  if (customAlbumIdOfKey(key)) return { folderId: `album:${customAlbumIdOfKey(key)}`, groupId: "album", blockOff: true }; // 自建相簿：不套用獎銜上傳權限（blockOff 讓 albumRankAllows 一律不放行）
   const blk = await db.prepare("SELECT l.course_id, c.block_photos FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND l.kind = 'section'").bind(key).first<{ course_id: string; block_photos: number }>();
   if (blk) return { folderId: `block:${key}`, groupId: blk.course_id === (await treasureCourseId(db).catch(() => null)) ? "treasure" : "block", blockOff: blk.block_photos !== 1 };
   return { folderId: `course:${key}`, groupId: "course" };
@@ -328,6 +358,55 @@ export async function recipeDetail(ctx: Ctx, row: RecipeRow): Promise<RecipeDeta
   const shortPath = row.number && row.status === "published" ? recipeShortPath((await recipePrefixes(ctx.db)).cur, row.number) : null;
   return { authorCenter: row.author_center_label, admin: !!ctx.session?.roles.includes("super_admin"), id: row.id, number: row.number, shortPath, title: row.title, categoryId: row.category_id, categoryName: cat?.name ?? "", body: row.body, status: row.status, authorName: row.author_name, updatedAt: row.updated_at, canEdit: manager || (mine && row.status !== "published"), manager };
 }
+// ---------- 自建相簿（杜杜龍 2026-12-09「新增相簿」） ----------
+/**
+ * 照片存在 cover_media：owner_kind course、owner_key＝`alb:`＋相簿編號（和食譜照片 `rcp:` 同一套做法：上傳、壓縮、看圖、刪除、AI 辨識全部共用）。
+ * 誰能新增、改名、刪除、上傳：只有超級管理員；中心底下的相簿（parent 是中心的 EDM／封面照片／課表，或它們底下的自建相簿）另外開放給該中心能管理相片的人
+ * （總部、自己中心的會長與音控、可改別人課程的小編＝和中心 EDM、封面照片同一批人）。相簿「上傳權限」的獎銜設定不套用在自建相簿。
+ */
+export const CUSTOM_ALBUM_PREFIX = "alb:";
+export const CUSTOM_ALBUM_NAME_MAX = 30;
+export const customAlbumIdOfKey = (k: string | null | undefined): string | null => (k && k.startsWith(CUSTOM_ALBUM_PREFIX) ? k.slice(CUSTOM_ALBUM_PREFIX.length) : null);
+export type CustomAlbumRow = { id: string; parent: string; name: string; center_key: string | null; created_at: string };
+/** 中心資料夾 id 裡的中心鍵（center:鍵:儲存區、schedule:鍵）；其他資料夾回 null。 */
+export function folderCenterKey(id: string): string | null {
+  const c = /^center:(.+):(edm|cover)$/.exec(id);
+  if (c) return c[1]!;
+  const s = /^schedule:(.+)$/.exec(id);
+  return s ? s[1]! : null;
+}
+/** 資料夾 id 所屬的大類別（上層資料夾不見時，自建相簿改放到這個類別）。 */
+export function folderGroupOf(id: string): string {
+  const c = /^center:.+:(edm|cover)$/.exec(id);
+  if (c) return c[1]!;
+  const k = id.split(":")[0]!;
+  return k === "block" || k === "course" || k === "series" || k === "person" || k === "schedule" ? k : "course";
+}
+export function customAlbumManages(superAdmin: boolean, rights: Awaited<ReturnType<typeof rightsOf>> | null, ck: string | null): boolean {
+  if (superAdmin) return true;
+  if (!ck || !rights) return false;
+  return rights.admin || (!!rights.center && centerKey(rights.center.label) === ck && (rights.staff || !!rights.editor?.editOthers));
+}
+/** 存進資料表的 parent：中心資料夾只存儲存區（center:edm、center:cover、schedule），中心鍵另存 center_key（中心改名時 center-reconcile 一起換）。 */
+export const customParentId = (r: { parent: string; center_key: string | null }): string =>
+  r.center_key && (r.parent === "center:edm" || r.parent === "center:cover") ? `center:${r.center_key}:${r.parent.slice(7)}` : r.center_key && r.parent === "schedule" ? `schedule:${r.center_key}` : r.parent;
+/** 畫面上的位置（相簿首頁 ''、group:類別、資料夾 id）→ 資料表的 parent 與所屬中心。 */
+export async function customParentOf(db: D1Database, ref: string): Promise<{ parent: string; centerKey: string | null }> {
+  const ck = folderCenterKey(ref);
+  if (ck) return { parent: ref.startsWith("schedule:") ? "schedule" : `center:${ref.slice(ref.lastIndexOf(":") + 1)}`, centerKey: ck };
+  const a = /^album:([\w-]{1,40})$/.exec(ref);
+  if (a) {
+    const row = await db.prepare("SELECT center_key FROM custom_albums WHERE id = ?").bind(a[1]).first<{ center_key: string | null }>();
+    return { parent: ref, centerKey: row?.center_key ?? null };
+  }
+  return { parent: ref, centerKey: null };
+}
+export async function requireCustomAlbumEdit(ctx: Ctx, id: string): Promise<{ s: Session; row: CustomAlbumRow }> {
+  const s = requireMember(ctx);
+  const row = (await ctx.db.prepare("SELECT id, parent, name, center_key, created_at FROM custom_albums WHERE id = ?").bind(id).first<CustomAlbumRow>()) ?? fail(404, "not_found", "找不到這個相簿");
+  if (!customAlbumManages(s.roles.includes("super_admin"), await rightsOf(ctx), row.center_key)) fail(403, "forbidden", row.center_key ? "只有這個中心能管理相片的人可以修改這個相簿" : "只有超級管理員可以修改這個相簿");
+  return { s, row };
+}
 /** 這次請求要管理的封面（含權限檢查）：中心＝能編輯該中心封面的人；系列＝超級管理員；課程＝有該課程修改權的人。 */
 export async function requireCoverOwner(ctx: Ctx, fromBody = false) {
   const base = ctx;
@@ -374,7 +453,9 @@ export async function requireCoverOwnerBase(ctx: Ctx, fromBody = false): Promise
   }
   const s = requireMember(ctx);
   const rid = recipeIdOfKey(key);
-  if (rid) await requireRecipeEdit(ctx, rid); // 食譜照片（杜杜龍 2026-11-26）：管理者，或投稿者自己在草稿／待審核時
+  const aid = customAlbumIdOfKey(key);
+  if (aid) await requireCustomAlbumEdit(ctx, aid); // 自建相簿（杜杜龍 2026-12-09）
+  else if (rid) await requireRecipeEdit(ctx, rid); // 食譜照片（杜杜龍 2026-11-26）：管理者，或投稿者自己在草稿／待審核時
   else await requireCourseArt(ctx, s, await courseOfCoverKey(ctx.db, key));
   return { s, kind, lookup: key, centerKey: null, ownerKey: key, scope };
 }
@@ -404,6 +485,7 @@ export async function requireCoverRowOwnerBase(ctx: Ctx, row: CoverRow): Promise
     const mine = rights.center && row.center_key === centerKey(rights.center.label);
     if (!rights.admin && !(mine && (rights.staff || rights.editor?.editOthers))) fail(403, "forbidden", "只能修改自己中心的封面");
   } else if (row.owner_kind === "series") requireSuperAdmin(ctx);
+  else if (customAlbumIdOfKey(row.owner_key)) await requireCustomAlbumEdit(ctx, customAlbumIdOfKey(row.owner_key)!);
   else if (recipeIdOfKey(row.owner_key)) await requireRecipeEdit(ctx, recipeIdOfKey(row.owner_key)!);
   else await requireCourseArt(ctx, s, await courseOfCoverKey(ctx.db, row.owner_key));
   return s;
