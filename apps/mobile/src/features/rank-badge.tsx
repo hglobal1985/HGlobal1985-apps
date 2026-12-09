@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View } from "react-native";
 import { resolveUrl } from "@/api/client";
 
-/** 徽章高度：92（杜杜龍 2026-11-14：48→72→108，再縮小 15% 到 92）。要改大小只改這裡，閃光球大小會跟著縮放。 */
-export const BADGE_SIZE = 92;
+/**
+ * 獎章本體高度：全站唯一一個尺寸＝頭像高度 56（杜杜龍 2026-12-09「三款都太大、沒有置中」：首頁、我、認識他、人物清單一律一樣大）。
+ * 歷史：2026-11-14 48→72→108→92；人物清單另用 70。要改大小只改這裡，閃光球大小會跟著縮放。
+ */
+export const BADGE_SIZE = 56;
 /** 舊平面版（380×720）的寬度；中央沒給尺寸時的備援，也是會員抬頭預留的最小寬度。 */
 export const BADGE_W = Math.round((BADGE_SIZE * 380) / 720);
 
@@ -19,7 +22,7 @@ export type BadgeBox = { w: number; h: number; img: { w: number; h: number; x: n
  * 本體高度一律是 base，寬度照本體比例；整張圖照原比例放大、往左上移，四周空白藏在外框外。不拉長、不壓扁、圖檔不裁切。
  * 本體太寬（2016 版的橫式橢圓）超過 maxW 時整個等比例縮小，以免擠掉旁邊的姓名。沒給尺寸就用舊的 380×720 直式比例、整張顯示。
  */
-export const BADGE_MAX_W = 110;
+export const BADGE_MAX_W = 84; // 2016 版橫式橢圓最寬 84（約 84×54），和直式的高度差不多，看起來一樣大
 export function badgeBox(art: BadgeArt | null | undefined, base = BADGE_SIZE, maxW = Math.round((BADGE_MAX_W * base) / BADGE_SIZE)): BadgeBox {
   if (!art || !(art.height > 0) || !(art.width > 0)) {
     const w = Math.round((base * 380) / 720);

@@ -148,7 +148,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       {/* 獎章放在最右邊（杜杜龍 2026-12-07 預覽圖） */}
       {member.rankBadge ? (
         <View style={{ transform: [{ scale }] }}>
-          <RankBadge url={member.rankBadge} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={AVATAR} />
+          <RankBadge url={member.rankBadge} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={Math.max(AVATAR, BADGE_SIZE)} />
         </View>
       ) : null}
       {avatarSheet}
