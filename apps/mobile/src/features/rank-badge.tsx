@@ -3,12 +3,15 @@ import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View 
 import { resolveUrl } from "@/api/client";
 
 /**
- * 獎章本體高度：全站唯一一個尺寸＝頭像高度 56（杜杜龍 2026-12-09「三款都太大、沒有置中」：首頁、我、認識他、人物清單一律一樣大）。
- * 歷史：2026-11-14 48→72→108→92；人物清單另用 70。要改大小只改這裡，閃光球大小會跟著縮放。
+ * 獎章尺寸（杜杜龍 2026-12-09 第二次調整）：**三套樣式一律「寬度」一樣大**——獎章本體寬度全站唯一一個 `BADGE_WIDTH`，
+ * 首頁、我、認識他、人物清單都一樣，放在同寬的欄位裡左右置中，整排對齊同一條中線。
+ * 高度照本體比例（窄長的鑽石比較高、扁寬的 2016 橢圓比較矮）；極少數特別高的（平面版皇冠大使約 2 倍高）超過 `BADGE_MAX_H` 時整個等比例縮小。
+ * 歷史：2026-11-14 高 92；2026-12-08 人物清單高 70；2026-12-09 先改「高度一樣 56」，杜杜龍看了說扁寬的看起來大很多，改成寬度一樣。
  */
-export const BADGE_SIZE = 56;
-/** 舊平面版（380×720）的寬度；中央沒給尺寸時的備援，也是會員抬頭預留的最小寬度。 */
-export const BADGE_W = Math.round((BADGE_SIZE * 380) / 720);
+export const BADGE_WIDTH = 48;
+export const BADGE_MAX_H = 80;
+/** 舊名稱：抬頭預留的寬度＝獎章欄位寬度。 */
+export const BADGE_W = BADGE_WIDTH;
 
 /** 中央給的徽章尺寸：width×height 是整張圖，top／bottom／left／right 是圖案本體的上下左右緣（左右緣 2026-12-09.13 起才有）。ref 不再使用。 */
 export type BadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; ref?: number };
@@ -17,16 +20,14 @@ export type BadgeArt = { width: number; height: number; top: number; bottom: num
 export type BadgeBox = { w: number; h: number; img: { w: number; h: number; x: number; y: number } };
 
 /**
- * 徽章的顯示大小（串接指令 2026-12-09.13，杜杜龍 2026-12-09 選做法 A）：**只顯示獎章本體、每個一樣大**。
- * 各張圖四周的透明空白不一樣多（實拍版 18% 銅章 685×685 裡本體只佔中間），所以外框＝本體（left～right、top～bottom），
- * 本體高度一律是 base，寬度照本體比例；整張圖照原比例放大、往左上移，四周空白藏在外框外。不拉長、不壓扁、圖檔不裁切。
- * 本體太寬（2016 版的橫式橢圓）超過 maxW 時整個等比例縮小，以免擠掉旁邊的姓名。沒給尺寸就用舊的 380×720 直式比例、整張顯示。
+ * 徽章的顯示大小（串接指令 2026-12-09.13 只顯示獎章本體）：外框＝本體（left～right、top～bottom），**本體寬度一律是 width**，高度照本體比例；
+ * 超過 maxH 就整個等比例縮小。整張圖照原比例放大、往左上移，四周空白藏在外框外。不拉長、不壓扁、圖檔不裁切。沒給尺寸就用舊的 380×720 直式比例、整張顯示。
  */
-export const BADGE_MAX_W = 84; // 2016 版橫式橢圓最寬 84（約 84×54），和直式的高度差不多，看起來一樣大
-export function badgeBox(art: BadgeArt | null | undefined, base = BADGE_SIZE, maxW = Math.round((BADGE_MAX_W * base) / BADGE_SIZE)): BadgeBox {
+export function badgeBox(art: BadgeArt | null | undefined, width = BADGE_WIDTH, maxH = Math.round((BADGE_MAX_H * width) / BADGE_WIDTH)): BadgeBox {
   if (!art || !(art.height > 0) || !(art.width > 0)) {
-    const w = Math.round((base * 380) / 720);
-    return { w, h: base, img: { w, h: base, x: 0, y: 0 } };
+    const h = Math.min(maxH, Math.round((width * 720) / 380));
+    const w = Math.round((h * 380) / 720);
+    return { w, h, img: { w, h, x: 0, y: 0 } };
   }
   const okY = art.bottom > art.top && art.top >= 0 && art.bottom <= art.height;
   const t = okY ? art.top : 0;
@@ -34,8 +35,8 @@ export function badgeBox(art: BadgeArt | null | undefined, base = BADGE_SIZE, ma
   const okX = typeof art.left === "number" && typeof art.right === "number" && art.right > art.left && art.left >= 0 && art.right <= art.width;
   const l = okX ? art.left! : 0;
   const r = okX ? art.right! : art.width;
-  let k = base / (b - t);
-  if ((r - l) * k > maxW) k = maxW / (r - l);
+  let k = width / (r - l);
+  if ((b - t) * k > maxH) k = maxH / (b - t);
   return { w: Math.max(1, Math.round((r - l) * k)), h: Math.max(1, Math.round((b - t) * k)), img: { w: art.width * k, h: art.height * k, x: -l * k, y: -t * k } };
 }
 
@@ -85,7 +86,7 @@ function Spark({ cx, cy, size, delay, period, still }: { cx: number; cy: number;
  * 獎銜徽章圖＋星星般閃爍的閃光球：在徽章圖案上，幾顆小星形光球此起彼落地亮起、旋轉、淡出。
  * 系統開啟「減少動態效果」時只顯示靜態徽章。
  */
-export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url: string; label?: string | null; art?: BadgeArt | null; layoutHeight?: number }) {
+export function RankBadge({ url, label, art, layoutHeight = BADGE_WIDTH }: { url: string; label?: string | null; art?: BadgeArt | null; layoutHeight?: number }) {
   const [failed, setFailed] = useState(false);
   const breathe = useRef(new Animated.Value(0)).current;
   const [still, setStill] = useState(false);
@@ -115,10 +116,11 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
   if (failed) return null;
   const K = h / 72; // 閃光球的大小以 72 高為基準，隨徽章等比縮放
   return (
-    // 外層只佔 layoutHeight 的高度（會員抬頭傳 48＝頭像高度，所以徽章放大後上下間距不變）；徽章本體（BADGE_SIZE 高）置中，上下溢出到外面。
+    // 欄位寬度固定、獎章左右上下置中；外框高度＝max(layoutHeight, 獎章高)，不溢出、不被切掉。
     // 外框＝獎章本體（四周透明空白藏起來），垂直置中。
-    <View style={{ width: w, height: layoutHeight, overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
-      <Animated.View style={{ width: w, height: h, position: "absolute", top: (layoutHeight - h) / 2, transform: [{ scale }] }}>
+    // 欄位寬度固定 BADGE_WIDTH、獎章左右置中（杜杜龍 2026-12-09：整排對齊同一條中線）；高度至少 layoutHeight，比它高就撐開，不再溢出被切掉。
+    <View style={{ width: Math.max(w, BADGE_WIDTH), height: Math.max(layoutHeight, h), overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
+      <Animated.View style={{ width: w, height: h, transform: [{ scale }] }}>
         <BadgeBody url={url} box={box} onError={() => setFailed(true)} style={CONTRAST_FILTER} />
         {!still ? SPARKS.map((s, i) => <Spark key={i} cx={s.x * w} cy={s.y * h} size={s.size * K} delay={s.delay} period={s.period} still={still} />) : null}
       </Animated.View>
@@ -128,14 +130,14 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_SIZE }: { url:
 
 /**
  * 靜態獎章圖（杜杜龍 2026-12-08：課程頁「人物」清單右側的獎章，**不要動畫**——沒有呼吸、沒有閃光球）。
- * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；height＝獎章本體的高度，大小照 `badgeBox`（只顯示本體、寬度照本體比例）。圖讀不到就不顯示。
+ * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；width＝獎章本體的寬度（預設全站統一），放在同寬欄位裡置中，大小照 `badgeBox`。圖讀不到就不顯示。
  */
-export function StaticRankBadge({ url, height, label, art, maxWidth }: { url: string; height: number; label?: string | null; art?: BadgeArt | null; /** 最寬多少（橫式的圖等比例縮小）；不給就照 BADGE_MAX_W 的比例。 */ maxWidth?: number }) {
+export function StaticRankBadge({ url, width = BADGE_WIDTH, label, art, maxHeight }: { url: string; /** 獎章本體寬度（預設全站統一的 BADGE_WIDTH）。 */ width?: number; label?: string | null; art?: BadgeArt | null; /** 最高多少（特別高的圖等比例縮小）；不給就照 BADGE_MAX_H 的比例。 */ maxHeight?: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"}>
-      <BadgeBody url={url} box={badgeBox(art, height, maxWidth)} onError={() => setFailed(true)} />
+    <View accessible accessibilityRole="image" accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"} style={{ width, alignItems: "center", justifyContent: "center" }}>
+      <BadgeBody url={url} box={badgeBox(art, width, maxHeight)} onError={() => setFailed(true)} />
     </View>
   );
 }

@@ -5,7 +5,7 @@ import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { seniorityText } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { BADGE_SIZE, StaticRankBadge } from "@/features/rank-badge";
+import { StaticRankBadge } from "@/features/rank-badge";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { AppText, EmptyState, ErrorView, GuestGate, LoadingView } from "@/ui";
@@ -89,8 +89,8 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
                 </AppText>
               ) : null}
             </View>
-            {/* 獎章和首頁、我、認識他同一個尺寸 BADGE_SIZE（杜杜龍 2026-12-09），靠右、上下置中，不超出這一列。 */}
-            {p.rankBadge ? <View style={{ alignSelf: "center", justifyContent: "center" }}><StaticRankBadge url={p.rankBadge} height={BADGE_SIZE} label={p.rankName} art={p.rankBadgeArt} /></View> : null}
+            {/* 獎章和首頁、我、認識他同一個寬度（BADGE_WIDTH，杜杜龍 2026-12-09），放在同寬欄位裡左右置中、上下置中，整排對齊同一條中線。 */}
+            {p.rankBadge ? <View style={{ alignSelf: "center", justifyContent: "center" }}><StaticRankBadge url={p.rankBadge} label={p.rankName} art={p.rankBadgeArt} /></View> : null}
           </Pressable>
         );
       })}
