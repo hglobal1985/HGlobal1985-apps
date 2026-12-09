@@ -185,7 +185,14 @@ export default function ScheduleProgressScreen() {
         </>
       ) : (
         <>
-          {years.length > 1 ? <SegmentTabs options={years.map((y) => ({ key: String(y), label: `${y} 年` }))} value={String(year)} onChange={(k) => setYearPick(Number(k))} /> : <AppText variant="headline">{year} 年</AppText>}
+          {/* 年份多（新竹中心匯入 2007 年起的歷年課表後超過 20 年，杜杜龍 2026-12-09）：4 年以內用分段鈕，超過改下拉選單，手機上才不會擠成一團。 */}
+          {years.length > 4 ? (
+            <Select label="年份" value={String(year)} options={years.map((y) => ({ key: String(y), label: `${y} 年` }))} onChange={(k) => setYearPick(Number(k))} />
+          ) : years.length > 1 ? (
+            <SegmentTabs options={years.map((y) => ({ key: String(y), label: `${y} 年` }))} value={String(year)} onChange={(k) => setYearPick(Number(k))} />
+          ) : (
+            <AppText variant="headline">{year} 年</AppText>
+          )}
           <AppText variant="caption" tone="muted">
             每格是一個月（1～12 月），綠色＝有上傳課表，點綠色格子可以看那個月的課表。
           </AppText>
