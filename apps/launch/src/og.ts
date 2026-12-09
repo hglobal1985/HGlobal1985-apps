@@ -186,7 +186,7 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
     if (id) return recipeMeta(db, id, `${origin}${path}`, origin);
   }
   const short = /^\/([A-Za-z0-9-]{2,30})$/.exec(path);
-  if (short && !RESERVED_SLUGS.has(short[1]!.toLowerCase())) return shortLinkMeta(db, short[1]!, origin);
+  if (short && (short[1]!.toLowerCase() === HQ_SLUG || !RESERVED_SLUGS.has(short[1]!.toLowerCase()))) return shortLinkMeta(db, short[1]!, origin); // /hq＝寰宇總部中心頁（杜杜龍 2026-12-09）
   const courseUrl = /^\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{1,80})$/.exec(path);
   const first = courseUrl?.[1]?.toLowerCase() ?? "";
   if (courseUrl && (first === HQ_SLUG || !RESERVED_SLUGS.has(first)) && first !== "series") return courseUrlMeta(db, courseUrl[1]!, courseUrl[2]!, origin);
