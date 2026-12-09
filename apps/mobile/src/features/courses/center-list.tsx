@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { useAutoFold } from "./auto-fold";
 import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
 import { StyleSheet, View } from "react-native";
@@ -104,6 +105,7 @@ export function useHasFiles(courseIds: string[], cards?: readonly { id: string; 
 export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; only?: "list" | "files" }) {
   const { c } = useTheme();
   const { data, loading } = useCenterMaterials(courseIds);
+  const fold = useAutoFold(); // 綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
   if (loading && !data) return <LoadingLadybug />;
   const files = only === "files";
   const items = (data?.items ?? []).filter((m) => !!m.download === files);
@@ -132,11 +134,11 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
   const desc = (x: string, y: string) => (y > x ? 1 : y < x ? -1 : 0);
   const ordered = [...kept, ...byCourse.values()].sort((x, y) => desc(x.latest, y.latest));
   return (
-    <View style={{ gap: space.sm }}>
+    <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
       {ordered.map((g, gi) => (
         <Card key={gi} style={LIST_CARD}>
-          <ListSection title={g.title} count={g.items.length} actions={<SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
-          {g.items.map((m) => {
+          <ListSection title={g.title} count={g.items.length} open={fold.isOpen(`${g.courseId}|${g.blockId ?? ""}`)} onToggle={() => fold.toggle(`${g.courseId}|${g.blockId ?? ""}`)} actions={<SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
+          {fold.isOpen(`${g.courseId}|${g.blockId ?? ""}`) && g.items.map((m) => {
             return (
               <CompactRow
                 key={m.id}

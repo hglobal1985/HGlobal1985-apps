@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { useAutoFold } from "./auto-fold";
 import type { CourseDetail, Lesson } from "@/api/client";
 import { space } from "@/theme/tokens";
 import { Card } from "@/ui";
@@ -43,6 +44,8 @@ export function downloadItems(course: CourseDetail): Lesson[] {
  */
 export function DownloadList({ course, onBlockedPress, markLesson }: { course: CourseDetail; onBlockedPress?: () => void; /** 列表「檔案」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string }) {
   const keep = new Set(downloadItems(course).map((l) => l.id));
+  // 綠色標題列：一頁放得下全部展開、放不下全部收起；要標金色那一列所在的區塊一定展開（杜杜龍 2026-12-09，見 auto-fold.ts）。
+  const fold = useAutoFold((id) => !!markLesson && course.lessons.some((l, i) => l.id === markLesson && course.lessons.slice(0, i).reverse().find((x) => x.material && x.section)?.id === id));
   if (!keep.size) return null;
   const lead: Lesson[] = [];
   const blocks: { head: Lesson; items: Lesson[] }[] = [];
@@ -57,14 +60,14 @@ export function DownloadList({ course, onBlockedPress, markLesson }: { course: C
       .map((x) => x.l);
   const row = (l: Lesson) => markRow(l.id, markLesson, <MaterialRow key={l.id} course={course} lesson={l} listStyle onBlockedPress={onBlockedPress} />);
   return (
-    <View style={{ gap: space.sm }}>
+    <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
       {lead.length ? <Card style={LIST_CARD}>{byDate(lead).map(row)}</Card> : null}
       {blocks
         .filter((b) => b.items.length)
         .map((b) => (
           <Card key={b.head.id} style={LIST_CARD}>
-            <ListSection title={b.head.title} count={b.items.length} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />
-            {byDate(b.items).map(row)}
+            <ListSection title={b.head.title} count={b.items.length} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />
+            {fold.isOpen(b.head.id) ? byDate(b.items).map(row) : null}
           </Card>
         ))}
     </View>

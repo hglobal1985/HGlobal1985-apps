@@ -82,10 +82,22 @@ export const LIST_CARD = { paddingVertical: 0, paddingHorizontal: space.sm, gap:
  * 區塊（或課程）標題列（杜杜龍 2026-11-21 選定方案 C「淡綠標題列」）：整條淡綠底、貼齊卡片左右與上緣；左邊是教材數量的白底圓圈（綠字），
  * 接著區塊／課程名稱（綠色粗體、最多 2 行），右邊放 `actions`（加入我的清單＋分享，和下方每列的鈕一樣、沒有外框）。數量是 0 就淡化。
  */
-export function ListSection({ title, count, actions }: { title: string; count: number; actions?: ReactNode }) {
+/**
+ * 綠色標題列（分組標題）：有給 `onToggle` 時整條可點＝收起／展開這一組（杜杜龍 2026-12-09 永久，全站），右邊加箭頭；
+ * 預設展開或收起由 `useAutoFold`（auto-fold.ts）決定：一頁放得下全部展開、放不下全部收起。右側的加入清單／分享鈕照常可點。
+ * 收起時標題列四角都是圓角（整張卡只剩標題列）。
+ */
+export function ListSection({ title, count, actions, open = true, onToggle }: { title: string; count: number; actions?: ReactNode; open?: boolean; onToggle?: () => void }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.section, { backgroundColor: c.accentSoft }, count === 0 && fadedStyle]}>
+    <Pressable
+      disabled={!onToggle}
+      onPress={onToggle}
+      accessibilityRole={onToggle ? "button" : undefined}
+      accessibilityState={onToggle ? { expanded: open } : undefined}
+      accessibilityLabel={onToggle ? `${title}，${count} 個，${open ? "點一下收起" : "點一下展開"}` : undefined}
+      style={({ pressed }) => [styles.section, { backgroundColor: c.accentSoft }, !open && styles.sectionClosed, count === 0 && fadedStyle, pressed && { opacity: 0.8 }]}
+    >
       <View style={[styles.num, { backgroundColor: c.surface }]}>
         <Text style={[styles.numText, { color: c.accentText }]} {...({ dataSet: { noScale: "" } } as object)}>
           {count}
@@ -95,7 +107,8 @@ export function ListSection({ title, count, actions }: { title: string; count: n
         {title}
       </AppText>
       {actions ? <View style={styles.actions}>{actions}</View> : null}
-    </View>
+      {onToggle ? <Ionicons name={open ? "chevron-up" : "chevron-down"} size={20} color={c.accentText} /> : null}
+    </Pressable>
   );
 }
 
@@ -109,6 +122,7 @@ const styles = StyleSheet.create({
   chip: { height: 17, paddingHorizontal: 5, borderRadius: 9, justifyContent: "center" },
   chipText: { fontSize: 12, lineHeight: 17, fontWeight: "700" },
   section: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: -space.sm, paddingVertical: 6, paddingLeft: 16, paddingRight: space.sm, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  sectionClosed: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, marginBottom: 0 },
   num: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   numText: { fontSize: 13, fontWeight: "800" },
 });
