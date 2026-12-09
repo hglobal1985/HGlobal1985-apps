@@ -65,3 +65,23 @@ export function onAlbumBump(f: () => void): () => void {
   bumpSubs.add(f);
   return () => void bumpSubs.delete(f);
 }
+
+/**
+ * 相簿首頁＋的「新增食譜」（杜杜龍 2026-12-09：相簿首頁也要有＋）：相簿切到食譜類別，食譜區一打開就進新增畫面。
+ * requestNewRecipe() 由＋呼叫；相簿（lightbox-library）收到後切到食譜；食譜區（RecipeZone）用 takeNewRecipe() 取走這個請求。
+ */
+let newRecipe = false;
+const recipeSubs = new Set<() => void>();
+export function requestNewRecipe(): void {
+  newRecipe = true;
+  recipeSubs.forEach((f) => f());
+}
+export function onNewRecipe(f: () => void): () => void {
+  recipeSubs.add(f);
+  return () => void recipeSubs.delete(f);
+}
+export function takeNewRecipe(): boolean {
+  const v = newRecipe;
+  newRecipe = false;
+  return v;
+}

@@ -11,7 +11,7 @@ import { canCreateCourse } from "@/lib/roles";
 import { useSession } from "@/state/session";
 import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { albumCurrent, bumpAlbum, subscribeAlbumCurrent } from "@/lib/album-memory";
+import { albumCurrent, bumpAlbum, requestNewRecipe, subscribeAlbumCurrent } from "@/lib/album-memory";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -49,12 +49,22 @@ export function useCenterAddKinds(center: string): AddKind[] {
 export function CenterAddFab({ center, onChanged }: { center: string; onChanged?: (what: CenterChange) => void }) {
   const kinds = useCenterAddKinds(center);
   const [open, setOpen] = useState<AddKind | null>(null);
-  const done = (w: CenterChange) => onChanged?.(w);
   if (!kinds.length) return null;
-  const name = centerTitle(center);
   return (
     <>
       <AddMaterialFab kinds={kinds} onPick={setOpen} />
+      <CenterAddSheets center={center} open={open} onClose={() => setOpen(null)} onChanged={onChanged} />
+    </>
+  );
+}
+
+/** 中心＋各選項打開的面板（中心頁、相簿頁、相簿首頁共用）。 */
+function CenterAddSheets({ center, open, onClose, onChanged }: { center: string; open: AddKind | null; onClose: () => void; onChanged?: (what: CenterChange) => void }) {
+  const setOpen = (_: null) => onClose();
+  const done = (w: CenterChange) => onChanged?.(w);
+  const name = centerTitle(center);
+  return (
+    <>
       {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} defaultCenter={center} /> : null}
       {open === "announce" ? <BroadcastComposer targets={[{ scope: "center", name: center, label: `${name}公告` }]} onClose={() => setOpen(null)} onDone={() => done("announce")} /> : null}
       {open === "schedule" ? <CenterScheduleSheet center={center} onClose={() => setOpen(null)} onChanged={() => done("schedule")} /> : null}
@@ -77,6 +87,20 @@ export function AlbumAddFab() {
   const [open, setOpen] = useState<AddKind | null>(null);
   if (!cur) return null;
   if (cur.kind === "center" || cur.kind === "schedule") return <CenterAddFab center={cur.kind === "schedule" ? cur.title : cur.key} onChanged={(w) => (w === "schedule" ? bumpAlbum() : undefined)} />;
+  // 相簿首頁／類別（杜杜龍 2026-12-09「這裡也要有＋」）：新增教材卡、新增食譜（會員）、自己中心的上傳EDM／活動相片／課表；食譜類別＝只有新增食譜。
+  if (cur.kind === "home" || cur.kind === "recipe") {
+    const own = member?.courseRights?.center ?? "";
+    const centerKinds: AddKind[] = cur.kind === "home" && own && canEditCenterArt(member, own) ? ["photos", "activity", "schedule"] : [];
+    const homeKinds: AddKind[] = [...(cur.kind === "home" && canCreateCourse(member) ? (["course"] as const) : []), ...(member ? (["recipe"] as const) : []), ...centerKinds];
+    if (!homeKinds.length) return null;
+    return (
+      <>
+        <AddMaterialFab kinds={homeKinds} onPick={(k) => (k === "recipe" ? requestNewRecipe() : setOpen(k))} />
+        {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} /> : null}
+        {own && open && open !== "course" ? <CenterAddSheets center={own} open={open} onClose={() => setOpen(null)} onChanged={() => bumpAlbum()} /> : null}
+      </>
+    );
+  }
   if (cur.kind !== "series" && cur.kind !== "course" && cur.kind !== "block") return null;
   const kinds: AddKind[] = [...(canCreateCourse(member) ? (["course"] as const) : []), ...(cur.canEdit ? (["upload"] as const) : [])];
   if (!kinds.length) return null;

@@ -18,6 +18,8 @@ import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { RecipeBody } from "./recipe-body";
 import { AlbumBackHeader, AlbumRoundButton } from "@/features/courses/album-header";
 import { RecipeEditor, RecipeSheet } from "./recipe-editor";
+import { onNewRecipe, takeNewRecipe } from "@/lib/album-memory";
+import { useFeature } from "@/lib/app-mode";
 import { useAlbumInk } from "@/features/courses/album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
@@ -79,6 +81,12 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
   const w = Math.min(win.width, 1100) - 32;
   const cardW = Math.floor((w - gap * (cols - 1)) / cols);
 
+  const hasFab = useFeature("addButton");
+  // 相簿頁＋的「新增食譜」：切到食譜區後立即進新增畫面（album-memory.ts 的 requestNewRecipe）。
+  useEffect(() => {
+    if (takeNewRecipe()) void startNew();
+    return onNewRecipe(() => void (takeNewRecipe() && startNew()));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const startNew = async () => {
     if (!member) return void flashText("請先登入才能新增食譜");
     try {
@@ -134,12 +142,15 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
         {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
         {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>讀取中…</AppText> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{shown.map(card)}</View>
-        {data && !shown.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 16, lineHeight: 26 }}>{qs ? "沒有符合的食譜" : "這裡還沒有食譜。按右下角的「＋ 新增食譜」分享第一道吧！"}</AppText> : null}
+        {data && !shown.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 16, lineHeight: 26 }}>{qs ? "沒有符合的食譜" : "這裡還沒有食譜。按右下角的綠色＋「新增食譜」分享第一道吧！"}</AppText> : null}
       </ScrollView>
-      <Pressable accessibilityRole="button" accessibilityLabel="新增食譜" onPress={() => void startNew()} style={{ position: "absolute", right: 16, bottom: insets.bottom + 24, minHeight: 56, paddingHorizontal: 22, borderRadius: 28, backgroundColor: "#0c603c", flexDirection: "row", alignItems: "center", gap: 8, shadowColor: ink.bg, shadowOpacity: 0.5, shadowRadius: 8, elevation: 6 }}>
-        <Ionicons name="add" size={24} color={ink.icon} {...UI_ONLY} />
-        <AppText {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 17 }}>新增食譜</AppText>
-      </Pressable>
+      {/* 新增食譜一律走相簿頁右下角綠色＋（杜杜龍 2026-12-09，共用 features/uploads/add-fab.tsx）；至尊模式沒有＋，保留原本的「新增食譜」鈕。 */}
+      {hasFab ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel="新增食譜" onPress={() => void startNew()} style={{ position: "absolute", right: 16, bottom: insets.bottom + 24, minHeight: 56, paddingHorizontal: 22, borderRadius: 28, backgroundColor: "#0c603c", flexDirection: "row", alignItems: "center", gap: 8, shadowColor: ink.bg, shadowOpacity: 0.5, shadowRadius: 8, elevation: 6 }}>
+          <Ionicons name="add" size={24} color={ink.icon} {...UI_ONLY} />
+          <AppText {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 17 }}>新增食譜</AppText>
+        </Pressable>
+      )}
       {openId ? <RecipeDetailView id={openId} onClose={() => setOpenId(null)} onOpenPhotos={onOpenPhotos} onChanged={reload} onEdit={() => setEdit({ id: openId, isNew: false })} refreshKey={ver} /> : null}
       {edit ? <RecipeEditor id={edit.id} isNew={edit.isNew} cats={cats} manager={!!data?.manager} onCatsChanged={reload} onClose={() => (setEdit(null), setVer((v) => v + 1), reload())} onDeleted={() => (setEdit(null), setOpenId(null), reload())} /> : null}
       {catSheet ? <CategorySheet cats={cats} admin={!!data?.admin} onClose={() => setCatSheet(false)} onChanged={reload} /> : null}
