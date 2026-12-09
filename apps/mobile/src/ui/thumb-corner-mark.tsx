@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, View } from "react-native";
+import { useTheme } from "@/theme/theme";
 import { isCompanyHost } from "@/features/courses/unit-filter";
 import { AmwayIcon } from "@/ui/brand-icons";
 import { THUMB_TEXT_FX } from "@/ui/thumb-duration";
@@ -7,11 +8,13 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-duration";
 /**
  * 教材的小標記種類（杜杜龍 2026-12-08）：
  * company＝安麗公司主辦（安麗 A 標誌，和課程首頁「安麗官方資源」同一個）、speaker＝主題（學士帽）、summary＝總結（電源）、
+ * full＝完整版影片（實心箱子 cube，杜杜龍 2026-12-08 選箱子系列 1 號；2026-12-09 改成和學士帽一樣當小徽章，左側主圖示一律是播放三角形）、
  * shorts＝短片（底片，杜杜龍 2026-12-08 從 20 款選 2）、file＝檔案（不分 PPT／PDF／網址…，一律迴紋針）、audio＝純音檔（音符）。一堂可以同時有好幾個。
  */
-export type ThumbMarkKind = "company" | "speaker" | "summary" | "shorts" | "file" | "audio";
+export type ThumbMarkKind = "company" | "full" | "speaker" | "summary" | "shorts" | "file" | "audio";
 
-const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "school" | "power" | "film" | "attach" | "musical-note"; label: string }> = {
+const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "cube" | "school" | "power" | "film" | "attach" | "musical-note"; label: string }> = {
+  full: { name: "cube", label: "完整版影片" },
   speaker: { name: "school", label: "主題" },
   summary: { name: "power", label: "總結與銷售課程" },
   shorts: { name: "film", label: "短片" },
@@ -19,13 +22,14 @@ const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "school" | "power" 
   audio: { name: "musical-note", label: "音檔" },
 };
 
-/** 教材要顯示哪些標記（順序固定：安麗、主題、總結、短片、檔案、音檔）。course＝所屬教材卡（判斷主辦單位是不是安麗公司）。 */
+/** 教材要顯示哪些標記（順序固定：安麗、完整版、主題、總結、短片、檔案、音檔）。course＝所屬教材卡（判斷主辦單位是不是安麗公司）。 */
 export const lessonMarks = (
-  l: { isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isShort?: boolean; isFile?: boolean; isAudio?: boolean },
+  l: { full?: boolean | null; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isShort?: boolean; isFile?: boolean; isAudio?: boolean },
   course?: { hostUnit?: string | null },
 ): ThumbMarkKind[] => {
   const out: ThumbMarkKind[] = [];
   if (isCompanyHost(course?.hostUnit)) out.push("company");
+  if (l.full) out.push("full");
   if (l.isSpeaker) out.push("speaker");
   if (l.isSummary) out.push("summary");
   if (l.isShorts || l.isShort) out.push("shorts");
@@ -64,11 +68,38 @@ export function ThumbCornerMark({ kinds, size = 14 }: { kinds: ThumbMarkKind[]; 
  * 課程頁播放清單左側圖示（播放鈕／官方 Logo／大學士帽）右下角的綠色小徽章（白底圓角膠囊，杜杜龍 2026-11-19 起的學士帽徽章同一個樣子）：
  * 和縮圖右上角同一組標記、同一個判斷（`lessonMarks`），一堂有好幾個就並排。
  */
-export function LeadMarks({ kinds, color }: { kinds: ThumbMarkKind[]; color: string }) {
-  if (!kinds.length) return null;
+export function LeadMarks({ kinds, color, done }: { kinds: ThumbMarkKind[]; color: string; /** 已看完：最後面加綠色勾勾（和列表縮圖左下角的 `ThumbDone` 同一款，取代舊的小樹苗，杜杜龍 2026-12-09）。 */ done?: boolean }) {
+  if (!kinds.length && !done) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", right: -6, bottom: -6, flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#fff", borderRadius: 11, padding: 2 }}>
       {kinds.map((k) => <MarkIcon key={k} kind={k} size={14} color={color} />)}
+      {done ? <DoneCheck size={14} /> : null}
+    </View>
+  );
+}
+
+/**
+ * 播放清單左側圖示右下角的「已完成」綠勾勾（杜杜龍 2026-12-09：取代小樹苗）：和列表縮圖左下角的 `ThumbDone` 同一款
+ * （綠色圓底、白色勾，`c.success`），只是不加縮圖白字特效、不絕對定位（放在 `LeadMarks` 的白底膠囊裡）。
+ */
+export function DoneCheck({ size = 14 }: { size?: number }) {
+  const { c } = useTheme();
+  const dot = Math.round(size * 0.5);
+  return (
+    <View accessibilityLabel="已完成" style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ position: "absolute", width: dot, height: dot, borderRadius: dot / 2, backgroundColor: "#fff" }} />
+      <Ionicons name="checkmark-circle" size={size} color={c.success} />
+    </View>
+  );
+}
+
+/** 播放清單左側：主圖示（一律播放三角形／音符／鎖頭／官方 Logo）＋右下角小徽章（安麗、完整版、主題、總結、短片、看完勾勾）。沒有徽章就只回主圖示。 */
+export function LeadWithMarks({ main, kinds, color, done }: { main: React.ReactElement; kinds: ThumbMarkKind[]; color: string; done?: boolean }) {
+  if (!kinds.length && !done) return main;
+  return (
+    <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+      {main}
+      <LeadMarks kinds={kinds} color={color} done={done} />
     </View>
   );
 }

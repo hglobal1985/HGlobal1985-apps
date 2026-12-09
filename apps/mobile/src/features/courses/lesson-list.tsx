@@ -1,4 +1,3 @@
-import { FULL_ICON } from "./full-icon";
 import { useApi } from "@/state/session";
 import { useThumb } from "@/lib/thumb";
 import { BLOCK_BEHAVIOR } from "@/features/courses/block-module";
@@ -13,9 +12,9 @@ import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
-import { AppText, BrandCover, Card, ListRow, LockMask, SaplingIcon, ThumbDuration } from "@/ui";
+import { AppText, BrandCover, Card, ListRow, LockMask, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
-import { LeadMarks, lessonMarks } from "@/ui/thumb-corner-mark";
+import { LeadWithMarks, lessonMarks } from "@/ui/thumb-corner-mark";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection } from "./compact-row";
@@ -48,9 +47,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const soon = !lesson.ready;
           const playing = playingId === lesson.id;
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
-          // 左側一律是播放鈕／音符／看完的小樹苗；主題、總結、安麗、短片統一用右下角綠色小徽章（杜杜龍 2026-12-08，不再把播放鈕換成大學士帽／大電源）。
+          // 左側一律是播放鈕／音符；主題、總結、安麗、短片、完整版影片、看完，統一用右下角小徽章（杜杜龍 2026-12-08；2026-12-09 完整版箱子與看完勾勾也改成小徽章，不再換掉播放三角形、不再用小樹苗）。
           const done = lesson.completed && !lesson.locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
-          const lead = !soon && done ? <SaplingIcon /> : undefined;
           const text = soon ? "敬請期待" : [minutesText(lesson.minutes), done ? "已完成" : ""].filter(Boolean).join("·");
           return markRow(lesson.id, markLesson,
             <CompactRow
@@ -59,11 +57,9 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
-                    // 完整版影片＝綠色立體箱子（杜杜龍 2026-12-08 選箱子系列 1 號 cube），鎖住時仍顯示鎖頭。
-                    const main = lead ?? (lesson.full && !soon && !lesson.locked ? <Ionicons name={FULL_ICON} size={28} color={c.textMuted} /> : <Ionicons name={icon} size={28} color={c.textMuted} />);
-                    // 安麗、主題、總結、短片：左側圖示右下角的綠色小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；音檔左側已是音符，不重複。
-                    const extra = soon ? [] : lessonMarks(lesson, course);
-                    return extra.length ? <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>{main}<LeadMarks kinds={extra} color={c.accent} /></View> : main;
+                    const main = <Ionicons name={icon} size={28} color={c.textMuted} />;
+                    // 安麗、完整版、主題、總結、短片：左側圖示右下角的綠色小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；看完再加綠勾勾。
+                    return <LeadWithMarks main={main} kinds={soon ? [] : lessonMarks(lesson, course)} color={c.accent} done={!soon && done} />;
                   })()}
                 </View>
               }

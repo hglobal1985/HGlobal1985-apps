@@ -1,5 +1,6 @@
 /**
- * 「完整版影片」那一列的專屬小圖示（杜杜龍 2026-12-08 選箱子系列：cube）；超派與至尊模式共用，要換圖只改這裡。
- * 2026-12-09 杜杜龍要「一致」：改用線條版 cube-outline，顏色、大小和其他列的播放圖示一樣（灰色線條）。
+ * 「完整版影片」的專屬圖示＝實心立體箱子（杜杜龍 2026-12-08 從箱子系列 10 款選 1 號 cube）。
+ * 2026-12-09 起一般播放清單的主圖示一律是播放三角形，箱子改成右下角小徽章（`lessonMarks` 的 "full"，thumb-corner-mark.tsx）；
+ * 這個常數只剩至尊模式單元列左側圓圈用。
  */
-export const FULL_ICON = "cube-outline" as const;
+export const FULL_ICON = "cube" as const;
