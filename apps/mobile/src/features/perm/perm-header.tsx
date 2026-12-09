@@ -27,7 +27,7 @@ export function PermEditButton({ route }: { route: string }) {
   return (
     <TopBarButton
       label={on ? "完成" : "編輯"}
-      iconName={on ? "checkmark-circle-outline" : "key-outline"}
+      iconName={on ? "checkmark-circle-outline" : page.kind === "locked" ? "lock-closed-outline" : "key-outline"}
       accessibilityLabel={on ? "完成權限設定" : "編輯這一頁的使用權限"}
       onPress={() => (on ? stopEdit() : page.kind === "locked" ? openSheet({ type: "page", route }) : startEdit(route))}
     />

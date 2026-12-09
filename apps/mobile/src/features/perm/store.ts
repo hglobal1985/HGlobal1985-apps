@@ -7,7 +7,7 @@ import { emptyPermRules, type MemberPerm, type PermAdminView, type PermPatch, ty
  * 功能權限模組的畫面狀態（杜杜龍 2026-12-10）：全站只有一份，放在模組裡（上方工具列、頁面裡的共用元件、權限面板分屬不同的畫面區塊，靠它互通）。
  * - editing：正在編輯權限的頁面路由（同一時間只有一頁）；rules：整份規則（進入編輯模式時向伺服器讀，只有超級管理員讀得到）。
  * - mine／hidden：登入者自己的權限結果（GET /me 帶回來的 member.perm），決定哪些元素不畫。
- * - sheets：目前疊著的權限面板（只畫最上面那一個；關掉就回到下一個）。
+ * - sheets：目前疊著的權限面板（全部都畫，後開的蓋在上面；關掉最上面那個就露出下面那個）。
  */
 export type PermSheet =
   | { type: "page"; route: string }
@@ -62,8 +62,6 @@ export function stopEdit(): void {
   if (st.editing || st.sheets.length) set({ editing: null, sheets: [] });
 }
 export const openSheet = (s: PermSheet) => set({ sheets: [...st.sheets, s] });
-/** 把最上面的面板換成另一個（例如「這是按鈕」→「設定誰看得到」）。 */
-export const swapSheet = (s: PermSheet) => set({ sheets: [...st.sheets.slice(0, -1), s] });
 export const closeSheet = () => set({ sheets: st.sheets.slice(0, -1) });
 /** 存一筆修改（一次改一個點），成功後整份規則換成伺服器回來的。失敗會丟出錯誤給面板顯示。 */
 export async function savePatch(patch: PermPatch): Promise<void> {

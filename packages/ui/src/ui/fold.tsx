@@ -45,7 +45,7 @@ export function FoldHead({ title, subtitle, right, icon, open, onPress, perm: pe
     </Pressable>
   );
   return perm.marker ? (
-    <View style={{ gap: space.xs }}>
+    <View style={{ gap: space.sm }}>
       {perm.marker}
       {head}
     </View>
@@ -76,9 +76,8 @@ export function Fold({ title, subtitle, right, children, defaultOpen = false, ca
       </View>
     );
   }
-  return (
-    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, paddingHorizontal: space.md }, perm.marker ? { paddingTop: space.sm } : null]}>
-      {perm.marker}
+  const box = (
+    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, paddingHorizontal: space.md }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}，${open ? "點一下收起" : "點一下展開"}`} onPress={() => setOpen((v) => !v)} style={[styles.head, { paddingVertical: space.sm - 1 }]}>
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="headline" style={{ fontWeight: "800" }}>
@@ -95,6 +94,15 @@ export function Fold({ title, subtitle, right, children, defaultOpen = false, ca
       </Pressable>
       {open ? <View style={styles.body}>{children}</View> : null}
     </View>
+  );
+  // 權限編輯模式：鑰匙標記一律放在卡片外面的正上方（和 Section、FoldHead 同一個位置）。
+  return perm.marker ? (
+    <View style={{ gap: space.sm }}>
+      {perm.marker}
+      {box}
+    </View>
+  ) : (
+    box
   );
 }
 

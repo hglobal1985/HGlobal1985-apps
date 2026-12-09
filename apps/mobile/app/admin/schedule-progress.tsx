@@ -294,7 +294,7 @@ function RemindPanel({ cur, data, error, reload, onChange }: { cur: Remind | nul
           通知會出現在中心管理員（會長、音控）的通知頁並推播；Email 依各人在「通知寄送設定」選的方式寄送。已經上傳的中心不會再收到。
         </AppText>
       </Card>
-      <Section title={`${ymText(ym)}還沒上傳（${todo.length}）`}>
+      <Section permId="提醒對象：還沒上傳的中心" title={`${ymText(ym)}還沒上傳（${todo.length}）`}>
         {todo.length ? (
           <Card style={{ paddingVertical: 0 }}>
             {todo.map((x, i) => (

@@ -81,6 +81,7 @@
 - 排版：新頁面用 `Screen`＋`useLayout()`（不寫死欄數、不自己乘字體倍數）；手機 390px 優先，另驗 iPad 820×1180 與 1180×820。
 - 管理者專用大面板一律走 `features/admin-parts.tsx`（用到才下載）；圖示名稱寫成字串；伺服器不相依的查詢放同一個 `Promise.all`。
 - **設定頁的管理功能（杜杜龍 2026-12-08 整合）**：入口、分組、搜尋、常用、各功能頁上方的同組分頁，全部讀功能總表 `features/settings/menu.ts`；新增管理功能頁一律加進總表（不要把入口寫進設定頁、也不要在功能頁自己加同組分頁），細節見 docs/rules/ui-modules.md「設定頁整合」。
+- **功能權限模組（杜杜龍 2026-12-10）**：設定功能頁的身分判斷一律 `canUsePage`／`canUseSuperPage`（`features/perm/access.ts`）；新增設定功能頁要同時登記權限總表 `PERM_PAGES`；篩選用的 `SegmentTabs`／`Chips` 給 `perm="代碼"`（表單選項不可以給），見 docs/rules/permissions.md。
 - 新增任何以中心為鍵的資料表要加進 `center-reconcile.ts` 的 `KEY_COLS`；新增存封面圖的欄位要加進 `usedImageKeys`。
 
 ## 開發與流程
@@ -114,6 +115,7 @@
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）
 - `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
+- `docs/rules/permissions.md`：**功能權限模組**（設定功能頁右上角「編輯」分配誰可以用；新增設定功能頁、後端網址、子分頁／標籤時必讀）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。
 - 舊版完整 CLAUDE.md 在 git 歷史（2026-11-22 瘦身前最後一版），所有內容已原文搬進上面的分檔。
 

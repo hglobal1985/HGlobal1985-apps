@@ -43,9 +43,10 @@ export function PermOff({ children }: { children?: ReactNode }) {
 function useScope(): { route: string; d: PermDriver } | null {
   const route = useContext(NavigationRouteContext)?.name;
   const off = useContext(OffCtx);
-  useSyncExternalStore(driver ? driver.subscribe : noSub, driver ? driver.version : zero, zero);
-  if (!driver || off || !route || !driver.managed(route)) return null;
-  return { route, d: driver };
+  // 只有「設定功能頁裡」的元件才訂閱權限狀態；全站其他頁面的按鈕、區塊完全不訂閱，權限狀態變動時不會跟著重畫。
+  const on = !!driver && !off && !!route && driver.managed(route);
+  useSyncExternalStore(on ? driver!.subscribe : noSub, on ? driver!.version : zero, zero);
+  return on ? { route: route!, d: driver! } : null;
 }
 
 export type PermPointState = { hidden: boolean; editing: boolean; marker: ReactNode; ask: ((run: (() => void) | undefined) => void) | null };

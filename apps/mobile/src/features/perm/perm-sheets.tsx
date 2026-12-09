@@ -11,7 +11,7 @@ import { AppText, Button, Check, Chips, EmptyState, Icon, LoadingLadybug, Notice
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { PERM_KINDS, PERM_ROLES, permBaseOf, permLevelChoices, permMemberKey, permPageOf, type PermLevel, type PermPage } from "./contract";
-import { closeSheet, openSheet, savePatch, swapSheet, usePermState } from "./store";
+import { closeSheet, openSheet, savePatch, usePermState } from "./store";
 
 /**
  * 功能權限模組的面板（杜杜龍 2026-12-10；只有超級管理員在權限編輯模式會用到，由 perm-host.tsx 用到才下載）：
@@ -25,15 +25,24 @@ const LEVEL_LABEL: Record<PermLevel, string> = { view: "只能看", edit: "可�
 type Pick = "default" | PermLevel;
 const errText = (e: unknown) => (e instanceof Error ? e.message : "儲存失敗，請再試一次");
 
+/**
+ * 疊著的面板「全部都畫」（後開的蓋在上面），關掉最上面那個就露出下面那個。
+ * **不可以「同一瞬間關一個、開另一個」**：面板關閉時要退掉一筆瀏覽紀錄（lib/sheet-back.ts），同時又開新面板會把紀錄退過頭、整頁被退掉。
+ * 要換面板就用「先關、等關好再開」（closeSheet＋afterSheetClose），或直接疊上去（openSheet）。
+ */
 export function PermSheets() {
   const s = usePermState();
-  const top = s.sheets[s.sheets.length - 1];
-  if (!top) return null;
-  const key = `${s.sheets.length}:${top.type}:${"point" in top ? top.point.id : top.route}`;
-  if (top.type === "page") return <PageSheet key={key} route={top.route} />;
-  if (top.type === "points") return <PointsSheet key={key} route={top.route} title={top.title} points={top.points} />;
-  if (top.type === "point") return <PointSheet key={key} route={top.route} point={top.point} />;
-  return <AskSheet key={key} route={top.route} point={top.point} run={top.run} />;
+  return (
+    <>
+      {s.sheets.map((sh, i) => {
+        const key = `${i}:${sh.type}:${"point" in sh ? sh.point.id : sh.route}`;
+        if (sh.type === "page") return <PageSheet key={key} route={sh.route} />;
+        if (sh.type === "points") return <PointsSheet key={key} route={sh.route} title={sh.title} points={sh.points} />;
+        if (sh.type === "point") return <PointSheet key={key} route={sh.route} point={sh.point} />;
+        return <AskSheet key={key} route={sh.route} point={sh.point} run={sh.run} />;
+      })}
+    </>
+  );
 }
 
 /** 身分一列的外框：名稱（＋右邊小字）在上，下面放選項。 */
@@ -98,23 +107,9 @@ function PageSheet({ route }: { route: string }) {
       setBusy(false);
     }
   };
-  if (picking) {
-    return (
-      <MemberPicker
-        title="指定哪一位會員"
-        onClose={() => setPicking(false)}
-        onPick={(m) => {
-          const who = permMemberKey(m.id);
-          setNames((n) => ({ ...n, [m.id]: m.name }));
-          setAdded((a) => (a.includes(who) ? a : [...a, who]));
-          if (cur(who) === "default") pick(who, "view");
-          setPicking(false);
-        }}
-      />
-    );
-  }
   const anySet = Object.keys(saved).length > 0 || changed.length > 0;
   return (
+    <>
     <EditSheet title={`「${page.title}」誰可以用`} onClose={closeSheet} onSave={() => void save()} dirty={changed.length > 0} busy={busy} error={error}>
       <NoticeBox
         text={
@@ -144,6 +139,21 @@ function PageSheet({ route }: { route: string }) {
       <Button variant="secondary" icon="person-add-outline" label="指定個別會員" onPress={() => setPicking(true)} fullWidth />
       {anySet ? <Button variant="ghost" icon="refresh-outline" label="這一頁全部恢復預設" onPress={() => setDraft(Object.fromEntries([...PERM_ROLES.map((r) => r.key as string), ...members].map((who) => [who, "default" as Pick])))} fullWidth /> : null}
     </EditSheet>
+    {/* 選會員的面板疊在上面（編輯面板不關，選完回來剛才改的都還在） */}
+    {picking ? (
+      <MemberPicker
+        title="指定哪一位會員"
+        onClose={() => setPicking(false)}
+        onPick={(m) => {
+          const who = permMemberKey(m.id);
+          setNames((n) => ({ ...n, [m.id]: m.name }));
+          setAdded((a) => (a.includes(who) ? a : [...a, who]));
+          if (cur(who) === "default") pick(who, "view");
+          setPicking(false);
+        }}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -179,22 +189,8 @@ function PointSheet({ route, point }: { route: string; point: PermPoint }) {
       setBusy(false);
     }
   };
-  if (picking) {
-    return (
-      <MemberPicker
-        title="不讓哪一位會員看到"
-        onClose={() => setPicking(false)}
-        onPick={(m) => {
-          const who = permMemberKey(m.id);
-          setNames((n) => ({ ...n, [m.id]: m.name }));
-          setAdded((a) => (a.includes(who) ? a : [...a, who]));
-          setHide([...new Set([...cur, who])]);
-          setPicking(false);
-        }}
-      />
-    );
-  }
   return (
+    <>
     <EditSheet title={`誰看得到「${point.label}」`} onClose={closeSheet} onSave={() => void save()} dirty={dirty} busy={busy} error={error}>
       <AppText variant="callout" tone="muted">{`${PERM_KINDS[point.kind]}・${page.title}。打勾＝看得到；取消打勾＝這個身分的畫面上不會出現它。超級管理員永遠看得到。`}</AppText>
       <View>
@@ -209,6 +205,20 @@ function PointSheet({ route, point }: { route: string; point: PermPoint }) {
       {cur.length ? <Button variant="ghost" icon="refresh-outline" label="全部恢復看得到" onPress={() => setHide([])} fullWidth /> : null}
       <NoticeBox text="這裡是把畫面上的東西藏起來。要連資料都擋下來，請用上方橘色列的「這一頁誰可以用」把整頁設成關閉或只能看。" />
     </EditSheet>
+    {picking ? (
+      <MemberPicker
+        title="不讓哪一位會員看到"
+        onClose={() => setPicking(false)}
+        onPick={(m) => {
+          const who = permMemberKey(m.id);
+          setNames((n) => ({ ...n, [m.id]: m.name }));
+          setAdded((a) => (a.includes(who) ? a : [...a, who]));
+          setHide([...new Set([...cur, who])]);
+          setPicking(false);
+        }}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -235,7 +245,7 @@ function AskSheet({ route, point, run }: { route: string; point: PermPoint; run:
     <BottomSheet onClose={closeSheet}>
       <AppText variant="title" accessibilityRole="header">{`按鈕「${point.label}」`}</AppText>
       <AppText tone="muted">現在是權限編輯模式。要設定誰看得到這個按鈕，還是照平常執行它？</AppText>
-      <Button icon="key-outline" label="設定誰看得到這個按鈕" onPress={() => swapSheet({ type: "point", route, point })} fullWidth />
+      <Button icon="key-outline" label="設定誰看得到這個按鈕" onPress={() => (closeSheet(), afterSheetClose(() => openSheet({ type: "point", route, point })))} fullWidth />
       {run ? <Button variant="secondary" icon="play-outline" label="照常執行這個按鈕" onPress={() => (closeSheet(), afterSheetClose(run))} fullWidth /> : <NoticeBox text="這個按鈕現在不能按（例如還沒有可以儲存的修改），只能設定權限。" />}
       <Button variant="cancel" label="取消" onPress={closeSheet} fullWidth />
     </BottomSheet>
