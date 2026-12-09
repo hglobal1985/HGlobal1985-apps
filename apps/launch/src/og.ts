@@ -74,7 +74,19 @@ async function centerCard(db: D1Database, S: ShareSettings, label: string | null
 }
 
 const clip = (v: string | null | undefined, n = 60) => (v ?? "").trim().slice(0, n);
-const pubImage = (origin: string, k: string | null | undefined, v: number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${v ?? 0}&og=1` : `${origin}/icon-512.png`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
+/**
+ * 中心的預覽卡片圖（杜杜龍 2026-12-09 回報 LINE 分享自強中心短網址縮圖變成網站圖示）：
+ * 一律用「中心封面照片」（＝中心頁上方輪播、編輯 › 設定 › 封面輪播照片、相簿「中心封面照片」同一份，cover_media scope='cover' 的第一張）；
+ * 沒有封面照片才用舊的 center_art 裁切封面／EDM；都沒有用網站圖示。以 center_key 查（短網址存的是中心標籤，例如「自強中心 061」）。
+ */
+async function centerOgArt(db: D1Database, label: string): Promise<{ k: string | null; v: string | number | null }> {
+  const key = centerKey(label);
+  const photo = await db.prepare("SELECT r2_key AS k FROM cover_media WHERE owner_kind = 'center' AND scope = 'cover' AND kind = 'image' AND center_key = ? ORDER BY position LIMIT 1").bind(key).first<{ k: string }>().catch(() => null);
+  if (photo?.k) return { k: photo.k, v: photo.k.split("/").pop()!.slice(0, 8) };
+  const art = await db.prepare("SELECT COALESCE(cover_key, edm_key) AS k, art_version AS v FROM center_art WHERE center_key = ?").bind(key).first<{ k: string; v: number }>().catch(() => null);
+  return { k: art?.k ?? null, v: art?.v ?? null };
+}
+const pubImage = (origin: string, k: string | null | undefined, v: string | number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${encodeURIComponent(String(v ?? 0))}&og=1` : `${origin}/icon-512.png`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
 
 /** 縮寫 → {現在的縮寫, 種類, 值}；改名前的舊縮寫（別名）也認得，但回傳現在的縮寫，預覽網址永遠是最新的（杜杜龍 2026-11-26）。 */
 async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ slug: string; kind: string; value: string } | null> {
@@ -98,7 +110,7 @@ export async function shortLinkMeta(db: D1Database, slug: string, origin: string
     row.kind === "series"
       ? await db.prepare("SELECT edm_key AS k, art_version AS v FROM series_art WHERE series = ?").bind(row.value).first<{ k: string; v: number }>().catch(() => null)
       : row.kind === "center"
-        ? await db.prepare("SELECT COALESCE(cover_key, edm_key) AS k, art_version AS v FROM center_art WHERE center_label = ?").bind(row.value).first<{ k: string; v: number }>().catch(() => null)
+        ? await centerOgArt(db, row.value)
         : null;
   const image = pubImage(origin, art?.k, art?.v);
   const url = `${origin}/${row.slug}`;
@@ -197,7 +209,7 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
     if (!center && !category) return null;
     const S = await shareCfg(db);
     const card = center ? await centerCard(db, S, center) : null;
-    const art = center ? await db.prepare("SELECT COALESCE(cover_key, edm_key) AS k, art_version AS v FROM center_art WHERE center_key = ?").bind(centerKey(center)).first<{ k: string; v: number }>().catch(() => null) : null;
+    const art = center ? await centerOgArt(db, center) : null;
     return { title: titleOf(S, [card?.name, category].filter(Boolean).join("・")), description: card ? card.description : await describe(db, S), url: `${origin}${path}${url.search}`, image: pubImage(origin, art?.k, art?.v) };
   }
 
