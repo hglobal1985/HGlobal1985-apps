@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { Image, Platform, type GestureResponderEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { useInsets } from "@/lib/inline-page";
 import { resolveUrl } from "@/api/client";
 import { downloadImages, shareImages } from "@/lib/share";
@@ -14,6 +14,8 @@ import { useAlbumInk } from "./album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
+/** 兩指縮放後的欄數（這次開啟網站期間記住，換資料夾不重來；杜杜龍 2026-12-09）。0＝用預設。 */
+let colsMemory = 0;
 const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as object) : null;
 
 /**
@@ -30,7 +32,38 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const gap = 4;
   const [boxW, setBoxW] = useState(0); // 嵌在相簿裡時，格子寬度看容器寬度（側邊欄會讓它變窄）
   const areaW = embedded && boxW ? boxW : win.width - insets.left - insets.right;
-  const cols = Math.max(3, Math.floor(areaW / 140));
+  // 預設欄數＝最多（最小的縮圖）；兩指張開＝縮圖變大、欄數變少，最大到一列一張（杜杜龍 2026-12-09）；兩指捏合＝變回小縮圖。
+  const maxCols = Math.max(3, Math.floor(areaW / 140));
+  const [pickCols, setPickCols] = useState(colsMemory);
+  const cols = pickCols ? Math.min(maxCols, Math.max(1, pickCols)) : maxCols;
+  const pinch = useRef<{ dist: number; cols: number } | null>(null);
+  const pinchedAt = useRef(0); // 剛用兩指縮放過：這次放開不算點一下／長按
+  const touchDist = (e: GestureResponderEvent) => {
+    const t = e.nativeEvent.touches;
+    if (!t || t.length < 2) return 0;
+    return Math.hypot(t[0]!.pageX - t[1]!.pageX, t[0]!.pageY - t[1]!.pageY) || 1;
+  };
+  const pinchProps = {
+    onTouchStart: (e: GestureResponderEvent) => {
+      const d = touchDist(e);
+      pinch.current = d ? { dist: d, cols } : null;
+      if (d) pinchedAt.current = Date.now();
+    },
+    onTouchMove: (e: GestureResponderEvent) => {
+      const d = touchDist(e);
+      if (!d) return;
+      pinchedAt.current = Date.now();
+      if (!pinch.current) pinch.current = { dist: d, cols };
+      const next = Math.min(maxCols, Math.max(1, Math.round(pinch.current.cols / (d / pinch.current.dist))));
+      if (next !== cols) {
+        colsMemory = next === maxCols ? 0 : next;
+        setPickCols(colsMemory);
+      }
+    },
+    onTouchEnd: () => {
+      pinch.current = null;
+    },
+  };
   const cell = Math.floor((areaW - gap * (cols + 1)) / cols);
   // 從單張看圖按 ✕ 回到縮圖清單：自動捲到剛剛那張照片的位置，不跳回最上面（杜杜龍 2026-11-25）。
   const scroller = useRef<ScrollViewInstance | null>(null);
@@ -95,7 +128,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
         )}
       </View>
       {extra && !sel ? <View style={{ paddingHorizontal: embedded ? 0 : 16, paddingBottom: 8 }}>{extra}</View> : null}
-      <ScrollView ref={scroller} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
+      <ScrollView ref={scroller} {...pinchProps} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           return (
@@ -104,12 +137,12 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={`第 ${i + 1} 張${on ? "，已選取" : ""}`}
-              onPress={() => (sel ? toggle(i) : onPick(i))}
-              onLongPress={() => (sel ? toggle(i) : setSel(new Set([i])))}
+              onPress={() => (Date.now() - pinchedAt.current < 600 ? undefined : sel ? toggle(i) : onPick(i))}
+              onLongPress={() => (Date.now() - pinchedAt.current < 600 || pinch.current ? undefined : sel ? toggle(i) : setSel(new Set([i])))}
               delayLongPress={350}
               style={[{ width: cell, height: cell, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
             >
-              <Image source={{ uri: thumb(resolveUrl(it.uri), 320) }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+              <Image source={{ uri: thumb(resolveUrl(it.uri), Math.max(320, cell)) }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={cols === 1 ? "contain" : "cover"} accessibilityIgnoresInvertColors />
               {i === current && !sel ? <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderColor: ink.themed ? ink.icon : "#fff" }]} pointerEvents="none" /> : null}
               {sel ? (
                 <View style={[styles.mark, on && { backgroundColor: "#2e7d32", borderColor: "#2e7d32" }]} pointerEvents="none">
@@ -126,6 +159,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
 
 const styles = StyleSheet.create({
   tool: { width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  label: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.18)", maxWidth: 240 },
+  // 高度至少和右邊圓形按鈕（50）一樣（杜杜龍 2026-12-09：排序圓鈕要和左邊膠囊同高才美觀）。
+  label: { minHeight: 50, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 6, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.18)", maxWidth: 240 },
   mark: { position: "absolute", right: 6, top: 6, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.3)" },
 });
