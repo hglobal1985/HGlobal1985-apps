@@ -58,7 +58,7 @@ import { CourseToolbar } from "./course-toolbar";
 import { groupBySeries, orderGroups, sortCourses, type SeriesGroup } from "./sort";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { type CenterTabKey } from "@/api/client";
+import { normalizeCenterTabs, type CenterTabKey } from "@/api/client";
 import { portraitColumns, tileColumns } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -404,9 +404,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
-  // 中心卡分類標籤（杜杜龍 2026-12-09）：名稱、順序、隱藏由能編輯這個中心的人在中心頁「編輯 › 設定 › 分類標籤」設定——各中心卡獨立，非共用（存在 center_cover_cfg.tabs）。
+  // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
   // 預設打開 EDM；EDM 被隱藏就開第一個。
-  const centerTabs = useMemo(() => cm.tabs.filter((x) => !x.hidden), [cm.tabs]);
+  const centerTabs = useMemo(() => normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden), [config.centerTabs]);
   const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs[0]?.key ?? "album");
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
   const pickedOk = kindTab === "files" || kindTab === "course" || centerTabs.some((x) => x.key === kindTab);

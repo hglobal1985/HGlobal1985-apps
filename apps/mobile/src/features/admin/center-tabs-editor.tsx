@@ -1,29 +1,22 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, CENTER_TAB_DEFAULT_LABEL, normalizeCenterTabs, type CenterTabSetting } from "@/api/client";
-import { useCoverMedia } from "@/features/courses/cover-media";
+import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Check, Icon } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 中心卡分類標籤（杜杜龍 2026-12-09）：各中心卡獨立設定（非共用），能編輯這個中心的人都能改；「課表／EDM／重播／相簿」——
- * 每個可改顯示名稱（最多 8 字）、用 ▲▼ 調整左右順序、取消勾選＝隱藏（至少留一個）。存在 center_cover_cfg.tabs（PUT /admin/cover-media/config）。
+ * 中心卡分類標籤（杜杜龍 2026-12-09，只有超級管理員）：全部中心卡共用的「課表／EDM／重播／相簿」——
+ * 每個可改顯示名稱（最多 8 字）、用 ▲▼ 調整左右順序、取消勾選＝隱藏（至少留一個）。存在畫面設定的 `centerTabs`。
  * 手機好操作：不拖曳，用大按鈕上下移；按「儲存」才生效。
  */
-export function CenterTabsEditor({ center, onSaved }: { center: string; onSaved?: () => void }) {
+export function CenterTabsEditor() {
   const { c } = useTheme();
-  const cm = useCoverMedia("center", center);
-  const saved = cm.tabs;
+  const { config, reload } = useUiConfig();
+  const saved = normalizeCenterTabs(config.centerTabs);
   const [tabs, setTabs] = useState<CenterTabSetting[]>(saved);
-  // 設定讀到之前先顯示預設；讀到後（還沒動過）換成這個中心的設定。
-  const savedKey = JSON.stringify(saved);
-  const [base, setBase] = useState(savedKey);
-  if (base !== savedKey) {
-    setBase(savedKey);
-    if (JSON.stringify(tabs) === base) setTabs(saved);
-  }
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(tabs) !== JSON.stringify(saved);
   const set = (i: number, p: Partial<CenterTabSetting>) => setTabs((t) => t.map((x, j) => (j === i ? { ...x, ...p } : x)));
@@ -39,11 +32,10 @@ export function CenterTabsEditor({ center, onSaved }: { center: string; onSaved?
     if (next.every((x) => x.hidden)) return flashText("至少要顯示一個分類標籤");
     setBusy(true);
     try {
-      await api("PUT", "/admin/cover-media/config", { kind: "center", key: center, tabs: next });
+      await api("PUT", "/admin/ui-config", { centerTabs: next });
+      reload();
       setTabs(normalizeCenterTabs(next));
-      cm.reload();
-      onSaved?.();
-      flashText("已更新這個中心的分類標籤");
+      flashText("已更新中心卡分類標籤");
     } catch (e) {
       flashText((e as Error).message);
     } finally {
