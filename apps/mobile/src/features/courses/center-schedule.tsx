@@ -1,5 +1,5 @@
 import { albumKey } from "@/lib/album-open";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { resolveUrl } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
@@ -35,6 +35,13 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
   // 預設顯示本月；本月沒有就用「不晚於本月」最新的一張，再沒有就用最新的。
   const def = useMemo(() => (items.find((x) => x.ym === now) ?? items.find((x) => x.ym <= now) ?? items[0])?.ym ?? "", [items, now]);
   const sel = items.find((x) => x.ym === picked) ?? items.find((x) => x.ym === def);
+  // 課表圖依照片原本的比例顯示、寬度撐滿課表卡（杜杜龍 2026-12-09「課表寬度要極限最大化」）：左右只留課表卡本身的內距（和上方月份鈕、地址同一個間距）。
+  const src = sel ? thumb(resolveUrl(sel.url), Math.min(winW, 720)) : "";
+  const [ratio, setRatio] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!src || ratio[src]) return;
+    Image.getSize(src, (w, h) => (w > 0 && h > 0 ? setRatio((r) => ({ ...r, [src]: w / h })) : undefined), () => undefined);
+  }, [src, ratio]);
   if (!sel) return null;
   const chipLabel = (ym: string) => (ym.slice(0, 4) === now.slice(0, 4) ? `${Number(ym.slice(5))}月` : `${ym.slice(0, 4)}/${Number(ym.slice(5))}`);
   return (
@@ -75,8 +82,8 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
         </Pressable>
       ) : null}
       {/* 課表圖放最下方（杜杜龍 2026-11-23）：月份、歷年課表、地址、導航都在圖上方。 */}
-      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={styles.img}>
-        <Image source={{ uri: thumb(resolveUrl(sel.url), Math.min(winW, 720)) }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
       {zoom ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, items.findIndex((x) => x.ym === sel.ym))} onClose={() => setZoom(false)} /> : null}
     </View>
