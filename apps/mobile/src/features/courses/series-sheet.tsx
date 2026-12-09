@@ -1,10 +1,9 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThumb } from "@/lib/thumb";
 import { router } from "expo-router";
 import { Image, StyleSheet, View } from "react-native";
 import { resolveUrl, type CourseDetail, type CourseSummary } from "@/api/client";
-import { BrandIcon } from "@/ui/brand-icon";
-import { TYPE_INFO } from "@/features/link-types";
+import { LessonLead } from "./lead-face";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ErrorView, LoadingLadybug } from "@/ui";
 import { ChapterList } from "./lesson-list";
 import { eventDays } from "@/features/format";
@@ -138,7 +137,7 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
             key={l.id}
             accessibilityLabel={l.title}
             onPress={() => openLesson(l.id)}
-            leading={<SheetIconBox>{l.iconType ? <BrandIcon type={l.iconType} fallback={TYPE_INFO[l.iconType].icon as never} size={36} /> : <Ionicons name="play-circle-outline" size={32} color={c.accent} />}</SheetIconBox>}
+            leading={<SheetIconBox><LessonLead lesson={l} marks={lessonMarks(l, data!)} done={!!l.completed && !l.locked} locked={!!l.locked} logoSize={36} /></SheetIconBox>}
             title={l.title}
           />
         ))}

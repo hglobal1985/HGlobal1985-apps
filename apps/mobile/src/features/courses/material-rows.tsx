@@ -1,14 +1,11 @@
 import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { type CourseDetail, type Lesson } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
-import { TYPE_INFO } from "@/features/link-types";
 import { minutesText, sizeText } from "@/features/format";
-import { LeadCaption } from "@/ui/lead-caption";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
@@ -20,10 +17,9 @@ import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, RowButtons } from "./compact-row";
-import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
-import { LeadIcon } from "./lead-face";
-import { LeadWithMarks, lessonMarks } from "@/ui/thumb-corner-mark";
+import { LessonLead } from "./lead-face";
+import { lessonMarks } from "@/ui/thumb-corner-mark";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -37,13 +33,6 @@ import { LeadWithMarks, lessonMarks } from "@/ui/thumb-corner-mark";
  * 播放清單左側圖示右下角的小徽章（杜杜龍 2026-11-19 學士帽起；2026-12-08 擴大）：安麗公司主辦（A 標誌）、主題、總結、短片，
  * 和列表縮圖右上角同一組標記（`lessonMarks`）；檔案、音檔左側圖示本身已經看得出來（官方 Logo／音符），不再加徽章。沒有自訂圖示時用預設播放圖示加徽章。
  */
-function themeBadge(course: CourseDetail, lesson: Lesson, icon: React.ReactElement | undefined, color: string, muted: string): React.ReactElement {
-  // 完整版影片也用右下角實心小箱子（杜杜龍 2026-12-09：主圖示一律播放三角形）；看完加綠勾勾（取代小樹苗）。
-  // 主圖示：連結類型的官方 Logo，否則分享者大頭照或播放三角形（LeadIcon）；鎖住改成右下角綠色鎖頭徽章（杜杜龍 2026-12-09）。
-  const kinds = lessonMarks(lesson, course);
-  const done = !!lesson.completed && !lesson.locked;
-  return <LeadWithMarks main={icon ?? <LeadIcon lesson={lesson} color={muted} />} kinds={kinds} color={color} done={done} locked={!!lesson.locked} />;
-}
 
 /** `onBlockedPress`：這一列沒有權限（鎖住、沒有連結）時點下去的動作；系列頁展開內容用它跳到該課程詳細頁（杜杜龍 2026-11-21）。 */
 export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
@@ -51,11 +40,10 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const ls = listStyle ?? course.isList;
   const link = lesson.linkType && !lesson.full ? lesson : null;
   const playing = !link && playingId === lesson.id;
-  const icon = themeBadge(course, lesson, lesson.iconType ? <BrandIcon type={lesson.iconType} fallback={TYPE_INFO[lesson.iconType].icon as never} size={30} /> : undefined, c.accent, c.textMuted);
+  // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-      {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon}
-      {!playing && !lesson.full && lesson.ready && !lesson.locked ? <LeadCaption text={!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)} /> : null}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} /> : <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;

@@ -98,7 +98,7 @@ export function DoneCheck({ size = 14 }: { size?: number }) {
 export function LeadWithMarks({ main, kinds, color, done, locked }: { main: React.ReactElement; kinds: ThumbMarkKind[]; color: string; done?: boolean; locked?: boolean }) {
   if (!kinds.length && !done && !locked) return main;
   return (
-    <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
       {main}
       <LeadMarks kinds={kinds} color={color} done={done} locked={locked} />
     </View>

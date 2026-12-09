@@ -9,7 +9,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 export function LeadCaption({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <AppText variant="caption" tone="muted" numberOfLines={1} ellipsizeMode="clip" style={{ fontSize: 9, lineHeight: 11, fontWeight: "300", opacity: 0.6, marginTop: 1, width: Math.round(66 * UI_SCALE), marginHorizontal: -Math.round(12 * UI_SCALE), textAlign: "center" }}>
+    <AppText variant="caption" tone="muted" numberOfLines={1} ellipsizeMode="clip" style={{ fontSize: 9, lineHeight: 11, fontWeight: "300", opacity: 0.6, marginTop: 1, width: Math.round(76 * UI_SCALE), marginHorizontal: -Math.round(17 * UI_SCALE), textAlign: "center" }}>
       {text}
     </AppText>
   );
