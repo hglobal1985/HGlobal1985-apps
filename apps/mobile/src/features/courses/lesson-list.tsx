@@ -15,6 +15,7 @@ import { CourseCover } from "@/ui/course-cover";
 import { AppText, BrandCover, Card, ListRow, LockMask, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
 import { LeadWithMarks, lessonMarks } from "@/ui/thumb-corner-mark";
+import { LeadIcon } from "./lead-face";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection } from "./compact-row";
@@ -46,7 +47,6 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
         chapters.map((lesson) => {
           const soon = !lesson.ready;
           const playing = playingId === lesson.id;
-          const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
           // 左側一律是播放鈕／音符；主題、總結、安麗、短片、完整版影片、看完，統一用右下角小徽章（杜杜龍 2026-12-08；2026-12-09 完整版箱子與看完勾勾也改成小徽章，不再換掉播放三角形、不再用小樹苗）。
           const done = lesson.completed && !lesson.locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
           const text = soon ? "敬請期待" : minutesText(lesson.minutes); // 看完只用右下角綠勾勾表示，不再寫「已完成」小字（杜杜龍 2026-12-09）
@@ -57,9 +57,10 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {playing ? <NowPlayingIcon lessonId={lesson.id} /> : (() => {
-                    const main = <Ionicons name={icon} size={28} color={c.textMuted} />;
-                    // 安麗、完整版、主題、總結、短片：左側圖示右下角的綠色小徽章（和列表縮圖右上角同一組標記，杜杜龍 2026-12-08）；看完再加綠勾勾。
-                    return <LeadWithMarks main={main} kinds={soon ? [] : lessonMarks(lesson, course)} color={c.accent} done={!soon && done} />;
+                    // 主圖示＝分享者大頭照（有的話，杜杜龍 2026-12-09）或播放三角形；準備中＝沙漏。
+                    const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : <LeadIcon lesson={lesson} color={c.textMuted} />;
+                    // 鎖住、安麗、完整版、主題、總結、短片、看完：一律是右下角的綠色小徽章（杜杜龍 2026-12-08／12-09）。
+                    return <LeadWithMarks main={main} kinds={soon ? [] : lessonMarks(lesson, course)} color={c.accent} done={!soon && done} locked={!soon && lesson.locked} />;
                   })()}
                 </View>
               }
@@ -80,7 +81,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
  * 「其他教材」區塊的清單：外部連結教材（杜杜龍 2026-11-16）——最左側是連結類型的官方 Logo（取代播放鈕）、點一下開啟外部連結、
  * 最右側有「分享」鈕（系統分享選單；文字範本在「設定 > 分享預設值」）。沒有連結的列（完整版影片、尚未改版的舊教材）維持原本的播放樣子。
  */
-export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
+export function FullVersionList({ course, playingId, onPlay, onBlockedPress, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 鎖住的教材被點下去（課程頁：一句話提示怎麼解鎖，杜杜龍 2026-12-09 拿掉大鎖頭遮罩後用）。 */ onBlockedPress?: () => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
   const isBlocks = course.lessons.some((l) => l.section);
@@ -91,7 +92,7 @@ export function FullVersionList({ course, playingId, onPlay, openBlock, onOpenBl
   // 學員只看得到「有內容的項目」；區塊底下沒有任何可看項目就整個隱藏（管理者全部都看得到）。
   const shown = (l: Lesson) => l.ready || canEdit;
   const muxThumbs = useApi<{ urls: Record<string, string> }>(layout === "thumb" ? `/courses/${course.id}/mux-thumbs` : null);
-  const itemRow = (lesson: Lesson) => markRow(lesson.id, markLesson, <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} thumbUrl={lesson.locked ? undefined : muxThumbs.data?.urls[lesson.id]} playingId={playingId} onPlay={onPlay} />); // 「縮圖」分頁：左側換成縮圖
+  const itemRow = (lesson: Lesson) => markRow(lesson.id, markLesson, <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} thumbUrl={lesson.locked ? undefined : muxThumbs.data?.urls[lesson.id]} playingId={playingId} onPlay={onPlay} onBlockedPress={lesson.locked ? onBlockedPress : undefined} />); // 「縮圖」分頁：左側換成縮圖
   if (isBlocks) {
     // 切成：區塊前面沒歸區塊的項目＋各區塊（標題＋底下的項目）。
     const lead: Lesson[] = [];

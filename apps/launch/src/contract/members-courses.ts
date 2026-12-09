@@ -339,6 +339,8 @@ export type Lesson = {
   ownCoverUrl?: string;
   /** 這位分享者的人物照共幾張（每次隨機挑一張）。 */
   sharerPhotoCount?: number;
+  /** 分享者大頭照（人物照或已綁定會員的頭像；杜杜龍 2026-12-09：播放清單左側的播放圖示換成它）。沒有就不給。 */
+  sharerFace?: string;
   posterUrl?: string | null;
   /** Mux 影片「縮圖」分頁用的畫面秒數（管理者指定；沒有＝預設起始秒數＋20 秒）。 */
   thumbSecond?: number;
