@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -144,7 +144,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
-      const [rank, card, avatarRaw] = await Promise.all([
+      // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：別人的獎章一律換成看的人自己選的那一套。
+      const viewerP = me.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
+      const [found, card, avatarRaw] = await Promise.all([
         sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
         sub ? lookupMemberCard(secret, sub) : null,
         profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
@@ -164,14 +166,20 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const folderKey = all ? [...keys].find((k) => all.get(k)?.urls?.length) : undefined;
       const avatarPhotos = [...new Set([...(avatar ? [avatar] : []), ...cropped])];
       const albumFolder = folderKey ? `person:${folderKey}` : null;
+      const viewer = await viewerP;
+      const rank = restyleRank(found, viewer);
       // 沒綁定會員的分享者（杜杜龍 2026-12-07：從課程頁「人物」名片點進來也要看到獎銜、職稱）：用教材上最近一筆手動填的獎銜與職稱。
+      // 已綁定但會員中心查不到獎銜（沒開 Amway 專區）時也一樣，和課程頁「人物」清單同一份資料（杜杜龍 2026-12-09）。
       let manual: { rankLabel: string; title: string } | null = null;
-      if (!sub && name) {
+      if ((!sub || !rank) && name) {
         const { results } = await ctx.db.prepare("SELECT l.sharer_rank AS r, l.sharer_title AS t FROM lessons l JOIN courses c ON c.id = l.course_id WHERE replace(lower(trim(l.sharer)), ' ', '') = ? AND (l.sharer_rank <> '' OR l.sharer_title <> '') ORDER BY COALESCE(l.event_date, c.event_start, '') DESC, l.rowid DESC LIMIT 20").bind(nameKey(name)).all<{ r: string; t: string }>();
         const rankMap = results.some((x) => x.r) ? await ranks(ctx.db) : null;
         manual = { rankLabel: rankMap?.get(results.find((x) => x.r && rankMap.has(x.r))?.r ?? "")?.name ?? "", title: results.find((x) => x.t.trim())?.t.trim() ?? "" };
       }
-      return { rank: rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: null, rankBadgeArt: null } : null), title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
+      const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
+      const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
@@ -244,7 +252,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           photoUrls: photos.get(k)?.urls ?? (sub && avatar.get(sub) ? [avatar.get(sub)!] : []),
           rankName,
           rankBadge: badges.get(rankName.trim())?.url ?? null,
-          rankBadgeArt: ((b) => (b ? { width: b.width, height: b.height, top: b.top, bottom: b.bottom, ref: b.ref } : null))(badges.get(rankName.trim())),
+          rankBadgeArt: badgeArtOf(badges.get(rankName.trim())),
           title: auto?.title || e.title,
           center: sub ? (centers.get(sub) ?? "") : "",
           joinDate: sub ? (joins.get(sub) ?? "") : "",

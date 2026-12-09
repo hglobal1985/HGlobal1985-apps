@@ -12,7 +12,7 @@ type Choice = { id: string; label: string; isDefault: boolean; preview: (BadgeAr
 type View_ = { set: string; chosen: boolean; defaultSet: string; sample: boolean; sets: Choice[] };
 
 /**
- * 我的獎章樣式（串接指令 2026-12-09.12，杜杜龍 2026-12-09）：獎章圖有三個版本，會員選一個，所有寰宇 App 都顯示那個版本（自己看、別人看都是）。
+ * 我的獎章樣式（串接指令 2026-12-09.12，杜杜龍 2026-12-09）：獎章圖有三個版本，會員選一個，你在所有寰宇 App 看到的獎章（自己的和別人的）都換成那個版本；**只有自己看得到**，別人看到的是他自己選的（串接指令 2026-12-09.13）。
  * 版本清單與示意圖都即時讀會員中心（不寫死）；**點一下就存**（沒有另外的儲存鈕，所以沒有「離開會遺失」的問題）；存檔失敗退回原本的選擇並提示。
  * 選預設版本＝送 null（之後杜杜龍換預設版本時跟著換）。
  */
@@ -47,7 +47,7 @@ export default function BadgeSetScreen() {
   return (
     <Screen header={false}>
       <Section title="選擇獎章樣式">
-        <AppText tone="muted">點一下就換。選好的樣式會用在所有寰宇 App，你自己和別人看到的都是這一套。</AppText>
+        <AppText tone="muted">點一下就換。只有你自己看得到：你在所有寰宇 App 看到的獎章（包含別人的）都會換成這一套；別人看到的是他自己選的樣式。</AppText>
         {data.sample ? <NoticeBox tone="info" text="你目前沒有獎章，先用鑽石獎章示意各版本的樣子。" /> : null}
         <View style={styles.row}>
           {data.sets.map((s) => {

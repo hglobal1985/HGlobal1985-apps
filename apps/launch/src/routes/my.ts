@@ -4,7 +4,7 @@ import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, restyleRank, viewerBadgeLookup, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -105,7 +105,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
     const view = await viewPublic(ctx.db, number!, slug!, str(b.vid, 40), ctx.session?.sub ?? null, str(b.hint, 30), str(b.referrer, 200));
     // 分享者的獎銜與徽章（Amway 資料：每次載入才向中央查，不保存）；查不到就只有頭像與姓名。超級管理員另外看得到查不到的原因（除錯用）。
     // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只給登入的會員看（訪客看不到會員編號與中心）。
-    const [sharer, card] = await Promise.all([lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null), ctx.session ? lookupMemberCard(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null) : null]);
+    // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：登入的會員看到的是自己選的那一套；訪客看到預設版本。
+    const s = ctx.session;
+    const [found, card, viewer] = await Promise.all([lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null), s ? lookupMemberCard(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null) : null, s?.kind === "central" ? viewerBadgeLookup(s.token, s.sub).catch(() => null) : null]);
+    const r = restyleRank(found, viewer);
+    const sharer = r ? { rankLabel: r.rankLabel, rankBadge: r.rankBadge, rankBadgeArt: r.rankBadgeArt } : null; // 獎銜代碼只在伺服器內對照用，不回給畫面
     return { ...view, sharer, card, ...(sharer || !ctx.session?.roles.includes("super_admin") ? {} : { sharerError: lastSharerError }) };
   })],
   // 把別人的清單複製成自己的新清單（額度不夠會提示要完成哪個成就）。
@@ -213,7 +217,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
           const info = b && rv ? b.get(rv) : undefined;
           if (b && rv) {
             member.rankBadge = info?.url ?? null;
-            member.rankBadgeArt = info ? { width: info.width, height: info.height, top: info.top, bottom: info.bottom, ref: info.ref } : null;
+            member.rankBadgeArt = badgeArtOf(info);
           }
         }
         // 會員中心資料有空白就提示（只傳「缺什麼」，不保存內容）。

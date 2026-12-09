@@ -512,5 +512,5 @@ export type SharerPhotoItem = { /** 正式人物照的編號（音檔封面退�
 /** 一人可以有多張正式人物照（杜杜龍 2026-12-07）：url 等欄位＝這次隨機挑到的一張（每次讀取都重新挑）；urls＝全部封面（隨機挑選用）；items＝全部正式人物照（設定頁管理用；沒有正式照時是空的）。 */
 export type SharerPhoto = SharerPhotoItem & { urls: string[]; items: SharerPhotoItem[] };
 
-/** 獎銜徽章的尺寸資訊（中央 badge：width、height、art_top→top、art_bottom→bottom、ref_height→ref）。 */
-export type RankBadgeArt = { width: number; height: number; top: number; bottom: number; ref?: number };
+/** 獎銜徽章的尺寸資訊（中央 badge：width、height、art_top→top、art_bottom→bottom、art_left→left、art_right→right、ref_height→ref）。畫面只顯示 top～bottom、left～right 的本體（串接指令 2026-12-09.13）。 */
+export type RankBadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; ref?: number };

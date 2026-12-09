@@ -18,7 +18,7 @@ test("中央徽章資料解析：只收 https 完整網址與完整範圍，沒�
     ] },
   ]);
   assert.equal(m.get("none"), null);
-  assert.deepEqual(m.get("diamond"), { url: "https://id.hglobal1985.com/badges/diamond.png?v=1", width: 380, height: 720, top: 137, bottom: 593, ref: 720 });
+  assert.deepEqual(m.get("diamond"), { url: "https://id.hglobal1985.com/badges/diamond.png?v=1", width: 380, height: 720, top: 137, bottom: 593, left: 0, right: 380, ref: 720 });
   assert.equal(m.get("bad1"), null);
   assert.equal(m.get("bad2"), null);
 });
@@ -54,7 +54,7 @@ test("/me：徽章用中央給的網址與圖案範圍；中央說沒有徽章�
   const me = async () => ((await (await handleApi(new Request("https://learn.test/api/v2/me?fresh=1", { headers: { authorization: `Bearer ${token("m_b")}` } }), env)).json()) as { member: Member }).member;
   const a = await me();
   assert.equal(a.rankBadge, "https://id.hglobal1985.com/badges/diamond.png?v=3");
-  assert.deepEqual(a.rankBadgeArt, { width: 380, height: 720, top: 137, bottom: 593, ref: 720 });
+  assert.deepEqual(a.rankBadgeArt, { width: 380, height: 720, top: 137, bottom: 593, left: 0, right: 380, ref: 720 });
   rankValue = "none";
   const b = await me();
   assert.equal(b.rankBadge, null); // 中央說沒有徽章
@@ -129,4 +129,47 @@ test("獎章版本（串接指令 2026-12-09.12）：ref_height 解析、徽章�
   assert.equal(bad.status, 422);
   assert.equal((await call("m_a", "PUT", "/me/badge-set", { set: 3 })).status, 400);
   assert.deepEqual(puts, [{ set: "2016" }, { set: null }, { set: "nope" }]);
+});
+
+test("個人頁與人物清單（串接指令 2026-12-09.13）：手動填的獎銜也有獎章圖、一律用看的人自己選的版本、帶左右緣", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", use: "sig", alg: "RS256" };
+  const ISS = "https://id.hglobal1985.com";
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const token = (sub: string) => {
+    const now = Math.floor(Date.now() / 1000);
+    const h = b64({ alg: "RS256", typ: "at+jwt", kid: "k1" });
+    const p = b64({ iss: ISS, aud: ISS, app_id: "learn", sub, exp: now + 600 });
+    return `${h}.${p}.${createSign("RSA-SHA256").update(`${h}.${p}`).sign(privateKey).toString("base64url")}`;
+  };
+  const sets: Record<string, string> = { m_v16: "2016", m_vph: "2019_A60_PHOTO" };
+  const badge = (set: string) => ({ badge_url: `https://id.hglobal1985.com/badges/${set}/Diamond.png?v=1`, badge: { set, width: 400, height: 300, art_top: 20, art_bottom: 280, art_left: 30, art_right: 370, ref_height: 300 } });
+  setCentralFetch(async (url, init) => {
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    const auth = String((init?.headers as Record<string, string>)?.authorization ?? "");
+    const sub = JSON.parse(Buffer.from(auth.split(".")[1] ?? "", "base64url").toString() || "{}").sub as string;
+    if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無", badge_url: null, badge: null }, { value: "Diamond", label: "鑽石", ...badge(sets[sub] ?? "2019_A60_PHOTO") }] }]);
+    if (url.endsWith("/v1/me/amway")) return ok({ enabled: false, fields: {} });
+    if (url.endsWith("/v1/me/profile")) return ok({ fields: { display_name: { value: "會員" } } });
+    if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: sub, roles: [], hglobal_verified: true, center: null });
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  await env.DB.prepare("INSERT OR IGNORE INTO ranks (code, name, sort_order) VALUES ('Diamond', '鑽石', 950000)").run();
+  await env.DB.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('bc1', '獎章課', 'published', 'all')").run();
+  await env.DB.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer, sharer_rank) VALUES ('bl1', 'bc1', 0, '獎章章', 'chapter', '講師甲', 'Diamond')").run();
+  const get = async (sub: string, path: string) => (await handleApi(new Request(`https://learn.test/api/v2${path}`, { headers: { authorization: `Bearer ${token(sub)}` } }), env)).json() as Promise<Record<string, unknown>>;
+  type R = { rankLabel: string; rankBadge: string | null; rankBadgeArt: Record<string, number> | null };
+  // 個人頁：沒綁定會員、獎銜是手動填的 → 也有獎章圖，而且是看的人自己選的那一套
+  const p16 = (await get("m_v16", `/people?name=${encodeURIComponent("講師甲")}`)).rank as R;
+  assert.equal(p16.rankLabel, "鑽石");
+  assert.match(p16.rankBadge ?? "", /\/2016\//);
+  assert.deepEqual(p16.rankBadgeArt, { width: 400, height: 300, top: 20, bottom: 280, left: 30, right: 370, ref: 300 });
+  assert.match(((await get("m_vph", `/people?name=${encodeURIComponent("講師甲")}`)).rank as R).rankBadge ?? "", /\/2019_A60_PHOTO\//);
+  // 人物清單：同一份資料、同一套
+  const list = (await get("m_v16", "/people/list")) as unknown as { people?: { name: string; rankBadge: string | null; rankBadgeArt: Record<string, number> | null }[] } | { name: string; rankBadge: string | null }[];
+  const rows = Array.isArray(list) ? list : (list.people ?? []);
+  const row = rows.find((x) => x.name === "講師甲");
+  assert.match(row?.rankBadge ?? "", /\/2016\//);
 });
