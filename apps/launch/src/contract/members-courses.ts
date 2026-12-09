@@ -97,7 +97,7 @@ export const UNCATEGORIZED = "未分類";
 /** 系列的設定（標題只改顯示，不動識別名稱 series）。 */
 /** 課程清單類型（杜杜龍 2026-12-07）：shorts 短片類、mixed 混合類（預設）、theme 主題類。 */
 export type ListType = "mixed" | "shorts" | "theme";
-export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題用什麼：date＝活動年月日（預設）、month＝活動年月（杜杜龍 2026-12-09 新增）、name＝教材名稱。 */ sheetTitle: "date" | "month" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string; /** 系列的主辦單位（「、」分隔；空字串＝沒設定，教材卡各自設定；杜杜龍 2026-12-08）。 */ hostUnit: string; };
+export type SeriesSetting = { series: string; title: string; showInAll: boolean; /** 上拉選單的標題（杜杜龍 2026-12-09 和子課程網址共用命名規則）：number＝依序數字（第N梯）、year＝活動年份、month＝活動年月、date＝活動年月日（預設）、name＝教材名稱。 */ sheetTitle: "number" | "year" | "month" | "date" | "name"; /** 梯次排序：desc＝由上至下遞減（最新在上，預設）、asc＝遞增。 */ sheetOrder: "desc" | "asc"; /** 上拉選單的名稱要移除的文字（多個用「、」分開；空白＝不移除）。 */ sheetStrip: string; /** 子課程頁網址最末端：number＝依序數字（預設）、year＝活動年份、month＝活動年月（202611）、day＝活動年月日（20261115）（杜杜龍 2026-12-07／12-08）。 */ childUrl: "number" | "year" | "month" | "day"; /** 系列的指導單位（空字串＝沒設定；有設定時同系列所有課程強制一致，杜杜龍 2026-12-07）。 */ guidanceUnit: string; /** 系列的主辦單位（「、」分隔；空字串＝沒設定，教材卡各自設定；杜杜龍 2026-12-08）。 */ hostUnit: string; };
 
 export type EnrollmentState = "opened" | "pending" | null;
 

@@ -50,7 +50,7 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
 }
 
 /** 實際要存的名稱（勾總結＝固定「總結」）。 */
-export const infoTitle = (v: LessonInfo) => (v.isSummary ? SUMMARY_TITLE : v.isFull ? FULL_TITLE : v.title.trim());
+export const infoTitle = (v: LessonInfo) => (v.isFull ? FULL_TITLE : v.title.trim() || (v.isSummary ? SUMMARY_TITLE : "")); // 總結的標題可自訂（杜杜龍 2026-12-09），空白才用「總結」
 /** 實際要存的日期（同課程＝null）。 */
 export const infoDate = (v: LessonInfo) => (v.follow ? null : v.eventDate || null);
 
@@ -72,7 +72,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   const b = lessonInfoOf(course, lesson);
   const out: Record<string, unknown> = {};
   const changed = (k: keyof LessonInfo) => (lesson ? v[k] !== b[k] : !!v[k]);
-  if (!skip.includes("title") && (v.isSummary ? !b.isSummary : v.isFull ? true : changed("title")) && infoTitle(v)) out.title = infoTitle(v);
+  if (!skip.includes("title") && (v.isFull ? true : changed("title") || (v.isSummary && !b.isSummary)) && infoTitle(v)) out.title = infoTitle(v);
   if (changed("sharer")) out.sharer = v.sharer.trim();
   if (changed("sharerRank")) out.sharerRank = v.sharerRank;
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
@@ -179,7 +179,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
           </View>
           <View style={{ flex: 1 }}>
-            <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, title: SUMMARY_TITLE } : {}) })} />
+            <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
           </View>
           {showShort ? (
             <View style={{ flex: 1 }}>
@@ -234,14 +234,14 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           標題
         </AppText>
         <TextInput
-          value={value.isSummary ? SUMMARY_TITLE : value.isFull ? FULL_TITLE : value.title}
+          value={value.isFull ? FULL_TITLE : value.title}
           onChangeText={(v) => set({ title: v })}
-          editable={!value.isSummary && !value.isFull}
+          editable={!value.isFull}
           placeholder={titlePlaceholder ?? "教材名稱"}
           placeholderTextColor={c.textMuted}
           accessibilityLabel="標題"
           maxLength={80}
-          style={[styles.input, type.body, { color: value.isSummary || value.isFull ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isSummary || value.isFull ? c.surfaceMuted : c.surface }]}
+          style={[styles.input, type.body, { color: value.isFull ? c.textMuted : c.text, borderColor: c.border, backgroundColor: value.isFull ? c.surfaceMuted : c.surface }]}
         />
         {titleHint ? (
           <AppText variant="caption" tone="muted">

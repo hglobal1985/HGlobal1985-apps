@@ -8,6 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, ShareIcon } from "@/ui";
 import { Dropdown } from "@/ui/dropdown";
+import { namingLabel, type NamingMode } from "@/features/courses/naming-modes";
 import { flashText } from "@/ui/flash-notice";
 
 export type ShortLinkItem = { kind: "category" | "series" | "center"; value: string; slug: string | null };
@@ -52,13 +53,14 @@ export function ChildUrlModeRow({ series, onChanged }: { series: string; onChang
 }
 
 /** 子課程網址最末端的編號方式（杜杜龍 2026-12-07／12-08：五選一含「自訂」，選項多改成下拉選單）。說明文字兩個面板共用這一份。 */
-export type TailMode = "number" | "year" | "month" | "day";
-export const TAIL_MODES: { key: TailMode; label: string; example: string; desc: string }[] = [
+// 選項名稱和「系列上拉選單的標題」共用 naming-modes.ts（杜杜龍 2026-12-09）。
+export type TailMode = NamingMode;
+export const TAIL_MODES: { key: TailMode; label: string; example: string; desc: string }[] = ([
   { key: "number", label: "依序數字", example: "/1、/2", desc: "用依序數字，例如 /1、/2、/3（依活動日期先後）。" },
   { key: "year", label: "活動年份", example: "/2026", desc: "用活動年份，例如 /2026（同年第二個以後 /2026-2；沒有年份的用數字）。" },
   { key: "month", label: "活動年月", example: "/202611", desc: "用活動年月，例如 /202611（同月第二個以後 /202611-2；沒有月份的退回年份，都沒有用數字）。" },
   { key: "day", label: "活動年月日", example: "/20261115", desc: "用活動年月日，例如 /20261115（同一天第二個以後 /20261115-2；沒有日的退回年月、再退回年份，都沒有用數字）。" },
-];
+] as const).map((x) => ({ ...x, label: namingLabel(x.key) }));
 export const tailMode = (k: TailMode) => TAIL_MODES.find((x) => x.key === k) ?? TAIL_MODES[0]!;
 
 /**

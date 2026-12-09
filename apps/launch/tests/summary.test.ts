@@ -45,7 +45,7 @@ test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）�
   const mat2 = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義二", kind: "material" })).data.lessons.find((l) => l.title === "講義二")!.id;
   assert.equal((await call("PATCH", `/admin/lessons/${mat}`, token, { isSummary: true })).status, 200, "教材可以勾");
   assert.deepEqual((await summaries()).sort(), [l1, mat].sort(), "章節的總結不受影響");
-  assert.equal((await flags()).find((l) => l.id === mat)!.title, "總結", "教材勾總結，名稱也固定總結");
+  assert.equal((await flags()).find((l) => l.id === mat)!.title, "講義", "教材勾總結，名稱保留自訂（杜杜龍 2026-12-09）");
   await call("PATCH", `/admin/lessons/${mat2}`, token, { isSummary: true });
   assert.deepEqual((await summaries()).sort(), [l1, mat2].sort(), "同一個區塊（這裡是整份）只能一個，勾新的取代");
   await call("PATCH", `/admin/lessons/${mat2}`, token, { isSpeaker: true });
@@ -62,7 +62,7 @@ test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）�
   assert.deepEqual(idx, [l1]);
 });
 
-test("總結章節的名稱固定是「總結」（勾選當下與之後修改都強制）；分享者姓名建議取本系統用過的名字（只有管理者）", async () => {
+test("總結的名稱可自訂、空白才用「總結」（杜杜龍 2026-12-09）；分享者姓名建議取本系統用過的名字（只有管理者）", async () => {
   const { call } = setup();
   const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
   const student = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-student" })).data.token;
@@ -71,14 +71,16 @@ test("總結章節的名稱固定是「總結」（勾選當下與之後修改�
   const l1 = made.data.lessons[0]!.id;
   const created = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "亂填的名稱", sharer: "李華", isSummary: true });
   const sum = created.data.lessons.find((l) => l.isSummary)!;
-  assert.equal(sum.title, "總結", "新增時勾總結 → 名稱是總結（不管填了什麼）");
+  assert.equal(sum.title, "亂填的名稱", "新增時勾總結 → 名稱照填的");
+  const blank = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "", isSummary: true, kind: "chapter" })).data.lessons.find((l) => l.isSummary)!;
+  assert.equal(blank.title, "總結", "沒填名稱 → 自動用「總結」");
   await call("PATCH", `/admin/lessons/${l1}`, token, { title: "第一堂", sharer: "李華" });
   await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: true, title: "又亂填" });
   const after = (await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons;
-  assert.equal(after.find((l) => l.id === l1)!.title, "總結", "編輯時勾總結 → 名稱改成總結");
-  assert.equal(after.find((l) => l.id === sum.id)!.title, "總結", "原本那堂雖然被轉移，名稱保留總結可再改");
+  assert.equal(after.find((l) => l.id === l1)!.title, "又亂填", "編輯時勾總結 → 名稱照填的");
+  assert.equal(after.find((l) => l.id === sum.id)!.title, "亂填的名稱", "原本那堂被轉移，名稱不變");
   await call("PATCH", `/admin/lessons/${l1}`, token, { title: "想改名" });
-  assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.find((l) => l.id === l1)!.title, "總結", "還是總結章節時，改名無效");
+  assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.find((l) => l.id === l1)!.title, "想改名", "還是總結時也可以改名");
   await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: false, title: "取消後可改名" });
   assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.find((l) => l.id === l1)!.title, "取消後可改名");
 

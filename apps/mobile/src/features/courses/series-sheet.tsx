@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { seriesOrdered } from "./sort";
+import type { SheetTitleMode } from "./naming-modes";
 import { useSeriesSettings } from "./series-settings";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { lessonMarkHref } from "./share-mark";
@@ -155,9 +156,9 @@ export function stripText(name: string, strip: string): string {
 }
 
 /** 上拉選單的日期：全形「～」換成半形「~」（窄很多），讓日期一列放得下。 */
-function sheetDate(x: CourseSummary, currentId?: string, month?: boolean): string {
-  // month＝只顯示活動年月（例如 2026年11月，杜杜龍 2026-12-09 新增）；否則年月日（多天顯示起訖）。
-  const d = !x.eventStart ? "未設定日期" : month ? `${x.eventStart.slice(0, 4)}年${Number(x.eventStart.slice(5, 7))}月` : eventDays(x.eventStart, x.eventEnd).replace("～", "~");
+function sheetDate(x: CourseSummary, currentId?: string, mode: SheetTitleMode = "date", seq?: number): string {
+  // 命名規則和子課程網址共用（naming-modes.ts，杜杜龍 2026-12-09）：依序數字＝第N梯（依活動日期先後）、年份、年月、年月日（多天顯示起訖）。
+  const d = mode === "number" && seq ? `第${seq}梯` : !x.eventStart ? "未設定日期" : mode === "year" ? `${x.eventStart.slice(0, 4)}年` : mode === "month" ? `${x.eventStart.slice(0, 4)}年${Number(x.eventStart.slice(5, 7))}月` : eventDays(x.eventStart, x.eventEnd).replace("～", "~");
   return `${d}${x.id === currentId ? "（目前顯示）" : ""}`;
 }
 
@@ -165,7 +166,9 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
   const thumb = useThumb();
   const admin = useSession().member?.role === "admin";
   const links = useApi<{ kind: string; value: string; slug: string }[]>(showAllSeries ? "/short-links" : null);
-  const opt = useSeriesSettings().sheetOf(showAllSeries ?? ""); // 杜杜龍 2026-12-04：每個系列可指定上拉選單標題（日期／教材名稱）與排序方向
+  const opt = useSeriesSettings().sheetOf(showAllSeries ?? "");
+  // 依序數字：依活動日期先後（舊→新）編號，和子課程網址的 /1、/2 同一個順序。
+  const seqOf = new Map([...items].filter((x) => !x.isList).sort((a, b) => (a.eventStart ?? "9999").localeCompare(b.eventStart ?? "9999")).map((x, i) => [x.id, i + 1])); // 杜杜龍 2026-12-04：每個系列可指定上拉選單標題（日期／教材名稱）與排序方向
   /** 顯示該系列全部梯次（全部展開）：有設定短網址就用短網址，沒有用 /series/系列名稱。 */
   const showAll = () => {
     onClose();
@@ -195,7 +198,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
               </SheetThumb>
             }
             // 素材：清單卡名稱＋素材數量（只顯示數字）；課程梯次：日期＋名稱＋狀態標籤（杜杜龍 2026-11-18）
-            title={x.isList ? stripText(x.title, opt.strip) : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId, opt.title === "month")}
+            title={x.isList ? stripText(x.title, opt.strip) : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId, opt.title, seqOf.get(x.id))}
             subtitle={x.isList ? undefined : opt.title === "name" ? sheetDate(x, currentId) : stripText(x.title, opt.strip)}
             fitTitle={!x.isList && opt.title !== "name"}
             fitSubtitle={!x.isList && opt.title === "name"}
