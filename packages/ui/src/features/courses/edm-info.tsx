@@ -89,7 +89,7 @@ const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : typeof v === "bo
  * 圖片資訊面板（杜杜龍 2026-11-24）：半透明黑底視窗，三大類——EXIF 詳細資訊、行動大學站內資訊、辨識後的圖片文字（可選取、可複製）。
  * 在全螢幕看圖（EdmLightbox）右上角的驚嘆號按鈕開關；視窗右上角也有 X。
  */
-export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string; /** 沒有相簿照片編號時，用圖片網址裡的儲存檔名查（課程封面、品牌 logo、課表…）。 */ imageKey?: string; top?: number; onClose: () => void }) {
+export function EdmInfoPanel({ id, imageKey, top = 140, onClose, onDelete }: { /** 有刪除權限時傳入：面板第一列顯示「刪除這張照片」（杜杜龍 2026-12-09：工具列的垃圾桶移進驚嘆號裡）。 */ onDelete?: () => void; id?: string; /** 沒有相簿照片編號時，用圖片網址裡的儲存檔名查（課程封面、品牌 logo、課表…）。 */ imageKey?: string; top?: number; onClose: () => void }) {
   const r = useApi<MediaInfo>(id ? `/cover-media/${id}/info` : `/image-info?k=${encodeURIComponent(imageKey ?? "")}`);
   const info = r.data;
   const isEdm = info?.ownerKind === "center" && info?.scope === "edm"; // 中心 EDM 只有文字辨識，沒有場景辨識
@@ -142,6 +142,12 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose }: { id?: string
         </Pressable>
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }} showsVerticalScrollIndicator>
+        {onDelete ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="刪除這張照片" onPress={onDelete} style={[styles.btn, { alignSelf: "stretch", justifyContent: "center", minHeight: 48, borderColor: "#ff8a80" }]}>
+            <Ionicons name="trash-outline" size={22} color="#ff8a80" />
+            <Text style={[styles.btnText, { color: "#ff8a80" }]}>刪除這張照片</Text>
+          </Pressable>
+        ) : null}
         {!info ? (r.error ? <ErrorView compact message={r.error} onRetry={r.reload} /> : <Text style={styles.v}>讀取中…</Text>) : null}
         {info ? (
           <>
