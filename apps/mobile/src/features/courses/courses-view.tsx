@@ -204,6 +204,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   };
   const [newOpen, setNewOpen] = useState<AddKind | null>(null);
   const [artOpen, setArtOpen] = useState(false);
+  // 中心頁編輯狀態（杜杜龍 2026-12-09）：EDM 與相簿的移動、刪除、交換等按鈕只在按下上方「編輯」後才出現，避免誤觸；中心資料面板改由編輯狀態下的「設定」鈕打開。
+  const [centerEditing, setCenterEditing] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [boxW, setBoxW] = useState(0);
   // 搜尋：放大鏡展開後，每打一個字就即時過濾下方清單並列出關聯詞；搜尋時不受分類限制。
@@ -389,7 +391,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const zoneSections = useMemo(() => ZONES.map((z) => ({ zone: z.id, items: flat ? [] : groups.filter((g) => g.nearest.zone === z.id) })), [flat, groups]);
   // 中心頁的「課程｜清單」切換（杜杜龍 2026-11-21 方案 A）：兩種都有才顯示切換，只有一種就直接顯示那一種。
   // 杜杜龍 2026-11-21：中心頁第一個分頁是「相簿」（與封面輪播同一份資料）；預設仍停在課程，課程與清單都沒有時預設相簿。
-  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files">("course");
+  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files" | "photos">("course");
   const nList = flat ? groups.filter((g) => g.nearest.isList).length : 0;
   const nCourse = flat ? groups.length - nList : 0;
   const centerPage = flat && activeCenter !== ALL;
@@ -397,8 +399,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [tabPicked, setTabPicked] = useState(false);
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
-  const autoTab: "album" | "schedule" | "course" | "list" | "files" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
-  const tab: "album" | "schedule" | "course" | "list" | "files" = centerPage && tabPicked ? kindTab : autoTab;
+  const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? "album" : kindTab === "list" ? "list" : "course";
+  const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage && tabPicked ? kindTab : autoTab;
   // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
   const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isCenterOwnCard(g.nearest)) : groups), [centerPage, groups]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
@@ -657,15 +659,18 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         ) : null}
       </View>
     ) : null;
+  useEffect(() => setCenterEditing(false), [activeCenter]); // 換中心就離開編輯狀態
   const shortLink = activeCenter !== ALL ? links.data?.find((l) => l.kind === "center" && l.value === activeCenter) : undefined;
   return (
     <View style={{ flex: 1 }}>
     <Screen wide header={!inStack && activeCenter === ALL} topBar={activeCenter !== ALL ? <TopBar safeTop shadow title={centerTitle(activeCenter)} onBack={backFromCenter} right={
             <>
-              {canEditArt ? <TopBarButton label="編輯" accessibilityLabel="編輯中心首頁圖與公告" iconName="create-outline" onPress={() => setArtOpen(true)} /> : null}
+              {/* 編輯（杜杜龍 2026-12-09）：切換編輯狀態（EDM、相簿的移動刪除鈕才出現）；編輯狀態下多一顆「設定」打開中心資料面板（首頁圖、公告、地址、封面輪播照片…）。 */}
+              {canEditArt && centerEditing ? <TopBarButton label="設定" accessibilityLabel="中心首頁圖、公告與地址設定" iconName="settings-outline" onPress={() => setArtOpen(true)} /> : null}
+              {canEditArt ? <TopBarButton label={centerEditing ? "完成" : "編輯"} accessibilityLabel={centerEditing ? "完成編輯" : "編輯 EDM 與相簿"} iconName={centerEditing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setCenterEditing((v) => !v)} /> : null}
               {/* 分享收在「邀請」面板裡（杜杜龍 2026-11-21）；有設定短網址就用短網址，沒有就用這個中心的網址。 */}
-              <HeaderAddToList target={{ kind: "center", ref: activeCenter }} title={centerTitle(activeCenter)} />
-              <HeaderInvite title={centerTitle(activeCenter)} path={shortLink ? `/${shortLink.slug}` : `/courses?center=${encodeURIComponent(activeCenter)}`} />
+              {centerEditing ? null : <HeaderAddToList target={{ kind: "center", ref: activeCenter }} title={centerTitle(activeCenter)} />}
+              {centerEditing ? null : <HeaderInvite title={centerTitle(activeCenter)} path={shortLink ? `/${shortLink.slug}` : `/courses?center=${encodeURIComponent(activeCenter)}`} />}
             </>
           } /> : undefined} hero={centerHero} heroFooter={centerHero ? <BroadcastZone flush center={activeCenter} title={`${centerTitle(activeCenter)}公告`} reloadKey={bcTick} /> : undefined} top={activeCenter === ALL ? filterRow : undefined}>
       {/* 廣播公告緊貼封面正下方、左右滿版（杜杜龍 2026-11-21），所以放在第一個。 */}
@@ -675,14 +680,19 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
       {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
-        <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "album" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasCenterFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), { key: "schedule" as const, label: "課表" }, { key: "course" as const, label: "重播" }]} value={tab === "files" && !hasCenterFiles ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
+        // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
+        // 原本的「重播」（卡片格）移除；檔案有內容才出現，排在重播後面。
+        <SegmentTabs options={[{ key: "schedule" as const, label: "課表" }, { key: "album" as const, label: "EDM" }, { key: "list" as const, label: "重播" }, ...(hasCenterFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), { key: "photos" as const, label: "相簿" }]} value={tab === "files" && !hasCenterFiles ? "list" : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (
         <SegmentTabs options={[{ key: "course", label: `課程 ${nCourse}` }, { key: "list", label: `清單 ${nList}` }]} value={tab} onChange={setKindTab} />
       ) : null}
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingView /> : null}
       {centerPage && tab === "album" ? (
-        <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} />
+        <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} />
+      ) : centerPage && tab === "photos" ? (
+        // 相簿＝中心封面照片（和「編輯 › 設定 › 封面輪播照片」、相簿頁「中心封面照片」同一份資料；杜杜龍 2026-12-09）。
+        <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" />
       ) : centerPage && tab === "schedule" ? (
         sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : (
           <>
@@ -724,7 +734,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               </AppText>
             </Pressable>
           ) : null}
-          {centerPage && (tab === "list" || tab === "files") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
+          {centerPage && (tab === "list" || tab === "files" || tab === "course") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
@@ -732,7 +742,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
-            {tileW && flat && !(centerPage && (tab === "list" || tab === "files")) ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
+            {tileW && flat && !centerPage ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
             {tileW && !flat
               ? zoneSections.map(({ zone, items }, zi) => (
                   <Fragment key={zone}>
@@ -765,7 +775,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     </Screen>
     {/* 中心封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格，共用 ui/mini-window）。 */}
     {canCreateCourse(member) || canEditArt || canAnnounce ? (
-      <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canEditArt ? (["photos", "schedule"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
+      <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canEditArt ? (["photos", "activity", "schedule"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
     {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
@@ -780,7 +790,15 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />
       </BottomSheet>
     ) : null}
-    {newOpen && newOpen !== "schedule" && newOpen !== "announce" && newOpen !== "photos" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
+    {newOpen === "activity" && activeCenter !== ALL ? (
+      <BottomSheet onClose={() => setNewOpen(null)}>
+        <AppText variant="headline">{`上傳${centerTitle(activeCenter)}活動相片`}</AppText>
+        <AppText variant="caption" tone="muted">放進「相簿」分頁（＝中心封面照片，也會出現在封面輪播與相簿頁「中心封面照片」）。只支援照片，不支援影片。</AppText>
+        <AlbumUploadButton kind="center" scope="cover" label="上傳活動相片" photosOnly ownerKey={activeCenter} count={cm.cover.length} onDone={cm.reload} />
+        <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />
+      </BottomSheet>
+    ) : null}
+    {newOpen && newOpen !== "schedule" && newOpen !== "announce" && newOpen !== "photos" && newOpen !== "activity" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
       <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} art={art} onClose={() => setArtOpen(false)} onAddressSaved={centerInfo.reload} onArtChanged={centerArt.reload} onBroadcastChanged={() => setBcTick((n) => n + 1)} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
     ) : null}
