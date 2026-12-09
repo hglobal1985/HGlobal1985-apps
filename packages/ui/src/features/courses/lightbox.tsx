@@ -25,6 +25,7 @@ import { AppText } from "@/ui/text";
 import { ShareIcon } from "@/ui/share-icon";
 import { useDimLayer } from "@/ui/dim-backdrop";
 import { trackUsage } from "@/lib/usage";
+import { isMediaId } from "./media-id";
 
 /** 行動大學專屬的兩塊（相簿資料夾檢視、圖片資訊面板）：由 App 自己註冊，看圖程式本身不依賴它們。 */
 export type LibraryPick = { folder: { id: string; title: string } | null; title: string; items: CoverMediaItem[]; index?: number };
@@ -149,7 +150,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   // 照片瀏覽數（相簿資訊總覽的「瀏覽數排序」用）：看過一張就算一次，同一次開啟網站同一張只送一次。
   useEffect(() => {
     const id = list[idx]?.id;
-    if (!id || viewedIds.has(id)) return;
+    if (!isMediaId(id) || viewedIds.has(id)) return;
     viewedIds.add(id);
     api("POST", `/cover-media/${id}/view`).catch(() => undefined);
   }, [list, idx]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,7 +271,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   const [canDel, setCanDel] = useState<Record<string, boolean>>({});
   const curId = cur.id;
   useEffect(() => {
-    if (!curId || curId in canDel) return;
+    if (!isMediaId(curId) || curId in canDel) return;
     let alive = true;
     api<{ canDelete: boolean }>("GET", `/cover-media/${encodeURIComponent(curId)}/can-delete`)
       .then((r) => alive && setCanDel((m) => ({ ...m, [curId]: !!r.canDelete })))
