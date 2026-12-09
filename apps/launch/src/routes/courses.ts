@@ -167,7 +167,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 連同區塊標題一起讀（依課程、順序）：區塊底下的教材帶 block 名稱，畫面用「區塊或課程名稱」分組。
       const { results } = await ctx.db
         .prepare(
-          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType, l.open_new AS openNew, l.duration_minutes AS minutes,
+          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, l.face_sharer AS faceSharer, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType, l.open_new AS openNew, l.duration_minutes AS minutes,
             ((l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR l.duration_minutes > 0 OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file'))) AS ok,
             (SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1) AS attType
            FROM lessons l JOIN courses c ON c.id = l.course_id
@@ -175,7 +175,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
            ORDER BY l.course_id, l.position`,
         )
         .bind(...ids, ...(me && me.role !== "admin" ? [sub] : []))
-        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; ok: number; attType: string | null }>();
+        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; faceSharer: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; ok: number; attType: string | null }>();
       // 分享者大頭照（杜杜龍 2026-12-09：中心頁「重播」也和課程頁一樣用大頭照當播放圖示）。
       const [auto, faces] = await Promise.all([
         autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
@@ -211,7 +211,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
           sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
           extraSharers: extraSharersView(r.extra, rankMap),
-          ...(pickSharerFace([{ name: r.sharer, rank: r.sharerRank, rankName: auto.get(nameKey((r.sharer ?? "").trim()))?.rankName }, ...parseExtraSharers(r.extra)], faces, rankMap) ?? {}), // 多位分享者：最高獎銜、同獎銜取最後一位
+          ...(pickSharerFace([{ name: r.sharer }, ...parseExtraSharers(r.extra)], faces, r.faceSharer) ?? {}), // 多位分享者：用勾選的那一位
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,
           minutes: r.minutes ?? 0,
