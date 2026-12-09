@@ -16,6 +16,8 @@ import { useApi, useSession } from "@/state/session";
 import { portraitColumns, tileColumns } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
+import { Dropdown } from "@/ui/dropdown";
+import { SHEET_TITLE_MODES, sheetTitleMode, type SheetTitleMode } from "./naming-modes";
 import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
@@ -81,6 +83,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const withHidden = useMemo(() => all.map((x) => (x.id in hiddenOver ? { ...x, seriesHidden: hiddenOver[x.id]! } : x)), [all, hiddenOver]);
   const shown = editing ? withHidden : withHidden.filter((x) => !x.seriesHidden);
   const sheetOpt = settings.sheetOf(series);
+  const [titleModeOpen, setTitleModeOpen] = useState(false);
   const ordered = (items: CourseSummary[]) => seriesOrdered(items, sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
   const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, sheetOpt.order]);
   const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, sheetOpt.order]);
@@ -103,7 +106,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: "date" | "month" | "name"; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: SheetTitleMode; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -220,9 +223,9 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>
                   <AppText variant="callout">上拉選單的標題</AppText>
-                  {/* 三選一（杜杜龍 2026-12-09：和「子課程網址末端」的年月／年月日同一套說法） */}
-                  <SegmentTabs options={[{ key: "date" as const, label: "年月日" }, { key: "month" as const, label: "年月" }, { key: "name" as const, label: "教材名稱" }]} value={sheetOpt.title} onChange={(v) => saveSettings({ sheetTitle: v }, v === "date" ? "標題改用活動年月日" : v === "month" ? "標題改用活動年月" : "標題改用教材名稱")} />
-                  <AppText variant="caption" tone="muted">年月日：例如 2026/11/15（多天活動顯示起訖）；年月：例如 2026年11月。日期固定一列，太長會自動縮小字體。</AppText>
+                  {/* 和「子課程網址最末端」共用同一套命名規則（naming-modes.ts，杜杜龍 2026-12-09），一樣用下拉選單 */}
+                  <Dropdown flow options={SHEET_TITLE_MODES.map((x) => ({ value: x.key, label: `${x.label}（${x.example}）` }))} value={sheetOpt.title} label={`${sheetTitleMode(sheetOpt.title).label}（${sheetTitleMode(sheetOpt.title).example}）`} disabled={busy} open={titleModeOpen} onOpenChange={setTitleModeOpen} onPick={(v) => saveSettings({ sheetTitle: v as SheetTitleMode }, `上拉選單標題改用「${sheetTitleMode(v as SheetTitleMode).label}」`)} />
+                  <AppText variant="caption" tone="muted">依序數字＝依活動日期先後編第 1、2…梯。日期固定一列，太長會自動縮小字體。</AppText>
                 </View>
                 <Field label="上拉選單要移除的文字（例如系列名稱；多個用「、」分開）" value={stripDraft ?? sheetOpt.strip} onChange={setStripDraft} placeholder="例如：海外旅遊特攻營" />
                 {stripDraft !== null && stripDraft.trim() !== sheetOpt.strip ? <Button label="儲存移除文字" disabled={busy} onPress={() => saveSettings({ sheetStrip: stripDraft.trim() }, "已儲存").then(() => setStripDraft(null))} fullWidth /> : null}

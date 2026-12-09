@@ -217,7 +217,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       if (sharerTitle) await noteJobTitle(ctx, sharerTitle);
       const speakerNew = kind === "chapter" && body.isSpeaker === true;
       const summaryNew = kind === "chapter" && body.isSummary === true;
-      const title = summaryNew ? SUMMARY_TITLE : typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
+      const title = (typeof body.title === "string" ? body.title.trim().slice(0, 120) : "") || (summaryNew ? SUMMARY_TITLE : ""); // 總結的名稱可自訂，沒填才用「總結」（杜杜龍 2026-12-09）
       if (speakerNew && summaryNew) fail(400, "summary_speaker_exclusive", "主講人與總結與銷售課程不能同時勾選");
       if (!title) fail(400, "title_required", `請輸入${kind === "material" ? "教材" : "章節"}名稱`);
       const eventDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate);

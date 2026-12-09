@@ -384,10 +384,10 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   else if (body.isShort === null) sets.push(["short_manual", 0]);
   if (!sets.length) fail(400, "nothing_to_update", "沒有要更新的欄位");
   // 主講人章節的名稱、分享者、獎銜、職稱一律等於課程基本資料（不接受另外填的值）。
-  // 「總結」章節的名稱固定就是「總結」（杜杜龍 2026-11-16）：勾選當下與之後的每次修改，伺服器都強制。
-  const nowSummary = body.isSummary === undefined ? cur.is_summary === 1 && body.isSpeaker !== true : body.isSummary === true;
-  const speakerSets = sets;
-  const finalSets: [string, unknown][] = nowSummary ? [...speakerSets.filter(([c]) => c !== "title"), ["title", SUMMARY_TITLE]] : speakerSets;
+  // 「總結」的名稱可以自訂（杜杜龍 2026-12-09，取代 2026-11-16「固定就是總結」）：只有勾選總結時名稱是空的，才自動填「總結」。
+  const nowSummary = body.isSummary === true;
+  const emptyTitle = !sets.some(([c, v]) => c === "title" && typeof v === "string" && v.trim());
+  const finalSets: [string, unknown][] = nowSummary && emptyTitle && sets.some(([c]) => c === "title") ? [...sets.filter(([c]) => c !== "title"), ["title", SUMMARY_TITLE]] : sets;
   await ctx.db.batch([
     ...clearSpeaker,
     ...clearSummary,
