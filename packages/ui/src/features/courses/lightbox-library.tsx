@@ -225,27 +225,30 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   // 資料夾裡的照片（此頁搜尋會過濾）
   const inSub = hasSubs && sub !== null ? view!.items.filter((p) => (p.folderId ?? "") === sub) : view?.items ?? [];
   const filtered = view ? (scope === "page" && key ? inSub.filter((p) => matchAlbumItem(p, key, sem)) : inSub) : [];
-  // 排序（杜杜龍 2026-11-25）：活動日期、上傳時間；點一下遞減，再點遞增。沒有排序＝相簿原本的順序。沒有日期的照片永遠排最後。
-  const shown = sortBy
-    ? [...filtered].sort((a, b) => {
-        const va = sortBy.key === "date" ? (a.eventDate ?? "") : (a.createdAt ?? "");
-        const vb = sortBy.key === "date" ? (b.eventDate ?? "") : (b.createdAt ?? "");
-        if (!va || !vb) return va ? -1 : vb ? 1 : 0;
-        return sortBy.dir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
-      })
-    : filtered;
+  // 排序（杜杜龍 2026-11-25；2026-12-09 改預設）：活動日期、上傳時間；點一下切換新到舊／舊到新。
+  // 預設（還沒點過）：有「活動日期排序」鈕的相簿（中心 EDM、中心課表）＝活動日期新到舊，其他相簿＝上傳時間新到舊；右上角對應的排序鈕直接顯示按下的狀態。
+  // 活動日期排序時，沒有活動日期的照片改用上傳日期比（不再一律排最後）；兩個日期都沒有才排最後。
+  const hasDateSort = !!view && ((view.folder.kind === "center" && view.folder.scope === "edm") || view.folder.kind === "schedule"); // 課表＝那個月份
+  const sortNow: { key: "date" | "upload"; dir: "asc" | "desc" } = sortBy ?? { key: hasDateSort ? "date" : "upload", dir: "desc" };
+  const sortVal = (p: (typeof filtered)[number]) => (sortNow.key === "date" ? p.eventDate || p.createdAt || "" : p.createdAt ?? "");
+  const shown = [...filtered].sort((a, b) => {
+    const va = sortVal(a);
+    const vb = sortVal(b);
+    if (!va || !vb) return va ? -1 : vb ? 1 : 0;
+    return sortNow.dir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
   const sortBtn = (k: "date" | "upload", icon: string, label: string) => {
-    const on = sortBy?.key === k;
+    const on = sortNow.key === k;
     return (
-      <Pressable key={k} accessibilityRole="button" accessibilityLabel={`${label}${on ? (sortBy!.dir === "desc" ? "，目前新到舊" : "，目前舊到新") : ""}`} onPress={() => {
-        const dir = on ? (sortBy!.dir === "desc" ? "asc" : "desc") : "desc";
+      <Pressable key={k} accessibilityRole="button" accessibilityLabel={`${label}${on ? (sortNow.dir === "desc" ? "，目前新到舊" : "，目前舊到新") : ""}`} onPress={() => {
+        const dir = on ? (sortNow.dir === "desc" ? "asc" : "desc") : "desc";
         setSortBy({ key: k, dir });
         trackUsage("album_sort", k === "date" ? "活動日期" : "上傳時間");
         // 點了跳出該功能的文字提示（與課程頁切換檢視模式同款的全螢幕提醒視窗 showFlash）
         showFlash({ icon: <Ionicons name={icon as never} size={FLASH_ICON - 3} color="#2E7D32" />, title: label, body: dir === "desc" ? "新到舊" : "舊到新" });
       }} style={[styles.tool, { backgroundColor: ink.soft }, on && { backgroundColor: "#2e7d32" }]}>
         <Ionicons name={icon as never} size={22} color={on ? "#fff" : ink.icon} {...UI_ONLY} />
-        {on ? <Ionicons name={sortBy!.dir === "desc" ? "arrow-down" : "arrow-up"} size={12} color={on ? "#fff" : ink.icon} style={{ position: "absolute", right: 7, bottom: 7 }} {...UI_ONLY} /> : null}
+        {on ? <Ionicons name={sortNow.dir === "desc" ? "arrow-down" : "arrow-up"} size={12} color={on ? "#fff" : ink.icon} style={{ position: "absolute", right: 7, bottom: 7 }} {...UI_ONLY} /> : null}
       </Pressable>
     );
   };
@@ -325,7 +328,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               onMove={isBlock && sf.subs?.canManage ? (ids) => (setMoveIds(ids), setFsheet({ t: "move" })) : undefined}
               extra={(view.folder.canEdit || admin) && !key && view.folder.kind !== "person" && view.folder.kind !== "schedule" ? (<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0 }}>{view.folder.canEdit ? <AlbumUploadButton kind={view.folder.kind === "block" ? "course" : view.folder.kind} ownerKey={view.folder.key} folder={sub || undefined} count={view.items.length} onDone={() => void reloadView()} scope={view.folder.scope} label={view.folder.scope === "edm" ? "上傳EDM" : "上傳照片或影片"} /> : <View style={{ flex: 1 }} />}</View>{isBlock && !hasSubs && sf.subs?.canManage ? btn("新增資料夾", () => setFsheet({ t: "new", move: false }), "folder-open-outline") : null}</View>) : undefined}
               onPick={(i) => onPick({ folder: view.folder, title: folderName(view.folder), items: shown, index: i })}
-              actions={<View style={{ flexDirection: "row", gap: 8 }}>{view.folder.kind === "center" && view.folder.scope === "edm" ? sortBtn("date", "calendar-outline", "活動日期排序") : null}{sortBtn("upload", "time-outline", "上傳時間排序")}</View>}
+              actions={<View style={{ flexDirection: "row", gap: 8 }}>{hasDateSort ? sortBtn("date", "calendar-outline", "活動日期排序") : null}{sortBtn("upload", "time-outline", "上傳時間排序")}</View>}
               onClose={() => (hasSubs && sub !== null ? setSub(null) : (setGroup(cur?.id ?? null), setView(null), setSortBy(null)))}
             />
           </View>
