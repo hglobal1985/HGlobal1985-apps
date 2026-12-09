@@ -14,7 +14,8 @@ import type { Handler } from "../api-core.ts";
 /** 超級管理員與總部秘書（課表上傳進度、課表上傳提醒；杜杜龍 2026-12-08）。 */
 const requireHq = (ctx: Parameters<Handler>[0]) => {
   const s = requireMember(ctx);
-  if (!s.roles.includes("super_admin") && !s.roles.includes("secretary")) fail(403, "forbidden", "只有超級管理員與總部秘書可以使用");
+  // ctx.permGrant：超級管理員把「課表上傳進度」開放給這個人（功能權限模組，core/perm.ts）。
+  if (!s.roles.includes("super_admin") && !s.roles.includes("secretary") && !ctx.permGrant) fail(403, "forbidden", "只有超級管理員與總部秘書可以使用");
   return s;
 };
 

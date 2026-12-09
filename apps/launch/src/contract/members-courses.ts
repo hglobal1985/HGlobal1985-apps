@@ -48,6 +48,8 @@ export type Member = {
   canViewStats?: boolean;
   /** 課程管理權限（總部、該中心的會長與音控、小編）。沒有任何課程權限為 undefined。 */
   courseRights?: CourseRights;
+  /** 功能權限模組（contract/perm.ts）：超級管理員分配給這個人的設定頁權限；沒有任何設定、或本人是超級管理員為 undefined。 */
+  perm?: import("./perm.ts").MemberPerm;
 };
 
 /** 登入者的課程管理權限摘要（前端用來決定要不要顯示「＋新增」「編輯」「小編管理」等入口；後端每個請求仍會再檢查）。 */
