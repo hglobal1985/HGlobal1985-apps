@@ -13,7 +13,7 @@ import { SubfolderHome, SubfolderSheet, useSubfolders, type FolderSheetState } f
 import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
-import { albumDirect, onAlbumBump, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
+import { albumDirect, onAlbumBump, onNewRecipe, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
@@ -264,8 +264,10 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   };
   // 相簿頁右下角＋要知道目前開著哪個資料夾（杜杜龍 2026-12-09）；＋上傳完會 bumpAlbum()，這裡重新讀取。
   useEffect(() => {
-    setAlbumCurrent(view ? { id: view.folder.id, kind: view.folder.kind, key: view.folder.key, title: view.folder.title, scope: view.folder.scope, canEdit: !!view.folder.canEdit, sub: hasSubs ? sub : null } : null);
-  }, [view?.folder.id, view?.folder.canEdit, sub, hasSubs]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 沒開資料夾時：食譜類別＝recipe（＋＝新增食譜）；相簿首頁或其他類別＝home（＋＝可新增的相簿：教材卡、食譜、自己中心的上傳）。
+    setAlbumCurrent(view ? { id: view.folder.id, kind: view.folder.kind, key: view.folder.key, title: view.folder.title, scope: view.folder.scope, canEdit: !!view.folder.canEdit, sub: hasSubs ? sub : null } : { id: "", kind: group === "recipe" ? "recipe" : "home", key: group ?? "", title: "", canEdit: false });
+  }, [view?.folder.id, view?.folder.canEdit, sub, hasSubs, group]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onNewRecipe(() => (setView(null), setRecipeCat("all"), setGroup("recipe"), setQ(""))), []);
   useEffect(() => () => setAlbumCurrent(null), []);
   const reloadRef = useRef(reloadView);
   reloadRef.current = reloadView;

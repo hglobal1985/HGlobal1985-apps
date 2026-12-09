@@ -6,7 +6,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
 
-export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover";
+export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe";
 
 const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
   // 杜杜龍 2026-11-20：只剩一種「教材卡」（不再分清單卡／課程卡）。
@@ -21,6 +21,8 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   { key: "upload", label: "上傳照片或影片", icon: "cloud-upload-outline" },
   // 系列頁、教材卡頁（杜杜龍 2026-12-09）：上傳封面輪播照片（原本在「封面輪播相簿」面板裡的長條按鈕）。
   { key: "cover", label: "上傳封面照片", icon: "image-outline" },
+  // 相簿首頁、食譜區（杜杜龍 2026-12-09）：所有會員都能投稿食譜（管理者直接發佈）。
+  { key: "recipe", label: "新增食譜", icon: "restaurant-outline" },
   // 中心頁才有（杜杜龍 2026-11-21）：有權限的人直接上傳這個中心的月課表。
   { key: "schedule", label: "上傳課表", icon: "calendar-outline" },
   // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心；其他頁面由超級管理員選「目前的系列／中心」或「首頁公告」。
