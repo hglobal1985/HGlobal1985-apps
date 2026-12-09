@@ -9,6 +9,7 @@ import { VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ScheduleCard, useCenterSchedules } from "@/features/courses/center-schedule";
 import { useCoverMedia } from "@/features/courses/cover-media";
 import { canEditCenterArt } from "@/features/courses/center-rights";
+import { CenterAlbumLink } from "@/features/courses/center-album-link";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -39,17 +40,22 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const hasFiles = useHasFiles(cardIds);
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
-    { key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} /> },
+    { key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} /><CenterAlbumLink center={center} scope="edm" /></> },
     {
       key: "schedule",
       title: "課表",
       body: () =>
-        sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>,
+        <>
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(center)} address={address} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
+          <CenterAlbumLink center={center} scope="edm" />
+        </>,
     },
     { key: "course", title: "重播", sub: `${courses.length} 堂課`, body: renderCourses },
     { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={cardIds} /> : <AppText tone="muted">還沒有教材。</AppText>) },
     // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套）：有檔案／連結教材才出現。
     ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
+    // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
+    { key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} /><CenterAlbumLink center={center} scope="cover" /></> },
   ];
   return (
     <View style={{ gap: space.md }}>

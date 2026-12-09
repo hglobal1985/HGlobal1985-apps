@@ -205,3 +205,4 @@
 - 有章節時，「完整版影片」固定接在章節清單最後一列（`elder-course.tsx` 的 `elderFull`），不再放在「其他教材」；不跟著「看完排後面」移動。
 - 這一列左邊圓圈不顯示編號，改顯示完整版影片專屬圖示（實心立體箱子 `FULL_ICON`＝`cube`，`features/courses/full-icon.ts`）。
 - **至尊模式教材列也用同一個頭像模組（杜杜龍 2026-12-09）**：`elder-course.tsx` 的 `LessonRow` 左側圓圈：教材有分享者大頭照（`sharerFace`）就改成 `LeadIcon`（內部 `PersonAvatar`，多張自動輪播，直徑同原本圓圈 44），右下角 `LeadMarks` 小徽章＝看完綠勾勾、完整版小箱子；沒有大頭照維持原本的編號圓圈。一鍵復原開關同 `SHARER_FACE_LEAD`。至尊模式搜尋結果的教材列用縮圖，不換頭像。
+- **至尊模式教材清單的大頭照（杜杜龍 2026-12-09 複查）**：至尊課程頁教材列（`elder-course.tsx` 的 `LessonRow`，有照片用 `LeadIcon`、沒照片維持號碼圓圈）、中心頁「列表／檔案」（`CenterMaterialsCard`＝`LessonLead`）、系列上拉選單、其他教材（`MaterialRow`）都已走同一個頭像模組；畫面出現播放三角形＝那位分享者還沒在「課程 › 人物」上傳照片，不是漏套。搜尋結果（超派、至尊都一樣）是大縮圖版面，不是教材播放清單，不放頭像。
