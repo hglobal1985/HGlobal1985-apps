@@ -5,6 +5,7 @@ import { useApi } from "@/state/session";
 import { flashText } from "@/ui/flash-notice";
 import { ErrorView } from "@/ui/state-views";
 import { space } from "@/theme/tokens";
+import { isMediaId } from "./media-id";
 
 /** 圖片資訊（GET /admin/cover-media/:id/info；只有能管理這個相簿的人讀得到）。 */
 export type MediaInfo = {
@@ -90,7 +91,8 @@ const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : typeof v === "bo
  * 在全螢幕看圖（EdmLightbox）右上角的驚嘆號按鈕開關；視窗右上角也有 X。
  */
 export function EdmInfoPanel({ id, imageKey, top = 140, onClose, onDelete }: { /** 有刪除權限時傳入：面板第一列顯示「刪除這張照片」（杜杜龍 2026-12-09：工具列的垃圾桶移進驚嘆號裡）。 */ onDelete?: () => void; id?: string; /** 沒有相簿照片編號時，用圖片網址裡的儲存檔名查（課程封面、品牌 logo、課表…）。 */ imageKey?: string; top?: number; onClose: () => void }) {
-  const r = useApi<MediaInfo>(id ? `/cover-media/${id}/info` : `/image-info?k=${encodeURIComponent(imageKey ?? "")}`);
+  // 只有真的相簿照片編號才查 /cover-media/{id}/info；中心課表等借相簿顯示的圖（編號有前綴）改用儲存檔名查。
+  const r = useApi<MediaInfo>(isMediaId(id) ? `/cover-media/${id}/info` : `/image-info?k=${encodeURIComponent(imageKey ?? "")}`);
   const info = r.data;
   const isEdm = info?.ownerKind === "center" && info?.scope === "edm"; // 中心 EDM 只有文字辨識，沒有場景辨識
   const [showRaw, setShowRaw] = useState(false);

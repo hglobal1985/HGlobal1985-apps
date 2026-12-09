@@ -4,3 +4,4 @@
 
 - **Mux 匯入只有超級管理員能看到與使用**（杜杜龍 2026-11-16）：前後端都擋（`allowMux`／`requireSuperAdmin`）。
 - **短網址設定頁每個分組標題右邊顯示（總數）（杜杜龍 2026-12-06）**：中心／分類／系列三組的標題右側、收合箭頭左邊，顯示括弧總計數量（例：系列短網址 （15））；用 `Section` 的 `action`。
+- **App 圖示＝書本幼苗（杜杜龍 2026-12-09，取代綠色學士帽）**：原圖是杜杜龍提供的 `learn_app_icon_book_sprout_no_bg.avif`（綠色圓角方塊、打開的書長出發光幼苗）。兩種版本：①**圓角透明版**（瀏覽器分頁與網頁安裝的一般圖示）：`apps/mobile/public/icon-192.png`、`icon-512.png`、`favicon-32.png`、`assets/favicon.png`；②**滿版版**（往內裁掉外圈亮邊、四角補深綠 `#00481A`，給會自己套圓角的系統用）：`public/apple-touch-icon.png`（iPhone 加到主畫面）、`public/icon-maskable-512.png`（安卓網頁安裝）、`assets/icon.png`（原生 App）；安卓原生自適應圖示 `assets/adaptive-icon.png`＝滿版版縮到 80% 置中，背景色 `app.json` 的 `adaptiveIcon.backgroundColor` 改成 `#00481A`。分享預覽沒有封面時用的 `icon-512.png` 也一起換了。App 內左上角的品牌 logo（`assets/logo.png`）與啟動畫面不在這次範圍。日後換圖示要一次換齊以上所有檔案。
