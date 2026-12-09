@@ -5,7 +5,7 @@ import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { seniorityText } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { StaticRankBadge } from "@/features/rank-badge";
+import { BADGE_SIZE, StaticRankBadge } from "@/features/rank-badge";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { AppText, EmptyState, ErrorView, GuestGate, LoadingView } from "@/ui";
@@ -89,8 +89,8 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
                 </AppText>
               ) : null}
             </View>
-            {/* 獎章放大（杜杜龍 2026-12-08）但不可改變行高：外框高度＝頭像 54，獎章 70 高置中、上下各溢出 8（＝列的上下留白），不撐高這一列。 */}
-            {p.rankBadge ? <View style={{ alignSelf: "center", height: 54, justifyContent: "center", overflow: "visible" }}><StaticRankBadge url={p.rankBadge} height={70} label={p.rankName} art={p.rankBadgeArt} /></View> : null}
+            {/* 獎章和首頁、我、認識他同一個尺寸 BADGE_SIZE（杜杜龍 2026-12-09），靠右、上下置中，不超出這一列。 */}
+            {p.rankBadge ? <View style={{ alignSelf: "center", justifyContent: "center" }}><StaticRankBadge url={p.rankBadge} height={BADGE_SIZE} label={p.rankName} art={p.rankBadgeArt} /></View> : null}
           </Pressable>
         );
       })}
