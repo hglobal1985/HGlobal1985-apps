@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(msg.title, {
       body: msg.body,
-      icon: "/icon-192.png",
+      icon: "/icon-192.png?v=2",
       badge: "/badge-96.png",
       tag: msg.link,
       data: { link: msg.link },

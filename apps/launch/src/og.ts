@@ -86,7 +86,12 @@ async function centerOgArt(db: D1Database, label: string): Promise<{ k: string |
   const art = await db.prepare("SELECT COALESCE(cover_key, edm_key) AS k, art_version AS v FROM center_art WHERE center_key = ?").bind(key).first<{ k: string; v: number }>().catch(() => null);
   return { k: art?.k ?? null, v: art?.v ?? null };
 }
-const pubImage = (origin: string, k: string | null | undefined, v: string | number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${encodeURIComponent(String(v ?? 0))}&og=1` : `${origin}/icon-512.png`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
+/**
+ * 網站圖示（沒有封面、封面失聯時的預覽卡片圖）：新版 App 圖示「書本幼苗」（杜杜龍 2026-12-09 永久：舊版綠色學士帽全站永久刪除）。
+ * 網址帶 ?v=2：LINE、瀏覽器會把同一個網址的舊圖記很久，換新圖示一定要換網址；以後再換圖示就把數字加 1（manifest、embed-static、sw.js 一起改）。
+ */
+export const SITE_ICON = "/icon-512.png?v=2";
+const pubImage = (origin: string, k: string | null | undefined, v: string | number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${encodeURIComponent(String(v ?? 0))}&og=1` : `${origin}${SITE_ICON}`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
 
 /** 縮寫 → {現在的縮寫, 種類, 值}；改名前的舊縮寫（別名）也認得，但回傳現在的縮寫，預覽網址永遠是最新的（杜杜龍 2026-11-26）。 */
 async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ slug: string; kind: string; value: string } | null> {
@@ -174,7 +179,7 @@ async function recipeMeta(db: D1Database, id: string, url: string, origin: strin
   if (!r) return null;
   const S = await shareCfg(db);
   // 縮圖＝食譜封面照片（第一張），一律轉成 JPEG 讓 LINE 讀得到（v＝照片檔名，換封面時網址跟著變，LINE 才會重抓）。
-  return { title: titleOf(S, r.t), description: await describe(db, S), url, image: r.k ? `${origin}/api/v2/recipes/${id}/cover?v=${encodeURIComponent(r.k.split("/").pop()!.slice(0, 12))}` : `${origin}/icon-512.png` };
+  return { title: titleOf(S, r.t), description: await describe(db, S), url, image: r.k ? `${origin}/api/v2/recipes/${id}/cover?v=${encodeURIComponent(r.k.split("/").pop()!.slice(0, 12))}` : `${origin}${SITE_ICON}` };
 }
 
 /**

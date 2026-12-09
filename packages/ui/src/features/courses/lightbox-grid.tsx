@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Image, Platform, type GestureResponderEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { Platform, type GestureResponderEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { useInsets } from "@/lib/inline-page";
 import { resolveUrl } from "@/api/client";
 import { downloadImages, shareImages } from "@/lib/share";

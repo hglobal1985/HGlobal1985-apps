@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useThumb } from "@/lib/thumb";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { textCoverLines } from "@/api/client";

@@ -1,6 +1,7 @@
 import { albumKey } from "@/lib/album-open";
 import { useEffect, useMemo, useState } from "react";
-import { Image, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { useApi } from "@/state/session";

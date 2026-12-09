@@ -31,3 +31,5 @@
   - **站內通知→推播的共用流程 `packages/server-shared/src/notice-push.ts`**（`flushNoticePushes`）：先標記再推、失效裝置刪除、失敗累計、清理；兩個後端的 `flushPushes` 只提供讀寫資料表的小函式。
   - **新 App 範本**：見 `docs/rules/new-app.md`。
 - **還沒共用的**：行動大學的播放引擎本身（YouTube／Mux／音檔、迷你播放器、續播；`features/player/engine*`）、行動大學「儲存空間管理」頁本身（它還有其他行動大學專屬設定；上傳壓縮那幾欄改的是同一份）。
+
+- **預設封面與封面失聯保護（杜杜龍 2026-12-09）**：`ThumbFallback`、`SafeImage` 搬進 `packages/ui/src/ui/`；圖檔由轉接檔 `@/lib/app-assets` 多提供 `APP_FALLBACK_COVER`（各 App 的 `assets/cover-fallback.jpg`，App 圖示縮成 320px）、`APP_FALLBACK_BG`（圖示四邊的底色）。新 App 也要提供這兩個。

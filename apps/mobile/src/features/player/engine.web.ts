@@ -490,7 +490,7 @@ export function lessonThumb(t: Track): Promise<string | null> {
 }
 function artworkList(src: string | null): MediaImage[] {
   const abs = (u: string) => (/^(https?:|blob:|data:)/.test(u) ? u : `${location.origin}${u.startsWith("/") ? "" : "/"}${u}`);
-  return [{ src: src ? abs(src) : `${location.origin}/icon-512.png` }];
+  return [{ src: src ? abs(src) : `${location.origin}/icon-512.png?v=2` }];
 }
 /** 把這一堂的縮圖放上通知欄封面；管理者換了縮圖秒數時（request 偵測到）會再呼叫一次。 */
 function applySessionThumb(t: Track) {

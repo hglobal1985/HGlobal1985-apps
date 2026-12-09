@@ -173,3 +173,9 @@
   ⑤**返回**：上方返回鍵與上一頁一層一層往上（`goUp`：上一層相簿 → 所在資料夾 → 類別 → 首頁），標題上方小字顯示上一層名稱。
   ⑥**改名、刪除**：自建相簿裡標題列右邊「⋯」→ 重新命名、刪除相簿。**只能刪空相簿**（沒有照片也沒有下一層相簿），照片不會被一起刪掉；不顯示齒輪（上傳權限設定不適用）。
 - **相簿裡的深色面板也攔「上一頁」（杜杜龍 2026-12-09，補「上一頁一律要攔」）**：相簿頁的深色面板（`album-admin.tsx` 的 `Sheet`：新增相簿、相簿選項、區塊子資料夾、相簿資訊與權限）除了上方工具列返回鍵，**瀏覽器上一頁與手機返回手勢**也＝關閉面板（`SheetBrowserBack`，底層用 `useSheetBack`）；有打到一半的內容先問「繼續編輯／放棄」。**同一個面板換步驟時不可把面板拆掉重建**（重建瞬間瀏覽紀錄會對不上，關閉時多退一頁、整個跳離相簿）：自建相簿面板的「選項 → 重新命名」在同一個面板內切換；區塊子資料夾面板用 key 重建內容，所以把 `SheetBrowserBack` 放在不重建的外層、`Sheet` 傳 `noBrowserBack`。面板打開時右下角＋自動藏起來。
+
+- **舊版綠色學士帽 App 圖示永久刪除；沒封面、封面失聯一律用新版 App 圖示（杜杜龍 2026-12-09 永久，取代前面所有「綠色學士帽預設圖」的寫法）**：
+  - 預設封面 `ThumbFallback`（`packages/ui/src/ui/thumb-fallback.tsx`）＝深綠底（`#01481A`，圖示四邊的顏色）＋新版「書本幼苗」圖示置中（圖檔 `apps/mobile/assets/cover-fallback.jpg`，由 `assets/icon.png` 縮成 320px）。
+  - **封面失聯保護 `SafeImage`**（`packages/ui/src/ui/safe-image.tsx`，用法同 Image：`import { SafeImage as Image } from "@/ui/safe-image"`）：網址圖片載入失敗時原地換成 `ThumbFallback`。已套用在所有封面、縮圖、EDM、課表、相簿、看圖、食譜、清單封面、中心封面輪播；**新增任何顯示封面／照片的畫面一律用它**。大頭照（失敗會退回文字頭像）、獎章、編輯器預覽不用。
+  - 分享預覽卡片（LINE）沒封面時用 `SITE_ICON`（`apps/launch/src/og.ts`，`/icon-512.png?v=2`）；封面轉不了格式時也轉到它。**換 App 圖示一定要把網址的版號加 1**（og.ts 的 `SITE_ICON`、`embed-static.mjs` 的 og:image／apple-touch-icon／favicon、`manifest.webmanifest`、`sw.js`、播放器的 `engine.web.ts`／`player-layer.web.tsx`），否則 LINE、瀏覽器、手機桌面會一直顯示舊圖。
+  - 「主題」章節的小學士帽徽章（`speaker-mark.tsx`、縮圖右上角標記）是另一個意思的小圖示，不是 App 圖示，維持不變。

@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
 import { shareLink } from "@/lib/share";

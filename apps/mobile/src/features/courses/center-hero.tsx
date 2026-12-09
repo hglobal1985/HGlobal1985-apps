@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Image, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useThumb } from "@/lib/thumb";
 import { resolveUrl, type CoverMediaItem } from "@/api/client";

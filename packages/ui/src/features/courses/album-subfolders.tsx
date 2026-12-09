@@ -1,7 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button } from "@/ui/button";
 import { useState, type ReactNode } from "react";
-import { Image, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { api, resolveUrl, type AlbumSubfolders } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { useApi } from "@/state/session";

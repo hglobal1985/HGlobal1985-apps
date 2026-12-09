@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseSummary } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { eventDays, hostLine, placeText } from "@/features/format";

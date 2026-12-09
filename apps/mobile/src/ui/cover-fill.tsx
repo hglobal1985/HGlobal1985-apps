@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { BlurredContain } from "@/ui/stage-frame";
 import { SoftBackdrop, useSoftInfo } from "@/ui/soft-backdrop";
 

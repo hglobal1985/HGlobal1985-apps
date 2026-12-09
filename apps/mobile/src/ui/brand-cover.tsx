@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type BrandCover as Brand } from "@/api/client";
 import { useThumbAlpha } from "@/lib/thumb";
 import { useTheme } from "@/theme/theme";
