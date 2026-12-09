@@ -8,7 +8,7 @@ import { AppText, Button, Check, Icon } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 中心卡分類標籤（杜杜龍 2026-12-09，只有超級管理員）：全部中心卡共用的「課表／EDM／重播／相簿」——
+ * 中心卡分類標籤（杜杜龍 2026-12-09，只有超級管理員）：全部中心卡共用的「課表／EDM／重播／檔案／相簿」——
  * 每個可改顯示名稱（最多 8 字）、用 ▲▼ 調整左右順序、取消勾選＝隱藏（至少留一個）。存在畫面設定的 `centerTabs`。
  * 手機好操作：不拖曳，用大按鈕上下移；按「儲存」才生效。
  */
@@ -68,7 +68,7 @@ export function CenterTabsEditor() {
           </View>
         </View>
       ))}
-      <AppText variant="caption" tone="muted">由上到下＝中心頁由左到右的順序。「檔案」有內容才自動出現，固定排在「{tabs.find((x) => x.key === "list")?.label || "重播"}」後面。</AppText>
+      <AppText variant="caption" tone="muted">由上到下＝中心頁由左到右的順序。「檔案」勾選顯示時，也要那個中心有檔案或連結教材才會出現。</AppText>
       <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
         <Button label="儲存分類標籤" icon="checkmark-outline" loading={busy} disabled={busy || !dirty} onPress={() => void save(tabs)} />
         <Button variant="ghost" label="還原預設" disabled={busy} onPress={() => setTabs(normalizeCenterTabs([]))} />

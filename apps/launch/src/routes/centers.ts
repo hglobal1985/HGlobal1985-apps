@@ -3,6 +3,7 @@ import { renameForType, shrinkImage } from "../image-store.ts";
 import { type CenterArt, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
+import { HQ_KEY, hqCourseSql } from "../core/media.ts";
 import { centerKey, centerList } from "../central.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
@@ -24,7 +25,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       // 列表單元＝和中心頁「列表」分頁同一個條件（searchLessonSql＋瀏覽權限 viewScopeSql；有勾指導單位的卡不算中心的課）；
       // EDM＝中心 EDM 空間自己上傳的＋已發佈課程的 EDM（和 reconcileCenterEdm 自動併入的條件相同，沒進過中心頁也算得到）。
       const me = ctx.session;
-      const [lessons, edm, sch, hq] = await Promise.all([
+      const [lessons, edm, sch, hq, hqEdm] = await Promise.all([
         ctx.db
           .prepare(`SELECT c.host_center_key AS k, COUNT(*) AS n FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND c.host_center_key IS NOT NULL AND COALESCE(c.guidance_unit, '') = '' AND ${viewScopeSql(me)} AND ${searchLessonSql()} GROUP BY c.host_center_key`)
           .bind(...(me && me.role !== "admin" ? [me.sub] : []))
@@ -38,6 +39,11 @@ export const centersRoutes: [string, RegExp, Handler][] = [
           .prepare(`SELECT COUNT(*) AS n FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND (c.guidance_unit = '${HQ_UNIT}' OR ('、' || REPLACE(REPLACE(c.host_unit, ',', '、'), '，', '、') || '、') LIKE '%、${HQ_UNIT}、%') AND ${viewScopeSql(me)} AND ${searchLessonSql()}`)
           .bind(...(me && me.role !== "admin" ? [me.sub] : []))
           .first<{ n: number }>(),
+        // 寰宇總部的 EDM 張數＝自己上傳的＋所有寰宇總部課程的 EDM（和 coverItems 同條件）。
+        ctx.db
+          .prepare(`SELECT (SELECT COUNT(*) FROM cover_media WHERE owner_kind = 'center' AND scope = 'edm' AND course_id IS NULL AND center_key = ?) + (SELECT COUNT(*) FROM courses c WHERE c.status = 'published' AND c.edm_key IS NOT NULL AND ${hqCourseSql("c")}) AS n`)
+          .bind(HQ_KEY)
+          .first<{ n: number }>(),
       ]);
       const out: Record<string, { lessons: number; edm: number; schedules: number }> = {};
       const at = (k: string) => (out[k] ??= { lessons: 0, edm: 0, schedules: 0 });
@@ -45,6 +51,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       for (const r of edm.results) at(r.k).edm = r.n;
       for (const r of sch.results) at(r.k).schedules = r.n;
       at(centerKey(HQ_UNIT)).lessons = hq?.n ?? 0;
+      at(centerKey(HQ_UNIT)).edm = hqEdm?.n ?? 0;
       return out;
     },
   ],

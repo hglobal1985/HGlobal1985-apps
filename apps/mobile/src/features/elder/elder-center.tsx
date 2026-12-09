@@ -57,9 +57,9 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
     list: [
       { key: "course", title: "重播", sub: `${courses.length} 堂課`, body: renderCourses },
       { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={cardIds} /> : <AppText tone="muted">還沒有教材。</AppText>) },
-      // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套）：有檔案／連結教材才出現。
-      ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
     ],
+    // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套；2026-12-09 也納入分類標籤設定）：有檔案／連結教材才出現。
+    files: hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : [],
     // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
     photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
   };

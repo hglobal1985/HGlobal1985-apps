@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：封面輪播與相簿（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { treasureCourseId } from "../treasure-box.ts";
-import { type ThumbBadgeKind, THUMB_BADGE_KINDS, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
+import { HQ_UNIT, type ThumbBadgeKind, THUMB_BADGE_KINDS, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
 import { recipeShortPath, type RecipeDetail } from "../contract.ts";
 import { centerKey } from "../central.ts";
@@ -146,8 +146,13 @@ export function coverItem(r: { id: string; scope: CoverScope; folder_id?: string
 /** 儲存區（杜杜龍 2026-11-23）：只有中心有「EDM」分頁；系列、課程一律只有 cover。沒帶或不認得時，中心當 edm（舊版 App 的相簿上傳）。 */
 export const coverScopeOf = (kind: CoverMediaKind, v: unknown): CoverScope => (kind !== "center" ? "cover" : v === "cover" ? "cover" : "edm");
 /** lookup：center＝中心鑰匙（centerKey）；series＝系列名稱；course＝課程編號。scope 有給就只取那一區，沒給＝兩區都取（公開讀取用）。 */
+/** 寰宇總部的課（杜杜龍 2026-12-09）：指導單位＝寰宇總部，或主辦單位含寰宇總部（和前端 center-list-ids.ts 的 isHqCard 同條件）。a＝courses 的別名。 */
+export const hqCourseSql = (a: string) => `(${a}.guidance_unit = '${HQ_UNIT}' OR ('、' || REPLACE(REPLACE(${a}.host_unit, ',', '、'), '，', '、') || '、') LIKE '%、${HQ_UNIT}、%')`;
+export const HQ_KEY = centerKey(HQ_UNIT);
 export async function coverItems(db: D1Database, kind: CoverMediaKind, lookup: string, scope?: CoverScope): Promise<CoverMediaItem[]> {
-  const where = (kind === "center" ? "cm.owner_kind = 'center' AND cm.center_key = ?" : "cm.owner_kind = ? AND cm.owner_key = ?") + (scope ? " AND cm.scope = ?" : "");
+  // 寰宇總部中心的 EDM（杜杜龍 2026-12-09 回報「寰宇總部 EDM 沒有進來」）：除了自己的，也列所有寰宇總部課程的 EDM（綁在別的主辦中心的那一張也一起顯示，同一筆資料不複製）。
+  const centerWhere = kind === "center" && lookup === HQ_KEY ? `cm.owner_kind = 'center' AND (cm.center_key = ? OR (cm.scope = 'edm' AND cm.course_id IN (SELECT c2.id FROM courses c2 WHERE c2.status = 'published' AND ${hqCourseSql("c2")})))` : "cm.owner_kind = 'center' AND cm.center_key = ?";
+  const where = (kind === "center" ? centerWhere : "cm.owner_kind = ? AND cm.owner_key = ?") + (scope ? " AND cm.scope = ?" : "");
   // 課程 EDM（綁定課程的照片）不受 100 張上限限制，所以讀取上限放寬。
   // 綁定課程卡的 EDM：日期一律用課程本身的活動日期（杜杜龍 2026-12-09：AI 從海報猜的年份常猜錯，例如 2024 的課被存成 2026，排序就跑掉）。
   const st = db.prepare(`SELECT cm.id, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.course_id, cm.ocr_text, CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(c.event_start, 1, 10) ELSE cm.event_date END AS event_date, cm.created_at, cm.folder_id, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar, c.title AS course_title FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE ${where} ORDER BY cm.scope, cm.position, CASE WHEN cm.scope = 'edm' THEN (CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(c.event_start, 1, 10) ELSE cm.event_date END) IS NULL ELSE 0 END, CASE WHEN cm.scope = 'edm' THEN (CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(c.event_start, 1, 10) ELSE cm.event_date END) END DESC, cm.created_at, cm.rowid LIMIT 2000`);
@@ -160,7 +165,8 @@ export async function coverItems(db: D1Database, kind: CoverMediaKind, lookup: s
  * 課程換圖、改主辦中心、下架、刪除，這裡跟著同步。每次讀中心先用一個便宜的查詢檢查，有差異才寫入（所以已上傳和未來上傳的都會自動併入）。
  */
 export async function reconcileCenterEdm(db: D1Database, key: string): Promise<void> {
-  const ok = "c.host_center_key = ?1 AND c.status = 'published' AND c.edm_key IS NOT NULL";
+  // 寰宇總部（杜杜龍 2026-12-09）：沒有主辦中心的寰宇總部課程，EDM 併進寰宇總部的 EDM 空間（有主辦中心的仍綁在那個中心，coverItems 會一起列出）。
+  const ok = key === HQ_KEY ? `(c.host_center_key IS NULL OR c.host_center_key = '') AND ${hqCourseSql("c")} AND c.status = 'published' AND c.edm_key IS NOT NULL` : "c.host_center_key = ?1 AND c.status = 'published' AND c.edm_key IS NOT NULL";
   const need = await db
     .prepare(
       `SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM courses c WHERE ${ok} AND NOT EXISTS (SELECT 1 FROM cover_media m WHERE m.course_id = c.id AND m.center_key = ?1 AND m.r2_key = c.edm_key))
