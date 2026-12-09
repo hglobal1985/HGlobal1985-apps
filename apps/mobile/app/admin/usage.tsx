@@ -6,8 +6,7 @@ import { flashText } from "@/ui/flash-notice";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, Check, ErrorView, LoadingView, Screen } from "@/ui";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { AppText, Button, Card, Check, ErrorView, FoldHead, FoldNest, LoadingView, Screen } from "@/ui";
 
 /** 本人裝置（杜杜龍 2026-11-26，只有超級管理員）：在要算成「本人」的裝置上按「登記這台裝置」，之後那種裝置的操作（含無痕、沒登入、換網路）都算管理員操作。 */
 function OwnerDevices() {
@@ -346,18 +345,12 @@ function Question({ q, open, onToggle, admin }: { q: Q; open: boolean; onToggle:
   const { data, error, loading, reload } = useApi<Table>(open ? `/admin/usage?${q.qs}${admin ? "&admin=1" : ""}` : null);
   const max = Math.max(1, ...(data?.rows.flatMap((r) => r.cells) ?? [1]));
   return (
-    <View style={{ gap: 6 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} style={[styles.q, { backgroundColor: open ? c.accentSoft : c.surface, borderColor: open ? c.accent : c.border }]}>
-        <View style={[styles.qIcon, { backgroundColor: open ? c.surface : c.accentSoft }]}>
-          <Ionicons name={q.icon as never} size={20} color={c.accentText} />
-        </View>
-        <AppText variant="body" style={{ flex: 1, fontWeight: "800" }}>
-          {q.title}
-        </AppText>
-        <Ionicons name={open ? "chevron-down" : "chevron-forward"} size={18} color={c.textMuted} />
-      </Pressable>
+    <View style={{ gap: space.sm }}>
+      {/* 標題列用全站統一的收合樣式 FoldHead（杜杜龍 2026-12-09：設定頁統一成「統計分析」頁的樣子）。 */}
+      <FoldHead title={q.title} icon={q.icon as never} open={open} onPress={onToggle} />
       {open ? (
-        <Card style={{ gap: space.sm, borderColor: c.accent }}>
+        <FoldNest>
+        <Card style={{ gap: space.sm }}>
           {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
           {loading && !data ? <LoadingView /> : null}
           {data ? (
@@ -403,6 +396,7 @@ function Question({ q, open, onToggle, admin }: { q: Q; open: boolean; onToggle:
             </>
           ) : null}
         </Card>
+        </FoldNest>
       ) : null}
     </View>
   );
@@ -432,23 +426,17 @@ export default function UsageScreen() {
       {QUESTIONS.map((q) => (
         <Question key={q.title} q={q} admin={admin} open={openQ === q.title} onToggle={() => setOpenQ(openQ === q.title ? null : q.title)} />
       ))}
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: custom }} onPress={() => setCustom((v) => !v)} style={[styles.q, { borderStyle: "dashed", borderColor: c.accent, backgroundColor: c.surface }]}>
-        <View style={[styles.qIcon, { backgroundColor: c.accentSoft }]}>
-          <Ionicons name="create-outline" size={20} color={c.accentText} />
-        </View>
-        <AppText variant="body" style={{ flex: 1, fontWeight: "800", color: c.accentText }}>
-          自己組合（進階）
-        </AppText>
-        <Ionicons name={custom ? "chevron-down" : "chevron-forward"} size={18} color={c.accentText} />
-      </Pressable>
-      {custom ? <Custom admin={admin} /> : null}
+      <FoldHead title="自己組合（進階）" icon="create-outline" open={custom} onPress={() => setCustom((v) => !v)} />
+      {custom ? (
+        <FoldNest>
+          <Custom admin={admin} />
+        </FoldNest>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  q: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.lg, borderWidth: 1 },
-  qIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { minHeight: minTouch - 4, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   between: { flexDirection: "row", alignItems: "center", gap: space.sm },

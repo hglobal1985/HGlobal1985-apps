@@ -8,7 +8,7 @@ import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Fold, FoldNest, foldHeadOpen, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, EmptyState, Fold, FoldHead, FoldNest, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
 
 function Block({ b }: { b: StatBlock }) {
   const { c } = useTheme();
@@ -88,7 +88,6 @@ function Block({ b }: { b: StatBlock }) {
 
 /** 一個統計來源的區塊：預設收起，點開才讀取；裡面最常用的在上面，進階的再收一層。 */
 function Source({ title, from, path, advancedTitle }: { title: string; from: string; path: string; advancedTitle?: string }) {
-  const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const { data, error, loading, reload } = useApi<MuxStats>(open ? path : null);
@@ -97,15 +96,7 @@ function Source({ title, from, path, advancedTitle }: { title: string; from: str
   const adv = (data?.blocks ?? []).filter((b) => b.level === "advanced");
   return (
     <View style={{ gap: space.sm }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface, minHeight: 64 }, open && foldHeadOpen(c)]}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="headline">{title}</AppText>
-          <AppText variant="caption" tone="muted">
-            {from}
-          </AppText>
-        </View>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={22} color={c.textMuted} />
-      </Pressable>
+      <FoldHead title={title} subtitle={from} open={open} onPress={() => setOpen((v) => !v)} />
       {/* 展開後的內容放進 FoldNest（左邊綠線＋縮排），和上一層分得出來（杜杜龍 2026-12-09）。 */}
       {open ? (
         <FoldNest>
@@ -123,12 +114,7 @@ function Source({ title, from, path, advancedTitle }: { title: string; from: str
               {more.map((b) => <Block key={b.id} b={b} />)}
               {adv.length ? (
                 <>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAdvanced }} onPress={() => setShowAdvanced((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface }, showAdvanced && foldHeadOpen(c)]}>
-                    <AppText variant="headline" style={{ flex: 1 }}>
-                      {advancedTitle ?? "進階統計"}
-                    </AppText>
-                    <Ionicons name={showAdvanced ? "chevron-up" : "chevron-down"} size={22} color={c.textMuted} />
-                  </Pressable>
+                  <FoldHead title={advancedTitle ?? "進階統計"} open={showAdvanced} onPress={() => setShowAdvanced((v) => !v)} />
                   {showAdvanced ? <FoldNest>{adv.map((b) => <Block key={b.id} b={b} />)}</FoldNest> : null}
                 </>
               ) : null}
@@ -206,6 +192,5 @@ const styles = StyleSheet.create({
   stat: { flexGrow: 1, flexBasis: "45%", borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   num: { minWidth: 70, textAlign: "right" },
-  toggle: { flexDirection: "row", alignItems: "center", minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   check: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch },
 });
