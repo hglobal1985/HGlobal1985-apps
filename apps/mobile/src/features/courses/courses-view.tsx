@@ -407,9 +407,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
   // 預設打開 EDM；EDM 被隱藏就開第一個。
   const centerTabs = useMemo(() => normalizeCenterTabs(config.centerTabs).filter((x) => !x.hidden), [config.centerTabs]);
-  const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs[0]?.key ?? "album");
+  const firstCenterTab = centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
   const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
-  const pickedOk = kindTab === "files" || kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
+  const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
   const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
   // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
   const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
@@ -691,8 +691,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {centerPage ? (
         // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
         // 原本的「重播」（卡片格）移除；檔案有內容才出現，排在重播後面。
-        // 名稱／順序／隱藏讀 centerTabs（杜杜龍 2026-12-09）；「檔案」有內容才出現，排在「重播」後面（重播被隱藏就排最後）。
-        <SegmentTabs options={[...centerTabs.flatMap((x): { key: CenterTabKey | "files"; label: string }[] => (x.key === "list" && hasCenterFiles ? [{ key: x.key, label: x.label }, { key: "files", label: VIEW_TAB_LABEL.file }] : [{ key: x.key, label: x.label }])), ...(hasCenterFiles && !centerTabs.some((x) => x.key === "list") ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : [])]} value={tab === "files" && !hasCenterFiles ? firstCenterTab : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
+        // 名稱／順序／隱藏讀 centerTabs（杜杜龍 2026-12-09）；「檔案」也在設定裡，但這個中心有檔案內容才出現。
+        <SegmentTabs options={centerTabs.filter((x) => x.key !== "files" || hasCenterFiles).map((x) => ({ key: x.key, label: x.label }))} value={tab === "files" && !hasCenterFiles ? firstCenterTab : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (
         <SegmentTabs options={[{ key: "course", label: `課程 ${nCourse}` }, { key: "list", label: `清單 ${nList}` }]} value={tab} onChange={setKindTab} />
       ) : null}

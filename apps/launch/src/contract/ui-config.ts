@@ -37,12 +37,12 @@ export const SORT_GROUP_INFO: Record<SortGroup, { title: string; hint: string }>
 };
 
 /** 中心頁的四個分類標籤（「檔案」有內容才自動出現，排在「重播」後面，不在這裡設定）。 */
-export const CENTER_TAB_KEYS = ["schedule", "album", "list", "photos"] as const;
+export const CENTER_TAB_KEYS = ["schedule", "album", "list", "files", "photos"] as const;
 export type CenterTabKey = (typeof CENTER_TAB_KEYS)[number];
-export const CENTER_TAB_DEFAULT_LABEL: Record<CenterTabKey, string> = { schedule: "課表", album: "EDM", list: "重播", photos: "相簿" };
+export const CENTER_TAB_DEFAULT_LABEL: Record<CenterTabKey, string> = { schedule: "課表", album: "EDM", list: "重播", files: "檔案", photos: "相簿" };
 export type CenterTabSetting = { key: CenterTabKey; label: string; hidden: boolean };
 export const DEFAULT_CENTER_TABS: CenterTabSetting[] = CENTER_TAB_KEYS.map((key) => ({ key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false }));
-/** 整理成完整的四個（缺的補在後面、名稱空白用預設、最多 8 個字）；全部隱藏時至少留第一個。 */
+/** 整理成完整的五個（課表／EDM／重播／檔案／相簿；缺的補在後面、名稱空白用預設、最多 8 個字）；全部隱藏時至少留第一個。 */
 export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
   const list = Array.isArray(v) ? (v as Partial<CenterTabSetting>[]) : [];
   const seen = new Set<string>();
@@ -53,7 +53,14 @@ export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
     seen.add(key);
     out.push({ key, label: String(x.label ?? "").trim().slice(0, 8) || CENTER_TAB_DEFAULT_LABEL[key], hidden: x.hidden === true });
   }
-  for (const key of CENTER_TAB_KEYS) if (!seen.has(key)) out.push({ key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false });
+  // 缺的補上：「檔案」（杜杜龍 2026-12-09 加進設定）預設接在「重播」後面，其他缺的補在最後。
+  for (const key of CENTER_TAB_KEYS) {
+    if (seen.has(key)) continue;
+    const item = { key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false };
+    const at = key === "files" ? out.findIndex((x) => x.key === "list") : -1;
+    if (at >= 0) out.splice(at + 1, 0, item);
+    else out.push(item);
+  }
   if (out.every((x) => x.hidden)) out[0] = { ...out[0]!, hidden: false };
   return out;
 }
