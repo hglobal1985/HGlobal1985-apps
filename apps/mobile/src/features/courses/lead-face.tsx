@@ -21,10 +21,10 @@ const FACE = 40;
  * 分享者有大頭照（`lesson.sharerFace`）就顯示圓形大頭照；沒有就是原本的播放三角形（音檔＝音符）。
  * 鎖住不再換成鎖頭圖示（杜杜龍 2026-12-09：改用右下角綠色鎖頭徽章，見 `LeadMarks` 的 locked）。
  */
-export function LeadIcon({ lesson, color, size = 28 }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer">; color: string; size?: number }) {
+export function LeadIcon({ lesson, color, size = 28, faceSize = FACE }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer">; color: string; size?: number; /** 大頭照直徑（至尊模式用較大的 44）。 */ faceSize?: number }) {
   const face = SHARER_FACE_LEAD ? lesson.sharerFace : undefined;
   // 大頭照＝課程頁「人物」同一個模組 PersonAvatar（杜杜龍 2026-12-09）：這個人有多張人物照就照「APP 數值設定」的秒數自動輪播。
-  if (face) return <PersonAvatar url={face} urls={lesson.sharerFaceUrls} size={FACE} name={lesson.sharer || "分享者"} />;
+  if (face) return <PersonAvatar url={face} urls={lesson.sharerFaceUrls} size={faceSize} name={lesson.sharer || "分享者"} />;
   return <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={size} color={color} />;
 }
 

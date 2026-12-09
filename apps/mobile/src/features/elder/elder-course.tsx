@@ -16,6 +16,8 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { BlockPhotos, blockPhotoCount, hasBlockPhotos } from "@/features/courses/block-photos";
 import { AppText, NoticeBox, Screen } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
+import { LeadIcon, SHARER_FACE_LEAD } from "@/features/courses/lead-face";
+import { LeadMarks } from "@/ui/thumb-corner-mark";
 
 /** 至尊模式課程頁要列的項目：有章節列章節；只有教材（清單卡）就列教材。分類標題、完整版不列。 */
 export function elderItems(course: CourseDetail): Lesson[] {
@@ -403,9 +405,17 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
         pressed && { opacity: 0.8 },
       ]}
     >
+      {SHARER_FACE_LEAD && l.sharerFace ? (
+        // 有分享者大頭照（杜杜龍 2026-12-09：至尊模式也套同一個頭像模組 LeadIcon／PersonAvatar，多張自動輪播）：右下角小徽章＝看完綠勾勾、完整版小箱子。
+        <View style={{ width: circle, height: circle, alignItems: "center", justifyContent: "center" }}>
+          <LeadIcon lesson={l} color={c.accent} faceSize={circle} />
+          <LeadMarks kinds={l.full ? ["full"] : []} color={c.accent} done={!!l.completed && !l.locked} />
+        </View>
+      ) : (
       <View style={[styles.num, { width: circle, height: circle, backgroundColor: on ? c.textOnAccent : c.accentSoft }]}>
         {l.completed && !l.locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ ? <Ionicons name="checkmark" size={24} color={c.accent} /> : l.full ? <Ionicons name={FULL_ICON} size={22} color={c.accent} /> : <AppText variant="headline" style={{ color: c.accent }}>{String(l.position)}</AppText>}
       </View>
+      )}
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" style={{ color: fg }}>
           {l.title}
