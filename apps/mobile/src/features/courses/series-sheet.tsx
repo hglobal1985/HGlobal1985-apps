@@ -155,8 +155,10 @@ export function stripText(name: string, strip: string): string {
 }
 
 /** 上拉選單的日期：全形「～」換成半形「~」（窄很多），讓日期一列放得下。 */
-function sheetDate(x: CourseSummary, currentId?: string): string {
-  return `${x.eventStart ? eventDays(x.eventStart, x.eventEnd).replace("～", "~") : "未設定日期"}${x.id === currentId ? "（目前顯示）" : ""}`;
+function sheetDate(x: CourseSummary, currentId?: string, month?: boolean): string {
+  // month＝只顯示活動年月（例如 2026年11月，杜杜龍 2026-12-09 新增）；否則年月日（多天顯示起訖）。
+  const d = !x.eventStart ? "未設定日期" : month ? `${x.eventStart.slice(0, 4)}年${Number(x.eventStart.slice(5, 7))}月` : eventDays(x.eventStart, x.eventEnd).replace("～", "~");
+  return `${d}${x.id === currentId ? "（目前顯示）" : ""}`;
 }
 
 export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllSeries }: { title: string; items: CourseSummary[]; onClose: () => void; onPick?: (c: CourseSummary) => void; currentId?: string; showAllSeries?: string }) {
@@ -193,9 +195,9 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
               </SheetThumb>
             }
             // 素材：清單卡名稱＋素材數量（只顯示數字）；課程梯次：日期＋名稱＋狀態標籤（杜杜龍 2026-11-18）
-            title={x.isList ? stripText(x.title, opt.strip) : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId)}
+            title={x.isList ? stripText(x.title, opt.strip) : opt.title === "name" ? stripText(x.title, opt.strip) : sheetDate(x, currentId, opt.title === "month")}
             subtitle={x.isList ? undefined : opt.title === "name" ? sheetDate(x, currentId) : stripText(x.title, opt.strip)}
-            fitTitle={!x.isList && opt.title === "date"}
+            fitTitle={!x.isList && opt.title !== "name"}
             fitSubtitle={!x.isList && opt.title === "name"}
             count={x.isList ? x.materialCount : undefined}
             right={x.isList ? undefined : <StatusChip course={x} />}
