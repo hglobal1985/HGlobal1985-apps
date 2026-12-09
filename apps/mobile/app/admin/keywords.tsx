@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, KEYWORD_INFO, type CourseSummary, type KeywordItem, type KeywordKind, type KeywordLists } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
@@ -16,7 +17,7 @@ const KINDS: KeywordKind[] = ["category", "series", "location"];
 export default function KeywordsScreen() {
   const { c } = useTheme();
   const { member, invalidate } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/keywords"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<KeywordLists>(isSuper ? "/admin/keywords" : null);
   const [drafts, setDrafts] = useState<Record<KeywordKind, string>>({ category: "", series: "", location: "" });
   const [rename, setRename] = useState<{ kind: KeywordKind; from: string; to: string } | null>(null);
@@ -77,7 +78,7 @@ export default function KeywordsScreen() {
         集中管理課程的「分類、系列、場地」。改名會同步更新所有用到的課程；新增的關鍵字會出現在課程編輯頁的「已有的…」選項裡。
       </AppText>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      <Chips label="" options={KINDS.map((k) => ({ key: k, label: `${KEYWORD_INFO[k].title}${data ? `（${data[k].length}）` : ""}` }))} value={tab} onChange={(v) => setTab(v as KeywordKind)} />
+      <Chips perm="kind" label="關鍵字種類" options={KINDS.map((k) => ({ key: k, label: `${KEYWORD_INFO[k].title}${data ? `（${data[k].length}）` : ""}` }))} value={tab} onChange={(v) => setTab(v as KeywordKind)} />
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingView /> : null}
       {data

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { api, type CourseComment } from "@/api/client";
 import { dateTime } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
@@ -10,7 +11,7 @@ import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen
 /** 管理員：被檢舉或已隱藏的留言。 */
 export default function AdminCommentsScreen() {
   const { member, invalidate } = useSession();
-  const isAdmin = member?.role === "admin";
+  const isAdmin = canUsePage(member, "admin/comments", member?.role === "admin");
   const { data, error, reload } = useApi<CourseComment[]>(isAdmin ? "/admin/comments" : null);
   const [busy, setBusy] = useState(false);
   if (!isAdmin) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="需要管理員權限" /></Screen>;

@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_TYPES, ACH_ICON_POOL, ACH_TIMES, ACH_UNITS, ACH_VERBS, FEATURES, achDefaultIcon, achRecipeOf, achTypeOf, api, type AchTime, type AchievementCategory, type AchievementType, type AdminAchievement } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -45,7 +46,7 @@ export default function AdminAchievementsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
   const { config, reload: reloadConfig } = useUiConfig();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/achievements"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<AdminAchievement[]>(isSuper ? "/admin/achievements" : null);
   const [filter, setFilter] = useState<"all" | AchievementCategory>("all");
   const [diffF, setDiffF] = useState<"all" | "1" | "2" | "3">("all");
@@ -207,9 +208,9 @@ export default function AdminAchievementsScreen() {
 
       <Button variant="secondary" label="🎬 重新抽選清單影片徽章" onPress={draw} disabled={busy} fullWidth />
 
-      <Chips title="任務分類" label="任務分類" options={[{ key: "all", label: `全部（${rows.length}）` }, ...ACHIEVEMENT_CATEGORIES.map((k) => ({ key: k.key, label: `${k.icon} ${k.label}（${rows.filter((a) => ACHIEVEMENT_TYPES[a.type].category === k.key).length}）` }))]} value={filter} onChange={(v) => setFilter(v as "all" | AchievementCategory)} />
-      <Chips title="難易度" label="難易度" options={[{ key: "all", label: "全部" }, ...([1, 2, 3] as Diff[]).map((d) => ({ key: String(d), label: `${"★".repeat(d)} ${DIFF_LABEL[d]}（${rows.filter((a) => a.difficulty === d).length}）` }))]} value={diffF} onChange={(v) => setDiffF(v as typeof diffF)} />
-      <Chips title="會員完成度（取得人數 ÷ 會員總數）" label="會員完成度" options={[{ key: "all", label: "全部" }, { key: "none", label: `沒人取得（${rows.filter((a) => doneOf(a) === "none").length}）` }, { key: "low", label: `少數 <10%（${rows.filter((a) => doneOf(a) === "low").length}）` }, { key: "mid", label: `中等（${rows.filter((a) => doneOf(a) === "mid").length}）` }, { key: "high", label: `多數 ≥40%（${rows.filter((a) => doneOf(a) === "high").length}）` }]} value={doneF} onChange={(v) => setDoneF(v as Done)} />
+      <Chips perm="cat" title="任務分類" label="任務分類" options={[{ key: "all", label: `全部（${rows.length}）` }, ...ACHIEVEMENT_CATEGORIES.map((k) => ({ key: k.key, label: `${k.icon} ${k.label}（${rows.filter((a) => ACHIEVEMENT_TYPES[a.type].category === k.key).length}）` }))]} value={filter} onChange={(v) => setFilter(v as "all" | AchievementCategory)} />
+      <Chips perm="diff" title="難易度" label="難易度" options={[{ key: "all", label: "全部" }, ...([1, 2, 3] as Diff[]).map((d) => ({ key: String(d), label: `${"★".repeat(d)} ${DIFF_LABEL[d]}（${rows.filter((a) => a.difficulty === d).length}）` }))]} value={diffF} onChange={(v) => setDiffF(v as typeof diffF)} />
+      <Chips perm="done" title="會員完成度（取得人數 ÷ 會員總數）" label="會員完成度" options={[{ key: "all", label: "全部" }, { key: "none", label: `沒人取得（${rows.filter((a) => doneOf(a) === "none").length}）` }, { key: "low", label: `少數 <10%（${rows.filter((a) => doneOf(a) === "low").length}）` }, { key: "mid", label: `中等（${rows.filter((a) => doneOf(a) === "mid").length}）` }, { key: "high", label: `多數 ≥40%（${rows.filter((a) => doneOf(a) === "high").length}）` }]} value={doneF} onChange={(v) => setDoneF(v as Done)} />
       {shown.length !== rows.length ? <AppText variant="caption" tone="muted">符合條件 {shown.length} 個任務</AppText> : null}
 
       {grouped.map(({ cat, items }) => (

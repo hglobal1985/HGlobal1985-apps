@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
@@ -23,7 +24,7 @@ type View_ = { fields: Field[]; defaults: Field[]; other: string; stats: { total
 export default function AiTextScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/ai-text"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, reload } = useApi<View_>(isSuper ? "/admin/edm-fields" : null);
   const [rows, setRows] = useState<Field[] | null>(null);
   const [busy, setBusy] = useState(false);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
 import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen, Section } from "@/ui";
@@ -9,7 +10,7 @@ type Quote = { id: string; text: string };
 /** 最高管理員（超級管理員）：編輯首頁「繼續學習」下方的學習金句，每次進入首頁隨機顯示一則。 */
 export default function QuotesScreen() {
   const { member } = useSession();
-  const ok = !!member?.titles.includes("超級管理員");
+  const ok = canUseSuperPage(member, "admin/quotes");
   const { data, error, reload } = useApi<Quote[]>(ok ? "/admin/quotes" : null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

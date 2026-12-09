@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useBorderW } from "@/lib/elder-mode";
+import { usePermPoint } from "@/lib/perm-point";
 import { LoadingLadybug } from "./loading-ladybug";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -27,6 +28,9 @@ export function Button({
 }) {
   const { c } = useTheme();
   const bw = useBorderW(1);
+  // 功能權限模組（lib/perm-point.tsx）：設定功能頁裡的按鈕可以分配誰看得到；編輯模式點按鈕先問「設定權限／照常執行」。其他頁面沒有任何影響。
+  // 「取消」類按鈕不參與（把取消藏起來沒有意義，編輯模式也不該連關面板都要問）。
+  const perm = usePermPoint("btn", variant === "cancel" ? false : label);
   const look = {
     primary: { bg: c.accent, fg: c.textOnAccent, border: c.accent },
     secondary: { bg: c.surface, fg: c.text, border: c.border },
@@ -38,10 +42,11 @@ export function Button({
     dangerSolid: { bg: c.dangerFill, fg: "#fff", border: c.dangerFill },
   }[variant];
   const inactive = disabled || loading;
+  if (perm.hidden) return null;
   return (
     <Pressable
-      onPress={onPress}
-      disabled={inactive}
+      onPress={perm.ask ? () => perm.ask!(inactive ? undefined : onPress) : onPress}
+      disabled={perm.ask ? false : inactive}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       style={({ pressed }) => [
@@ -49,6 +54,7 @@ export function Button({
         { backgroundColor: look.bg, borderColor: look.border, borderWidth: bw },
         fullWidth && { alignSelf: "stretch" },
         inactive && { opacity: 0.5 },
+        perm.editing && { borderStyle: "dashed", borderWidth: 2, borderColor: c.warning },
         pressed && { opacity: 0.8 },
       ]}
     >

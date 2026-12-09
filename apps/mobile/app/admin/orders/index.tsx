@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { download, type CourseSummary, type Order } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
 import { useApi, useSession } from "@/state/session";
@@ -33,7 +34,7 @@ function ReviewList() {
   if (q.trim()) query.set("q", q.trim());
   if (outsiders) query.set("hglobal", "0");
   const qs = query.toString();
-  const allowed = !!member?.reviewer;
+  const allowed = canUsePage(member, "admin/orders/index", !!member?.reviewer);
   const orders = useApi<Order[]>(allowed ? `/admin/orders${qs ? `?${qs}` : ""}` : null);
   const courses = useApi<CourseSummary[]>(allowed ? "/courses" : null);
   const centers = useApi<string[]>(allowed && member?.role === "admin" ? "/centers" : null);
@@ -54,17 +55,17 @@ function ReviewList() {
 
   return (
     <Screen header={false}>
-      <Chips title="狀態" label="狀態" options={statuses} value={status} onChange={setStatus} />
+      <Chips perm="status" title="狀態" label="狀態" options={statuses} value={status} onChange={setStatus} />
       <AppText variant="callout" tone="muted">
         課程
       </AppText>
-      <Chips title="課程" label="課程" options={[{ key: "all", label: "全部課程" }, ...paidCourses.map((c) => ({ key: c.id, label: c.title }))]} value={courseId} onChange={setCourseId} />
+      <Chips perm="course" title="課程" label="課程" options={[{ key: "all", label: "全部課程" }, ...paidCourses.map((c) => ({ key: c.id, label: c.title }))]} value={courseId} onChange={setCourseId} />
       {centers.data?.length ? (
         <>
           <AppText variant="callout" tone="muted">
             中心
           </AppText>
-          <Chips title="中心" label="中心" options={[{ key: "all", label: "全部中心" }, ...centers.data.map((c) => ({ key: c, label: c }))]} value={center} onChange={setCenter} />
+          <Chips perm="center" title="中心" label="中心" options={[{ key: "all", label: "全部中心" }, ...centers.data.map((c) => ({ key: c, label: c }))]} value={center} onChange={setCenter} />
         </>
       ) : null}
       <Field label="搜尋姓名或報名編號" value={q} onChange={setQ} />

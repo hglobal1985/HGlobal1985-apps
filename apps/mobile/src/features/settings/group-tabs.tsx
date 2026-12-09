@@ -8,7 +8,7 @@ import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { SegmentTabs } from "@/ui";
-import { findSettingsRoute, touchRecent } from "./menu";
+import { canSeeItem, findSettingsRoute, touchRecent } from "./menu";
 
 /**
  * 設定功能頁上方的「同組分頁」（杜杜龍 2026-12-08，設定頁整合）：放在全站上方返回工具列的正下方（app/_layout.tsx 的 Stack header），固定不跟著捲動。
@@ -39,13 +39,13 @@ export function SettingsGroupTabs({ route }: { route: string }) {
   // 只有「人員與權限」這一組需要先問中央能不能指派職務（任何非 200 都當沒有）。
   const staff = useApi<{ available: boolean }>(member && hit?.group.key === "people" ? "/staff-roles/access" : null);
   const ctx = member ? { member, isWeb: Platform.OS === "web", isHelper: false, staff: !!staff.data?.available } : null;
-  const allowed = !!(hit && ctx && features.manageSection && hit.item.show({ ...ctx, isHelper: true }));
+  const allowed = !!(hit && ctx && features.manageSection && canSeeItem(hit.item, { ...ctx, isHelper: true }));
   const path = hit?.item.path;
   useEffect(() => {
     if (allowed && path) touchRecent(path);
   }, [allowed, path]);
   if (!hit || !ctx || !features.manageSection) return null;
-  const items = hit.group.items.filter((i) => i.route === route || i.show(ctx));
+  const items = hit.group.items.filter((i) => i.route === route || canSeeItem(i, ctx));
   if (items.length < 2) return null;
   return (
     <View style={{ backgroundColor: c.background, paddingHorizontal: lay.gutter, paddingTop: space.sm + 2, paddingBottom: space.xs, alignItems: "center" }}>

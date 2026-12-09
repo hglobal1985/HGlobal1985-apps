@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { canUseSuperPage } from "@/features/perm/access";
 import type { ThumbBadgeKind, ThumbBadgeRow } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { ThumbBadgeEditor } from "@/features/admin/thumb-badge-editor";
@@ -23,7 +24,7 @@ const TABS: { key: ThumbBadgeKind; label: string }[] = [
 export default function ThumbBadgesScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/thumb-badges"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<ThumbBadgeRow[]>(isSuper ? "/admin/thumb-badges" : null);
   const [tab, setTab] = useState<ThumbBadgeKind>("center");
   const [q, setQ] = useState("");
@@ -45,7 +46,7 @@ export default function ThumbBadgesScreen() {
       <AppText variant="caption" tone="muted">
         清單列與選單裡的小縮圖。點一列可以輸入 emoji 或短文字、選文字色與底色，並即時預覽；沒指定的顯示預設圖示。
       </AppText>
-      <SegmentTabs options={TABS.map((t) => ({ key: t.key, label: `${t.label} ${set(t.key)}/${count(t.key)}` }))} value={tab} onChange={(k) => setTab(k as ThumbBadgeKind)} />
+      <SegmentTabs perm="kind" options={TABS.map((t) => ({ key: t.key, label: `${t.label} ${set(t.key)}/${count(t.key)}` }))} value={tab} onChange={(k) => setTab(k as ThumbBadgeKind)} />
       <TextInput value={q} onChangeText={setQ} placeholder="搜尋名稱" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋名稱" style={[styles.search, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingView /> : null}

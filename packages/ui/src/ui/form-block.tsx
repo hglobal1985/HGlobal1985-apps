@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { usePermPoint } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText } from "./text";
@@ -25,8 +26,12 @@ export function FormBlock({ title, hint, children, collapsible: given }: { title
   const inSettings = useContext(SettingsCtx);
   const collapsible = given ?? inSettings;
   const [open, setOpen] = useState(!collapsible);
+  // 功能權限模組（lib/perm-point.tsx）：設定功能頁裡的子標題區塊可以分配誰看得到。
+  const perm = usePermPoint("block", title);
+  if (perm.hidden) return null;
   return (
     <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surface }]}>
+      {perm.marker ? <View style={{ padding: space.xs }}>{perm.marker}</View> : null}
       <View style={[styles.head, { backgroundColor: c.accentSoft }]}>
         <View style={[styles.bar, { backgroundColor: c.accent }]} />
         <AppText variant="headline" accessibilityRole="header" style={{ color: c.accentText, fontWeight: "800", flex: 1 }}>

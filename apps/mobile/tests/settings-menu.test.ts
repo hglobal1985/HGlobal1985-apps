@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { SETTINGS_GROUPS, findSettingsRoute, recentItems, searchSettings, touchRecent, visibleGroups, type SettingsCtx } from "../src/features/settings/menu.ts";
+import { SETTINGS_GROUPS, canSeeItem, findSettingsRoute, recentItems, searchSettings, touchRecent, visibleGroups, type SettingsCtx } from "../src/features/settings/menu.ts";
+import { PERM_PAGES, permPageOf } from "../../launch/src/contract/perm.ts";
+import { canUsePage, canUseSuperPage } from "../src/features/perm/access.ts";
 
 const root = new URL("..", import.meta.url).pathname;
 const layout = readFileSync(`${root}app/_layout.tsx`, "utf8");
@@ -33,7 +35,7 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
   assert.deepEqual(rv[0]!.items.map((i) => i.title), ["報名審核", "對帳", "報名與營收報表"]);
   const sup = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true, courseRights: { manageEditors: true } }, { isHelper: true, staff: true }));
   assert.equal(sup.length, 13);
-  assert.equal(sup.flatMap((g) => g.items).length, 36, "原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案，共 36 個）");
+  assert.equal(sup.flatMap((g) => g.items).length, 37, "原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定，共 37 個）");
   // 課表上傳進度：超級管理員與總部秘書看得到，會長看不到（杜杜龍 2026-12-08）
   const titlesOf = (m: Record<string, unknown>) => visibleGroups(who(m)).flatMap((g) => g.items).map((i) => i.title);
   assert.ok(titlesOf({ titles: ["總部秘書"] }).includes("課表上傳進度"));
@@ -62,4 +64,41 @@ test("常用：最近用的排最前面、同一個不重複、只列看得到�
   for (const p of ["/admin/orders", "/admin/keywords", "/admin/stats", "/admin/sharers", "/admin/thumbnails", "/admin/keywords"]) touchRecent(p);
   assert.deepEqual(recentItems(all).map((i) => i.path), ["/admin/keywords", "/admin/thumbnails", "/admin/sharers", "/admin/stats"]);
   assert.deepEqual(recentItems(visibleGroups(who({ reviewer: true }))).map((i) => i.path), ["/admin/orders"]);
+});
+
+// ---------- 功能權限模組（杜杜龍 2026-12-10）----------
+test("功能權限：功能總表的每一頁都登記在權限總表（反過來也是），名稱一致", () => {
+  for (const i of items) {
+    const page = permPageOf(i.route);
+    assert.ok(page, `${i.route} 沒有登記在權限總表（apps/launch/src/contract/perm.ts 的 PERM_PAGES）——新增設定功能頁兩邊都要加`);
+    assert.equal(page!.title, i.title, `${i.route} 在兩份總表的名稱不一樣`);
+  }
+  for (const p of PERM_PAGES) {
+    assert.ok(findSettingsRoute(p.route), `權限總表的 ${p.route} 不在功能總表裡`);
+    for (const c of p.children ?? []) assert.ok(layout.includes(`name="${c}"`), `權限總表 ${p.route} 的子頁 ${c} 不存在`);
+  }
+});
+
+test("功能權限：分配的權限疊在內建規則上——開放型可以開放、限制型只能限制、關閉一律不能用", () => {
+  const m = (perm: Record<string, string> | null, extra: Record<string, unknown> = {}) => ({ sub: "x", name: "x", role: "student", titles: [], reviewer: false, ...extra, ...(perm ? { perm: { pages: perm, hidden: [] } } : {}) }) as never;
+  // 沒有設定＝照內建
+  assert.equal(canUseSuperPage(m(null), "admin/keywords"), false);
+  assert.equal(canUseSuperPage(m(null, { titles: ["超級管理員"] }), "admin/keywords"), true);
+  // 開放型：被開放（只能看／可以用）就能進；關閉就不能
+  assert.equal(canUseSuperPage(m({ "admin/keywords": "view" }), "admin/keywords"), true);
+  assert.equal(canUseSuperPage(m({ "admin/keywords": "edit" }), "admin/keywords"), true);
+  assert.equal(canUsePage(m({ "admin/stats": "none" }, { canViewStats: true }), "admin/stats", true), false);
+  // 限制型：就算規則寫了只能看，本來沒有的身分還是進不去；本來有的被關閉就進不去
+  assert.equal(canUsePage(m({ "admin/orders/index": "view" }), "admin/orders/index", false), false);
+  assert.equal(canUsePage(m({ "admin/orders/index": "view" }, { reviewer: true }), "admin/orders/index", true), true);
+  assert.equal(canUsePage(m({ "admin/orders/index": "none" }, { reviewer: true }), "admin/orders/index", true), false);
+  // 子頁（報名詳情）跟著母頁
+  assert.equal(canUsePage(m({ "admin/orders/index": "none" }, { reviewer: true }), "admin/orders/[id]", true), false);
+  // 設定頁清單：課務被開放關鍵字管理 → 只多這一項；審核員被關掉對帳 → 少那一項
+  const ctx = (member: unknown): SettingsCtx => ({ member: member as never, isWeb: true, isHelper: false, staff: false });
+  assert.deepEqual(visibleGroups(ctx(m({ "admin/keywords": "edit" }))).flatMap((g) => g.items).map((i) => i.title), ["關鍵字管理"]);
+  assert.deepEqual(visibleGroups(ctx(m({ "admin/reconcile": "none" }, { reviewer: true }))).flatMap((g) => g.items).map((i) => i.title), ["報名審核", "報名與營收報表"]);
+  // 統計兩頁各自判斷：只開放統計分析，使用統計的入口不會跟著出現
+  assert.deepEqual(visibleGroups(ctx(m({ "admin/stats": "view" }))).flatMap((g) => g.items).map((i) => i.title), ["統計分析"]);
+  assert.equal(canSeeItem(items.find((i) => i.route === "admin/perms")!, ctx(m({ "admin/perms": "edit" }))), false, "鎖住的頁面永遠照內建（只有超級管理員）");
 });

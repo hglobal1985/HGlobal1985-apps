@@ -159,10 +159,11 @@ export const PERM_MAX_HIDE = 3000;
 const HIDE_ID = /^([^#]{1,80})#(tab|chip|chips|sec|block|btn|part):(.{1,120})$/s;
 /** 元素代碼（跨前後端同一個寫法）。 */
 export const permPointId = (route: string, kind: PermKind, key: string) => `${route}#${kind}:${key}`;
-/** 元素名稱 → 穩定的代碼：去掉括號裡會變動的數字（例如「待審核（12）」）、頭尾空白，最長 100 字。 */
+/** 元素名稱 → 穩定的代碼：去掉括號裡會變動的數字（例如「待審核（12）」）、結尾的「3/10」這類計數、頭尾空白，最長 100 字。 */
 export const permKey = (label: string): string =>
   label
     .replace(/[（(][^（()）]*\d[^（()）]*[）)]/g, "")
+    .replace(/\s+\d+\s*\/\s*\d+\s*$/, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 100);

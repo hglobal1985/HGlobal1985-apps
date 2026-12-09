@@ -31,6 +31,10 @@ import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
+import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
+import { permPageOf } from "@/features/perm/contract";
+import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
+import { PermHost } from "@/features/perm/perm-host";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -62,12 +66,32 @@ function AppStack() {
             screenOptions={{
               // 全站上方返回工具列只用一個元件 TopBar（src/ui/top-bar.tsx）：頁面用 Stack.Screen／PageHeader 設定的 title 與 headerRight 會傳給它。
               // 設定功能頁（功能總表 features/settings/menu.ts 裡的頁面）在工具列正下方多一排「同組分頁」（杜杜龍 2026-12-08 設定頁整合）；其他頁面不受影響。
-              header: ({ options, route }) => (
-                <>
-                  <TopBar title={typeof options.title === "string" ? options.title : ""} right={options.headerRight?.({ canGoBack: true })} backTo={(options as { backTo?: string }).backTo} backAlways={(options as { backAlways?: boolean }).backAlways} safeTop />
-                  <SettingsGroupTabs route={route.name} />
-                </>
-              ),
+              // 功能權限模組（杜杜龍 2026-12-10）：登記在權限總表（launch contract/perm.ts 的 PERM_PAGES）的設定功能頁，工具列右邊多一顆「編輯」（只有超級管理員看得到），
+              // 下面多一條權限編輯列；頁面本身不用寫任何程式。
+              header: ({ options, route }) => {
+                const own = options.headerRight?.({ canGoBack: true });
+                const perm = permPageOf(route.name);
+                return (
+                  <>
+                    <TopBar
+                      title={typeof options.title === "string" ? options.title : ""}
+                      right={perm ? (
+                        <>
+                          {own}
+                          <PermEditButton route={route.name} />
+                        </>
+                      ) : (
+                        own
+                      )}
+                      backTo={(options as { backTo?: string }).backTo}
+                      backAlways={(options as { backAlways?: boolean }).backAlways}
+                      safeTop
+                    />
+                    <SettingsGroupTabs route={route.name} />
+                    {perm ? <PermEditBar route={route.name} /> : null}
+                  </>
+                );
+              },
               contentStyle: { backgroundColor: c.background },
             }}
           >
@@ -102,6 +126,7 @@ function AppStack() {
             <Stack.Screen name="admin/staff-roles" options={{ title: "會員職務指派" }} />
             <Stack.Screen name="admin/assist" options={{ title: "協助窗口管理" }} />
             <Stack.Screen name="admin/assist-members" options={{ title: "我負責的會員" }} />
+            <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
             <Stack.Screen name="admin/thumb-badges" options={{ title: "縮圖符號" }} />
@@ -204,6 +229,7 @@ export default function RootLayout() {
           <UpdateNotice />
           <BottomBar />
           <PlayerLayer />
+          <PermHost />
           <ConfirmSheetHost />
           <FlashHost />
           <StatusBarCover />

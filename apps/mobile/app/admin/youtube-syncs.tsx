@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -21,7 +22,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW"
  */
 export default function YoutubeSyncsScreen() {
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/youtube-syncs"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<{ syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabels: Record<string, string> }>(isSuper ? "/admin/youtube-syncs" : null);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);

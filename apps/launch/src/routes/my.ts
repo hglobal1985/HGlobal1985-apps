@@ -198,13 +198,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       member.canViewStats = canStats;
       // 功能權限模組（core/perm.ts）：超級管理員分配的設定頁權限（有設定才有這一欄；超級管理員本人沒有）。
       const perm = await memberPermOf(ctx, s, { duties: results.map((r) => r.duty), editor: !!rights.editor }).catch(() => undefined);
-      if (perm) {
-        member.perm = perm;
-        // 統計兩頁都被關閉，就不算「可以看統計」；被開放其中一頁就算可以（設定頁入口與頁面各自再依 perm 判斷）。
-        const st = [perm.pages["admin/stats"], perm.pages["admin/usage"]];
-        if (st.some((x) => x === "view" || x === "edit")) member.canViewStats = true;
-        else if (st.every((x) => x === "none")) member.canViewStats = false;
-      }
+      // canViewStats 維持「內建規則」的結果不動：統計分析、使用統計兩頁各自再疊上 perm（前端 features/perm/access.ts 的 canUsePage），才不會開放其中一頁、另一頁的入口也跟著出現。
+      if (perm) member.perm = perm;
       if (rights.any) {
         member.courseRights = { all: rights.admin, create: canCreateCourse(rights), manageEditors: rights.admin || rights.staff, center: rights.center?.label ?? null, editor: rights.editor };
         if (rights.editor) member.titles = [...new Set([...member.titles, "小編"])];

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, resolveUrl } from "@/api/client";
 import { PickImageButton } from "@/features/admin/pick-image";
 import { confirmDanger } from "@/features/confirm";
@@ -20,7 +21,7 @@ const SAMPLE = "清單名稱預覽範例";
  */
 export default function ListCoverBgsScreen() {
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/list-cover-bgs"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<Bg[]>(isSuper ? "/admin/list-cover-bgs" : null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");

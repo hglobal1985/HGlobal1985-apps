@@ -1,5 +1,6 @@
 import type { Member } from "@/api/client";
 import type { IconName } from "@/ui";
+import { canUsePage } from "../perm/access.ts";
 
 /**
  * 設定頁的「功能總表」（杜杜龍 2026-12-08 選定款 5：搜尋＋常用置頂＋分組清單）——設定頁所有管理功能的唯一來源。
@@ -57,6 +58,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "people-outline",
     items: [
       item("admin/assist", "協助窗口管理", "協助窗口", "git-network-outline", "指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法", sup, "窗口 上手"),
+      item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯"),
       item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員"),
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯"),
       item("admin/review-groups", "審核群組", "審核群組", "people-outline", "指定各中心的報名窗口、收費窗口、審核員", (x) => x.isWeb && (x.member.role === "admin" || x.member.titles.includes("會長") || x.member.titles.includes("音控")), "窗口 收費 審核員"),
@@ -131,8 +133,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },
 ];
 
-/** 這個人看得到的功能（照原本每一項的權限）；一項都看不到的組不列。 */
-export const visibleGroups = (x: SettingsCtx): SettingsGroup[] => SETTINGS_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.show(x)) })).filter((g) => g.items.length);
+/**
+ * 這個人能不能用這一項：原本內建的規則（show）再疊上超級管理員分配的權限（功能權限模組，features/perm/access.ts；杜杜龍 2026-12-10）。
+ * 設定頁清單、搜尋、常用、同組分頁都用這一個判斷，不要再直接呼叫 show。
+ */
+export const canSeeItem = (i: SettingsItem, x: SettingsCtx): boolean => canUsePage(x.member, i.route, i.show(x));
+/** 這個人看得到的功能；一項都看不到的組不列。 */
+export const visibleGroups = (x: SettingsCtx): SettingsGroup[] => SETTINGS_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canSeeItem(i, x)) })).filter((g) => g.items.length);
 /** 路由屬於哪一組、哪一項（不是設定功能頁就是 null）。 */
 export function findSettingsRoute(route: string): { group: SettingsGroup; item: SettingsItem } | null {
   for (const group of SETTINGS_GROUPS) {

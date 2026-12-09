@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { usePermPoint } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { Icon, type IconName } from "./icon";
@@ -11,9 +12,12 @@ import { AppText } from "./text";
  * 展開時（`open`）變成淡綠底＋綠色粗框，底下的內容請放進 `FoldNest`（左邊綠線＋縮排）。
  * 一般不用直接用它：用 `Fold`（區塊）或 `Section fold`（整頁的大區塊）就會自動是這個樣子；只有「展開狀態要自己管」（例如展開才去讀資料）才直接用。
  */
-export function FoldHead({ title, subtitle, right, icon, open, onPress }: { title: string; subtitle?: string; right?: ReactNode; icon?: IconName; open: boolean; onPress: () => void }) {
+export function FoldHead({ title, subtitle, right, icon, open, onPress, perm: permOn }: { title: string; subtitle?: string; right?: ReactNode; icon?: IconName; open: boolean; onPress: () => void; /** false＝外層（Fold／Section）已經算過權限，這裡不重複。 */ perm?: false }) {
   const { c } = useTheme();
-  return (
+  // 功能權限模組（lib/perm-point.tsx）：設定功能頁裡的標題列可以分配誰看得到。
+  const perm = usePermPoint("sec", permOn === false ? false : title);
+  if (perm.hidden) return null;
+  const head = (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
@@ -40,6 +44,14 @@ export function FoldHead({ title, subtitle, right, icon, open, onPress }: { titl
       <Icon name={open ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
     </Pressable>
   );
+  return perm.marker ? (
+    <View style={{ gap: space.xs }}>
+      {perm.marker}
+      {head}
+    </View>
+  ) : (
+    head
+  );
 }
 
 /**
@@ -53,16 +65,20 @@ export function FoldHead({ title, subtitle, right, icon, open, onPress }: { titl
 export function Fold({ title, subtitle, right, children, defaultOpen = false, card = true }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode; defaultOpen?: boolean; card?: boolean }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(defaultOpen);
+  const perm = usePermPoint("sec", title);
+  if (perm.hidden) return null;
   if (!card) {
     return (
       <View style={{ gap: space.sm }}>
-        <FoldHead title={title} subtitle={subtitle} right={right} open={open} onPress={() => setOpen((v) => !v)} />
+        {perm.marker}
+        <FoldHead perm={false} title={title} subtitle={subtitle} right={right} open={open} onPress={() => setOpen((v) => !v)} />
         {open ? <FoldNest gap={space.md}>{children}</FoldNest> : null}
       </View>
     );
   }
   return (
-    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, paddingHorizontal: space.md }]}>
+    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, paddingHorizontal: space.md }, perm.marker ? { paddingTop: space.sm } : null]}>
+      {perm.marker}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}，${open ? "點一下收起" : "點一下展開"}`} onPress={() => setOpen((v) => !v)} style={[styles.head, { paddingVertical: space.sm - 1 }]}>
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="headline" style={{ fontWeight: "800" }}>

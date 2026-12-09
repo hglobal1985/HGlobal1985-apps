@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, resolveUrl, type BrandLogo } from "@/api/client";
 import { logoColors } from "@/lib/logo-colors";
 import { confirmDanger } from "@/features/confirm";
@@ -23,7 +24,7 @@ const DARK_SWATCHES = ["#000000", "#111111", "#1B1F1E", "#23302B", "#2A2A2E", "#
 export default function BrandLogosScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/brand-logos"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<BrandLogo[]>(isSuper ? "/admin/brand-logos" : null);
   const [editId, setEditId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,7 +170,7 @@ function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () 
       </AppText>
       {/* 預覽圖只有一張：下面三顆按鈕切換要調整的模式，預覽就顯示那個模式的樣子，淺色、深色可以來回調整。 */}
       {logo.logoUrl ? <BrandCover brand={preview} scheme={tab === "dark" ? "dark" : "light"} style={{ borderRadius: radius.md }} /> : <AppText tone="muted">先上傳 logo 才看得到預覽</AppText>}
-      <Chips title="調整" label="調整" options={[{ key: "light", label: "淺色模式" }, { key: "dark", label: "深色模式" }, { key: "image", label: "自訂背景" }]} value={tab} onChange={(v) => setTab(v as Tab)} />
+      <Chips perm="mode" title="調整" label="調整" options={[{ key: "light", label: "淺色模式" }, { key: "dark", label: "深色模式" }, { key: "image", label: "自訂背景" }]} value={tab} onChange={(v) => setTab(v as Tab)} />
       {tab === "light" ? (
         hasImage ? (
           <NoticeBox text="目前淺色模式用的是自訂背景圖。要改成純色，請到「自訂背景」移除背景圖。" />

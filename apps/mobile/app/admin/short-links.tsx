@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseDetail, type ListUrlItem } from "@/api/client";
 import { ShortLinkRow, type ShortLinkItem } from "@/features/course-edit/short-link-row";
 import { ShortLinkSheet } from "@/features/admin-parts";
@@ -17,7 +18,7 @@ const GROUPS: { kind: ShortLinkItem["kind"]; title: string; hint: string }[] = [
 /** 設定 > 短網址（只有超級管理員）：所有分類、系列、中心的短網址集中在這裡設定；課程頁與中心編輯面板不再放短網址。 */
 export default function ShortLinksScreen() {
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/short-links"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<ShortLinkItem[]>(isSuper ? "/admin/short-links" : null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);

@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api, STATS_ROLE_OPTIONS, type MuxStats, type StatBlock } from "@/api/client";
 import { dateTime } from "@/features/format";
@@ -131,7 +132,7 @@ export default function StatsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
   const { config, reload: reloadCfg } = useUiConfig();
-  const allowed = !!member?.canViewStats;
+  const allowed = canUsePage(member, "admin/stats", !!member?.canViewStats);
   const [roles, setRoles] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);

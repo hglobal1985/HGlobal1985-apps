@@ -125,6 +125,7 @@ test("計算規則：個別會員最優先；多重身分取最寬；內建身�
   // 元素代碼：括號裡的數字不算
   assert.equal(permKey(" 待審核（12） "), "待審核");
   assert.equal(permKey("第 1 步"), "第 1 步");
+  assert.equal(permKey("中心卡 3/10"), "中心卡");
   assert.equal(permPointId("admin/quotes", "btn", "新增"), "admin/quotes#btn:新增");
 });
 
@@ -224,7 +225,8 @@ test("伺服器：限制型頁面只能關閉或只能看；統計可以開放�
   await put({ page: "admin/stats", set: { president: "view" } });
   assert.equal((await call("GET", "/admin/stats/app", { token: pres })).status, 200);
   assert.equal((await call("GET", "/admin/usage", { token: pres })).status, 403, "只開放統計分析，使用統計照舊");
-  assert.equal((await call<{ member: Member }>("GET", "/me", { token: pres })).data.member.canViewStats, true);
+  const meStats = (await call<{ member: Member }>("GET", "/me", { token: pres })).data.member;
+  assert.deepEqual([meStats.perm?.pages["admin/stats"], meStats.perm?.pages["admin/usage"], !!meStats.canViewStats], ["view", undefined, false], "只多了統計分析這一頁；內建的「可以看統計」不跟著變，另一頁的入口才不會也跑出來");
   assert.equal((await call("GET", "/admin/usage/devices", { token: pres })).status, 403, "本人裝置不跟著開放");
   // 舊的「可查看統計的職務」把會長加進去之後，再用新模組關閉統計分析
   await call("PUT", "/admin/ui-config", { token: admin, body: { statsRoles: ["president"] } });

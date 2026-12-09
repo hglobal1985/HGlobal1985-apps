@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
@@ -133,7 +134,7 @@ export default function StorageScreen() {
   const cvDirty = cvKeys.some((k) => cv[k] !== config.app[k]);
   const { member } = useSession();
   const [fs, setFs] = useState<FileSettings | null>(null);
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/storage"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<Storage>(isSuper ? "/admin/storage" : null);
   useEffect(() => {
     if (data) setFs(data.fileSettings);

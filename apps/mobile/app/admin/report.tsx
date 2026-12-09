@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { download, type RegistrationReport, type ReportBy } from "@/api/client";
 import { ntd } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
@@ -24,7 +25,7 @@ export default function ReportScreen() {
   const [by, setBy] = useState<ReportBy>("center");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const allowed = !!member?.reviewer;
+  const allowed = canUsePage(member, "admin/report", !!member?.reviewer);
   const qs = `from=${from}&to=${to}&by=${by}`;
   const r = useApi<RegistrationReport>(allowed && from && to ? `/admin/reports/registrations?${qs}` : null);
   if (!allowed) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="需要審核權限" /></Screen>;
@@ -62,11 +63,11 @@ export default function ReportScreen() {
   return (
     <Screen header={false}>
       <Section fold title="期間">
-        <Chips label="快速選擇" options={presets.map((p) => ({ key: p.key, label: p.label }))} value={preset} onChange={(k) => { const p = presets.find((x) => x.key === k)!; setFrom(p.range[0]); setTo(p.range[1]); }} />
+        <Chips perm="preset" label="快速選擇" options={presets.map((p) => ({ key: p.key, label: p.label }))} value={preset} onChange={(k) => { const p = presets.find((x) => x.key === k)!; setFrom(p.range[0]); setTo(p.range[1]); }} />
         <DateSelect label="開始日期" value={from} clearable={false} onChange={setFrom} />
         <DateSelect label="結束日期" value={to} clearable={false} onChange={setTo} />
       </Section>
-      <Chips label="統計方式" options={[{ key: "center", label: "依中心" }, { key: "course", label: "依課程" }, { key: "month", label: "依月份" }]} value={by} onChange={setBy} />
+      <Chips perm="by" label="統計方式" options={[{ key: "center", label: "依中心" }, { key: "course", label: "依課程" }, { key: "month", label: "依月份" }]} value={by} onChange={setBy} />
       {r.error && !r.data ? <ErrorView message={r.error} onRetry={r.reload} /> : null}
       {r.loading && !r.data ? <LoadingView /> : null}
       {t ? (

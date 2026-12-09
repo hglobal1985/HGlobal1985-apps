@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
@@ -28,7 +29,7 @@ const COLS = [
 export default function AiModelsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/ai-models"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<Data>(isSuper ? "/admin/ai-models" : null);
   const [sel, setSel] = useState<Record<string, string> | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
