@@ -62,7 +62,7 @@ export default function BadgeSetScreen() {
                 accessibilityLabel={`${s.label}${s.isDefault ? "（預設）" : ""}`}
                 style={[styles.card, { borderColor: on ? c.accentText : c.border, borderWidth: on ? 2 : 1, backgroundColor: on ? c.accentSoft : c.surface }]}
               >
-                <View style={styles.art}>{s.preview ? <StaticRankBadge url={s.preview.url} height={120} art={s.preview} label={s.label} maxWidth={96} /> : <AppText tone="muted">沒有圖</AppText>}</View>
+                <View style={styles.art}>{s.preview ? <StaticRankBadge url={s.preview.url} width={96} art={s.preview} label={s.label} maxHeight={120} /> : <AppText tone="muted">沒有圖</AppText>}</View>
                 <AppText variant="headline" style={{ textAlign: "center" }}>{s.label}</AppText>
                 {s.isDefault ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>預設</AppText> : null}
                 <View style={{ minHeight: 26, justifyContent: "center" }}>{on ? <Pill label="使用中" tone="accent" /> : null}</View>
