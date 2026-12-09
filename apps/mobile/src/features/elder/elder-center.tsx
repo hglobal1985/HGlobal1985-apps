@@ -36,7 +36,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const stats = useCoverStats("center", center, `/courses?center=${encodeURIComponent(center)}`);
   // 公告（杜杜龍 2026-11-24）：黃色區塊排第一個，有未讀時右邊是紅色數字氣球；展開＝全部公告的完整內容並標為已讀。
   const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
-  const cardIds = centerListIds(courses); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
+  const cardIds = centerListIds(courses, center); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
   const hasFiles = useHasFiles(cardIds);
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
