@@ -78,3 +78,53 @@ test("中心每月課表：上傳、更換、查詢、刪除、權限與通知",
   assert.deepEqual(del.data.items.map((x) => x.ym), ["2026-11"]);
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before - 1, "刪除時連雲端檔案一起清掉");
 });
+
+test("課表存檔格式套用相簿設定（杜杜龍 2026-12-09）：上傳存成 AVIF；舊 JPEG 課表由排程轉成 AVIF、換檔名、版本 +1、刪舊檔；失敗記下不重試", async () => {
+  const { convertSchedules, scheduleOverride } = await import("../src/schedule-convert.ts");
+  const bucket = memR2();
+  let calls = 0;
+  let broken = false;
+  const IMAGES = {
+    info: async () => ({ width: 2048, height: 1152 }),
+    input: () => ({
+      transform: () => ({
+        output: async (o: { format: string }) => {
+          calls++;
+          if (broken) throw new Error("x");
+          return { response: () => new Response(new Uint8Array(o.format === "image/avif" ? 10 : 20)) };
+        },
+      }),
+    }),
+  } as unknown as Env["IMAGES"];
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, IMAGES };
+  const keys = () => (bucket as unknown as { _keys: () => string[] })._keys();
+  assert.deepEqual(scheduleOverride({ albumScope: "treasure", albumFormat: "avif", albumQuality: 60 }), { format: "avif", quality: 60 }, "試行範圍只有百寶箱也照樣套用");
+  assert.equal(scheduleOverride({ albumScope: "off", albumFormat: "avif", albumQuality: 60 }), undefined, "相簿設定不啟用就照舊 JPEG");
+  const res = await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env);
+  const admin = ((await res.json()) as { token: string }).token;
+  const up = await handleApi(new Request(`https://learn.test/api/v2/admin/center-schedules?center=${encodeURIComponent("台北中心")}&ym=2026-11`, { method: "PUT", headers: { authorization: `Bearer ${admin}` }, body: jpeg as unknown as BodyInit }), env);
+  assert.equal(up.status, 200);
+  const row = await env.DB.prepare("SELECT image_key AS k FROM center_schedules WHERE ym = '2026-11'").first<{ k: string }>();
+  assert.match(row!.k, /^schedule\/.+\.avif$/, "新上傳的課表存成 AVIF");
+  // 舊課表（JPEG）
+  await bucket.put("schedule/a/old1.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+  await bucket.put("schedule/a/old2.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+  await env.DB.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('台北中心', '台北中心', '2026-05', 'schedule/a/old1.jpg', 'demo-admin'), ('台北中心', '台北中心', '2026-04', 'schedule/a/old2.jpg', 'demo-admin')").run();
+  assert.equal(await convertSchedules(env), 2);
+  const { results } = await env.DB.prepare("SELECT ym, image_key AS k, version FROM center_schedules WHERE ym IN ('2026-04', '2026-05') ORDER BY ym").all<{ ym: string; k: string; version: number }>();
+  assert.ok(results.every((r) => r.k.endsWith(".avif") && r.version === 2), "換成 AVIF 新檔名、版本 +1");
+  assert.ok(!keys().includes("schedule/a/old1.jpg") && !keys().includes("schedule/a/old2.jpg"), "舊檔刪掉");
+  assert.ok(results.every((r) => keys().includes(r.k)), "新檔有存進去");
+  const before = calls;
+  assert.equal(await convertSchedules(env), 0, "都轉好了就不再處理");
+  assert.equal(calls, before);
+  // 轉檔失敗：原樣保留、記下來不再重試
+  await bucket.put("schedule/a/bad.jpg", jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+  await env.DB.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('台北中心', '台北中心', '2026-03', 'schedule/a/bad.jpg', 'demo-admin')").run();
+  broken = true;
+  assert.equal(await convertSchedules(env), 0);
+  assert.equal((await env.DB.prepare("SELECT image_key AS k FROM center_schedules WHERE ym = '2026-03'").first<{ k: string }>())!.k, "schedule/a/bad.jpg");
+  const tried = calls;
+  assert.equal(await convertSchedules(env), 0);
+  assert.equal(calls, tried, "失敗過的不再重試");
+});
