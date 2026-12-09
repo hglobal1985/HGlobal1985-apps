@@ -36,7 +36,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
   ["PATCH", /^\/my-lists\/(l[\w]{4,20})$/, (ctx, [id]) => listGuard(async () => {
     const s = requireMember(ctx);
     const l = await ownedList(ctx.db, s.sub, id!);
-    const b = await readJson<{ title?: unknown; slug?: unknown; coverItemId?: unknown; coverMode?: unknown; coverBgId?: unknown; coverColor?: unknown; coverText?: unknown; coverTextOn?: unknown }>(ctx.req);
+    const b = await readJson<{ title?: unknown; slug?: unknown; coverItemId?: unknown; coverMode?: unknown; coverBgId?: unknown; coverColor?: unknown; coverText?: unknown; coverTextOn?: unknown; subtitle?: unknown; showCard?: unknown }>(ctx.req);
     if (b.coverMode !== undefined) {
       // 封面類型：內容封面／自訂封面（管理員的底圖或單色＋文字）；會員不能上傳封面圖。
       if (b.coverMode !== "item" && b.coverMode !== "text") fail(400, "invalid_cover_mode", "封面類型不正確");
@@ -59,6 +59,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
     }
     if (b.coverTextOn !== undefined) await ctx.db.prepare("UPDATE my_lists SET cover_text_on = ? WHERE id = ?").bind(b.coverTextOn ? 1 : 0, l.id).run();
     if (b.title !== undefined) await ctx.db.prepare("UPDATE my_lists SET title = ? WHERE id = ?").bind(checkTitle(b.title), l.id).run();
+    // 副標題（最多 80 字，可空白）與「最上方顯示我的個人資訊卡」（杜杜龍 2026-12-09）。
+    if (b.subtitle !== undefined) await ctx.db.prepare("UPDATE my_lists SET subtitle = ? WHERE id = ?").bind(typeof b.subtitle === "string" ? b.subtitle.trim().slice(0, 80) : "", l.id).run();
+    if (b.showCard !== undefined) await ctx.db.prepare("UPDATE my_lists SET show_card = ? WHERE id = ?").bind(b.showCard ? 1 : 0, l.id).run();
     if (b.slug !== undefined) await setSlug(ctx.db, l, b.slug);
     if (b.coverItemId !== undefined) {
       const cid = typeof b.coverItemId === "string" && b.coverItemId ? b.coverItemId : null;
@@ -107,6 +110,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
     // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只給登入的會員看（訪客看不到會員編號與中心）。
     // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：登入的會員看到的是自己選的那一套；訪客看到預設版本。
     const s = ctx.session;
+    // 清單主人關掉「顯示個人資訊卡」就不查（杜杜龍 2026-12-09）。
+    if (!view.showCard) return { ...view, sharer: null, card: null };
     const [found, card, viewer] = await Promise.all([lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null), s ? lookupMemberCard(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null) : null, s?.kind === "central" ? viewerBadgeLookup(s.token, s.sub).catch(() => null) : null]);
     const r = restyleRank(found, viewer);
     const sharer = r ? { rankLabel: r.rankLabel, rankBadge: r.rankBadge, rankBadgeArt: r.rankBadgeArt } : null; // 獎銜代碼只在伺服器內對照用，不回給畫面

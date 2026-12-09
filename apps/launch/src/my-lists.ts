@@ -41,7 +41,7 @@ export function checkTitle(raw: unknown): string {
   return t;
 }
 
-export type ListRow = { id: string; owner_sub: string; owner_name: string; owner_avatar?: string; number: string; title: string; slug: string; cover_item_id: string | null; clicks: number; position: number; cover_mode?: string; cover_key?: string | null; cover_bg_id?: string | null; cover_ver?: number; cover_text?: string | null; cover_text_on?: number; cover_color?: string | null };
+export type ListRow = { id: string; owner_sub: string; owner_name: string; owner_avatar?: string; number: string; title: string; slug: string; cover_item_id: string | null; clicks: number; position: number; cover_mode?: string; cover_key?: string | null; cover_bg_id?: string | null; cover_ver?: number; cover_text?: string | null; cover_text_on?: number; cover_color?: string | null; subtitle?: string; show_card?: number };
 export type UnlockRule = { achievementId: string; extra: number };
 export type QuotaInfo = { base: number; total: number; used: number; unlocks: UnlockOut[] };
 export type UnlockOut = { achievementId: string; name: string; extra: number; earned: boolean; description: string; type: string; threshold: number; feature: string | null };
@@ -116,7 +116,7 @@ export async function createList(db: D1Database, s: { sub: string; name: string;
 }
 
 export async function ownedList(db: D1Database, sub: string, id: string): Promise<ListRow> {
-  const l = await db.prepare("SELECT id, owner_sub, owner_name, owner_avatar, number, title, slug, cover_item_id, clicks, position, cover_mode, cover_key, cover_bg_id, cover_ver, cover_text, cover_text_on, cover_color FROM my_lists WHERE id = ? AND owner_sub = ?").bind(id, sub).first<ListRow>();
+  const l = await db.prepare("SELECT id, owner_sub, owner_name, owner_avatar, number, title, slug, cover_item_id, clicks, position, cover_mode, cover_key, cover_bg_id, cover_ver, cover_text, cover_text_on, cover_color, subtitle, show_card FROM my_lists WHERE id = ? AND owner_sub = ?").bind(id, sub).first<ListRow>();
   return l ?? fail(404, "not_found", "找不到這份清單");
 }
 
@@ -190,7 +190,7 @@ export async function ownDetail(db: D1Database, l: ListRow) {
   const [stats, bgs] = await Promise.all([listStats(db, l.id, items), coverBgMap(db)]);
   const pick = l.cover_item_id;
   const itemCover = ((pick ? items.find((x) => x.id === pick && x.coverUrl) : undefined) ?? items.find((x) => x.coverUrl && !x.missing))?.coverUrl ?? null;
-  return { id: l.id, title: l.title, slug: l.slug, url: urlOf(l), coverItemId: l.cover_item_id, ...coverOut({ ...l, title: l.title }, itemCover, bgs), coverBgId: l.cover_bg_id ?? null, coverTextRaw: l.cover_text ?? "", itemCoverUrl: itemCover, coverBgChoiceUrl: l.cover_bg_id ? (bgs.get(l.cover_bg_id) ?? null) : null, clicks: l.clicks, items, stats };
+  return { id: l.id, title: l.title, subtitle: l.subtitle ?? "", showCard: l.show_card !== 0, number: l.number, slug: l.slug, url: urlOf(l), coverItemId: l.cover_item_id, ...coverOut({ ...l, title: l.title }, itemCover, bgs), coverBgId: l.cover_bg_id ?? null, coverTextRaw: l.cover_text ?? "", itemCoverUrl: itemCover, coverBgChoiceUrl: l.cover_bg_id ? (bgs.get(l.cover_bg_id) ?? null) : null, clicks: l.clicks, items, stats };
 }
 
 /** 點擊來源分類：先看網址參數，再看上一頁網站。 */
@@ -241,9 +241,9 @@ export async function recordItemHit(db: D1Database, number: string, slug: string
   await db.prepare("INSERT INTO my_list_item_hits (list_id, item_id, n) SELECT ?, id, 1 FROM my_list_items WHERE id = ? AND list_id = ? ON CONFLICT(list_id, item_id) DO UPDATE SET n = n + 1").bind(l.id, itemId, l.id).run();
 }
 
-export type PublicList = { title: string; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItemOut[] };
+export type PublicList = { title: string; subtitle: string; showCard: boolean; coverMode: CoverMode; coverUrl: string | null; coverBgUrl: string | null; coverText: string | null; coverColor: string | null; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItemOut[] };
 const findPublic = (db: D1Database, number: string, slug: string) =>
-  db.prepare("SELECT id, owner_sub, owner_name, owner_avatar, number, title, slug, cover_item_id, clicks, position FROM my_lists WHERE number = ? AND slug = ?").bind(number.toLowerCase(), slug.toLowerCase()).first<ListRow>();
+  db.prepare("SELECT id, owner_sub, owner_name, owner_avatar, number, title, slug, cover_item_id, clicks, position, cover_mode, cover_bg_id, cover_text, cover_color, subtitle, show_card FROM my_lists WHERE number = ? AND slug = ?").bind(number.toLowerCase(), slug.toLowerCase()).first<ListRow>();
 
 /** 公開檢視（所有清單都公開）：點擊＝每次進入 +1；人數以匿名代碼不重複計算；清單主人自己看不算。 */
 export async function viewPublic(db: D1Database, number: string, slug: string, vid: string, viewerSub: string | null, hint: string, referrer: string): Promise<PublicList> {
@@ -260,8 +260,10 @@ export async function viewPublic(db: D1Database, number: string, slug: string, v
     if (/^[\w-]{8,40}$/.test(vid)) stmts.push(db.prepare("INSERT OR IGNORE INTO my_list_visitors (list_id, vid) VALUES (?, ?)").bind(l.id, vid));
     await db.batch(stmts);
   }
-  const items = await resolveItems(db, l.id);
-  return { title: l.title, ownerSub: l.owner_sub, ownerName: l.owner_name, ownerAvatar: l.owner_avatar || null, number: l.number, slug: l.slug, count: items.length, clicks, items };
+  const [items, bgs] = await Promise.all([resolveItems(db, l.id), coverBgMap(db)]);
+  // 訪客看到的＝清單主人看到的（杜杜龍 2026-12-09）：封面、標題、副標題、是否顯示個人資訊卡都一起回。
+  const itemCover = ((l.cover_item_id ? items.find((x) => x.id === l.cover_item_id && x.coverUrl) : undefined) ?? items.find((x) => x.coverUrl && !x.missing))?.coverUrl ?? null;
+  return { ...coverOut(l, itemCover, bgs), subtitle: l.subtitle ?? "", showCard: l.show_card !== 0, title: l.title, ownerSub: l.owner_sub, ownerName: l.owner_name, ownerAvatar: l.owner_avatar || null, number: l.number, slug: l.slug, count: items.length, clicks, items };
 }
 
 /** 把別人的清單複製成自己的新清單（名稱沿用、項目照順序，不含備註）；額度不夠就回提示。 */

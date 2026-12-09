@@ -3,23 +3,24 @@ import { useEffect, useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, type Member } from "@/api/client";
-import { MemberHeader } from "@/features/member-header";
 import { PageHeader } from "@/features/page-header";
 import { trackFeature } from "@/lib/feature-track";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
+import { ListPageBody, type ListPageCover } from "./list-page";
 import { flashText } from "@/ui/flash-notice";
-import { ListItemRow, type ListItem } from "./item-row";
+import type { ListItem } from "./item-row";
 import { clickSource, visitorId } from "./links";
 
-type Pub = { /** 頭像資訊卡第二行（年資・會員編號・中心；只給登入的會員）。 */ card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null; sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] };
+type Pub = { /** 頭像資訊卡第二行（年資・會員編號・中心；只給登入的會員）。 */ card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null; sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; /** 副標題與「顯示個人資訊卡」（杜杜龍 2026-12-09）。 */ subtitle?: string; showCard?: boolean; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] } & Partial<ListPageCover>;
 
 /**
  * 別人分享的清單（/會員編號/網址名稱，所有清單都公開，訪客也能看；杜杜龍 2026-11-21）。
- * 最上面是分享者名片：用首頁同一個 MemberHeader 元件（頭像、姓名；獎銜與徽章等 Amway 資料不保存，需要中央支援才能顯示，見 docs/central-request-list-sharer.md）。
- * 每次進入點擊 +1（自己看不算）；登入的人可以「複製到我的清單」（低調的小文字鈕）。清單名稱只放在上方工具列，頁面裡不重複；不放「尚未登入」提示鈕（杜杜龍 2026-11-21）。
+ * 頁面本體和清單主人自己的頁面共用 `ListPageBody`（杜杜龍 2026-12-09：主人看到的＝訪客看到的）：
+ * 最上面是分享者個人資訊卡（主人可關掉；和「我」頁同一個 MemberHeader）、清單封面、標題＋副標題、內容列。
+ * 每次進入點擊 +1（自己看不算）；登入的人可以「複製到我的清單」（低調的小文字鈕）；不放「尚未登入」提示鈕（杜杜龍 2026-11-21）。
  */
 export function PublicListScreen({ number, slug, notFound }: { number: string; slug: string; notFound?: ReactNode }) {
   const { c } = useTheme();
@@ -63,15 +64,23 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
   const sharer = { sub: data.ownerSub, name: data.ownerName || "會員", role: "student", demo: false, rank: null, avatarUrl: data.ownerAvatar, rankLabel: data.sharer?.rankLabel ?? null, rankBadge: data.sharer?.rankBadge ?? null, rankBadgeArt: data.sharer?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as unknown as Member;
   return (
     <>
-      <PageHeader title={data.title} path={`/${data.number}/${data.slug}`} backTo="/courses" />
+      <PageHeader title={data.title} path={`/${data.number}/${data.slug}`} list={{ title: data.title }} backTo="/courses" />
       <Screen header={false}>
-        <MemberHeader member={sharer} />
-        {data.sharerError ? (
-          <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>
-            （只有你看得到）獎銜查不到：{data.sharerError}
-          </AppText>
-        ) : null}
-        {data.items.length === 0 ? <EmptyState icon="list-outline" title="這份清單還沒有內容" /> : <View>{data.items.map((it) => <ListItemRow key={it.id} item={it} onOpen={(x) => void api("POST", `/my-lists/view/${number}/${slug}/item/${x.id}/hit`).catch(() => undefined)} />)}</View>}
+        <ListPageBody
+          member={data.showCard === false ? null : sharer}
+          cover={{ coverMode: data.coverMode ?? "text", coverUrl: data.coverUrl ?? null, coverBgUrl: data.coverBgUrl ?? null, coverColor: data.coverColor ?? null, coverText: data.coverText ?? data.title }}
+          title={data.title}
+          subtitle={data.subtitle ?? ""}
+          items={data.items}
+          onOpenItem={(x) => void api("POST", `/my-lists/view/${number}/${slug}/item/${x.id}/hit`).catch(() => undefined)}
+          top={
+            data.sharerError ? (
+              <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>
+                （只有你看得到）獎銜查不到：{data.sharerError}
+              </AppText>
+            ) : null
+          }
+        />
         {!mine ? (
           <Pressable accessibilityRole="button" accessibilityLabel="複製到我的清單" onPress={() => void copy()} disabled={busy} hitSlop={8} style={styles.copy}>
             <Ionicons name="copy-outline" size={16} color={c.textMuted} />

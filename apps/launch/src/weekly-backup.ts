@@ -31,7 +31,7 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   lesson_progress: ["member_sub", "lesson_id", "course_id", "completed_at"],
   ranks: ["code", "name", "sort_order"],
   series_settings: ["series", "title", "show_in_all", "updated_at", "template"],
-  my_lists: ["id", "owner_sub", "owner_name", "owner_avatar", "number", "title", "slug", "cover_item_id", "clicks", "position", "created_at", "show_rank", "cover_mode", "cover_key", "cover_bg_id", "cover_ver", "cover_text", "cover_text_on", "cover_color"],
+  my_lists: ["id", "owner_sub", "owner_name", "owner_avatar", "number", "title", "slug", "cover_item_id", "clicks", "position", "created_at", "show_rank", "cover_mode", "cover_key", "cover_bg_id", "cover_ver", "cover_text", "cover_text_on", "cover_color", "subtitle", "show_card"],
   my_list_items: ["id", "list_id", "kind", "ref", "ref2", "note", "position", "created_at"],
   recipe_categories: ["id", "name", "position", "created_by", "created_at"],
   recipes: ["id", "title", "category_id", "body", "status", "author_sub", "author_name", "created_at", "updated_at", "number", "author_center_key", "author_center_label"],
