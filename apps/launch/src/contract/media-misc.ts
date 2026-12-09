@@ -84,6 +84,9 @@ export type MuxAssetPage = { assets: MuxAsset[]; nextCursor: string | null };
 export type ApiError = { error: { code: string; message: string } };
 
 export const HQ_UNIT = "寰宇總部";
+/** 「成交百寶箱」課程卡（杜杜龍 2026-11-24）：前後端共用（後端 `treasure-box.ts` 轉出；畫面的「本卡特殊規則」也要認得它，杜杜龍 2026-12-09）。 */
+export const TREASURE_COURSE_ID = "cqqxw4z2";
+export const TREASURE_TITLE = "成交百寶箱";
 
 export const DEMO_MEMBERS: { sub: string; name: string; rankCode: string; role: Role; roles?: string[]; hglobal?: boolean; center?: string }[] = [
   { sub: "demo-student", name: "測試學員", rankCode: "Platinum", role: "student", hglobal: true, center: "台北中心" },

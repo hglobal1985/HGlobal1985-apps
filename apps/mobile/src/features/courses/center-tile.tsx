@@ -8,6 +8,7 @@ import { useCenterNames } from "@/state/center-names";
 import { useThumbBadge } from "@/lib/thumb-badges";
 import { AppText, ThumbBadgeView } from "@/ui";
 import { CardCount } from "@/ui/card-count";
+import { THUMB_TEXT_ROOM } from "@/ui/thumb-fx";
 
 /**
  * 「寰宇教育中心」清單的卡片：整張 16:10 的圖，中心名稱（統一格式「XX中心」）用白字壓在左下角的暗色漸層上，名稱只出現一次、強制一行不換行（杜杜龍 2026-11-21；白字加黑色半透明文字陰影，杜杜龍 2026-11-17：照片亮時才看得清楚）、貼著卡片底部；右下角教材數量標籤在最上層，可蓋住名稱；
@@ -58,5 +59,5 @@ function Gradient({ id, from, to, fromOpacity, toOpacity, diagonal = false, star
 const styles = StyleSheet.create({
   card: { borderRadius: 16, overflow: "hidden", backgroundColor: "#2F5D3A" },
   label: { position: "absolute", left: 10, right: 8, bottom: 6 },
-  name: { color: "#FFFFFF", fontSize: 16, lineHeight: 20, fontWeight: "700", letterSpacing: 0.3, textShadowColor: "rgba(0,0,0,0.75)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
+  name: { color: "#FFFFFF", fontSize: 16, lineHeight: 20, fontWeight: "700", letterSpacing: 0.3, textShadowColor: "rgba(0,0,0,0.75)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5, ...THUMB_TEXT_ROOM }, // 陰影不被字框切掉（杜杜龍 2026-12-09）
 });

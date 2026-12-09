@@ -18,7 +18,8 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { Dropdown } from "@/ui/dropdown";
 import { SHEET_TITLE_MODES, sheetTitleMode, type SheetTitleMode } from "./naming-modes";
-import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs, SpecialRulesBanner } from "@/ui";
+import { seriesSpecialRules } from "@/features/special-rules";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
 import { CenterHero } from "./center-hero";
@@ -131,7 +132,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const pick = (v: View_) => setView(v);
   // 「檔案」分類標籤（杜杜龍 2026-12-08，全站同一套）：這個系列的卡片裡有檔案／連結教材才顯示，沒有內容就隱藏。
   const fileCardIds = useMemo(() => (editing ? [] : shown.map((x) => x.id)), [editing, shown]);
-  const hasFiles = useHasFiles(fileCardIds);
+  const hasFiles = useHasFiles(fileCardIds, shown);
   const colsOf = (n: number) => Math.max(1, n);
   const courseCols = colsOf(portraitColumns(boxW)); // 課程卡：直式 3:4，手機一列三張，大螢幕依寬度增加
   const listCols = colsOf(tileColumns(boxW)); // 清單卡：橫式 4:3，手機一列兩張，大螢幕依寬度增加
@@ -177,6 +178,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {admin && editing ? (
           <Card style={{ gap: space.md }}>
             <AppText variant="headline">編輯系列卡</AppText>
+            {/* 第一行：本卡特殊規則（杜杜龍 2026-12-09，有特殊才顯示、只能看） */}
+            <SpecialRulesBanner rules={seriesSpecialRules({ guidanceUnit: settings.guidanceOf(series), hostUnit: settings.hostOf(series) })} />
             {series === UNCATEGORIZED ? (
               <NoticeBox tone="info" text="「未分類」放的是還沒指定系列的教材卡，只有超級管理員看得到。把課程的「系列」改成其他系列，它就會移到那個系列。" />
             ) : (

@@ -71,6 +71,7 @@
 - **下拉選單（杜杜龍 2026-11-24 永久指示，不可另做）**：原地展開的下拉一律用 `Dropdown`（`ui/dropdown.tsx`，即會員資料獎銜／中心／系統的樣式：深綠 2px 框、選中淡綠底、再按一次收起）；`Select` 在至尊模式自動改用它（不顯示欄位標籤），超派模式仍是上拉面板。
 - **至尊模式專用控制項（杜杜龍 2026-11-24 永久指示，不可另做）**：`ui/elder-controls.tsx` 的 `ELDER_FIELD`（粗 4px 綠框、大圓角、高度）、`ElderTabs`（標籤列，通知頁用）；至尊模式下拉＝`Dropdown big`（`Select` 自動帶）、搜尋框也用同一份 `ELDER_FIELD`。新增至尊模式頁面的標籤／下拉／輸入框一律用它們。
 - 日期：`DateSelect`；切換鈕：`SegmentTabs`；勾選：`Check`；數量膠囊：`CountPill`／`CardCount`。
+- **本卡特殊規則**：編輯／設定第一行一律 `SpecialRulesBanner`（亮橘色、只能看、有特殊才顯示），內容只寫在 `features/special-rules.ts`（杜杜龍 2026-12-09，見 docs/rules/ui-modules.md）。
 - 讀取中：整頁 `LoadingView`（灌溉小樹苗）、小塊 `LoadingLadybug`；沒有圖的縮圖／封面：`ThumbFallback`（綠色學士帽）。
 - **網站暫時無法使用（部署更新、伺服器錯誤、會員中心連不上）一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（杜杜龍 2026-12-07 永久）**：整頁用 `ErrorView`（自動判斷）、小區塊 `UpgradingView compact`；文字唯一一份在 `packages/server-shared/src/upgrading.ts`，不可另寫。
 - 封面：`ArtUploader`、`EdmManager`、`LessonArt`＋封面庫；圖片存 R2 前一律 `shrinkImage`；顯示縮圖用 `useThumb()`。

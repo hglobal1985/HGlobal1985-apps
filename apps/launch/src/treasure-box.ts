@@ -8,8 +8,8 @@ import { loadConfig, saveConfig } from "./ui-config.ts";
  * - 每張品牌卡的最前面多一個「成交百寶箱」連結區塊，內容與封面＝成交百寶箱裡同品牌的區塊（沿用 lessons.link_block_id）。
  * - 13 個品牌的順序兩邊共用：品牌館的卡片順序（ui_config.seriesOrder 的 c:cb品牌編號）＝成交百寶箱的區塊順序，任一邊調整另一邊跟著變。
  */
-export const TREASURE_COURSE_ID = "cqqxw4z2";
-export const TREASURE_TITLE = "成交百寶箱";
+import { TREASURE_COURSE_ID, TREASURE_TITLE } from "./contract.ts"; // 常數正本在 contract（畫面也要用，杜杜龍 2026-12-09）
+export { TREASURE_COURSE_ID, TREASURE_TITLE };
 const BRAND_KEY = "c:cb";
 const short = () => crypto.randomUUID().slice(0, 6);
 

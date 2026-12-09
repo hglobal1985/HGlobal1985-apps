@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
 import { Image, StyleSheet, View } from "react-native";
@@ -78,9 +78,19 @@ function useCenterMaterials(courseIds: string[]) {
   return useApi<{ items: CenterMaterial[] }>(key ? `/center-materials?ids=${encodeURIComponent(key)}` : null);
 }
 
-/** 這批卡片有沒有「檔案」（決定要不要顯示「檔案」分類標籤；沒有內容就不顯示，杜杜龍 2026-12-08）。 */
-export function useHasFiles(courseIds: string[]): boolean {
-  return !!useCenterMaterials(courseIds).data?.items.some((m) => m.download);
+/**
+ * 這批卡片有沒有「檔案」（決定要不要顯示「檔案」分類標籤；沒有內容就不顯示，杜杜龍 2026-12-08）。
+ * cards＝畫面手上的課程清單（`/courses` 每張卡帶 `hasFiles`）：教材清單還沒讀回來之前先用它決定，「檔案」分頁和其他分頁同時出現、不會晚一秒才擠進來
+ * （杜杜龍 2026-12-09）；教材清單讀回來後以它為準。
+ */
+export function useHasFiles(courseIds: string[], cards?: readonly { id: string; hasFiles?: boolean }[]): boolean {
+  const data = useCenterMaterials(courseIds).data;
+  const known = useMemo(() => {
+    if (!cards?.length || !courseIds.length) return false;
+    const ids = new Set(courseIds);
+    return cards.some((x) => x.hasFiles && ids.has(x.id));
+  }, [cards, courseIds]);
+  return data ? data.items.some((m) => m.download) : known;
 }
 
 /**
