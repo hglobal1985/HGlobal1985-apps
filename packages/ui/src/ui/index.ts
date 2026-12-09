@@ -8,7 +8,7 @@ export { Button } from "./button";
 export { Pill, type PillTone } from "./pill";
 export { SHEET_ACTION_LABEL, SHEET_EXPAND_LABEL, SheetAction } from "./sheet-action";
 export { Section } from "./section";
-export { Fold } from "./fold";
+export { Fold, FoldNest, foldHeadOpen } from "./fold";
 export { SettingsFooter } from "./settings-footer";
 export { EmptyState } from "./empty-state";
 export { SandboxBanner } from "./sandbox-banner";

@@ -8,7 +8,7 @@ import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Fold, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, EmptyState, Fold, FoldNest, foldHeadOpen, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
 
 function Block({ b }: { b: StatBlock }) {
   const { c } = useTheme();
@@ -97,7 +97,7 @@ function Source({ title, from, path, advancedTitle }: { title: string; from: str
   const adv = (data?.blocks ?? []).filter((b) => b.level === "advanced");
   return (
     <View style={{ gap: space.sm }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface, minHeight: 64 }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface, minHeight: 64 }, open && foldHeadOpen(c)]}>
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="headline">{title}</AppText>
           <AppText variant="caption" tone="muted">
@@ -106,8 +106,9 @@ function Source({ title, from, path, advancedTitle }: { title: string; from: str
         </View>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={22} color={c.textMuted} />
       </Pressable>
+      {/* 展開後的內容放進 FoldNest（左邊綠線＋縮排），和上一層分得出來（杜杜龍 2026-12-09）。 */}
       {open ? (
-        <>
+        <FoldNest>
           <View style={styles.between}>
             <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
               {data ? `更新時間 ${dateTime(data.generatedAt)}（${from}）` : from}
@@ -122,18 +123,18 @@ function Source({ title, from, path, advancedTitle }: { title: string; from: str
               {more.map((b) => <Block key={b.id} b={b} />)}
               {adv.length ? (
                 <>
-                  <Pressable accessibilityRole="button" onPress={() => setShowAdvanced((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface }]}>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAdvanced }} onPress={() => setShowAdvanced((v) => !v)} style={[styles.toggle, { borderColor: c.border, backgroundColor: c.surface }, showAdvanced && foldHeadOpen(c)]}>
                     <AppText variant="headline" style={{ flex: 1 }}>
                       {advancedTitle ?? "進階統計"}
                     </AppText>
                     <Ionicons name={showAdvanced ? "chevron-up" : "chevron-down"} size={22} color={c.textMuted} />
                   </Pressable>
-                  {showAdvanced ? adv.map((b) => <Block key={b.id} b={b} />) : null}
+                  {showAdvanced ? <FoldNest>{adv.map((b) => <Block key={b.id} b={b} />)}</FoldNest> : null}
                 </>
               ) : null}
             </>
           ) : null}
-        </>
+        </FoldNest>
       ) : null}
     </View>
   );
