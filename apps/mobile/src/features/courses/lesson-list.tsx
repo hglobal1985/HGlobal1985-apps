@@ -49,7 +49,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
           const icon = soon ? "hourglass-outline" : lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline";
           // 左側一律是播放鈕／音符；主題、總結、安麗、短片、完整版影片、看完，統一用右下角小徽章（杜杜龍 2026-12-08；2026-12-09 完整版箱子與看完勾勾也改成小徽章，不再換掉播放三角形、不再用小樹苗）。
           const done = lesson.completed && !lesson.locked; // 沒解鎖就不算看完（杜杜龍 2026-12-08）
-          const text = soon ? "敬請期待" : [minutesText(lesson.minutes), done ? "已完成" : ""].filter(Boolean).join("·");
+          const text = soon ? "敬請期待" : minutesText(lesson.minutes); // 看完只用右下角綠勾勾表示，不再寫「已完成」小字（杜杜龍 2026-12-09）
           return markRow(lesson.id, markLesson,
             <CompactRow
               key={lesson.id}
