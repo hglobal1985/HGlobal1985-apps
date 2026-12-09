@@ -85,3 +85,9 @@
 - **相簿首頁也有＋（杜杜龍 2026-12-09）**：`AlbumAddFab` 在相簿首頁／類別層（`lightbox-library.tsx` 回報 `kind: "home"`）顯示：新增教材卡（`canCreateCourse`）、新增食譜（登入會員）、自己中心的上傳EDM／活動相片／上傳課表（`canEditCenterArt`）；食譜類別（`kind: "recipe"`）只有「新增食譜」。食譜區原本的「＋新增食譜」長膠囊改用這個＋（至尊模式沒有＋才保留原鈕）；在首頁按「新增食譜」＝`requestNewRecipe()`，相簿切到食譜區並直接打開新增畫面。
 - **「本卡特殊規則」亮色橫幅（杜杜龍 2026-12-09 永久，全站唯一模組）**：編輯／設定的**第一行**放 `SpecialRulesBanner`（`packages/ui/src/ui/special-rules-banner.tsx`，亮橘色 warning／warningSoft、★、「本卡特殊規則（N 條）」，點標題或右邊「展開／收起」看內容，預設收起，**只能看、沒有任何修改功能**）。**只有這張卡真的有特殊要求才顯示**（沒有規則＝不顯示）。內容唯一一份在 `apps/mobile/src/features/special-rules.ts`：`centerSpecialRules`（中心卡，目前寰宇總部）、`courseSpecialRules`（課程卡、清單卡：成交百寶箱、安麗品牌館品牌卡、主辦安麗公司、指導單位寰宇總部）、`seriesSpecialRules`（系列卡：整個系列的指導單位／主辦單位）。位置：中心頁「編輯 › 設定」面板第一個（`center-edit-sheet.tsx`）、課程頁編輯模式「設定」標題下方（設定收起時也看得到，`app/course/[id].tsx`）、系列頁「編輯系列卡」標題下方（`series-page.tsx`）。**之後任何卡片有特殊要求、和別張卡不一樣、只屬於這張卡這一頁的規則，一律加進 `special-rules.ts`**，用白話一條寫一件事。
 - **縮圖白字的陰影不可被切掉（杜杜龍 2026-12-09「縮圖的陰影效果被截斷」）**：網頁的單行文字（numberOfLines）會把字框外的陰影裁成方塊。縮圖上有 numberOfLines 的白字一律 `THUMB_TEXT_FX`＋`THUMB_TEXT_ROOM`（`packages/ui/src/ui/thumb-fx.ts`：字框內留白、外面負邊距抵銷，網頁另把最大寬度放寬，版面與可用字寬不變）。已套用：影片長度／檔案大小／鎖頭下方「付費解鎖」（`ThumbDuration`）、相簿鎖住原因、中心卡名稱（`center-tile.tsx`）。
+- **綠色標題列（分組標題 `ListSection`）點一下收起／展開，預設依「一頁放不放得下」自動決定（杜杜龍 2026-12-09 永久，全站）**：
+  - 整條淡綠標題列可點＝收起／展開這一組，右邊有 ▼／▲ 箭頭；右側的加入清單、分享鈕照常可點。
+  - **預設**：整頁內容（清單上方的封面、標題、分頁鈕…＋全部展開的清單）在一個畫面內放得下（扣掉底部選單）＝全部展開；放不下＝全部收起。共用程式 `apps/mobile/src/features/courses/auto-fold.ts` 的 `useAutoFold`：第一次排版先全部展開但不顯示（一瞬間），量清單底部位置後決定，再顯示。
+  - 從分享網址指定的區塊、要捲過去標金色的那一堂所在的組一定展開（`mustOpen`）。使用者點過的組在這次停留期間記住。
+  - 目前用在：課程頁「列表」（`lesson-list.tsx` 詳細列表）、課程頁「檔案」（`download-tab.tsx`）、中心頁／系列頁「重播」與「檔案」（`center-list.tsx`）。**以後新增任何用 `ListSection` 分組的清單，一律接 `useAutoFold`**（`open`／`onToggle` 傳給 `ListSection`，收起時不畫該組內容）。
+  - 設定頁的 `Fold`／`Section fold`（不是綠色標題列）維持 2026-11-26「預設全部收起」的規則。
