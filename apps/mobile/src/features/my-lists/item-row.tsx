@@ -1,11 +1,10 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { SafeImage as Image } from "@/ui/safe-image";
+import { View } from "react-native";
 import { CompactRow, MetaLine } from "@/features/courses/compact-row";
 import { useTheme } from "@/theme/theme";
-import { radius, space } from "@/theme/tokens";
-import { AppText, CardThumb } from "@/ui";
+import { AppText } from "@/ui";
+import { RowThumb } from "@/ui/row-thumb";
 import { itemHref } from "./links";
 import type { ListKind } from "./store";
 
@@ -25,9 +24,8 @@ export function ListItemRow({ item, children, actions, onOpen }: { item: ListIte
         label={item.title}
         faded={item.missing}
         onPress={item.missing ? undefined : () => (onOpen?.(item), router.push(itemHref(item) as never))}
-        leading={
-          <View style={[styles.thumb, { backgroundColor: c.surfaceMuted }]}>{item.coverUrl ? <Image source={{ uri: item.coverUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind={item.kind === "series" ? "series" : item.kind === "center" ? "center" : "course"} id={item.ref} />}</View>
-        }
+        // 縮圖一律用全站清單列縮圖模組 RowThumb（16:9、寬 96；杜杜龍 2026-12-09：清單的縮圖格式要和全站一致）。
+        leading={<RowThumb url={item.coverUrl} courseId={item.ref} />}
         title={item.title}
         actions={actions}
         meta={
@@ -46,6 +44,3 @@ export function ListItemRow({ item, children, actions, onOpen }: { item: ListIte
   );
 }
 
-const styles = StyleSheet.create({
-  thumb: { width: 48, height: 30, borderRadius: radius.sm, overflow: "hidden", marginVertical: space.xs / 2 },
-});

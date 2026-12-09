@@ -6,78 +6,92 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { api, clearApiCache, LIST_COVER_COLORS, resolveUrl } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
+import { PageHeader } from "@/features/page-header";
 import { FormBlock } from "@/ui/form-block";
-import { ListItemRow, type ListItem } from "@/features/my-lists/item-row";
+import { type ListItem } from "@/features/my-lists/item-row";
 import { coverFill, ListCover, type ListCoverMode } from "@/features/my-lists/list-cover";
+import { ListPageBody } from "@/features/my-lists/list-page";
 import { SOURCE_LABEL } from "@/features/my-lists/links";
 import { bumpMark, resetMarks } from "@/features/my-lists/store";
-import { trackFeature } from "@/lib/feature-track";
-import { absoluteUrl, shareLink } from "@/lib/share";
-import { useApi } from "@/state/session";
+import { useUnsavedPrompt } from "@/lib/settings-page";
+import { absoluteUrl } from "@/lib/share";
+import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, Field, LoadingView, Screen, SegmentTabs, ShareIcon } from "@/ui";
-import { DIM_COLOR } from "@/ui/dim-backdrop";
+import { AppText, Button, Card, Check, ErrorView, Field, LoadingView, Screen, SegmentTabs, TopBarButton } from "@/ui";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 
-type Detail = { id: string; title: string; slug: string; url: string; coverItemId: string | null; coverMode: ListCoverMode; coverUrl: string | null; coverBgUrl: string | null; coverBgId: string | null; coverColor: string | null; coverText: string | null; coverTextRaw: string; itemCoverUrl: string | null; coverBgChoiceUrl: string | null; clicks: number; items: ListItem[]; stats: { clicks: number; people: number; bySource: Record<string, number>; days: { day: string; n: number }[]; shares: number; copies: number; items: { id: string; title: string; n: number; missing: boolean }[] } };
+type Stats = { clicks: number; people: number; bySource: Record<string, number>; days: { day: string; n: number }[]; shares: number; copies: number; items: { id: string; title: string; n: number; missing: boolean }[] };
+type Detail = { id: string; title: string; subtitle: string; showCard: boolean; slug: string; url: string; coverItemId: string | null; coverMode: ListCoverMode; coverUrl: string | null; coverBgUrl: string | null; coverBgId: string | null; coverColor: string | null; coverText: string | null; coverTextRaw: string; itemCoverUrl: string | null; coverBgChoiceUrl: string | null; clicks: number; items: ListItem[]; stats: Stats };
 
 /**
- * 我的清單內頁（杜杜龍 2026-11-22 改版：大圖封面首頁＋三個分頁）：上方是清單封面大圖（名稱、點閱數疊在圖上）與「分享／複製網址」，
- * 下面「內容｜成效｜設定」三個分頁一次只看一件事：內容只有項目列（右邊「⋯」才有備註、設為封面、移除）、成效是點閱統計、設定是名稱、網址與刪除。
+ * 我的清單內頁（杜杜龍 2026-12-09 改版：主人看到的＝分享出去訪客看到的）：
+ * 頁面本體和公開清單頁共用 `ListPageBody`（個人資訊卡、封面、標題＋副標題、內容列）；分享／邀請／QR Code 用上方工具列的「邀請」（PageHeader）。
+ * 上方工具列「編輯」進入編輯模式：最上面多一條編輯工具（勾選是否顯示個人資訊卡、更換封面、成效、網址與刪除），標題與副標題點一下原地修改，內容列右邊出現「⋯」。
+ * 舊的「內容｜成效｜設定」三個分頁與頁面裡的「分享／複製網址」鈕已移除。
  */
 export default function MyListScreen() {
   const { c } = useTheme();
+  const { member } = useSession();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, loading, reload } = useApi<Detail>(id ? `/my-lists/${id}` : null);
   const [d, setD] = useState<Detail | null>(null);
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<"items" | "stats" | "settings">("items");
+  const [editMode, setEditMode] = useState(false);
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [subDraft, setSubDraft] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [coverOpen, setCoverOpen] = useState(false);
+  const [sheet, setSheet] = useState<"cover" | "stats" | "settings" | null>(null);
   useEffect(() => {
-    if (data) {
-      setD(data);
-      setTitle(data.title);
-      setSlug(data.slug);
-    }
+    if (data) setD(data);
   }, [data]);
-  if (error && !d) return <Screen header={false}><ErrorView message={error} onRetry={reload} /></Screen>;
-  if (!d || loading) return <Screen header={false}><LoadingView /></Screen>;
-
-  const patch = async (key: string, body: Record<string, unknown>, ok: string) => {
-    setBusy(key);
+  const titleDirty = !!d && titleDraft !== null && titleDraft.trim() !== d.title;
+  const subDirty = !!d && subDraft !== null && subDraft.trim() !== d.subtitle;
+  const patch = async (body: Record<string, unknown>, ok: string): Promise<boolean> => {
+    if (!d) return false;
     try {
       const r = await api<Detail>("PATCH", `/my-lists/${d.id}`, body);
       setD((x) => (x ? { ...x, ...r } : x));
-      clearApiCache(); // 清單列表（設定 › 我的清單）的縮圖要跟著同步
-      setTitle(r.title);
-      setSlug(r.slug);
+      clearApiCache(); // 清單列表（我 › 我的清單）的縮圖、名稱要跟著同步
       flashText(ok);
+      return true;
     } catch (e) {
       flashText(e instanceof Error ? e.message : "儲存失敗");
-    } finally {
-      setBusy(null);
+      return false;
     }
   };
-  const full = absoluteUrl(d.url);
-  const share = async () => {
-    const r = await shareLink(d.title, d.url);
-    trackFeature("list_share");
-    void api("POST", `/my-lists/${d.id}/share`).catch(() => undefined);
-    if (r === "copied") flashText("已複製連結");
+  // 標題／副標題：離開輸入框（或按 Enter）就自動存；沒改就直接收起。
+  const saveTitle = async () => {
+    if (titleDraft === null || !d) return true;
+    const t = titleDraft.trim();
+    if (t === d.title) return setTitleDraft(null), true;
+    if (!t) return flashText("清單名稱不能空白"), false;
+    const ok = await patch({ title: t }, "已儲存標題");
+    if (ok) setTitleDraft(null);
+    return ok;
   };
-  const copy = async () => {
-    try {
-      await navigator.clipboard?.writeText(full);
-      trackFeature("list_share");
-      void api("POST", `/my-lists/${d.id}/share`).catch(() => undefined);
-      flashText("已複製連結");
-    } catch {
-      flashText("無法複製，請長按網址自行複製");
-    }
+  const saveSub = async () => {
+    if (subDraft === null || !d) return true;
+    const t = subDraft.trim();
+    if (t === d.subtitle) return setSubDraft(null), true;
+    const ok = await patch({ subtitle: t }, t ? "已儲存副標題" : "已清除副標題");
+    if (ok) setSubDraft(null);
+    return ok;
+  };
+  // 改到一半按上一頁／返回手勢：詢問儲存、放棄或繼續編輯（全站「上一頁一律要攔」）。
+  useUnsavedPrompt({
+    dirty: titleDirty || subDirty,
+    save: async () => (await saveTitle()) && (await saveSub()),
+    discard: () => {
+      setTitleDraft(null);
+      setSubDraft(null);
+    },
+  });
+  if (error && !d) return <Screen header={false}><ErrorView message={error} onRetry={reload} /></Screen>;
+  if (!d || loading) return <Screen header={false}><LoadingView /></Screen>;
+
+  const done = async () => {
+    if ((await saveTitle()) && (await saveSub())) setEditMode(false);
   };
   const remove = async (it: ListItem) => {
     if (!(await confirmSheet({ title: "從清單移除", message: `把「${it.title}」從這份清單移除？`, confirmLabel: "移除", danger: true }))) return;
@@ -98,6 +112,246 @@ export default function MyListScreen() {
       flashText(e instanceof Error ? e.message : "儲存失敗");
     }
   };
+  const editItem = d.items.find((x) => x.id === editing) ?? null;
+  return (
+    <>
+      <PageHeader
+        title={d.title}
+        path={d.url}
+        list={{ title: d.title }}
+        extra={editMode ? <TopBarButton label="完成" accessibilityLabel="完成編輯" iconName="checkmark" onPress={() => void done()} /> : <TopBarButton label="編輯" accessibilityLabel="編輯這份清單" iconName="create-outline" onPress={() => setEditMode(true)} />}
+      />
+      <Screen header={false}>
+        <ListPageBody
+          member={d.showCard ? member : null}
+          cover={d}
+          title={d.title}
+          subtitle={d.subtitle}
+          items={d.items}
+          top={
+            editMode ? (
+              <Card style={{ gap: space.sm, borderWidth: 2, borderColor: c.accent }}>
+                <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
+                  編輯模式：點標題或副標題可直接修改
+                </AppText>
+                <Check label="最上方顯示我的個人資訊卡" value={d.showCard} onChange={(v) => void patch({ showCard: v }, v ? "已顯示個人資訊卡" : "已隱藏個人資訊卡")} />
+                <View style={styles.tools}>
+                  <ToolChip icon="image-outline" label="更換封面" onPress={() => setSheet("cover")} />
+                  <ToolChip icon="stats-chart-outline" label={`成效 ${d.stats.clicks}`} onPress={() => setSheet("stats")} />
+                  <ToolChip icon="settings-outline" label="網址與刪除" onPress={() => setSheet("settings")} />
+                </View>
+              </Card>
+            ) : null
+          }
+          edit={editMode ? { title: { value: d.title, draft: titleDraft, onDraft: setTitleDraft, onSave: () => void saveTitle(), maxLength: 30 }, subtitle: { value: d.subtitle, draft: subDraft, onDraft: setSubDraft, onSave: () => void saveSub(), maxLength: 80 } } : undefined}
+          itemActions={
+            editMode
+              ? (it) => (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${it.title} 的更多選項`} onPress={() => setEditing(it.id)} hitSlop={8} style={styles.more}>
+                    <Ionicons name="ellipsis-horizontal" size={22} color={c.textMuted} />
+                  </Pressable>
+                )
+              : undefined
+          }
+          footer={
+            editMode && d.items.length ? (
+              <AppText variant="caption" tone="muted">
+                按列右邊的「⋯」可以寫備註、設為清單封面或移除。封面預設用第一個有封面的內容。
+              </AppText>
+            ) : null
+          }
+        />
+        <View style={{ height: space.lg }} />
+      </Screen>
+      {sheet === "cover" ? <CoverSheet d={d} onClose={() => setSheet(null)} onDone={(r) => { setD((x) => (x ? { ...x, ...r } : x)); clearApiCache(); }} /> : null}
+      {sheet === "stats" ? <StatsSheet stats={d.stats} onClose={() => setSheet(null)} /> : null}
+      {sheet === "settings" ? <SettingsSheet d={d} onClose={() => setSheet(null)} onSaved={(r) => setD((x) => (x ? { ...x, ...r } : x))} /> : null}
+      {editItem ? <ItemSheet key={editItem.id} item={editItem} cover={d.coverItemId === editItem.id} onClose={() => setEditing(null)} onNote={(n) => saveNote(editItem, n)} onCover={() => void patch({ coverItemId: d.coverItemId === editItem.id ? "" : editItem.id }, d.coverItemId === editItem.id ? "已改用文字封面" : "已設為清單封面")} onRemove={() => { setEditing(null); void remove(editItem); }} /> : null}
+    </>
+  );
+}
+
+function ToolChip({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>["name"]; label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.chip, { borderColor: c.accent }]}>
+      <Ionicons name={icon} size={18} color={c.accent} />
+      <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+/** 成效（只有清單主人在編輯模式看得到）：點閱、來源、分享與複製、最受歡迎與沒人點過的項目。 */
+function StatsSheet({ stats: s, onClose }: { stats: Stats; onClose: () => void }) {
+  const { c } = useTheme();
+  const max = Math.max(1, ...s.days.map((x) => x.n));
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline" style={{ marginBottom: space.sm }}>清單成效</AppText>
+      <SheetScroll gap={space.sm}>
+        <View style={{ flexDirection: "row" }}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="display">{s.clicks}</AppText>
+            <AppText variant="caption" tone="muted">
+              累計點閱
+            </AppText>
+          </View>
+          <View style={{ flex: 1 }}>
+            <AppText variant="display">{s.people}</AppText>
+            <AppText variant="caption" tone="muted">
+              不同的人
+            </AppText>
+          </View>
+        </View>
+        <AppText variant="caption" tone="muted">
+          你自己打開不計入。每天的點閱（近 14 天）：
+        </AppText>
+        {s.days.length === 0 ? (
+          <AppText variant="callout" tone="muted">
+            還沒有人點開過
+          </AppText>
+        ) : (
+          s.days.map((x) => (
+            <View key={x.day} style={styles.barRow}>
+              <AppText variant="caption" tone="muted" style={{ width: 84 }}>
+                {x.day.slice(5).replace("-", "/")}
+              </AppText>
+              <View style={{ flex: 1 }}>
+                <View style={[styles.bar, { backgroundColor: c.accent, width: `${Math.max(4, (x.n / max) * 100)}%` }]} />
+              </View>
+              <AppText variant="caption" style={{ fontWeight: "800", width: 32, textAlign: "right" }}>
+                {x.n}
+              </AppText>
+            </View>
+          ))
+        )}
+        {Object.keys(s.bySource).length ? (
+          <View style={{ gap: 6 }}>
+            <AppText variant="caption" tone="muted">
+              從哪裡點進來：
+            </AppText>
+            {Object.entries(s.bySource)
+              .sort((a, b) => b[1] - a[1])
+              .map(([k, n]) => {
+                const pct = Math.round((n / Math.max(1, s.clicks)) * 100);
+                return (
+                  <View key={k} style={styles.barRow}>
+                    <AppText variant="caption" style={{ width: 84, fontWeight: "700" }}>
+                      {SOURCE_LABEL[k] ?? k}
+                    </AppText>
+                    <View style={{ flex: 1, height: 14, borderRadius: 7, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
+                      <View style={{ height: 14, borderRadius: 7, backgroundColor: c.accent, width: `${Math.max(3, Math.min(100, pct))}%` }} />
+                    </View>
+                    <AppText variant="caption" style={{ fontWeight: "800", width: 64, textAlign: "right" }}>
+                      {pct}%・{n}
+                    </AppText>
+                  </View>
+                );
+              })}
+          </View>
+        ) : null}
+        <View style={{ height: 1, backgroundColor: c.border }} />
+        <AppText variant="callout" style={{ fontWeight: "800" }}>
+          分享與複製
+        </AppText>
+        <View style={{ flexDirection: "row" }}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="display">{s.shares}</AppText>
+            <AppText variant="caption" tone="muted">
+              你按分享的次數
+            </AppText>
+          </View>
+          <View style={{ flex: 1 }}>
+            <AppText variant="display">{s.copies}</AppText>
+            <AppText variant="caption" tone="muted">
+              別人複製成自己的清單
+            </AppText>
+          </View>
+        </View>
+        {s.shares > 0 && s.clicks > 0 ? (
+          <AppText variant="caption" tone="muted">
+            平均每次分享帶來約 {Math.round((s.clicks / s.shares) * 10) / 10} 次點閱（分享次數從 2026/11/22 開始統計，點閱含更早的）。
+          </AppText>
+        ) : (
+          <AppText variant="caption" tone="muted">
+            分享次數從 2026/11/22 開始統計。
+          </AppText>
+        )}
+        {s.items.length ? (
+          <>
+            <View style={{ height: 1, backgroundColor: c.border }} />
+            <AppText variant="callout" style={{ fontWeight: "800" }}>
+              最受歡迎的項目
+            </AppText>
+            {s.items.some((x) => x.n > 0) ? (
+              s.items
+                .filter((x) => x.n > 0)
+                .sort((a, b) => b.n - a.n)
+                .slice(0, 5)
+                .map((x, i) => (
+                  <View key={x.id} style={styles.barRow}>
+                    <AppText variant="caption" style={{ width: 20, fontWeight: "800" }}>
+                      {i + 1}
+                    </AppText>
+                    <AppText variant="callout" numberOfLines={2} style={{ flex: 1 }}>
+                      {x.title}
+                    </AppText>
+                    <AppText variant="caption" style={{ fontWeight: "800" }}>
+                      {x.n} 次
+                    </AppText>
+                  </View>
+                ))
+            ) : (
+              <AppText variant="caption" tone="muted">
+                還沒有人點開過裡面的項目（從 2026/11/22 開始統計）。
+              </AppText>
+            )}
+            {s.items.some((x) => x.n > 0) && s.items.some((x) => x.n === 0 && !x.missing) ? (
+              <>
+                <AppText variant="callout" style={{ fontWeight: "800", marginTop: space.xs }}>
+                  還沒人點過的項目
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  可以考慮調整順序、換掉，或在備註寫一句推薦。
+                </AppText>
+                {s.items
+                  .filter((x) => x.n === 0 && !x.missing)
+                  .map((x) => (
+                    <AppText key={x.id} variant="callout" numberOfLines={2}>
+                      ・{x.title}
+                    </AppText>
+                  ))}
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </SheetScroll>
+    </BottomSheet>
+  );
+}
+
+/** 網址與刪除：自訂網址名稱（按「儲存」）、刪除整份清單（要打字 ok）。 */
+function SettingsSheet({ d, onClose, onSaved }: { d: Detail; onClose: () => void; onSaved: (r: Detail) => void }) {
+  const [slug, setSlug] = useState(d.slug);
+  const [busy, setBusy] = useState(false);
+  const full = absoluteUrl(`${d.url.split("/").slice(0, 2).join("/")}/${slug || "…"}`);
+  const save = async () => {
+    if (slug.length < 3) return flashText("網址名稱至少 3 個字");
+    setBusy(true);
+    try {
+      const r = await api<Detail>("PATCH", `/my-lists/${d.id}`, { slug });
+      onSaved(r);
+      clearApiCache();
+      flashText("已儲存網址");
+      onClose();
+    } catch (e) {
+      flashText(e instanceof Error ? e.message : "儲存失敗");
+    } finally {
+      setBusy(false);
+    }
+  };
   const del = async () => {
     if (!(await confirmSheet({ title: "刪除清單", message: `刪除「${d.title}」？清單裡的內容不會被刪除，但分享網址會失效，點擊紀錄也會清除。`, confirmLabel: "刪除", danger: true, typeOk: true }))) return;
     try {
@@ -109,248 +363,17 @@ export default function MyListScreen() {
       flashText(e instanceof Error ? e.message : "刪除失敗");
     }
   };
-  const max = Math.max(1, ...d.stats.days.map((x) => x.n));
-  const editItem = d.items.find((x) => x.id === editing) ?? null;
-  const settingsDirty = title !== d.title || slug !== d.slug;
-  const saveSettings = async () => {
-    const body: Record<string, unknown> = {};
-    if (title !== d.title) body.title = title;
-    if (slug !== d.slug) body.slug = slug;
-    await patch("settings", body, "已儲存設定");
-  };
   return (
-    <Screen header={false}>
-      <ListCover mode={d.coverMode} imageUrl={d.coverUrl} bgUrl={d.coverBgUrl} color={d.coverColor} title={d.title} text={d.coverText} height={190}>
-        <View style={[styles.heroText, { backgroundColor: DIM_COLOR }]}>
-          {d.coverMode === "item" ? (
-            <AppText variant="title" numberOfLines={2} style={{ color: "#fff" }}>
-              {d.title}
-            </AppText>
-          ) : null}
-          <View style={styles.heroStat}>
-            <Ionicons name="eye-outline" size={15} color="#fff" />
-            <AppText variant="caption" style={{ color: "#fff", fontWeight: "800" }}>
-              {d.stats.clicks} 次點閱・{d.stats.people} 人
-            </AppText>
-          </View>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="更換清單封面" onPress={() => setCoverOpen(true)} style={styles.coverBtn}>
-          <Ionicons name="image-outline" size={18} color="#1F3A2E" />
-          <AppText variant="callout" style={{ color: "#1F3A2E", fontWeight: "800" }}>
-            更換封面
-          </AppText>
-        </Pressable>
-      </ListCover>
-      <View style={{ flexDirection: "row", gap: space.sm }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="分享" onPress={() => void share()} style={[styles.shareBtn, { backgroundColor: c.accent }]}>
-          <ShareIcon size={20} color="#fff" />
-          <AppText variant="headline" style={{ color: "#fff" }}>
-            分享
-          </AppText>
-        </Pressable>
-        {Platform.OS === "web" ? (
-          <View style={{ flex: 1 }}>
-            <Button variant="secondary" label="複製網址" icon="copy-outline" onPress={() => void copy()} fullWidth />
-          </View>
-        ) : null}
-      </View>
-
-      <SegmentTabs
-        value={tab}
-        onChange={setTab}
-        options={[
-          { key: "items", label: `內容 ${d.items.length}` },
-          { key: "stats", label: "成效" },
-          { key: "settings", label: "設定" },
-        ]}
-      />
-
-      {tab === "items" ? (
-        <>
-          <Card style={{ paddingVertical: 0 }}>
-            {d.items.length === 0 ? (
-              <AppText variant="callout" tone="muted" style={{ paddingVertical: space.md }}>
-                還沒有內容。到任何課程、教材、系列或中心，按「加入我的清單」。
-              </AppText>
-            ) : null}
-            {d.items.map((it) => (
-              <ListItemRow
-                key={it.id}
-                item={it}
-                actions={
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${it.title} 的更多選項`} onPress={() => setEditing(it.id)} hitSlop={8} style={styles.more}>
-                    <Ionicons name="ellipsis-horizontal" size={22} color={c.textMuted} />
-                  </Pressable>
-                }
-              />
-            ))}
-          </Card>
-          {d.items.length ? (
-            <AppText variant="caption" tone="muted">
-              按列右邊的「⋯」可以寫備註、設為清單封面或移除。封面預設用第一個有封面的內容。
-            </AppText>
-          ) : null}
-        </>
-      ) : null}
-
-      {tab === "stats" ? (
-        <Card style={{ gap: space.sm }}>
-          <View style={{ flexDirection: "row" }}>
-            <View style={{ flex: 1 }}>
-              <AppText variant="display">{d.stats.clicks}</AppText>
-              <AppText variant="caption" tone="muted">
-                累計點閱
-              </AppText>
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppText variant="display">{d.stats.people}</AppText>
-              <AppText variant="caption" tone="muted">
-                不同的人
-              </AppText>
-            </View>
-          </View>
-          <AppText variant="caption" tone="muted">
-            你自己打開不計入。每天的點閱（近 14 天）：
-          </AppText>
-          {d.stats.days.length === 0 ? (
-            <AppText variant="callout" tone="muted">
-              還沒有人點開過
-            </AppText>
-          ) : (
-            d.stats.days.map((x) => (
-              <View key={x.day} style={styles.barRow}>
-                <AppText variant="caption" tone="muted" style={{ width: 84 }}>
-                  {x.day.slice(5).replace("-", "/")}
-                </AppText>
-                <View style={[styles.bar, { backgroundColor: c.accent, width: `${Math.max(4, (x.n / max) * 100)}%` }]} />
-                <AppText variant="caption" style={{ fontWeight: "800" }}>
-                  {x.n}
-                </AppText>
-              </View>
-            ))
-          )}
-          {Object.keys(d.stats.bySource).length ? (
-            <View style={{ gap: 6 }}>
-              <AppText variant="caption" tone="muted">
-                從哪裡點進來：
-              </AppText>
-              {Object.entries(d.stats.bySource)
-                .sort((a, b) => b[1] - a[1])
-                .map(([k, n]) => {
-                  const pct = Math.round((n / Math.max(1, d.stats.clicks)) * 100);
-                  return (
-                    <View key={k} style={styles.barRow}>
-                      <AppText variant="caption" style={{ width: 84, fontWeight: "700" }}>
-                        {SOURCE_LABEL[k] ?? k}
-                      </AppText>
-                      <View style={{ flex: 1, height: 14, borderRadius: 7, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
-                        <View style={{ height: 14, borderRadius: 7, backgroundColor: c.accent, width: `${Math.max(3, Math.min(100, pct))}%` }} />
-                      </View>
-                      <AppText variant="caption" style={{ fontWeight: "800", width: 64, textAlign: "right" }}>
-                        {pct}%・{n}
-                      </AppText>
-                    </View>
-                  );
-                })}
-            </View>
-          ) : null}
-          <View style={{ height: 1, backgroundColor: c.border }} />
-          <AppText variant="callout" style={{ fontWeight: "800" }}>
-            分享與複製
-          </AppText>
-          <View style={{ flexDirection: "row" }}>
-            <View style={{ flex: 1 }}>
-              <AppText variant="display">{d.stats.shares}</AppText>
-              <AppText variant="caption" tone="muted">
-                你按分享的次數
-              </AppText>
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppText variant="display">{d.stats.copies}</AppText>
-              <AppText variant="caption" tone="muted">
-                別人複製成自己的清單
-              </AppText>
-            </View>
-          </View>
-          {d.stats.shares > 0 && d.stats.clicks > 0 ? (
-            <AppText variant="caption" tone="muted">
-              平均每次分享帶來約 {Math.round((d.stats.clicks / d.stats.shares) * 10) / 10} 次點閱（分享次數從 2026/11/22 開始統計，點閱含更早的）。
-            </AppText>
-          ) : (
-            <AppText variant="caption" tone="muted">
-              分享次數從 2026/11/22 開始統計。
-            </AppText>
-          )}
-          {d.stats.items.length ? (
-            <>
-              <View style={{ height: 1, backgroundColor: c.border }} />
-              <AppText variant="callout" style={{ fontWeight: "800" }}>
-                最受歡迎的項目
-              </AppText>
-              {d.stats.items.some((x) => x.n > 0) ? (
-                d.stats.items
-                  .filter((x) => x.n > 0)
-                  .sort((a, b) => b.n - a.n)
-                  .slice(0, 5)
-                  .map((x, i) => (
-                    <View key={x.id} style={styles.barRow}>
-                      <AppText variant="caption" style={{ width: 20, fontWeight: "800" }}>
-                        {i + 1}
-                      </AppText>
-                      <AppText variant="callout" numberOfLines={2} style={{ flex: 1 }}>
-                        {x.title}
-                      </AppText>
-                      <AppText variant="caption" style={{ fontWeight: "800" }}>
-                        {x.n} 次
-                      </AppText>
-                    </View>
-                  ))
-              ) : (
-                <AppText variant="caption" tone="muted">
-                  還沒有人點開過裡面的項目（從 2026/11/22 開始統計）。
-                </AppText>
-              )}
-              {d.stats.items.some((x) => x.n > 0) && d.stats.items.some((x) => x.n === 0 && !x.missing) ? (
-                <>
-                  <AppText variant="callout" style={{ fontWeight: "800", marginTop: space.xs }}>
-                    還沒人點過的項目
-                  </AppText>
-                  <AppText variant="caption" tone="muted">
-                    可以考慮調整順序、換掉，或在備註寫一句推薦。
-                  </AppText>
-                  {d.stats.items
-                    .filter((x) => x.n === 0 && !x.missing)
-                    .map((x) => (
-                      <AppText key={x.id} variant="callout" numberOfLines={2}>
-                        ・{x.title}
-                      </AppText>
-                    ))}
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {tab === "settings" ? (
-        <>
-          <Card style={{ gap: space.md }}>
-            <Field label="清單名稱" value={title} onChange={setTitle} />
-            <Field label="自訂網址名稱" value={slug} onChange={(v) => setSlug(v.toLowerCase())} hint={`網址：${d.url.split("/").slice(0, 2).join("/")}/${slug || "…"}（英文、數字、連字號，3～30 字）`} />
-            <AppText variant="caption" tone="muted" selectable style={Platform.OS === "web" ? ({ wordBreak: "break-all" } as object) : undefined}>
-              {full}
-            </AppText>
-            <Button label="儲存設定" onPress={() => void saveSettings()} loading={busy === "settings"} disabled={!settingsDirty || !title.trim() || slug.length < 3} fullWidth />
-          </Card>
-          <Button variant="cancel" label="刪除這份清單" icon="trash-outline" onPress={() => void del()} fullWidth />
-        </>
-      ) : null}
-
-      {coverOpen ? <CoverSheet d={d} onClose={() => setCoverOpen(false)} onDone={(r) => { setD((x) => (x ? { ...x, ...r } : x)); clearApiCache(); }} /> : null}
-      {editItem ? <ItemSheet key={editItem.id} item={editItem} cover={d.coverItemId === editItem.id} onClose={() => setEditing(null)} onNote={(n) => saveNote(editItem, n)} onCover={() => void patch("cover", { coverItemId: d.coverItemId === editItem.id ? "" : editItem.id }, d.coverItemId === editItem.id ? "已改用文字封面" : "已設為清單封面")} onRemove={() => { setEditing(null); void remove(editItem); }} /> : null}
-    </Screen>
+    <EditSheet title="網址與刪除" onClose={onClose} onSave={save} busy={busy} dirty={slug !== d.slug}>
+      <Field label="自訂網址名稱" value={slug} onChange={(v) => setSlug(v.toLowerCase())} hint="英文、數字、連字號，3～30 字" />
+      <AppText variant="caption" tone="muted" selectable style={Platform.OS === "web" ? ({ wordBreak: "break-all" } as object) : undefined}>
+        {full}
+      </AppText>
+      <Button variant="cancel" label="刪除這份清單" icon="trash-outline" onPress={() => void del()} fullWidth />
+    </EditSheet>
   );
 }
+
 
 /**
  * 清單封面設定（杜杜龍 2026-11-22）：兩種——
@@ -396,7 +419,7 @@ function CoverSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
       />
       {!isCustom ? (
         <AppText variant="callout" tone="muted">
-          用清單內容的封面圖。要指定哪一個內容當封面：回到「內容」分頁，按那一列右邊的「⋯」→「設為封面」；再按一次「目前封面」就取消指定、回到自訂封面。
+          用清單內容的封面圖。要指定哪一個內容當封面：在編輯模式按那一列右邊的「⋯」→「設為封面」；再按一次「目前封面」就取消指定、回到自訂封面。
         </AppText>
       ) : (
         <View style={{ gap: space.md }}>
@@ -477,13 +500,10 @@ function ItemSheet({ item, cover, onClose, onNote, onCover, onRemove }: { item: 
 }
 
 const styles = StyleSheet.create({
-  coverBtn: { position: "absolute", top: 10, right: 10, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: "#FFFFFFE6", flexDirection: "row", alignItems: "center", gap: 6 },
+  tools: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   bgGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   bgCell: { width: "31%", aspectRatio: 16 / 9, borderRadius: radius.md, borderWidth: 3, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  heroText: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: 2 },
-  heroStat: { flexDirection: "row", alignItems: "center", gap: 6 },
   more: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  shareBtn: { flex: 1, minHeight: 44, borderRadius: radius.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
   barRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   bar: { height: 10, borderRadius: 5 },
   chip: { minHeight: 44, borderWidth: 1, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16 },
