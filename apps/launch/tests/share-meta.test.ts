@@ -163,3 +163,16 @@ test("分享預設值：舊預設的單堂課程範本自動升級成含 {職稱
   assert.equal(normalizeShare({ courseText: "聽完 {課程名稱} by {主講人}" }).courseText, "聽完 {課程名稱} by {主講人}");
   assert.equal(normalizeShare({}).courseText, DEFAULT_SHARE_SETTINGS.courseText);
 });
+
+test("中心分享預覽圖＝中心封面照片（封面輪播第一張）；短網址與 /courses?center= 一致；沒有封面照片才用網站圖示（杜杜龍 2026-12-09）", async () => {
+  const db = createTestDb();
+  const env: Env = { DB: db, DEMO_LOGIN: "on" };
+  await db.prepare("INSERT INTO short_links (slug, kind, value) VALUES ('061', 'center', '自強中心 061')").run();
+  const w = createWorker(files);
+  const img = async (path: string) => /property="og:image" content="([^"]*)"/.exec(await (await w.fetch(new Request(`https://learn.test${path}`), env)).text())?.[1];
+  assert.equal(await img("/061"), "https://learn.test/icon-512.png", "還沒有封面照片");
+  await db.prepare("INSERT INTO cover_media (id, owner_kind, owner_key, center_key, scope, kind, r2_key, position) VALUES ('m2', 'center', '自強中心 061', '自強中心 061', 'cover', 'image', 'album/b/22222222.jpg', 2), ('m1', 'center', '自強中心 061', '自強中心 061', 'cover', 'image', 'album/a/11111111.jpg', 1)").run();
+  const want = "https://learn.test/api/v2/media/pub?k=album%2Fa%2F11111111.jpg&amp;v=11111111&amp;og=1";
+  assert.equal(await img("/061"), want, "短網址");
+  assert.equal(await img("/courses?center=%E8%87%AA%E5%BC%B7%E4%B8%AD%E5%BF%83%20061"), want, "中心網址");
+});
