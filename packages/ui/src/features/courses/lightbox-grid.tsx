@@ -14,7 +14,7 @@ import { useAlbumInk } from "./album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
-/** 兩指縮放後的欄數（這次開啟網站期間記住，換資料夾不重來；杜杜龍 2026-12-09）。0＝用預設。 */
+/** 兩指縮放後的欄數（這次開啟網站期間記住，換資料夾不重來；杜杜龍 2026-12-09）。0＝用預設。小縮圖抓小尺寸的圖，一次顯示很多張也不會太慢。 */
 let colsMemory = 0;
 const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as object) : null;
 
@@ -33,9 +33,13 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const [boxW, setBoxW] = useState(0); // 嵌在相簿裡時，格子寬度看容器寬度（側邊欄會讓它變窄）
   const areaW = embedded && boxW ? boxW : win.width - insets.left - insets.right;
   // 預設欄數＝最多（最小的縮圖）；兩指張開＝縮圖變大、欄數變少，最大到一列一張（杜杜龍 2026-12-09）；兩指捏合＝變回小縮圖。
-  const maxCols = Math.max(3, Math.floor(areaW / 140));
+  // 欄數範圍（杜杜龍 2026-12-09 交給開發者決定）：預設＝原本的大小（約 140 點一格，至少 3 欄）；
+  // 兩指捏合可以一直縮小到「每格約 30 點」為止（再小就看不出內容），但手機直式至少一排 10 張；螢幕越寬（橫式、平板、電腦）就排得越多越小。
+  // 兩指張開最大到一列一張。
+  const defCols = Math.max(3, Math.floor(areaW / 140));
+  const maxCols = Math.max(10, defCols, Math.floor((areaW - gap) / (30 + gap)));
   const [pickCols, setPickCols] = useState(colsMemory);
-  const cols = pickCols ? Math.min(maxCols, Math.max(1, pickCols)) : maxCols;
+  const cols = pickCols ? Math.min(maxCols, Math.max(1, pickCols)) : defCols;
   const pinch = useRef<{ dist: number; cols: number } | null>(null);
   const pinchedAt = useRef(0); // 剛用兩指縮放過：這次放開不算點一下／長按
   const touchDist = (e: GestureResponderEvent) => {
@@ -56,7 +60,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
       if (!pinch.current) pinch.current = { dist: d, cols };
       const next = Math.min(maxCols, Math.max(1, Math.round(pinch.current.cols / (d / pinch.current.dist))));
       if (next !== cols) {
-        colsMemory = next === maxCols ? 0 : next;
+        colsMemory = next === defCols ? 0 : next;
         setPickCols(colsMemory);
       }
     },
@@ -142,7 +146,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
               delayLongPress={350}
               style={[{ width: cell, height: cell, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
             >
-              <Image source={{ uri: thumb(resolveUrl(it.uri), Math.max(320, cell)) }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={cols === 1 ? "contain" : "cover"} accessibilityIgnoresInvertColors />
+              <Image source={{ uri: thumb(resolveUrl(it.uri), cell < 100 ? cell : Math.max(320, cell)) }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={cols === 1 ? "contain" : "cover"} accessibilityIgnoresInvertColors />
               {i === current && !sel ? <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderColor: ink.themed ? ink.icon : "#fff" }]} pointerEvents="none" /> : null}
               {sel ? (
                 <View style={[styles.mark, on && { backgroundColor: "#2e7d32", borderColor: "#2e7d32" }]} pointerEvents="none">
