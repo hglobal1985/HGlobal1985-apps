@@ -58,7 +58,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const icon = themeBadge(course, lesson, lesson.iconType && !lesson.locked ? <BrandIcon type={lesson.iconType} fallback={TYPE_INFO[lesson.iconType].icon as never} size={30} /> : undefined, c.accent);
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-      {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? (lesson.full && !lesson.locked ? <Ionicons name={FULL_ICON} size={28} color={c.accent} /> : <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />)}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} /> : icon ?? (lesson.full && !lesson.locked ? <Ionicons name={FULL_ICON} size={28} color={c.textMuted} /> : <Ionicons name={lesson.locked ? "lock-closed-outline" : lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={28} color={c.textMuted} />)}
       {!playing && !lesson.full && lesson.ready && !lesson.locked ? <LeadCaption text={!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)} /> : null}
     </View>
   );
@@ -108,7 +108,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
 
 /** 教材列最右側：「加入我的清單」圓鈕＋分享鈕（杜杜龍 2026-11-21 配方案 1）；鎖住或完整版影片不放加入鈕。 */
 export function RowActions({ course, lesson, children }: { course: CourseDetail; lesson: Lesson; children: ReactNode }) {
-  const canAdd = !lesson.full && !lesson.locked && (lesson.linkUrl || lesson.ready);
+  const canAdd = !lesson.locked && (lesson.linkUrl || lesson.ready); // 完整版影片也能加入清單，和其他列一致（杜杜龍 2026-12-09）
   if (!canAdd && !children) return null;
   return (
     <RowButtons>
