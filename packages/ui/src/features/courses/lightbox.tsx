@@ -2,14 +2,13 @@
  * 看圖程式（共用元件：寰宇行動大學與寰宇繳作業系統同一個；杜杜龍 2026-11-26 從 edm-viewer.tsx 拆出來）。
  * 全螢幕看圖：兩指放大縮小、拖曳、左右滑換張（電腦：箭頭鍵與左右按鈕）、檢視全部、下載、分享、上傳者、第幾張。
  * 行動大學的「相簿資料夾」與「圖片資訊」由行動大學在 features/courses/edm-viewer.tsx 用 registerLightboxParts 接上；
- * 沒有接上的 App（例如繳作業系統）就沒有那兩顆按鈕。每個 App 要提供 lib/app-assets（APP_LOGO：左上角的標誌）。
+ * 沒有接上的 App（例如繳作業系統）就沒有那兩顆按鈕。（2026-12-09 起看圖畫面左上角改放關閉鈕，不再用 APP_LOGO。）
  */
 import { trackFeature } from "@/lib/feature-track";
 import { useBackToClose } from "@/lib/back-close";
 import { InlinePage } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
-import { APP_LOGO } from "@/lib/app-assets";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Animated, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -29,7 +28,7 @@ import { trackUsage } from "@/lib/usage";
 /** 行動大學專屬的兩塊（相簿資料夾檢視、圖片資訊面板）：由 App 自己註冊，看圖程式本身不依賴它們。 */
 export type LibraryPick = { folder: { id: string; title: string } | null; title: string; items: CoverMediaItem[]; index?: number };
 type LibraryProps = { restore?: { group: string | null; folder: string | null } | null; initial?: { folder: NonNullable<LibraryPick["folder"]>; items: CoverMediaItem[]; focusId?: string } | null; onPick: (p: LibraryPick) => void; [k: string]: unknown };
-type InfoProps = { id?: string; imageKey?: string; top: number; onClose: () => void };
+type InfoProps = { id?: string; imageKey?: string; top: number; onClose: () => void; onDelete?: () => void };
 let LightboxLibrary: ComponentType<LibraryProps> | null = null;
 let EdmInfoPanel: ComponentType<InfoProps> | null = null;
 export function registerLightboxParts(p: { library?: ComponentType<never>; info?: ComponentType<never> }): void {
@@ -65,9 +64,7 @@ const NO_PULL = Platform.OS === "web" ? ({ dataSet: { noPullRefresh: "" } } as o
  * 站內小視窗：視窗大小剛好貼合圖片（沒有標題、沒有多餘留白），放大縮小、下載、分享按鈕都疊在圖片上。
  * 分享會呼叫系統分享選單，直接把「圖片」傳出去（圖示用系統預設的 ShareIcon）。
  */
-/** 操作說明縮成十字圖示後，這次開啟網站期間都記住（不用每張圖再按一次）。 */
 const viewedIds = new Set<string>(); // 這次開啟網站已回報過瀏覽的照片編號
-let helpHiddenMemory = true; // 預設縮成十字圖示，點圖示才展開（杜杜龍 2026-11-24）
 /** id＝相簿照片編號（有給、而且看的人有管理權限時，右上角多一顆「圖片資訊」驚嘆號鈕；杜杜龍 2026-11-24）。 */
 export type LightboxItem = { uri: string; title: string; bg?: string; id?: string; /** 上傳者暱稱與頭像（相簿照片）：單張看圖時顯示在「第幾張，共幾張」同一列最左邊。 */ uploader?: { name: string; avatar?: string }; /** 照片詳細資訊（沒有相簿編號的 App 用，例如繳作業系統）：有給就在工具列顯示驚嘆號鈕，點開列出這些項目。 */ details?: { label: string; value: string }[] };
 /** 相簿照片 → 看圖項目（所有入口共用，確保上傳者資訊一致帶進看圖畫面；杜杜龍 2026-11-25）。 */
@@ -80,11 +77,6 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
     enterFullscreen();
     return exitFullscreen;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [hideHelp, setHideHelp] = useState(helpHiddenMemory);
-  const setHelp = (hide: boolean) => {
-    helpHiddenMemory = hide;
-    setHideHelp(hide);
-  };
   useDimLayer();
   // 「關閉」的行為（杜杜龍 2026-11-25）：從相簿資料夾打開某張照片時，按 ✕／返回＝退回相簿資料夾畫面，不是退出全螢幕；
   // 從課程教材中心等一般入口打開的照片，按 ✕ 才是退出全螢幕。
@@ -150,7 +142,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   const cur = list[idx] ?? list[0] ?? { uri: "", title: "" };
   const [scale, setScale] = useState(1);
   const [ratio, setRatio] = useState(0.7); // 寬 / 高
-  const [touching, setTouching] = useState(false); // 手指或滑鼠按著圖片時，按鈕暫時消失
+  // 工具列（含上傳者、張數）預設都顯示；點一下畫面隱藏、再點一下顯示（杜杜龍 2026-12-09，取代「按住或拖曳時隱藏」）。
+  const [chromeOn, setChromeOn] = useState(true);
   const full = resolveUrl(cur.uri);
   // 照片瀏覽數（相簿資訊總覽的「瀏覽數排序」用）：看過一張就算一次，同一次開啟網站同一張只送一次。
   useEffect(() => {
@@ -213,7 +206,6 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
         start.current = { ...off.current };
         pinch.current = null;
         multi.current = false;
-        setTouching(true);
       },
       onPanResponderMove: (e, g) => {
         const t = e.nativeEvent.touches;
@@ -240,13 +232,13 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       },
       onPanResponderRelease: (_e, g) => {
         pinch.current = null;
-        setTouching(false);
+        // 點一下（沒移動、不是兩指）＝切換工具列顯示／隱藏。
+        if (!multi.current && Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) setChromeOn((v) => !v);
         // 沒放大時，往左／右滑＝下一張／上一張。
         if (!multi.current && live.current.scale <= 1.02 && Math.abs(g.dx) > 60 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5) goRef.current(g.dx < 0 ? 1 : -1);
       },
       onPanResponderTerminate: () => {
         pinch.current = null;
-        setTouching(false);
       },
     }),
   ).current;
@@ -310,9 +302,9 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       flashText("下載失敗，請稍後再試");
     }
   };
-  // 工具列最多 8 顆圓鈕（說明、相簿、檢視全部、資訊、下載、分享、刪除、關閉）：窄螢幕自動縮小直徑，一定排得下（杜杜龍 2026-11-25；2026-12-07 加刪除）。
+  // 工具列最多 5 顆圓鈕（左上關閉＋右邊檢視全部、資訊、下載、分享；刪除在資訊面板裡）：窄螢幕自動縮小直徑，一定排得下（杜杜龍 2026-12-09）。
   const showDel = !!cur.id && !!canDel[cur.id];
-  const toolSize = Math.min(50, Math.floor((win.width - 32 - 4 * 7) / (showDel ? 8 : 7)));
+  const toolSize = Math.min(50, Math.floor((win.width - 32 - 4 * 7) / 7));
   const tool = (label: string, onPress: () => void, child: React.ReactNode, disabled?: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[styles.tool, { width: toolSize, height: toolSize, borderRadius: toolSize / 2, opacity: disabled ? 0.45 : 1 }]}>
       {child}
@@ -320,12 +312,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   );
   const many = list.length > 1;
   const land = win.width > win.height; // 橫放：說明與按鈕合併在同一列
-  const hint = many ? "左右滑動換張、兩指放大縮小" : "可拖曳移動、兩指放大縮小";
   const smallLand = win.width > win.height && win.height < 520; // 小螢幕手機橫放（杜杜龍 2026-11-25）
   const topY = inline ? 10 : smallLand ? 10 : 30;
-  const [helpW, setHelpW] = useState(0);
-  // 單行自動縮小：中文每字約一個字寬；可用寬度＝長條寬度扣掉圖示與左右留白。
-  const helpSize = helpW ? Math.max(11, Math.min(26, Math.floor((helpW - 32 - 24 - 10 - 60) / (hint.length * 1.05)))) : 18;
   const upl = cur.uploader;
   const uploaderChip = upl ? (
     <View style={[styles.counter, { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 4, flexShrink: 1 }]}>
@@ -339,16 +327,6 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", flexShrink: 1 }}>{upl.name}</AppText>
     </View>
   ) : null;
-  const helpBar = (
-    <View style={[styles.help, land && { flex: 1, alignSelf: "auto" }]} onLayout={(e) => setHelpW(e.nativeEvent.layout.width)} pointerEvents="box-none">
-      <Ionicons name="move" size={24} color="#fff" {...UI_ONLY} />
-      <AppText variant="caption" numberOfLines={1} {...NO_SCALE} style={{ color: "#fff", fontWeight: "800", fontSize: helpSize, lineHeight: helpSize + 8, flexShrink: 1, flexGrow: 1 }}>
-        {hint}
-      </AppText>
-      {/* 縮小：按了變成十字圖示，排在下載鈕左邊（杜杜龍 2026-11-21）。 */}
-      {tool("縮小操作說明", () => setHelp(true), <Ionicons name="contract" size={24} color="#fff" {...UI_ONLY} />)}
-    </View>
-  );
   // 電腦（有滑鼠）才顯示左右切換按鈕；手機、平板橫放用手指滑動（杜杜龍 2026-11-21）。
   const desktop = Platform.OS === "web" && typeof window !== "undefined" && !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
   const imgBg = cur.bg ?? bg;
@@ -370,7 +348,9 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
         <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", overflow: "hidden" }, Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab" } as object) : null]} {...pan.panHandlers} {...wheel} {...NO_PULL}>
           {list.length ? <Animated.Image source={{ uri: full }} resizeMode="stretch" style={{ width: frameW * scale, height: frameH * scale, backgroundColor: imgBg ?? "#fff", transform: [{ translateX: tx }, { translateY: ty }] }} accessibilityIgnoresInvertColors /> : null}
         </View>
-        <View style={[StyleSheet.absoluteFill, { opacity: touching ? 0 : 1, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents={touching ? "none" : "box-none"}>
+        <View style={[StyleSheet.absoluteFill, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
+          {/* 點一下畫面＝整條工具列（按鈕、上傳者、張數、左右箭頭）隱藏／顯示（杜杜龍 2026-12-09）。 */}
+          <View style={[StyleSheet.absoluteFill, !chromeOn && { opacity: 0 }]} pointerEvents={chromeOn ? "box-none" : "none"}>
           {many && desktop ? (
             <>
               <View style={[styles.side, { left: 16 }]} pointerEvents="box-none">
@@ -381,24 +361,21 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
               </View>
             </>
           ) : null}
-          {/* 工具列（杜杜龍 2026-11-21；2026-11-25 調整）：寰宇 logo 在最左邊（純標誌，點了沒有任何反應）；按鈕在右邊。
+          {/* 工具列（杜杜龍 2026-11-21；2026-12-09 調整）：左上角＝關閉鈕（不再放寰宇 logo）；其他按鈕在右邊，刪除鈕收進驚嘆號「圖片資訊」面板第一列。
               位置往下移一點；小螢幕手機橫放時，按鈕改成靠右由上到下一欄，不蓋住照片。所有看圖畫面（含不是從相簿進來的）都用這個。 */}
-          <View style={{ position: "absolute", left: 16, top: topY, width: toolSize, height: toolSize, borderRadius: toolSize / 2, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no">
-            <Image source={APP_LOGO} style={{ width: toolSize - 10, height: toolSize - 10 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <View style={{ position: "absolute", left: 16, top: topY }} pointerEvents="box-none">
+            {tool("關閉", () => closeNow.current(), <Ionicons name="close" size={26} color="#fff" {...UI_ONLY} />)}
           </View>
           {upl && smallLand ? <View style={{ position: "absolute", left: 16, top: topY + toolSize + 8, maxWidth: win.width * 0.4 }} pointerEvents="none">{uploaderChip}</View> : null}
           <View style={[styles.top, { top: topY }, smallLand ? { left: undefined, right: 12 } : null, !smallLand && land && { flexDirection: "row-reverse", alignItems: "flex-start" }]} pointerEvents="box-none">
             <View style={{ alignItems: "flex-end", gap: space.xs }} pointerEvents="box-none">
               <View style={[styles.row, smallLand && { flexDirection: "column", alignItems: "flex-end" }]} pointerEvents="box-none">
-                {hideHelp ? tool("顯示操作說明", () => setHelp(false), <Ionicons name="move" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {many ? tool("檢視全部", () => (over?.folder ? setLibOpen(true) : setGrid(true)), <Ionicons name="grid-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {list.length && canInfo ? tool("圖片資訊", () => (!infoOpen && trackUsage("album_info", cur.id ? "相簿照片" : "其他圖片"), setInfoOpen((v) => !v)), <Ionicons name={infoOpen ? "alert-circle" : "alert-circle-outline"} size={26} color={infoOpen ? "#ffd54f" : "#fff"} {...UI_ONLY} />) : null}
                 {list.length ? tool("下載", download, <Ionicons name="download-outline" size={24} color="#fff" {...UI_ONLY} />) : null}
                 {list.length ? tool("分享", share, <ShareIcon size={24} color="#fff" uiOnly />) : null}
-                {list.length && showDel ? tool("刪除這張照片", () => void remove(), <Ionicons name="trash-outline" size={24} color="#ff8a80" {...UI_ONLY} />) : null}
-                {tool("關閉", () => closeNow.current(), <Ionicons name="close" size={26} color="#fff" {...UI_ONLY} />)}
               </View>
-              {/* 上傳者（頭像＋暱稱）在最左、「第幾張，共幾張」在最右，同一列（杜杜龍 2026-11-25；小螢幕橫放時上傳者改放左上 logo 下方）。 */}
+              {/* 上傳者（頭像＋暱稱）在最左、「第幾張，共幾張」在最右，同一列（杜杜龍 2026-11-25；小螢幕橫放時上傳者改放左上關閉鈕下方）。 */}
               {many || (upl && !smallLand) ? (
                 <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }} pointerEvents="none">
                   {upl && !smallLand ? uploaderChip : <View />}
@@ -410,14 +387,12 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
                 </View>
               ) : null}
             </View>
-            {/* 操作說明：強制單行，字太多時自動縮小（杜杜龍 2026-11-21）。 */}
-            {!hideHelp && !smallLand ? helpBar : null}
           </View>
-          {!hideHelp && smallLand ? <View style={{ position: "absolute", left: toolSize + 28, right: toolSize + 28, top: topY }} pointerEvents="box-none">{helpBar}</View> : null}
+          </View>
           {grid && list.length ? <LightboxGrid list={list} current={idx} heading={over?.title} onPick={(i) => { setIdx(i); setGrid(false); }} onClose={() => setGrid(false)} /> : null}
           {libOpen && LightboxLibrary ? <LightboxLibrary restore={restore ? { group: restore.group, folder: restore.folder } : null} initial={over?.folder ? { folder: over.folder, items: [], focusId: list[idx]?.id } : null} onPick={(p) => { setOver({ title: p.title, folder: p.folder, items: p.items.map((x) => lightboxItem(x, p.title)) }); setIdx(p.index ?? 0); setGrid(p.index === undefined); setLibOpen(false); }} /> : null}
           {infoOpen && cur.details?.length ? <DetailsPanel rows={cur.details} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
-          {infoOpen && canInfo && !cur.details?.length && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
+          {infoOpen && canInfo && !cur.details?.length && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} onDelete={showDel ? () => void remove() : undefined} /> : null}
         </View>
       </View>
     </Shell>
