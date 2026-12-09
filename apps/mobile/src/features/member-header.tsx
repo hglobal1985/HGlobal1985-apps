@@ -114,7 +114,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const rankOwnLine = !!textW && rankAvail < widthEm("創辦") * fs(10) * k;
   const rankTag = member.rankLabel ? (
     <View style={[styles.rank, { paddingHorizontal: fs(8), paddingVertical: fs(2) }, !stacked && rankAvail > 0 && !rankOwnLine ? { flexShrink: 1, maxWidth: rankAvail + rankPad } : null, scheme === "dark" && { borderColor: "#6b5424", backgroundColor: "#3a2e17" }]}>
-      <AppText variant="callout" numberOfLines={stacked ? 1 : 3} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: "700", fontSize: stacked ? fs(14) : rankFit.size, lineHeight: Math.round((stacked ? fs(14) : rankFit.size) * 1.4) }}>
+      <AppText variant="callout" numberOfLines={stacked ? 1 : 3} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: stacked ? "700" : "400", fontSize: stacked ? fs(14) : rankFit.size, lineHeight: Math.round((stacked ? fs(14) : rankFit.size) * 1.4) }}>
         {member.rankLabel}
       </AppText>
     </View>
@@ -158,8 +158,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
-          {/* 名字＝本名、和獎銜一樣大、不加粗、完整顯示不省略（杜杜龍 2026-12-09）；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
-          <AppText variant="title" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "400", fontSize: fs(NAME_FS), lineHeight: Math.round(fs(NAME_FS) * 1.4) }}>
+          {/* 名字＝本名、粗體，獎銜不粗體，兩者同一種字型同樣大（杜杜龍 2026-12-09 第二次）；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
+          <AppText variant="callout" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: fs(NAME_FS), lineHeight: Math.round(fs(NAME_FS) * 1.4) }}>
             {shownName}
           </AppText>
           {rankTag}
