@@ -4,6 +4,7 @@ import { useTheme } from "@/theme/theme";
 import { isCompanyHost } from "@/features/courses/unit-filter";
 import { AmwayIcon } from "@/ui/brand-icons";
 import { THUMB_TEXT_FX } from "@/ui/thumb-duration";
+import { ThumbDone } from "@/ui/thumb-done";
 
 /**
  * 教材的小標記種類（杜杜龍 2026-12-08）：
@@ -52,31 +53,49 @@ export function MarkIcon({ kind, size, color, fx }: { kind: ThumbMarkKind; size:
 }
 
 /**
- * 縮圖內右上角的白色小圖示（杜杜龍 2026-12-08）：清單列標題前面不放任何圖示，安麗／主題／總結／短片／檔案／音檔一律改成縮圖右上角的白色小圖示，
- * 描邊與陰影和縮圖上的白字（影片長度）完全一樣（`THUMB_TEXT_FX`）。放在縮圖容器（relative、overflow hidden）裡；鎖住時也照樣顯示。
+ * 【屬性小圖示的順序：全站唯一規則】（杜杜龍 2026-12-09 永久）
+ * 屬性圖示（安麗、完整版、主題、總結、短片、檔案、音檔）照 `lessonMarks` 的順序；「已完成綠勾勾」「鎖頭」一律排第二順位
+ * （第一個屬性圖示之後；沒有屬性圖示時就是第一個）。排列見 `MarkColumn`：第一個在右下角，第二個在右邊中間，往上直排。
  */
-export function ThumbCornerMark({ kinds, size = 14 }: { kinds: ThumbMarkKind[]; size?: number }) {
-  if (!kinds.length) return null;
-  return (
-    <View pointerEvents="none" style={{ position: "absolute", top: 3, right: 4, flexDirection: "row", alignItems: "center", gap: 3 }}>
-      {kinds.map((k) => <MarkIcon key={k} kind={k} size={size} color="#fff" fx />)}
-    </View>
-  );
+export function orderMarks<T>(attrs: T[], status: T[]): T[] {
+  return attrs.length ? [attrs[0]!, ...status, ...attrs.slice(1)] : status;
 }
 
 /**
- * 課程頁播放清單左側圖示（播放鈕／官方 Logo／大學士帽）右下角的綠色小徽章（白底圓角膠囊，杜杜龍 2026-11-19 起的學士帽徽章同一個樣子）：
- * 和縮圖右上角同一組標記、同一個判斷（`lessonMarks`），一堂有好幾個就並排。
+ * 【屬性小圖示的排列：全站唯一模組】（杜杜龍 2026-12-09 永久：兩個以上一律靠右上下直排，第一個在右下角、第二個在右邊中間）。
+ * 由下往上排（column-reverse），放在縮圖／圖示的右下角；播放清單（`LeadMarks`）與縮圖清單（`ThumbCornerMark`）都用它，要改排列只改這裡。
  */
-export function LeadMarks({ kinds, color, done, locked }: { kinds: ThumbMarkKind[]; color: string; /** 已看完：最後面加綠色勾勾（和列表縮圖左下角的 `ThumbDone` 同一款，取代舊的小樹苗，杜杜龍 2026-12-09）。 */ done?: boolean; /** 鎖住：最前面加綠色鎖頭（杜杜龍 2026-12-09：全站鎖住一律用這個小徽章，不再換掉主圖示、不再蓋大遮罩）。 */ locked?: boolean }) {
-  if (!kinds.length && !done && !locked) return null;
-  return (
-    <View pointerEvents="none" style={{ position: "absolute", right: -6, bottom: -6, flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#fff", borderRadius: 11, padding: 2 }}>
-      {locked ? <Ionicons name="lock-closed" size={14} color={color} accessibilityLabel="鎖住" /> : null}
-      {kinds.map((k) => <MarkIcon key={k} kind={k} size={14} color={color} />)}
-      {done ? <DoneCheck size={14} /> : null}
-    </View>
+function MarkColumn({ items, style }: { items: React.ReactNode[]; style: object }) {
+  if (!items.length) return null;
+  return <View pointerEvents="none" style={[{ position: "absolute", flexDirection: "column-reverse", alignItems: "center" }, style]}>{items}</View>;
+}
+
+/**
+ * 縮圖內的白色小圖示（杜杜龍 2026-12-08 起；2026-12-09 改成靠右直排）：安麗／主題／總結／短片／檔案／音檔，加上「已完成」綠勾勾（第二順位）。
+ * 第一個在縮圖右下角、第二個在右邊中間、再往上；描邊與陰影和縮圖上的白字一樣（`THUMB_TEXT_FX`）。放在縮圖容器（relative、overflow hidden）裡；鎖住時也照樣顯示。
+ * 清單列縮圖（`RowThumb`）、至尊模式搜尋的單元縮圖都用它。
+ */
+export function ThumbCornerMark({ kinds, done, size = 14 }: { kinds: ThumbMarkKind[]; /** 已看完：綠勾勾排第二順位。 */ done?: boolean; size?: number }) {
+  const items = orderMarks<React.ReactNode>(
+    kinds.map((k) => <MarkIcon key={k} kind={k} size={size} color="#fff" fx />),
+    done ? [<ThumbDone key="done" size={Math.round(size * 1.15)} />] : [],
   );
+  return <MarkColumn items={items} style={{ right: 4, bottom: 3, gap: Math.max(2, Math.round(size * 0.2)) }} />;
+}
+/** 縮圖右側小圖示欄佔的寬度（影片長度等文字要讓開，免得和右下角圖示重疊）。 */
+export const thumbMarkWidth = (kinds: ThumbMarkKind[], done?: boolean, size = 14) => (kinds.length || done ? Math.round(size * 1.15) + 6 : 0);
+
+/**
+ * 課程頁播放清單左側圖示（播放鈕／官方 Logo／大頭照）右下角的綠色小徽章（白底圓角膠囊，杜杜龍 2026-11-19 起的學士帽徽章同一個樣子）：
+ * 和縮圖同一組標記、同一個判斷（`lessonMarks`）；一堂有好幾個就由右下角往上直排（杜杜龍 2026-12-09，取代並排）。
+ */
+export function LeadMarks({ kinds, color, done, locked }: { kinds: ThumbMarkKind[]; color: string; /** 已看完：綠色勾勾（和列表縮圖的 `ThumbDone` 同一款，取代舊的小樹苗，杜杜龍 2026-12-09）。 */ done?: boolean; /** 鎖住：綠色鎖頭（杜杜龍 2026-12-09：全站鎖住一律用這個小徽章，不再換掉主圖示、不再蓋大遮罩）。 */ locked?: boolean }) {
+  // 順序：第一個屬性圖示 → 鎖頭／已完成（第二順位）→ 其他屬性圖示；由右下角往上直排（杜杜龍 2026-12-09，orderMarks／MarkColumn）。
+  const items = orderMarks<React.ReactNode>(
+    kinds.map((k) => <MarkIcon key={k} kind={k} size={14} color={color} />),
+    [...(locked ? [<Ionicons key="lock" name="lock-closed" size={14} color={color} accessibilityLabel="鎖住" />] : []), ...(done ? [<DoneCheck key="done" size={14} />] : [])],
+  );
+  return <MarkColumn items={items} style={{ right: -6, bottom: -6, gap: 2, backgroundColor: "#fff", borderRadius: 11, padding: 2 }} />;
 }
 
 /**
