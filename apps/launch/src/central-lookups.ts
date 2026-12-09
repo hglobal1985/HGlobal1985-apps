@@ -192,9 +192,9 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
  * 失敗、403（平台設定沒勾 rank）、422、429、逾時一律回 null，不快取失敗；失敗原因只記狀態碼與錯誤代碼。
  */
 /** 中央提供的獎銜徽章：公開完整網址＋圖片寬高＋圖案本體的上下左右緣（串接指令 2026-12-09.13 補左右緣）＋同版本最高那張圖的高度。 */
-export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number; left: number; right: number; ref: number };
+export type RankBadgeInfo = { url: string; width: number; height: number; top: number; bottom: number; left: number; right: number; plate?: number; display?: number; ref: number };
 /** 中央 badge 物件的原始格式。 */
-export type CentralBadgeRaw = { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; art_left?: unknown; art_right?: unknown; ref_height?: unknown } | null | undefined;
+export type CentralBadgeRaw = { width?: unknown; height?: unknown; art_top?: unknown; art_bottom?: unknown; art_left?: unknown; art_right?: unknown; plate_width?: unknown; plate_display?: unknown; ref_height?: unknown } | null | undefined;
 const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 /**
  * 中央的 {badge_url, badge} 轉成 RankBadgeInfo（全站唯一一份）：網址必須是 https 完整網址、寬高與上下緣要齊全，否則當作沒有徽章。
@@ -204,10 +204,12 @@ export function parseCentralBadge(url: unknown, m: CentralBadgeRaw): RankBadgeIn
   if (typeof url !== "string" || !/^https:\/\//.test(url) || !m || ![m.width, m.height, m.art_top, m.art_bottom].every(num) || !((m.height as number) > 0) || !((m.width as number) > 0)) return null;
   const width = m.width as number;
   const sides = num(m.art_left) && num(m.art_right) && m.art_left >= 0 && m.art_right > m.art_left && m.art_right <= width;
-  return { url, width, height: m.height as number, top: m.art_top as number, bottom: m.art_bottom as number, left: sides ? (m.art_left as number) : 0, right: sides ? (m.art_right as number) : width, ref: num(m.ref_height) && m.ref_height > 0 ? m.ref_height : (m.height as number) };
+  // 真實寬度與顯示寬度（串接指令 2026-12-09.15）：兩個都合理才帶，否則畫面退回「外框寬度一樣」。
+  const real = num(m.plate_width) && m.plate_width > 0 && num(m.plate_display) && m.plate_display > 0 && m.plate_display <= 200;
+  return { url, width, height: m.height as number, top: m.art_top as number, bottom: m.art_bottom as number, left: sides ? (m.art_left as number) : 0, right: sides ? (m.art_right as number) : width, ...(real ? { plate: m.plate_width as number, display: m.plate_display as number } : {}), ref: num(m.ref_height) && m.ref_height > 0 ? m.ref_height : (m.height as number) };
 }
 /** 給畫面用的尺寸資訊（不含網址）。 */
-export const badgeArtOf = (b: RankBadgeInfo | null | undefined): RankBadgeArt | null => (b ? { width: b.width, height: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right, ref: b.ref } : null);
+export const badgeArtOf = (b: RankBadgeInfo | null | undefined): RankBadgeArt | null => (b ? { width: b.width, height: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right, ...(b.plate && b.display ? { plate: b.plate, display: b.display } : {}), ref: b.ref } : null);
 /** rankCode：中央 fields.rank 的獎銜代碼（顯示別人的獎章時，用來對照「看的人」自己選的版本；只放記憶體）。 */
 export type SharerRank = { rankLabel: string; rankBadge: string | null; rankBadgeArt: RankBadgeArt | null; rankCode?: string | null };
 export let lastSharerError = "";

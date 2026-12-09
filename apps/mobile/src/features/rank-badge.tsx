@@ -3,24 +3,28 @@ import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View 
 import { resolveUrl } from "@/api/client";
 
 /**
- * 獎章尺寸（杜杜龍 2026-12-09 第二次調整）：**三套樣式一律「寬度」一樣大**——獎章本體寬度全站唯一一個 `BADGE_WIDTH`，
- * 首頁、我、認識他、人物清單都一樣，放在同寬的欄位裡左右置中，整排對齊同一條中線。
- * 高度照本體比例（窄長的鑽石比較高、扁寬的 2016 橢圓比較矮）；極少數特別高的（平面版皇冠大使約 2 倍高）超過 `BADGE_MAX_H` 時整個等比例縮小。
- * 歷史：2026-11-14 高 92；2026-12-08 人物清單高 70；2026-12-09 先改「高度一樣 56」，杜杜龍看了說扁寬的看起來大很多，改成寬度一樣。
+ * 獎章尺寸（杜杜龍 2026-12-09 第三次調整，串接指令 2026-12-09.15）：**讓「獎章本身」一樣寬**——實拍版的獎章是斜放的照片，
+ * 外框一樣寬時斜得多的鑽石看起來比較窄，所以改用中央量好的真實寬度（沿著斜邊量，plate）縮放：獎章本身顯示成這套樣式的
+ * display 寬（以基準寬 48 換算；實拍版 34、平面版 40、2016 版 54，杜杜龍指定）。全站同一個基準寬 `BADGE_WIDTH`，
+ * 首頁、我、認識他、人物清單都一樣，放在寬 `BADGE_COL` 的欄位裡左右上下置中，整排對齊同一條中線。
+ * 高度照比例；特別高的（平面版皇冠大使）超過 `BADGE_MAX_H` 時整個等比例縮小。
+ * 歷史：2026-11-14 高 92；2026-12-08 人物清單高 70；2026-12-09 先「高度一樣 56」，再「外框寬度一樣 48」，最後改成獎章本身一樣寬。
  */
 export const BADGE_WIDTH = 48;
 export const BADGE_MAX_H = 80;
+/** 獎章欄位寬（三套裡最寬的 2016 版約 54 也放得下）。 */
+export const BADGE_COL = 56;
 /** 舊名稱：抬頭預留的寬度＝獎章欄位寬度。 */
-export const BADGE_W = BADGE_WIDTH;
+export const BADGE_W = BADGE_COL;
 
-/** 中央給的徽章尺寸：width×height 是整張圖，top／bottom／left／right 是圖案本體的上下左右緣（左右緣 2026-12-09.13 起才有）。ref 不再使用。 */
-export type BadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; ref?: number };
+/** 中央給的徽章尺寸：width×height 是整張圖，top／bottom／left／right 是圖案本體的上下左右緣（左右緣 2026-12-09.13 起才有）；plate＝獎章本身沿斜邊的真實寬度、display＝這套樣式要顯示多寬（以 48 換算，2026-12-09.15 起才有）。ref 不再使用。 */
+export type BadgeArt = { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number };
 
 /** 外框（w×h＝獎章本體）與整張圖要畫多大、往左上移多少（img），超出外框的透明空白藏起來。 */
 export type BadgeBox = { w: number; h: number; img: { w: number; h: number; x: number; y: number } };
 
 /**
- * 徽章的顯示大小（串接指令 2026-12-09.13 只顯示獎章本體）：外框＝本體（left～right、top～bottom），**本體寬度一律是 width**，高度照本體比例；
+ * 徽章的顯示大小（串接指令 2026-12-09.15）：外框＝本體（left～right、top～bottom），縮放比例＝(display × width ÷ 48) ÷ plate（獎章本身一樣寬），高度照比例；width＝基準寬；
  * 超過 maxH 就整個等比例縮小。整張圖照原比例放大、往左上移，四周空白藏在外框外。不拉長、不壓扁、圖檔不裁切。沒給尺寸就用舊的 380×720 直式比例、整張顯示。
  */
 export function badgeBox(art: BadgeArt | null | undefined, width = BADGE_WIDTH, maxH = Math.round((BADGE_MAX_H * width) / BADGE_WIDTH)): BadgeBox {
@@ -35,7 +39,9 @@ export function badgeBox(art: BadgeArt | null | undefined, width = BADGE_WIDTH, 
   const okX = typeof art.left === "number" && typeof art.right === "number" && art.right > art.left && art.left >= 0 && art.right <= art.width;
   const l = okX ? art.left! : 0;
   const r = okX ? art.right! : art.width;
-  let k = width / (r - l);
+  // 有真實寬度：獎章本身顯示成 display（照基準寬 width 換算）；沒有（舊資料）就讓外框寬＝width。
+  const real = typeof art.plate === "number" && art.plate > 0 && typeof art.display === "number" && art.display > 0;
+  let k = real ? (art.display! * width) / BADGE_WIDTH / art.plate! : width / (r - l);
   if ((b - t) * k > maxH) k = maxH / (b - t);
   return { w: Math.max(1, Math.round((r - l) * k)), h: Math.max(1, Math.round((b - t) * k)), img: { w: art.width * k, h: art.height * k, x: -l * k, y: -t * k } };
 }
@@ -114,12 +120,12 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_WIDTH }: { url
   const box = useMemo(() => badgeBox(art), [art]);
   const { w, h } = box;
   if (failed) return null;
-  const K = h / 72; // 閃光球的大小以 72 高為基準，隨徽章等比縮放
+  const K = w / BADGE_WIDTH; // 閃光球的大小以外框寬 48 為基準，隨徽章等比縮放（串接指令 三、13）
   return (
     // 欄位寬度固定、獎章左右上下置中；外框高度＝max(layoutHeight, 獎章高)，不溢出、不被切掉。
     // 外框＝獎章本體（四周透明空白藏起來），垂直置中。
-    // 欄位寬度固定 BADGE_WIDTH、獎章左右置中（杜杜龍 2026-12-09：整排對齊同一條中線）；高度至少 layoutHeight，比它高就撐開，不再溢出被切掉。
-    <View style={{ width: Math.max(w, BADGE_WIDTH), height: Math.max(layoutHeight, h), overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
+    // 欄位寬度固定 BADGE_COL、獎章左右置中（杜杜龍 2026-12-09：整排對齊同一條中線）；高度至少 layoutHeight，比它高就撐開，不再溢出被切掉。
+    <View style={{ width: Math.max(w, BADGE_COL), height: Math.max(layoutHeight, h), overflow: "visible", alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="image" accessibilityLabel={label ? `${label}徽章` : "獎銜徽章"}>
       <Animated.View style={{ width: w, height: h, transform: [{ scale }] }}>
         <BadgeBody url={url} box={box} onError={() => setFailed(true)} style={CONTRAST_FILTER} />
         {!still ? SPARKS.map((s, i) => <Spark key={i} cx={s.x * w} cy={s.y * h} size={s.size * K} delay={s.delay} period={s.period} still={still} />) : null}
@@ -132,11 +138,11 @@ export function RankBadge({ url, label, art, layoutHeight = BADGE_WIDTH }: { url
  * 靜態獎章圖（杜杜龍 2026-12-08：課程頁「人物」清單右側的獎章，**不要動畫**——沒有呼吸、沒有閃光球）。
  * 和會員抬頭的 `RankBadge` 同一張中央徽章圖，但**不加陰影、對比或任何特效**（杜杜龍 2026-12-08），原圖照樣顯示；width＝獎章本體的寬度（預設全站統一），放在同寬欄位裡置中，大小照 `badgeBox`。圖讀不到就不顯示。
  */
-export function StaticRankBadge({ url, width = BADGE_WIDTH, label, art, maxHeight }: { url: string; /** 獎章本體寬度（預設全站統一的 BADGE_WIDTH）。 */ width?: number; label?: string | null; art?: BadgeArt | null; /** 最高多少（特別高的圖等比例縮小）；不給就照 BADGE_MAX_H 的比例。 */ maxHeight?: number }) {
+export function StaticRankBadge({ url, width = BADGE_WIDTH, label, art, maxHeight }: { url: string; /** 基準寬（預設全站統一的 BADGE_WIDTH；欄位寬照 BADGE_COL 的比例）。 */ width?: number; label?: string | null; art?: BadgeArt | null; /** 最高多少（特別高的圖等比例縮小）；不給就照 BADGE_MAX_H 的比例。 */ maxHeight?: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"} style={{ width, alignItems: "center", justifyContent: "center" }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={label ? `${label}獎章` : "獎銜獎章"} style={{ width: Math.round((width * BADGE_COL) / BADGE_WIDTH), alignItems: "center", justifyContent: "center" }}>
       <BadgeBody url={url} box={badgeBox(art, width, maxHeight)} onError={() => setFailed(true)} />
     </View>
   );

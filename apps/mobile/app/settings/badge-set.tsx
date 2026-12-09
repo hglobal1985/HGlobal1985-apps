@@ -15,6 +15,7 @@ type View_ = { set: string; chosen: boolean; defaultSet: string; sample: boolean
  * 我的獎章樣式（串接指令 2026-12-09.12，杜杜龍 2026-12-09）：獎章圖有三個版本，會員選一個，你在所有寰宇 App 看到的獎章（自己的和別人的）都換成那個版本；**只有自己看得到**，別人看到的是他自己選的（串接指令 2026-12-09.13）。
  * 版本清單與示意圖都即時讀會員中心（不寫死）；**點一下就存**（沒有另外的儲存鈕，所以沒有「離開會遺失」的問題）；存檔失敗退回原本的選擇並提示。
  * 選預設版本＝送 null（之後杜杜龍換預設版本時跟著換）。
+ * 版面（杜杜龍 2026-12-09）：三個樣式**上下排列**，每個一整列：左邊獎章示意圖（固定寬的欄位、置中）、右邊名稱與「預設／使用中」，整列都可以點。
  */
 export default function BadgeSetScreen() {
   const { c } = useTheme();
@@ -62,10 +63,12 @@ export default function BadgeSetScreen() {
                 accessibilityLabel={`${s.label}${s.isDefault ? "（預設）" : ""}`}
                 style={[styles.card, { borderColor: on ? c.accentText : c.border, borderWidth: on ? 2 : 1, backgroundColor: on ? c.accentSoft : c.surface }]}
               >
-                <View style={styles.art}>{s.preview ? <StaticRankBadge url={s.preview.url} width={96} art={s.preview} label={s.label} maxHeight={120} /> : <AppText tone="muted">沒有圖</AppText>}</View>
-                <AppText variant="headline" style={{ textAlign: "center" }}>{s.label}</AppText>
-                {s.isDefault ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>預設</AppText> : null}
-                <View style={{ minHeight: 26, justifyContent: "center" }}>{on ? <Pill label="使用中" tone="accent" /> : null}</View>
+                <View style={styles.art}>{s.preview ? <StaticRankBadge url={s.preview.url} width={BIG} art={s.preview} label={s.label} /> : <AppText tone="muted">沒有圖</AppText>}</View>
+                <View style={styles.text}>
+                  <AppText variant="headline">{s.label}</AppText>
+                  {s.isDefault ? <AppText variant="caption" tone="muted">預設</AppText> : null}
+                  {on ? <View style={{ alignSelf: "flex-start" }}><Pill label="使用中" tone="accent" /></View> : null}
+                </View>
               </Pressable>
             );
           })}
@@ -75,8 +78,12 @@ export default function BadgeSetScreen() {
   );
 }
 
+/** 示意圖的基準寬：全站獎章基準 48 的 1.5 倍，三套之間的大小比例和其他畫面一樣（欄位寬、最高也照同一比例）。 */
+const BIG = 72;
+
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", gap: space.sm },
-  card: { flex: 1, minHeight: 200, borderRadius: radius.md, paddingVertical: space.md, paddingHorizontal: space.xs, alignItems: "center", gap: space.xs },
-  art: { height: 130, justifyContent: "flex-end", alignItems: "center" },
+  row: { flexDirection: "column", gap: space.sm },
+  card: { flexDirection: "row", minHeight: 136, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, alignItems: "center", gap: space.md },
+  art: { width: 84, minHeight: 120, justifyContent: "center", alignItems: "center" },
+  text: { flex: 1, gap: space.xs },
 });
