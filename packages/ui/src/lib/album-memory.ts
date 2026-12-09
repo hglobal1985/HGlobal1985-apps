@@ -42,7 +42,7 @@ export function albumDirect(): string | null {
  * 相簿頁「目前開著的資料夾」（杜杜龍 2026-12-09：上傳一律走右下角綠色＋，不再在資料夾裡放長條上傳鈕）。
  * 相簿資料夾檢視（lightbox-library）開著時設定，App 的相簿頁依它決定右下角＋要顯示哪些上傳選項；上傳完用 bumpAlbum() 通知相簿重新讀取。
  */
-export type AlbumCurrent = { id: string; kind: string; key: string; title: string; scope?: string; canEdit: boolean; sub?: string | null } | null;
+export type AlbumCurrent = { id: string; kind: string; key: string; title: string; scope?: string; canEdit: boolean; sub?: string | null; /** 這個畫面可以「新增相簿」（杜杜龍 2026-12-09：超級管理員；中心底下＝該中心能管相片的人）。 */ addAlbum?: boolean } | null;
 let current: AlbumCurrent = null;
 const curSubs = new Set<() => void>();
 export function setAlbumCurrent(v: AlbumCurrent): void {
@@ -84,4 +84,16 @@ export function takeNewRecipe(): boolean {
   const v = newRecipe;
   newRecipe = false;
   return v;
+}
+
+/**
+ * 右下角＋的「新增相簿」（杜杜龍 2026-12-09：新增在目前畫面）：＋呼叫 requestNewAlbum()，相簿（lightbox-library）收到後在目前畫面打開新增相簿面板。
+ */
+const albumSubs = new Set<() => void>();
+export function requestNewAlbum(): void {
+  albumSubs.forEach((f) => f());
+}
+export function onNewAlbum(f: () => void): () => void {
+  albumSubs.add(f);
+  return () => void albumSubs.delete(f);
 }

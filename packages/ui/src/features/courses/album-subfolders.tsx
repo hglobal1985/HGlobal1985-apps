@@ -10,7 +10,7 @@ import { radius } from "@/theme/tokens";
 import { AppText } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { Sheet } from "./album-admin";
+import { Sheet, SheetBrowserBack } from "./album-admin";
 import { useAlbumInk } from "./album-ink";
 
 const UI_ONLY = { uiOnly: true } as object;
@@ -73,7 +73,13 @@ export function Mosaic({ thumbs, size, radiusPx = 9 }: { thumbs: string[]; size:
 export function SubfolderSheet(p: { sheet: FolderSheetState; setSheet: (s: FolderSheetState) => void; blockKey: string; subs: AlbumSubfolders | undefined; selIds: string[]; dark: boolean; onChanged: () => void; onMoved?: () => void }) {
   if (!p.sheet) return null;
   const k = p.sheet.t === "menu" || p.sheet.t === "rename" ? `${p.sheet.t}${p.sheet.id}` : p.sheet.t;
-  return <SheetBody key={k} {...p} sheet={p.sheet} />;
+  // 深色款：上一頁攔截放在不會隨步驟重建的外層（見 album-admin 的 SheetBrowserBack）；淺色款用 BottomSheet，本來就攔。
+  return (
+    <>
+      {p.dark ? <SheetBrowserBack close={() => p.setSheet(null)} /> : null}
+      <SheetBody key={k} {...p} sheet={p.sheet} />
+    </>
+  );
 }
 
 function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, onMoved }: { sheet: NonNullable<FolderSheetState>; setSheet: (s: FolderSheetState) => void; blockKey: string; subs: AlbumSubfolders | undefined; selIds: string[]; dark: boolean; onChanged: () => void; onMoved?: () => void }) {
@@ -172,7 +178,7 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
     );
   }
   return dark ? (
-    <Sheet title={title} onClose={onClose}>{body}</Sheet>
+    <Sheet title={title} onClose={onClose} noBrowserBack>{body}</Sheet>
   ) : (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">{title}</AppText>

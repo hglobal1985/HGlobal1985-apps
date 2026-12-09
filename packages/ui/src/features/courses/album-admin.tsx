@@ -1,8 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
+import { useSheetBack } from "@/lib/sheet-back";
 import { api, resolveUrl, type AlbumInfo, type AlbumPermissions } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
 import { useApi } from "@/state/session";
@@ -27,12 +28,26 @@ const when = (iso: string | null) => {
  * ①`AlbumPermissionsPanel`：資料夾清單右上角的齒輪——檢視並調整所有相簿（大類別與資料夾）的「誰可以上傳」最低獎銜。
  * ②`AlbumInfoPanel`：每個資料夾上傳鈕右邊的齒輪——這個相簿的資訊總覽（R2 佔用、上傳者排名、最近上傳、檔案大小與瀏覽數排序）與上傳權限。
  */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+/**
+ * 瀏覽器「上一頁」與手機返回手勢＝關閉面板（杜杜龍永久規定「上一頁一律要攔」；2026-12-09 補上，原本相簿面板只攔工具列返回鍵）。
+ * close 由各面板決定：有打到一半的內容（例如新增相簿的名稱）會先問「繼續編輯／放棄」，面板還開著就自動補回那一筆瀏覽紀錄。
+ * 注意：同一個面板換步驟（選項 → 重新命名）時這個元件不可以被拆掉重建（重建的瞬間瀏覽紀錄會對不上，關閉時多退一頁跳離相簿）；
+ * 會換步驟又用 key 重建內容的面板（區塊子資料夾 `SubfolderSheet`）改把它放在不會重建的外層，`Sheet` 傳 `noBrowserBack`。
+ */
+export function SheetBrowserBack({ close }: { close: () => unknown }) {
+  const closeRef = useRef<() => unknown>(close);
+  closeRef.current = close;
+  useSheetBack(closeRef);
+  return null;
+}
+
+export function Sheet({ title, onClose, children, noBrowserBack }: { title: string; onClose: () => void; children: React.ReactNode; /** 外層已放 `SheetBrowserBack`（面板會換步驟、內容會重建時）。 */ noBrowserBack?: boolean }) {
   const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   const insets = useInsets();
   usePageBack(() => (onClose(), true), 6); // 上方工具列的返回鍵＝關閉這個面板
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 20 }]} pointerEvents="box-none">
+      {noBrowserBack ? null : <SheetBrowserBack close={onClose} />}
       <Pressable accessibilityLabel="關閉" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.6)" }]} onPress={onClose} />
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: insets.top + 56, backgroundColor: ink.sheet, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: "hidden" }}>
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}>

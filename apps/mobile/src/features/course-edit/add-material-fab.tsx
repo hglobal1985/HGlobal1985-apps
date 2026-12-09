@@ -6,11 +6,13 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
 
-export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe";
+export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album";
 
 const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
   // 杜杜龍 2026-11-20：只剩一種「教材卡」（不再分清單卡／課程卡）。
   { key: "course", label: "新增教材卡", icon: "school-outline" },
+  // 相簿頁（杜杜龍 2026-12-09）：在目前畫面新增相簿（可多層）；超級管理員，中心底下另外開放給該中心能管相片的人。
+  { key: "album", label: "新增相簿", icon: "albums-outline" },
   // 教材卡頁面（編輯模式，杜杜龍 2026-11-23）：在這張卡裡新增教材（連結、檔案、YouTube 播放清單）。
   { key: "material", label: "新增本卡教材", icon: "add-circle-outline" },
   // 中心頁才有（杜杜龍 2026-11-21）：有權限的人在相簿、課程、清單任何一個分頁都能直接上傳照片與短片（成為封面輪播與相簿）。
