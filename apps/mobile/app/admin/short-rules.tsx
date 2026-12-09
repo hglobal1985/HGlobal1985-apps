@@ -1,11 +1,11 @@
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, type ListType } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { LIST_TYPE_LABEL } from "@/features/course-edit/list-type";
 import { useUnsavedPrompt } from "@/lib/settings-page";
-import { isSuperAdmin } from "@/lib/roles";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -29,7 +29,7 @@ const MAX = 600;
 export default function ShortRulesScreen() {
   const { c } = useTheme();
   const { member, invalidate } = useSession();
-  const isSuper = isSuperAdmin(member);
+  const isSuper = canUseSuperPage(member, "admin/short-rules");
   const { data, error, reload } = useApi<Rule>(isSuper ? "/admin/short-rule" : null);
   const [minutes, setMinutes] = useState<number | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { type SharerRow } from "@/features/sharers/bind-row";
@@ -26,7 +27,7 @@ type Suggestion = { key: string; name: string; lessons: number; candidates: { su
  */
 export default function SharersScreen() {
   const { member, ready } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/sharers"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<{ sharers: SharerRow[] }>(isSuper ? "/admin/sharers" : null);
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
@@ -138,7 +139,7 @@ export default function SharersScreen() {
             </Card>
           ))}
         </View>
-        <SegmentTabs value={filter} onChange={setFilter} options={[{ key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }, { key: "bound", label: "已綁定" }]} />
+        <SegmentTabs perm="filter" value={filter} onChange={setFilter} options={[{ key: "most", label: "教材最多" }, { key: "unbound", label: "未綁定" }, { key: "bound", label: "已綁定" }]} />
         <SuggestField value={q} onChange={setQ} onFocusChange={setQFocus} accessibilityLabel="搜尋分享者" placeholder="搜尋分享者名字、會員名字或短網址代碼" />
         <SuggestList list={sugg} q={q} onPick={(v) => { setQ(v); setQFocus(false); }} />
       </Section>

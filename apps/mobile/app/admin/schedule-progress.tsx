@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Switch, useWindowDimensions, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { api, resolveUrl } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
@@ -43,7 +44,7 @@ export default function ScheduleProgressScreen() {
   const thumb = useThumb();
   const oneRow = useWindowDimensions().width >= 700; // 手機一列 6 格（兩列），格子才夠大好點；平板電腦一列 12 格
   const { member } = useSession();
-  const allowed = !!member && (member.titles.includes("超級管理員") || member.titles.includes("總部秘書"));
+  const allowed = canUsePage(member, "admin/schedule-progress", !!member && (member.titles.includes("超級管理員") || member.titles.includes("總部秘書")));
   const { data, error, loading, reload } = useApi<Progress>(allowed ? "/admin/schedule-progress" : null);
   const [tab, setTab] = useState<"month" | "years" | "remind">("month");
   const [draft, setDraft] = useState<Remind | null>(null);
@@ -107,7 +108,7 @@ export default function ScheduleProgressScreen() {
   );
   return (
     <Screen header={false} footer={tab === "remind" && cur ? <SettingsFooter dirty={dirty} saving={saving} onSave={() => void saveRemind()} onDiscard={() => setDraft(null)} /> : undefined}>
-      <SegmentTabs options={[{ key: "month" as const, label: "本月進度" }, { key: "years" as const, label: "歷年紀錄" }, { key: "remind" as const, label: "自動提醒" }]} value={tab} onChange={setTab} />
+      <SegmentTabs perm="tabs" options={[{ key: "month" as const, label: "本月進度" }, { key: "years" as const, label: "歷年紀錄" }, { key: "remind" as const, label: "自動提醒" }]} value={tab} onChange={setTab} />
       {tab === "remind" ? (
         <RemindPanel cur={cur} data={shown ?? null} error={remind.error} reload={remind.reload} onChange={(v) => setDraft(v)} />
       ) : tab === "month" ? (
@@ -293,7 +294,7 @@ function RemindPanel({ cur, data, error, reload, onChange }: { cur: Remind | nul
           通知會出現在中心管理員（會長、音控）的通知頁並推播；Email 依各人在「通知寄送設定」選的方式寄送。已經上傳的中心不會再收到。
         </AppText>
       </Card>
-      <Section title={`${ymText(ym)}還沒上傳（${todo.length}）`}>
+      <Section permId="提醒對象：還沒上傳的中心" title={`${ymText(ym)}還沒上傳（${todo.length}）`}>
         {todo.length ? (
           <Card style={{ paddingVertical: 0 }}>
             {todo.map((x, i) => (

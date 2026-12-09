@@ -9,3 +9,4 @@ export * from "./contract/achievements.ts";
 export * from "./contract/ui-config.ts";
 export * from "./contract/admin.ts";
 export * from "./contract/notices.ts";
+export * from "./contract/perm.ts";

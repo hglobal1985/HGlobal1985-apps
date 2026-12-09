@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_TYPES, api, type AchievementCategory, type AdminAchievement } from "@/api/client";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { conditionText } from "@/features/achievements/text";
@@ -23,7 +24,7 @@ type Rule = { achievementId: string; extra: number };
 export default function ListUnlocksScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/list-unlocks"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { config, reload } = useUiConfig();
   const list = useApi<AdminAchievement[]>(isSuper ? "/admin/achievements" : null);
   const [base, setBase] = useState<number | null>(null);

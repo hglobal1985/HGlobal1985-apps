@@ -1,15 +1,21 @@
 import { Pressable, StyleSheet, View } from "react-native";
+import { usePermOptions } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
-import { radius } from "@/theme/tokens";
+import { radius, space } from "@/theme/tokens";
 import { AppText } from "./text";
 
 /**
  * 兩段（或多段）切換鈕（杜杜龍 2026-11-21 統一：中心頁「課程｜清單」、系列頁與課程頁「詳細列表｜縮圖」都用這一款）：
  * 全寬、淡灰底軌道、目前選的是深綠實心白字。要改外觀只改這個檔案；新增任何全寬的分類切換一律用它。
  */
-export function SegmentTabs<T extends string>({ options, value, onChange }: { options: { key: T; label: string }[]; value: T; onChange: (key: T) => void }) {
+/**
+ * perm（功能權限模組，lib/perm-point.tsx）：設定功能頁裡「切換檢視用的子分頁」請給一個這一頁裡唯一的代碼（例如 `perm="tabs"`），
+ * 超級管理員就能分配每個分頁誰看得到。**拿來當表單開關／選項（選了就存檔）的不要給**，否則看不到的選項會被自動換掉。
+ */
+export function SegmentTabs<T extends string>({ options: all, value, onChange, perm }: { options: { key: T; label: string }[]; value: T; onChange: (key: T) => void; perm?: string }) {
   const { c } = useTheme();
-  return (
+  const { options, marker } = usePermOptions("tab", perm, all, value, onChange);
+  const bar = (
     <View style={[styles.seg, { backgroundColor: c.surfaceMuted }]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === value;
@@ -21,6 +27,13 @@ export function SegmentTabs<T extends string>({ options, value, onChange }: { op
           </Pressable>
         );
       })}
+    </View>
+  );
+  if (!marker) return bar;
+  return (
+    <View style={{ gap: space.xs, alignSelf: "stretch" }}>
+      {marker}
+      {bar}
     </View>
   );
 }

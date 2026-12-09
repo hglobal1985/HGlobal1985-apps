@@ -33,6 +33,8 @@ export const rightsMemo = new WeakMap<Ctx, Promise<Rights>>();
 
 /** 登入者的課程管理權限（同一個請求只查一次）。小編身分要「現在的中心」與被指派的中心相同才有效（換中心自動失效）。 */
 export function rightsOf(ctx: Ctx): Promise<Rights> {
+  // 功能權限模組放行的請求（core/perm.ts）：這一頁原本是超級管理員的工具，處理時比照總部的課程權限（只限這個請求；不寫進下面的快取）。
+  if (ctx.permGrant && ctx.session) return Promise.resolve({ any: true, admin: true, staff: false, centerKeys: new Set<string>(), center: ctx.session.center, editor: null });
   const hit = rightsMemo.get(ctx);
   if (hit) return hit;
   const p = (async (): Promise<Rights> => {
@@ -903,13 +905,13 @@ export async function managerVia(ctx: Ctx, sql: string, id: string, what: string
 /** 同步設定的管理權：超級管理員，或有該設定所屬課程修改權限的人（杜杜龍 2026-11-23：課程頁也能匯入、管理 YouTube 播放清單）。 */
 export async function requireSyncManager(ctx: Ctx, syncId: string): Promise<Session> {
   const s = requireMember(ctx);
-  if (s.roles.includes("super_admin")) return s;
+  if (s.roles.includes("super_admin") || ctx.permGrant) return s;
   return managerVia(ctx, "SELECT course_id FROM youtube_syncs WHERE id = ?", syncId, "同步設定");
 }
 /** 雲端資料夾同步的管理權：超級管理員，或有該設定所屬課程修改權限的人（杜杜龍 2026-11-26：課程頁「新增教材」貼資料夾連結也能加入同步）。 */
 export async function requireDriveSyncManager(ctx: Ctx, syncId: string): Promise<Session> {
   const s = requireMember(ctx);
-  if (s.roles.includes("super_admin")) return s;
+  if (s.roles.includes("super_admin") || ctx.permGrant) return s;
   return managerVia(ctx, "SELECT course_id FROM drive_syncs WHERE id = ?", syncId, "同步設定");
 }
 export const requireLessonManager = (ctx: Ctx, id: string) => managerVia(ctx, "SELECT course_id FROM lessons WHERE id = ?", id, "章節");

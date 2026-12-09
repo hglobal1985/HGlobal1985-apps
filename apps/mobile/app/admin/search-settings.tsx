@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
@@ -24,7 +25,7 @@ const fmt = (v: number, step = 1) => (step < 1 ? v.toFixed(step < 0.1 ? 2 : 2).r
 export default function SearchSettingsScreen() {
   const { c } = useTheme();
   const { member, invalidate } = useSession();
-  const isSuper = !!member?.titles.includes("超級管理員");
+  const isSuper = canUseSuperPage(member, "admin/search-settings"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, reload } = useApi<Data>(isSuper ? "/admin/search-settings" : null);
   const [vals, setVals] = useState<Data["values"] | null>(null);
   const [q, setQ] = useState("");

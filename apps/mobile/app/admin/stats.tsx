@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api, STATS_ROLE_OPTIONS, type MuxStats, type StatBlock } from "@/api/client";
 import { dateTime } from "@/features/format";
@@ -8,7 +9,7 @@ import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Fold, FoldHead, FoldNest, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, EmptyState, Fold, FoldHead, FoldNest, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter, PermOff } from "@/ui";
 
 function Block({ b }: { b: StatBlock }) {
   const { c } = useTheme();
@@ -131,7 +132,7 @@ export default function StatsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
   const { config, reload: reloadCfg } = useUiConfig();
-  const allowed = !!member?.canViewStats;
+  const allowed = canUsePage(member, "admin/stats", !!member?.canViewStats);
   const [roles, setRoles] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -164,10 +165,14 @@ export default function StatsScreen() {
       <Source title="③ App 資料庫統計" from="資料來自本 App 自己的資料庫（D1）" path="/admin/stats/app" />
 
       {isSuper ? (
+        <PermOff>
         <Section fold title="誰可以看這一頁（超級管理員設定）">
           <Card>
             <AppText variant="callout" tone="muted">
               超級管理員與總部秘書一律可以看。也可以勾選其他有職務的會員（會出現在他們的「設定」頁）：
+            </AppText>
+            <AppText variant="callout" tone="muted">
+              這裡是「統計分析」和「使用統計」兩頁共用的預設名單。要更細的設定（只能看、關閉、指定個別會員、頁面裡每個區塊誰看得到），請按右上角的「編輯」。
             </AppText>
             {STATS_ROLE_OPTIONS.map((o) => {
               const on = cur.includes(o.key);
@@ -181,6 +186,7 @@ export default function StatsScreen() {
             {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
           </Card>
         </Section>
+        </PermOff>
       ) : null}
     </Screen>
   );

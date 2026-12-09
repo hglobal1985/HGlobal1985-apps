@@ -9,7 +9,7 @@ import { UPGRADING_MSG } from "./contract.ts";
 import { flushEmails } from "./email.ts";
 import { takeCentralTimings, setBackground } from "./central.ts";
 import type { Env } from "./d1.ts";
-import { type Ctx, HttpError, fail, json, loadSession, platformOf, touchCourse } from "./api-core.ts";
+import { type Ctx, HttpError, fail, json, loadSession, permGate, platformOf, touchCourse } from "./api-core.ts";
 import { systemRoutes } from "./routes/system.ts";
 import { myRoutes } from "./routes/my.ts";
 import { coursesRoutes } from "./routes/courses.ts";
@@ -22,9 +22,10 @@ import { sharersRoutes } from "./routes/sharers.ts";
 import { syncRoutes } from "./routes/sync.ts";
 import { adminCoursesRoutes } from "./routes/admin-courses.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { permRoutes } from "./routes/perm.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -57,6 +58,8 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
     setBackground(exec ? (p) => exec.waitUntil(p) : null);
     const ctx = await context(req, env, url);
     if (exec) ctx.defer = (p) => exec.waitUntil(p);
+    // 功能權限模組（core/perm.ts）：設定功能頁的網址先過權限關卡（沒有任何設定、或是超級管理員＝什麼都不做）。
+    await permGate(ctx, req.method, path);
     const out = await handler(ctx, [...re.exec(path)!].slice(1));
     if (ctx.touched && ctx.session) await touchCourse(env.DB, ctx.touched, ctx.session).run().catch(() => undefined);
     res = out instanceof Response ? out : json(out);

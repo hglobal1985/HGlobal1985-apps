@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { api, resolveUrl, type CourseEditor, type EditorCandidate } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { Check } from "@/ui/check";
@@ -21,7 +22,7 @@ const ALL = "";
  */
 export default function EditorsScreen() {
   const { member } = useSession();
-  const allowed = canManageEditors(member);
+  const allowed = canUsePage(member, "admin/editors", canManageEditors(member));
   const isHq = !!member?.courseRights?.all;
   const centers = useApi<string[]>(allowed && isHq ? "/centers" : null);
   const [center, setCenter] = useState(isHq ? ALL : (member?.courseRights?.center ?? ""));

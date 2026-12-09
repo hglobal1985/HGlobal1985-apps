@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, type CourseSummary, type RibbonKey, type UiConfig } from "@/api/client";
 import { RIBBON_COLORS } from "@/features/courses/ribbons";
@@ -69,7 +70,7 @@ export default function ListRulesScreen() {
     }
   };
   useUnsavedPrompt({ dirty, save, discard: () => setCfg(config) });
-  if (!member?.titles.includes("超級管理員")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
+  if (!canUseSuperPage(member, "admin/list-rules")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
   const ribbonCard = (k: RibbonKey) => {
     const r = cfg.ribbons[k];
     return (

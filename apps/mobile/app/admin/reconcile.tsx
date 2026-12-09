@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { canUsePage } from "@/features/perm/access";
 import { api, download, type ReconcileReport, type ReconcileRow } from "@/api/client";
 import { dateTime, ntd } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
@@ -32,7 +33,7 @@ export default function ReconcileScreen() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const allowed = !!member?.reviewer;
+  const allowed = canUsePage(member, "admin/reconcile", !!member?.reviewer);
   const qs = `from=${from}&to=${to}&state=${state}`;
   const r = useApi<ReconcileReport>(allowed && from && to ? `/admin/reconcile?${qs}` : null);
   const rows = (r.data?.rows ?? []).filter((x) => who === ALL || x.collector === who);
@@ -99,11 +100,11 @@ export default function ReconcileScreen() {
   return (
     <Screen header={false} footer={footer}>
       <Section fold title="期間（依確認收款的日期）">
-        <Chips label="快速選擇" options={presets.map((p) => ({ key: p.key, label: p.label }))} value={preset} onChange={(k) => { const p = presets.find((x) => x.key === k)!; setFrom(p.range[0]); setTo(p.range[1]); setPicked(new Set()); }} />
+        <Chips perm="preset" label="快速選擇" options={presets.map((p) => ({ key: p.key, label: p.label }))} value={preset} onChange={(k) => { const p = presets.find((x) => x.key === k)!; setFrom(p.range[0]); setTo(p.range[1]); setPicked(new Set()); }} />
         <DateSelect label="開始日期" value={from} clearable={false} onChange={(v) => (setFrom(v), setPicked(new Set()))} />
         <DateSelect label="結束日期" value={to} clearable={false} onChange={(v) => (setTo(v), setPicked(new Set()))} />
       </Section>
-      <SegmentTabs options={[{ key: "open", label: "未對帳" }, { key: "done", label: "已對帳" }, { key: "all", label: "全部" }]} value={state} onChange={(k) => (setState(k), setPicked(new Set()), setWho(ALL))} />
+      <SegmentTabs perm="state" options={[{ key: "open", label: "未對帳" }, { key: "done", label: "已對帳" }, { key: "all", label: "全部" }]} value={state} onChange={(k) => (setState(k), setPicked(new Set()), setWho(ALL))} />
       {r.error && !r.data ? <ErrorView message={r.error} onRetry={r.reload} /> : null}
       {r.loading && !r.data ? <LoadingView /> : null}
       {t ? (

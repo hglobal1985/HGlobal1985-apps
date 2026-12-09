@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Switch, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, EMAIL_MODES, NOTICE_GROUPS, NOTICE_TYPES, type EmailMode, type NoticeType, type UiConfig } from "@/api/client";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useSession } from "@/state/session";
@@ -43,7 +44,7 @@ export default function NoticeDeliveryScreen() {
     }
   };
   useUnsavedPrompt({ dirty, save: () => save(app), discard: () => setApp(config.app) });
-  if (!member?.titles.includes("超級管理員")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
+  if (!canUseSuperPage(member, "admin/notice-delivery")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
 
   const set = <K extends keyof App>(k: K, v: App[K]) => setApp((x) => ({ ...x, [k]: v }));
   const setMode = (t: NoticeType, m: EmailMode) => setApp((x) => ({ ...x, emailModes: { ...x.emailModes, [t]: m } }));

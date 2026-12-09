@@ -13,3 +13,4 @@ export * from "./core/keywords.ts";
 export * from "./core/sharers.ts";
 export * from "./core/reconcile.ts";
 export * from "./core/short-rules.ts";
+export * from "./core/perm.ts";

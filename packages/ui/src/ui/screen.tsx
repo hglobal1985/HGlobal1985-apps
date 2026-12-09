@@ -2,10 +2,12 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
+import { usePermClosed } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
 import { usePullRefresh } from "./pull-refresh";
+import { EmptyState } from "./empty-state";
 import { AppText } from "./text";
 
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
@@ -75,7 +77,9 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const refreshControl = usePullRefresh();
   const [slot, setSlot] = useState<ReactNode>(null);
-  const bar = footer ?? slot;
+  // 功能權限模組（lib/perm-point）：超級管理員把這一頁對這個人「關閉」時，整頁內容換成一句說明（設定功能頁才會發生；每一頁不用各自寫）。
+  const closed = usePermClosed();
+  const bar = closed ? null : (footer ?? slot);
   // 大螢幕版面（杜杜龍 2026-11-18）：內容寬度與左右留白依畫面寬度（theme/layout.ts）。
   const lay = useLayout();
   const maxW = { maxWidth: wide ? lay.wideMax : lay.readMax };
@@ -85,7 +89,7 @@ export function Screen({
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
     {topBar ? <View style={{ zIndex: 6 }}>{topBar}</View> : null}
-    {top ? (
+    {top && !closed ? (
       <View style={[styles.top, gutter, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: (header ? insets.top : 0) + space.sm }]}>
         <View style={[styles.topInner, maxW]}>{top}</View>
       </View>
@@ -126,7 +130,7 @@ export function Screen({
             {stackHeader && right ? <View style={styles.headerRight}>{right}</View> : right}
           </View>
         ) : null}
-        {children}
+        {closed ? <EmptyState icon="lock-closed-outline" title="這個功能沒有開放給你使用" body="這一頁的使用權限由超級管理員設定。" /> : children}
       </View>
     </Scroller>
     </View>

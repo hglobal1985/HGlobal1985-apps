@@ -8,7 +8,7 @@ import { collectCfStats } from "../cf-stats.ts";
 import { collectAppStats } from "../app-stats.ts";
 import { FP_RE, netHash, ownerDevices, registerOwnerDevice, saveOwnerDevices, parseUsageQuery, usageTable } from "../usage.ts";
 import { collectMuxStats } from "../mux-stats.ts";
-import { achievementBody, aiModelsView, audit, canViewStats, cleanAnnouncement, fail, keywordChoices, listAchievements, randomId, readJson, registrationReport, registrationReportCsv, requireCourseStaff, requireMember, requireSuperAdmin } from "../api-core.ts";
+import { achievementBody, aiModelsView, audit, canViewStats, cleanAnnouncement, fail, keywordChoices, listAchievements, randomId, readJson, registrationReport, registrationReportCsv, permConfigBody, requireCourseStaff, requireMember, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { SHORT_DEFAULT_MINUTES, applyShortRule, listTypeOf, previewShortRule, readShortRule } from "../core/short-rules.ts";
 import { backupList, backupPlan, backupRestore } from "../backup-admin.ts";
@@ -67,8 +67,9 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/ui-config$/,
     async (ctx) => {
-      const s = requireSuperAdmin(ctx);
-      const body = await readJson<Record<string, unknown>>(ctx.req);
+      // 超級管理員可以改全部；被開放設定頁的人（功能權限模組）只能改那一頁負責的欄位，其餘欄位一律忽略（core/perm.ts）。
+      const s = requireMember(ctx);
+      const body = await permConfigBody(ctx, s, await readJson<Record<string, unknown>>(ctx.req));
       // 只更新有傳的欄位，其餘保留目前設定。
       const cur = await loadConfig(ctx.db);
       const bodyApp = (body.app && typeof body.app === "object" ? body.app : {}) as { rec?: object };

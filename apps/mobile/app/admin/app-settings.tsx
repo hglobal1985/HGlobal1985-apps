@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { canUseSuperPage } from "@/features/perm/access";
 import { api, DEFAULT_APP_SETTINGS, type UiConfig } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -41,7 +42,7 @@ export default function AppSettingsScreen() {
     }
   };
   useUnsavedPrompt({ dirty, save: () => save(app), discard: () => setApp(config.app) });
-  if (!member?.titles.includes("超級管理員")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
+  if (!canUseSuperPage(member, "admin/app-settings")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
 
   const set = <K extends keyof App>(k: K, v: App[K]) => setApp((x) => ({ ...x, [k]: v }));
   const rec = <K extends keyof App["rec"]>(k: K, v: App["rec"][K]) => setApp((x) => ({ ...x, rec: { ...x.rec, [k]: v } }));
