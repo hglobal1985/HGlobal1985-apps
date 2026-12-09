@@ -26,6 +26,8 @@ export type Member = {
   rankBadge?: string | null;
   /** 徽章圖的寬高與圖案範圍（畫布 width×height 內的上下緣，供閃光特效定位）；ref＝同一獎章版本最高那張圖的高度（顯示高度＝92×height÷ref）。沒有徽章為 null。 */
   rankBadgeArt?: RankBadgeArt | null;
+  /** 本名（中央 legal_name，只給本人、只放記憶體不存資料庫；個人資訊卡顯示用，杜杜龍 2026-12-09）。沒填為 null。 */
+  legalName?: string | null;
   /** 會員中心資料還有哪些空白（例如「Email」「Amway 會員資料」）；空陣列表示完整。 */
   profileMissing?: string[];
   /** 資料不完整時一併帶回的「完善資料」視窗內容（即時取自會員中心，不保存）。 */

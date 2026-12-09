@@ -8,7 +8,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { BADGE_W, RankBadge, badgeBox } from "./rank-badge";
+import { BADGE_COL, BADGE_W, RankBadge, badgeBox } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
 const BADGE_STACK_SCALE = 1.8;
@@ -56,6 +56,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const canEdit = editAvatar && !member.demo;
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
+  const [rowW, setRowW] = useState(0);
   const baseFs = fs(stacked ? 15 : 13);
   // 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」（lib/global-scale.ts），所以先除掉再算。
   const k = UI_SCALE * elderTextScale();
@@ -91,9 +92,29 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   ) : (
     face
   );
+  // 姓名顯示本名（杜杜龍 2026-12-09：不是暱稱；中央沒填本名才用暱稱）、字和獎銜一樣大（14）、不加粗、一定完整顯示不出現「…」。
+  const shownName = (member.legalName ?? "").trim() || member.name;
+  const NAME_FS = 14;
+  // 名字太長時，獎銜框改成最多 3 行並自動縮小字體：先算文字欄可用寬度（整列寬 − 頭像 − 獎章 − 間距），扣掉名字寬，剩下的給獎銜框。
+  const badgeColW = member.rankBadge ? Math.max(badgeBox(member.rankBadgeArt).w, BADGE_COL) : 0;
+  const textW = rowW ? rowW - av - badgeColW - space.md * (member.rankBadge ? 2 : 1) : 0;
+  const nameW = widthEm(shownName) * fs(NAME_FS) * k;
+  const rankPad = fs(8) * 2 + 2;
+  const rankAvail = textW ? Math.floor(textW - nameW - space.sm - rankPad) : 0;
+  const rankFit = (() => {
+    const t = member.rankLabel ?? "";
+    if (!t || !rankAvail) return { size: fs(14), lines: 1 };
+    for (const f of [14, 13, 12, 11, 10]) {
+      const lines = Math.ceil((widthEm(t) * fs(f) * k) / rankAvail);
+      if (lines <= (f === 14 ? 1 : 3)) return { size: fs(f), lines };
+    }
+    return { size: fs(10), lines: 3 };
+  })();
+  // 剩下的寬度連兩個字都放不下（名字非常長）：獎銜框整個換到下一行。
+  const rankOwnLine = !!textW && rankAvail < widthEm("創辦") * fs(10) * k;
   const rankTag = member.rankLabel ? (
-    <View style={[styles.rank, { paddingHorizontal: fs(8), paddingVertical: fs(2) }, scheme === "dark" && { borderColor: "#6b5424", backgroundColor: "#3a2e17" }]}>
-      <AppText variant="callout" numberOfLines={1} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: "700", fontSize: fs(14), lineHeight: fs(20) }}>
+    <View style={[styles.rank, { paddingHorizontal: fs(8), paddingVertical: fs(2) }, !stacked && rankAvail > 0 && !rankOwnLine ? { flexShrink: 1, maxWidth: rankAvail + rankPad } : null, scheme === "dark" && { borderColor: "#6b5424", backgroundColor: "#3a2e17" }]}>
+      <AppText variant="callout" numberOfLines={stacked ? 1 : 3} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: "700", fontSize: stacked ? fs(14) : rankFit.size, lineHeight: Math.round((stacked ? fs(14) : rankFit.size) * 1.4) }}>
         {member.rankLabel}
       </AppText>
     </View>
@@ -106,7 +127,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     </View>
   ) : null;
   const avatarSheet = sheet ? <AvatarSheet onClose={() => setSheet(false)} /> : null;
-  const label = `${member.name}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}`;
+  const label = `${shownName}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}`;
   if (stacked) {
     // 有獎章時（杜杜龍 2026-11-24）：姓名字體縮小一點，獎章放在右邊、高度與頭像一樣大。
     const hasBadge = !!member.rankBadge;
@@ -115,7 +136,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
         {avatar}
         <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={label} style={styles.stackText}>
           <AppText variant="title" numberOfLines={2} style={{ fontSize: fs(hasBadge ? 17 : 20), lineHeight: fs(hasBadge ? 24 : 28), textAlign: "center" }}>
-            {member.name}
+            {shownName}
           </AppText>
           {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
           {infoText}
@@ -133,13 +154,13 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     );
   }
   return (
-    <View style={styles.who}>
+    <View style={styles.who} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
-        <View style={styles.nameRow}>
-          {/* 名字：空間夠就完整顯示，不夠才縮成「…」；獎銜標籤與獎章優先完整顯示（杜杜龍 2026-12-07） */}
-          <AppText variant="title" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontWeight: "700", fontSize: fs(20), lineHeight: fs(28) }}>
-            {member.name}
+        <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
+          {/* 名字＝本名、和獎銜一樣大、不加粗、完整顯示不省略（杜杜龍 2026-12-09）；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
+          <AppText variant="title" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "400", fontSize: fs(NAME_FS), lineHeight: Math.round(fs(NAME_FS) * 1.4) }}>
+            {shownName}
           </AppText>
           {rankTag}
         </View>
