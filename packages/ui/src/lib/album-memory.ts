@@ -37,3 +37,31 @@ export function setAlbumDirect(folder: string | null): void {
 export function albumDirect(): string | null {
   return direct;
 }
+
+/**
+ * 相簿頁「目前開著的資料夾」（杜杜龍 2026-12-09：上傳一律走右下角綠色＋，不再在資料夾裡放長條上傳鈕）。
+ * 相簿資料夾檢視（lightbox-library）開著時設定，App 的相簿頁依它決定右下角＋要顯示哪些上傳選項；上傳完用 bumpAlbum() 通知相簿重新讀取。
+ */
+export type AlbumCurrent = { id: string; kind: string; key: string; title: string; scope?: string; canEdit: boolean; sub?: string | null } | null;
+let current: AlbumCurrent = null;
+const curSubs = new Set<() => void>();
+export function setAlbumCurrent(v: AlbumCurrent): void {
+  if (JSON.stringify(v) === JSON.stringify(current)) return;
+  current = v;
+  curSubs.forEach((f) => f());
+}
+export function albumCurrent(): AlbumCurrent {
+  return current;
+}
+export function subscribeAlbumCurrent(f: () => void): () => void {
+  curSubs.add(f);
+  return () => void curSubs.delete(f);
+}
+const bumpSubs = new Set<() => void>();
+export function bumpAlbum(): void {
+  bumpSubs.forEach((f) => f());
+}
+export function onAlbumBump(f: () => void): () => void {
+  bumpSubs.add(f);
+  return () => void bumpSubs.delete(f);
+}

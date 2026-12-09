@@ -1,11 +1,10 @@
 import { lightboxItem } from "@/features/courses/edm-viewer";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMediaItem, type RecipesResponse } from "@/api/client";
 import { centerTitle } from "@/features/format";
-import { AlbumUploadButton } from "@/features/uploads/album-upload";
 import { RecipeZone } from "@/features/recipes/recipe-zone";
 import { LightboxGrid } from "@/features/courses/lightbox-grid";
 import { AlbumInfoPanel, AlbumPermissionsPanel } from "./album-admin";
@@ -14,7 +13,7 @@ import { SubfolderHome, SubfolderSheet, useSubfolders, type FolderSheetState } f
 import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
-import { albumDirect, saveAlbumPos } from "@/lib/album-memory";
+import { albumDirect, onAlbumBump, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
@@ -263,6 +262,14 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       flashText((e as Error).message);
     }
   };
+  // 相簿頁右下角＋要知道目前開著哪個資料夾（杜杜龍 2026-12-09）；＋上傳完會 bumpAlbum()，這裡重新讀取。
+  useEffect(() => {
+    setAlbumCurrent(view ? { id: view.folder.id, kind: view.folder.kind, key: view.folder.key, title: view.folder.title, scope: view.folder.scope, canEdit: !!view.folder.canEdit, sub: hasSubs ? sub : null } : null);
+  }, [view?.folder.id, view?.folder.canEdit, sub, hasSubs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setAlbumCurrent(null), []);
+  const reloadRef = useRef(reloadView);
+  reloadRef.current = reloadView;
+  useEffect(() => onAlbumBump(() => void reloadRef.current()), []);
 
   // 上方工具列（TopBar）：右側「設定」鈕（超級管理員）——相簿首頁／類別＝全部相簿的上傳權限；打開資料夾＝這個資料夾的資訊與權限。返回鍵＝退一層（資料夾 → 類別 → 首頁；已在首頁回傳 false，交給相簿看圖離開頁面）。
   useHeaderSlot(1, admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null);
@@ -326,7 +333,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               heading={hasSubs && sub !== null ? subName : folderName(view.folder)}
               parent={hasSubs && sub !== null ? folderName(view.folder) : undefined}
               onMove={isBlock && sf.subs?.canManage ? (ids) => (setMoveIds(ids), setFsheet({ t: "move" })) : undefined}
-              extra={(view.folder.canEdit || admin) && !key && view.folder.kind !== "person" && view.folder.kind !== "schedule" ? (<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0 }}>{view.folder.canEdit ? <AlbumUploadButton kind={view.folder.kind === "block" ? "course" : view.folder.kind} ownerKey={view.folder.key} folder={sub || undefined} count={view.items.length} onDone={() => void reloadView()} scope={view.folder.scope} label={view.folder.scope === "edm" ? "上傳EDM" : "上傳照片或影片"} /> : <View style={{ flex: 1 }} />}</View>{isBlock && !hasSubs && sf.subs?.canManage ? btn("新增資料夾", () => setFsheet({ t: "new", move: false }), "folder-open-outline") : null}</View>) : undefined}
+              // 上傳一律走相簿頁右下角綠色＋（杜杜龍 2026-12-09，移除長條上傳鈕）；這裡只留區塊相簿的「新增資料夾」（不是上傳）。
+              extra={isBlock && !hasSubs && !key && sf.subs?.canManage ? <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>{btn("新增資料夾", () => setFsheet({ t: "new", move: false }), "folder-open-outline")}</View> : undefined}
               onPick={(i) => onPick({ folder: view.folder, title: folderName(view.folder), items: shown, index: i })}
               actions={<View style={{ flexDirection: "row", gap: 8 }}>{hasDateSort ? sortBtn("date", "calendar-outline", "活動日期排序") : null}{sortBtn("upload", "time-outline", "上傳時間排序")}</View>}
               onClose={() => (hasSubs && sub !== null ? setSub(null) : (setGroup(cur?.id ?? null), setView(null), setSortBy(null)))}

@@ -11,7 +11,8 @@ import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "rea
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
-import { CenterEditSheet, CenterScheduleSheet, NewCourseSheet } from "@/features/admin-parts";
+import { CenterAddFab } from "@/features/uploads/add-fab";
+import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { CenterAlbumLink } from "./center-album-link";
 import { canCreateCourse, canManageCourses, isSuperAdmin } from "@/lib/roles";
@@ -29,8 +30,6 @@ import { CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from 
 import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
-import { AlbumUploadButton } from "@/features/uploads/album-upload";
-import { BottomSheet } from "@/ui/bottom-sheet";
 import { useCoverMedia } from "./cover-media";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { SuccessPath } from "./success-path";
@@ -790,31 +789,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {canCreateCourse(member) || canEditArt || canAnnounce ? <View style={{ height: 64 }} /> : null}
     </Screen>
     {/* 中心封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格，共用 ui/mini-window）。 */}
-    {canCreateCourse(member) || canEditArt || canAnnounce ? (
-      <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canEditArt ? (["photos", "activity", "schedule"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
+    {/* 右下角＋（杜杜龍 2026-12-09 共用模組 features/uploads/add-fab.tsx）：中心頁＝CenterAddFab（和相簿頁的中心資料夾同一份選項）；全部課程頁＝新增教材卡、首頁公告。 */}
+    {activeCenter !== ALL ? (
+      <CenterAddFab key={activeCenter} center={activeCenter} onChanged={(w) => (w === "announce" ? setBcTick((n) => n + 1) : w === "schedule" ? sch.reload() : w === "course" ? undefined : cm.reload())} />
+    ) : canCreateCourse(member) || canAnnounce ? (
+      <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
     {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
     {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
-    {newOpen === "schedule" && activeCenter !== ALL ? <CenterScheduleSheet center={activeCenter} onClose={() => setNewOpen(null)} onChanged={sch.reload} /> : null}
-    {newOpen === "photos" && activeCenter !== ALL ? (
-      <BottomSheet onClose={() => setNewOpen(null)}>
-        <AppText variant="headline">{`上傳${centerTitle(activeCenter)}EDM`}</AppText>
-        <AppText variant="caption" tone="muted">上傳的照片與短片會放進「EDM」分頁（和封面輪播照片分開存放；本中心各課程的 EDM 也會自動集中在這裡）；封面是否一起輪播 EDM，到右上角「編輯」的「封面輪播照片」設定（預設會）。</AppText>
-        <AlbumUploadButton kind="center" scope="edm" label="上傳EDM" ownerKey={activeCenter} count={cm.edm.filter((x) => !x.courseId).length} onDone={cm.reload} />
-        {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
-        <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />
-      </BottomSheet>
-    ) : null}
-    {newOpen === "activity" && activeCenter !== ALL ? (
-      <BottomSheet onClose={() => setNewOpen(null)}>
-        <AppText variant="headline">{`上傳${centerTitle(activeCenter)}活動相片`}</AppText>
-        <AppText variant="caption" tone="muted">放進「相簿」分頁（＝中心封面照片，也會出現在封面輪播與相簿頁「中心封面照片」）。只支援照片，不支援影片。</AppText>
-        <AlbumUploadButton kind="center" scope="cover" label="上傳活動相片" photosOnly ownerKey={activeCenter} count={cm.cover.length} onDone={cm.reload} />
-        <Button variant="cancel" label="關閉" onPress={() => setNewOpen(null)} fullWidth />
-      </BottomSheet>
-    ) : null}
-    {newOpen && newOpen !== "schedule" && newOpen !== "announce" && newOpen !== "photos" && newOpen !== "activity" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
+    {newOpen && newOpen !== "announce" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
       <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} art={art} onClose={() => setArtOpen(false)} onAddressSaved={centerInfo.reload} onArtChanged={centerArt.reload} onBroadcastChanged={() => setBcTick((n) => n + 1)} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
     ) : null}

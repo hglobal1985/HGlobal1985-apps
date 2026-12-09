@@ -23,7 +23,7 @@ import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
 import { CenterHero } from "./center-hero";
 import { CoverAlbum } from "@/features/courses/album";
-import { AlbumUploadButton } from "@/features/uploads/album-upload";
+import { UploadSheet } from "@/features/uploads/add-fab";
 import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CenterListCard, CenterMaterialsCard, useHasFiles } from "./center-list";
@@ -55,6 +55,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const [view, setView] = useState<View_>("thumb"); // 每次進入系列頁一律從「縮圖」開始，不記住上次選擇（杜杜龍 2026-11-21）
   const [editing, setEditing] = useState(false);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const cm = useCoverMedia("series", series);
   const [applyOpen, setApplyOpen] = useState(false);
@@ -264,7 +265,9 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
       </Screen>
       {/* 系列封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格）。 */}
       {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）；超級管理員另可新增公告（目前這個系列，或首頁公告）。 */}
-      {admin || canCreateCourse(member) ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : setNewOpen(true))} /> : null}
+      {admin || canCreateCourse(member) ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover", "announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
+      {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet）。 */}
+      {uploadOpen ? <UploadSheet title={`上傳${shownTitle}封面照片`} hint="放進封面輪播相簿（也會出現在相簿頁的系列資料夾）。" kind="series" ownerKey={series} onClose={() => setUploadOpen(false)} onDone={() => undefined} /> : null}
       {newOpen ? <NewCourseSheet onClose={() => setNewOpen(false)} defaultSeries={series !== UNCATEGORIZED ? series : undefined} /> : null}
       {composeOpen ? (
         <BroadcastComposer
@@ -279,7 +282,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
           <AppText variant="headline">{`${shownTitle}封面輪播相簿`}</AppText>
           <SheetScroll>
             <View style={{ gap: 12 }}>
-              <AlbumUploadButton kind="series" ownerKey={series} count={cm.items.length} onDone={cm.reload} />
+              <AppText variant="caption" tone="muted">上傳照片請按右下角綠色＋ ›「上傳封面照片」。</AppText>
               <CoverAlbum kind="series" ownerKey={series} title={shownTitle} items={cm.items} canEdit onChanged={cm.reload} />
             </View>
           </SheetScroll>

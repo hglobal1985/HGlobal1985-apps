@@ -6,6 +6,7 @@ import { AlbumViewer } from "@/features/courses/edm-viewer";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { AlbumThemed } from "@/features/courses/album-ink";
 import { useTheme } from "@/theme/theme";
+import { AlbumAddFab } from "@/features/uploads/add-fab";
 
 /**
  * 相簿專區（杜杜龍 2026-11-26）：不再蓋滿全螢幕，是一般頁面——上方有工具列、下方有綠色主選單列。
@@ -26,6 +27,8 @@ export default function AlbumRoute() {
       <AlbumThemed>
         <AlbumViewer inline onClose={leave} />
       </AlbumThemed>
+      {/* 右下角綠色＋（杜杜龍 2026-12-09）：依目前開著的資料夾顯示上傳選項（共用 features/uploads/add-fab.tsx），取代資料夾裡的長條上傳鈕。 */}
+      <AlbumAddFab />
     </View>
   );
 }
