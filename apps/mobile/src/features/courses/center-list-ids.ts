@@ -1,4 +1,5 @@
-import { HQ_UNIT } from "@/api/client";
+// 用相對路徑直接讀共用常數：App 的單元測試（node 直接執行）看不懂 @/ 簡寫（杜杜龍 2026-12-09 CI 失敗）。
+import { HQ_UNIT } from "../../../../launch/src/contract/media-misc.ts";
 
 /**
  * 中心頁要列哪些卡（杜杜龍 2026-12-08 永久）：有勾「指導單位」的卡（課程卡、清單卡都一樣）不是中心自己的教材，
