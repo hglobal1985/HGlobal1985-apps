@@ -10,7 +10,7 @@ import { ocrEdmImage, ocrPending } from "../edm-vision.ts";
 import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRow, FOLDER_NAME_MAX, addCoverRow, mayDeleteCover, personItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
+import { type CoverRow, FOLDER_NAME_MAX, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
@@ -44,7 +44,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       // 相簿「誰可以上傳」總覽（杜杜龍 2026-11-25，只有超級管理員）：各大類別與各資料夾目前的最低獎銜設定。
       requireSuperAdmin(ctx);
       const [all, perms, rk] = await Promise.all([albumsIndex(ctx), albumPermMap(ctx.db), ranks(ctx.db)]);
-      const idx = { ...all, groups: all.groups.filter((g) => g.id !== "person") }; // 人物封面照不能在相簿上傳，沒有上傳權限可設定
+      const idx = { ...all, groups: all.groups.filter((g) => g.id !== "person" && g.id !== "schedule") }; // 人物封面照不能在相簿上傳，沒有上傳權限可設定
       return {
         ranks: [...rk.values()].filter((r) => r.code !== "none").map((r) => ({ code: r.code, name: r.name })),
         groups: [...idx.groups.map((g) => ({ id: g.id, label: g.label, uploadMinRank: perms.get(`group:${g.id}`) ?? "" })), { id: "recipe", label: "食譜（直接發佈、審核投稿、管理分類）", uploadMinRank: perms.get("group:recipe") ?? "" }],
@@ -198,6 +198,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       if (!f) return fail(404, "not_found", "找不到這個相簿");
       if (f.locked) return fail(403, "locked", f.lockReason || "沒有權限進入這個相簿");
       if (f.kind === "person") return { folder: f, items: await personItems(ctx.db, f.key) };
+      if (f.kind === "schedule") return { folder: f, items: await scheduleItems(ctx.db, f.key) };
       const kind: CoverMediaKind = f.kind === "block" ? "course" : f.kind;
       const lookup = f.kind === "center" ? centerKey(f.key) : f.key;
       return { folder: f, items: await coverItems(ctx.db, kind, lookup, f.scope) };

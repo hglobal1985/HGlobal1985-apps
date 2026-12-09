@@ -13,6 +13,7 @@ import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, ty
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterEditSheet, CenterScheduleSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
+import { CenterAlbumLink } from "./center-album-link";
 import { canCreateCourse, canManageCourses, isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderInvite } from "@/features/invite-button";
@@ -689,17 +690,27 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingView /> : null}
       {centerPage && tab === "album" ? (
-        <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} />
+        <>
+          <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} />
+          <CenterAlbumLink center={activeCenter} scope="edm" />
+        </>
       ) : centerPage && tab === "photos" ? (
         // 相簿＝中心封面照片（和「編輯 › 設定 › 封面輪播照片」、相簿頁「中心封面照片」同一份資料；杜杜龍 2026-12-09）。
-        <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" />
+        <>
+          <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" />
+          <CenterAlbumLink center={activeCenter} scope="cover" />
+        </>
       ) : centerPage && tab === "schedule" ? (
-        sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : (
-          <>
-            {centerAddress ? <CenterAddress address={centerAddress} /> : null}
-            <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
-          </>
-        )
+        <>
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} title={centerTitle(activeCenter)} address={centerAddress} /> : (
+            <>
+              {centerAddress ? <CenterAddress address={centerAddress} /> : null}
+              <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
+            </>
+          )}
+          {/* 連到相簿「中心課表」裡這個中心的資料夾（杜杜龍 2026-12-09）。 */}
+          <CenterAlbumLink center={activeCenter} scope="schedule" />
+        </>
       ) : mode === "people" && !eng.searching ? (
         // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。
         <PeopleGrid seed={shuffleSeed} />

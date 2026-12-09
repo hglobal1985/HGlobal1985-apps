@@ -21,7 +21,7 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
-  const [rows, arts, courses, blocks, cfg, treasure, perms, people] = await Promise.all([
+  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds] = await Promise.all([
     ctx.db
       .prepare("SELECT cm.owner_kind AS ok, cm.scope AS scope, cm.center_key AS ck, cm.owner_key AS k, COUNT(*) AS n, (SELECT GROUP_CONCAT(r2_key, '|') FROM (SELECT x.r2_key FROM cover_media x WHERE x.kind = 'image' AND x.owner_kind = cm.owner_kind AND x.scope = cm.scope AND COALESCE(x.center_key, '') = COALESCE(cm.center_key, '') AND x.owner_key = cm.owner_key ORDER BY x.position LIMIT 4)) AS thumbs FROM cover_media cm GROUP BY cm.owner_kind, cm.scope, cm.center_key, cm.owner_key")
       .all<G>(),
@@ -32,6 +32,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     treasureCourseId(ctx.db).catch(() => null),
     albumPermMap(ctx.db),
     personAlbum(ctx.db),
+    // 中心課表（杜杜龍 2026-12-09：相簿多一個「中心課表」類別，中心頁「課表」分頁的連結開到這裡）：新月份在前。
+    ctx.db.prepare("SELECT center_key AS ck, MAX(center_label) AS label, COUNT(*) AS n, (SELECT GROUP_CONCAT(image_key || '#' || version, '|') FROM (SELECT x.image_key, x.version FROM center_schedules x WHERE x.center_key = s.center_key ORDER BY x.ym DESC LIMIT 4)) AS thumbs FROM center_schedules s GROUP BY center_key").all<{ ck: string; label: string; n: number; thumbs: string | null }>(),
   ]);
   const rights = ctx.session ? await rightsOf(ctx) : null;
   const label = new Map(arts.results.map((a) => [a.center_key, a.center_label]));
@@ -42,7 +44,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     const l = locks.get(courseId);
     return l && l.locked ? { locked: true, lockReason: l.lines.join("、") || "沒有權限進入這個相簿" } : { locked: false };
   };
-  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], person: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
+  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], person: [], schedule: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
   for (const r of rows.results) {
     const thumbs = r.thumbs ? r.thumbs.split("|").map((k) => pubUrl(k, 0)) : [];
     const base = { count: r.n, thumb: thumbs[0] ?? null, thumbs };
@@ -68,6 +70,12 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     const thumbs = p.photos.slice(0, 4).map((x) => pubUrl(x.key, x.v));
     groups.person!.push({ id: `person:${k}`, kind: "person", key: k, title: p.name, groupId: "person", count: p.photos.length, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false });
   }
+  // 中心課表：一個中心一個資料夾，只能看（課表的上傳／更換在中心頁「課表」與「設定 › 課表上傳進度」）。
+  for (const r of scheds.results) {
+    const thumbs = (r.thumbs ?? "").split("|").filter(Boolean).map((x) => { const [k, v] = x.split("#"); return pubUrl(k!, Number(v) || 0); });
+    const title = label.get(r.ck) ?? (r.label || r.ck);
+    groups.schedule!.push({ id: `schedule:${r.ck}`, kind: "schedule", key: r.ck, title, groupId: "schedule", count: r.n, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false });
+  }
   // 獎銜達標的人可以上傳（相簿齒輪的「上傳權限」；資料夾自己的設定優先於類別）。
   if (ctx.session && perms.size) {
     const codes = [...new Set([...perms.values()].filter(Boolean))];
@@ -75,11 +83,11 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     for (const list of Object.values(groups))
       for (const f of list) {
         const eff = perms.get(f.id) ?? perms.get(`group:${f.groupId}`);
-        if (eff && elig.get(eff) === true && !f.locked && f.kind !== "person") f.canEdit = true;
+        if (eff && elig.get(eff) === true && !f.locked && f.kind !== "person" && f.kind !== "schedule") f.canEdit = true;
       }
   }
   const sort = (a: AlbumFolder, b: AlbumFolder) => b.count - a.count || a.title.localeCompare(b.title, "zh-Hant");
-  const defs: [string, string][] = [["edm", "中心 EDM"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["person", "人物封面照"], ["recipe", "食譜"]];
+  const defs: [string, string][] = [["edm", "中心 EDM"], ["schedule", "中心課表"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["person", "人物封面照"], ["recipe", "食譜"]];
   const order = cfg.albumOrder ?? [];
   const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 100 + defs.findIndex((d) => d[0] === id));
   const out = defs
@@ -584,6 +592,11 @@ export function randomId(n: number): string {
 }
 /** 活動日期：YYYY-MM-DD 或 null（清除）。 */
 
+/** 相簿「中心課表」資料夾裡的課表圖（杜杜龍 2026-12-09）：新月份在前；文字＝「YYYY 年 M 月課表」（搜尋與看圖標題用）。 */
+export async function scheduleItems(db: D1Database, ck: string): Promise<CoverMediaItem[]> {
+  const { results } = await db.prepare("SELECT ym, image_key, version, updated_at FROM center_schedules WHERE center_key = ? ORDER BY ym DESC").bind(ck).all<{ ym: string; image_key: string; version: number; updated_at: string }>();
+  return results.map((r) => ({ id: `schedule:${ck}:${r.ym}`, scope: "cover" as const, kind: "image" as const, url: pubUrl(r.image_key, r.version), posterUrl: null, width: 1000, height: 1414, durationSec: 0, createdAt: r.updated_at, text: `${r.ym.slice(0, 4)} 年 ${Number(r.ym.slice(5, 7))} 月課表` }));
+}
 /** 相簿「人物封面照」資料夾裡的照片（杜杜龍 2026-12-07）：上傳時的原始照片（原始解析度，不是裁切後的大頭照）；寬高未記錄，看圖時再量。 */
 export async function personItems(db: D1Database, key: string): Promise<CoverMediaItem[]> {
   const p = (await personAlbum(db)).get(key);
