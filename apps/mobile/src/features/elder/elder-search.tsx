@@ -15,8 +15,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { elderTextScale } from "@/lib/elder-mode";
 import { fitFontSize } from "@/ui/course-cover";
 import { ELDER_FIELD } from "@/ui/elder-controls";
-import { ThumbDone } from "@/ui/thumb-done";
-import { lessonMarks, ThumbCornerMark } from "@/ui/thumb-corner-mark";
+import { lessonMarks, ThumbCornerMark, thumbMarkWidth } from "@/ui/thumb-corner-mark";
 import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { lockReason, unlockLabel } from "@/features/courses/lock-reason";
@@ -449,9 +448,9 @@ function ElderChapterRow({ item }: { item: ChapterItem }) {
             <Image source={{ uri: thumb(resolveUrl(cover), w * 2) }} style={{ width: w, height: h }} resizeMode="cover" />
           )
         ) : <TileCover rep={course} width={w} height={h} flat inSeries={false} title={course.title} />}
-        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big reserveLeft={done ? Math.round(w * 0.22) : 0} /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} left={done ? Math.round(w * 0.22) + 8 : 6} />}
-        {done ? <ThumbDone size={Math.round(w * 0.22)} /> : null}
-        <ThumbCornerMark kinds={lessonMarks(lesson, course)} size={Math.round(w * 0.18)} />
+        {/* 屬性小圖示＋已完成綠勾勾（第二順位）：靠右直排，第一個在右下角（杜杜龍 2026-12-09，和超派同一個 ThumbCornerMark）；長度在左下角、右邊讓開。 */}
+        {locked ? <ThumbLock size={Math.round(w * 0.32)} label={unlockLabel(course)} big reserve={thumbMarkWidth(lessonMarks(lesson, course), done, Math.round(w * 0.18))} /> : <ElderThumbDuration minutes={lesson.minutes} fileBytes={lesson.fileBytes} left={6} right={thumbMarkWidth(lessonMarks(lesson, course), done, Math.round(w * 0.18)) + 6} />}
+        <ThumbCornerMark kinds={lessonMarks(lesson, course)} done={done} size={Math.round(w * 0.18)} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <AppText variant="headline" style={{ fontWeight: "800" }}>
