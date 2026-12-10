@@ -72,7 +72,7 @@ type Thread = { top: CourseComment; replies: CourseComment[] };
 
 function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump }: Props) {
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
-  useRegisterJump(full ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments });
+  useRegisterJump(full ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
   const { c } = useTheme();
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);

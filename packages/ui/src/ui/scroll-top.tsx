@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useLayoutEffect, useRef, useState, type ElementRef, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
-import { useFabVersion, useFloatJump, visibleFab } from "@/lib/fab-registry";
+import { useFabVersion, useFloatJumps, visibleFab, type FloatJump } from "@/lib/fab-registry";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 
@@ -21,7 +21,14 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
   const fabs = useFabVersion();
   const [pos, setPos] = useState({ right: ALONE, bottom: ALONE });
   const fade = useRef(new Animated.Value(0)).current;
-  const jump = useFloatJump();
+  const jumps = useFloatJumps();
+  const [jump, setJump] = useState<FloatJump | null>(null);
+  // 只顯示這一頁自己的跳轉鈕（杜杜龍 2026-12-10：留言鈕只出現在有留言板的頁面）：網頁版找得到 anchorId 在同一個頁面框裡才算。
+  useLayoutEffect(() => {
+    const host = (ref.current as unknown as HTMLElement | null)?.parentElement;
+    const mine = (j: FloatJump) => !j.anchorId || Platform.OS !== "web" || !!host?.querySelector(`[id="${j.anchorId}"]`);
+    setJump([...jumps].reverse().find(mine) ?? null);
+  }, [jumps]);
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
   }, [fade]);

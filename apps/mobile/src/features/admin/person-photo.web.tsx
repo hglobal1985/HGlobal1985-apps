@@ -63,7 +63,7 @@ type Job = { img: HTMLImageElement; crop: Rect; /** 要改哪一張正式人物�
  * **同一人可以有多張**（杜杜龍 2026-12-07）：上傳／挑選＝新增一張；每張可各自重新裁切或移除；前台每次顯示隨機挑一張。
  * 存成這位分享者的正式人物照：課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它。
  */
-export function PersonPhotoEditor({ name, photo, onChanged, library = true }: { name: string; photo: SharerPhoto | null; onChanged: () => void; /** false＝不顯示「從人物封面照選」（分享者本人沒有封面庫權限）。 */ library?: boolean }) {
+export function PersonPhotoEditor({ name, photo, onChanged, library = true, quiet = false }: { name: string; photo: SharerPhoto | null; onChanged: () => void; /** false＝不顯示「從人物封面照選」（分享者本人沒有封面庫權限）。 */ library?: boolean; /** true＝不顯示說明小字（「我 › 上台」，杜杜龍 2026-12-10）。 */ quiet?: boolean }) {
   const { config } = useUiConfig();
   const input = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,7 +120,7 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true }: { 
     <View style={styles.wrap}>
       {items.length ? (
         <>
-          <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>
+          {quiet ? null : <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>}
           {items.map((it, i) => (
             <View key={it.id ?? i} style={styles.row}>
               <PersonAvatar url={it.url} size={64} name={name} />
@@ -133,9 +133,9 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true }: { 
       ) : (
         <View style={styles.row}>
           <PersonAvatar url={photo?.url ?? null} size={72} name={name} />
-          <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
+          {quiet ? <View style={{ flex: 1 }} /> : <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
             {photo ? "目前用他最近一堂音檔的封面；在這裡上傳就會改用新的（可以放好幾張，每次隨機顯示一張）。" : "還沒有人物封面照（可以放好幾張，每次隨機顯示一張）。"}
-          </AppText>
+          </AppText>}
         </View>
       )}
       <View style={styles.buttons}>
@@ -160,7 +160,8 @@ const styles = StyleSheet.create({
  * 音檔編輯頁的「人物照」區塊（杜杜龍 2026-12-07：音檔編輯頁上傳的人物照＝「分享者與會員綁定」的人物照，是同一個功能）：
  * 直接用同一個 PersonPhotoEditor 管理這位分享者的人物照；前台每次顯示都從這些照片隨機挑一張。
  */
-export function SharerPhotoPanel({ name, library = true }: { name: string; /** 分享者本人（「我 › 上台」）傳 false：沒有封面庫權限。 */ library?: boolean }) {
+export function SharerPhotoPanel({ name, library = true }: { name: string; /** 分享者本人（「我 › 上台」）傳 false：沒有封面庫權限，也不顯示說明小字（杜杜龍 2026-12-10）。 */ library?: boolean }) {
+  const quiet = !library;
   const n = name.trim();
   const [photo, setPhoto] = useState<SharerPhoto | null>(null);
   const [tick, setTick] = useState(0);
@@ -176,11 +177,11 @@ export function SharerPhotoPanel({ name, library = true }: { name: string; /** �
   }, [n, tick]);
   return (
     <View style={styles.wrap}>
-      <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? `「${n}」的人物照（前台每次隨機顯示一張）` : "人物照"}</AppText>
+      <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? (quiet ? `「${n}」的人物照` : `「${n}」的人物照（前台每次隨機顯示一張）`) : "人物照"}</AppText>
       {n ? (
         <>
-          <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」、音檔編輯頁是同一組照片：任何一處新增、裁切、移除，其他地方都會一起變；原始照片同步放進相簿「人物封面照」。</AppText>
-          <PersonPhotoEditor name={n} photo={photo} library={library} onChanged={() => setTick((x) => x + 1)} />
+          {quiet ? null : <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」、音檔編輯頁是同一組照片：任何一處新增、裁切、移除，其他地方都會一起變；原始照片同步放進相簿「人物封面照」。</AppText>}
+          <PersonPhotoEditor name={n} photo={photo} library={library} quiet={quiet} onChanged={() => setTick((x) => x + 1)} />
         </>
       ) : (
         <AppText variant="caption" tone="muted">先填分享者姓名，就可以上傳他的人物照。</AppText>
