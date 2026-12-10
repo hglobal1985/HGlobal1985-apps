@@ -759,7 +759,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
             </View>
           </Section>
         ) : null}
-        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} playing={nowLesson ? { id: nowLesson.id, title: nowLesson.title } : null} onJump={jumpToLesson} /> : null}
+        {/* 留言板訪客也看得到、也能留言（杜杜龍 2026-12-10）。 */}
+        {course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} playing={nowLesson ? { id: nowLesson.id, title: nowLesson.title } : null} onJump={jumpToLesson} /> : null}
       </Screen>
       </View>
       </View>
