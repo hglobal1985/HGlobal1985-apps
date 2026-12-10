@@ -207,13 +207,13 @@ function CoverLibrarySheet({ onClose, onPick, only }: { onClose: () => void; onP
  * 「從現有封面選取」鈕＋選單。放在每個封面上傳介面的「上傳」鈕旁邊；onPick 拿到載入好的圖片後，
  * 就當成使用者剛選了一個檔案，走原本的裁切、儲存流程。只有超級管理員看得到。
  */
-export function CoverLibraryPicker({ onPick, disabled, label = "從現有封面選取", only }: { onPick: (p: PickedCover) => void; disabled?: boolean; label?: string; /** 只列某一類（"person"＝人物封面照）。 */ only?: Only }) {
+export function CoverLibraryPicker({ onPick, disabled, label = "從現有封面選取", only, fullWidth }: { onPick: (p: PickedCover) => void; disabled?: boolean; label?: string; /** 按鈕填滿寬度（同一列並排時用）。 */ fullWidth?: boolean; /** 只列某一類（"person"＝人物封面照）。 */ only?: Only }) {
   const { member } = useSession();
   const [open, setOpen] = useState(false);
   if (!isSuperAdmin(member)) return null;
   return (
     <>
-      <Button variant="secondary" label={label} icon="images-outline" disabled={disabled} onPress={() => setOpen(true)} />
+      <Button variant="secondary" label={label} icon="images-outline" fullWidth={fullWidth} disabled={disabled} onPress={() => setOpen(true)} />
       {open ? <CoverLibrarySheet onClose={() => setOpen(false)} onPick={onPick} only={only} /> : null}
     </>
   );
