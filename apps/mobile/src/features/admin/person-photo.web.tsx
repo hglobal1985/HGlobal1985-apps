@@ -143,7 +143,7 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
           </AppText>}
         </View>
       )}
-      <View style={[styles.buttons, quiet && { flexDirection: "column" }]}>
+      <View style={[styles.buttons, quiet && { flexDirection: "column", flexWrap: "nowrap" }]}>
         <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" fullWidth={quiet} disabled={busy} onPress={() => input.current?.click()} />
         {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
         {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}

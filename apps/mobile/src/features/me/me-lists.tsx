@@ -21,6 +21,7 @@ import {
   Card,
   EmptyState,
   ErrorView,
+  Fold,
   LoadingView,
 } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -161,8 +162,8 @@ export function MyListsPanel() {
         </Card>
       ) : null}
       {data && data.quota.unlocks.length > 0 ? (
-        <Card style={{ gap: space.xs }}>
-          <AppText variant="headline">如何擴充更多清單數量？</AppText>
+        // 預設收起（杜杜龍 2026-12-10），點標題列展開；共用收合元件 Fold。
+        <Fold title="如何擴充更多清單數量？">
           {/* 尚未解鎖的排前面、已解鎖的排後面（杜杜龍 2026-12-10）；同一組內維持原本順序。 */}
           {[...data.quota.unlocks].sort((a, b) => Number(a.earned) - Number(b.earned)).map((u) => (
             <Pressable
@@ -175,10 +176,11 @@ export function MyListsPanel() {
               <Ionicons
                 name={u.earned ? "checkmark-circle" : "lock-closed-outline"}
                 size={26}
-                color={u.earned ? c.accent : c.textMuted}
+                color={c.textMuted}
               />
+              {/* 已解鎖的整列改灰色系（杜杜龍 2026-12-10）：圖示、標題、標籤都用淡灰，尚未解鎖的維持原本顏色。 */}
               <View style={{ flex: 1, gap: 2 }}>
-                <AppText variant="body" style={{ fontWeight: "700" }}>
+                <AppText variant="body" tone={u.earned ? "muted" : "default"} style={{ fontWeight: "700" }}>
                   {u.name}
                 </AppText>
                 <AppText variant="callout" tone="muted">
@@ -194,14 +196,14 @@ export function MyListsPanel() {
               <View
                 style={[
                   styles.extra,
-                  { backgroundColor: u.earned ? c.accent : c.accentSoft },
+                  { backgroundColor: u.earned ? c.border : c.accentSoft },
                 ]}
               >
                 <AppText
                   variant="callout"
                   style={{
                     fontWeight: "800",
-                    color: u.earned ? c.textOnAccent : c.accentText,
+                    color: u.earned ? c.textMuted : c.accentText,
                   }}
                 >
                   {u.earned ? "已解鎖" : `+${u.extra} 份`}
@@ -209,7 +211,7 @@ export function MyListsPanel() {
               </View>
             </Pressable>
           ))}
-        </Card>
+        </Fold>
       ) : null}
     </View>
   );
