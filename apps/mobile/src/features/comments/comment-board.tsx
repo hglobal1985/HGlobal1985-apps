@@ -299,10 +299,12 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
   const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
   return (
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
-      <View style={styles.avatarCol}>
-        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
+      {/* 頭像欄寬不變（主留言 32、回覆 26）；頭像放大 12，平均伸進左邊留白與右邊間距（杜杜龍 2026-12-10）。 */}
+      <View style={[styles.avatarCol, { width: isReply ? 26 : 32 }]}>
+        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={(isReply ? 26 : 32) + 12} />
         {/* 頭像正下方：獎銜的獎章（杜杜龍 2026-12-10），寬度約和頭像一樣，太高的等比例縮小。 */}
-        {cm.authorBadge ? <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /> : null}
+        {/* 獎章刻意和照片稍微重疊（往上 8）。 */}
+        {cm.authorBadge ? <View style={{ marginTop: -8 }}><StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /></View> : null}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.nameLine}>
@@ -341,7 +343,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         </Pressable>
         {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
         <View style={styles.actions}>
-          <AppText variant="caption" tone="muted" style={{ marginRight: 4 }}>
+          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ marginRight: 2, flexShrink: 1 }}>
             {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
           </AppText>
           {cm.hidden ? null : <LikeAct cm={cm} />}
@@ -454,7 +456,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
               {p}
             </Text>
             {ask.open && at === i ? (
-              <View style={{ marginLeft: 4, transform: [{ translateY: 3 }] }}>
+              <View style={styles.inlineChip}>
                 <AskChip icon="eye-outline" label="認識他" a11y={`認識${p.slice(1)}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(p.slice(1))}`); }} />
               </View>
             ) : null}
@@ -612,15 +614,18 @@ const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wo
 
 const styles = StyleSheet.create({
   like: { flexDirection: "row", alignItems: "center", gap: 3 },
+  // 文字裡的「認識他」膠囊：和那一行文字垂直置中（網頁 vertical-align: middle）。
+  inlineChip: { marginLeft: 4, ...(Platform.OS === "web" ? ({ verticalAlign: "middle", display: "inline-flex" } as object) : {}) },
   box: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 2 },
   thread: { paddingVertical: 4 },
   row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
   replyRow: { marginLeft: 40 },
-  avatarCol: { alignItems: "center", gap: 4 },
+  avatarCol: { alignItems: "center" },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
   nameLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6 },
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, marginTop: 1 },
-  act: { minHeight: 28, paddingHorizontal: 6, justifyContent: "center" },
+  // 動作列一律一行（杜杜龍 2026-12-10：按讚後「刪除」被擠到第二行）：按鈕左右留白縮小，放不下時只縮時間文字。
+  actions: { flexDirection: "row", flexWrap: "nowrap", alignItems: "center", columnGap: 0, marginTop: 1 },
+  act: { minHeight: 28, paddingHorizontal: 5, justifyContent: "center", flexShrink: 0 },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   input: { flex: 1, minHeight: INPUT_MIN, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, textAlignVertical: "top" },
   send: { width: INPUT_MIN, height: INPUT_MIN, borderRadius: INPUT_MIN / 2, alignItems: "center", justifyContent: "center" },
