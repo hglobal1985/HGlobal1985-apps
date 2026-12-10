@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type SharerPhoto, type SharerPhotoItem } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useUiConfig } from "@/state/ui-config";
-import { space } from "@/theme/tokens";
-import { AppText, Button } from "@/ui";
+import { useTheme } from "@/theme/theme";
+import { minTouch, radius, space } from "@/theme/tokens";
+import { AppText, Button, Icon, type IconName } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
@@ -116,20 +117,21 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
       .catch((e: Error) => flashText(e.message));
   return (
     <View style={styles.wrap}>
+      {/* 「再新增一張」放在照片最上面（杜杜龍 2026-12-10）。 */}
+      <View style={[styles.buttons, quiet && { flexDirection: "column", flexWrap: "nowrap" }]}>
+        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" fullWidth={quiet} disabled={busy} onPress={() => input.current?.click()} />
+        {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
+        {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
+      </View>
       {items.length ? (
         <>
           {quiet ? null : <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>}
           {items.map((it, i) => (
-            // 一張一列（杜杜龍 2026-12-10 優化排版）：左邊照片；右邊上面「第 N 張」一行，下面「裁切｜移除」兩顆平分寬度，手機放大字體也不會擠出畫面。
+            // 一張一列（杜杜龍 2026-12-10）：照片＋「裁切」「移除」兩顆只有圖示的按鈕（不顯示「第 N 張」與按鈕文字）。
             <View key={it.id ?? i} style={styles.row}>
               <PersonAvatar url={it.url} size={64} name={name} />
-              <View style={styles.itemSide}>
-                <AppText variant="callout" tone="muted" numberOfLines={1} style={{ fontWeight: "700" }}>{`第 ${i + 1} 張`}</AppText>
-                <View style={styles.itemBtns}>
-                  <View style={styles.half}><Button variant="secondary" label="裁切" icon="crop-outline" fullWidth disabled={busy} onPress={() => recrop(it)} /></View>
-                  <View style={styles.half}><Button variant="danger" label="移除" icon="trash-outline" fullWidth disabled={busy} onPress={() => void remove(it, i + 1)} /></View>
-                </View>
-              </View>
+              <IconBtn icon="crop-outline" a11y={`裁切第 ${i + 1} 張`} disabled={busy} onPress={() => recrop(it)} />
+              <IconBtn icon="trash-outline" a11y={`移除第 ${i + 1} 張`} danger disabled={busy} onPress={() => void remove(it, i + 1)} />
             </View>
           ))}
         </>
@@ -141,24 +143,27 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
           </AppText>}
         </View>
       )}
-      <View style={[styles.buttons, quiet && { flexDirection: "column", flexWrap: "nowrap" }]}>
-        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" fullWidth={quiet} disabled={busy} onPress={() => input.current?.click()} />
-        {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
-        {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
-      </View>
       <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
       {job ? <PersonPhotoCropSheet title={`${name}的人物封面照${job.id ? `（第 ${items.findIndex((x) => x.id === job.id) + 1} 張）` : "（新增）"}`} img={job.img} crop={job.crop} busy={busy} onChange={(crop) => setJob({ ...job, crop })} onCancel={() => setJob(null)} onSave={() => void save()} /> : null}
     </View>
   );
 }
 
+/** 只有圖示的方形按鈕（人物照的裁切／移除，杜杜龍 2026-12-10 移除按鈕文字）。 */
+function IconBtn({ icon, a11y, onPress, disabled, danger }: { icon: IconName; a11y: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.iconBtn, { backgroundColor: danger ? c.dangerSoft : c.surface, borderColor: danger ? c.dangerSoft : c.border, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}>
+      <Icon name={icon} size={22} color={danger ? c.danger : c.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
+  iconBtn: { width: minTouch, height: minTouch, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  itemSide: { flex: 1, minWidth: 0, gap: 6 },
-  itemBtns: { flexDirection: "row", gap: space.sm },
-  half: { flex: 1, minWidth: 0 },
   preview: { alignItems: "center" },
 });
 
