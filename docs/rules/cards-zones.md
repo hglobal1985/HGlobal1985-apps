@@ -280,6 +280,7 @@
 - **「創辦人」一律縮寫成「F.」**（創辦人鑽石 → F.鑽石；獎銜、職稱都套用）：`format.ts` 的 `shortFounder`，在 `sharerList` 裡處理。
 - **「認識他」緊貼文字右邊（杜杜龍 2026-12-10）**：`SharerLine` 的職稱欄不撐滿剩下的寬度（量整列寬減掉姓名、獎銜的寬度算出職稱能用多寬），膠囊才會緊貼在文字後面，不空出兩個字；膠囊出現時職稱放不下就「…」。
 - **獎銜簡稱全站教材列統一（杜杜龍 2026-12-10）**：「創辦人」→「F.」、「執行專才鑽石」→「EDC」（創辦人執行專才鑽石 → F.EDC）。唯一一份＝`features/rank-short.ts` 的 `shortRank`，`sharerList`（教材列 `LessonMetaLine`）與 `sharerLine`（管理頁教材清單）都套用。**會員頭像右邊的獎銜標籤（個人資訊卡、留言、人物頁…）仍顯示完整名稱，不可套用。**測試：`apps/mobile/tests/rank-short.test.ts`。
+- **「全球獎銜」→「GAR」（杜杜龍 2026-12-10）**：加進同一份 `shortRank`（全球獎銜雙鑽石 → GAR 雙鑽石；全球獎銜創辦人執行專才鑽石 → GAR F.EDC）。課程「列表」（`ChapterList`）、教材列、管理頁教材清單自動一致；會員資料的獎銜上拉選單每個選項後面括號附簡稱（`rankWithShort`，例如「全球獎銜皇冠（GAR 皇冠）」）。之後要新增簡稱只改 `features/rank-short.ts` 一處，並補 `tests/rank-short.test.ts`。
 - **播放中／暫停／讀取中圖示也一樣大（杜杜龍 2026-12-10）**：教材列（`ChapterList`、`MaterialRow` 圖示版）正在播的那一列，`NowPlayingIcon` 傳 `size={LEAD_FACE}`，和大頭照、播放三角形同一個尺寸。
 
 ## 附件列的來源：迴紋針＋教材名稱、不加「」、強制一行（杜杜龍 2026-12-10）
