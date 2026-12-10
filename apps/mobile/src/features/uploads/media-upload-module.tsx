@@ -242,7 +242,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       alive = false;
     };
   }, [pickOpen, draft.kind, draft.ref, draft.audio]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 縮圖秒數（杜杜龍 2026-12-05）：「縮圖」分頁用的畫面；紅線停在喜歡的那一秒，按「使用當前封面」就記住（不存圖片），預設＝起始秒數＋20 秒。
+  // 縮圖秒數（杜杜龍 2026-12-05）：「縮圖」分頁用的畫面；紅線停在喜歡的那一秒，按「使用當前封面」就記住，伺服器在背景擷取那一秒存成固定縮圖；預設＝開始時間（沒有開始時間＝第 20 秒；杜杜龍 2026-12-10）。
   const [thumbSec, setThumbSec] = useState<number | null>(lesson?.thumbSecond ?? null);
   const saveThumb = (sec: number | null) =>
     lesson &&
@@ -267,10 +267,10 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           end={draft.end}
           onChange={(patch) => set(patch)}
           onUseCover={draft.kind === "mux" && lesson ? (sec) => void saveThumb(sec) : undefined}
-          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的）` : "預設（起始時間＋20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
+          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的）` : "預設（開始時間那一秒；沒設開始時間＝第 20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
         />
       ) : null}
-      {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（起始＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
+      {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（開始時間）" onPress={() => void saveThumb(null)} /> : null}
       {/* YouTube 沒有「使用當前封面」（杜杜龍 2026-12-08 回報找不到按鈕）：YouTube 不開放擷取影片畫面（2026-11-22 已移除 YouTube 抓封面），在同一個位置說明原因，避免以為功能壞了。 */}
       {draft.kind === "youtube" && canPick ? (
         <AppText variant="caption" tone="muted">

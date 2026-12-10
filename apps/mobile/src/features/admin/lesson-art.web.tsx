@@ -245,7 +245,7 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
   const isYt = media.type === "youtube";
   const lo = lesson.start ?? 0;
   const hi = lesson.end ?? lo + Math.max(60, (lesson.minutes || 10) * 60);
-  const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? lo + 20))); // 預設＝縮圖分頁用的畫面（起始秒數＋20 秒，或之前指定的秒數）
+  const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? (lo > 0 ? lo : 20)))); // 預設＝縮圖分頁用的畫面（之前指定的秒數；沒有＝開始時間，沒有開始時間＝第 20 秒；杜杜龍 2026-12-10）
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
@@ -391,7 +391,7 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
       ) : null}
       <View style={styles.buttons}>
         {isYt ? null : <Button variant="secondary" label="只記住這一秒當縮圖（不存圖片）" disabled={busy} onPress={() => saveSecond(Math.round(t))} />}
-        {!isYt && lesson.thumbSecond != null ? <Button variant="ghost" label="恢復預設（起始＋20 秒）" disabled={busy} onPress={() => saveSecond(null)} /> : null}
+        {!isYt && lesson.thumbSecond != null ? <Button variant="ghost" label="恢復預設（開始時間）" disabled={busy} onPress={() => saveSecond(null)} /> : null}
       </View>
       <View style={styles.buttons}>
         {isYt ? <Button variant="secondary" label="重新載入播放器" icon="refresh-outline" onPress={() => (setPlayerOk(false), setReload((n) => n + 1))} /> : null}

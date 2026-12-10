@@ -348,8 +348,10 @@ export type Lesson = {
   /** 分享者大頭照（人物照或已綁定會員的頭像；杜杜龍 2026-12-09：播放清單左側的播放圖示換成它）。沒有就不給。 */
   /** 勾了「主講」：同一門課只有一堂，課程顯示的主講人用這一堂的分享者（杜杜龍 2026-12-09）。 */ isLead?: boolean; sharerFace?: string; /** 這位分享者全部的人物照（兩張以上自動輪播，PersonAvatar）。 */ sharerFaceUrls?: string[];
   posterUrl?: string | null;
-  /** Mux 影片「縮圖」分頁用的畫面秒數（管理者指定；沒有＝預設起始秒數＋20 秒）。 */
+  /** 影片「縮圖」用的畫面秒數（管理者在剪輯時間軸指定；沒有＝起始時間，起始時間也沒有＝第 20 秒）。 */
   thumbSecond?: number;
+  /** 影片固定縮圖（杜杜龍 2026-12-10）：YouTube／Mux 有指定開始時間或縮圖秒數時，伺服器擷取那一秒的畫面存起來；沒上傳封面時 coverUrl 就是它，播放器背景也用它。 */
+  frameUrl?: string;
   /** 音檔人物照的原始完整照片與手動指定的顯示裁切範圍（原圖像素；杜杜龍 2026-12-04）。 */
   photoUrl?: string;
   photoCrop?: { x: number; y: number; w: number; h: number } | null;

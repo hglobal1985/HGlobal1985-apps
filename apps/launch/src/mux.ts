@@ -91,11 +91,12 @@ export async function muxThumbUrl(env: Env, playbackId: string, timeSeconds: num
 
 /** 影片某一秒的截圖（Mux 縮圖 API，簽名 JWT aud "t"）：管理員挑章節封面時用。回傳圖片位元組；金鑰未設定或 Mux 拒絕時回 null。 */
 export async function muxThumbnail(env: Env, playbackId: string, timeSeconds: number, width = 1280): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {
-  const token = await signToken(env, playbackId, "t", 300);
-  if (!token) return null;
   const t = Math.max(0, Math.round(timeSeconds * 1000) / 1000);
+  // 簽名播放的縮圖參數（time、width）一定要簽進 JWT，只放網址上 Mux 會忽略、回預設畫面（同 muxThumbUrl；2026-12-10 修正）。
+  const token = await signToken(env, playbackId, "t", 300, { time: String(t), width: String(Math.min(1920, Math.max(160, Math.round(width)))) });
+  if (!token) return null;
   try {
-    const res = await muxFetch(`https://image.mux.com/${encodeURIComponent(playbackId)}/thumbnail.jpg?time=${t}&width=${Math.min(1920, Math.max(160, Math.round(width)))}&token=${token}`, { signal: AbortSignal.timeout(10000) });
+    const res = await muxFetch(`https://image.mux.com/${encodeURIComponent(playbackId)}/thumbnail.jpg?token=${token}`, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return null;
     return { bytes: new Uint8Array(await res.arrayBuffer()), type: res.headers.get("content-type") ?? "image/jpeg" };
   } catch {

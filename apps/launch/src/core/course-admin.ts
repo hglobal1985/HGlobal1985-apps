@@ -355,7 +355,7 @@ export function parseCrop(raw: string | null): { x: number; y: number; w: number
     return null;
   }
 }
-export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
+export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, frame_key, poster_key, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
 
 /**
  * 某門課程對目前使用者的鎖定狀態（與課程頁 lockedAll 同一條規則）。連結區塊（品牌卡的「成交百寶箱」）與區塊照片，一律用「來源課程最新的報名資格設定」判斷（杜杜龍 2026-11-24）：
@@ -412,9 +412,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
     ctx.db
-      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
+      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, frame_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
       .bind(id)
-      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; is_lead: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
+      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; is_lead: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; frame_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
     s ? ctx.db.prepare("SELECT lesson_id FROM lesson_progress WHERE member_sub = ? AND course_id = ?").bind(s.sub, id).all<{ lesson_id: string }>() : Promise.resolve({ results: [] as { lesson_id: string }[] }),
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
@@ -579,9 +579,10 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       isLead: l.is_lead === 1,
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
-      // 章節／教材封面：手動上傳的優先；沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面。
-      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : ytThumbOf(l.media_type, l.media_ref),
-      ...(!linkCover.has(l.id) && ((!l.cover_key && ytThumbOf(l.media_type, l.media_ref)) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
+      // 章節／教材封面：手動上傳的優先；沒有且影片有指定開始時間＝固定縮圖（那一秒的畫面，lesson-frames.ts，杜杜龍 2026-12-10）；再沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面（Mux 由畫面另外補縮圖）。
+      coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : ytThumbOf(l.media_type, l.media_ref),
+      ...(!linkCover.has(l.id) && ((!l.cover_key && (l.frame_key || ytThumbOf(l.media_type, l.media_ref))) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
+      ...(l.frame_key ? { frameUrl: pubUrl(l.frame_key, 0) } : {}), // 播放器載入前的背景、系統播放卡片也用這張（不管有沒有上傳封面）
       ...(!linkCover.has(l.id) && l.media_type === "audio" && sharerCover.has(l.sharer) ? { sharerCover: true, sharerPhotoCount: sharerCover.get(l.sharer)!.length, ...(l.cover_key ? { ownCoverUrl: pubUrl(l.cover_key, l.art_version) } : {}) } : {}),
       ...(l.thumb_second != null ? { thumbSecond: l.thumb_second } : {}),
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,

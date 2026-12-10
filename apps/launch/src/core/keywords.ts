@@ -400,6 +400,8 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (cur.media_type === "audio" && type !== "audio" && cur.media_ref) await ctx.env.MEDIA?.delete(cur.media_ref).catch(() => undefined);
   // 換影片、改片長或裁切後，這門課的自動短片判斷立刻重算（手動改過的不動）。
   await syncAutoShorts(ctx.db, cur.course_id).catch(() => undefined);
+  // 換了影片或開始時間：影片固定縮圖馬上在背景重新擷取（lesson-frames.ts，杜杜龍 2026-12-10）。
+  if (ctx.defer && finalSets.some(([c]) => c === "media_type" || c === "media_ref" || c === "start_seconds")) ctx.defer(import("../lesson-frames.ts").then((m) => m.refreshFrames(ctx.env, { ids: [id] })).catch(() => undefined));
   const row = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
   return { ok: true, mediaType: row?.media_type, mediaRef: row?.media_ref };
 }

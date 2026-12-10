@@ -152,7 +152,7 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
   const mk = (n: number) => Array(n).fill("?").join(",");
   const recipeIds = results.filter((r) => r.kind === "recipe").map((r) => r.ref);
   type C = { id: string; title: string; status: string; cover_key: string | null; edm_key: string | null; art_version: number | null };
-  type L = { id: string; title: string; course_id: string; kind: string; cover_key: string | null; art_version: number | null };
+  type L = { id: string; title: string; course_id: string; kind: string; cover_key: string | null; frame_key: string | null; art_version: number | null };
   type RC = { id: string; title: string; status: string; thumb: string | null; cat: string | null };
   const recipes = recipeIds.length
     ? await db.prepare(`SELECT r.id, r.title, r.status, c.name AS cat, (SELECT m.r2_key FROM cover_media m WHERE m.owner_kind = 'course' AND m.owner_key = 'rcp:' || r.id AND m.kind = 'image' ORDER BY m.position LIMIT 1) AS thumb FROM recipes r LEFT JOIN recipe_categories c ON c.id = r.category_id WHERE r.id IN (${mk(recipeIds.length)})`).bind(...recipeIds).all<RC>()
@@ -160,7 +160,7 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
   const rMap = new Map(recipes.results.map((r) => [r.id, r]));
   const [courses, lessons] = await Promise.all([
     courseIds.length ? db.prepare(`SELECT id, title, status, cover_key, edm_key, art_version FROM courses WHERE id IN (${mk(courseIds.length)})`).bind(...courseIds).all<C>() : Promise.resolve({ results: [] as C[] }),
-    lessonIds.length ? db.prepare(`SELECT id, title, course_id, kind, cover_key, art_version FROM lessons WHERE id IN (${mk(lessonIds.length)})`).bind(...lessonIds).all<L>() : Promise.resolve({ results: [] as L[] }),
+    lessonIds.length ? db.prepare(`SELECT id, title, course_id, kind, cover_key, frame_key, art_version FROM lessons WHERE id IN (${mk(lessonIds.length)})`).bind(...lessonIds).all<L>() : Promise.resolve({ results: [] as L[] }),
   ]);
   const cMap = new Map(courses.results.map((c) => [c.id, c]));
   const lMap = new Map(lessons.results.map((l) => [l.id, l]));
@@ -173,7 +173,7 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
     if (r.kind === "lesson") {
       const l = lMap.get(r.ref);
       const c = cMap.get(l?.course_id ?? r.ref2);
-      return { ...r, ref2: l?.course_id ?? r.ref2, ...(l?.kind === "section" ? { block: true } : {}), title: l?.title ?? "已下架的內容", subtitle: c?.title ?? "", coverUrl: pub(l?.cover_key ?? c?.cover_key ?? c?.edm_key ?? null, l?.art_version ?? c?.art_version ?? 0), missing: !l || !live(c) };
+      return { ...r, ref2: l?.course_id ?? r.ref2, ...(l?.kind === "section" ? { block: true } : {}), title: l?.title ?? "已下架的內容", subtitle: c?.title ?? "", coverUrl: pub(l?.cover_key ?? l?.frame_key ?? c?.cover_key ?? c?.edm_key ?? null, l?.art_version ?? c?.art_version ?? 0) /* 影片固定縮圖排在上傳封面之後（杜杜龍 2026-12-10） */, missing: !l || !live(c) };
     }
     if (r.kind === "recipe") {
       const x = rMap.get(r.ref);

@@ -28,8 +28,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const lesson = await ctx.db.prepare("SELECT course_id, media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; media_ref: string | null }>();
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
       const files = await attachmentKeys(ctx.db, "lesson_id", id);
-      const lart = await ctx.db.prepare("SELECT cover_key, poster_key, photo_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null; photo_key: string | null }>();
-      files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key].filter((k): k is string => !!k));
+      const lart = await ctx.db.prepare("SELECT cover_key, poster_key, photo_key, frame_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null; photo_key: string | null; frame_key: string | null }>();
+      files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key, lart?.frame_key].filter((k): k is string => !!k));
       await ctx.db.batch([ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(id), audit(ctx.db, admin.sub, "lesson.delete", "lesson", id)]);
       await renumber(ctx.db, lesson.course_id);
       // 完整版影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
@@ -447,12 +447,14 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/lessons\/([\w-]+)\/thumb-second$/,
     async (ctx, [id]) => {
-      // 縮圖秒數（杜杜龍 2026-12-05）：只記一個數字（秒，可含小數到毫秒；不存圖片）；null＝恢復預設（起始秒數＋20 秒）。
+      // 縮圖秒數（杜杜龍 2026-12-05）：記一個數字（秒，可含小數到毫秒）；null＝恢復預設（開始時間，沒有開始時間＝第 20 秒；杜杜龍 2026-12-10）。
+      // 存好後在背景擷取那一秒的畫面，存成這支影片的固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）。
       await requireLessonManager(ctx, id);
       const body = await readJson<{ seconds?: unknown }>(ctx.req);
       const sec = body.seconds === null ? null : Number(body.seconds);
       if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 86400)) return fail(400, "invalid_time", "秒數不正確");
       await ctx.db.prepare("UPDATE lessons SET thumb_second = ? WHERE id = ?").bind(sec === null ? null : Math.round(sec * 1000) / 1000, id).run();
+      if (ctx.defer) ctx.defer(import("../lesson-frames.ts").then((m) => m.refreshFrames(ctx.env, { ids: [id] })).catch(() => undefined));
       return { ok: true };
     },
   ],
