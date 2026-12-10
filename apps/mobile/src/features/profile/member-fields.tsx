@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
-import { rankWithShort } from "@/features/rank-short";
+import { shortRank } from "@/features/rank-short";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
@@ -252,8 +252,8 @@ export function MemberFields({
 
   // 獎銜
   const rankNone = v.rank === "none";
-  const rankOpts: Opt[] = [{ key: "", label: "（未填）" }, ...rankOptions.filter((o) => o.value !== "none").map((o) => ({ key: o.value, label: rankWithShort(o.label) }))]; // 選單附英文簡稱（全球獎銜→GAR、創辦人→F.、執行專才鑽石→EDC）
-  const rankShown = rankNone ? "無" : v.rank ? rankOptions.find((o) => o.value === v.rank)?.label ?? v.rank : "（未填）";
+  const rankOpts: Opt[] = [{ key: "", label: "（未填）" }, ...rankOptions.filter((o) => o.value !== "none").map((o) => ({ key: o.value, label: shortRank(o.label) }))]; // 選單直接用英文簡稱取代中文全名（全球獎銜→GAR、創辦人→F.、執行專才鑽石→EDC）
+  const rankShown = rankNone ? "無" : v.rank ? shortRank(rankOptions.find((o) => o.value === v.rank)?.label ?? v.rank) : "（未填）";
   // 系統、中心
   const sysList = sysTerms.data ?? [];
   const sysVal = v.system.trim();
