@@ -1,4 +1,4 @@
-import { splitTitles, useRotating } from "@/lib/rotate";
+import { splitTitles } from "@/lib/rotate";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import type { Member } from "@/api/client";
@@ -47,7 +47,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
  * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
  */
-export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle, titleMode = "rotate" }: { /** 職稱顯示方式（杜杜龍 2026-12-10）：all＝完整列出所有職稱（本人資訊卡：「我」頁、我的清單…，用 SelfInfoCard）；rotate＝多個職稱 1 秒輪播一個（別人的資訊卡）。 */ titleMode?: "all" | "rotate"; /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（「認識他」頁，杜杜龍 2026-12-10）：放在名字下一排資訊行的最前面，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事（彈出他所有大頭照的小視窗）。 */ onAvatarPress?: () => void }) {
+export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle }: { /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事（彈出他所有大頭照的小視窗）。 */ onAvatarPress?: () => void }) {
   const { c, scheme } = useTheme();
   // 換了新大頭照（網址變了）要重新嘗試載入，所以「載入失敗」記的是哪一個網址。
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -70,13 +70,11 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const k = UI_SCALE * elderTextScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
   // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
-  // 職稱有多個時獨立一行（第二行），年資・會員編號・中心換到第三行（杜杜龍 2026-12-10）；只有一個職稱就和它們同一行。
-  // 輪播模式（別人的資訊卡，杜杜龍 2026-12-10）：多個職稱 1 秒換一個，放在資訊行最前面；完整模式（本人）：多個職稱獨立一行全部列出。
+  // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的清單、首頁、至尊模式、「認識他」頁都一樣）：
+  // 第一行 名字＋獎銜；第二行「年資･會員編號･中心」強制一行（放不下自動縮字）；第三行 所有職稱，寫不下就在職稱之間自動換行，不截斷、不輪播。
   const titleList = splitTitles(jobTitle);
-  const rotating = useRotating(titleMode === "rotate" ? titleList : []);
-  const titleOwnLine = titleMode === "all" && titleList.length > 1;
-  const titleLine = titleOwnLine ? titleList.join("、") : "";
-  const info = [titleOwnLine ? "" : titleMode === "rotate" ? rotating : titleList[0] ?? "", memberInfoLine(member, true)].filter(Boolean).join(DOT);
+  const titleLine = titleList.join("、");
+  const info = memberInfoLine(member, true);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
@@ -153,12 +151,12 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       </AppText>
     </View>
   ) : null;
-  // 完整列出所有職稱（杜杜龍 2026-12-10）：字最小縮到 11，再放不下就在「、」之間換行（每個職稱不拆開），不截斷。
-  const titleFs = titleLine ? Math.max(11, fitFs(titleLine)) : 0;
+  // 第三行：完整列出所有職稱（杜杜龍 2026-12-10）：原本字級，放不下就在「、」之間換行（每個職稱盡量不拆開），不截斷。
+  const titleFs = baseFs;
   const titleText = titleLine ? (
     <View accessibilityRole="text" accessibilityLabel={titleLine} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: stacked ? "center" : "flex-start" }}>
       {titleList.map((t, i) => (
-        <AppText key={t} variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2 }}>
+        <AppText key={t} variant="caption" tone="muted" style={{ fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2 }}>
           {t}
           {i < titleList.length - 1 ? "、" : ""}
         </AppText>
@@ -173,7 +171,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     </View>
   ) : null;
   const avatarSheet = sheet ? <AvatarSheet onClose={() => setSheet(false)} /> : null;
-  const label = `${shownName}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}`;
+  const label = `${shownName}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}${titleLine ? `，${titleLine}` : ""}`;
   if (stacked) {
     // 有獎章時（杜杜龍 2026-11-24）：姓名字體縮小一點，獎章放在右邊、高度與頭像一樣大。
     const hasBadge = !!member.rankBadge;
@@ -185,8 +183,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
             {shownName}
           </AppText>
           {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
-          {titleText}
           {infoText}
+          {titleText}
         </Pressable>
         {hasBadge ? (
           // 獎章放大用 transform（不佔版面），列高只等於頭像高度，上下不留大片空白（杜杜龍 2026-11-24）。
@@ -220,8 +218,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
             </AppText>
           </View>
         </View>
-        {titleText}
         {infoText}
+        {titleText}
       </Pressable>
       {/* 獎章放在最右邊（杜杜龍 2026-12-07 預覽圖） */}
       {/* 獎章區也算「名字區塊」：點了和點名字一樣（編輯基本資料，杜杜龍 2026-12-10）。 */}
