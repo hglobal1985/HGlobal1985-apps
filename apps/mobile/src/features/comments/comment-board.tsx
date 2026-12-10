@@ -298,64 +298,54 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
   const center = cm.authorCenter ? centerTitle(cm.authorCenter) : "";
   const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
   const name = `${cm.authorName}${cm.guest ? "（訪客）" : ""}${cm.mine ? "（我）" : ""}`;
-  // 杜杜龍 2026-12-10 版面：第一行＝姓名・中心（在頭像上方，不顯示獎銜文字，獎銜看頭像下的獎章）；
-  // 頭像右邊依序：留言附上的影片（第二行）→ 留言內容 → 讚、回覆…日期、旗子。所有字一樣大（callout）、行高一樣緊密（CM_LINE）。
+  const colW = isReply ? CM_COL_REPLY : CM_COL;
+  // 杜杜龍 2026-12-10 版面：左右兩欄。左欄由上到下：姓名、中心、照片、獎銜獎章（不顯示獎銜文字）；
+  // 右欄：留言附上的影片 → 留言內容 → 讚、回覆…日期、旗子。所有字一樣大（callout）、行高一樣緊密（CM_LINE）。
   return (
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
-      <NameCenter
-        name={
-          cm.authorSharer ? (
-            // 留言者是分享者：點名字冒出「認識他」（浮在名字右邊暫時蓋住，不改排版）。
-            <View style={{ flexShrink: 0, zIndex: 2 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle}>
-                <AppText variant="callout" style={[styles.line, { fontWeight: "800" }]} numberOfLines={1}>
-                  {name}
-                </AppText>
-              </Pressable>
-              {know.open ? (
-                <View style={styles.floatChip}>
-                  <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
-                </View>
-              ) : null}
-            </View>
-          ) : (
-            <AppText variant="callout" style={[styles.line, { fontWeight: "800", flexShrink: 0 }]} numberOfLines={1}>
-              {name}
-            </AppText>
-          )
-        }
-        center={center}
-        hidden={cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
-      />
-      <View style={styles.rowBody}>
-        {/* 頭像欄寬不變（主留言 32、回覆 26）；頭像放大 12，平均伸進左右留白（杜杜龍 2026-12-10）。 */}
-        <View style={[styles.avatarCol, { width: isReply ? 26 : 32 }]}>
-          <Avatar uri={cm.authorAvatar} name={cm.authorName} size={(isReply ? 26 : 32) + 12} />
-          {/* 頭像正下方：獎銜的獎章，刻意和照片稍微重疊（往上 8）。 */}
-          {cm.authorBadge ? <View style={{ marginTop: -8 }}><StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /></View> : null}
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
-          <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
-            <Body cm={cm} lines={long && !open ? 4 : undefined} />
-            {long && !open ? (
-              <AppText variant="callout" style={[styles.line, { color: c.accentText, fontWeight: "700" }]}>
-                …展開
-              </AppText>
+      <View style={[styles.leftCol, { width: colW }]}>
+        {cm.authorSharer ? (
+          // 留言者是分享者：點名字冒出「認識他」（浮起來暫時蓋住右邊，不改排版）。
+          <View style={{ alignSelf: "stretch", zIndex: 3 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle}>
+              <FitLine text={name} width={colW} bold />
+            </Pressable>
+            {know.open ? (
+              <View style={styles.floatChipBelow}>
+                <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
+              </View>
             ) : null}
-          </Pressable>
-          <View style={styles.actions}>
-            {cm.hidden ? null : <LikeAct cm={cm} />}
-            {onReply ? <Act label="回覆" onPress={onReply} /> : null}
-            {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
-            {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
-            {/* 日期時間放在旗子的左邊（杜杜龍 2026-12-10）。 */}
-            <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.line, { marginLeft: 4, marginRight: 2, flexShrink: 1 }]}>
-              {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
-            </AppText>
-            {/* 「更多」鈕＝旗子圖案（杜杜龍 2026-12-10 選第 16 號；同日改小成 13）。 */}
-            {onMore ? <Act label="" icon="flag-outline" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
           </View>
+        ) : (
+          <FitLine text={name} width={colW} bold />
+        )}
+        {center ? <FitLine text={center} width={colW} muted /> : null}
+        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 38 : 44} />
+        {/* 照片正下方：獎銜的獎章，刻意和照片稍微重疊（往上 8）。 */}
+        {cm.authorBadge ? <View style={{ marginTop: -8 }}><StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /></View> : null}
+        {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
+        <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
+          <Body cm={cm} lines={long && !open ? 4 : undefined} />
+          {long && !open ? (
+            <AppText variant="callout" style={[styles.line, { color: c.accentText, fontWeight: "700" }]}>
+              …展開
+            </AppText>
+          ) : null}
+        </Pressable>
+        <View style={styles.actions}>
+          {cm.hidden ? null : <LikeAct cm={cm} />}
+          {onReply ? <Act label="回覆" onPress={onReply} /> : null}
+          {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
+          {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
+          {/* 日期時間放在旗子的左邊（杜杜龍 2026-12-10）。 */}
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.line, { marginLeft: 4, marginRight: 2, flexShrink: 1 }]}>
+            {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
+          </AppText>
+          {/* 「更多」鈕＝旗子圖案（杜杜龍 2026-12-10 選第 16 號；同日改小成 13）。 */}
+          {onMore ? <Act label="" icon="flag-outline" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
         </View>
       </View>
     </View>
@@ -363,34 +353,24 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
 }
 
 /**
- * 留言第一行「姓名・中心」（杜杜龍 2026-12-10）：在頭像上方，強制一行；中心字太多先縮小字（最小 10），還放不下才「…」。姓名不縮。
+ * 左欄的一行字（姓名、中心）（杜杜龍 2026-12-10）：強制一行、置中；字太多先縮小（最小 10），還放不下才「…」。
  */
-function NameCenter({ name, center, hidden }: { name: ReactNode; center: string; hidden: ReactNode }) {
-  const [rowW, setRowW] = useState(0);
-  const [usedW, setUsedW] = useState(0);
+function FitLine({ text, width, bold, muted }: { text: string; width: number; bold?: boolean; muted?: boolean }) {
   const [need, setNeed] = useState(0);
-  const base = typo.callout.fontSize;
-  const room = rowW > 0 ? rowW - usedW - 2 : 0;
-  const size = room > 0 && need > room ? Math.max(10, Math.floor(((base * room) / need) * 10) / 10) : base;
+  const base = CM_FONT;
+  const size = need > width ? Math.max(10, Math.floor(((base * width) / need) * 10) / 10) : base;
+  const look = [styles.line, bold ? { fontWeight: "800" as const } : null];
   return (
-    <View style={styles.nameLine} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
-      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 6, zIndex: 2 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
-        {name}
-        {hidden}
+    <View style={{ width, alignItems: "center" }}>
+      <AppText variant="callout" tone={muted ? "muted" : "default"} numberOfLines={1} style={[look, { fontSize: size, maxWidth: width }]}>
+        {text}
+      </AppText>
+      {/* 量原本字級要多寬（看不到、不佔位置）。 */}
+      <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <AppText variant="callout" numberOfLines={1} style={look} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
+          {text}
+        </AppText>
       </View>
-      {center ? (
-        <View style={{ flexShrink: 1, minWidth: 0, marginLeft: 2, justifyContent: "center" }}>
-          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.line, { fontSize: size }]}>
-            {`·${center}`}
-          </AppText>
-          {/* 量中心原本字級要多寬（看不到、不佔位置）。 */}
-          <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <AppText variant="callout" numberOfLines={1} style={styles.line} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
-              {`·${center}`}
-            </AppText>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -658,6 +638,9 @@ const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wo
 /** 留言區統一字級、行高（callout 14／20）。 */
 const CM_FONT = typo.callout.fontSize;
 const CM_LINE = typo.callout.lineHeight;
+/** 左欄寬度（主留言／回覆）。 */
+const CM_COL = 64;
+const CM_COL_REPLY = 56;
 
 const styles = StyleSheet.create({
   like: { flexDirection: "row", alignItems: "center", gap: 3 },
@@ -665,19 +648,17 @@ const styles = StyleSheet.create({
   // 不佔位置（寬高 0），裡面的膠囊浮在名字右邊、垂直置中蓋住後面的字（杜杜龍 2026-12-10：觸發時不改變排版）。
   inlineChip: { width: 0, height: 0, overflow: "visible", ...(Platform.OS === "web" ? ({ verticalAlign: "middle", display: "inline-flex" } as object) : {}) },
   inlineChipFloat: { position: "absolute", left: 4, top: -9, zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
-  // 名字旁的「認識他」：浮在名字右邊，蓋住獎銜小字，不推動排版。
-  floatChip: { position: "absolute", left: "100%", marginLeft: 6, top: 0, bottom: 0, justifyContent: "center", zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
   box: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 2 },
   thread: { paddingVertical: 4 },
-  row: { paddingVertical: 4, paddingHorizontal: 2 },
-  rowBody: { flexDirection: "row", gap: space.sm },
+  row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
+  // 左欄：姓名、中心、照片、獎章（由上到下置中）。
+  leftCol: { alignItems: "center" },
+  floatChipBelow: { position: "absolute", top: "100%", left: 0, zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
   // 留言區每一行同樣的字級與行高（杜杜龍 2026-12-10：字全部一樣大、行距緊密一樣高）。
   line: { fontSize: CM_FONT, lineHeight: CM_LINE },
   measure: { position: "absolute", left: 0, top: 0, width: 2000, flexDirection: "row", opacity: 0 },
   replyRow: { marginLeft: 40 },
-  avatarCol: { alignItems: "center" },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
-  nameLine: { flexDirection: "row", flexWrap: "nowrap", alignItems: "center", marginBottom: 1 },
   // 動作列一律一行（杜杜龍 2026-12-10：按讚後「刪除」被擠到第二行）：按鈕左右留白縮小，放不下時只縮時間文字。
   actions: { flexDirection: "row", flexWrap: "nowrap", alignItems: "center", columnGap: 0 },
   act: { minHeight: CM_LINE, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 5, justifyContent: "center", flexShrink: 0 },
