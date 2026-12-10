@@ -191,6 +191,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
       // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只回給本人、不保存；換過大頭照就不再顯示相機小圖示。
       if (card) {
+        // 記下編號是不是本人自己輸入的（只存是／否；「認識他」頁別人看時才知道要不要顯示，杜杜龍 2026-12-10）。
+        const own = card.memberNo ? 1 : 0;
+        const mark = ctx.db.prepare("UPDATE member_profiles SET number_own = ?1 WHERE sub = ?2 AND number_own IS NOT ?1").bind(own, s.sub).run().catch(() => undefined);
+        if (ctx.defer) ctx.defer(mark);
+        else await mark;
         member.memberNo = card.memberNo || null;
         member.joinDate = card.joinDate || null;
       }

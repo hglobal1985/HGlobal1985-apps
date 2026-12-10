@@ -289,6 +289,7 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
       const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
       const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
       out = parseJobTitle(m?.fields?.job_title);
+      memo.set(`jtall:${sub}`, { value: parseJobTitles(m?.fields?.job_title), until: Date.now() + 600_000 });
       ttl = 600_000;
     }
   } catch {
@@ -529,6 +530,17 @@ export async function lookupMemberCard(secret: string | undefined, sub: string):
 }
 
 /** 頭銜欄位（job_title，多項標籤）取第一個。 */
+/** 全部職稱（「認識他」頁用，杜杜龍 2026-12-10：多個職稱獨立一行），用「、」接起來。 */
+function parseJobTitles(v: unknown): string {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,，、]/) : [];
+  return [...new Set(list.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 50)))].slice(0, 10).join("、");
+}
+/** 已綁定會員在中央的全部職稱（「、」隔開）；只放記憶體。 */
+export async function lookupSharerTitles(secret: string | undefined, sub: string): Promise<string> {
+  const first = await lookupSharerTitle(secret, sub);
+  const all = memo.get(`jtall:${sub}`);
+  return all && all.until > Date.now() && all.value ? (all.value as string) : first;
+}
 function parseJobTitle(v: unknown): string {
   const first = Array.isArray(v) ? v.find((x) => typeof x === "string" && x.trim()) : typeof v === "string" ? v.split(/[,，、]/).find((x) => x.trim()) : "";
   return typeof first === "string" ? first.trim().slice(0, 50) : "";
@@ -603,7 +615,10 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
       const m = got.get(id);
       if (f === "rank") {
         if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
-      } else if (f === "job_title") memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
+      } else if (f === "job_title") {
+        memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
+        memo.set(`jtall:${id}`, { value: parseJobTitles(m?.fields?.job_title), until });
+      }
       else if (f === "join_date") {
         const v = m?.fields?.join_date;
         memo.set(`jd:${id}`, { value: typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "", until });

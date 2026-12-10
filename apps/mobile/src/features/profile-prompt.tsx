@@ -216,6 +216,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   /** 一欄由上往下排（至尊模式頁，字放大後三欄橫排會被擠爛）；上拉選單版維持原本的緊湊三欄。 */
   const stack = inline;
   const bwWarn = useBorderW(2);
+  const bwIn = useBorderW(1);
   const { c } = useTheme();
   const { height: winH, width: winW } = useWindowDimensions();
   const typing = useTyping() && !inline; // 上拉面板打字時：收起推播列與「關閉／儲存」，把高度讓給表單（杜杜龍 2026-12-03 方案 A）
@@ -274,14 +275,26 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 中央先列出已註冊、獎銜已審核的會員名字（上手白金與會後會小組＝白金以上、上手鑽石＝鑽石以上），再接關聯詞；名單不自己組、不保存（串接指令 2026-12-08.1）。
   const [uplineFocus, setUplineFocus] = useState<UpKey | null>(null);
   // 職稱（杜杜龍 2026-12-10）：中央 job_title 詞庫的關聯詞；可以填好幾個（「、」或逗號隔開），關聯詞照最後一個在打的字找，點選就換掉最後一個。
+  // 2026-12-10 再改：一個框裡放多個職稱標籤（每個有 ✕ 可移除），後面接著打字；打到逗號、頓號、空白或按完成就變成一個標籤，也可以點關聯詞新增。
+  // vals.job_title＝標籤＋還在打的字，用「、」接起來（沒按完成也會一起存）。
   const [jtFocus, setJtFocus] = useState(false);
-  const jtParts = vals.job_title.split(/[,，、]/);
-  const jtSug = useSuggestions(jtParts[jtParts.length - 1] ?? "", "job_title", jtFocus, true);
-  const pickJt = (x: string) => {
-    const head = jtParts.slice(0, -1).map((t) => t.trim()).filter(Boolean);
-    set("job_title")([...head, x].join("、"));
-    setJtFocus(false);
+  const [jtDraft, setJtDraft] = useState("");
+  useEffect(() => setJtDraft(""), [data]);
+  const jtAll = vals.job_title.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
+  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
+  const setJt = (chips: string[], draft: string) => {
+    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtDraft(draft);
+    set("job_title")([...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、"));
   };
+  const typeJt = (t: string) => {
+    const parts = t.split(/[,，、;；\s]+/);
+    const rest = parts.pop() ?? "";
+    setJt([...jtChips, ...parts], rest.slice(0, 50));
+  };
+  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus, true).filter((x) => !jtChips.includes(x));
+  const pickJt = (x: string) => setJt([...jtChips, x], "");
+  const [nameRowW, setNameRowW] = useState(0);
   // 建議清單照中央（串接指令 2026-12-09.8）：伺服器依 field-definitions 的 suggest 決定詞庫（會後會小組＝上手白金的詞庫）；
   // 「較低欄位也建議較高詞庫的名字、同名只放最高一邊」由中央處理，App 不再自己合併上手鑽石的詞庫、不去重。
   const platSug = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
@@ -577,21 +590,57 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
               {stack || typing ? null : <PushSwitchRow banner compact />}
               {/* 真實姓名（左）＋會員編號（右）同一列；勾了「非 Amway 會員」只剩真實姓名（杜杜龍 2026-12-03）。 */}
               <View style={[styles.amwayCard, { zIndex: openKey || uplineFocus ? 500 : 5 }, inline ? { padding: 0 } : { backgroundColor: c.surfaceMuted }]}>
-                <View style={stack ? { gap: space.sm } : { flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-                  <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                {/* 真實姓名（左，比一半窄 5 個字）＋職稱（右，其餘空間）同一列（杜杜龍 2026-12-10）；職稱不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示。 */}
+                <View onLayout={(e) => setNameRowW(Math.floor(e.nativeEvent.layout.width))} style={stack ? { gap: space.sm } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 3 }}>
+                  <View style={stack ? { width: "100%" } : nameRowW ? { width: Math.max(90, Math.floor((nameRowW - 8) / 2) - 5 * 12) } : { flex: 1, minWidth: 0 }}>
                     <Row fixed anchor={"legal_name"} bad={showBad && missing.includes("legal_name")}>
                       <Label text="真實姓名" fit />
                       <Input value={vals.legal_name} onChange={set("legal_name")} />
                     </Row>
                   </View>
-                  {amway ? (
-                    <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
-                      <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
-                        <Label text="會員編號" />
-                        <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入數字" />
-                      </Row>
-                    </View>
-                  ) : null}
+                  <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                    <Row fixed anchor="job_title">
+                      <Label text="職稱" />
+                      <View style={[styles.input, { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, paddingHorizontal: 6, borderColor: jtFocus ? c.accentText : c.border, borderWidth: bwIn, backgroundColor: c.surface }, stack ? { paddingVertical: 6 } : { minHeight: 32, paddingVertical: 3 }]}>
+                        {jtChips.map((t) => (
+                          <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
+                            <AppText numberOfLines={1} style={{ fontSize: stack ? 15 : 12, lineHeight: stack ? 20 : 16, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</AppText>
+                            {readOnly ? null : (
+                              <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
+                                <Icon name="close" size={stack ? 18 : 14} color={c.accentText} />
+                              </Pressable>
+                            )}
+                          </View>
+                        ))}
+                        <TextInput
+                          value={jtDraft}
+                          onChangeText={typeJt}
+                          onFocus={() => setJtFocus(true)}
+                          onBlur={() => setTimeout(() => setJtFocus(false), 250)}
+                          onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
+                          blurOnSubmit={false}
+                          editable={!readOnly}
+                          placeholder={jtChips.length ? "" : "輸入或點選"}
+                          placeholderTextColor={c.textMuted}
+                          accessibilityLabel="新增職稱"
+                          autoCorrect={false}
+                          returnKeyType="done"
+                          style={{ flexGrow: 1, flexBasis: 60, minWidth: 60, color: c.text, fontSize: stack ? 16 : 12, paddingVertical: 2, outlineStyle: "none" } as never}
+                        />
+                      </View>
+                    </Row>
+                    {jtFocus && jtSug.length ? (
+                      <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
+                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 150 }}>
+                          {jtSug.map((x) => (
+                            <Pressable key={x} onPress={() => pickJt(x)} accessibilityRole="button" accessibilityLabel={`新增職稱 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
+                              <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12, lineHeight: 16 }}>{x}</AppText>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
                 {/* 「非 Amway 會員」勾勾（杜杜龍 2026-12-03；2026-12-10 改靠右對齊，取代「我是 Amway 會員」）：預設不勾＝Amway 欄位直接顯示；勾了＝非會員，只剩真實姓名；隨時可改。取消 Amway 會讓中央把會員編號換回原本固定的那一組。 */}
                 <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: stack ? FIELD_H : 28, alignSelf: "flex-end" }]}>
@@ -600,6 +649,16 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 </Pressable>
                 {amway ? (
                   <>
+                    {/* 非 Amway 會員下方第一列：會員編號＋加入年份（杜杜龍 2026-12-10）。 */}
+                    <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: jdOpen ? 100 : 2 }}>
+                      <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                        <Row fixed anchor={"member_number"} bad={showBad && missing.includes("member_number")}>
+                          <Label text="會員編號" />
+                          <Input value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入數字" />
+                        </Row>
+                      </View>
+                      <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>{joinDateRow}</View>
+                    </View>
                     {/* 上手白金｜上手鑽石並排；下一列會後會小組白金領導人（杜杜龍 2026-12-08：必填，預設同上手白金，可勾「無」「不固定」）。點進欄位就列出會員名字與關聯詞可點選。 */}
                     {([["upline_platinum", "upline_diamond"], ["after_meeting_group"]] as UpKey[][]).map((row) => (
                     <View key={row.join()} style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: 1 }}>
@@ -690,27 +749,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                     {!sysCol.other && cenCol.other ? <Input value={vals.education_center} onChange={set("education_center")} placeholder="中心：請輸入自訂內容" /> : null}
                   </>
                 ) : null}
-                {/* 職稱＋加入年份同一列（杜杜龍 2026-12-10）；職稱不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示（那時只有職稱）。 */}
-                <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: jdOpen ? 100 : 2 }}>
-                  <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
-                    <Row fixed anchor="job_title">
-                      <Label text="職稱" />
-                      <SuggestField value={vals.job_title} onChange={set("job_title")} onFocusChange={setJtFocus} accessibilityLabel="職稱" placeholder="例如：講師、經理" inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
-                    </Row>
-                    {jtFocus && jtSug.length ? (
-                      <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
-                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 150 }}>
-                          {jtSug.map((x) => (
-                            <Pressable key={x} onPress={() => pickJt(x)} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
-                              <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12, lineHeight: 16 }}>{x}</AppText>
-                            </Pressable>
-                          ))}
-                        </ScrollView>
-                      </View>
-                    ) : null}
-                  </View>
-                  {amway ? <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>{joinDateRow}</View> : null}
-                </View>
               </View>
             </View>
             </CompactForm.Provider>
@@ -790,6 +828,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: space.sm },
   labelRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 24 },
   req: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1, justifyContent: "center" },
+  jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },
   input: { minHeight: FIELD_H, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16 },
   none: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 28, minWidth: 48 },
   dropdown: { position: "absolute", left: 0, right: 0, borderWidth: 1, borderRadius: radius.md, zIndex: 60, overflow: "hidden" },

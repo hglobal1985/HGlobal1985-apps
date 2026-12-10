@@ -233,10 +233,11 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
+            {/* 按編輯時保留原本顯示的名字，不要變空白（杜杜龍 2026-12-10）；沒改就離開，不算修改。 */}
             {editName ? (
-              <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => setEditName(false)} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
+              <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => (!start.legal && v.legal.trim() === (member.name ?? "").trim() ? set("legal")("") : null, setEditName(false))} autoFocus selectTextOnFocus={false} placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
             ) : (
-              <Pressable onPress={() => setEditName(true)} accessibilityRole="button" accessibilityLabel="修改真實姓名" style={styles.nameTap}>
+              <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" style={styles.nameTap}>
                 <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {main}
                   {nick ? <AppText variant="callout" tone="muted">{`（${nick}）`}</AppText> : null}
