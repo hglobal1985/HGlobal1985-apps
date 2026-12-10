@@ -36,13 +36,14 @@ export const SORT_GROUP_INFO: Record<SortGroup, { title: string; hint: string }>
   ineligible_started: { title: "不符合資格・已開課", hint: "獎銜不符、已開始或沒有日期" },
 };
 
-/** 中心頁的四個分類標籤（「檔案」有內容才自動出現，排在「重播」後面，不在這裡設定）。 */
+/** 中心頁的分類標籤（「附件」有內容才自動出現，排在「重播」後面；2026-12-10「檔案」改名「附件」）。 */
 export const CENTER_TAB_KEYS = ["schedule", "album", "list", "files", "photos"] as const;
 export type CenterTabKey = (typeof CENTER_TAB_KEYS)[number];
-export const CENTER_TAB_DEFAULT_LABEL: Record<CenterTabKey, string> = { schedule: "課表", album: "EDM", list: "重播", files: "檔案", photos: "相簿" };
+export const CENTER_TAB_DEFAULT_LABEL: Record<CenterTabKey, string> = { schedule: "課表", album: "EDM", list: "重播", files: "附件", photos: "相簿" };
 export type CenterTabSetting = { key: CenterTabKey; label: string; hidden: boolean };
 export const DEFAULT_CENTER_TABS: CenterTabSetting[] = CENTER_TAB_KEYS.map((key) => ({ key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false }));
-/** 整理成完整的五個（課表／EDM／重播／檔案／相簿；缺的補在後面、名稱空白用預設、最多 8 個字）；全部隱藏時至少留第一個。 */
+/** 整理成完整的五個（課表／EDM／重播／附件／相簿；缺的補在後面、名稱空白用預設、最多 8 個字）；全部隱藏時至少留第一個。
+ * 「檔案」全站改名「附件」（杜杜龍 2026-12-10）：以前存下來的預設名稱「檔案」自動換成「附件」。 */
 export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
   const list = Array.isArray(v) ? (v as Partial<CenterTabSetting>[]) : [];
   const seen = new Set<string>();
@@ -51,9 +52,10 @@ export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
     const key = x?.key as CenterTabKey;
     if (!(CENTER_TAB_KEYS as readonly string[]).includes(key) || seen.has(key)) continue;
     seen.add(key);
-    out.push({ key, label: String(x.label ?? "").trim().slice(0, 8) || CENTER_TAB_DEFAULT_LABEL[key], hidden: x.hidden === true });
+    const label = String(x.label ?? "").trim().slice(0, 8);
+    out.push({ key, label: (key === "files" && label === "檔案" ? "" : label) || CENTER_TAB_DEFAULT_LABEL[key], hidden: x.hidden === true });
   }
-  // 缺的補上：「檔案」（杜杜龍 2026-12-09 加進設定）預設接在「重播」後面，其他缺的補在最後。
+  // 缺的補上：「附件」（杜杜龍 2026-12-09 加進設定，當時叫「檔案」）預設接在「重播」後面，其他缺的補在最後。
   for (const key of CENTER_TAB_KEYS) {
     if (seen.has(key)) continue;
     const item = { key, label: CENTER_TAB_DEFAULT_LABEL[key], hidden: false };

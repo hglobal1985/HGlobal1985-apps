@@ -552,8 +552,12 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       // 改附件名稱。
       const admin = await managerVia(ctx, "SELECT course_id FROM lesson_extras WHERE id = ?", extraId, "附件");
       const body = await readJson<{ name?: unknown }>(ctx.req);
-      const name = cleanTitle(body.name);
+      let name = cleanTitle(body.name);
       if (!name) return fail(400, "name_required", "請輸入附件名稱");
+      // 上傳的檔案：名稱就是下載時的檔名，改名時沒寫副檔名就自動補上原本的（避免下載後打不開）。
+      const cur = await ctx.db.prepare("SELECT kind, name FROM lesson_extras WHERE id = ?").bind(extraId).first<{ kind: string; name: string }>();
+      const ext = cur?.kind === "file" ? (/\.[a-z0-9]{1,8}$/i.exec(cur.name)?.[0] ?? "") : "";
+      if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name = `${name}${ext}`.slice(0, 120);
       await ctx.db.batch([ctx.db.prepare("UPDATE lesson_extras SET name = ? WHERE id = ?").bind(name, extraId), audit(ctx.db, admin.sub, "lesson.extra_rename", "lesson_extra", extraId, name)]);
       return { ok: true };
     },

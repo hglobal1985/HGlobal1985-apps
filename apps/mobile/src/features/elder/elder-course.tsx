@@ -1,6 +1,9 @@
 import { FULL_ICON } from "@/features/courses/full-icon";
 import { markBlockStyle, markRow } from "@/features/courses/share-mark";
-import { DOWNLOAD_TAB, downloadItems, withoutDownloads } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, downloadItems, hasExtras } from "@/features/courses/download-tab";
+import { ExtraIcons, openExtra } from "@/features/courses/extra-icons";
+import { BrandIcon } from "@/ui/brand-icon";
+import { TYPE_INFO } from "@/features/link-types";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBorderW } from "@/lib/elder-mode";
 import { useEffect, useState, type ReactNode } from "react";
@@ -242,15 +245,17 @@ export function ElderCourse({
   const { c } = useTheme();
   const bw = useBorderW(2);
   const [tab, setTab] = useState<"learn" | "intro" | "download">(locked ? "intro" : "learn");
-  const viewCourse = withoutDownloads(course); // 學習／其他教材不顯示「下載」的教材，它們只放在「下載」標籤
+  const viewCourse = course; // 非影片教材在「上課」原地顯示，也同步列在「附件」標籤（杜杜龍 2026-12-10 取消原本的隱藏）
   const items = elderItems(viewCourse);
   const can = (l: Lesson) => !l.locked && (l.ready || !!l.linkUrl);
   const current = items.find((l) => l.id === playingId);
   const next = current ?? items.find((l) => can(l) && !l.completed) ?? null;
   const rest = items.filter((l) => l !== next);
-  const extras = elderExtras(viewCourse);
+
   const fullRows = elderFull(viewCourse);
-  const downloads = downloadItems(course); // 「下載」標籤（杜杜龍 2026-11-26，與超派模式共用 download-tab.tsx 的規則）：影片以外的檔案／連結
+  const downloads = downloadItems(course); // 「附件」標籤（杜杜龍 2026-11-26，與超派模式共用 download-tab.tsx 的規則）：影片以外的檔案／連結
+  const extraRows = course.lessons.filter(hasExtras).flatMap((l) => l.extras!.map((x) => ({ l, x }))); // 教材的附件（杜杜龍 2026-12-10）
+  const hasFiles = downloads.length > 0 || extraRows.length > 0;
   // 區塊（清單卡的「區塊 > 教材」，杜杜龍 2026-11-24：至尊模式也要顯示、預設收起）：區塊底下的教材＝排在它後面、下一個區塊之前；超派模式 `lesson-list.tsx` 同一規則。
   // 套裝課程（區塊裡放的是「章節」而不是教材，例如系統複製：第一堂～第六堂）：和超派模式課程頁同一規則（[id].tsx 的 pkgBlocks），
   // 從第一個區塊起，放進區塊的章節當成教材列；否則區塊清單是空的、整頁一片空白（杜杜龍 2026-12-06 回報至尊模式看不到內容）。
@@ -259,6 +264,8 @@ export function ElderCourse({
   const inBlockChapters = new Set(firstSec >= 0 ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
   const blockCourse: CourseDetail = firstSec >= 0 ? { ...viewCourse, lessons: viewCourse.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : viewCourse;
   const blockMode = blockCourse.lessons.some((l) => l.section);
+  // 有區塊時教材已經都列在區塊清單裡（區塊前面的教材＋各區塊），不再另列「其他教材」，避免同一個教材出現兩次（杜杜龍 2026-12-10）。
+  const extras = blockMode ? [] : elderExtras(viewCourse);
   const blocks = splitBlocks(blockCourse, (l) => l.ready || !!l.linkUrl);
   const ordered = [...(next ? [next] : []), ...rest.filter((l) => !l.completed), ...rest.filter((l) => l.completed)];
   const word = items.some((l) => !l.material) ? "課" : "部";
@@ -275,7 +282,7 @@ export function ElderCourse({
           {(
             [
               { key: "learn", label: "上課", icon: "play" },
-              ...(downloads.length ? ([{ key: "download", label: DOWNLOAD_TAB.label, icon: "download" }] as const) : []),
+              ...(hasFiles ? ([{ key: "download", label: DOWNLOAD_TAB.label, icon: "download" }] as const) : []),
               { key: "intro", label: "介紹", icon: "book" },
             ] as const
           ).map((t) => {
@@ -291,8 +298,11 @@ export function ElderCourse({
           })}
         </View>
         {message}
-        {tab === "download" && downloads.length ? (
-          downloads.map((l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={false} onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)
+        {tab === "download" && hasFiles ? (
+          <>
+            {downloads.map((l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={false} hideExtras onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)}
+            {extraRows.map(({ l, x }) => <ElderExtraRow key={x.id} lessonTitle={l.title} extra={x} />)}
+          </>
         ) : tab === "learn" || tab === "download" ? (
           <>
             {!items.length && !blocks.lead.length && !blocks.blocks.length ? <NoticeBox text="課程內容準備中，敬請期待。" /> : null}
@@ -381,7 +391,24 @@ function InfoLine({ icon, text, strong }: { icon: "person" | "list" | "calendar"
  * 正在播放的整列換成綠底白字、右側播放圖示有動畫（NowPlayingIcon）；下一課淡綠底；已上完的淡色打勾；鎖住的顯示鎖頭。
  * 第二行：時間長度，右邊接日期（同一種文字格式，杜杜龍 2026-11-25）。
  */
-function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showDate?: boolean; lesson: Lesson; highlight: boolean; playing: boolean; onPress: () => void }) {
+/** 至尊模式「附件」標籤的一個附件（杜杜龍 2026-12-10）：大圖示＋附件名稱＋屬於哪個教材，按一下下載或開新視窗。 */
+function ElderExtraRow({ lessonTitle, extra }: { lessonTitle: string; extra: NonNullable<Lesson["extras"]>[number] }) {
+  const { c } = useTheme();
+  const circle = Math.round(44 * UI_SCALE);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`附件：${extra.name}，${extra.kind === "file" ? "按一下下載" : "按一下開啟"}`} onPress={() => openExtra(extra)} style={({ pressed }) => [styles.row, { borderBottomColor: c.border }, pressed && { opacity: 0.8 }]}>
+      <View style={{ width: circle, height: circle, alignItems: "center", justifyContent: "center" }}>
+        <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={36} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="headline">{extra.name}</AppText>
+        <AppText variant="callout" tone="muted">{`「${lessonTitle}」的附件・${extra.kind === "file" ? "按一下下載" : "按一下開啟"}`}</AppText>
+      </View>
+    </Pressable>
+  );
+}
+
+function LessonRow({ lesson: l, showDate, highlight, playing, onPress, hideExtras }: { showDate?: boolean; lesson: Lesson; highlight: boolean; playing: boolean; onPress: () => void; /** 不顯示附件小圖示（「附件」標籤裡附件已各自一列）。 */ hideExtras?: boolean }) {
   const { c } = useTheme();
   const circle = Math.round(44 * UI_SCALE);
   const link = !!l.linkType && !l.full && !!l.linkUrl;
@@ -427,6 +454,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress }: { showD
             {date ? <AppText variant="callout" style={{ color: sub }}>{date}</AppText> : null}
           </View>
         ) : null}
+        {hideExtras ? null : <ExtraIcons lesson={l} />}
       </View>
       {l.locked ? (
         <Ionicons name="lock-closed" size={26} color={on ? c.textOnAccent : c.textMuted} />

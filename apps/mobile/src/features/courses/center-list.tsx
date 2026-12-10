@@ -71,20 +71,23 @@ const styles = StyleSheet.create({
   thumb: { width: 56, height: 36, borderRadius: 6, overflow: "hidden", backgroundColor: "#fff" },
 });
 
-/** 中心頁「列表」「檔案」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：只放在「檔案」分頁（杜杜龍 2026-12-08）。 */ download?: boolean };
+/** 中心頁「列表」「附件」分頁裡的一筆教材（後端 GET /center-materials）。 */
+type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：同步列在「附件」分頁（杜杜龍 2026-12-08；2026-12-10 起「列表」也照樣顯示）。 */ download?: boolean; /** 這個教材帶了幾個附件（杜杜龍 2026-12-10）。 */ extras?: number };
 
-/** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「檔案」兩個分頁共用）。 */
+/** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「附件」兩個分頁共用）。 */
 function useCenterMaterials(courseIds: string[]) {
   const key = courseIds.join(",");
   return useApi<{ items: CenterMaterial[] }>(key ? `/center-materials?ids=${encodeURIComponent(key)}` : null);
 }
 
 /**
- * 這批卡片有沒有「檔案」（決定要不要顯示「檔案」分類標籤；沒有內容就不顯示，杜杜龍 2026-12-08）。
- * cards＝畫面手上的課程清單（`/courses` 每張卡帶 `hasFiles`）：教材清單還沒讀回來之前先用它決定，「檔案」分頁和其他分頁同時出現、不會晚一秒才擠進來
+ * 這批卡片有沒有「附件」（決定要不要顯示「附件」分類標籤；沒有內容就不顯示，杜杜龍 2026-12-08；2026-12-10「檔案」改名「附件」）。
+ * cards＝畫面手上的課程清單（`/courses` 每張卡帶 `hasFiles`）：教材清單還沒讀回來之前先用它決定，「附件」分頁和其他分頁同時出現、不會晚一秒才擠進來
  * （杜杜龍 2026-12-09）；教材清單讀回來後以它為準。
  */
+/** 列在「附件」分頁的教材：勾了「開新視窗下載」的檔案／連結，或帶了附件的教材（杜杜龍 2026-12-10）。 */
+const isFileEntry = (m: CenterMaterial) => !!m.download || !!m.extras;
+
 export function useHasFiles(courseIds: string[], cards?: readonly { id: string; hasFiles?: boolean }[]): boolean {
   const data = useCenterMaterials(courseIds).data;
   const known = useMemo(() => {
@@ -92,15 +95,15 @@ export function useHasFiles(courseIds: string[], cards?: readonly { id: string; 
     const ids = new Set(courseIds);
     return cards.some((x) => x.hasFiles && ids.has(x.id));
   }, [cards, courseIds]);
-  return data ? data.items.some((m) => m.download) : known;
+  return data ? data.items.some(isFileEntry) : known;
 }
 
 /**
- * 中心頁、系列頁的「列表」與「檔案」分頁【共用模組】（杜杜龍 2026-11-21 更正；2026-12-08 加「檔案」）：
+ * 中心頁、系列頁的「列表」與「附件」分頁【共用模組】（杜杜龍 2026-11-21 更正；2026-12-08 加「檔案」；2026-12-10 改名「附件」）：
  * 列出這批卡片裡的「每一個教材」（章節與其他教材，不只是課程本身），列的樣子用全站清單列模組（`CompactRow`）：
  * 類型圖示、第一行教材名稱、第二行「日期 分享者 獎銜」。每組上方是「區塊名稱（沒有區塊就用卡片名稱）＋數量」。
- * - only="list"（預設）：不含檔案；點一列進該課程（章節直接開始播放）。
- * - only="files"：只列勾了「開新視窗下載」的檔案／連結；點一列進該卡片的「檔案」分頁並標出那一列（和列表點檔案同一套 share-mark）。
+ * - only="list"（預設）：全部教材（非影片教材也原地顯示，杜杜龍 2026-12-10）；點一列進該課程（章節直接開始播放）。
+ * - only="files"：只列勾了「開新視窗下載」的檔案／連結，以及帶了附件的教材；點一列進該卡片並標出那一列（和列表點檔案同一套 share-mark）。
  */
 export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; only?: "list" | "files" }) {
   const { c } = useTheme();
@@ -108,7 +111,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
   const fold = useAutoFold(); // 綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
   if (loading && !data) return <LoadingLadybug />;
   const files = only === "files";
-  const items = (data?.items ?? []).filter((m) => !!m.download === files);
+  const items = (data?.items ?? []).filter((m) => !files || isFileEntry(m));
   if (!items.length) return null;
   // 依「區塊名稱（沒有區塊就用課程名稱）」分組，每組上方一條標題列＋教材數；組與組之間依該組最新的日期由新到舊。
   const groups = new Map<string, { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; latest: string }>();
@@ -120,7 +123,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
     groups.set(k, g);
   }
   // 2026-12-09 杜杜龍：取消「尚未分段章節」合併區塊，改成依課程分區塊——只有一個教材的區塊併回它所屬的課程（標題＝課程名稱）；
-  // 組與組之間依最新的日期由新到舊。「檔案」分頁照舊每個檔案留在自己的區塊名稱底下。
+  // 組與組之間依最新的日期由新到舊。「附件」分頁照舊每個檔案留在自己的區塊名稱底下。
   const all = [...groups.values()];
   const byCourse = new Map<string, { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; latest: string }>();
   const kept: typeof all = [];

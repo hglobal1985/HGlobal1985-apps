@@ -118,7 +118,7 @@ function shortPathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; s
 export async function fileCourseSet(db: D1Database): Promise<Set<string>> {
   const r = await db
     .prepare(
-      "SELECT DISTINCT l.course_id AS id FROM lessons l WHERE l.kind = 'material' AND l.is_full = 0 AND EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file')) AND (CASE WHEN l.open_new IS NULL THEN COALESCE((SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1), '') NOT IN ('youtube', 'vimeo') ELSE l.open_new = 1 END)",
+      "SELECT DISTINCT l.course_id AS id FROM lessons l WHERE l.kind = 'material' AND l.is_full = 0 AND EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file')) AND (CASE WHEN l.open_new IS NULL THEN COALESCE((SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1), '') NOT IN ('youtube', 'vimeo') ELSE l.open_new = 1 END) UNION SELECT DISTINCT course_id AS id FROM lesson_extras", // 帶了附件的教材也算（杜杜龍 2026-12-10）
     )
     .all<{ id: string }>()
     .catch(() => ({ results: [] as { id: string }[] }));

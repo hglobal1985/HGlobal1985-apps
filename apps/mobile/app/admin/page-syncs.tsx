@@ -19,7 +19,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW"
 /**
  * 設定 › 同步網頁檔案（杜杜龍 2026-12-08，超級管理員）：貼上一個公開網頁的網址（例如官方網站的「年度報告」頁），
  * 選要放進的教材卡與區塊，按「同步」就把那個網頁上的檔案（PDF、簡報、文件…）一個個加成教材——只存連結，點了開官方網站的檔案。
- * 加進來的教材會出現在那張卡的「檔案」分頁；每週自動檢查一次（開關在最上面，和 YouTube 清單、雲端資料夾共用），官方有新檔案就自動加進來。
+ * 加進來的教材會出現在那張卡的「附件」分頁；每週自動檢查一次（開關在最上面，和 YouTube 清單、雲端資料夾共用），官方有新檔案就自動加進來。
  */
 export default function PageSyncsScreen() {
   const { member } = useSession();
@@ -54,7 +54,7 @@ export default function PageSyncsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        貼上一個公開網頁的網址（例如官方網站的「年度報告」頁），按「同步」就把那個網頁上的檔案（PDF、簡報、文件…）一個個加成教材，放在那張卡的「檔案」分頁。只存連結，點了會開官方網站的檔案；已經加過的不會重複。
+        貼上一個公開網頁的網址（例如官方網站的「年度報告」頁），按「同步」就把那個網頁上的檔案（PDF、簡報、文件…）一個個加成教材，放在那張卡的「附件」分頁。只存連結，點了會開官方網站的檔案；已經加過的不會重複。
       </AppText>
       <SyncAutoCard />
       <Button label="新增同步網頁" icon="add-circle-outline" onPress={() => setAdding(true)} fullWidth />

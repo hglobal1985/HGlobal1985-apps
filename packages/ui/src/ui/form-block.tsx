@@ -21,11 +21,11 @@ export function SettingsBlocks({ children }: { children?: ReactNode }) {
  * 表單區塊（杜杜龍 2026-11-18：所有區塊的標題要明顯區隔）：淡綠標題列（左邊一條深綠粗線）＋框起來的內容。
  * 編輯面板裡「分類、品牌、系列、建立單位…」每一組都用它，標題一眼可辨。
  */
-export function FormBlock({ title, hint, children, collapsible: given }: { title: string; hint?: string; children: ReactNode; /** 有傳＝預設收起，標題右側有展開／收起鈕（杜杜龍 2026-11-19）。沒傳＝看外層有沒有包 `SettingsBlocks`。 */ collapsible?: boolean }) {
+export function FormBlock({ title, hint, children, collapsible: given, defaultOpen }: { title: string; hint?: string; children: ReactNode; /** 有傳＝預設收起，標題右側有展開／收起鈕（杜杜龍 2026-11-19）。沒傳＝看外層有沒有包 `SettingsBlocks`。 */ collapsible?: boolean; /** 可收起的區塊一開始就展開（例如新增教材時的「外部連結」；杜杜龍 2026-12-10）。 */ defaultOpen?: boolean }) {
   const { c } = useTheme();
   const inSettings = useContext(SettingsCtx);
   const collapsible = given ?? inSettings;
-  const [open, setOpen] = useState(!collapsible);
+  const [open, setOpen] = useState(!collapsible || !!defaultOpen);
   // 功能權限模組（lib/perm-point.tsx）：設定功能頁裡的子標題區塊可以分配誰看得到。
   const perm = usePermPoint("block", title);
   if (perm.hidden) return null;

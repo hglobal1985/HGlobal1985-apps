@@ -1,5 +1,5 @@
 import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { CourseDetail, Lesson } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
@@ -8,7 +8,8 @@ import { SharerMemberHints } from "@/features/sharers/member-hints";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, DateSelect, Icon, NoticeBox, todayStr } from "@/ui";
+import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, todayStr } from "@/ui";
+import { ExtrasEditor, type ExtraDraft } from "./lesson-extras";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
 import { effListType, forcedHint, RedHint } from "./list-type";
@@ -17,6 +18,7 @@ import { effListType, forcedHint, RedHint } from "./list-type";
  * 【教材基本資料模組】（杜杜龍 2026-12-04：新增、編輯任何教材一律同一種格式，不再有舊的章節格式）
  * 欄位與順序固定：① 主題／總結 ② 分享者｜標題 ③ 獎銜｜職稱 ④ 活動日期＋「同課程」勾選。
  * 用在：影片教材（原章節）、連結教材、上傳的檔案教材、Mux 影片教材，以及區塊內／右下角「＋新增教材」的新增面板。
+ * 分欄收起（杜杜龍 2026-12-10，比照編輯課程卡的基本資料）：標題一直顯示；「教材屬性」「上台者」「活動日期」「附件」各一欄，全部預設收起。
  * 要改這組欄位的樣子或規則，只改這個檔案；不可在各面板另畫一套。
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
@@ -137,7 +139,7 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove}: { n
   );
 }
 
-export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint, onToggleFull, showOpenNew }: {
+export function LessonInfoFields({ course, lesson, block, value, onChange, titlePlaceholder, titleHint, onToggleFull, showOpenNew, titleExtra, extras }: {
   course: CourseDetail;
   /** 編輯中的教材；沒傳＝新增。 */
   lesson?: Lesson;
@@ -152,6 +154,10 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   onToggleFull?: (on: boolean) => void;
   /** 顯示「開新視窗下載」勾選（檔案與連結教材）。 */
   showOpenNew?: boolean;
+  /** 標題下方的額外內容（例如「名稱使用檔案上傳日期」勾選）。 */
+  titleExtra?: ReactNode;
+  /** 有傳＝顯示「附件」欄（杜杜龍 2026-12-10）。 */
+  extras?: { value: ExtraDraft[]; onChange: (v: ExtraDraft[]) => void };
 }) {
   const { c } = useTheme();
   const rankOptions = useRankOptions();
@@ -167,69 +173,9 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   // 主講：整門課只能一堂（不分區塊），勾新的會取代原本那堂。
   const otherLead = value.isLead ? course.lessons.find((l) => l.isLead && l.id !== lesson?.id) : undefined;
   const courseDate = course.eventStart ?? undefined;
+  const sharerCount = value.noSharer ? 0 : [value.sharer, ...value.extras.map((x) => x.name)].filter((x) => x.trim()).length;
   return (
     <View style={{ gap: space.md }}>
-      {/* 「主題」「總結」「短片」同一列；主題、總結互斥；勾總結＝標題固定「總結」。短片只有影片教材才有。 */}
-      <View style={{ gap: space.xs }}>
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Check label="主講" value={value.isLead} onChange={(v) => set({ isLead: v })} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
-          </View>
-          {showShort ? (
-            <View style={{ flex: 1 }}>
-              <Check label="短片" value={forcedShort || value.isShort} disabled={forcedShort} onChange={(v) => set({ isShort: v, shortManual: true })} />
-            </View>
-          ) : null}
-        </View>
-        {forcedTheme ? <RedHint text={forcedHint(course, "主題")} /> : null}
-        {forcedShort ? <RedHint text={forcedHint(course, "短片")} /> : null}
-        {showShort && !forcedShort ? (
-          value.shortManual ? (
-            <View style={styles.autoRow}>
-              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-                「短片」是手動設定的，自動規則不會改它。
-              </AppText>
-              <Pressable accessibilityRole="button" accessibilityLabel="短片改回自動判斷" onPress={() => set({ shortManual: false, isShort: !!lesson?.isShort })} style={styles.autoBtn} hitSlop={8}>
-                <AppText variant="caption" tone="accent" style={{ fontWeight: "700" }}>
-                  改回自動判斷
-                </AppText>
-              </Pressable>
-            </View>
-          ) : (
-            <AppText variant="caption" tone="muted">
-              {lesson?.shortManual ? "儲存後「短片」改回由系統自動判斷。" : "「短片」由系統自動判斷（單一影片、片長未滿設定的分鐘數）；手動勾選或取消後，自動規則就不再改它。"}
-            </AppText>
-          )
-        ) : null}
-      </View>
-      {/* 第二列：「完整版影片」（只有新增連結教材）、「無分享者」。 */}
-      <View style={styles.row}>
-        {onToggleFull ? (
-          <View style={{ flex: 1 }}>
-            <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} />
-          </View>
-        ) : null}
-        <View style={{ flex: 1 }}>
-          <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
-        </View>
-      </View>
-      {showOpenNew ? (
-        <View>
-          <Check label="開新視窗下載" value={value.openNew} onChange={(v) => set({ openNew: v })} />
-          <AppText variant="caption" tone="muted">
-            檔案會直接跳出下載視窗、網址會直接開新網頁；勾選的教材會集中放在「檔案」分類。
-          </AppText>
-        </View>
-      ) : null}
-      {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
-      {otherLead ? <NoticeBox text={`目前「${otherLead.title}」是主講，儲存後會改成這一個。`} /> : null}
-      {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
       <View style={{ gap: space.xs }}>
         <AppText variant="callout" tone="muted">
           標題
@@ -250,34 +196,98 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </AppText>
         ) : null}
       </View>
-      {value.noSharer ? null : (
-        <>
-      {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
-      <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
-      {value.extras.map((x, i) => (
-        <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
-      ))}
-      <Button variant="secondary" icon="add" label={`新增上台者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
-        </>
-      )}
-      <View style={{ gap: space.xs }}>
-        <View style={styles.dateHead}>
-          <AppText variant="callout" style={{ flex: 1 }}>
-            活動日期
-          </AppText>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: value.follow }} accessibilityLabel="日期同課程" onPress={() => (value.follow ? set({ follow: false }) : set({ follow: true, ...(courseDate ? { eventDate: courseDate } : {}) }))} style={styles.sameCheck}>
-            <Icon name={value.follow ? "checkbox" : "square-outline"} size={28} color={value.follow ? c.accent : c.textMuted} />
-            <AppText variant="body">同課程</AppText>
-          </Pressable>
+      {titleExtra}
+      {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
+      {otherLead ? <NoticeBox text={`目前「${otherLead.title}」是主講，儲存後會改成這一個。`} /> : null}
+      {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
+      <FormBlock collapsible title="教材屬性">
+        {/* 「主題」「總結」「短片」同一列；主題、總結互斥；勾總結＝標題固定「總結」。短片只有影片教材才有。 */}
+        <View style={{ gap: space.xs }}>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Check label="主講" value={value.isLead} onChange={(v) => set({ isLead: v })} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
+            </View>
+            {showShort ? (
+              <View style={{ flex: 1 }}>
+                <Check label="短片" value={forcedShort || value.isShort} disabled={forcedShort} onChange={(v) => set({ isShort: v, shortManual: true })} />
+              </View>
+            ) : null}
+          </View>
+          {forcedTheme ? <RedHint text={forcedHint(course, "主題")} /> : null}
+          {forcedShort ? <RedHint text={forcedHint(course, "短片")} /> : null}
+          {showShort && !forcedShort ? (
+            value.shortManual ? (
+              <View style={styles.autoRow}>
+                <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
+                  「短片」是手動設定的，自動規則不會改它。
+                </AppText>
+                <Pressable accessibilityRole="button" accessibilityLabel="短片改回自動判斷" onPress={() => set({ shortManual: false, isShort: !!lesson?.isShort })} style={styles.autoBtn} hitSlop={8}>
+                  <AppText variant="caption" tone="accent" style={{ fontWeight: "700" }}>
+                    改回自動判斷
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : (
+              <AppText variant="caption" tone="muted">
+                {lesson?.shortManual ? "儲存後「短片」改回由系統自動判斷。" : "「短片」由系統自動判斷（單一影片、片長未滿設定的分鐘數）；手動勾選或取消後，自動規則就不再改它。"}
+              </AppText>
+            )
+          ) : null}
         </View>
-        {value.follow ? (
-          <AppText variant="body" tone="muted">
-            {courseDate ? `${courseDate.replace(/-/g, "/")}（同課程日期）` : "同課程日期（課程還沒設定日期；課程設定後自動跟著）"}
-          </AppText>
-        ) : (
-          <DateSelect value={value.eventDate} onChange={(d) => set({ eventDate: d })} />
+        {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
+        {showOpenNew ? (
+          <View>
+            <Check label="開新視窗下載" value={value.openNew} onChange={(v) => set({ openNew: v })} />
+            <AppText variant="caption" tone="muted">
+              檔案會直接跳出下載視窗、網址會直接開新網頁；非影片的教材在「列表」原地顯示，也會同步出現在「附件」分類。
+            </AppText>
+          </View>
+        ) : null}
+      </FormBlock>
+      <FormBlock collapsible title={value.noSharer ? "上台者（無）" : `上台者（${sharerCount} 位）`}>
+        <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
+        {value.noSharer ? null : (
+          <>
+        {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
+        <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
+        {value.extras.map((x, i) => (
+          <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
+        ))}
+        <Button variant="secondary" icon="add" label={`新增上台者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
+          </>
         )}
-      </View>
+      </FormBlock>
+      <FormBlock collapsible title="活動日期">
+        <View style={{ gap: space.xs }}>
+          <View style={styles.dateHead}>
+            <AppText variant="callout" tone="muted" style={{ flex: 1 }}>
+              日期
+            </AppText>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: value.follow }} accessibilityLabel="日期同課程" onPress={() => (value.follow ? set({ follow: false }) : set({ follow: true, ...(courseDate ? { eventDate: courseDate } : {}) }))} style={styles.sameCheck}>
+              <Icon name={value.follow ? "checkbox" : "square-outline"} size={28} color={value.follow ? c.accent : c.textMuted} />
+              <AppText variant="body">同課程</AppText>
+            </Pressable>
+          </View>
+          {value.follow ? (
+            <AppText variant="body" tone="muted">
+              {courseDate ? `${courseDate.replace(/-/g, "/")}（同課程日期）` : "同課程日期（課程還沒設定日期；課程設定後自動跟著）"}
+            </AppText>
+          ) : (
+            <DateSelect value={value.eventDate} onChange={(d) => set({ eventDate: d })} />
+          )}
+        </View>
+      </FormBlock>
+      {extras ? (
+        <FormBlock collapsible title={`附件（${extras.value.length} 個）`}>
+          <ExtrasEditor value={extras.value} onChange={extras.onChange} />
+        </FormBlock>
+      ) : null}
     </View>
   );
 }

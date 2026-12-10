@@ -10,7 +10,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { eventDays, minutesText, sharerLine } from "@/features/format";
-import { AppText, Button, Card, Icon, NoticeBox, SheetRow } from "@/ui";
+import { AppText, Button, Card, FormBlock, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CollapseToggle } from "@/ui/collapse-toggle";
 import { Check } from "@/ui/check";
@@ -19,6 +19,7 @@ import { BrandField, CategoryField } from "./field-groups";
 import { EditSheet } from "./edit-sheet";
 import { EditMaterialSheet } from "./material-sheet";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
+import { commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
 
 /** YouTube 影片沒有長度時（章節顯示 0 分鐘），自動偵測並寫回（只有網頁版的管理者畫面做）。 */
 /** 元件版（給「用到才下載」用，見 features/admin-parts.tsx）：放在畫面上就會執行 useYoutubeLengthFix，本身不顯示任何東西。 */
@@ -138,7 +139,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
  * 清單編輯模式（杜杜龍 2026-11-18）：每個區塊一張卡（區塊標題列＋底下的教材＋「新增教材到這個區塊」），「新增區塊」獨立放在最下面。
  * 區塊的上下移動＝整個區塊（連同底下的教材）一起移；教材的上下移動只在區塊內。
  */
-export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 只列出符合的教材（編輯模式「檔案」分頁＝非影片教材，杜杜龍 2026-12-10）；區塊照樣全部列出、整塊移動仍以完整內容移動。 */ only?: (l: Lesson) => boolean; /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
+export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 只列出符合的教材（編輯模式「附件」分頁＝非影片教材，杜杜龍 2026-12-10）；區塊照樣全部列出、整塊移動仍以完整內容移動。 */ only?: (l: Lesson) => boolean; /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
   const { c } = useTheme();
   // 編輯模式不強制收起區塊（杜杜龍 2026-12-07，取代 2026-11-18 的「預設全部收起、只展開一個」）：
   // 一進編輯模式，瀏覽時展開著的區塊照樣展開；可以同時展開多個，各自按「展開／收起」。
@@ -198,7 +199,7 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
               <EditLessonRows group={body} word="教材" onEdit={onEdit} onMove={(i, j) => onMoveItem(body, i, j)} onCopy={onCopy} onDelete={onDelete} busy={busy} bare onMoveTo={blockCount > 1 || (!head && blockCount >= 1) ? onMoveTo : undefined} />
             ) : (
               <AppText variant="callout" tone="muted" style={{ padding: space.md }}>
-                {only ? "這個區塊沒有檔案類的教材" : "這個區塊還沒有教材"}
+                {only ? "這個區塊沒有附件類的教材" : "這個區塊還沒有教材"}
               </AppText>
             )}
             {!isOpen(head ? head.id : g[0]!.id) ? null : <View style={{ padding: space.sm }}>
@@ -246,8 +247,10 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
 
   const [info, setInfo] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
   const [media, setMedia] = useState<MediaDraft>(() => (lesson ? mediaDraftOf(lesson) : emptyMediaDraft()));
+  const [extras, setExtras] = useState<ExtraDraft[]>(() => extrasOf(lesson)); // 附件（杜杜龍 2026-12-10）
   const [createdId, setCreatedId] = useState<string | null>(null);
   const mediaDone = useRef(false);
+  const extrasDone = useRef(false);
   const id = lesson?.id ?? createdId ?? undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "danger" | "info"; text: string } | null>(null);
@@ -258,9 +261,9 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
     if (lesson) setMedia(mediaDraftOf(lesson));
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rangeError = mediaDraftError(media);
+  const rangeError = mediaDraftError(media) ?? extrasError(extras);
   const currentKind = lesson?.media?.type ?? "demo";
-  const dirty = lesson ? lessonInfoDirty(info, course, lesson) || mediaDraftDirty(media, lesson) : !!createdId || lessonInfoDirty(info, course) || mediaDraftDirty(media);
+  const dirty = extrasDirty(extras, lesson) || (lesson ? lessonInfoDirty(info, course, lesson) || mediaDraftDirty(media, lesson) : !!createdId || lessonInfoDirty(info, course) || mediaDraftDirty(media));
 
   const save = async (): Promise<boolean> => {
     if (!lesson) return false;
@@ -271,9 +274,11 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
     try {
       const body: Record<string, unknown> = { ...lessonInfoBody(info, course, lesson), ...mediaDraftBody(media) };
       await api("PATCH", `/admin/lessons/${lesson.id}`, body);
+      await commitExtras(lesson.id, extras, lesson);
       invalidate();
       return true;
     } catch (err) {
+      invalidate();
       setMsg({ tone: "danger", text: (err as Error).message });
       return false;
     } finally {
@@ -305,6 +310,10 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
         if (mediaDraftDirty(media)) await api("PATCH", `/admin/lessons/${lessonId}`, mediaDraftBody(media));
         await commitMediaDraft(lessonId, media);
         mediaDone.current = true;
+      }
+      if (!extrasDone.current) {
+        await commitExtras(lessonId, extras);
+        extrasDone.current = true;
       }
       invalidate();
       onClose();
@@ -338,20 +347,27 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       busy={busy === "create" || busy === "save"}
       error={msg?.tone === "danger" ? msg.text : null}
     >
-      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />
-      {lesson && (course.chapterCovers || lesson.media?.type === "youtube" || lesson.media?.type === "mux") ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
-      <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="影片長度" />
-      {isNew && (allowMux || course.chapterCovers) ? (
-        <AppText variant="caption" tone="muted">
-          {[allowMux ? "Mux 影片" : "", course.chapterCovers ? "教材封面" : ""].filter(Boolean).join("、")}要在教材建立後，再點教材旁的鉛筆設定。
-        </AppText>
+      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />
+      {lesson && (course.chapterCovers || lesson.media?.type === "youtube" || lesson.media?.type === "mux") ? (
+        <FormBlock collapsible title="封面">
+          <LessonArt lesson={lesson} onChanged={invalidate} />
+        </FormBlock>
       ) : null}
+      {/* 影音來源一欄（杜杜龍 2026-12-10 分欄收起）：新增時一開始就展開，編輯時預設收起。 */}
+      <FormBlock collapsible defaultOpen={isNew} title="影音來源">
+        <MediaUploadModule draft={media} onChange={setMedia} allowMux={allowMux} lesson={lesson} lessonId={id} courseId={course.id} onUploaded={invalidate} onBusyChange={(b) => setBusy(b ? "upload" : null)} lengthLabel="影片長度" />
+        {isNew && (allowMux || course.chapterCovers) ? (
+          <AppText variant="caption" tone="muted">
+            {[allowMux ? "Mux 影片" : "", course.chapterCovers ? "教材封面" : ""].filter(Boolean).join("、")}要在教材建立後，再點教材旁的鉛筆設定。
+          </AppText>
+        ) : null}
+        {!isNew && (currentKind === "mux" || currentKind === "audio") ? (
+          <View style={styles.row}>
+            <Button variant="secondary" label="播放檢查" icon="pulse-outline" loading={busy === "check"} disabled={!!busy} onPress={check} />
+          </View>
+        ) : null}
+      </FormBlock>
       {!isNew && msg?.tone === "success" ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      {!isNew && (currentKind === "mux" || currentKind === "audio") ? (
-        <View style={styles.row}>
-          <Button variant="secondary" label="播放檢查" icon="pulse-outline" loading={busy === "check"} disabled={!!busy} onPress={check} />
-        </View>
-      ) : null}
     </EditSheet>
   );
 }

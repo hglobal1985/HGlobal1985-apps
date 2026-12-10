@@ -23,6 +23,7 @@ import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
+import { commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
 
 /**
  * 「其他教材」的新增與編輯面板（杜杜龍 2026-11-16 改版）：只有三個東西——
@@ -48,19 +49,24 @@ export function EditMaterialSheet({ course, lesson, onClose }: { course: CourseD
 function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; lesson: Lesson; onClose: () => void }) {
   const { invalidate } = useSession();
   const [info, setInfo] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
+  const [extras, setExtras] = useState<ExtraDraft[]>(() => extrasOf(lesson));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (!infoTitle(info)) return setError("請輸入標題");
+    const bad = extrasError(extras);
+    if (bad) return setError(bad);
     const body = lessonInfoBody(info, course, lesson, [], true);
-    if (!Object.keys(body).length) return onClose();
+    if (!Object.keys(body).length && !extrasDirty(extras, lesson)) return onClose();
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/lessons/${lesson.id}`, body);
+      if (Object.keys(body).length) await api("PATCH", `/admin/lessons/${lesson.id}`, body);
+      await commitExtras(lesson.id, extras, lesson);
       invalidate();
       onClose();
     } catch (e) {
+      invalidate();
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -68,9 +74,9 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
   };
   const info2 = lesson.linkType ? TYPE_INFO[lesson.linkType] : null;
   return (
-    <EditSheet title="" onClose={onClose} onSave={submit} dirty={lessonInfoDirty(info, course, lesson)} busy={busy} error={error}>
-      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} showOpenNew />
-      <FormBlock title="檔案" hint="要換檔案，請刪除這個教材後重新上傳">
+    <EditSheet title="" onClose={onClose} onSave={submit} dirty={lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)} busy={busy} error={error}>
+      <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} showOpenNew extras={{ value: extras, onChange: setExtras }} />
+      <FormBlock collapsible title="檔案" hint="要換檔案，請刪除這個教材後重新上傳">
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           {lesson.linkType ? <BrandIcon type={lesson.linkType} fallback={info2!.icon as never} size={32} /> : null}
           <AppText variant="body">{info2?.label ?? "檔案"}</AppText>
@@ -106,6 +112,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const [appPlayer, setAppPlayer] = useState(baseApp);
   // 教材基本資料（主題／總結、分享者、標題、獎銜、職稱、活動日期＋同課程）：全站共用模組 lesson-info.tsx（杜杜龍 2026-12-04）。
   const [info, setInfoState] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
+  const [extras, setExtras] = useState<ExtraDraft[]>(() => extrasOf(lesson)); // 附件（杜杜龍 2026-12-10）
   const infoRef = useRef(info);
   infoRef.current = info;
   const dateTouched = useRef(false); // 自己動過日期（勾／取消「同課程」或選日期）：之後貼連結不再自動帶入連結的日期
@@ -148,7 +155,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
   const showOpenNew = !(ytId && appPlayer); // 影片在 App 內播放的不需要這個勾選
-  const dirty = lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course);
+  const dirty = extrasDirty(extras, lesson) || (lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course));
 
   // 連結一變（貼上或手動輸入，停下來 0.6 秒後），請伺服器代為讀取網頁標題。
   useEffect(() => {
@@ -240,6 +247,8 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       }
     }
     if (Object.keys(extra).length) await Promise.all(fresh.map((l) => api("PATCH", `/admin/lessons/${l.id}`, extra).catch(() => undefined)));
+    // 附件：一次只上傳一個檔案時，綁到那個新教材。
+    if (fresh.length === 1) await commitExtras(fresh[0]!.id, extras).catch((e: Error) => flashText(`附件沒有全部存好：${e.message}`));
     invalidate();
     if (!hadErrors) onClose(); // 有檔案被擋時留在面板，讓使用者看到原因
   };
@@ -262,6 +271,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       }
       const extra = lessonInfoBody(info, course, undefined, ["title"]);
       if (Object.keys(extra).length) await api("PATCH", `/admin/lessons/${id}`, extra);
+      await commitExtras(id, extras);
       invalidate();
       onClose();
       afterSheetClose(() => router.push({ pathname: "/admin/mux-picker", params: { lessonId: id, lessonTitle: name } }));
@@ -273,6 +283,8 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   };
   const submit = async () => {
     if (!parsed) return setError("請貼上 https 開頭的外部連結");
+    const badExtra = driveMode ? null : extrasError(extras);
+    if (badExtra) return setError(badExtra);
     setBusy(true);
     setError(null);
     try {
@@ -308,9 +320,12 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       if (lessonId && Object.keys(extra).length) await api("PATCH", `/admin/lessons/${lessonId}`, extra);
       // 影片時間軸區間：連結換成別支影片時伺服器會清空區間，所以一律在儲存連結之後再寫入。
       if (ytId && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
+      // 附件（杜杜龍 2026-12-10）：新增、改名、刪除都在這裡一起送出。
+      if (lessonId) await commitExtras(lessonId, extras, lesson);
       invalidate();
       onClose();
     } catch (e) {
+      invalidate();
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -332,11 +347,12 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           showOpenNew={showOpenNew}
           titlePlaceholder={fetching === "loading" ? "正在抓取名稱…" : lesson ? "教材名稱" : "貼上連結後自動填入"}
           titleHint={fetching === "loading" ? "正在讀取連結的標題…" : fetching === "done" ? "已自動填入連結的標題，可以直接修改。" : fetching === "none" ? "抓不到這個連結的標題，已先填入類型名稱，請自行修改。" : lesson ? undefined : "標題空白時，儲存會自動用連結的標題。"}
+          titleExtra={<Check label="名稱使用檔案上傳日期（依連結類型自動讀取）" value={nameByDate} onChange={applyNameMode} />}
+          extras={{ value: extras, onChange: setExtras }}
         />
       )}
-      {driveMode ? null : <Check label="名稱使用檔案上傳日期（依連結類型自動讀取）" value={nameByDate} onChange={applyNameMode} />}
       {!lesson ? (
-        <FormBlock title="YouTube 播放清單" hint="貼播放清單網址，一次匯入所有影片當教材；之後可再同步新影片，也會出現在「設定 › 同步 YouTube 清單」。">
+        <FormBlock collapsible title="YouTube 播放清單" hint="貼播放清單網址，一次匯入所有影片當教材；之後可再同步新影片，也會出現在「設定 › 同步 YouTube 清單」。">
           <Pressable accessibilityRole="button" accessibilityLabel="匯入 YouTube 播放清單" onPress={() => setYtOpen(true)} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
             <Icon name="logo-youtube" size={22} color={c.accentText} />
             <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>匯入 YouTube 播放清單</AppText>
@@ -344,12 +360,12 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {!lesson ? (
-        <FormBlock title="上傳檔案" hint="圖片、照片、文件（PDF、Word、PowerPoint、Excel、文字檔）；不可上傳影片。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
+        <FormBlock collapsible title="上傳檔案" hint="圖片、照片、文件（PDF、Word、PowerPoint、Excel、文字檔）；不可上傳影片。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
           <FileUploadModule courseId={course.id} onUploaded={onFiles} onBusyChange={setBusy} />
         </FormBlock>
       ) : null}
       {!lesson && isSuperAdmin(member) ? (
-        <FormBlock title="Mux 影片" hint="只有超級管理員看得到。會先用上方的基本資料（標題沒填就叫「新教材」）建立教材，再讓你從 Mux 挑影片。">
+        <FormBlock collapsible title="Mux 影片" hint="只有超級管理員看得到。會先用上方的基本資料（標題沒填就叫「新教材」）建立教材，再讓你從 Mux 挑影片。">
           <Pressable accessibilityRole="button" accessibilityLabel="從 Mux 選擇影片" disabled={busy} onPress={() => void pickMux()} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
             <Icon name="cloud-download-outline" size={22} color={c.accentText} />
             <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>從 Mux 選擇影片</AppText>
@@ -357,15 +373,9 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {ytOpen ? <YoutubeImportSheet course={course} onClose={() => setYtOpen(false)} onDone={onClose} /> : null}
-      {!lesson ? (
-        <AppText variant="callout" tone="muted" style={{ fontWeight: "700" }}>
-          或貼上外部連結
-        </AppText>
-      ) : null}
+      {/* 外部連結（含類型、App 播放器、時間軸）一欄；新增時一開始就展開，編輯時和其他欄一樣預設收起（杜杜龍 2026-12-10）。 */}
+      <FormBlock collapsible defaultOpen={!lesson} title={lesson ? "外部連結" : "或貼上外部連結"}>
       <View style={{ gap: space.xs }}>
-        <AppText variant="callout" tone="muted">
-          外部連結
-        </AppText>
         <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
           <TextInput
             value={url}
@@ -376,7 +386,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
             autoCorrect={false}
             keyboardType="url"
             accessibilityLabel="外部連結"
-            style={[...input, { flex: 1 }]}
+            style={[...input, { flex: 1, minWidth: 0 }]}
           />
           <Pressable accessibilityRole="button" accessibilityLabel="貼上剪貼簿的連結" onPress={paste} style={({ pressed }) => [{ minHeight: minTouch, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.accent, flexDirection: "row", alignItems: "center", gap: 6 }, pressed && { opacity: 0.8 }]}>
             <Icon name="clipboard-outline" size={20} color={c.textOnAccent} />
@@ -424,10 +434,15 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           showHint
         />
       ) : null}
-      {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube 由伺服器擷取，手機、電腦都可以）。新增時要先建立。 */}
-      {ytId && lesson?.media?.type === "youtube" ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
         </>
       )}
+      </FormBlock>
+      {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube 由伺服器擷取，手機、電腦都可以）。新增時要先建立。 */}
+      {!driveMode && ytId && lesson?.media?.type === "youtube" ? (
+        <FormBlock collapsible title="封面">
+          <LessonArt lesson={lesson} onChanged={invalidate} />
+        </FormBlock>
+      ) : null}
     </EditSheet>
   );
 }
@@ -440,17 +455,19 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
   const { member, invalidate } = useSession();
   const [media, setMedia] = useState<MediaDraft>(() => mediaDraftOf(lesson));
   const [info, setInfo] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
+  const [extras, setExtras] = useState<ExtraDraft[]>(() => extrasOf(lesson));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     if (!lesson.full && !infoTitle(info)) return setError("請輸入標題");
-    const bad = mediaDraftError(media);
+    const bad = mediaDraftError(media) ?? (lesson.full ? null : extrasError(extras));
     if (bad) return setError(bad);
     setBusy(true);
     setError(null);
     try {
       await api("PATCH", `/admin/lessons/${lesson.id}`, { ...mediaDraftBody(media), ...(lesson.full ? {} : lessonInfoBody(info, course, lesson)) });
       await commitMediaDraft(lesson.id, media);
+      if (!lesson.full) await commitExtras(lesson.id, extras, lesson);
       invalidate();
       onClose();
     } catch (e) {
@@ -461,12 +478,26 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
     }
   };
   return (
-    <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && lessonInfoDirty(info, course, lesson))} busy={busy} error={error}>
-      {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} />}
+    <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && (lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)))} busy={busy} error={error}>
+      {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
       {/* 音檔的封面＝分享者的人物照，和「分享者與會員綁定」同一個功能（杜杜龍 2026-12-07）；前台每次隨機顯示一張。 */}
-      {lesson.media?.type === "audio" && !lesson.full ? <SharerPhotoPanel name={info.sharer ?? lesson.sharer ?? ""} /> : null}
-      {(lesson.media?.type === "mux" || lesson.media?.type === "youtube") && !lesson.full ? <LessonArt lesson={lesson} onChanged={invalidate} /> : null}
-      <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
+      {lesson.media?.type === "audio" && !lesson.full ? (
+        <FormBlock collapsible title="人物照">
+          <SharerPhotoPanel name={info.sharer ?? lesson.sharer ?? ""} />
+        </FormBlock>
+      ) : null}
+      {(lesson.media?.type === "mux" || lesson.media?.type === "youtube") && !lesson.full ? (
+        <FormBlock collapsible title="封面">
+          <LessonArt lesson={lesson} onChanged={invalidate} />
+        </FormBlock>
+      ) : null}
+      {lesson.full ? (
+        <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
+      ) : (
+        <FormBlock collapsible title="影音來源">
+          <MediaUploadModule draft={media} onChange={setMedia} allowMux={isSuperAdmin(member)} lesson={lesson} lessonId={lesson.id} courseId={course.id} onUploaded={invalidate} showHint={false} />
+        </FormBlock>
+      )}
     </EditSheet>
   );
 }
