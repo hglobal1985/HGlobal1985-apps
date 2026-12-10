@@ -130,6 +130,7 @@ function AppStack() {
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
             <Stack.Screen name="admin/thumb-badges" options={{ title: "縮圖符號" }} />
+            <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="achievements" options={{ title: "學習成就" }} />
             <Stack.Screen name="mode" options={{ title: "至尊模式" }} />
             <Stack.Screen name="admin/achievements" options={{ title: "徽章任務設定" }} />

@@ -16,6 +16,13 @@ test("連結類型規則：網域與路徑判斷、順序、預設", () => {
   assert.equal(t("https://my.notion.site/a"), "notion");
   assert.equal(t("https://example.com/a/B.PDF"), "pdf");
   assert.equal(t("https://bit.ly/x"), "web");
+  assert.equal(t("https://www.amway.com.tw/iShare/abc123"), "ishare");
+  assert.equal(t("https://www.amway.com.tw/product/1"), "web");
+  assert.equal(t("https://www.facebook.com/groups/1"), "facebook");
+  assert.equal(t("https://m.facebook.com/x"), "facebook");
+  assert.equal(t("https://fb.watch/abc"), "facebook");
+  assert.equal(t("https://www.instagram.com/p/abc/"), "instagram");
+  assert.equal(t("https://mp.weixin.qq.com/s/abc"), "wechat");
   assert.equal(itemIconType(undefined, "youtube", true), "youtube");
   assert.equal(itemIconType(undefined, "youtube", false), undefined);
   assert.equal(itemIconType("canva", "demo", true), "canva");

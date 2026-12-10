@@ -1,17 +1,23 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
+import { Image } from "react-native";
 import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
-import { BRAND_ICONS, OFFICE_BADGES } from "@/lib/brand-icons";
+import { BRAND_ICONS, OFFICE_BADGES, centralIconUrl } from "@/lib/brand-icons";
 import { useTheme } from "@/theme/theme";
 
 /**
  * 附件類型的圖示：有官方品牌圖形的（YouTube、Vimeo、Google 簡報／文件／試算表／表單／雲端硬碟、Notion、Canva、PDF、網頁）
- * 用官方圖形與品牌色；Office 用官方色字母方塊；其餘（壓縮檔…）用通用圖示。
+ * 用官方圖形與品牌色；Office 用官方色字母方塊；iShare、Facebook、Instagram、微信用中央會員系統的圖示（讀不到改用通用圖示）；其餘（壓縮檔…）用通用圖示。
  */
 export function BrandIcon({ type, fallback, size = 30, official }: { type: string; fallback: ComponentProps<typeof Ionicons>["name"]; size?: number; /** 附件用：YouTube 也畫官方紅色標誌（杜杜龍 2026-12-10）。 */ official?: boolean }) {
   const { c, scheme } = useTheme();
+  const [failed, setFailed] = useState<string>();
+  const central = centralIconUrl(type);
   const brand = BRAND_ICONS[type];
   const badge = OFFICE_BADGES[type];
+  // 中央會員系統的圖示（杜杜龍 2026-12-10）：圓角方塊；中央連不上時改用通用圖示。
+  if (central && failed !== central)
+    return <Image source={{ uri: central }} onError={() => setFailed(central)} style={{ width: size, height: size, borderRadius: Math.round(size * 0.22) }} accessibilityElementsHidden />;
   if (badge)
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>

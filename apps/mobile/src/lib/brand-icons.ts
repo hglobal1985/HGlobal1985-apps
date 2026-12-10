@@ -1,3 +1,5 @@
+import { CENTRAL_URL } from "@/api/central";
+
 // 由 simple-icons（CC0 授權）取出的品牌官方圖形路徑與品牌色；只收需要的幾個，不把整個套件打進 App。
 export const BRAND_ICONS: Record<string, { path: string; hex: string }> = {
   youtube: { path: "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z", hex: "#FF0000" },
@@ -19,3 +21,13 @@ export const OFFICE_BADGES: Record<string, { hex: string; letter: string }> = {
   ppt: { hex: "#C43E1C", letter: "P" },
   excel: { hex: "#107C41", letter: "X" },
 };
+
+/**
+ * 改用中央會員系統圖示的類型（杜杜龍 2026-12-10：iShare、Facebook、Instagram、微信用中央「個人資料頁最上面的連結」已設好的預設圖）。
+ * 圖片直接讀中央的公開網址：中央超級管理員換圖，這裡跟著換（中央快取 1 天）。
+ */
+export const CENTRAL_ICON_KEYS: Record<string, string> = { ishare: "amway_ishare", facebook: "facebook", instagram: "instagram", wechat: "wechat" };
+export function centralIconUrl(type: string): string | undefined {
+  const key = CENTRAL_ICON_KEYS[type];
+  return key ? `${CENTRAL_URL}/icons/social/platform/${key}` : undefined;
+}
