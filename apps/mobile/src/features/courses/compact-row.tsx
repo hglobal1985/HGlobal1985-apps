@@ -142,16 +142,19 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
   const { c } = useTheme();
   const ask = useAskChip();
   // 姓名、獎銜、職稱強制一列（杜杜龍 2026-12-10）：放不下時只縮小「職稱」的字（姓名、獎銜不縮），縮到剛好塞進這一列；最小 9，再不夠才「…」。
-  const [room, setRoom] = useState(0); // 職稱能用的寬度
+  const [rowW, setRowW] = useState(0); // 整列寬度
+  const [usedW, setUsedW] = useState(0); // 「·」＋姓名、獎銜已佔的寬度
   const [need, setNeed] = useState(0); // 職稱用原本字級要多寬
+  const room = rowW > 0 ? rowW - usedW : 0; // 職稱能用的寬度（職稱欄不撐滿，「認識他」才能緊貼在文字右邊）
   const base = typo.callout.fontSize;
   const size = room > 0 && need > room ? Math.max(9, Math.floor(((base * room) / need) * 10) / 10) : base;
   const head = x.name ? (
     <Text accessibilityRole="button" suppressHighlighting onPress={ask.toggle} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
   ) : null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
+    <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
       {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）。 */}
+      <View style={{ flexDirection: "row", flexShrink: 0 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
       <AppText variant="callout" tone="muted" style={[styles.metaText, { marginRight: 4 }]}>
         ·
       </AppText>
@@ -160,8 +163,9 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
         {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
         {x.title ? "·" : ""}
       </AppText>
+      </View>
       {x.title ? (
-        <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+        <View style={{ flexShrink: 1, minWidth: 0, justifyContent: "center" }}>
           <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { fontSize: size }]}>
             {x.title}
           </AppText>
@@ -174,7 +178,9 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
         </View>
       ) : null}
       {ask.open ? (
-        <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+        <View style={{ marginLeft: 6, flexShrink: 0 }}>
+          <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+        </View>
       ) : null}
     </View>
   );
