@@ -1,7 +1,7 @@
 import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import type { CourseDetail, Lesson } from "@/api/client";
+import { api, type CourseDetail, type Lesson } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
 import type { SelectOption } from "@/ui";
 import { SharerMemberHints } from "@/features/sharers/member-hints";
@@ -118,30 +118,103 @@ export function blockPeers(course: CourseDetail, lesson?: Lesson, block?: string
   return mine === undefined ? [] : (groups.get(mine) ?? []);
 }
 
-/** 一位分享者的框框：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。第 2 位起可以刪除。 */
-function SharerBox({ n, name, rank, title, rankOptions, onChange, onRemove}: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onRemove?: () => void}) {
+/** 一位上台者的框框（展開編輯）：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。
+ * 點選關連詞的姓名＝自動帶入獎銜、職稱（`/admin/sharer-profile`，杜杜龍 2026-12-10），帶入後仍可手動改。 */
+function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onDone?: () => void }) {
   const { c } = useTheme();
   const [focus, setFocus] = useState(false);
   const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
   const hints = useSuggestions(name, "sharer_name", focus);
+  // 自動帶入：查到才填（查不到不清掉已填的）；獎銜用代碼，沒有代碼就用中央名稱對回下拉選項。
+  const fill = async (who: string) => {
+    try {
+      const p = await api<{ rank: string; rankLabel: string; title: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      const r = p.rank || rankOptions.find((o) => o.key && o.label === p.rankLabel)?.key || "";
+      if (r || p.title) onChange({ name: who, ...(r ? { rank: r } : {}), ...(p.title ? { title: p.title } : {}) });
+    } catch {
+      /* 帶不到就讓使用者自己填 */
+    }
+  };
   return (
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
       <View style={styles.dateHead}>
         <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>
           {`上台者 ${n}`}
         </AppText>
-        {onRemove ? <IconButton icon="trash-outline" label={`刪除上台者 ${n}`} onPress={onRemove} danger /> : null}
+        {onDone ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`上台者 ${n} 填好了，收起`} onPress={onDone} style={[styles.doneBtn, { borderColor: c.accent }]}>
+            <Icon name="checkmark" size={16} color={c.accentText} />
+            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>
+              完成
+            </AppText>
+          </Pressable>
+        ) : null}
       </View>
       <View style={{ gap: space.xs }}>
         <AppText variant="callout" tone="muted">
           姓名
         </AppText>
         <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`上台者 ${n} 姓名`} maxLength={60} />
-        {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false))} /> : null}
-        {focus ? <SharerMemberHints q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} /> : null}
+        {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
+        {focus ? <SharerMemberHints q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} onLinked={(x) => void fill(x)} /> : null}
         <SharerBindRow name={name} bound={bound} />
       </View>
       <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} />
+    </View>
+  );
+}
+
+/**
+ * 上台者清單（杜杜龍 2026-12-10）：「新增上台者」在最上面；填好的人收成一列（只能看：序號、姓名・獎銜・職稱），
+ * 要改再按「編輯」；每列可以上下移動改順序（第 1 位＝主要上台者）、刪除。一次只展開一位，按新增時其他人自動收起。
+ */
+function SharerList({ list, onChange, rankOptions }: { list: ExtraSharerInfo[]; onChange: (v: ExtraSharerInfo[]) => void; rankOptions: SelectOption[] }) {
+  const { c } = useTheme();
+  // 一開始：還沒填任何人＝第 1 位直接展開；已經有人＝全部收起。
+  const [open, setOpen] = useState<number | null>(() => (list.some((x) => x.name.trim()) ? null : 0));
+  const rows = list.length ? list : [{ name: "", rank: "", title: "" }];
+  const put = (i: number, p: Partial<ExtraSharerInfo>) => onChange(rows.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= rows.length) return;
+    const next = [...rows];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    onChange(next);
+    if (open === i) setOpen(j);
+    else if (open === j) setOpen(i);
+  };
+  const remove = (i: number) => {
+    onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: "", rank: "", title: "" }]);
+    setOpen((o) => (o == null ? null : o === i ? null : o > i ? o - 1 : o));
+  };
+  // 新增：先把沒填姓名的空白列清掉（第 1 位除外），其他人收起，新的一位展開在最後。
+  const add = () => {
+    const kept = rows.filter((x, j) => j === 0 || x.name.trim());
+    onChange([...kept, { name: "", rank: "", title: "" }]);
+    setOpen(kept.length);
+  };
+  const rankName = (k: string) => (k ? (rankOptions.find((o) => o.key === k)?.label ?? "") : "");
+  return (
+    <View style={{ gap: space.sm }}>
+      <Button variant="secondary" icon="add" label={`新增上台者（目前 ${rows.filter((x) => x.name.trim()).length} 位）`} onPress={add} fullWidth />
+      {rows.map((x, i) =>
+        open === i ? (
+          <SharerBox key={i} n={i + 1} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => put(i, p)} onDone={() => setOpen(null)} />
+        ) : (
+          <View key={i} style={[styles.sharerRow, { borderColor: c.border, backgroundColor: c.surface }]}>
+            <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
+              {i + 1}
+            </AppText>
+            <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
+              {x.name.trim() ? [x.name.trim(), rankName(x.rank), x.title.trim()].filter(Boolean).join("・") : "（還沒填姓名）"}
+            </AppText>
+            <IconButton icon="arrow-up" label={`上台者 ${i + 1} 往上移`} onPress={i > 0 ? () => move(i, -1) : undefined} />
+            <IconButton icon="arrow-down" label={`上台者 ${i + 1} 往下移`} onPress={i < rows.length - 1 ? () => move(i, 1) : undefined} />
+            <IconButton icon="create-outline" label={`編輯上台者 ${i + 1}`} onPress={() => setOpen(i)} />
+            <IconButton icon="trash-outline" label={`刪除上台者 ${i + 1}`} onPress={() => remove(i)} danger />
+          </View>
+        ),
+      )}
     </View>
   );
 }
@@ -261,12 +334,11 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
         <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
         {value.noSharer ? null : (
           <>
-        {/* 分享者最多 5 位；每位「姓名＋獎銜＋職稱」一組，用框框分開（杜杜龍 2026-12-04）。 */}
-        <SharerBox n={1} name={value.sharer} rank={value.sharerRank} title={value.sharerTitle} rankOptions={rankOptions} onChange={(p) => set({ ...(p.name !== undefined ? { sharer: p.name } : {}), ...(p.rank !== undefined ? { sharerRank: p.rank } : {}), ...(p.title !== undefined ? { sharerTitle: p.title } : {}) })} />
-        {value.extras.map((x, i) => (
-          <SharerBox key={i} n={i + 2} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => set({ extras: value.extras.map((y, j) => (j === i ? { name: p.name ?? y.name, rank: p.rank ?? y.rank, title: p.title ?? y.title } : y)) })} onRemove={() => set({ extras: value.extras.filter((_, j) => j !== i) })} />
-        ))}
-        <Button variant="secondary" icon="add" label={`新增上台者（目前 ${value.extras.length + 1} 位）`} onPress={() => set({ extras: [...value.extras, { name: "", rank: "", title: "" }] })} fullWidth />
+        <SharerList
+          rankOptions={rankOptions}
+          list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle }, ...value.extras]}
+          onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", extras: l.slice(1) })}
+        />
           </>
         )}
       </FormBlock>
@@ -305,6 +377,8 @@ const styles = StyleSheet.create({
   autoBtn: { minHeight: 32, justifyContent: "center" },
   dateHead: { flexDirection: "row", alignItems: "center" },
   sameCheck: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: minTouch, paddingLeft: space.sm },
+  doneBtn: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: space.md, borderWidth: 1.5, borderRadius: radius.pill },
+  sharerRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, paddingHorizontal: space.md, paddingVertical: space.xs, borderWidth: 1, borderRadius: radius.md },
   box: { borderWidth: 2, borderRadius: radius.lg, padding: space.md, gap: space.md },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });

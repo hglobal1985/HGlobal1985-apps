@@ -13,7 +13,7 @@ import type { MemberHit } from "./bind-sheet";
  * 分享者姓名的「會員關連詞」（杜杜龍 2026-12-06）：輸入姓名時，除了用過的名字，也列出符合的會員（本名優先、其次暱稱），
  * 每列顯示本名與暱稱（與綁定會員同一個查詢 /admin/recipe-authors；只有超級管理員），點一列＝姓名填入該會員的本名（沒有本名用暱稱）並自動綁定，不必再按「綁定會員」。本名只在這次查詢時由伺服器向會員中心讀，不存。
  */
-export function SharerMemberHints({ q, active, onPick }: { q: string; active: boolean; onPick: (name: string, m: MemberHit) => void }) {
+export function SharerMemberHints({ q, active, onPick, onLinked }: { q: string; active: boolean; onPick: (name: string, m: MemberHit) => void; /** 綁定完成後（例如再去讀這位會員的獎銜、職稱）。 */ onLinked?: (name: string) => void }) {
   const { member } = useSession();
   const { c } = useTheme();
   const isSuper = !!member?.titles.includes("超級管理員");
@@ -37,6 +37,7 @@ export function SharerMemberHints({ q, active, onPick }: { q: string; active: bo
     try {
       await api("POST", "/admin/sharers/link", { name, memberSub: m.sub, memberName: m.name });
       flashText(`已綁定「${name}」→「${m.name}」`);
+      onLinked?.(name);
     } catch (e) {
       flashText((e as Error).message);
     }

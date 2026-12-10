@@ -8,7 +8,7 @@ import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
 import { requirePhotoEditor } from "./sharers.ts";
-import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, requireSuperAdmin, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, requireSuperAdmin, rightsOf, sharerNameHints, sharerProfile, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import type { CoverRulesStatus } from "../contract.ts";
 
@@ -122,6 +122,16 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const p = (await sharerPhotos(ctx.db, [nameKey(name)])).get(nameKey(name));
       // urls／official（杜杜龍 2026-12-07）：沒有指定封面的音檔每次從這些照片隨機挑一張，編輯畫面把它們全部列出，避免只看到一張而誤會。
       return { url: p?.url ?? null, photoUrl: p?.photoUrl ?? null, photoCrop: p?.photoCrop ?? null, urls: p?.urls ?? [], official: p?.official ?? false, photo: p ?? null };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharer-profile$/,
+    async (ctx) => {
+      // 點選上台者關連詞後自動帶入獎銜、職稱（杜杜龍 2026-12-10）：權限同姓名建議。
+      const s = requireMember(ctx);
+      if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
+      return sharerProfile(ctx.db, ctx.env, (ctx.url.searchParams.get("name") ?? "").slice(0, 60));
     },
   ],
   [
