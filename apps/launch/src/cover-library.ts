@@ -28,7 +28,7 @@ export async function usedImageKeys(db: D1Database): Promise<Set<string>> {
     db.prepare("SELECT edm_key AS a, cover_key AS b FROM series_art"),
     db.prepare("SELECT edm_key AS a, cover_key AS b FROM center_art"),
     db.prepare("SELECT cover_key AS a, poster_key AS b FROM lessons"),
-    db.prepare("SELECT photo_key AS a, NULL AS b FROM lessons"),
+    db.prepare("SELECT photo_key AS a, frame_key AS b FROM lessons"), // frame_key＝影片固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）
     db.prepare("SELECT logo_key AS a, bg_key AS b FROM brand_logos"),
     db.prepare("SELECT photo_key AS a, cover_key AS b FROM sharer_photos"), // 分享者的正式人物照（2026-12-07）
   ]);

@@ -30,7 +30,7 @@
 
 ## 影片黑邊用「固定縮圖」超模糊當背景（杜杜龍 2026-12-05，Mux 與 YouTube 統一）
 - 影片維持原始比例播放，左右（或上下）黑邊露出同一支影片的**固定縮圖**，模糊 28px、放大 1.3 倍當背景（`player-layer.web.tsx` 的 `videoBg`）。不用即時畫面（耗電、YouTube iframe 也讀不到）。
-- 來源：YouTube＝`i.ytimg.com/vi/<id>/mqdefault.jpg`；Mux＝`/courses/:cid/lessons/:lid/thumb?time=`（管理者指定的縮圖秒數 `thumbSecond`，沒有＝起點＋20 秒）；都沒有就用這一堂的封面。
+- 來源：有影片固定縮圖（開始時間那一秒，`Track.frame`，杜杜龍 2026-12-10）優先；YouTube＝`i.ytimg.com/vi/<id>/mqdefault.jpg`；Mux＝`/courses/:cid/lessons/:lid/thumb?time=`（管理者指定的縮圖秒數 `thumbSecond`，沒有＝起點，起點也沒有＝第 20 秒）；都沒有就用這一堂的封面。
 - `<video>` 背景一律透明；YouTube iframe 用 16:9 置中，不自己留黑邊；縮成圓形時不顯示背景。
 - 僅網頁版；原生 App 版待打包時一併做。
 - **很慢下滑封面跳來跳去（杜杜龍 2026-12-06 錄影）**：頁面主要捲動區（`[data-stable-gutter]`）加 `overflow-anchor: none`（`packages/ui/src/lib/stable-scrollbar.ts`）。封面隨捲動縮矮時瀏覽器的捲動錨定會把位置往回補，慢滑每步都被補回而在迷你／展開間循環。手機實機待驗證。

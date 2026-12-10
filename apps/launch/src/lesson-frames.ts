@@ -15,7 +15,21 @@ const RETRY_MS = 6 * 3600 * 1000;
 
 type Row = { id: string; media_type: string; media_ref: string; sec: number; want: string; frame_src: string | null; frame_key: string | null };
 
-export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number } = {}): Promise<number> {
+type Capture = (r: { media_type: string; media_ref: string; sec: number }, shared: { browser?: { close(): Promise<void> } }) => Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }>;
+
+/** 真正擷取畫面：Mux 用簽名縮圖 API（秒數簽進 JWT），YouTube 用伺服器端瀏覽器。測試可以換成假的（opts.capture）。 */
+const realCapture = (env: Env): Capture => async (r, shared) => {
+  if (r.media_type === "mux") {
+    const f = await muxThumbnail(env, r.media_ref, r.sec, 960);
+    if (!f) throw Error("Mux 截圖失敗");
+    return f;
+  }
+  const { youtubeFrame } = await import("./yt-frame.ts");
+  return { bytes: await youtubeFrame(env, r.media_ref, r.sec, shared as never), type: "image/jpeg" };
+};
+
+export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number; capture?: Capture } = {}): Promise<number> {
+  const capture = opts.capture ?? realCapture(env);
   const db = env.DB;
   const bucket = env.MEDIA;
   if (!bucket) return 0;
@@ -43,22 +57,12 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   try {
     for (const r of todo.slice(0, limit)) {
       try {
-        let bytes: Uint8Array<ArrayBuffer>;
-        let type = "image/jpeg";
-        if (r.media_type === "mux") {
-          const f = await muxThumbnail(env, r.media_ref, r.sec, 960);
-          if (!f) throw Error("Mux 截圖失敗");
-          bytes = f.bytes;
-          type = f.type;
-        } else {
-          const { youtubeFrame } = await import("./yt-frame.ts");
-          bytes = await youtubeFrame(env, r.media_ref, r.sec, shared as never);
-        }
+        const { bytes, type } = await capture(r, shared);
         const shrunk = await shrinkImage(env, bytes.buffer, type, "general");
         const key = `lesson/frame/${r.id}-${now.toString(36)}.${shrunk.type === "image/png" ? "png" : shrunk.type === "image/webp" ? "webp" : shrunk.type === "image/avif" ? "avif" : "jpg"}`;
         await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
-        // 擷取期間影片或時間又被改了：這張作廢（下一輪用新的時間重抓）。
-        const res = await db.prepare(`UPDATE lessons SET frame_key = ?, frame_src = ? WHERE id = ? AND (${WANT}) = ?`).bind(key, r.want, r.id, r.want).run();
+        // 擷取期間影片或時間又被改了，或別的工作已經存好同一張：這張作廢（時間改了就下一輪用新的時間重抓）。
+        const res = await db.prepare(`UPDATE lessons SET frame_key = ?, frame_src = ? WHERE id = ? AND (${WANT}) = ? AND (frame_src IS NULL OR frame_src <> ?)`).bind(key, r.want, r.id, r.want, r.want).run();
         if (!res.meta?.changes) await bucket.delete(key).catch(() => undefined);
         else if (r.frame_key) await bucket.delete(r.frame_key).catch(() => undefined);
         done++;

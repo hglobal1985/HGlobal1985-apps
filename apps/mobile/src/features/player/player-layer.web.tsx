@@ -326,7 +326,7 @@ export function PlayerLayer() {
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
-  // 影片黑邊的背景＝同一支影片的固定縮圖，超級模糊（杜杜龍 2026-12-05，Mux 與 YouTube 統一）：YouTube＝YouTube 縮圖；Mux＝指定秒數（預設起點＋20 秒）的截圖；都沒有就用這一堂的封面。
+  // 影片黑邊的背景＝同一支影片的固定縮圖，超級模糊（杜杜龍 2026-12-05，Mux 與 YouTube 統一）：有存好的固定縮圖（開始時間那一秒，杜杜龍 2026-12-10）優先；YouTube＝YouTube 縮圖；Mux＝指定秒數（預設起點）的截圖；都沒有就用這一堂的封面。
   const [muxBg, setMuxBg] = useState<{ key: string; url: string } | null>(null);
   const bgKey = t && t.mode === "video" && t.playback.kind === "hls" ? t.key : null;
   useEffect(() => {
@@ -337,7 +337,7 @@ export function PlayerLayer() {
       dead = true;
     };
   }, [bgKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const videoBg = yt ? `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg` : muxBg && muxBg.key === bgKey ? muxBg.url : t && t.mode !== "audio" ? (s.artworkUrl ?? null) : null;
+  const videoBg = t?.frame && t.mode !== "audio" ? t.frame : yt ? `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg` : muxBg && muxBg.key === bgKey ? muxBg.url : t && t.mode !== "audio" ? (s.artworkUrl ?? null) : null;
   // 起點：有續播記憶（resumeAt）就從那一秒接著播，否則從這一堂的起點（YouTube 只接受整數秒）。
   const ytBegin = yt ? Math.floor(yt.resumeAt ?? yt.start ?? 0) : 0;
   const range = yt ? `${ytBegin ? `&start=${ytBegin}` : ""}${yt.end ? `&end=${yt.end}` : ""}` : "";

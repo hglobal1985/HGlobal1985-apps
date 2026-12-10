@@ -468,13 +468,15 @@ if (typeof document !== "undefined") {
 
 // ---- 通知欄／鎖定畫面（Media Session）----
 /**
- * 這一堂 Mux 影片的固定縮圖（和「縮圖」分頁同一張：管理者指定的秒數，沒指定＝起點＋20 秒）。
+ * 這一堂 Mux 影片的固定縮圖（和「縮圖」分頁同一張：管理者指定的秒數，沒指定＝起點，起點也沒有＝第 20 秒；杜杜龍 2026-12-10）。
+ * 伺服器已經存好固定縮圖（t.frame）就直接用；還沒存好才向伺服器要那一秒的截圖。
  * 通知欄封面與影片黑邊的模糊背景共用；同一堂只問一次伺服器。
  */
 const thumbCache = new Map<string, Promise<string | null>>();
 export function lessonThumb(t: Track): Promise<string | null> {
   if (t.mode !== "video" || t.playback.kind !== "hls") return Promise.resolve(null);
-  const time = t.thumbSecond ?? (t.playback.start ?? 0) + 20;
+  if (t.frame) return Promise.resolve(t.frame);
+  const time = t.thumbSecond ?? (t.playback.start && t.playback.start > 0 ? t.playback.start : 20);
   const k = `${t.key}|${time}`;
   let p = thumbCache.get(k);
   if (!p) {
@@ -496,7 +498,7 @@ function artworkList(src: string | null): MediaImage[] {
 function applySessionThumb(t: Track) {
   if (!("mediaSession" in navigator)) return;
   void lessonThumb(t).then((url) => {
-    if (!url || snap.track?.key !== t.key || snap.track.thumbSecond !== t.thumbSecond) return;
+    if (!url || snap.track?.key !== t.key || snap.track.thumbSecond !== t.thumbSecond || snap.track.frame !== t.frame) return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.subtitle, album: "寰宇行動大學", artwork: [{ src: url, sizes: "480x270", type: "image/jpeg" }] });
   });
 }
@@ -716,8 +718,8 @@ export const engine = {
     if (snap.track?.key === t.key && snap.track.fp === t.fp) {
       // 播放中才換了封面（例如剛上傳人物照）：迷你視窗與小圓圖馬上跟著換（杜杜龍 2026-12-05）
       // 管理者在播放中換了縮圖秒數：通知欄封面馬上換成新的那一格（杜杜龍 2026-12-06）
-      if (snap.track.thumbSecond !== t.thumbSecond) {
-        emit({ track: { ...snap.track, thumbSecond: t.thumbSecond } });
+      if (snap.track.thumbSecond !== t.thumbSecond || snap.track.frame !== t.frame) {
+        emit({ track: { ...snap.track, thumbSecond: t.thumbSecond, frame: t.frame } });
         if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) applySessionThumb(t);
       }
       if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
