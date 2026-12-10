@@ -138,7 +138,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
  * 清單編輯模式（杜杜龍 2026-11-18）：每個區塊一張卡（區塊標題列＋底下的教材＋「新增教材到這個區塊」），「新增區塊」獨立放在最下面。
  * 區塊的上下移動＝整個區塊（連同底下的教材）一起移；教材的上下移動只在區塊內。
  */
-export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
+export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 只列出符合的教材（編輯模式「檔案」分頁＝非影片教材，杜杜龍 2026-12-10）；區塊照樣全部列出、整塊移動仍以完整內容移動。 */ only?: (l: Lesson) => boolean; /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
   const { c } = useTheme();
   // 編輯模式不強制收起區塊（杜杜龍 2026-12-07，取代 2026-11-18 的「預設全部收起、只展開一個」）：
   // 一進編輯模式，瀏覽時展開著的區塊照樣展開；可以同時展開多個，各自按「展開／收起」。
@@ -158,12 +158,13 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
     if (l.section || !groups.length) groups.push([l]);
     else groups[groups.length - 1]!.push(l);
   }
-  const full = items.filter((l) => l.full);
+  const full = only ? [] : items.filter((l) => l.full);
   return (
     <View style={{ gap: space.md }}>
       {groups.map((g, gi) => {
         const head = g[0]!.section ? g[0]! : null;
-        const body = head ? g.slice(1) : g;
+        const body = (head ? g.slice(1) : g).filter((l) => !only || only(l));
+        if (!head && !body.length) return null; // 「檔案」分頁：未歸區塊的教材裡沒有非影片教材就不顯示這一組
         const realIdx = groups.filter((x) => x[0]!.section).indexOf(g); // 只算有標題的區塊，沒標題的那組不能移動
         const blockCount = groups.filter((x) => x[0]!.section).length;
         return (
@@ -197,7 +198,7 @@ export function BlockEditList({ extraMovable, items, onEdit, onMoveItem, onMoveB
               <EditLessonRows group={body} word="教材" onEdit={onEdit} onMove={(i, j) => onMoveItem(body, i, j)} onCopy={onCopy} onDelete={onDelete} busy={busy} bare onMoveTo={blockCount > 1 || (!head && blockCount >= 1) ? onMoveTo : undefined} />
             ) : (
               <AppText variant="callout" tone="muted" style={{ padding: space.md }}>
-                這個區塊還沒有教材
+                {only ? "這個區塊沒有檔案類的教材" : "這個區塊還沒有教材"}
               </AppText>
             )}
             {!isOpen(head ? head.id : g[0]!.id) ? null : <View style={{ padding: space.sm }}>

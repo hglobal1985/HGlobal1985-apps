@@ -20,6 +20,8 @@ import { markRow } from "./share-mark";
 export const VIEW_TAB_LABEL = { list: "列表", thumb: "縮圖", file: "檔案" } as const;
 export const DOWNLOAD_TAB = { key: "download" as const, label: VIEW_TAB_LABEL.file };
 
+/** 「非影片」教材（杜杜龍 2026-12-10，編輯模式「檔案」分頁列的就是這些）：上傳檔案、外部連結（YouTube／Vimeo 影片除外），或勾了「開新視窗下載」的教材。 */
+export const isFileItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && (!!l.openNew || (!!l.linkType && l.linkType !== "youtube" && l.linkType !== "vimeo"));
 /** 勾了「開新視窗下載」的教材（杜杜龍 2026-12-06；以前是「影片以外的連結或檔案」，沒設定過的舊教材照舊規則自動勾選）：不是區塊標題、不是「完整版影片」。 */
 export const isDownloadItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && !!l.openNew; // 勾了「開新視窗下載」的教材（沒設定過的，影片以外的檔案／連結由伺服器視為已勾選）
 
