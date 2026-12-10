@@ -188,7 +188,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
   return (
     <View nativeID={full ? undefined : COMMENTS_ANCHOR}>
       <Section title={`留言板${list ? `（${count}）` : ""}`}>
-        <Composer value={text} onChange={setText} busy={busy} placeholder="寫下心得或提問…（輸入 @ 可標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
+        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
         {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
         {list && !threads.length ? (
           <AppText variant="callout" tone="muted">
