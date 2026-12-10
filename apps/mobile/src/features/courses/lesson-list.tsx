@@ -4,6 +4,7 @@ import { useThumb } from "@/lib/thumb";
 import { BLOCK_BEHAVIOR } from "@/features/courses/block-module";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import type { ReactNode } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseDetail, type Lesson } from "@/api/client";
@@ -38,6 +39,23 @@ export { RowShare } from "./material-rows";
  * 課程介紹頁傳 onPlay／playingId＝點章節原地播放、正在播放那列顯示動畫三角形；沒傳（中心頁選單）＝進該課程頁並開始播放。
  */
 export type LessonPlayProps = { playingId?: string | null; onPlay?: (lessonId: string) => void };
+
+/**
+ * 縮圖分頁的編輯狀態（杜杜龍 2026-12-10「縮圖模式的編輯狀態下，也要保留原本展示的樣子」）：畫面和瀏覽時同一套（區塊格子、展開後的縮圖列），
+ * 只多出編輯鈕；編輯鈕與動作由課程頁提供（編輯元件放在用到才下載的 admin-parts，這裡不放編輯程式）。
+ */
+export type GridEdit = {
+  /** 點教材列＝打開編輯面板。 */
+  onRowPress: (l: Lesson) => void;
+  /** 教材列文字下方的編輯鈕。 */
+  rowTools: (l: Lesson) => ReactNode;
+  /** 區塊格子名稱下方的編輯鈕。 */
+  cellTools: (head: Lesson) => ReactNode;
+  /** 區塊展開後最下面（新增教材、移動教材…）。 */
+  panelFoot: (head: Lesson | null) => ReactNode;
+  /** 全部區塊的最下面（新增區塊）。 */
+  after?: ReactNode;
+};
 export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, markLesson }: { course: CourseDetail; style?: ViewStyle; /** 沒有權限（鎖住、準備中）的章節點下去的動作 */ onBlockedPress?: () => void; /** 我的上台：標成金色的那一堂（share-mark.tsx）。 */ markLesson?: string } & LessonPlayProps) {
   const { c } = useTheme();
   const chapters = course.lessons.filter((l) => !l.material);
@@ -96,7 +114,7 @@ function blockOf(course: CourseDetail, lessonId: string): string | null {
   return null;
 }
 
-export function FullVersionList({ course, playingId, onPlay, onBlockedPress, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged, foldInit, foldTrack }: { course: CourseDetail; /** 列表版面各區塊一開始的展開狀態（從編輯模式切回來時照編輯模式，杜杜龍 2026-12-10）。 */ foldInit?: Record<string, boolean>; /** 列表版面各區塊目前的展開狀態（課程頁切到編輯模式時照這個展開）。 */ foldTrack?: { current: Record<string, boolean> }; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 鎖住的教材被點下去（課程頁：一句話提示怎麼解鎖，杜杜龍 2026-12-09 拿掉大鎖頭遮罩後用）。 */ onBlockedPress?: () => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
+export function FullVersionList({ course, playingId, onPlay, onBlockedPress, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged, foldInit, foldTrack, edit }: { course: CourseDetail; /** 縮圖分頁的編輯狀態（課程頁編輯模式才傳）。 */ edit?: GridEdit; /** 列表版面各區塊一開始的展開狀態（從編輯模式切回來時照編輯模式，杜杜龍 2026-12-10）。 */ foldInit?: Record<string, boolean>; /** 列表版面各區塊目前的展開狀態（課程頁切到編輯模式時照這個展開）。 */ foldTrack?: { current: Record<string, boolean> }; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 鎖住的教材被點下去（課程頁：一句話提示怎麼解鎖，杜杜龍 2026-12-09 拿掉大鎖頭遮罩後用）。 */ onBlockedPress?: () => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
   const isBlocks = course.lessons.some((l) => l.section);
@@ -109,7 +127,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
   // 學員只看得到「有內容的項目」；區塊底下沒有任何可看項目就整個隱藏（管理者全部都看得到）。
   const shown = (l: Lesson) => l.ready || canEdit;
   const muxThumbs = useApi<{ urls: Record<string, string> }>(layout === "thumb" ? `/courses/${course.id}/mux-thumbs` : null);
-  const itemRow = (lesson: Lesson) => markRow(lesson.id, markLesson, <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} thumbUrl={lesson.locked ? undefined : muxThumbs.data?.urls[lesson.id]} playingId={playingId} onPlay={onPlay} onBlockedPress={lesson.locked ? onBlockedPress : undefined} />); // 「縮圖」分頁：左側換成縮圖
+  const itemRow = (lesson: Lesson) => markRow(lesson.id, markLesson, <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} thumbUrl={lesson.locked ? undefined : muxThumbs.data?.urls[lesson.id]} playingId={playingId} onPlay={onPlay} onBlockedPress={lesson.locked ? onBlockedPress : undefined} edit={edit ? { onPress: () => edit.onRowPress(lesson), tools: edit.rowTools(lesson) } : undefined} />); // 「縮圖」分頁：左側換成縮圖
   if (isBlocks) {
     // 切成：區塊前面沒歸區塊的項目＋各區塊（標題＋底下的項目）。
     const lead: Lesson[] = [];
@@ -124,7 +142,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
     const full = all.filter((l) => l.full && shown(l));
     const visibleBlocks = blocks.filter((b) => canEdit || b.items.some(shown) || hasBlockPhotos(b.head));
     const leadShown = lead.filter(shown);
-    if (!visibleBlocks.length && !leadShown.length && !full.length) return null;
+    if (!visibleBlocks.length && !leadShown.length && !full.length) return edit?.after ? <>{edit.after}</> : null;
     // 欄數隨螢幕寬度自動變：手機 2 欄，越寬越多，最多 5 欄（杜杜龍 2026-11-18）。
     const GAP = space.sm;
     if (layout === "detail") {
@@ -151,7 +169,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
     }
     return (
       <View style={{ gap: space.sm }}>
-        {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}</Card> : null}
+        {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}{edit ? edit.panelFoot(null) : null}</Card> : null}
         <ExpandGrid
           items={visibleBlocks}
           keyOf={(b) => b.head.id}
@@ -183,21 +201,30 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
               <AppText variant="headline" numberOfLines={2} style={{ marginTop: 6, fontWeight: "800", color: on ? c.accentText : c.text }}>
                 {b.head.title}
               </AppText>
+              {edit ? edit.cellTools(b.head) : null}
             </Pressable>
           )}
           renderPanel={(b) => (
             <Card style={[LIST_CARD, b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : null]}>
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}
-              {b.head.blockLocked ? <LockMask lines={b.head.lockLines ?? ["目前無法使用"]} /> : null}
+              {edit ? edit.panelFoot(b.head) : null}
+              {b.head.blockLocked && !edit ? <LockMask lines={b.head.lockLines ?? ["目前無法使用"]} /> : null}
             </Card>
           )}
         />
         {full.length ? <Card style={LIST_CARD}>{full.map(itemRow)}</Card> : null}
+        {edit?.after}
       </View>
     );
   }
   const rows: Lesson[] = all.filter(shown);
+  if (edit) return (
+    <View style={{ gap: space.sm }}>
+      {rows.length ? <Card style={LIST_CARD}>{rows.map(itemRow)}{edit.panelFoot(null)}</Card> : edit.panelFoot(null)}
+      {edit.after}
+    </View>
+  );
   if (!rows.length) return null;
   return <Card style={LIST_CARD}>{rows.map(itemRow)}</Card>;
 }

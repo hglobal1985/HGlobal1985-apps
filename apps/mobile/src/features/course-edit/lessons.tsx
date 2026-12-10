@@ -152,7 +152,6 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
     setOpen(next);
     onOpenChange?.([...next]);
   };
-  const [menu, setMenu] = useState<string | null>(null); // 標題列「⋯」打開的是哪個區塊
   const rows = items.filter((l) => !l.full);
   // 切成區塊：每組 = [區塊標題, 底下的教材…]；最前面還沒歸區塊的教材自成一組（沒有標題）。
   const groups: Lesson[][] = [];
@@ -163,15 +162,16 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
   const full = only ? [] : items.filter((l) => l.full);
   return (
     <View style={{ gap: space.sm }}>
-      {groups.map((g) => {
+      {groups.map((g, gi) => {
         const head = g[0]!.section ? g[0]! : null;
         const body = (head ? g.slice(1) : g).filter((l) => !only || only(l));
         if (!head && !body.length) return null; // 「檔案」分頁：未歸區塊的教材裡沒有非影片教材就不顯示這一組
         const blockCount = groups.filter((x) => x[0]!.section).length;
+        const realIdx = groups.filter((x) => x[0]!.section).indexOf(g); // 只算有標題的區塊，沒標題的那組不能移動
         return (
           <Card key={g[0]!.id} style={{ paddingVertical: 0, paddingHorizontal: 0, overflow: "hidden" }}>
             {/* 區塊標題列和瀏覽時一模一樣（杜杜龍 2026-12-10）：同一個綠色標題列 ListSection（數量圓圈、名稱、箭頭、高度、位置都相同）；
-                瀏覽時右側的「加入清單、分享」在編輯模式換成「鉛筆（編輯區塊）」與「⋯（上移、下移、刪除）」，大小位置相同。 */}
+                瀏覽時右側的「加入清單、分享」在編輯模式換成上移、下移、鉛筆（編輯區塊）、刪除，直接放在標題列上（杜杜龍 2026-12-10 不要收進「⋯」）。 */}
             {head ? (
               <View nativeID={`blk-${head.id}`} style={{ paddingHorizontal: space.sm }}>
                 <ListSection
@@ -181,8 +181,10 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
                   onToggle={() => toggle(head.id)}
                   actions={
                     <RowButtons>
+                      <HeadButton icon="arrow-up" label={`區塊上移 ${head.title}`} onPress={() => onMoveBlock(groups, gi, gi - 1)} disabled={busy || realIdx <= 0} />
+                      <HeadButton icon="arrow-down" label={`區塊下移 ${head.title}`} onPress={() => onMoveBlock(groups, gi, gi + 1)} disabled={busy || realIdx >= blockCount - 1} />
                       <HeadButton icon="create-outline" label={`編輯區塊 ${head.title}`} onPress={() => onEdit(head)} disabled={busy} />
-                      <HeadButton icon="ellipsis-horizontal" label={`區塊 ${head.title} 的更多動作（上移、下移、刪除）`} onPress={() => setMenu(head.id)} />
+                      <HeadButton icon="trash-outline" label={`刪除區塊 ${head.title}`} onPress={() => onDelete(head)} disabled={busy} danger />
                     </RowButtons>
                   }
                 />
@@ -205,23 +207,7 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
                 {only ? "這個區塊沒有附件類的教材" : "這個區塊還沒有教材"}
               </AppText>
             )}
-            {!isOpen(head ? head.id : g[0]!.id) ? null : <View style={{ padding: space.sm }}>
-              <View style={{ flexDirection: "row", gap: space.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Button variant="secondary" label={head ? `新增教材` : "新增教材"} icon="add" onPress={() => onAddMaterial(head?.id)} fullWidth />
-                </View>
-                {head?.photoKey && onAddPhotos ? (
-                  <View style={{ flex: 1 }}>
-                    <Button variant="secondary" label="新增照片" icon="images-outline" onPress={() => onAddPhotos(head)} fullWidth />
-                  </View>
-                ) : null}
-                {head && (extraMovable || rows.some((l) => !l.section)) ? (
-                  <View style={{ flex: 1 }}>
-                    <Button variant="secondary" label="移動教材" icon="swap-vertical" onPress={() => onPickMove(head.id)} fullWidth />
-                  </View>
-                ) : null}
-              </View>
-            </View>}
+            {!isOpen(head ? head.id : g[0]!.id) ? null : <BlockFootButtons head={head} onAddMaterial={onAddMaterial} onAddPhotos={onAddPhotos} onPickMove={head && (extraMovable || rows.some((l) => !l.section)) ? onPickMove : undefined} />}
           </Card>
         );
       })}
@@ -229,12 +215,11 @@ export function BlockEditList({ only, extraMovable, items, onEdit, onMoveItem, o
       {full.length ? <EditLessonRows group={full} word="教材" onEdit={onEdit} onMove={() => undefined} onCopy={onCopy} onDelete={onDelete} busy={busy} /> : null}
       {/* 區塊是獨立的區域：新增區塊不跟教材清單混在一起（杜杜龍 2026-11-18）。 */}
       <Button variant="secondary" label="新增區塊" icon="folder-open-outline" onPress={onAddBlock} fullWidth />
-      {menu ? <BlockMenuSheet groups={groups} id={menu} busy={busy} onEdit={onEdit} onDelete={onDelete} onMoveBlock={onMoveBlock} onClose={() => setMenu(null)} /> : null}
     </View>
   );
 }
 
-/** 區塊標題列右側的小鈕：和瀏覽時的「加入清單、分享」同一個大小（30×28、圖示 22），標題列高度不變。 */
+/** 區塊標題列右側的小鈕：和瀏覽時的「加入清單、分享」同一個大小（30×28、圖示 22），標題列高度不變。縮圖分頁的編輯鈕也用它。 */
 function HeadButton({ icon, label, onPress, disabled, danger }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
   const { c } = useTheme();
   return (
@@ -244,37 +229,60 @@ function HeadButton({ icon, label, onPress, disabled, danger }: { icon: IconName
   );
 }
 
-/**
- * 區塊標題列「⋯」的動作面板（杜杜龍 2026-12-10，原本擠在標題列的上移、下移、編輯、刪除改放這裡）：
- * 上移／下移按了面板不關，可以連續移動；目前是第幾個區塊寫在標題下方。
- */
-function BlockMenuSheet({ groups, id, busy, onEdit, onDelete, onMoveBlock, onClose }: { groups: Lesson[][]; id: string; busy: boolean; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onClose: () => void }) {
-  const { c } = useTheme();
-  const gi = groups.findIndex((g) => g[0]!.id === id && g[0]!.section);
-  const head = gi >= 0 ? groups[gi]![0]! : null;
-  useEffect(() => {
-    if (!head) onClose(); // 區塊已經被刪掉
-  }, [head]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!head) return null;
-  const blocks = groups.filter((x) => x[0]!.section);
-  const idx = blocks.indexOf(groups[gi]!);
-  const lead = (icon: IconName, danger?: boolean) => <Icon name={icon} size={22} color={danger ? c.danger : c.accentText} />;
+/** 區塊展開後最下面的「新增教材／新增照片／移動教材」（列表與縮圖的編輯狀態共用）。 */
+export function BlockFootButtons({ head, onAddMaterial, onAddPhotos, onPickMove }: { head: Lesson | null; onAddMaterial: (blockId?: string) => void; onAddPhotos?: (head: Lesson) => void; onPickMove?: (blockId: string) => void }) {
   return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="headline" numberOfLines={2}>
-        {`📂 ${head.title}`}
-      </AppText>
-      <AppText variant="caption" tone="muted">
-        {`第 ${idx + 1} 個區塊，共 ${blocks.length} 個`}
-      </AppText>
-      <SheetScroll>
-        <SheetRow leading={lead("create-outline")} title="編輯區塊" subtitle="名稱、封面、品牌、分類、顯示在上拉選單" onPress={() => { onClose(); onEdit(head); }} />
-        <SheetRow leading={lead("arrow-up")} title="區塊上移" chevron={false} disabled={busy || idx <= 0} onPress={() => onMoveBlock(groups, gi, gi - 1)} />
-        <SheetRow leading={lead("arrow-down")} title="區塊下移" chevron={false} disabled={busy || idx >= blocks.length - 1} onPress={() => onMoveBlock(groups, gi, gi + 1)} />
-        <SheetRow leading={lead("trash-outline", true)} title="刪除區塊" disabled={busy} onPress={() => { onClose(); onDelete(head); }} />
-      </SheetScroll>
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-    </BottomSheet>
+    <View style={{ padding: space.sm }}>
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" label="新增教材" icon="add" onPress={() => onAddMaterial(head?.id)} fullWidth />
+        </View>
+        {head?.photoKey && onAddPhotos ? (
+          <View style={{ flex: 1 }}>
+            <Button variant="secondary" label="新增照片" icon="images-outline" onPress={() => onAddPhotos(head)} fullWidth />
+          </View>
+        ) : null}
+        {head && onPickMove ? (
+          <View style={{ flex: 1 }}>
+            <Button variant="secondary" label="移動教材" icon="swap-vertical" onPress={() => onPickMove(head.id)} fullWidth />
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * 縮圖分頁編輯狀態（杜杜龍 2026-12-10「縮圖模式的編輯狀態也要保留原本展示的樣子」）：區塊格子名稱下方的一排編輯鈕。
+ * 格子是左右排列，所以用「往前、往後」（＝列表的上移、下移）。
+ */
+export function ThumbBlockTools({ head, canBack, canForward, onBack, onForward, onEdit, onDelete, busy }: { head: Lesson; canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 }}>
+      <HeadButton icon="arrow-back" label={`區塊往前移 ${head.title}`} onPress={onBack} disabled={busy || !canBack} />
+      <HeadButton icon="arrow-forward" label={`區塊往後移 ${head.title}`} onPress={onForward} disabled={busy || !canForward} />
+      <HeadButton icon="create-outline" label={`編輯區塊 ${head.title}`} onPress={() => onEdit(head)} disabled={busy} />
+      <HeadButton icon="trash-outline" label={`刪除區塊 ${head.title}`} onPress={() => onDelete(head)} disabled={busy} danger />
+    </View>
+  );
+}
+
+/** 縮圖分頁編輯狀態：每一列教材文字下方的一排編輯鈕（上移、下移、複製、編輯、刪除、移到其他區塊），和列表編輯的教材列同一組功能。 */
+export function ThumbRowTools({ lesson, index, count, onMove, onCopy, onEdit, onDelete, onMoveTo, busy }: { lesson: Lesson; index: number; count: number; onMove: (from: number, to: number) => void; onCopy: (l: Lesson) => void; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; onMoveTo?: (l: Lesson) => void; busy: boolean }) {
+  const movable = !lesson.full && index >= 0;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginTop: 4 }}>
+      {movable ? (
+        <>
+          <HeadButton icon="arrow-up" label={`上移：${lesson.title}`} onPress={() => onMove(index, index - 1)} disabled={busy || index <= 0} />
+          <HeadButton icon="arrow-down" label={`下移：${lesson.title}`} onPress={() => onMove(index, index + 1)} disabled={busy || index >= count - 1} />
+          <HeadButton icon="copy-outline" label={`複製：${lesson.title}`} onPress={() => onCopy(lesson)} disabled={busy} />
+        </>
+      ) : null}
+      <HeadButton icon="create-outline" label={`編輯：${lesson.title}`} onPress={() => onEdit(lesson)} disabled={busy} />
+      <HeadButton icon="trash-outline" label={`刪除：${lesson.title}`} onPress={() => onDelete(lesson)} disabled={busy} danger />
+      {movable && onMoveTo ? <HeadButton icon="folder-open-outline" label={`移到其他區塊：${lesson.title}`} onPress={() => onMoveTo(lesson)} disabled={busy} /> : null}
+    </View>
   );
 }
 

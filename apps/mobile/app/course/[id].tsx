@@ -14,11 +14,11 @@ import { InviteJoin } from "@/features/courses/invite-join";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { EdmStage } from "@/features/courses/edm-viewer";
 import { useCoverStats } from "@/features/courses/cover-stats";
-import { ChapterList, FullVersionList } from "@/features/courses/lesson-list";
+import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/lesson-list";
 import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { useLessonSession } from "@/features/player/use-lesson-session";
-import { BlockEditList, BlockPhotosSheet, EdmManager, ThumbBadgeEditor, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
+import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, ThumbBadgeEditor, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
 import type { SectionKey } from "@/features/course-edit/course-sections";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
@@ -302,7 +302,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const inBlockChapters = new Set(pkgBlocks ? nonFull.slice(firstSec).filter((l) => !l.material).map((l) => l.id) : []);
   const blockView: CourseDetail = pkgBlocks ? { ...course, lessons: course.lessons.filter((l) => l.material || inBlockChapters.has(l.id)).map((l) => (inBlockChapters.has(l.id) ? { ...l, material: true } : l)) } : course;
   // 有章節清單時，「完整版影片」併進章節那一塊的最後一列，不再單獨一塊（杜杜龍 2026-12-08）。
-  const showChapters = !((editing && !!course.can?.edit) || course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)));
+  // 瀏覽時有沒有章節清單（編輯模式的縮圖分頁照瀏覽時的樣子排，杜杜龍 2026-12-10）。
+  const viewChapters = !(course.isList || (pkgBlocks && !lessons.length) || (!course.lessons.some((l) => !l.material) && course.lessons.some((l) => l.material && !l.section)));
+  const showChapters = !(editing && !!course.can?.edit) && viewChapters;
   const fullLessons = course.lessons.filter((l) => l.full);
   const mergeFull = showChapters && fullLessons.length > 0;
   const matView: CourseDetail = mergeFull ? { ...blockView, lessons: blockView.lessons.filter((l) => !l.full) } : blockView;
@@ -475,6 +477,39 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   };
   const statusText = course.status === "published" ? "上架中" : course.status === "archived" ? "已下架封存" : "未上架";
   const canEditContent = !!course.can?.edit;
+  // 縮圖分頁的編輯狀態（杜杜龍 2026-12-10）：畫面和瀏覽時一樣（FullVersionList 縮圖版面），編輯鈕放在格子名稱下方、每列文字下方。
+  // 分組方式和列表編輯（BlockEditList）一樣：最前面沒歸區塊的教材一組，之後每個區塊一組。
+  const editGroups: Lesson[][] = [];
+  for (const l of materials.filter((x) => !x.full)) {
+    if (l.section || !editGroups.length) editGroups.push([l]);
+    else editGroups[editGroups.length - 1]!.push(l);
+  }
+  const editBlocks = editGroups.filter((g) => g[0]!.section);
+  const realLesson = (l: Lesson) => course.lessons.find((x) => x.id === l.id) ?? l;
+  const gridEdit: GridEdit | undefined =
+    editing && canEditContent && listLayout === "thumb"
+      ? {
+          onRowPress: (l) => editLesson(realLesson(l)),
+          rowTools: (l) => {
+            // 章節（瀏覽時排在格子上方的那幾列）：在章節之間上下移；套裝課程可以移進區塊。
+            if (lessons.some((x) => x.id === l.id)) {
+              return <ThumbRowTools lesson={realLesson(l)} index={lessons.findIndex((y) => y.id === l.id)} count={lessons.length} busy={lessonBusy} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onEdit={editLesson} onDelete={deleteLesson} onMoveTo={pkgBlocks ? setMoveTarget : undefined} />;
+            }
+            const g = editGroups.find((x) => x.some((y) => y.id === l.id));
+            const body = g ? (g[0]!.section ? g.slice(1) : g) : [];
+            const inBlock = !!g?.[0]!.section;
+            return <ThumbRowTools lesson={realLesson(l)} index={body.findIndex((y) => y.id === l.id)} count={body.length} busy={lessonBusy} onMove={(i, j) => moveLesson(body, i, j)} onCopy={duplicateLesson} onEdit={editLesson} onDelete={deleteLesson} onMoveTo={editBlocks.length > 1 || (!inBlock && editBlocks.length >= 1) ? setMoveTarget : undefined} />;
+          },
+          cellTools: (head) => {
+            const gi = editGroups.findIndex((g) => g[0]!.id === head.id);
+            const bi = editBlocks.findIndex((g) => g[0]!.id === head.id);
+            return <ThumbBlockTools head={realLesson(head)} canBack={bi > 0} canForward={bi >= 0 && bi < editBlocks.length - 1} onBack={() => moveBlock(editGroups, gi, gi - 1)} onForward={() => moveBlock(editGroups, gi, gi + 1)} onEdit={editLesson} onDelete={deleteLesson} busy={lessonBusy} />;
+          },
+          // 區塊外的那一組：只有「沒歸區塊的教材」或整門課還沒有區塊時才放「新增教材」（章節那一組不放，和列表編輯一樣）。
+          panelFoot: (head) => (!head && hasBlocks && !(editGroups.length && !editGroups[0]![0]!.section) ? null : <BlockFootButtons head={head ? realLesson(head) : null} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddPhotos={setPhotoBlock} onPickMove={head && ((lessons.length > 0 && pkgBlocks) || materials.some((l) => !l.section && !l.full)) ? setPickBlock : undefined} />),
+          after: <Button variant="secondary" label="新增區塊" icon="folder-open-outline" onPress={() => setSheet("newSection")} fullWidth />,
+        }
+      : undefined;
   const onSaved = (d: CourseDetail) => setSaved(d);
 
   if (elder) {
@@ -563,9 +598,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         // 直接從分享網址進來時，返回鍵回到「上一層」：課程一律＝寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁，原 2026-11-17 規則作廢）。
         backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
+        // 「編輯」按了不消失，原地變成「✓ 完成」（杜杜龍 2026-12-10，和中心頁、系列頁的編輯鈕同一種做法）。
         extra={
-          manages && mode === "view" ? (
-            <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => switchMode("edit")} />
+          manages ? (
+            mode === "view" ? (
+              <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => switchMode("edit")} />
+            ) : (
+              <TopBarButton label="完成" accessibilityLabel="完成編輯" iconName="checkmark-circle-outline" onPress={() => switchMode("view")} />
+            )
           ) : null
         }
       />
@@ -576,8 +616,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           </Text>
           {mode === "edit" ? (
             <>
-              <BannerButton label="預覽" onPress={() => switchMode("preview")} />
-              <BannerButton label="完成" strong onPress={() => switchMode("view")} />
+              {/* 「完成」改在上方工具列原地（原本的「編輯」位置），這裡不再重複一顆（杜杜龍 2026-12-10）。 */}
+              <BannerButton label="預覽" strong onPress={() => switchMode("preview")} />
             </>
           ) : (
             <BannerButton label="回到編輯" strong onPress={() => switchMode("edit")} />
@@ -647,9 +687,13 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             <SegmentTabs options={viewTabs} value={listLayout} onChange={pickLayout} />
             <Section title="">
               {listLayout === "download" ? null : <Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
+              {gridEdit ? (
+                <FullVersionList course={viewChapters ? thumbView : listView} layout="thumb" edit={gridEdit} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x))} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              ) : (
               <BlockEditList key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? (l) => isFileItem(l) || hasExtras(l) : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+              )}
             </Section>
-            {listLayout !== "download" && (lessons.length || !hasBlocks) ? (
+            {listLayout !== "download" && !(gridEdit && viewChapters) && (lessons.length || !hasBlocks) ? ( // 縮圖分頁：章節已照瀏覽時排在格子上方
               <Section title="未歸區塊的章節">
                 <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
                 {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
