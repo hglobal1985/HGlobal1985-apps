@@ -264,6 +264,11 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       flashText((e as Error).message);
     }
   };
+  // 「封面」秒數欄位（杜杜龍 2026-12-10）：可以直接打時間指定封面那一格，按「套用封面」才存；時間軸按「設為封面圖」也會同步過來。
+  const [coverDraft, setCoverDraft] = useState<Hms>(toHms(thumbSec != null ? Math.floor(thumbSec) : null));
+  useEffect(() => setCoverDraft(toHms(thumbSec != null ? Math.floor(thumbSec) : null)), [thumbSec]);
+  const coverVal = fromHms(coverDraft);
+  const coverDirty = typeof coverVal === "number" && (thumbSec == null || Math.floor(thumbSec) !== coverVal);
   const secOf = (v: number | null | "invalid") => (typeof v === "number" ? v : null); // 時間還沒填好＝當作沒填
   const autoSec = autoFrameSecond(secOf(fromHms(draft.start)), draft.toEnd ? null : secOf(fromHms(draft.end)));
   const coverOk = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
@@ -289,7 +294,6 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           coverNote={`封面圖：${ownCover && !dropOwn ? "目前顯示上傳的封面圖（最優先）；" : ""}${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的那一格）` : `自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}。把紅線停在喜歡的畫面，按「設為封面圖」就改用那一格。`}
         />
       ) : null}
-      {coverOk && thumbSec != null ? <Button variant="ghost" label="封面圖恢復自動（開始時間＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
       {/* 新增教材還沒存檔：沒有教材編號，存檔後再打開編輯才能「設為封面圖」。 */}
       {(draft.kind === "mux" || draft.kind === "youtube") && !lesson && canPick ? (
         <AppText variant="caption" tone="muted">
@@ -302,6 +306,32 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
         <Icon name={draft.toEnd ? "checkbox" : "square-outline"} size={28} color={draft.toEnd ? c.accent : c.textMuted} />
         <AppText variant="body">到影片結尾（自動填入影片最後一秒）</AppText>
       </Pressable>
+      {coverOk ? (
+        <View style={{ gap: space.sm }}>
+          <TimeInput label="封面" value={coverDraft} onChange={setCoverDraft} />
+          {coverVal === "invalid" ? (
+            <AppText variant="caption" tone="danger">封面時間格式不對（分、秒最多 59）</AppText>
+          ) : (
+            <AppText variant="caption" tone="muted">
+              {thumbSec != null ? `目前封面：第 ${preciseTime(thumbSec)}（你指定的那一格）` : `目前封面：自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}
+            </AppText>
+          )}
+          {coverDirty || thumbSec != null ? (
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              {coverDirty ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="套用封面" icon="image-outline" fullWidth onPress={() => void saveThumb(coverVal as number)} />
+                </View>
+              ) : null}
+              {thumbSec != null ? (
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" label="恢復自動" icon="refresh" fullWidth onPress={() => void saveThumb(null)} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {draft.start.h || draft.start.m || draft.start.s || draft.end.h || draft.end.m || draft.end.s || draft.toEnd ? (
         <Pressable accessibilityRole="button" accessibilityLabel="清除開始與結束時間，回到整支影片" onPress={() => set({ start: toHms(null), end: toHms(null), toEnd: false })} style={{ minHeight: 44, alignSelf: "flex-start", justifyContent: "center" }}>
           <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>↺ 清除開始／結束（回到整支影片）</AppText>
@@ -432,7 +462,8 @@ const styles = StyleSheet.create({
   chip: { minHeight: minTouch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   endCheck: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch },
-  timeRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  timeCell: { flexDirection: "row", alignItems: "center", gap: 4 },
-  timeInput: { width: 56, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, textAlign: "center" },
+  // 時／分／秒排成一列不折行（杜杜龍 2026-12-10：手機 390px 上「秒」掉到第二行很難看）：三格平分剩下的寬度。
+  timeRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  timeCell: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 },
+  timeInput: { flex: 1, minWidth: 0, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, textAlign: "center", paddingHorizontal: 2 },
 });
