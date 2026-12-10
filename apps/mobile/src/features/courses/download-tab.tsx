@@ -6,28 +6,33 @@ import { Card } from "@/ui";
 import { LIST_CARD, ListSection } from "./compact-row";
 import { MaterialRow, SectionActions } from "./material-rows";
 import { markRow } from "./share-mark";
+import { ExtraRow } from "./extra-icons";
 
 /**
- * 「檔案」分類標籤【共用模組】（原名「下載」，杜杜龍 2026-12-08 全站改名；2026-11-26 全站設定）：課程卡、清單卡、系列頁展開內容、至尊模式課程頁都用這一份。
+ * 「附件」分類標籤【共用模組】（原名「下載」→2026-12-08「檔案」→2026-12-10「附件」，杜杜龍全站改名；2026-11-26 全站設定）：課程卡、清單卡、系列頁展開內容、至尊模式課程頁都用這一份。
  * 規則：只要這張卡有「影片以外」的教材——上傳的檔案或外部連結（PDF、PPT、Word、Excel、圖片、Google 雲端硬碟／文件／簡報、Canva、Notion、一般網頁…）——
- * 就多一個「下載」標籤，把這些教材同步列在裡面（原本的位置照舊、不搬走）；一個都沒有就不出現。YouTube／Vimeo 連結算影片，不算。
- * 要改「什麼算下載」只改 `isDownloadItem`；要改標籤名稱只改 `DOWNLOAD_TAB`。
+ * 或有任何教材帶了附件（編輯教材的「附件」欄，杜杜龍 2026-12-10），就多一個「附件」標籤，把這些同步列在裡面；一個都沒有就不出現。YouTube／Vimeo 連結算影片，不算。
+ * 這些教材在「列表」「縮圖」照樣原地顯示（杜杜龍 2026-12-10 取消原本「只放在附件分頁」的隱藏）。
+ * 要改「什麼算附件」只改 `isDownloadItem`／`hasExtras`；要改標籤名稱只改 `VIEW_TAB_LABEL`。
  */
 /**
- * 全站教材頁的三個標準分類標籤（杜杜龍 2026-12-08 全站統一改名）：**列表、縮圖、檔案**（原本叫清單、縮圖、下載）。
- * 課程／清單卡頁、系列頁、中心頁、至尊模式都用這一份名稱；「檔案」沒有內容就不顯示那個標籤。要改名稱只改這裡。
+ * 全站教材頁的三個標準分類標籤（杜杜龍 2026-12-08 全站統一改名；2026-12-10「檔案」再改名「附件」）：**列表、縮圖、附件**（原本叫清單、縮圖、下載）。
+ * 課程／清單卡頁、系列頁、中心頁、至尊模式都用這一份名稱；「附件」沒有內容就不顯示那個標籤。要改名稱只改這裡。
  */
-export const VIEW_TAB_LABEL = { list: "列表", thumb: "縮圖", file: "檔案" } as const;
+export const VIEW_TAB_LABEL = { list: "列表", thumb: "縮圖", file: "附件" } as const;
 export const DOWNLOAD_TAB = { key: "download" as const, label: VIEW_TAB_LABEL.file };
 
-/** 「非影片」教材（杜杜龍 2026-12-10，編輯模式「檔案」分頁列的就是這些）：上傳檔案、外部連結（YouTube／Vimeo 影片除外），或勾了「開新視窗下載」的教材。 */
+/** 「非影片」教材（杜杜龍 2026-12-10，編輯模式「附件」分頁列的就是這些）：上傳檔案、外部連結（YouTube／Vimeo 影片除外），或勾了「開新視窗下載」的教材。 */
 export const isFileItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && (!!l.openNew || (!!l.linkType && l.linkType !== "youtube" && l.linkType !== "vimeo"));
 /** 勾了「開新視窗下載」的教材（杜杜龍 2026-12-06；以前是「影片以外的連結或檔案」，沒設定過的舊教材照舊規則自動勾選）：不是區塊標題、不是「完整版影片」。 */
 export const isDownloadItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && !!l.openNew; // 勾了「開新視窗下載」的教材（沒設定過的，影片以外的檔案／連結由伺服器視為已勾選）
 
-/** 其他檢視（清單、縮圖、至尊模式的教材列…）不顯示「下載」的教材——它們只集中放在「下載」分類（杜杜龍 2026-12-06）；編輯模式要看到全部，不要用這個。 */
-export function withoutDownloads(course: CourseDetail): CourseDetail {
-  return course.lessons.some(isDownloadItem) ? { ...course, lessons: course.lessons.filter((l) => !isDownloadItem(l)) } : course;
+/** 帶了附件的教材（杜杜龍 2026-12-10，lesson_extras）：附件同步列在「附件」分類，教材本身仍在原位。 */
+export const hasExtras = (l: Lesson): boolean => !l.section && !!l.extras?.length;
+
+/** 這張卡要不要顯示「附件」分類標籤：有影片以外的教材，或有任何教材帶了附件。 */
+export function hasFileTab(course: CourseDetail): boolean {
+  return downloadItems(course).length > 0 || course.lessons.some(hasExtras);
 }
 
 /** 這張卡「下載」標籤裡的教材（學員只看得到有內容的；管理者全部）；日期新到舊，同日維持原順序，沒有日期的放最後。 */
@@ -41,26 +46,32 @@ export function downloadItems(course: CourseDetail): Lesson[] {
 }
 
 /**
- * 「檔案」標籤的內容（杜杜龍 2026-12-08：和「列表」同一套作法——每個區塊一張卡，上方是區塊名稱＋數量＋加入清單／分享；
+ * 「附件」標籤的內容（杜杜龍 2026-12-08：和「列表」同一套作法——每個區塊一張卡，上方是區塊名稱＋數量＋加入清單／分享；
  * 沒歸在任何區塊的檔案放最前面那張卡）。區塊照課程原本的順序；區塊裡的檔案日期新到舊、同日維持原順序、沒有日期的放最後。
+ * 教材的附件（杜杜龍 2026-12-10）跟在它所屬的教材後面（同一個區塊、同一個日期排序），一個附件一列。
  */
-export function DownloadList({ course, onBlockedPress, markLesson }: { course: CourseDetail; onBlockedPress?: () => void; /** 列表「檔案」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string }) {
+export function DownloadList({ course, onBlockedPress, markLesson }: { course: CourseDetail; onBlockedPress?: () => void; /** 列表「附件」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string }) {
   const keep = new Set(downloadItems(course).map((l) => l.id));
+  const any = keep.size > 0 || course.lessons.some(hasExtras);
   // 綠色標題列：一頁放得下全部展開、放不下全部收起；要標金色那一列所在的區塊一定展開（杜杜龍 2026-12-09，見 auto-fold.ts）。
   const fold = useAutoFold((id) => !!markLesson && course.lessons.some((l, i) => l.id === markLesson && course.lessons.slice(0, i).reverse().find((x) => x.material && x.section)?.id === id));
-  if (!keep.size) return null;
-  const lead: Lesson[] = [];
-  const blocks: { head: Lesson; items: Lesson[] }[] = [];
+  if (!any) return null;
+  // 每一項＝一個教材，或某個教材的一個附件（x）；i＝原本的順序（附件緊跟在它的教材後面）。
+  type Entry = { l: Lesson; x?: NonNullable<Lesson["extras"]>[number]; i: number };
+  const lead: Entry[] = [];
+  const blocks: { head: Lesson; items: Entry[] }[] = [];
+  let n = 0;
   for (const l of course.lessons) {
-    if (l.material && l.section) blocks.push({ head: l, items: [] });
-    else if (keep.has(l.id)) (blocks.length ? blocks[blocks.length - 1]!.items : lead).push(l);
+    if (l.material && l.section) {
+      blocks.push({ head: l, items: [] });
+      continue;
+    }
+    const into = blocks.length ? blocks[blocks.length - 1]!.items : lead;
+    if (keep.has(l.id)) into.push({ l, i: n++ });
+    for (const x of hasExtras(l) ? l.extras! : []) into.push({ l, x, i: n++ });
   }
-  const byDate = (items: Lesson[]) =>
-    items
-      .map((l, i) => ({ l, i }))
-      .sort((a, b) => (b.l.eventDate ?? "").localeCompare(a.l.eventDate ?? "") || a.i - b.i)
-      .map((x) => x.l);
-  const row = (l: Lesson) => markRow(l.id, markLesson, <MaterialRow key={l.id} course={course} lesson={l} listStyle onBlockedPress={onBlockedPress} />);
+  const byDate = (items: Entry[]) => [...items].sort((a, b) => (b.l.eventDate ?? "").localeCompare(a.l.eventDate ?? "") || a.i - b.i);
+  const row = (e: Entry) => (e.x ? <ExtraRow key={`x-${e.x.id}`} course={course} lesson={e.l} extra={e.x} /> : markRow(e.l.id, markLesson, <MaterialRow key={e.l.id} course={course} lesson={e.l} listStyle hideExtras onBlockedPress={onBlockedPress} />));
   return (
     <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
       {lead.length ? <Card style={LIST_CARD}>{byDate(lead).map(row)}</Card> : null}

@@ -1,0 +1,63 @@
+import { Linking, Pressable, StyleSheet, View } from "react-native";
+import type { Attachment, CourseDetail, Lesson } from "@/api/client";
+import { eventDays } from "@/features/format";
+import { TYPE_INFO } from "@/features/link-types";
+import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
+import { trackFeature } from "@/lib/feature-track";
+import { UI_SCALE } from "@/theme/ui-scale";
+import { BrandIcon } from "@/ui/brand-icon";
+import { flashText } from "@/ui/flash-notice";
+import { CompactRow, MetaLine } from "./compact-row";
+
+/**
+ * 【教材附件的前台顯示】（杜杜龍 2026-12-10，附件在編輯教材面板的「附件」欄新增，資料表 lesson_extras）：
+ * ① `ExtraIcons`：教材列最後一行文字下方的一排小圖示（附件類型的官方 Logo），只有圖示、沒有文字，點了直接下載（檔案）或開新視窗（網址）。
+ * ② `ExtraRow`：「附件」分類標籤裡的一列（圖示＋附件名稱＋屬於哪個教材）。
+ * 沒有權限（伺服器不給網址）時點了只顯示一句提示。要改附件的樣子或點擊行為只改這個檔案。
+ */
+export function openExtra(x: Attachment, lockedHint = "報名或取得權限後才能打開附件") {
+  if (!x.url) return flashText(lockedHint);
+  trackFeature("open_material");
+  if (isDownloadUrl(x.url)) return void downloadMaterial(x.url);
+  void Linking.openURL(x.url).catch(() => flashText("無法開啟連結"));
+}
+
+const ICON = Math.round(26 * UI_SCALE);
+
+export function ExtraIcons({ lesson }: { lesson: Pick<Lesson, "extras"> }) {
+  const list = lesson.extras ?? [];
+  if (!list.length) return null;
+  return (
+    <View style={styles.row}>
+      {list.map((x) => (
+        <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.kind === "file" ? "下載" : "打開"}附件：${x.name}`} onPress={() => openExtra(x)} hitSlop={4} style={({ pressed }) => [styles.hit, pressed && { opacity: 0.6 }]}>
+          <BrandIcon type={x.type} fallback={TYPE_INFO[x.type].icon as never} size={ICON} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** 「附件」分類標籤的一列：左側附件類型圖示、標題是附件名稱、第二行寫它屬於哪個教材。 */
+export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; lesson: Lesson; extra: Attachment }) {
+  return (
+    <CompactRow
+      anchor={`anc-x-${extra.id}`}
+      leading={
+        <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
+          <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={30} />
+        </View>
+      }
+      title={extra.name}
+      titleLines={2}
+      meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={`「${lesson.title}」的附件`} />}
+      label={`${extra.kind === "file" ? "下載" : "打開"}附件：${extra.name}`}
+      onPress={() => openExtra(extra)}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginTop: 2, marginLeft: -6 },
+  hit: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" },
+});

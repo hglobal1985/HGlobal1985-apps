@@ -29,7 +29,7 @@ export function CenterEditSheet({ center, address, onClose, onAddressSaved, onAr
           <CenterAddressField center={center} current={address} onSaved={onAddressSaved} />
         </FormBlock>
         {admin ? (
-          <FormBlock title="分類標籤（全部中心卡共用）" hint="中心頁上方「課表／EDM／重播／檔案／相簿」的名稱、順序、顯示或隱藏；改一次，所有中心卡一起變。">
+          <FormBlock title="分類標籤（全部中心卡共用）" hint="中心頁上方「課表／EDM／重播／附件／相簿」的名稱、順序、顯示或隱藏；改一次，所有中心卡一起變。">
             <CenterTabsEditor />
           </FormBlock>
         ) : null}

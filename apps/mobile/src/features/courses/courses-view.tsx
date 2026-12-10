@@ -358,7 +358,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const art = activeCenter !== ALL ? centerArt.data?.find((a) => a.centerKey === centerKeyOf(activeCenter) || a.center === activeCenter) : undefined;
   const canEditArt = activeCenter !== ALL && canEditCenterArt(member, activeCenter);
   const archived = (adminList.data ?? []).filter((x) => x.status === "archived" && (activeCenter === ALL || cardInCenter(x, activeCenter, normCenter)));
-  // 中心頁不出現有勾「指導單位」的卡（杜杜龍 2026-12-08：不應該在中心卡的任何頁面出現——重播、縮圖、列表、檔案、已封存都一樣）
+  // 中心頁不出現有勾「指導單位」的卡（杜杜龍 2026-12-08：不應該在中心卡的任何頁面出現——重播、縮圖、列表、附件、已封存都一樣）
   // 「寰宇總部」中心卡相反：只列指導單位或主辦單位是寰宇總部的卡（杜杜龍 2026-12-09，center-list-ids.ts 的 cardInCenter）。
   const inCenter = (x: CourseSummary) => activeCenter === ALL || cardInCenter(x, activeCenter, normCenter);
   // 搜尋引擎：與至尊模式是同一個模組（features/search/use-search-engine.ts，杜杜龍 2026-11-25：同樣的關鍵字兩邊結果要一樣）。
@@ -689,7 +689,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
         // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
-        // 原本的「重播」（卡片格）移除；檔案有內容才出現，排在重播後面。
+        // 原本的「重播」（卡片格）移除；附件有內容才出現，排在重播後面。
         // 名稱／順序／隱藏讀 centerTabs（杜杜龍 2026-12-09）；「檔案」也在設定裡，但這個中心有檔案內容才出現。
         <SegmentTabs options={centerTabs.filter((x) => x.key !== "files" || hasCenterFiles).map((x) => ({ key: x.key, label: x.label }))} value={tab === "files" && !hasCenterFiles ? firstCenterTab : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (

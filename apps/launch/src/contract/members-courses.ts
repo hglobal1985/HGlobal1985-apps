@@ -1,6 +1,6 @@
 /** 前後端共用的資料格式：會員身分、課程、專區、誰能瀏覽、課程頁、系列套用（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
 import type { PayInfo, PaymentReport } from "./orders-central.ts";
-import type { AttachmentType, BrandCover, CoverMediaItem, ProfileForm } from "./media-misc.ts";
+import type { Attachment, AttachmentType, BrandCover, CoverMediaItem, ProfileForm } from "./media-misc.ts";
 
 /**
  * API 契約（/api/v2）。App 端以 `import type` 取用，兩邊共用同一份型別。
@@ -373,6 +373,8 @@ export type Lesson = {
   linkUrl?: string;
   /** 只有管理員會拿到（編輯影片來源用）。 */
   media?: { type: MediaType; ref: string | null };
+  /** 教材附件（杜杜龍 2026-12-10）：教材設定面板「新增附件」加的檔案／網址；檔案網址是 dl://附件編號（下載前先檢查權限），鎖住時沒有網址。 */
+  extras?: Attachment[];
 };
 export type CourseDetail = CourseSummary & {
   description: string;

@@ -34,7 +34,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { DOWNLOAD_TAB, DownloadList, downloadItems, isFileItem, withoutDownloads, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, DownloadList, hasExtras, hasFileTab, isFileItem, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -101,8 +101,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const foldInit = useRef<Record<string, boolean> | undefined>(undefined); // 從編輯模式切回來時，「列表」各區塊照編輯模式展開／收起
   const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）
   const [albumOpen, setAlbumOpen] = useState<string | null>(album ?? null); // 相簿分頁自動展開的區塊（「瀏覽本區照片」跳過來，杜杜龍 2026-11-24）
-  const [layoutPicked, setLayoutPicked] = useState(false);
-  const pickLayout = (v: "thumb" | "detail" | "album" | "download") => (setLayoutPicked(true), setListLayout(v), v !== "album" && setAlbumOpen(null));
+  const pickLayout = (v: "thumb" | "detail" | "album" | "download") => (setListLayout(v), v !== "album" && setAlbumOpen(null));
   const [opt, setOpt] = useState<Lesson[] | null>(null);
   const pendingOps = useRef(0);
   const tmpIds = useRef<Record<string, string>>({}); // 剛複製的教材先用暫時編號顯示；伺服器建好後換成真正編號，排在後面的「移動」請求才找得到它
@@ -308,21 +307,23 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const mergeFull = showChapters && fullLessons.length > 0;
   const matView: CourseDetail = mergeFull ? { ...blockView, lessons: blockView.lessons.filter((l) => !l.full) } : blockView;
   const materialItems = matView.lessons.filter((l) => l.material && !l.section);
-  const listView = editing ? matView : withoutDownloads(matView); // 清單、縮圖不顯示「下載」的教材（只集中在「下載」分類）
-  const hasDownload = downloadItems(blockView).length > 0; // 有影片以外的檔案／連結才顯示「下載」標籤
-  // 列表「檔案」點進來（mark 是下載教材，杜杜龍 2026-12-07）：檔案只放在「下載」分頁，先切到那裡才標得到、捲得到；使用者自己換分頁後就照他選的。
-  const curLayout = !layoutPicked && !editing && !!mark && downloadItems(blockView).some((l) => l.id === mark) ? "download" : listLayout;
+  // 非影片教材在「列表」「縮圖」照樣原地顯示，同時同步列在「附件」分類（杜杜龍 2026-12-10 取消原本的隱藏）。
+  const listView = matView;
+  // 「附件」分頁的範圍：區塊裡的教材，加上套裝課程第一個區塊前面的章節（章節的附件也要列進來）。
+  const fileView: CourseDetail = pkgBlocks && lessons.length ? { ...blockView, lessons: [...lessons, ...blockView.lessons] } : blockView;
+  const hasDownload = hasFileTab(fileView); // 有影片以外的檔案／連結，或有教材帶了附件，才顯示「附件」標籤
+  const curLayout = listLayout;
   // 沒有教材列、只有區塊照片的課程（成交百寶箱）：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
   const chapterView: CourseDetail = { ...course, lessons: [...(pkgBlocks ? lessons : course.lessons.filter((l) => !l.material)), ...(mergeFull ? fullLessons.map((l) => ({ ...l, material: false })) : [])] };
   // 「列表／縮圖」分類標籤所有教材卡、清單卡永遠固定顯示（杜杜龍 2026-12-08 再次確認，見 course-edit.md）。
   const showTabs = !(editing && !!course.can?.edit);
-  // 分類標籤：瀏覽與編輯共用同一組（杜杜龍 2026-12-10）；編輯模式「檔案」永遠顯示（瀏覽時沒內容才隱藏）。
+  // 分類標籤：瀏覽與編輯共用同一組（杜杜龍 2026-12-10）；編輯模式「附件」永遠顯示（瀏覽時沒內容才隱藏）。
   const viewTabs = [{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload || editing ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])];
   // 有章節的課程切到「縮圖」：章節（含併進來的完整版影片）也改成縮圖列，和教材同一套（ChapterList 只負責列表樣式）。
   const chapterThumb = showTabs && showChapters && curLayout === "thumb";
-  const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...withoutDownloads(blockView).lessons.filter((l) => l.material)] };
+  const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...blockView.lessons.filter((l) => l.material)] };
   // 切換瀏覽／編輯／預覽（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts），瀏覽時展開的區塊到編輯模式照樣展開（反過來也一樣）。
   const switchMode = (next: Mode) => {
     if (next === mode) return;
@@ -336,7 +337,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     else if (next === "edit" && curLayout !== "thumb") openBlocks.current = [...leadId, ...heads];
     if (mode === "edit") {
       foldInit.current = Object.fromEntries(heads.map((id) => [id, openBlocks.current.includes(id)]));
-      if (listLayout === "download" && !hasDownload) setListLayout("detail"); // 編輯模式停在「檔案」、瀏覽時沒有「檔案」分頁：回到列表
+      if (listLayout === "download" && !hasDownload) setListLayout("detail"); // 編輯模式停在「附件」、瀏覽時沒有「附件」分頁：回到列表
     }
     setMode(next);
     restoreAnchor(anchor);
@@ -642,11 +643,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
         {editing && canEditContent ? (
           <>
             {/* 編輯模式的分類標籤和瀏覽時完全一樣（杜杜龍 2026-12-10 更正：不隱藏「縮圖」），切換模式時停在同一個分頁。
-                列表／縮圖／相簿＝區塊編輯；檔案＝同一款區塊編輯，但每個區塊只列「非影片」教材（isFileItem），一樣有新增教材、移動教材。 */}
+                列表／縮圖／相簿＝區塊編輯；附件＝同一款區塊編輯，但每個區塊只列「非影片」教材（isFileItem）與帶了附件的教材，一樣有新增教材、移動教材。 */}
             <SegmentTabs options={viewTabs} value={listLayout} onChange={pickLayout} />
             <Section title="">
               {listLayout === "download" ? null : <Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
-              <BlockEditList key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? isFileItem : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+              <BlockEditList key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? (l) => isFileItem(l) || hasExtras(l) : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
             </Section>
             {listLayout !== "download" && (lessons.length || !hasBlocks) ? (
               <Section title="未歸區塊的章節">
@@ -657,7 +658,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             ) : null}
           </>
         ) : null}
-        {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿。
+        {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、附件（有勾「開新視窗下載」的檔案或連結、或有教材帶了附件才有，共用模組 download-tab.tsx；2026-12-10「檔案」改名「附件」）、相簿。
             一律放在最上方（報名名單下方、章節之前，杜杜龍 2026-12-08）。 */}
         {showTabs ? (
           <SegmentTabs
@@ -666,7 +667,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             onChange={pickLayout}
           />
         ) : null}
-        {!showChapters || chapterThumb ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）
+        {!showChapters || chapterThumb || (curLayout === "download" && hasDownload) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）；「附件」分頁只列附件，章節的附件已在裡面（杜杜龍 2026-12-10）
           <View>
           <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked ? (
@@ -674,12 +675,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
           ) : null}
           </View>
         )}
-        {/* 列表／縮圖沒有東西可顯示（剩下的都是「檔案」分頁的教材）就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
+        {/* 列表／縮圖沒有東西可顯示就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
         {showTabs && (chapterThumb || curLayout === "download" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
           <Section title="">
             <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
               {curLayout === "download" && hasDownload ? (
-                <DownloadList course={blockView} markLesson={mark} />
+                <DownloadList course={fileView} markLesson={mark} />
               ) : (
               <FullVersionList foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}

@@ -169,13 +169,14 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         .prepare(
           `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType, l.open_new AS openNew, l.duration_minutes AS minutes,
             ((l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR l.duration_minutes > 0 OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file'))) AS ok,
-            (SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1) AS attType
+            (SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1) AS attType,
+            (SELECT COUNT(*) FROM lesson_extras x WHERE x.lesson_id = l.id) AS extras
            FROM lessons l JOIN courses c ON c.id = l.course_id
            WHERE c.status = 'published' AND c.id IN (${ids.map(() => "?").join(",")}) AND ${scopeSql} AND l.kind IN ('chapter', 'material', 'section') AND l.is_full = 0
            ORDER BY l.course_id, l.position`,
         )
         .bind(...ids, ...(me && me.role !== "admin" ? [sub] : []))
-        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; ok: number; attType: string | null }>();
+        .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; ok: number; attType: string | null; extras: number }>();
       // 分享者大頭照（杜杜龍 2026-12-09：中心頁「重播」也和課程頁一樣用大頭照當播放圖示）。
       const [auto, faces] = await Promise.all([
         autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
@@ -218,6 +219,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           ...(icon ? { iconType: icon } : {}),
           // 「檔案」分類（杜杜龍 2026-12-08，與課程頁 Lesson.openNew 同一個判斷）：勾了「開新視窗下載」的檔案／連結教材，只放在「檔案」分頁。
           ...(r.kind === "material" && r.attType && (r.openNew === null ? !["youtube", "vimeo"].includes(r.attType) : r.openNew === 1) ? { download: true } : {}),
+          // 教材附件數（杜杜龍 2026-12-10）：帶了附件的教材也列進「附件」分頁（網址不在這裡，點下去進課程頁）。
+          ...(r.extras ? { extras: r.extras } : {}),
         });
       }
       return { items };
@@ -301,12 +304,15 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 下載教材檔案：先檢查權限（沿用該課程／清單的規則：誰能瀏覽、獎銜、報名、付費審核），通過才發一次性下載連結。
       const s = ctx.session;
       if (!s) return fail(401, "unauthenticated", "請先登入後再下載");
-      const att = await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size FROM lesson_attachments WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number }>();
+      // 教材本身的檔案（lesson_attachments），或教材附件（lesson_extras，杜杜龍 2026-12-10）。
+      const att =
+        (await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size, 0 AS extra FROM lesson_attachments WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number; extra: number }>()) ??
+        (await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size, 1 AS extra FROM lesson_extras WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number; extra: number }>());
       if (!att) return fail(404, "not_found", "找不到這個檔案");
       // 權限一律以「課程頁實際給這位會員看到的內容」為準：有拿到下載網址（沒被鎖住）才能下載。
       const detail = await courseDetail(ctx, att.course_id);
       const lesson = detail.lessons.find((l) => l.id === att.lesson_id);
-      if (!lesson?.linkUrl) return fail(403, "forbidden", "你目前沒有下載這個檔案的權限（可能尚未報名，或獎銜、身分不符）");
+      if (!(att.extra ? lesson?.extras?.some((x) => x.id === att.id && x.url) : lesson?.linkUrl)) return fail(403, "forbidden", "你目前沒有下載這個檔案的權限（可能尚未報名，或獎銜、身分不符）");
       const set = await loadFileSettings(ctx.db);
       if (s.role !== "admin" && (set.dailyDownloads > 0 || set.dailyDownloadMb > 0)) {
         const use = await ctx.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM material_downloads WHERE member_sub = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')").bind(s.sub).first<{ n: number; bytes: number }>();

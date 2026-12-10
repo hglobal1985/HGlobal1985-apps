@@ -15,6 +15,7 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   course_runs: ["id", "course_id", "title", "starts_at", "location", "register_until", "capacity", "price_twd", "status", "created_at"],
   lessons: ["id", "course_id", "position", "title", "duration_minutes", "media_type", "media_ref", "start_seconds", "end_seconds", "run_id", "event_date", "sharer", "sharer_rank", "sharer_title", "cover_key", "poster_key", "art_version", "auto_cover", "kind", "is_full", "is_speaker", "is_summary", "brand_id", "brand_ids", "categories", "in_sheet", "yt_checked_at", "link_block_id"],
   lesson_attachments: ["id", "lesson_id", "course_id", "name", "r2_key", "size", "content_type", "kind", "link_url", "att_type", "created_by", "created_at"],
+  lesson_extras: ["id", "lesson_id", "course_id", "name", "kind", "r2_key", "link_url", "att_type", "size", "content_type", "position", "created_by", "created_at"],
   orders: ["id", "member_sub", "member_name_snapshot", "status", "total_twd", "reject_reason", "reviewed_by_sub", "reviewed_at", "created_at", "center_key", "center_label", "hglobal", "deferred", "paid_twd", "pay_method", "paid_at", "revoked_at", "legal_name", "pay_ref", "join_method"],
   order_items: ["order_id", "course_id", "title_snapshot", "price_twd", "run_id"],
   order_payments: ["id", "order_id", "method", "last5", "friend_name", "paid_at", "created_at"],

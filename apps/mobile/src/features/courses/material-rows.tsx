@@ -20,6 +20,7 @@ import { CompactRow, RowButtons } from "./compact-row";
 import { flashText } from "@/ui/flash-notice";
 import { LessonLead } from "./lead-face";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
+import { ExtraIcons } from "./extra-icons";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -35,7 +36,7 @@ import { lessonMarks } from "@/ui/thumb-corner-mark";
  */
 
 /** `onBlockedPress`：這一列沒有權限（鎖住、沒有連結）時點下去的動作；系列頁展開內容用它跳到該課程詳細頁（杜杜龍 2026-11-21）。 */
-export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
+export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress, hideExtras }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 不顯示附件小圖示（「附件」分頁裡附件已經各自一列）。 */ hideExtras?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
   const { c } = useTheme();
   const ls = listStyle ?? course.isList;
   const link = lesson.linkType && !lesson.full ? lesson : null;
@@ -71,7 +72,13 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       highlight={playing}
       title={lesson.title}
       titleLines={2}
-      meta={<LessonMetaLine lesson={lesson} showDate={course.showLessonDates} text={text} />}
+      meta={
+        <>
+          <LessonMetaLine lesson={lesson} showDate={course.showLessonDates} text={text} />
+          {/* 附件小圖示（杜杜龍 2026-12-10）：最後一行文字下方，只有圖示，點了下載或開新視窗。 */}
+          {hideExtras ? null : <ExtraIcons lesson={lesson} />}
+        </>
+      }
       actions={<RowActions course={course} lesson={lesson}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : lesson.ready && !lesson.locked ? ls ? <ListItemShare course={course} lesson={lesson} /> : <MediaShare course={course} lesson={lesson} /> : null}</RowActions>}
       onPress={
         (link

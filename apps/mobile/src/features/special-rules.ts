@@ -13,7 +13,7 @@ import { isHqCenter } from "@/features/courses/center-list-ids";
 export function centerSpecialRules(center: string): string[] {
   if (isHqCenter(center)) {
     return [
-      "分類標籤只顯示「EDM」和「相簿」：課表、重播、檔案不顯示（杜杜龍 2026-12-09）。",
+      "分類標籤只顯示「EDM」和「相簿」：課表、重播、附件不顯示（杜杜龍 2026-12-09）。",
       "右下角＋沒有「上傳課表」，這個面板也沒有「課表管理」。",
       "列出的卡片：指導單位是寰宇總部，或主辦單位有寰宇總部的課程卡、清單卡（不像其他中心只列自己主辦、沒勾指導單位的卡）。",
       "EDM 包含所有寰宇總部課程的 EDM，課程一建立 EDM 就馬上出現在這裡。",
