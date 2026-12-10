@@ -7,6 +7,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { useQrBright } from "@/lib/qr-bright";
 import { flashText } from "@/ui/flash-notice";
 import { useApi } from "@/state/session";
 
@@ -125,6 +126,7 @@ function InviteSheet({ title, path: mainPath, course, list, recipe, permPath, on
 
 /** QR Code（白底黑點，四周留白；用 SVG 畫，手機與網頁都一樣清楚）。 */
 export function QrCode({ value, size }: { value: string; size: number }) {
+  useQrBright(); // 顯示 QR Code 時螢幕調到最亮（App）／保持常亮（網頁），杜杜龍 2026-12-10
   // QR 產生器（約 20KB）只有打開邀請面板才下載（2026-11-21 載入速度優化）；下載完之前先顯示白色方塊。
   const [cells, setCells] = useState<{ n: number; d: string } | null>(null);
   useEffect(() => {
