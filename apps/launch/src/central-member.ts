@@ -75,9 +75,8 @@ export async function profileGaps(sub: string, token: string, email: string | nu
           const f = b.fields?.[k];
           return !f || ((f.value == null || f.value === "") && (f.pending_value == null || f.pending_value === ""));
         });
-        // 會員編號還是系統的隨機編號（沒自己填過）也算沒填完（杜杜龍 2026-12-03）。
-        const noNumber = doc?.fields?.member_number?.customized === false;
-        if (empty || noNumber) gaps.push("Amway 會員資料");
+        // 會員編號欄位已從基本資料面板移除（杜杜龍 2026-12-10），不再因為編號沒填而提醒。
+        if (empty) gaps.push("Amway 會員資料");
       }
     }
     return gaps;

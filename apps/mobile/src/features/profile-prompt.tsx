@@ -105,7 +105,7 @@ function formComplete(d: View_ | null): boolean {
   const v = formVals(d);
   if (!v.legal_name.trim()) return false;
   if (!d.enabled) return true;
-  if (!v.member_number.trim() || !v.upline_platinum.trim() || !v.upline_diamond.trim() || (!!d.fields.after_meeting_group && !v.after_meeting_group.trim()) || !v.education_system.trim() || !v.rank.trim()) return false;
+  if (!v.upline_platinum.trim() || !v.upline_diamond.trim() || (!!d.fields.after_meeting_group && !v.after_meeting_group.trim()) || !v.education_system.trim() || !v.rank.trim()) return false;
   const sys = v.education_system.trim();
   const hg = sys !== NONE_TERM && d.hglobalSystems.some((t) => norm(t) === norm(sys));
   return !hg || !!v.education_center.trim();
@@ -256,7 +256,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   /** 選的系統是不是寰宇：只有寰宇才能選「中心」（杜杜龍 2026-11-22）；其他系統、「無」、還沒選，中心都不能選。 */
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
-  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.member_number.trim() && "member_number", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !!data.fields.after_meeting_group && !vals.after_meeting_group.trim() && "after_meeting_group", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
+  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !!data.fields.after_meeting_group && !vals.after_meeting_group.trim() && "after_meeting_group", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -360,13 +360,10 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     readOnly,
     stack,
     onLift: setLift,
-    // 會員編號＋「非 Amway 會員」：勾了＝非會員，Amway 欄位（含編號）隱藏、不用填。
+    // 「非 Amway 會員」（姓名列右上角）：勾了＝非會員，Amway 欄位隱藏、不用填。會員編號欄位已移除（杜杜龍 2026-12-10）。
     amway: {
       nonAmway: !amway,
       onToggle: readOnly ? undefined : () => { setTick((v) => !v); setShowBad(false); setMsg(null); },
-      number: vals.member_number,
-      onNumber: readOnly ? undefined : set("member_number"),
-      numberBad: showBad && missing.includes("member_number"),
     },
   };
   // 上拉面板（新會員自動彈出、「我」頁點名字）：和代填面板同一個 MemberEditSheet，只有欄位、取消、儲存（杜杜龍 2026-12-10 移除訊息通知與完整版會員中心）。
