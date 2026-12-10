@@ -104,20 +104,20 @@ export const minutesText = (m: number | null | undefined): string => {
 
 /** 章節的分享者顯示：「李講師﹒白金﹒經理」（姓名、獎銜、職稱用「﹒」連接，不加「分享者：」標題；沒填的略過；三者都沒填回空字串。杜杜龍 2026-11-16 全站統一）。 */
 /** 多位分享者（最多 5 位）每位一行用：姓名＋「獎銜·職稱」（杜杜龍 2026-12-04 選款式 A：一人一行）。 */
-/** 「創辦人」一律縮寫成「F.」（杜杜龍 2026-12-10：創辦人鑽石 → F.鑽石），教材列上台者用。 */
-export const shortFounder = (s: string) => s.replace(/創辦人/g, "F.");
+import { shortRank } from "./rank-short";
+export { shortRank };
 
 export function sharerList(l: { sharer: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; rankName: string; title: string }[] }): { name: string; rank: string; title: string; detail: string }[] {
   const one = (n: string, r: string, t: string) => {
-    const rank = shortFounder(r.trim());
-    const title = shortFounder(t.trim());
+    const rank = shortRank(r.trim());
+    const title = shortRank(t.trim());
     return { name: n.trim(), rank, title, detail: [rank, title].filter(Boolean).join("·") };
   };
   return [one(l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.rankName, x.title))].filter((x) => x.name || x.detail);
 }
 
 export function sharerLine(l: { sharer: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; rankName: string; title: string }[] }): string {
-  const one = (a: string, b: string, c: string) => [a, b, c].map((x) => x.trim()).filter(Boolean).join("﹒");
+  const one = (a: string, b: string, c: string) => [a, shortRank(b), shortRank(c)].map((x) => x.trim()).filter(Boolean).join("﹒"); // 獎銜／職稱簡稱同教材列（shortRank）
   // 多位分享者（最多 5 位）：每位「姓名﹒獎銜﹒職稱」，位與位之間用「、」。
   return [one(l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.rankName, x.title))].filter(Boolean).join("、");
 }
