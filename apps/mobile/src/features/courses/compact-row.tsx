@@ -29,12 +29,16 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
       >
         {leading}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText variant="headline" numberOfLines={titleLines} style={styles.tight}>
-            {title}
-          </AppText>
+          {/* 加入清單、分享鈕靠右上，和標題同一列；下面的上台者等資料可以一路寬到最右邊（杜杜龍 2026-12-10，以「高雄場」為模板）。 */}
+          <View style={styles.titleRow}>
+            <AppText variant="headline" numberOfLines={titleLines} style={[styles.tight, { flex: 1, minWidth: 0 }]}>
+              {title}
+            </AppText>
+            {/* 按鈕比一行標題高：上下各收 4，不把標題和下面的上台者撐開。 */}
+            {actions ? <View style={[styles.actions, { marginVertical: -4 }]}>{actions}</View> : null}
+          </View>
           {meta}
         </View>
-        {actions ? <View style={styles.actions}>{actions}</View> : null}
       </Pressable>
     </View>
   );
@@ -64,8 +68,8 @@ export function MetaLine({ date, text, sharers }: { date?: string; text?: string
       ) : null}
     </View> : null}
     {sharers?.map((x, i) => (
-      // 只有一位：名字、獎銜、職稱強制同一列（杜杜龍 2026-12-04）；多位：每位一行、不截斷。
-      <SharerLine key={i} x={x} single={sharers.length === 1} />
+      // 每位一行、前面「·」項目符號、不截斷（杜杜龍 2026-12-10 取代 2026-12-04 的「只有一位強制同一列」）。
+      <SharerLine key={i} x={x} />
     ))}
     </View>
   );
@@ -116,6 +120,7 @@ export function ListSection({ title, count, actions, open = true, onToggle }: { 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 4, paddingLeft: space.sm, paddingRight: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   actions: { marginRight: -space.xs },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: space.xs },
   buttons: { flexDirection: "row", alignItems: "center", gap: 0 },
   tight: { lineHeight: 20 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6, height: 18 },
@@ -132,12 +137,16 @@ const styles = StyleSheet.create({
  * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
-function SharerLine({ x, single }: { x: { name: string; detail: string }; single: boolean }) {
+function SharerLine({ x }: { x: { name: string; detail: string } }) {
   const { c } = useTheme();
   const ask = useAskChip();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <AppText variant="callout" tone="muted" numberOfLines={single ? 1 : undefined} style={[styles.metaText, { flexShrink: 1 }]}>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4 }}>
+      {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）；一位或多位都一樣：不截斷，太長就換行（以「高雄場」為模板）。 */}
+      <AppText variant="callout" tone="muted" style={styles.metaText}>
+        ·
+      </AppText>
+      <AppText variant="callout" tone="muted" style={[styles.metaText, { flexShrink: 1 }]}>
         <Text accessibilityRole="button" suppressHighlighting onPress={x.name ? ask.toggle : undefined} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
         {x.detail ? `·${x.detail}` : ""}
       </AppText>
