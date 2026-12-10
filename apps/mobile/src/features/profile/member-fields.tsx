@@ -1,0 +1,499 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
+import { centerTitle } from "@/features/format";
+import { useApi } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { radius, space, type } from "@/theme/tokens";
+import { AppText, Button, Icon } from "@/ui";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+
+/**
+ * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
+ * 版面（兩欄、欄位名稱在框內左上角、框與框間距 8）：
+ * - 第一列：頭像＋姓名（點姓名旁的筆改真實姓名，保留原本文字）；暱稱放括號。
+ * - 第二列：職稱（一整列；多個標籤，點建議或自己打，✕ 移除）。
+ * - extra（會員自己用：會員編號＋「非 Amway 會員」）。
+ * - 左欄：加入年份、獎銜、系統、中心（系統選「其他」時這格換成「自訂系統」）；右欄：上手白金、上手鑽石、會後會白金小組（兩格高）。
+ * 規則（和中央會員串接指令一致）：
+ * - 獎銜清單不列「無」，改用框內「無」勾選（存 none）；系統、中心也有「無」勾選。
+ * - **勾了「無」又取消（還沒儲存前）：還原成勾之前的內容**（杜杜龍 2026-12-10），不是變空白。
+ * - 中心只有系統是寰宇才能選；換成非寰宇系統（含「無」）中心自動「無」；換回寰宇時還原成之前選的中心。
+ * - 會後會預設跟著上手白金（原本就一樣或空白時），自己改過就不再跟；勾「無／不固定」鎖住輸入框，取消勾選還原。
+ * - 只負責畫面與欄位規則；讀取、必填檢查、儲存由使用的地方決定（代填面板、會員自己的面板）。
+ */
+export type MemberVals = { legal: string; title: string; rank: string; system: string; center: string; plat: string; diam: string; amg: string; join: string };
+export type MemberKey = keyof MemberVals;
+
+const NONE = "無";
+const OTHER = "__other__";
+const AMG_TERMS = ["無", "不固定"];
+const BOX_H = 54;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const daysIn = (y: number, m: number) => new Date(y, m, 0).getDate();
+const nrm = (x: string) => x.trim().toLowerCase();
+
+/** 放在左右直欄裡的框：高度固定、不被拉長。 */
+const InCol = createContext(false);
+type Opt = { key: string; label: string; danger?: boolean };
+
+/** 框內左上角的小欄名（可帶橘色小標籤：通過／審核中／變更需再重新審核）＋內容。bad＝必填沒填，橘框淡橘底。 */
+export function FieldBox({ label, tag, children, onPress, accessibilityLabel, flex = 1, height, column, float, grow, focused, bad }: { label: string; tag?: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean; float?: ReactNode; grow?: boolean; focused?: boolean; bad?: boolean }) {
+  const { c } = useTheme();
+  const inCol = useContext(InCol);
+  const body = (
+    <>
+      <View style={styles.lblRow}>
+        <Text numberOfLines={1} style={[styles.lbl, { color: c.textMuted, flexShrink: 1 }]}>
+          {label}
+        </Text>
+        {tag ? (
+          <View style={[styles.tag, { backgroundColor: c.warningSoft, borderColor: c.warning }]}>
+            <Text numberOfLines={1} style={{ color: c.warning, fontSize: 11, fontWeight: "800", lineHeight: 13 }}>{tag}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>{children}</View>
+      {float}
+    </>
+  );
+  const st = [
+    styles.box,
+    inCol ? { alignSelf: "stretch" as const } : { flex },
+    { borderColor: c.border, backgroundColor: c.surface },
+    height ? { height } : null,
+    grow ? { height: "auto" as const, minHeight: BOX_H, paddingBottom: 5 } : null,
+    focused ? { borderColor: c.accentText } : null,
+    bad ? { borderColor: c.warning, borderWidth: 2, backgroundColor: c.warningSoft } : null,
+    float ? { zIndex: 50 } : null,
+  ];
+  return onPress ? (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} style={st}>
+      {body}
+    </Pressable>
+  ) : (
+    <View style={st}>{body}</View>
+  );
+}
+
+/** 一般文字輸入框（框內欄名）：會員自己的「會員編號」用。 */
+export function TextBox({ label, value, onChange, placeholder, bad, numeric }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; bad?: boolean; numeric?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <FieldBox label={label} bad={bad}>
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder ?? "（未填）"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { color: c.text, outlineStyle: "none" } as never]} />
+    </FieldBox>
+  );
+}
+
+/** 小勾選（無／不固定）。 */
+function TermCheck({ text, on, onToggle, disabled }: { text: string; on: boolean; onToggle: () => void; disabled?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable onPress={onToggle} disabled={disabled} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={text} style={[styles.check, { opacity: disabled ? 0.45 : 1 }]}>
+      <Icon name={on ? "checkbox" : "square-outline"} size={22} color={on ? c.accentText : c.textMuted} />
+      <Text style={{ fontWeight: "700", fontSize: 15, color: c.text }}>{text}</Text>
+    </Pressable>
+  );
+}
+
+/** 下拉選擇（點框開上拉清單）；框內右邊可有「無」勾選。 */
+function PickBox({ label, tag, value, options, onChange, none, shown, disabled, bad }: { label: string; tag?: string; value: string; options: Opt[]; onChange: (v: string) => void; none?: { on: boolean; onToggle: () => void; disabled?: boolean }; shown?: string; disabled?: boolean; bad?: boolean }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const cur = options.find((o) => o.key === value);
+  const text = shown ?? (cur && value ? cur.label : "（未填）");
+  const filled = shown !== undefined ? shown !== "（未填）" : !!(cur && value);
+  return (
+    <>
+      <FieldBox label={label} tag={tag} bad={bad} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
+        <Text numberOfLines={1} style={[type.body, { flex: 1, color: disabled || !filled ? c.textMuted : cur?.danger ? c.danger : c.text }]}>
+          {text}
+        </Text>
+        {disabled ? null : <Icon name="chevron-down" size={18} color={c.textMuted} />}
+        {none ? <TermCheck text="無" on={none.on} onToggle={none.onToggle} disabled={none.disabled} /> : null}
+      </FieldBox>
+      {open ? (
+        <BottomSheet onClose={() => setOpen(false)}>
+          <AppText variant="headline">{label}</AppText>
+          <SheetScroll>
+            {options.map((o) => {
+              const on = o.key === value;
+              return (
+                <Pressable key={o.key || "_"} onPress={() => (setOpen(false), onChange(o.key))} accessibilityRole="menuitem" accessibilityState={{ selected: on }} style={[styles.item, { borderBottomColor: c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
+                  <AppText style={{ flex: 1, fontWeight: on ? "700" : "400", color: o.danger ? c.danger : on ? c.accentText : c.text }}>{o.label}</AppText>
+                  {on ? <Icon name="checkmark" size={22} color={c.accentText} /> : null}
+                </Pressable>
+              );
+            })}
+          </SheetScroll>
+          <Button variant="cancel" label="關閉" onPress={() => setOpen(false)} fullWidth />
+        </BottomSheet>
+      ) : null}
+    </>
+  );
+}
+
+type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
+/** 可自由輸入＋中央名字建議的框。 */
+function NameBox({ label, value, onChange, disabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
+  return (
+    <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
+      <SuggestField
+        value={disabled ? "" : value}
+        editable={!disabled}
+        onChange={onChange}
+        onFocusChange={onFocusChange}
+        accessibilityLabel={label}
+        placeholder={disabled ? "" : placeholder}
+        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
+      />
+      {right}
+    </FieldBox>
+  );
+}
+
+/** 名字建議清單（只在打字的那格有焦點時出現，浮在上層）。 */
+function SugPanel({ value, pool, onPick }: { value: string; pool: Pool; onPick: (v: string) => void }) {
+  const { c } = useTheme();
+  const list = useSuggestions(value, pool, true, true).filter((x) => !AMG_TERMS.includes(x.trim()));
+  if (!list.length) return null;
+  return <SugList items={list} onPick={onPick} label="選用" c={c} />;
+}
+function SugList({ items, onPick, label, c }: { items: string[]; onPick: (v: string) => void; label: string; c: ReturnType<typeof useTheme>["c"] }) {
+  return (
+    <View style={[styles.sug, { borderColor: c.accentText, backgroundColor: c.surface }]}>
+      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 180 }}>
+        {items.map((x) => (
+          <Pressable key={x} onPress={() => onPick(x)} accessibilityRole="button" accessibilityLabel={`${label} ${x}`} style={styles.opt}>
+            <AppText numberOfLines={1}>{x}</AppText>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function MemberFields({
+  vals: v,
+  start,
+  onChange,
+  name,
+  avatarUrl,
+  rankOptions,
+  hglobalSystems,
+  amgLabel = "會後會白金小組",
+  showAmway = true,
+  extra,
+  bad = [],
+  tags = {},
+  sysWarn,
+  readOnly,
+  stack,
+  onLift,
+}: {
+  vals: MemberVals;
+  /** 原本（已儲存）的值：判斷會後會是否跟著上手白金、取消「無」時的還原。 */
+  start: MemberVals;
+  onChange: (patch: Partial<MemberVals>) => void;
+  /** 顯示名稱（暱稱）：真實姓名沒填時顯示它；和真實姓名不同時放括號。 */
+  name: string;
+  avatarUrl?: string | null;
+  rankOptions: { value: string; label: string }[];
+  /** 哪些系統算寰宇；不給就向伺服器讀（GET /me/central-profile）。讀不到就不鎖中心。 */
+  hglobalSystems?: string[];
+  amgLabel?: string;
+  /** false＝非 Amway 會員：只剩姓名、職稱與 extra。 */
+  showAmway?: boolean;
+  /** 職稱下面的額外一列（會員自己：會員編號＋「非 Amway 會員」）。 */
+  extra?: ReactNode;
+  bad?: MemberKey[];
+  tags?: Partial<Record<MemberKey, string>>;
+  /** 自訂系統含寰宇中心名稱時的提醒（只在選「其他」時顯示）。 */
+  sysWarn?: string | null;
+  readOnly?: boolean;
+  /** 一欄由上往下排（至尊模式頁）。 */
+  stack?: boolean;
+  /** 有建議清單浮出來時通知外層（外層要把自己提到最上層）。 */
+  onLift?: (on: boolean) => void;
+}) {
+  const { c } = useTheme();
+  const set = (k: MemberKey) => (x: string) => onChange({ [k]: x });
+  const centers = useApi<string[]>("/centers");
+  const sysTerms = useApi<string[]>("/me/vocab?pool=education_system&q=");
+  const prof = useApi<{ hglobalSystems: string[] }>(hglobalSystems ? null : "/me/central-profile");
+  const hgList = hglobalSystems ?? prof.data?.hglobalSystems ?? [];
+  const isHg = (x: string) => !hgList.length || (!!x.trim() && x.trim() !== NONE && hgList.some((h) => nrm(h) === nrm(x)));
+
+  // 勾「無」之前的內容：取消勾選時還原（杜杜龍 2026-12-10）。沒有記錄就用原本儲存的值（不是「無」的話）。
+  const memo = useRef<Partial<MemberVals>>({});
+  const before = (k: MemberKey, noneVal: string) => {
+    const m = memo.current[k];
+    if (m !== undefined) return m;
+    return start[k].trim() === noneVal ? "" : start[k];
+  };
+
+  // 獎銜
+  const rankNone = v.rank === "none";
+  const rankOpts: Opt[] = [{ key: "", label: "（未填）" }, ...rankOptions.filter((o) => o.value !== "none").map((o) => ({ key: o.value, label: o.label }))];
+  const rankShown = rankNone ? "無" : v.rank ? rankOptions.find((o) => o.value === v.rank)?.label ?? v.rank : "（未填）";
+  // 系統、中心
+  const sysList = sysTerms.data ?? [];
+  const sysVal = v.system.trim();
+  const sysNone = sysVal === NONE;
+  const systemHg = isHg(sysVal);
+  const centerNone = v.center.trim() === NONE;
+  const centerOpts: Opt[] = [{ key: "", label: "（未填）" }, ...[...new Set([...(centers.data ?? []), ...(v.center && !centerNone ? [v.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
+  const [sysOtherPick, setSysOtherPick] = useState<boolean | null>(null);
+  const sysOther = !sysNone && (sysOtherPick ?? (!!sysVal && !!sysList.length && !sysList.includes(sysVal)));
+  const sysOpts: Opt[] = [{ key: "", label: "（未填）" }, ...sysList.map((x) => ({ key: x, label: x })), { key: OTHER, label: "其他" }];
+  /** 換系統時中心連動：非寰宇（含「無」）中心自動「無」（先記住原本的中心）；回到寰宇時還原原本的中心。 */
+  const setSystem = (x: string) => {
+    const t = x.trim();
+    if (!hgList.length) return onChange({ system: x });
+    if (isHg(t)) return onChange({ system: x, center: v.center.trim() === NONE ? before("center", NONE) : v.center });
+    if (v.center.trim() && v.center.trim() !== NONE) memo.current.center = v.center;
+    onChange({ system: x, center: t ? NONE : "" });
+  };
+  const toggleNone = (k: "rank" | "system" | "center") => {
+    const noneVal = k === "rank" ? "none" : NONE;
+    const on = v[k].trim() === noneVal;
+    if (on) {
+      const back = before(k, noneVal);
+      if (k === "system") {
+        setSysOtherPick(null);
+        setSystem(back);
+      } else onChange({ [k]: back });
+      return;
+    }
+    if (v[k].trim()) memo.current[k] = v[k];
+    if (k === "system") {
+      setSysOtherPick(false);
+      setSystem(NONE);
+    } else onChange({ [k]: noneVal });
+  };
+
+  // 職稱標籤
+  const [jtDraft, setJtDraft] = useState("");
+  const [jtFocus, setJtFocus] = useState(false);
+  const jtAll = v.title.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
+  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
+  const setJt = (chips: string[], draft: string) => {
+    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtDraft(draft);
+    onChange({ title: [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、") });
+  };
+  const typeJt = (t: string) => {
+    const parts = t.split(/[,，、;；\s]+/);
+    const rest = parts.pop() ?? "";
+    setJt([...jtChips, ...parts], rest.slice(0, 50));
+  };
+  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus, true).filter((x) => !jtChips.includes(x));
+
+  // 會後會跟著上手白金
+  const amgTerm = AMG_TERMS.includes(v.amg.trim()) ? v.amg.trim() : null;
+  const [amgFollow, setAmgFollow] = useState(!start.amg.trim() || start.amg.trim() === start.plat.trim());
+  const setPlat = (x: string) => onChange({ plat: x, ...(amgFollow ? { amg: x } : {}) });
+  const setAmgText = (x: string) => (setAmgFollow(false), onChange({ amg: x }));
+  const toggleAmg = (t: string) => {
+    Keyboard.dismiss();
+    if (amgTerm === t) {
+      const back = memo.current.amg;
+      if (back === undefined || back.trim() === v.plat.trim()) {
+        setAmgFollow(true);
+        onChange({ amg: v.plat });
+      } else onChange({ amg: back });
+      return;
+    }
+    if (!amgTerm) memo.current.amg = v.amg;
+    setAmgFollow(false);
+    onChange({ amg: t });
+  };
+
+  // 加入年份：沿用原本的月日，沒有就 1 月 1 日；今年不超過今天。
+  const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
+  const jy = v.join.slice(0, 4);
+  const thisYear = new Date().getFullYear();
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, i) => ({ key: String(thisYear - i), label: `${thisYear - i}年` }))];
+  const setYear = (y: string) => {
+    if (!y) return onChange({ join: "" });
+    const m = jm ? Number(jm[1]) : 1;
+    const d = jm ? Math.min(Number(jm[2]), daysIn(Number(y), m)) : 1;
+    const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    let x = `${y}-${pad2(m)}-${pad2(d)}`;
+    if (x > today) x = y === today.slice(0, 4) ? today : `${y}-01-01`;
+    onChange({ join: x });
+  };
+
+  // 建議清單
+  type SK = "plat" | "diam" | "amg" | "system";
+  const [focusKey, setFocusKey] = useState<SK | null>(null);
+  const focusOn = (k: SK) => (f: boolean) => setFocusKey((cur) => (f ? k : cur === k ? null : cur));
+  const POOL: Record<SK, Pool> = { plat: "upline_platinum", diam: "upline_diamond", amg: "after_meeting_group", system: "education_system" };
+  const sugFor = (k: SK) =>
+    focusKey !== k || (k === "amg" && amgTerm) ? null : (
+      <SugPanel value={v[k]} pool={POOL[k]} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />
+    );
+  const lift = !!focusKey || jtFocus;
+  useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 姓名
+  const main = v.legal || name || "（沒有姓名）";
+  const nick = name && name !== main ? name : "";
+  const [editName, setEditName] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const isBad = (k: MemberKey) => bad.includes(k);
+
+  return (
+    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: 0.7 } : null]} accessibilityState={{ disabled: !!readOnly }}>
+      <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>
+        {avatarUrl && !failed ? (
+          <Image source={{ uri: avatarUrl }} onError={() => setFailed(true)} style={[styles.av, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
+        ) : (
+          <View style={[styles.av, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}>
+            <AppText variant="headline" style={{ color: c.accentText }}>{main.trim().slice(0, 1) || "?"}</AppText>
+          </View>
+        )}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {/* 按編輯時保留原本顯示的名字，不要變空白；沒改就離開，不算修改。 */}
+          {editName ? (
+            <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => (!start.legal && v.legal.trim() === name.trim() ? set("legal")("") : null, setEditName(false))} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
+          ) : (
+            <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" style={styles.nameTap}>
+              <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {main}
+                {nick ? <AppText variant="callout" tone="muted">{`（${nick}）`}</AppText> : null}
+              </AppText>
+              <Icon name="create-outline" size={18} color={c.accentText} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+      {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
+      <FieldBox
+        label="職稱"
+        grow
+        focused={jtFocus}
+        float={jtFocus && jtSug.length ? <View style={[styles.float, { top: "100%", marginTop: 4 }]}><SugList items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} label="新增職稱" c={c} /></View> : null}
+      >
+        <View style={styles.chips}>
+          {jtChips.map((t) => (
+            <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
+              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</Text>
+              <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
+                <Icon name="close" size={14} color={c.accentText} />
+              </Pressable>
+            </View>
+          ))}
+          <TextInput
+            value={jtDraft}
+            onChangeText={typeJt}
+            onFocus={() => setJtFocus(true)}
+            onBlur={() => setTimeout(() => setJtFocus(false), 250)}
+            onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
+            blurOnSubmit={false}
+            placeholder={jtChips.length ? "" : "輸入或點選"}
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel="新增職稱"
+            autoCorrect={false}
+            returnKeyType="done"
+            style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, color: c.text, outlineStyle: "none" } as never]}
+          />
+        </View>
+      </FieldBox>
+      {extra}
+      {showAmway ? (
+        <>
+          <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
+            <InCol.Provider value>
+              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+                {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
+                <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
+                <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
+                <PickBox
+                  label="系統"
+                  tag={tags.system}
+                  bad={isBad("system")}
+                  value={sysNone ? "" : sysOther ? OTHER : v.system}
+                  options={sysOpts}
+                  onChange={(k) => (setSysOtherPick(k === OTHER), setSystem(k === OTHER ? "" : k))}
+                  disabled={sysNone}
+                  shown={sysNone ? "無" : sysOther ? "其他" : v.system || "（未填）"}
+                  none={{ on: sysNone, onToggle: () => toggleNone("system") }}
+                />
+                {sysOther ? (
+                  // 系統選「其他」：中心那格換成自訂系統輸入。
+                  <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" sug={sugFor("system")} up />
+                ) : (
+                  <PickBox
+                    label="中心"
+                    tag={tags.center}
+                    bad={isBad("center")}
+                    value={centerNone || !systemHg ? "" : v.center}
+                    options={centerOpts}
+                    onChange={set("center")}
+                    disabled={centerNone || !systemHg}
+                    shown={!systemHg ? (sysVal ? "無" : "先選系統") : centerNone ? "無" : v.center ? centerTitle(v.center) : "（未填）"}
+                    none={{ on: !systemHg ? !!sysVal : centerNone, disabled: !systemHg, onToggle: () => toggleNone("center") }}
+                  />
+                )}
+              </View>
+              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={v.diam} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={sugFor("diam")} />
+                <NameBox
+                  label={amgLabel}
+                  bad={isBad("amg")}
+                  height={BOX_H * 2 + space.sm}
+                  value={amgTerm ? "" : v.amg}
+                  onChange={setAmgText}
+                  disabled={!!amgTerm}
+                  placeholder="預設同上手白金"
+                  onFocusChange={focusOn("amg")}
+                  sug={sugFor("amg")}
+                  up
+                  right={
+                    <View style={{ flexDirection: "row", gap: space.md }}>
+                      {AMG_TERMS.map((t) => (
+                        <TermCheck key={t} text={t} on={amgTerm === t} onToggle={() => toggleAmg(t)} />
+                      ))}
+                    </View>
+                  }
+                />
+              </View>
+            </InCol.Provider>
+          </View>
+          {sysOther && sysWarn ? (
+            <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
+              {sysWarn}
+            </AppText>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", gap: space.sm },
+  col: { flex: 1, minWidth: 0, gap: space.sm },
+  boxCol: { flexDirection: "column", alignItems: "stretch", justifyContent: "space-around" },
+  inputCol: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 34 },
+  nameTap: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  nameInput: { minHeight: 44, borderWidth: 2, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 0 },
+  box: { height: BOX_H, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 10, paddingTop: 5 },
+  lblRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 15, flexShrink: 0 },
+  lbl: { fontSize: 12, lineHeight: 15 },
+  tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, flexShrink: 0 },
+  boxBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
+  input: { flex: 1, minWidth: 0, paddingVertical: 0, height: 30 },
+  card: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.md },
+  av: { width: 44, height: 44, borderRadius: 22 },
+  item: { minHeight: 48, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
+  sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden", ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
+  float: { position: "absolute", left: -1, right: -1 },
+  opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
+  check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
+  chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
+  jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },
+});
