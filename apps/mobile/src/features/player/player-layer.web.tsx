@@ -35,8 +35,13 @@ const MAX_RATE = 2;
  * - 按「縮小」：變成一個小圓圖（課程 EDM，播放中 360 度旋轉），可拖曳，點一下恢復小視窗。
  * - 純音檔平常由底部迷你列控制；按「縮小」後也會變成同樣的小圓圖。
  */
-/** YouTube 真正開始播放後，蓋板再多留多久才淡出（毫秒）：YouTube 開播時的標題列約這段時間內自己收掉（杜杜龍 2026-12-10）。 */
-const YT_UI_HOLD = 2500;
+/**
+ * YouTube 開始播放後，靜止畫面再留多久才淡出（毫秒）：只等 YouTube 的暫停面板（更多影片）收掉。
+ * 杜杜龍 2026-12-10 第二次調整：原本整張靜止畫面多留 2.5 秒，拉時間軸、暫停再播放時「有聲音但畫面卡在封面約 2 秒」，改成馬上露出影片。
+ */
+const YT_COVER_HOLD = 200;
+/** 開始播放後，影片最上面一條（YouTube 標題列的位置）再霧化多久（毫秒）：YouTube 的標題列約這段時間內自己收掉。 */
+const YT_TOP_HOLD = 2500;
 
 export function PlayerLayer() {
   const s = usePlayer();
@@ -335,13 +340,24 @@ export function PlayerLayer() {
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   // YouTube 自己的介面（標題、頻道頭像、大播放鈕、YouTube 標誌、連結鈕、更多影片）一律不讓它露出來（杜杜龍 2026-12-10）：
   // 嵌入的 YouTube 沒有任何設定能關掉它們，所以「沒在播放」（暫停、讀取中、還沒開始、播完）時在影片上蓋一張這支影片的靜止畫面；
-  // 真正開始播放後再多蓋 YT_UI_HOLD 毫秒（YouTube 的標題列這段時間內會自己收掉）才把蓋板淡出。
-  const ytPlaying = !!ytNow && s.playing && !s.loading;
+  // 開始播放後靜止畫面馬上淡出（YT_COVER_HOLD），只在影片最上面一條（標題列的位置）霧化 YT_TOP_HOLD 毫秒（杜杜龍 2026-12-10 第二次調整）。
+  // 播放中拉時間軸、快轉倒退時 YouTube 會緩衝一下：緩衝不算「沒在播放」，不蓋靜止畫面（YouTube 這時不會跳出標題列）。
+  const ytPlaying = !!ytNow && s.playing;
   const [ytCover, setYtCover] = useState(true);
+  const [ytTop, setYtTop] = useState(false);
   useEffect(() => {
-    if (!ytPlaying) return setYtCover(true);
-    const id = setTimeout(() => setYtCover(false), YT_UI_HOLD);
-    return () => clearTimeout(id);
+    if (!ytPlaying) {
+      setYtCover(true);
+      setYtTop(false);
+      return;
+    }
+    setYtTop(true);
+    const a = setTimeout(() => setYtCover(false), YT_COVER_HOLD);
+    const b = setTimeout(() => setYtTop(false), YT_TOP_HOLD);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
   }, [ytPlaying]);
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
@@ -401,7 +417,7 @@ export function PlayerLayer() {
         ) : null}
         {yt && !circleLive ? (
           // 蓋住 YouTube 自己的介面（見上面 ytCover 的說明）：模糊背景＋這支影片的靜止畫面（固定縮圖優先，沒有用 YouTube 的高畫質縮圖）。出現時立刻蓋上、消失時淡出。
-          <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: ytCover ? 1 : 0, transition: ytCover ? "none" : "opacity 0.35s", background: "#000" }}>
+          <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: ytCover ? 1 : 0, transition: ytCover ? "none" : "opacity 0.25s", background: "#000" }}>
             {videoBg ? <img src={videoBg} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(28px)", transform: "scale(1.3)" }} /> : null}
             <img
               src={t?.frame || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hq720.jpg`}
@@ -416,6 +432,10 @@ export function PlayerLayer() {
               style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", objectFit: "contain" }}
             />
           </div>
+        ) : null}
+        {yt && !circleLive ? (
+          // 開始播放後的頭 2.5 秒，影片最上面一條（YouTube 標題列、頻道頭像的位置）霧化＋淡淡變暗，標題字看不清楚；其餘畫面照常播放。
+          <div aria-hidden style={{ position: "absolute", left: 0, right: 0, top: 0, height: "clamp(36px, 30%, 96px)", pointerEvents: "none", opacity: ytTop ? 1 : 0, transition: ytTop ? "none" : "opacity 0.5s", background: "linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0))", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", maskImage: "linear-gradient(#000 60%, transparent)", WebkitMaskImage: "linear-gradient(#000 60%, transparent)" }} />
         ) : null}
       </div>
       {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
