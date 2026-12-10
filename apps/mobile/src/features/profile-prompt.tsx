@@ -5,8 +5,8 @@ import { trackFeature } from "@/lib/feature-track";
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { type HostInstance, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
+import { flashText } from "@/ui/flash-notice";
 import { openAccountCenter } from "@/features/account-link";
-import { PushSwitchRow } from "@/features/push-switch";
 import { hasUnsaved, runGuarded, setUnsavedGuard } from "@/lib/unsaved-guard";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -15,7 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { MemberFields, TextBox, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
+import { MemberEditSheet, MemberFields, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
@@ -330,6 +330,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       // 儲存成功後立刻重新取一次會員資料（杜杜龍 2026-11-23 回報本名按儲存後再進來又變空白）：
       // 首頁／設定頁保存的是開啟 App 時帶來的舊資料（含 profileForm、profileMissing），不更新的話再開面板會看到舊值，還會再次誤判「資料不全」而彈出。
       if (!r.errors.length && !r.systemNotice) await refreshMember(0).catch(() => undefined);
+      if (!r.errors.length && !r.systemNotice && !inline) flashText(r.pending ? "已儲存，部分欄位等待審核" : "已儲存到會員中心");
       if (!r.errors.length && !r.systemNotice && !inline) onClose(); // 儲存成功就自動關閉視窗（杜杜龍 2026-11-19）；放在頁面裡的不關閉
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -342,11 +343,50 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const lowSys = vals.education_system.toLowerCase();
   const sysWord = data?.hglobalCenterMessage ? (data.hglobalCenterWords ?? []).find((w) => w && lowSys.includes(w.toLowerCase())) : undefined;
   const sysWords = sysNotice ?? (sysWord ? (data?.hglobalCenterMessage ?? "").replace("{word}", sysWord) : null);
+  // 欄位一律用共用模組（杜杜龍 2026-12-10：和「代填會員資料」面板一模一樣）。
+  const fieldProps: Parameters<typeof MemberFields>[0] = {
+    vals: toMV(vals),
+    start: initial ? toMV(initial) : toMV(vals),
+    onChange: onMV,
+    name: data?.nickname ?? "",
+    avatarUrl: member?.avatarUrl ?? null,
+    rankOptions: data?.rankOptions ?? [],
+    hglobalSystems: data?.hglobalSystems ?? [],
+    amgLabel: data?.amgLabel ?? "會後會小組白金領導人",
+    showAmway: amway,
+    bad: showBad ? (missing.map((k) => MV_OF[k]).filter(Boolean) as MemberKey[]) : [],
+    tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
+    sysWarn: sysWords,
+    readOnly,
+    stack,
+    onLift: setLift,
+    // 會員編號＋「非 Amway 會員」：勾了＝非會員，Amway 欄位（含編號）隱藏、不用填。
+    amway: {
+      nonAmway: !amway,
+      onToggle: readOnly ? undefined : () => { setTick((v) => !v); setShowBad(false); setMsg(null); },
+      number: vals.member_number,
+      onNumber: readOnly ? undefined : set("member_number"),
+      numberBad: showBad && missing.includes("member_number"),
+    },
+  };
+  // 上拉面板（新會員自動彈出、「我」頁點名字）：和代填面板同一個 MemberEditSheet，只有欄位、取消、儲存（杜杜龍 2026-12-10 移除訊息通知與完整版會員中心）。
+  if (!inline)
+    return (
+      <MemberEditSheet
+        key={ver}
+        {...fieldProps}
+        loading={!data}
+        onClose={tryClose}
+        onSave={save}
+        dirty={changed.length > 0 || amwayChanged}
+        busy={busy}
+        error={error ?? (msg && !msg.ok ? msg.text : null)}
+      />
+    );
   return (
-    // 上拉選單（杜杜龍 2026-11-18：取消置中彈窗）：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
+    // 至尊模式頁（放在頁面裡）：維持原本的外框、檢視／編輯狀態與「尚未儲存」攔截。：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
     <Wrap inline={inline} onClose={tryClose} lift={lift}>
       <Body inline={inline} lift={lift} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
-          {stack || typing ? null : <AccountCenterLink />}
           {msg ? (
             <AppText variant="caption" tone={msg.ok ? "success" : "danger"} numberOfLines={2}>
               {msg.text}
@@ -362,43 +402,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
             <FadedForm.Provider value={readOnly}>
             <CompactForm.Provider value={!stack}>
             <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.8 } : null]} accessibilityState={{ disabled: readOnly }}>
-              {/* 手機推播（杜杜龍 2026-12-03：移到最上面一整列，不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示）。 */}
-              {stack || typing ? null : <PushSwitchRow banner compact />}
               {/* 欄位一律用共用模組 MemberFields（杜杜龍 2026-12-10：和「代填會員資料」面板同一份畫面與規則）。 */}
-              <MemberFields
-                key={ver}
-                vals={toMV(vals)}
-                start={initial ? toMV(initial) : toMV(vals)}
-                onChange={onMV}
-                name={data.nickname}
-                avatarUrl={member?.avatarUrl ?? null}
-                rankOptions={data.rankOptions}
-                hglobalSystems={data.hglobalSystems}
-                amgLabel={data.amgLabel ?? "會後會小組白金領導人"}
-                showAmway={amway}
-                bad={showBad ? (missing.map((k) => MV_OF[k]).filter(Boolean) as MemberKey[]) : []}
-                tags={{ rank: noteFor("rank") ?? shortTag(tagFor("rank", true)), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) }}
-                sysWarn={sysWords}
-                readOnly={readOnly}
-                stack={stack}
-                onLift={setLift}
-                extra={
-                  // 會員自己才有：會員編號（左）＋「非 Amway 會員」勾勾（右）。勾了＝非會員，Amway 欄位（含編號）隱藏、不用填。
-                  <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-                    {amway ? (
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <TextBox label="會員編號" numeric value={vals.member_number} onChange={(v) => set("member_number")(v.replace(/[^0-9]/g, "").slice(0, 20))} placeholder="請輸入數字" bad={showBad && missing.includes("member_number")} />
-                      </View>
-                    ) : (
-                      <View style={{ flex: 1 }} />
-                    )}
-                    <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: 44 }]}>
-                      <Icon name={!amway ? "checkbox" : "square-outline"} size={26} color={!amway ? c.accentText : c.textMuted} />
-                      <AppText style={{ fontWeight: "800" }}>非 Amway 會員</AppText>
-                    </Pressable>
-                  </View>
-                }
-              />
+              <MemberFields key={ver} {...fieldProps} />
             </View>
             </CompactForm.Provider>
             </FadedForm.Provider>

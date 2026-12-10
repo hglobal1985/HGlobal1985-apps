@@ -1,9 +1,6 @@
 import { useState } from "react";
-import { View } from "react-native";
-import { space } from "@/theme/tokens";
 import { api, type AssistMember } from "@/api/client";
-import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { MemberFields, type MemberVals } from "@/features/profile/member-fields";
+import { MemberEditSheet, type MemberVals } from "@/features/profile/member-fields";
 import { flashText } from "@/ui/flash-notice";
 
 /**
@@ -58,10 +55,19 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
   };
 
   return (
-    <EditSheet title="" onClose={onClose} onSave={save} dirty={keys.length > 0} busy={busy} error={error} saveLabel="儲存">
-      <View style={{ marginTop: -space.sm }}>
-        <MemberFields vals={v} start={start} onChange={(patch) => setV((st) => ({ ...st, ...patch }))} name={member.name} avatarUrl={member.avatarUrl} rankOptions={ranks} />
-      </View>
-    </EditSheet>
+    <MemberEditSheet
+      onClose={onClose}
+      onSave={save}
+      dirty={keys.length > 0}
+      busy={busy}
+      error={error}
+      vals={v}
+      start={start}
+      onChange={(patch) => setV((st) => ({ ...st, ...patch }))}
+      name={member.name}
+      avatarUrl={member.avatarUrl}
+      rankOptions={ranks}
+      amway={{ nonAmway: false, number: "", lockedHint: "中央尚未開放代改" }}
+    />
   );
 }
