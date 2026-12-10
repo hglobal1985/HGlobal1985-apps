@@ -285,6 +285,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           end={draft.end}
           onChange={(patch) => set(patch)}
           onUseCover={coverOk ? (sec) => void saveThumb(sec) : undefined}
+          coverAt={coverOk ? thumbSec : null}
           coverNote={`封面圖：${ownCover && !dropOwn ? "目前顯示上傳的封面圖（最優先）；" : ""}${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的那一格）` : `自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}。把紅線停在喜歡的畫面，按「設為封面圖」就改用那一格。`}
         />
       ) : null}

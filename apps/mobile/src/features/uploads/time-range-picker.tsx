@@ -50,6 +50,7 @@ export function TimeRangePicker({
   onChange,
   onUseCover,
   coverNote,
+  coverAt,
 }: {
   kind: MediaType;
   ytId: string | null;
@@ -64,6 +65,8 @@ export function TimeRangePicker({
   onUseCover?: (sec: number) => void;
   /** 目前縮圖秒數的說明文字（顯示在按鈕下方）。 */
   coverNote?: string;
+  /** 已設定的封面圖秒數：每次打開編輯，紅線與預覽畫面先停在這一格（杜杜龍 2026-12-10）；沒有就停在開始時間。 */
+  coverAt?: number | null;
 }) {
   const { c } = useTheme();
   const total = duration && duration > 0 ? Math.floor(duration) : 3 * 3600;
@@ -71,7 +74,7 @@ export function TimeRangePicker({
   const e = fromHms(end);
   const sSec = typeof s === "number" ? s : null;
   const eSec = typeof e === "number" ? e : null;
-  const [pos, setPos] = useState(sSec ?? 0);
+  const [pos, setPos] = useState(coverAt ?? sSec ?? 0);
   const [zoom, setZoom] = useState(0); // 0＝完整顯示（整支影片剛好塞滿膠卷），1＝最大
   const [w, setW] = useState(320);
   const [playing, setPlaying] = useState(false);
@@ -192,15 +195,15 @@ export function TimeRangePicker({
   const setStart = () => onChange({ start: toHms(at), ...(eSec != null && eSec <= at ? { end: toHms(null) } : {}) });
   const setEnd = () => onChange({ end: toHms(at), toEnd: false });
   const fine = (d: number) => (touch(), move(pos + d));
-  const btn = (label: string, onPress: () => void, tone: "plain" | "start" | "end" = "plain") => (
+  const btn = (label: string, onPress: () => void, tone: "plain" | "start" | "end" | "cover" = "plain") => (
     <Pressable
       key={label}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[styles.btn, { borderColor: c.border, backgroundColor: tone === "start" ? c.accent : tone === "end" ? c.warning : c.surface }, tone !== "plain" && { flex: 1.4 }]}
+      style={[styles.btn, { borderColor: c.border, backgroundColor: tone === "start" ? c.accent : tone === "end" ? c.warning : c.surface }, tone !== "plain" && { flex: 1.4, paddingHorizontal: 4 }]}
     >
-      <AppText variant="callout" style={{ fontWeight: "700", color: tone === "plain" ? c.text : "#fff" }}>
+      <AppText variant="callout" style={{ fontWeight: "700", color: tone === "plain" || tone === "cover" ? c.text : "#fff", textAlign: "center" }}>
         {label}
       </AppText>
     </Pressable>
@@ -274,8 +277,10 @@ export function TimeRangePicker({
         {btn("+1秒", () => fine(1))}
         {btn("+5秒", () => fine(5))}
       </View>
+      {/* 「設為封面圖」放在「設為開始」與「設為結束」中間（杜杜龍 2026-12-10）。 */}
       <View style={styles.row}>
         {btn("設為開始", setStart, "start")}
+        {onUseCover ? btn("設為封面圖", () => (setPlaying(false), onUseCover(Math.round(pos * 1000) / 1000)), "cover") : null}
         {btn("設為結束", setEnd, "end")}
       </View>
       {onUseCover ? (
@@ -286,7 +291,6 @@ export function TimeRangePicker({
             {btn("−0.1秒", () => fine(-0.1))}
             {btn("+0.1秒", () => fine(0.1))}
           </View>
-          <View style={styles.row}>{btn("設為封面圖", () => (setPlaying(false), onUseCover(Math.round(pos * 1000) / 1000)))}</View>
           {coverNote ? <AppText variant="caption" tone="muted">{coverNote}</AppText> : null}
         </>
       ) : null}
