@@ -1,7 +1,7 @@
 import { UploadSheet } from "@/features/uploads/add-fab";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { showUrlAlias } from "@/lib/url-alias";
-import { useScrollToMark } from "@/features/courses/share-mark";
+import { blockOfLesson, useScrollToMark } from "@/features/courses/share-mark";
 import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
 import { useEffect, useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -77,9 +77,12 @@ export function chapterFromParams(params: Record<string, unknown>): number | und
   return k ? Number(k) : undefined;
 }
 
-export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
+export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: markParam, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
   const { member, ready, invalidate } = useSession();
-  useScrollToMark(mark, block); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
+  // 留言附上的影片按「前往」（杜杜龍 2026-12-10）：不換頁，同一頁標記那一堂（金框高光）、展開它的區塊並捲過去；n＝第幾次跳（同一堂再按一次也會重新捲）。
+  const [jump, setJump] = useState<{ id: string; block?: string; n: number } | null>(null);
+  const mark = jump?.id ?? markParam;
+  useScrollToMark(mark, jump ? jump.block : block, jump?.n); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   const { c } = useTheme();
   // 至尊模式（杜杜龍 2026-11-24）：沒有管理員編輯模式，版面改成 ElderCourse（上課／介紹兩頁）。
   const profile = useModeProfile();
@@ -212,6 +215,24 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
     }
   }, [playerTrack]);
   useEffect(() => () => setStayMini(false), []);
+  // 留言板：正在播放（或暫停）的這一堂，留言時自動附上（杜杜龍 2026-12-10）。
+  const nowLesson = nowPlayingId ? course?.lessons.find((l) => l.id === nowPlayingId) : undefined;
+  // 留言附上的影片按「前往」：切回「列表」（相簿、附件分頁沒有那一列）、展開它所在的區塊，重畫教材清單讓展開狀態照新的來，再捲過去高光。
+  const jumpToLesson = (lid: string) => {
+    if (!course) return;
+    const target = course.lessons.find((l) => l.id === lid);
+    if (!target) return void flashText("這一堂已刪除，無法前往");
+    // 學員看不到還沒有內容的教材（lesson-list.tsx 的 shown；章節則照樣列出「敬請期待」）：清單裡沒有那一列，給一句話，不要按了沒反應。
+    if (target.material && !target.ready && !course.can?.edit) return void flashText("這一堂還沒開放，無法前往");
+    const b = blockOfLesson(course.lessons, lid);
+    if (b) {
+      openBlocks.current = [b];
+      foldTrack.current = { ...foldTrack.current, [b]: true };
+      if (foldInit.current) foldInit.current = { ...foldInit.current, [b]: true };
+    }
+    if (listLayout === "album" || listLayout === "download") pickLayout("detail");
+    setJump((j) => ({ id: lid, block: b, n: (j?.n ?? 0) + 1 }));
+  };
   // 課程介紹頁需登入：未登入導向登入，完成後回到這一頁。「完全公開」的課程例外，訪客直接看得到。
   if (ready && !member && !course && !loading) return <Redirect href={{ pathname: "/me", params: { next: `/course/${id}` } }} />;
   if (!course)
@@ -729,7 +750,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={fileView} markLesson={mark} />
               ) : (
-              <FullVersionList foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList key={`fv${jump?.n ?? 0}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
@@ -738,7 +759,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             </View>
           </Section>
         ) : null}
-        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} /> : null}
+        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} playing={nowLesson ? { id: nowLesson.id, title: nowLesson.title } : null} onJump={jumpToLesson} /> : null}
       </Screen>
       </View>
       </View>

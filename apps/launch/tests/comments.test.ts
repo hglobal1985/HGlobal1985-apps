@@ -115,3 +115,17 @@ test("留言板升級（杜杜龍 2026-12-10）：回覆、編輯、@ 標記分�
   assert.equal((await call("DELETE", `/comments/${top.id}`, { token: pres })).status, 200);
   assert.equal((await call<CourseComment[]>("GET", "/courses/start/comments", { token: admin })).data.length, 0, "主留言刪除時回覆一起刪");
 });
+
+test("留言附上影片：這門課的那一堂才存並帶出名稱；別門課或區塊不存、留言照常送出；那一堂刪掉就不顯示", async () => {
+  const { call, login, db } = setup();
+  const a = await login("demo-student");
+  const post = async (body: string, lessonId: string) => (await call<CourseComment[]>("POST", "/courses/start/comments", { token: a, body: { body, lessonId } })).data.find((c) => c.body === body)!;
+  const ok = await post("這段講得好", "start-welcome");
+  assert.equal(ok.lessonId, "start-welcome");
+  const title = (await db.prepare("SELECT title FROM lessons WHERE id = 'start-welcome'").first<{ title: string }>())!.title;
+  assert.equal(ok.lessonTitle, title);
+  assert.equal((await post("別門課的", "nope")).lessonId, undefined);
+  await db.prepare("DELETE FROM lessons WHERE id = 'start-welcome'").run();
+  const after = (await call<CourseComment[]>("GET", "/courses/start/comments", { token: a })).data.find((c) => c.id === ok.id)!;
+  assert.equal(after.lessonId, undefined, "那一堂刪掉就不顯示");
+});

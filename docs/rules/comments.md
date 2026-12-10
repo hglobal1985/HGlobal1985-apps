@@ -9,7 +9,7 @@
 
 ## 後端（`apps/launch/src/core/comments.ts`、`routes/courses.ts`、`core/keywords.ts` 的 `listComments`）
 - `GET /courses/:id/comments`：每則多帶 `parentId`、`editedAt`、`mentions`、`authorAvatar`、`authorRank`、`authorCenter`、`canEdit`、`canDelete`。
-- `POST /courses/:id/comments {body, parentId?}`：新增留言或回覆。
+- `POST /courses/:id/comments {body, parentId?, lessonId?}`：新增留言或回覆（`lessonId`＝附上的影片，見下方「留言附上影片」）。
 - `PATCH /comments/:id {body}`：只有本人可以編輯；重新比對標記，**只通知新加的標記**（舊的已通知過）。
 - `DELETE /comments/:id`：本人、**這門課主辦中心的中心卡管理員**（同中心的會長、音控，或可修改別人課程的小編，`canModerateCourse`）、超級管理員可以刪除。
 - `GET /comments/mention-hints?q=`：@ 標記選單（資料庫裡的分享者名字，已綁定會員的排前面）。
@@ -37,3 +37,15 @@
 - 課程與教材清單頁的封面（`EdmStage`）右下角，在「N 點閱」左邊多一顆「留言 icon＋留言數」膠囊（同樣半透明樣式）；點一下平滑捲到下方留言區（`scrollToComments()`，留言區的錨點 `COMMENTS_ANCHOR`）。
 - 留言數由留言板讀到後回報（`CommentBoard` 的 `onCount`）；編輯模式不顯示。
 - 新增任何有留言板的頁面，要放留言數就用 `EdmStage` 的 `comments` 參數，不要另做。
+
+## 留言附上影片（杜杜龍 2026-12-10，migration 0199）
+杜杜龍 2026-12-10 指示：留言當下如果有影片正在播放（或播放後按了暫停），留言要自動顯示那支影片的名稱（字很小沒關係）；點影片名稱可以跳過去，但跳之前要在右邊冒出小小的確認鈕（和「認識他」同一個做法），按了才跳；跳到那一列時要用統一的高光標記。
+- **資料**：`course_comments.lesson_id`（留言當下的那一堂）。`POST /courses/:id/comments` 多收 `lessonId`：必須是這門課的教材或章節（不能是區塊），不是就不存、留言照常送出。`GET` 時 JOIN `lessons` 帶出 `lessonId`＋`lessonTitle`（現在的名稱）；那一堂被刪掉就兩個都不帶，畫面不顯示。
+- **哪一堂算「正在播」**：課程頁＝畫面上正在播放或暫停的那一堂（`nowPlayingId`，和清單上「播放中」標示同一個）；完整留言頁＝全站播放器（`usePlayer().track`）正在播這門課的那一堂。播放器關掉就沒有。
+- **輸入框**：下方小字「▶ 附上影片：那一堂名稱 ✕」，送出時一起存；按 ✕＝這則不附（換播別堂又會自動帶出）。回覆也會附上；編輯留言不改附上的影片。
+- **留言列**：內容下方小字（綠色）「▶ 那一堂名稱」；點名稱旁邊冒出「前往」小膠囊（`AskChip`，ui-modules.md），約 3 秒沒點自動收起；按了才跳。
+- **跳轉**：
+  - 課程頁（`app/course/[id].tsx` 的 `jumpToLesson`）：**不換頁**；切回「列表」分頁（相簿、附件分頁沒有那一列）、展開那一堂所在的區塊、重畫教材清單，再用 `share-mark.tsx` 的 `useScrollToMark`（第三個參數 `again`：同一堂再按也會重新捲）捲到畫面中間並加**金框高光**（和「我的上台」、上拉選單點教材同一套 `markRow`）。
+  - 完整留言頁：打開課程頁 `/course/課程?mark=那一堂`（同一套金框高光、自動展開所在區塊）。
+  - 那一堂已刪除：「這一堂已刪除，無法前往」；學員看不到的教材（還沒有內容）：「這一堂還沒開放，無法前往」。
+- 測試：`apps/launch/tests/comments.test.ts`「留言附上影片」。

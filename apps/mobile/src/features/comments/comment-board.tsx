@@ -15,6 +15,8 @@ import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, Button, NoticeBox, Pill, Section, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { AskChip, useAskChip } from "@/ui/ask-chip";
+import { usePlayer } from "@/features/player/use-player";
 
 /**
  * 課程留言板（杜杜龍 2026-12-10 全面升級）：
@@ -24,6 +26,8 @@ import { flashText } from "@/ui/flash-notice";
  *  - 編輯：只有本人；刪除：本人、這門課主辦中心的中心卡管理員、超級管理員（後端給 canEdit／canDelete）。
  *  - 檢舉、封鎖（商店規範）、管理員隱藏放在「⋯」選單。
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
+ * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），輸入框下方自動用小字帶出那一堂的名稱，送出時一起存（按 ✕ 可以不附）；
+ * 留言下方小字顯示那一堂，點名稱旁邊冒出「前往」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
  * 至尊模式不顯示（lib/app-mode.tsx）。
  */
 type Props = {
@@ -32,6 +36,10 @@ type Props = {
   focusId?: string;
   /** 留言總數（課程頁封面的留言數標籤用）。 */
   onCount?: (n: number) => void;
+  /** 課程頁目前播放（或暫停）的那一堂；不給就看全站播放器是不是正在播這門課。 */
+  playing?: { id: string; title: string } | null;
+  /** 課程頁：同一頁跳到那一堂（展開區塊、捲過去、金框高光）。不給（完整留言頁）＝打開課程頁並標記那一堂。 */
+  onJump?: (lessonId: string) => void;
 };
 
 /** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
@@ -53,7 +61,7 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) {
+function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump }: Props) {
   const { c } = useTheme();
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);
@@ -67,6 +75,13 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
   const [more, setMore] = useState<CourseComment | null>(null);
   const [edit, setEdit] = useState<{ cm: CourseComment; text: string } | null>(null);
   const admin = member?.role === "admin";
+  // 附上的影片：這門課正在播放或暫停的那一堂（播放器關掉就沒有）；按 ✕ 的那一堂這次不附，換播別堂又會自動帶出。
+  const track = usePlayer().track;
+  const now = playing !== undefined ? playing : track && track.courseId === courseId ? { id: track.lessonId, title: track.title } : null;
+  const [skipLesson, setSkipLesson] = useState<string | null>(null);
+  const attach = now && now.id !== skipLesson ? now : null;
+  const attachNote = attach ? { title: attach.title, onRemove: () => setSkipLesson(attach.id) } : null;
+  const jump = (lessonId: string) => (onJump ? onJump(lessonId) : router.push({ pathname: "/course/[id]", params: { id: courseId, mark: lessonId } }));
 
   const threads = useMemo<Thread[]>(() => {
     const all = list ?? [];
@@ -96,7 +111,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
     if (!body.trim()) return false;
     setBusy(true);
     try {
-      setFresh(await api<CourseComment[]>("POST", `/courses/${courseId}/comments`, { body, ...(parentId ? { parentId } : {}) }));
+      setFresh(await api<CourseComment[]>("POST", `/courses/${courseId}/comments`, { body, ...(parentId ? { parentId } : {}), ...(attach ? { lessonId: attach.id } : {}) }));
       return true;
     } catch (e) {
       flashText((e as Error).message);
@@ -182,13 +197,14 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
       onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
       onDelete={cm.canDelete ? () => void remove(cm) : undefined}
       onMore={!cm.mine || admin ? () => setMore(cm) : undefined}
+      onJump={jump}
     />
   );
 
   return (
     <View nativeID={full ? undefined : COMMENTS_ANCHOR}>
       <Section title={`留言板${list ? `（${count}）` : ""}`}>
-        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
+        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" attach={attachNote} onSend={async () => void ((await send(text)) && setText(""))} />
         {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
         {list && !threads.length ? (
           <AppText variant="callout" tone="muted">
@@ -209,6 +225,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
                       onChange={(t) => setReply({ ...reply, text: t })}
                       busy={busy}
                       placeholder={`回覆 ${reply.to.authorName}…`}
+                      attach={attachNote}
                       onSend={async () => void ((await send(reply.text, reply.to.id)) && setReply(null))}
                       onCancel={() => setReply(null)}
                     />
@@ -264,7 +281,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) 
 }
 
 /** 一則留言（主留言或回覆）。 */
-function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void }) {
+function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const meta = [cm.authorRank, cm.authorCenter ? centerTitle(cm.authorCenter) : ""].filter(Boolean).join("・");
@@ -293,6 +310,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: {
             </AppText>
           ) : null}
         </Pressable>
+        {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
         <View style={styles.actions}>
           <AppText variant="caption" tone="muted" style={{ marginRight: 4 }}>
             {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
@@ -303,6 +321,28 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: {
           {onMore ? <Act label="⋯" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
         </View>
       </View>
+    </View>
+  );
+}
+
+/**
+ * 留言附上的影片（杜杜龍 2026-12-10）：小字「▶ 那一堂的名稱」；點名稱旁邊冒出「前往」小膠囊（和「認識他」同一個共用模組 ui/ask-chip.tsx），
+ * 按了才跳過去；約 3 秒沒點自動收起。
+ */
+function LessonLink({ id, title, onJump }: { id: string; title: string; onJump: (lessonId: string) => void }) {
+  const { c } = useTheme();
+  const ask = useAskChip();
+  return (
+    <View style={styles.lessonLine}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`留言提到的影片：${title}，點一下顯示「前往」`} hitSlop={{ top: 8, bottom: 8 }} onPress={ask.toggle} style={styles.lessonName}>
+        <Ionicons name="play-circle" size={13} color={c.accentText} />
+        <AppText variant="caption" numberOfLines={1} style={{ flexShrink: 1, color: c.accentText, fontWeight: "700" }}>
+          {title}
+        </AppText>
+      </Pressable>
+      {ask.open ? (
+        <AskChip icon="locate-outline" label="前往" a11y={`前往「${title}」`} onPress={() => { ask.close(); onJump(id); }} />
+      ) : null}
     </View>
   );
 }
@@ -361,7 +401,7 @@ function Avatar({ uri, name, size }: { uri?: string; name: string; size: number 
 }
 
 /** 輸入框＋送出鈕；打到「@字」時下面跳出分享者名字可以點選。 */
-function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean }) {
+function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend, attach }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean; /** 送出時一起附上的影片（小字顯示；✕ 不附）。 */ attach?: { title: string; onRemove: () => void } | null }) {
   const { c } = useTheme();
   const [h, setH] = useState(INPUT_MIN);
   useEffect(() => {
@@ -392,6 +432,17 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
           </Pressable>
         )}
       </View>
+      {attach ? (
+        <View style={styles.lessonLine}>
+          <Ionicons name="play-circle" size={13} color={c.textMuted} />
+          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {`附上影片：${attach.title}`}
+          </AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="這則留言不附上影片" hitSlop={10} onPress={attach.onRemove} style={{ paddingHorizontal: 4 }}>
+            <Ionicons name="close" size={14} color={c.textMuted} />
+          </Pressable>
+        </View>
+      ) : null}
       {hints.length ? (
         <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {hints.map((n) => (
@@ -456,5 +507,7 @@ const styles = StyleSheet.create({
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   input: { flex: 1, minHeight: INPUT_MIN, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, textAlignVertical: "top" },
   send: { width: INPUT_MIN, height: INPUT_MIN, borderRadius: INPUT_MIN / 2, alignItems: "center", justifyContent: "center" },
+  lessonLine: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22, marginTop: 1 },
+  lessonName: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 },
   hint: { minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
 });

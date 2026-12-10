@@ -35,3 +35,4 @@
 - **預設封面與封面失聯保護（杜杜龍 2026-12-09）**：`ThumbFallback`、`SafeImage` 搬進 `packages/ui/src/ui/`；圖檔由轉接檔 `@/lib/app-assets` 多提供 `APP_FALLBACK_COVER`（各 App 的 `assets/cover-fallback.jpg`，App 圖示縮成 320px）、`APP_FALLBACK_BG`（圖示四邊的底色）。新 App 也要提供這兩個。
 
 - **回到頁首鈕與右下角浮動鈕登記（杜杜龍 2026-12-10）**：`ui/scroll-top.tsx`（`ScrollTopButton`、`useScrollTop`）、`lib/fab-registry.ts`（`useRegisterFab`、`visibleFab`）在 `packages/ui`，`Screen` 內建，所以行動大學與繳作業系統所有用 `Screen` 的頁面都有「回到頁首」。規則見 ui-modules.md「全站『回到頁首』浮動鈕」。
+- **「點名稱冒確認小膠囊」`AskChip`／`useAskChip`（杜杜龍 2026-12-10）**：`ui/ask-chip.tsx` 在 `packages/ui`，「認識他」與留言附上影片的「前往」共用；規則見 ui-modules.md「『點名稱 → 旁邊冒確認小膠囊 → 按了才前往』共用模組」。

@@ -47,8 +47,9 @@ export function lessonMarkHref(courseId: string, lessons: { id: string; section?
 /**
  * 進課程頁後捲到被標記的那一列（放在畫面中間）；沒有 mark 時捲到 block 區塊。
  * 課程資料、區塊展開都要一點時間：每 150ms 找一次（最多約 5 秒），找到就捲過去，展開動畫之後再校正一次。
+ * again：同一頁再跳一次（留言附上的影片按「前往」，杜杜龍 2026-12-10）；數字變了就重新找、重新捲，同一堂再按也會捲過去。
  */
-export function useScrollToMark(mark: string | undefined, block: string | undefined): void {
+export function useScrollToMark(mark: string | undefined, block: string | undefined, again?: number): void {
   useEffect(() => {
     if ((!mark && !block) || typeof document === "undefined") return;
     let tries = 0;
@@ -66,7 +67,7 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
       clearInterval(t);
       if (fix) clearTimeout(fix);
     };
-  }, [mark, block]);
+  }, [mark, block, again]);
 }
 
 /** 「我的上台」課程卡要去的網址：那一堂所在的區塊（block）＋那一堂（mark）；都沒有就是課程首頁。超派、至尊共用。 */

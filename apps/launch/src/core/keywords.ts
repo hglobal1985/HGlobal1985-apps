@@ -463,7 +463,7 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
 
 // ---------- 課程留言板 ----------
 
-export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null };
+export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null };
 export const toComment = (r: CommentRow, s: Session, extra?: { info?: { rank: string; center: string }; moderator?: boolean }): CourseComment => ({
   id: r.id,
   courseId: r.course_id,
@@ -476,6 +476,7 @@ export const toComment = (r: CommentRow, s: Session, extra?: { info?: { rank: st
   ...(r.edited_at ? { editedAt: r.edited_at } : {}),
   ...(r.mentions && r.mentions !== "[]" ? { mentions: parseMentions(r.mentions) } : {}),
   ...(r.avatar ? { authorAvatar: r.avatar } : {}),
+  ...(r.lesson_id && r.lesson_title ? { lessonId: r.lesson_id, lessonTitle: r.lesson_title } : {}),
   ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
   ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),
   ...(extra ? { canEdit: r.member_sub === s.sub, canDelete: r.member_sub === s.sub || !!extra.moderator } : {}),
@@ -497,7 +498,7 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
   const [{ results }, moderator] = await Promise.all([
     ctx.db
       .prepare(
-        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub WHERE c.course_id = ?
+        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar, c.lesson_id, l.title AS lesson_title FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub LEFT JOIN lessons l ON l.id = c.lesson_id AND l.course_id = c.course_id WHERE c.course_id = ?
          AND (? = 'admin' OR (c.status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ? AND b.blocked_sub = c.member_sub)))
          ORDER BY c.created_at DESC LIMIT 300`,
       )
@@ -506,6 +507,7 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
     canModerateCourse(ctx, courseId),
   ]);
   const info = await authorInfo(ctx, s, results.map((r) => r.member_sub));
+  // 留言附上的影片（杜杜龍 2026-12-10）：JOIN lessons 取現在的名稱；那一堂被刪掉就不顯示。
   // 自己的頭像用登入資料（剛換的頭像馬上看得到）。
   const myAvatar = s.kind === "central" ? s.avatarUrl : null;
   return results.map((r) => toComment(r.member_sub === s.sub && myAvatar ? { ...r, avatar: myAvatar } : r, s, { info: info.get(r.member_sub), moderator }));
