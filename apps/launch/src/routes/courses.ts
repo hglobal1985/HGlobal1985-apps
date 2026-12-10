@@ -2,7 +2,8 @@
 import type { SeriesArt, SeriesSetting } from "../contract.ts";
 import { autoFrameSecond } from "../contract.ts";
 import { autoSharerInfo, nameKey, pickSharerFace, sharerFaces, sharerNameHints, type SharerFace } from "../core/sharers.ts";
-import { canModerateCourse, commentNotices, findMentions, parseMentions } from "../core/comments.ts";
+import { canModerateCourse, commentNotices, commenter, findMentions, parseMentions } from "../core/comments.ts";
+import { netHash } from "../usage.ts";
 import { audit } from "../core/base.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { itemIconType } from "../link-rules.ts";
@@ -252,10 +253,15 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/courses\/([\w-]+)\/comments$/,
     async (ctx, [courseId]) => {
-      const s = await requireCourseForComments(ctx, courseId);
-      const input = await readJson<{ body?: unknown; parentId?: unknown; lessonId?: unknown }>(ctx.req);
+      // 會員、訪客都可以留言，不需審查（杜杜龍 2026-12-10）；訪客用瀏覽器記住的訪客編號＋自己填的稱呼。
+      await requireCourseForComments(ctx, courseId);
+      const input = await readJson<{ body?: unknown; parentId?: unknown; lessonId?: unknown; guestName?: unknown }>(ctx.req);
+      const s = commenter(ctx, input.guestName);
       const body = text(input.body, 500) || fail(400, "empty", "請輸入留言內容");
-      const recent = await ctx.db.prepare("SELECT COUNT(*) AS n FROM course_comments WHERE member_sub = ? AND created_at > ?").bind(s.sub, iso(new Date(Date.now() - 600_000))).first<{ n: number }>();
+      const since = iso(new Date(Date.now() - 600_000));
+      // 頻率限制：同一個人 10 分鐘最多 10 則；訪客另外限制同一個網路 10 分鐘最多 10 則（換訪客編號也算同一個網路，防洗版）。
+      const net = s.guest ? await netHash(ctx.req.headers.get("cf-connecting-ip") ?? "") : null;
+      const recent = await ctx.db.prepare("SELECT COUNT(*) AS n FROM course_comments WHERE (member_sub = ? OR (? IS NOT NULL AND net_hash = ?)) AND created_at > ?").bind(s.sub, net, net, since).first<{ n: number }>();
       if ((recent?.n ?? 0) >= 10) fail(429, "too_many", "留言太頻繁了，請稍後再試");
       // 回覆（杜杜龍 2026-12-10）：只有一層，回覆「回覆」時掛在同一則主留言底下；通知被回覆的那個人。
       let parentId: string | null = null;
@@ -268,13 +274,14 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       }
       // 附上的影片（杜杜龍 2026-12-10）：留言當下正在播放或暫停的那一堂；不是這門課的（或是區塊）就不存，留言照常送出。
       const [lessonRow, mentions] = await Promise.all([
-        typeof input.lessonId === "string" && input.lessonId ? ctx.db.prepare("SELECT id FROM lessons WHERE id = ? AND course_id = ? AND kind != 'section'").bind(input.lessonId, courseId).first<{ id: string }>() : null,
+        // 清單卡「連結進來的區塊」裡的教材屬於別門課（杜杜龍 2026-12-10）：那門課有上架就可以附上。
+        typeof input.lessonId === "string" && input.lessonId ? ctx.db.prepare("SELECT l.id FROM lessons l JOIN courses k ON k.id = l.course_id WHERE l.id = ? AND l.kind != 'section' AND (l.course_id = ? OR k.status <> 'draft')").bind(input.lessonId, courseId).first<{ id: string }>() : null,
         findMentions(ctx.db, body),
       ]);
       const lessonId = lessonRow?.id ?? null;
       const id = crypto.randomUUID();
       await ctx.db.batch([
-        ctx.db.prepare("INSERT INTO course_comments (id, course_id, member_sub, member_name, body, created_at, parent_id, mentions, lesson_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, s.sub, s.name, body, iso(), parentId, JSON.stringify(mentions), lessonId),
+        ctx.db.prepare("INSERT INTO course_comments (id, course_id, member_sub, member_name, body, created_at, parent_id, mentions, lesson_id, net_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, s.sub, s.name, body, iso(), parentId, JSON.stringify(mentions), lessonId, net),
         ...(await commentNotices(ctx.db, s, { courseId, commentId: id, body, mentions, replyTo })),
       ]);
       return listComments(ctx, courseId);
@@ -284,8 +291,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "DELETE",
     /^\/comments\/([\w-]+)$/,
     async (ctx, [id]) => {
-      // 刪除：本人，或這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）；主留言刪除時底下的回覆一起刪。
-      const s = requireMember(ctx);
+      // 刪除：本人（訪客＝同一個瀏覽器），或這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）；主留言刪除時底下的回覆一起刪。
+      const s = commenter(ctx);
       const c = await ctx.db.prepare("SELECT course_id, member_sub FROM course_comments WHERE id = ?").bind(id).first<{ course_id: string; member_sub: string }>();
       if (!c) return fail(404, "not_found", "找不到這則留言");
       const own = c.member_sub === s.sub;
@@ -301,16 +308,16 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "PATCH",
     /^\/comments\/([\w-]+)$/,
     async (ctx, [id]) => {
-      // 編輯自己的留言（杜杜龍 2026-12-10）：只有本人；新加的 @ 標記才通知。
-      const s = requireMember(ctx);
-      const c = await ctx.db.prepare("SELECT course_id, member_sub, mentions FROM course_comments WHERE id = ?").bind(id).first<{ course_id: string; member_sub: string; mentions: string }>();
+      // 編輯自己的留言（杜杜龍 2026-12-10）：只有本人（訪客＝同一個瀏覽器）；新加的 @ 標記才通知。
+      const s = commenter(ctx);
+      const c = await ctx.db.prepare("SELECT course_id, member_sub, member_name, mentions FROM course_comments WHERE id = ?").bind(id).first<{ course_id: string; member_sub: string; member_name: string; mentions: string }>();
       if (!c) return fail(404, "not_found", "找不到這則留言");
       if (c.member_sub !== s.sub) fail(403, "forbidden", "只能編輯自己的留言");
       const body = text((await readJson<{ body?: unknown }>(ctx.req)).body, 500) || fail(400, "empty", "請輸入留言內容");
       const mentions = await findMentions(ctx.db, body);
       await ctx.db.batch([
         ctx.db.prepare("UPDATE course_comments SET body = ?, mentions = ?, edited_at = ? WHERE id = ?").bind(body, JSON.stringify(mentions), iso(), id),
-        ...(await commentNotices(ctx.db, s, { courseId: c.course_id, commentId: id, body, mentions, before: parseMentions(c.mentions) })),
+        ...(await commentNotices(ctx.db, { ...s, name: s.guest ? c!.member_name : s.name }, { courseId: c!.course_id, commentId: id, body, mentions, before: parseMentions(c!.mentions) })),
       ]);
       return listComments(ctx, c.course_id);
     },
@@ -319,8 +326,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/comments\/mention-hints$/,
     async (ctx) => {
-      // 留言的 @ 標記選單（杜杜龍 2026-12-10）：資料庫裡的分享者名字（已綁定會員的排前面，被標記的人會收到通知）。
-      requireMember(ctx);
+      // 留言的 @ 標記選單（杜杜龍 2026-12-10）：資料庫裡的分享者名字（已綁定會員的排前面，被標記的人會收到通知）；訪客也可以用（留言板全面開放）。
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 20);
       return sharerNameHints(ctx.db, q);
     },

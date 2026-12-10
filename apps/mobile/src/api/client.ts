@@ -156,6 +156,23 @@ export async function saveToken(value: string | null): Promise<void> {
   else await AsyncStorage.removeItem(TOKEN_KEY).catch(() => undefined);
 }
 
+/**
+ * 訪客編號（杜杜龍 2026-12-10：留言板全面開放訪客留言）：沒登入的人第一次連線時產生一組隨機編號存在這台裝置，
+ * 沒登入的請求都帶 x-guest-id，伺服器靠它認出「這是我自己的留言」（可以編輯、刪除），不含任何個人資料。
+ */
+const GUEST_KEY = "hglobal:learn:guest-id";
+let guestId: string | null = null;
+async function loadGuestId(): Promise<string> {
+  if (guestId) return guestId;
+  let id = await AsyncStorage.getItem(GUEST_KEY).catch(() => null);
+  if (!id || !/^[A-Za-z0-9-]{16,64}$/.test(id)) {
+    const rnd = () => Math.random().toString(36).slice(2, 10);
+    id = (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${rnd()}-${rnd()}-${rnd()}`).replace(/[^A-Za-z0-9-]/g, "");
+    await AsyncStorage.setItem(GUEST_KEY, id).catch(() => undefined);
+  }
+  return (guestId = id);
+}
+
 export class RequestError extends Error {
   status: number;
   code: string;
@@ -203,6 +220,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   const central = token ? null : await centralToken();
   const bearer = token ?? central;
   if (bearer) headers.authorization = `Bearer ${bearer}`;
+  else headers["x-guest-id"] = await loadGuestId();
   if (body !== undefined) headers["content-type"] = raw ? "application/octet-stream" : "application/json";
   let res: Response;
   try {

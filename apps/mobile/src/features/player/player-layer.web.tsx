@@ -339,25 +339,29 @@ export function PlayerLayer() {
     }
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   // YouTube 自己的介面（標題、頻道頭像、大播放鈕、YouTube 標誌、連結鈕、更多影片）一律不讓它露出來（杜杜龍 2026-12-10）：
-  // 嵌入的 YouTube 沒有任何設定能關掉它們，所以「沒在播放」（暫停、讀取中、還沒開始、播完）時在影片上蓋一張這支影片的靜止畫面；
+  // 嵌入的 YouTube 沒有任何設定能關掉它們，所以「還沒開始播放」（載入中、還沒按播放）與「播完」時在影片上蓋一張這支影片的靜止畫面；
   // 開始播放後靜止畫面馬上淡出（YT_COVER_HOLD），只在影片最上面一條（標題列的位置）霧化 YT_TOP_HOLD 毫秒（杜杜龍 2026-12-10 第二次調整）。
-  // 播放中拉時間軸、快轉倒退時 YouTube 會緩衝一下：緩衝不算「沒在播放」，不蓋靜止畫面（YouTube 這時不會跳出標題列）。
+  // 暫停「不」蓋靜止畫面（杜杜龍 2026-12-10 第三次調整：「按暫停時影片變成縮圖不正確，應該停在當前影片的畫面」）：
+  // 2026-12-10 用 Cloudflare 雲端瀏覽器實測，用我們的控制列暫停（pauseVideo，controls=0）後 0.4 秒、2.5 秒、6 秒的 YouTube 畫面都是乾淨的影片畫面，
+  // 沒有標題列、更多影片、標誌（那些只在還沒開始、剛開始播放、滑鼠移到影片上、播完時出現；影片上的點擊有擋板 canBlock 擋掉）。
+  // 播放中拉時間軸、快轉倒退時 YouTube 會緩衝一下：緩衝也不蓋靜止畫面。
   const ytPlaying = !!ytNow && s.playing;
+  // 這一次載入（換一堂才重算）是不是已經真的播放過：播放過＝YouTube 播放框裡有當下的畫面，暫停時直接露出來。
+  const [ytPlayedKey, setYtPlayedKey] = useState<string | null>(null);
+  if (ytPlaying && ytPlayedKey !== ytKeyNow) setYtPlayedKey(ytKeyNow);
+  const ytNeedCover = !!ytNow && (ytPlayedKey !== ytKeyNow || s.segmentEnded);
   const [ytCover, setYtCover] = useState(true);
   const [ytTop, setYtTop] = useState(false);
   useEffect(() => {
-    if (!ytPlaying) {
-      setYtCover(true);
-      setYtTop(false);
-      return;
-    }
-    setYtTop(true);
+    if (ytNeedCover) return void setYtCover(true);
     const a = setTimeout(() => setYtCover(false), YT_COVER_HOLD);
+    return () => clearTimeout(a);
+  }, [ytNeedCover]);
+  useEffect(() => {
+    if (!ytPlaying) return void setYtTop(false);
+    setYtTop(true);
     const b = setTimeout(() => setYtTop(false), YT_TOP_HOLD);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
+    return () => clearTimeout(b);
   }, [ytPlaying]);
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
@@ -416,7 +420,7 @@ export function PlayerLayer() {
           />
         ) : null}
         {yt && !circleLive ? (
-          // 蓋住 YouTube 自己的介面（見上面 ytCover 的說明）：模糊背景＋這支影片的靜止畫面（固定縮圖優先，沒有用 YouTube 的高畫質縮圖）。出現時立刻蓋上、消失時淡出。
+          // 還沒開始播放、播完時蓋住 YouTube 自己的介面（見上面 ytCover 的說明；暫停不蓋）：模糊背景＋這支影片的靜止畫面（固定縮圖優先，沒有用 YouTube 的高畫質縮圖）。出現時立刻蓋上、消失時淡出。
           <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: ytCover ? 1 : 0, transition: ytCover ? "none" : "opacity 0.25s", background: "#000" }}>
             {videoBg ? <img src={videoBg} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(28px)", transform: "scale(1.3)" }} /> : null}
             <img

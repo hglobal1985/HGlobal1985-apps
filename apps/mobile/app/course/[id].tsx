@@ -104,7 +104,31 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const foldInit = useRef<Record<string, boolean> | undefined>(undefined); // 從編輯模式切回來時，「列表」各區塊照編輯模式展開／收起
   const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）
   const [albumOpen, setAlbumOpen] = useState<string | null>(album ?? null); // 相簿分頁自動展開的區塊（「瀏覽本區照片」跳過來，杜杜龍 2026-11-24）
-  const pickLayout = (v: "thumb" | "detail" | "album" | "download") => (setListLayout(v), v !== "album" && setAlbumOpen(null));
+  // 「列表」和「縮圖」的區塊展開／收起同步（杜杜龍 2026-12-10「列表 VS 縮圖的欄位展開或收起狀態，兩邊是同步的」）：
+  // 列表→縮圖：縮圖展開列表裡第一個展開的區塊（縮圖一次只能展開一個）；列表全部收起＝縮圖也全部收起。
+  // 縮圖→列表：列表只展開縮圖展開的那一個，其他收起；縮圖沒展開＝列表全部收起。縮圖裡沒動過＝列表照原本的樣子（例如原本展開好幾個）。
+  const foldGen = useRef(0); // 切回「列表」時換一個新的清單，讓新的展開狀態生效
+  const foldSynced = useRef(false); // 切換過分頁後，縮圖不再自動展開分享網址指定的區塊（照列表的狀態）
+  const thumbEntry = useRef<{ id: string | null; detail: Record<string, boolean> } | null>(null);
+  const pickLayout = (v: "thumb" | "detail" | "album" | "download") => {
+    const isHead = (id: string) => blockHeads.some((h) => h.id === id);
+    if (listLayout === "detail" && v === "thumb") {
+      const first = blockHeads.find((h) => foldTrack.current[h.id])?.id ?? null;
+      openBlocks.current = first ? [first] : [];
+      thumbEntry.current = { id: first, detail: { ...foldTrack.current } };
+      foldSynced.current = true;
+    } else if (listLayout === "thumb" && v === "detail") {
+      const cur = openBlocks.current.find(isHead) ?? null;
+      const e = thumbEntry.current;
+      foldInit.current = e && e.id === cur ? { ...e.detail } : Object.fromEntries(blockHeads.map((h) => [h.id, h.id === cur]));
+      foldTrack.current = { ...foldInit.current };
+      foldGen.current++;
+      foldSynced.current = true;
+      thumbEntry.current = null;
+    }
+    setListLayout(v);
+    if (v !== "album") setAlbumOpen(null);
+  };
   const [opt, setOpt] = useState<Lesson[] | null>(null);
   const pendingOps = useRef(0);
   const tmpIds = useRef<Record<string, string>>({}); // 剛複製的教材先用暫時編號顯示；伺服器建好後換成真正編號，排在後面的「移動」請求才找得到它
@@ -750,7 +774,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
               {curLayout === "download" && hasDownload ? (
                 <DownloadList course={fileView} markLesson={mark} />
               ) : (
-              <FullVersionList key={`fv${jump?.n ?? 0}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? block} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList key={`fv${jump?.n ?? 0}-${foldGen.current}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? (foldSynced.current ? undefined : block)} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
@@ -759,7 +783,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
             </View>
           </Section>
         ) : null}
-        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} playing={nowLesson ? { id: nowLesson.id, title: nowLesson.title } : null} onJump={jumpToLesson} /> : null}
+        {/* 留言板訪客也看得到、也能留言（杜杜龍 2026-12-10）。 */}
+        {course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} playing={nowLesson ? { id: nowLesson.id, title: nowLesson.title } : null} onJump={jumpToLesson} /> : null}
       </Screen>
       </View>
       </View>

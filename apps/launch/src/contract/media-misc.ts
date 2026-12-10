@@ -129,6 +129,10 @@ export type CourseComment = {
   authorAvatar?: string;
   authorRank?: string;
   authorCenter?: string;
+  /** 訪客的留言（杜杜龍 2026-12-10 全面開放訪客留言）：畫面在名字後面加「（訪客）」。 */
+  guest?: boolean;
+  /** 留言者綁定的分享者名字（sharer_links，杜杜龍 2026-12-10）：畫面點名字冒出「認識他」，到那位分享者的個人頁。 */
+  authorSharer?: string;
   /** 留言當下正在播放（或播到一半暫停）的那一堂（杜杜龍 2026-12-10）：畫面用小字顯示名稱，點了冒出確認鈕再跳過去（金框高光）。那一堂刪掉就沒有。 */
   lessonId?: string;
   lessonTitle?: string;
