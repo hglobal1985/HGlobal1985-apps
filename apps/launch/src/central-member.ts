@@ -70,7 +70,7 @@ export async function profileGaps(sub: string, token: string, email: string | nu
       // 沒勾「我是 Amway 會員」＝非會員（杜杜龍 2026-12-03）：Amway 欄位不用填，不提醒；勾了才檢查獎銜、系統、中心與上手白金、上手鑽石，會員編號一定有值。
       if (b.enabled === true) {
         // 會後會小組白金領導人必填（杜杜龍 2026-12-08）：中央有這個欄位才檢查（可填「無」「不固定」）。
-        const core = ["education_system", "education_center", "rank", "upline_platinum", "upline_diamond", ...(b.fields && "after_meeting_group" in b.fields ? ["after_meeting_group"] : [])];
+        const core = ["education_system", "education_center", "rank", "upline_platinum", "upline_diamond", ...(b.fields && "after_meeting_group" in b.fields ? ["after_meeting_group"] : []), ...(b.fields && "join_date" in b.fields ? ["join_date"] : [])]; // 加入年份也必填（杜杜龍 2026-12-10：除了職稱全部必填）
         const empty = core.some((k) => {
           const f = b.fields?.[k];
           return !f || ((f.value == null || f.value === "") && (f.pending_value == null || f.pending_value === ""));

@@ -15,7 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { MemberEditSheet, MemberFields, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
+import { MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
@@ -102,13 +102,7 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  const v = formVals(d);
-  if (!v.legal_name.trim()) return false;
-  if (!d.enabled) return true;
-  if (!v.upline_platinum.trim() || !v.upline_diamond.trim() || (!!d.fields.after_meeting_group && !v.after_meeting_group.trim()) || !v.education_system.trim() || !v.rank.trim()) return false;
-  const sys = v.education_system.trim();
-  const hg = sys !== NONE_TERM && d.hglobalSystems.some((t) => norm(t) === norm(sys));
-  return !hg || !!v.education_center.trim();
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems }).length;
 }
 
 /** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
@@ -256,7 +250,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   /** 選的系統是不是寰宇：只有寰宇才能選「中心」（杜杜龍 2026-11-22）；其他系統、「無」、還沒選，中心都不能選。 */
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
-  const missing: Key[] = data ? ([!vals.legal_name.trim() && "legal_name", amway && !vals.upline_platinum.trim() && "upline_platinum", amway && !vals.upline_diamond.trim() && "upline_diamond", amway && !!data.fields.after_meeting_group && !vals.after_meeting_group.trim() && "after_meeting_group", amway && !vals.education_system.trim() && "education_system", amway && systemHg && !vals.education_center.trim() && "education_center", amway && !vals.rank.trim() && "rank"].filter(Boolean) as Key[]) : [];
+  // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems }).map((k) => KEY_OF[k]) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
