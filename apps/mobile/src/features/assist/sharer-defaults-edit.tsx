@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { api } from "@/api/client";
-import { MemberEditSheet, memberMissing, type MemberVals } from "@/features/profile/member-fields";
-import { useApi } from "@/state/session";
+import { MemberEditSheet, type MemberVals } from "@/features/profile/member-fields";
 import { flashText } from "@/ui/flash-notice";
 
 export type SharerDefaultsDetail = { name: string; vals: MemberVals & { nonAmway: boolean }; rankOptions: { value: string; label: string }[] };
@@ -17,16 +16,9 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showS
   const [nonAmway, setNonAmway] = useState(startNon);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showBad, setShowBad] = useState(false);
-  const hg = useApi<{ hglobalSystems: string[] }>("/me/central-profile");
   const dirty = nonAmway !== startNon || (Object.keys(start) as (keyof MemberVals)[]).some((k) => v[k].trim() !== start[k].trim());
-  // 必填和會員自己的面板同一套（memberMissing）；真實姓名沒填就當作上台者名字。
-  const missing = memberMissing({ ...v, legal: v.legal || detail.name }, { amway: !nonAmway, hglobalSystems: hg.data?.hglobalSystems ?? [] });
   const save = async () => {
-    if (missing.length) {
-      setShowBad(true);
-      return setError("還有必填欄位沒填（標示橘框的欄位；只有職稱可以不填）");
-    }
+    // 只有超級管理員能打開這個面板：必填沒填也能儲存（杜杜龍 2026-12-10）。
     setBusy(true);
     setError(null);
     try {
@@ -55,7 +47,7 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showS
       rankOptions={detail.rankOptions}
       showAmway={!nonAmway}
       amway={{ nonAmway, onToggle: () => setNonAmway((x) => !x) }}
-      bad={showBad ? missing : []}
+      bad={[]}
     />
   );
 }
