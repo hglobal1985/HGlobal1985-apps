@@ -513,16 +513,38 @@ export function MemberFields({
  * 會員基本資料上拉面板（杜杜龍 2026-12-10：代填面板與會員自己的面板必須一模一樣）：
  * EditSheet（取消在左、儲存在右，有改動沒存會詢問、上一頁也會攔）＋ MemberFields。沒有其他東西（不放訊息通知、完整版會員中心）。
  */
-export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean }) {
+/** 這個人的身分（杜杜龍 2026-12-10）：已註冊會員／已註冊已綁定（會員帳號綁定了上台者名字）／非會員（只是上台者名字）。 */
+export type MemberStatus = "member" | "bound" | "guest";
+const STATUS_INFO: Record<MemberStatus, { icon: string; text: string; tone: "accent" | "info" | "muted" }> = {
+  member: { icon: "person-circle-outline", text: "已註冊會員", tone: "info" },
+  bound: { icon: "link-outline", text: "已註冊・已綁定上台者", tone: "accent" },
+  guest: { icon: "person-outline", text: "非會員（上台者）", tone: "muted" },
+};
+/** 面板上方的身分標示：圖示＋文字（只有超級管理員打開的代填／預設資料面板會傳；會員自己的面板不顯示）。 */
+export function MemberStatusTag({ status }: { status: MemberStatus }) {
+  const { c } = useTheme();
+  const info = STATUS_INFO[status];
+  const color = info.tone === "accent" ? c.accentText : info.tone === "info" ? c.text : c.textMuted;
+  return (
+    <View accessibilityRole="text" accessibilityLabel={`身分：${info.text}`} style={[styles.status, { borderColor: color }]}>
+      <Icon name={info.icon as never} size={18} color={color} />
+      <Text style={{ fontSize: 13, fontWeight: "800", color }}>{info.text}</Text>
+    </View>
+  );
+}
+
+export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus }) {
   return (
     <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
-      <View style={{ marginTop: -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
+      {status ? <MemberStatusTag status={status} /> : null}
+      <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
     </EditSheet>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
+  status: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 28, marginTop: -space.sm, marginBottom: space.sm },
   col: { flex: 1, minWidth: 0, gap: space.sm },
   // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
   colLeft: { flex: 4 },
