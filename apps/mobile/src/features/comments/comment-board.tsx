@@ -16,6 +16,7 @@ import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, Button, NoticeBox, Pill, Section, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { StaticRankBadge } from "@/features/rank-badge";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
@@ -26,7 +27,8 @@ import { useRegisterJump } from "@/lib/fab-registry";
  *  - 回覆：只有一層；回覆掛在主留言底下（舊的在上），主留言新的在上。回覆「回覆」時自動帶入 @對方名字。
  *  - @ 標記：輸入 @ 會跳出資料庫裡的分享者名字可以點選；被標記且已綁定會員的分享者會收到通知（後端 core/comments.ts）。
  *  - 編輯：只有本人；刪除：本人、這門課主辦中心的中心卡管理員、超級管理員（後端給 canEdit／canDelete）。
- *  - 檢舉、封鎖（商店規範）放在「⋯」選單；管理員刪除別人的留言＝頭像正下方的紅色刪除鈕（杜杜龍 2026-12-10 拿掉「隱藏」）。
+ *  - 檢舉、封鎖（商店規範）放在「⋯」選單；刪除＝本人與管理員共用文字列的「刪除」（杜杜龍 2026-12-10 拿掉「隱藏」與管理員專屬鈕）。
+ *  - 頭像正下方：留言者獎銜的獎章（中央提供的圖）。
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
  * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），送出時自動一起存那一堂（輸入框下方不顯示「附上影片」字樣，杜杜龍 2026-12-10）；
  * 留言的「X 分鐘前」上面用同樣大小的小字顯示那一堂，點名稱旁邊冒出「看影片」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
@@ -202,8 +204,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       focus={focusId === cm.id}
       onReply={() => void startReply(cm)}
       onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
-      onDelete={cm.canDelete && cm.mine ? () => void remove(cm) : undefined}
-      onModDelete={cm.canDelete && !cm.mine ? () => void remove(cm) : undefined}
+      onDelete={cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
       onMore={member && !cm.mine ? () => setMore(cm) : undefined}
       onJump={jump}
     />
@@ -290,7 +291,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
 }
 
 /** 一則留言（主留言或回覆）。 */
-function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onModDelete, onMore, onJump }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; /** 管理員刪除別人的留言（鈕在頭像正下方）。 */ onModDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void }) {
+function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const know = useAskChip();
@@ -300,7 +301,8 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onModDelete
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
       <View style={styles.avatarCol}>
         <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
-        {onModDelete ? <ModDeleteButton name={cm.authorName} onPress={onModDelete} /> : null}
+        {/* 頭像正下方：獎銜的獎章（杜杜龍 2026-12-10），寬度約和頭像一樣，太高的等比例縮小。 */}
+        {cm.authorBadge ? <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /> : null}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.nameLine}>
@@ -464,20 +466,6 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   );
 }
 
-/**
- * 管理員專用的刪除鈕（杜杜龍 2026-12-10）：放在留言者頭像正下方，只有「可以刪別人留言」的人看得到
- * （這門課主辦中心的中心卡管理員、超級管理員；後端 canDelete）。自己的留言仍用文字列的「刪除」。
- */
-function ModDeleteButton({ name, onPress }: { name: string; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`管理員刪除「${name}」的留言`} hitSlop={10} onPress={onPress} style={({ pressed }) => [styles.modDel, { backgroundColor: c.dangerFill, opacity: pressed ? 0.7 : 1 }]}>
-      <Ionicons name={MOD_DELETE_ICON} size={15} color="#fff" />
-    </Pressable>
-  );
-}
-const MOD_DELETE_ICON = "trash" as const;
-
 function Avatar({ uri, name, size }: { uri?: string; name: string; size: number }) {
   const { c } = useTheme();
   const [bad, setBad] = useState(false);
@@ -627,8 +615,7 @@ const styles = StyleSheet.create({
   thread: { paddingVertical: 4 },
   row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
   replyRow: { marginLeft: 40 },
-  avatarCol: { alignItems: "center", gap: 6 },
-  modDel: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  avatarCol: { alignItems: "center", gap: 4 },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
   nameLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, marginTop: 1 },

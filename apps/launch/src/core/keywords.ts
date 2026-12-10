@@ -15,7 +15,7 @@ import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
 import { nameKey as sharerKey } from "./sharers.ts";
-import { authorInfo, canModerateCourse, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "./comments.ts";
+import { type AuthorInfo, authorInfo, canModerateCourse, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "./comments.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -464,7 +464,7 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
 // ---------- 課程留言板 ----------
 
 export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null; likes?: number; liked?: number };
-export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { rank: string; center: string }; moderator?: boolean; sharer?: string }): CourseComment => ({
+export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: AuthorInfo; moderator?: boolean; sharer?: string }): CourseComment => ({
   id: r.id,
   courseId: r.course_id,
   authorName: r.member_name,
@@ -480,6 +480,7 @@ export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { 
   ...(r.lesson_id && r.lesson_title ? { lessonId: r.lesson_id, lessonTitle: r.lesson_title } : {}),
   ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
   ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),
+  ...(extra?.info?.badge ? { authorBadge: extra.info.badge, authorBadgeArt: extra.info.badgeArt ?? null } : {}),
   ...(extra?.sharer ? { authorSharer: extra.sharer } : {}),
   ...(extra ? { canEdit: !!s.sub && r.member_sub === s.sub, canDelete: (!!s.sub && r.member_sub === s.sub) || !!extra.moderator } : {}),
   ...(r.reports !== undefined ? { reports: r.reports, courseTitle: r.course_title } : {}),
