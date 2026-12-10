@@ -315,3 +315,8 @@
   - 前端查詢有兩個以上中文字時，停 0.3 秒後呼叫 `GET /people/sound?q=` 取得查詢的讀音，再用 `people-grid.tsx` 的 `soundMatch` 比對。
   - 2 個字：讀音完全相同才算（洪引＝洪穎）；3 個字以上：可以差 1 個字（打錯一個字也找得到）。
   - 讀音符合的排在文字完全符合的後面。
+- **2026-12-10 擴大到所有找人名的地方**（杜杜龍同意）：
+  - 共用規則：伺服器 `phonetic-search.ts` 的 `nameSoundMatch`／`soundQuery`，前端 `features/sharers/name-sound.ts` 的 `soundMatch`／`useQuerySound`／`soundsHit`（同一套：至少兩個中文字才比；2 字要相同、3 字以上可錯 1 字）。
+  - 留言板 @ 標記（`/comments/mention-hints`）與教材編輯「上台者」建議（`/admin/sharer-names`）：都走 `sharerNameHints`，文字符合不滿 20 筆時，補上讀音符合的名字（含非會員填的真實姓名讀音；名字清單記憶體快取 5 分鐘）。
+  - 設定頁「分享者與會員綁定」：`/admin/sharers` 每列附 `sounds`（名字＋綁定會員暱稱），畫面文字符合的在前、讀音符合的接在後面。
+  - 新增任何搜尋人名的地方，一律用上面這套，不要另寫。

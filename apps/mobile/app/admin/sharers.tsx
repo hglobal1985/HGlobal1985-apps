@@ -5,6 +5,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { type SharerRow } from "@/features/sharers/bind-row";
+import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
@@ -39,6 +40,8 @@ export default function SharersScreen() {
   // 分類標籤（杜杜龍 2026-12-07）：拿掉「全部」，新增「已綁定」；預設「教材最多」（＝全部，依教材數排序）。
   const [filter, setFilter] = useState<"most" | "unbound" | "bound">("most");
   const [q, setQ] = useState(""); // 搜尋（杜杜龍 2026-12-07：打字就自動顯示關聯詞）
+  // 搜尋的讀音（人名同音字、錯一個字也找得到，杜杜龍 2026-12-10；features/sharers/name-sound.ts 共用規則）。
+  const qSyl = useQuerySound(q, isSuper);
   const [qFocus, setQFocus] = useState(false);
   // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
   const [done, setDone] = useState<Set<string>>(new Set());
@@ -100,7 +103,10 @@ export default function SharersScreen() {
   const nq = norm(q);
   const wordsOf = (r: (typeof all)[number]) => [r.name, r.link?.memberName ?? "", r.code ?? "", r.tempCode ?? ""].filter(Boolean);
   const hit = (r: (typeof all)[number]) => !nq || wordsOf(r).some((w) => norm(w).includes(nq));
-  const rows = (filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons).filter(hit);
+  const base = filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons;
+  const exact = base.filter(hit);
+  // 文字符合的在前，讀音符合（同音字、錯一個字）的接在後面。
+  const rows = nq && qSyl.length ? [...exact, ...base.filter((r) => !exact.includes(r) && soundsHit(r.sounds, qSyl))] : exact;
   const sugg = nq && qFocus ? [...new Set(byLessons.flatMap(wordsOf).filter((w) => norm(w).includes(nq) && w !== q))].slice(0, 50) : [];
   const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);

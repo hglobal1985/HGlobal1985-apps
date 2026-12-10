@@ -60,7 +60,41 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
     )
     .bind(q)
     .all<{ name: string }>();
-  return results.map((r) => r.name);
+  const out = results.map((r) => r.name);
+  // 讀音比對（杜杜龍 2026-12-10）：同音字、錯一個字也找得到，排在文字符合的後面。
+  if (out.length < 20) {
+    const { soundQuery, nameSoundMatch } = await import("../phonetic-search.ts");
+    const qs = soundQuery(q);
+    if (qs.length) {
+      for (const n of await soundNames(db)) {
+        if (out.length >= 20) break;
+        if (!out.includes(n.name) && n.sounds.some((s) => nameSoundMatch(s, qs))) out.push(n.name);
+      }
+    }
+  }
+  return out;
+}
+
+/** 所有上台者名字與讀音（含非會員填的真實姓名），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */
+let soundCache: { at: number; rows: { name: string; sounds: string[][] }[] } | null = null;
+async function soundNames(db: D1Database): Promise<{ name: string; sounds: string[][] }[]> {
+  if (soundCache && Date.now() - soundCache.at < 300_000) return soundCache.rows;
+  const { syllables } = await import("../phonetic-search.ts");
+  const [{ results }, defs] = await Promise.all([
+    db
+      .prepare(
+        `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
+           SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind IN ('chapter', 'material') AND sharer <> ''
+           UNION ALL SELECT trim(json_extract(j.value, '$.name')), 1, 0 FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
+           UNION ALL SELECT trim(sharer_name), 0, 1 FROM sharer_links
+         ) WHERE name IS NOT NULL AND name <> '' GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 3000`,
+      )
+      .all<{ name: string }>(),
+    db.prepare("SELECT name_key, data FROM sharer_defaults").all<{ name_key: string; data: string }>().then((r) => new Map(r.results.map((x) => [x.name_key, parseSharerDefaults(x.data).legal.trim()]))).catch(() => new Map<string, string>()),
+  ]);
+  const rows = results.map((r) => ({ name: r.name, sounds: [r.name, defs.get(nameKey(r.name)) ?? ""].filter(Boolean).map((x) => syllables(x)) }));
+  soundCache = { at: Date.now(), rows };
+  return rows;
 }
 
 /**

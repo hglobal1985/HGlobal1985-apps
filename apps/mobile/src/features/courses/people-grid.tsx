@@ -12,6 +12,7 @@ import { useTheme } from "@/theme/theme";
 import { AppText, EmptyState, ErrorView, GuestGate, LoadingView } from "@/ui";
 import { styles } from "./chapter-list";
 import { ListPager, usePaged } from "./list-pager";
+import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
 
 /**
  * 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者——人物封面照（一人多張時每次洗牌隨機挑一張開始、之後自動輪播，杜杜龍 2026-12-08）、姓名、獎銜、職稱、中心、年資、教材堂數。
@@ -25,15 +26,8 @@ import { ListPager, usePaged } from "./list-pager";
 export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: string }) {
   const { member } = useSession();
   const list = useApi<{ people: PersonCard[] }>(member ? "/people/list" : null);
-  // 人名同音／錯字（杜杜龍 2026-12-10：打「洪引淳」也要找到「洪穎淳」）：查詢有兩個以上中文字時，請伺服器轉成讀音（停 0.3 秒才送），跟每人的 sounds 比對。
-  const zh = query.replace(/\s+/g, "");
-  const [soundQ, setSoundQ] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setSoundQ((zh.match(/[\u3400-\u9fff]/g) ?? []).length >= 2 ? zh : ""), 300);
-    return () => clearTimeout(t);
-  }, [zh]);
-  const sound = useApi<{ syl: string[] }>(member && soundQ ? `/people/sound?q=${encodeURIComponent(soundQ)}` : null);
-  const qSyl = soundQ && soundQ === zh ? sound.data?.syl ?? [] : [];
+  // 人名同音／錯字（杜杜龍 2026-12-10：打「洪引淳」也要找到「洪穎淳」）：共用 features/sharers/name-sound.ts。
+  const qSyl = useQuerySound(query, !!member);
   if (!member) return <GuestGate icon="people-outline" body="登入後可以認識所有分享者。" />;
   if (list.error && !list.data) return <ErrorView message={list.error} onRetry={list.reload} />;
   if (!list.data) return <LoadingView />;
@@ -41,28 +35,10 @@ export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: st
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
   const exact = words.length ? list.data.people.filter((p) => words.every((w) => hay(p).includes(w))) : list.data.people;
-  const near = words.length && qSyl.length ? list.data.people.filter((p) => !exact.includes(p) && (p.sounds ?? []).some((snd) => soundMatch(snd.split(" "), qSyl))) : [];
+  const near = words.length && qSyl.length ? list.data.people.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
   if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、暱稱、職稱、中心、獎銜。" />;
   return <PeopleRows key={words.length ? "q" : "all"} people={shown} seed={seed} />;
-}
-
-/**
- * 讀音比對（杜杜龍 2026-12-10）：讀音已在伺服器做近音正規化（zh＝z、ing＝in…，不分聲調）。
- * 2 個字：讀音要完全相同（洪引＝洪穎）；3 個字以上：可以差 1 個字（打錯一個字也找得到）。
- */
-export function soundMatch(s: string[], q: string[]): boolean {
-  const m = q.length;
-  if (!m) return false;
-  const k = m >= 3 ? 1 : 0;
-  let prev = Array.from({ length: m + 1 }, (_, i) => i);
-  for (const ch of s) {
-    const cur = [0];
-    for (let i = 1; i <= m; i++) cur[i] = Math.min(prev[i]! + 1, cur[i - 1]! + 1, prev[i - 1]! + (q[i - 1] === ch ? 0 : 1));
-    if (cur[m]! <= k) return true;
-    prev = cur;
-  }
-  return false;
 }
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
