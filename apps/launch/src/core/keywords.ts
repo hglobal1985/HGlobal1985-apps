@@ -246,11 +246,12 @@ export async function brandIdsFrom(ctx: Ctx, body: { brandIds?: unknown; brandId
 /** 要寫入的兩個欄位。 */
 export const brandSets = (ids: string[]): [string, string | null][] => [["brand_ids", ids.join(",")], ["brand_id", ids[0] ?? null]];
 export const blockCats = (v: unknown): string => (Array.isArray(v) ? joinCats(splitCats(v.filter((x): x is string => typeof x === "string").join(CAT_SEP))) : typeof v === "string" ? joinCats(splitCats(v)) : "").slice(0, 120);
-/** 「主題」（原主講人標記）：每個區塊（或最前面還沒歸區塊的教材）只能有一個，勾新的時原本那個自動取消。 */
+/** 「主題」（原主講人標記）：每個區塊（或最前面還沒歸區塊的教材）只能有一個，勾新的時原本那個自動取消。
+ * 杜杜龍 2026-12-10：影片教材（章節）也改成「同一個區塊只能一個」（原本整門課一個；一張卡可能有多個區塊），章節與其他教材各自算。 */
 export function clearThemeInBlock(db: D1Database, courseId: string, id: string): D1PreparedStatement {
   return db
     .prepare(
-      "UPDATE lessons SET is_speaker = 0 WHERE course_id = ?1 AND kind = 'material' AND is_speaker = 1 AND id <> ?2 AND position > COALESCE((SELECT MAX(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position < (SELECT position FROM lessons WHERE id = ?2)), -1) AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position > (SELECT position FROM lessons WHERE id = ?2)), 1000000000)",
+      "UPDATE lessons SET is_speaker = 0 WHERE course_id = ?1 AND kind = (SELECT kind FROM lessons WHERE id = ?2) AND is_speaker = 1 AND id <> ?2 AND position > COALESCE((SELECT MAX(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position < (SELECT position FROM lessons WHERE id = ?2)), -1) AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position > (SELECT position FROM lessons WHERE id = ?2)), 1000000000)",
     )
     .bind(courseId, id);
 }
@@ -295,8 +296,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (body.isSpeaker !== undefined) {
     if (body.isSpeaker === true && cur.kind === "section") fail(400, "speaker_chapter_only", "區塊不能設為主題");
     if (body.isSpeaker === true) {
-      if (cur.kind === "chapter") clearSpeaker.push(ctx.db.prepare("UPDATE lessons SET is_speaker = 0 WHERE course_id = ? AND kind = 'chapter' AND is_speaker = 1 AND id <> ?").bind(cur.course_id, id));
-      else clearSpeaker.push(clearThemeInBlock(ctx.db, cur.course_id, id));
+      clearSpeaker.push(clearThemeInBlock(ctx.db, cur.course_id, id)); // 章節、教材都是同一個區塊只能一個
     }
     sets.push(["is_speaker", body.isSpeaker === true ? 1 : 0]);
     if (body.isSpeaker === true && body.isSummary === undefined && cur.kind !== "section") sets.push(["is_summary", 0]); // 與「總結」互斥

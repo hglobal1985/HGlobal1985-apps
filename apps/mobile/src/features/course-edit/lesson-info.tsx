@@ -95,6 +95,13 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
 /** 同一組（影片教材＝整門課；其他教材＝同一個區塊）裡的其他教材：主題、總結各只能有一個，勾新的會取代原本那個。 */
 export function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[] {
   if (lesson && !lesson.material) return course.lessons.filter((l) => !l.material && !l.section && l.id !== lesson.id);
+  return blockPeers(course, lesson, block);
+}
+
+/** 同一個區塊（沒有區塊＝最前面未歸區塊的那一組）裡、同種類（影片教材／其他教材）的其他教材。
+ * 「主題」用這個：杜杜龍 2026-12-10 改成影片教材也是每個區塊一個（一張卡可能有多個區塊）。 */
+export function blockPeers(course: CourseDetail, lesson?: Lesson, block?: string): Lesson[] {
+  const chapter = !!lesson && !lesson.material;
   const target = lesson?.id;
   let cur: string | null = null;
   let mine: string | null | undefined = lesson ? undefined : (block ?? null);
@@ -104,8 +111,8 @@ export function peersOf(course: CourseDetail, lesson?: Lesson, block?: string): 
       cur = l.id;
       continue;
     }
-    if (!l.material || l.full) continue;
     if (l.id === target) mine = cur;
+    else if (chapter ? l.material : !l.material || l.full) continue;
     else groups.set(cur, [...(groups.get(cur) ?? []), l]);
   }
   return mine === undefined ? [] : (groups.get(mine) ?? []);
@@ -168,7 +175,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const forcedTheme = listType === "theme";
   const showShort = lesson?.isShort !== undefined;
   const forcedShort = showShort && listType === "shorts";
-  const otherSpeaker = value.isSpeaker && !forcedTheme ? peers.find((l) => l.isSpeaker) : undefined;
+  const otherSpeaker = value.isSpeaker && !forcedTheme ? blockPeers(course, lesson, block).find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
   // 主講：整門課只能一堂（不分區塊），勾新的會取代原本那堂。
   const otherLead = value.isLead ? course.lessons.find((l) => l.isLead && l.id !== lesson?.id) : undefined;
