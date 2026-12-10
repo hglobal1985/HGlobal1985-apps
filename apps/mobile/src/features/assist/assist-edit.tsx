@@ -67,7 +67,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
       name={member.name}
       avatarUrl={member.avatarUrl}
       rankOptions={ranks}
-      amway={{ nonAmway: false, number: "", lockedHint: "中央尚未開放代改" }}
+      amway={{ nonAmway: false }}
     />
   );
 }

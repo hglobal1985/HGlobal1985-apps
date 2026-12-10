@@ -206,8 +206,8 @@ export function MemberFields({
   amgLabel?: string;
   /** false＝非 Amway 會員：只剩姓名、職稱與 extra。 */
   showAmway?: boolean;
-  /** 會員編號＋「非 Amway 會員」那一列（兩邊都顯示，畫面一模一樣；沒給 onToggle／onNumber＝鎖住不能改，例如代填時中央還沒開放）。 */
-  amway?: { nonAmway: boolean; onToggle?: () => void; number: string; onNumber?: (v: string) => void; numberBad?: boolean; lockedHint?: string };
+  /** 「非 Amway 會員」勾勾（放在姓名那一列右上角，兩邊都顯示；沒給 onToggle＝鎖住不能改，例如代填時中央還沒開放）。 */
+  amway?: { nonAmway: boolean; onToggle?: () => void };
   bad?: MemberKey[];
   tags?: Partial<Record<MemberKey, string>>;
   /** 自訂系統含寰宇中心名稱時的提醒（只在選「其他」時顯示）。 */
@@ -369,6 +369,11 @@ export function MemberFields({
             </Pressable>
           )}
         </View>
+        {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；會員編號欄位已移除。 */}
+        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
+          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={22} color={amway?.nonAmway ? c.accentText : c.textMuted} />
+          <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 13, color: c.text }}>非 Amway 會員</Text>
+        </Pressable>
       </View>
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
       <FieldBox
@@ -402,20 +407,6 @@ export function MemberFields({
           />
         </View>
       </FieldBox>
-      {/* 會員編號（左）＋「非 Amway 會員」（右）：代填面板與會員自己的面板都有這一列（杜杜龍 2026-12-10：兩邊一模一樣）。 */}
-      <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-        {showAmway ? (
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <TextBox label="會員編號" numeric value={amway?.number ?? ""} onChange={amway?.onNumber ? (x) => amway.onNumber!(x.replace(/[^0-9]/g, "").slice(0, 20)) : undefined} disabled={!amway?.onNumber} placeholder={amway?.onNumber ? "請輸入數字" : amway?.lockedHint ?? "（未填）"} bad={amway?.numberBad} />
-          </View>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} style={[styles.check, { minHeight: 44, opacity: amway?.onToggle ? 1 : 0.45 }]}>
-          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={26} color={amway?.nonAmway ? c.accentText : c.textMuted} />
-          <Text style={{ fontWeight: "800", fontSize: 16, color: c.text }}>非 Amway 會員</Text>
-        </Pressable>
-      </View>
       {showAmway ? (
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
@@ -519,6 +510,7 @@ const styles = StyleSheet.create({
   sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden", ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
   float: { position: "absolute", left: -1, right: -1 },
   opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
+  nonAmway: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 44, alignSelf: "flex-start", flexShrink: 0 },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
   jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },

@@ -95,7 +95,7 @@ test("基本資料：打勾／取消 Amway 與會員編號一起儲存（國家�
   assert.deepEqual(calls[0]?.body, { value: [{ country: "TW", number: "9475831" }, { country: "JP", number: "A1" }] });
 });
 
-test("會員編號預設空白、必填：中央 customized 為 false 時畫面留空，也算 Amway 欄位沒填完", async () => {
+test("會員編號：customized 為 false 時畫面留空；編號欄已移除（杜杜龍 2026-12-10），不再算沒填完", async () => {
   let customized: boolean | undefined = false;
   setCentralFetch((url) => {
     const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
@@ -111,9 +111,9 @@ test("會員編號預設空白、必填：中央 customized 為 false 時畫面�
   const auth = { headers: { authorization: `Bearer ${token("m_n")}` } };
   const me = async (qs = "") => ((await (await handleApi(new Request(`https://learn.test/api/v2/me${qs}`, auth), env)).json()) as { member: Member }).member;
   const view = async () => (await (await handleApi(new Request("https://learn.test/api/v2/me/central-profile", auth), env)).json()) as { memberNumber: string };
-  // 隨機編號還沒自己填過：畫面留空、算沒填完
+  // 隨機編號還沒自己填過：畫面留空，但不再提醒（基本資料面板已沒有會員編號欄）
   assert.equal((await view()).memberNumber, "");
-  assert.deepEqual((await me("?fresh=1")).profileMissing, ["Amway 會員資料"]);
+  assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
   // 自己填過之後：顯示（去掉國碼）、不再提醒（要換新的 token 避開 2 分鐘快取）
   customized = true;
   forgetMember("m_n");
