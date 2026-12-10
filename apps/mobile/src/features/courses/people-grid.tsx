@@ -68,12 +68,14 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       <View nativeID="people-list-top" />
       <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
       {pg.shown.map((p, i) => {
-        const line2 = [p.title, p.center ? centerTitle(p.center) : "", seniorityText(p.joinDate)].filter(Boolean).join(" ");
+        // 第二行＝頭銜＋年資；中心獨立放第三行（杜杜龍 2026-12-10）。
+        const line2 = [p.title, seniorityText(p.joinDate)].filter(Boolean).join(" ");
+        const line3 = p.center ? centerTitle(p.center) : "";
         return (
           <Pressable
             key={p.key}
             accessibilityRole="button"
-            accessibilityLabel={`${p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
+            accessibilityLabel={`${p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
@@ -86,6 +88,11 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
               {line2 ? (
                 <AppText variant="caption" tone="muted" numberOfLines={2}>
                   {line2}
+                </AppText>
+              ) : null}
+              {line3 ? (
+                <AppText variant="caption" tone="muted" numberOfLines={1}>
+                  {line3}
                 </AppText>
               ) : null}
             </View>
