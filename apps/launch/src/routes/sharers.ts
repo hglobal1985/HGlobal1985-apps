@@ -6,7 +6,6 @@ import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo, isStageLesson, stageLessonSql } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
-import { isTextAvatar } from "../core/text-avatar.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import type { D1PreparedStatement } from "../d1.ts";
@@ -101,7 +100,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!sub && !name) fail(400, "bad_request", "請指定會員或上台者");
       const keys = new Set(links.filter((l) => l.member_sub === sub && sub).map((l) => l.name_key));
       if (name) keys.add(nameKey(name));
-      const profile = sub ? await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string }>() : null;
+      const profile = sub ? await ctx.db.prepare("SELECT name, avatar, avatar_set_at FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string; avatar_set_at: string | null }>() : null;
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
       // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
       if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
@@ -152,15 +151,18 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
       ]);
       // 沒有會員頭像（沒綁定、或會員沒設頭像）就用人物封面照（杜杜龍 2026-12-07）。
-      const [all, textAvatar] = await Promise.all([keys.size ? sharerPhotos(ctx.db, [...keys]) : null, isTextAvatar(avatarRaw)]);
+      const all = keys.size ? await sharerPhotos(ctx.db, [...keys]) : null;
       // 文字大頭照（Google 沒放照片時自動產生的彩色底＋名字，例如「H」）：這個人已經有上傳的人物照，就永遠不用它（杜杜龍 2026-12-08），
       // 頁首改用人物照輪播、彈出視窗也不列；完全沒有照片的人才照舊顯示。
       const hasPhotos = !!all && [...keys].some((k) => all.get(k)?.urls?.length);
-      const avatar = textAvatar && hasPhotos ? "" : avatarRaw;
-      const pm = avatar ? null : all;
+      // 有人物照就一律用人物照輪播（杜杜龍 2026-12-10）：Google 帳號預設的大頭照可能不是本人照片，不放進輪播；
+      // 會員自己在行動大學換過的大頭照（avatar_set_at 有值）才一起輪播。沒有人物照的人照舊顯示會員頭像。
+      const ownAvatar = profile?.avatar_set_at && profile.avatar ? profile.avatar : "";
+      const avatar = hasPhotos ? ownAvatar : avatarRaw;
+      const pm = hasPhotos || !avatar ? all : null;
       const photo = pm ? ([...keys].map((k) => pm.get(k)?.url).find(Boolean) ?? null) : null;
       // 頁首用人物封面照時，把這個人全部的人物照一起回（杜杜龍 2026-12-08：多張就輪播）；用會員頭像時是空的。
-      const photos = pm ? [...new Set([...keys].flatMap((k) => pm.get(k)?.urls ?? []))] : [];
+      const photos = pm ? [...new Set([...(ownAvatar && hasPhotos ? [ownAvatar] : []), ...[...keys].flatMap((k) => pm.get(k)?.urls ?? [])])] : [];
       // 點頭像彈出的小視窗（杜杜龍 2026-12-08）：會員頭像＋這個人所有已裁切的人物照；albumFolder＝相簿「人物封面照」裡他的資料夾（看原始照片）。
       const cropped = all ? [...new Set([...keys].flatMap((k) => all.get(k)?.urls ?? []))] : [];
       const folderKey = all ? [...keys].find((k) => all.get(k)?.urls?.length) : undefined;
@@ -500,8 +502,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 我被綁定的分享者名字（杜杜龍 2026-12-07：分享者本人可以在「我 › 上台」自己管理人物照）。
       const s = requireMember(ctx);
-      const { results } = await ctx.db.prepare("SELECT sharer_name FROM sharer_links WHERE member_sub = ? ORDER BY sharer_name").bind(s.sub).all<{ sharer_name: string }>();
-      return { names: results.map((r) => r.sharer_name) };
+      const { results } = await ctx.db.prepare("SELECT sharer_name, name_key FROM sharer_links WHERE member_sub = ? ORDER BY sharer_name").bind(s.sub).all<{ sharer_name: string; name_key: string }>();
+      // 本人的人物照（杜杜龍 2026-12-10）：個人資訊卡（首頁、「我」、至尊模式頁）用這些照片輪播，不用 Google 預設大頭照。
+      const keys = [...new Set(results.map((r) => r.name_key))];
+      const pm = keys.length ? await sharerPhotos(ctx.db, keys) : null;
+      const photos = pm ? [...new Set(keys.flatMap((k) => pm.get(k)?.urls ?? []))] : [];
+      return { names: results.map((r) => r.sharer_name), photos };
     },
   ],
   [

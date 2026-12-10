@@ -73,7 +73,7 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal((await call("PUT", "/admin/sharers/photo?name=照片甲&part=original", learner, jpeg)).status, 403); // 一般會員不行
   // 分享者本人（已綁定這個名字的會員）可以自己管理人物照（杜杜龍 2026-12-07）
   await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES ('照片乙', '照片乙', 'demo-student', '學員', 'x')").run();
-  assert.deepEqual((await call("GET", "/my/sharer-names", learner)).data, { names: ["照片乙"] });
+  assert.deepEqual((await call("GET", "/my/sharer-names", learner)).data, { names: ["照片乙"], photos: [] });
   const selfUp = await call("PUT", "/admin/sharers/photo?name=照片乙&part=original", learner, jpeg);
   assert.equal(selfUp.status, 200);
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片乙&part=cover&id=${selfUp.data.id}`, learner, jpeg)).status, 200);
