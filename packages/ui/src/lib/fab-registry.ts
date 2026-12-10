@@ -61,8 +61,10 @@ export function visibleFab(): DOMRect | "some" | null {
  * 浮動鈕組上方的「跳轉」鈕登記處（杜杜龍 2026-12-10）：例如課程頁的留言板登記「留言」，
  * 回到頁首／往下鈕（ui/scroll-top.tsx）的正上方就多一顆同樣樣式的圓鈕，按了跳到留言板。
  * 頁面拿掉（元件卸載）時自動取消；同時有好幾個登記時用最後登記的那一個。
+ * anchorId（杜杜龍 2026-12-10「留言鈕只出現在有留言板的頁面」）：網頁版上一頁、別的分頁還掛在背景時也有登記，
+ * 所以浮動鈕只顯示「同一頁裡找得到 anchorId 這個元素」的跳轉鈕（ui/scroll-top.tsx 檢查）。
  */
-export type FloatJump = { key: string; label: string; icon: string; onPress: () => void };
+export type FloatJump = { key: string; label: string; icon: string; onPress: () => void; anchorId?: string };
 let jumps: FloatJump[] = [];
 let jumpVer = 0;
 const jumpListeners = new Set<() => void>();
@@ -85,6 +87,18 @@ export function useRegisterJump(jump: FloatJump | null): void {
       jumpBump();
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** 目前登記的全部跳轉鈕（後登記的在後面）。 */
+export function useFloatJumps(): FloatJump[] {
+  useSyncExternalStore(
+    (l) => {
+      jumpListeners.add(l);
+      return () => jumpListeners.delete(l);
+    },
+    () => jumpVer,
+    () => jumpVer,
+  );
+  return jumps;
 }
 /** 目前要顯示的跳轉鈕（沒有＝null）。 */
 export function useFloatJump(): FloatJump | null {

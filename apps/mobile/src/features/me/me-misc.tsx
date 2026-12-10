@@ -31,7 +31,7 @@ export function OrdersPanel() {
   return (
     <View style={{ gap: space.md }}>
       {data && !data.length ? <EmptyState icon="receipt-outline" title="還沒有報名紀錄" /> : null}
-      {data?.map((o) => <OrderCard key={o.id} order={o} plain onPress={() => setPreview(o)} />)}
+      {data?.length ? <Card style={LIST_CARD}>{data.map((o) => <OrderCard key={o.id} order={o} plain onPress={() => setPreview(o)} />)}</Card> : null}
       {preview ? <OrderSheet order={preview} onClose={() => setPreview(null)} /> : null}
     </View>
   );
