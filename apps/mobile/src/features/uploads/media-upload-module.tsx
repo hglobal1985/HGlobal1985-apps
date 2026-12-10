@@ -275,9 +275,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
   return (
     <View style={{ gap: space.md }}>
-      <AppText variant="callout" tone="muted">
-        {showHint ? "時間軸區間（選填；空白＝從頭播到結束）" : "時間軸區間"}
-      </AppText>
+      {/* 原本最上面的「時間軸區間（選填；空白＝從頭播到結束）」說明文字已刪除（杜杜龍 2026-12-10）。 */}
       {canPick && pickOpen ? (
         <TimeRangePicker
           kind={draft.kind}
