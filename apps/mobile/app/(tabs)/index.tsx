@@ -1,4 +1,5 @@
 import { useFocusEffect } from "expo-router";
+import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -72,9 +73,9 @@ function HomeScreen() {
   const [noticeOpen, setNoticeOpen] = useState(false); // 點跑馬燈：開完整公告清單（超級管理員可在裡面修改、刪除）
   const courses = data ?? [];
   const mine = courses
-    // 與「學習中」頁同一個規則：已開通或播放超過 1% 的課程（被隱藏的不列）。
-    .filter((x) => !x.isList && (x.enrollment === "opened" || x.started) && !x.hiddenFromLearning) // 清單類別（清單卡）不列入繼續學習
-    .sort((a, b) => Number(b.completedLessons < b.lessonCount) - Number(a.completedLessons < a.lessonCount));
+    // 與「學習中」同一份判斷（lib/course-opens.ts：已開通或播放超過 1%；純教材播放過也算，杜杜龍 2026-12-10）；還沒學完的在前，同一組依最近一次開啟。
+    .filter(inLearning)
+    .sort((a, b) => Number(stillLearning(b)) - Number(stillLearning(a)) || byRecentOpen(a, b));
   // 會員：符合獎銜、尚未報名的課程；訪客：完全公開的課程。
   // 推薦課程的規則由「設定 > APP 數值設定」控制：範圍（我的中心／全部）、是否納入總部主辦、獎銜資格、已結束、同系列只推最近一場、排序、上限。
   const rules = config.app.rec;

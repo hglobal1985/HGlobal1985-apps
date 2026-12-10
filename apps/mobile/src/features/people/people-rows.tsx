@@ -11,6 +11,8 @@ import { radius } from "@/theme/tokens";
 import { RowThumb } from "@/ui/row-thumb";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { RowShare } from "@/features/courses/material-rows";
+import { TileCover } from "@/features/courses/series-tile";
+import type { CourseSummary } from "@/api/client";
 
 /**
  * 會員個人頁的列表模組（杜杜龍 2026-12-06）：分享者教材、學習中／已完成課程、播放清單三種列，
@@ -39,19 +41,36 @@ export function PersonLessonRow({ l }: { l: PersonLesson }) {
   );
 }
 
-export function PersonCourseRow({ course }: { course: { id: string; title: string; coverUrl?: string | null; /** 課程總長度（分鐘）：有就在縮圖右下角顯示時間。 */ minutes?: number } }) {
+export function PersonCourseRow({ course, tile, meta, href }: {
+  course: { id: string; title: string; coverUrl?: string | null; /** 課程總長度（分鐘）：有就在縮圖右下角顯示時間。 */ minutes?: number };
+  /** 有完整課程資料時：縮圖改用課程頁卡片同一張封面（`TileCover`：自己的封面＞系列封面＞EDM），各處同一門課長得一樣（杜杜龍 2026-12-10）。 */
+  tile?: CourseSummary;
+  /** 標題下方的小字（例如「上台 3 堂」）。 */
+  meta?: string;
+  /** 點了去哪裡（預設進課程頁；「上台」用 successHref 跳到上台的那一堂並金色高光）。 */
+  href?: Parameters<typeof router.push>[0];
+}) {
   return (
     <CompactRow
-      leading={<RowThumb url={course.coverUrl} courseId={course.id} minutes={course.minutes} />}
+      leading={
+        tile ? (
+          <RowThumb courseId={course.id} minutes={course.minutes}>
+            <TileCover rep={tile} width={96} height={54} flat={false} inSeries={false} title={course.title} />
+          </RowThumb>
+        ) : (
+          <RowThumb url={course.coverUrl} courseId={course.id} minutes={course.minutes} />
+        )
+      }
       title={course.title}
       titleLines={2}
+      meta={meta ? <MetaLine text={meta} /> : undefined}
       actions={
         <RowButtons>
           <RowAddToList target={{ kind: "course", ref: course.id }} title={course.title} />
           <RowShare label={`分享：${course.title}`} onShare={() => shareLink(course.title, `${ORIGIN}/course/${course.id}`)} />
         </RowButtons>
       }
-      onPress={() => router.push(`/course/${course.id}` as never)}
+      onPress={() => router.push(href ?? (`/course/${course.id}` as never))}
     />
   );
 }

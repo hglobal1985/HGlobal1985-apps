@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { byRecentOpen } from "@/lib/course-opens";
+import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { CourseSummary } from "@/api/client";
@@ -30,7 +30,6 @@ export function useMyLearning() {
       if (member) loadLastLesson(member.sub).then(setLast);
     }, [member?.sub]), // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const inLearning = (c: CourseSummary) => !c.isList && (c.enrollment === "opened" || c.started) && !c.hiddenFromLearning;
   const enrolled = useMemo(() => (data ?? []).filter((c) => inLearning(c) || c.enrollment === "pending"), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = data ?? [];
   // 最近一次開啟的排最前面（打開課程頁也算，杜杜龍 2026-12-10）。
@@ -54,13 +53,13 @@ export function useMyLearning() {
     reload,
     enrolled,
     pending: shown.filter((c) => c.enrollment === "pending"),
-    inProgress: mine.filter((c) => c.completedLessons < c.lessonCount),
-    finished: mine.filter((c) => c.lessonCount > 0 && c.completedLessons >= c.lessonCount),
+    inProgress: mine.filter(stillLearning),
+    finished: mine.filter((c) => !stillLearning(c) && c.lessonCount > 0),
     doneLessons,
     /** 看完的單元讀取狀態（已完成格用）。 */
     idx: { ready: !!idx.data, error: idx.error, loading: idx.loading, reload: idx.reload },
     /** 格子上的數量（已完成＝看完幾堂）。 */
-    counts: { learning: all.filter((c) => c.completedLessons < c.lessonCount).length, doneLessons: doneLessons.length },
+    counts: { learning: all.filter(stillLearning).length, doneLessons: doneLessons.length },
     resume: last && all.some((c) => c.id === last.courseId) ? last : null,
   };
 }
@@ -84,7 +83,7 @@ function CourseRows({ list }: { list: CourseSummary[] }) {
   return (
     <Card style={LIST_CARD}>
       {list.map((course) => (
-        <PersonCourseRow key={course.id} course={{ id: course.id, title: course.title, coverUrl: course.coverUrl, minutes: course.totalMinutes }} />
+        <PersonCourseRow key={course.id} tile={course} course={{ id: course.id, title: course.title, coverUrl: course.coverUrl, minutes: course.totalMinutes }} />
       ))}
     </Card>
   );

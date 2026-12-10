@@ -155,9 +155,9 @@ export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, (S
   FROM courses c`;
 
 export async function memberCourseState(db: D1Database, sub: string | undefined) {
-  const empty = { sharer: new Set<string>(), lastLearned: new Map<string, string>(), partialMinutes: new Map<string, number>(), partialLessons: new Map<string, number>(), started: new Set<string>(), startedHidden: new Set<string>(), hidden: new Set<string>(), enrolled: new Set<string>(), pending: new Set<string>(), pendingOrder: new Map<string, string>(), done: new Map<string, number>(), doneMinutes: new Map<string, number>() };
+  const empty = { sharer: new Set<string>(), lastLearned: new Map<string, string>(), partialMinutes: new Map<string, number>(), partialLessons: new Map<string, number>(), started: new Set<string>(), startedHidden: new Set<string>(), played: new Set<string>(), hidden: new Set<string>(), enrolled: new Set<string>(), pending: new Set<string>(), pendingOrder: new Map<string, string>(), done: new Map<string, number>(), doneMinutes: new Map<string, number>() };
   if (!sub) return empty;
-  const [e, p, d, st, w, last] = await db.batch([
+  const [e, p, d, st, w, last, pl] = await db.batch([
     db.prepare("SELECT course_id, hidden FROM enrollments WHERE member_sub = ?").bind(sub),
     db.prepare("SELECT i.course_id, i.order_id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.member_sub = ? AND o.status = 'pending' ORDER BY o.created_at").bind(sub),
     db.prepare("SELECT p.course_id AS course_id, COUNT(*) AS n, COALESCE(SUM(l.duration_minutes), 0) AS m FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id AND l.kind = 'chapter' WHERE p.member_sub = ? GROUP BY p.course_id").bind(sub),
@@ -166,6 +166,8 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
     db.prepare("SELECT w.course_id AS course_id, SUM(w.ratio * l.duration_minutes) AS m, SUM(w.ratio) AS n FROM lesson_watch w JOIN lessons l ON l.id = w.lesson_id AND l.kind = 'chapter' LEFT JOIN lesson_progress p ON p.lesson_id = w.lesson_id AND p.member_sub = w.member_sub WHERE w.member_sub = ? AND p.lesson_id IS NULL GROUP BY w.course_id").bind(sub),
     // 最近一次學習時間：打開課程頁、播放紀錄、完成章節、開始學習四者取最新（「學習中」依最近一次開啟排序，杜杜龍 2026-12-10）。
     db.prepare("SELECT course_id, MAX(t) AS t FROM (SELECT course_id, opened_at AS t FROM course_opens WHERE member_sub = ? UNION ALL SELECT course_id, updated_at AS t FROM lesson_watch WHERE member_sub = ? UNION ALL SELECT course_id, completed_at FROM lesson_progress WHERE member_sub = ? UNION ALL SELECT course_id, created_at FROM learning_started WHERE member_sub = ?) GROUP BY course_id").bind(sub, sub, sub, sub),
+    // 播放過（超過 1% 才會有播放紀錄）的課：純教材靠它列進「學習中」（杜杜龍 2026-12-10，取代 2026-11-16「純教材不列入學習中」）。
+    db.prepare("SELECT DISTINCT course_id FROM lesson_watch WHERE member_sub = ?").bind(sub),
   ]);
   const keys = (rows: unknown[]) => new Set((rows as { course_id: string }[]).map((r) => r.course_id));
   const sharer = await sharerCourseIds(db, sub); // 本人分享過的課程：免報名審核直接看（杜杜龍 2026-12-06）
@@ -174,7 +176,7 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
   const hidden = new Set((e.results as { course_id: string; hidden: number }[]).filter((r) => r.hidden === 1).map((r) => r.course_id));
   const startedRows = st.results as { course_id: string; hidden: number }[];
   const partial = w.results as { course_id: string; m: number; n: number }[];
-  return { sharer, lastLearned: new Map((last.results as { course_id: string; t: string }[]).map((r) => [r.course_id, r.t])), partialMinutes: new Map(partial.map((r) => [r.course_id, r.m])), partialLessons: new Map(partial.map((r) => [r.course_id, r.n])), started: new Set(startedRows.map((r) => r.course_id)), startedHidden: new Set(startedRows.filter((r) => r.hidden === 1).map((r) => r.course_id)), hidden, enrolled: keys(e.results), pending: keys(p.results), pendingOrder, done: new Map((d.results as { course_id: string; n: number }[]).map((r) => [r.course_id, r.n])), doneMinutes: new Map((d.results as { course_id: string; m: number }[]).map((r) => [r.course_id, r.m])) };
+  return { sharer, lastLearned: new Map((last.results as { course_id: string; t: string }[]).map((r) => [r.course_id, r.t])), partialMinutes: new Map(partial.map((r) => [r.course_id, r.m])), partialLessons: new Map(partial.map((r) => [r.course_id, r.n])), started: new Set(startedRows.map((r) => r.course_id)), startedHidden: new Set(startedRows.filter((r) => r.hidden === 1).map((r) => r.course_id)), played: keys(pl.results), hidden, enrolled: keys(e.results), pending: keys(p.results), pendingOrder, done: new Map((d.results as { course_id: string; n: number }[]).map((r) => [r.course_id, r.n])), doneMinutes: new Map((d.results as { course_id: string; m: number }[]).map((r) => [r.course_id, r.m])) };
 }
 export type MemberState = Awaited<ReturnType<typeof memberCourseState>>;
 /**
@@ -274,7 +276,8 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     // 學習中：有報名的看報名紀錄的隱藏；沒報名但播放過的（例如管理員、公開課程）看播放紀錄的隱藏。
     hiddenFromLearning: state.enrolled.has(row.id) ? state.hidden.has(row.id) : state.startedHidden.has(row.id),
     lastLearnedAt: state.lastLearned.get(row.id) ?? null,
-    started: state.started.has(row.id) || (state.done.get(row.id) ?? 0) > 0,
+    // 純教材（materialLike）播放過也算開始學習，列進「學習中」（杜杜龍 2026-12-10）；一般課程照舊（播放超過 1% 或看完一堂）。
+    started: state.started.has(row.id) || (state.done.get(row.id) ?? 0) > 0 || (materialLike(row) && state.played.has(row.id)),
     // 只有清單／素材類「符合獎銜就能直接使用」；課程類一律要手動報名（杜杜龍 2026-11-18）。
     watchFree: !!ctx.session && materialLike(row) && row.status === "published" && row.price_twd === 0 && row.price_tba !== 1 && (eligibility.get(row.min_rank_code) === true || byPresident(ctx.session, row)),
     diamondFree: row.diamond_free === 1,
