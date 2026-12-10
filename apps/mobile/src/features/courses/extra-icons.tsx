@@ -24,7 +24,8 @@ export function openExtra(x: Attachment, lockedHint = "報名或取得權限後�
   void Linking.openURL(x.url).catch(() => flashText("無法開啟連結"));
 }
 
-const ICON = Math.round(26 * UI_SCALE);
+/** 附件圖示的「高度」（杜杜龍 2026-12-10：全部高度一致、不是寬度一致；iShare 不再特別大）。 */
+const ICON = Math.round(22 * UI_SCALE);
 
 export function ExtraIcons({ lesson }: { lesson: Pick<Lesson, "extras"> }) {
   const list = lesson.extras ?? [];
@@ -33,7 +34,7 @@ export function ExtraIcons({ lesson }: { lesson: Pick<Lesson, "extras"> }) {
     <View style={styles.row}>
       {list.map((x) => (
         <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.kind === "file" ? "下載" : "打開"}附件：${x.name}`} onPress={() => openExtra(x)} hitSlop={4} style={({ pressed }) => [styles.hit, pressed && { opacity: 0.6 }]}>
-          <BrandIcon type={x.type} fallback={TYPE_INFO[x.type].icon as never} size={ICON} official />
+          <BrandIcon type={x.type} fallback={TYPE_INFO[x.type].icon as never} size={ICON} official fitHeight />
         </Pressable>
       ))}
     </View>
@@ -56,7 +57,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
       anchor={`anc-x-${extra.id}`}
       leading={
         <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-          <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={30} official />
+          <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />
         </View>
       }
       title={extra.name}
@@ -69,6 +70,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, marginTop: 2, marginLeft: -6 },
+  // 附件圖示靠右對齊（杜杜龍 2026-12-10）。
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 2, marginTop: 2, marginRight: -6 },
   hit: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" },
 });
