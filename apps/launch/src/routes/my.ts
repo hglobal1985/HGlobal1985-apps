@@ -3,8 +3,8 @@ import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../home
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
-import { checkTitle, copyList, createList, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
+import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -568,7 +568,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx, [raw]): Promise<LibraryView> => {
       // 公開檢視（不用登入）：網址是 /會員編號。整座書櫃有密碼就要先解鎖（憑證 tokens.lib）；有密碼的書要各自解鎖（tokens.items[id]）。擁有者本人永遠看得到全部。
       const number = libraryNumber(raw);
-      const lib = number ? await ctx.db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE number = ?").bind(number).first<LibRow>() : null;
+      const lib = number ? await libOf2(ctx.db, number) : null; // 換過會員編號的舊網址也找得到（杜杜龍 2026-12-10）
       if (!lib) return fail(404, "not_found", "找不到這個書櫃");
       const body = await readJson<{ tokens?: { lib?: unknown; items?: Record<string, unknown> } }>(ctx.req).catch(() => ({}) as { tokens?: { lib?: unknown; items?: Record<string, unknown> } });
       const owner = ctx.session?.sub === lib.member_sub;
@@ -711,7 +711,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
           // 會員編號：只送編號，國家由伺服器依 Cloudflare 判斷的所在地自動帶入（不保存、不寫日誌；杜杜龍 2026-12-03）。
           if (!c.value) return void errors.push("會員編號不能空白");
           const mr = await centralWriteMemberNumber(s.token, s.sub, c.value, (ctx.req.headers.get("cf-ipcountry") ?? "").toUpperCase());
-          if (!mr.ok) errors.push(mr.message);
+          if (!mr.ok) return void errors.push(mr.message);
+          // 清單與書櫃的網址編號跟著換成新編號（舊網址仍可開；杜杜龍 2026-12-10：清單第一次分享要先填會員編號）。
+          forgetMember(s.sub);
+          const num = libraryNumber(await memberNumberOf(s.sub, s.token).catch(() => null));
+          if (num) await moveOwnerNumber(ctx.db, s.sub, num).catch(() => undefined);
           return;
         }
         const r = await centralWriteField(s.token, c.key, c.value);

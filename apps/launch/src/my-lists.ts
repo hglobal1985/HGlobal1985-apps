@@ -242,8 +242,29 @@ export async function recordItemHit(db: D1Database, number: string, slug: string
 }
 
 export type PublicList = { title: string; subtitle: string; showCard: boolean; coverMode: CoverMode; coverUrl: string | null; coverBgUrl: string | null; coverText: string | null; coverColor: string | null; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItemOut[] };
-const findPublic = (db: D1Database, number: string, slug: string) =>
+const findPublicAt = (db: D1Database, number: string, slug: string) =>
   db.prepare("SELECT id, owner_sub, owner_name, owner_avatar, number, title, slug, cover_item_id, clicks, position, cover_mode, cover_bg_id, cover_text, cover_color, subtitle, show_card FROM my_lists WHERE number = ? AND slug = ?").bind(number.toLowerCase(), slug.toLowerCase()).first<ListRow>();
+/** 找不到時看看是不是換過會員編號的舊網址（my_list_number_moves，杜杜龍 2026-12-10）。 */
+const findPublic = async (db: D1Database, number: string, slug: string) => {
+  const l = await findPublicAt(db, number, slug);
+  if (l) return l;
+  const mv = await db.prepare("SELECT new_number FROM my_list_number_moves WHERE old_number = ?").bind(number.toLowerCase()).first<{ new_number: string }>().catch(() => null);
+  return mv ? findPublicAt(db, mv.new_number, slug) : null;
+};
+/**
+ * 會員填了新的會員編號：這位會員所有清單與書櫃的網址編號換成新的，舊編號記進 my_list_number_moves（舊網址照樣能開）。
+ * 新編號已被別人的書櫃用掉（例如配偶共用同一個編號）時，書櫃維持原編號。
+ */
+export async function moveOwnerNumber(db: D1Database, sub: string, number: string): Promise<void> {
+  const olds = (await db.prepare("SELECT DISTINCT number FROM my_lists WHERE owner_sub = ?1 AND number <> ?2 UNION SELECT number FROM libraries WHERE member_sub = ?1 AND number <> ?2").bind(sub, number).all<{ number: string }>()).results.map((r) => r.number);
+  if (!olds.length) return;
+  await db.batch([
+    ...olds.map((o) => db.prepare("INSERT INTO my_list_number_moves (old_number, new_number, owner_sub) VALUES (?1, ?2, ?3) ON CONFLICT(old_number) DO UPDATE SET new_number = ?2, owner_sub = ?3, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(o, number, sub)),
+    db.prepare("UPDATE my_list_number_moves SET new_number = ?1 WHERE owner_sub = ?2").bind(number, sub),
+    db.prepare("UPDATE my_lists SET number = ?1 WHERE owner_sub = ?2").bind(number, sub),
+  ]);
+  await db.prepare("UPDATE libraries SET number = ?1 WHERE member_sub = ?2 AND NOT EXISTS (SELECT 1 FROM libraries x WHERE x.number = ?1 AND x.member_sub <> ?2)").bind(number, sub).run().catch(() => undefined);
+}
 
 /** 公開檢視（所有清單都公開）：點擊＝每次進入 +1；人數以匿名代碼不重複計算；清單主人自己看不算。 */
 export async function viewPublic(db: D1Database, number: string, slug: string, vid: string, viewerSub: string | null, hint: string, referrer: string): Promise<PublicList> {
