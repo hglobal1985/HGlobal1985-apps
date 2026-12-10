@@ -18,6 +18,10 @@ export const LINK_TYPES: Record<AttachmentType, { label: string; defaultTitle: s
   google_forms: { label: "Google 表單", defaultTitle: "Google 表單" },
   google_drive: { label: "Google 雲端硬碟", defaultTitle: "Google 雲端硬碟" },
   notion: { label: "Notion 頁面", defaultTitle: "Notion 頁面" },
+  ishare: { label: "安麗 iShare", defaultTitle: "安麗 iShare" },
+  facebook: { label: "Facebook", defaultTitle: "Facebook 連結" },
+  instagram: { label: "Instagram", defaultTitle: "Instagram 連結" },
+  wechat: { label: "微信 WeChat", defaultTitle: "微信連結" },
   web: { label: "網頁連結", defaultTitle: "網頁連結" },
   pdf: { label: "PDF", defaultTitle: "PDF 文件" },
   word: { label: "Word", defaultTitle: "Word 文件" },
@@ -49,6 +53,11 @@ export const LINK_RULES: LinkRule[] = [
   { type: "google_forms", exact: ["forms.gle"] },
   { type: "google_drive", exact: ["drive.google.com"] },
   { type: "notion", hosts: ["notion.so", "notion.site"] },
+  // 社群與安麗 iShare（杜杜龍 2026-12-10：圖示用中央會員系統「個人資料頁連結」的預設圖）
+  { type: "ishare", exact: ["amway.com.tw"], pathStarts: ["/ishare"] },
+  { type: "facebook", hosts: ["facebook.com", "fb.com", "fb.watch", "fb.me"] },
+  { type: "instagram", hosts: ["instagram.com", "instagr.am"] },
+  { type: "wechat", hosts: ["weixin.qq.com", "wechat.com"] },
   { type: "pdf", pathEnds: [".pdf"] },
 ];
 /** 都不符合時的類型（docs.google.com 的其他路徑也是它）。 */
