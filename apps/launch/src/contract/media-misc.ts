@@ -37,6 +37,20 @@ export type ThumbBadge = { kind: ThumbBadgeKind; key: string; symbol: string; fg
 /** 設定頁總覽的一列：沒設定時 badge 是 null。 */
 export type ThumbBadgeRow = { kind: ThumbBadgeKind; key: string; label: string; sub: string; badge: ThumbBadge | null };
 /** 縮圖符號的色票（畫面上點選；也可輸入自訂色碼）。 */
+/**
+ * 影片封面（固定縮圖）的順位（杜杜龍 2026-12-10，設定頁「影片封面規則」只顯示、不可改）：
+ * 1. 你在編輯教材指定的那一格（剪輯時間軸「使用當前封面」＝縮圖秒數 thumb_second）；
+ * 2. 系統自動抓「開始時間＋20 秒」那一格（沒有開始時間＝第 20 秒；剪輯區間不到 20 秒＝區間正中間；影片本身比這還短＝影片正中間）；
+ * 3. 抓不到時用影片連結自己的預設縮圖（YouTube 的縮圖）。
+ * 手動上傳的封面圖不屬於「抓圖」，有上傳就一律用上傳的（在三個順位之前）。
+ */
+export const AUTO_FRAME_OFFSET = 20;
+/** 自動抓圖的秒數（第二順位）：開始時間＋20 秒；剪輯區間比 20 秒短就取區間正中間。後端 SQL（lesson-frames.ts 的 AUTO_SEC）要和這裡一致。 */
+export function autoFrameSecond(start: number | null | undefined, end: number | null | undefined): number {
+  const s = start && start > 0 ? start : 0;
+  return end != null && end > s && s + AUTO_FRAME_OFFSET >= end ? Math.floor((s + end) / 2) : s + AUTO_FRAME_OFFSET;
+}
+
 export const THUMB_BADGE_COLORS = ["#0C603C", "#2F5D3A", "#4C8A5B", "#8B6F47", "#B3261E", "#D97706", "#E6B422", "#2563A8", "#6B4FA0", "#374151", "#FFFFFF", "#F4EFE6"] as const;
 export const THUMB_BADGE_KINDS: ThumbBadgeKind[] = ["course", "series", "center"];
 export type StaffRole = { value: string; label: string };

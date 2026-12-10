@@ -60,7 +60,7 @@ export function TimeRangePicker({
   start: Hms;
   end: Hms;
   onChange: (patch: { start?: Hms; end?: Hms; toEnd?: boolean }) => void;
-  /** 「使用當前封面」：把紅線這一秒記成縮圖畫面（Mux 影片；杜杜龍 2026-12-05）。 */
+  /** 「設為封面圖」：把紅線這一秒記成封面圖（伺服器擷取那一格；YouTube、Mux 都有；杜杜龍 2026-12-05，2026-12-10 補回 YouTube）。 */
   onUseCover?: (sec: number) => void;
   /** 目前縮圖秒數的說明文字（顯示在按鈕下方）。 */
   coverNote?: string;
@@ -95,7 +95,7 @@ export function TimeRangePicker({
   geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC, sSec, eSec };
   const clamp = (v: number) => Math.min(total, Math.max(0, v));
   // 紅線不自動吸附「始」「終」旗子（杜杜龍 2026-12-08 移除 2026-12-04 的自動吸附：手指放到哪一秒就是哪一秒）。
-  const move = (v: number) => setPos(clamp(kind === "mux" && onUseCover ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10)); // 選縮圖時紅線可以精準到毫秒（逐格微調）
+  const move = (v: number) => setPos(clamp(onUseCover ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10)); // 選封面圖時紅線可以精準到毫秒（逐格微調）
   const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));
   const drag = useRef({ mode: "pan" as "pan" | "scrub", baseVs: 0, px: 0, timer: null as ReturnType<typeof setInterval> | null });
   const stopTimer = () => {
@@ -170,7 +170,7 @@ export function TimeRangePicker({
   useEffect(() => {
     if (!full) setVs(clampVs(pos - span / 2)); // 縮放時以紅線為中心
   }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const at = kind === "mux" && onUseCover ? pos : Math.floor(pos); // 選縮圖時預覽停在精準的那一格，不取整數秒
+  const at = onUseCover ? pos : Math.floor(pos); // 選封面圖時預覽停在精準的那一格，不取整數秒
   const x = (t: number) => (t - vsC) * pps;
   const redX = (pos - vsC) * pps;
   const step = STEPS.find((v) => v * pps >= 52) ?? 3600;
@@ -286,7 +286,7 @@ export function TimeRangePicker({
             {btn("−0.1秒", () => fine(-0.1))}
             {btn("+0.1秒", () => fine(0.1))}
           </View>
-          <View style={styles.row}>{btn("使用當前封面", () => (setPlaying(false), onUseCover(Math.round(pos * 1000) / 1000)))}</View>
+          <View style={styles.row}>{btn("設為封面圖", () => (setPlaying(false), onUseCover(Math.round(pos * 1000) / 1000)))}</View>
           {coverNote ? <AppText variant="caption" tone="muted">{coverNote}</AppText> : null}
         </>
       ) : null}
