@@ -9,6 +9,7 @@ import { Pressable, View, type ViewStyle } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { minutesText } from "@/features/format";
+import { uniqueMinutes } from "./unique-minutes";
 import { LeadCaption } from "@/ui/lead-caption";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
@@ -188,8 +189,8 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
                   // 沒有封面圖：直接用文字當封面（杜杜龍 2026-11-18）
                   <CourseCover theme="" label="" title={b.head.coverTitle ?? b.head.title} fill />
                 )}
-                {/* 區塊總長度：白字壓在封面左下角，和搜尋結果的單元縮圖一致（杜杜龍 2026-12-05） */}
-                <ThumbDuration minutes={b.items.filter((x) => shown(x) && !x.full && !x.linkType).reduce((n, x) => n + (x.minutes || 0), 0)} left reserveRight={56} />
+                {/* 區塊總長度：白字壓在封面左下角，和搜尋結果的單元縮圖一致（杜杜龍 2026-12-05）；同一支影片重疊的時間只算一次（杜杜龍 2026-12-10） */}
+                <ThumbDuration minutes={uniqueMinutes(b.items.filter((x) => shown(x) && !x.full && !x.linkType))} left reserveRight={56} />
                 {/* 素材數＋展開／收起箭頭膠囊（杜杜龍 2026-11-18 款式 5） */}
                 <View style={{ position: "absolute", right: 6, bottom: 6, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(255,255,255,0.92)", borderWidth: 1, borderColor: c.accent, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }} accessibilityLabel={`${b.items.filter(shown).length}個教材，${on ? "已展開" : "已收起"}`}>
                   <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }} {...({ dataSet: { noScale: "" } } as object)}>

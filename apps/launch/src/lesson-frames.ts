@@ -8,10 +8,10 @@ import { shrinkImage } from "./image-store.ts";
  * - 擷取哪一秒：縮圖秒數優先，沒有就用開始時間。沒有指定時間的影片維持原本的預設縮圖（YouTube 自己的縮圖；Mux 第 20 秒）。
  * - YouTube 用伺服器端瀏覽器（yt-frame.ts）、Mux 用簽名縮圖 API；壓縮後存進 R2（lesson/frame/<教材>-<時間>.jpg），記在 lessons.frame_key。
  * - frame_src 記住這張圖是「哪支影片哪一秒」：換了影片或時間就自動重新擷取、舊圖刪除；時間拿掉就清掉、回到預設縮圖。
- * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外每 10 分鐘的排程補其他的（每次最多幾張，YouTube 一張約 5～10 秒）。
+ * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外每 10 分鐘的排程補其他的（每次最多 6 張、失敗馬上再試一次，YouTube 一張約 3～5 秒）。
  */
 const WANT = "CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind IN ('chapter','material') AND (thumb_second IS NOT NULL OR start_seconds > 0) THEN media_type || ':' || media_ref || '@' || CAST(COALESCE(thumb_second, start_seconds) AS TEXT) END";
-const RETRY_MS = 6 * 3600 * 1000;
+const RETRY_MS = 3600 * 1000; // 失敗的來源 1 小時後再試（YouTube 偶爾一次讀不到，2026-12-10 實測約 1/10）
 
 type Row = { id: string; media_type: string; media_ref: string; sec: number; want: string; frame_src: string | null; frame_key: string | null };
 
@@ -28,7 +28,8 @@ const realCapture = (env: Env): Capture => async (r, shared) => {
   return { bytes: await youtubeFrame(env, r.media_ref, r.sec, shared as never), type: "image/jpeg" };
 };
 
-export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number; capture?: Capture } = {}): Promise<number> {
+/** retry：失敗馬上再試一次（排程用；存檔後的背景工作只有 30 秒，不重試，交給排程）。 */
+export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number; capture?: Capture; retry?: boolean } = {}): Promise<number> {
   const capture = opts.capture ?? realCapture(env);
   const db = env.DB;
   const bucket = env.MEDIA;
@@ -49,7 +50,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   const todo = rows.results.filter((r) => {
     if (!r.frame_src?.startsWith("!")) return true;
     const [src, at] = r.frame_src.slice(1).split("#");
-    return src !== r.want || now - Number(at) > RETRY_MS; // 同一個來源剛失敗過：6 小時內不重試
+    return src !== r.want || now - Number(at) > RETRY_MS; // 同一個來源剛失敗過：1 小時內不重試
   });
   const limit = opts.limit ?? 4;
   let done = 0;
@@ -57,7 +58,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   try {
     for (const r of todo.slice(0, limit)) {
       try {
-        const { bytes, type } = await capture(r, shared);
+        const { bytes, type } = await capture(r, shared).catch((e: unknown) => (opts.retry ? capture(r, shared) : Promise.reject(e)));
         const shrunk = await shrinkImage(env, bytes.buffer, type, "general");
         const key = `lesson/frame/${r.id}-${now.toString(36)}.${shrunk.type === "image/png" ? "png" : shrunk.type === "image/webp" ? "webp" : shrunk.type === "image/avif" ? "avif" : "jpg"}`;
         await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
