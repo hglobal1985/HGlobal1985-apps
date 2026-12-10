@@ -161,3 +161,13 @@ async function synonymGroups(db: D1Database): Promise<string[][]> {
   return groups;
 }
 export const resetSynonymCache = () => { synCache = null; };
+
+/**
+ * 人名讀音比對（杜杜龍 2026-12-10：人名打錯字、同音字也要找得到；人物清單、@ 標記、上台者建議、分享者綁定頁共用同一規則）。
+ * s、q＝近音正規化的音節陣列（syllables）。2 個字：讀音完全相同才算；3 個字以上：可以差 1 個字。前端 features/sharers/name-sound.ts 是同一份規則。
+ */
+export function nameSoundMatch(s: string[], q: string[]): boolean {
+  return q.length >= 2 && approxSyl(s, q, q.length >= 3 ? 1 : 0);
+}
+/** 查詢至少有兩個中文字才做讀音比對（英文、數字、一個字不做，免得結果太多）。 */
+export const soundQuery = (q: string) => ((q.match(/[\u3400-\u9fff]/g) ?? []).length >= 2 ? syllables(q.replace(/\s+/g, "").slice(0, 40)) : []);

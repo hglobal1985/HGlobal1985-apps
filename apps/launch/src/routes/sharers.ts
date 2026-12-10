@@ -199,8 +199,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     /^\/people\/sound$/,
     async (ctx) => {
       // 人名同音搜尋用（杜杜龍 2026-12-10）：把搜尋文字轉成近音正規化的拼音音節，前端拿去比對人物清單的 sounds。不查資料庫、訪客也能用。
-      const { syllables } = await import("../phonetic-search.ts");
-      return { syl: syllables((ctx.url.searchParams.get("q") ?? "").slice(0, 40)) };
+      const { soundQuery } = await import("../phonetic-search.ts");
+      return { syl: soundQuery(ctx.url.searchParams.get("q") ?? "") };
     },
   ],
   [
@@ -328,8 +328,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
       const [codes, temps, photos] = await Promise.all([lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub)), tempCodes(ctx.db, rows.map((r) => r.k)), sharerPhotos(ctx.db)]);
+      const { syllables } = await import("../phonetic-search.ts");
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, photo: photos.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, /* 名字與綁定會員暱稱的讀音（同音／錯字搜尋，杜杜龍 2026-12-10） */ sounds: [...new Set([name, linked.get(k)?.member_name ?? ""].filter(Boolean))].map((x) => syllables(x).join(" ")), courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, photo: photos.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },

@@ -5,7 +5,7 @@ import { AppText, Button, Pill } from "@/ui";
 import { SharerBindSheet } from "./bind-sheet";
 import type { SharerPhoto } from "@/api/client";
 
-export type SharerRow = { key: string; name: string; courses: number; lessons: number; lastDate?: string | null; code?: string | null; /** 臨時網址（speaker＋數字）：綁定後仍永遠有效。 */ tempCode?: string | null; /** 人物封面照（正式人物照，或最近一堂音檔的封面；杜杜龍 2026-12-07）。 */ photo?: SharerPhoto | null; link: { memberSub: string; memberName: string } | null };
+export type SharerRow = { key: string; name: string; /** 名字與綁定會員暱稱的讀音（同音／錯字搜尋，杜杜龍 2026-12-10）。 */ sounds?: string[]; courses: number; lessons: number; lastDate?: string | null; code?: string | null; /** 臨時網址（speaker＋數字）：綁定後仍永遠有效。 */ tempCode?: string | null; /** 人物封面照（正式人物照，或最近一堂音檔的封面；杜杜龍 2026-12-07）。 */ photo?: SharerPhoto | null; link: { memberSub: string; memberName: string } | null };
 export const nameKeyOf = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
 /**
