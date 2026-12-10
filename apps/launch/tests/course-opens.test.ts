@@ -91,13 +91,17 @@ test("上台：「我」頁上台與課程頁「我的上台」列出同樣的�
   const student = ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-student" }) }), env)).json()) as { token: string }).token;
   await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('st1', '有上台章節', 'published', 'all'), ('st2', '只有試看片段', 'published', 'all'), ('st3', '私密連結課', 'published', 'link_login'), ('st4', '上台教材', 'published', 'all')").run();
   await db
-    .prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('sl1', 'st1', 0, '第一堂', 'chapter', 'youtube', '上台甲'), ('sl2', 'st2', 0, '試看', 'material', 'demo', '上台甲'), ('sl3', 'st3', 0, '私密', 'chapter', 'youtube', '上台甲'), ('sl4', 'st4', 0, '主持', 'material', 'youtube', '上台 甲')")
+    .prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('sl1', 'st1', 0, '第一堂', 'chapter', 'youtube', '上台甲'), ('sl2', 'st2', 0, '試看', 'material', 'demo', '上台甲'), ('sl3', 'st3', 0, '私密', 'chapter', 'youtube', '上台甲'), ('sl4', 'st4', 0, '主持', 'material', 'youtube', '上台 甲'), ('sl5', 'st1', 1, '第二堂', 'chapter', 'youtube', '上台甲'), ('sl6', 'st1', 2, '別人的', 'chapter', 'youtube', '別人')")
     .run();
   await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name) VALUES ('上台甲', '上台甲', 'demo-student', '學員')").run();
-  const zone = (await call<{ courses: { id: string; shareLesson: string | null }[] }>("GET", "/my/success-path", student)).data.courses;
+  const zone = (await call<{ courses: { id: string; shareLesson: string | null; shareLessons: string[] }[] }>("GET", "/my/success-path", student)).data.courses;
   const me = (await call<{ sharer: { lessons: { id: string; courseId: string }[]; courses: number } | null }>("GET", "/people?sub=demo-student", student)).data.sharer!;
   assert.deepEqual(zone.map((c) => c.id).sort(), ["st1", "st4"], "我的上台：試看片段與私密連結的課不列");
   assert.deepEqual([...new Set(me.lessons.map((l) => l.courseId))].sort(), ["st1", "st4"], "「我」頁上台：同樣兩門課");
   assert.equal(me.courses, zone.length, "宮格數字（幾門）和我的上台一樣");
   assert.equal(zone.find((c) => c.id === "st4")!.shareLesson, "sl4");
+  // 一門課上台兩堂以上：回傳每一堂（課程頁點卡片彈上拉選單列出這幾堂，杜杜龍 2026-12-10）；別人上台的不列。
+  assert.deepEqual(zone.find((c) => c.id === "st1")!.shareLessons, ["sl1", "sl5"]);
+  assert.deepEqual(zone.find((c) => c.id === "st4")!.shareLessons, ["sl4"]);
+  assert.deepEqual(me.lessons.filter((l) => l.courseId === "st1").map((l) => l.id).sort(), ["sl1", "sl5"], "「我」頁上台同樣兩堂");
 });

@@ -5,8 +5,8 @@ import type { CourseSummary, LibraryMine, Order } from "@/api/client";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import { OrderCard } from "@/features/orders/order-card";
 import { OrderSheet } from "@/features/orders/order-sheet";
-import { PersonCourseRow, PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
-import { successHref, type SuccessCourse } from "@/features/courses/share-mark";
+import { PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
+import type { SuccessCourse } from "@/features/courses/share-mark";
 import { trackFeature } from "@/lib/feature-track";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -38,12 +38,11 @@ export function OrdersPanel() {
 }
 
 /**
- * 上台格（杜杜龍 2026-12-10：和課程頁「我的上台」兩邊要同步）：
- * 一門課一組——上面是課程（和「我的上台」同一份資料 `/my/success-path`、同順序、同一張封面，點了跳到上台的那一堂），
- * 底下列出自己在這門課上台的那幾堂（個人頁同一套列：縮圖＋長度、加入清單、分享；點了跳到那一堂並金色高光）。
+ * 上台格（杜杜龍 2026-12-10：和課程頁「我的上台」兩邊要同步；同日再改「不要縮排、不顯示上一層的課程名稱，直接平鋪全展開」）：
+ * 一張卡平鋪列出自己上台的每一堂（個人頁同一套列：縮圖＋長度、加入清單、分享；點了跳到那一堂並金色高光），
+ * 順序照「我的上台」的課程順序（同一份 `/my/success-path`），同一門課的幾堂排在一起。
  */
 export function StagePanel({ p }: { p: { data?: MyPeople; error: string | null; loading: boolean; reload: () => void } }) {
-  const { c } = useTheme();
   // 分享者本人可以自己管理人物照（杜杜龍 2026-12-07）：和設定頁、音檔編輯頁同一個上傳裁切元件與規則，原始照片同步進相簿。
   const mine = useApi<{ names: string[] }>("/my/sharer-names");
   const path = useApi<{ courses: (CourseSummary & SuccessCourse)[] }>("/my/success-path");
@@ -51,44 +50,30 @@ export function StagePanel({ p }: { p: { data?: MyPeople; error: string | null; 
   if (path.error && !path.data) return <ErrorView message={path.error} onRetry={path.reload} />;
   if ((p.loading && !p.data) || (path.loading && !path.data)) return <LoadingView />;
   const list = p.data?.sharer?.lessons ?? [];
-  const groups = stageGroups(path.data?.courses ?? [], list);
+  const rows = stageGroups(path.data?.courses ?? [], list).flatMap((g) => g.lessons);
   const names = mine.data?.names ?? [];
   const photos = names.length ? (
     <Card style={{ gap: space.md }}>
       {names.map((n) => <SharerPhotoPanel key={n} name={n} library={false} />)}
     </Card>
   ) : null;
-  if (!groups.length) return <View style={{ gap: space.md }}>{photos}<EmptyState icon="mic-outline" title="還沒有上台紀錄" body="管理員把你綁定為上台者後，你上台的教材會出現在這裡。" /></View>;
+  if (!rows.length) return <View style={{ gap: space.md }}>{photos}<EmptyState icon="mic-outline" title="還沒有上台紀錄" body="管理員把你綁定為上台者後，你上台的教材會出現在這裡。" /></View>;
   return (
     <View style={{ gap: space.md }}>
       {photos}
-      {groups.map((g) => (
-        <Card key={g.id} style={LIST_CARD}>
-          <PersonCourseRow
-            course={{ id: g.id, title: g.title, coverUrl: g.coverUrl }}
-            tile={g.course}
-            meta={`上台 ${g.lessons.length} 堂`}
-            href={successHref(g.course ?? { id: g.id, shareBlock: g.lessons[0]?.block, shareLesson: g.lessons[0]?.id }) as never}
-          />
-          {g.lessons.length ? (
-            <View style={{ marginLeft: space.md, borderLeftWidth: 2, borderColor: c.border }}>
-              {g.lessons.map((l) => <PersonLessonRow key={l.id} l={l} />)}
-            </View>
-          ) : null}
-        </Card>
-      ))}
+      <Card style={LIST_CARD}>{rows.map((l) => <PersonLessonRow key={l.id} l={l} />)}</Card>
     </View>
   );
 }
 
-/** 上台分組：照「我的上台」的課程順序，每門課底下放那門課自己上台的教材；萬一有教材的課不在「我的上台」裡，也接在後面列出，不會漏。 */
-function stageGroups(courses: (CourseSummary & SuccessCourse)[], lessons: PersonLesson[]) {
-  const out = courses.map((course) => ({ id: course.id, title: course.title, coverUrl: course.coverUrl as string | null, course: course as (CourseSummary & SuccessCourse) | undefined, lessons: lessons.filter((l) => l.courseId === course.id) }));
+/** 上台排序：照「我的上台」的課程順序，同一門課的幾堂排在一起；萬一有教材的課不在「我的上台」裡，也接在後面列出，不會漏。 */
+function stageGroups(courses: SuccessCourse[], lessons: PersonLesson[]) {
+  const out = courses.map((course) => ({ id: course.id, lessons: lessons.filter((l) => l.courseId === course.id) }));
   const known = new Set(courses.map((x) => x.id));
   for (const l of lessons) {
     if (known.has(l.courseId)) continue;
     known.add(l.courseId);
-    out.push({ id: l.courseId, title: l.courseTitle, coverUrl: l.coverUrl ?? null, course: undefined, lessons: lessons.filter((x) => x.courseId === l.courseId) });
+    out.push({ id: l.courseId, lessons: lessons.filter((x) => x.courseId === l.courseId) });
   }
   return out;
 }

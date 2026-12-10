@@ -527,6 +527,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 只把那一列教材標成金色（杜杜龍 2026-12-05：不要框整個區塊）。
       const blockOf = new Map<string, string>();
       const lessonOf = new Map<string, string>();
+      // 這門課裡本人上台的每一堂（照課程裡的順序）：兩堂以上時，點卡片彈出上拉選單列出這幾堂（杜杜龍 2026-12-10）。
+      const lessonsOf = new Map<string, string[]>();
       if (all.length) {
         const mark = all.map(() => "?").join(",");
         const { results } = await ctx.db
@@ -536,12 +538,14 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const head = new Map<string, string>();
         for (const r of results) {
           if (r.kind === "section") head.set(r.course_id, r.id);
-          if (lessonOf.has(r.course_id) || !isStageLesson(r) || !isMine(r)) continue;
+          if (!isStageLesson(r) || !isMine(r)) continue;
+          lessonsOf.set(r.course_id, [...(lessonsOf.get(r.course_id) ?? []), r.id]);
+          if (lessonOf.has(r.course_id)) continue;
           lessonOf.set(r.course_id, r.id);
           if (head.has(r.course_id)) blockOf.set(r.course_id, head.get(r.course_id)!);
         }
       }
-      return { courses: all.map((c) => ({ ...c, shareBlock: blockOf.get(c.id) ?? null, shareLesson: lessonOf.get(c.id) ?? null })) };
+      return { courses: all.map((c) => ({ ...c, shareBlock: blockOf.get(c.id) ?? null, shareLesson: lessonOf.get(c.id) ?? null, shareLessons: lessonsOf.get(c.id) ?? [] })) };
     },
   ],
 ];
