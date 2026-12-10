@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { type SharerRow } from "@/features/sharers/bind-row";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
+import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
@@ -42,6 +43,7 @@ export default function SharersScreen() {
   // 已確認綁定的建議在本機直接移除、不重抓建議（建議要向會員中心逐一查詢、很慢，重抓時整份會先消失；杜杜龍 2026-12-06 回報）。
   const [done, setDone] = useState<Set<string>>(new Set());
   const reload = () => list.reload();
+  const flow = useBindFlow(); // 綁定前比對兩邊資料（杜杜龍 2026-12-10）
   if (!ready) return <Screen><LoadingView /></Screen>;
   if (!isSuper) return <Screen><ErrorView message="只有超級管理員可以使用" /></Screen>;
 
@@ -50,9 +52,9 @@ export default function SharersScreen() {
   };
   const confirmOne = async (s: Suggestion, i: number) => {
     const m = s.candidates[i]!;
-    if (!(await confirmAsk("確認綁定", `把分享者「${s.name}」綁定給會員「${m.name}」？`, "綁定"))) return;
     try {
-      await link(s.name, m.sub, m.name);
+      // 有差異就打開比對面板逐欄選；沒差異照舊確認一次（杜杜龍 2026-12-10）。
+      if (!(await flow.bind(s.name, { sub: m.sub, name: m.name }, { title: "確認綁定", body: `把分享者「${s.name}」綁定給會員「${m.name}」？` }))) return;
       setDone((d) => new Set(d).add(s.key));
       flashText("已綁定");
       reload();
@@ -185,6 +187,7 @@ export default function SharersScreen() {
         ))}
       </Section>
       {renameOf ? <SharerRenameSheet row={renameOf} all={list.data?.sharers ?? []} onClose={() => setRenameOf(null)} onDone={reload} /> : null}
+      {flow.sheet}
       {bind ? <SharerBindSheet name={bind} onClose={() => setBind(null)} onDone={reload} /> : null}
       {photoOf && list.data?.sharers.some((x) => x.key === photoOf) ? (() => {
         const r = list.data!.sharers.find((x) => x.key === photoOf)!;

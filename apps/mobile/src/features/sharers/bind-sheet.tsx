@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, TextInput } from "react-native";
 import { api } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { useBindFlow } from "@/features/sharers/bind-compare";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { PersonLine } from "@/features/people/person-line";
 import { centerTitle } from "@/features/format";
@@ -21,6 +21,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
   const [q, setQ] = useState(name);
   const [hits, setHits] = useState<MemberHit[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const flow = useBindFlow();
   useEffect(() => {
     const t = q.trim();
     if (!t) return void setHits(null);
@@ -37,10 +38,11 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
   }, [q]);
   const pick = async (m: MemberHit) => {
     if (busy) return;
-    if (!(await confirmAsk("綁定會員", `把上台者「${name}」綁定給會員「${m.name}」${m.center ? `（${centerTitle(m.center)}）` : ""}？之後他分享過的課程，他本人不用審核就能看全部教材，並出現「我的上台」。`, "綁定"))) return;
     setBusy(true);
     try {
-      await api("POST", "/admin/sharers/link", { name, memberSub: m.sub, memberName: m.name });
+      // 綁定前比對兩邊資料（杜杜龍 2026-12-10）：有差異就打開比對面板逐欄選；沒差異照舊確認一次。
+      const ok = await flow.bind(name, m, { title: "綁定會員", body: `把上台者「${name}」綁定給會員「${m.name}」${m.center ? `（${centerTitle(m.center)}）` : ""}？之後他分享過的課程，他本人不用審核就能看全部教材，並出現「我的上台」。` });
+      if (!ok) return;
       flashText(`已綁定「${name}」→「${m.name}」`);
       onDone(m);
       onClose();
@@ -63,6 +65,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
           <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} />
         </Pressable>
       ))}
+      {flow.sheet}
     </EditSheet>
   );
 }
