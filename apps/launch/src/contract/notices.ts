@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -50,6 +50,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   // 徽章每天合併一則、不推播（杜杜龍 2026-12-06 第 9 題）。
   badge: { label: "學習徽章", desc: "獲得學習徽章（每天合併一則，不推播）", group: "achievement", push: false, mail: "off", bridge: "achievement" },
   recipe: { label: "食譜投稿", desc: "食譜投稿的審核結果", group: "other", push: true, mail: "digest", bridge: "other" },
+  // 留言板（杜杜龍 2026-12-10）：有人回覆你的留言、或用 @ 標記你（分享者要先和會員綁定才收得到）。
+  comment: { label: "留言回覆與標記", desc: "有人回覆你的留言，或在留言中用 @ 標記你", group: "course", push: true, mail: "digest", bridge: "comment" },
   system: { label: "系統", desc: "其他系統通知", group: "other", push: true, mail: "digest", bridge: "other" },
   task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, mail: "now", bridge: "review" },
 };
