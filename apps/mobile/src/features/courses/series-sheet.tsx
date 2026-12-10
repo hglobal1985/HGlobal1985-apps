@@ -108,8 +108,9 @@ export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose
 /**
  * 系列裡只有一張教材卡時的上拉選單（杜杜龍 2026-11-20）：內容＝這張卡自己的內容，順序「區塊 > 教材」二者則一——
  * 有區塊就用 BlockSheet（呼叫端判斷），沒有區塊就列出教材；點一列進這張卡的頁面。
+ * `only`＝只列這幾堂（章節也可以）：課程頁「我的上台」本人上台兩堂以上時用（杜杜龍 2026-12-10），點一堂一樣跳過去並金框高光。
  */
-export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onClose: () => void }) {
+export function MaterialsSheet({ course, onClose, only }: { course: CourseSummary; onClose: () => void; only?: string[] }) {
   const { c } = useTheme();
   const { data, error, loading, reload } = useApi<CourseDetail>(`/courses/${course.id}`);
   const open = () => {
@@ -121,7 +122,7 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
     onClose();
     afterSheetClose(() => router.push(lessonMarkHref(course.id, data?.lessons ?? [], lessonId)));
   };
-  const items = (data?.lessons ?? []).filter((l) => l.material && !l.section && !l.full && (l.ready || data?.can?.edit));
+  const items = (data?.lessons ?? []).filter((l) => (only ? only.includes(l.id) : l.material && !l.section && !l.full && (l.ready || data?.can?.edit)));
   return (
     <BottomSheet onClose={onClose} onExpand={open} expandLabel={SHEET_EXPAND_LABEL}>
       <View style={styles.head}>
@@ -133,7 +134,7 @@ export function MaterialsSheet({ course, onClose }: { course: CourseSummary; onC
       <SheetScroll>
         {loading && !data ? <LoadingLadybug /> : null}
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-        {data && items.length === 0 ? <ChapterList course={data} /> : null}
+        {data && items.length === 0 && !only ? <ChapterList course={data} /> : null}
         {items.map((l) => (
           <SheetRow
             key={l.id}

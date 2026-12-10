@@ -71,7 +71,7 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
 }
 
 /** 「我的上台」課程卡要去的網址：那一堂所在的區塊（block）＋那一堂（mark）；都沒有就是課程首頁。超派、至尊共用。 */
-export type SuccessCourse = { id: string; shareBlock?: string | null; shareLesson?: string | null };
+export type SuccessCourse = { id: string; shareBlock?: string | null; shareLesson?: string | null; /** 這門課裡本人上台的每一堂（「我的上台」兩堂以上彈上拉選單，杜杜龍 2026-12-10）。 */ shareLessons?: string[] };
 export function successHref(c: SuccessCourse) {
   const params: Record<string, string> = { id: c.id };
   if (c.shareBlock) params.block = c.shareBlock;
