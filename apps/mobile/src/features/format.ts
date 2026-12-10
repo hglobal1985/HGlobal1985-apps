@@ -107,19 +107,20 @@ export const minutesText = (m: number | null | undefined): string => {
 import { shortRank } from "./rank-short";
 export { shortRank };
 
-export function sharerList(l: { sharer: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; rankName: string; title: string }[] }): { name: string; rank: string; title: string; detail: string }[] {
-  const one = (n: string, r: string, t: string) => {
+/** shown＝畫面顯示的名字（非會員上台者填了真實姓名就用它，杜杜龍 2026-12-10）；name＝教材上填的名字（連結「認識他」用）。 */
+export function sharerList(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[] }): { name: string; shown: string; rank: string; title: string; detail: string }[] {
+  const one = (n: string, s: string | undefined, r: string, t: string) => {
     const rank = shortRank(r.trim());
     const title = shortRank(t.trim());
-    return { name: n.trim(), rank, title, detail: [rank, title].filter(Boolean).join("·") };
+    return { name: n.trim(), shown: (s ?? "").trim() || n.trim(), rank, title, detail: [rank, title].filter(Boolean).join("·") };
   };
-  return [one(l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.rankName, x.title))].filter((x) => x.name || x.detail);
+  return [one(l.sharer, l.sharerShown, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.shown, x.rankName, x.title))].filter((x) => x.name || x.detail);
 }
 
-export function sharerLine(l: { sharer: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; rankName: string; title: string }[] }): string {
+export function sharerLine(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[] }): string {
   const one = (a: string, b: string, c: string) => [a, shortRank(b), shortRank(c)].map((x) => x.trim()).filter(Boolean).join("﹒"); // 獎銜／職稱簡稱同教材列（shortRank）
   // 多位分享者（最多 5 位）：每位「姓名﹒獎銜﹒職稱」，位與位之間用「、」。
-  return [one(l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.rankName, x.title))].filter(Boolean).join("、");
+  return [one(l.sharerShown || l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.shown || x.name, x.rankName, x.title))].filter(Boolean).join("、");
 }
 
 

@@ -93,8 +93,8 @@ export async function sharerProfile(db: D1Database, env: Env, name: string): Pro
  * 有手動輸入的永遠以手動為主（同一個人不同年份的教材獎銜職稱可能不同）。Amway／會員資料只放記憶體短暫快取、不寫資料庫。
  * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 limit 位會員（預設 30；課程頁「人物」清單用 100）。
  */
-export async function autoSharerInfo(db: D1Database, env: Env, names: string[], limit = 30): Promise<Map<string, { rankName: string; title: string; /** 已綁定會員（職稱一律以會員資料為準，杜杜龍 2026-12-10）。 */ linked?: boolean }>> {
-  const out = new Map<string, { rankName: string; title: string; linked?: boolean }>();
+export async function autoSharerInfo(db: D1Database, env: Env, names: string[], limit = 30): Promise<Map<string, { rankName: string; title: string; /** 已綁定會員（職稱一律以會員資料為準，杜杜龍 2026-12-10）。 */ linked?: boolean; /** 非會員上台者在預設基本資料填的真實姓名：教材上顯示它（杜杜龍 2026-12-10）。 */ legal?: string }>> {
+  const out = new Map<string, { rankName: string; title: string; linked?: boolean; legal?: string }>();
   const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
   if (!keys.length) return out;
   // 綁定表很小：整張讀出來再比對（D1 一次最多 100 個參數，名字多時不能用 IN）。
@@ -110,7 +110,8 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
       for (const [k, d] of defs) {
         const rankName = d.nonAmway || d.rank === "none" ? "" : (rankMap.get(d.rank)?.name ?? "");
         const title = d.title.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean).join("、");
-        if (rankName || title) out.set(k, { rankName, title });
+        const legal = d.legal.trim();
+        if (rankName || title || legal) out.set(k, { rankName, title, ...(legal ? { legal } : {}) });
       }
     }
   }
