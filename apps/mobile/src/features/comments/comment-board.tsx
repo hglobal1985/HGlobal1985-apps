@@ -356,7 +356,8 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           <AppText variant="caption" tone="muted" numberOfLines={1} style={{ marginLeft: 4, marginRight: 2, flexShrink: 1 }}>
             {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
           </AppText>
-          {onMore ? <Act label="⋯" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
+          {/* 「更多」鈕改成旗子圖案（杜杜龍 2026-12-10 從 20 種選第 16 號）。 */}
+          {onMore ? <Act label="" icon="flag-outline" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
         </View>
       </View>
     </View>
@@ -421,13 +422,14 @@ function LikeAct({ cm }: { cm: CourseComment }) {
 }
 
 /** 小字操作鈕（字小、但按得到的範圍有 44 高）。 */
-function Act({ label, a11y, danger, onPress }: { label: string; a11y?: string; danger?: boolean; onPress: () => void }) {
+function Act({ label, icon, a11y, danger, onPress }: { label: string; icon?: keyof typeof Ionicons.glyphMap; a11y?: string; danger?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={a11y ?? label} hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={onPress} style={({ pressed }) => [styles.act, pressed && { opacity: 0.6 }]}>
-      <AppText variant="caption" style={{ fontWeight: "800", color: danger ? c.danger : c.textMuted }}>
+      {icon ? <Ionicons name={icon} size={17} color={danger ? c.danger : c.textMuted} /> : null}
+      {label ? <AppText variant="caption" style={{ fontWeight: "800", color: danger ? c.danger : c.textMuted }}>
         {label}
-      </AppText>
+      </AppText> : null}
     </Pressable>
   );
 }
