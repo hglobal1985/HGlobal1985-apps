@@ -53,7 +53,7 @@ export function MePage() {
     isWeb && features.library && { key: "bookcase", label: "我的書櫃", icon: "library-outline", note: lib.data ? (lib.data.library ? "已開通" : "未解鎖") : "" },
     { key: "learning", label: "學習中", icon: "play-circle-outline", note: n(learning.data ? learning.counts.learning : undefined, "門") },
     features.meFinished && { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data && learning.idx.ready ? learning.counts.doneLessons : undefined, "堂") },
-    { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") },
+    { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.courses ?? 0) : undefined, "門") }, // 和課程頁「我的上台」同一個數字（幾門課，杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
   ].filter((t): t is MeTile => !!t);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";

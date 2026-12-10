@@ -8,6 +8,13 @@ import type { SharerPhoto, SharerPhotoItem } from "../contract.ts";
 /** 分享者名字的比對鍵：去掉所有空白、轉小寫（「余 鴻」＝「余鴻」）。 */
 export const nameKey = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
 
+/**
+ * 「上台」算哪些教材（杜杜龍 2026-12-10：「我」頁上台與課程頁「我的上台」兩邊要同步）：章節，或不是試看片段的其他教材。
+ * 「我」頁上台（GET /people 的 sharer）與課程頁「我的上台」（GET /my/success-path）一律用這一份判斷，不可各寫一份。
+ */
+export const stageLessonSql = (a: string) => `(${a}.kind = 'chapter' OR (${a}.kind = 'material' AND ${a}.media_type <> 'demo'))`;
+export const isStageLesson = (r: { kind: string; media_type: string }) => r.kind === "chapter" || (r.kind === "material" && r.media_type !== "demo");
+
 /** 所有課程裡出現過的分享者（主分享者＋其他分享者）：名字鍵 → { 顯示名, 出現在哪些課程與幾堂 }。 */
 export async function sharerIndex(db: D1Database): Promise<Map<string, { name: string; courses: Set<string>; lessons: number }>> {
   const { results } = await db.prepare("SELECT course_id, sharer, extra_sharers FROM lessons WHERE sharer <> '' OR extra_sharers <> '[]'").all<{ course_id: string; sharer: string; extra_sharers: string }>();

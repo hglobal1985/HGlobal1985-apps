@@ -3,7 +3,7 @@ import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBad
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo } from "../core/sharers.ts";
+import { autoSharerInfo, isStageLesson, stageLessonSql } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import { isTextAvatar } from "../core/text-avatar.ts";
@@ -113,7 +113,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const pubUrl = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v ?? 0}` : null);
       const rows = (
         await ctx.db
-          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, l.duration_minutes AS minutes, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer, ${lessonMarkColsSql("l", "c")} FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, l.duration_minutes AS minutes, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer, ${lessonMarkColsSql("l", "c")} FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND ${stageLessonSql("l")} AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
           .bind(...scopeArgs)
           .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null; minutes: number | null; coverKey: string | null; coverVer: number | null } & LessonMarkRow>()
       ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
@@ -513,11 +513,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 資料庫來回趟數（2026-12-08 深度健康檢查，平均 850ms）：綁定名字只查一次；有綁定時，分享者索引與課程清單同時查（原本一個等一個，還重複查了綁定表）。
       const keys = new Set((await ctx.db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(s.sub).all<{ name_key: string }>()).results.map((r) => r.name_key));
       if (!keys.size) return { courses: [] };
-      const [idx, everyCourse] = await Promise.all([sharerIndex(ctx.db), listCourses(ctx, false)]);
-      const ids = new Set<string>();
-      for (const k of keys) for (const id of idx.get(k)?.courses ?? []) ids.add(id);
+      // 哪幾門課＝本人上台過「上台教材」（stageLessonSql，和「我」頁上台同一份判斷，杜杜龍 2026-12-10 兩邊同步）的課。
+      const isMine = (r: { sharer: string; extra_sharers: string }) => [r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)].some((n) => n.trim() && keys.has(nameKey(n)));
+      const [shared, everyCourse] = await Promise.all([
+        ctx.db.prepare(`SELECT l.course_id, l.sharer, l.extra_sharers FROM lessons l WHERE (l.sharer <> '' OR l.extra_sharers <> '[]') AND ${stageLessonSql("l")}`).all<{ course_id: string; sharer: string; extra_sharers: string }>(),
+        listCourses(ctx, false),
+      ]);
+      const ids = new Set(shared.results.filter(isMine).map((r) => r.course_id));
       if (!ids.size) return { courses: [] };
-      const all = everyCourse.filter((c) => ids.has(c.id));
+      // 和「我」頁上台一樣只列已上架、不是私密連結的課（私密連結不出現在前台任何清單）。
+      const all = everyCourse.filter((c) => ids.has(c.id) && c.status === "published" && c.viewScope !== "link_login" && c.viewScope !== "link_guest");
       // 每門課附上「他分享的第一堂」所在的區塊編號（shareBlock）與那一堂的編號（shareLesson）：前端點卡片直接跳到那一堂，
       // 只把那一列教材標成金色（杜杜龍 2026-12-05：不要框整個區塊）。
       const blockOf = new Map<string, string>();
@@ -525,14 +530,13 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (all.length) {
         const mark = all.map(() => "?").join(",");
         const { results } = await ctx.db
-          .prepare(`SELECT id, course_id, kind, sharer, extra_sharers FROM lessons WHERE course_id IN (${mark}) ORDER BY course_id, position`)
+          .prepare(`SELECT id, course_id, kind, media_type, sharer, extra_sharers FROM lessons WHERE course_id IN (${mark}) ORDER BY course_id, position`)
           .bind(...all.map((c) => c.id))
-          .all<{ id: string; course_id: string; kind: string; sharer: string; extra_sharers: string }>();
+          .all<{ id: string; course_id: string; kind: string; media_type: string; sharer: string; extra_sharers: string }>();
         const head = new Map<string, string>();
         for (const r of results) {
           if (r.kind === "section") head.set(r.course_id, r.id);
-          if (lessonOf.has(r.course_id) || r.kind === "section") continue;
-          if (![r.sharer, ...parseExtraSharers(r.extra_sharers).map((x) => x.name)].some((n) => n.trim() && keys.has(nameKey(n)))) continue;
+          if (lessonOf.has(r.course_id) || !isStageLesson(r) || !isMine(r)) continue;
           lessonOf.set(r.course_id, r.id);
           if (head.has(r.course_id)) blockOf.set(r.course_id, head.get(r.course_id)!);
         }

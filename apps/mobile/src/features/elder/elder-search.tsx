@@ -29,7 +29,7 @@ import type { ChapterItem } from "@/features/courses/chapter-list";
 import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
 import { onHomeReset } from "@/lib/home-reset";
-import { byRecentOpen } from "@/lib/course-opens";
+import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { useVoice } from "./use-voice";
@@ -37,9 +37,9 @@ import { useVoice } from "./use-voice";
 /** 「繼續上課」：最近學過、還沒學完的課（都學完就拿最近學的那一門）。 */
 function lastCourse(courses: CourseSummary[]): CourseSummary | null {
   const learning = courses
-    .filter((x) => !x.isList && (x.enrollment === "opened" || x.started) && !x.hiddenFromLearning)
+    .filter(inLearning) // 「學習中」同一份判斷（lib/course-opens.ts，純教材播放過也算，杜杜龍 2026-12-10）
     .sort(byRecentOpen); // 最近一次開啟的優先（打開課程頁也算，杜杜龍 2026-12-10）
-  return learning.find((x) => x.completedLessons < x.lessonCount) ?? learning[0] ?? null;
+  return learning.find(stillLearning) ?? learning[0] ?? null;
 }
 
 /**
