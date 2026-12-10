@@ -2,7 +2,7 @@ import { useFeature } from "@/lib/app-mode";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type CourseComment } from "@/api/client";
 import { centerTitle } from "@/features/format";
@@ -429,7 +429,8 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   const { c } = useTheme();
   // 點「@名字」不直接跳頁（杜杜龍 2026-12-10：避免誤觸離開畫面）：先在留言下面冒「認識他」膠囊（AskChip），按了才到那位分享者的個人頁。
   const ask = useAskChip();
-  const [who, setWho] = useState("");
+  // 點到的是第幾段（同一個名字出現兩次時，膠囊只冒在點的那一個右邊）。
+  const [at, setAt] = useState(-1);
   const names = [...new Set(cm.mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length);
   if (!names.length)
     return (
@@ -438,31 +439,31 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
       </AppText>
     );
   const parts = cm.body.split(new RegExp(`([@＠](?:${names.map(escapeRe).join("|")}))`, "g"));
-  const tap = (name: string) => {
-    if (ask.open && who === name) return ask.close();
-    setWho(name);
+  const tap = (i: number) => {
+    if (ask.open && at === i) return ask.close();
+    setAt(i);
     if (!ask.open) ask.toggle();
   };
+  // 「認識他」膠囊直接冒在被點的名字右手邊（杜杜龍 2026-12-10：和課程＞列表分享者同一個做法，不另起一行、不重複名字）。
   return (
-    <View>
-      <AppText variant="callout" numberOfLines={lines}>
-        {parts.map((p, i) =>
-          i % 2 === 1 ? (
-            <Text key={i} accessibilityRole="button" accessibilityLabel={`${p.slice(1)}，點一下顯示「認識他」`} onPress={() => tap(p.slice(1))} style={{ color: c.accentText, fontWeight: "800" }}>
+    <AppText variant="callout" numberOfLines={lines}>
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <Fragment key={i}>
+            <Text accessibilityRole="button" accessibilityLabel={`${p.slice(1)}，點一下顯示「認識他」`} onPress={() => tap(i)} style={{ color: c.accentText, fontWeight: "800" }}>
               {p}
             </Text>
-          ) : (
-            p
-          ),
-        )}
-      </AppText>
-      {ask.open && who ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>{`@${who}`}</AppText>
-          <AskChip icon="eye-outline" label="認識他" a11y={`認識${who}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who)}`); }} />
-        </View>
-      ) : null}
-    </View>
+            {ask.open && at === i ? (
+              <View style={{ marginLeft: 4, transform: [{ translateY: 3 }] }}>
+                <AskChip icon="eye-outline" label="認識他" a11y={`認識${p.slice(1)}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(p.slice(1))}`); }} />
+              </View>
+            ) : null}
+          </Fragment>
+        ) : (
+          p
+        ),
+      )}
+    </AppText>
   );
 }
 
