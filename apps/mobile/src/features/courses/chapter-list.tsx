@@ -33,7 +33,7 @@ export function ChapterList({ items }: { items: ChapterItem[] }) {
       <View nativeID="chapter-list-top" />
       {pg.shown.length ? <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
       {pg.shown.map(({ lesson, course, locked }, i) => {
-        const who = sharerLine({ sharer: lesson.sharer, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle, extraSharers: lesson.extraSharers });
+        const who = sharerLine({ sharer: lesson.sharer, sharerShown: lesson.sharerShown, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle, extraSharers: lesson.extraSharers });
         const date = lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
         return (
           <Pressable

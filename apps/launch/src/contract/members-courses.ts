@@ -288,6 +288,8 @@ export type Lesson = {
   eventDate: string | null;
   /** 這一堂的分享者（沒有填為空字串）。 */
   sharer: string;
+  /** 非會員上台者的真實姓名（預設基本資料）：前台顯示它，連結與編輯仍用 sharer（杜杜龍 2026-12-10）。 */
+  sharerShown?: string;
   /** 分享者的獎銜（中央獎銜代碼）與顯示名稱、職稱。 */
   sharerRank: string;
   sharerRankName: string;
@@ -296,7 +298,7 @@ export type Lesson = {
   autoTitle?: string;
   sharerTitle: string;
   /** 其他分享者（第 2～5 位；每位姓名、獎銜、職稱一組）。 */
-  extraSharers?: { name: string; rank: string; rankName: string; title: string }[];
+  extraSharers?: { name: string; rank: string; rankName: string; title: string; /** 真實姓名（同 sharerShown）。 */ shown?: string }[];
   /** 內容已準備好（已上傳影片／音檔或設定好來源）；false＝敬請期待。 */
   ready: boolean;
   /** 時間軸分段（秒）：同一支影片切成多堂時使用；null 表示從頭／播到結束。 */

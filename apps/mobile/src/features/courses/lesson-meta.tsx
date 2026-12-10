@@ -11,6 +11,8 @@ import { MetaLine } from "./compact-row";
 export type LessonMetaData = {
   eventDate?: string | null;
   sharer?: string;
+  /** 非會員上台者的真實姓名（顯示用，杜杜龍 2026-12-10）。 */
+  sharerShown?: string;
   sharerRankName?: string;
   sharerTitle?: string;
   /** 已綁定會員、教材沒手動填時自動顯示的中央資料（手動優先）。 */
@@ -20,5 +22,5 @@ export type LessonMetaData = {
 };
 
 export function LessonMetaLine({ lesson, showDate, text }: { lesson: LessonMetaData; /** 這個教材所屬課程是否開了「教材列顯示活動日期」。 */ showDate?: boolean; /** 其他說明文字（例如「敬請期待」「連結類型」）。 */ text?: string }) {
-  return <MetaLine date={showDate && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={sharerList({ sharer: lesson.sharer ?? "", sharerRankName: lesson.sharerRankName || lesson.autoRankName || "", sharerTitle: lesson.sharerTitle || lesson.autoTitle || "", extraSharers: lesson.extraSharers })} />;
+  return <MetaLine date={showDate && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={text || undefined} sharers={sharerList({ sharer: lesson.sharer ?? "", sharerShown: lesson.sharerShown, sharerRankName: lesson.sharerRankName || lesson.autoRankName || "", sharerTitle: lesson.sharerTitle || lesson.autoTitle || "", extraSharers: lesson.extraSharers })} />;
 }
