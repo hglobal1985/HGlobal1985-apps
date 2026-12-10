@@ -59,6 +59,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
   const [rowW, setRowW] = useState(0);
+  const [nameNat, setNameNat] = useState(0); // 名字在原本字級（25）時的實際寬度（看不見的量尺量出來）
   // 每一頁的資訊卡都一樣寬（杜杜龍 2026-12-10：首頁和「我」頁的獎銜一邊 2 行一邊 3 行）：首頁左右留白 12、其他頁 16，
   // 差 8 點就讓獎銜的折行判斷不同。資訊卡最寬＝螢幕寬扣掉標準留白（lay.gutter）、最多 560，不跟著外框變，哪一頁算出來都一樣。
   const lay = useLayout();
@@ -112,13 +113,17 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const badgeColW = member.rankBadge ? Math.max(badgeBox(member.rankBadgeArt).w, BADGE_COL) : 0;
   const textW = rowW ? rowW - av - badgeColW - space.md * (member.rankBadge ? 2 : 1) : 0;
   // 名字強制一行、完整顯示不出現「…」也不折行（杜杜龍 2026-12-10）：放不下就自動縮小字級；獎銜框放不下就換到下一行。
-  const nameFs = textW ? Math.min(NAME_FS, Math.floor((textW - 2) / (widthEm(shownName) * k))) : NAME_FS;
-  const nameW = widthEm(shownName) * nameFs * k;
+  // 2026-12-10 再調：用字數估寬度會高估英文字寬，名字縮太小、結尾離獎章太遠；改成實際量名字在 25 號字時的寬度（nameNat），照比例縮到剛好塞滿。
+  const estFs = textW ? Math.min(NAME_FS, Math.floor((textW - 2) / (widthEm(shownName) * k))) : NAME_FS;
+  const nameFs = textW && nameNat ? Math.min(NAME_FS, Math.floor(((NAME_FS * (textW - 2)) / nameNat) * 10) / 10) : estFs;
+  const nameW = nameNat ? (nameNat * nameFs) / NAME_FS : widthEm(shownName) * nameFs * k;
   const rankPad = fs(8) * 2 + 2;
   const rankAvail = textW ? Math.floor(textW - nameW - space.sm - rankPad) : 0;
   const rankFit = (() => {
     const t = member.rankLabel ?? "";
     if (!t || !rankAvail) return { size: fs(14), lines: 1 };
+    // 名字佔滿整行、獎銜框換到下一行時，框有整行可用：維持原本字級一行（杜杜龍 2026-12-10）。
+    if (rankAvail < widthEm("創辦") * fs(10) * k) return { size: fs(14), lines: 1 };
     // 每行平均字數的寬度放得下才算（框寬就是照這個設，所以折出來剛好是這幾行）。
     const em = widthEm(t);
     const fits = (f: number, lines: number) => Math.ceil(em / lines) * fs(f) * k <= rankAvail;
@@ -184,7 +189,16 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
           <AppText variant="callout" numberOfLines={1} ellipsizeMode="clip" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: nameFs, lineHeight: Math.max(RANK_BOX_H, Math.round(nameFs * 1.25)) }}>
             {shownName}
           </AppText>
-          {rankTag}
+          {/* 獎銜框換到名字下一行時置中（杜杜龍 2026-12-10）。 */}
+          {rankOwnLine && rankTag ? <View style={{ width: "100%", alignItems: "center" }}>{rankTag}</View> : rankTag}
+        </View>
+        {/* 看不見的量尺：量名字在原本字級時的實際寬度，用來把名字縮到剛好塞滿一行。 */}
+        <View pointerEvents="none" aria-hidden style={styles.ruler}>
+          <View style={{ alignSelf: "flex-start" }} onLayout={(e) => setNameNat(Math.ceil(e.nativeEvent.layout.width))}>
+            <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", fontSize: NAME_FS, lineHeight: Math.round(NAME_FS * 1.25) }}>
+              {shownName}
+            </AppText>
+          </View>
         </View>
         {infoText}
       </Pressable>
@@ -203,6 +217,7 @@ const styles = StyleSheet.create({
   // 頭像＋文字＋獎章作為一組、整組置中（杜杜龍 2026-12-07），跟下方職務標籤同一條中線。
   who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
   textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
+  ruler: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
   rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
