@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { radius, space } from "@/theme/tokens";
+import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, NARROW, narrowDate } from "@/ui";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { fadedStyle } from "@/ui/fade-style";
@@ -48,7 +48,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
  * 第二行：日期膠囊＋文字（沒有日期也沒有文字就不顯示）。
  * 用橫排 View（不是同一段文字裡塞小字膠囊）：混用不同字級的行內文字會讓整行基線上下偏移，造成標題上方的行距比下方大（杜杜龍 2026-11-21 回報）。
  */
-export function MetaLine({ date, text, sharers }: { date?: string; text?: string; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; detail: string }[] }) {
+export function MetaLine({ date, text, sharers }: { date?: string; text?: string; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; rank: string; title: string; detail: string }[] }) {
   const { c } = useTheme();
   if (!date && !text && !sharers?.length) return null;
   return (
@@ -125,6 +125,7 @@ const styles = StyleSheet.create({
   tight: { lineHeight: 20 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6, height: 18 },
   metaText: { lineHeight: 18 },
+  measure: { position: "absolute", left: 0, top: 0, width: 2000, flexDirection: "row", opacity: 0 },
   chip: { height: 17, paddingHorizontal: 5, borderRadius: 9, justifyContent: "center" },
   chipText: { fontSize: 12, lineHeight: 17, fontWeight: "700" },
   section: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: -space.sm, paddingVertical: 6, paddingLeft: 16, paddingRight: space.sm, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
@@ -137,19 +138,41 @@ const styles = StyleSheet.create({
  * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
-function SharerLine({ x }: { x: { name: string; detail: string } }) {
+function SharerLine({ x }: { x: { name: string; rank: string; title: string } }) {
   const { c } = useTheme();
   const ask = useAskChip();
+  // 姓名、獎銜、職稱強制一列（杜杜龍 2026-12-10）：放不下時只縮小「職稱」的字（姓名、獎銜不縮），縮到剛好塞進這一列；最小 9，再不夠才「…」。
+  const [room, setRoom] = useState(0); // 職稱能用的寬度
+  const [need, setNeed] = useState(0); // 職稱用原本字級要多寬
+  const base = typo.callout.fontSize;
+  const size = room > 0 && need > room ? Math.max(9, Math.floor(((base * room) / need) * 10) / 10) : base;
+  const head = x.name ? (
+    <Text accessibilityRole="button" suppressHighlighting onPress={ask.toggle} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
+  ) : null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4 }}>
-      {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）；一位或多位都一樣：不截斷，太長就換行（以「高雄場」為模板）。 */}
-      <AppText variant="callout" tone="muted" style={styles.metaText}>
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）。 */}
+      <AppText variant="callout" tone="muted" style={[styles.metaText, { marginRight: 4 }]}>
         ·
       </AppText>
-      <AppText variant="callout" tone="muted" style={[styles.metaText, { flexShrink: 1 }]}>
-        <Text accessibilityRole="button" suppressHighlighting onPress={x.name ? ask.toggle : undefined} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
-        {x.detail ? `·${x.detail}` : ""}
+      <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
+        {head}
+        {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
+        {x.title ? "·" : ""}
       </AppText>
+      {x.title ? (
+        <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { fontSize: size }]}>
+            {x.title}
+          </AppText>
+          {/* 量職稱原本字級的寬度（看不到、不佔位置）。 */}
+          <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <AppText variant="callout" numberOfLines={1} style={styles.metaText} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
+              {x.title}
+            </AppText>
+          </View>
+        </View>
+      ) : null}
       {ask.open ? (
         <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
       ) : null}
