@@ -12,12 +12,15 @@ export async function youtubeFrame(env: Env, videoId: string, second: number, sh
   // shared：一次擷取好幾張時共用同一個瀏覽器（影片固定縮圖的排程，lesson-frames.ts），由呼叫的人負責關閉。
   const browser = shared?.browser ?? (await puppeteer.launch(env.BROWSER as never));
   if (shared && !shared.browser) shared.browser = browser;
-  const page = await browser.newPage();
+  // 每張都用全新的獨立環境（不共用 YouTube 的記錄）：2026-12-10 實測同一個瀏覽器接著抓同一支影片的下一個時間點會卡住。
+  const ctx = shared ? await browser.createBrowserContext() : null;
+  const page = ctx ? await ctx.newPage() : await browser.newPage();
   try {
     await page.setViewport({ width: 1280, height: 720 });
     // YouTube 要知道是從哪個網站嵌入（沒有會顯示錯誤 153）
     await page.setExtraHTTPHeaders({ Referer: "https://learn.hglobal1985.com/" });
-    const url = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?start=${Math.floor(second)}&autoplay=1&mute=1&controls=0&playsinline=1&rel=0&cc_load_policy=0&iv_load_policy=3`;
+    // 用 YouTube「觀看頁」帶開始秒數（2026-12-10 實測：直播回放這類長影片在嵌入播放器裡從中間開始或跳轉都會卡住、一直讀不到畫面，觀看頁 2～5 秒就載入且畫質較高）。
+    const url = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&t=${Math.floor(second)}s`;
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20_000 });
     const data = (await page.evaluate(async (t: number) => {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,7 +55,7 @@ export async function youtubeFrame(env: Env, videoId: string, second: number, sh
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   } finally {
-    if (shared) await page.close().catch(() => undefined);
+    if (ctx) await ctx.close().catch(() => undefined);
     else await browser.close().catch(() => undefined);
   }
 }
