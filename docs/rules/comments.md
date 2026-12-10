@@ -19,6 +19,8 @@
   - 被回覆的那則留言的作者。
   - 同一個人只通知一次、不通知自己。連結＝`/comments/課程編號?focus=留言編號`（完整留言頁，那一則淡綠底強調並捲到畫面中間）。
 - **頭像**＝本站記的最新頭像（`member_profiles`），自己用登入資料（剛換的頭像馬上看得到）；**獎銜、中心**向中央會員系統整批讀，**只放記憶體快取、不存資料庫**（遵守「其餘 Amway 資料不得保存」）；讀不到就不顯示，留言照樣出現。
+- **自己的獎銜也向中央查**（杜杜龍 2026-12-10 回報自己的留言只有中心、少了獎銜）：登入資料常常沒帶獎銜名稱，所以 `authorInfo` 對自己和別人一樣用 `lookupSharerRank` 查；自己的中心仍用登入資料。
+- **留言者是分享者**（杜杜龍 2026-12-10）：`sharer_links` 綁定的會員，`GET` 多帶 `authorSharer`（分享者名字，`sharerNamesOf`）；畫面點名字冒出「認識他」小膠囊（`AskChip`，和課程清單分享者同一個），按了到 `/people?name=分享者名字`。沒綁定的名字不能點。
 - 測試：`apps/launch/tests/comments.test.ts`。
 
 ## 畫面（`apps/mobile/src/features/comments/comment-board.tsx`）

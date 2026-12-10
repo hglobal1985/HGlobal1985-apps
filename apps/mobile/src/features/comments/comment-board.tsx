@@ -29,6 +29,7 @@ import { usePlayer } from "@/features/player/use-player";
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
  * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），送出時自動一起存那一堂（輸入框下方不顯示「附上影片」字樣，杜杜龍 2026-12-10）；
  * 留言的「X 分鐘前」上面用同樣大小的小字顯示那一堂，點名稱旁邊冒出「看影片」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
+ * 留言者是分享者（sharer_links 綁定，杜杜龍 2026-12-10）：點名字冒出「認識他」小膠囊，按了到那位分享者的個人頁；名字旁小字＝獎銜・中心。
  * 訪客（杜杜龍 2026-12-10「全站頁面的留言板全開放，訪客也可以留言，不需審查」）：沒登入也看得到、可以留言與回覆，稱呼選填（記在這台裝置，不填＝「訪客」），
  * 名字後面標「（訪客）」；自己的留言可以編輯、刪除（靠 api/client.ts 的訪客編號認人）；檢舉、封鎖要登入，所以訪客不顯示「⋯」。
  * 至尊模式不顯示（lib/app-mode.tsx）。
@@ -296,6 +297,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
 function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  const know = useAskChip();
   const meta = [cm.authorRank, cm.authorCenter ? centerTitle(cm.authorCenter) : ""].filter(Boolean).join("・");
   const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
   return (
@@ -303,11 +305,24 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
       <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.nameLine}>
-          <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
-            {cm.authorName}
-            {cm.guest ? "（訪客）" : ""}
-            {cm.mine ? "（我）" : ""}
-          </AppText>
+          {cm.authorSharer ? (
+            // 留言者是分享者（杜杜龍 2026-12-10）：點名字冒出「認識他」（和課程清單分享者同一個 AskChip），按了到那位分享者的個人頁。
+            <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle} style={{ flexShrink: 1 }}>
+              <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
+                {cm.authorName}
+                {cm.mine ? "（我）" : ""}
+              </AppText>
+            </Pressable>
+          ) : (
+            <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
+              {cm.authorName}
+              {cm.guest ? "（訪客）" : ""}
+              {cm.mine ? "（我）" : ""}
+            </AppText>
+          )}
+          {cm.authorSharer && know.open ? (
+            <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
+          ) : null}
           {meta ? (
             <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
               {meta}

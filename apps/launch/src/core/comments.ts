@@ -92,13 +92,26 @@ export async function canModerateCourse(ctx: Ctx, courseId: string): Promise<boo
 export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): Promise<Map<string, { rank: string; center: string }>> {
   const secret = ctx.env.CENTRAL_SERVICE_SECRET;
   // 訪客的留言沒有獎銜、中心，不向中央查。
-  const others = [...new Set(subs)].filter((x) => x !== s?.sub && !isGuestSub(x));
+  const members = [...new Set(subs)].filter((x) => !isGuestSub(x));
+  const others = members.filter((x) => x !== s?.sub);
   const out = new Map<string, { rank: string; center: string }>();
   if (s) out.set(s.sub, { rank: s.kind === "central" ? (s.rankLabel ?? "") : "", center: s.center?.label ?? "" });
-  if (!others.length || !secret) return out;
-  const [centers] = await Promise.all([lookupCenterLabels(secret, others).catch(() => new Map<string, string>()), prefetchMemberFields(secret, others, ["rank"]).catch(() => undefined)]);
-  const ranks = await Promise.all(others.map(async (sub) => [sub, (await lookupSharerRank(secret, sub).catch(() => null))?.rankLabel ?? ""] as const));
-  for (const [sub, rank] of ranks) out.set(sub, { rank, center: centers.get(sub) ?? "" });
+  // 自己的獎銜：登入資料裡常常沒帶獎銜名稱（杜杜龍 2026-12-10 回報自己的留言少了獎銜），和別人一樣向中央查。
+  const needRank = members.filter((x) => !(x === s?.sub && out.get(x)?.rank));
+  if (!needRank.length || !secret) return out;
+  const [centers] = await Promise.all([others.length ? lookupCenterLabels(secret, others).catch(() => new Map<string, string>()) : new Map<string, string>(), prefetchMemberFields(secret, needRank, ["rank"]).catch(() => undefined)]);
+  const ranks = await Promise.all(needRank.map(async (sub) => [sub, (await lookupSharerRank(secret, sub).catch(() => null))?.rankLabel ?? ""] as const));
+  for (const [sub, rank] of ranks) out.set(sub, { rank: rank || out.get(sub)?.rank || "", center: sub === s?.sub ? (out.get(sub)?.center ?? "") : (centers.get(sub) ?? "") });
+  return out;
+}
+
+/** 留言者是不是分享者（杜杜龍 2026-12-10：分享者的名字點了冒出「認識他」）：sharer_links 綁定的分享者名字（會員編號 → 分享者名字）。 */
+export async function sharerNamesOf(db: D1Database, subs: string[]): Promise<Map<string, string>> {
+  const list = [...new Set(subs)].filter((x) => x && !isGuestSub(x));
+  if (!list.length) return new Map();
+  const { results } = await db.prepare(`SELECT member_sub, sharer_name FROM sharer_links WHERE member_sub IN (${list.map(() => "?").join(",")}) ORDER BY created_at`).bind(...list).all<{ member_sub: string; sharer_name: string }>();
+  const out = new Map<string, string>();
+  for (const r of results) if (!out.has(r.member_sub) && r.sharer_name.trim()) out.set(r.member_sub, r.sharer_name.trim());
   return out;
 }
 

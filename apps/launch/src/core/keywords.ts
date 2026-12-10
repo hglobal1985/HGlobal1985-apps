@@ -15,7 +15,7 @@ import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
 import { nameKey as sharerKey } from "./sharers.ts";
-import { authorInfo, canModerateCourse, isGuestSub, parseMentions, viewerSub } from "./comments.ts";
+import { authorInfo, canModerateCourse, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "./comments.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -464,7 +464,7 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
 // ---------- 課程留言板 ----------
 
 export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null };
-export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { rank: string; center: string }; moderator?: boolean }): CourseComment => ({
+export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { rank: string; center: string }; moderator?: boolean; sharer?: string }): CourseComment => ({
   id: r.id,
   courseId: r.course_id,
   authorName: r.member_name,
@@ -480,6 +480,7 @@ export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { 
   ...(r.lesson_id && r.lesson_title ? { lessonId: r.lesson_id, lessonTitle: r.lesson_title } : {}),
   ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
   ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),
+  ...(extra?.sharer ? { authorSharer: extra.sharer } : {}),
   ...(extra ? { canEdit: !!s.sub && r.member_sub === s.sub, canDelete: (!!s.sub && r.member_sub === s.sub) || !!extra.moderator } : {}),
   ...(r.reports !== undefined ? { reports: r.reports, courseTitle: r.course_title } : {}),
 });
@@ -508,11 +509,12 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
       .all<CommentRow>(),
     canModerateCourse(ctx, courseId),
   ]);
-  const info = await authorInfo(ctx, s, results.map((r) => r.member_sub));
+  const subs = results.map((r) => r.member_sub);
+  const [info, sharers] = await Promise.all([authorInfo(ctx, s, subs), sharerNamesOf(ctx.db, subs)]);
   // 留言附上的影片（杜杜龍 2026-12-10）：JOIN lessons 取現在的名稱；那一堂被刪掉就不顯示。
   // 自己的頭像用登入資料（剛換的頭像馬上看得到）。
   const myAvatar = s?.kind === "central" ? s.avatarUrl : null;
-  return results.map((r) => toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator }));
+  return results.map((r) => toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator, sharer: sharers.get(r.member_sub) }));
 }
 
 // ---------- router ----------
