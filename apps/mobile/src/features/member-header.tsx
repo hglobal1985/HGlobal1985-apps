@@ -111,7 +111,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 名字太長時，獎銜框改成最多 3 行並自動縮小字體：先算文字欄可用寬度（整列寬 − 頭像 − 獎章 − 間距），扣掉名字寬，剩下的給獎銜框。
   const badgeColW = member.rankBadge ? Math.max(badgeBox(member.rankBadgeArt).w, BADGE_COL) : 0;
   const textW = rowW ? rowW - av - badgeColW - space.md * (member.rankBadge ? 2 : 1) : 0;
-  const nameW = widthEm(shownName) * NAME_FS * k;
+  // 名字強制一行、完整顯示不出現「…」也不折行（杜杜龍 2026-12-10）：放不下就自動縮小字級；獎銜框放不下就換到下一行。
+  const nameFs = textW ? Math.min(NAME_FS, Math.floor((textW - 2) / (widthEm(shownName) * k))) : NAME_FS;
+  const nameW = widthEm(shownName) * nameFs * k;
   const rankPad = fs(8) * 2 + 2;
   const rankAvail = textW ? Math.floor(textW - nameW - space.sm - rankPad) : 0;
   const rankFit = (() => {
@@ -179,7 +181,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
           {/* 名字＝本名、粗體、字級 25（杜杜龍 2026-12-10 指定），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
-          <AppText variant="callout" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: NAME_FS, lineHeight: Math.max(RANK_BOX_H, Math.round(NAME_FS * 1.25)) }}>
+          <AppText variant="callout" numberOfLines={1} ellipsizeMode="clip" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: nameFs, lineHeight: Math.max(RANK_BOX_H, Math.round(nameFs * 1.25)) }}>
             {shownName}
           </AppText>
           {rankTag}
