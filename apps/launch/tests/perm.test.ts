@@ -57,6 +57,7 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
     ["DELETE", "/admin/page-syncs/s1", "admin/page-syncs"],
     ["PUT", "/admin/brand-logos/b1/logo", "admin/brand-logos"],
     ["GET", "/admin/thumb-badges", "admin/thumb-badges"],
+    ["GET", "/admin/cover-rules", "admin/cover-rules"],
     ["PATCH", "/admin/list-cover-bgs/gabcd", "admin/list-cover-bgs"],
     ["DELETE", "/admin/thumb/status", "admin/thumbnails"],
     ["POST", "/admin/keywords/remove", "admin/keywords"],

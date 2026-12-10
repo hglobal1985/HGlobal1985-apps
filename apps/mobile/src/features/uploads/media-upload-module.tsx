@@ -2,7 +2,8 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, type Lesson, type MediaType } from "@/api/client";
+import { api, autoFrameSecond, type Lesson, type MediaType } from "@/api/client";
+import { confirmSheet } from "@/features/confirm";
 import { LessonTranscript } from "@/features/admin/lesson-transcript";
 import { audioDuration, pickAudio, uploadPickedAudio, type PickedAudio } from "@/features/admin/audio-upload";
 import { detectYoutubeSeconds } from "@/features/admin/youtube-duration";
@@ -242,13 +243,30 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       alive = false;
     };
   }, [pickOpen, draft.kind, draft.ref, draft.audio]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 縮圖秒數（杜杜龍 2026-12-05）：「縮圖」分頁用的畫面；紅線停在喜歡的那一秒，按「使用當前封面」就記住，伺服器在背景擷取那一秒存成固定縮圖；預設＝開始時間（沒有開始時間＝第 20 秒；杜杜龍 2026-12-10）。
+  // 封面圖（杜杜龍 2026-12-10 三個順位，設定頁「影片封面規則」可以檢視）：
+  // 1. 紅線停在喜歡的畫面按「設為封面圖」＝記住這一秒（縮圖秒數），伺服器在背景擷取那一格存成固定封面（YouTube、Mux 都可以）；
+  // 2. 沒指定＝系統自動抓「開始時間＋20 秒」那一格；3. 還沒抓好或抓不到＝影片連結自己的預設縮圖。
   const [thumbSec, setThumbSec] = useState<number | null>(lesson?.thumbSecond ?? null);
-  const saveThumb = (sec: number | null) =>
-    lesson &&
-    api("PUT", `/admin/lessons/${lesson.id}/thumb-second`, { seconds: sec })
-      .then(() => (setThumbSec(sec), flashText(sec === null ? "已恢復預設縮圖" : `已把 ${preciseTime(sec)} 設為縮圖`)))
-      .catch((e: Error) => flashText(e.message));
+  const ownCover = !!lesson?.coverUrl && !lesson.coverAuto; // 這一堂有手動上傳的封面圖（會優先顯示）
+  const [dropOwn, setDropOwn] = useState(false);
+  const saveThumb = async (sec: number | null) => {
+    if (!lesson) return;
+    // 有上傳的封面圖時，影片畫面不會顯示出來：先問要不要移除上傳的、改用這一格（杜杜龍 2026-12-10「第一優先＝我指定的那一格」）。
+    const drop = sec !== null && ownCover && !dropOwn;
+    if (drop && !(await confirmSheet({ title: "改用這一格當封面？", message: "這一堂目前有上傳的封面圖，會優先顯示上傳的那一張。要移除上傳的封面圖、改用影片這一格嗎？", confirmLabel: "改用這一格", cancelLabel: "先不要" }))) return;
+    try {
+      if (drop) await api("DELETE", `/admin/lessons/${lesson.id}/art?part=cover`);
+      await api("PUT", `/admin/lessons/${lesson.id}/thumb-second`, { seconds: sec });
+      if (drop) setDropOwn(true);
+      setThumbSec(sec);
+      flashText(sec === null ? "已恢復自動抓圖（開始時間＋20 秒）" : `已把 ${preciseTime(sec)} 設為封面圖，約 1 分鐘內更新`);
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  const secOf = (v: number | null | "invalid") => (typeof v === "number" ? v : null); // 時間還沒填好＝當作沒填
+  const autoSec = autoFrameSecond(secOf(fromHms(draft.start)), draft.toEnd ? null : secOf(fromHms(draft.end)));
+  const coverOk = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
   const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
   return (
     <View style={{ gap: space.md }}>
@@ -266,15 +284,15 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           start={draft.start}
           end={draft.end}
           onChange={(patch) => set(patch)}
-          onUseCover={draft.kind === "mux" && lesson ? (sec) => void saveThumb(sec) : undefined}
-          coverNote={`縮圖畫面：${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的）` : "預設（開始時間那一秒；沒設開始時間＝第 20 秒）"}。把紅線停在喜歡的畫面，按「使用當前封面」。`}
+          onUseCover={coverOk ? (sec) => void saveThumb(sec) : undefined}
+          coverNote={`封面圖：${ownCover && !dropOwn ? "目前顯示上傳的封面圖（最優先）；" : ""}${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的那一格）` : `自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}。把紅線停在喜歡的畫面，按「設為封面圖」就改用那一格。`}
         />
       ) : null}
-      {draft.kind === "mux" && lesson && thumbSec != null ? <Button variant="ghost" label="縮圖恢復預設（開始時間）" onPress={() => void saveThumb(null)} /> : null}
-      {/* YouTube 沒有「使用當前封面」（杜杜龍 2026-12-08 回報找不到按鈕）：YouTube 不開放擷取影片畫面（2026-11-22 已移除 YouTube 抓封面），在同一個位置說明原因，避免以為功能壞了。 */}
-      {draft.kind === "youtube" && canPick ? (
+      {coverOk && thumbSec != null ? <Button variant="ghost" label="封面圖恢復自動（開始時間＋20 秒）" onPress={() => void saveThumb(null)} /> : null}
+      {/* 新增教材還沒存檔：沒有教材編號，存檔後再打開編輯才能「設為封面圖」。 */}
+      {(draft.kind === "mux" || draft.kind === "youtube") && !lesson && canPick ? (
         <AppText variant="caption" tone="muted">
-          YouTube 影片要換封面：用這個面板的「封面」區（上傳圖片，或按「從影片選畫面」指定影片某一秒的畫面當封面，手機、電腦都可以）。
+          封面圖：存檔後系統會自動抓「開始時間＋20 秒」那一格；想指定別的畫面，存檔後再打開編輯，在時間軸按「設為封面圖」。
         </AppText>
       ) : null}
       <TimeInput label="開始" value={draft.start} onChange={(v) => set({ start: v })} />

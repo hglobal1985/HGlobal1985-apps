@@ -586,7 +586,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       isLead: l.is_lead === 1,
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
-      // 章節／教材封面：手動上傳的優先；沒有且影片有指定開始時間＝固定縮圖（那一秒的畫面，lesson-frames.ts，杜杜龍 2026-12-10）；再沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面（Mux 由畫面另外補縮圖）。
+      // 章節／教材封面：手動上傳的優先；沒有＝固定縮圖（你指定的那一格，或自動抓的「開始時間＋20 秒」，lesson-frames.ts，杜杜龍 2026-12-10 三個順位）；再沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面（Mux 由畫面另外補縮圖）。
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : ytThumbOf(l.media_type, l.media_ref),
       ...(!linkCover.has(l.id) && ((!l.cover_key && (l.frame_key || ytThumbOf(l.media_type, l.media_ref))) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),
       ...(l.frame_key ? { frameUrl: pubUrl(l.frame_key, 0) } : {}), // 播放器載入前的背景、系統播放卡片也用這張（不管有沒有上傳封面）

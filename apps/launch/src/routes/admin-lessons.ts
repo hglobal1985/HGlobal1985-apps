@@ -8,8 +8,9 @@ import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
 import { requirePhotoEditor } from "./sharers.ts";
-import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, requireSuperAdmin, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import type { CoverRulesStatus } from "../contract.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
 const EXTRA_MAX = 20;
@@ -447,7 +448,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/admin\/lessons\/([\w-]+)\/thumb-second$/,
     async (ctx, [id]) => {
-      // 縮圖秒數（杜杜龍 2026-12-05）：記一個數字（秒，可含小數到毫秒）；null＝恢復預設（開始時間，沒有開始時間＝第 20 秒；杜杜龍 2026-12-10）。
+      // 封面圖秒數（杜杜龍 2026-12-05；2026-12-10 三個順位的第一順位）：記一個數字（秒，可含小數到毫秒）；null＝恢復自動（開始時間＋20 秒，contract 的 autoFrameSecond）。YouTube、Mux 都可以。
       // 存好後在背景擷取那一秒的畫面，存成這支影片的固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）。
       await requireLessonManager(ctx, id);
       const body = await readJson<{ seconds?: unknown }>(ctx.req);
@@ -456,6 +457,39 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       await ctx.db.prepare("UPDATE lessons SET thumb_second = ? WHERE id = ?").bind(sec === null ? null : Math.round(sec * 1000) / 1000, id).run();
       if (ctx.defer) ctx.defer(import("../lesson-frames.ts").then((m) => m.refreshFrames(ctx.env, { ids: [id] })).catch(() => undefined));
       return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/cover-rules$/,
+    async (ctx) => {
+      // 設定 › 影片封面規則（杜杜龍 2026-12-10：只能看、不能改）：三個順位的說明在畫面上，這裡回各種狀態的數量與抓不到的影片。
+      requireSuperAdmin(ctx);
+      const { FRAME_WANT: W, FRAME_SEC, parseFail } = await import("../lesson-frames.ts");
+      const VIDEO = `(${W}) IS NOT NULL`;
+      const FAIL = `substr(frame_src, 1, length(${W}) + 2) = '!' || (${W}) || '#'`; // 「!來源#時間#次數」逐字比對（影片編號的底線不能用 LIKE）
+      const [sum, fails] = await Promise.all([
+        ctx.db
+          .prepare(
+            `SELECT COUNT(*) AS total, SUM(media_type = 'youtube') AS youtube, SUM(media_type = 'mux') AS mux, SUM(cover_key IS NOT NULL) AS uploaded, SUM(thumb_second IS NOT NULL) AS picked,
+              SUM(frame_key IS NOT NULL AND frame_src = (${W})) AS ready, SUM(COALESCE(${FAIL}, 0)) AS failed, SUM(cover_key IS NULL AND frame_key IS NULL) AS fallback
+             FROM lessons WHERE ${VIDEO}`,
+          )
+          .first<Record<string, number | null>>(),
+        ctx.db
+          .prepare(`SELECT id, title, course_id, (SELECT title FROM courses WHERE courses.id = lessons.course_id) AS course_title, media_type, ${FRAME_SEC} AS sec, frame_src FROM lessons WHERE ${VIDEO} AND ${FAIL}`)
+          .all<{ id: string; title: string; course_id: string; course_title: string | null; media_type: "youtube" | "mux"; sec: number; frame_src: string }>(),
+      ]);
+      const n = (k: string) => Number(sum?.[k] ?? 0);
+      const failedList = fails.results
+        .map((r) => {
+          const f = parseFail(r.frame_src);
+          return { id: r.id, title: r.title, courseId: r.course_id, courseTitle: r.course_title ?? "", mediaType: r.media_type, second: Number(r.sec), tries: f?.n ?? 1, at: f?.at ?? 0 };
+        })
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 50);
+      const out: CoverRulesStatus = { total: n("total"), youtube: n("youtube"), mux: n("mux"), uploaded: n("uploaded"), picked: n("picked"), auto: n("total") - n("picked"), ready: n("ready"), failed: n("failed"), waiting: n("total") - n("ready") - n("failed"), fallback: n("fallback"), failedList };
+      return out;
     },
   ],
   [

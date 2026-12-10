@@ -14,6 +14,7 @@ import { indexSearchVectors } from "./semantic-search.ts";
 import { handleApi } from "./api.ts";
 import { movedCodeTarget } from "./central.ts";
 import type { Env } from "./d1.ts";
+import { FRAME_CRON } from "./contract/media-misc.ts";
 import { defaultShareMeta, resolveShareMeta, withShareMeta } from "./og.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
 import { courseReminders, flushPushes } from "./push.ts";
@@ -83,7 +84,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await pruneAuditLog(env.DB).catch((e) => console.error("audit prune", e instanceof Error ? e.message : "error")); // 稽核紀錄保存 3 個月；付費相關與留言永久保留（杜杜龍 2026-11-27）
         await runLaunchBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
         await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知保存 90 天、「新的待辦」推播列 7 天（杜杜龍 2026-12-06 通知重新規劃）
-        await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: 20, retry: true, budgetMs: 6 * 60 * 1000 })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：有指定開始時間的影片擷取那一秒的畫面存起來（杜杜龍 2026-12-10）；最慢的工作放最後、最多 6 分鐘，不拖到其他工作
+        await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: FRAME_CRON.perRun, retry: true, budgetMs: FRAME_CRON.budgetMin * 60 * 1000, stopOnFail: true })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：每支 YouTube／Mux 影片抓你指定的那一格，沒指定就抓「開始時間＋20 秒」（杜杜龍 2026-12-10 三個順位）；最慢的工作放最後、最多 6 分鐘，不拖到其他工作
       })();
       if (exec) exec.waitUntil(job);
       else await job;

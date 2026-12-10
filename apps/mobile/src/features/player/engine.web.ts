@@ -2,7 +2,7 @@ import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
 import { perfDone, perfMark } from "./perf";
-import { api, resolveUrl } from "@/api/client";
+import { api, autoFrameSecond, resolveUrl } from "@/api/client";
 import { embeddedCover } from "./audio-cover";
 import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from "./engine.types";
 
@@ -468,7 +468,7 @@ if (typeof document !== "undefined") {
 
 // ---- 通知欄／鎖定畫面（Media Session）----
 /**
- * 這一堂 Mux 影片的固定縮圖（和「縮圖」分頁同一張：管理者指定的秒數，沒指定＝起點，起點也沒有＝第 20 秒；杜杜龍 2026-12-10）。
+ * 這一堂 Mux 影片的固定縮圖（和「縮圖」分頁同一張：管理者指定的秒數，沒指定＝開始時間＋20 秒（contract 的 autoFrameSecond）；杜杜龍 2026-12-10）。
  * 伺服器已經存好固定縮圖（t.frame）就直接用；還沒存好才向伺服器要那一秒的截圖。
  * 通知欄封面與影片黑邊的模糊背景共用；同一堂只問一次伺服器。
  */
@@ -476,7 +476,7 @@ const thumbCache = new Map<string, Promise<string | null>>();
 export function lessonThumb(t: Track): Promise<string | null> {
   if (t.mode !== "video" || t.playback.kind !== "hls") return Promise.resolve(null);
   if (t.frame) return Promise.resolve(t.frame);
-  const time = t.thumbSecond ?? (t.playback.start && t.playback.start > 0 ? t.playback.start : 20);
+  const time = t.thumbSecond ?? autoFrameSecond(t.playback.start, t.playback.end);
   const k = `${t.key}|${time}`;
   let p = thumbCache.get(k);
   if (!p) {
