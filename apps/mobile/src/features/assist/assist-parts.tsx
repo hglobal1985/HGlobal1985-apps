@@ -12,3 +12,5 @@ export const scopeText = (s: { type: AssistScopeType; label: string }) => (s.typ
 export const joinedText = (iso: string | null) => (iso ? iso.slice(0, 10).replaceAll("-", "/") : "");
 /** 協助修改面板在 assist-edit.tsx（杜杜龍 2026-12-07：一頁塞完、不可上下捲動）；用到才下載（2026-12-08：兩個管理頁共用它，直接 import 會被打包進每個人都要下載的主程式）。 */
 export const AssistEditSheet = lazyPart(() => import("@/features/assist/assist-edit"), "AssistEditSheet");
+/** 非會員上台者的預設基本資料面板（杜杜龍 2026-12-10），用到才下載。 */
+export const SharerDefaultsSheet = lazyPart(() => import("@/features/assist/sharer-defaults-edit"), "SharerDefaultsSheet");

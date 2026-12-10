@@ -17,7 +17,8 @@ import { useLayout } from "@/theme/layout";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
 import { api, resolveUrl, type AssistMemberDetail } from "@/api/client";
-import { AssistEditSheet } from "@/features/assist/assist-parts";
+import { AssistEditSheet, SharerDefaultsSheet } from "@/features/assist/assist-parts";
+import type { SharerDefaultsDetail } from "@/features/assist/sharer-defaults-edit";
 import { SharerPhotoPanel } from "@/features/admin/person-photo";
 import { isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
@@ -75,6 +76,12 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(sub)}`)
       .then(setEditing)
       .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位會員的資料"));
+  // 沒綁定會員的上台者（非會員）：超級管理員點名字或獎銜＝改他的預設基本資料（杜杜龍 2026-12-10，同一個會員資料共用模組）。
+  const [sharerEdit, setSharerEdit] = useState<SharerDefaultsDetail | null>(null);
+  const openSharerEdit = (name: string) =>
+    void api<SharerDefaultsDetail>("GET", `/admin/sharers/defaults?name=${encodeURIComponent(name)}`)
+      .then(setSharerEdit)
+      .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位上台者的資料"));
   const [tab, setTab] = useState<"sharer" | "learn" | "lists" | "comments" | "badges">("sharer");
   // 網址列改成這個人的網址（會員編號或 speaker 臨時網址），不留 /people?name=…（杜杜龍 2026-12-06 回報網址不正確）。
   useEffect(() => {
@@ -119,13 +126,14 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
-      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : undefined} jobTitle={data.title} /> : null}
+      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
       {photoEdit ? (
         <BottomSheet onClose={() => (setPhotoEdit(false), reload())}>
           <SharerPhotoPanel name={data.name} />
         </BottomSheet>
       ) : null}
+      {sharerEdit ? <SharerDefaultsSheet detail={sharerEdit} avatarUrl={data.avatar ? resolveUrl(data.avatar) : null} onClose={() => setSharerEdit(null)} onSaved={() => (setSharerEdit(null), reload())} /> : null}
       {editing ? <AssistEditSheet member={editing} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
