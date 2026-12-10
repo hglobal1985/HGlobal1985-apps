@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
+import { markCourseOpened } from "@/lib/course-opens";
 import { AppText } from "@/ui";
 import { SubscribeButton, useSubscribe, type SubKind, type SubscribeProps } from "./subscribe";
 
@@ -26,6 +27,7 @@ export function useCoverStats(kind: SubKind, key: string | null, loginNext: stri
   useEffect(() => {
     setViews(null);
     if (!key) return;
+    if (kind === "course") markCourseOpened(key); // 「學習中」依最近一次開啟排序（杜杜龍 2026-12-10）
     api<{ total?: number }>("POST", VIEW_API[kind].path, VIEW_API[kind].body(key))
       .then((r) => setViews(typeof r.total === "number" ? r.total : null))
       .catch(() => undefined);

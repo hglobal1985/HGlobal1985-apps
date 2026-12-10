@@ -164,8 +164,8 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
     db.prepare("SELECT course_id, hidden FROM learning_started WHERE member_sub = ?").bind(sub),
     // 還沒看完的章節：播放到哪（比例）× 該章長度，讓進度條隨播放前進。
     db.prepare("SELECT w.course_id AS course_id, SUM(w.ratio * l.duration_minutes) AS m, SUM(w.ratio) AS n FROM lesson_watch w JOIN lessons l ON l.id = w.lesson_id AND l.kind = 'chapter' LEFT JOIN lesson_progress p ON p.lesson_id = w.lesson_id AND p.member_sub = w.member_sub WHERE w.member_sub = ? AND p.lesson_id IS NULL GROUP BY w.course_id").bind(sub),
-    // 最近一次學習時間：播放紀錄、完成章節、開始學習三者取最新。
-    db.prepare("SELECT course_id, MAX(t) AS t FROM (SELECT course_id, updated_at AS t FROM lesson_watch WHERE member_sub = ? UNION ALL SELECT course_id, completed_at FROM lesson_progress WHERE member_sub = ? UNION ALL SELECT course_id, created_at FROM learning_started WHERE member_sub = ?) GROUP BY course_id").bind(sub, sub, sub),
+    // 最近一次學習時間：打開課程頁、播放紀錄、完成章節、開始學習四者取最新（「學習中」依最近一次開啟排序，杜杜龍 2026-12-10）。
+    db.prepare("SELECT course_id, MAX(t) AS t FROM (SELECT course_id, opened_at AS t FROM course_opens WHERE member_sub = ? UNION ALL SELECT course_id, updated_at AS t FROM lesson_watch WHERE member_sub = ? UNION ALL SELECT course_id, completed_at FROM lesson_progress WHERE member_sub = ? UNION ALL SELECT course_id, created_at FROM learning_started WHERE member_sub = ?) GROUP BY course_id").bind(sub, sub, sub, sub),
   ]);
   const keys = (rows: unknown[]) => new Set((rows as { course_id: string }[]).map((r) => r.course_id));
   const sharer = await sharerCourseIds(db, sub); // 本人分享過的課程：免報名審核直接看（杜杜龍 2026-12-06）
