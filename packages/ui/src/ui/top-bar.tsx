@@ -1,7 +1,7 @@
 import { consumeFromSearch } from "@/lib/search-memory";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname } from "expo-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
@@ -20,6 +20,8 @@ import { runPageBack } from "@/lib/page-back";
  * backTo（杜杜龍 2026-11-17）：沒有上一頁可回（直接從分享網址進來）時，返回鍵要去的「上一層」頁面，例如中心主辦的課程＝該中心專屬頁。
  * 有上一頁就照常回上一頁；沒有傳 backTo 才用下面依網址判斷的預設。
  */
+const TITLE_FS = 18;
+
 export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTop, backTo, backAlways }: { title: string; onBack?: () => void; right?: ReactNode; safeTop?: boolean; shadow?: boolean; backTo?: string; /** 一律去 backTo（不管有沒有上一頁）：例如清單頁返回一定回到寰宇大學並定位到那張卡。 */ backAlways?: boolean }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -32,15 +34,21 @@ export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTo
     else router.replace((backTo ?? fallback) as never);
   });
   const top = safeTop ? insets.top : 0;
+  // 標題強制一行、完整顯示不出現「…」（杜杜龍 2026-12-10）：量出標題可用寬度，字太多就自動縮小字級（最小 11）。
+  const [titleW, setTitleW] = useState(0);
+  const units = [...title].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? (ch === " " ? 0.32 : 0.6) : 1), 0);
+  const titleFs = titleW && units ? Math.max(11, Math.min(TITLE_FS, Math.floor(((titleW - 2) / (units * 1.04)) * 10) / 10)) : TITLE_FS;
   return (
     <View style={styles.wrap} nativeID="app-top-bar">
       <View style={[styles.bar, { height: barHeight + top, paddingTop: top, backgroundColor: c.surface }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回上一頁" hitSlop={8} onPress={() => runGuarded(back)} style={styles.back}>
           <Ionicons name="arrow-back" size={26} color={c.text} />
         </Pressable>
-        <Text numberOfLines={1} accessibilityRole="header" style={[styles.title, { color: c.text }]}>
-          {title}
-        </Text>
+        <View style={styles.titleBox} onLayout={(e) => setTitleW(Math.floor(e.nativeEvent.layout.width))}>
+          <Text numberOfLines={1} ellipsizeMode="clip" accessibilityRole="header" style={[styles.title, { color: c.text, fontSize: titleFs }]}>
+            {title}
+          </Text>
+        </View>
         {right ? <View style={styles.right}>{right}</View> : null}
       </View>
       {/* 放在頁面內容裡的工具列（例如中心專屬頁）自己畫下緣陰影；全站頁面堆疊的標題列改由根版面的 TopBarShadow 統一疊上去（頁面內容會蓋住標題列本身的陰影）。 */}
@@ -95,7 +103,8 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center" },
   // 平板上圖示會被放大 1.3 倍，按鈕寬度也要跟著放大，否則箭頭會超出按鈕左緣、貼到畫面邊（杜杜龍 2026-11-26 iPad 實測）。
   back: { width: Math.round(48 * UI_SCALE), height: 48, alignItems: "center", justifyContent: "center", marginLeft: 8 },
-  title: { flex: 1, minWidth: 0, marginLeft: 4, fontSize: 18, fontWeight: "500" },
+  titleBox: { flex: 1, minWidth: 0, marginLeft: 4 },
+  title: { fontSize: TITLE_FS, fontWeight: "500" },
   right: { flexDirection: "row", alignItems: "center", paddingRight: 6 },
   btn: { minWidth: minTouch, height: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 6 },
   shadow: { position: "absolute", left: 0, right: 0, top: "100%" },
