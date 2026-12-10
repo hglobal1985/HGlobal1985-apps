@@ -48,8 +48,13 @@ export function PersonPhotoCropSheet({ title, img, crop, busy, onChange, onCance
       </View>
       <View style={styles.preview}>{preview ? <img src={preview} alt="封面預覽" style={{ width: 120, aspectRatio: "1 / 1", borderRadius: "50%" }} /> : null}</View>
       <View style={styles.buttons}>
-        <Button variant="cancel" label="取消" disabled={busy} onPress={onCancel} />
-        <Button label="儲存" icon="checkmark-outline" loading={busy} disabled={busy} onPress={onSave} />
+        {/* 比照共用編輯面板 EditSheet 的按鈕列（杜杜龍 2026-12-10）：取消在左、儲存在右，各占一半寬。 */}
+        <View style={{ flex: 1 }}>
+          <Button variant="cancel" label="取消" fullWidth disabled={busy} onPress={onCancel} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="儲存" icon="save-outline" fullWidth loading={busy} disabled={busy} onPress={onSave} />
+        </View>
       </View>
     </BottomSheet>
   );

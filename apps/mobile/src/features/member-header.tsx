@@ -9,6 +9,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { useApi } from "@/state/session";
 import { BADGE_COL, BADGE_W, RankBadge, badgeBox } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
@@ -70,8 +71,13 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const info = memberInfoLine(member, true);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
-  const face = photos?.length ? (
-    <PersonAvatar url={photos[0]!} urls={photos} size={av} name={member.name} />
+  // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
+  // 輪播不放 Google 帳號預設的大頭照（可能不是本人照片）；自己在行動大學換過的大頭照才一起輪播。
+  const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && !member.demo && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
+  const selfList = mine.length ? [...new Set([...(member.avatarChanged && member.avatarUrl ? [member.avatarUrl] : []), ...mine])] : [];
+  const rotate = photos?.length ? photos : selfList;
+  const face = rotate.length ? (
+    <PersonAvatar url={rotate[0]!} urls={rotate} size={av} name={member.name} />
   ) : member.avatarUrl && !failed ? (
       <Image source={{ uri: member.avatarUrl }} onError={setFailed} style={[styles.avatar, { width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
     ) : (

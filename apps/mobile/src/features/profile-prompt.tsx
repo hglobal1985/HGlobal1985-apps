@@ -578,8 +578,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                     </View>
                   ) : null}
                 </View>
-                {/* 「非 Amway 會員」勾勾（杜杜龍 2026-12-03，取代「我是 Amway 會員」）：預設不勾＝Amway 欄位直接顯示；勾了＝非會員，只剩真實姓名；隨時可改。取消 Amway 會讓中央把會員編號換回原本固定的那一組。 */}
-                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: stack ? FIELD_H : 28 }]}>
+                {/* 「非 Amway 會員」勾勾（杜杜龍 2026-12-03；2026-12-10 改靠右對齊，取代「我是 Amway 會員」）：預設不勾＝Amway 欄位直接顯示；勾了＝非會員，只剩真實姓名；隨時可改。取消 Amway 會讓中央把會員編號換回原本固定的那一組。 */}
+                <Pressable onPress={() => { setTick((v) => !v); setShowBad(false); setMsg(null); }} disabled={readOnly} accessibilityRole="checkbox" accessibilityState={{ checked: !amway }} style={[styles.none, { minHeight: stack ? FIELD_H : 28, alignSelf: "flex-end" }]}>
                   <Icon name={!amway ? "checkbox" : "square-outline"} size={26} color={!amway ? c.accentText : c.textMuted} />
                   <AppText style={{ fontWeight: "800" }}>非 Amway 會員</AppText>
                 </Pressable>
