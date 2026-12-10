@@ -114,7 +114,7 @@
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運（1 條）
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）
-- `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條）
+- `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條；2026-12-10 加「花園」：送花感謝、3D 範本、移除方法）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
 - `docs/rules/permissions.md`：**功能權限模組**（設定功能頁右上角「編輯」分配誰可以用；新增設定功能頁、後端網址、子分頁／標籤時必讀）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。

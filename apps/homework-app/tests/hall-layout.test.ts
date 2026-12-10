@@ -40,3 +40,18 @@ test("橫式：六顆按鈕在左側功能區內、國名在畫面內", () => {
     assert.ok(L.labelCx - L.labelW / 2 >= 0 && L.labelCx + L.labelW / 2 <= S.dw, `${w}×${h} 國名超出畫面`);
   }
 });
+
+test("橫式：加了「花園」變 7 顆時，相鄰按鈕不重疊、都在左側功能區內（2026-12-10）", () => {
+  for (const n of [6, 7]) {
+    for (const [w, h] of WIDE) {
+      const S = hallScale(w, h);
+      const L = wideLayout(w, h, S.u, 0, 0, n);
+      const pts = Array.from({ length: n }, (_, i) => wideButton(L, i, n));
+      for (let i = 1; i < n; i += 1) assert.ok(Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y) >= 72 * L.kc * 0.98, `${n} 顆 ${w}×${h} 第 ${i} 與 ${i + 1} 顆太近`);
+      for (const b of pts) {
+        assert.ok(b.y - 36 * L.kc >= L.areaTop - 1 && b.y + 46 * L.kc <= S.dh, `${n} 顆 ${w}×${h} 按鈕超出上下`);
+        assert.ok(b.x - 32 * L.kc >= 0 && b.x + 32 * L.kc <= L.leftW, `${n} 顆 ${w}×${h} 按鈕超出左側功能區`);
+      }
+    }
+  }
+});

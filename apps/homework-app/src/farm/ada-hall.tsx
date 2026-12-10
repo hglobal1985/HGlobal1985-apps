@@ -28,7 +28,7 @@ type Tab = "task" | "shop" | "book" | "rank" | "show" | "cert" | "house";
  * 按一個功能就從下面拉起面板顯示內容（面板裡才可以捲動）。
  */
 /** 一組功能鈕的順序（B 款弧形排列，杜杜龍 2026-12-02；展覽館改名「後花園」，是整頁地圖，不開視窗）。 */
-type HallKey = Exclude<Tab, "show"> | "garden";
+type HallKey = Exclude<Tab, "show"> | "garden" | "flowers"; // flowers＝花園（2026-12-10，可移除）
 
 /** 一門課程的交誼廳（網址是 `/` 或 `/<課程編號>`，見 app/[n].tsx 與 app/(tabs)/index.tsx）。 */
 
@@ -56,6 +56,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
     { key: "task", label: "任務", art: "gift", badge: farm.data?.tasks.filter((t) => t.done && !t.claimed).length },
     { key: "shop", label: "商店", icon: "shop" },
     { key: "garden", label: "後花園", icon: "garden" },
+    { key: "flowers", label: "花園", icon: "flowers" }, // 花園（杜杜龍 2026-12-10；可整包移除，見 docs/rules/homework-app.md「花園：移除方法」）
     { key: "house", label: "小屋", icon: "cabin" }, // 小屋排在後花園右邊（杜杜龍 2026-12-02）
     { key: "rank", label: "排行", art: "trophy" },
     { key: "cert", label: "證書", art: "star" },
@@ -69,7 +70,7 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   // 版面全部由 hall-layout.ts 計算（統一縮放、直式／橫式、平板；可自動測試）
   const { wide, u, dw, dh } = hallScale(box.w, box.h);
   const P = wide ? null : portraitLayout(dw, dh, u, insets.bottom);
-  const W = wide ? wideLayout(box.w, box.h, u, insets.top, insets.bottom) : null;
+  const W = wide ? wideLayout(box.w, box.h, u, insets.top, insets.bottom, buttons.length) : null;
   // 先畫出場景與按鈕，下一格再畫國旗：進交誼廳第一次不會因為一次畫太多東西而整頁空白
   const [flagsOn, setFlagsOn] = useState(false);
   const zoom = useRef(new Animated.Value(1)).current; // 國旗前進後退時，四大基石展板跟著微微放大縮小
@@ -91,7 +92,10 @@ export function CourseHall({ id: courseId, guestPanel }: { id: string | null; gu
   ) : (
     <AdaTopBar title={act0} total={act.data?.total} showTitle={false} />
   );
-  const press = (b: { key: string }) => (b.key === "garden" && !guestPanel ? router.push("/garden" as never) : guestPanel ? setPanel("switch") : setPanel(b.key as HallKey));
+  const press = (b: { key: string }) =>
+    b.key === "garden" && !guestPanel ? router.push("/garden" as never)
+    : b.key === "flowers" && !guestPanel ? router.push("/flower-garden" as never) // 花園（可移除）
+    : guestPanel ? setPanel("switch") : setPanel(b.key as HallKey);
   const common = { dw, dh, u, hud, buttons, onPress: press, onHub: () => setPanel("switch"), flagsOn, country: me?.country };
   return (
     <View style={{ flex: 1 }} onLayout={(e) => {

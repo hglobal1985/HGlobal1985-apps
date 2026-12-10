@@ -28,6 +28,9 @@ export const HOMEWORK_BACKUP_TABLES: Readonly<Record<string, readonly string[]>>
   music_tracks: ["id", "title", "r2_key", "content_type", "size", "created_by", "created_at"],
   group_rewards: ["activity_id", "rank", "cash", "gift", "sticker"],
   cosmetics: ["member_id", "item_id", "equipped", "bought_at", "x", "y", "sc"],
+  // 花園（杜杜龍 2026-12-10；移除花園時連這兩行一起刪）
+  flower_thanks: ["id", "activity_id", "from_member", "to_member", "kind", "message", "style", "day", "week", "created_at", "deleted_at", "deleted_by", "purged_at"],
+  flower_prefs: ["member_id", "activity_id", "hidden", "seen_at"],
 };
 
 /** 測試用：直接給設定（不連中央）。 */

@@ -29,6 +29,8 @@ export default {
     }
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+    // 花園 3D 頁面（2026-12-10，可移除）：要嵌在網頁版自己的花園頁裡，只開放同一個網站嵌入
+    if (path.startsWith("/flower-garden-3d/")) out.headers.set("x-frame-options", "SAMEORIGIN");
     return out;
   },
   async scheduled(_e: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {

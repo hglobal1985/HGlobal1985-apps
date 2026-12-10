@@ -23,6 +23,7 @@ import "./routes/coins.ts";
 import "./routes/gtasks.ts";
 import "./routes/music.ts";
 import "./routes/levels.ts";
+import "./routes/flower-garden.ts"; // 花園（杜杜龍 2026-12-10；可整包移除，見 docs/rules/homework-app.md「花園：移除方法」）
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
 import type { Env } from "./env.ts";
 import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, setPushSoon } from "./core.ts";

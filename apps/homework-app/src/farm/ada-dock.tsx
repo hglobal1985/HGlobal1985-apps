@@ -150,12 +150,13 @@ function track(path: string): void {
   if (trail.length > 40) trail.shift();
 }
 /** 交誼廳的網址：`/`（上次的課程）或 `/<課程編號>`；其他單一段的網址是固定頁面（我的、班主任回覆、批改分頁）。 */
-const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review|garden)$/.test(p));
+const isHallPath = (p: string): boolean => p === "/" || (/^\/[^/]+$/.test(p) && !/^\/(me|notices|review|garden|flower-garden)$/.test(p));
 /** 頁面的簡稱（四個字以內）。 */
 export function pageName(p: string): string {
   if (isHallPath(p)) return "交誼廳";
   if (p.startsWith("/activity/")) return "大花園";
   if (p === "/garden") return "後花園";
+  if (p === "/flower-garden") return "花園"; // 花園（2026-12-10，可移除）
   if (p.startsWith("/garden/")) return "他的花園";
   if (p.startsWith("/item/")) return "作業";
   if (p.startsWith("/me")) return "我的";
@@ -213,7 +214,7 @@ export function AdaDock() {
   const top = insets.top + 6;
   // 交誼廳是起點，沒有地方可以返回，所以不顯示返回鈕（杜杜龍 2026-12-02：「關閉」會誤導）
   const hall = isHallPath(path);
-  const garden = path === "/garden";
+  const garden = path === "/garden" || path === "/flower-garden"; // 花園（2026-12-10，可移除）：和後花園一樣，返回＝交誼廳、不放班主任回覆鈕
   // 會回到哪一頁：後花園地圖＝交誼廳、信箱＝按「班主任回覆」之前的那一頁、其他＝瀏覽軌跡的上一頁（沒有就回交誼廳）
   const target = garden ? "/" : path === "/notices" && mailFrom ? mailFrom : (trail[trail.length - 2] ?? "/");
   return (
