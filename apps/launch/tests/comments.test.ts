@@ -177,3 +177,27 @@ test("留言板全面開放訪客（杜杜龍 2026-12-10）：訪客可看、可
   assert.equal((await guestCall("POST", "/courses/talk/comments", "guest-zzzzzzzzzzzzzzzz", { body: "太多了" }, "9.9.9.9")).status, 429);
   assert.equal((await guestCall("POST", "/courses/talk/comments", "guest-yyyyyyyyyyyyyyyy", { body: "別的網路" }, "8.8.8.8")).status, 200);
 });
+
+test("留言按讚（杜杜龍 2026-12-10）：會員、訪客都能按讚，每人一次、可收回；刪除留言連讚一起刪", async () => {
+  const { call, login, db } = setup();
+  const env2 = { DB: db, DEMO_LOGIN: "on" } as Env;
+  const guestCall = async <T = Record<string, unknown>,>(method: string, path: string, body?: unknown) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", "x-guest-id": "guest-cccccccccccccccc", "cf-connecting-ip": "5.6.7.8" }, body: body === undefined ? undefined : JSON.stringify(body) }), env2);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const [a, b] = await Promise.all(["demo-admin", "demo-silver"].map(login));
+  const id = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: a, body: { body: "按讚測試" } })).data.find((c) => c.body === "按讚測試")!.id;
+  const one = async (token?: string) => (token ? (await call<CourseComment[]>("GET", "/courses/start/comments", { token })).data : (await guestCall<CourseComment[]>("GET", "/courses/start/comments")).data).find((c) => c.id === id)!;
+  assert.deepEqual([(await one(a)).likes, (await one(a)).liked], [0, false]);
+  assert.deepEqual((await call("POST", `/comments/${id}/like`, { token: b, body: { like: true } })).data, { liked: true, likes: 1 });
+  assert.deepEqual((await call("POST", `/comments/${id}/like`, { token: b, body: { like: true } })).data, { liked: true, likes: 1 }, "重複按不重複算");
+  assert.deepEqual((await guestCall("POST", `/comments/${id}/like`, { like: true })).data, { liked: true, likes: 2 }, "訪客也可以按讚");
+  assert.equal((await one(b)).liked, true);
+  assert.equal((await one(a)).liked, false, "別人按的不算我按的");
+  assert.equal((await one()).liked, true, "訪客看到自己按過");
+  assert.deepEqual((await call("POST", `/comments/${id}/like`, { token: b, body: { like: false } })).data, { liked: false, likes: 1 }, "收回");
+  assert.equal((await call("POST", "/comments/nope/like", { token: b, body: { like: true } })).status, 404);
+  await call("DELETE", `/comments/${id}`, { token: a });
+  const left = await db.prepare("SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id = ?").bind(id).first<{ n: number }>();
+  assert.equal(left?.n, 0, "刪除留言連讚一起刪");
+});

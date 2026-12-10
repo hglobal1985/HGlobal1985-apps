@@ -463,7 +463,7 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
 
 // ---------- 課程留言板 ----------
 
-export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null };
+export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null; likes?: number; liked?: number };
 export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { rank: string; center: string }; moderator?: boolean; sharer?: string }): CourseComment => ({
   id: r.id,
   courseId: r.course_id,
@@ -483,6 +483,7 @@ export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: { 
   ...(extra?.sharer ? { authorSharer: extra.sharer } : {}),
   ...(extra ? { canEdit: !!s.sub && r.member_sub === s.sub, canDelete: (!!s.sub && r.member_sub === s.sub) || !!extra.moderator } : {}),
   ...(r.reports !== undefined ? { reports: r.reports, courseTitle: r.course_title } : {}),
+  ...(r.likes !== undefined ? { likes: r.likes, liked: !!r.liked } : {}), // 按讚數、我按過讚沒（杜杜龍 2026-12-10）
 });
 
 /** 留言板全面開放（杜杜龍 2026-12-10）：會員、訪客都可以看與留言；只檢查課程存在而且不是草稿（草稿只有超級管理員）。 */
@@ -501,8 +502,9 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
   const [{ results }, moderator] = await Promise.all([
     ctx.db
       .prepare(
-        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar, c.lesson_id, l.title AS lesson_title FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub LEFT JOIN lessons l ON l.id = c.lesson_id WHERE c.course_id = ?
-         AND (? = 'admin' OR (c.status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ? AND b.blocked_sub = c.member_sub)))
+        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar, c.lesson_id, l.title AS lesson_title,
+         (SELECT COUNT(*) FROM comment_likes k WHERE k.comment_id = c.id) AS likes, EXISTS (SELECT 1 FROM comment_likes k WHERE k.comment_id = c.id AND k.liker_sub = ?3) AS liked FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub LEFT JOIN lessons l ON l.id = c.lesson_id WHERE c.course_id = ?1
+         AND (?2 = 'admin' OR (c.status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ?3 AND b.blocked_sub = c.member_sub)))
          ORDER BY c.created_at DESC LIMIT 300`,
       )
       .bind(courseId, s?.role ?? "guest", me)

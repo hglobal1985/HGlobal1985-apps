@@ -62,3 +62,9 @@
 - **訪客不能做的**：檢舉、封鎖（要登入，所以訪客看不到「⋯」）；回覆訪客的留言不會通知那位訪客（訪客沒有通知）。訪客 @ 標記分享者、回覆會員，照常通知被標記的分享者與被回覆的會員，通知裡寫「名字（訪客）」。
 - **管理**：中心卡管理員、超級管理員照常可以刪除、隱藏訪客留言。
 - 測試：`apps/launch/tests/comments.test.ts`「留言板全面開放訪客」。
+
+## 留言按讚（杜杜龍 2026-12-10，migration 0203）
+- **資料**：`comment_likes (comment_id, liker_sub, created_at)`，每人每則一次（主鍵）。會員用會員編號、訪客用 `guest:編號`（同一台裝置）。刪除留言（含底下回覆）時一起刪讚；刪會員資料（`purgeMember`）也刪他按的讚。
+- **後端**：`POST /comments/:id/like {like: true|false}`（會員、訪客都可以；被隱藏的留言不能按）→ `{liked, likes}`。`GET /courses/:id/comments` 每則多帶 `likes`（讚數）、`liked`（我按過沒）。按讚**不發通知**。
+- **畫面**（`comment-board.tsx` 的 `LikeAct`）：時間後面一顆「👍 讚」小字鈕，有讚數顯示「讚 N」；按過＝實心綠色；按下立刻變（先改畫面再送出），失敗改回並顯示原因。被隱藏的留言不顯示讚鈕。
+- 測試：`apps/launch/tests/comments.test.ts`「留言按讚」。

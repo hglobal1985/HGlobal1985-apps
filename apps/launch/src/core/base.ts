@@ -474,6 +474,7 @@ export async function listAchievements(ctx: Ctx): Promise<AdminAchievement[]> {
 export async function purgeMember(db: D1Database, sub: string, actor: string, action: string): Promise<void> {
   await db.prepare("DELETE FROM push_subscriptions WHERE member_sub = ?").bind(sub).run();
   await db.batch([
+    db.prepare("DELETE FROM comment_likes WHERE liker_sub = ?").bind(sub),
     db.prepare("DELETE FROM course_comments WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM comment_blocks WHERE member_sub = ? OR blocked_sub = ?").bind(sub, sub),
     db.prepare("DELETE FROM comment_reports WHERE reporter_sub = ?").bind(sub),

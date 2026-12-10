@@ -298,6 +298,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       const own = c.member_sub === s.sub;
       if (!own && !(await canModerateCourse(ctx, c.course_id))) fail(403, "forbidden", "只能刪除自己的留言");
       await ctx.db.batch([
+        ctx.db.prepare("DELETE FROM comment_likes WHERE comment_id IN (SELECT id FROM course_comments WHERE id = ? OR parent_id = ?)").bind(id, id),
         ctx.db.prepare("DELETE FROM course_comments WHERE id = ? OR parent_id = ?").bind(id, id),
         ...(own ? [] : [audit(ctx.db, s.sub, "comment.delete", "comment", id)]),
       ]);
@@ -329,6 +330,24 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 留言的 @ 標記選單（杜杜龍 2026-12-10）：資料庫裡的分享者名字（已綁定會員的排前面，被標記的人會收到通知）；訪客也可以用（留言板全面開放）。
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 20);
       return sharerNameHints(ctx.db, q);
+    },
+  ],
+  [
+    "POST",
+    /^\/comments\/([\w-]+)\/like$/,
+    async (ctx, [id]) => {
+      // 留言按讚（杜杜龍 2026-12-10）：會員、訪客都可以；body.like＝true 按讚、false 收回（重複按不會重複算）。回傳最新的讚數。
+      const s = commenter(ctx);
+      const c = await ctx.db.prepare("SELECT course_id FROM course_comments WHERE id = ? AND status = 'visible'").bind(id).first<{ course_id: string }>();
+      if (!c) return fail(404, "not_found", "找不到這則留言");
+      await requireCourseForComments(ctx, c.course_id);
+      const like = (await readJson<{ like?: unknown }>(ctx.req)).like !== false;
+      await (like
+        ? ctx.db.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, liker_sub) VALUES (?, ?)").bind(id, s.sub)
+        : ctx.db.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND liker_sub = ?").bind(id, s.sub)
+      ).run();
+      const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM comment_likes WHERE comment_id = ?").bind(id).first<{ n: number }>();
+      return { liked: like, likes: n?.n ?? 0 };
     },
   ],
   [

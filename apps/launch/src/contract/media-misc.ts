@@ -167,6 +167,9 @@ export type CourseComment = {
   /** 可以編輯（只有本人）／刪除（本人、這門課主辦中心的中心卡管理員、超級管理員；主留言刪除時底下的回覆一起刪）。 */
   canEdit?: boolean;
   canDelete?: boolean;
+  /** 按讚（杜杜龍 2026-12-10）：讚數、我（會員或這台裝置的訪客）按過讚沒。 */
+  likes?: number;
+  liked?: boolean;
   /** 以下只在管理員的檢舉清單提供。 */
   reports?: number;
   courseTitle?: string;
