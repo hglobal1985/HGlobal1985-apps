@@ -10,7 +10,7 @@ type Drag = { kind: "move" | "nw" | "ne" | "sw" | "se"; startX: number; startY: 
  * 裁切框（網頁版）：拖曳框內移動、拖四個角縮放；aspect 有值時鎖定比例（例如 16/9）。
  * value／onChange 使用原圖像素座標。
  */
-export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: string; imgW: number; imgH: number; aspect: number | null; value: Rect; onChange: (r: Rect) => void }) {
+export function EdmCropper({ src, imgW, imgH, aspect, value, onChange, noZoom = false }: { src: string; imgW: number; imgH: number; aspect: number | null; value: Rect; onChange: (r: Rect) => void; /** true＝不顯示「縮小框／放大框」按鈕（人物照裁切，杜杜龍 2026-12-10）。 */ noZoom?: boolean }) {
   const wrap = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState({ w: 320, h: 320 });
   const drag = useRef<Drag | null>(null);
@@ -128,10 +128,12 @@ export function EdmCropper({ src, imgW, imgH, aspect, value, onChange }: { src: 
         {handle("se", { right: out, bottom: out })}
       </div>
     </div>
+    {noZoom ? null : (
     <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 10 }}>
       <button type="button" style={btn} onClick={() => emit(scaleBox(box, 0.85))}>－ 縮小框</button>
       <button type="button" style={btn} onClick={() => emit(scaleBox(box, 1 / 0.85))}>＋ 放大框</button>
     </div>
+    )}
     </div>
   );
 }
