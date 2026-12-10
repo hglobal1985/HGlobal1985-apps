@@ -63,6 +63,29 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
 }
 
 /**
+ * 點選上台者關連詞後自動帶入獎銜、職稱（杜杜龍 2026-12-10）：先用行動大學自己最近一次填過的（第 1 位或其他分享者，活動日期新的優先），
+ * 沒填過、但名字已綁定會員的，改用中央會員資料的獎銜與頭銜（只回傳給畫面，這裡不寫資料庫；要不要存由管理者按儲存決定）。
+ * rank＝已填過的獎銜代碼；rankLabel＝中央的獎銜名稱（畫面用名稱對回下拉選項）。都沒有＝空字串。
+ */
+export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string }> {
+  const n = name.trim();
+  if (!n) return { rank: "", rankLabel: "", title: "" };
+  const used = await db
+    .prepare(
+      `SELECT rank, title FROM (
+         SELECT sharer_rank AS rank, sharer_title AS title, event_date AS d, rowid AS r FROM lessons WHERE trim(sharer) = ?1 AND (sharer_rank <> '' OR sharer_title <> '')
+         UNION ALL SELECT COALESCE(json_extract(j.value, '$.rank'), ''), COALESCE(json_extract(j.value, '$.title'), ''), lessons.event_date, lessons.rowid FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j
+           WHERE lessons.extra_sharers NOT IN ('', '[]') AND trim(json_extract(j.value, '$.name')) = ?1 AND (COALESCE(json_extract(j.value, '$.rank'), '') <> '' OR COALESCE(json_extract(j.value, '$.title'), '') <> '')
+       ) ORDER BY COALESCE(d, '') DESC, r DESC LIMIT 1`,
+    )
+    .bind(n)
+    .first<{ rank: string; title: string }>();
+  if (used) return { rank: used.rank ?? "", rankLabel: "", title: used.title ?? "" };
+  const auto = (await autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(n));
+  return { rank: "", rankLabel: auto?.rankName ?? "", title: auto?.title ?? "" };
+}
+
+/**
  * 已綁定會員的分享者，自動帶出中央會員資料的獎銜與頭銜（杜杜龍 2026-12-06）：教材沒有手動指定獎銜／職稱時，前台顯示用；
  * 有手動輸入的永遠以手動為主（同一個人不同年份的教材獎銜職稱可能不同）。Amway／會員資料只放記憶體短暫快取、不寫資料庫。
  * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 limit 位會員（預設 30；課程頁「人物」清單用 100）。
