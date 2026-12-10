@@ -118,6 +118,17 @@ test("影片固定縮圖：有開始時間／縮圖秒數的 YouTube、Mux 擷�
   assert.equal(await refreshFrames(env, { capture }), 1);
   assert.equal((await frameOf("yt1")).frame_src, "youtube:vidA@4269");
 
+  // 順序：還沒抓過的先抓，失敗待重試的排最後；時間用完就停（剩下的下一輪再抓）
+  await add("yt4", 7, "youtube", "vidE", 100);
+  await add("yt5", 8, "youtube", "vidF", 200);
+  await db.prepare("UPDATE lessons SET frame_src = '!youtube:vidE@100#1' WHERE id = 'yt4'").run(); // 很久以前失敗過，可以重試
+  calls.length = 0;
+  assert.equal(await refreshFrames(env, { capture, limit: 1 }), 1);
+  assert.deepEqual(calls, ["youtube:vidF@200"]);
+  assert.equal(await refreshFrames(env, { capture, budgetMs: -1 }), 0);
+  assert.equal(await refreshFrames(env, { capture }), 1);
+  assert.deepEqual(calls, ["youtube:vidF@200", "youtube:vidE@100"]);
+
   // 刪除章節：固定縮圖一起從儲存空間刪掉
   const key = (await frameOf("yt1")).frame_key!;
   assert.equal((await handleApi(new Request("https://learn.test/api/v2/admin/lessons/yt1", { method: "DELETE", headers: { authorization: `Bearer ${admin}` } }), env)).status, 200);

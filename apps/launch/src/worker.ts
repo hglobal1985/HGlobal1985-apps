@@ -77,13 +77,13 @@ export function createWorker(staticFiles: StaticFiles) {
         await runAiBatch(env, env.DB).catch((e) => console.error("ai batch", e instanceof Error ? e.message : "error")); // AI 辨識批次排程：EDM 文字、相簿照片 OCR、場景（杜杜龍 2026-11-25）
         await backfillYoutube(env).catch((e) => console.error("youtube backfill", e instanceof Error ? e.message : "error"));
         await syncAutoShorts(env.DB).catch((e) => console.error("auto shorts", e instanceof Error ? e.message : "error")); // 新匯入／補到片長的影片自動判斷短片（杜杜龍 2026-12-07，手動改過的不動）
-        await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: 6, retry: true })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：有指定開始時間的影片擷取那一秒的畫面存起來（杜杜龍 2026-12-10）
         await indexSearchVectors(env).catch((e) => console.error("search vectors", e instanceof Error ? e.message : "error"));
         await dailyDigest(env).catch((e) => console.error("daily digest", e instanceof Error ? e.message : "error")); // 每日待辦摘要＋每日摘要信（超級管理員在「通知寄送設定」調整，杜杜龍 2026-12-06）
         await flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error")); // 夜間勿擾時段不推，結束後合併補推
         await pruneAuditLog(env.DB).catch((e) => console.error("audit prune", e instanceof Error ? e.message : "error")); // 稽核紀錄保存 3 個月；付費相關與留言永久保留（杜杜龍 2026-11-27）
         await runLaunchBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
         await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知保存 90 天、「新的待辦」推播列 7 天（杜杜龍 2026-12-06 通知重新規劃）
+        await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: 20, retry: true, budgetMs: 6 * 60 * 1000 })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：有指定開始時間的影片擷取那一秒的畫面存起來（杜杜龍 2026-12-10）；最慢的工作放最後、最多 6 分鐘，不拖到其他工作
       })();
       if (exec) exec.waitUntil(job);
       else await job;
