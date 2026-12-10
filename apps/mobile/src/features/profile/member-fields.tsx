@@ -7,6 +7,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 
 /**
  * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
@@ -77,11 +78,11 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
 }
 
 /** 一般文字輸入框（框內欄名）：會員自己的「會員編號」用。 */
-export function TextBox({ label, value, onChange, placeholder, bad, numeric }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; bad?: boolean; numeric?: boolean }) {
+export function TextBox({ label, value, onChange, placeholder, bad, numeric, disabled }: { label: string; value: string; onChange?: (v: string) => void; placeholder?: string; bad?: boolean; numeric?: boolean; disabled?: boolean }) {
   const { c } = useTheme();
   return (
     <FieldBox label={label} bad={bad}>
-      <TextInput value={value} onChangeText={onChange} placeholder={placeholder ?? "（未填）"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { color: c.text, outlineStyle: "none" } as never]} />
+      <TextInput value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "（未填）"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { color: c.text, outlineStyle: "none" } as never]} />
     </FieldBox>
   );
 }
@@ -182,9 +183,9 @@ export function MemberFields({
   avatarUrl,
   rankOptions,
   hglobalSystems,
-  amgLabel = "會後會白金小組",
+  amgLabel = "會後會小組白金領導人",
   showAmway = true,
-  extra,
+  amway,
   bad = [],
   tags = {},
   sysWarn,
@@ -205,8 +206,8 @@ export function MemberFields({
   amgLabel?: string;
   /** false＝非 Amway 會員：只剩姓名、職稱與 extra。 */
   showAmway?: boolean;
-  /** 職稱下面的額外一列（會員自己：會員編號＋「非 Amway 會員」）。 */
-  extra?: ReactNode;
+  /** 會員編號＋「非 Amway 會員」那一列（兩邊都顯示，畫面一模一樣；沒給 onToggle／onNumber＝鎖住不能改，例如代填時中央還沒開放）。 */
+  amway?: { nonAmway: boolean; onToggle?: () => void; number: string; onNumber?: (v: string) => void; numberBad?: boolean; lockedHint?: string };
   bad?: MemberKey[];
   tags?: Partial<Record<MemberKey, string>>;
   /** 自訂系統含寰宇中心名稱時的提醒（只在選「其他」時顯示）。 */
@@ -401,7 +402,20 @@ export function MemberFields({
           />
         </View>
       </FieldBox>
-      {extra}
+      {/* 會員編號（左）＋「非 Amway 會員」（右）：代填面板與會員自己的面板都有這一列（杜杜龍 2026-12-10：兩邊一模一樣）。 */}
+      <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
+        {showAmway ? (
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <TextBox label="會員編號" numeric value={amway?.number ?? ""} onChange={amway?.onNumber ? (x) => amway.onNumber!(x.replace(/[^0-9]/g, "").slice(0, 20)) : undefined} disabled={!amway?.onNumber} placeholder={amway?.onNumber ? "請輸入數字" : amway?.lockedHint ?? "（未填）"} bad={amway?.numberBad} />
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
+        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} style={[styles.check, { minHeight: 44, opacity: amway?.onToggle ? 1 : 0.45 }]}>
+          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={26} color={amway?.nonAmway ? c.accentText : c.textMuted} />
+          <Text style={{ fontWeight: "800", fontSize: 16, color: c.text }}>非 Amway 會員</Text>
+        </Pressable>
+      </View>
       {showAmway ? (
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
@@ -471,6 +485,18 @@ export function MemberFields({
         </>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * 會員基本資料上拉面板（杜杜龍 2026-12-10：代填面板與會員自己的面板必須一模一樣）：
+ * EditSheet（取消在左、儲存在右，有改動沒存會詢問、上一頁也會攔）＋ MemberFields。沒有其他東西（不放訊息通知、完整版會員中心）。
+ */
+export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean }) {
+  return (
+    <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
+      <View style={{ marginTop: -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
+    </EditSheet>
   );
 }
 
