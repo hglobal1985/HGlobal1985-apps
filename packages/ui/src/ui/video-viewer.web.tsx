@@ -53,6 +53,10 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
               const el = v();
               if (el) el.playbackRate = nextRate(el.playbackRate);
             }}
+            onSkip={(d) => {
+              const el = v();
+              if (el) el.currentTime = Math.min(el.duration || 0, Math.max(0, el.currentTime + d));
+            }}
             onFullscreen={() => void v()?.requestFullscreen?.().catch(() => undefined)}
           />
         </View>

@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { minTouch } from "@/theme/tokens";
 import { AppText } from "@/ui/text";
@@ -8,7 +8,8 @@ import { SeekBar } from "./seek-bar";
 import { rateText, remainingText } from "./time-format";
 
 /**
- * 播放控制列的外觀（共用元件；杜杜龍 2026-11-27 從行動大學 PlayerControls 拆出來）：播放／暫停（讀取中＝小瓢蟲）、可拖曳的時間軸、倒數剩餘時間、倍數、（有的話）小視窗、全螢幕。
+ * 播放控制列的外觀（共用元件；杜杜龍 2026-11-27 從行動大學 PlayerControls 拆出來）：播放／暫停（讀取中＝小瓢蟲）、可拖曳的時間軸、倒數剩餘時間、
+ * 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10，手機、平板、電腦、全螢幕都有）、倍數、（有的話）小視窗、全螢幕。
  * 只負責畫面，不管播放引擎：行動大學課程頁的 PlayerControls 接上自己的播放引擎；繳作業系統的影片檢視接上瀏覽器的 video。
  * 以後要改播放控制列的外觀，只改這個檔案（與 seek-bar.tsx），所有地方一起變。
  */
@@ -21,6 +22,7 @@ export function ControlsBar({
   onToggle,
   onSeek,
   onRate,
+  onSkip,
   pip,
   onFullscreen,
   overlay = false,
@@ -36,6 +38,8 @@ export function ControlsBar({
   onToggle: () => void;
   onSeek: (sec: number) => void;
   onRate: () => void;
+  /** 倒退／快轉幾秒（負數＝倒退）；有給才顯示時間軸右邊的 ⟲10、10⟳ 兩顆鈕。 */
+  onSkip?: (deltaSec: number) => void;
   pip?: { active: boolean; onPress: () => void };
   onFullscreen?: () => void;
   /** 全螢幕疊在影片上：黑色半透明底、白色圖示（杜杜龍 2026-11-24）。 */
@@ -58,6 +62,13 @@ export function ControlsBar({
         <AppText variant="caption" tone="muted" numberOfLines={1} style={[styles.time, { minWidth: total >= 3600 ? 58 : 44 }]}>
           {remainingText(total - at)}
         </AppText>
+        {/* 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10）：放在時間軸右邊。 */}
+        {onSkip ? (
+          <>
+            <SkipButton sec={-SKIP_SEC} color={c.text} onPress={() => onSkip(-SKIP_SEC)} />
+            <SkipButton sec={SKIP_SEC} color={c.text} onPress={() => onSkip(SKIP_SEC)} />
+          </>
+        ) : null}
         {/* 倍數播放：每按一次跳一檔（1 → 1.2 → 1.5 → 1.8 → 2 → 1）；正常速度顯示加速圖示，加速中改顯示目前倍數。 */}
         <Pressable accessibilityRole="button" accessibilityLabel={`播放速度，目前 ${rate} 倍，點一下切換`} onPress={onRate} style={styles.btnTight}>
           {rate === 1 ? (
@@ -86,6 +97,28 @@ export function ControlsBar({
   );
 }
 
+/** 倒退／快轉一次幾秒。 */
+const SKIP_SEC = 10;
+
+/** 倒退／快轉鈕：圓形箭頭（倒退＝左右翻過來）中間寫秒數。 */
+function SkipButton({ sec, color, onPress }: { sec: number; color: string; onPress: () => void }) {
+  const back = sec < 0;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={back ? `倒退 ${-sec} 秒` : `快轉 ${sec} 秒`} onPress={onPress} style={styles.btnSkip}>
+      <View style={back ? { transform: [{ scaleX: -1 }] } : undefined}>
+        <Ionicons name="reload" size={28} color={color} />
+      </View>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={styles.skipNumBox}>
+          <Text style={[styles.skipNum, { color }]} {...({ dataSet: { noScale: "" } } as object)}>
+            {Math.abs(sec)}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   outer: { borderBottomWidth: 1, alignItems: "center" },
   // 時間軸是主角：外距與按鈕間距都壓到最小，讓時間軸盡可能拉長（按鈕寬 36、高 44，圖示之間幾乎貼在一起）。
@@ -94,6 +127,9 @@ const styles = StyleSheet.create({
   // 倍速與全螢幕兩顆貼得更近（寬度壓到 30、倍速文字不加寬），讓時間軸更長。
   btnTight: { minWidth: 30, height: minTouch, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1, minWidth: 0 },
+  btnSkip: { width: 34, height: minTouch, alignItems: "center", justifyContent: "center" },
+  skipNumBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 1 },
+  skipNum: { fontSize: 9, lineHeight: 10, fontWeight: "800" },
   pipLabel: { fontSize: 10, lineHeight: 12 },
   time: { textAlign: "right", fontVariant: ["tabular-nums"], paddingRight: 2 },
 });
