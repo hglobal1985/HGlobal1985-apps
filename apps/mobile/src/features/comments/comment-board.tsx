@@ -16,6 +16,7 @@ import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, Button, NoticeBox, Pill, Section, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { StaticRankBadge } from "@/features/rank-badge";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
@@ -26,7 +27,8 @@ import { useRegisterJump } from "@/lib/fab-registry";
  *  - 回覆：只有一層；回覆掛在主留言底下（舊的在上），主留言新的在上。回覆「回覆」時自動帶入 @對方名字。
  *  - @ 標記：輸入 @ 會跳出資料庫裡的分享者名字可以點選；被標記且已綁定會員的分享者會收到通知（後端 core/comments.ts）。
  *  - 編輯：只有本人；刪除：本人、這門課主辦中心的中心卡管理員、超級管理員（後端給 canEdit／canDelete）。
- *  - 檢舉、封鎖（商店規範）、管理員隱藏放在「⋯」選單。
+ *  - 檢舉、封鎖（商店規範）放在「⋯」選單；刪除＝本人與管理員共用文字列的「刪除」（杜杜龍 2026-12-10 拿掉「隱藏」與管理員專屬鈕）。
+ *  - 頭像正下方：留言者獎銜的獎章（中央提供的圖）。
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
  * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），送出時自動一起存那一堂（輸入框下方不顯示「附上影片」字樣，杜杜龍 2026-12-10）；
  * 留言的「X 分鐘前」上面用同樣大小的小字顯示那一堂，點名稱旁邊冒出「看影片」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
@@ -83,7 +85,6 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState<CourseComment | null>(null);
   const [edit, setEdit] = useState<{ cm: CourseComment; text: string } | null>(null);
-  const admin = member?.role === "admin";
   // 附上的影片：這門課正在播放或暫停的那一堂（播放器關掉就沒有）；不提供移除（杜杜龍 2026-12-10）。
   const track = usePlayer().track;
   const attach = playing !== undefined ? playing : track && track.courseId === courseId ? { id: track.lessonId, title: track.title } : null;
@@ -203,8 +204,8 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       focus={focusId === cm.id}
       onReply={() => void startReply(cm)}
       onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
-      onDelete={cm.canDelete ? () => void remove(cm) : undefined}
-      onMore={member && (!cm.mine || admin) ? () => setMore(cm) : undefined}
+      onDelete={cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
+      onMore={member && !cm.mine ? () => setMore(cm) : undefined}
       onJump={jump}
     />
   );
@@ -276,15 +277,6 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
               />
             </>
           ) : null}
-          {admin ? (
-            <SheetRow
-              chevron={false}
-              leading={<Ionicons name={more.hidden ? "eye-outline" : "eye-off-outline"} size={22} color={c.text} />}
-              title={more.hidden ? "取消隱藏" : "隱藏這則留言"}
-              subtitle="超級管理員：隱藏後只有管理員看得到"
-              onPress={() => fromMore(() => void (async () => (await act(() => api("PATCH", `/admin/comments/${more.id}`, { hidden: !more.hidden }))) && refetch())())}
-            />
-          ) : null}
           {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
           <Button variant="cancel" label="關閉" onPress={() => setMore(null)} fullWidth />
         </BottomSheet>
@@ -307,7 +299,11 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
   const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
   return (
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
-      <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
+      <View style={styles.avatarCol}>
+        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
+        {/* 頭像正下方：獎銜的獎章（杜杜龍 2026-12-10），寬度約和頭像一樣，太高的等比例縮小。 */}
+        {cm.authorBadge ? <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /> : null}
+      </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.nameLine}>
           {cm.authorSharer ? (
@@ -619,6 +615,7 @@ const styles = StyleSheet.create({
   thread: { paddingVertical: 4 },
   row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
   replyRow: { marginLeft: 40 },
+  avatarCol: { alignItems: "center", gap: 4 },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
   nameLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, marginTop: 1 },

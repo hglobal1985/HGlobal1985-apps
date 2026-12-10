@@ -5,6 +5,7 @@
 import { lookupCenterLabels, lookupSharerRank, prefetchMemberFields } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, fail, notify } from "./base.ts";
+import type { RankBadgeArt } from "../contract.ts";
 import { rightsOf } from "./course-admin.ts";
 import { nameKey, sharerIndex } from "./sharers.ts";
 
@@ -89,19 +90,21 @@ export async function canModerateCourse(ctx: Ctx, courseId: string): Promise<boo
  * 留言者的獎銜與中心（向中央會員系統整批讀，只放記憶體快取 10 分鐘、不存資料庫；登入者本人直接用登入資料）。
  * 中央沒開放、讀不到或太慢就是空的，留言照樣顯示。
  */
-export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): Promise<Map<string, { rank: string; center: string }>> {
+export type AuthorInfo = { rank: string; center: string; badge?: string | null; badgeArt?: RankBadgeArt | null };
+export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): Promise<Map<string, AuthorInfo>> {
   const secret = ctx.env.CENTRAL_SERVICE_SECRET;
   // 訪客的留言沒有獎銜、中心，不向中央查。
   const members = [...new Set(subs)].filter((x) => !isGuestSub(x));
   const others = members.filter((x) => x !== s?.sub);
-  const out = new Map<string, { rank: string; center: string }>();
+  const out = new Map<string, AuthorInfo>();
   if (s) out.set(s.sub, { rank: s.kind === "central" ? (s.rankLabel ?? "") : "", center: s.center?.label ?? "" });
-  // 自己的獎銜：登入資料裡常常沒帶獎銜名稱（杜杜龍 2026-12-10 回報自己的留言少了獎銜），和別人一樣向中央查。
-  const needRank = members.filter((x) => !(x === s?.sub && out.get(x)?.rank));
+  // 自己的獎銜：登入資料裡常常沒帶獎銜名稱（杜杜龍 2026-12-10 回報自己的留言少了獎銜），和別人一樣向中央查；
+  // 獎章圖（頭像正下方，杜杜龍 2026-12-10）登入資料沒有，所以每個會員都查。
+  const needRank = members;
   if (!needRank.length || !secret) return out;
   const [centers] = await Promise.all([others.length ? lookupCenterLabels(secret, others).catch(() => new Map<string, string>()) : new Map<string, string>(), prefetchMemberFields(secret, needRank, ["rank"]).catch(() => undefined)]);
-  const ranks = await Promise.all(needRank.map(async (sub) => [sub, (await lookupSharerRank(secret, sub).catch(() => null))?.rankLabel ?? ""] as const));
-  for (const [sub, rank] of ranks) out.set(sub, { rank: rank || out.get(sub)?.rank || "", center: sub === s?.sub ? (out.get(sub)?.center ?? "") : (centers.get(sub) ?? "") });
+  const ranks = await Promise.all(needRank.map(async (sub) => [sub, await lookupSharerRank(secret, sub).catch(() => null)] as const));
+  for (const [sub, r] of ranks) out.set(sub, { rank: r?.rankLabel || out.get(sub)?.rank || "", center: sub === s?.sub ? (out.get(sub)?.center ?? "") : (centers.get(sub) ?? ""), badge: r?.rankBadge ?? null, badgeArt: r?.rankBadgeArt ?? null });
   return out;
 }
 

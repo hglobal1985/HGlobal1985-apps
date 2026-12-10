@@ -1,5 +1,5 @@
 /** 前後端共用的資料格式：相簿、食譜卡、縮圖徽章、職務、播放、錯誤格式、通知分類、刪除影響（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
-import type { Role } from "./members-courses.ts";
+import type { RankBadgeArt, Role } from "./members-courses.ts";
 import type { AlbumFolder, CentralReview, CoverScope } from "./orders-central.ts";
 
 /** 相簿資訊總覽（超級管理員，杜杜龍 2026-11-25）：R2 佔用、上傳者排名、最近上傳、檔案大小與瀏覽數排序，以及這個相簿的上傳權限。 */
@@ -157,6 +157,9 @@ export type CourseComment = {
   authorAvatar?: string;
   authorRank?: string;
   authorCenter?: string;
+  /** 留言者獎銜的獎章圖與尺寸（中央提供；杜杜龍 2026-12-10 顯示在頭像正下方）。 */
+  authorBadge?: string;
+  authorBadgeArt?: RankBadgeArt | null;
   /** 訪客的留言（杜杜龍 2026-12-10 全面開放訪客留言）：畫面在名字後面加「（訪客）」。 */
   guest?: boolean;
   /** 留言者綁定的分享者名字（sharer_links，杜杜龍 2026-12-10）：畫面點名字冒出「認識他」，到那位分享者的個人頁。 */
