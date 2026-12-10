@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 import type { Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
+import { useLayout } from "@/theme/layout";
 import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
@@ -57,6 +58,10 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
   const [rowW, setRowW] = useState(0);
+  // 每一頁的資訊卡都一樣寬（杜杜龍 2026-12-10：首頁和「我」頁的獎銜一邊 2 行一邊 3 行）：首頁左右留白 12、其他頁 16，
+  // 差 8 點就讓獎銜的折行判斷不同。資訊卡最寬＝螢幕寬扣掉標準留白（lay.gutter）、最多 560，不跟著外框變，哪一頁算出來都一樣。
+  const lay = useLayout();
+  const rowMax = Math.max(0, Math.min(560, lay.width - lay.gutter * 2));
   const baseFs = fs(stacked ? 15 : 13);
   // 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」（lib/global-scale.ts），所以先除掉再算。
   const k = UI_SCALE * elderTextScale();
@@ -106,10 +111,12 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const rankFit = (() => {
     const t = member.rankLabel ?? "";
     if (!t || !rankAvail) return { size: fs(14), lines: 1 };
-    for (const f of [14, 13, 12, 11, 10]) {
-      const lines = Math.ceil((widthEm(t) * fs(f) * k) / rankAvail);
-      if (lines <= (f === 14 ? 1 : 3)) return { size: fs(f), lines };
-    }
+    // 每行平均字數的寬度放得下才算（框寬就是照這個設，所以折出來剛好是這幾行）。
+    const em = widthEm(t);
+    const fits = (f: number, lines: number) => Math.ceil(em / lines) * fs(f) * k <= rankAvail;
+    if (fits(14, 1)) return { size: fs(14), lines: 1 };
+    // 能排 2 行就不排 3 行（杜杜龍 2026-12-10：不要「創辦／人白／金」）：先試 2 行（字級 13→11），真的放不下才 3 行。
+    for (const lines of [2, 3]) for (const f of [13, 12, 11]) if (fits(f, lines)) return { size: fs(f), lines };
     return { size: fs(10), lines: 3 };
   })();
   // 剩下的寬度連兩個字都放不下（名字非常長）：獎銜框整個換到下一行。
@@ -161,7 +168,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     );
   }
   return (
-    <View style={styles.who} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
+    <View style={[styles.who, rowMax ? { maxWidth: rowMax } : null]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
@@ -186,7 +193,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
 
 const styles = StyleSheet.create({
   // 頭像＋文字＋獎章作為一組、整組置中（杜杜龍 2026-12-07），跟下方職務標籤同一條中線。
-  who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" },
+  who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
   textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
   rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
