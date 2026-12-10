@@ -31,7 +31,7 @@ export function ExtraIcons({ lesson }: { lesson: Pick<Lesson, "extras"> }) {
     <View style={styles.row}>
       {list.map((x) => (
         <Pressable key={x.id} accessibilityRole="button" accessibilityLabel={`${x.kind === "file" ? "下載" : "打開"}附件：${x.name}`} onPress={() => openExtra(x)} hitSlop={4} style={({ pressed }) => [styles.hit, pressed && { opacity: 0.6 }]}>
-          <BrandIcon type={x.type} fallback={TYPE_INFO[x.type].icon as never} size={ICON} />
+          <BrandIcon type={x.type} fallback={TYPE_INFO[x.type].icon as never} size={ICON} official />
         </Pressable>
       ))}
     </View>
@@ -45,7 +45,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
       anchor={`anc-x-${extra.id}`}
       leading={
         <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-          <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={30} />
+          <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={30} official />
         </View>
       }
       title={extra.name}

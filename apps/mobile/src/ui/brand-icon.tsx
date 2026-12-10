@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/theme";
  * 附件類型的圖示：有官方品牌圖形的（YouTube、Vimeo、Google 簡報／文件／試算表／表單／雲端硬碟、Notion、Canva、PDF、網頁）
  * 用官方圖形與品牌色；Office 用官方色字母方塊；其餘（壓縮檔…）用通用圖示。
  */
-export function BrandIcon({ type, fallback, size = 30 }: { type: string; fallback: ComponentProps<typeof Ionicons>["name"]; size?: number }) {
+export function BrandIcon({ type, fallback, size = 30, official }: { type: string; fallback: ComponentProps<typeof Ionicons>["name"]; size?: number; /** 附件用：YouTube 也畫官方紅色標誌（杜杜龍 2026-12-10）。 */ official?: boolean }) {
   const { c, scheme } = useTheme();
   const brand = BRAND_ICONS[type];
   const badge = OFFICE_BADGES[type];
@@ -21,7 +21,15 @@ export function BrandIcon({ type, fallback, size = 30 }: { type: string; fallbac
         </SvgText>
       </Svg>
     );
-  // YouTube 一律用章節列「播放」同款的綠色實心圓＋白色三角形（杜杜龍 2026-11-22：全網不再出現紅色 YouTube 標誌）。
+  // 附件的 YouTube＝官方紅色標誌＋白色三角形（杜杜龍 2026-12-10：「附件是 YouTube，icon 要使用它官方一樣的 logo」；深色模式三角形也是白的）。
+  if (type === "youtube" && official && brand)
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
+        <Path d="M9.545 15.568V8.432L15.818 12z" fill="#FFFFFF" />
+        <Path d={brand.path} fill={brand.hex} />
+      </Svg>
+    );
+  // 其他地方的 YouTube 一律用章節列「播放」同款的綠色實心圓＋白色三角形（杜杜龍 2026-11-22：全網不再出現紅色 YouTube 標誌；附件例外，見上一行）。
   if (type === "youtube") return <Ionicons name="play-circle" size={Math.round(size * 1.2)} color={c.accent} accessibilityElementsHidden />;
   if (!brand) return <Ionicons name={fallback} size={size} color={c.accent} />;
   // 黑色的品牌（Notion）在深色模式改用文字色，才看得到。
