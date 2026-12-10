@@ -1,3 +1,4 @@
+import { splitTitles, useRotating } from "@/lib/rotate";
 import { useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
@@ -149,6 +150,8 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
   const room = rowW > 0 ? rowW - usedW : 0; // 職稱能用的寬度（職稱欄不撐滿，「認識他」才能緊貼在文字右邊）
   const base = typo.callout.fontSize;
   const size = room > 0 && need > room ? Math.max(9, Math.floor(((base * room) / need) * 10) / 10) : base;
+  // 多個職稱自動輪播，1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）；字級依「目前這一個」職稱的寬度算。
+  const title = useRotating(splitTitles(x.title));
   const head = x.name ? (
     <Text accessibilityRole="button" suppressHighlighting onPress={ask.toggle} style={{ fontWeight: "800", color: c.text }}>{x.name}</Text>
   ) : null;
@@ -162,18 +165,18 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
       <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
         {head}
         {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
-        {x.title ? "·" : ""}
+        {title ? "·" : ""}
       </AppText>
       </View>
-      {x.title ? (
+      {title ? (
         <View style={{ flexShrink: 1, minWidth: 0, justifyContent: "center" }}>
           <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { fontSize: size }]}>
-            {x.title}
+            {title}
           </AppText>
           {/* 量職稱原本字級的寬度（看不到、不佔位置）。 */}
           <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <AppText variant="callout" numberOfLines={1} style={styles.metaText} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
-              {x.title}
+              {title}
             </AppText>
           </View>
         </View>

@@ -1,8 +1,8 @@
+import { SelfInfoCard } from "@/features/me/self-info-card";
 import { router, useLocalSearchParams } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import type { Achievement, LibraryMine, Order } from "@/api/client";
 import { centerTitle } from "@/features/format";
-import { MemberHeader } from "@/features/member-header";
 import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
@@ -64,7 +64,7 @@ export function MePage() {
     <Screen wide>
       {gate.element}
       <View style={styles.head}>
-        <MemberHeader member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
+        <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
         <View style={styles.pills}>
           {member.titles.length ? member.titles.map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
           {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}

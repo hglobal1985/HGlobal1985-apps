@@ -14,7 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import type { ListItem } from "./item-row";
 import { clickSource, visitorId } from "./links";
 
-type Pub = { /** 頭像資訊卡第二行（年資・會員編號・中心；只給登入的會員）。 */ card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null; sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; /** 副標題與「顯示個人資訊卡」（杜杜龍 2026-12-09）。 */ subtitle?: string; showCard?: boolean; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] } & Partial<ListPageCover>;
+type Pub = { /** 清單主人的職稱（資訊卡完整列出）。 */ jobTitle?: string; /** 頭像資訊卡第二行（年資・會員編號・中心；只給登入的會員）。 */ card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null; sharer: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null; sharerError?: string; title: string; /** 副標題與「顯示個人資訊卡」（杜杜龍 2026-12-09）。 */ subtitle?: string; showCard?: boolean; ownerSub: string; ownerName: string; ownerAvatar: string | null; number: string; slug: string; count: number; clicks: number; items: ListItem[] } & Partial<ListPageCover>;
 
 /**
  * 別人分享的清單（/會員編號/網址名稱，所有清單都公開，訪客也能看；杜杜龍 2026-11-21）。
@@ -68,6 +68,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
       <Screen header={false}>
         <ListPageBody
           member={data.showCard === false ? null : sharer}
+          jobTitle={data.jobTitle ?? ""}
           cover={{ coverMode: data.coverMode ?? "text", coverUrl: data.coverUrl ?? null, coverBgUrl: data.coverBgUrl ?? null, coverColor: data.coverColor ?? null, coverText: data.coverText ?? data.title }}
           title={data.title}
           subtitle={data.subtitle ?? ""}

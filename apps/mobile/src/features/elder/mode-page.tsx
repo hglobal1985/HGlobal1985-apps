@@ -1,8 +1,8 @@
+import { SelfInfoCard } from "@/features/me/self-info-card";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect } from "react";
 import { hasUnsaved, runGuarded } from "@/lib/unsaved-guard";
 import { View } from "react-native";
-import { MemberHeader } from "@/features/member-header";
 import { PushSwitchRow } from "@/features/push-switch";
 import { AccountCenterLink, ProfilePrompt } from "@/features/profile-prompt-parts";
 import { MODE_PROFILES } from "@/lib/app-mode";
@@ -57,7 +57,7 @@ export function ModePage() {
       {!ready ? <LoadingView /> : null}
       {member ? (
         <>
-          <MemberHeader member={member} scale={1.15} stacked editAvatar />
+          <SelfInfoCard member={member} scale={1.15} stacked editAvatar />
           {member.demo ? null : <ProfilePrompt inline focusMissing={fill === "1"} initial={member.profileForm ?? null} onClose={() => undefined} />}
         </>
       ) : ready ? (
