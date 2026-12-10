@@ -320,9 +320,16 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           <FitLine text={name} width={colW} bold />
         )}
         {center ? <FitLine text={center} width={colW} muted /> : null}
-        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />
-        {/* 照片正下方：獎銜的獎章，刻意和照片稍微重疊（往上 8）。 */}
-        {cm.authorBadge ? <View style={{ marginTop: -8 }}><StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /></View> : null}
+        {/* 獎銜獎章放在照片內部的右上角，可以突出照片外約 20%（杜杜龍 2026-12-10）。 */}
+        {/* 往下留出獎章突出的那 20%，才不會蓋到中心的字。 */}
+        <View style={{ marginTop: isReply ? 6 : 7 }}>
+          <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />
+          {cm.authorBadge ? (
+            <View pointerEvents="none" style={{ position: "absolute", top: -Math.round((isReply ? 22 : 26) * 0.2), right: -Math.round((isReply ? 22 : 26) * 0.2) }}>
+              <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 22 : 26} maxHeight={isReply ? 30 : 36} />
+            </View>
+          ) : null}
+        </View>
         {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
       </View>
       <View style={styles.rightCol}>
@@ -357,8 +364,8 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
  */
 function FitLine({ text, width, bold, muted }: { text: string; width: number; bold?: boolean; muted?: boolean }) {
   const [need, setNeed] = useState(0);
-  // 姓名字大一點（16，杜杜龍 2026-12-10）；中心維持 14。行高緊密（字級＋2），姓名與中心上下貼齊。
-  const base = bold ? CM_NAME_FONT : CM_FONT;
+  // 姓名 14、中心 12（杜杜龍 2026-12-10 再縮小）。行高緊密（字級＋2），姓名與中心上下貼齊。
+  const base = bold ? CM_NAME_FONT : CM_CENTER_FONT;
   const size = need > width ? Math.max(10, Math.floor(((base * width) / need) * 10) / 10) : base;
   const look = [{ fontSize: base, lineHeight: base + 2 }, bold ? { fontWeight: "800" as const } : null];
   return (
@@ -639,8 +646,9 @@ const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wo
 /** 留言區統一字級、行高（callout 14／20）。 */
 const CM_FONT = typo.callout.fontSize;
 const CM_LINE = typo.callout.lineHeight;
-/** 左欄姓名字級（比其他字大一點，杜杜龍 2026-12-10）。 */
-const CM_NAME_FONT = typo.body.fontSize;
+/** 左欄姓名、中心字級（杜杜龍 2026-12-10 再縮小：姓名 14、中心 12）。 */
+const CM_NAME_FONT = typo.callout.fontSize;
+const CM_CENTER_FONT = typo.caption.fontSize;
 /** 左欄寬度（主留言／回覆）。 */
 const CM_COL = 64;
 const CM_COL_REPLY = 56;
@@ -670,7 +678,8 @@ const styles = StyleSheet.create({
   // 動作列一律一行（杜杜龍 2026-12-10：按讚後「刪除」被擠到第二行）：按鈕左右留白縮小，放不下時只縮時間文字。
   actions: { flexDirection: "row", flexWrap: "nowrap", alignItems: "center", columnGap: 0 },
   act: { minHeight: CM_LINE, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 5, justifyContent: "center", flexShrink: 0 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  // 送出鈕放在輸入框左邊（杜杜龍 2026-12-10：避免被右下角快捷鈕擋住）。
+  composer: { flexDirection: "row-reverse", alignItems: "flex-end", gap: space.sm },
   input: { flex: 1, minHeight: INPUT_MIN, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, textAlignVertical: "top" },
   send: { width: INPUT_MIN, height: INPUT_MIN, borderRadius: INPUT_MIN / 2, alignItems: "center", justifyContent: "center" },
   nameInput: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
