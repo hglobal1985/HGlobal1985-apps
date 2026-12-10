@@ -29,6 +29,7 @@ export function PlayerControls({ overlay = false }: { /** 全螢幕疊在影片�
       onToggle={() => engine.toggle()}
       onSeek={(v) => engine.seek(start + v)}
       onRate={() => (trackFeature("player_speed"), engine.cycleRate())}
+      onSkip={(d) => engine.seek(Math.min(start + total, Math.max(start, s.position + d)))}
       pip={t.mode === "video" && engine.canPip() ? { active: engine.isPip(), onPress: () => engine.togglePip() } : undefined}
       onFullscreen={t.mode !== "audio" && engine.canFullscreen() ? () => engine.toggleFullscreen() : undefined}
     />
