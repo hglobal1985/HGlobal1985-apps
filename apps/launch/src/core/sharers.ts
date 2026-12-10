@@ -2,6 +2,7 @@ import type { D1Database } from "../d1.ts";
 import { lookupSharerRank, lookupSharerTitle, prefetchMemberFields } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
+import { ranks } from "./base.ts";
 import { parseCrop, pubUrl } from "./course-admin.ts";
 import type { SharerPhoto, SharerPhotoItem } from "../contract.ts";
 
@@ -97,6 +98,20 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
   // 綁定表很小：整張讀出來再比對（D1 一次最多 100 個參數，名字多時不能用 IN）。
   const want = new Set(keys);
   const results = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results.filter((r) => want.has(r.name_key));
+  // 沒綁定會員的上台者：用超級管理員填的預設基本資料（杜杜龍 2026-12-10，sharer_defaults）。
+  const linked = new Set(results.map((r) => r.name_key));
+  const unlinked = keys.filter((k) => !linked.has(k));
+  if (unlinked.length) {
+    const defs = await sharerDefaultsOf(db, unlinked);
+    if (defs.size) {
+      const rankMap = await ranks(db);
+      for (const [k, d] of defs) {
+        const rankName = d.nonAmway || d.rank === "none" ? "" : (rankMap.get(d.rank)?.name ?? "");
+        const title = d.title.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean).join("、");
+        if (rankName || title) out.set(k, { rankName, title });
+      }
+    }
+  }
   const subs = [...new Set(results.map((r) => r.member_sub))].slice(0, limit);
   if (!subs.length) return out;
   const info = new Map<string, { rankName: string; title: string }>();
@@ -205,4 +220,29 @@ export function pickSharerFace(people: { name: string }[], faces: Map<string, Sh
   if (named.length === 1) return { sharerFace: found[0]!.url, ...(found[0]!.urls.length > 1 ? { sharerFaceUrls: found[0]!.urls } : {}) };
   const urls = [...new Set(found.map((f) => f.url))];
   return { sharerFace: urls[0]!, ...(urls.length > 1 ? { sharerFaceUrls: urls } : {}) };
+}
+
+/** 非會員上台者的預設基本資料（杜杜龍 2026-12-10，sharer_defaults）。欄位名稱和前端會員資料共用模組（MemberVals）一致。 */
+export type SharerDefaults = { legal: string; title: string; rank: string; system: string; center: string; plat: string; diam: string; amg: string; join: string; nonAmway: boolean };
+export const SHARER_DEFAULT_KEYS = ["legal", "title", "rank", "system", "center", "plat", "diam", "amg", "join"] as const;
+export const emptySharerDefaults = (): SharerDefaults => ({ legal: "", title: "", rank: "", system: "", center: "", plat: "", diam: "", amg: "", join: "", nonAmway: false });
+export function parseSharerDefaults(raw: string | null | undefined): SharerDefaults {
+  const out = emptySharerDefaults();
+  try {
+    const j = JSON.parse(raw || "{}") as Record<string, unknown>;
+    for (const k of SHARER_DEFAULT_KEYS) if (typeof j[k] === "string") out[k] = (j[k] as string).slice(0, 200);
+    out.nonAmway = j.nonAmway === true;
+  } catch {
+    /* 壞掉的資料當作沒填 */
+  }
+  return out;
+}
+/** 讀多位上台者的預設基本資料（name_key → 資料）；表很小，整張讀出來再比對。 */
+export async function sharerDefaultsOf(db: D1Database, keys: string[]): Promise<Map<string, SharerDefaults>> {
+  const want = new Set(keys.filter(Boolean));
+  const out = new Map<string, SharerDefaults>();
+  if (!want.size) return out;
+  const rows = (await db.prepare("SELECT name_key, data FROM sharer_defaults").all<{ name_key: string; data: string }>().catch(() => ({ results: [] as { name_key: string; data: string }[] }))).results;
+  for (const r of rows) if (want.has(r.name_key)) out.set(r.name_key, parseSharerDefaults(r.data));
+  return out;
 }
