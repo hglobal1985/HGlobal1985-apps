@@ -196,6 +196,15 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/people\/sound$/,
+    async (ctx) => {
+      // 人名同音搜尋用（杜杜龍 2026-12-10）：把搜尋文字轉成近音正規化的拼音音節，前端拿去比對人物清單的 sounds。不查資料庫、訪客也能用。
+      const { syllables } = await import("../phonetic-search.ts");
+      return { syl: syllables((ctx.url.searchParams.get("q") ?? "").slice(0, 40)) };
+    },
+  ],
+  [
+    "GET",
     /^\/people\/list$/,
     async (ctx) => {
       // 課程頁「人物」（杜杜龍 2026-12-07）：所有分享者的名片——人物封面照、姓名、獎銜、職稱、中心、教材數量。需登入（點名片進「認識他」也要登入）。
@@ -255,6 +264,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date"]).catch(() => undefined);
       const joins = new Map(await Promise.all(subs.slice(0, 100).map(async (x) => [x, await lookupJoinDate(secret, x).catch(() => "")] as const)));
       const badges = await badgeOf;
+      // 人名同音／錯字搜尋（杜杜龍 2026-12-10：打「洪引淳」要找得到「洪穎淳」）：每人附上名字與暱稱的讀音（近音正規化的拼音），前端拿查詢的讀音比對。
+      const { syllables } = await import("../phonetic-search.ts");
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
         const sub = subOf.get(k);
         const auto = info.get(k);
@@ -274,6 +285,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           lessons: e.lessons,
           courses: e.courses.size,
           bound: !!sub,
+          sounds: [...new Set([e.name, nickOf.get(sub ?? "") ?? ""].filter(Boolean))].map((n) => syllables(n).join(" ")).filter(Boolean),
         };
       });
       out.sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
