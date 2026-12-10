@@ -8,8 +8,11 @@ import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
 import { requirePhotoEditor } from "./sharers.ts";
-import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
+import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, rightsOf, sharerNameHints, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+
+/** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
+const EXTRA_MAX = 20;
 
 export const adminLessonRoutes: [string, RegExp, Handler][] = [
   [
@@ -485,6 +488,86 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const frame = await muxThumbnail(ctx.env, l.media_ref, t);
       if (!frame) return fail(502, "mux_frame_failed", "取得影片截圖失敗，請稍後再試");
       return new Response(frame.bytes, { headers: { "content-type": frame.type, "cache-control": "no-store" } });
+    },
+  ],
+  // ---------- 教材附件（杜杜龍 2026-12-10，lesson_extras）：教材設定面板的「新增附件」，一堂可以有好幾個（上傳檔案或網址），和那堂教材綁定。 ----------
+  [
+    "POST",
+    /^\/admin\/lessons\/([\w-]+)\/extras$/,
+    async (ctx, [lessonId]) => {
+      // 網址附件：不論什麼類型，前台一律「點了開新網頁」。名稱空白＝自動抓連結標題，抓不到用類型名稱。
+      const admin = await requireLessonManager(ctx, lessonId);
+      const body = await readJson<{ url?: unknown; name?: unknown }>(ctx.req);
+      const u = parseHttpsUrl(body.url);
+      if (!u) return fail(400, "invalid_url", "附件網址要以 https:// 開頭");
+      const lesson = await ctx.db.prepare("SELECT course_id, (SELECT COUNT(*) FROM lesson_extras WHERE lesson_id = lessons.id) AS n, (SELECT COALESCE(MAX(position), 0) FROM lesson_extras WHERE lesson_id = lessons.id) AS pos FROM lessons WHERE id = ?").bind(lessonId).first<{ course_id: string; n: number; pos: number }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個教材");
+      if (lesson.n >= EXTRA_MAX) return fail(400, "too_many_extras", `每個教材最多 ${EXTRA_MAX} 個附件`);
+      const name = cleanTitle(body.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const id = crypto.randomUUID();
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, link_url, att_type, position, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?, ?)").bind(id, lessonId, lesson.course_id, name, u.toString(), classifyLink(u), lesson.pos + 1, admin.sub),
+        audit(ctx.db, admin.sub, "lesson.extra_link", "lesson", lessonId, `${classifyLink(u)}:${name}`),
+      ]);
+      return { id };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/lessons\/([\w-]+)\/extras-file$/,
+    async (ctx, [lessonId]) => {
+      // 上傳檔案附件：和「上傳檔案當教材」同一套規則（圖片、PDF、Word、PowerPoint、Excel、文字檔；不能是影片；單檔上限照儲存空間設定；圖片先壓縮）。
+      const admin = await requireLessonManager(ctx, lessonId);
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 120);
+      if (!name) return fail(400, "name_required", "找不到檔案名稱");
+      const kind = classifyFile(name);
+      if (kind === "video") return fail(400, "video_not_allowed", FILE_NO_VIDEO);
+      if (!kind) return fail(400, "file_type_not_allowed", "這種檔案格式不支援。可上傳圖片、PDF、Word、PowerPoint、Excel、文字檔；其他格式請上傳到雲端空間後貼連結");
+      const lesson = await ctx.db.prepare("SELECT course_id, (SELECT COUNT(*) FROM lesson_extras WHERE lesson_id = lessons.id) AS n, (SELECT COALESCE(MAX(position), 0) FROM lesson_extras WHERE lesson_id = lessons.id) AS pos FROM lessons WHERE id = ?").bind(lessonId).first<{ course_id: string; n: number; pos: number }>();
+      if (!lesson) return fail(404, "not_found", "找不到這個教材");
+      if (lesson.n >= EXTRA_MAX) return fail(400, "too_many_extras", `每個教材最多 ${EXTRA_MAX} 個附件`);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "檔案儲存空間尚未啟用");
+      const maxMb = (await loadConfig(ctx.db)).app.fileMaxMb;
+      const maxBytes = maxMb * 1024 * 1024;
+      if (Number(ctx.req.headers.get("content-length") ?? 0) > maxBytes + 1024) return fail(413, "file_too_large", fileTooBig(maxMb));
+      const data = await ctx.req.arrayBuffer();
+      if (!data.byteLength) return fail(400, "empty_file", "檔案是空的");
+      if (data.byteLength > maxBytes) return fail(413, "file_too_large", fileTooBig(maxMb));
+      const shrunk = kind.type === "image" ? await shrinkImage(ctx.env, data, kind.ct, "general", false, await materialImageOverride(ctx, lesson.course_id)) : { data, type: kind.ct, size: data.byteLength };
+      const finalName = kind.type === "image" ? renameForType(name, shrunk.type) : name;
+      const key = `file/${lesson.course_id}/${crypto.randomUUID()}/${safeFileName(finalName)}`;
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      const id = crypto.randomUUID();
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, r2_key, att_type, size, content_type, position, created_by) VALUES (?, ?, ?, ?, 'file', ?, ?, ?, ?, ?, ?)").bind(id, lessonId, lesson.course_id, finalName, key, kind.type, shrunk.size, shrunk.type, lesson.pos + 1, admin.sub),
+        audit(ctx.db, admin.sub, "lesson.extra_file", "lesson", lessonId, `${kind.type}:${finalName}:${shrunk.size}`),
+      ]);
+      return { id };
+    },
+  ],
+  [
+    "PATCH",
+    /^\/admin\/lesson-extras\/([\w-]+)$/,
+    async (ctx, [extraId]) => {
+      // 改附件名稱。
+      const admin = await managerVia(ctx, "SELECT course_id FROM lesson_extras WHERE id = ?", extraId, "附件");
+      const body = await readJson<{ name?: unknown }>(ctx.req);
+      const name = cleanTitle(body.name);
+      if (!name) return fail(400, "name_required", "請輸入附件名稱");
+      await ctx.db.batch([ctx.db.prepare("UPDATE lesson_extras SET name = ? WHERE id = ?").bind(name, extraId), audit(ctx.db, admin.sub, "lesson.extra_rename", "lesson_extra", extraId, name)]);
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/lesson-extras\/([\w-]+)$/,
+    async (ctx, [extraId]) => {
+      // 刪除附件：上傳的檔案一併從儲存空間徹底刪除。
+      const admin = await managerVia(ctx, "SELECT course_id FROM lesson_extras WHERE id = ?", extraId, "附件");
+      const row = await ctx.db.prepare("SELECT lesson_id, name, r2_key FROM lesson_extras WHERE id = ?").bind(extraId).first<{ lesson_id: string; name: string; r2_key: string | null }>();
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM lesson_extras WHERE id = ?").bind(extraId), audit(ctx.db, admin.sub, "lesson.extra_delete", "lesson", row?.lesson_id ?? "", row?.name ?? "")]);
+      await deleteR2Files(ctx.env, [row?.r2_key]);
+      return { ok: true };
     },
   ],
 ];

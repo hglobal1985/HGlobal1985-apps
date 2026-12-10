@@ -301,12 +301,15 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 下載教材檔案：先檢查權限（沿用該課程／清單的規則：誰能瀏覽、獎銜、報名、付費審核），通過才發一次性下載連結。
       const s = ctx.session;
       if (!s) return fail(401, "unauthenticated", "請先登入後再下載");
-      const att = await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size FROM lesson_attachments WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number }>();
+      // 教材本身的檔案（lesson_attachments），或教材附件（lesson_extras，杜杜龍 2026-12-10）。
+      const att =
+        (await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size, 0 AS extra FROM lesson_attachments WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number; extra: number }>()) ??
+        (await ctx.db.prepare("SELECT id, lesson_id, course_id, name, size, 1 AS extra FROM lesson_extras WHERE id = ? AND kind = 'file'").bind(attId).first<{ id: string; lesson_id: string; course_id: string; name: string; size: number; extra: number }>());
       if (!att) return fail(404, "not_found", "找不到這個檔案");
       // 權限一律以「課程頁實際給這位會員看到的內容」為準：有拿到下載網址（沒被鎖住）才能下載。
       const detail = await courseDetail(ctx, att.course_id);
       const lesson = detail.lessons.find((l) => l.id === att.lesson_id);
-      if (!lesson?.linkUrl) return fail(403, "forbidden", "你目前沒有下載這個檔案的權限（可能尚未報名，或獎銜、身分不符）");
+      if (!(att.extra ? lesson?.extras?.some((x) => x.id === att.id && x.url) : lesson?.linkUrl)) return fail(403, "forbidden", "你目前沒有下載這個檔案的權限（可能尚未報名，或獎銜、身分不符）");
       const set = await loadFileSettings(ctx.db);
       if (s.role !== "admin" && (set.dailyDownloads > 0 || set.dailyDownloadMb > 0)) {
         const use = await ctx.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM material_downloads WHERE member_sub = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')").bind(s.sub).first<{ n: number; bytes: number }>();
