@@ -18,7 +18,7 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, RowButtons } from "./compact-row";
 import { flashText } from "@/ui/flash-notice";
-import { LessonLead } from "./lead-face";
+import { LEAD_FACE, LessonLead } from "./lead-face";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ExtraIcons } from "./extra-icons";
 
@@ -44,7 +44,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-      {playing ? <NowPlayingIcon lessonId={lesson.id} /> : <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;

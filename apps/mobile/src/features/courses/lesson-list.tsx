@@ -20,7 +20,7 @@ import { CourseCover } from "@/ui/course-cover";
 import { AppText, BrandCover, Card, ListRow, LockMask, ThumbDuration } from "@/ui";
 import { fadedStyle } from "@/ui/fade-style";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
-import { LessonLead } from "./lead-face";
+import { LEAD_FACE, LessonLead } from "./lead-face";
 import { ExpandGrid } from "./expand-grid";
 import { LessonMetaLine } from "./lesson-meta";
 import { CompactRow, LIST_CARD, ListSection } from "./compact-row";
@@ -80,7 +80,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {/* 全站教材列左側圖示唯一模組（LessonLead）：大頭照或播放三角形＋右下角徽章＋底下淡色時間；準備中＝沙漏 */}
-                  {playing ? <NowPlayingIcon lessonId={lesson.id} /> : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />}
+                  {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />}
                 </View>
               }
               highlight={playing}
