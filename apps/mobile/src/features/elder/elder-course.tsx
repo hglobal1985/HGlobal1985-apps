@@ -1,7 +1,7 @@
 import { FULL_ICON } from "@/features/courses/full-icon";
 import { markBlockStyle, markRow } from "@/features/courses/share-mark";
 import { DOWNLOAD_TAB, downloadItems, hasExtras } from "@/features/courses/download-tab";
-import { ExtraIcons, openExtra } from "@/features/courses/extra-icons";
+import { ExtraIcons, ExtraSourceClip, openExtra } from "@/features/courses/extra-icons";
 import { BrandIcon } from "@/ui/brand-icon";
 import { TYPE_INFO } from "@/features/link-types";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -402,7 +402,11 @@ function ElderExtraRow({ lessonTitle, extra }: { lessonTitle: string; extra: Non
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline">{extra.name}</AppText>
-        <AppText variant="callout" tone="muted">{`「${lessonTitle}」的附件・${extra.kind === "file" ? "按一下下載" : "按一下開啟"}`}</AppText>
+        {/* 來源前面加迴紋針、不加「」、強制一行（杜杜龍 2026-12-10）。 */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <ExtraSourceClip size={18} />
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>{lessonTitle}</AppText>
+        </View>
       </View>
     </Pressable>
   );

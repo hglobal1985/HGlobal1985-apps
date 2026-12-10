@@ -4,7 +4,9 @@ import { eventDays } from "@/features/format";
 import { TYPE_INFO } from "@/features/link-types";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
+import { useTheme } from "@/theme/theme";
 import { UI_SCALE } from "@/theme/ui-scale";
+import { MarkIcon } from "@/ui/thumb-corner-mark";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
 import { CompactRow, MetaLine } from "./compact-row";
@@ -38,6 +40,15 @@ export function ExtraIcons({ lesson }: { lesson: Pick<Lesson, "extras"> }) {
   );
 }
 
+/**
+ * 附件的來源教材前面的迴紋針（杜杜龍 2026-12-10）：和縮圖上「檔案」小標記同一款（thumb-corner-mark 的 MarkIcon kind="file"），
+ * 灰色；來源只寫教材名稱、不加「」、強制一行（太長「…」）。
+ */
+export function ExtraSourceClip({ size = 15 }: { size?: number }) {
+  const { c } = useTheme();
+  return <MarkIcon kind="file" size={size} color={c.textMuted} />;
+}
+
 /** 「附件」分類標籤的一列：左側附件類型圖示、標題是附件名稱、第二行寫它屬於哪個教材。 */
 export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; lesson: Lesson; extra: Attachment }) {
   return (
@@ -50,7 +61,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
       }
       title={extra.name}
       titleLines={2}
-      meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} text={`「${lesson.title}」的附件`} />}
+      meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} lead={<ExtraSourceClip />} text={lesson.title} />}
       label={`${extra.kind === "file" ? "下載" : "打開"}附件：${extra.name}`}
       onPress={() => openExtra(extra)}
     />
