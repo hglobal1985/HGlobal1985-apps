@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AssistMember } from "@/api/client";
-import { MemberEditSheet, type MemberVals } from "@/features/profile/member-fields";
+import { MemberEditSheet, memberMissing, type MemberVals } from "@/features/profile/member-fields";
+import { useApi } from "@/state/session";
 import { flashText } from "@/ui/flash-notice";
 
 /**
@@ -27,7 +28,15 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
   // 原本清單沒有的獎銜（例如舊代碼）也要能顯示名稱。
   const ranks = member.rank && member.rank !== "none" && !rankOptions.some((o) => o.value === member.rank) ? [...rankOptions, { value: member.rank, label: member.rankLabel }] : rankOptions;
 
+  // 必填（杜杜龍 2026-12-10，和會員自己的面板同一套 memberMissing）：除了職稱全部要填。
+  const hg = useApi<{ hglobalSystems: string[] }>("/me/central-profile");
+  const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [] });
+  const [showBad, setShowBad] = useState(false);
   const save = async () => {
+    if (missing.length) {
+      setShowBad(true);
+      return setError("還有必填欄位沒填（標示橘框的欄位；只有職稱可以不填）");
+    }
     const body: Record<string, unknown> = {};
     for (const k of keys) {
       const x = v[k].trim();
@@ -68,6 +77,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
       avatarUrl={member.avatarUrl}
       rankOptions={ranks}
       amway={{ nonAmway: false }}
+      bad={showBad ? missing : []}
     />
   );
 }

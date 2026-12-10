@@ -26,6 +26,21 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 export type MemberVals = { legal: string; title: string; rank: string; system: string; center: string; plat: string; diam: string; amg: string; join: string };
 export type MemberKey = keyof MemberVals;
 
+/**
+ * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
+ * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
+ */
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[] }): MemberKey[] {
+  const out: MemberKey[] = [];
+  if (!v.legal.trim()) out.push("legal");
+  if (!opts.amway) return out;
+  const sys = v.system.trim();
+  const hg = !opts.hglobalSystems.length || (!!sys && sys !== NONE && opts.hglobalSystems.some((h) => nrm(h) === nrm(sys)));
+  for (const k of ["join", "rank", "system", "plat", "diam", "amg"] as MemberKey[]) if (!v[k].trim()) out.push(k);
+  if (hg && !v.center.trim()) out.push("center");
+  return out;
+}
+
 const NONE = "無";
 const OTHER = "__other__";
 const AMG_TERMS = ["無", "不固定"];
@@ -137,17 +152,17 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 可自由輸入＋中央名字建議的框。 */
-function NameBox({ label, value, onChange, disabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
+function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
   return (
     <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
       <SuggestField
-        value={disabled ? "" : value}
+        value={disabled && !shownDisabled ? "" : value}
         editable={!disabled}
         onChange={onChange}
         onFocusChange={onFocusChange}
         accessibilityLabel={label}
         placeholder={disabled ? "" : placeholder}
-        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
+        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null, disabled ? { opacity: 0.5 } : null]}
       />
       {right}
     </FieldBox>
@@ -294,7 +309,21 @@ export function MemberFields({
   // 會後會跟著上手白金
   const amgTerm = AMG_TERMS.includes(v.amg.trim()) ? v.amg.trim() : null;
   const [amgFollow, setAmgFollow] = useState(!start.amg.trim() || start.amg.trim() === start.plat.trim());
-  const setPlat = (x: string) => onChange({ plat: x, ...(amgFollow ? { amg: x } : {}) });
+  // 上手鑽石「同上」（杜杜龍 2026-12-10）：勾了＝上手鑽石存成和上手白金一樣的內容、輸入框鎖住，改上手白金會一起變；取消勾選還原勾之前的內容。
+  const [diamSame, setDiamSame] = useState(!!start.diam.trim() && start.diam.trim() === start.plat.trim());
+  const setPlat = (x: string) => onChange({ plat: x, ...(amgFollow ? { amg: x } : {}), ...(diamSame ? { diam: x } : {}) });
+  const toggleDiamSame = () => {
+    Keyboard.dismiss();
+    if (diamSame) {
+      setDiamSame(false);
+      const back = memo.current.diam;
+      onChange({ diam: back !== undefined ? back : start.diam.trim() === start.plat.trim() ? "" : start.diam });
+      return;
+    }
+    memo.current.diam = v.diam;
+    setDiamSame(true);
+    onChange({ diam: v.plat });
+  };
   const setAmgText = (x: string) => (setAmgFollow(false), onChange({ amg: x }));
   const toggleAmg = (t: string) => {
     Keyboard.dismiss();
@@ -315,7 +344,7 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, i) => ({ key: String(thisYear - i), label: `${thisYear - i}年` }))];
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, i) => ({ key: String(thisYear - i), label: `${thisYear - i}年（${thisYear - i === thisYear ? "年資未滿1年" : `年資${i}年`}）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
@@ -445,7 +474,7 @@ export function MemberFields({
               </View>
               <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
-                <NameBox label="上手鑽石" bad={isBad("diam")} value={v.diam} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={sugFor("diam")} />
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
                   label={amgLabel}
                   bad={isBad("amg")}
