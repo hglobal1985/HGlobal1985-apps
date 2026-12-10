@@ -122,15 +122,14 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
       .catch((e: Error) => flashText(e.message));
   return (
     <View style={styles.wrap}>
-      {/* 「再新增一張」放在照片最上面（杜杜龍 2026-12-10）。 */}
-      <View style={[styles.buttons, quiet && { flexDirection: "column", flexWrap: "nowrap" }]}>
-        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" fullWidth={quiet} disabled={busy} onPress={() => input.current?.click()} />
-        {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
-        {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
+      {/* 按鈕放在照片最上面、文字精簡、同一列並排（杜杜龍 2026-12-10）。 */}
+      <View style={styles.buttons}>
+        <View style={styles.btnCell}><Button variant="secondary" label={items.length ? "新增" : "上傳"} icon="image-outline" fullWidth disabled={busy} onPress={() => input.current?.click()} /></View>
+        {library ? <View style={styles.btnCell}><CoverLibraryPicker only="person" label="從封面照選" fullWidth disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /></View> : null}
+        {photo && !items.length ? <View style={styles.btnCell}><Button variant="secondary" label="裁切" icon="crop-outline" fullWidth disabled={busy} onPress={() => recrop(photo)} /></View> : null}
       </View>
       {items.length ? (
         <>
-          {quiet ? null : <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>}
           {/* 一列三張（杜杜龍 2026-12-10）：圓形照片在上，下方兩顆小的「裁切」「移除」圖示按鈕（不顯示「第 N 張」與按鈕文字）。 */}
           <View style={styles.grid}>
             {items.map((it, i) => (
@@ -147,9 +146,7 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
       ) : (
         <View style={styles.row}>
           <PersonAvatar url={photo?.url ?? null} size={72} name={name} />
-          {quiet ? <View style={{ flex: 1 }} /> : <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-            {photo ? "目前用他最近一堂音檔的封面；在這裡上傳就會改用新的（可以放好幾張，每次隨機顯示一張）。" : "還沒有人物封面照（可以放好幾張，每次隨機顯示一張）。"}
-          </AppText>}
+          <View style={{ flex: 1 }} />
         </View>
       )}
       <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
@@ -176,7 +173,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
   tile: { width: "33.33%", alignItems: "center", gap: 6 },
   tileBtns: { flexDirection: "row", gap: 6 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  buttons: { flexDirection: "row", gap: space.sm },
+  btnCell: { flex: 1, minWidth: 0 },
   preview: { alignItems: "center" },
 });
 
@@ -201,10 +199,9 @@ export function SharerPhotoPanel({ name, library = true }: { name: string; /** �
   }, [n, tick]);
   return (
     <View style={styles.wrap}>
-      <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? (quiet ? `「${n}」的人物照` : `「${n}」的人物照（前台每次隨機顯示一張）`) : "人物照"}</AppText>
+      <AppText variant="callout" style={{ fontWeight: "700" }}>{n ? `「${n}」的人物照` : "人物照"}</AppText>
       {n ? (
         <>
-          {quiet ? null : <AppText variant="caption" tone="muted">和「設定 › 分享者與會員綁定」、音檔編輯頁是同一組照片：任何一處新增、裁切、移除，其他地方都會一起變；原始照片同步放進相簿「人物封面照」。</AppText>}
           <PersonPhotoEditor name={n} photo={photo} library={library} quiet={quiet} onChanged={() => setTick((x) => x + 1)} />
         </>
       ) : (
