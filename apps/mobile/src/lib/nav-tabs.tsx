@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { getCoursesHome, onCoursesHome, requestCoursesReset } from "@/lib/courses-reset";
@@ -58,8 +57,6 @@ export const NAV_TABS: NavTab[] = [
     match: coursesMatch,
     onPress: (on) => {
       if (on) {
-        // 不在主頁時再按一次＝成功返回主頁，累計次數（滿 10 次提示就不再出現）。
-        if ((lastCoursesHref ?? "/courses") !== "/courses" || !getCoursesHome().home) countReturnHome();
         requestCoursesReset();
         router.navigate("/courses");
       } else router.navigate((lastCoursesHref ?? "/courses") as Href);
@@ -99,40 +96,17 @@ export function onModeKey(): void {
 /**
  * 「課程」按鈕的迷你提示（杜杜龍 2026-12-08）：課程分頁的畫面只要離開了主頁（進了系列／課程頁，或在課程主畫面換了模式、中心、搜尋、篩選），
  * 課程按鈕上方就跳出「再按一次返回主頁」。點螢幕任意處（包括提示本身）就消失，畫面再變化時會再出現。
- * 沒有「不再提醒」：使用者真的「在非主頁時再按一次課程鈕回到主頁」累積 10 次後，才自動永遠不再顯示（次數存在這台裝置）。
+ * 沒有「不再提醒」，也沒有次數上限：每次離開主頁都會提示（杜杜龍 2026-12-10：原本累積 10 次後不再顯示，改成無限次）。
  */
-const HINT_COUNT_KEY = "nav-hint-courses-home-count";
-const HINT_DONE_AT = 10;
-let hintCount: number | null = null;
-const countSubs = new Set<(n: number) => void>();
-AsyncStorage.getItem(HINT_COUNT_KEY)
-  .then((v) => {
-    hintCount = Number(v) || 0;
-    countSubs.forEach((f) => f(hintCount!));
-  })
-  .catch(() => (hintCount = 0));
-/** 在課程分頁、不是主頁時按了課程鈕（＝成功返回主頁）：累加一次。 */
-function countReturnHome() {
-  if (hintCount === null || hintCount >= HINT_DONE_AT) return;
-  hintCount += 1;
-  AsyncStorage.setItem(HINT_COUNT_KEY, String(hintCount)).catch(() => undefined);
-  countSubs.forEach((f) => f(hintCount!));
-}
 export function useNavHint(pathname: string): NavHint | null {
-  const [count, setCount] = useState(hintCount);
   const [home, setHome] = useState(getCoursesHome());
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    countSubs.add(setCount);
-    const off = onCoursesHome(setHome);
-    return () => {
-      countSubs.delete(setCount);
-      off();
-    };
+    return onCoursesHome(setHome);
   }, []);
   // 換頁或課程主畫面狀態改變＝再提醒一次。
   useEffect(() => setClosed(false), [pathname, home.key]);
   const atHome = pathname === "/courses" && home.home;
-  if (count === null || count >= HINT_DONE_AT || closed || atHome || !coursesMatch(pathname)) return null;
+  if (closed || atHome || !coursesMatch(pathname)) return null;
   return { key: "courses", text: "再按一次返回主頁", dismiss: () => setClosed(true) };
 }
