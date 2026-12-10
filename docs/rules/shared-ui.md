@@ -33,3 +33,5 @@
 - **還沒共用的**：行動大學的播放引擎本身（YouTube／Mux／音檔、迷你播放器、續播；`features/player/engine*`）、行動大學「儲存空間管理」頁本身（它還有其他行動大學專屬設定；上傳壓縮那幾欄改的是同一份）。
 
 - **預設封面與封面失聯保護（杜杜龍 2026-12-09）**：`ThumbFallback`、`SafeImage` 搬進 `packages/ui/src/ui/`；圖檔由轉接檔 `@/lib/app-assets` 多提供 `APP_FALLBACK_COVER`（各 App 的 `assets/cover-fallback.jpg`，App 圖示縮成 320px）、`APP_FALLBACK_BG`（圖示四邊的底色）。新 App 也要提供這兩個。
+
+- **回到頁首鈕與右下角浮動鈕登記（杜杜龍 2026-12-10）**：`ui/scroll-top.tsx`（`ScrollTopButton`、`useScrollTop`）、`lib/fab-registry.ts`（`useRegisterFab`、`visibleFab`）在 `packages/ui`，`Screen` 內建，所以行動大學與繳作業系統所有用 `Screen` 的頁面都有「回到頁首」。規則見 ui-modules.md「全站『回到頁首』浮動鈕」。

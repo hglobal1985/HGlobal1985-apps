@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
 import { usePermClosed } from "@/lib/perm-point";
@@ -8,7 +8,7 @@ import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
 import { usePullRefresh } from "./pull-refresh";
 import { EmptyState } from "./empty-state";
-import { ScrollTopButton } from "./scroll-top";
+import { useScrollTop } from "./scroll-top";
 import { AppText } from "./text";
 
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
@@ -86,17 +86,8 @@ export function Screen({
   const maxW = { maxWidth: wide ? lay.wideMax : lay.readMax };
   const gutter = { paddingHorizontal: gutterOverride ?? lay.gutter };
   const hasLead = !!(lead || hero);
-  // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲超過 FAR 才出現，按了捲回最上面。
-  const scrollRef = useRef<ScrollViewInstance | null>(null);
-  const [far, setFar] = useState(false);
-  const farRef = useRef(false);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const v = e.nativeEvent.contentOffset.y > FAR;
-    if (v !== farRef.current) {
-      farRef.current = v;
-      setFar(v);
-    }
-  };
+  // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲一段才出現，按了捲回最上面。
+  const { scrollRef, onScroll, button: scrollTop } = useScrollTop();
   return (
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
@@ -148,7 +139,7 @@ export function Screen({
         {closed ? <EmptyState icon="lock-closed-outline" title="這個功能沒有開放給你使用" body="這一頁的使用權限由超級管理員設定。" /> : children}
       </View>
     </Scroller>
-    {far ? <ScrollTopButton onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} /> : null}
+    {scrollTop}
     </View>
     {bar ? (
       <View style={[styles.footer, gutter, { backgroundColor: c.surface, borderTopColor: c.border }]}>
@@ -159,9 +150,6 @@ export function Screen({
     </FooterSlot.Provider>
   );
 }
-
-/** 往下捲超過多少才出現「回到頁首」鈕。 */
-const FAR = 320;
 
 /** 頁面主要捲動區。 */
 function Scroller({ children, scrollRef, ...props }: React.ComponentProps<typeof ScrollView> & { scrollRef?: RefObject<ScrollViewInstance | null> }) {

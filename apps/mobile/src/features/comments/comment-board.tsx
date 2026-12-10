@@ -268,7 +268,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const meta = [cm.authorRank, cm.authorCenter ? centerTitle(cm.authorCenter) : ""].filter(Boolean).join("・");
-  const long = cm.body.length > 140 || cm.body.split("\n").length > 6;
+  const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
   return (
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
       <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
@@ -286,7 +286,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: {
           {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
         </View>
         <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
-          <Body cm={cm} lines={long && !open ? 6 : undefined} />
+          <Body cm={cm} lines={long && !open ? 4 : undefined} />
           {long && !open ? (
             <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>
               …展開

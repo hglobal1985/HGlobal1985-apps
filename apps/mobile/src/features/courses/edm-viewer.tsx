@@ -17,7 +17,7 @@ import { CoverAlbum } from "@/features/courses/album";
 import { CoverCarousel } from "./cover-carousel";
 import { useCoverMedia } from "./cover-media";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { CoverBadges, type CoverStats } from "./cover-stats";
+import { CommentChip, CoverBadges, type CoverComments, type CoverStats } from "./cover-stats";
 import { EdmInfoPanel, LightboxLibrary } from "@/features/courses/lightbox-parts";
 
 /**
@@ -35,7 +35,7 @@ export function CourseMiniCover({ course }: { course: CourseSummary }) {
   return <CourseCover theme={course.theme} label={course.category} title={displayName(course)} fill />;
 }
 
-export function EdmStage({ course, stats, canManageAlbum = false }: { course: CourseSummary; stats?: CoverStats; /** 編輯模式：右上角出現「封面相簿」鈕（上傳輪播用的照片與短片）。 */ canManageAlbum?: boolean }) {
+export function EdmStage({ course, stats, comments, canManageAlbum = false }: { course: CourseSummary; stats?: CoverStats; /** 右下角留言數（杜杜龍 2026-12-10）：點了捲到頁面下方留言區；編輯模式不給。 */ comments?: CoverComments; /** 編輯模式：右上角出現「封面相簿」鈕（上傳輪播用的照片與短片）。 */ canManageAlbum?: boolean }) {
   const thumb = useThumb();
   const { width: winW } = useWindowDimensions();
   const [open, setOpen] = useState(false);
@@ -65,7 +65,11 @@ export function EdmStage({ course, stats, canManageAlbum = false }: { course: Co
       {/* 左下角：訂閱鈕＋點閱次數（共用封面統計模組 cover-stats.tsx，與中心頁、系列頁封面同一組）。 */}
       {stats ? (
         <View style={{ position: "absolute", left: 12, right: 12, bottom: 10 }} pointerEvents="box-none">
-          <CoverBadges stats={stats} />
+          <CoverBadges stats={stats} comments={comments} />
+        </View>
+      ) : comments ? (
+        <View style={{ position: "absolute", right: 12, bottom: 10 }} pointerEvents="box-none">
+          <CommentChip {...comments} />
         </View>
       ) : null}
       {ribbons.right ? <CornerRibbon label={ribbons.right.label} bg={ribbons.right.bg} fg={ribbons.right.fg} side="right" scale={2} /> : null}

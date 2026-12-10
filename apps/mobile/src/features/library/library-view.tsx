@@ -14,6 +14,7 @@ import { LoadingView } from "@/ui";
 import { BrandIcon } from "@/ui/brand-icon";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { useScrollTop } from "@/ui/scroll-top";
 
 /**
  * 「我的書櫃」公開檢視（杜杜龍 2026-11-17，版面＝方案 1 木質書架）：網址 /會員編號，不出現在行動大學任何清單與搜尋。
@@ -92,8 +93,11 @@ function Page({ children, gear }: { children: React.ReactNode; gear?: () => void
   // 書櫃自成一套深色木質版面，不用行動大學的標準上方工具列；自己放一個返回鍵（沒有上一頁就回首頁）。
   // 大螢幕（杜杜龍 2026-11-18）：書架放寬，一排看得到更多書。
   const lay = useLayout();
+  // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10）：書櫃不用 Screen，自己接上同一套。
+  const top = useScrollTop();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: LIB.bg }} contentContainerStyle={[styles.page, lay.large ? { maxWidth: lay.wideMax, paddingHorizontal: lay.gutter } : null]}>
+    <View style={{ flex: 1 }}>
+    <ScrollView ref={top.scrollRef} onScroll={top.onScroll} scrollEventThrottle={100} style={{ flex: 1, backgroundColor: LIB.bg }} contentContainerStyle={[styles.page, lay.large ? { maxWidth: lay.wideMax, paddingHorizontal: lay.gutter } : null]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: Platform.OS === "web" ? 0 : 20 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={10} style={{ width: 44, height: 44, justifyContent: "center" }}>
           <Ionicons name="chevron-back" size={28} color={LIB.brass} />
@@ -106,6 +110,8 @@ function Page({ children, gear }: { children: React.ReactNode; gear?: () => void
       </View>
       {children}
     </ScrollView>
+    {top.button}
+    </View>
   );
 }
 
