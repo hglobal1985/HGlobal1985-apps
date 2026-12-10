@@ -154,7 +154,7 @@ function GroupsTab({ helpers, onAssign }: { helpers: AssistHelper[]; onAssign: (
       <Select label="群組種類" value={gtype} options={GROUP_TYPES.map((t) => ({ key: t, label: SCOPE_LABEL[t] }))} onChange={(v) => setGtype(v as AssistGroupType)} />
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="搜尋名字" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋群組名字" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+        <TextInput value={q} onChangeText={setQ} placeholder="搜尋名字" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋群組名字" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
       </View>
       <AppText variant="caption" tone="muted">同一個人被打成不同寫法時：勾選兩組以上，按「合併」。合併不會改會員自己填的內容。</AppText>
       {sel.length >= 2 ? <Button label={`合併選取的 ${sel.length} 組`} icon="git-merge-outline" onPress={() => setMerging(true)} fullWidth /> : null}
@@ -362,7 +362,7 @@ function MemberPicker({ title, onClose, onPick }: { title: string; onClose: () =
       <AppText variant="headline">{title}</AppText>
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+        <TextInput value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
       </View>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {loading ? <LoadingLadybug /> : null}

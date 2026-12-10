@@ -128,7 +128,7 @@ export default function AiTextScreen() {
         {rows.map((r, i) => (
           <Card key={i}>
             <View style={styles.rowTop}>
-              <TextInput value={r.name} onChangeText={(v) => set(i, { name: v })} placeholder="欄位名稱" maxLength={20} style={[...input, { flex: 1, fontWeight: "800" }]} placeholderTextColor={c.textMuted} />
+              <TextInput value={r.name} onChangeText={(v) => set(i, { name: v })} placeholder="欄位名稱" maxLength={20} style={[...input, { flex: 1, minWidth: 0, fontWeight: "800" }]} placeholderTextColor={c.textMuted} />
               <Pressable accessibilityRole="button" accessibilityLabel="往上移" onPress={() => move(i, -1)} disabled={i === 0} style={[styles.ic, i === 0 && { opacity: 0.35 }]}>
                 <Ionicons name="chevron-up" size={22} color={c.text} />
               </Pressable>

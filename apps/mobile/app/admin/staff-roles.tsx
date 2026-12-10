@@ -195,7 +195,7 @@ export default function StaffRolesScreen() {
           {center ? (
             <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
               <Icon name="search" size={20} color={c.textMuted} />
-              <TextInput value={cq} onChangeText={setCq} placeholder="在這個中心裡找姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="在這個中心裡搜尋姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+              <TextInput value={cq} onChangeText={setCq} placeholder="在這個中心裡找姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="在這個中心裡搜尋姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
             </View>
           ) : (
             <AppText variant="caption" tone="muted">
@@ -213,7 +213,7 @@ export default function StaffRolesScreen() {
         <>
           <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Icon name="search" size={20} color={c.textMuted} />
-            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（不打字＝全部會員）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（不打字＝全部會員）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
           </View>
           <SegmentTabs value={order} onChange={(v) => setOrder(v as "newest" | "oldest")} options={[{ key: "newest", label: "最新加入在上" }, { key: "oldest", label: "最早加入在上" }]} />
           {found && !searching && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}

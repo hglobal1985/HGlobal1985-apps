@@ -180,6 +180,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   addRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  input: { flex: 1, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
+  input: { flex: 1, minWidth: 0, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   sheetButtons: { flexDirection: "row", gap: space.sm },
 });

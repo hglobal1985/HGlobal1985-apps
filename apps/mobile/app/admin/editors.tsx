@@ -141,7 +141,7 @@ function AddEditorSheet({ center, onClose, onAdded }: { center: string; onClose:
     <EditSheet title={`新增${center}的小編`} onClose={onClose} hideSave>
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="搜尋顯示名稱" placeholderTextColor={c.textMuted} autoCorrect={false} accessibilityLabel="搜尋會員顯示名稱" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+        <TextInput value={q} onChangeText={setQ} placeholder="搜尋顯示名稱" placeholderTextColor={c.textMuted} autoCorrect={false} accessibilityLabel="搜尋會員顯示名稱" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
       </View>
       <AppText variant="caption" tone="muted">
         名單來自會員中心：只會列出{center}已審核的會員。
