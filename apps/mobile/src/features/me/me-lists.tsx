@@ -21,6 +21,7 @@ import {
   Card,
   EmptyState,
   ErrorView,
+  Fold,
   LoadingView,
 } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -65,53 +66,7 @@ export function MyListsPanel() {
           {full && data ? `・${quotaHint(data.quota)}` : ""}
         </AppText>
       </View>
-      {data && data.lists.length === 0 ? (
-        <EmptyState
-          icon="list-outline"
-          title="還沒有清單"
-          body="在任何課程、教材、系列或中心按「加入我的清單」，就能建立並加入"
-        />
-      ) : null}
-      {data?.lists.length ? (
-        <Card style={LIST_CARD}>
-          {data.lists.map((l) => (
-            <Pressable
-              key={l.id}
-              accessibilityRole="button"
-              accessibilityLabel={l.title}
-              onPress={() => router.push(`/my-list/${l.id}` as never)}
-              style={({ pressed }) => [
-                styles.card,
-                { borderBottomColor: c.border },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <View style={styles.cover}>
-                <ListCover
-                  mode={l.coverMode}
-                  imageUrl={l.coverUrl}
-                  bgUrl={l.coverBgUrl}
-                  color={l.coverColor}
-                  title={l.title}
-                  text={l.coverText}
-                  height={54}
-                  minFont={8}
-                  radius={radius.sm}
-                />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <AppText variant="headline" numberOfLines={1}>
-                  {l.title}
-                </AppText>
-                <AppText variant="callout" tone="muted">
-                  {l.count} 項・{l.people} 人・{l.clicks} 次點擊
-                </AppText>
-              </View>
-              <Ionicons name="chevron-forward" size={25} color={c.textMuted} />
-            </Pressable>
-          ))}
-        </Card>
-      ) : null}
+      {/* 新增清單放在清單最上面（杜杜龍 2026-12-10）。 */}
       {creating && !full ? (
         <Card style={{ gap: space.sm }}>
           <TextInput
@@ -159,10 +114,58 @@ export function MyListsPanel() {
           fullWidth
         />
       )}
+      {data && data.lists.length === 0 ? (
+        <EmptyState
+          icon="list-outline"
+          title="還沒有清單"
+          body="在任何課程、教材、系列或中心按「加入我的清單」，就能建立並加入"
+        />
+      ) : null}
+      {data?.lists.length ? (
+        <Card style={LIST_CARD}>
+          {data.lists.map((l) => (
+            <Pressable
+              key={l.id}
+              accessibilityRole="button"
+              accessibilityLabel={l.title}
+              onPress={() => router.push(`/my-list/${l.id}` as never)}
+              style={({ pressed }) => [
+                styles.card,
+                { borderBottomColor: c.border },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <View style={styles.cover}>
+                <ListCover
+                  mode={l.coverMode}
+                  imageUrl={l.coverUrl}
+                  bgUrl={l.coverBgUrl}
+                  color={l.coverColor}
+                  title={l.title}
+                  text={l.coverText}
+                  height={54}
+                  minFont={8}
+                  radius={radius.sm}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="headline" numberOfLines={1}>
+                  {l.title}
+                </AppText>
+                <AppText variant="callout" tone="muted">
+                  {l.count} 項・{l.people} 人・{l.clicks} 次點擊
+                </AppText>
+              </View>
+              <Ionicons name="chevron-forward" size={25} color={c.textMuted} />
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
       {data && data.quota.unlocks.length > 0 ? (
-        <Card style={{ gap: space.xs }}>
-          <AppText variant="headline">如何擴充更多清單數量？</AppText>
-          {data.quota.unlocks.map((u) => (
+        // 預設收起（杜杜龍 2026-12-10），點標題列展開；共用收合元件 Fold。
+        <Fold title="如何擴充更多清單數量？">
+          {/* 尚未解鎖的排前面、已解鎖的排後面（杜杜龍 2026-12-10）；同一組內維持原本順序。 */}
+          {[...data.quota.unlocks].sort((a, b) => Number(a.earned) - Number(b.earned)).map((u) => (
             <Pressable
               key={u.achievementId}
               accessibilityRole="button"
@@ -173,10 +176,11 @@ export function MyListsPanel() {
               <Ionicons
                 name={u.earned ? "checkmark-circle" : "lock-closed-outline"}
                 size={26}
-                color={u.earned ? c.accent : c.textMuted}
+                color={c.textMuted}
               />
+              {/* 已解鎖的整列改灰色系（杜杜龍 2026-12-10）：圖示、標題、標籤都用淡灰，尚未解鎖的維持原本顏色。 */}
               <View style={{ flex: 1, gap: 2 }}>
-                <AppText variant="body" style={{ fontWeight: "700" }}>
+                <AppText variant="body" tone={u.earned ? "muted" : "default"} style={{ fontWeight: "700" }}>
                   {u.name}
                 </AppText>
                 <AppText variant="callout" tone="muted">
@@ -192,14 +196,14 @@ export function MyListsPanel() {
               <View
                 style={[
                   styles.extra,
-                  { backgroundColor: u.earned ? c.accent : c.accentSoft },
+                  { backgroundColor: u.earned ? c.border : c.accentSoft },
                 ]}
               >
                 <AppText
                   variant="callout"
                   style={{
                     fontWeight: "800",
-                    color: u.earned ? c.textOnAccent : c.accentText,
+                    color: u.earned ? c.textMuted : c.accentText,
                   }}
                 >
                   {u.earned ? "已解鎖" : `+${u.extra} 份`}
@@ -207,7 +211,7 @@ export function MyListsPanel() {
               </View>
             </Pressable>
           ))}
-        </Card>
+        </Fold>
       ) : null}
     </View>
   );
