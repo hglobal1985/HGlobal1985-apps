@@ -403,6 +403,13 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   await syncAutoShorts(ctx.db, cur.course_id).catch(() => undefined);
   // 換了影片、開始或結束時間：影片固定縮圖馬上在背景重新擷取（lesson-frames.ts；自動抓「開始＋20 秒」，區間太短取中間，杜杜龍 2026-12-10）。
   if (ctx.defer && finalSets.some(([c]) => c === "media_type" || c === "media_ref" || c === "start_seconds" || c === "end_seconds")) ctx.defer(import("../lesson-frames.ts").then((m) => m.refreshFrames(ctx.env, { ids: [id] })).catch(() => undefined));
+  // 手動填的職稱同步彙整到上台者的會員基本資料（杜杜龍 2026-12-10，core/title-sync.ts）：只加不刪；背景做，失敗不影響存檔。
+  if (sharerTitle || (body.extraSharers !== undefined && Array.isArray(body.extraSharers))) {
+    const names = [sharer ?? cur.sharer, ...(Array.isArray(body.extraSharers) ? (body.extraSharers as { name?: unknown }[]).map((x) => (typeof x?.name === "string" ? x.name : "")) : [])].filter(Boolean);
+    const job = import("./title-sync.ts").then((m) => m.syncSharerTitles(ctx, names)).catch(() => undefined);
+    if (ctx.defer) ctx.defer(job);
+    else await job;
+  }
   const row = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
   return { ok: true, mediaType: row?.media_type, mediaRef: row?.media_ref };
 }
