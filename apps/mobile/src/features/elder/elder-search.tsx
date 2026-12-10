@@ -1,4 +1,4 @@
-import { successHref, type SuccessCourse } from "@/features/courses/share-mark";
+import { stageLessonCount, successHref, type SuccessCourse } from "@/features/courses/share-mark";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -74,7 +74,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   // 我的上台（杜杜龍 2026-12-06）：本人分享過的課程，每門課一列、同系列不合併；沒有就整張卡不出現。
   const { member: me } = useSession();
   const success = useApi<{ courses: (CourseSummary & SuccessCourse)[] }>(me ? "/my/success-path" : null);
-  const successRows: Row[] = useMemo(() => (success.data?.courses ?? []).map((x) => ({ key: x.id, title: x.title, count: x.materialCount, rep: x, success: x })), [success.data]);
+  const successRows: Row[] = useMemo(() => (success.data?.courses ?? []).map((x) => ({ key: x.id, title: x.title, count: stageLessonCount(x), rep: x, success: x })) /* 自己上台的堂數（杜杜龍 2026-12-10） */, [success.data]);
   // 已經在首頁再按一次底部「首頁」＝清掉搜尋字與語音、回到預設畫面（杜杜龍 2026-11-25）。
   useEffect(
     () =>
@@ -196,7 +196,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
               <ElderSeriesHead key={seriesName} series={seriesName} title={sub!.title} />
             ) : mode === "browse" && !searching && !zone ? (
               <View style={{ gap: space.md }}>
-                {successRows.length ? <ElderZoneCard zone={ELDER_SUCCESS_ZONE} count={successRows.length} onPress={() => (setSub(null), setZone("success"))} /> : null}
+                {successRows.length ? <ElderZoneCard zone={ELDER_SUCCESS_ZONE} count={successRows.reduce((n, r) => n + (r.count ?? 0), 0)} onPress={() => (setSub(null), setZone("success"))} /> : null}
                 {ELDER_ZONES.map((z) => (
                   <ElderZoneCard key={z.id} zone={z} count={itemsOf(z.id).reduce((n, x) => n + x.count, 0)} onPress={() => (setSub(null), setZone(z.id))} />
                 ))}
