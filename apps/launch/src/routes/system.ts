@@ -134,7 +134,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
       // 音檔的小圖＝分享者的人物封面照，每次隨機挑一張（杜杜龍 2026-12-07：搜尋結果也要隨機，和課程頁一致）。
       const audioKeys = [...new Set(results.filter((r) => r.mediaType === "audio" && r.sharer.trim()).map((r) => nameKey(r.sharer.trim())))];
       const [auto, people] = await Promise.all([
-        autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
+        autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>()),
         audioKeys.length ? sharerPhotos(ctx.db, audioKeys).catch(() => null) : Promise.resolve(null),
       ]);
       const personPhoto = (r: { mediaType: string; sharer: string }) => {
@@ -150,7 +150,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           sharer: r.sharer,
           // 已綁定會員的分享者：沒手動填獎銜／職稱就自動用中央會員資料（手動優先）。
           sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
-          sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
+          sharerTitle: ((a) => (a?.linked ? a.title : r.sharerTitle || a?.title || ""))(auto.get(nameKey(r.sharer.trim()))), // 已綁定會員一律顯示會員資料的職稱（杜杜龍 2026-12-10）
           extraSharers: extraSharersView(r.extra, rankMap),
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,

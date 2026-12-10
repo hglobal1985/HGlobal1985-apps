@@ -1,11 +1,12 @@
 import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type CourseDetail, type Lesson } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
 import type { SelectOption } from "@/ui";
 import { SharerMemberHints } from "@/features/sharers/member-hints";
 import { useBindFlow } from "@/features/sharers/bind-compare";
+import { forgetSharerLink, LinkedTitleHelp, useSharerLink } from "@/features/sharers/linked-title";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -127,12 +128,23 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n:
   const [focus, setFocus] = useState(false);
   const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
   const hints = useSuggestions(name, "sharer_name", focus);
-  // 自動帶入：查到才填（查不到不清掉已填的）；獎銜用代碼，沒有代碼就用中央名稱對回下拉選項。
+  // 已綁定會員：職稱鎖住、顯示會員資料的職稱，點了彈出修改說明（杜杜龍 2026-12-10，features/sharers/linked-title.tsx）。
+  const [linkTick, setLinkTick] = useState(0);
+  const link = useSharerLink(name, linkTick);
+  const [help, setHelp] = useState(false);
+  // 鎖住時教材自己的職稱不再使用：手動填過、和會員資料不一樣的清空（存檔後就只顯示會員資料的職稱）。
+  useEffect(() => {
+    if (link?.linked && title && title !== link.title) onChange({ title: "" });
+  }, [link?.linked, link?.title]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 自動帶入：查到才填（查不到不清掉已填的）；獎銜用代碼，沒有代碼就用中央名稱對回下拉選項。已綁定會員的職稱不帶進教材（鎖住、看會員資料）。
   const fill = async (who: string) => {
+    forgetSharerLink(who);
+    setLinkTick((t) => t + 1);
     try {
-      const p = await api<{ rank: string; rankLabel: string; title: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      const p = await api<{ rank: string; rankLabel: string; title: string; linked?: boolean }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
       const r = p.rank || rankOptions.find((o) => o.key && o.label === p.rankLabel)?.key || "";
-      if (r || p.title) onChange({ name: who, ...(r ? { rank: r } : {}), ...(p.title ? { title: p.title } : {}) });
+      const t = p.linked ? "" : p.title;
+      if (r || t) onChange({ name: who, ...(r ? { rank: r } : {}), ...(t ? { title: t } : {}) });
     } catch {
       /* 帶不到就讓使用者自己填 */
     }
@@ -162,8 +174,20 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n:
         <SharerBindRow name={name} bound={bound} />
         {flow.sheet}
       </View>
-      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} />
+      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} lockedTitle={link?.linked ? { text: link.title, onPress: () => setHelp(true) } : undefined} />
+      {help ? <LinkedTitleHelp name={name} onClose={() => setHelp(false)} /> : null}
     </View>
+  );
+}
+
+/** 收起時的一列文字：姓名・獎銜・職稱；已綁定會員的職稱顯示會員資料的。 */
+function SharerSummary({ name, rank, title }: { name: string; rank: string; title: string }) {
+  const link = useSharerLink(name);
+  const t = link?.linked ? link.title : title.trim();
+  return (
+    <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
+      {name.trim() ? [name.trim(), rank, t].filter(Boolean).join("・") : "（還沒填姓名）"}
+    </AppText>
   );
 }
 
@@ -208,9 +232,7 @@ function SharerList({ list, onChange, rankOptions }: { list: ExtraSharerInfo[]; 
             <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
               {i + 1}
             </AppText>
-            <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
-              {x.name.trim() ? [x.name.trim(), rankName(x.rank), x.title.trim()].filter(Boolean).join("・") : "（還沒填姓名）"}
-            </AppText>
+            <SharerSummary name={x.name} rank={rankName(x.rank)} title={x.title} />
             <IconButton icon="arrow-up" label={`上台者 ${i + 1} 往上移`} onPress={i > 0 ? () => move(i, -1) : undefined} />
             <IconButton icon="arrow-down" label={`上台者 ${i + 1} 往下移`} onPress={i < rows.length - 1 ? () => move(i, 1) : undefined} />
             <IconButton icon="create-outline" label={`編輯上台者 ${i + 1}`} onPress={() => setOpen(i)} />

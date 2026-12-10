@@ -445,7 +445,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const sharerCover = new Map<string, string[]>();
   // 已綁定會員的分享者：教材沒手動填獎銜／職稱時，前台自動顯示中央會員資料（手動永遠優先；只回 autoRankName／autoTitle，不動原欄位，編輯畫面才不會把自動值存進去）。
   // 資料庫來回趟數（2026-12-08 深度健康檢查）：下面這幾組互不相依的查詢（分享者資料、連結區塊、報名資格）一起送出，不再一組等一組。
-  const autoP = autoSharerInfo(ctx.db, ctx.env, lessons.results.filter((l) => l.sharer && (!l.sharer_rank || !l.sharer_title)).map((l) => l.sharer)).catch(() => new Map<string, { rankName: string; title: string }>());
+  const autoP = autoSharerInfo(ctx.db, ctx.env, lessons.results.flatMap((l) => [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>());
   const needSharers = [...new Set(lessons.results.filter((l) => l.media_type === "audio" && l.sharer).map((l) => l.sharer))];
   const sharerPhotosP = needSharers.length ? sharerPhotos(ctx.db, needSharers.map((n) => sharerKey(n.trim()))) : Promise.resolve(null);
   // 連結區塊（品牌資訊卡，杜杜龍 2026-11-18）：這個區塊的內容與封面來自另一份清單的區塊——把來源區塊底下的項目接在區塊標題後面，編輯、排序、播放都回到來源清單。
@@ -581,11 +581,11 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharer: l.sharer,
       sharerRank: l.sharer_rank,
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",
-      sharerTitle: l.sharer_title,
+      sharerTitle: autoInfo.get(sharerKey(l.sharer.trim()))?.linked ? "" : l.sharer_title, // 已綁定會員：職稱以會員資料為準（autoTitle），教材自己存的不顯示、編輯畫面鎖住（杜杜龍 2026-12-10）
       ...(pickSharerFace([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 多位分享者：依名單順序輪播每人的照片（杜杜龍 2026-12-09）
       isLead: l.is_lead === 1,
-      ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
-      extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ({ ...x, rankName: rankMap.get(x.rank)?.name ?? "" })),
+      ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title && !autoInfo.get(sharerKey(l.sharer.trim()))!.linked ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
+      extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ((a) => ({ ...x, ...(a?.linked ? { title: a.title } : {}), rankName: rankMap.get(x.rank)?.name ?? "" }))(autoInfo.get(sharerKey(x.name.trim())))), // 已綁定會員的職稱以會員資料為準（杜杜龍 2026-12-10）
       // 章節／教材封面：手動上傳的優先；沒有＝固定縮圖（你指定的那一格，或自動抓的「開始時間＋20 秒」，lesson-frames.ts，杜杜龍 2026-12-10 三個順位）；再沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面（Mux 由畫面另外補縮圖）。
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : ytThumbOf(l.media_type, l.media_ref),
       ...(!linkCover.has(l.id) && ((!l.cover_key && (l.frame_key || ytThumbOf(l.media_type, l.media_ref))) || (l.media_type === "audio" && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),

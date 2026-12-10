@@ -68,9 +68,11 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
  * 沒填過、但名字已綁定會員的，改用中央會員資料的獎銜與頭銜（只回傳給畫面，這裡不寫資料庫；要不要存由管理者按儲存決定）。
  * rank＝已填過的獎銜代碼；rankLabel＝中央的獎銜名稱（畫面用名稱對回下拉選項）。都沒有＝空字串。
  */
-export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string }> {
+export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string; /** 已綁定會員：職稱欄鎖住、title＝會員資料的全部職稱（杜杜龍 2026-12-10）。 */ linked: boolean }> {
   const n = name.trim();
-  if (!n) return { rank: "", rankLabel: "", title: "" };
+  if (!n) return { rank: "", rankLabel: "", title: "", linked: false };
+  const member = (await autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>())).get(nameKey(n));
+  const linked = !!member?.linked;
   const used = await db
     .prepare(
       `SELECT rank, title FROM (
@@ -81,9 +83,9 @@ export async function sharerProfile(db: D1Database, env: Env, name: string): Pro
     )
     .bind(n)
     .first<{ rank: string; title: string }>();
-  if (used) return { rank: used.rank ?? "", rankLabel: "", title: used.title ?? "" };
-  const auto = (await autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(n));
-  return { rank: "", rankLabel: auto?.rankName ?? "", title: auto?.title ?? "" };
+  if (linked) return { rank: used?.rank ?? "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked };
+  if (used) return { rank: used.rank ?? "", rankLabel: "", title: used.title ?? "", linked };
+  return { rank: "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked };
 }
 
 /**
@@ -91,8 +93,8 @@ export async function sharerProfile(db: D1Database, env: Env, name: string): Pro
  * 有手動輸入的永遠以手動為主（同一個人不同年份的教材獎銜職稱可能不同）。Amway／會員資料只放記憶體短暫快取、不寫資料庫。
  * 回傳：名字鍵 → { 獎銜名稱, 頭銜 }（沒綁定、中央讀不到的名字不在裡面）。一次最多查 limit 位會員（預設 30；課程頁「人物」清單用 100）。
  */
-export async function autoSharerInfo(db: D1Database, env: Env, names: string[], limit = 30): Promise<Map<string, { rankName: string; title: string }>> {
-  const out = new Map<string, { rankName: string; title: string }>();
+export async function autoSharerInfo(db: D1Database, env: Env, names: string[], limit = 30): Promise<Map<string, { rankName: string; title: string; /** 已綁定會員（職稱一律以會員資料為準，杜杜龍 2026-12-10）。 */ linked?: boolean }>> {
+  const out = new Map<string, { rankName: string; title: string; linked?: boolean }>();
   const keys = [...new Set(names.map((n) => nameKey(n.trim())).filter(Boolean))];
   if (!keys.length) return out;
   // 綁定表很小：整張讀出來再比對（D1 一次最多 100 個參數，名字多時不能用 IN）。
@@ -124,7 +126,7 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
   );
   for (const r of results) {
     const v = info.get(r.member_sub);
-    if (v && (v.rankName || v.title)) out.set(r.name_key, v);
+    if (v) out.set(r.name_key, { ...v, linked: true });
   }
   return out;
 }
