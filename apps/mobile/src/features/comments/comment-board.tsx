@@ -320,22 +320,22 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           <FitLine text={name} width={colW} bold />
         )}
         {center ? <FitLine text={center} width={colW} muted /> : null}
-        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 38 : 44} />
+        <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />
         {/* 照片正下方：獎銜的獎章，刻意和照片稍微重疊（往上 8）。 */}
         {cm.authorBadge ? <View style={{ marginTop: -8 }}><StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 24 : 30} maxHeight={isReply ? 34 : 42} /></View> : null}
         {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={styles.rightCol}>
         {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
         <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
           <Body cm={cm} lines={long && !open ? 4 : undefined} />
           {long && !open ? (
-            <AppText variant="callout" style={[styles.line, { color: c.accentText, fontWeight: "700" }]}>
+            <AppText variant="headline" style={[styles.bodyText, { color: c.accentText, fontWeight: "700" }]}>
               …展開
             </AppText>
           ) : null}
         </Pressable>
-        <View style={styles.actions}>
+        <View style={[styles.actions, styles.actionsBottom]}>
           {cm.hidden ? null : <LikeAct cm={cm} />}
           {onReply ? <Act label="回覆" onPress={onReply} /> : null}
           {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
@@ -357,12 +357,13 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
  */
 function FitLine({ text, width, bold, muted }: { text: string; width: number; bold?: boolean; muted?: boolean }) {
   const [need, setNeed] = useState(0);
-  const base = CM_FONT;
+  // 姓名字大一點（16，杜杜龍 2026-12-10）；中心維持 14。行高緊密（字級＋2），姓名與中心上下貼齊。
+  const base = bold ? CM_NAME_FONT : CM_FONT;
   const size = need > width ? Math.max(10, Math.floor(((base * width) / need) * 10) / 10) : base;
-  const look = [styles.line, bold ? { fontWeight: "800" as const } : null];
+  const look = [{ fontSize: base, lineHeight: base + 2 }, bold ? { fontWeight: "800" as const } : null];
   return (
     <View style={{ width, alignItems: "center" }}>
-      <AppText variant="callout" tone={muted ? "muted" : "default"} numberOfLines={1} style={[look, { fontSize: size, maxWidth: width }]}>
+      <AppText variant="callout" tone={muted ? "muted" : "default"} numberOfLines={1} style={[look, { fontSize: size, lineHeight: base + 2, maxWidth: width }]}>
         {text}
       </AppText>
       {/* 量原本字級要多寬（看不到、不佔位置）。 */}
@@ -456,7 +457,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   const names = [...new Set(cm.mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length);
   if (!names.length)
     return (
-      <AppText variant="callout" selectable numberOfLines={lines}>
+      <AppText variant="headline" selectable numberOfLines={lines} style={styles.bodyText}>
         {cm.body}
       </AppText>
     );
@@ -469,7 +470,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   // 「認識他」膠囊直接冒在被點的名字右手邊（杜杜龍 2026-12-10：和課程＞列表分享者同一個做法，不另起一行、不重複名字）。
   // 膠囊是「浮上來暫時蓋住後面的字」，不佔位置、不改變文字排版（杜杜龍 2026-12-10），約 3 秒自動收起。
   return (
-    <AppText variant="callout" numberOfLines={lines}>
+    <AppText variant="headline" numberOfLines={lines} style={styles.bodyText}>
       {parts.map((p, i) =>
         i % 2 === 1 ? (
           <Fragment key={i}>
@@ -638,6 +639,8 @@ const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wo
 /** 留言區統一字級、行高（callout 14／20）。 */
 const CM_FONT = typo.callout.fontSize;
 const CM_LINE = typo.callout.lineHeight;
+/** 左欄姓名字級（比其他字大一點，杜杜龍 2026-12-10）。 */
+const CM_NAME_FONT = typo.body.fontSize;
 /** 左欄寬度（主留言／回覆）。 */
 const CM_COL = 64;
 const CM_COL_REPLY = 56;
@@ -656,6 +659,11 @@ const styles = StyleSheet.create({
   floatChipBelow: { position: "absolute", top: "100%", left: 0, zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
   // 留言區每一行同樣的字級與行高（杜杜龍 2026-12-10：字全部一樣大、行距緊密一樣高）。
   line: { fontSize: CM_FONT, lineHeight: CM_LINE },
+  // 留言內容：和頁面上的本文標題（例如區塊「台中場」，headline 17／24）一樣大，但不粗體（杜杜龍 2026-12-10）。
+  bodyText: { fontWeight: "400" },
+  // 右欄：讚、回覆那一列固定靠下（杜杜龍 2026-12-10），左欄比較高時也貼齊底部。
+  rightCol: { flex: 1, minWidth: 0 },
+  actionsBottom: { marginTop: "auto" },
   measure: { position: "absolute", left: 0, top: 0, width: 2000, flexDirection: "row", opacity: 0 },
   replyRow: { marginLeft: 40 },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
