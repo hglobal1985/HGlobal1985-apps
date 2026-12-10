@@ -92,6 +92,9 @@ test("留言板升級（杜杜龍 2026-12-10）：回覆、編輯、@ 標記分�
   // 回覆：回覆「回覆」也掛在同一則主留言底下；被回覆的人收到通知
   const r1 = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: b, body: { body: "不客氣！", parentId: top.id } })).data.find((c) => c.body === "不客氣！")!;
   assert.equal(r1.parentId, top.id);
+  // 留言者是綁定的分享者：帶出分享者名字（畫面點名字冒「認識他」，杜杜龍 2026-12-10）；沒綁定的沒有
+  assert.equal(r1.authorSharer, "王小明");
+  assert.equal(top.authorSharer, undefined);
   const r2 = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: a, body: { body: "@王小明 下次見", parentId: r1.id } })).data.find((c) => c.body === "@王小明 下次見")!;
   assert.equal(r2.parentId, top.id, "只有一層");
   assert.equal((await call("POST", "/courses/start/comments", { token: a, body: { body: "x", parentId: "nope" } })).status, 404);
