@@ -7,11 +7,13 @@ import type { Env } from "./d1.ts";
  * 打開 YouTube 嵌入播放器 → 跳到指定秒數暫停 → 把影片畫面畫到 canvas → 回傳 JPEG（只有影片本身，沒有標題、按鈕、字幕）。
  * 一次約 5～10 秒；免費方案每天 10 分鐘、付費方案每月 10 小時內不另收費。
  */
-export async function youtubeFrame(env: Env, videoId: string, second: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function youtubeFrame(env: Env, videoId: string, second: number, shared?: { browser?: Awaited<ReturnType<typeof puppeteer.launch>> }): Promise<Uint8Array<ArrayBuffer>> {
   if (!env.BROWSER) throw Error("伺服器沒有開啟影片擷取功能（BROWSER）");
-  const browser = await puppeteer.launch(env.BROWSER as never);
+  // shared：一次擷取好幾張時共用同一個瀏覽器（影片固定縮圖的排程，lesson-frames.ts），由呼叫的人負責關閉。
+  const browser = shared?.browser ?? (await puppeteer.launch(env.BROWSER as never));
+  if (shared && !shared.browser) shared.browser = browser;
+  const page = await browser.newPage();
   try {
-    const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 720 });
     // YouTube 要知道是從哪個網站嵌入（沒有會顯示錯誤 153）
     await page.setExtraHTTPHeaders({ Referer: "https://learn.hglobal1985.com/" });
@@ -50,6 +52,7 @@ export async function youtubeFrame(env: Env, videoId: string, second: number): P
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   } finally {
-    await browser.close().catch(() => undefined);
+    if (shared) await page.close().catch(() => undefined);
+    else await browser.close().catch(() => undefined);
   }
 }
