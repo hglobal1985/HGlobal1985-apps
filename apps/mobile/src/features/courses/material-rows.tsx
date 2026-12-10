@@ -11,7 +11,7 @@ import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
-import { RowThumb } from "@/ui/row-thumb";
+import { ROW_THUMB_STYLE, RowThumb } from "@/ui/row-thumb";
 import { ShareIcon } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { UI_SCALE } from "@/theme/ui-scale";
@@ -63,7 +63,15 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       {playing ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><NowPlayingIcon lessonId={lesson.id} color="rgba(255,255,255,0.75)" /></View></View> : null}
     </RowThumb>
   );
-  const leading = thumbLead ? thumbBox : iconLead;
+  // 「縮圖」分頁的非影片教材（網頁、PDF、Google 文件…連結或檔案）：一律只顯示教材類別的圖示，不用封面圖（杜杜龍 2026-12-10）；
+  // 外框和縮圖同寬同高（96、16:9），標題才和其他列對齊；YouTube、Vimeo 連結算影片，照樣用縮圖。
+  const typeOnly = !!link && link.linkType !== "youtube" && link.linkType !== "vimeo";
+  const typeBox = (
+    <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
+      <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeText(lesson.fileBytes) : ""} logoSize={36} />
+    </View>
+  );
+  const leading = thumbLead ? (typeOnly ? typeBox : thumbBox) : iconLead;
   const text = ""; // 統一長相（杜杜龍 2026-12-05）：一般課程與純教材的教材列一律同一個樣子（不顯示連結類型文字，類型看左側官方圖示）
   return (
     <CompactRow
