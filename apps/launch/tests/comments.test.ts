@@ -33,10 +33,10 @@ test("會長也可報名：開啟後會長不受獎銜限制，其他人仍依�
   assert.equal((await call("POST", "/orders", { token: silver, body: { courseIds: ["growth"] } })).status, 403);
 });
 
-test("留言板：登入才能看與留言；檢舉通知總部一次；封鎖後看不到對方；管理員可隱藏；本人可刪除", async () => {
+test("留言板：檢舉通知總部一次；封鎖後看不到對方；管理員可隱藏；本人可刪除", async () => {
   const { call, login } = setup();
   const [admin, a, b] = await Promise.all(["demo-admin", "demo-student", "demo-silver"].map(login));
-  assert.equal((await call("GET", "/courses/start/comments")).status, 401);
+  assert.equal((await call("GET", "/courses/start/comments")).status, 200, "訪客也看得到（杜杜龍 2026-12-10 全面開放）");
   assert.equal((await call("POST", "/courses/start/comments", { token: a, body: { body: "  " } })).status, 400);
   await call("POST", "/courses/start/comments", { token: a, body: { body: "這堂課很棒" } });
   const list = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: b, body: { body: "不當內容" } })).data;
@@ -78,7 +78,7 @@ test("留言板升級（杜杜龍 2026-12-10）：回覆、編輯、@ 標記分�
   // 標記選單：資料庫裡的分享者
   const hints = (await call<string[]>("GET", "/comments/mention-hints?q=王", { token: a })).data;
   assert.deepEqual(hints, ["王小明"]);
-  assert.equal((await call("GET", "/comments/mention-hints?q=王")).status, 401);
+  assert.equal((await call("GET", "/comments/mention-hints?q=王")).status, 200, "訪客也可以 @ 標記");
   // 留言標記兩位分享者（全形＠也算）：只有綁定的人收到通知
   const list = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: a, body: { body: "謝謝 @王小明 和＠李大華 的分享" } })).data;
   const top = list[0];
@@ -128,4 +128,49 @@ test("留言附上影片：這門課的那一堂才存並帶出名稱；別門�
   await db.prepare("DELETE FROM lessons WHERE id = 'start-welcome'").run();
   const after = (await call<CourseComment[]>("GET", "/courses/start/comments", { token: a })).data.find((c) => c.id === ok.id)!;
   assert.equal(after.lessonId, undefined, "那一堂刪掉就不顯示");
+});
+
+test("留言板全面開放訪客（杜杜龍 2026-12-10）：訪客可看、可留言（不需審查）、只能改刪自己的；被回覆不通知訪客；同一個網路有頻率限制", async () => {
+  const { call, login, db } = setup();
+  const env2 = { DB: db, DEMO_LOGIN: "on" } as Env;
+  const guestCall = async <T = Record<string, unknown>,>(method: string, path: string, guest: string, body?: unknown, ip = "1.2.3.4") => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", "x-guest-id": guest, "cf-connecting-ip": ip }, body: body === undefined ? undefined : JSON.stringify(body) }), env2);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const g1 = "guest-aaaaaaaaaaaaaaaa";
+  const g2 = "guest-bbbbbbbbbbbbbbbb";
+  // 沒有訪客編號：請他重新整理
+  assert.equal((await call("POST", "/courses/start/comments", { body: { body: "x" } })).status, 401);
+  const list = (await guestCall<CourseComment[]>("POST", "/courses/start/comments", g1, { body: "訪客的心得", guestName: "小美" })).data;
+  const mine = list.find((c) => c.body === "訪客的心得")!;
+  assert.equal(mine.authorName, "小美");
+  assert.equal(mine.guest, true);
+  assert.equal(mine.mine, true);
+  assert.equal(mine.canEdit, true);
+  // 沒填稱呼＝「訪客」
+  assert.equal((await guestCall<CourseComment[]>("POST", "/courses/start/comments", g2, { body: "第二位訪客" })).data.find((c) => c.body === "第二位訪客")!.authorName, "訪客");
+  // 別的訪客、會員看得到，但不是自己的
+  const forG2 = (await guestCall<CourseComment[]>("GET", "/courses/start/comments", g2)).data.find((c) => c.id === mine.id)!;
+  assert.equal(forG2.mine, false);
+  assert.equal(forG2.canEdit, false);
+  const a = await login("demo-student");
+  assert.equal((await call<CourseComment[]>("GET", "/courses/start/comments", { token: a })).data.find((c) => c.id === mine.id)!.guest, true);
+  // 只能改刪自己的
+  assert.equal((await guestCall("PATCH", `/comments/${mine.id}`, g2, { body: "改別人的" })).status, 403);
+  assert.equal((await guestCall<CourseComment[]>("PATCH", `/comments/${mine.id}`, g1, { body: "訪客的心得（改）" })).data.find((c) => c.id === mine.id)!.body, "訪客的心得（改）");
+  // 會員回覆訪客：不通知（訪客沒有通知頁）；訪客回覆會員：會員收到「小美（訪客） 回覆了你的留言」
+  await call("POST", "/courses/start/comments", { token: a, body: { body: "歡迎！", parentId: mine.id } });
+  const memberTop = (await call<CourseComment[]>("POST", "/courses/start/comments", { token: a, body: { body: "會員的留言" } })).data.find((c) => c.body === "會員的留言")!;
+  await guestCall("POST", "/courses/start/comments", g1, { body: "謝謝", parentId: memberTop.id, guestName: "小美" });
+  assert.deepEqual((await call<Notice[]>("GET", "/notifications", { token: a })).data.map((n) => n.title), ["小美（訪客） 回覆了你的留言"]);
+  // 訪客不能檢舉、封鎖（要登入）
+  assert.equal((await guestCall("POST", `/comments/${memberTop.id}/report`, g1, {})).status, 401);
+  // 刪除自己的
+  assert.equal((await guestCall("DELETE", `/comments/${mine.id}`, g2)).status, 403);
+  assert.equal((await guestCall("DELETE", `/comments/${mine.id}`, g1)).status, 200);
+  // 同一個網路換訪客編號也算：10 分鐘最多 10 則
+  for (let i = 0; i < 7; i++) assert.equal((await guestCall("POST", "/courses/talk/comments", `guest-${String(i).padStart(16, "x")}`, { body: `洗版 ${i}` }, "9.9.9.9")).status, 200);
+  for (let i = 7; i < 10; i++) await guestCall("POST", "/courses/talk/comments", `guest-${String(i).padStart(16, "x")}`, { body: `洗版 ${i}` }, "9.9.9.9");
+  assert.equal((await guestCall("POST", "/courses/talk/comments", "guest-zzzzzzzzzzzzzzzz", { body: "太多了" }, "9.9.9.9")).status, 429);
+  assert.equal((await guestCall("POST", "/courses/talk/comments", "guest-yyyyyyyyyyyyyyyy", { body: "別的網路" }, "8.8.8.8")).status, 200);
 });

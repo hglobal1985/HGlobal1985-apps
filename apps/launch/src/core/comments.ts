@@ -4,9 +4,29 @@
  */
 import { lookupCenterLabels, lookupSharerRank, prefetchMemberFields } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { type Ctx, type Session, notify } from "./base.ts";
+import { type Ctx, type Session, fail, notify } from "./base.ts";
 import { rightsOf } from "./course-admin.ts";
 import { nameKey, sharerIndex } from "./sharers.ts";
+
+/**
+ * 留言的人（杜杜龍 2026-12-10「全站頁面的留言板全開放，訪客也可以留言，不需審查」）：
+ * 登入會員＝會員本人；訪客＝瀏覽器記住的訪客編號（請求標頭 x-guest-id，存成「guest:編號」，可以編輯、刪除自己的留言）＋自己填的稱呼（沒填＝「訪客」）。
+ */
+export const GUEST_PREFIX = "guest:";
+export const isGuestSub = (sub: string | null | undefined) => !!sub?.startsWith(GUEST_PREFIX);
+export function guestSub(ctx: Ctx): string | null {
+  const id = ctx.req.headers.get("x-guest-id") ?? "";
+  return /^[A-Za-z0-9-]{16,64}$/.test(id) ? GUEST_PREFIX + id : null;
+}
+/** 看留言的人是誰（判斷「我的留言」用）：會員編號，或訪客編號；都沒有＝空字串。 */
+export const viewerSub = (ctx: Ctx): string => ctx.session?.sub ?? guestSub(ctx) ?? "";
+/** 寫留言（新增、編輯、刪除）的人；訪客沒有訪客編號就請他重新整理。 */
+export function commenter(ctx: Ctx, guestName?: unknown): { sub: string; name: string; guest: boolean } {
+  if (ctx.session) return { sub: ctx.session.sub, name: ctx.session.name, guest: false };
+  const sub = guestSub(ctx) ?? fail(401, "unauthenticated", "請重新整理頁面後再留言");
+  const name = typeof guestName === "string" ? guestName.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 20) : "";
+  return { sub, name: name || "訪客", guest: true };
+}
 
 /** 留言的 @ 符號（半形、全形都算）。 */
 const AT = /[@＠]/g;
@@ -34,11 +54,12 @@ export async function findMentions(db: D1Database, body: string): Promise<string
  * 留言通知：被 @ 標記、已綁定會員的分享者，以及被回覆的那則留言的作者（同一個人只通知一次，不通知自己）。
  * 只通知「新增」的標記（編輯時舊的已通知過）。連結＝完整留言板並強調這一則。
  */
-export async function commentNotices(db: D1Database, s: Session, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null }): Promise<D1PreparedStatement[]> {
+export async function commentNotices(db: D1Database, s: { sub: string; name: string; guest?: boolean }, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null }): Promise<D1PreparedStatement[]> {
   const fresh = o.mentions.filter((n) => !(o.before ?? []).includes(n));
   const course = await db.prepare("SELECT title FROM courses WHERE id = ?").bind(o.courseId).first<{ title: string }>();
   const link = `/comments/${o.courseId}?focus=${o.commentId}`;
   const snippet = `${course?.title ?? "課程"}：${o.body.replace(/\s+/g, " ").slice(0, 80)}`;
+  const who = s.guest ? `${s.name}（訪客）` : s.name;
   const done = new Set<string>([s.sub]);
   const out: D1PreparedStatement[] = [];
   if (fresh.length) {
@@ -47,10 +68,11 @@ export async function commentNotices(db: D1Database, s: Session, o: { courseId: 
     for (const r of links) {
       if (done.has(r.member_sub)) continue;
       done.add(r.member_sub);
-      out.push(notify(db, { sub: r.member_sub }, "comment", `${s.name} 在留言中提到你`, snippet, link));
+      out.push(notify(db, { sub: r.member_sub }, "comment", `${who} 在留言中提到你`, snippet, link));
     }
   }
-  if (o.replyTo && !done.has(o.replyTo)) out.push(notify(db, { sub: o.replyTo }, "comment", `${s.name} 回覆了你的留言`, snippet, link));
+  // 被回覆的是訪客：訪客沒有通知頁，不通知。
+  if (o.replyTo && !done.has(o.replyTo) && !isGuestSub(o.replyTo)) out.push(notify(db, { sub: o.replyTo }, "comment", `${who} 回覆了你的留言`, snippet, link));
   return out;
 }
 
@@ -67,11 +89,12 @@ export async function canModerateCourse(ctx: Ctx, courseId: string): Promise<boo
  * 留言者的獎銜與中心（向中央會員系統整批讀，只放記憶體快取 10 分鐘、不存資料庫；登入者本人直接用登入資料）。
  * 中央沒開放、讀不到或太慢就是空的，留言照樣顯示。
  */
-export async function authorInfo(ctx: Ctx, s: Session, subs: string[]): Promise<Map<string, { rank: string; center: string }>> {
+export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): Promise<Map<string, { rank: string; center: string }>> {
   const secret = ctx.env.CENTRAL_SERVICE_SECRET;
-  const others = [...new Set(subs)].filter((x) => x !== s.sub);
+  // 訪客的留言沒有獎銜、中心，不向中央查。
+  const others = [...new Set(subs)].filter((x) => x !== s?.sub && !isGuestSub(x));
   const out = new Map<string, { rank: string; center: string }>();
-  out.set(s.sub, { rank: s.kind === "central" ? (s.rankLabel ?? "") : "", center: s.center?.label ?? "" });
+  if (s) out.set(s.sub, { rank: s.kind === "central" ? (s.rankLabel ?? "") : "", center: s.center?.label ?? "" });
   if (!others.length || !secret) return out;
   const [centers] = await Promise.all([lookupCenterLabels(secret, others).catch(() => new Map<string, string>()), prefetchMemberFields(secret, others, ["rank"]).catch(() => undefined)]);
   const ranks = await Promise.all(others.map(async (sub) => [sub, (await lookupSharerRank(secret, sub).catch(() => null))?.rankLabel ?? ""] as const));
