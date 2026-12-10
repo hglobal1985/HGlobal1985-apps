@@ -162,7 +162,12 @@ export default function ReconcileScreen() {
       ))}
       {r.data?.truncated ? <NoticeBox text="資料太多，只顯示最新 3000 筆；請縮短期間，或匯出 Excel。" /> : null}
       {Platform.OS === "web" ? (
-        <Button variant="secondary" icon="download-outline" label="匯出 Excel（CSV，含收款人小計）" loading={busy} disabled={!r.data} onPress={exportCsv} fullWidth />
+        <>
+          <AppText variant="caption" tone="muted">
+            匯出的檔案是 CSV 格式，可用 Excel 開啟，最後附收款人小計。
+          </AppText>
+          <Button variant="secondary" icon="download-outline" label="匯出 Excel" loading={busy} disabled={!r.data} onPress={exportCsv} fullWidth />
+        </>
       ) : (
         <NoticeBox text="匯出 Excel 請在網頁版操作。" />
       )}

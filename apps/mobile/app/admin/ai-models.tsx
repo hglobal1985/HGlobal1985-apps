@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Pill, Screen, Section, SettingsFooter } from "@/ui";
 
 type Kind = "speech" | "text" | "embedding" | "vision";
 type Model = { id: string; name: string; vendor: string; kind: Kind; cost: string; costLevel: "低" | "中" | "高"; strengths: string; bestFor: string; needsKey: boolean };
@@ -17,13 +17,6 @@ type Usage = { claude: ClaudeUsage; claudeMonthlyCapUsd: number; freeOnly: boole
 type KeyInfo = { key: string; label: string; ready: boolean; need: string; steps: string };
 type Data = { jobs: Job[]; models: Model[]; selection: Record<string, string>; usage: Usage; keys: KeyInfo[] };
 const KIND_LABEL: Record<Kind, string> = { speech: "語音轉文字", text: "文字整理", embedding: "語意搜尋", vision: "圖片辨識" };
-const COLS = [
-  { label: "模型", w: 150 },
-  { label: "種類", w: 90 },
-  { label: "花費", w: 190 },
-  { label: "專長特性", w: 220 },
-  { label: "適合用途", w: 200 },
-] as const;
 
 /** AI 模型（超級管理員）：選擇各項 AI 工作要用哪個模型，並附各模型的花費與特性總表。 */
 export default function AiModelsScreen() {
@@ -262,31 +255,34 @@ export default function AiModelsScreen() {
           ))}
           <Section fold title="AI 模型總表">
             <AppText variant="caption" tone="muted">
-              花費為約略估計，實際以各家官方牌價為準；左右滑動可看完整表格。
+              花費為約略估計，實際以各家官方牌價為準。
             </AppText>
-            <ScrollView horizontal showsHorizontalScrollIndicator>
-              <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, overflow: "hidden" }}>
-                <View style={[styles.row, { backgroundColor: c.accentSoft }]}>
-                  {COLS.map((col) => (
-                    <AppText key={col.label} variant="callout" style={[styles.cell, { width: col.w, fontWeight: "700" }]}>
-                      {col.label}
-                    </AppText>
-                  ))}
+            {/* 手機優先（杜杜龍 2026-12-10）：不用要左右滑的寬表格，一個模型一張卡片，花費、專長、適合用途分行列出。 */}
+            {data.models.map((m) => (
+              <Card key={m.id} style={{ gap: space.xs }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
+                  <AppText variant="headline" style={{ fontWeight: "800", flexShrink: 1 }}>
+                    {m.name}
+                  </AppText>
+                  <Pill label={KIND_LABEL[m.kind]} />
                 </View>
-                {data.models.map((m) => {
-                  const cells = [`${m.name}\n${m.vendor}`, KIND_LABEL[m.kind], `【${m.costLevel}】${m.cost}${m.needsKey ? "\n需另外申請金鑰" : ""}`, m.strengths, m.bestFor];
-                  return (
-                    <View key={m.id} style={[styles.row, { borderTopWidth: 1, borderTopColor: c.border }]}>
-                      {cells.map((t, i) => (
-                        <AppText key={i} variant="caption" style={[styles.cell, { width: COLS[i]!.w }]}>
-                          {t}
-                        </AppText>
-                      ))}
-                    </View>
-                  );
-                })}
-              </View>
-            </ScrollView>
+                <AppText variant="caption" tone="muted">
+                  {m.vendor}
+                </AppText>
+                {[
+                  ["花費", `【${m.costLevel}】${m.cost}`],
+                  ["專長特性", m.strengths],
+                  ["適合用途", m.bestFor],
+                ].map(([k, v]) => (
+                  <View key={k} style={{ gap: 2 }}>
+                    <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>
+                      {k}
+                    </AppText>
+                    <AppText variant="callout">{v}</AppText>
+                  </View>
+                ))}
+              </Card>
+            ))}
           </Section>
         </>
       ) : null}
@@ -296,8 +292,6 @@ export default function AiModelsScreen() {
 
 const styles = StyleSheet.create({
   opt: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch + 8, paddingHorizontal: space.md, paddingVertical: space.sm, borderWidth: 1, borderRadius: radius.md },
-  row: { flexDirection: "row" },
   chips: { flexDirection: "row", gap: space.sm },
   chip: { minHeight: minTouch, paddingHorizontal: space.lg, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md },
-  cell: { padding: space.sm },
 });

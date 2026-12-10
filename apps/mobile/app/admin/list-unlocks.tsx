@@ -11,6 +11,7 @@ import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
+import { StepperBar } from "@/ui/stepper";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, LoadingView, Screen, Section, SettingsFooter } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
@@ -68,20 +69,7 @@ export default function ListUnlocksScreen() {
       <Section fold title="基本數量">
         <Card style={{ gap: space.sm }}>
           <AppText variant="callout">每位會員一開始可以建立的清單份數：</AppText>
-          <View style={styles.stepRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="減少" onPress={() => setBase(Math.max(0, curBase - 1))} style={[styles.step, { borderColor: c.border }]}>
-              <Ionicons name="remove" size={22} color={c.text} />
-            </Pressable>
-            <AppText variant="title" style={{ minWidth: 48, textAlign: "center" }}>
-              {curBase}
-            </AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel="增加" onPress={() => setBase(Math.min(50, curBase + 1))} style={[styles.step, { borderColor: c.border }]}>
-              <Ionicons name="add" size={22} color={c.text} />
-            </Pressable>
-            <AppText variant="callout" tone="muted">
-              份
-            </AppText>
-          </View>
+          <StepperBar label="一開始可以建立的清單" value={curBase} min={0} max={50} text={`${curBase} 份`} onChange={setBase} />
           <AppText variant="caption" tone="muted">
             全部條件都達成時，一位會員最多可以建立 {total} 份。
           </AppText>
@@ -106,19 +94,11 @@ export default function ListUnlocksScreen() {
                   ) : null}
                 </View>
               </View>
+              <AppText variant="callout">完成後多解鎖</AppText>
               <View style={styles.stepRow}>
-                <AppText variant="callout">完成後多解鎖</AppText>
-                <Pressable accessibilityRole="button" accessibilityLabel="減少" onPress={() => setExtra(r.achievementId, -1)} style={[styles.step, { borderColor: c.border }]}>
-                  <Ionicons name="remove" size={20} color={c.text} />
-                </Pressable>
-                <AppText variant="headline" style={{ minWidth: 28, textAlign: "center" }}>
-                  {r.extra}
-                </AppText>
-                <Pressable accessibilityRole="button" accessibilityLabel="增加" onPress={() => setExtra(r.achievementId, 1)} style={[styles.step, { borderColor: c.border }]}>
-                  <Ionicons name="add" size={20} color={c.text} />
-                </Pressable>
-                <AppText variant="callout">份</AppText>
-                <View style={{ flex: 1 }} />
+                <View style={{ flex: 1 }}>
+                  <StepperBar label="完成後多解鎖" value={r.extra} min={1} max={20} text={`${r.extra} 份`} onChange={(v) => setExtra(r.achievementId, v - r.extra)} />
+                </View>
                 <Pressable accessibilityRole="button" accessibilityLabel="移除這個條件" onPress={() => void remove(r.achievementId)} hitSlop={8}>
                   <Ionicons name="trash-outline" size={22} color={c.danger} />
                 </Pressable>
