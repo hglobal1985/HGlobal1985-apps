@@ -83,9 +83,10 @@ export function TimeRangePicker({
   const touch = () => void (hold.current = Date.now() + 2500);
   // 手指按住時一律不接受播放回報（2026-12-04：拖曳常彈回其他秒數），放開後才再等 2.5 秒讓預覽跳到新位置。
   const lock = () => void (hold.current = Date.now() + 1e9);
-  // 每秒幾個像素：最小＝整支影片剛好塞滿膠卷；最大＝約每秒 60 像素（以對數連續變化，拉起來手感平均）。
+  // 每秒幾個像素：最小＝整支影片剛好塞滿膠卷；最大＝約每秒 30 像素（以對數連續變化，拉起來手感平均）。
+  // 杜杜龍 2026-12-10「放大倍數太大，減半」：原本最大每秒 60 像素（手機上一整條約 5 秒），改成 30 像素（約 10 秒）。
   const ppsMin = Math.max(0.0001, w / total);
-  const ppsMax = Math.max(60, ppsMin * 4);
+  const ppsMax = Math.max(30, ppsMin * 2);
   const pps = ppsMin * Math.pow(ppsMax / ppsMin, zoom);
   // 完整顯示（放大鏡在最左）＝總覽模式：整支影片鋪滿膠卷，紅線跟著手指（拖曳或點一下）。
   // 放大後（杜杜龍 2026-12-04 改版）：紅線不再固定在中間——點一下膠卷的任何位置，紅線就移到那裡；抓住紅線拖曳＝連續移動時間（拖到邊緣自動捲動）；

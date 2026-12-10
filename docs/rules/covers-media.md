@@ -179,3 +179,4 @@
   - **封面失聯保護 `SafeImage`**（`packages/ui/src/ui/safe-image.tsx`，用法同 Image：`import { SafeImage as Image } from "@/ui/safe-image"`）：網址圖片載入失敗時原地換成 `ThumbFallback`。已套用在所有封面、縮圖、EDM、課表、相簿、看圖、食譜、清單封面、中心封面輪播；**新增任何顯示封面／照片的畫面一律用它**。大頭照（失敗會退回文字頭像）、獎章、編輯器預覽不用。
   - 分享預覽卡片（LINE）沒封面時用 `SITE_ICON`（`apps/launch/src/og.ts`，`/icon-512.png?v=2`）；封面轉不了格式時也轉到它。**換 App 圖示一定要把網址的版號加 1**（og.ts 的 `SITE_ICON`、`embed-static.mjs` 的 og:image／apple-touch-icon／favicon、`manifest.webmanifest`、`sw.js`、播放器的 `engine.web.ts`／`player-layer.web.tsx`），否則 LINE、瀏覽器、手機桌面會一直顯示舊圖。
   - 「主題」章節的小學士帽徽章（`speaker-mark.tsx`、縮圖右上角標記）是另一個意思的小圖示，不是 App 圖示，維持不變。
+- **放大鏡最大倍數減半（杜杜龍 2026-12-10）**：`TimeRangePicker` 放大鏡拉到最右＝每秒 30 像素（手機一整條約 10 秒；原本 60 像素約 5 秒），短影片的下限也從總覽的 4 倍改成 2 倍。
