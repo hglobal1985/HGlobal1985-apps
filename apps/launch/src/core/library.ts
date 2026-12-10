@@ -18,7 +18,14 @@ import { listTypeOf } from "./short-rules.ts";
 export type LibRow = { member_sub: string; number: string; owner_name: string; title: string; pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null; views: number };
 export type LibItemRow = { id: string; kind: "shelf" | "book"; title: string; url: string | null; att_type: AttachmentType | null; event_date: string | null; start_seconds: number | null; end_seconds: number | null; pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null; position: number };
 export const libOf = (db: D1Database, sub: string) => db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE member_sub = ?").bind(sub).first<LibRow>();
-export const libOf2 = (db: D1Database, number: string) => db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE number = ?").bind(number).first<LibRow>();
+const libAt = (db: D1Database, number: string) => db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE number = ?").bind(number).first<LibRow>();
+/** 書櫃（/會員編號）；找不到時看看是不是換過會員編號的舊網址（my_list_number_moves，杜杜龍 2026-12-10）。 */
+export const libOf2 = async (db: D1Database, number: string) => {
+  const l = await libAt(db, number);
+  if (l) return l;
+  const mv = await db.prepare("SELECT new_number FROM my_list_number_moves WHERE old_number = ?").bind(number).first<{ new_number: string }>().catch(() => null);
+  return mv ? libAt(db, mv.new_number) : null;
+};
 export const libItems = async (db: D1Database, sub: string): Promise<LibItemRow[]> =>
   (await db.prepare("SELECT id, kind, title, url, att_type, event_date, start_seconds, end_seconds, pw_hash, pw_salt, pw_expires_at, position FROM library_items WHERE library_sub = ? ORDER BY position").bind(sub).all<LibItemRow>()).results;
 export const libItemOut = (r: LibItemRow, owner: boolean, unlocked: boolean): LibraryItem => {

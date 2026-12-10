@@ -41,3 +41,8 @@
   - 主人頁上方工具列「編輯」→編輯模式（再按「完成」離開）：最上面一張編輯工具卡＝勾選「最上方顯示我的個人資訊卡」（存 `my_lists.show_card`，關掉時公開 API 不回 `sharer`／`card`，也不查中央）＋「更換封面」「成效 N」（底部面板，原成效分頁內容）「網址與刪除」（`EditSheet`，自訂網址名稱＋刪除整份清單，刪除要打字 ok）；標題、副標題點一下原地改（虛線框＝可點；離開輸入框或按 Enter 自動存；改到一半按上一頁會用 `useUnsavedPrompt` 詢問）；內容列右邊才出現「⋯」（備註、設為封面、移除）。
   - 副標題存 `my_lists.subtitle`（最多 80 字，可空白；migration 0194，同時加 `show_card` 預設 1＝顯示）；`PATCH /my-lists/:id` 收 `subtitle`、`showCard`；公開清單 API 也回封面欄位（`coverMode`、`coverUrl`、`coverBgUrl`、`coverColor`、`coverText`）與 `subtitle`、`showCard`。
   - **清單內容列的縮圖一律用全站縮圖模組 `RowThumb`**（16:9、寬 96；`ListItemRow`），不要再自己畫縮圖。
+
+## 清單第一次分享要先填會員編號（杜杜龍 2026-12-10）
+- 清單頁上方「邀請」按下去前先檢查（`features/my-lists/member-number-gate.tsx` 的 `useMemberNumberGate`，接在 `PageHeader` 的 `beforeInvite`／`HeaderInvite` 的 `beforeOpen`）：會員中心沒有**自己填過**的會員編號（中央自動產生的隨機編號不算，`memberNumber` 為空）就先彈出「分享前先填會員編號」面板，**必填、只能填數字（不含國碼）**；按取消就不分享。
+- 儲存＝寫回中央會員資料的會員編號（`PUT /me/central-profile` 的 `member_number`，和基本資料面板同一條路）。後端寫成功後 `moveOwnerNumber`：這位會員所有清單與書櫃的網址編號換成新編號，舊編號記進 `my_list_number_moves`（migration 0206），**舊的分享網址照樣打得開**（`findPublic`、`libOf2` 找不到時查這張表）。
+- 存好後清單頁重新讀資料，邀請面板直接顯示新編號的網址。測試：`apps/launch/tests/list-number-move.test.ts`。

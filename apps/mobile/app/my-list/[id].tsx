@@ -7,6 +7,7 @@ import { api, clearApiCache, LIST_COVER_COLORS, resolveUrl } from "@/api/client"
 import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { PageHeader } from "@/features/page-header";
+import { useMemberNumberGate } from "@/features/my-lists/member-number-gate";
 import { FormBlock } from "@/ui/form-block";
 import { type ListItem } from "@/features/my-lists/item-row";
 import { coverFill, ListCover, type ListCoverMode } from "@/features/my-lists/list-cover";
@@ -42,6 +43,11 @@ export default function MyListScreen() {
   const [subDraft, setSubDraft] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"cover" | "stats" | "settings" | null>(null);
+  // 第一次分享要先填會員編號（杜杜龍 2026-12-10）：存好後重新讀清單，邀請面板才會用新編號的網址。
+  const numberGate = useMemberNumberGate(async () => {
+    const r = await api<Detail>("GET", `/my-lists/${id}`).catch(() => null);
+    if (r) setD(r);
+  });
   useEffect(() => {
     if (data) setD(data);
   }, [data]);
@@ -119,8 +125,10 @@ export default function MyListScreen() {
         title={d.title}
         path={d.url}
         list={{ title: d.title }}
+        beforeInvite={numberGate.check}
         extra={editMode ? <TopBarButton label="完成" accessibilityLabel="完成編輯" iconName="checkmark" onPress={() => void done()} /> : <TopBarButton label="編輯" accessibilityLabel="編輯這份清單" iconName="create-outline" onPress={() => setEditMode(true)} />}
       />
+      {numberGate.sheet}
       <Screen header={false}>
         <ListPageBody
           member={d.showCard ? member : null}

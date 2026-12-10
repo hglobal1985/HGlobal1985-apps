@@ -19,12 +19,17 @@ import { useApi } from "@/state/session";
 type ShareCourse = { teacher: string; teacherTitle?: string; title: string };
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
-export function HeaderInvite({ title, path, course, list, recipe, permPath }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string }) {
+/** beforeOpen＝打開面板前先做的檢查（例如我的清單第一次分享要先填會員編號）；回 false 就不打開。 */
+export function HeaderInvite({ title, path, course, list, recipe, permPath, beforeOpen }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  const press = async () => {
+    if (beforeOpen && !(await beforeOpen())) return;
+    setOpen(true);
+  };
   return (
     <>
-      <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => setOpen(true)} />
+      <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
       {open ? <InviteSheet title={title} path={path} course={course} list={list} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
     </>
   );
