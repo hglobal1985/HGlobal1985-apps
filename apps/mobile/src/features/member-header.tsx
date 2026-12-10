@@ -93,10 +93,10 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     face
   );
   // 姓名顯示本名（杜杜龍 2026-12-09：不是暱稱；中央沒填本名才用暱稱）、粗體、一定完整顯示不出現「…」。
-  // 名字的字高＝橘色獎銜框（一行時）的整體高度（杜杜龍 2026-12-09 第三次：原本 14 和獎銜字一樣大太小，不美觀）。
+  // 名字字級固定 25（杜杜龍 2026-12-10 指定；之前是「字高＝橘色獎銜框一行時的高度」約 29）。
   const shownName = (member.legalName ?? "").trim() || member.name;
   const RANK_BOX_H = Math.round(fs(14) * 1.4) + fs(2) * 2 + 2; // 獎銜框一行時的高度：字行高＋上下內距＋框線
-  const NAME_FS = Math.max(fs(14), Math.round(RANK_BOX_H * 1.1)); // 中文字形本身約只有字級的九成高，放大一成，字的上下緣才剛好對齊框的上下緣
+  const NAME_FS = fs(25); // 本名字級＝25（杜杜龍 2026-12-10 指定；原本由獎銜框高度推算＝29）
   // 名字太長時，獎銜框改成最多 3 行並自動縮小字體：先算文字欄可用寬度（整列寬 − 頭像 − 獎章 − 間距），扣掉名字寬，剩下的給獎銜框。
   const badgeColW = member.rankBadge ? Math.max(badgeBox(member.rankBadgeArt).w, BADGE_COL) : 0;
   const textW = rowW ? rowW - av - badgeColW - space.md * (member.rankBadge ? 2 : 1) : 0;
@@ -165,7 +165,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       {avatar}
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
         <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
-          {/* 名字＝本名、粗體，字高和橘色獎銜框一樣高（杜杜龍 2026-12-09 第三次），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
+          {/* 名字＝本名、粗體、字級 25（杜杜龍 2026-12-10 指定），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
           <AppText variant="callout" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: NAME_FS, lineHeight: Math.max(RANK_BOX_H, Math.round(NAME_FS * 1.25)) }}>
             {shownName}
           </AppText>
