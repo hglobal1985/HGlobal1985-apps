@@ -122,11 +122,16 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
         <>
           {quiet ? null : <AppText variant="caption" tone="muted">{items.length > 1 ? `共 ${items.length} 張，每次顯示時隨機挑一張。` : "可以再新增幾張，每次顯示時會隨機挑一張。"}</AppText>}
           {items.map((it, i) => (
+            // 一張一列（杜杜龍 2026-12-10 優化排版）：左邊照片；右邊上面「第 N 張」一行，下面「裁切｜移除」兩顆平分寬度，手機放大字體也不會擠出畫面。
             <View key={it.id ?? i} style={styles.row}>
               <PersonAvatar url={it.url} size={64} name={name} />
-              <AppText variant="callout" style={{ flex: 1 }}>{`第 ${i + 1} 張`}</AppText>
-              <Button variant="secondary" label="裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(it)} />
-              <Button variant="ghost" label="移除" icon="trash-outline" disabled={busy} onPress={() => void remove(it, i + 1)} />
+              <View style={styles.itemSide}>
+                <AppText variant="callout" tone="muted" numberOfLines={1} style={{ fontWeight: "700" }}>{`第 ${i + 1} 張`}</AppText>
+                <View style={styles.itemBtns}>
+                  <View style={styles.half}><Button variant="secondary" label="裁切" icon="crop-outline" fullWidth disabled={busy} onPress={() => recrop(it)} /></View>
+                  <View style={styles.half}><Button variant="danger" label="移除" icon="trash-outline" fullWidth disabled={busy} onPress={() => void remove(it, i + 1)} /></View>
+                </View>
+              </View>
             </View>
           ))}
         </>
@@ -138,8 +143,8 @@ export function PersonPhotoEditor({ name, photo, onChanged, library = true, quie
           </AppText>}
         </View>
       )}
-      <View style={styles.buttons}>
-        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" disabled={busy} onPress={() => input.current?.click()} />
+      <View style={[styles.buttons, quiet && { flexDirection: "column" }]}>
+        <Button variant="secondary" label={items.length ? "再新增一張" : "上傳照片"} icon="image-outline" fullWidth={quiet} disabled={busy} onPress={() => input.current?.click()} />
         {library ? <CoverLibraryPicker only="person" label="從人物封面照選" disabled={busy} onPick={({ img, consumeKey }: PickedCover) => start(img, { consumeKey })} /> : null}
         {photo && !items.length ? <Button variant="secondary" label="用這張調整裁切" icon="crop-outline" disabled={busy} onPress={() => recrop(photo)} /> : null}
       </View>
@@ -153,6 +158,9 @@ const styles = StyleSheet.create({
   wrap: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  itemSide: { flex: 1, minWidth: 0, gap: 6 },
+  itemBtns: { flexDirection: "row", gap: space.sm },
+  half: { flex: 1, minWidth: 0 },
   preview: { alignItems: "center" },
 });
 
