@@ -8,7 +8,8 @@ import { shrinkImage } from "./image-store.ts";
  * - 擷取哪一秒：縮圖秒數優先，沒有就用開始時間。沒有指定時間的影片維持原本的預設縮圖（YouTube 自己的縮圖；Mux 第 20 秒）。
  * - YouTube 用伺服器端瀏覽器（yt-frame.ts）、Mux 用簽名縮圖 API；壓縮後存進 R2（lesson/frame/<教材>-<時間>.jpg），記在 lessons.frame_key。
  * - frame_src 記住這張圖是「哪支影片哪一秒」：換了影片或時間就自動重新擷取、舊圖刪除；時間拿掉就清掉、回到預設縮圖。
- * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外每 10 分鐘的排程補其他的（每次最多 6 張、失敗馬上再試一次，YouTube 一張約 3～5 秒）。
+ * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外每 10 分鐘的排程補其他的（每次最多 20 張、最多花 6 分鐘、失敗馬上再試一次；正式站 YouTube 一張約 15 秒）。
+ * - 順序：還沒抓過的先抓，失敗待重試的排最後（杜杜龍 2026-12-10 回報「縮圖仍是舊的」：原本每次只抓 6 張，排在後面的課程要等很久）。
  */
 const WANT = "CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind IN ('chapter','material') AND (thumb_second IS NOT NULL OR start_seconds > 0) THEN media_type || ':' || media_ref || '@' || CAST(COALESCE(thumb_second, start_seconds) AS TEXT) END";
 const RETRY_MS = 3600 * 1000; // 失敗的來源 1 小時後再試（YouTube 偶爾一次讀不到，2026-12-10 實測約 1/10）
@@ -29,7 +30,9 @@ const realCapture = (env: Env): Capture => async (r, shared) => {
 };
 
 /** retry：失敗馬上再試一次（排程用；存檔後的背景工作只有 30 秒，不重試，交給排程）。 */
-export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number; capture?: Capture; retry?: boolean } = {}): Promise<number> {
+/** budgetMs：最多花多久（超過就不再開始下一張，留給排程後面的工作；剩下的下一輪再抓）。 */
+export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: number; capture?: Capture; retry?: boolean; budgetMs?: number } = {}): Promise<number> {
+  const deadline = opts.budgetMs === undefined ? Infinity : Date.now() + opts.budgetMs;
   const capture = opts.capture ?? realCapture(env);
   const db = env.DB;
   const bucket = env.MEDIA;
@@ -43,7 +46,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
     if (r.frame_key) await bucket.delete(r.frame_key).catch(() => undefined);
   }
   const rows = await db
-    .prepare(`SELECT id, media_type, media_ref, COALESCE(thumb_second, start_seconds) AS sec, (${WANT}) AS want, frame_src, frame_key FROM lessons WHERE (${WANT}) IS NOT NULL AND (frame_src IS NULL OR frame_src <> (${WANT}))${only} LIMIT 60`)
+    .prepare(`SELECT id, media_type, media_ref, COALESCE(thumb_second, start_seconds) AS sec, (${WANT}) AS want, frame_src, frame_key FROM lessons WHERE (${WANT}) IS NOT NULL AND (frame_src IS NULL OR frame_src <> (${WANT}))${only} ORDER BY (frame_src LIKE '!%') LIMIT 60`)
     .bind(...ids)
     .all<Row>();
   const now = Date.now();
@@ -57,6 +60,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   const shared: { browser?: { close(): Promise<void> } } = {};
   try {
     for (const r of todo.slice(0, limit)) {
+      if (Date.now() >= deadline) break;
       try {
         const { bytes, type } = await capture(r, shared).catch((e: unknown) => (opts.retry ? capture(r, shared) : Promise.reject(e)));
         const shrunk = await shrinkImage(env, bytes.buffer, type, "general");
