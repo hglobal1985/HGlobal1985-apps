@@ -13,12 +13,13 @@ const BOTTOM_BAR = 72;
  * - 使用者點過的組記住自己的狀態（只在這次停留這頁期間）。
  * 用法：`const fold = useAutoFold(mustOpen)`；外層 View 加 `ref={fold.ref} onLayout={fold.onLayout} style={fold.style}`；
  * 每組 `open={fold.isOpen(key)} onToggle={() => fold.toggle(key)}`。
+ * `init`＝從編輯模式切回來時，各組照編輯模式的展開／收起（杜杜龍 2026-12-10：編輯頁和展示頁切換時展開狀態要一致）。
  */
-export function useAutoFold(mustOpen?: (key: string) => boolean) {
+export function useAutoFold(mustOpen?: (key: string) => boolean, init?: Record<string, boolean>) {
   const { height } = useWindowDimensions();
   const ref = useRef<ElementRef<typeof View>>(null);
   const [allOpen, setAllOpen] = useState<boolean | null>(null);
-  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [picked, setPicked] = useState<Record<string, boolean>>(() => ({ ...init }));
   const onLayout = useCallback(() => {
     if (allOpen !== null) return;
     const el = ref.current;

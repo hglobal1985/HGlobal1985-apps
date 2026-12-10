@@ -90,12 +90,12 @@ function blockOf(course: CourseDetail, lessonId: string): string | null {
   return null;
 }
 
-export function FullVersionList({ course, playingId, onPlay, onBlockedPress, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged }: { course: CourseDetail; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 鎖住的教材被點下去（課程頁：一句話提示怎麼解鎖，杜杜龍 2026-12-09 拿掉大鎖頭遮罩後用）。 */ onBlockedPress?: () => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
+export function FullVersionList({ course, playingId, onPlay, onBlockedPress, openBlock, onOpenBlock, markLesson, markBlock, layout = "thumb", onBrowsePhotos, albumOpen, onPhotosChanged, foldInit, foldTrack }: { course: CourseDetail; /** 列表版面各區塊一開始的展開狀態（從編輯模式切回來時照編輯模式，杜杜龍 2026-12-10）。 */ foldInit?: Record<string, boolean>; /** 列表版面各區塊目前的展開狀態（課程頁切到編輯模式時照這個展開）。 */ foldTrack?: { current: Record<string, boolean> }; /** 從上拉選單點區塊進來：這個區塊加金框高光（share-mark.tsx，杜杜龍 2026-12-08）。 */ markBlock?: string; /** 縮圖版面展開／收起區塊時通知課程頁（切到編輯模式時同一個區塊照樣展開，杜杜龍 2026-12-07）。 */ onOpenBlock?: (id: string | null) => void; /** 從上拉選單點某個區塊進來：該區塊展開並捲到它，其他區塊維持收起。 */ openBlock?: string; /** 我的上台：只把這一列標成金色（share-mark.tsx；捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 清單卡頁右上角的切換（杜杜龍 2026-11-19）：縮圖＝區塊封面格；詳細列表＝全部教材一列一列（區塊名稱＋數量當分隔）。 */ layout?: "thumb" | "detail" | "album"; /** 區塊照片（杜杜龍 2026-11-24）：「瀏覽本區照片」跳到相簿分頁（要展開的區塊編號）。 */ onBrowsePhotos?: (blockId: string) => void; /** 鎖住的教材被點下去（課程頁：一句話提示怎麼解鎖，杜杜龍 2026-12-09 拿掉大鎖頭遮罩後用）。 */ onBlockedPress?: () => void; /** 相簿分頁要自動展開的區塊。 */ albumOpen?: string | null; onPhotosChanged?: () => void } & LessonPlayProps) {
   const thumb = useThumb();
   const { c } = useTheme();
   const isBlocks = course.lessons.some((l) => l.section);
   // 詳細列表的綠色標題列：一頁放得下全部展開、放不下全部收起；分享網址指定的區塊、要標金色那一堂所在的區塊一定展開（杜杜龍 2026-12-09，見 auto-fold.ts）。
-  const fold = useAutoFold((id) => id === openBlock || id === markBlock || (!!markLesson && blockOf(course, markLesson) === id));
+  const fold = useAutoFold((id) => id === openBlock || id === markBlock || (!!markLesson && blockOf(course, markLesson) === id), foldInit);
   // 清單的區塊：預設全部收起（杜杜龍 2026-11-18）；點一張區塊卡才在下方展開教材，只展開一個；從上拉選單指定的那個一進來就展開。
   // 捲到指定的區塊／那一列：課程頁的 useScrollToMark（share-mark.tsx）。
   const canEdit = !!course.can?.edit;
@@ -122,6 +122,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
     // 欄數隨螢幕寬度自動變：手機 2 欄，越寬越多，最多 5 欄（杜杜龍 2026-11-18）。
     const GAP = space.sm;
     if (layout === "detail") {
+      if (foldTrack) foldTrack.current = Object.fromEntries(visibleBlocks.map((b) => [b.head.id, fold.isOpen(b.head.id)]));
       return (
         <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
           {leadShown.length ? <Card style={LIST_CARD}>{leadShown.map(itemRow)}</Card> : null}
