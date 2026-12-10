@@ -108,11 +108,12 @@ export function BottomBar() {
           const W = 170;
           const left = Math.max(8, Math.min(rowW - W - 8, cx - W / 2));
           return (
-            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.accent, borderColor: c.navPill }]}>
-              <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
+            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.navPill, borderColor: c.accent }]}>
+              <AppText variant="callout" style={{ color: c.navPillText, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
                 {hint.text}
               </AppText>
-              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.navPill }]} />
+              {/* 提示泡泡＝黃色填滿＋綠色外框、三角形箭頭綠色填滿（杜杜龍 2026-12-10）。 */}
+              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.accent }]} />
             </Pressable>
           );
         })() : null}
