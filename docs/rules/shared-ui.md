@@ -36,3 +36,7 @@
 
 - **回到頁首鈕與右下角浮動鈕登記（杜杜龍 2026-12-10）**：`ui/scroll-top.tsx`（`ScrollTopButton`、`useScrollTop`）、`lib/fab-registry.ts`（`useRegisterFab`、`visibleFab`）在 `packages/ui`，`Screen` 內建，所以行動大學與繳作業系統所有用 `Screen` 的頁面都有「回到頁首」。規則見 ui-modules.md「全站『回到頁首』浮動鈕」。
 - **「點名稱冒確認小膠囊」`AskChip`／`useAskChip`（杜杜龍 2026-12-10）**：`ui/ask-chip.tsx` 在 `packages/ui`，「認識他」與留言附上影片的「前往」共用；規則見 ui-modules.md「『點名稱 → 旁邊冒確認小膠囊 → 按了才前往』共用模組」。
+
+## 右下角快捷鈕 2 秒沒用就變半透明（杜杜龍 2026-12-10）
+- 「留言／回到頁首／往下」這組浮動快捷鈕（`packages/ui/src/ui/scroll-top.tsx`）：2 秒沒有滑動頁面、也沒有按它，整組淡到 35% 透明度，不擋內容；一滑動頁面或手指碰到就立刻恢復。
+- 滑動通知用模組內的 `wakeFloats()`（`useScrollTop` 的 onScroll 呼叫），不經過 React 重畫，滑動不會變慢。右下角＋按鈕不受影響。
