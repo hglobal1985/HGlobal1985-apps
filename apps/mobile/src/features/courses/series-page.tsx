@@ -55,6 +55,10 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const adminList = useApi<CourseSummary[]>(member?.courseRights ? "/admin/courses" : null);
   const [view, setView] = useState<View_>("thumb"); // 每次進入系列頁一律從「縮圖」開始，不記住上次選擇（杜杜龍 2026-11-21）
   const [editing, setEditing] = useState(false);
+  // 右下角＋預設隱藏、按「編輯」才出現（杜杜龍 2026-12-10）：看得到＋的人（超級管理員、有新增教材卡權限）都有「編輯」鈕；
+  // 但排序、隱藏卡片、編輯系列卡這些只有超級管理員能用（adminEdit），其他人進編輯模式只多出＋。
+  const canAdd = admin || canCreateCourse(member);
+  const adminEdit = admin && editing;
   const [coverOpen, setCoverOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
@@ -83,7 +87,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     setHiddenOver({});
   }, [data]);
   const withHidden = useMemo(() => all.map((x) => (x.id in hiddenOver ? { ...x, seriesHidden: hiddenOver[x.id]! } : x)), [all, hiddenOver]);
-  const shown = editing ? withHidden : withHidden.filter((x) => !x.seriesHidden);
+  const shown = adminEdit ? withHidden : withHidden.filter((x) => !x.seriesHidden);
   const sheetOpt = settings.sheetOf(series);
   const [titleModeOpen, setTitleModeOpen] = useState(false);
   const ordered = (items: CourseSummary[]) => seriesOrdered(items, sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
@@ -131,7 +135,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const art = artList.data?.find((x) => x.series === series);
   const pick = (v: View_) => setView(v);
   // 「檔案」分類標籤（杜杜龍 2026-12-08，全站同一套）：這個系列的卡片裡有檔案／連結教材才顯示，沒有內容就隱藏。
-  const fileCardIds = useMemo(() => (editing ? [] : shown.map((x) => x.id)), [editing, shown]);
+  const fileCardIds = useMemo(() => (adminEdit ? [] : shown.map((x) => x.id)), [adminEdit, shown]);
   const hasFiles = useHasFiles(fileCardIds, shown);
   const colsOf = (n: number) => Math.max(1, n);
   const courseCols = colsOf(portraitColumns(boxW)); // 課程卡：直式 3:4，手機一列三張，大螢幕依寬度增加
@@ -147,7 +151,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     </View>
   );
   // 「清單」＝與中心頁「清單」同一個模組 CenterListCard（杜杜龍 2026-11-21）；編輯模式右側換成排序／隱藏鈕。
-  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={editing ? (x) => ctrl(x) : undefined} /> : null);
+  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={adminEdit ? (x) => ctrl(x) : undefined} /> : null);
   const gridBlock = (title: string, items: CourseSummary[], cols: number) =>
     items.length ? (
       <View style={{ gap: space.sm }}>
@@ -155,7 +159,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {/* 點一張卡＝直接進該課程的詳細頁（和清單點標題一樣，杜杜龍 2026-12-05；不再原地展開教材）；編輯模式多排序／隱藏鈕 */}
         <View style={styles.grid}>
           {tileW(cols)
-            ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing={editing} canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
+            ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing={adminEdit} canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
             : null}
         </View>
       </View>
@@ -167,7 +171,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         addToList={{ kind: "series", ref: series }}
         path={sharePath}
         permPath={path} // 永久網址（備用）：短網址改了也永遠有效（杜杜龍 2026-12-09 共用邀請做法）
-        extra={admin ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
+        extra={canAdd ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
       />
       <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={admin && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>
         {/* 系列公告緊貼封面下方（杜杜龍 2026-11-21）；課程頁、各中心頁各有自己的公告橫條。 */}
@@ -265,11 +269,11 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             {gridBlock("清單卡", listCards, listCols)}
           </View>
         ) : null}
-        {admin || canCreateCourse(member) ? <View style={{ height: 64 }} /> : null}
+        {canAdd && editing ? <View style={{ height: 64 }} /> : null}
       </Screen>
       {/* 系列封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格）。 */}
-      {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）；超級管理員另可新增公告（目前這個系列，或首頁公告）。 */}
-      {admin || canCreateCourse(member) ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover", "announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
+      {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕；2026-12-10 改：預設隱藏，按上方「編輯」才出現）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）；超級管理員另可新增公告（目前這個系列，或首頁公告）。 */}
+      {canAdd && editing ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover", "announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
       {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet）。 */}
       {uploadOpen ? <UploadSheet title={`上傳${shownTitle}封面照片`} hint="放進封面輪播相簿（也會出現在相簿頁的系列資料夾）。" kind="series" ownerKey={series} onClose={() => setUploadOpen(false)} onDone={() => undefined} /> : null}
       {newOpen ? <NewCourseSheet onClose={() => setNewOpen(false)} defaultSeries={series !== UNCATEGORIZED ? series : undefined} /> : null}

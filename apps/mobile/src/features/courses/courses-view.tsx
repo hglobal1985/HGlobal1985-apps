@@ -11,7 +11,7 @@ import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "rea
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
-import { CenterAddFab } from "@/features/uploads/add-fab";
+import { CenterAddFab, useCenterAddKinds } from "@/features/uploads/add-fab";
 import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { CenterAlbumLink } from "./center-album-link";
@@ -334,6 +334,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const normCenter = (v: string) => v.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
   // 中心只在「中心模式」才篩選；其他模式一律看全部中心。
   const activeCenter = mode === "center" ? center : ALL;
+  // 中心頁右下角＋預設隱藏、按「編輯」才出現（杜杜龍 2026-12-10）：看得到＋的人（新增教材卡、上傳 EDM／相片／課表、公告）都有「編輯」鈕；
+  // 中心圖、EDM 與相簿的修改仍只給 canEditArt（下面都寫成 canEditArt && centerEditing）。
+  const centerAddKinds = useCenterAddKinds(activeCenter);
   // 「中心」鈕（杜杜龍 2026-12-06）：進入「我所屬的中心」卡首頁；會員沒設定中心、或不是會員中心（中央）清單裡的中心（非寰宇體系的自訂中心）＝不顯示。
   const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
   const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
@@ -675,7 +678,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             <>
               {/* 編輯（杜杜龍 2026-12-09）：切換編輯狀態（EDM、相簿的移動刪除鈕才出現）；編輯狀態下多一顆「設定」打開中心資料面板（首頁圖、公告、地址、封面輪播照片…）。 */}
               {canEditArt && centerEditing ? <TopBarButton label="設定" accessibilityLabel="中心首頁圖、公告與地址設定" iconName="settings-outline" onPress={() => setArtOpen(true)} /> : null}
-              {canEditArt ? <TopBarButton label={centerEditing ? "完成" : "編輯"} accessibilityLabel={centerEditing ? "完成編輯" : "編輯 EDM 與相簿"} iconName={centerEditing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setCenterEditing((v) => !v)} /> : null}
+              {canEditArt || centerAddKinds.length ? <TopBarButton label={centerEditing ? "完成" : "編輯"} accessibilityLabel={centerEditing ? "完成編輯" : canEditArt ? "編輯 EDM 與相簿" : "編輯（顯示右下角新增鈕）"} iconName={centerEditing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setCenterEditing((v) => !v)} /> : null}
               {/* 分享收在「邀請」面板裡（杜杜龍 2026-11-21）；有設定短網址就用短網址，沒有就用這個中心的網址。 */}
               {centerEditing ? null : <HeaderAddToList target={{ kind: "center", ref: activeCenter }} title={centerTitle(activeCenter)} />}
               {centerEditing ? null : <LinkInvite kind="center" value={activeCenter} title={centerTitle(activeCenter)} fallback={`/courses?center=${encodeURIComponent(activeCenter)}`} />}
@@ -786,12 +789,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         </>
       )}
       {archivedBlock}
-      {canCreateCourse(member) || canEditArt || canAnnounce ? <View style={{ height: 64 }} /> : null}
+      {(canCreateCourse(member) || canEditArt || canAnnounce) && (activeCenter === ALL || centerEditing) ? <View style={{ height: 64 }} /> : null}
     </Screen>
     {/* 中心封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格，共用 ui/mini-window）。 */}
     {/* 右下角＋（杜杜龍 2026-12-09 共用模組 features/uploads/add-fab.tsx）：中心頁＝CenterAddFab（和相簿頁的中心資料夾同一份選項）；全部課程頁＝新增教材卡、首頁公告。 */}
     {activeCenter !== ALL ? (
-      <CenterAddFab key={activeCenter} center={activeCenter} onChanged={(w) => (w === "announce" ? setBcTick((n) => n + 1) : w === "schedule" ? sch.reload() : w === "course" ? undefined : cm.reload())} />
+      centerEditing ? <CenterAddFab key={activeCenter} center={activeCenter} onChanged={(w) => (w === "announce" ? setBcTick((n) => n + 1) : w === "schedule" ? sch.reload() : w === "course" ? undefined : cm.reload())} /> : null
     ) : canCreateCourse(member) || canAnnounce ? (
       <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
