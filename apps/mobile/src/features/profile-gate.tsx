@@ -15,7 +15,7 @@ import { preloadProfilePrompt, ProfilePrompt } from "./profile-prompt-parts";
 const REOPEN_GUARD_MS = 2000;
 const OPEN_DELAY_MS = 450;
 
-export function useProfileGate(member: Member | null | undefined) {
+export function useProfileGate(member: Member | null | undefined, auto = true) {
   const [open, setOpen] = useState(false);
   const closedAt = useRef(0);
   const memberRef = useRef(member);
@@ -31,11 +31,11 @@ export function useProfileGate(member: Member | null | undefined) {
     if (Date.now() - closedAt.current < REOPEN_GUARD_MS) return; // 剛關掉：這次聚焦是關閉動作引起的，不重彈
     // 稍等一下才彈出：面板開啟時會多記一筆瀏覽紀錄，若在導覽套件更新網址（例如切到設定頁）之前就記，
     // 關閉時退回那一筆會跳回上一頁（杜杜龍 2026-12-03 回報：在設定頁關閉視窗卻跳回首頁）。
-    if (!m.demo && m.profileMissing?.length) {
+    if (auto && !m.demo && m.profileMissing?.length) {
       preloadProfilePrompt();
       setTimeout(() => focused.current && setOpen(true), OPEN_DELAY_MS);
     }
-  }, []);
+  }, [auto]);
   useFocusEffect(
     useCallback(() => {
       pending.current = true;
@@ -61,12 +61,13 @@ export function useProfileGate(member: Member | null | undefined) {
 const redirected = new Set<string>();
 
 /**
- * 至尊模式（杜杜龍 2026-11-24）：會員資料有沒填的欄位時，每次登入後（每次開啟 App）自動跳到至尊模式頁（/mode?fill=1），
+ * 至尊模式（杜杜龍 2026-11-24）：會員資料有沒填的欄位時，每次開啟 App 第一次進「我」頁時自動跳到至尊模式頁（/mode?fill=1），
+ * （杜杜龍 2026-12-10：只有進「我」頁才提醒，撤銷進首頁也提醒；超派模式也一樣只在「我」頁彈出面板。）
  * 頁面會標出沒填的欄位並捲到第一個（ProfilePrompt 的 focusMissing）。至尊模式不用上拉面板，所以不走 useProfileGate。
  * 判斷「缺哪些欄位」跟超派模式同一個來源（member.profileMissing）。
  */
-export function useProfileRedirect(member: Member | null | undefined) {
-  const sub = member && !member.demo && member.profileMissing?.length ? member.sub : null;
+export function useProfileRedirect(member: Member | null | undefined, enabled = true) {
+  const sub = enabled && member && !member.demo && member.profileMissing?.length ? member.sub : null;
   useEffect(() => {
     if (!sub || redirected.has(sub)) return;
     redirected.add(sub);

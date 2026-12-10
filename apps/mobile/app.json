@@ -26,7 +26,7 @@
           "backgroundColor": "#F6F5F0",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#121515"
+            "backgroundColor": "#000000"
           }
         }
       ]

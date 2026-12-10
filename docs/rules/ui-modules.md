@@ -116,3 +116,4 @@
 - 全站的 QR Code 都由 `QrCode`（`features/invite-button.tsx`）畫，它一開始就呼叫 `useQrBright()`（`lib/qr-bright.ts`），之後新增任何顯示 QR Code 的地方一律用 `QrCode`，不要另畫。
 - App（iOS／Android）：用 `expo-brightness` 把畫面亮度調到最大，QR Code 收起來就還原原本亮度。
 - 網頁版：瀏覽器**不允許網頁調整螢幕亮度**，改用「螢幕保持常亮」（Screen Wake Lock，`lib/qr-bright.web.ts`），顯示期間手機不會自動變暗或休眠；收起就放開。
+- **安裝版啟動畫面底色改全黑（杜杜龍 2026-12-10 回報手機深色模式開 App 時一片白太亮）**：加到主畫面的網頁版，啟動畫面底色來自 `apps/mobile/public/manifest.webmanifest` 的 `background_color`，瀏覽器不支援依深淺色切換，所以改成 `#000000`（淺色模式開啟時也會先閃一下黑底，再進淺色畫面）；手機要等瀏覽器自動更新安裝資訊（通常一天內）或移除後重新加到主畫面才會生效。原生 App（`app.json` 的 `expo-splash-screen`）深色底也改 `#000000`、淺色維持 `#F6F5F0`。網頁載入中的畫面（`embed-static.mjs` 的 `hg-bg`／`hg-boot`）本來就跟著手機深淺色。

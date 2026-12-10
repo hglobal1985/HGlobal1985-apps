@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { resolveUrl, type AlbumsResponse, type CourseSummary } from "@/api/client";
 import { SceneHits, useSceneSearch } from "@/features/courses/scene-hits";
 import { useThumb } from "@/lib/thumb";
-import { useProfileRedirect } from "@/features/profile-gate";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { maxContentWidth, radius, space } from "@/theme/tokens";
@@ -51,7 +50,6 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { member } = useSession();
-  useProfileRedirect(member); // 會員資料沒填完：登入後自動帶到至尊模式頁、捲到沒填的欄位（杜杜龍 2026-11-24）
   const courses = useApi<CourseSummary[]>("/courses");
   // 搜尋字只有首頁記住（返回時回到剛剛的搜尋結果）；課程分頁沒有搜尋，不套用記憶（杜杜龍 2026-11-25：搜尋結果不應出現在課程頁）。
   const mem = useRememberedQuery("elder");

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import type { Achievement, LibraryMine, Order } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { MemberHeader } from "@/features/member-header";
-import { useProfileGate } from "@/features/profile-gate";
+import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
@@ -25,9 +25,11 @@ import { BookcasePanel, CommentsPanel, OrdersPanel, StagePanel, type MyPeople } 
  */
 export function MePage() {
   const { member, ready } = useSession();
-  const { features, bigLayout } = useModeProfile();
+  const { features, bigLayout, key: modeKey } = useModeProfile();
   const lay = useLayout();
-  const gate = useProfileGate(member);
+  // 資料不全的提醒只在進「我」頁時出現（杜杜龍 2026-12-10，撤銷首頁提醒）：超派模式彈出上拉面板；至尊模式不用面板，改帶到模式頁填寫。
+  const gate = useProfileGate(member, modeKey !== "elder");
+  useProfileRedirect(member, modeKey === "elder");
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
