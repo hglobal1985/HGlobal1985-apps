@@ -1,5 +1,5 @@
 import type { D1Database } from "../d1.ts";
-import { lookupSharerRank, lookupSharerTitle, prefetchMemberFields } from "../central.ts";
+import { lookupSharerRank, lookupSharerTitles, prefetchMemberFields } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -118,7 +118,7 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
   await prefetchMemberFields(env.CENTRAL_SERVICE_SECRET, subs, ["rank", "job_title"]).catch(() => undefined); // 一次整批查（2026-12-09.5），下面就直接用快取
   await Promise.all(
     subs.map(async (sub) => {
-      const [rank, title] = await Promise.all([lookupSharerRank(env.CENTRAL_SERVICE_SECRET, sub).catch(() => null), lookupSharerTitle(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
+      const [rank, title] = await Promise.all([lookupSharerRank(env.CENTRAL_SERVICE_SECRET, sub).catch(() => null), lookupSharerTitles(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
       info.set(sub, { rankName: rank?.rankLabel ?? "", title });
     }),
   );
