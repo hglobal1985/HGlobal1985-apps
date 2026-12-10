@@ -153,18 +153,34 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 可自由輸入＋中央名字建議的框。 */
+function DisabledText({ text }: { text: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.input, { justifyContent: "center" }]} accessibilityState={{ disabled: true }}>
+      <Text numberOfLines={1} style={[type.body, { color: c.textMuted, opacity: 0.8 }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
   return (
     <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
+      {disabled ? (
+        // 鎖住（上手鑽石「同上」、會後會「無／不固定」）：只顯示灰色文字，不是輸入框，點不進去、也不會出現外框（杜杜龍 2026-12-10）。
+        <DisabledText text={shownDisabled ? value : ""} />
+      ) : (
       <SuggestField
-        value={disabled && !shownDisabled ? "" : value}
-        editable={!disabled}
+        value={value}
+        editable
         onChange={onChange}
         onFocusChange={onFocusChange}
         accessibilityLabel={label}
         placeholder={disabled ? "" : placeholder}
-        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null, disabled ? { opacity: 0.5 } : null]}
+        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
       />
+      )}
       {right}
     </FieldBox>
   );
@@ -345,7 +361,9 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, i) => ({ key: String(thisYear - i), label: `${thisYear - i}年（${thisYear - i === thisYear ? "年資未滿1年" : `年資${i}年`}）` }))];
+  // 加入年份選單不列最近 12 年（杜杜龍 2026-12-10）：最新只到「今年－12」（年資 12 年），往前到 1900 年。已存的較新年份照樣顯示。
+  const MIN_SENIORITY = 12;
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - MIN_SENIORITY - 1900 + 1 }, (_, j) => ({ key: String(thisYear - MIN_SENIORITY - j), label: `${thisYear - MIN_SENIORITY - j}年（年資${MIN_SENIORITY + j}年）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
@@ -480,7 +498,8 @@ export function MemberFields({
                   label={amgLabel}
                   bad={isBad("amg")}
                   height={BOX_H * 2 + space.sm}
-                  value={amgTerm ? "" : v.amg}
+                  value={amgTerm ? amgTerm : v.amg}
+                  shownDisabled={!!amgTerm} // 勾「無／不固定」時框裡顯示同樣的字、灰色不能改（杜杜龍 2026-12-10）
                   onChange={setAmgText}
                   disabled={!!amgTerm}
                   placeholder="預設同上手白金"
