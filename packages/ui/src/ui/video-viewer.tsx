@@ -49,6 +49,7 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
             onToggle={() => (player.playing ? player.pause() : player.play())}
             onSeek={(sec) => (player.currentTime = sec)}
             onRate={() => (player.playbackRate = nextRate(player.playbackRate))}
+            onSkip={(d) => player.seekBy(d)}
             onFullscreen={() => void view.current?.enterFullscreen()}
           />
         </View>

@@ -35,6 +35,9 @@ const MAX_RATE = 2;
  * - 按「縮小」：變成一個小圓圖（課程 EDM，播放中 360 度旋轉），可拖曳，點一下恢復小視窗。
  * - 純音檔平常由底部迷你列控制；按「縮小」後也會變成同樣的小圓圖。
  */
+/** YouTube 真正開始播放後，蓋板再多留多久才淡出（毫秒）：YouTube 開播時的標題列約這段時間內自己收掉（杜杜龍 2026-12-10）。 */
+const YT_UI_HOLD = 2500;
+
 export function PlayerLayer() {
   const s = usePlayer();
   const { ready, member } = useSession();
@@ -209,12 +212,15 @@ export function PlayerLayer() {
   useEffect(() => {
     let raf = 0;
     let last = "";
+    let wasPlaying = false;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const box = boxRef.current;
       if (!box) return;
       const sn = engine.getSnapshot();
       const tr = sn.track;
+      const startNow = sn.playing && !wasPlaying; // 這一刻剛按下播放（或開始播放）
+      wasPlaying = sn.playing;
       const pz = pageZoom(); // 整頁 CSS zoom 時，量到的座標是放大後的像素，要除回來才是 fixed 定位用的值（杜杜龍 2026-12-07：電腦版迷你播放器錯位）
       // 共用迷你小視窗（ui/mini-window.tsx）畫好的那一格：影片疊在它上面。MiniWindow 沒顯示時 slotRef 是空的。
       const miniRect = () => {
@@ -239,6 +245,9 @@ export function PlayerLayer() {
             const cutT = Math.max(0, sr.top - r.top);
             const cutB = Math.max(0, r.bottom - sr.bottom);
             clip = cutT + cutB >= r.height ? "inset(100%)" : cutT || cutB ? `inset(${cutT / pz}px 0 ${cutB / pz}px 0)` : "none";
+            // 按下播放時，影片上緣被上方工具列蓋住一部分（頁面往下捲了一點點）：自動把頁面往上捲到影片完整露出（杜杜龍 2026-12-10「影片必須完整顯示，不可裁切」）。
+            // 舞台一定在頁面最上方，捲過頭會自動停在頂端；整個影片都捲出畫面（正在看下面的內容）就不動。
+            if (startNow && cutT > 1 && cutT < r.height) sc.scrollTo({ top: Math.max(0, sc.scrollTop - cutT), behavior: "smooth" });
           }
           if (sn.collapsed) engine.setCollapsed(false); // 回到課程頁：小圓圖還原
           prefApplied.current = false;
@@ -324,6 +333,16 @@ export function PlayerLayer() {
       engine.loadYoutube(ytNow.videoId, Math.floor(ytNow.resumeAt ?? ytNow.start ?? 0), ytNow.end || undefined);
     }
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // YouTube 自己的介面（標題、頻道頭像、大播放鈕、YouTube 標誌、連結鈕、更多影片）一律不讓它露出來（杜杜龍 2026-12-10）：
+  // 嵌入的 YouTube 沒有任何設定能關掉它們，所以「沒在播放」（暫停、讀取中、還沒開始、播完）時在影片上蓋一張這支影片的靜止畫面；
+  // 真正開始播放後再多蓋 YT_UI_HOLD 毫秒（YouTube 的標題列這段時間內會自己收掉）才把蓋板淡出。
+  const ytPlaying = !!ytNow && s.playing && !s.loading;
+  const [ytCover, setYtCover] = useState(true);
+  useEffect(() => {
+    if (!ytPlaying) return setYtCover(true);
+    const id = setTimeout(() => setYtCover(false), YT_UI_HOLD);
+    return () => clearTimeout(id);
+  }, [ytPlaying]);
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
   // 影片黑邊的背景＝同一支影片的固定縮圖，超級模糊（杜杜龍 2026-12-05，Mux 與 YouTube 統一）：有存好的固定縮圖（開始時間那一秒，杜杜龍 2026-12-10）優先；YouTube＝YouTube 縮圖；Mux＝指定秒數（預設起點）的截圖；都沒有就用這一堂的封面。
@@ -379,6 +398,24 @@ export function PlayerLayer() {
             referrerPolicy="strict-origin-when-cross-origin"
             style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", border: 0 }} // 影片原始比例置中（左右露出模糊背景）；iframe 自己不再留黑邊
           />
+        ) : null}
+        {yt && !circleLive ? (
+          // 蓋住 YouTube 自己的介面（見上面 ytCover 的說明）：模糊背景＋這支影片的靜止畫面（固定縮圖優先，沒有用 YouTube 的高畫質縮圖）。出現時立刻蓋上、消失時淡出。
+          <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: ytCover ? 1 : 0, transition: ytCover ? "none" : "opacity 0.35s", background: "#000" }}>
+            {videoBg ? <img src={videoBg} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(28px)", transform: "scale(1.3)" }} /> : null}
+            <img
+              src={t?.frame || `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/hq720.jpg`}
+              alt=""
+              draggable={false}
+              onError={(e) => {
+                const el = e.currentTarget;
+                if (el.dataset.fb) return;
+                el.dataset.fb = "1";
+                el.src = `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg`;
+              }}
+              style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", objectFit: "contain" }}
+            />
+          </div>
         ) : null}
       </div>
       {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
