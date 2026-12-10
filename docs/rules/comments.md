@@ -68,3 +68,7 @@
 - **後端**：`POST /comments/:id/like {like: true|false}`（會員、訪客都可以；被隱藏的留言不能按）→ `{liked, likes}`。`GET /courses/:id/comments` 每則多帶 `likes`（讚數）、`liked`（我按過沒）。按讚**不發通知**。
 - **畫面**（`comment-board.tsx` 的 `LikeAct`）：時間後面一顆「👍 讚」小字鈕，有讚數顯示「讚 N」；按過＝實心綠色；按下立刻變（先改畫面再送出），失敗改回並顯示原因。被隱藏的留言不顯示讚鈕。
 - 測試：`apps/launch/tests/comments.test.ts`「留言按讚」。
+
+## @標記名字：先出「認識他」再跳頁、輸入框標記上色（杜杜龍 2026-12-10）
+- **點留言裡的 @名字不直接跳頁**（避免誤觸離開）：`Body` 用 `useAskChip()`，點名字後在文字下方出現「@名字」＋「認識他」膠囊（`AskChip`），再按膠囊才前往 `/people?name=`。
+- **輸入框裡已選用的標記名字也上特殊顏色**（`Composer` 的 `known`／`picked`）：網頁版用「透明文字的輸入框＋底下同排版的上色文字」疊在一起（`WRAP_LIKE_INPUT`、跟著輸入框捲動）；顏色同留言裡的標記（`c.accentText`）。從提示選的名字、編輯時原本的標記都會上色。輸入框樣式要保留 `flexGrow:0／flexShrink:0／flexBasis:auto`，否則不會自動長高。
