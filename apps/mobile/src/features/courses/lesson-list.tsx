@@ -84,7 +84,8 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
                 </View>
               }
               highlight={playing}
-              title={lesson.full ? lesson.title : `${lesson.position}. ${lesson.title}`} // 併進來的「完整版影片」不編號（杜杜龍 2026-12-08）
+              title={lesson.full ? lesson.title : `${lesson.position}. ${lesson.title}`}
+              titleLines={2} // 和其他教材列同一個模板：標題最多 2 行（杜杜龍 2026-12-10） // 併進來的「完整版影片」不編號（杜杜龍 2026-12-08）
               meta={
                 <>
                   <LessonMetaLine lesson={soon ? {} : lesson} showDate={course.showLessonDates} text={text} />

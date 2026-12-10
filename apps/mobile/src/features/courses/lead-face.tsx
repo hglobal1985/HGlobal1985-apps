@@ -6,6 +6,7 @@ import { TYPE_INFO } from "@/features/link-types";
 import { LeadCaption } from "@/ui/lead-caption";
 import { LeadWithMarks, type ThumbMarkKind } from "@/ui/thumb-corner-mark";
 import { useTheme } from "@/theme/theme";
+import { UI_SCALE } from "@/theme/ui-scale";
 
 /**
  * 【一鍵復原開關】播放清單左側用分享者大頭照取代播放三角形（杜杜龍 2026-12-09 試做）。
@@ -15,6 +16,11 @@ export const SHARER_FACE_LEAD = true;
 
 /** 大頭照圓形的直徑（杜杜龍 2026-12-09：再放大，比播放三角形大一些）。 */
 const FACE = 40;
+/**
+ * 教材列左側的大頭照／播放三角形直徑（杜杜龍 2026-12-10：再放大、盡量貼近左右，但不改欄寬）：
+ * 左側欄寬仍是 42（×介面倍數），圖示比欄寬大的部分平均伸進左邊留白（8）和文字前的間距（12），各伸 6。
+ */
+export const LEAD_FACE = Math.round(42 * UI_SCALE) + 12;
 
 /**
  * 播放清單左側的主圖示（尚未播放時；播放中／暫停／讀取中仍由 `NowPlayingIcon` 負責，不經過這裡）：
@@ -37,10 +43,10 @@ export function LeadIcon({ lesson, color, size = 28, faceSize = FACE }: { lesson
  * - 底下淡色小字：影音長度（`caption`，`LeadCaption`）。
  * 播放中／暫停／讀取中不經過這裡（呼叫端改放 `NowPlayingIcon`）。要改長相只改這裡。
  */
-export function LessonLead({ lesson, marks = [], done, locked, caption, soon, logoSize = 30 }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer"> & { iconType?: Attachment["type"] }; marks?: ThumbMarkKind[]; done?: boolean; locked?: boolean; caption?: string; /** 準備中：沙漏、不加徽章。 */ soon?: boolean; logoSize?: number }) {
+export function LessonLead({ lesson, marks = [], done, locked, caption, soon, logoSize = 30, faceSize = LEAD_FACE }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer"> & { iconType?: Attachment["type"] }; marks?: ThumbMarkKind[]; done?: boolean; locked?: boolean; caption?: string; /** 準備中：沙漏、不加徽章。 */ soon?: boolean; logoSize?: number; /** 大頭照與播放三角形的直徑（兩者一樣大，杜杜龍 2026-12-10）。 */ faceSize?: number }) {
   const { c } = useTheme();
   const logo = lesson.iconType && lesson.iconType !== "youtube" ? lesson.iconType : undefined;
-  const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : logo ? <BrandIcon type={logo} fallback={TYPE_INFO[logo].icon as never} size={logoSize} /> : <LeadIcon lesson={lesson} color={c.textMuted} />;
+  const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : logo ? <BrandIcon type={logo} fallback={TYPE_INFO[logo].icon as never} size={logoSize} /> : <LeadIcon lesson={lesson} color={c.textMuted} size={faceSize} faceSize={faceSize} />;
   return (
     <>
       <LeadWithMarks main={main} kinds={soon ? [] : marks} color={c.accent} done={!soon && done} locked={!soon && locked} />
