@@ -115,6 +115,9 @@ export type CourseComment = {
   authorAvatar?: string;
   authorRank?: string;
   authorCenter?: string;
+  /** 留言當下正在播放（或播到一半暫停）的那一堂（杜杜龍 2026-12-10）：畫面用小字顯示名稱，點了冒出確認鈕再跳過去（金框高光）。那一堂刪掉就沒有。 */
+  lessonId?: string;
+  lessonTitle?: string;
   /** 可以編輯（只有本人）／刪除（本人、這門課主辦中心的中心卡管理員、超級管理員；主留言刪除時底下的回覆一起刪）。 */
   canEdit?: boolean;
   canDelete?: boolean;

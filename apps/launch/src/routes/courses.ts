@@ -252,7 +252,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     /^\/courses\/([\w-]+)\/comments$/,
     async (ctx, [courseId]) => {
       const s = await requireCourseForComments(ctx, courseId);
-      const input = await readJson<{ body?: unknown; parentId?: unknown }>(ctx.req);
+      const input = await readJson<{ body?: unknown; parentId?: unknown; lessonId?: unknown }>(ctx.req);
       const body = text(input.body, 500) || fail(400, "empty", "請輸入留言內容");
       const recent = await ctx.db.prepare("SELECT COUNT(*) AS n FROM course_comments WHERE member_sub = ? AND created_at > ?").bind(s.sub, iso(new Date(Date.now() - 600_000))).first<{ n: number }>();
       if ((recent?.n ?? 0) >= 10) fail(429, "too_many", "留言太頻繁了，請稍後再試");
@@ -265,10 +265,15 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         parentId = p!.parent_id ?? p!.id;
         replyTo = p!.member_sub;
       }
+      // 附上的影片（杜杜龍 2026-12-10）：留言當下正在播放或暫停的那一堂；不是這門課的（或是區塊）就不存，留言照常送出。
+      const [lessonRow, mentions] = await Promise.all([
+        typeof input.lessonId === "string" && input.lessonId ? ctx.db.prepare("SELECT id FROM lessons WHERE id = ? AND course_id = ? AND kind != 'section'").bind(input.lessonId, courseId).first<{ id: string }>() : null,
+        findMentions(ctx.db, body),
+      ]);
+      const lessonId = lessonRow?.id ?? null;
       const id = crypto.randomUUID();
-      const mentions = await findMentions(ctx.db, body);
       await ctx.db.batch([
-        ctx.db.prepare("INSERT INTO course_comments (id, course_id, member_sub, member_name, body, created_at, parent_id, mentions) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, s.sub, s.name, body, iso(), parentId, JSON.stringify(mentions)),
+        ctx.db.prepare("INSERT INTO course_comments (id, course_id, member_sub, member_name, body, created_at, parent_id, mentions, lesson_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, s.sub, s.name, body, iso(), parentId, JSON.stringify(mentions), lessonId),
         ...(await commentNotices(ctx.db, s, { courseId, commentId: id, body, mentions, replyTo })),
       ]);
       return listComments(ctx, courseId);
