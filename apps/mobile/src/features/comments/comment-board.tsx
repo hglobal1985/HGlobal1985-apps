@@ -18,6 +18,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
+import { useRegisterJump } from "@/lib/fab-registry";
 
 /**
  * 課程留言板（杜杜龍 2026-12-10 全面升級）：
@@ -52,7 +53,9 @@ export const COMMENTS_ANCHOR = "course-comments";
 /** 捲到留言板（網頁）。 */
 export function scrollToComments(): void {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
-  document.getElementById(COMMENTS_ANCHOR)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 網頁版上一頁還留在畫面底下（被藏起來）時也有同名錨點：挑目前看得到的那一個。
+  const all = Array.from(document.querySelectorAll<HTMLElement>(`[id="${COMMENTS_ANCHOR}"]`));
+  (all.find((el) => el.getClientRects().length) ?? all[0])?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 export function CommentBoard(props: Props) {
@@ -66,6 +69,8 @@ const INPUT_MIN = 44;
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
 function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump }: Props) {
+  // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
+  useRegisterJump(full ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments });
   const { c } = useTheme();
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);
