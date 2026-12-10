@@ -117,7 +117,8 @@ export function DoneCheck({ size = 14 }: { size?: number }) {
 export function LeadWithMarks({ main, kinds, color, done, locked }: { main: React.ReactElement; kinds: ThumbMarkKind[]; color: string; done?: boolean; locked?: boolean }) {
   if (!kinds.length && !done && !locked) return main;
   return (
-    <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+    // 外框跟著主圖示大小（至少 40）：大頭照放大後，徽章仍貼在圓的右下角（杜杜龍 2026-12-10）。
+    <View style={{ minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" }}>
       {main}
       <LeadMarks kinds={kinds} color={color} done={done} locked={locked} />
     </View>
