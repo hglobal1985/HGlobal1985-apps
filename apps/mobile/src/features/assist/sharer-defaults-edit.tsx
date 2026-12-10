@@ -11,7 +11,7 @@ export type SharerDefaultsDetail = { name: string; vals: MemberVals & { nonAmway
  * 畫面和規則一律用會員資料共用模組 MemberEditSheet（和代填會員資料、會員自己的面板一模一樣）；資料存在本站 sharer_defaults，
  * 人物頁、人物清單、課程列表與教材列的獎銜／職稱都會用它（教材上手動填的仍優先）。綁定會員後改以會員中心為準。
  */
-export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved }: { detail: SharerDefaultsDetail; avatarUrl?: string | null; onClose: () => void; onSaved: () => void }) {
+export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showStatus }: { detail: SharerDefaultsDetail; avatarUrl?: string | null; showStatus?: boolean; onClose: () => void; onSaved: () => void }) {
   const { nonAmway: startNon, ...start } = detail.vals;
   const [v, setV] = useState<MemberVals>(start);
   const [nonAmway, setNonAmway] = useState(startNon);
@@ -41,6 +41,7 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved }: { d
   };
   return (
     <MemberEditSheet
+      status={showStatus ? "guest" : undefined}
       onClose={onClose}
       onSave={save}
       dirty={dirty}

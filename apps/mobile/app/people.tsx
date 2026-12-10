@@ -47,6 +47,8 @@ type Person = {
   /** 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）；讀不到的項目是 null。 */
   card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null;
   self: boolean;
+  /** 已註冊且已綁定上台者名字（面板上方身分標示用）。 */
+  bound?: boolean;
   sharer: { lessons: { block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null }[]; courses: number } | null;
   learner: { learning: Course[]; completed: Course[]; achievements: Ach[]; comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
 };
@@ -133,8 +135,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
           <SharerPhotoPanel name={data.name} />
         </BottomSheet>
       ) : null}
-      {sharerEdit ? <SharerDefaultsSheet detail={sharerEdit} avatarUrl={data.avatar ? resolveUrl(data.avatar) : null} onClose={() => setSharerEdit(null)} onSaved={() => (setSharerEdit(null), reload())} /> : null}
-      {editing ? <AssistEditSheet member={editing} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
+      {sharerEdit ? <SharerDefaultsSheet showStatus={superAdmin} detail={sharerEdit} avatarUrl={data.avatar ? resolveUrl(data.avatar) : null} onClose={() => setSharerEdit(null)} onSaved={() => (setSharerEdit(null), reload())} /> : null}
+      {editing ? <AssistEditSheet member={editing} status={superAdmin ? (data.bound ? "bound" : "member") : undefined} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
