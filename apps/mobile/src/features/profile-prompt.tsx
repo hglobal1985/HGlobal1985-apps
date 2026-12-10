@@ -37,9 +37,11 @@ type View_ = {
   /** 中央提供的自訂系統提醒詞與提醒範本（{word} 換成命中的詞）；沒有就不提醒。 */
   hglobalCenterWords?: string[];
   hglobalCenterMessage?: string;
+  /** 職稱（中央 job_title，「、」隔開；杜杜龍 2026-12-10 加進面板）。 */
+  jobTitle?: string;
 };
 
-type Key = "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date";
+type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date";
 
 const FIELD_H = 40;
 const OTHER = "__other";
@@ -49,7 +51,7 @@ const AMG_TERMS = ["無", "不固定"] as const;
 type UpKey = "upline_platinum" | "upline_diamond" | "after_meeting_group";
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
-const formVals = (d: View_): Record<Key, string> => ({ member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
+const formVals = (d: View_): Record<Key, string> => ({ job_title: d.jobTitle ?? "", member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
 const norm = (s: string) => s.trim().toLowerCase();
 
 /** 加入日期（type "date"，杜杜龍 2026-12-07）：表單裡存成「年-月-日」，三個都選了才是 YYYY-MM-DD；全空＝""（清空）；只選一部分＝還沒選齊，不能儲存。 */
@@ -220,7 +222,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const { invalidate, refreshMember } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<Key, string>>({ member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", after_meeting_group: "", join_date: "" });
+  const [vals, setVals] = useState<Record<Key, string>>({ job_title: "", member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", after_meeting_group: "", join_date: "" });
   const [terms, setTerms] = useState<{ education_system: string[]; education_center: string[] }>({ education_system: [], education_center: [] });
   const [sysNotice, setSysNotice] = useState<string | null>(null); // 中央擋下自訂系統時的原文提醒（顯示在自訂系統輸入框下方）
   const [otherPick, setOtherPick] = useState<{ education_system?: boolean; education_center?: boolean }>({});
@@ -271,6 +273,15 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 上手白金／上手鑽石／會後會小組（杜杜龍 2026-11-23、2026-12-08）：自由輸入＋中央建議清單。游標一點進去就打開清單（還沒打字也有）：
   // 中央先列出已註冊、獎銜已審核的會員名字（上手白金與會後會小組＝白金以上、上手鑽石＝鑽石以上），再接關聯詞；名單不自己組、不保存（串接指令 2026-12-08.1）。
   const [uplineFocus, setUplineFocus] = useState<UpKey | null>(null);
+  // 職稱（杜杜龍 2026-12-10）：中央 job_title 詞庫的關聯詞；可以填好幾個（「、」或逗號隔開），關聯詞照最後一個在打的字找，點選就換掉最後一個。
+  const [jtFocus, setJtFocus] = useState(false);
+  const jtParts = vals.job_title.split(/[,，、]/);
+  const jtSug = useSuggestions(jtParts[jtParts.length - 1] ?? "", "job_title", jtFocus, true);
+  const pickJt = (x: string) => {
+    const head = jtParts.slice(0, -1).map((t) => t.trim()).filter(Boolean);
+    set("job_title")([...head, x].join("、"));
+    setJtFocus(false);
+  };
   // 建議清單照中央（串接指令 2026-12-09.8）：伺服器依 field-definitions 的 suggest 決定詞庫（會後會小組＝上手白金的詞庫）；
   // 「較低欄位也建議較高詞庫的名字、同名只放最高一邊」由中央處理，App 不再自己合併上手鑽石的詞庫、不去重。
   const platSug = useSuggestions(vals.upline_platinum, "upline_platinum", amway && uplineFocus === "upline_platinum", true);
@@ -282,7 +293,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const amgTerm = (AMG_TERMS as readonly string[]).includes(vals.after_meeting_group.trim()) ? vals.after_meeting_group.trim() : null;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name") && vals[k].trim() !== initial[k].trim()) : [];
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   const dirty = inline && (changed.length > 0 || amwayChanged);
@@ -498,9 +509,17 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 加入日期（串接指令 2026-12-07.3，type "date"）：年、月、日三個分開的下拉；三個都選齊才能儲存，全空＝清空；不審核、預設不公開。
   const [jy, jm, jd] = dateParts(vals.join_date);
   const thisYear = new Date(Date.now() + 8 * 3600_000).getUTCFullYear();
-  const setDate = (y: string, m: string, d: string) => set("join_date")(joinParts(y, m, d && Number(d) > daysIn(y, m) ? "" : d));
+  // 加入年份（杜杜龍 2026-12-10：只留「年」，月日刪除）：中央 join_date 仍是 YYYY-MM-DD，選了年份就沿用原本的月日，
+  // 原本沒有月日就存 1 月 1 日；今年的話不能超過今天（中央不收未來日期）。
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  const setYear = (y: string) => {
+    if (!y) return set("join_date")("");
+    let v = `${y}-${jm || "01"}-${jm && jd && Number(jd) <= daysIn(y, jm) ? jd : "01"}`;
+    if (v > today) v = y === today.slice(0, 4) ? today : `${y}-01-01`;
+    set("join_date")(v);
+  };
   const jdOpen = openKey?.startsWith("jd_") ? openKey : null;
-  const datePick = (part: "y" | "m" | "d", pop: "left" | "center" | "right") => {
+  const datePick = (part: "y", pop: "left" | "center" | "right") => {
     const cur = part === "y" ? jy : part === "m" ? jm : jd;
     const options =
       part === "y"
@@ -520,19 +539,15 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           disabled={readOnly}
           open={openKey === `jd_${part}`}
           onOpenChange={(o) => setOpenKey(o ? `jd_${part}` : null)}
-          onPick={(v) => (part === "y" ? setDate(v, jm, jd) : part === "m" ? setDate(jy, v, jd) : setDate(jy, jm, v))}
+          onPick={(v) => setYear(v)}
         />
       </View>
     );
   };
   const joinDateRow = (
     <Row fixed z={jdOpen ? 100 : 1} anchor="join_date" bad={showBad && (datePartial(vals.join_date) || (FULL_DATE.test(vals.join_date) && vals.join_date > new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)))}>
-      <Label text="加入日期" />
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-        {datePick("y", "left")}
-        {datePick("m", "center")}
-        {datePick("d", "right")}
-      </View>
+      <Label text="加入年份" />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>{datePick("y", "right")}</View>
     </Row>
   );
   const sysCol = listedCol("education_system", "系統", "center");
@@ -540,8 +555,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
 
   return (
     // 上拉選單（杜杜龍 2026-11-18：取消置中彈窗）：統一用 BottomSheet，可下滑收起；欄位可捲動，儲存／關閉固定在最下面一列。
-    <Wrap inline={inline} onClose={tryClose} lift={!!openKey || !!uplineFocus}>
-      <Body inline={inline} lift={!!openKey || !!uplineFocus} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
+    <Wrap inline={inline} onClose={tryClose} lift={!!openKey || !!uplineFocus || jtFocus}>
+      <Body inline={inline} lift={!!openKey || !!uplineFocus || jtFocus} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
           {stack || typing ? null : <AccountCenterLink />}
           {msg ? (
             <AppText variant="caption" tone={msg.ok ? "success" : "danger"} numberOfLines={2}>
@@ -673,9 +688,29 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                       </AppText>
                     ) : null}
                     {!sysCol.other && cenCol.other ? <Input value={vals.education_center} onChange={set("education_center")} placeholder="中心：請輸入自訂內容" /> : null}
-                    {joinDateRow}
                   </>
                 ) : null}
+                {/* 職稱＋加入年份同一列（杜杜龍 2026-12-10）；職稱不屬於 Amway 欄位，勾了「非 Amway 會員」也照常顯示（那時只有職稱）。 */}
+                <View style={stack ? { gap: 8 } : { flexDirection: "row", gap: 8, alignItems: "flex-start", zIndex: jdOpen ? 100 : 2 }}>
+                  <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+                    <Row fixed anchor="job_title">
+                      <Label text="職稱" />
+                      <SuggestField value={vals.job_title} onChange={set("job_title")} onFocusChange={setJtFocus} accessibilityLabel="職稱" placeholder="例如：講師、經理" inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly ? { color: c.textMuted } : null]} />
+                    </Row>
+                    {jtFocus && jtSug.length ? (
+                      <View style={[styles.sugList, { borderWidth: bwWarn, borderColor: c.accentText, backgroundColor: c.surface, marginTop: 2 }]}>
+                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: stack ? 220 : 150 }}>
+                          {jtSug.map((x) => (
+                            <Pressable key={x} onPress={() => pickJt(x)} accessibilityRole="button" accessibilityLabel={`選用 ${x}`} style={[styles.opt, stack ? null : { minHeight: 30, paddingHorizontal: 10 }]}>
+                              <AppText numberOfLines={1} style={stack ? undefined : { fontSize: 12, lineHeight: 16 }}>{x}</AppText>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    ) : null}
+                  </View>
+                  {amway ? <View style={stack ? { width: "100%" } : { flex: 1, minWidth: 0 }}>{joinDateRow}</View> : null}
+                </View>
               </View>
             </View>
             </CompactForm.Provider>
