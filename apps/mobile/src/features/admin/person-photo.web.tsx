@@ -41,11 +41,9 @@ export function PersonPhotoCropSheet({ title, img, crop, busy, onChange, onCance
   return (
     <BottomSheet onClose={() => !busy && onCancel()}>
       <AppText variant="headline">{title}</AppText>
-      <AppText variant="caption" tone="muted">
-        拖曳框內移動位置，拖四個角調整大小。原始照片保留原始尺寸，原圖與裁切後的封面都會依「設定 › 儲存空間管理」的圖片壓縮方式處理。
-      </AppText>
+      {/* 說明小字與「縮小框／放大框」按鈕已移除（杜杜龍 2026-12-10）：拖框內移動、拖四個角調整大小。 */}
       <View style={{ maxHeight: 420, overflow: "scroll" as never }}>
-        <EdmCropper src={img.src} imgW={img.naturalWidth} imgH={img.naturalHeight} aspect={1} value={crop} onChange={onChange} />
+        <EdmCropper src={img.src} imgW={img.naturalWidth} imgH={img.naturalHeight} aspect={1} value={crop} onChange={onChange} noZoom />
       </View>
       <View style={styles.preview}>{preview ? <img src={preview} alt="封面預覽" style={{ width: 120, aspectRatio: "1 / 1", borderRadius: "50%" }} /> : null}</View>
       <View style={styles.buttons}>

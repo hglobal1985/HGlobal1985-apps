@@ -180,3 +180,4 @@
   - 分享預覽卡片（LINE）沒封面時用 `SITE_ICON`（`apps/launch/src/og.ts`，`/icon-512.png?v=2`）；封面轉不了格式時也轉到它。**換 App 圖示一定要把網址的版號加 1**（og.ts 的 `SITE_ICON`、`embed-static.mjs` 的 og:image／apple-touch-icon／favicon、`manifest.webmanifest`、`sw.js`、播放器的 `engine.web.ts`／`player-layer.web.tsx`），否則 LINE、瀏覽器、手機桌面會一直顯示舊圖。
   - 「主題」章節的小學士帽徽章（`speaker-mark.tsx`、縮圖右上角標記）是另一個意思的小圖示，不是 App 圖示，維持不變。
 - **放大鏡最大倍數減半（杜杜龍 2026-12-10）**：`TimeRangePicker` 放大鏡拉到最右＝每秒 30 像素（手機一整條約 10 秒；原本 60 像素約 5 秒），短影片的下限也從總覽的 4 倍改成 2 倍。
+- **人物照裁切面板精簡（杜杜龍 2026-12-10）**：`PersonPhotoCropSheet`（人物照、音檔封面共用）移除最上面的說明小字，也不顯示「縮小框／放大框」按鈕（`EdmCropper` 新增 `noZoom`，只有這個面板帶）；調整方式只剩拖曳框內移動、拖四個角改大小。其他裁切（EDM、課程封面、頭像）維持原樣。
