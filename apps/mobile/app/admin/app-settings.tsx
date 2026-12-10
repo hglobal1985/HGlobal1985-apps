@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
 import { api, DEFAULT_APP_SETTINGS, type UiConfig } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
@@ -7,8 +7,9 @@ import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
-import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, Chips, EmptyState, Icon, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { minTouch, space } from "@/theme/tokens";
+import { AppText, Button, Card, Chips, EmptyState, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { Stepper } from "@/ui/stepper";
 
 type App = UiConfig["app"];
 
@@ -62,24 +63,9 @@ export default function AppSettingsScreen() {
       <Switch value={value} onValueChange={onChange} trackColor={{ false: c.border, true: c.accent }} accessibilityLabel={label} />
     </View>
   );
-  const stepper = (label: string, hint: string, value: number, min: number, max: number, onChange: (v: number) => void, unit = "秒", zero?: string, step = 1) => (
-    <View style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <AppText variant="body">{label}</AppText>
-        <AppText variant="caption" tone="muted">
-          {hint}
-        </AppText>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}減少`} disabled={value <= min} onPress={() => onChange(Math.max(min, value - step))} style={[styles.step, { borderColor: c.border, opacity: value <= min ? 0.35 : 1 }]}>
-        <Icon name="remove" size={22} color={c.text} />
-      </Pressable>
-      <View style={styles.val}>
-        <AppText variant="headline">{value === 0 && zero ? zero : `${value}${unit}`}</AppText>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}增加`} disabled={value >= max} onPress={() => onChange(Math.min(max, value + step))} style={[styles.step, { borderColor: c.border, opacity: value >= max ? 0.35 : 1 }]}>
-        <Icon name="add" size={22} color={c.text} />
-      </Pressable>
-    </View>
+  // 數字設定：一律用共用的 Stepper（名稱在上、加減鈕在下，手機字大也不會擠；杜杜龍 2026-12-10）。
+  const stepper = (label: string, hint: string, value: number, min: number, max: number, onChange: (v: number) => void, unit = " 秒", zero?: string, step = 1) => (
+    <Stepper label={label} hint={hint} value={value} min={min} max={max} step={step} unit={unit} zero={zero} onChange={onChange} />
   );
 
   return (
@@ -161,13 +147,15 @@ export default function AppSettingsScreen() {
         </Card>
       </Section>
 
-      <Button variant="secondary" label="還原預設值（要按下方「儲存」才生效）" icon="refresh-outline" disabled={busy} onPress={restore} fullWidth />
+      <AppText variant="caption" tone="muted">
+        按「全部改回出廠預設」只會改畫面上的數字，要再按下方「儲存」才生效。
+      </AppText>
+      <Button variant="secondary" label="全部改回出廠預設" icon="refresh-outline" disabled={busy} onPress={restore} fullWidth />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch },
-  step: { width: minTouch, height: minTouch, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   val: { minWidth: 64, alignItems: "center" },
 });

@@ -9,6 +9,7 @@ import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
+import { StepperBar } from "@/ui/stepper";
 import { AppText, Button, Card, EmptyState, ErrorView, Fold, Icon, LoadingView, NoticeBox, Screen, Section, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
@@ -117,17 +118,7 @@ export default function ShortRulesScreen() {
           <AppText variant="callout" style={{ fontWeight: "700" }}>
             片長門檻（未滿幾分鐘算短片）
           </AppText>
-          <View style={styles.numRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="門檻減少 1 分鐘" disabled={cur <= MIN} onPress={() => setMin(cur - 1)} style={[styles.step, { borderColor: c.border, opacity: cur <= MIN ? 0.35 : 1 }]}>
-              <Icon name="remove" size={26} color={c.text} />
-            </Pressable>
-            <AppText variant="title" style={{ minWidth: 110, textAlign: "center" }}>
-              {`${cur} 分鐘`}
-            </AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel="門檻增加 1 分鐘" disabled={cur >= MAX} onPress={() => setMin(cur + 1)} style={[styles.step, { borderColor: c.border, opacity: cur >= MAX ? 0.35 : 1 }]}>
-              <Icon name="add" size={26} color={c.text} />
-            </Pressable>
-          </View>
+          <StepperBar label="片長門檻" value={cur} min={MIN} max={MAX} text={`${cur} 分鐘`} onChange={setMin} />
           {cur !== data.defaultMinutes ? (
             <Pressable accessibilityRole="button" onPress={() => setMin(data.defaultMinutes)} style={{ minHeight: minTouch, justifyContent: "center" }}>
               <AppText variant="callout" style={{ color: c.accent, fontWeight: "700" }}>{`恢復預設值（${data.defaultMinutes} 分鐘）`}</AppText>
@@ -215,8 +206,6 @@ export default function ShortRulesScreen() {
 }
 
 const styles = StyleSheet.create({
-  numRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md },
-  step: { width: 52, height: 52, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   item: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   tag: { paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.sm },
   actions: { flexDirection: "row", gap: space.sm },

@@ -224,10 +224,10 @@ export default function AdminAchievementsScreen() {
                 <Pressable accessibilityRole="button" accessibilityLabel={`修改 ${a.name}`} onPress={() => edit(a)} style={styles.itemMain}>
                   <BadgeIcon icon={a.icon} size={24} />
                   <View style={{ flex: 1 }}>
-                    <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
+                    <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
                       {a.name}{!a.active ? "（停用）" : ""}
                     </AppText>
-                    <AppText variant="caption" tone="muted" numberOfLines={1}>
+                    <AppText variant="caption" tone="muted" numberOfLines={3}>
                       {conditionText(a.type, a.threshold, a.courseTitle, a.feature, a.lessonTitle)}·{a.earnedCount} 人（{pct(a)}%）
                     </AppText>
                   </View>
@@ -457,7 +457,7 @@ function TargetSearch({ kind, noun, value, onPick }: { kind: "lesson" | "course"
             {r.title}
           </AppText>
           {r.sub ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1}>
+            <AppText variant="caption" tone="muted" numberOfLines={3}>
               {r.sub}
             </AppText>
           ) : null}

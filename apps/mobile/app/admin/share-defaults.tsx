@@ -223,7 +223,10 @@ export default function ShareDefaultsScreen() {
         </Card>
       </Section>
 
-      <Button variant="secondary" label="還原預設值（要按下方「儲存」才生效）" icon="refresh-outline" disabled={busy} onPress={restore} fullWidth />
+      <AppText variant="caption" tone="muted">
+        按「全部改回出廠預設」只會改畫面上的內容，要再按下方「儲存」才生效。
+      </AppText>
+      <Button variant="secondary" label="全部改回出廠預設" icon="refresh-outline" disabled={busy} onPress={restore} fullWidth />
     </Screen>
   );
 }

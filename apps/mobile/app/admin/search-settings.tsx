@@ -6,7 +6,8 @@ import { api } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingView, NoticeBox, Screen, Section, SegmentTabs, Fold, SettingsFooter } from "@/ui";
+import { StepperBar } from "@/ui/stepper";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, Section, SegmentTabs, Fold, SettingsFooter } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { clearSemanticMemo } from "@/features/courses/use-semantic";
 import { clearPhoneticMemo } from "@/features/courses/use-phonetic";
@@ -83,21 +84,7 @@ export default function SearchSettingsScreen() {
       return <SegmentTabs options={(p.choices ?? []).map((x) => ({ key: x.value, label: x.label }))} value={String(v)} onChange={(k) => save({ [p.key]: k })} />;
     const n = Number(v);
     const step = p.step ?? 1;
-    const bump = (d: number) => save({ [p.key]: Math.round(Math.min(p.max!, Math.max(p.min!, n + d * step)) * 1000) / 1000 });
-    return (
-      <View style={styles.numRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${p.label}減少`} disabled={n <= p.min!} onPress={() => bump(-1)} style={[styles.step, { borderColor: c.border, opacity: n <= p.min! ? 0.35 : 1 }]}>
-          <Icon name="remove" size={26} color={c.text} />
-        </Pressable>
-        <AppText variant="title" style={{ minWidth: 110, textAlign: "center" }}>
-          {fmt(n, step)}
-          {p.unit ?? ""}
-        </AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${p.label}增加`} disabled={n >= p.max!} onPress={() => bump(1)} style={[styles.step, { borderColor: c.border, opacity: n >= p.max! ? 0.35 : 1 }]}>
-          <Icon name="add" size={26} color={c.text} />
-        </Pressable>
-      </View>
-    );
+    return <StepperBar label={p.label} value={n} min={p.min!} max={p.max!} step={step} text={`${fmt(n, step)}${p.unit ?? ""}`} onChange={(x) => save({ [p.key]: x })} />;
   };
   const same = (p: Def) => cur[p.key] === p.default;
   return (
@@ -150,8 +137,6 @@ export default function SearchSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  numRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md },
-  step: { width: 52, height: 52, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: type.body.fontSize },
   hit: { flexDirection: "row", gap: space.sm, alignItems: "center", paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
 });
