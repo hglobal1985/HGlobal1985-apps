@@ -18,16 +18,20 @@ import { ListPager, usePaged } from "./list-pager";
  * **版面和「列表」一致（杜杜龍 2026-12-07）**：一人一列、同一份窄列樣式（chapter-list 的 styles，列與列相黏、細線分隔，杜杜龍 2026-12-08）、一頁 20 位、同一個分頁（list-pager）；
  * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右側靠右放獎銜的獎章圖（靜態、不要動畫；中央沒有獎章就不放），不顯示堂數（杜杜龍 2026-12-08 移除「N 堂」標籤）。
  * 點一列前往「認識他」個人頁（/people?name=，已綁定會員會自動顯示會員資料）。需登入。
- * 搜尋照全站規則：按搜尋一律切到「單元」搜尋，關掉搜尋再回到「人物」。
+ * 搜尋（杜杜龍 2026-12-10，取代「按搜尋切到單元」）：在「人物」按搜尋就留在人物，只比對列表用到的欄位——名字、暱稱、職稱、中心、獎銜（不分大小寫、忽略空白）。
  */
-export function PeopleGrid({ seed = 0 }: { seed?: number }) {
+export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: string }) {
   const { member } = useSession();
   const list = useApi<{ people: PersonCard[] }>(member ? "/people/list" : null);
   if (!member) return <GuestGate icon="people-outline" body="登入後可以認識所有分享者。" />;
   if (list.error && !list.data) return <ErrorView message={list.error} onRetry={list.reload} />;
   if (!list.data) return <LoadingView />;
   if (!list.data.people.length) return <EmptyState icon="people-outline" title="還沒有分享者" />;
-  return <PeopleRows people={list.data.people} seed={seed} />;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (p: PersonCard) => [p.name, p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
+  const shown = words.length ? list.data.people.filter((p) => words.every((w) => hay(p).includes(w))) : list.data.people;
+  if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、暱稱、職稱、中心、獎銜。" />;
+  return <PeopleRows key={words.length ? "q" : "all"} people={shown} seed={seed} />;
 }
 
 /** 洗牌（每次進入「人物」重新排一次）。 */

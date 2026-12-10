@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -100,7 +100,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!sub && !name) fail(400, "bad_request", "請指定會員或上台者");
       const keys = new Set(links.filter((l) => l.member_sub === sub && sub).map((l) => l.name_key));
       if (name) keys.add(nameKey(name));
-      const profile = sub ? await ctx.db.prepare("SELECT name, avatar, avatar_set_at FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string; avatar_set_at: string | null }>() : null;
+      const profile = sub ? await ctx.db.prepare("SELECT name, avatar, avatar_set_at, number_own FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string; avatar_set_at: string | null; number_own: number | null }>() : null;
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
       // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
       if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
@@ -145,6 +145,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
       // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：別人的獎章一律換成看的人自己選的那一套。
       const viewerP = me.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
+      // 會員編號只顯示會員自己輸入的（number_own＝1，本人用行動大學時記下）；系統自動產生的、還不知道的都不顯示（杜杜龍 2026-12-10）。
       const [found, card, avatarRaw] = await Promise.all([
         sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
         sub ? lookupMemberCard(secret, sub) : null,
@@ -181,7 +182,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
@@ -232,10 +233,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         sharerPhotos(ctx.db, [...people.keys()]),
         autoSharerInfo(ctx.db, ctx.env, [...subOf.keys()].map((k) => people.get(k)!.name), 100).catch(() => new Map<string, { rankName: string; title: string }>()),
         subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
-        subs.length ? ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string }>() : { results: [] as { sub: string; avatar: string }[] },
+        subs.length ? ctx.db.prepare(`SELECT sub, avatar, name FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string; name: string }>() : { results: [] as { sub: string; avatar: string; name: string }[] },
       ]);
       // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 100 位、一次整批查，只放記憶體）。
       const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
+      const nickOf = new Map(profiles.results.filter((p) => p.name).map((p) => [p.sub, p.name]));
       const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 100);
       await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
@@ -250,6 +252,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         return {
           key: k,
           name: e.name,
+          ...(sub && nickOf.get(sub) && nickOf.get(sub) !== e.name ? { nick: nickOf.get(sub) } : {}),
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
           photoUrls: photos.get(k)?.urls ?? (sub && avatar.get(sub) ? [avatar.get(sub)!] : []),
           rankName,

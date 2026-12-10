@@ -69,7 +69,11 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const k = UI_SCALE * elderTextScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
   // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
-  const info = [jobTitle?.trim() ?? "", memberInfoLine(member, true)].filter(Boolean).join(DOT);
+  // 職稱有多個時獨立一行（第二行），年資・會員編號・中心換到第三行（杜杜龍 2026-12-10）；只有一個職稱就和它們同一行。
+  const titleList = (jobTitle ?? "").split(/[、,，]/).map((t) => t.trim()).filter(Boolean);
+  const titleOwnLine = titleList.length > 1;
+  const titleLine = titleOwnLine ? titleList.join("、") : "";
+  const info = [titleOwnLine ? "" : titleList[0] ?? "", memberInfoLine(member, true)].filter(Boolean).join(DOT);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
@@ -146,6 +150,12 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       </AppText>
     </View>
   ) : null;
+  const titleFs = titleLine ? Math.max(9, fitFs(titleLine)) : 0;
+  const titleText = titleLine ? (
+    <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>
+      {titleLine}
+    </AppText>
+  ) : null;
   const infoText = info ? (
     <View onLayout={(e) => setLineW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
       <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: infoFs, lineHeight: Math.round(infoFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>
@@ -166,6 +176,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
             {shownName}
           </AppText>
           {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
+          {titleText}
           {infoText}
         </Pressable>
         {hasBadge ? (
@@ -200,13 +211,15 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
             </AppText>
           </View>
         </View>
+        {titleText}
         {infoText}
       </Pressable>
       {/* 獎章放在最右邊（杜杜龍 2026-12-07 預覽圖） */}
+      {/* 獎章區也算「名字區塊」：點了和點名字一樣（編輯基本資料，杜杜龍 2026-12-10）。 */}
       {member.rankBadge ? (
-        <View style={{ transform: [{ scale }] }}>
+        <Pressable onPress={onPress} disabled={!onPress} accessibilityElementsHidden={!onPress} importantForAccessibility={onPress ? "auto" : "no-hide-descendants"} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : undefined} style={{ transform: [{ scale }] }}>
           <RankBadge url={member.rankBadge} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={AVATAR} />
-        </View>
+        </Pressable>
       ) : null}
       {avatarSheet}
     </View>

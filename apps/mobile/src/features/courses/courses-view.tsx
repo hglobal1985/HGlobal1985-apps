@@ -147,7 +147,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const openSearch = () => {
     setWantIndex(true);
     setSearchOpen(true);
-    if (mode !== "chapter") {
+    // 「人物」頁按搜尋＝留在人物、只搜人物列表用到的欄位（名字、暱稱、職稱、中心、獎銜；杜杜龍 2026-12-10）。
+    if (mode !== "chapter" && mode !== "people") {
       setMode("chapter");
       setShuffleSeed(Math.floor(Math.random() * 2 ** 31));
       flashMode("chapter", c.accent);
@@ -568,7 +569,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       }}
     >
       {chapterMode ? <UnitFilter value={unitFilter} onChange={pickUnitFilter} /> : null}
-      {termsBox}
+      {mode === "people" ? null : termsBox}
     </CourseToolbar>
   );
   // 中心專屬頁：網頁進入時多記一筆瀏覽紀錄，瀏覽器／手機的「返回」＝回到寰宇大學「所有系列」；Android 實體返回鍵同理。
@@ -718,9 +719,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             </>
           )}
         </>
-      ) : mode === "people" && !eng.searching ? (
-        // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。
-        <PeopleGrid seed={shuffleSeed} />
+      ) : mode === "people" ? (
+        // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。有搜尋字就只列符合的人（杜杜龍 2026-12-10）。
+        <PeopleGrid seed={shuffleSeed} query={q} />
       ) : chapterMode || eng.searching ? (
         // 有搜尋字＝一律顯示引擎的「單元」清單（杜杜龍 2026-11-25：以超派原本的搜尋結果為準，至尊與它一致）。
         <>
