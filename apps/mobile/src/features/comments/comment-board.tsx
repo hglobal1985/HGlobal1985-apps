@@ -343,6 +343,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           <AppText variant="caption" tone="muted" style={{ marginRight: 4 }}>
             {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
           </AppText>
+          {cm.hidden ? null : <LikeAct cm={cm} />}
           {onReply ? <Act label="回覆" onPress={onReply} /> : null}
           {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
           {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
@@ -372,6 +373,41 @@ function LessonLink({ id, title, onJump }: { id: string; title: string; onJump: 
         <AskChip icon="eye-outline" label="看影片" a11y={`看影片「${title}」`} onPress={() => { ask.close(); onJump(id); }} />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * 按讚（杜杜龍 2026-12-10）：時間後面一顆「讚」＋讚數；會員、訪客都能按，再按一次收回。按下立刻變色（先改畫面再送出），失敗就改回來。
+ */
+function LikeAct({ cm }: { cm: CourseComment }) {
+  const { c } = useTheme();
+  const [st, setSt] = useState({ liked: !!cm.liked, likes: cm.likes ?? 0 });
+  const busy = useRef(false);
+  useEffect(() => setSt({ liked: !!cm.liked, likes: cm.likes ?? 0 }), [cm.liked, cm.likes]);
+  const toggle = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    const prev = st;
+    const next = !st.liked;
+    setSt({ liked: next, likes: Math.max(0, st.likes + (next ? 1 : -1)) });
+    try {
+      const r = await api<{ liked: boolean; likes: number }>("POST", `/comments/${cm.id}/like`, { like: next });
+      setSt({ liked: r.liked, likes: r.likes });
+    } catch (e) {
+      setSt(prev);
+      flashText((e as Error).message);
+    } finally {
+      busy.current = false;
+    }
+  };
+  const color = st.liked ? c.accentText : c.textMuted;
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: st.liked }} accessibilityLabel={`${st.liked ? "收回讚" : "按讚"}，目前 ${st.likes} 個讚`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={() => void toggle()} style={({ pressed }) => [styles.act, styles.like, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={st.liked ? "thumbs-up" : "thumbs-up-outline"} size={14} color={color} />
+      <AppText variant="caption" style={{ fontWeight: "800", color }}>
+        {st.likes > 0 ? `讚 ${st.likes}` : "讚"}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -527,6 +563,7 @@ function ago(iso: string): string {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const styles = StyleSheet.create({
+  like: { flexDirection: "row", alignItems: "center", gap: 3 },
   box: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 2 },
   thread: { paddingVertical: 4 },
   row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
