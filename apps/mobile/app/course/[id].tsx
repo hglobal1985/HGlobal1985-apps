@@ -34,7 +34,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { DOWNLOAD_TAB, DownloadList, downloadItems, withoutDownloads, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, DownloadList, downloadItems, isFileItem, withoutDownloads, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -318,6 +318,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   const chapterView: CourseDetail = { ...course, lessons: [...(pkgBlocks ? lessons : course.lessons.filter((l) => !l.material)), ...(mergeFull ? fullLessons.map((l) => ({ ...l, material: false })) : [])] };
   // 「列表／縮圖」分類標籤所有教材卡、清單卡永遠固定顯示（杜杜龍 2026-12-08 再次確認，見 course-edit.md）。
   const showTabs = !(editing && !!course.can?.edit);
+  // 分類標籤：瀏覽與編輯共用同一組（杜杜龍 2026-12-10）；編輯模式「檔案」永遠顯示（瀏覽時沒內容才隱藏）。
+  const viewTabs = [{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload || editing ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])];
   // 有章節的課程切到「縮圖」：章節（含併進來的完整版影片）也改成縮圖列，和教材同一套（ChapterList 只負責列表樣式）。
   const chapterThumb = showTabs && showChapters && curLayout === "thumb";
   const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...withoutDownloads(blockView).lessons.filter((l) => l.material)] };
@@ -639,33 +641,27 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
 
         {editing && canEditContent ? (
           <>
-            {/* 編輯模式也有分類標籤（杜杜龍 2026-12-10）：和瀏覽時同一組「列表／檔案」（不顯示「縮圖」），切換模式時停在同一個分頁。
-                列表＝區塊；檔案＝原本的「其他教材」（不屬於任何區塊的教材）。 */}
-            <SegmentTabs options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, DOWNLOAD_TAB]} value={listLayout === "download" ? "download" : "detail"} onChange={pickLayout} />
-            {listLayout !== "download" ? (
-              <Section title="區塊">
-                {<Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
-                <BlockEditList initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
-              </Section>
-            ) : (
-              <Section title="">
-                {lessons.length ? null : (
-                  <AppText variant="callout" tone="muted">
-                    目前沒有不屬於區塊的教材。
-                  </AppText>
-                )}
+            {/* 編輯模式的分類標籤和瀏覽時完全一樣（杜杜龍 2026-12-10 更正：不隱藏「縮圖」），切換模式時停在同一個分頁。
+                列表／縮圖／相簿＝區塊編輯；檔案＝同一款區塊編輯，但每個區塊只列「非影片」教材（isFileItem），一樣有新增教材、移動教材。 */}
+            <SegmentTabs options={viewTabs} value={listLayout} onChange={pickLayout} />
+            <Section title="">
+              {listLayout === "download" ? null : <Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
+              <BlockEditList key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? isFileItem : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+            </Section>
+            {listLayout !== "download" && (lessons.length || !hasBlocks) ? (
+              <Section title="未歸區塊的章節">
                 <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
                 {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
                 <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選教材就會跳到該段。" />
               </Section>
-            )}
+            ) : null}
           </>
         ) : null}
         {/* 分類標籤（杜杜龍 2026-12-08 全站改名）：列表、縮圖（所有課程都有）、檔案（有勾「開新視窗下載」的檔案或連結才有，共用模組 download-tab.tsx）、相簿。
             一律放在最上方（報名名單下方、章節之前，杜杜龍 2026-12-08）。 */}
         {showTabs ? (
           <SegmentTabs
-            options={[{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])]}
+            options={viewTabs}
             value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
             onChange={pickLayout}
           />
