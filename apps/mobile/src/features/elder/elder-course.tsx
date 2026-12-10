@@ -398,7 +398,7 @@ function ElderExtraRow({ lessonTitle, extra }: { lessonTitle: string; extra: Non
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`附件：${extra.name}，${extra.kind === "file" ? "按一下下載" : "按一下開啟"}`} onPress={() => openExtra(extra)} style={({ pressed }) => [styles.row, { borderBottomColor: c.border }, pressed && { opacity: 0.8 }]}>
       <View style={{ width: circle, height: circle, alignItems: "center", justifyContent: "center" }}>
-        <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={36} />
+        <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={36} official />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline">{extra.name}</AppText>

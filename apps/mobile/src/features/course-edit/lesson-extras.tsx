@@ -101,7 +101,7 @@ function TypeLine({ t, text }: { t?: Attachment["type"]; text: string }) {
   const { c } = useTheme();
   return (
     <View style={styles.typeRow}>
-      {t && info ? <BrandIcon type={t} fallback={info.icon as never} size={28} /> : <Icon name="attach-outline" size={28} color={c.textMuted} />}
+      {t && info ? <BrandIcon type={t} fallback={info.icon as never} size={28} official /> : <Icon name="attach-outline" size={28} color={c.textMuted} />}
       <AppText variant="body" style={{ flex: 1 }} numberOfLines={2}>
         {text}
       </AppText>
