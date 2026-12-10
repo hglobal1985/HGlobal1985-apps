@@ -32,10 +32,10 @@ export function AskChip({ icon, label, a11y, onPress }: { icon: ComponentProps<t
       hitSlop={10}
       onPress={onPress}
       // 樣式與原本「認識他」一模一樣（高 17、圓角 9，綠底）。
-      style={({ pressed }) => ({ height: 17, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 9, backgroundColor: c.accent, opacity: pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({ height: 17, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingHorizontal: 10, flexShrink: 0, borderRadius: 9, backgroundColor: c.accent, opacity: pressed ? 0.8 : 1 })}
     >
       <Ionicons name={icon} size={14} color={c.textOnAccent} />
-      <Text style={{ color: c.textOnAccent, fontWeight: "800", fontSize: 13 }}>{label}</Text>
+      <Text numberOfLines={1} style={{ color: c.textOnAccent, fontWeight: "800", fontSize: 13 }}>{label}</Text>
     </Pressable>
   );
 }

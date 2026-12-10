@@ -310,12 +310,20 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         <View style={styles.nameLine}>
           {cm.authorSharer ? (
             // 留言者是分享者（杜杜龍 2026-12-10）：點名字冒出「認識他」（和課程清單分享者同一個 AskChip），按了到那位分享者的個人頁。
-            <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle} style={{ flexShrink: 1 }}>
-              <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
-                {cm.authorName}
-                {cm.mine ? "（我）" : ""}
-              </AppText>
-            </Pressable>
+            // 「認識他」浮在名字右邊、暫時蓋住獎銜小字（杜杜龍 2026-12-10：不要改變排版），約 3 秒自動收起。
+            <View style={{ flexShrink: 1, zIndex: 2 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle}>
+                <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
+                  {cm.authorName}
+                  {cm.mine ? "（我）" : ""}
+                </AppText>
+              </Pressable>
+              {know.open ? (
+                <View style={styles.floatChip}>
+                  <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
+                </View>
+              ) : null}
+            </View>
           ) : (
             <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
               {cm.authorName}
@@ -323,9 +331,6 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
               {cm.mine ? "（我）" : ""}
             </AppText>
           )}
-          {cm.authorSharer && know.open ? (
-            <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
-          ) : null}
           {meta ? (
             <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
               {meta}
@@ -343,13 +348,14 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         </Pressable>
         {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
         <View style={styles.actions}>
-          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ marginRight: 2, flexShrink: 1 }}>
-            {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
-          </AppText>
           {cm.hidden ? null : <LikeAct cm={cm} />}
           {onReply ? <Act label="回覆" onPress={onReply} /> : null}
           {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
           {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
+          {/* 日期時間放在「⋯」的左邊（杜杜龍 2026-12-10）。 */}
+          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ marginLeft: 4, marginRight: 2, flexShrink: 1 }}>
+            {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
+          </AppText>
           {onMore ? <Act label="⋯" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
         </View>
       </View>
@@ -447,6 +453,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
     if (!ask.open) ask.toggle();
   };
   // 「認識他」膠囊直接冒在被點的名字右手邊（杜杜龍 2026-12-10：和課程＞列表分享者同一個做法，不另起一行、不重複名字）。
+  // 膠囊是「浮上來暫時蓋住後面的字」，不佔位置、不改變文字排版（杜杜龍 2026-12-10），約 3 秒自動收起。
   return (
     <AppText variant="callout" numberOfLines={lines}>
       {parts.map((p, i) =>
@@ -457,7 +464,9 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
             </Text>
             {ask.open && at === i ? (
               <View style={styles.inlineChip}>
+                <View style={styles.inlineChipFloat}>
                 <AskChip icon="eye-outline" label="認識他" a11y={`認識${p.slice(1)}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(p.slice(1))}`); }} />
+                </View>
               </View>
             ) : null}
           </Fragment>
@@ -615,7 +624,11 @@ const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wo
 const styles = StyleSheet.create({
   like: { flexDirection: "row", alignItems: "center", gap: 3 },
   // 文字裡的「認識他」膠囊：和那一行文字垂直置中（網頁 vertical-align: middle）。
-  inlineChip: { marginLeft: 4, ...(Platform.OS === "web" ? ({ verticalAlign: "middle", display: "inline-flex" } as object) : {}) },
+  // 不佔位置（寬高 0），裡面的膠囊浮在名字右邊、垂直置中蓋住後面的字（杜杜龍 2026-12-10：觸發時不改變排版）。
+  inlineChip: { width: 0, height: 0, overflow: "visible", ...(Platform.OS === "web" ? ({ verticalAlign: "middle", display: "inline-flex" } as object) : {}) },
+  inlineChipFloat: { position: "absolute", left: 4, top: -9, zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
+  // 名字旁的「認識他」：浮在名字右邊，蓋住獎銜小字，不推動排版。
+  floatChip: { position: "absolute", left: "100%", marginLeft: 6, top: 0, bottom: 0, justifyContent: "center", zIndex: 3, ...(Platform.OS === "web" ? ({ width: "max-content" } as object) : {}) },
   box: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 2 },
   thread: { paddingVertical: 4 },
   row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
