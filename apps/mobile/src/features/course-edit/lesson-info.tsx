@@ -5,6 +5,7 @@ import { api, type CourseDetail, type Lesson } from "@/api/client";
 import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
 import type { SelectOption } from "@/ui";
 import { SharerMemberHints } from "@/features/sharers/member-hints";
+import { useBindFlow } from "@/features/sharers/bind-compare";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -121,6 +122,7 @@ export function blockPeers(course: CourseDetail, lesson?: Lesson, block?: string
 /** 一位上台者的框框（展開編輯）：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。
  * 點選關連詞的姓名＝自動帶入獎銜、職稱（`/admin/sharer-profile`，杜杜龍 2026-12-10），帶入後仍可手動改。 */
 function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onDone?: () => void }) {
+  const flow = useBindFlow(); // 選會員自動綁定前先比對兩邊資料（杜杜龍 2026-12-10）；比對面板放這裡，建議清單收起也不會被關掉。
   const { c } = useTheme();
   const [focus, setFocus] = useState(false);
   const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
@@ -156,8 +158,9 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n:
         </AppText>
         <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`上台者 ${n} 姓名`} maxLength={60} />
         {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
-        {focus ? <SharerMemberHints q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} onLinked={(x) => void fill(x)} /> : null}
+        {focus ? <SharerMemberHints bind={flow.bind} q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} onLinked={(x) => void fill(x)} /> : null}
         <SharerBindRow name={name} bound={bound} />
+        {flow.sheet}
       </View>
       <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} />
     </View>

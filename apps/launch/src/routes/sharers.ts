@@ -3,7 +3,8 @@ import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBad
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, isStageLesson, stageLessonSql } from "../core/sharers.ts";
+import { autoSharerInfo, emptySharerDefaults, isStageLesson, parseSharerDefaults, SHARER_DEFAULT_KEYS, sharerDefaultsOf, stageLessonSql } from "../core/sharers.ts";
+import { assertCentralCenters } from "../core/library.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
@@ -179,10 +180,18 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const rankMap = results.some((x) => x.r) ? await ranks(ctx.db) : null;
         manual = { rankLabel: rankMap?.get(results.find((x) => x.r && rankMap.has(x.r))?.r ?? "")?.name ?? "", title: results.find((x) => x.t.trim())?.t.trim() ?? "" };
       }
+      // 非會員上台者的預設基本資料（杜杜龍 2026-12-10）：超級管理員填過就以它為準（優先於教材上手動填的）。
+      const defs = !sub && nk ? (await sharerDefaultsOf(ctx.db, [nk])).get(nk) : undefined;
+      if (defs) {
+        const rankMap = await ranks(ctx.db);
+        const dRank = defs.nonAmway || defs.rank === "none" ? "" : (rankMap.get(defs.rank)?.name ?? "");
+        const dTitle = defs.title.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean).join("、");
+        manual = { rankLabel: dRank || (defs.nonAmway ? "" : manual?.rankLabel ?? ""), title: dTitle || manual?.title || "" };
+      }
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : card, self: sub === me.sub, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null } : card, self: sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [
@@ -229,11 +238,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const subOf = new Map(links.results.filter((l) => people.has(l.name_key)).map((l) => [l.name_key, l.member_sub]));
       const subs = [...new Set(subOf.values())];
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
-      const [photos, info, centers, profiles] = await Promise.all([
+      const [photos, info, centers, profiles, defs] = await Promise.all([
         sharerPhotos(ctx.db, [...people.keys()]),
-        autoSharerInfo(ctx.db, ctx.env, [...subOf.keys()].map((k) => people.get(k)!.name), 100).catch(() => new Map<string, { rankName: string; title: string }>()),
+        autoSharerInfo(ctx.db, ctx.env, [...people.values()].map((e) => e.name), 100) /* 非會員也讀預設基本資料（杜杜龍 2026-12-10） */.catch(() => new Map<string, { rankName: string; title: string }>()),
         subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
         subs.length ? ctx.db.prepare(`SELECT sub, avatar, name FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string; name: string }>() : { results: [] as { sub: string; avatar: string; name: string }[] },
+        sharerDefaultsOf(ctx.db, [...people.keys()].filter((k) => !subOf.has(k))),
       ]);
       // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 100 位、一次整批查，只放記憶體）。
       const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
@@ -259,8 +269,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           rankBadge: badges.get(rankName.trim())?.url ?? null,
           rankBadgeArt: badgeArtOf(badges.get(rankName.trim())),
           title: auto?.title || e.title,
-          center: sub ? (centers.get(sub) ?? "") : "",
-          joinDate: sub ? (joins.get(sub) ?? "") : "",
+          center: sub ? (centers.get(sub) ?? "") : defs.get(k)?.center && defs.get(k)?.center !== "無" ? defs.get(k)!.center : "",
+          joinDate: sub ? (joins.get(sub) ?? "") : (defs.get(k)?.join ?? ""),
           lessons: e.lessons,
           courses: e.courses.size,
           bound: !!sub,
@@ -473,6 +483,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         stmts.push(ctx.db.prepare("UPDATE lessons SET sharer = ?, extra_sharers = ? WHERE id = ?").bind(hitMain ? to : r.sharer, hitExtra ? JSON.stringify(next) : r.extra_sharers, r.id));
       }
       stmts.push(ctx.db.prepare("UPDATE sharer_photos SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
+      if (fk !== tk) stmts.push(ctx.db.prepare("UPDATE OR IGNORE sharer_defaults SET name_key = ? WHERE name_key = ?").bind(tk, fk)); // 預設基本資料跟著搬（新名字已經有就保留新名字的）
       if (fl && !tl) stmts.push(ctx.db.prepare("UPDATE OR REPLACE sharer_links SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
       else if (fl) stmts.push(ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(fk)); // 同一位會員：留新名字那筆
       if (fk !== tk) {
@@ -484,6 +495,51 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       stmts.push(audit(ctx.db, s.sub, "sharer.rename", "sharer", fk, `${from} → ${to}`));
       for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
       return { ok: true, lessons: n };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharers\/defaults$/,
+    async (ctx) => {
+      // 非會員上台者的預設基本資料（杜杜龍 2026-12-10）：只有超級管理員。已綁定會員的請改用「代填會員資料」（以會員中心為準）。
+      requireSuperAdmin(ctx);
+      const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
+      if (!name) fail(400, "invalid_input", "請指定上台者");
+      const k = nameKey(name);
+      const [linked, defs, rankMap] = await Promise.all([ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>(), sharerDefaultsOf(ctx.db, [k]), ranks(ctx.db)]);
+      if (linked) fail(409, "sharer_linked", "這位上台者已經綁定會員，請改用代填會員資料");
+      // 還沒填過：先帶入教材上最近一筆手動填的獎銜與職稱（和人物頁現在顯示的一樣），不要一打開都是空白。
+      let vals = defs.get(k);
+      if (!vals) {
+        vals = emptySharerDefaults();
+        const { results } = await ctx.db.prepare("SELECT l.sharer_rank AS r, l.sharer_title AS t FROM lessons l JOIN courses c ON c.id = l.course_id WHERE replace(lower(trim(l.sharer)), ' ', '') = ? AND (l.sharer_rank <> '' OR l.sharer_title <> '') ORDER BY COALESCE(l.event_date, c.event_start, '') DESC, l.rowid DESC LIMIT 20").bind(k).all<{ r: string; t: string }>();
+        vals.rank = results.find((x) => x.r && rankMap.has(x.r))?.r ?? "";
+        vals.title = results.find((x) => x.t.trim())?.t.trim() ?? "";
+      }
+      return { name, vals, rankOptions: [...rankMap.values()].filter((r) => r.order > 0 && r.order < 1000000).map((r) => ({ value: r.code, label: r.name })) };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/sharers\/defaults$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ name?: unknown; vals?: unknown }>(ctx.req);
+      const name = String(b.name ?? "").trim().slice(0, 60);
+      if (!name) fail(400, "invalid_input", "請指定上台者");
+      const k = nameKey(name);
+      if (await ctx.db.prepare("SELECT 1 FROM sharer_links WHERE name_key = ?").bind(k).first()) fail(409, "sharer_linked", "這位上台者已經綁定會員，請改用代填會員資料");
+      const v = parseSharerDefaults(JSON.stringify(b.vals ?? {}));
+      for (const key of SHARER_DEFAULT_KEYS) v[key] = v[key].trim();
+      // 獎銜必須是獎銜表裡的代碼（或「無」）；中心必須在會員中心的中心清單裡（資料正本規則）。
+      if (v.rank && v.rank !== "none" && !(await ranks(ctx.db)).has(v.rank)) fail(400, "invalid_input", "獎銜不在獎銜清單裡");
+      if (v.center && v.center !== "無") await assertCentralCenters(ctx, [v.center]);
+      if (v.join && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(v.join)) fail(400, "invalid_input", "加入年份格式不對");
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO sharer_defaults (name_key, data, updated_by) VALUES (?1, ?2, ?3) ON CONFLICT(name_key) DO UPDATE SET data = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(k, JSON.stringify(v), s.sub),
+        audit(ctx.db, s.sub, "sharer.defaults", "sharer", k),
+      ]);
+      return { ok: true };
     },
   ],
   [

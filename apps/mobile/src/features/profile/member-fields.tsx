@@ -153,18 +153,34 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 可自由輸入＋中央名字建議的框。 */
+function DisabledText({ text }: { text: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.input, { justifyContent: "center" }]} accessibilityState={{ disabled: true }}>
+      <Text numberOfLines={1} style={[type.body, { color: c.textMuted, opacity: 0.8 }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
   return (
     <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
+      {disabled ? (
+        // 鎖住（上手鑽石「同上」、會後會「無／不固定」）：只顯示灰色文字，不是輸入框，點不進去、也不會出現外框（杜杜龍 2026-12-10）。
+        <DisabledText text={shownDisabled ? value : ""} />
+      ) : (
       <SuggestField
-        value={disabled && !shownDisabled ? "" : value}
-        editable={!disabled}
+        value={value}
+        editable
         onChange={onChange}
         onFocusChange={onFocusChange}
         accessibilityLabel={label}
         placeholder={disabled ? "" : placeholder}
-        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null, disabled ? { opacity: 0.5 } : null]}
+        inputStyle={[styles.input, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
       />
+      )}
       {right}
     </FieldBox>
   );
@@ -345,7 +361,9 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, i) => ({ key: String(thisYear - i), label: `${thisYear - i}年（${thisYear - i === thisYear ? "年資未滿1年" : `年資${i}年`}）` }))];
+  // 加入年份選單不列最近 12 年（杜杜龍 2026-12-10）：最新只到「今年－12」（年資 12 年），往前到 1900 年。已存的較新年份照樣顯示。
+  const MIN_SENIORITY = 12;
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - MIN_SENIORITY - 1900 + 1 }, (_, j) => ({ key: String(thisYear - MIN_SENIORITY - j), label: `${thisYear - MIN_SENIORITY - j}年（年資${MIN_SENIORITY + j}年）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
@@ -441,7 +459,7 @@ export function MemberFields({
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
             <InCol.Provider value>
-              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colLeft, stack ? { flex: 0, width: "100%" } : null]}>
                 {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
                 <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
                 <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
@@ -473,14 +491,15 @@ export function MemberFields({
                   />
                 )}
               </View>
-              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colRight, stack ? { flex: 0, width: "100%" } : null]}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
                 <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
                   label={amgLabel}
                   bad={isBad("amg")}
                   height={BOX_H * 2 + space.sm}
-                  value={amgTerm ? "" : v.amg}
+                  value={amgTerm ? amgTerm : v.amg}
+                  shownDisabled={!!amgTerm} // 勾「無／不固定」時框裡顯示同樣的字、灰色不能改（杜杜龍 2026-12-10）
                   onChange={setAmgText}
                   disabled={!!amgTerm}
                   placeholder="預設同上手白金"
@@ -513,17 +532,42 @@ export function MemberFields({
  * 會員基本資料上拉面板（杜杜龍 2026-12-10：代填面板與會員自己的面板必須一模一樣）：
  * EditSheet（取消在左、儲存在右，有改動沒存會詢問、上一頁也會攔）＋ MemberFields。沒有其他東西（不放訊息通知、完整版會員中心）。
  */
-export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean }) {
+/** 這個人的身分（杜杜龍 2026-12-10）：已註冊會員／已註冊已綁定（會員帳號綁定了上台者名字）／非會員（只是上台者名字）。 */
+export type MemberStatus = "member" | "bound" | "guest";
+const STATUS_INFO: Record<MemberStatus, { icon: string; text: string; tone: "accent" | "info" | "muted" }> = {
+  member: { icon: "person-circle-outline", text: "已註冊會員", tone: "info" },
+  bound: { icon: "link-outline", text: "已註冊・已綁定上台者", tone: "accent" },
+  guest: { icon: "person-outline", text: "非會員（上台者）", tone: "muted" },
+};
+/** 面板上方的身分標示：圖示＋文字（只有超級管理員打開的代填／預設資料面板會傳；會員自己的面板不顯示）。 */
+export function MemberStatusTag({ status }: { status: MemberStatus }) {
+  const { c } = useTheme();
+  const info = STATUS_INFO[status];
+  const color = info.tone === "accent" ? c.accentText : info.tone === "info" ? c.text : c.textMuted;
+  return (
+    <View accessibilityRole="text" accessibilityLabel={`身分：${info.text}`} style={[styles.status, { borderColor: color }]}>
+      <Icon name={info.icon as never} size={18} color={color} />
+      <Text style={{ fontSize: 13, fontWeight: "800", color }}>{info.text}</Text>
+    </View>
+  );
+}
+
+export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus }) {
   return (
     <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
-      <View style={{ marginTop: -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
+      {status ? <MemberStatusTag status={status} /> : null}
+      <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
     </EditSheet>
   );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
+  status: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 28, marginTop: -space.sm, marginBottom: space.sm },
   col: { flex: 1, minWidth: 0, gap: space.sm },
+  // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
+  colLeft: { flex: 4 },
+  colRight: { flex: 5 },
   boxCol: { flexDirection: "column", alignItems: "stretch", justifyContent: "space-around" },
   inputCol: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 34 },
   nameTap: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },

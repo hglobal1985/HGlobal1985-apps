@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api, type AssistMember } from "@/api/client";
-import { MemberEditSheet, memberMissing, type MemberVals } from "@/features/profile/member-fields";
-import { useApi } from "@/state/session";
+import { MemberEditSheet, memberMissing, type MemberStatus, type MemberVals } from "@/features/profile/member-fields";
+import { useApi, useSession } from "@/state/session";
+import { isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
 
 /**
@@ -9,7 +10,7 @@ import { flashText } from "@/ui/flash-notice";
  * 這裡只負責：帶入會員目前的資料、算出有改的欄位、送到中央（改完直接生效、中央會通知會員）。
  * 已移除「個人頁 ›」連結（杜杜龍 2026-12-10）。
  */
-export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { member: AssistMember; rankOptions: { value: string; label: string }[]; onClose: () => void; onSaved: () => void }) {
+export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status }: { member: AssistMember; rankOptions: { value: string; label: string }[]; onClose: () => void; onSaved: () => void; status?: MemberStatus }) {
   const start: MemberVals = {
     rank: member.rank,
     system: member.system,
@@ -32,8 +33,10 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
   const hg = useApi<{ hglobalSystems: string[] }>("/me/central-profile");
   const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [] });
   const [showBad, setShowBad] = useState(false);
+  // 超級管理員代替編輯：必填沒填也能儲存（杜杜龍 2026-12-10）；其他協助窗口照舊要填完。
+  const superAdmin = isSuperAdmin(useSession().member);
   const save = async () => {
-    if (missing.length) {
+    if (missing.length && !superAdmin) {
       setShowBad(true);
       return setError("還有必填欄位沒填（標示橘框的欄位；只有職稱可以不填）");
     }
@@ -65,6 +68,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
 
   return (
     <MemberEditSheet
+      status={status}
       onClose={onClose}
       onSave={save}
       dirty={keys.length > 0}
