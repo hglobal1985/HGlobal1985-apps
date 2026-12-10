@@ -595,12 +595,16 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                           {k === "after_meeting_group" ? (
                             // 會後會小組白金領導人：輸入框＋「無」「不固定」兩個專用勾選（勾了就存那兩個字；取消勾選＝回到跟著上手白金）。
                             <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                              <View style={{ flex: 1, minWidth: 0 }}>
+                              {/* 勾了「無」或「不固定」＝輸入框鎖住（杜杜龍 2026-12-10）：點不進去、變淡；兩個勾只能擇一（存的值就是那兩個字之一）。 */}
+                              <View pointerEvents={amgTerm ? "none" : "auto"} style={{ flex: 1, minWidth: 0, opacity: amgTerm ? 0.45 : 1 }}>
                                 <SuggestField value={amgTerm ? "" : vals[k]} editable={!amgTerm && !readOnly} onChange={setUp(k)} onFocusChange={(f) => setUplineFocus((cur) => (f ? k : cur === k ? null : cur))} accessibilityLabel={UP_LABEL[k]} placeholder={amgTerm ? "" : "預設同上手白金"} inputStyle={[stack ? null : { fontSize: 12, minHeight: 32, paddingVertical: 4 }, readOnly || amgTerm ? { color: c.textMuted } : null]} />
                               </View>
                               {AMG_TERMS.map((t) => (
                                 <NoneBox key={t} text={t} on={amgTerm === t} disabled={readOnly} onToggle={() => {
                                   setUplineFocus(null);
+                                  // 正在打字時勾選：先讓輸入框失去焦點、收鍵盤，不然游標和外框還在，看起來像沒鎖住。
+                                  TextInput.State.currentlyFocusedInput?.()?.blur();
+                                  Keyboard.dismiss();
                                   if (amgTerm === t) {
                                     setAmgFollow(true);
                                     set(k)(vals.upline_platinum);
