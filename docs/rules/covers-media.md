@@ -184,3 +184,6 @@
 
 ## 人物封面照裁切面板的按鈕列套用共用樣式（杜杜龍 2026-12-10）
 - `PersonPhotoCropSheet` 下方的「取消／儲存」比照 `EditSheet`：取消在左（紅框）、儲存在右（深綠、`save-outline` 圖示），兩顆各占一半寬（外包 `flex: 1`＋`fullWidth`）。之後新增的面板按鈕列也一律照這個排法。
+
+## 人物照管理區一列三張（杜杜龍 2026-12-10，取代「一張一列」）
+- `PersonPhotoEditor`（`features/admin/person-photo.web.tsx`）的照片排成一列三張：圓形照片在上，下方兩顆小的「裁切」「移除」圖示按鈕（30×30，點擊範圍用 hitSlop 補大），沒有文字。
