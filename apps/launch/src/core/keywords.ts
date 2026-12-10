@@ -15,6 +15,7 @@ import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
 import { nameKey as sharerKey } from "./sharers.ts";
+import { authorInfo, canModerateCourse, parseMentions } from "./comments.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -462,8 +463,8 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
 
 // ---------- 課程留言板 ----------
 
-export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string };
-export const toComment = (r: CommentRow, s: Session): CourseComment => ({
+export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null };
+export const toComment = (r: CommentRow, s: Session, extra?: { info?: { rank: string; center: string }; moderator?: boolean }): CourseComment => ({
   id: r.id,
   courseId: r.course_id,
   authorName: r.member_name,
@@ -471,6 +472,13 @@ export const toComment = (r: CommentRow, s: Session): CourseComment => ({
   body: r.body,
   hidden: r.status === "hidden",
   createdAt: r.created_at,
+  ...(r.parent_id ? { parentId: r.parent_id } : {}),
+  ...(r.edited_at ? { editedAt: r.edited_at } : {}),
+  ...(r.mentions && r.mentions !== "[]" ? { mentions: parseMentions(r.mentions) } : {}),
+  ...(r.avatar ? { authorAvatar: r.avatar } : {}),
+  ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
+  ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),
+  ...(extra ? { canEdit: r.member_sub === s.sub, canDelete: r.member_sub === s.sub || !!extra.moderator } : {}),
   ...(r.reports !== undefined ? { reports: r.reports, courseTitle: r.course_title } : {}),
 });
 
@@ -485,15 +493,22 @@ export async function requireCourseForComments(ctx: Ctx, courseId: string): Prom
 export async function listComments(ctx: Ctx, courseId: string): Promise<CourseComment[]> {
   const s = await requireCourseForComments(ctx, courseId);
   // 一般會員看不到被隱藏的留言與自己封鎖的人；管理員看得到全部。
-  const { results } = await ctx.db
-    .prepare(
-      `SELECT id, course_id, member_sub, member_name, body, status, created_at FROM course_comments c WHERE course_id = ?
-       AND (? = 'admin' OR (status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ? AND b.blocked_sub = c.member_sub)))
-       ORDER BY created_at DESC LIMIT 200`,
-    )
-    .bind(courseId, s.role, s.sub)
-    .all<CommentRow>();
-  return results.map((r) => toComment(r, s));
+  // 頭像＝本站記的最新頭像（member_profiles）；獎銜、中心向中央讀（只放記憶體）；刪除權限＝本人、這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）。
+  const [{ results }, moderator] = await Promise.all([
+    ctx.db
+      .prepare(
+        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub WHERE c.course_id = ?
+         AND (? = 'admin' OR (c.status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ? AND b.blocked_sub = c.member_sub)))
+         ORDER BY c.created_at DESC LIMIT 300`,
+      )
+      .bind(courseId, s.role, s.sub)
+      .all<CommentRow>(),
+    canModerateCourse(ctx, courseId),
+  ]);
+  const info = await authorInfo(ctx, s, results.map((r) => r.member_sub));
+  // 自己的頭像用登入資料（剛換的頭像馬上看得到）。
+  const myAvatar = s.kind === "central" ? s.avatarUrl : null;
+  return results.map((r) => toComment(r.member_sub === s.sub && myAvatar ? { ...r, avatar: myAvatar } : r, s, { info: info.get(r.member_sub), moderator }));
 }
 
 // ---------- router ----------

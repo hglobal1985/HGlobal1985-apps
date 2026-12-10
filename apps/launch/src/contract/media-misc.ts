@@ -105,6 +105,19 @@ export type CourseComment = {
   body: string;
   hidden: boolean;
   createdAt: string;
+  /** 留言板升級（杜杜龍 2026-12-10）：回覆哪一則主留言（主留言沒有；只有一層）。 */
+  parentId?: string;
+  /** 最後編輯時間（有編輯過才有）。 */
+  editedAt?: string;
+  /** 這則標記到的分享者名字：畫面把「@名字」標成可以點的連結。 */
+  mentions?: string[];
+  /** 留言者頭像、獎銜、中心（獎銜與中心向中央會員系統讀，只放記憶體、不存資料庫；讀不到就沒有）。 */
+  authorAvatar?: string;
+  authorRank?: string;
+  authorCenter?: string;
+  /** 可以編輯（只有本人）／刪除（本人、這門課主辦中心的中心卡管理員、超級管理員；主留言刪除時底下的回覆一起刪）。 */
+  canEdit?: boolean;
+  canDelete?: boolean;
   /** 以下只在管理員的檢舉清單提供。 */
   reports?: number;
   courseTitle?: string;

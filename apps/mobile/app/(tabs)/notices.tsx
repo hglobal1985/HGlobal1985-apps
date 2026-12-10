@@ -35,6 +35,7 @@ const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
   recipe: "restaurant-outline",
   system: "notifications-outline",
   task: "checkbox-outline",
+  comment: "chatbubbles-outline",
 };
 
 /**

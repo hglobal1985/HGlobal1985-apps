@@ -35,6 +35,7 @@
 | reminder | 上課提醒 | 課程 | ✅ |
 | badge | 學習徽章（每天合併一則） | 成就 | ❌ |
 | recipe | 食譜投稿結果 | 其他 | ✅ |
+| comment | 留言回覆與標記（有人回覆你的留言、或用 @ 標記你；分享者要先和會員綁定才收得到，見 comments.md） | 課程 | ✅ |
 | system | 系統（備份、測試推播…） | 其他 | ✅ |
 | task | 有新的待辦（只用來推播／Email，**不出現在通知清單**） | — | ✅ |
 - **新增任何通知一律走 `notify(db, {sub}, type, title, body, link)`**（`core/base.ts`），要合併的用 `notifyMerged(...)`；新種類先加進 `NOTICE_TYPES`。

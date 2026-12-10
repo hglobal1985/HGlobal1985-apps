@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
 import { usePermClosed } from "@/lib/perm-point";
@@ -8,6 +8,7 @@ import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
 import { usePullRefresh } from "./pull-refresh";
 import { EmptyState } from "./empty-state";
+import { useScrollTop } from "./scroll-top";
 import { AppText } from "./text";
 
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
@@ -85,6 +86,8 @@ export function Screen({
   const maxW = { maxWidth: wide ? lay.wideMax : lay.readMax };
   const gutter = { paddingHorizontal: gutterOverride ?? lay.gutter };
   const hasLead = !!(lead || hero);
+  // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲一段才出現，按了捲回最上面。
+  const { scrollRef, onScroll, button: scrollTop } = useScrollTop();
   return (
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
@@ -96,6 +99,9 @@ export function Screen({
     ) : null}
     <View style={{ flex: 1 }}>
     <Scroller
+      scrollRef={scrollRef}
+      onScroll={onScroll}
+      scrollEventThrottle={100}
       refreshControl={refreshControl}
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={[
@@ -133,6 +139,7 @@ export function Screen({
         {closed ? <EmptyState icon="lock-closed-outline" title="這個功能沒有開放給你使用" body="這一頁的使用權限由超級管理員設定。" /> : children}
       </View>
     </Scroller>
+    {scrollTop}
     </View>
     {bar ? (
       <View style={[styles.footer, gutter, { backgroundColor: c.surface, borderTopColor: c.border }]}>
@@ -145,10 +152,14 @@ export function Screen({
 }
 
 /** 頁面主要捲動區。 */
-function Scroller({ children, ...props }: React.ComponentProps<typeof ScrollView>) {
+function Scroller({ children, scrollRef, ...props }: React.ComponentProps<typeof ScrollView> & { scrollRef?: RefObject<ScrollViewInstance | null> }) {
   // 網頁：頁面主要捲動區固定預留捲軸位置（lib/stable-scrollbar.ts 只認這個標記，避免外層每一層都多留一條捲軸寬度）。
   const rest = { ...props, ...({ dataSet: { stableGutter: "" } } as object) };
-  return <ScrollView {...rest}>{children}</ScrollView>;
+  return (
+    <ScrollView ref={scrollRef} {...rest}>
+      {children}
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({

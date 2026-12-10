@@ -1,137 +1,460 @@
 import { useFeature } from "@/lib/app-mode";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type CourseComment } from "@/api/client";
-import { dateTime } from "@/features/format";
+import { centerTitle } from "@/features/format";
+import { confirmAsk } from "@/features/confirm";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
+import { useUnsavedPrompt } from "@/lib/settings-page";
+import { afterSheetClose } from "@/lib/sheet-back";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { space } from "@/theme/tokens";
-import { confirmAsk } from "@/features/confirm";
-import { AppText, Button, Card, Field, NoticeBox, Pill, Section, SheetAction, SHEET_EXPAND_LABEL } from "@/ui";
+import { radius, space, type as typo } from "@/theme/tokens";
+import { AppText, Button, NoticeBox, Pill, Section, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { afterSheetClose } from "@/lib/sheet-back";
+import { flashText } from "@/ui/flash-notice";
 
 /**
- * 課程留言板：登入會員可留言；可檢舉、封鎖對方（商店規範要求）；管理員可隱藏。
- * 課程頁（預設）：每則留言只顯示前幾行，點一則先從下方彈出完整內容與操作；按住面板往上拉（或按右上角「完整留言板」）進入完整留言頁。
- * 完整留言頁（full）：全文直接顯示、操作鈕直接放在每則留言下方；focusId 是從彈出面板帶進來的那一則（加上強調框）。
+ * 課程留言板（杜杜龍 2026-12-10 全面升級）：
+ *  - 緊密排版：每則一列「頭像＋名字＋獎銜・中心」，下面是內容、時間與小字操作（回覆／編輯／刪除／⋯更多）。
+ *  - 回覆：只有一層；回覆掛在主留言底下（舊的在上），主留言新的在上。回覆「回覆」時自動帶入 @對方名字。
+ *  - @ 標記：輸入 @ 會跳出資料庫裡的分享者名字可以點選；被標記且已綁定會員的分享者會收到通知（後端 core/comments.ts）。
+ *  - 編輯：只有本人；刪除：本人、這門課主辦中心的中心卡管理員、超級管理員（後端給 canEdit／canDelete）。
+ *  - 檢舉、封鎖（商店規範）、管理員隱藏放在「⋯」選單。
+ * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
+ * 至尊模式不顯示（lib/app-mode.tsx）。
  */
-/** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示留言板。 */
-export function CommentBoard(props: { courseId: string; full?: boolean; focusId?: string }) {
+type Props = {
+  courseId: string;
+  full?: boolean;
+  focusId?: string;
+  /** 留言總數（課程頁封面的留言數標籤用）。 */
+  onCount?: (n: number) => void;
+};
+
+/** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
+export const COMMENTS_ANCHOR = "course-comments";
+
+/** 捲到留言板（網頁）。 */
+export function scrollToComments(): void {
+  if (Platform.OS !== "web" || typeof document === "undefined") return;
+  document.getElementById(COMMENTS_ANCHOR)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+export function CommentBoard(props: Props) {
   return !useFeature("comments") ? null : <CommentBoardInner {...props} />;
 }
 
-function CommentBoardInner({ courseId, full = false, focusId }: { courseId: string; full?: boolean; focusId?: string }) {
+/** 課程頁先列幾串（主留言＋它的回覆）。 */
+const PREVIEW = 5;
+const INPUT_MIN = 44;
+
+type Thread = { top: CourseComment; replies: CourseComment[] };
+
+function CommentBoardInner({ courseId, full = false, focusId, onCount }: Props) {
   const { c } = useTheme();
-  const { member, invalidate } = useSession();
-  const { data, error } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);
-  const [body, setBody] = useState("");
+  const { member } = useSession();
+  const { data, error, reload } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);
+  // 留言、編輯後伺服器直接回傳最新清單，先用它（重新整理後以重新讀到的為準）。
+  const [fresh, setFresh] = useState<CourseComment[] | null>(null);
+  useEffect(() => setFresh(null), [data]);
+  const list = fresh ?? data;
+  const [text, setText] = useState("");
+  const [reply, setReply] = useState<{ to: CourseComment; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-  const [open, setOpen] = useState<CourseComment | null>(null);
+  const [more, setMore] = useState<CourseComment | null>(null);
+  const [edit, setEdit] = useState<{ cm: CourseComment; text: string } | null>(null);
   const admin = member?.role === "admin";
 
-  const run = async (fn: () => Promise<unknown>, done?: string) => {
+  const threads = useMemo<Thread[]>(() => {
+    const all = list ?? [];
+    const ids = new Set(all.map((x) => x.id));
+    const kids = new Map<string, CourseComment[]>();
+    for (const x of all) if (x.parentId && ids.has(x.parentId)) kids.set(x.parentId, [...(kids.get(x.parentId) ?? []), x]);
+    for (const arr of kids.values()) arr.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return all
+      .filter((x) => !x.parentId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((top) => ({ top, replies: kids.get(top.id) ?? [] }));
+  }, [list]);
+  const count = threads.reduce((n, t) => n + 1 + t.replies.length, 0);
+  useEffect(() => {
+    if (list) onCount?.(count);
+  }, [count, !!list]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 從通知進來（完整留言頁）：那一則捲到畫面中間。
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!full || !focusId || !list || scrolled.current || Platform.OS !== "web" || typeof document === "undefined") return;
+    scrolled.current = true;
+    setTimeout(() => document.getElementById(`cm-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const send = async (body: string, parentId?: string): Promise<boolean> => {
+    if (!body.trim()) return false;
     setBusy(true);
-    setMsg(null);
     try {
-      await fn();
-      if (done) setMsg({ tone: "success", text: done });
-      invalidate();
+      setFresh(await api<CourseComment[]>("POST", `/courses/${courseId}/comments`, { body, ...(parentId ? { parentId } : {}) }));
       return true;
     } catch (e) {
-      setMsg({ tone: "danger", text: (e as Error).message });
+      flashText((e as Error).message);
       return false;
     } finally {
       setBusy(false);
     }
   };
-
-  /** 一則留言的操作鈕（刪除／檢舉／封鎖／隱藏）：完整留言頁放在留言下方，課程頁放在彈出面板裡。 */
-  const actions = (cm: CourseComment, after?: () => void) => (
-    <View style={styles.row}>
-      {cm.mine ? (
-        <Button variant="ghost" label="刪除" disabled={busy} onPress={async () => (await confirmAsk("請確認", "確定刪除這則留言？")) && (await run(() => api("DELETE", `/comments/${cm.id}`))) && after?.()} />
-      ) : (
-        <>
-          <Button variant="ghost" label="檢舉" disabled={busy} onPress={async () => (await confirmAsk("請確認", "檢舉這則留言？管理員會收到通知並處理。")) && (await run(() => api("POST", `/comments/${cm.id}/report`, {}), "已送出檢舉，謝謝你。")) && after?.()} />
-          <Button variant="ghost" label="封鎖此人" disabled={busy} onPress={async () => (await confirmAsk("請確認", `封鎖後你將不再看到「${cm.authorName}」的留言。`)) && (await run(() => api("POST", `/comments/${cm.id}/block`), "已封鎖。")) && after?.()} />
-        </>
-      )}
-      {admin ? <Button variant="ghost" label={cm.hidden ? "取消隱藏" : "隱藏"} disabled={busy} onPress={async () => (await run(() => api("PATCH", `/admin/comments/${cm.id}`, { hidden: !cm.hidden }))) && after?.()} /> : null}
-    </View>
-  );
-
-  const head = (cm: CourseComment) => (
-    <View style={styles.row}>
-      <AppText variant="headline" style={{ flex: 1 }}>
-        {cm.authorName}
-        {cm.mine ? "（我）" : ""}
-      </AppText>
-      {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
-      <AppText variant="caption" tone="muted">
-        {dateTime(cm.createdAt)}
-      </AppText>
-    </View>
-  );
-
-  const goFull = (focus?: string) => {
-    setOpen(null);
-    afterSheetClose(() => router.push({ pathname: "/comments/[courseId]", params: { courseId, ...(focus ? { focus } : {}) } }));
+  const act = async (fn: () => Promise<unknown>, done?: string): Promise<boolean> => {
+    setBusy(true);
+    try {
+      await fn();
+      if (done) flashText(done);
+      return true;
+    } catch (e) {
+      flashText((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const refetch = () => {
+    setFresh(null);
+    reload();
   };
 
+  // 打到一半的留言或回覆：按上一頁、返回手勢、切頁時先問「送出／放棄／繼續編輯」（CLAUDE.md「上一頁一律要攔」）。
+  const dirty = !!text.trim() || !!reply?.text.trim();
+  const saveDrafts = async () => {
+    if (text.trim()) {
+      if (!(await send(text))) return false;
+      setText("");
+    }
+    if (reply?.text.trim()) {
+      if (!(await send(reply.text, reply.to.id))) return false;
+      setReply(null);
+    }
+    return true;
+  };
+  useUnsavedPrompt({ dirty, save: saveDrafts, discard: () => (setText(""), setReply(null)) });
+
+  const startReply = async (cm: CourseComment) => {
+    if (reply?.text.trim() && reply.to.id !== cm.id && !(await confirmAsk("放棄目前的回覆？", "你打到一半的回覆還沒送出。", "放棄"))) return;
+    // 回覆「回覆」：帶入 @對方名字，大家才看得出是在回誰（回覆一律掛在同一則主留言底下）。
+    setReply({ to: cm, text: cm.parentId ? `@${cm.authorName} ` : "" });
+  };
+  const remove = async (cm: CourseComment) => {
+    const hasReplies = !cm.parentId && (list ?? []).some((x) => x.parentId === cm.id);
+    const tail = hasReplies ? "底下的回覆也會一起刪除。" : "刪除後無法復原。";
+    const msg = cm.mine ? tail : `這是「${cm.authorName}」的留言；你是這門課主辦中心的管理員，可以刪除。${tail}`;
+    // danger-ok: 刪除一則留言是一般動作（和以前一樣按確定即可），不是重設金鑰、刪帳號那類高度危險動作
+    if (!(await confirmAsk("刪除這則留言？", msg, "刪除"))) return;
+    if (await act(() => api("DELETE", `/comments/${cm.id}`), "已刪除留言")) setFresh((list ?? []).filter((x) => x.id !== cm.id && x.parentId !== cm.id));
+  };
+  const saveEdit = async () => {
+    if (!edit || !edit.text.trim()) return;
+    setBusy(true);
+    try {
+      setFresh(await api<CourseComment[]>("PATCH", `/comments/${edit.cm.id}`, { body: edit.text }));
+      setEdit(null);
+      flashText("已更新留言");
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** 「⋯」選單裡的動作：先收起選單再做（確認面板不要疊在選單上）。 */
+  const fromMore = (fn: () => void) => {
+    setMore(null);
+    afterSheetClose(fn);
+  };
+
+  const goFull = () => router.push({ pathname: "/comments/[courseId]", params: { courseId } });
+  const shown = full ? threads : threads.slice(0, PREVIEW);
+  const row = (cm: CourseComment, isReply: boolean) => (
+    <CommentRow
+      key={cm.id}
+      cm={cm}
+      isReply={isReply}
+      focus={focusId === cm.id}
+      onReply={member ? () => void startReply(cm) : undefined}
+      onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
+      onDelete={cm.canDelete ? () => void remove(cm) : undefined}
+      onMore={!cm.mine || admin ? () => setMore(cm) : undefined}
+    />
+  );
+
   return (
-    <Section title={`留言板${data ? `（${data.length}）` : ""}`}>
-      <Card>
-        <Field label="留言" value={body} onChange={setBody} placeholder="分享你的心得或提問（請保持友善）" multiline />
-        <View style={styles.row}>
-          <Button
-            label="送出留言"
-            icon="chatbubble-outline"
-            loading={busy}
-            disabled={!body.trim()}
-            onPress={async () => {
-              if (await run(() => api("POST", `/courses/${courseId}/comments`, { body }))) setBody("");
-            }}
-          />
-        </View>
-      </Card>
-      {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      {error && !data ? <NoticeBox tone="danger" text={error} /> : null}
-      {data && !data.length ? <NoticeBox text="還沒有留言，成為第一個留言的人吧。" /> : null}
-      {data?.map((cm) =>
-        full ? (
-          <Card key={cm.id} style={focusId === cm.id ? { borderColor: c.accent, borderWidth: 2 } : undefined}>
-            {head(cm)}
-            <AppText>{cm.body}</AppText>
-            {actions(cm)}
-          </Card>
-        ) : (
-          <Pressable key={cm.id} accessibilityRole="button" accessibilityLabel={`${cm.authorName} 的留言，點一下看完整內容`} onPress={() => setOpen(cm)} style={({ pressed }) => pressed && { opacity: 0.8 }}>
-            <Card>
-              {head(cm)}
-              <AppText numberOfLines={3}>{cm.body}</AppText>
-            </Card>
-          </Pressable>
-        ),
-      )}
-      {open ? (
-        <BottomSheet onClose={() => setOpen(null)} onExpand={() => goFull(open.id)} expandLabel={SHEET_EXPAND_LABEL}>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>{head(open)}</View>
-            <SheetAction onPress={() => goFull(open.id)} />
+    <View nativeID={full ? undefined : COMMENTS_ANCHOR}>
+      <Section title={`留言板${list ? `（${count}）` : ""}`}>
+        <Composer value={text} onChange={setText} busy={busy} placeholder="寫下心得或提問…（輸入 @ 可標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
+        {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
+        {list && !threads.length ? (
+          <AppText variant="callout" tone="muted">
+            還沒有留言，成為第一個留言的人吧。
+          </AppText>
+        ) : null}
+        {shown.length ? (
+          <View style={[styles.box, { borderColor: c.border, backgroundColor: c.surface }]}>
+            {shown.map(({ top, replies }, i) => (
+              <View key={top.id} style={[styles.thread, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
+                {row(top, false)}
+                {replies.map((r) => row(r, true))}
+                {reply && (reply.to.id === top.id || reply.to.parentId === top.id) ? (
+                  <View style={styles.replyBox}>
+                    <Composer
+                      autoFocus
+                      value={reply.text}
+                      onChange={(t) => setReply({ ...reply, text: t })}
+                      busy={busy}
+                      placeholder={`回覆 ${reply.to.authorName}…`}
+                      onSend={async () => void ((await send(reply.text, reply.to.id)) && setReply(null))}
+                      onCancel={() => setReply(null)}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))}
           </View>
-          <ScrollView style={{ maxHeight: 320 }}>
-            <AppText selectable>{open.body}</AppText>
-          </ScrollView>
-          {actions(open, () => setOpen(null))}
+        ) : null}
+        {!full && threads.length > shown.length ? <Button variant="secondary" icon="chatbubbles-outline" label={`看全部 ${count} 則留言`} onPress={goFull} /> : null}
+      </Section>
+      {more ? (
+        <BottomSheet onClose={() => setMore(null)}>
+          <AppText variant="headline">{`${more.authorName} 的留言`}</AppText>
+          {!more.mine ? (
+            <>
+              <SheetRow
+                chevron={false}
+                leading={<Ionicons name="flag-outline" size={22} color={c.text} />}
+                title="檢舉這則留言"
+                subtitle="管理員會收到通知並處理"
+                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", "檢舉這則留言？管理員會收到通知並處理。")) && (await act(() => api("POST", `/comments/${more.id}/report`, {}), "已送出檢舉，謝謝你。")))())}
+              />
+              <SheetRow
+                chevron={false}
+                leading={<Ionicons name="ban-outline" size={22} color={c.text} />}
+                title="封鎖此人"
+                subtitle="之後不再看到他的留言"
+                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", `封鎖後你將不再看到「${more.authorName}」的留言。`)) && (await act(() => api("POST", `/comments/${more.id}/block`), "已封鎖。")) && refetch())())}
+              />
+            </>
+          ) : null}
+          {admin ? (
+            <SheetRow
+              chevron={false}
+              leading={<Ionicons name={more.hidden ? "eye-outline" : "eye-off-outline"} size={22} color={c.text} />}
+              title={more.hidden ? "取消隱藏" : "隱藏這則留言"}
+              subtitle="超級管理員：隱藏後只有管理員看得到"
+              onPress={() => fromMore(() => void (async () => (await act(() => api("PATCH", `/admin/comments/${more.id}`, { hidden: !more.hidden }))) && refetch())())}
+            />
+          ) : null}
           {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
-          <Button variant="cancel" label="關閉" onPress={() => setOpen(null)} fullWidth />
+          <Button variant="cancel" label="關閉" onPress={() => setMore(null)} fullWidth />
         </BottomSheet>
       ) : null}
-    </Section>
+      {edit ? (
+        <EditSheet title="編輯留言" onClose={() => setEdit(null)} onSave={() => void saveEdit()} dirty={edit.text.trim() !== edit.cm.body.trim()} busy={busy}>
+          <Composer autoFocus noSend value={edit.text} onChange={(t) => setEdit({ ...edit, text: t })} busy={busy} placeholder="留言內容（輸入 @ 可標記分享者）" />
+        </EditSheet>
+      ) : null}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm } });
+/** 一則留言（主留言或回覆）。 */
+function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const meta = [cm.authorRank, cm.authorCenter ? centerTitle(cm.authorCenter) : ""].filter(Boolean).join("・");
+  const long = cm.body.length > 90 || cm.body.split("\n").length > 4;
+  return (
+    <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
+      <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 26 : 32} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={styles.nameLine}>
+          <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={1}>
+            {cm.authorName}
+            {cm.mine ? "（我）" : ""}
+          </AppText>
+          {meta ? (
+            <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {meta}
+            </AppText>
+          ) : null}
+          {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
+        </View>
+        <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
+          <Body cm={cm} lines={long && !open ? 4 : undefined} />
+          {long && !open ? (
+            <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>
+              …展開
+            </AppText>
+          ) : null}
+        </Pressable>
+        <View style={styles.actions}>
+          <AppText variant="caption" tone="muted" style={{ marginRight: 4 }}>
+            {`${ago(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}
+          </AppText>
+          {onReply ? <Act label="回覆" onPress={onReply} /> : null}
+          {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
+          {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
+          {onMore ? <Act label="⋯" a11y="更多（檢舉、封鎖）" onPress={onMore} /> : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** 小字操作鈕（字小、但按得到的範圍有 44 高）。 */
+function Act({ label, a11y, danger, onPress }: { label: string; a11y?: string; danger?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y ?? label} hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={onPress} style={({ pressed }) => [styles.act, pressed && { opacity: 0.6 }]}>
+      <AppText variant="caption" style={{ fontWeight: "800", color: danger ? c.danger : c.textMuted }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+/** 留言內容：「@名字」標成綠色粗體，點了到那位分享者的個人頁。 */
+function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
+  const { c } = useTheme();
+  const names = [...new Set(cm.mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!names.length)
+    return (
+      <AppText variant="callout" selectable numberOfLines={lines}>
+        {cm.body}
+      </AppText>
+    );
+  const parts = cm.body.split(new RegExp(`([@＠](?:${names.map(escapeRe).join("|")}))`, "g"));
+  return (
+    <AppText variant="callout" numberOfLines={lines}>
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <Text key={i} accessibilityRole="link" onPress={() => router.push(`/people?name=${encodeURIComponent(p.slice(1))}`)} style={{ color: c.accentText, fontWeight: "800" }}>
+            {p}
+          </Text>
+        ) : (
+          p
+        ),
+      )}
+    </AppText>
+  );
+}
+
+function Avatar({ uri, name, size }: { uri?: string; name: string; size: number }) {
+  const { c } = useTheme();
+  const [bad, setBad] = useState(false);
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  return uri && !bad ? (
+    <Image source={{ uri }} onError={() => setBad(true)} style={[box, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
+  ) : (
+    <View style={[box, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}>
+      <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>
+        {name.trim().slice(0, 1) || "?"}
+      </AppText>
+    </View>
+  );
+}
+
+/** 輸入框＋送出鈕；打到「@字」時下面跳出分享者名字可以點選。 */
+function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean }) {
+  const { c } = useTheme();
+  const [h, setH] = useState(INPUT_MIN);
+  useEffect(() => {
+    if (!value) setH(INPUT_MIN);
+  }, [value]);
+  const q = /[@＠]([^\s@＠]{0,20})$/.exec(value)?.[1] ?? null;
+  const hints = useMentionHints(q);
+  const pick = (name: string) => onChange(value.replace(/[@＠][^\s@＠]{0,20}$/, `@${name} `));
+  const can = !busy && !!value.trim();
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={styles.composer}>
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={c.textMuted}
+          accessibilityLabel={placeholder}
+          multiline
+          autoFocus={autoFocus}
+          maxLength={500}
+          onContentSizeChange={(e) => setH(Math.max(INPUT_MIN, Math.min(noSend ? 260 : 140, Math.ceil(e.nativeEvent.contentSize.height))))}
+          style={[styles.input, typo.callout, { height: h, color: c.text, borderColor: c.border, backgroundColor: c.background }]}
+        />
+        {noSend ? null : (
+          <Pressable accessibilityRole="button" accessibilityLabel="送出留言" disabled={!can} onPress={onSend} style={[styles.send, { backgroundColor: c.accent, opacity: can ? 1 : 0.4 }]}>
+            <Ionicons name="send" size={18} color={c.textOnAccent} />
+          </Pressable>
+        )}
+      </View>
+      {hints.length ? (
+        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {hints.map((n) => (
+            <Pressable key={n} accessibilityRole="button" accessibilityLabel={`標記 ${n}`} onPress={() => pick(n)} style={[styles.hint, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
+              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>{`＠${n}`}</AppText>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {onCancel ? (
+        <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={8} style={{ alignSelf: "flex-start" }}>
+          <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>
+            取消回覆
+          </AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** 「@」後面打的字 → 資料庫裡的分享者名字（已綁定會員的排前面）。q＝null 表示現在沒有在打 @。 */
+function useMentionHints(q: string | null): string[] {
+  const [hints, setHints] = useState<string[]>([]);
+  useEffect(() => {
+    if (q === null) return setHints([]);
+    let live = true;
+    const t = setTimeout(() => {
+      api<string[]>("GET", `/comments/mention-hints?q=${encodeURIComponent(q)}`)
+        .then((r) => live && setHints(r.slice(0, 12)))
+        .catch(() => live && setHints([]));
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q]);
+  return q === null ? [] : hints;
+}
+
+/** 留言時間：剛剛、N 分鐘前、N 小時前、今年＝月/日、更早＝年/月/日。 */
+function ago(iso: string): string {
+  const d = new Date(iso);
+  const min = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (min < 1) return "剛剛";
+  if (min < 60) return `${min} 分鐘前`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} 小時前`;
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}/${md}`;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const styles = StyleSheet.create({
+  box: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 2 },
+  thread: { paddingVertical: 4 },
+  row: { flexDirection: "row", gap: space.sm, paddingVertical: 4, paddingHorizontal: 2 },
+  replyRow: { marginLeft: 40 },
+  replyBox: { marginLeft: 40, paddingVertical: 4 },
+  nameLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6 },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, marginTop: 1 },
+  act: { minHeight: 28, paddingHorizontal: 6, justifyContent: "center" },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  input: { flex: 1, minHeight: INPUT_MIN, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, textAlignVertical: "top" },
+  send: { width: INPUT_MIN, height: INPUT_MIN, borderRadius: INPUT_MIN / 2, alignItems: "center", justifyContent: "center" },
+  hint: { minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
+});

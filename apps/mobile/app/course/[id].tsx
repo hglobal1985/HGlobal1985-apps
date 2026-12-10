@@ -8,7 +8,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurredContain, StageFrame } from "@/ui/stage-frame";
 import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
-import { CommentBoard } from "@/features/comments/comment-board";
+import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
@@ -151,6 +151,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
   }, [manages]);
   // 原地播放：正在播放哪一堂（編輯模式不播放）。播放邏輯（授權、進度回報、自動完成…）都在 useLessonSession。
   const [playingId, setPlayingId] = useState<string | null>(lesson ?? null);
+  // 封面右下角的留言數（杜杜龍 2026-12-10）：由留言板讀到留言後回報，點了捲到留言區；換課程先清掉。
+  const [commentCount, setCommentCount] = useState<number | null>(null);
+  useEffect(() => setCommentCount(null), [id]);
   useEffect(() => {
     if (lesson) setPlayingId(lesson);
   }, [lesson]);
@@ -570,7 +573,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
                 <BlurredContain uri={resolveUrl(playLesson?.photoUrl || audioArt)} label="音檔封面" />
               </StageFrame>
             ) : (
-              <EdmStage course={course} stats={course.isList ? stats : undefined} canManageAlbum={editing} />
+              <EdmStage course={course} stats={course.isList ? stats : undefined} comments={!editing && commentCount !== null ? { count: commentCount, onPress: scrollToComments } : undefined} canManageAlbum={editing} />
             )
           }
           idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
@@ -735,7 +738,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark, alb
             </View>
           </Section>
         ) : null}
-        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} /> : null}
+        {member && course.status !== "draft" ? <CommentBoard courseId={course.id} onCount={setCommentCount} /> : null}
       </Screen>
       </View>
       </View>

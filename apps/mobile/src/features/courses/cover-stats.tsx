@@ -1,5 +1,6 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
 import { AppText } from "@/ui";
 import { SubscribeButton, useSubscribe, type SubKind, type SubscribeProps } from "./subscribe";
@@ -33,17 +34,42 @@ export function useCoverStats(kind: SubKind, key: string | null, loginNext: stri
   return { subscribe, views };
 }
 
-export function CoverBadges({ stats }: { stats: CoverStats }) {
+/** 封面上的留言數（杜杜龍 2026-12-10）：留言圖示＋則數，點了捲到頁面下方的留言區。 */
+export type CoverComments = { count: number; onPress: () => void };
+
+export function CoverBadges({ stats, comments }: { stats: CoverStats; comments?: CoverComments }) {
+  const views = (
+    <View style={styles.chip} pointerEvents="none">
+      <AppText variant="caption" style={styles.chipText} {...({ dataSet: { noScale: "" } } as object)}>
+        {stats.views ?? 0} 點閱
+      </AppText>
+    </View>
+  );
   return (
     <View style={styles.row} pointerEvents="box-none">
       {/* 訂閱鈕（杜杜龍 2026-11-17）：最左邊、比標籤大、實心不透明；鈴鐺圖案與主選單「通知」一致，旁邊是訂閱人數。 */}
       {stats.subscribe ? <SubscribeButton {...stats.subscribe} /> : null}
-      <View style={styles.chip} pointerEvents="none">
-        <AppText variant="caption" style={styles.chipText} {...({ dataSet: { noScale: "" } } as object)}>
-          {stats.views ?? 0} 點閱
-        </AppText>
-      </View>
+      {comments ? (
+        <View style={styles.right} pointerEvents="box-none">
+          <CommentChip {...comments} />
+          {views}
+        </View>
+      ) : (
+        views
+      )}
     </View>
+  );
+}
+
+/** 留言數標籤（和點閱同一種半透明膠囊）：沒有點閱列的封面（一般課程）單獨放在右下角。 */
+export function CommentChip({ count, onPress }: CoverComments) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`留言 ${count} 則，點一下到留言區`} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.chip, styles.cmChip, pressed && { opacity: 0.7 }]}>
+      <Ionicons name="chatbubble-ellipses-outline" size={15} color="#fff" />
+      <AppText variant="caption" style={styles.chipText} {...({ dataSet: { noScale: "" } } as object)}>
+        {count}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -52,4 +78,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "space-between", alignSelf: "stretch" },
   chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.42)" },
   chipText: { color: "#fff", fontWeight: "700" },
+  right: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto" },
+  cmChip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 26 },
 });
