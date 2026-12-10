@@ -441,7 +441,7 @@ export function MemberFields({
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
             <InCol.Provider value>
-              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colLeft, stack ? { flex: 0, width: "100%" } : null]}>
                 {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
                 <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
                 <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
@@ -473,7 +473,7 @@ export function MemberFields({
                   />
                 )}
               </View>
-              <View style={[styles.col, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colRight, stack ? { flex: 0, width: "100%" } : null]}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
                 <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
@@ -524,6 +524,9 @@ export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
   col: { flex: 1, minWidth: 0, gap: space.sm },
+  // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
+  colLeft: { flex: 4 },
+  colRight: { flex: 5 },
   boxCol: { flexDirection: "column", alignItems: "stretch", justifyContent: "space-around" },
   inputCol: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 34 },
   nameTap: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
