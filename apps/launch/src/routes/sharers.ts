@@ -281,6 +281,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "POST",
+    /^\/admin\/sharers\/sync-titles$/,
+    async (ctx) => {
+      // 全站手動填的職稱整批彙整到上台者的會員基本資料（杜杜龍 2026-12-10）；超級管理員專用（會員的部分要用他的登入寫中央）。
+      requireSuperAdmin(ctx);
+      const { syncSharerTitles } = await import("../core/title-sync.ts");
+      return syncSharerTitles(ctx);
+    },
+  ],
+  [
     "GET",
     /^\/admin\/sharers$/,
     async (ctx) => {

@@ -13,6 +13,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppGate } from "@/features/app-gate";
 import { ConfirmSheetHost } from "@/features/confirm";
+import { TitleSyncDaily } from "@/features/title-sync-daily";
 import { FlashHost } from "@/ui/flash-notice";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
@@ -233,6 +234,7 @@ export default function RootLayout() {
           <PlayerLayer />
           <PermHost />
           <ConfirmSheetHost />
+          <TitleSyncDaily />
           <FlashHost />
           <StatusBarCover />
           </View>
