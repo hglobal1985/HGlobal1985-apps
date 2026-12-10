@@ -183,7 +183,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         .all<{ id: string; courseId: string; courseTitle: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; ok: number; attType: string | null; extras: number }>();
       // 分享者大頭照（杜杜龍 2026-12-09：中心頁「重播」也和課程頁一樣用大頭照當播放圖示）。
       const [auto, faces] = await Promise.all([
-        autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer && (!r.sharerRank || !r.sharerTitle)).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string }>()),
+        autoSharerInfo(ctx.db, ctx.env, results.filter((r) => r.sharer).map((r) => r.sharer)).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>()),
         sharerFaces(ctx.db, results.flatMap((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, SharerFace>()),
       ]);
       const items: object[] = [];
@@ -214,7 +214,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           sharer: r.sharer,
           // 已綁定會員的分享者：沒手動填獎銜／職稱就自動用中央會員資料（手動優先）。
           sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
-          sharerTitle: r.sharerTitle || auto.get(nameKey(r.sharer.trim()))?.title || "",
+          sharerTitle: ((a) => (a?.linked ? a.title : r.sharerTitle || a?.title || ""))(auto.get(nameKey(r.sharer.trim()))), // 已綁定會員一律顯示會員資料的職稱（杜杜龍 2026-12-10）
           extraSharers: extraSharersView(r.extra, rankMap),
           ...(pickSharerFace([{ name: r.sharer }, ...parseExtraSharers(r.extra)], faces) ?? {}), // 多位分享者：依名單順序輪播
           showLessonDates: r.showDates === 1,

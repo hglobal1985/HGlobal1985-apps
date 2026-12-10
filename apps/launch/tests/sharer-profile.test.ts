@@ -18,6 +18,6 @@ test("點選上台者關連詞自動帶入獎銜職稱：用最近填過的（�
   const q = async (n: string) => (await call<{ rank: string; title: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(n)}`, token)).data;
   assert.equal((await q("王大明")).title, "資深講師");
   assert.equal((await q("林小華")).title, "主持人", "其他上台者也查得到");
-  assert.deepEqual(await q("沒這個人"), { rank: "", rankLabel: "", title: "" });
+  assert.deepEqual(await q("沒這個人"), { rank: "", rankLabel: "", title: "", linked: false });
   assert.equal((await call("GET", "/admin/sharer-profile?name=x")).status, 401, "沒登入不能查");
 });
