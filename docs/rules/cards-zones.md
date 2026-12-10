@@ -297,3 +297,7 @@
 - 前台顯示職稱的地方，一個人有多個職稱時**一律自動輪播、1 秒換一個**：教材列上台者那一行（課程列表、清單、縮圖下方…全部走 `compact-row.tsx` 的 `SharerLine`）、課程「人物」清單第二行（`people-grid.tsx`）、「認識他」人物頁的資訊卡（`MemberHeader` 預設 `titleMode="rotate"`）。
 - 唯一一份＝`lib/rotate.ts`：`splitTitles()`（用「、」「，」「,」拆開、去重複）＋`useRotating()`（全站共用同一個計時器，所有畫面同步切換；只有一個職稱不啟動計時器）。測試：`tests/rotate.test.ts`。
 - **例外：本人的個人資訊卡不輪播，完整列出所有職稱**（多個職稱獨立一行，字最小 11，放不下在「、」之間換行，每個職稱不拆開）。套件元件＝`features/me/self-info-card.tsx` 的 `SelfInfoCard`（`MemberHeader titleMode="all"`）：「我」頁、首頁、至尊模式頁、我的清單（主人頁＋分享出去的公開頁，公開頁用清單主人的職稱，`/my-lists/view/…` 回 `jobTitle`）都用它。
+
+## 自動帶入的職稱要帶全部（杜杜龍 2026-12-10：「我的職稱並沒有 1 秒輪播」）
+- 教材沒手動填職稱時，前台自動帶綁定會員在中央的職稱（`autoSharerInfo`）。原本只取第一個職稱，所以列表不會輪播；現在改成帶全部職稱（`lookupSharerTitles`，「、」隔開），前台 `SharerLine` 會每 1 秒輪播一個。
+- 教材有手動填職稱的照舊以手動為主（只有那一個就不輪播）。
