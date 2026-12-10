@@ -1,6 +1,7 @@
 import type { Env } from "./d1.ts";
 import { muxThumbnail } from "./mux.ts";
 import { shrinkImage } from "./image-store.ts";
+import { FRAME_RETRY_HOURS } from "./contract/media-misc.ts";
 
 /**
  * 影片固定縮圖（封面）：伺服器擷取影片某一秒的畫面存起來，課程頁、清單、播放器載入前都共用這一張。
@@ -12,7 +13,7 @@ import { shrinkImage } from "./image-store.ts";
  * - 對象：YouTube、Mux 影片（章節、教材；不含區塊、完整版也算）。
  * - YouTube 用伺服器端瀏覽器（yt-frame.ts）、Mux 用簽名縮圖 API；壓縮後存進 R2（lesson/frame/<教材>-<時間>.jpg），記在 lessons.frame_key。
  * - frame_src 記住這張圖是「哪支影片哪一秒」：換了影片、時間或縮圖秒數就自動重新擷取、舊圖刪除。
- * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外每 10 分鐘的排程補其他的（每次最多 20 張、最多花 6 分鐘）。
+ * - 什麼時候跑：存檔改了影片或時間時馬上在背景跑那一堂（ctx.defer），另外排程補其他的（contract 的 FRAME_CRON：每 10 分鐘、每次最多 20 張、最多花 6 分鐘）。
  * - 順序：你指定的那一格先抓，再來是還沒抓過的，失敗待重試的排最後。
  * - 失敗（杜杜龍 2026-12-10 同意的改善）：排程裡 YouTube 失敗一次（含馬上重試）就不再抓這一輪剩下的 YouTube（被 YouTube 擋的時候整批都會失敗，繼續抓只是浪費時間），
  *   留到下一輪；同一個來源失敗後依次隔 1 小時、6 小時、1 天、之後每 7 天再試（frame_src＝「!來源#時間#次數」）。
@@ -24,7 +25,7 @@ export const FRAME_SEC = `COALESCE(thumb_second, ${AUTO_SEC})`;
 export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind IN ('chapter','material') THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
 const WANT = FRAME_WANT;
 /** 失敗後多久再試：第 1 次 1 小時、第 2 次 6 小時、第 3 次 1 天、之後每 7 天（YouTube 偶爾一次讀不到；已下架、不允許嵌入的影片不要一直試）。 */
-export const RETRY_AFTER_MS = [3600_000, 6 * 3600_000, 24 * 3600_000, 7 * 24 * 3600_000];
+export const RETRY_AFTER_MS = FRAME_RETRY_HOURS.map((h) => h * 3600_000);
 /** 解析失敗紀錄「!來源#時間#次數」（舊格式沒有次數＝1）。 */
 export function parseFail(src: string | null): { want: string; at: number; n: number } | null {
   if (!src?.startsWith("!")) return null;

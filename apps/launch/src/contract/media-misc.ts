@@ -36,7 +36,6 @@ export type ThumbBadgeKind = "course" | "series" | "center";
 export type ThumbBadge = { kind: ThumbBadgeKind; key: string; symbol: string; fg: string; bg: string };
 /** 設定頁總覽的一列：沒設定時 badge 是 null。 */
 export type ThumbBadgeRow = { kind: ThumbBadgeKind; key: string; label: string; sub: string; badge: ThumbBadge | null };
-/** 縮圖符號的色票（畫面上點選；也可輸入自訂色碼）。 */
 /**
  * 影片封面（固定縮圖）的順位（杜杜龍 2026-12-10，設定頁「影片封面規則」只顯示、不可改）：
  * 1. 你在編輯教材指定的那一格（剪輯時間軸「使用當前封面」＝縮圖秒數 thumb_second）；
@@ -50,7 +49,36 @@ export function autoFrameSecond(start: number | null | undefined, end: number | 
   const s = start && start > 0 ? start : 0;
   return end != null && end > s && s + AUTO_FRAME_OFFSET >= end ? Math.floor((s + end) / 2) : s + AUTO_FRAME_OFFSET;
 }
+/** 排程補抓影片封面的節奏（worker.ts 照這個跑；設定頁「影片封面規則」照這個顯示）：每 10 分鐘一輪、一輪最多 20 張、最多花 6 分鐘。 */
+export const FRAME_CRON = { everyMin: 10, perRun: 20, budgetMin: 6 } as const;
+/** 抓不到之後多久再試（小時）：第 1 次失敗隔 1 小時、第 2 次 6 小時、第 3 次 1 天、之後每 7 天。 */
+export const FRAME_RETRY_HOURS = [1, 6, 24, 168] as const;
+/** 設定頁「影片封面規則」：抓不到的影片一筆。at＝最後一次失敗的時間（毫秒）。 */
+export type CoverRuleFailed = { id: string; title: string; courseId: string; courseTitle: string; mediaType: "youtube" | "mux"; second: number; tries: number; at: number };
+/** 設定頁「影片封面規則」的狀態（GET /admin/cover-rules；只能看，杜杜龍 2026-12-10）。數量都只算 YouTube、Mux 影片的章節與教材。 */
+export type CoverRulesStatus = {
+  total: number;
+  youtube: number;
+  mux: number;
+  /** 有手動上傳封面圖（會先顯示上傳的那一張）。 */
+  uploaded: number;
+  /** 第一順位：指定了那一格。 */
+  picked: number;
+  /** 第二順位：自動抓「開始時間＋20 秒」。 */
+  auto: number;
+  /** 影片畫面已經抓好、是最新的。 */
+  ready: number;
+  /** 排隊等著抓（還沒抓過、或改了時間要重抓）。 */
+  waiting: number;
+  /** 抓不到、等著重試。 */
+  failed: number;
+  /** 現在顯示第三順位：影片連結的預設縮圖（沒上傳、也還沒有任何抓好的畫面）。 */
+  fallback: number;
+  /** 抓不到的影片（最多 50 筆，最近失敗的在前）。 */
+  failedList: CoverRuleFailed[];
+};
 
+/** 縮圖符號的色票（畫面上點選；也可輸入自訂色碼）。 */
 export const THUMB_BADGE_COLORS = ["#0C603C", "#2F5D3A", "#4C8A5B", "#8B6F47", "#B3261E", "#D97706", "#E6B422", "#2563A8", "#6B4FA0", "#374151", "#FFFFFF", "#F4EFE6"] as const;
 export const THUMB_BADGE_KINDS: ThumbBadgeKind[] = ["course", "series", "center"];
 export type StaffRole = { value: string; label: string };

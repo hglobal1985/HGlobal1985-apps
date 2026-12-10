@@ -264,7 +264,8 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       flashText((e as Error).message);
     }
   };
-  const autoSec = autoFrameSecond(fromHms(draft.start), draft.toEnd ? null : fromHms(draft.end));
+  const secOf = (v: number | null | "invalid") => (typeof v === "number" ? v : null); // 時間還沒填好＝當作沒填
+  const autoSec = autoFrameSecond(secOf(fromHms(draft.start)), draft.toEnd ? null : secOf(fromHms(draft.end)));
   const coverOk = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
   const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
   return (
