@@ -103,9 +103,9 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       <View nativeID="people-list-top" />
       <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
       {pg.shown.map((p, i) => {
-        // 第二行＝頭銜＋年資；中心獨立放第三行（杜杜龍 2026-12-10）。
-        const line2 = [p.title, seniorityText(p.joinDate)].filter(Boolean).join(" ");
-        const line3 = p.center ? centerTitle(p.center) : "";
+        // 第二行＝中心＋年資（同一列）；職稱放第三行、多個職稱 1 秒輪播（杜杜龍 2026-12-10）。
+        const line2 = [p.center ? centerTitle(p.center) : "", seniorityText(p.joinDate)].filter(Boolean).join(" ");
+        const line3 = p.title;
         return (
           <Pressable
             key={p.key}
@@ -121,13 +121,13 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
                 {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "400" }}>{` ${p.rankName}`}</AppText> : null}
               </AppText>
               {line2 ? (
-                <AppText variant="caption" tone="muted" numberOfLines={2}>
-                  <RotatingLine2 title={p.title} seniority={seniorityText(p.joinDate)} />
+                <AppText variant="caption" tone="muted" numberOfLines={1}>
+                  {line2}
                 </AppText>
               ) : null}
               {line3 ? (
-                <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {line3}
+                <AppText variant="caption" tone="muted" numberOfLines={2}>
+                  <RotatingTitle title={line3} />
                 </AppText>
               ) : null}
             </View>
@@ -143,7 +143,6 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
 }
 
 /** 人物清單第二行＝職稱＋年資；多個職稱 1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）。 */
-function RotatingLine2({ title, seniority }: { title: string; seniority: string }) {
-  const t = useRotating(splitTitles(title));
-  return <>{[t, seniority].filter(Boolean).join(" ")}</>;
+function RotatingTitle({ title }: { title: string }) {
+  return <>{useRotating(splitTitles(title))}</>;
 }
