@@ -114,9 +114,14 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   })();
   // 剩下的寬度連兩個字都放不下（名字非常長）：獎銜框整個換到下一行。
   const rankOwnLine = !!textW && rankAvail < widthEm("創辦") * fs(10) * k;
+  // 獎銜變成 2～3 行時行高要非常緊密、文字在框內置中（杜杜龍 2026-12-10）：行高一律＝字級 × 1.05；
+  // 一行時框的高度維持原本的 RANK_BOX_H（minHeight＋上下置中，名字的字高靠它對齊），多行時框只比文字多上下內距。
+  const rankLine = Math.ceil(rankFit.size * 1.05);
+  // 折成多行時每行字數平均（「創辦人／白金」，不要「創辦人白／金」）：框寬＝每行平均字數的寬度。
+  const rankBalW = !stacked && rankFit.lines >= 2 ? Math.ceil(Math.ceil(widthEm(member.rankLabel ?? "") / rankFit.lines) * rankFit.size * k) + 2 : 0;
   const rankTag = member.rankLabel ? (
-    <View style={[styles.rank, { paddingHorizontal: fs(8), paddingVertical: fs(2) }, !stacked && rankAvail > 0 && !rankOwnLine ? { flexShrink: 1, maxWidth: rankAvail + rankPad } : null, scheme === "dark" && { borderColor: "#6b5424", backgroundColor: "#3a2e17" }]}>
-      <AppText variant="callout" numberOfLines={stacked ? 1 : 3} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: stacked ? "700" : "400", fontSize: stacked ? fs(14) : rankFit.size, lineHeight: Math.round((stacked ? fs(14) : rankFit.size) * 1.4) }}>
+    <View style={[styles.rank, { paddingHorizontal: fs(8), paddingVertical: fs(2) }, !stacked && { minHeight: RANK_BOX_H, alignItems: "center", justifyContent: "center" }, !stacked && rankAvail > 0 && !rankOwnLine ? { flexShrink: 1, maxWidth: (rankBalW ? Math.min(rankAvail, rankBalW) : rankAvail) + rankPad } : null, scheme === "dark" && { borderColor: "#6b5424", backgroundColor: "#3a2e17" }]}>
+      <AppText variant="callout" numberOfLines={stacked ? 1 : 3} style={{ color: scheme === "dark" ? "#f0a050" : "#cc6c0c", fontWeight: stacked ? "700" : "400", fontSize: stacked ? fs(14) : rankFit.size, lineHeight: stacked ? Math.round(fs(14) * 1.4) : rankLine, textAlign: "center" }}>
         {member.rankLabel}
       </AppText>
     </View>
