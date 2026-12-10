@@ -39,7 +39,7 @@ export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: st
   if (!list.data) return <LoadingView />;
   if (!list.data.people.length) return <EmptyState icon="people-outline" title="還沒有分享者" />;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = (p: PersonCard) => [p.name, p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
+  const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
   const exact = words.length ? list.data.people.filter((p) => words.every((w) => hay(p).includes(w))) : list.data.people;
   const near = words.length && qSyl.length ? list.data.people.filter((p) => !exact.includes(p) && (p.sounds ?? []).some((snd) => soundMatch(snd.split(" "), qSyl))) : [];
   const shown = [...exact, ...near];
@@ -110,14 +110,14 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
           <Pressable
             key={p.key}
             accessibilityRole="button"
-            accessibilityLabel={`${p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
+            accessibilityLabel={`${p.legal || p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
             <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
             <View style={[styles.mid, { justifyContent: "center" }]}>
               <AppText variant="callout" numberOfLines={1}>
-                <AppText variant="callout" style={{ fontWeight: "800" }}>{p.name}</AppText>
+                <AppText variant="callout" style={{ fontWeight: "800" }}>{p.legal || p.name}</AppText>
                 {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "400" }}>{` ${p.rankName}`}</AppText> : null}
               </AppText>
               {line2 ? (
