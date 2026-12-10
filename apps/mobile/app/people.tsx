@@ -16,7 +16,10 @@ import { dateOnly } from "@/features/format";
 import { useLayout } from "@/theme/layout";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
-import { resolveUrl } from "@/api/client";
+import { api, resolveUrl, type AssistMemberDetail } from "@/api/client";
+import { AssistEditSheet } from "@/features/assist/assist-parts";
+import { isSuperAdmin } from "@/lib/roles";
+import { flashText } from "@/ui/flash-notice";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { BottomSheet } from "@/ui/bottom-sheet";
@@ -62,6 +65,13 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const lay = useLayout();
   const [ach, setAch] = useState<Ach | null>(null);
   const [avOpen, setAvOpen] = useState(false);
+  // 超級管理員特權（杜杜龍 2026-12-10）：點別人的頭像＝幫他改基本資料（中央代改，權限由中央把關）。
+  const [editing, setEditing] = useState<AssistMemberDetail | null>(null);
+  const superAdmin = isSuperAdmin(member);
+  const openEdit = (sub: string) =>
+    void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(sub)}`)
+      .then(setEditing)
+      .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位會員的資料"));
   const [tab, setTab] = useState<"sharer" | "learn" | "lists" | "comments" | "badges">("sharer");
   // 網址列改成這個人的網址（會員編號或 speaker 臨時網址），不留 /people?name=…（杜杜龍 2026-12-06 回報網址不正確）。
   useEffect(() => {
@@ -106,8 +116,9 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
-      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} jobTitle={data.title} /> : null}
+      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} avatarA11y={superAdmin && data.sub ? `幫${data.name || "這位會員"}修改基本資料` : undefined} onAvatarPress={superAdmin && data.sub ? () => openEdit(data.sub!) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} jobTitle={data.title} /> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
+      {editing ? <AssistEditSheet member={editing} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}

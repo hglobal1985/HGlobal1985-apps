@@ -669,8 +669,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown }>(ctx.req);
-      type Change = { key: "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date"; value: string | null };
-      const keys = ["legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date"] as const;
+      type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date"; value: string | null };
+      const keys = ["job_title", "legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date"] as const;
       // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
       const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
       const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null ? [] : [{ key: body.key, value: body.value }];
@@ -679,7 +679,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       for (const r of raw as { key?: unknown; value?: unknown }[]) {
         const key = keys.find((k) => k === r?.key);
         if (!key) return fail(400, "invalid_field", "不能修改這個欄位");
-        const v = typeof r.value === "string" ? r.value.trim().slice(0, key === "contact_email" ? 254 : 50) : r.value === null ? null : undefined;
+        const v = typeof r.value === "string" ? r.value.trim().slice(0, key === "contact_email" ? 254 : key === "job_title" ? 600 : 50) : r.value === null ? null : undefined;
         if (v === undefined) return fail(400, "invalid_value", "內容格式不正確");
         if (key === "contact_email" && v && !validEmail(v.toLowerCase())) return fail(400, "invalid_email", "Email 格式不正確");
         // 加入日期（串接指令 2026-12-07.3）：年、月、日要選齊（"YYYY-MM-DD"），全空＝清空；是不是未來、存不存在的日期由中央把關（422 原文回畫面）。

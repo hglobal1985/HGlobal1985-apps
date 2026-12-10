@@ -281,9 +281,14 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved }: { mem
           </InCol.Provider>
         </View>
         <View style={styles.row}>
-          <PickBox label="加入日期・年" value={jy} options={yearOpts} onChange={(y) => (y ? setJoin(y, jm, jd) : setJoin("", "", ""))} flex={1.1} />
-          <PickBox label="月" value={jm} options={monthOpts} onChange={(m) => setJoin(jy, m, jd)} flex={0.8} />
-          <PickBox label="日" value={jd} options={dayOpts} onChange={(d) => setJoin(jy, jm, d)} flex={1.1} />
+          {/* 加入年份（杜杜龍 2026-12-10：和會員資料面板一樣只留「年」）：沿用原本的月日，沒有就存 1 月 1 日、今年不超過今天。 */}
+          <PickBox label="加入年份" value={jy} options={yearOpts} onChange={(y) => {
+            if (!y) return setJoin("", "", "");
+            const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+            const v = `${y}-${pad2(Number(jm || 1))}-${pad2(Number(jd || 1))}`;
+            if (v > today) return set("join")(y === today.slice(0, 4) ? today : `${y}-01-01`);
+            setJoin(y, jm || "1", jd || "1");
+          }} flex={1} />
         </View>
       </View>
     </EditSheet>
