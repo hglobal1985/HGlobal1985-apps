@@ -110,3 +110,4 @@
 - 做法：名稱本身字小也沒關係；**點名稱只冒膠囊、不直接跳**，按膠囊才真的前往（按下時先 `ask.close()` 再前往）。
 - 目前用到的地方：課程清單分享者姓名旁的「認識他」（`compact-row.tsx` 的 `SharerLine`，杜杜龍 2026-12-06 原始設計）、留言板分享者名字旁的「認識他」（`comment-board.tsx` 的 `CommentRow`）、留言附上的影片名稱旁的「看影片」（`comment-board.tsx` 的 `LessonLink`，眼睛圖示，杜杜龍 2026-12-10 由「前往」改名，見 comments.md）。
 - **之後任何「點了名稱要先確認再跳頁」的地方一律用這個模組，不要另寫一份**（顏色、大小、自動收起秒數都在這一份）。
+- **同一顆鈕「回到頁首／往下」＋上方「留言」鈕（杜杜龍 2026-12-10）**：`useScrollTop()` 依捲動位置自動切換：往下捲超過 320＝向上箭頭（回到頁首）；還在上面、而且下面還有內容（離頁尾 80 以上）＝向下箭頭（「往下到頁尾」，`scrollToEnd`）；整頁一個畫面放得下＝不顯示。接線多了 `onContentSizeChange`、`onLayout`（`Screen` 已接；自己做捲動的頁面像「我的書櫃」也要接）。**鈕組上方的跳轉鈕**：`lib/fab-registry.ts` 的 `useRegisterJump({key,label,icon,onPress})` 登記，`ScrollTopButton` 在上下鈕正上方畫一顆**樣式完全相同**的圓鈕（白底、綠色圖示、48）；目前課程頁留言板登記「留言」（`chatbubble-ellipses-outline`，按了 `scrollToComments()` 平滑捲到留言板，完整留言頁不登記）。之後要加別的跳轉鈕一律用這個登記，不要另畫。`scrollToComments` 會挑目前看得到的那個錨點（網頁版被藏起來的上一頁不算）。

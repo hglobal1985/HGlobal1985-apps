@@ -97,7 +97,7 @@ function Page({ children, gear }: { children: React.ReactNode; gear?: () => void
   const top = useScrollTop();
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView ref={top.scrollRef} onScroll={top.onScroll} scrollEventThrottle={100} style={{ flex: 1, backgroundColor: LIB.bg }} contentContainerStyle={[styles.page, lay.large ? { maxWidth: lay.wideMax, paddingHorizontal: lay.gutter } : null]}>
+    <ScrollView ref={top.scrollRef} onScroll={top.onScroll} onContentSizeChange={top.onContentSizeChange} onLayout={top.onLayout} scrollEventThrottle={100} style={{ flex: 1, backgroundColor: LIB.bg }} contentContainerStyle={[styles.page, lay.large ? { maxWidth: lay.wideMax, paddingHorizontal: lay.gutter } : null]}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: Platform.OS === "web" ? 0 : 20 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={10} style={{ width: 44, height: 44, justifyContent: "center" }}>
           <Ionicons name="chevron-back" size={28} color={LIB.brass} />

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type ElementRef, type RefObject } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ElementRef, type RefObject } from "react";
 import { Platform, type View } from "react-native";
 
 /**
@@ -55,4 +55,46 @@ export function visibleFab(): DOMRect | "some" | null {
     if (box.width && box.height) return box;
   }
   return null;
+}
+
+/**
+ * 浮動鈕組上方的「跳轉」鈕登記處（杜杜龍 2026-12-10）：例如課程頁的留言板登記「留言」，
+ * 回到頁首／往下鈕（ui/scroll-top.tsx）的正上方就多一顆同樣樣式的圓鈕，按了跳到留言板。
+ * 頁面拿掉（元件卸載）時自動取消；同時有好幾個登記時用最後登記的那一個。
+ */
+export type FloatJump = { key: string; label: string; icon: string; onPress: () => void };
+let jumps: FloatJump[] = [];
+let jumpVer = 0;
+const jumpListeners = new Set<() => void>();
+const jumpBump = () => {
+  jumpVer++;
+  jumpListeners.forEach((l) => l());
+};
+/** 登記一顆跳轉鈕（傳 null＝這次不登記）。 */
+export function useRegisterJump(jump: FloatJump | null): void {
+  const key = jump?.key;
+  const ref = useRef(jump);
+  ref.current = jump;
+  useEffect(() => {
+    if (!jump) return;
+    const item: FloatJump = { ...jump, onPress: () => ref.current?.onPress() };
+    jumps = [...jumps, item];
+    jumpBump();
+    return () => {
+      jumps = jumps.filter((j) => j !== item);
+      jumpBump();
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** 目前要顯示的跳轉鈕（沒有＝null）。 */
+export function useFloatJump(): FloatJump | null {
+  useSyncExternalStore(
+    (l) => {
+      jumpListeners.add(l);
+      return () => jumpListeners.delete(l);
+    },
+    () => jumpVer,
+    () => jumpVer,
+  );
+  return jumps[jumps.length - 1] ?? null;
 }

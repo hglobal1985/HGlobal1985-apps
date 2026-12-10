@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useLayoutEffect, useRef, useState, type ElementRef, type ReactNode, type RefObject } from "react";
-import { Animated, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
-import { useFabVersion, visibleFab } from "@/lib/fab-registry";
+import { Animated, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import { useFabVersion, useFloatJump, visibleFab } from "@/lib/fab-registry";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 
@@ -15,12 +15,13 @@ const ALONE = space.lg + (FAB - SIZE) / 2;
  * 有＋按鈕＝疊在＋的正上方（＋的位置不動）；沒有＋（沒有權限看到）＝放在＋原本的位置。
  * 由 Screen（ui/screen.tsx）自動放，每一頁不用自己加；不用 Screen、自己做捲動的頁面用下面的 useScrollTop()。
  */
-export function ScrollTopButton({ onPress }: { onPress: () => void }) {
+export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; /** 杜杜龍 2026-12-10：同一顆鈕，捲到上面時自動變成「往下」（到頁尾），往下捲後變回「回到頁首」。 */ dir?: "up" | "down" }) {
   const { c } = useTheme();
   const ref = useRef<ElementRef<typeof View>>(null);
   const fabs = useFabVersion();
   const [pos, setPos] = useState({ right: ALONE, bottom: ALONE });
   const fade = useRef(new Animated.Value(0)).current;
+  const jump = useFloatJump();
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
   }, [fade]);
@@ -43,15 +44,27 @@ export function ScrollTopButton({ onPress }: { onPress: () => void }) {
   }, [fabs]);
   return (
     <View ref={ref} pointerEvents="box-none" style={[styles.wrap, pos]}>
-      <Animated.View style={{ opacity: fade }}>
+      <Animated.View style={{ opacity: fade, gap: space.md }}>
+        {/* 同一組的跳轉鈕（例如「留言」，杜杜龍 2026-12-10）：放在上下鈕的正上方，樣式完全一樣。 */}
+        {jump ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={jump.label}
+            hitSlop={6}
+            onPress={jump.onPress}
+            style={({ pressed }) => [styles.btn, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}
+          >
+            <Ionicons name={jump.icon as keyof typeof Ionicons.glyphMap} size={24} color={c.accent} />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="回到頁首"
+          accessibilityLabel={dir === "up" ? "回到頁首" : "往下到頁尾"}
           hitSlop={6}
           onPress={onPress}
           style={({ pressed }) => [styles.btn, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}
         >
-          <Ionicons name="arrow-up" size={26} color={c.accent} />
+          <Ionicons name={dir === "up" ? "arrow-up" : "arrow-down"} size={26} color={c.accent} />
         </Pressable>
       </Animated.View>
     </View>
@@ -64,24 +77,50 @@ const styles = StyleSheet.create({
   btn: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: 1, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 5 },
 });
 
-/** 往下捲超過多少才出現「回到頁首」鈕。 */
+/** 往下捲超過多少才變成「回到頁首」；沒超過（在上面）而且下面還有內容＝「往下」。 */
 const FAR = 320;
+/** 離頁尾還有多少以上才算「下面還有內容」。 */
+const MORE = 80;
 
 /**
- * 「回到頁首」的捲動接線（Screen 與自己做捲動的頁面共用，例如我的書櫃）：
- * 把 scrollRef、onScroll 接到 ScrollView（記得 scrollEventThrottle），button 放在包住 ScrollView 的那一層（position 相對它）。
+ * 「回到頁首／往下」的捲動接線（Screen 與自己做捲動的頁面共用，例如我的書櫃）：
+ * 把 scrollRef、onScroll、onContentSizeChange、onLayout 接到 ScrollView（記得 scrollEventThrottle），button 放在包住 ScrollView 的那一層（position 相對它）。
+ * 杜杜龍 2026-12-10：同一顆鈕兩種功能——往下捲超過 320＝向上箭頭（回到頁首）；在上面、但下面還有內容＝向下箭頭（捲到頁尾）；整頁一個畫面放得下＝不顯示。
  */
-export function useScrollTop(): { scrollRef: RefObject<ScrollViewInstance | null>; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; button: ReactNode } {
+export function useScrollTop(): {
+  scrollRef: RefObject<ScrollViewInstance | null>;
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onContentSizeChange: (w: number, h: number) => void;
+  onLayout: (e: LayoutChangeEvent) => void;
+  button: ReactNode;
+} {
   const scrollRef = useRef<ScrollViewInstance | null>(null);
-  const [far, setFar] = useState(false);
-  const farRef = useRef(false);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const v = e.nativeEvent.contentOffset.y > FAR;
-    if (v !== farRef.current) {
-      farRef.current = v;
-      setFar(v);
+  const geo = useRef({ y: 0, content: 0, view: 0 });
+  const [mode, setMode] = useState<"up" | "down" | null>(null);
+  const modeRef = useRef<"up" | "down" | null>(null);
+  const update = () => {
+    const { y, content, view } = geo.current;
+    const v = y > FAR ? "up" : view > 0 && content - view - y > MORE ? "down" : null;
+    if (v !== modeRef.current) {
+      modeRef.current = v;
+      setMode(v);
     }
   };
-  const button = far ? <ScrollTopButton onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} /> : null;
-  return { scrollRef, onScroll, button };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const n = e.nativeEvent;
+    geo.current = { y: n.contentOffset.y, content: n.contentSize?.height ?? geo.current.content, view: n.layoutMeasurement?.height ?? geo.current.view };
+    update();
+  };
+  const onContentSizeChange = (_w: number, h: number) => {
+    geo.current.content = h;
+    update();
+  };
+  const onLayout = (e: LayoutChangeEvent) => {
+    geo.current.view = e.nativeEvent.layout.height;
+    update();
+  };
+  const button = mode ? (
+    <ScrollTopButton dir={mode} onPress={() => (mode === "up" ? scrollRef.current?.scrollTo({ y: 0, animated: true }) : scrollRef.current?.scrollToEnd({ animated: true }))} />
+  ) : null;
+  return { scrollRef, onScroll, onContentSizeChange, onLayout, button };
 }

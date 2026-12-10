@@ -87,7 +87,7 @@ export function Screen({
   const gutter = { paddingHorizontal: gutterOverride ?? lay.gutter };
   const hasLead = !!(lead || hero);
   // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲一段才出現，按了捲回最上面。
-  const { scrollRef, onScroll, button: scrollTop } = useScrollTop();
+  const { scrollRef, onScroll, onContentSizeChange, onLayout: onScrollerLayout, button: scrollTop } = useScrollTop();
   return (
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
@@ -101,6 +101,8 @@ export function Screen({
     <Scroller
       scrollRef={scrollRef}
       onScroll={onScroll}
+      onContentSizeChange={onContentSizeChange}
+      onLayout={onScrollerLayout}
       scrollEventThrottle={100}
       refreshControl={refreshControl}
       style={{ flex: 1, backgroundColor: c.background }}
