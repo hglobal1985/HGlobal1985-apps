@@ -226,3 +226,26 @@
   - 第 62 項獎銜代碼：資料庫沒有存任何獎銜代碼（`group_rewards.rank` 是名次不是獎銜），不需轉換；「鑽石以上」改成用中央給的名稱（label_en「Diamond」或 label「鑽石」）找那一階再照順序往後算（`diamondIndex`），程式不寫死任何獎銜代碼、比對不轉小寫；獎銜名稱照中央的 label 顯示。
   - 第 61 項補充（2026-12-08）：除了換 Token，members/lookup、contacts/lookup 每一趟也把 Server-Timing 記進伺服器紀錄（`central-timing …`，只記毫秒數字，共用 `central-service.ts`）。
   - `INTEGRATED_VERSION` 改為 2026-12-09.11。
+
+## 花園（杜杜龍 2026-12-10，互相送花感謝；和後花園完全分開，可整包移除）
+- **入口**：交誼廳多一顆「花園」按鈕（在「後花園」右邊，7 顆按鈕；橫式弧線依顆數自動拉高，`wideLayout(..., n)`）。網址 `/flower-garden?c=課程&p=會員`。原本的後花園（`/garden`、`routes/garden.ts`、`app/garden/`）一行都沒動。
+- **範圍**：一門課程一座花園。浮島：主島（班主任、助教）、各分組島、「大家」島（沒有分組的學員）。所有登入的人都看得到每一門課程的花園（草稿課程只有該課程的班主任助教與超級管理員看得到）；上方可切換課程，預設開自己的課程（開放中的優先、最近加入的優先），沒有課程就開最熱鬧的。
+- **送花規則（全部在後端擋）**：只能感謝同一門課程的人（也可以感謝自己），別的課程的人只能看；種類＝謝謝、讚美、大力表揚（長向日葵或豌豆藤）；每人每天 5 朵（跨課程合計，刪掉的也算）、同一個人一天 1 朵（含自己）、大力表揚每週 2 次（台北時間，週一開始）；那句話選填、最多 80 字（表情符號算 1 字），輸入框下方寫「所有登入的人都看得到這句話」。
+- **刪除**：送花的人可刪自己送的；班主任、助教可移除自己課程的任何一則；超級管理員全部。先進「最近刪除」放 30 天（之後自動永久刪除），還原用一般確認，永久刪除要輸入 ok（`confirmSheet(..., true, true)`）。被班主任移除的，送花的人不能自己還原。
+- **通知**：別人送花給你＝站內通知＋推播（不寄 Email）；同一個人一天最多推播 1 次，之後只有站內通知（直接寫 `pushed=1`）。送給自己不通知。
+- **隱私**：只存會員編號（Google sub）、課程、種類、那句話、花的樣式、時間；不存任何 Amway 資料。每週備份包含 `flower_thanks`、`flower_prefs`。
+- **其他功能**：⋯ 選單＝隱藏／顯示我的花圃（別人看不到，本人和班主任助教看得到並標「已隱藏」）、最近刪除、匯出 CSV（班主任、助教、超級管理員；開頭是 = + - @ 的格子會加 ' 防止 Excel 當公式）。
+- **3D 畫面＝作者授權的 Kudos Garden 範本**（含圖形，three.js r180 MIT），放在 `apps/homework-app/public/flower-garden-3d/`（`index.html` 約 960 KB＋three.js 兩個檔）。照抄範本為主，只改：中文化、資料改接 `/api/flower-garden`（檔案中的 `58-hglobal.js` 段）、隱藏範本裡用不到的功能（Slack、AI、自己建隊伍、規則面板…）、首次導覽 4 步中文。**不要重寫範本**（杜杜龍 2026-12-10 指示）。
+  - 網頁版用 iframe 嵌入（`src/flower-garden/frame.web.tsx`），手機 App 用 `react-native-webview` 14.0.1 打開網站上的同一頁（`frame.tsx`）。沒有用 Expo DOM：範本是一整頁網頁而不是 React 元件，用 WebView 直接打開最不用改範本。
+  - 3D 頁面不碰登入憑證：要讀寫資料時把請求丟給外框代打（`src/flower-garden/bridge.ts`），只允許 `/flower-garden` 開頭、只有英數字的網址與 GET／POST／DELETE，其他一律擋下。
+  - Worker 對 `/flower-garden-3d/` 送 `x-frame-options: SAMEORIGIN`（只准同一個網站嵌入），其他網址仍是 DENY。
+  - 舊手機（4 核以下或記憶體 3 GB 以下）一開始就降畫質；畫質降到底後還是每秒不到 15 格、累積 8 秒，或裝置不支援 WebGL，就自動改用列表模式（省電模式每秒 30 格不算跑不動）。上方「3D／列表」可隨時切換，網頁會記住選擇。
+  - 改範本的方法：範本原檔＋轉換腳本（`build.py`，用字串取代的方式改範本）不在程式庫裡；要再改就直接改 `public/flower-garden-3d/index.html` 裡的對應段落。
+- **檔案**：後端 `src/routes/flower-garden.ts`、`src/flower-garden/contract.ts`（前後端共用的型別與規則，沒有相依）、`migrations/0021_flower_garden.sql`、`tests/flower-garden.test.ts`；前端 `app/flower-garden/index.tsx`、`src/flower-garden/`（page 頁面、list 列表與面板、bridge／frame 3D 外框）。
+
+### 花園：移除方法（杜杜龍若後悔，照這張清單全部拿掉就回到原本的樣子）
+1. 刪資料夾與檔案：`apps/homework-app/public/flower-garden-3d/`、`apps/homework-app/app/flower-garden/`、`apps/homework-app/src/flower-garden/`、`apps/homework-api/src/flower-garden/`、`apps/homework-api/src/routes/flower-garden.ts`、`apps/homework-api/tests/flower-garden.test.ts`。
+2. 刪掉標了「花園」「可移除」的幾行：`apps/homework-api/src/api.ts`（import 那一行）、`apps/homework-api/src/weekly-backup.ts`（`flower_thanks`、`flower_prefs` 兩行）、`apps/homework-api/src/index.ts`（`x-frame-options` SAMEORIGIN 那兩行）、`apps/homework-app/src/farm/ada-hall.tsx`（`HallKey` 的 `"flowers"`、按鈕那一行、`press` 裡 `/flower-garden` 那一行）、`apps/homework-app/src/farm/hall-icons.tsx`（`flowers` 圖示）、`apps/homework-app/src/farm/ada-dock.tsx`（三處 `flower-garden`）、`eslint.config.mjs`（忽略 `flower-garden-3d` 那一段）。
+3. `apps/homework-app/package.json` 拿掉 `react-native-webview`，執行 `npm install`。
+4. 交誼廳排版的 `wideLayout(..., n)` 與測試可以留著（6 顆時數字和原本完全一樣）。
+5. 資料表：新增一個 migration（下一個編號）寫 `DROP TABLE IF EXISTS flower_thanks; DROP TABLE IF EXISTS flower_prefs;`（會刪掉所有感謝資料，先問杜杜龍）。通知表裡已送出的花園通知可以留著（點了只會回到交誼廳）。

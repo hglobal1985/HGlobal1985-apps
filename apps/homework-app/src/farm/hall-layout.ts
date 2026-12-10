@@ -61,7 +61,7 @@ export function portraitButton(L: ReturnType<typeof portraitLayout>, i: number, 
 }
 
 /** 橫式版面（設計座標）。w×h＝視窗像素，insetTop／insetBottom＝安全區（像素）。 */
-export function wideLayout(w: number, h: number, u: number, insetTop = 0, insetBottom = 0) {
+export function wideLayout(w: number, h: number, u: number, insetTop = 0, insetBottom = 0, n = 6) {
   const dw = w / u;
   const dh = h / u;
   const sz = 34; // 彩旗串每面旗的寬度
@@ -69,11 +69,15 @@ export function wideLayout(w: number, h: number, u: number, insetTop = 0, insetB
   // 左側：「我要交作業」大圓鈕靠左、上下置中，六顆功能鈕沿右側半橢圓弧環繞（直式彩虹弧轉 90 度）
   const areaTop = barTopY + 64; // 左上資訊卡與信箱的下緣
   const areaBot = dh - 8 - insetBottom / u;
-  const kc = clamp((areaBot - areaTop) / 4.24 / 72, 0.62, 0.85); // 按鈕縮放：只用來讓 6 顆放得下（矮的視窗縮小）
+  // 弧線高度倍數：中間相鄰兩顆的上下間距維持 1.05 顆按鈕高（6 顆＝1.7；按鈕變多就把弧拉高，2026-12-10 加「花園」成 7 顆時改成依顆數計算）
+  const gap = n % 2 ? Math.sin(Math.PI / (n - 1)) : 2 * Math.sin(Math.PI / (2 * (n - 1)));
+  const kArc = n === 6 ? 1.7 : 1.05 / gap;
+  const kc = clamp((areaBot - areaTop) / (2 * kArc + 0.84) / 72, 0.62, 0.85); // 按鈕縮放：只用來讓全部按鈕放得下（矮的視窗縮小）
   const hubR = 44 * kc;
   const hubX = Math.max(52, 8 + hubR + 6);
   const hubY = (areaTop + areaBot) / 2;
-  const arcRy = Math.min(1.7 * 72 * kc, (areaBot - areaTop - 72 * kc) / 2);
+  // 7 顆以上：弧拉得比較高，最下面那顆的標籤（按鈕下緣 46×kc）也要留在畫面內，所以多扣一點
+  const arcRy = Math.min(kArc * 72 * kc, (areaBot - areaTop - (n === 6 ? 72 : 82) * kc) / 2);
   const arcRx = Math.min(140, arcRy * 1.3);
   const leftW = Math.round(hubX + arcRx + 32 * kc + 12); // 左側功能區的寬度：四大基石放在它的右邊
   // 國名＋安麗官網放在最左邊 FREEDOM 展板的正上方，被選中的國旗在國名正上方
