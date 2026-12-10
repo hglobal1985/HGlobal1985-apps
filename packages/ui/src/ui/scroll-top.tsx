@@ -6,6 +6,14 @@ import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 
 const SIZE = 48;
+/** 沒有滑動多久後變半透明（杜杜龍 2026-12-10：2 秒），以及半透明的程度。 */
+const IDLE_MS = 2000;
+const IDLE_OPACITY = 0.35;
+/** 頁面滑動時通知浮動鈕「醒來」（useScrollTop 的 onScroll 呼叫；不經過 React 重畫，滑動不會變慢）。 */
+const wakers = new Set<() => void>();
+function wakeFloats() {
+  wakers.forEach((w) => w());
+}
 /** 右下角＋按鈕的大小與位置（features/course-edit/add-material-fab.tsx：直徑 60、離右下各 space.lg）。 */
 const FAB = 60;
 const ALONE = space.lg + (FAB - SIZE) / 2;
@@ -13,6 +21,7 @@ const ALONE = space.lg + (FAB - SIZE) / 2;
 /**
  * 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10）：頁面往下捲一段後出現在右下角，按一下捲回最上面（封面）。
  * 有＋按鈕＝疊在＋的正上方（＋的位置不動）；沒有＋（沒有權限看到）＝放在＋原本的位置。
+ * 2 秒沒有滑動、也沒有按，整組（含「留言」鈕）變半透明，滑動或按到就立刻恢復（杜杜龍 2026-12-10）。
  * 由 Screen（ui/screen.tsx）自動放，每一頁不用自己加；不用 Screen、自己做捲動的頁面用下面的 useScrollTop()。
  */
 export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; /** 杜杜龍 2026-12-10：同一顆鈕，捲到上面時自動變成「往下」（到頁尾），往下捲後變回「回到頁首」。 */ dir?: "up" | "down" }) {
@@ -32,6 +41,33 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
   }, [fade]);
+  // 杜杜龍 2026-12-10：2 秒沒滑動也沒按就變半透明（不擋內容），一滑動或按下立刻恢復。
+  const idle = useRef(new Animated.Value(1)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dimmed = useRef(false);
+  useEffect(() => {
+    const native = Platform.OS !== "web";
+    const arm = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        dimmed.current = true;
+        Animated.timing(idle, { toValue: IDLE_OPACITY, duration: 300, useNativeDriver: native }).start();
+      }, IDLE_MS);
+    };
+    const wake = () => {
+      if (dimmed.current) {
+        dimmed.current = false;
+        Animated.timing(idle, { toValue: 1, duration: 120, useNativeDriver: native }).start();
+      }
+      arm();
+    };
+    wakers.add(wake);
+    arm();
+    return () => {
+      wakers.delete(wake);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [idle]);
   useLayoutEffect(() => {
     const place = () => {
       const fab = visibleFab();
@@ -51,7 +87,7 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
   }, [fabs]);
   return (
     <View ref={ref} pointerEvents="box-none" style={[styles.wrap, pos]}>
-      <Animated.View style={{ opacity: fade, gap: space.md }}>
+      <Animated.View style={{ opacity: Animated.multiply(fade, idle), gap: space.md }} onTouchStart={wakeFloats} {...(Platform.OS === "web" ? { onPointerEnter: wakeFloats } : {})}>
         {/* 同一組的跳轉鈕（例如「留言」，杜杜龍 2026-12-10）：放在上下鈕的正上方，樣式完全一樣。 */}
         {jump ? (
           <Pressable
@@ -117,6 +153,7 @@ export function useScrollTop(): {
     const n = e.nativeEvent;
     geo.current = { y: n.contentOffset.y, content: n.contentSize?.height ?? geo.current.content, view: n.layoutMeasurement?.height ?? geo.current.view };
     update();
+    wakeFloats();
   };
   const onContentSizeChange = (_w: number, h: number) => {
     geo.current.content = h;
