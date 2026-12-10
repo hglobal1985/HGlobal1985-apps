@@ -89,3 +89,27 @@ test("套裝課程：章節可以排進區塊（整份順序一起送）；新�
   d = (await call<CourseDetail>("GET", `/courses/${id}`, token)).data;
   assert.ok(idx("區塊甲") < idx("新章節"), "章節移進區塊");
 });
+
+test("影片教材（章節）的主題：每個區塊各一個（杜杜龍 2026-12-10，原本整門課一個）", async () => {
+  const { call } = setup();
+  const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
+  const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "章節主題分區塊", hostUnit: "寰宇總部" });
+  const id = made.data.id;
+  const add = async (body: object) => (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, body)).data;
+  await add({ title: "區塊一", kind: "section" });
+  await add({ title: "區塊二", kind: "section" });
+  await add({ title: "C1", kind: "chapter" });
+  await add({ title: "C2", kind: "chapter" });
+  let d = await add({ title: "C3", kind: "chapter" });
+  const idOf = (t: string) => d.lessons.find((l) => l.title === t)!.id;
+  // 排成：區塊一（C1、C3）、區塊二（C2）
+  const order = ["區塊一", "C1", "C3", "區塊二", "C2"].map(idOf);
+  const rest = d.lessons.filter((l) => !l.full && !order.includes(l.id)).map((l) => l.id);
+  assert.equal((await call("POST", `/admin/courses/${id}/lessons/order?lite=1`, token, { ids: [...rest, ...order] })).status, 200);
+  const marked = async () => (await call<CourseDetail>("GET", `/courses/${id}`, token)).data.lessons.filter((l) => l.isSpeaker).map((l) => l.title).sort();
+  assert.equal((await call("PATCH", `/admin/lessons/${idOf("C1")}`, token, { isSpeaker: true })).status, 200);
+  assert.equal((await call("PATCH", `/admin/lessons/${idOf("C2")}`, token, { isSpeaker: true })).status, 200);
+  assert.deepEqual(await marked(), ["C1", "C2"], "不同區塊可以各有一個主題");
+  await call("PATCH", `/admin/lessons/${idOf("C3")}`, token, { isSpeaker: true });
+  assert.deepEqual(await marked(), ["C2", "C3"], "同一個區塊勾新的，舊的自動取消");
+});
