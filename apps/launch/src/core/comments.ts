@@ -2,7 +2,7 @@
  * 課程留言板升級（杜杜龍 2026-12-10）：回覆、編輯、刪除權限、@ 標記分享者與通知、留言者頭像＋獎銜＋中心。
  * 列出留言、新增留言的路由在 routes/courses.ts；這裡放共用的判斷，keywords.ts 的 listComments 也用這裡的補資料。
  */
-import { lookupCenterLabels, lookupSharerRank, prefetchMemberFields } from "../central.ts";
+import { lookupCenterLabels, lookupSharerRank, prefetchMemberFields, restyleRank, viewerBadgeLookup } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, fail, notify } from "./base.ts";
 import type { RankBadgeArt } from "../contract.ts";
@@ -103,7 +103,9 @@ export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): P
   const needRank = members;
   if (!needRank.length || !secret) return out;
   const [centers] = await Promise.all([others.length ? lookupCenterLabels(secret, others).catch(() => new Map<string, string>()) : new Map<string, string>(), prefetchMemberFields(secret, needRank, ["rank"]).catch(() => undefined)]);
-  const ranks = await Promise.all(needRank.map(async (sub) => [sub, await lookupSharerRank(secret, sub).catch(() => null)] as const));
+  // 獎章樣式只有自己看得到（串接指令 2026-12-09.13；杜杜龍 2026-12-10 回報留言板沒跟著設定頁換款式）：別人的獎章換成「看的人」自己選的那一套。
+  const viewer = s?.kind === "central" ? await viewerBadgeLookup(s.token, s.sub).catch(() => null) : null;
+  const ranks = await Promise.all(needRank.map(async (sub) => [sub, restyleRank(await lookupSharerRank(secret, sub).catch(() => null), viewer)] as const));
   for (const [sub, r] of ranks) out.set(sub, { rank: r?.rankLabel || out.get(sub)?.rank || "", center: sub === s?.sub ? (out.get(sub)?.center ?? "") : (centers.get(sub) ?? ""), badge: r?.rankBadge ?? null, badgeArt: r?.rankBadgeArt ?? null });
   return out;
 }
