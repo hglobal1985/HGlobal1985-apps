@@ -232,10 +232,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         sharerPhotos(ctx.db, [...people.keys()]),
         autoSharerInfo(ctx.db, ctx.env, [...subOf.keys()].map((k) => people.get(k)!.name), 100).catch(() => new Map<string, { rankName: string; title: string }>()),
         subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
-        subs.length ? ctx.db.prepare(`SELECT sub, avatar FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string }>() : { results: [] as { sub: string; avatar: string }[] },
+        subs.length ? ctx.db.prepare(`SELECT sub, avatar, name FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string; name: string }>() : { results: [] as { sub: string; avatar: string; name: string }[] },
       ]);
       // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 100 位、一次整批查，只放記憶體）。
       const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
+      const nickOf = new Map(profiles.results.filter((p) => p.name).map((p) => [p.sub, p.name]));
       const needAv = subs.filter((x) => !avatar.has(x) && [...subOf].some(([k, v]) => v === x && !photos.has(k))).slice(0, 100);
       await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
@@ -250,6 +251,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         return {
           key: k,
           name: e.name,
+          ...(sub && nickOf.get(sub) && nickOf.get(sub) !== e.name ? { nick: nickOf.get(sub) } : {}),
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
           photoUrls: photos.get(k)?.urls ?? (sub && avatar.get(sub) ? [avatar.get(sub)!] : []),
           rankName,
