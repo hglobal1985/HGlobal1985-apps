@@ -1,3 +1,4 @@
+import { SelfInfoCard } from "@/features/me/self-info-card";
 import { useFocusEffect } from "expo-router";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
@@ -5,7 +6,6 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, HQ_UNIT, type Announcement, type CourseSummary } from "@/api/client";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
-import { MemberHeader } from "@/features/member-header";
 import { useProfileGate } from "@/features/profile-gate";
 import { HOME_INFO_SPACE, HomeRail } from "@/features/courses/home-rail";
 import { collapseSeries } from "@/features/courses/sort";
@@ -112,7 +112,7 @@ function HomeScreen() {
           <BrandTitle scale={k} />
           {member ? (
             <View style={landscape ? { flex: 1, maxWidth: 560 } : { width: "100%", alignItems: "center" }}>
-              <MemberHeader member={member} scale={k} onPress={member.demo ? undefined : gate.open} editAvatar />
+              <SelfInfoCard member={member} scale={k} onPress={member.demo ? undefined : gate.open} editAvatar />
             </View>
           ) : null}
         </View>

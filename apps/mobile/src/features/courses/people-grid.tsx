@@ -1,3 +1,4 @@
+import { splitTitles, useRotating } from "@/lib/rotate";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -91,7 +92,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
               </AppText>
               {line2 ? (
                 <AppText variant="caption" tone="muted" numberOfLines={2}>
-                  {line2}
+                  <RotatingLine2 title={p.title} seniority={seniorityText(p.joinDate)} />
                 </AppText>
               ) : null}
               {line3 ? (
@@ -109,4 +110,10 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       <ListPager {...pg} />
     </View>
   );
+}
+
+/** 人物清單第二行＝職稱＋年資；多個職稱 1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）。 */
+function RotatingLine2({ title, seniority }: { title: string; seniority: string }) {
+  const t = useRotating(splitTitles(title));
+  return <>{[t, seniority].filter(Boolean).join(" ")}</>;
 }
