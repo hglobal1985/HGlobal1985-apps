@@ -291,7 +291,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       ) : null}
       {edit ? (
         <EditSheet title="編輯留言" onClose={() => setEdit(null)} onSave={() => void saveEdit()} dirty={edit.text.trim() !== edit.cm.body.trim()} busy={busy}>
-          <Composer autoFocus noSend value={edit.text} onChange={(t) => setEdit({ ...edit, text: t })} busy={busy} placeholder="留言內容（輸入 @ 可標記分享者）" />
+          <Composer autoFocus noSend known={edit.cm.mentions} value={edit.text} onChange={(t) => setEdit({ ...edit, text: t })} busy={busy} placeholder="留言內容（輸入 @ 可標記分享者）" />
         </EditSheet>
       ) : null}
     </View>
@@ -431,6 +431,9 @@ function Act({ label, a11y, danger, onPress }: { label: string; a11y?: string; d
 /** 留言內容：「@名字」標成綠色粗體，點了到那位分享者的個人頁。 */
 function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   const { c } = useTheme();
+  // 點「@名字」不直接跳頁（杜杜龍 2026-12-10：避免誤觸離開畫面）：先在留言下面冒「認識他」膠囊（AskChip），按了才到那位分享者的個人頁。
+  const ask = useAskChip();
+  const [who, setWho] = useState("");
   const names = [...new Set(cm.mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length);
   if (!names.length)
     return (
@@ -439,18 +442,31 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
       </AppText>
     );
   const parts = cm.body.split(new RegExp(`([@＠](?:${names.map(escapeRe).join("|")}))`, "g"));
+  const tap = (name: string) => {
+    if (ask.open && who === name) return ask.close();
+    setWho(name);
+    if (!ask.open) ask.toggle();
+  };
   return (
-    <AppText variant="callout" numberOfLines={lines}>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? (
-          <Text key={i} accessibilityRole="link" onPress={() => router.push(`/people?name=${encodeURIComponent(p.slice(1))}`)} style={{ color: c.accentText, fontWeight: "800" }}>
-            {p}
-          </Text>
-        ) : (
-          p
-        ),
-      )}
-    </AppText>
+    <View>
+      <AppText variant="callout" numberOfLines={lines}>
+        {parts.map((p, i) =>
+          i % 2 === 1 ? (
+            <Text key={i} accessibilityRole="button" accessibilityLabel={`${p.slice(1)}，點一下顯示「認識他」`} onPress={() => tap(p.slice(1))} style={{ color: c.accentText, fontWeight: "800" }}>
+              {p}
+            </Text>
+          ) : (
+            p
+          ),
+        )}
+      </AppText>
+      {ask.open && who ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>{`@${who}`}</AppText>
+          <AskChip icon="eye-outline" label="認識他" a11y={`認識${who}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who)}`); }} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -470,31 +486,58 @@ function Avatar({ uri, name, size }: { uri?: string; name: string; size: number 
 }
 
 /** 輸入框＋送出鈕；打到「@字」時下面跳出分享者名字可以點選。 */
-function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean }) {
+function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend, known }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean; /** 已經確認過的標記名字（編輯留言時＝原本標記到的）。 */ known?: string[] }) {
   const { c } = useTheme();
   const [h, setH] = useState(INPUT_MIN);
+  // 已確認的標記（從下面的名字膠囊點選過的）：輸入框裡的「@名字」也用留言裡同一個綠色（杜杜龍 2026-12-10）。
+  const [picked, setPicked] = useState<string[]>(known ?? []);
+  const [scrollY, setScrollY] = useState(0);
+  const marks = [...new Set(picked)].filter((n) => value.includes(`@${n}`) || value.includes(`＠${n}`)).sort((a, b) => b.length - a.length);
+  const overlay = Platform.OS === "web" && marks.length > 0;
   useEffect(() => {
     if (!value) setH(INPUT_MIN);
   }, [value]);
   const q = /[@＠]([^\s@＠]{0,20})$/.exec(value)?.[1] ?? null;
   const hints = useMentionHints(q);
-  const pick = (name: string) => onChange(value.replace(/[@＠][^\s@＠]{0,20}$/, `@${name} `));
+  const pick = (name: string) => {
+    setPicked((p) => (p.includes(name) ? p : [...p, name]));
+    onChange(value.replace(/[@＠][^\s@＠]{0,20}$/, `@${name} `));
+  };
   const can = !busy && !!value.trim();
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.composer}>
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder={placeholder}
-          placeholderTextColor={c.textMuted}
-          accessibilityLabel={placeholder}
-          multiline
-          autoFocus={autoFocus}
-          maxLength={500}
-          onContentSizeChange={(e) => setH(Math.max(INPUT_MIN, Math.min(noSend ? 260 : 140, Math.ceil(e.nativeEvent.contentSize.height))))}
-          style={[styles.input, typo.callout, { height: h, color: c.text, borderColor: c.border, backgroundColor: c.background }]}
-        />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {overlay ? (
+            // 網頁：輸入框的字設成透明（游標照常），底下疊一層一模一樣排版的文字，把已確認的「@名字」上綠色；輸入框捲動時跟著捲。
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.input, { borderColor: "transparent", overflow: "hidden", backgroundColor: c.background }]}>
+              <Text style={[typo.callout, { color: c.text, transform: [{ translateY: -scrollY }] }, WRAP_LIKE_INPUT]}>
+                {value.split(new RegExp(`([@＠](?:${marks.map(escapeRe).join("|")}))`, "g")).map((p, i) =>
+                  i % 2 === 1 ? (
+                    <Text key={i} style={{ color: c.accentText }}>
+                      {p}
+                    </Text>
+                  ) : (
+                    p
+                  ),
+                )}
+              </Text>
+            </View>
+          ) : null}
+          <TextInput
+            value={value}
+            onChangeText={onChange}
+            placeholder={placeholder}
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel={placeholder}
+            multiline
+            autoFocus={autoFocus}
+            maxLength={500}
+            onScroll={(e) => setScrollY(e.nativeEvent.contentOffset?.y ?? 0)}
+            onContentSizeChange={(e) => setH(Math.max(INPUT_MIN, Math.min(noSend ? 260 : 140, Math.ceil(e.nativeEvent.contentSize.height) + 2)))}
+            style={[styles.input, typo.callout, { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: h, color: c.text, borderColor: c.border, backgroundColor: c.background }, overlay ? ({ color: "transparent", caretColor: c.text, backgroundColor: "transparent" } as object) : null]}
+          />
+        </View>
         {noSend ? null : (
           <Pressable accessibilityRole="button" accessibilityLabel="送出留言" disabled={!can} onPress={onSend} style={[styles.send, { backgroundColor: c.accent, opacity: can ? 1 : 0.4 }]}>
             <Ionicons name="send" size={18} color={c.textOnAccent} />
@@ -566,6 +609,9 @@ function ago(iso: string): string {
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 疊在輸入框底下的文字，折行方式和網頁輸入框（textarea）一樣。 */
+const WRAP_LIKE_INPUT = { whiteSpace: "pre-wrap", overflowWrap: "break-word", wordBreak: "break-word" } as unknown as object;
 
 const styles = StyleSheet.create({
   like: { flexDirection: "row", alignItems: "center", gap: 3 },
