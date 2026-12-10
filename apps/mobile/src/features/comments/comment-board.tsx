@@ -27,7 +27,7 @@ import { usePlayer } from "@/features/player/use-player";
  *  - 編輯：只有本人；刪除：本人、這門課主辦中心的中心卡管理員、超級管理員（後端給 canEdit／canDelete）。
  *  - 檢舉、封鎖（商店規範）、管理員隱藏放在「⋯」選單。
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
- * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），輸入框下方自動用小字帶出那一堂的名稱，送出時一起存（不提供 ✕ 移除）；
+ * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），送出時自動一起存那一堂（輸入框下方不顯示「附上影片」字樣，杜杜龍 2026-12-10）；
  * 留言的「X 分鐘前」上面用同樣大小的小字顯示那一堂，點名稱旁邊冒出「看影片」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
  * 訪客（杜杜龍 2026-12-10「全站頁面的留言板全開放，訪客也可以留言，不需審查」）：沒登入也看得到、可以留言與回覆，稱呼選填（記在這台裝置，不填＝「訪客」），
  * 名字後面標「（訪客）」；自己的留言可以編輯、刪除（靠 api/client.ts 的訪客編號認人）；檢舉、封鎖要登入，所以訪客不顯示「⋯」。
@@ -217,7 +217,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
             style={[styles.nameInput, typo.callout, { color: c.text, borderColor: c.border, backgroundColor: c.background }]}
           />
         )}
-        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" attach={attach} onSend={async () => void ((await send(text)) && setText(""))} />
+        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
         {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
         {list && !threads.length ? (
           <AppText variant="callout" tone="muted">
@@ -238,7 +238,6 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
                       onChange={(t) => setReply({ ...reply, text: t })}
                       busy={busy}
                       placeholder={`回覆 ${reply.to.authorName}…`}
-                      attach={attach}
                       onSend={async () => void ((await send(reply.text, reply.to.id)) && setReply(null))}
                       onCancel={() => setReply(null)}
                     />
@@ -415,7 +414,7 @@ function Avatar({ uri, name, size }: { uri?: string; name: string; size: number 
 }
 
 /** 輸入框＋送出鈕；打到「@字」時下面跳出分享者名字可以點選。 */
-function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend, attach }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean; /** 送出時一起附上的影片（小字顯示，不提供移除）。 */ attach?: { title: string } | null }) {
+function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFocus, noSend }: { value: string; onChange: (v: string) => void; onSend?: () => void; onCancel?: () => void; busy: boolean; placeholder: string; autoFocus?: boolean; noSend?: boolean }) {
   const { c } = useTheme();
   const [h, setH] = useState(INPUT_MIN);
   useEffect(() => {
@@ -446,14 +445,6 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
           </Pressable>
         )}
       </View>
-      {attach ? (
-        <View style={styles.lessonLine}>
-          <Ionicons name="play-circle" size={13} color={c.textMuted} />
-          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {`附上影片：${attach.title}`}
-          </AppText>
-        </View>
-      ) : null}
       {hints.length ? (
         <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {hints.map((n) => (
