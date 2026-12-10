@@ -158,13 +158,23 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
       {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）。 */}
-      <View style={{ flexDirection: "row", flexShrink: 0 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
       <AppText variant="callout" tone="muted" style={[styles.metaText, { marginRight: 4 }]}>
         ·
       </AppText>
+      {head ? (
+        <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
+          {head}
+        </AppText>
+      ) : null}
+      {/* 「認識他」緊貼在名字右邊（杜杜龍 2026-12-10）：獎銜、職稱往後排，放不下時職稱縮小或「…」。 */}
+      {ask.open ? (
+        <View style={{ marginLeft: 4, marginRight: 2, flexShrink: 0, justifyContent: "center" }}>
+          <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+        </View>
+      ) : null}
       <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
-        {head}
-        {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
+        {x.rank ? `${x.name && !ask.open ? "·" : ""}${x.rank}` : ""}
         {title ? "·" : ""}
       </AppText>
       </View>
@@ -179,11 +189,6 @@ function SharerLine({ x }: { x: { name: string; rank: string; title: string } })
               {title}
             </AppText>
           </View>
-        </View>
-      ) : null}
-      {ask.open ? (
-        <View style={{ marginLeft: 6, flexShrink: 0 }}>
-          <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
         </View>
       ) : null}
     </View>
