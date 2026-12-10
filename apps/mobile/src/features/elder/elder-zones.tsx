@@ -39,7 +39,7 @@ export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", ic
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
 
 /** 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，至尊首頁最上面的金黃色皇冠卡；點開是他分享過的課程（每門課各一列、同系列不合併）。顏色與超派模式 success-path.tsx 的 GOLD 同色。 */
-export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的上台", icon: "crown", unit: "門課" };
+export const ELDER_SUCCESS_ZONE: ElderZoneDef = { id: "success", label: "我的上台", icon: "crown", unit: "項教材" }; // 數量＝自己上台的教材堂數（杜杜龍 2026-12-10，原本是門課）
 
 const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: string } | null>> = {
   hglobal: { light: null, dark: null }, // 用主題的淡綠

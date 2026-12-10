@@ -11,7 +11,7 @@ import { CardCount } from "@/ui/card-count";
 import { trackUsage } from "@/lib/usage";
 import { ZoneBand } from "./courses-view";
 import { toggleZone, useOpenZone } from "./zone-accordion";
-import { successHref, type SuccessCourse } from "./share-mark";
+import { stageLessonCount, successHref, type SuccessCourse } from "./share-mark";
 import { ribbonsFor } from "./ribbons";
 import { TileCover } from "./series-tile";
 import { MaterialsSheet } from "./series-sheet";
@@ -37,7 +37,8 @@ export function SuccessPath({ width }: { width: number }) {
   if (!member || !courses.length) return null;
   return (
     <>
-      <ZoneBand success text="我的上台" count={courses.length} folded={folded} onFold={() => toggleZone("success")} />
+      {/* 標題數字＝上台的教材堂數加總（和其他專區一樣是卡片數字的加總，杜杜龍 2026-12-10）。 */}
+      <ZoneBand success text="我的上台" count={courses.reduce((n, x) => n + stageLessonCount(x), 0)} folded={folded} onFold={() => toggleZone("success")} />
       {folded ? null : courses.map((course) => <SuccessTile key={course.id} course={course} width={width} />)}
     </>
   );
@@ -69,7 +70,7 @@ function SuccessTile({ course, width }: { course: CourseSummary & SuccessCourse;
         <TileCover rep={course} width={width} height={height} flat={false} inSeries={false} title={course.title} />
         {ribbons.left ? <CornerRibbon label={ribbons.left.label} bg={ribbons.left.bg} fg={ribbons.left.fg} side="left" scale={0.8} /> : null}
         {ribbons.right ? <CornerRibbon label={ribbons.right.label} bg={ribbons.right.bg} fg={ribbons.right.fg} side="right" scale={0.8} /> : null}
-        <CardCount count={course.materialCount} />
+        <CardCount count={stageLessonCount(course)} /* 這門課自己上台的堂數，不是整門課的教材數（杜杜龍 2026-12-10） */ />
       </Pressable>
     </View>
   );
