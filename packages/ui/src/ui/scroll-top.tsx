@@ -8,7 +8,7 @@ import { space } from "@/theme/tokens";
 const SIZE = 48;
 /** 沒有滑動多久後變半透明（杜杜龍 2026-12-10：2 秒），以及半透明的程度。 */
 const IDLE_MS = 2000;
-const IDLE_OPACITY = 0.35;
+const IDLE_OPACITY = 0.15; // 杜杜龍 2026-12-10 由 35% 改 15%
 /** 頁面滑動時通知浮動鈕「醒來」（useScrollTop 的 onScroll 呼叫；不經過 React 重畫，滑動不會變慢）。 */
 const wakers = new Set<() => void>();
 function wakeFloats() {
