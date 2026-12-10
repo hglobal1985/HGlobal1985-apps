@@ -426,6 +426,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       if (!row) return { ok: false };
       if (row.hk) await bumpView(ctx.db, "center", row.hk);
       if (row.series?.trim()) await bumpView(ctx.db, "series", row.series.trim());
+      // 有登入：記下這位會員最近一次打開這門課的時間（「學習中」依最近一次開啟排序，杜杜龍 2026-12-10）。
+      if (ctx.session) await ctx.db.prepare("INSERT INTO course_opens (member_sub, course_id) VALUES (?, ?) ON CONFLICT(member_sub, course_id) DO UPDATE SET opened_at = excluded.opened_at").bind(ctx.session.sub, id).run();
       // 課程／清單自己頁面的點閱（封面統一顯示；杜杜龍 2026-11-18）。
       return { ok: true, total: VIEW_BASE + (await bumpView(ctx.db, "course", id)) };
     },

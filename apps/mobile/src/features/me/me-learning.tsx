@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
+import { byRecentOpen } from "@/lib/course-opens";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { CourseSummary } from "@/api/client";
@@ -32,8 +33,8 @@ export function useMyLearning() {
   const inLearning = (c: CourseSummary) => !c.isList && (c.enrollment === "opened" || c.started) && !c.hiddenFromLearning;
   const enrolled = useMemo(() => (data ?? []).filter((c) => inLearning(c) || c.enrollment === "pending"), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = data ?? [];
-  const byRecent = (a: CourseSummary, b: CourseSummary) => (b.lastLearnedAt ?? "").localeCompare(a.lastLearnedAt ?? "");
-  const mine = shown.filter(inLearning).sort(byRecent);
+  // 最近一次開啟的排最前面（打開課程頁也算，杜杜龍 2026-12-10）。
+  const mine = shown.filter(inLearning).sort(byRecentOpen);
   const all = (data ?? []).filter(inLearning);
   const isAdmin = member?.role === "admin";
   // 看完的每一堂：最新看完的排最上面（和列表綠勾勾同一份資料）。
