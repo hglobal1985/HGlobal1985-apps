@@ -5,6 +5,9 @@ import { saveAlbumPos, setAlbumDirect } from "./album-memory";
 /** 第五大分類的名稱（杜杜龍 2026-12-11「相簿」改名「檔案與相簿」：除了照片，也放 Line儲存櫃的影片、連結、檔案）。課程首頁色帶、至尊大卡、頁面標題、上一層名稱都讀這一份。 */
 export const ALBUM_ZONE_NAME = "檔案與相簿";
 
+/** 資料夾的網址（杜杜龍 2026-12-11：每一層都有自己的網址名稱，繼承上一層）：/album/上一層…/這一層；path＝伺服器給的路徑（AlbumFolder.path、類別的 path）。 */
+export const albumUrl = (path?: string | null): string => `/album${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
+
 /**
  * 相簿資料夾編號（和後端 albumsIndex 同一套）：center:<中心鍵>:<edm|cover>、schedule:<中心鍵>、series:<系列>、course:<課程編號>。
  * 中心鍵＝名稱正規化（同 central.ts 的 centerKey）。

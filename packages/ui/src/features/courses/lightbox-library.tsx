@@ -17,7 +17,9 @@ import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
 import { albumDirect, onAlbumBump, onNewAlbum, onNewRecipe, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
-import { ALBUM_ZONE_NAME } from "@/lib/album-open";
+import { ALBUM_ZONE_NAME, albumUrl } from "@/lib/album-open";
+import { showUrlAlias } from "@/lib/url-alias";
+import { UrlNameSheet } from "@/features/locker/url-sheet";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
@@ -336,7 +338,6 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   useEffect(() => onAlbumBump(() => void reloadRef.current()), []);
 
   // 上方工具列（TopBar）：右側「設定」鈕（超級管理員）——相簿首頁／類別＝全部相簿的上傳權限；打開資料夾＝這個資料夾的資訊與權限。返回鍵＝退一層（資料夾 → 類別 → 首頁；已在首頁回傳 false，交給相簿看圖離開頁面）。
-  useHeaderSlot(1, admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" && view?.folder.kind !== "locker" ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null);
   usePageBack(() => {
     // 從中心卡的連結直接開這個資料夾：返回＝回到真正的上一頁（album-memory.ts 的 albumDirect，杜杜龍 2026-12-09）。
     if (view && !(hasSubs && sub !== null) && albumDirect() === view.folder.id) return false;
@@ -368,6 +369,27 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
     if (ready && data && !busy) saveAlbumPos({ group: cur?.id ?? null, folder: view?.folder.id ?? null, photo: null, mode: "library" });
   }, [ready, busy, cur?.id, view?.folder.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 每一層的網址（杜杜龍 2026-12-11）：網址＝/album/上一層…/這一層；超級管理員可以按「網址」自訂這一層的名稱。
+  // 會員的儲存櫃（locker）由儲存櫃畫面自己顯示網址與設定，這裡不處理。
+  const urlNode = view ? (view.folder.kind === "locker" || !view.folder.path ? null : { target: view.folder.id, path: view.folder.path, name: folderName(view.folder) }) : cur?.path ? { target: `group:${cur.id}`, path: cur.path, name: cur.label } : inRecipe && data?.recipePath ? { target: "group:recipe", path: data.recipePath, name: "食譜" } : null;
+  const herePath = view ? (view.folder.kind === "locker" ? null : (view.folder.path ?? null)) : (urlNode?.path ?? "");
+  useEffect(() => {
+    // 網址列顯示目前這一層的網址（導覽套件記的仍是 /album，見 lib/url-alias.ts）；還原上次位置完成前不動。
+    if (!ready || !data || busy || herePath === null) return;
+    if (typeof window !== "undefined" && window.location?.pathname?.startsWith("/album")) showUrlAlias(albumUrl(herePath));
+  }, [ready, !!data, busy, herePath]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [urlSheet, setUrlSheet] = useState(false);
+  const showSettings = admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" && view?.folder.kind !== "locker";
+  const showUrl = !!data?.canEditUrl && !!urlNode;
+  useHeaderSlot(
+    1,
+    showSettings || showUrl ? (
+      <>
+        {showUrl ? <TopBarButton label="網址" accessibilityLabel="這一層的網址名稱" iconName="link-outline" onPress={() => setUrlSheet(true)} /> : null}
+        {showSettings ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null}
+      </>
+    ) : null,
+  );
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: ink.bg }]} pointerEvents="auto">
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
@@ -392,7 +414,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         ) : view && view.folder.kind === "locker" && !(scope === "all" && key) ? (
           // Line儲存櫃：某位會員的資料夾——用儲存櫃自己的畫面（資料夾、照片／影片／連結／檔案分類；上傳走右下角＋）。
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}>
-            <LockerBody key={view.folder.key} owner={view.folder.key} query={scope === "page" ? key : ""} />
+            <LockerBody key={view.folder.key} owner={view.folder.key} query={scope === "page" ? key : ""} alias />
           </ScrollView>
         ) : view && !(scope === "all" && key) ? (
           <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 6 }}>
@@ -451,6 +473,19 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       {panel === "perms" ? <AlbumPermissionsPanel onClose={() => setPanel(null)} onChanged={() => (reload(), void reloadView())} /> : null}
       {isBlock && view ? <SubfolderSheet dark sheet={fsheet} setSheet={setFsheet} blockKey={view.folder.key} subs={sf.subs} selIds={moveIds} onChanged={() => (sf.reload(), void reloadView())} onMoved={() => (trackUsage("album_move", "相簿瀏覽器"), setMoveIds([]))} /> : null}
       <CustomAlbumSheet sheet={csheet} setSheet={setCsheet} onChanged={() => void reloadView()} onDeleted={() => (goUp(), reload())} />
+      {urlSheet && urlNode ? (
+        <UrlNameSheet
+          title={`「${urlNode.name}」的網址名稱`}
+          parentPath={urlNode.path.includes("/") ? urlNode.path.slice(0, urlNode.path.lastIndexOf("/")) : ""}
+          current={urlNode.path.slice(urlNode.path.lastIndexOf("/") + 1)}
+          fallback={urlNode.target.startsWith("group:") ? urlNode.target.slice(6) : urlNode.name}
+          onClose={() => setUrlSheet(false)}
+          onSave={async (slug) => {
+            await api("PUT", "/admin/albums/slug", { target: urlNode.target, slug });
+            await reloadView();
+          }}
+        />
+      ) : null}
       {panel === "info" && view ? <AlbumInfoPanel folderId={view.folder.id} title={folderName(view.folder)} onClose={() => setPanel(null)} onChanged={() => (reload(), void reloadView())} /> : null}
     </View>
   );

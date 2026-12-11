@@ -2,7 +2,8 @@
 import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerItemPage, type LockerKind, type LockerMine, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
-import { ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { cleanSlug } from "../core/album-paths.ts";
+import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
@@ -146,15 +147,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const counts = await folderCounts(ctx.db, owner, folders);
       const folderId = str(ctx.url.searchParams.get("folder"), 40);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
-      const crumbs: { id: string; name: string }[] = [];
-      for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name });
+      // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
+      const rootPath = await lockerRootPath(ctx.db);
+      const lockerPath = rootPath === null ? null : `${rootPath}/${lockerSlugOf(row)}`;
+      const pathOf = (id: string) => folderPath(lockerPath, folders, id);
+      const crumbs: { id: string; name: string; path?: string | null }[] = [];
+      for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
       const { results } = await ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
       return {
         locker: await lockerInfo(ctx, row, access),
-        folder: cur ? toFolder(cur, counts) : null,
+        folder: cur ? { ...toFolder(cur, counts), path: pathOf(cur.id) } : null,
         crumbs,
-        folders: folders.filter((f) => f.parent_id === folderId).map((f) => toFolder(f, counts)),
+        folders: folders.filter((f) => f.parent_id === folderId).map((f) => ({ ...toFolder(f, counts), path: pathOf(f.id) })),
         items: await Promise.all(results.map((r) => toItem(ctx.env, r))),
+        lockerPath,
+        lockerSlug: lockerSlugOf(row),
+        rootPath,
       };
     },
   ],
@@ -306,6 +314,35 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       stmts.push(ctx.db.prepare("DELETE FROM locker_folders WHERE id = ?").bind(f.id));
       await ctx.db.batch(stmts);
       return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/slug$/,
+    async (ctx) => {
+      // 自訂網址名稱：會員的儲存櫃（主人／超級管理員），或裡面的某個資料夾（有編輯權的人）。空白＝改回預設（姓名／資料夾名稱）。
+      const b = await readJson<{ owner?: unknown; folderId?: unknown; slug?: unknown }>(ctx.req);
+      const { row, access } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const raw = str(b.slug, 80);
+      const slug = cleanSlug(raw);
+      if (raw && !slug) fail(400, "invalid_slug", "網址名稱只能用中文、英文、數字與連字號（-）");
+      const folderId = str(b.folderId, 40);
+      if (folderId) {
+        const folders = await foldersOf(ctx.db, row.owner_sub);
+        const f = folders.find((x) => x.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾");
+        const next = slug || cleanSlug(f.name) || f.id;
+        if (folders.some((x) => x.id !== f.id && x.parent_id === f.parent_id && folderSlugOf(x).toLowerCase() === next.toLowerCase())) fail(409, "duplicate", "同一層已經有資料夾用這個網址名稱");
+        await ctx.db.prepare("UPDATE locker_folders SET slug = ? WHERE id = ?").bind(slug, f.id).run();
+        return { ok: true };
+      }
+      if (!access.manage) fail(403, "forbidden", "只有儲存櫃的主人可以改儲存櫃的網址名稱");
+      // 儲存櫃：空白＝用姓名；和別人的撞名就不給用（預設名稱撞名時自動加 -2）。
+      let next = slug || cleanSlug(row.owner_name) || "member";
+      const taken = async (v: string) => !!(await ctx.db.prepare("SELECT 1 AS x FROM lockers WHERE slug = ? COLLATE NOCASE AND owner_sub <> ?").bind(v, row.owner_sub).first());
+      if (slug && (await taken(next))) fail(409, "duplicate", "已經有人用這個網址名稱");
+      for (let i = 2, base = next; !slug && (await taken(next)) && i < 200; i++) next = `${base}-${i}`;
+      await ctx.db.prepare("UPDATE lockers SET slug = ? WHERE owner_sub = ?").bind(next, row.owner_sub).run();
+      return { ok: true, slug: next };
     },
   ],
   // ---------- 上傳（在行動大學裡直接上傳；LINE 傳來的走 ../line.ts） ----------

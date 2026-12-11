@@ -23,7 +23,7 @@ const FIXED = new Set(["/me", "/mode", "/learning", "/notices", "/achievements",
  */
 const isMemberPage = (p: string) => /^\/[a-z]{2}\d{3,15}$/i.test(p) || /^\/speaker\d+$/i.test(p) || p === "/people";
 const isShortLink = (p: string) => /^\/[a-z0-9-]{2,30}$/i.test(p) && !FIXED.has(p) && !isMemberPage(p);
-const coursesMatch = (p: string) => p === "/courses" || p === "/album" || p.startsWith("/course/") || p.startsWith("/series/") || isShortLink(p);
+const coursesMatch = (p: string) => p === "/courses" || p === "/album" || p.startsWith("/album/") || p.startsWith("/locker/") || p.startsWith("/course/") || p.startsWith("/series/") || isShortLink(p);
 
 /**
  * 課程分頁最後停留的頁面（杜杜龍 2026-11-23）：在課程分頁裡（寰宇大學、系列、課程內頁、短網址…）看到哪一頁，就記住；

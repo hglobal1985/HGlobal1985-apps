@@ -5,6 +5,7 @@ import { api, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
+import { albumUrl } from "@/lib/album-open";
 import { shareLink } from "@/lib/share";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -209,9 +210,9 @@ export function MembersSheet({ locker, onClose, onChanged }: { locker: LockerInf
 }
 
 /** 儲存櫃設定選單（主人／超級管理員）：瀏覽權限、共同協作者、分享儲存櫃。 */
-export function LockerMenuSheet({ locker, onClose, onPick }: { locker: LockerInfo; onClose: () => void; onPick: (what: "vis" | "members") => void }) {
+export function LockerMenuSheet({ locker, path, onClose, onPick }: { locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; onClose: () => void; onPick: (what: "vis" | "members" | "url") => void }) {
   const { c } = useTheme();
-  const share = () => void shareLink(`${locker.ownerName}的${LOCKER_NAME}`, lockerHref(locker.ownerSub, locker.visibility === "link" ? locker.linkToken : undefined)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
+  const share = () => void shareLink(`${locker.ownerName}的${LOCKER_NAME}`, lockerHref(locker.ownerSub, locker.visibility === "link" ? locker.linkToken : undefined, path)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
   const resetLink = async () => {
     if (!(await confirmDanger("重設儲存櫃連結？", "舊的儲存櫃連結會立刻失效，要重新分享新的連結。單一檔案的分享連結不受影響。", "重設"))) return;
     await run(() => api("PUT", "/locker/settings", { owner: locker.ownerSub, resetLink: true }), () => onPick("vis"), "已換成新的連結");
@@ -227,6 +228,7 @@ export function LockerMenuSheet({ locker, onClose, onPick }: { locker: LockerInf
         <SheetRow leading={<Icon name="eye-outline" size={22} color={c.accent} />} title="誰可以看" subtitle={`目前：${LOCKER_VIS_LABEL[locker.visibility]}${locker.visibility === "rank" && locker.minRankName ? `（${locker.minRankName}）` : ""}`} onPress={() => onPick("vis")} />
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={`${locker.members?.length ?? 0} 位`} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="share-outline" size={22} color={c.accent} />} title="分享我的儲存櫃" subtitle={locker.visibility === "private" ? "目前只有自己與協作者看得到" : undefined} chevron={false} onPress={share} />
+        <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={path ? `learn.hglobal1985.com${decodeURI(albumUrl(path))}` : "目前沒有可以自訂的網址"} disabled={!path} onPress={() => onPick("url")} />
         {/* 只有「不公開、有連結可看」才用得到；其他時候保持顯示、灰色。 */}
         <SheetRow leading={<Icon name="refresh-outline" size={22} color={c.danger} />} title="重設儲存櫃連結" subtitle={locker.visibility === "link" ? "讓舊連結失效" : "選「不公開，但拿到連結的人都可以看」才用得到"} disabled={locker.visibility !== "link"} chevron={false} onPress={() => void resetLink()} />
       </SheetScroll>

@@ -61,3 +61,9 @@
 - **會員空間統計**（`app/admin/locker-stats.tsx`，`GET /admin/locker/stats`）：整體狀態（總用量、儲存櫃數、還沒存好的 LINE 訊息、LINE 金鑰有沒有設定、收訊網址可複製）＋每位會員一列（已用空間、照片／影片／連結／檔案各幾個、壓縮省了多少、還沒壓縮的影片數、協作者數、有沒有綁定 LINE），**點一列跳到那位會員的儲存櫃**（`/locker/會員編號`）。可依空間、最近上傳、姓名排序。
 - **Line儲存櫃設定**（`app/admin/locker-settings.tsx`，存進畫面設定 `app.locker*`，`PUT /admin/ui-config`）：**只對 Line儲存櫃生效**，和「儲存空間管理」的全站圖片／短片設定互不影響。欄位：最低獎銜 `lockerMinRank`（預設白金）、照片 `lockerImgFormat`／`lockerImgQuality`／`lockerImgMaxSide`（預設照杜杜龍目前相簿的設定：AVIF、60%、4096）、影片 `lockerVideoMaxHeight`／`lockerVideoKbps`／`lockerVideoFps`（720p、2500、30）、單檔上限 `lockerFileMaxMb`（200）、每人空間上限 `lockerQuotaGb`（20，0＝不限）。整頁一個儲存鈕（`SettingsFooter`＋`useUnsavedPrompt`）。改設定只影響之後存進來的檔案，已存的不重壓。
 - 每個檔案的大小顯示照全站規則用 `sizeText`（MB、小數一位）；儲存櫃的總用量用 `bytesText`（自動換 GB／MB）。
+
+## 網址
+- 每位會員的儲存櫃與裡面每個資料夾都有自己的網址：`/album/Line儲存櫃/姓名/資料夾/…`（繼承上一層；規則見 `docs/rules/cards-zones.md`「檔案與相簿每一層都有自己的網址」）。`GET /locker/view` 會帶 `rootPath`、`lockerPath`、`lockerSlug`，每個資料夾與目前位置的每一段都帶 `path`。
+- `LockerBody alias`（檔案與相簿頁、`/locker/會員編號`、`/album/…` 直接開）會把網址列換成目前這一層的網址；「我」頁不換（位置記在 `?lo=`、`?lf=`）。
+- 網址名稱：儲存櫃設定 ›「網址名稱」（主人或超級管理員；預設＝姓名，同名的第二位自動加 -2）、資料夾「⋯」›「網址名稱」（有編輯權的人；預設＝資料夾名稱）。「分享我的儲存櫃」分享的就是這個網址（「不公開、有連結可看」時後面帶 `?k=鑰匙`）。
+- 單一檔案仍用 `/f/編號`（永久不變，不受資料夾網址影響）。

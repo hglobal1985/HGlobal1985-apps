@@ -19,3 +19,16 @@ export const useLockerCurrent = (): LockerCurrent => useSyncExternalStore(subscr
 const actionSubs = new Set<(a: LockerAction) => void>();
 export const emitLockerAction = (a: LockerAction): void => actionSubs.forEach((f) => f(a));
 export const onLockerAction = (f: (a: LockerAction) => void): (() => void) => (actionSubs.add(f), () => void actionSubs.delete(f));
+
+/**
+ * 從網址直接開某位會員的儲存櫃（/album/Line儲存櫃/會員/資料夾…）：先記下要從哪個資料夾開始、網址帶來的連結鑰匙，
+ * 儲存櫃畫面（LockerBody）第一次顯示時取走（只用一次）。
+ */
+let start: { owner: string; folderId: string; linkToken?: string } | null = null;
+export const setLockerStart = (v: typeof start): void => void (start = v);
+export function takeLockerStart(owner: string): { folderId: string; linkToken?: string } | null {
+  if (!start || start.owner !== owner) return null;
+  const v = start;
+  start = null;
+  return v;
+}

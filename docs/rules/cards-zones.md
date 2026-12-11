@@ -49,6 +49,12 @@
 
 - **縮圖內影片長度強制單行、自動縮小、不可出現「…」（杜杜龍 2026-11-25）**：`ui/thumb-duration.tsx` 量縮圖寬度、依字數估寬算字級（上限 12，至尊 18；下限 8），`numberOfLines=1`＋`ellipsizeMode="clip"`；網頁不吃 `adjustsFontSizeToFit`，所以自己算（並加 `noScale` 不被全站倍數放大），App 另加 `adjustsFontSizeToFit`。
 
+- **檔案與相簿每一層都有自己的網址（杜杜龍 2026-12-11「每一個資料夾都有獨立的網址名稱，要有繼承上一層的網址架構，讓我可以自定義每一層」）**：
+  ①**網址＝`/album/上一層…/這一層`**（`albumUrl(path)`，`packages/ui/src/lib/album-open.ts`）：類別、資料夾、自建相簿、會員的 Line儲存櫃與裡面的資料夾都有 `path`（伺服器算，`core/album-paths.ts` 的 `withPaths`，`GET /albums` 每個類別與資料夾都帶）。預設名稱：類別＝代碼（edm、schedule、cover、series、course、block、treasure、person、recipe），資料夾與相簿＝名稱（空白與符號換成連字號，`cleanSlug`）；同一層撞名的後面自動加 -2、-3。
+  ②**自訂**：超級管理員在相簿頁上方工具列按「網址」（`AlbumsResponse.canEditUrl`），改「這一層」的網址名稱（`UrlNameSheet`，`PUT /admin/albums/slug { target, slug }`，存 `album_slugs`，migration 0219）；只改最後一段，底下各層自動繼承新網址；同一層不可撞名；清空＝改回預設。會員儲存櫃與裡面資料夾的網址名稱在儲存櫃自己的設定／資料夾選單改（`PUT /locker/slug`，存 `lockers.slug`、`locker_folders.slug`；主人或超級管理員）。
+  ③**瀏覽時網址列跟著變**：相簿仍是同一頁（狀態切換），用 `showUrlAlias`（`lib/url-alias.ts`）把網址列換成目前這一層的網址，導覽套件記的仍是 `/album`，返回鍵行為不變。
+  ④**直接開網址**（分享、重新整理）：`app/album/[...path].tsx` 先問 `GET /albums/resolve?path=`（取符合的最長一段、不分大小寫；多出來的段落當成儲存櫃裡的資料夾），把結果當成「上次位置」再顯示相簿頁（`AlbumPage`，`features/courses/album-page.tsx`，`/album` 也用它）。找不到停在首頁。沒列在總覽裡的儲存櫃（不公開、要有連結）直接顯示那個儲存櫃，能不能看由 `/locker/view` 判斷。
+  ⑤改了網址名稱，舊網址就打不開（沒有做舊網址轉址）；單一檔案的分享連結 `/f/編號` 不受影響。相簿第一層的名稱不可用 search、new、edit、admin、api。
 - **第五大分類改名「檔案與相簿」（杜杜龍 2026-12-11）**：課程首頁色帶、至尊模式大卡、頁面標題、資料夾的「上一層」名稱一律顯示「檔案與相簿」，名稱只寫在 `packages/ui/src/lib/album-open.ts` 的 `ALBUM_ZONE_NAME`（要再改名只改這裡）。課程卡的「相簿」分頁、中心卡的「相簿」分頁不改名。下面各條舊規則裡寫的「相簿」專區就是它。
 - **第五大分類「相簿」（杜杜龍 2026-11-25）**：自動彙整全站所有用到相簿上傳功能的照片，依來源分成資料夾（像相簿檔案總管）。①後端 `GET /albums`（`api.ts`，公開）：照片按來源分組——中心 EDM、中心封面照片、系列封面照片、課程封面照片、課程區塊相簿（只列已發佈課程；沒有照片的組不列），每個資料夾 `AlbumFolder`（`contract.ts`：kind、key、scope、title、subtitle、count、thumb、courseId）。②畫面 `features/albums/album-browser.tsx` 的 `AlbumBrowser`（路由 `app/albums.tsx`，超派、至尊同一頁）：先看來源分組與資料夾列，點資料夾看裡面的照片；**照片格、搜尋、全螢幕看圖都用同一套元件 `SearchableAlbum`（＝`CoverAlbum`＋共用搜尋）**，有權限的人（中心＝`canEditCenterArt`、系列與課程封面＝超級管理員，伺服器再檢查）在資料夾裡有 `AlbumUploadButton` 可直接上傳。**課程區塊相簿有鎖定與權限遮罩，點開改前往該課程的相簿分頁**（`/course/{id}?album={區塊}`）。③入口：超派課程頁在四個專區之後多一條紫色「相簿」色帶（`courses-view.tsx` 的 `AlbumZoneBand`，點整列前往 `/albums`，數字＝全站照片數）；至尊課程頁四張大卡之後多第五張「相簿」卡（`elder-zones.tsx` 的 `ELDER_ALBUM_ZONE`、`elder-search.tsx` 的 `ElderAlbumCard`）；`/albums` 屬課程分頁（底部選單「課程」亮起）。新增任何會上傳相簿照片的來源，要同步加進 `/albums` 的彙整與資料夾分組。
 
