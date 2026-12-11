@@ -11,6 +11,7 @@ import { AppText, Icon } from "@/ui";
 import { AvatarSheet } from "@/features/avatar/avatar-part";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { useApi } from "@/state/session";
+import { centerTitle } from "@/features/format";
 import { BADGE_COL, BADGE_W, RankBadge, badgeBox } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
@@ -31,13 +32,15 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
 /** 第二行的分隔點：半形「･」、前後不留空（杜杜龍 2026-12-07）。 */
 const DOT = "\uFF65";
 /**
- * 頭像資訊卡第二行：「年資･會員編號･中心」（會員編號不含國碼、只有第一組；沒有的項目就不顯示，全部沒有＝空字串）。
- * shortCenter＝中心名稱只留前四個字、其餘用「…」（資訊卡一律用）。
+ * 頭像資訊卡第二行（杜杜龍 2026-12-11 改）：「系統＋中心完整名稱（兩個相連不空格）･年資X年」；**會員編號永不顯示**。
+ * 中心用完整名稱（centerTitle：只拿掉尾巴的數字代碼），不再縮成四個字；沒有的項目就不顯示，全部沒有＝空字串。
  */
-export function memberInfoLine(m: { joinDate?: string | null; memberNo?: string | null; center?: string | null }, shortCenter = false): string {
-  const cn = [...(m.center ?? "").trim()];
-  const center = shortCenter && cn.length > 4 ? `${cn.slice(0, 4).join("")}…` : cn.join("");
-  return [seniorityText(m.joinDate), (m.memberNo ?? "").replace(/^[A-Za-z]{2}/, ""), center].filter((x) => x && x.trim()).join(DOT);
+export function memberInfoLine(m: { joinDate?: string | null; center?: string | null; system?: string | null }): string {
+  const center = (m.center ?? "").trim() ? centerTitle((m.center ?? "").trim()) : "";
+  const sys = (m.system ?? "").trim();
+  const where = `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
+  const y = seniorityText(m.joinDate);
+  return [where, y ? `年資${y}` : ""].filter((x) => x && x.trim()).join(DOT);
 }
 /** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
 const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F\u2026]/.test(ch) ? 1 : ch === DOT ? 0.5 : 0.58), 0);
@@ -74,7 +77,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 第一行 名字＋獎銜；第二行「年資･會員編號･中心」強制一行（放不下自動縮字）；第三行 所有職稱，寫不下就在職稱之間自動換行，不截斷、不輪播。
   const titleList = splitTitles(jobTitle);
   const titleLine = titleList.join("、");
-  const info = memberInfoLine(member, true);
+  const info = memberInfoLine(member);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
@@ -235,7 +238,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
 
 const styles = StyleSheet.create({
   // 頭像＋文字＋獎章作為一組、整組置中（杜杜龍 2026-12-07），跟下方職務標籤同一條中線。
-  who: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
+  // 頭像、文字、獎章都靠上對齊名字（杜杜龍 2026-12-11：原本上下置中，職稱多行時頭像和獎章會掉到中間）。
+  who: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
   textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
   ruler: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },

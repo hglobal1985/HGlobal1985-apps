@@ -162,12 +162,14 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
  * 只有勾了 Amway 會員才有（非會員的編號是系統的隨機編號，不顯示）；會員編號還是系統隨機產生的（customized＝false）也不顯示。
  * 來源都是已經在記憶體快取的 /v1/me/profile、/v1/me/amway；不保存、不寫日誌。
  */
-export async function centralCardInfo(sub: string, token: string): Promise<{ memberNo: string; joinDate: string } | undefined> {
+export async function centralCardInfo(sub: string, token: string): Promise<{ memberNo: string; joinDate: string; /** 系統（education_system，資訊卡第二行「系統＋中心」，杜杜龍 2026-12-11）。 */ system?: string } | undefined> {
   const [p, a0] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token)]);
   const a = a0 as { enabled?: boolean; fields?: Record<string, { value?: unknown }> } | undefined;
   if (!p || !a) return undefined;
   if (a.enabled !== true) return { memberNo: "", joinDate: "" };
-  return { memberNo: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), joinDate: isoDate(a.fields?.join_date?.value) };
+  const sv = a.fields?.education_system?.value;
+  const system = (typeof sv === "string" ? sv : sv && typeof sv === "object" ? String((sv as Record<string, unknown>).label ?? (sv as Record<string, unknown>).value ?? "") : "").trim().slice(0, 60);
+  return { memberNo: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), joinDate: isoDate(a.fields?.join_date?.value), system };
 }
 
 /**
