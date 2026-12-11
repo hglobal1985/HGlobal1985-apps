@@ -134,6 +134,7 @@ const styles = StyleSheet.create({
   sectionClosed: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, marginBottom: 0 },
   num: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   numText: { fontSize: 13, fontWeight: "800" },
+  askOver: { position: "absolute", left: "100%", top: 0, bottom: 0, marginLeft: 4, justifyContent: "center", zIndex: 3 },
 });
 
 /**
@@ -158,23 +159,25 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
       {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）。 */}
-      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, zIndex: 2 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
       <AppText variant="callout" tone="muted" style={[styles.metaText, { marginRight: 4 }]}>
         ·
       </AppText>
       {head ? (
-        <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
-          {head}
-        </AppText>
-      ) : null}
-      {/* 「認識他」緊貼在名字右邊（杜杜龍 2026-12-10）：獎銜、職稱往後排，放不下時職稱縮小或「…」。 */}
-      {ask.open ? (
-        <View style={{ marginLeft: 4, marginRight: 2, flexShrink: 0, justifyContent: "center" }}>
-          <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.shown || x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+        <View style={{ position: "relative", zIndex: 2 }}>
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
+            {head}
+          </AppText>
+          {/* 「認識他」直接蓋在名字右邊的文字上（杜杜龍 2026-12-11：不要把獎銜、職稱往右推），不佔排版位置。 */}
+          {ask.open ? (
+            <View style={styles.askOver}>
+              <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.shown || x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+            </View>
+          ) : null}
         </View>
       ) : null}
       <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
-        {x.rank ? `${x.name && !ask.open ? "·" : ""}${x.rank}` : ""}
+        {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
         {title ? "·" : ""}
       </AppText>
       </View>
