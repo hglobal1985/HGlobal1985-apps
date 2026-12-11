@@ -9,6 +9,7 @@ import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRa
 import type { D1Database, Env } from "../d1.ts";
 import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
 import { ImportError, streamToR2 } from "../material-files.ts";
+import { cleanSlug, customAlbumPath } from "./album-paths.ts";
 import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
@@ -53,7 +54,6 @@ export async function canOwnLocker(env: Env, db: D1Database, sub: string, sessio
 // ---------- 儲存櫃 ----------
 
 export const lockerRow = (db: D1Database, owner: string) => db.prepare("SELECT * FROM lockers WHERE owner_sub = ?").bind(owner).first<LockerRow>();
-const slugSafe = (s: string) => s.normalize("NFKC").trim().replace(/[\s/\\?#%&=+:;,.'"`<>|*]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 
 /** 沒有就建立（資料夾名稱＝真實姓名）；有的話，姓名或中心變了就跟著更新。 */
 export async function ensureLocker(db: D1Database, owner: string, facts: MemberFacts): Promise<LockerRow> {
@@ -66,7 +66,7 @@ export async function ensureLocker(db: D1Database, owner: string, facts: MemberF
     return cur;
   }
   // 網址名稱：預設＝姓名；同名的第二位加上 -2、-3…（之後可以自訂）。
-  const base = slugSafe(facts.name) || "member";
+  const base = cleanSlug(facts.name) || "member";
   let slug = base;
   for (let i = 2; i < 200; i++) {
     const hit = await db.prepare("SELECT 1 AS x FROM lockers WHERE slug = ? COLLATE NOCASE").bind(slug).first();
@@ -404,6 +404,24 @@ export async function deleteItems(env: Env, db: D1Database, rows: { id: string; 
   }
 }
 
+// ---------- 網址路徑（/album/Line儲存櫃/會員/資料夾…） ----------
+
+export const lockerSlugOf = (row: { slug: string; owner_name: string }) => row.slug || cleanSlug(row.owner_name) || "member";
+export const folderSlugOf = (f: { slug: string; name: string; id: string }) => f.slug || cleanSlug(f.name) || f.id;
+/** 「Line儲存櫃」相簿的網址路徑（算不出來回 null）。 */
+export async function lockerRootPath(db: D1Database): Promise<string | null> {
+  const root = await lockerRootAlbum(db, false);
+  return root ? customAlbumPath(db, root) : null;
+}
+/** 某個資料夾一路往上的網址路徑（含會員的儲存櫃；rootPath 算不出來回 null）。 */
+export function folderPath(base: string | null, folders: FolderRow[], id: string): string | null {
+  if (base === null) return null;
+  const by = new Map(folders.map((f) => [f.id, f]));
+  const parts: string[] = [];
+  for (let f = by.get(id), i = 0; f && i < 30; f = by.get(f.parent_id), i++) parts.unshift(folderSlugOf(f));
+  return [base, ...parts].join("/");
+}
+
 // ---------- 掛進「檔案與相簿」 ----------
 
 /** 「檔案與相簿」裡名叫「Line儲存櫃」的自建相簿（杜杜龍自己建的那一個；沒有就建一個放在首頁）。回傳它的編號。 */
@@ -438,7 +456,7 @@ export async function lockerAlbumFolders(ctx: Ctx): Promise<AlbumFolder[]> {
     if (!a.view && (r.visibility === "link" || r.visibility === "private")) continue;
     const st = stat.get(r.owner_sub);
     const thumbs = a.view && st?.thumbs ? (await Promise.all(st.thumbs.split("|").map((k) => rawUrl(ctx.env, k)))).filter((x): x is string => !!x) : [];
-    out.push({ id: `locker:${r.owner_sub}`, kind: "locker", key: r.owner_sub, title: r.owner_name, subtitle: r.center_label || undefined, groupId: "album", parent: `album:${root}`, count: st?.n ?? 0, thumb: thumbs[0] ?? null, thumbs, locked: !a.view, ...(a.view ? {} : { lockReason: a.reason }), canEdit: a.edit });
+    out.push({ id: `locker:${r.owner_sub}`, kind: "locker", key: r.owner_sub, title: r.owner_name, urlName: r.slug || r.owner_name, subtitle: r.center_label || undefined, groupId: "album", parent: `album:${root}`, count: st?.n ?? 0, thumb: thumbs[0] ?? null, thumbs, locked: !a.view, ...(a.view ? {} : { lockReason: a.reason }), canEdit: a.edit });
   }
   return out;
 }

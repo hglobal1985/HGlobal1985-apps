@@ -1,5 +1,6 @@
 import { Linking, Platform } from "react-native";
 import { resolveUrl, type LockerItem, type LockerKind } from "@/api/client";
+import { albumUrl } from "@/lib/album-open";
 import type { IconName } from "@/ui";
 
 /** Line儲存櫃的小工具（杜杜龍 2026-12-11）：容量文字、檔案圖示、分享網址、開啟連結／下載。 */
@@ -13,7 +14,7 @@ export const durationText = (sec: number): string => (sec > 0 ? `${Math.floor(se
 /** 檔案的永久分享網址（/f/編號：搬資料夾、改名都不會變）。 */
 export const itemHref = (id: string) => `/f/${id}`;
 /** 儲存櫃頁的網址（「不公開、有連結可看」時帶上鑰匙）。 */
-export const lockerHref = (owner: string, linkToken?: string) => `/locker/${encodeURIComponent(owner)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`;
+export const lockerHref = (owner: string, linkToken?: string, /** 伺服器給的美化網址路徑（有就用 /album/Line儲存櫃/姓名）。 */ path?: string | null) => `${path ? albumUrl(path) : `/locker/${encodeURIComponent(owner)}`}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`;
 export const KIND_ICON: Record<LockerKind, IconName> = { image: "image-outline", video: "videocam-outline", link: "link-outline", file: "document-outline" };
 export function fileIcon(it: { kind: LockerKind; name: string; mime: string }): IconName {
   if (it.kind !== "file") return KIND_ICON[it.kind];

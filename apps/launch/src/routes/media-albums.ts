@@ -1,4 +1,7 @@
 /** 行動大學 API 路由：封面輪播與相簿（中心、系列、課程共用 cover_media；杜杜龍 2026-12-04 從 routes/media.ts 拆出，在 mediaRoutes 裡原位展開，順序不變）。 */
+import { albumNodes, cleanSlug, lastSeg, parentOf } from "../core/album-paths.ts";
+import { foldersOf, folderSlugOf, lockerRootPath } from "../core/locker.ts";
+import type { AlbumResolved } from "../contract.ts";
 import { currentRankCode } from "../rank-codes.ts";
 import { scenePending } from "../scene-vision.ts";
 import { photoOcrPending } from "../photo-ocr.ts";
@@ -13,6 +16,8 @@ import { sniffImage } from "../media.ts";
 import { type CoverRow, FOLDER_NAME_MAX, CUSTOM_ALBUM_NAME_MAX, CUSTOM_ALBUM_PREFIX, customAlbumIdOfKey, customParentOf, requireCustomAlbumEdit, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
+/** 相簿第一層的網址名稱不能用這些（以後可能有別的用途）。 */
+const RESERVED_ALBUM_TOP = new Set(["search", "new", "edit", "admin", "api"]);
 export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
   // ---------- 封面輪播與相簿（杜杜龍 2026-11-21）：中心、系列、課程共用 cover_media ----------
   [
@@ -244,6 +249,72 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       ]);
       if (photo || child) return fail(409, "not_empty", "相簿裡還有照片或下一層相簿，請先刪除裡面的內容");
       await ctx.db.batch([ctx.db.prepare("DELETE FROM custom_albums WHERE id = ?").bind(id), audit(ctx.db, s.sub, "custom_album.delete", "album", id!, "")]);
+      return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/albums\/resolve$/,
+    async (ctx): Promise<AlbumResolved> => {
+      // 用網址路徑（/album/ 後面的部分）找到相簿裡的位置：類別、資料夾、自建相簿，或某位會員的 Line儲存櫃（含裡面的資料夾）。
+      // 取「符合的最長一段」，後面多出來的段落只有儲存櫃會用（當成裡面的資料夾）。找不到回 none，畫面停在相簿首頁。
+      const segs = (ctx.url.searchParams.get("path") ?? "").split("/").map((x) => x.normalize("NFKC").trim()).filter(Boolean).slice(0, 14);
+      if (!segs.length) return { kind: "home", group: null, folderId: null };
+      const nodes = albumNodes(await albumsIndex(ctx));
+      const byPath = new Map(nodes.map((n) => [n.path.toLowerCase(), n]));
+      const lockerFolder = async (owner: string, rest: string[]): Promise<string> => {
+        const folders = await foldersOf(ctx.db, owner);
+        let cur = "";
+        for (const seg of rest) {
+          const hit = folders.find((f) => f.parent_id === cur && folderSlugOf(f).toLowerCase() === seg.toLowerCase());
+          if (!hit) break;
+          cur = hit.id;
+        }
+        return cur;
+      };
+      for (let n = segs.length; n >= 1; n--) {
+        const hit = byPath.get(segs.slice(0, n).join("/").toLowerCase());
+        if (!hit) continue;
+        if (hit.kind === "group") return { kind: "group", group: hit.group, folderId: null };
+        if (hit.kind === "locker") return { kind: "locker", group: hit.group, folderId: hit.id, owner: hit.folder!.key, lockerFolderId: await lockerFolder(hit.folder!.key, segs.slice(n)), listed: true };
+        return { kind: "folder", group: hit.group, folderId: hit.id };
+      }
+      // 沒列在總覽裡的儲存櫃（不公開、要有連結的）：網址還是找得到是誰的，能不能看由 /locker/view 判斷。
+      const root = await lockerRootPath(ctx.db);
+      const rootSegs = root ? root.split("/") : [];
+      if (root && segs.length > rootSegs.length && segs.slice(0, rootSegs.length).join("/").toLowerCase() === root.toLowerCase()) {
+        const row = await ctx.db.prepare("SELECT owner_sub FROM lockers WHERE slug = ? COLLATE NOCASE").bind(segs[rootSegs.length]!).first<{ owner_sub: string }>();
+        if (row) return { kind: "locker", group: null, folderId: `locker:${row.owner_sub}`, owner: row.owner_sub, lockerFolderId: await lockerFolder(row.owner_sub, segs.slice(rootSegs.length + 1)), listed: false };
+      }
+      return { kind: "none", group: null, folderId: null };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/albums\/slug$/,
+    async (ctx) => {
+      // 自訂某一層的網址名稱（超級管理員）：target＝group:類別代碼，或資料夾／自建相簿的編號。空白＝改回預設。同一層不能撞名。
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ target?: unknown; slug?: unknown }>(ctx.req);
+      const target = typeof b.target === "string" ? b.target.slice(0, 200) : "";
+      const raw = typeof b.slug === "string" ? b.slug.trim().slice(0, 80) : "";
+      const slug = cleanSlug(raw);
+      if (raw && !slug) return fail(400, "invalid_slug", "網址名稱只能用中文、英文、數字與連字號（-）");
+      const nodes = albumNodes(await albumsIndex(ctx));
+      const me = nodes.find((n) => n.id === target);
+      if (!me) return fail(404, "not_found", "找不到這個相簿或類別");
+      if (me.kind === "locker") return fail(400, "invalid_request", "會員儲存櫃的網址名稱請在儲存櫃的設定裡改");
+      if (!slug) {
+        await ctx.db.prepare("DELETE FROM album_slugs WHERE target = ?").bind(target).run();
+        return { ok: true };
+      }
+      const up = parentOf(me.path);
+      if (nodes.some((n) => n.id !== target && parentOf(n.path) === up && lastSeg(n.path).toLowerCase() === slug.toLowerCase())) return fail(409, "duplicate", "同一層已經有別的資料夾用這個網址名稱");
+      if (!up && RESERVED_ALBUM_TOP.has(slug.toLowerCase())) return fail(400, "slug_reserved", `「${slug}」是保留的名稱，請換一個`);
+      await ctx.db
+        .prepare("INSERT INTO album_slugs (target, slug, updated_by) VALUES (?1, ?2, ?3) ON CONFLICT(target) DO UPDATE SET slug = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .bind(target, slug, s.sub)
+        .run();
       return { ok: true };
     },
   ],

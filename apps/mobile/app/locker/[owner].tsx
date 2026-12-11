@@ -13,7 +13,7 @@ export default function LockerRoute() {
     <View style={{ flex: 1 }}>
       <HeaderSlotScreen title={LOCKER_NAME} backTo="/album" />
       <Screen wide>
-        <LockerBody owner={String(owner ?? "")} linkToken={k} />
+        <LockerBody owner={String(owner ?? "")} linkToken={k} alias />
       </Screen>
       <LockerAddFab />
     </View>
