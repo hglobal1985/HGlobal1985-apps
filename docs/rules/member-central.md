@@ -362,7 +362,7 @@
 - **未註冊會員的上台者資料一律只存在行動大學本地的 `sharer_defaults`，不存中央。**這是杜杜龍明確同意的例外：非會員上台者的獎銜、系統、中心、上手、會後會等欄位可存在行動大學（會員的 Amway 資料仍以中央為準、不存本地）。
 - 獎銜、中心的值仍要用中央清單檢查（`assertCentralCenters`、獎銜表），只讀取不寫入中央。
 - 綁定成會員時照現有做法：杜杜龍逐欄選保留哪一邊，選「非會員」的欄位用協助窗口代填寫進會員中心。
-- 前一份給中央的指令 `docs/central-request-guest-sharer-profile.md` 作廢；已給中央補救指令 `docs/central-request-guest-sharer-cancel.md`（取消 guest-profiles，已做的撤回）。**不要再做「匯入中央、讀寫改走中央、刪本地表」。**
+- 前一份給中央的指令 `docs/central-request-guest-sharer-profile.md` 作廢；已給中央補救指令 `docs/central-request-guest-sharer-cancel.md`（取消 guest-profiles，已做的撤回）。中央 2026-12-11 回覆：guest-profiles 網址已全部移除（一律 404）、資料表已刪除；串接指令 2026-12-11.1 檢查清單第 68 項＝不適用（已取消），`INTEGRATED_VERSION` 已升為 2026-12-11.1。**不可呼叫或撰寫任何 guest-profiles 程式。****不要再做「匯入中央、讀寫改走中央、刪本地表」。**
 ## 手動填的職稱彙整到會員基本資料（杜杜龍 2026-12-10：「你把全網的分享找的職稱，我手動填寫的，都同步彙整到會員基本資料的欄位」）
 - 程式：`apps/launch/src/core/title-sync.ts`（`syncSharerTitles`）。來源＝教材第一位分享者職稱 `lessons.sharer_title`＋其他分享者 `extra_sharers` 的職稱（「、」「,」拆開）。
 - **只加不刪**：基本資料原本的職稱全部保留，沒有的才補在後面（最多 20 個）。
