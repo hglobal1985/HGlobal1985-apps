@@ -34,6 +34,18 @@ export function pickedPeople(people: { name: string; rankName?: string; title?: 
   for (const p of people ?? []) if (isTitle ? splitTitles(p.title).includes(want) : (p.rankName ?? "") === want) out.add(personKey(p.name));
   return out;
 }
+/** 列表頁判斷用的一堂教材（只看上台者與教材上記的獎銜、職稱）。 */
+export type PickLesson = { sharer?: string; sharerRankName?: string; sharerTitle?: string; extraSharers?: { name?: string; rankName?: string; title?: string }[] };
+/**
+ * 這一堂教材上**當時記的**獎銜／職稱符不符合（杜杜龍 2026-12-11：列表頁放寬，舊獎銜的教材也找得到）。
+ * 例：李宜錚現在是參鑽石，「共情力」那堂記的是雙鑽石 → 選「雙鑽石」列表頁會列出「共情力」（人物頁與人數仍只看現在）。
+ */
+export function lessonPickMatch(l: PickLesson, pick: string): boolean {
+  const isTitle = pick.startsWith(TITLE_PICK);
+  const want = isTitle ? pick.slice(TITLE_PICK.length) : pick;
+  const all = [{ rankName: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? [])];
+  return all.some((x) => (isTitle ? splitTitles(x.title).includes(want) : (x.rankName ?? "") === want));
+}
 
 /** 課程是否同時符合所選的每一個分類（多個＝交集）；沒選＝全部符合；「未分類」只能單獨選。 */
 export function matchesCats(x: { category: string }, sel: string[]): boolean {
@@ -61,7 +73,7 @@ const GAP = space.sm;
  * 順序＝堂數多到少；和獎銜共用同一個篩選值（職稱加 `TITLE_PICK` 記號）。
  * **標籤順序（杜杜龍 2026-12-11 品牌與獎銜交換）**：分類｜獎銜｜品牌｜職稱。
  */
-export function CategorySheet({ courses, names, picked, brands, brand, onBrand, people, rank, onRank, onApply, onClose }: { courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 人物名單（算每個獎銜、職稱有幾位；來源＝`/people/list`）。 */ people?: PersonCard[]; rank: string | null; onRank: (name: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
+export function CategorySheet({ courses, names, picked, brands, brand, onBrand, people, lessons, rank, onRank, onApply, onClose }: { /** 列表頁的教材（補上「只出現在教材上的舊獎銜、職稱」標籤，人數 0）。 */ lessons?: PickLesson[]; courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 人物名單（算每個獎銜、職稱有幾位；來源＝`/people/list`）。 */ people?: PersonCard[]; rank: string | null; onRank: (name: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
   const { c } = useTheme();
   const [sel, setSel] = useState<string[]>(picked);
   const [w, setW] = useState(0);
@@ -74,14 +86,17 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   const rankRows = useMemo(() => {
     const n = new Map<string, number>();
     for (const p of people ?? []) if (p.rankName) n.set(p.rankName, (n.get(p.rankName) ?? 0) + 1);
+    // 只出現在教材上的舊獎銜（現在沒有人是這個獎銜）：也列出來、人數 0，選了列表頁找得到那些教材（杜杜龍 2026-12-11）。
+    for (const l of lessons ?? []) for (const x of [l.sharerRankName, ...(l.extraSharers ?? []).map((e) => e.rankName)]) if (x && !n.has(x)) n.set(x, 0);
     const order = new Map((ladder.data ?? []).map((r) => [r.name, r.order]));
     return [...n.entries()].sort((a, b) => (order.get(b[0]) ?? -1) - (order.get(a[0]) ?? -1) || b[1] - a[1]).map(([name, count]) => ({ name, count }));
-  }, [people, ladder.data]);
+  }, [people, lessons, ladder.data]);
   const titleRows = useMemo(() => {
     const n = new Map<string, number>();
     for (const p of people ?? []) for (const t of splitTitles(p.title)) n.set(t, (n.get(t) ?? 0) + 1);
+    for (const l of lessons ?? []) for (const x of [l.sharerTitle, ...(l.extraSharers ?? []).map((e) => e.title)]) for (const t of splitTitles(x)) if (!n.has(t)) n.set(t, 0);
     return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).map(([name, count]) => ({ name, count }));
-  }, [people]);
+  }, [people, lessons]);
   // 數字＝符合的課程裡的章節（堂）總數，不是課程數。
   const count = (s: string[]) => courses.filter((x) => matchesCats(x, s)).reduce((n, x) => n + x.lessonCount, 0);
   const total = count(sel);
@@ -103,6 +118,11 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
       <AppText variant="headline" numberOfLines={2}>
         {title}
       </AppText>
+      {(tab === "rank" || tab === "title") && rankPick ? (
+        <AppText variant="caption" style={{ color: c.textMuted }}>
+          人數＝目前是這個{tab === "rank" ? "獎銜" : "職稱"}的人；列表另含教材上當時記的{tab === "rank" ? "獎銜" : "職稱"}。
+        </AppText>
+      ) : null}
       <SegmentTabs
         options={[
           { key: "cat", label: "分類" },

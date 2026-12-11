@@ -38,7 +38,7 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, TrafficBox, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
-import { lessonSharerKeys, pickedPeople } from "./category-sheet";
+import { lessonPickMatch, lessonSharerKeys, pickedPeople } from "./category-sheet";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
@@ -521,7 +521,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       if (!co) continue;
       if (!inCategory(co) || !inCenter(co)) continue; // 單元頁顯示全部課程（含中心課程）；有搜尋字時不走這裡
       if (!unitFilterPass(unitFilter, l, co, { keepCompany: !!brandSel })) continue;
-      if (rankSel && !lessonSharerKeys(l).some((k) => pickedKeys.has(k))) continue; // 獎銜／職稱＝這些人講的課（以人目前的獎銜、職稱為準）
+      // 獎銜／職稱（杜杜龍 2026-12-11 放寬）：這些人（目前是這個獎銜、職稱）講的課，加上教材上當時記的就是這個獎銜、職稱的課。
+      if (rankSel && !lessonSharerKeys(l).some((k) => pickedKeys.has(k)) && !lessonPickMatch(l, rankSel)) continue;
       out.push({ lesson: l, course: co, locked: !canWatch(co) });
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
@@ -825,7 +826,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
-    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} people={peopleList.data?.people} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
+    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} people={peopleList.data?.people} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
     {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
     {newOpen && newOpen !== "announce" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
