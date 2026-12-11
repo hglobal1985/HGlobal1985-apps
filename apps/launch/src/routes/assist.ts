@@ -355,7 +355,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         if (typeof v === "string" && /^[\w.-]{1,80}$/.test(v)) out[k] = { ...((out[k] as object) ?? {}), member_id: v };
       if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的內容");
       Object.assign(out, awardOf(b.award));
-      const r = await assistCall(s.token, `assist/couples/${encodeURIComponent(m![1]!)}`, { method: "PATCH", body: JSON.stringify(out) });
+      const r = await assistCall(s.token, `assist/couples/${coupleIdOf(m)}`, { method: "PATCH", body: JSON.stringify(out) });
       const mm = awardMismatch(r);
       if (mm) return mm;
       if (r.status !== 200) return coupleDeny(r);
@@ -368,7 +368,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples\/([^/]+)$/,
     async (ctx, m) => {
       const s = central(ctx);
-      const r = await assistCall(s.token, `assist/couples/${encodeURIComponent(m![1]!)}`, { method: "DELETE" });
+      const r = await assistCall(s.token, `assist/couples/${coupleIdOf(m)}`, { method: "DELETE" });
       if (r.status !== 200 && r.status !== 204) return coupleDeny(r);
       return { ok: true, unbound: r.body?.unbound === true };
     },
@@ -394,6 +394,21 @@ function awardMismatch(r: AssistResult): CoupleSaveResult | null {
   return { ok: false, awardMismatch: { members, coupleRank: s(d.couple_rank), coupleRankLabel: s(d.couple_rank_label) ?? s(d.couple_rank) } };
 }
 const awardOf = (v: unknown) => (typeof v === "string" && /^[\w.-]{1,40}$/.test(v) ? { award: v } : {});
+/**
+ * 網址裡的夫妻編號（杜杜龍 2026-12-11 回報「修改夫妻」出現「找不到這一對夫妻」）：總路由表傳進來的 m 只有括號裡抓到的部分（m[0]＝編號），
+ * 以前誤用 m[1]（＝undefined），送給中央的網址變成 .../couples/undefined，修改與解除都會 404。網址上的編號先解碼再重新編碼，避免重複編碼。
+ */
+export function coupleIdOf(m: string[] | undefined): string {
+  const raw = m?.[0] ?? "";
+  let id = raw;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    /* 編碼不完整就照原樣 */
+  }
+  if (!id || id === "undefined") return fail(404, "not_found", "找不到這一對夫妻（可能已經被解除）");
+  return encodeURIComponent(id);
+}
 /** 夫妻管理的錯誤：中央的代碼換成杜杜龍看得懂的中文。 */
 function coupleDeny(r: AssistResult): never {
   const e = assistError(r);
