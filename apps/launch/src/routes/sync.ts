@@ -10,8 +10,8 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.created_at")
-        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string }>();
+        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.created_at")
+        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string }>();
       const { defaultSyncFormat, SYNC_FORMAT_HELP, SYNC_SORT_LABEL } = await import("../imports.ts");
       return { syncs: results.map((r) => ({ ...r, titleFormat: r.titleFormat || defaultSyncFormat(r.titlePrefix) })), keyReady: !!ctx.env.YOUTUBE_API_KEY, formatHelp: SYNC_FORMAT_HELP, sortLabels: SYNC_SORT_LABEL };
     },
@@ -21,10 +21,10 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/youtube-syncs\/preview$/,
     async (ctx) => {
       // 預覽匯入後的教材名稱（杜杜龍 2026-11-23）：純文字清單、不寫入任何資料；命名邏輯與匯入共用（syncNamesFor）。
-      const body = await readJson<{ url?: unknown; courseId?: unknown; titleFormat?: unknown; stripText?: unknown; titlePrefix?: unknown }>(ctx.req);
+      const body = await readJson<{ url?: unknown; courseId?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; titlePrefix?: unknown }>(ctx.req);
       if (typeof body.courseId === "string" && body.courseId) await requireCourseManager(ctx, body.courseId);
       else requireSuperAdmin(ctx);
-      const { playlistIdOf, readPlaylist, defaultSyncFormat, syncNamesFor, parseStrip } = await import("../imports.ts");
+      const { playlistIdOf, readPlaylist, defaultSyncFormat, syncNamesFor, parseStrip, filterInclude } = await import("../imports.ts");
       const playlistId = typeof body.url === "string" ? playlistIdOf(body.url) : null;
       if (!playlistId) return fail(400, "invalid_playlist", "請貼上 YouTube 播放清單的網址（網址裡要有 list=…）");
       if (!ctx.env.YOUTUBE_API_KEY) return fail(503, "youtube_key_missing", "尚未設定 YouTube 金鑰，無法預覽");
@@ -33,7 +33,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, playlistId, have);
       if ("error" in read) return fail(502, "playlist_unreadable", read.error);
       const fmt = (typeof body.titleFormat === "string" ? body.titleFormat.trim() : "").slice(0, 120) || defaultSyncFormat(typeof body.titlePrefix === "string" ? body.titlePrefix.trim().slice(0, 80) : "");
-      const items = [...read.items].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+      const items = filterInclude(read.items, typeof body.includeText === "string" ? body.includeText : "").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
       const existing = new Set<string>(); // 舊教材會一起改名，不會跟自己撞名
       const names = syncNamesFor(items, fmt, parseStrip(typeof body.stripText === "string" ? body.stripText : ""), existing);
       return { total: items.length, names: names.slice(0, 30) };
@@ -45,7 +45,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 新增一份同步設定（杜杜龍 2026-11-20，超級管理員）：貼播放清單網址，選「放進哪一張教材卡」（或直接新建一張）與教材名稱前綴。
       // 課程頁的「匯入 YouTube 播放清單」（杜杜龍 2026-11-23）：有該課程修改權限的人也能為「這張卡」新增並立刻匯入（syncNow）；新建教材卡仍只有超級管理員。
-      const body = await readJson<{ url?: unknown; courseId?: unknown; newCardTitle?: unknown; titlePrefix?: unknown; titleFormat?: unknown; stripText?: unknown; sortMode?: unknown; label?: unknown; syncNow?: unknown; appPlayer?: unknown }>(ctx.req);
+      const body = await readJson<{ url?: unknown; courseId?: unknown; newCardTitle?: unknown; titlePrefix?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; label?: unknown; syncNow?: unknown; appPlayer?: unknown }>(ctx.req);
       const s = typeof body.courseId === "string" && body.courseId ? await requireCourseManager(ctx, body.courseId) : requireSuperAdmin(ctx);
       const { playlistIdOf, defaultSyncFormat, asSortMode } = await import("../imports.ts");
       const playlistId = typeof body.url === "string" ? playlistIdOf(body.url) : null;
@@ -66,7 +66,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const prefix = (typeof body.titlePrefix === "string" ? body.titlePrefix.trim() : "").slice(0, 80) || newTitle;
       const id = `ys${randomId(8)}`;
       const format = (typeof body.titleFormat === "string" ? body.titleFormat.trim() : "").slice(0, 120) || defaultSyncFormat(prefix);
-      await ctx.db.prepare("INSERT INTO youtube_syncs (id, label, url, playlist_id, course_id, title_prefix, title_format, sort_mode, strip_text, use_app_player) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, typeof body.label === "string" ? body.label.trim().slice(0, 60) : "", String(body.url).trim().slice(0, 300), playlistId, courseId, prefix, format, asSortMode(body.sortMode), typeof body.stripText === "string" ? body.stripText.slice(0, 300) : "", body.appPlayer === false ? 0 : 1).run();
+      await ctx.db.prepare("INSERT INTO youtube_syncs (id, label, url, playlist_id, course_id, title_prefix, title_format, sort_mode, strip_text, use_app_player, include_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, typeof body.label === "string" ? body.label.trim().slice(0, 60) : "", String(body.url).trim().slice(0, 300), playlistId, courseId, prefix, format, asSortMode(body.sortMode), typeof body.stripText === "string" ? body.stripText.slice(0, 300) : "", body.appPlayer === false ? 0 : 1, typeof body.includeText === "string" ? body.includeText.slice(0, 300) : "").run();
       await audit(ctx.db, s.sub, "youtube_sync.create", "youtube_sync", id, playlistId).run();
       if (body.syncNow === true) {
         const { runYoutubeSync } = await import("../imports.ts");
@@ -92,9 +92,10 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       // 修改這份同步的規則：命名規則、排序規則、解除手動排序鎖定（杜杜龍 2026-11-20）。命名只影響之後匯入的；已匯入的要按「依規則重新命名」。
       const s = await requireSyncManager(ctx, id!);
-      const body = await readJson<{ titleFormat?: unknown; stripText?: unknown; sortMode?: unknown; unlock?: unknown; appPlayer?: unknown }>(ctx.req);
+      const body = await readJson<{ titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; unlock?: unknown; appPlayer?: unknown }>(ctx.req);
       if (typeof body.appPlayer === "boolean") await ctx.db.prepare("UPDATE youtube_syncs SET use_app_player = ? WHERE id = ?").bind(body.appPlayer ? 1 : 0, id).run();
       if (typeof body.stripText === "string") await ctx.db.prepare("UPDATE youtube_syncs SET strip_text = ? WHERE id = ?").bind(body.stripText.slice(0, 300), id).run();
+      if (typeof body.includeText === "string") await ctx.db.prepare("UPDATE youtube_syncs SET include_text = ? WHERE id = ?").bind(body.includeText.slice(0, 300), id).run();
       const { asSortMode } = await import("../imports.ts");
       const format = typeof body.titleFormat === "string" ? body.titleFormat.trim().slice(0, 120) : "";
       if (body.titleFormat !== undefined && !format) return fail(400, "format_required", "請輸入命名規則");
@@ -121,13 +122,13 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       // 刪除清單與關聯教材（杜杜龍 2026-11-23）：重新讀播放清單，這張卡裡來源是清單內影片的 YouTube 教材全部刪除，再刪同步設定。
       // 讀不到播放清單就整個不動（避免只刪一半）；教材沒有記錄「是哪份同步匯入的」，所以以影片編號比對。
       const s = await requireSyncManager(ctx, id!);
-      const sync = await ctx.db.prepare("SELECT course_id, playlist_id FROM youtube_syncs WHERE id = ?").bind(id).first<{ course_id: string; playlist_id: string }>();
+      const sync = await ctx.db.prepare("SELECT course_id, playlist_id, include_text FROM youtube_syncs WHERE id = ?").bind(id).first<{ course_id: string; playlist_id: string; include_text: string }>();
       if (!sync) return fail(404, "not_found", "找不到這份同步設定");
       if (!ctx.env.YOUTUBE_API_KEY) return fail(503, "youtube_key_missing", "尚未設定 YouTube 金鑰，無法判斷哪些教材屬於這份清單；請改用「只刪除清單」");
-      const { readPlaylist } = await import("../imports.ts");
+      const { readPlaylist, filterInclude } = await import("../imports.ts");
       const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, sync.playlist_id, new Set());
       if ("error" in read) return fail(502, "playlist_unreadable", `${read.error}；為了不誤刪，什麼都沒有刪除`);
-      const vids = read.items.map((i) => i.id);
+      const vids = filterInclude(read.items, sync.include_text).map((i) => i.id);
       const files: string[] = [];
       let deleted = 0;
       for (let i = 0; i < vids.length; i += 60) {
