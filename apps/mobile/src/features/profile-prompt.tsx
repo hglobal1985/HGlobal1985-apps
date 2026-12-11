@@ -369,6 +369,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       <MemberEditSheet
         key={ver}
         {...fieldProps}
+        selfCouple
         loading={!data}
         onClose={tryClose}
         onSave={save}
