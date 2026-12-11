@@ -139,3 +139,4 @@
 - 只排「有標題的區塊」；沒有標題的內容（本卡特殊規則、說明文字、標題輸入框…）留在原位。還沒排過的區塊也留在原位。
 - 程式：排序邏輯在 `packages/ui/src/ui/form-block.tsx`（`SettingsBlocks`、`BlockOrderProvider`、`blockKey`）；App 的資料讀寫在 `apps/mobile/src/lib/block-order.ts`（`useBlockOrder`，`EditSheet` 已接好）。繳作業系統沒接 `BlockOrderProvider`，所以不顯示排序鈕。
 - **一個元件裡有好幾個區塊時**（例如教材的「教材屬性／上台者／活動日期／附件」、教材卡的「系列卡／分類／品牌」、區塊面板的「品牌／分類」、清單封面的「文字／圖庫底圖／背景漸層色」），在元件裡面再包一層 `SettingsBlocks`，它們才能彼此排序；不包的話整個元件算一格，只有第一個區塊能移動。新增面板或元件時照這個做。
+- **排序鈕放在面板標題列（杜杜龍 2026-12-11）**：「調整順序」鈕和面板大標題同一列、靠右（排序中變「完成排序」）；面板裡所有區塊群組（含元件裡的小群組）共用同一個開關、同時進入排序。`EditSheet` 提供 `ReorderHostCtx`，`SettingsBlocks` 登記自己可不可排序；不在 `EditSheet` 裡時才把鈕畫在區塊上方。
