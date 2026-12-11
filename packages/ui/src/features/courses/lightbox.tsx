@@ -4,7 +4,7 @@
  * 行動大學的「相簿資料夾」與「圖片資訊」由行動大學在 features/courses/edm-viewer.tsx 用 registerLightboxParts 接上；
  * 沒有接上的 App（例如繳作業系統）就沒有那兩顆按鈕。（2026-12-09 起看圖畫面左上角改放關閉鈕，不再用 APP_LOGO。）
  */
-import { openAlbumFolder } from "@/lib/album-open";
+import { ALBUM_ZONE_NAME, openAlbumFolder } from "@/lib/album-open";
 import { trackFeature } from "@/lib/feature-track";
 import { useBackToClose } from "@/lib/back-close";
 import { InlinePage } from "@/lib/inline-page";
@@ -423,5 +423,5 @@ const styles = StyleSheet.create({
 
 /** 相簿專區入口開的看圖畫面（第五大分類，杜杜龍 2026-11-25）：全黑的全螢幕看圖，直接以「相簿」資料夾檢視開場。超派、至尊共用。 */
 export function AlbumViewer({ onClose, inline = false }: { onClose: () => void; inline?: boolean }) {
-  return <EdmLightbox library inline={inline} uri="" title="相簿" onClose={onClose} />;
+  return <EdmLightbox library inline={inline} uri="" title={ALBUM_ZONE_NAME} onClose={onClose} />;
 }

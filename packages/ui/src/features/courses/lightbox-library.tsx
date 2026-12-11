@@ -16,6 +16,7 @@ import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
 import { albumDirect, onAlbumBump, onNewAlbum, onNewRecipe, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
+import { ALBUM_ZONE_NAME } from "@/lib/album-open";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { isSuperAdmin } from "@/lib/roles";
@@ -296,8 +297,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   }, [view?.folder.id, view?.folder.canEdit, view?.folder.canAddAlbum, view?.folder.title, sub, hasSubs, group, data?.canAddAlbum, !!csheet, !!fsheet, !!panel]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onNewRecipe(() => (setView(null), setRecipeCat("all"), setGroup("recipe"), setQ(""))), []);
   // 右下角＋「新增相簿」：新增在目前畫面（打開的相簿裡、類別裡，或相簿首頁）。
-  const placeRef = useRef({ parent: "", where: "相簿首頁" });
-  placeRef.current = view ? { parent: view.folder.id, where: folderName(view.folder) } : cur ? { parent: `group:${cur.id}`, where: cur.label } : { parent: "", where: "相簿首頁" };
+  const placeRef = useRef({ parent: "", where: `${ALBUM_ZONE_NAME}首頁` });
+  placeRef.current = view ? { parent: view.folder.id, where: folderName(view.folder) } : cur ? { parent: `group:${cur.id}`, where: cur.label } : { parent: "", where: `${ALBUM_ZONE_NAME}首頁` };
   useEffect(() => onNewAlbum(() => setCsheet({ t: "new", ...placeRef.current })), []);
   /** 往上一層（杜杜龍 2026-12-09 多層相簿）：自建相簿回到它所在的畫面（上一層相簿、資料夾、類別或首頁）；其他資料夾回到類別。 */
   const goUp = () => {
@@ -314,10 +315,10 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   };
   const parentName = (f: AlbumFolder) => {
     const p = f.parent ?? "";
-    if (!p) return "相簿";
-    if (p.startsWith("group:")) return groups.find((g) => g.id === p.slice(6))?.label ?? "相簿";
+    if (!p) return ALBUM_ZONE_NAME;
+    if (p.startsWith("group:")) return groups.find((g) => g.id === p.slice(6))?.label ?? ALBUM_ZONE_NAME;
     const pf = allFolders.find((x) => x.id === p);
-    return pf ? folderName(pf) : "相簿";
+    return pf ? folderName(pf) : ALBUM_ZONE_NAME;
   };
   useEffect(() => () => setAlbumCurrent(null), []);
   const reloadRef = useRef(reloadView);
