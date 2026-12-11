@@ -42,6 +42,8 @@ export type Member = {
   memberNo?: string | null;
   /** 加入日期 "YYYY-MM-DD"（中央 join_date；用來算年資「xx年」）；沒填為空。 */
   joinDate?: string | null;
+  /** 系統（中央 education_system；資訊卡第二行「系統＋中心」，杜杜龍 2026-12-11，只給本人、只放記憶體）。 */
+  system?: string | null;
   /** 是否已在行動大學成功換過一次大頭照（換過後頭像右下角的相機小圖示不再出現，功能照常）。 */
   avatarChanged?: boolean;
   /** 可以使用「統計分析」頁（超級管理員、總部秘書，或被超級管理員指定的職務）。 */

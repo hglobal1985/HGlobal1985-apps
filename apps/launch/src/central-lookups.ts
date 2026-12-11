@@ -522,11 +522,11 @@ export async function lookupJoinDate(secret: string | undefined, sub: string): P
 }
 
 /** 頭像資訊卡第二行（杜杜龍 2026-12-07）：別人的加入日期、會員編號（公開網址代碼去掉國碼＝第一組編號）、中心；讀不到的就是 null。只放記憶體、不保存。 */
-export type MemberCard = { joinDate: string | null; memberNo: string | null; center: string | null };
+export type MemberCard = { joinDate: string | null; memberNo: string | null; center: string | null; system?: string | null };
 export async function lookupMemberCard(secret: string | undefined, sub: string): Promise<MemberCard> {
-  const [joinDate, codes, centers] = await Promise.all([lookupJoinDate(secret, sub).catch(() => ""), lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>())]);
+  const [joinDate, codes, centers, system] = await Promise.all([lookupJoinDate(secret, sub).catch(() => ""), lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()), lookupEducationSystem(secret, sub).catch(() => "")]);
   const code = codes.get(sub);
-  return { joinDate: joinDate || null, memberNo: code ? code.replace(/^[A-Za-z]{2}/, "") : null, center: centers.get(sub) ?? null };
+  return { joinDate: joinDate || null, memberNo: code ? code.replace(/^[A-Za-z]{2}/, "") : null, center: centers.get(sub) ?? null, system: system || null };
 }
 
 /** 頭銜欄位（job_title，多項標籤）取第一個。 */

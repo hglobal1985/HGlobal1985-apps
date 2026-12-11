@@ -47,7 +47,7 @@ type Person = {
   avatarPhotos?: string[];
   albumFolder?: string | null;
   /** 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）；讀不到的項目是 null。 */
-  card?: { joinDate: string | null; memberNo: string | null; center: string | null } | null;
+  card?: { joinDate: string | null; memberNo: string | null; center: string | null; system?: string | null } | null;
   self: boolean;
   /** 已註冊且已綁定上台者名字（面板上方身分標示用）。 */
   bound?: boolean;
@@ -130,7 +130,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.legalName || data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.legalName || data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
-      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
+      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
       {photoEdit ? (
         <BottomSheet onClose={() => (setPhotoEdit(false), reload())}>

@@ -199,6 +199,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         else await mark;
         member.memberNo = card.memberNo || null;
         member.joinDate = card.joinDate || null;
+        member.system = card.system || null;
       }
       member.avatarChanged = !!avatarSet?.at;
       member.canViewStats = canStats;
