@@ -9,6 +9,7 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SegmentTabs } from "@/ui/segment-tabs";
+import { shortRank } from "@/features/rank-short";
 
 /** 「未分類」的內部代碼（沒有任何分類的課程）。 */
 export const NONE = "__none__";
@@ -189,7 +190,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                   style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }]}
                 >
                   <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : c.text }}>
-                    {r.name}
+                    {shortRank(r.name)}
                   </AppText>
                   <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
                     {r.count}
