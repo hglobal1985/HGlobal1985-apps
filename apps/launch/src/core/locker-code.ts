@@ -4,7 +4,8 @@
  * 「#」不能用：瀏覽器不會把 # 後面的字送到伺服器，LINE 裡的連結也會斷掉，所以改用連字號。
  * 編號與代碼一律即時向會員中心查（只放記憶體最多 10 分鐘），不寫進資料庫。
  */
-import { lookupAvatar, lookupDisplayName, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
+import { lookupDisplayName, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
+import { sharerPhotos } from "./sharers.ts";
 import type { D1Database, Env } from "../d1.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
@@ -38,16 +39,26 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
 }
 
 /**
- * 儲存櫃網址的分享預覽卡（杜杜龍 2026-12-12）：標題＝「會員暱稱 | 寰宇行動大學🎓」、縮圖＝這位會員的大頭照。
- * 不是儲存櫃網址、找不到會員、儲存櫃設成「只有自己看」就回 null（用全站預設卡）；沒有大頭照就只換標題。
+ * 儲存櫃網址的分享預覽卡（杜杜龍 2026-12-12）：標題＝「會員暱稱 | 寰宇大學🎓」（字少才不會被截斷）、
+ * 縮圖＝這位會員**自己上傳到行動大學的照片**（設定頁的人物照＋在行動大學換過的大頭照），每次開網址隨機一張；
+ * **不用 Google 帳號預設的大頭照**，沒有上傳過照片就用全站預設圖。
+ * 不是儲存櫃網址、找不到會員、儲存櫃設成「只有自己看」就回 null（用全站預設卡）。
  */
-export async function lockerShareCard(env: Env, db: D1Database, path: string): Promise<{ title: string; image: string } | null> {
+export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string } | null> {
   const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/line(?:\/.*)?$/i.exec(path);
   if (!m) return null;
   const { sub } = await ownersByCode(env, m[1]!);
   if (!sub) return null;
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
   if (!row || row.visibility === "private") return null;
-  const [nick, avatar] = await Promise.all([lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""), lookupAvatar(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
-  return { title: `${nick || row.owner_name} | 寰宇行動大學🎓`, image: /^https:\/\//.test(avatar) ? avatar.replace(/=s\d+-c$/, "=s400-c") : "" }; // Google 大頭照預設只有 96 像素，預覽卡改要 400 像素才清楚
+  const [nick, links, profile] = await Promise.all([
+    lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""),
+    db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(sub).all<{ name_key: string }>(),
+    db.prepare("SELECT avatar, avatar_set_at FROM member_profiles WHERE sub = ?").bind(sub).first<{ avatar: string; avatar_set_at: string | null }>(),
+  ]);
+  const keys = links.results.map((l) => l.name_key);
+  const photos = keys.length ? await sharerPhotos(db, keys).catch(() => null) : null;
+  const pool = [...new Set([...(profile?.avatar_set_at && profile.avatar ? [profile.avatar] : []), ...keys.flatMap((k) => photos?.get(k)?.urls ?? [])])];
+  const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : "";
+  return { title: `${nick || row.owner_name} | 寰宇大學🎓`, image: pick ? (pick.startsWith("/") ? `${origin}${pick}` : /^https:\/\//.test(pick) ? pick : "") : "" };
 }

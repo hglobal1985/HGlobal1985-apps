@@ -71,7 +71,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 會員個人頁（杜杜龍 2026-12-06）：?sub=會員編號（sub）或 ?name=分享者名字。需登入。
       // 分享者分頁＝他（依名字）分享過、且你看得到的教材；學員分頁＝學習中／已完成的課程、成就、留言（只列你看得到的課程、未隱藏的留言）。
-      const me = requireMember(ctx);
+      // 訪客也可以看（杜杜龍 2026-12-12）：沒登入時只列「所有人都看得到」的課程內容，獎章用預設樣式。
+      const me = ctx.session ?? null;
       const url = ctx.url;
       let sub = (url.searchParams.get("sub") ?? "").trim();
       let name = (url.searchParams.get("name") ?? "").trim().slice(0, 60);
@@ -106,11 +107,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
       // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
       if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
-      const scopeSql =
-        me.role === "admin"
+      const scopeSql = !me
+        ? "c.view_scope = 'all'"
+        : me.role === "admin"
           ? "c.view_scope NOT IN ('link_login', 'link_guest')"
           : `(c.view_scope IN ('all', 'members'${me.hglobal ? ", 'hglobal'" : ""}${me.center ? ", 'center'" : ""}) OR (c.view_scope NOT IN ('link_login', 'link_guest') AND c.id IN (SELECT course_id FROM enrollments WHERE member_sub = ?)))`;
-      const scopeArgs = me.role === "admin" ? [] : [me.sub];
+      const scopeArgs = !me || me.role === "admin" ? [] : [me.sub];
       const pubUrl = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v ?? 0}` : null);
       const rows = (
         await ctx.db
@@ -146,7 +148,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
       // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：別人的獎章一律換成看的人自己選的那一套。
-      const viewerP = me.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
+      const viewerP = me?.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
       // 會員編號只顯示會員自己輸入的（number_own＝1，本人用行動大學時記下）；系統自動產生的、還不知道的都不顯示（杜杜龍 2026-12-10）。
       const [found, card, avatarRaw] = await Promise.all([
         sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
@@ -193,7 +195,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, sharer, learner };
     },
   ],
   [

@@ -25,7 +25,7 @@ import { flashText } from "@/ui/flash-notice";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { AppText, Card, EmptyState, ErrorView, GuestGate, LoadingView, Screen, SegmentTabs } from "@/ui";
+import { AppText, Card, EmptyState, ErrorView, LoadingView, Screen, SegmentTabs } from "@/ui";
 
 type Course = { coverUrl?: string | null; id: string; title: string; total: number; done: number };
 type Choices = { choices: { sub: string; name: string; avatar: string | null }[] };
@@ -67,7 +67,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   // 沒帶任何參數（例如從通知頁、底部「課程」分頁回到這一頁時導覽把參數弄丟了）：直接回課程頁，不顯示錯誤（杜杜龍 2026-12-06 回報）。
   const given = wanted ? (recallPerson(wanted) ?? `code=${encodeURIComponent(wanted)}`) : p.sub ? `sub=${encodeURIComponent(p.sub)}` : p.name ? `name=${encodeURIComponent(p.name)}` : "";
   const q = given;
-  const { data, error, loading, reload } = useApi<Person & Choices>(member && q ? `/people?${q}` : null);
+  const { data, error, loading, reload } = useApi<Person & Choices>(q ? `/people?${q}` : null); // 訪客也可以看（杜杜龍 2026-12-12）
   const lay = useLayout();
   const [ach, setAch] = useState<Ach | null>(null);
   const [avOpen, setAvOpen] = useState(false);
@@ -96,7 +96,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     if (aliasCode) showUrlAlias(`/${aliasCode}`);
   }, [aliasCode]);
   if (!q) return <Redirect href="/courses" />;
-  if (!member) return <Screen><GuestGate icon="people-outline" body="登入後可以認識這位上台者與學員。" /></Screen>;
+
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
   // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、書櫃、報名紀錄合併成唯一的窗口）。
