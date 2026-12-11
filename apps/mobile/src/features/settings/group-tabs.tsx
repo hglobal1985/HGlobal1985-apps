@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { Platform, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useModeProfile } from "@/lib/app-mode";
 import { runGuarded } from "@/lib/unsaved-guard";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
-import { space } from "@/theme/tokens";
-import { SegmentTabs } from "@/ui";
+import { radius, space } from "@/theme/tokens";
+import { AppText, SegmentTabs } from "@/ui";
 import { canSeeItem, findSettingsRoute, touchRecent } from "./menu";
 
 /**
@@ -47,10 +47,29 @@ export function SettingsGroupTabs({ route }: { route: string }) {
   if (!hit || !ctx || !features.manageSection) return null;
   const items = hit.group.items.filter((i) => i.route === route || canSeeItem(i, ctx));
   if (items.length < 2) return null;
+  const pick = (p: string) => (p === hit.item.path ? undefined : runGuarded(() => switchTo(p)));
+  // 每列幾個：分成最少列數（每列最多 4 個），再平均分配，例如 6 個＝每列 3 個、兩列。
+  const cols = Math.ceil(items.length / Math.ceil(items.length / 4));
   return (
     <View style={{ backgroundColor: c.background, paddingHorizontal: lay.gutter, paddingTop: space.sm + 2, paddingBottom: space.xs, alignItems: "center" }}>
       <View style={{ maxWidth: lay.readMax, width: "100%" }}>
-        <SegmentTabs options={items.map((i) => ({ key: i.path, label: i.short }))} value={hit.item.path} onChange={(p) => (p === hit.item.path ? undefined : runGuarded(() => switchTo(p)))} />
+        {items.length <= 4 ? (
+          <SegmentTabs options={items.map((i) => ({ key: i.path, label: i.short }))} value={hit.item.path} onChange={pick} />
+        ) : (
+          // 超過 4 個分頁時（杜杜龍 2026-12-11：一列擠 6 個變成「品牌…縮圖…」看不懂）：改成多列，每列最多 4 個、各列平均分配，名稱完整顯示。
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: radius.md, padding: 3, rowGap: 3, backgroundColor: c.surfaceMuted }}>
+            {items.map((i) => {
+              const on = i.path === hit.item.path;
+              return (
+                <Pressable key={i.path} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={i.short} onPress={() => pick(i.path)} style={{ width: `${100 / cols}%`, minHeight: 40, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: 2, backgroundColor: on ? c.accent : "transparent" }}>
+                  <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
+                    {i.short}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
       </View>
     </View>
   );
