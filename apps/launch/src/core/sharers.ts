@@ -1,4 +1,4 @@
-import type { D1Database } from "../d1.ts";
+import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { allPeople, lookupPeople, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
@@ -341,4 +341,45 @@ export async function sharerDefaultsOf(db: D1Database, env: Env, names: string[]
 /** 記下「上台者名字 → 人名簿編號」對照（本地只存這個，串接指令 2026-12-11.7）。 */
 export function rememberPerson(db: D1Database, name: string, personId: string) {
   return db.prepare("INSERT INTO sharer_people (name_key, person_id, sharer_name) VALUES (?1, ?2, ?3) ON CONFLICT(name_key) DO UPDATE SET person_id = ?2, sharer_name = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(nameKey(name), personId, name.trim());
+}
+
+/**
+ * 教材沒填獎銜時，自動寫入分享者「當下」的獎銜（杜杜龍 2026-12-11）：之後這位會員升階，這堂教材仍保留當時的獎銜，系統不會再自動改。
+ * 第 1 位分享者與其他分享者都補；已經有填的一律不動；查不到（沒綁定、中央讀不到、非安麗）就維持空白。
+ * ids 給了＝只補這幾堂（存檔時用）；不給＝全站補一次（一次性起點）。回傳實際改了幾堂。
+ */
+export async function fillLessonRanks(db: D1Database, env: Env, ids?: string[]): Promise<number> {
+  const where = ids ? (ids.length ? `AND id IN (${ids.map(() => "?").join(",")})` : "AND 0") : "";
+  const { results } = await db
+    .prepare(`SELECT id, sharer, sharer_rank, extra_sharers FROM lessons WHERE kind <> 'section' AND ((trim(sharer) <> '' AND sharer_rank = '') OR extra_sharers LIKE '%"rank":""%') ${where}`)
+    .bind(...(ids ?? []))
+    .all<{ id: string; sharer: string; sharer_rank: string; extra_sharers: string }>();
+  if (!results.length) return 0;
+  const names = results.flatMap((r) => [r.sharer_rank ? "" : r.sharer, ...parseExtraSharers(r.extra_sharers).filter((x) => !x.rank).map((x) => x.name)]).filter((n) => n.trim());
+  const [info, rankMap] = await Promise.all([autoSharerInfo(db, env, names, 100), ranks(db)]);
+  // 中央給的是獎銜名稱：對回本站獎銜代碼（名稱重複的會帶「（代碼）」，先找完全相同的）。
+  const codeOf = new Map<string, string>();
+  for (const r of rankMap.values()) if (!codeOf.has(r.name)) codeOf.set(r.name, r.code);
+  for (const r of rankMap.values()) { const base = r.name.replace(/（[^）]*）$/, ""); if (!codeOf.has(base)) codeOf.set(base, r.code); }
+  const rankFor = (name: string) => { const label = info.get(nameKey(name.trim()))?.rankName ?? ""; return label ? (codeOf.get(label) ?? "") : ""; };
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of results) {
+    const main = !r.sharer_rank && r.sharer.trim() ? rankFor(r.sharer) : "";
+    let extraChanged = false;
+    const extra = parseExtraSharers(r.extra_sharers).map((x) => { if (x.rank) return x; const k = rankFor(x.name); if (!k) return x; extraChanged = true; return { ...x, rank: k }; });
+    if (!main && !extraChanged) continue;
+    stmts.push(db.prepare("UPDATE lessons SET sharer_rank = CASE WHEN sharer_rank = '' AND ?1 <> '' THEN ?1 ELSE sharer_rank END, extra_sharers = CASE WHEN ?2 THEN ?3 ELSE extra_sharers END WHERE id = ?4").bind(main, extraChanged ? 1 : 0, JSON.stringify(extra), r.id));
+  }
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  return stmts.length;
+}
+
+/** 一次性起點（杜杜龍 2026-12-11）：全站舊教材沒填獎銜的，寫入分享者「現在」的獎銜；做完記在 ui_settings，之後排程不再做。中央讀不到時不記完成，下次再試。 */
+export async function fillLessonRanksOnce(env: Env): Promise<number> {
+  const KEY = "once:lesson-rank-fill-2026-12-11";
+  if (await env.DB.prepare("SELECT 1 AS ok FROM ui_settings WHERE key = ?").bind(KEY).first()) return 0;
+  if (!env.CENTRAL_SERVICE_SECRET) return 0;
+  const n = await fillLessonRanks(env.DB, env);
+  await env.DB.prepare("INSERT OR IGNORE INTO ui_settings (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ filled: n, at: new Date().toISOString() })).run();
+  return n;
 }

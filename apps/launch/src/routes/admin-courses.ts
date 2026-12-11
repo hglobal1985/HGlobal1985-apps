@@ -249,6 +249,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
         ...(summaryNew ? [clearSummaryInBlock(ctx.db, courseId, id)] : []),
         audit(ctx.db, admin.sub, "lesson.create", "lesson", id, `${kind}:${title}`),
       ]);
+      if (kind !== "section") await import("../core/sharers.ts").then((m) => m.fillLessonRanks(ctx.db, ctx.env, [id])).catch(() => 0); // 沒填獎銜：寫入分享者當下的獎銜（杜杜龍 2026-12-11）
       if (kind !== "section") await notifyNewContent(ctx, courseId, "教材");
       return courseDetail(ctx, courseId);
     },
