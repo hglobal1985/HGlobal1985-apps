@@ -49,6 +49,7 @@
 
 - **縮圖內影片長度強制單行、自動縮小、不可出現「…」（杜杜龍 2026-11-25）**：`ui/thumb-duration.tsx` 量縮圖寬度、依字數估寬算字級（上限 12，至尊 18；下限 8），`numberOfLines=1`＋`ellipsizeMode="clip"`；網頁不吃 `adjustsFontSizeToFit`，所以自己算（並加 `noScale` 不被全站倍數放大），App 另加 `adjustsFontSizeToFit`。
 
+- **檔案與相簿根目錄網址改為 `/finder`（杜杜龍 2026-12-11，全站統一）**：下面各條寫的 `/album`、`/album/上一層…` 一律改讀 `/finder`、`/finder/上一層…`（`albumUrl`、`app/finder.tsx`、`app/finder/[...path].tsx`）。舊的 `/album`、`/album/…` 保留成自動轉址（`app/album.tsx`、`app/album/[...path].tsx`），舊連結照樣能開。程式裡要開檔案與相簿一律 `router.push("/finder")`，不可再寫 `/album`。
 - **檔案與相簿每一層都有自己的網址（杜杜龍 2026-12-11「每一個資料夾都有獨立的網址名稱，要有繼承上一層的網址架構，讓我可以自定義每一層」）**：
   ①**網址＝`/album/上一層…/這一層`**（`albumUrl(path)`，`packages/ui/src/lib/album-open.ts`）：類別、資料夾、自建相簿、會員的 Line儲存櫃與裡面的資料夾都有 `path`（伺服器算，`core/album-paths.ts` 的 `withPaths`，`GET /albums` 每個類別與資料夾都帶）。預設名稱：類別＝代碼（edm、schedule、cover、series、course、block、treasure、person、recipe），資料夾與相簿＝名稱（空白與符號換成連字號，`cleanSlug`）；同一層撞名的後面自動加 -2、-3。
   ②**自訂**：超級管理員在相簿頁上方工具列按「網址」（`AlbumsResponse.canEditUrl`），改「這一層」的網址名稱（`UrlNameSheet`，`PUT /admin/albums/slug { target, slug }`，存 `album_slugs`，migration 0219）；只改最後一段，底下各層自動繼承新網址；同一層不可撞名；清空＝改回預設。會員儲存櫃與裡面資料夾的網址名稱在儲存櫃自己的設定／資料夾選單改（`PUT /locker/slug`，存 `lockers.slug`、`locker_folders.slug`；主人或超級管理員）。

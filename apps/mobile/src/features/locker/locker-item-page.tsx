@@ -27,7 +27,7 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
   const [zoom, setZoom] = useState(false);
   const [play, setPlay] = useState(false);
   const [addList, setAddList] = useState(false);
-  const head = <HeaderSlotScreen title={LOCKER_NAME} backTo="/album" />;
+  const head = <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />;
   if (error && !data)
     return (
       <Screen>

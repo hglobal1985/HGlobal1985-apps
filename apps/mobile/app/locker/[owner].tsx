@@ -11,7 +11,7 @@ export default function LockerRoute() {
   const { owner, k } = useLocalSearchParams<{ owner: string; k?: string }>();
   return (
     <View style={{ flex: 1 }}>
-      <HeaderSlotScreen title={LOCKER_NAME} backTo="/album" />
+      <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />
       <Screen wide>
         <LockerBody owner={String(owner ?? "")} linkToken={k} alias />
       </Screen>

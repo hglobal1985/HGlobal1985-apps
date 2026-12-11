@@ -865,7 +865,7 @@ function SortableTile({ group, width, index, count, onSwap }: { group: SeriesGro
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */
 function AlbumZoneBand() {
   const { data } = useApi<AlbumsResponse>("/albums");
-  return <ZoneBand album text={ALBUM_ZONE_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/album")} />; // 相簿是一般頁面（保留上方工具列與下方選單列，杜杜龍 2026-11-26）
+  return <ZoneBand album text={ALBUM_ZONE_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/finder")} />; // 相簿是一般頁面（保留上方工具列與下方選單列，杜杜龍 2026-11-26）
 }
 
 /** 寰宇繳作業系統入口（杜杜龍 2026-12-02）：網頁用新分頁開啟，App 交給系統瀏覽器；不顯示數量。 */

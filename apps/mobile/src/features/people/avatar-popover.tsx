@@ -29,7 +29,7 @@ export function AvatarPopover({ name, photos, albumFolder, onClose }: { name: st
     if (!albumFolder) return;
     saveAlbumPos({ group: "person", folder: albumFolder, photo: null, mode: "library" });
     onClose();
-    setTimeout(() => router.push("/album"), 60); // 等上一頁攔截先退掉多記的那筆紀錄
+    setTimeout(() => router.push("/finder"), 60); // 等上一頁攔截先退掉多記的那筆紀錄
   };
   return (
     <Modal transparent visible animationType="fade" onRequestClose={onClose}>
