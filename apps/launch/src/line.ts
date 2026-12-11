@@ -9,6 +9,7 @@ import { extractUrls, LOCKER_NAME } from "./contract.ts";
 import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
+import { politeReply } from "./line-phrases.ts";
 import { lookupLegalNames, lookupSharerRank } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 
@@ -77,40 +78,6 @@ async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string
   const legal = (await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
   return legal || (await db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>())?.owner_name || "";
 }
-// ---------- 回覆的禮貌與鼓勵用語（杜杜龍 2026-12-12：每則回覆都要有稱呼、禮貌、鼓勵／激勵／肯定，而且要有變化） ----------
-// **一律正面表述**（杜杜龍 2026-12-12）：不可以用「辛苦了」「抱歉」「不便」「不好意思」「麻煩」這類負面或讓人聯想到負擔的詞；
-// 沒存成功時也用正面說法（邀請再傳一次、表達樂意服務），不道歉、不訴苦。新增用語前先檢查有沒有這類詞。
-const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!;
-const GREET = ["您好", "您好，感謝您", "您好，謝謝您的用心", "平安喜樂", "您好，很高興為您服務", "您好，感謝您的分享", "您好，祝您今天順心如意", "您好，謝謝您一直這麼認真", "您好，有您真好", "您好，祝您精彩每一天", "您好，很開心見到您"];
-/** 存好了：肯定＋鼓勵。 */
-const CHEER_OK = [
-  "您的用心整理，會成為夥伴們最好的資源，真的很棒！👏",
-  "每一份資料都是寶貴的累積，謝謝您持續付出！🌱",
-  "做得太好了！一點一滴的累積，就是成功的基礎。💪",
-  "感謝您的分享，您的認真大家都看得到！🌟",
-  "持續學習、持續累積，您正走在對的路上！🚀",
-  "太棒了！有您這樣用心的領導人，團隊一定越來越好。❤️",
-  "謝謝您，願這些資料幫助更多夥伴成長！🙏",
-  "您的行動力令人敬佩，繼續加油！🔥",
-  "好資料值得好好保存，為您的細心按個讚！👍",
-  "成功是每天進步一點點，今天您又前進了一步！✨",
-  "謝謝您的付出，您就是夥伴們的榜樣！🏆",
-  "一步一腳印，您的努力一定會開花結果！🌸",
-  "非常感謝！祝福您事業蒸蒸日上、心想事成。🎉",
-  "收穫來自用心，您的堅持最動人！💎",
-  "您的熱忱會感染身邊每一位夥伴，真心為您喝采！🎊",
-  "今天的累積，就是明天的豐收，為您加油！🌾",
-];
-/** 重複、還在處理：感謝＋肯定。 */
-const CHEER_INFO = ["謝謝您這麼細心，資料都幫您保管得好好的，請放心！😊", "感謝您的用心，這份認真非常值得肯定！🌟", "謝謝您的耐心，您的每一份資料我們都會好好守護。🙏", "隨時歡迎再傳給我們，很樂意為您服務！💪", "謝謝您的支持，祝您今天一切順利！✨", "您的細心真的很棒，祝您事事順心！🌈"];
-/** 沒存成功：正面邀請再試一次＋打氣（不道歉、不用負面詞）。 */
-const CHEER_BAD = ["歡迎您再傳一次，我們很樂意為您服務，謝謝您的支持！🙏", "感謝您的耐心，再傳一次就可以了，為您加油！💪", "謝謝您的用心，歡迎再試一次，我們會持續把服務做得更好。🌱", "感謝您一直以來的支持，再傳一次，我們隨時為您服務！❤️"];
-/** 把一則回覆包上稱呼、問候與結尾的鼓勵（依內容是成功、提醒還是失敗挑不同的話）；沒有稱呼就只加結尾。 */
-export function politeReply(hello: string, body: string): string {
-  const tail = body.includes("⚠️") ? pick(CHEER_BAD) : body.includes("✅") ? pick(CHEER_OK) : pick(CHEER_INFO);
-  return `${hello ? `${hello} ${pick(GREET)}！\n\n` : ""}${body}\n\n${tail}`;
-}
-
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 同一批訊息的判斷：一則處理完後等這麼久，沒有更新的訊息進來才由它回覆（測試時可調短）。 */
 let batchQuietMs = 2500;
