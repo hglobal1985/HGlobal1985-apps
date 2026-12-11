@@ -89,7 +89,7 @@ export function PlotSheet({ cid, memberId, me, onClose, onThank, onChanged }: { 
   const p = d.data?.plot;
   const list = (d.data?.flowers ?? []).filter((f) => !who || f.from === who);
   const remove = async (f: FlowerItem) => {
-    if (!(await confirmSheet("刪除這朵花？", "會先移到「最近刪除」，30 天內可以還原。", "刪除", true))) return;
+    if (!(await confirmSheet("刪除這朵花？", "會先移到「最近刪除」，30 天內可以還原。", "刪除", true))) return; // danger-ok: 先移到最近刪除，30 天內可還原
     try {
       await api("DELETE", `/flower-garden/thanks/${f.id}`);
       flash("已移到最近刪除");
