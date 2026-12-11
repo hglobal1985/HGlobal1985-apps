@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：封面輪播與相簿（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { lockerAlbumFolders } from "./locker.ts";
 import { treasureCourseId } from "../treasure-box.ts";
 import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
@@ -101,6 +102,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     const m = manages(a.center_key);
     return { id: `album:${a.id}`, kind: "album", key: CUSTOM_ALBUM_PREFIX + a.id, title: a.name, groupId: "album", parent: customParentId(a), count: st?.count ?? 0, thumb: st?.thumb ?? null, thumbs: st?.thumbs ?? [], locked: false, canEdit: m, ...(m ? { canAddAlbum: true } : {}) };
   });
+  // Line儲存櫃（杜杜龍 2026-12-11）：每位會員的儲存櫃是「Line儲存櫃」相簿底下的一個資料夾（名稱＝真實姓名；內容與權限在 core/locker.ts）。
+  customs.push(...(await lockerAlbumFolders(ctx).catch(() => [] as AlbumFolder[])));
   const customById = new Map(customs.map((c) => [c.id, c]));
   for (const c of customs) {
     // 往上找到第一個不是自建相簿的位置：上層資料夾鎖住＝這裡也鎖；上層資料夾已經不在（例如照片都刪光）＝改放到它的類別裡，不會找不到。

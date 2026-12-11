@@ -82,6 +82,11 @@ export interface Env {
   SHARED?: { get(key: string): Promise<string | null>; put(key: string, value: string): Promise<void> };
   /** 音檔簽名網址用的 HMAC 金鑰（Secret）。 */
   MEDIA_URL_SECRET?: string;
+  /** LINE 官方帳號（Line儲存櫃，杜杜龍 2026-12-11）：Channel secret 用來驗證 LINE 傳來的訊息、Channel access token 用來下載檔案與回覆。都由杜杜龍在 Cloudflare 後台設定，程式庫裡不放。 */
+  LINE_CHANNEL_SECRET?: string;
+  LINE_CHANNEL_ACCESS_TOKEN?: string;
+  /** 官方帳號的 ID（例如 @113kwmli；不是機密，用來組「加好友」網址）。 */
+  LINE_BOT_ID?: string;
   /** Cloudflare Email Service 的寄信綁定（send_email）。沒綁定就不寄 Email。 */
   EMAIL?: import("./email.ts").Mailer;
   /** 寄件地址，例如 noreply@learn.hglobal1985.com。 */

@@ -1,0 +1,502 @@
+/** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
+import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerItemPage, type LockerKind, type LockerMine, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
+import type { Handler } from "../api-core.ts";
+import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
+import { ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { loadConfig } from "../ui-config.ts";
+import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
+
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const itemRow = (ctx: Ctx, id: string) => ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>();
+/** 存檔失敗（空間滿、檔案太大、網址不對）轉成看得懂的錯誤。 */
+async function guard<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof LockerError) fail(e.code === "bad_url" ? 400 : 413, e.code, e.message);
+    throw e;
+  }
+}
+const by = (ctx: Ctx) => {
+  const s = requireMember(ctx);
+  return { sub: s.sub, name: s.name };
+};
+/** 資料夾要屬於這個儲存櫃（''＝最上層）。 */
+async function checkFolder(ctx: Ctx, owner: string, folderId: string): Promise<string> {
+  if (!folderId) return "";
+  const f = await ctx.db.prepare("SELECT id FROM locker_folders WHERE id = ? AND owner_sub = ?").bind(folderId, owner).first();
+  return f ? folderId : fail(404, "not_found", "找不到這個資料夾");
+}
+
+async function mine(ctx: Ctx): Promise<LockerMine> {
+  const s = requireMember(ctx);
+  const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
+  // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
+  let row = await lockerRow(ctx.db, s.sub);
+  if (eligible) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
+  const [lines, collab] = await Promise.all([
+    ctx.db.prepare("SELECT line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_name: string; bound_at: string; target_owner: string }>(),
+    ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at").bind(s.sub).all<{ owner_sub: string; owner_name: string }>(),
+  ]);
+  return {
+    configured: lineConfigured(ctx.env),
+    eligible,
+    minRankName: rankMap.get(cfg.app.lockerMinRank)?.name ?? "",
+    lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
+    locker: row ? await lockerInfo(ctx, row, await lockerAccess(ctx, row)) : null,
+    collab: collab.results.map((c) => ({ ownerSub: c.owner_sub, ownerName: c.owner_name })),
+    target: lines.results[0]?.target_owner ?? "",
+    addFriendUrl: lineAddFriendUrl(ctx.env),
+  };
+}
+
+export const lockerRoutes: [string, RegExp, Handler][] = [
+  // ---------- LINE 收訊 ----------
+  [
+    "POST",
+    /^\/line\/webhook$/,
+    async (ctx) => {
+      // LINE 官方帳號把收到的訊息送來這裡：驗證簽章 → 記進收件匣、回覆（免費的回覆訊息）→ 立刻回 200；下載存檔在背景做。
+      const secret = ctx.env.LINE_CHANNEL_SECRET;
+      if (!secret) return fail(503, "not_configured", "尚未設定 LINE 金鑰");
+      const raw = await ctx.req.text();
+      if (!(await verifyLineSignature(secret, raw, ctx.req.headers.get("x-line-signature")))) return fail(401, "bad_signature", "簽章不正確");
+      let body: { events?: unknown };
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return fail(400, "invalid_request", "內容格式不正確");
+      }
+      const events = Array.isArray(body.events) ? (body.events as Parameters<typeof handleLineEvents>[3]) : [];
+      const jobs = await handleLineEvents(ctx.env, ctx.db, ctx.url.origin, events.slice(0, 100));
+      for (const j of jobs) {
+        if (ctx.defer) ctx.defer(j);
+        else await j;
+      }
+      return { ok: true };
+    },
+  ],
+  // ---------- 綁定 LINE 帳號 ----------
+  [
+    "GET",
+    /^\/line\/bind$/,
+    async (ctx) => {
+      // 綁定頁先看這個代碼是哪個 LINE 帳號（顯示名稱給使用者確認）。代碼不存在＝連結過期或已經綁好了。
+      const code = str(ctx.url.searchParams.get("c"), 40);
+      const row = code ? await ctx.db.prepare("SELECT line_user_id, line_name FROM line_bind_codes WHERE code = ?").bind(code).first<{ line_user_id: string; line_name: string }>() : null;
+      if (!row) return { ok: false, lineName: "", boundToMe: false };
+      const bind = await ctx.db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(row.line_user_id).first<{ member_sub: string }>();
+      return { ok: true, lineName: row.line_name, boundToMe: !!bind && bind.member_sub === ctx.session?.sub };
+    },
+  ],
+  [
+    "POST",
+    /^\/line\/bind$/,
+    async (ctx) => {
+      // 登入的會員點了綁定連結：把這個 LINE 帳號綁到自己身上（之前綁別人就換成自己）。之前先保留的訊息馬上開始存。
+      const s = requireMember(ctx);
+      const code = str((await readJson<{ code?: unknown }>(ctx.req)).code, 40);
+      const row = code ? await ctx.db.prepare("SELECT line_user_id, line_name FROM line_bind_codes WHERE code = ?").bind(code).first<{ line_user_id: string; line_name: string }>() : null;
+      if (!row) fail(404, "not_found", "這個綁定連結已經失效，請回到 LINE 再傳一次訊息取得新的連結");
+      await ctx.db
+        .prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .bind(row!.line_user_id, s.sub, row!.line_name)
+        .run();
+      const out = await mine(ctx);
+      const job = processLineInbox(ctx.env, ctx.db, { userId: row!.line_user_id, budgetSec: 25 }).catch(() => undefined);
+      if (ctx.defer) ctx.defer(job);
+      else await job;
+      return out;
+    },
+  ],
+  [
+    "DELETE",
+    /^\/line\/bind$/,
+    async (ctx) => {
+      // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
+      const s = requireMember(ctx);
+      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub).run();
+      return mine(ctx);
+    },
+  ],
+  // ---------- 我的儲存櫃 ----------
+  ["GET", /^\/locker\/mine$/, async (ctx) => mine(ctx)],
+  [
+    "PUT",
+    /^\/locker\/target$/,
+    async (ctx) => {
+      // LINE 傳進來的東西放進誰的儲存櫃：自己的（''），或自己是共同協作者的那一個。
+      const s = requireMember(ctx);
+      const owner = str((await readJson<{ owner?: unknown }>(ctx.req)).owner, 80);
+      if (owner && owner !== s.sub) await requireLockerEdit(ctx, owner);
+      await ctx.db.prepare("UPDATE line_binds SET target_owner = ? WHERE member_sub = ?").bind(owner === s.sub ? "" : owner, s.sub).run();
+      return mine(ctx);
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/view$/,
+    async (ctx): Promise<LockerView> => {
+      // 看一個儲存櫃（或裡面的某個資料夾）：先確認這個人可以看，再列出這一層的資料夾與檔案（新的在前）。
+      const owner = str(ctx.url.searchParams.get("owner"), 80);
+      const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
+      const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
+      if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
+      const folders = await foldersOf(ctx.db, owner);
+      const counts = await folderCounts(ctx.db, owner, folders);
+      const folderId = str(ctx.url.searchParams.get("folder"), 40);
+      const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
+      const crumbs: { id: string; name: string }[] = [];
+      for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name });
+      const { results } = await ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
+      return {
+        locker: await lockerInfo(ctx, row, access),
+        folder: cur ? toFolder(cur, counts) : null,
+        crumbs,
+        folders: folders.filter((f) => f.parent_id === folderId).map((f) => toFolder(f, counts)),
+        items: await Promise.all(results.map((r) => toItem(ctx.env, r))),
+      };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/settings$/,
+    async (ctx) => {
+      // 瀏覽權限（擁有者本人，或超級管理員代改）。選「指定獎銜以上」要給獎銜代碼。
+      const b = await readJson<{ owner?: unknown; visibility?: unknown; minRank?: unknown; resetLink?: unknown }>(ctx.req);
+      const { row, access } = await requireLockerEdit(ctx, str(b.owner, 80));
+      if (!access.manage) fail(403, "forbidden", "只有儲存櫃的主人可以改瀏覽權限");
+      const vis = (LOCKER_VIS as readonly string[]).includes(str(b.visibility, 20)) ? (str(b.visibility, 20) as LockerVisibility) : row.visibility;
+      let minRank = vis === "rank" ? str(b.minRank, 60) || row.min_rank : "";
+      if (vis === "rank" && !(await ranks(ctx.db)).has(minRank)) fail(400, "invalid_request", "請選擇獎銜");
+      if (vis !== "rank") minRank = "";
+      await ctx.db.prepare("UPDATE lockers SET visibility = ?, min_rank = ?, link_token = CASE WHEN ?4 = 1 THEN ?3 ELSE link_token END WHERE owner_sub = ?5").bind(vis, minRank, randomToken(12), b.resetLink === true ? 1 : 0, row.owner_sub).run();
+      const next = (await lockerRow(ctx.db, row.owner_sub))!;
+      return lockerInfo(ctx, next, await lockerAccess(ctx, next));
+    },
+  ],
+  // ---------- 共同協作者（用邀請連結加入；任何獎銜都可以） ----------
+  [
+    "POST",
+    /^\/locker\/invite$/,
+    async (ctx) => {
+      // 取得邀請連結的鑰匙（reset＝重設，舊連結失效）。只有擁有者／超級管理員。
+      const b = await readJson<{ owner?: unknown; reset?: unknown }>(ctx.req);
+      const { row, access } = await requireLockerEdit(ctx, str(b.owner, 80));
+      if (!access.manage) fail(403, "forbidden", "只有儲存櫃的主人可以邀請共同協作者");
+      let token = row.invite_token;
+      if (!token || b.reset === true) {
+        token = randomToken(12);
+        await ctx.db.prepare("UPDATE lockers SET invite_token = ? WHERE owner_sub = ?").bind(token, row.owner_sub).run();
+      }
+      return { token };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/join$/,
+    async (ctx) => {
+      const t = str(ctx.url.searchParams.get("t"), 60);
+      const row = t ? await ctx.db.prepare("SELECT owner_sub, owner_name FROM lockers WHERE invite_token = ?").bind(t).first<{ owner_sub: string; owner_name: string }>() : null;
+      if (!row) return { ok: false, ownerSub: "", ownerName: "", joined: false };
+      const joined = !!ctx.session && (ctx.session.sub === row.owner_sub || !!(await ctx.db.prepare("SELECT 1 AS x FROM locker_members WHERE owner_sub = ? AND member_sub = ?").bind(row.owner_sub, ctx.session.sub).first()));
+      return { ok: true, ownerSub: row.owner_sub, ownerName: row.owner_name, joined };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/join$/,
+    async (ctx) => {
+      const s = requireMember(ctx);
+      const t = str((await readJson<{ t?: unknown }>(ctx.req)).t, 60);
+      const row = t ? await ctx.db.prepare("SELECT owner_sub, owner_name FROM lockers WHERE invite_token = ?").bind(t).first<{ owner_sub: string; owner_name: string }>() : null;
+      if (!row) fail(404, "not_found", "這個邀請連結已經失效，請向儲存櫃的主人要新的連結");
+      if (row!.owner_sub !== s.sub) {
+        const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM locker_members WHERE owner_sub = ?").bind(row!.owner_sub).first<{ n: number }>();
+        if ((n?.n ?? 0) >= 50) fail(409, "limit", "這個儲存櫃的共同協作者已經滿 50 位");
+        await ctx.db.prepare("INSERT OR IGNORE INTO locker_members (owner_sub, member_sub, member_name, member_avatar) VALUES (?, ?, ?, ?)").bind(row!.owner_sub, s.sub, s.name.slice(0, 60), s.kind === "central" ? (s.avatarUrl ?? "") : "").run();
+      }
+      return { ok: true, ownerSub: row!.owner_sub, ownerName: row!.owner_name, joined: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/locker\/members\/([\w-]+)$/,
+    async (ctx, [memberSub]) => {
+      // 移除共同協作者：擁有者／超級管理員可以移除任何人；協作者可以自己退出。
+      const s = requireMember(ctx);
+      const owner = str(ctx.url.searchParams.get("owner"), 80);
+      const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
+      const access = await lockerAccess(ctx, row);
+      if (!access.manage && memberSub !== s.sub) fail(403, "forbidden", "只有儲存櫃的主人可以移除共同協作者");
+      await ctx.db.batch([ctx.db.prepare("DELETE FROM locker_members WHERE owner_sub = ? AND member_sub = ?").bind(owner, memberSub!), ctx.db.prepare("UPDATE line_binds SET target_owner = '' WHERE member_sub = ? AND target_owner = ?").bind(memberSub!, owner)]);
+      return { ok: true };
+    },
+  ],
+  // ---------- 資料夾 ----------
+  [
+    "POST",
+    /^\/locker\/folders$/,
+    async (ctx) => {
+      const b = await readJson<{ owner?: unknown; parentId?: unknown; name?: unknown }>(ctx.req);
+      const { row, s } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const name = cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
+      if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
+      const parent = await checkFolder(ctx, row.owner_sub, str(b.parentId, 40));
+      const folders = await foldersOf(ctx.db, row.owner_sub);
+      if (parent && folderDepth(folders, parent) >= LOCKER_FOLDER_DEPTH_MAX) fail(400, "too_deep", `資料夾最多 ${LOCKER_FOLDER_DEPTH_MAX} 層`);
+      if (folders.some((f) => f.parent_id === parent && f.name === name)) fail(409, "duplicate", "這裡已經有同名的資料夾");
+      const id = lockerId(10);
+      await ctx.db.prepare("INSERT INTO locker_folders (id, owner_sub, parent_id, name, created_by) VALUES (?, ?, ?, ?, ?)").bind(id, row.owner_sub, parent, name, s.sub).run();
+      return { id };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/folders\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      // 重新命名，或搬到另一個資料夾底下（parentId；不能搬進自己或自己底下）。
+      const f = (await ctx.db.prepare("SELECT id, owner_sub, parent_id, name FROM locker_folders WHERE id = ?").bind(id!).first<{ id: string; owner_sub: string; parent_id: string; name: string }>()) ?? fail(404, "not_found", "找不到這個資料夾");
+      await requireLockerEdit(ctx, f.owner_sub);
+      const b = await readJson<{ name?: unknown; parentId?: unknown }>(ctx.req);
+      const name = b.name === undefined ? f.name : cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
+      if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
+      const folders = await foldersOf(ctx.db, f.owner_sub);
+      let parent = f.parent_id;
+      if (b.parentId !== undefined) {
+        parent = await checkFolder(ctx, f.owner_sub, str(b.parentId, 40));
+        for (let p = parent, i = 0; p && i < 30; p = folders.find((x) => x.id === p)?.parent_id ?? "", i++) if (p === f.id) fail(400, "invalid_request", "不能搬進自己或自己底下的資料夾");
+      }
+      if (folders.some((x) => x.id !== f.id && x.parent_id === parent && x.name === name)) fail(409, "duplicate", "這裡已經有同名的資料夾");
+      await ctx.db.prepare("UPDATE locker_folders SET name = ?, parent_id = ? WHERE id = ?").bind(name, parent, f.id).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/locker\/folders\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      // 刪除資料夾：裡面的檔案與下一層資料夾不會被刪，往上搬一層。
+      const f = (await ctx.db.prepare("SELECT id, owner_sub, parent_id FROM locker_folders WHERE id = ?").bind(id!).first<{ id: string; owner_sub: string; parent_id: string }>()) ?? fail(404, "not_found", "找不到這個資料夾");
+      await requireLockerEdit(ctx, f.owner_sub);
+      // 往上搬時遇到同名的下一層資料夾：名稱後面加上（2）避免撞名。
+      const folders = await foldersOf(ctx.db, f.owner_sub);
+      const taken = new Set(folders.filter((x) => x.parent_id === f.parent_id && x.id !== f.id).map((x) => x.name));
+      const stmts = [ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE folder_id = ? AND owner_sub = ?").bind(f.parent_id, f.id, f.owner_sub)];
+      for (const k of folders.filter((x) => x.parent_id === f.id)) {
+        let name = k.name;
+        for (let i = 2; taken.has(name) && i < 100; i++) name = `${k.name}（${i}）`.slice(0, LOCKER_FOLDER_NAME_MAX + 6);
+        taken.add(name);
+        stmts.push(ctx.db.prepare("UPDATE locker_folders SET parent_id = ?, name = ? WHERE id = ?").bind(f.parent_id, name, k.id));
+      }
+      stmts.push(ctx.db.prepare("DELETE FROM locker_folders WHERE id = ?").bind(f.id));
+      await ctx.db.batch(stmts);
+      return { ok: true };
+    },
+  ],
+  // ---------- 上傳（在行動大學裡直接上傳；LINE 傳來的走 ../line.ts） ----------
+  [
+    "PUT",
+    /^\/locker\/upload$/,
+    async (ctx) => {
+      // 內容＝檔案本體。照片由伺服器依 Line儲存櫃設定壓縮；影片已在瀏覽器壓好的帶 compressed=1。
+      const q = ctx.url.searchParams;
+      const { row } = await requireLockerEdit(ctx, str(q.get("owner"), 80));
+      const folderId = await checkFolder(ctx, row.owner_sub, str(q.get("folder"), 40));
+      const name = cleanName(str(q.get("name"), 200)) || "未命名";
+      const mime = str(q.get("type"), 100).toLowerCase() || (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      const size = Number(ctx.req.headers.get("content-length")) || 0;
+      const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
+      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1" };
+      const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
+      const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
+      return { id };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/links$/,
+    async (ctx) => {
+      const b = await readJson<{ owner?: unknown; folderId?: unknown; url?: unknown; name?: unknown }>(ctx.req);
+      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
+      const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200) }));
+      return { id };
+    },
+  ],
+  // ---------- 單一檔案 ----------
+  [
+    "GET",
+    /^\/locker\/item\/([\w-]+)$/,
+    async (ctx, [id]): Promise<LockerItemPage> => {
+      // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
+      if (!access.view && row.visibility !== "link") fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
+      const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
+      const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
+      if (ctx.defer) ctx.defer(bump);
+      return { item: await toItem(ctx.env, it), ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: access.view };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/items\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      // 重新命名、搬到別的資料夾。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      const b = await readJson<{ name?: unknown; folderId?: unknown }>(ctx.req);
+      const name = b.name === undefined ? it.name : cleanName(str(b.name, 200));
+      if (!name) fail(400, "invalid_request", "請輸入名稱");
+      const folderId = b.folderId === undefined ? it.folder_id : await checkFolder(ctx, it.owner_sub, str(b.folderId, 40));
+      await ctx.db.prepare("UPDATE locker_items SET name = ?, folder_id = ? WHERE id = ?").bind(name, folderId, it.id).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/move$/,
+    async (ctx) => {
+      // 一次把好幾個檔案搬到同一個資料夾。
+      const b = await readJson<{ owner?: unknown; ids?: unknown; folderId?: unknown }>(ctx.req);
+      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
+      const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x): x is string => typeof x === "string").slice(0, 200);
+      for (const id of ids) await ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE id = ? AND owner_sub = ?").bind(folderId, id, row.owner_sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/locker\/items\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      await deleteItems(ctx.env, ctx.db, [it]);
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/items\/([\w-]+)\/thumb$/,
+    async (ctx, [id]) => {
+      // 補上影片的預覽圖（瀏覽器擷取的第一格，JPEG）。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+      const data = await ctx.req.arrayBuffer();
+      const b = new Uint8Array(data);
+      if (!(b.length > 12 && b[0] === 0xff && b[1] === 0xd8) || data.byteLength > 2 * 1024 * 1024) fail(400, "invalid_request", "預覽圖要是 2MB 以內的 JPEG");
+      const key = it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`;
+      const old = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
+      await bucket.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
+      await ctx.db.prepare("UPDATE locker_items SET thumb_key = ?, bytes = MAX(0, bytes - ? + ?) WHERE id = ?").bind(key, old, data.byteLength, it.id).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/items\/([\w-]+)\/replace$/,
+    async (ctx, [id]) => {
+      // 影片壓縮完成：用壓好的檔案換掉原檔（有編輯權的人在瀏覽器壓的）。skip=1＝這支不用壓（已經夠小），只把「待壓縮」標記拿掉。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      if (it.kind !== "video" || !it.r2_key) fail(400, "invalid_request", "只有影片可以壓縮");
+      const q = ctx.url.searchParams;
+      if (q.get("skip") === "1") {
+        await ctx.db.prepare("UPDATE locker_items SET compress = 'done' WHERE id = ?").bind(it.id).run();
+        return { ok: true };
+      }
+      const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+      const type = (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      if (!/^video\/(mp4|webm)$/.test(type)) fail(400, "invalid_request", "壓縮後的影片要是 MP4 或 WebM");
+      const data = await ctx.req.arrayBuffer();
+      if (!data.byteLength) fail(400, "invalid_request", "沒有檔案內容");
+      const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
+      const thumbBytes = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
+      const key = `${it.r2_key!.replace(/\.[^./]+$/, "")}.c.${type === "video/webm" ? "webm" : "mp4"}`;
+      await bucket.put(key, data, { httpMetadata: { contentType: type } });
+      await ctx.db.prepare("UPDATE locker_items SET r2_key = ?, mime = ?, bytes = ?, width = CASE WHEN ?4 > 0 THEN ?4 ELSE width END, height = CASE WHEN ?5 > 0 THEN ?5 ELSE height END, duration_sec = CASE WHEN ?6 > 0 THEN ?6 ELSE duration_sec END, compress = 'done', name = ?7 WHERE id = ?8").bind(key, type, data.byteLength + thumbBytes, num("w"), num("h"), num("dur"), it.name.replace(/\.[A-Za-z0-9]{2,5}$/, type === "video/webm" ? ".webm" : ".mp4"), it.id).run();
+      if (key !== it.r2_key) await bucket.delete(it.r2_key!).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/raw$/,
+    async (ctx) => {
+      // 檔案本體（照片、影片、縮圖、下載）：網址要有伺服器簽的名（發網址時已確認權限）。支援分段讀取（影片拖曳進度條、續傳）。
+      const key = await verifyRawUrl(ctx.env, ctx.url);
+      const bucket = ctx.env.MEDIA;
+      if (!key || !bucket) return new Response("Not found", { status: 404 });
+      const head = await bucket.head(key);
+      if (!head) return new Response("Not found", { status: 404 });
+      const stored = head.httpMetadata?.contentType ?? "";
+      // 只有照片、影片、聲音可以直接在頁面上顯示；其他類型（含 HTML、SVG）一律當成下載，不讓瀏覽器執行，避免有人上傳帶程式碼的檔案。
+      const inline = /^(image\/(jpeg|png|webp|avif|gif)|video\/(mp4|webm|quicktime)|audio\/(mp4|mpeg|aac|x-m4a|ogg|wav))$/.test(stored);
+      const dl = ctx.url.searchParams.get("dl") === "1" || !inline;
+      const name = (ctx.url.searchParams.get("n") ?? "").replace(/[\r\n"]/g, "").slice(0, 200) || key.split("/").pop()!;
+      const base: Record<string, string> = {
+        "content-type": inline ? stored : "application/octet-stream",
+        "accept-ranges": "bytes",
+        "cache-control": "private, max-age=86400",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+        ...(dl ? { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } : {}),
+      };
+      const size = head.size;
+      const m = /^bytes=(\d*)-(\d*)$/.exec(ctx.req.headers.get("range") ?? "");
+      if (m && (m[1] || m[2])) {
+        const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+        const end = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
+        if (!(start <= end) || start >= size) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
+        const part = await bucket.get(key, { range: { offset: start, length: end - start + 1 } });
+        if (!part) return new Response("Not found", { status: 404 });
+        return new Response(part.body, { status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
+      }
+      const obj = await bucket.get(key);
+      if (!obj) return new Response("Not found", { status: 404 });
+      return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
+    },
+  ],
+  // ---------- 後台：每位會員的空間統計 ----------
+  [
+    "GET",
+    /^\/admin\/locker\/stats$/,
+    async (ctx): Promise<LockerStats> => {
+      requireSuperAdmin(ctx);
+      const [lockers, items, members, binds, inbox] = await Promise.all([
+        ctx.db.prepare("SELECT * FROM lockers").all<LockerRow>(),
+        ctx.db.prepare("SELECT owner_sub AS o, kind, COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b, COALESCE(SUM(CASE WHEN bytes_before > bytes THEN bytes_before - bytes ELSE 0 END), 0) AS saved, SUM(compress = 'pending') AS pend, MAX(created_at) AS last FROM locker_items GROUP BY owner_sub, kind").all<{ o: string; kind: LockerKind; n: number; b: number; saved: number; pend: number | null; last: string | null }>(),
+        ctx.db.prepare("SELECT owner_sub AS o, COUNT(*) AS n FROM locker_members GROUP BY owner_sub").all<{ o: string; n: number }>(),
+        ctx.db.prepare("SELECT DISTINCT member_sub AS s FROM line_binds").all<{ s: string }>(),
+        ctx.db.prepare("SELECT SUM(status IN ('pending', 'work')) AS pending, SUM(status = 'fail') AS fail FROM line_inbox").first<{ pending: number | null; fail: number | null }>(),
+      ]);
+      const bound = new Set(binds.results.map((b) => b.s));
+      const mem = new Map(members.results.map((m) => [m.o, m.n]));
+      const rows = lockers.results.map((l) => {
+        const mineItems = items.results.filter((x) => x.o === l.owner_sub);
+        const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, mineItems.find((x) => x.kind === k)?.n ?? 0])) as Record<LockerKind, number>;
+        return {
+          ownerSub: l.owner_sub,
+          ownerName: l.owner_name,
+          centerLabel: l.center_label,
+          visibility: l.visibility,
+          bytes: mineItems.reduce((n, x) => n + x.b, 0),
+          saved: mineItems.reduce((n, x) => n + x.saved, 0),
+          counts,
+          pendingVideos: mineItems.reduce((n, x) => n + (x.pend ?? 0), 0),
+          members: mem.get(l.owner_sub) ?? 0,
+          lineBound: bound.has(l.owner_sub),
+          lastAt: mineItems.reduce<string | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null),
+        };
+      });
+      rows.sort((a, b) => b.bytes - a.bytes || a.ownerName.localeCompare(b.ownerName, "zh-Hant"));
+      return { configured: lineConfigured(ctx.env), rows, totalBytes: rows.reduce((n, r) => n + r.bytes, 0), inbox: { pending: inbox?.pending ?? 0, fail: inbox?.fail ?? 0 } };
+    },
+  ],
+];
+// 給綁定頁、測試用。
+export { accessMany, bindLink };

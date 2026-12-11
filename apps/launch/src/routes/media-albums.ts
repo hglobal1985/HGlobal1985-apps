@@ -259,6 +259,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       if (f.locked) return fail(403, "locked", f.lockReason || "沒有權限進入這個相簿");
       if (f.kind === "person") return { folder: f, items: await personItems(ctx.db, f.key) };
       if (f.kind === "schedule") return { folder: f, items: await scheduleItems(ctx.db, f.key) };
+      if (f.kind === "locker") return { folder: f, items: [] }; // Line儲存櫃：內容（照片、影片、連結、檔案）由 /locker/view 讀
       const kind: CoverMediaKind = f.kind === "block" || f.kind === "album" ? "course" : f.kind; // 自建相簿的照片＝course 類、owner_key alb:編號
       const lookup = f.kind === "center" ? centerKey(f.key) : f.key;
       return { folder: f, items: await coverItems(ctx.db, kind, lookup, f.scope) };

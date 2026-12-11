@@ -323,6 +323,21 @@ export type AppSettings = {
   albumFormat: "jpeg" | "webp" | "avif";
   albumQuality: number;
   albumScope: "off" | "treasure" | "all";
+  /**
+   * Line儲存櫃專屬設定（杜杜龍 2026-12-11，在「設定 › Line儲存櫃」調整，只對 Line儲存櫃生效）：
+   * lockerMinRank＝幾級以上的會員可以擁有儲存櫃（預設白金）；照片的存檔格式、畫質、長邊上限（伺服器收到就壓）；
+   * 影片規格（LINE 傳來的影片先原檔存，有編輯權的人用瀏覽器打開儲存櫃時再依這個規格壓）；
+   * lockerFileMaxMb＝單一檔案上限；lockerQuotaGb＝每位會員的空間上限（0＝不限）。
+   */
+  lockerMinRank: string;
+  lockerImgFormat: "jpeg" | "webp" | "avif";
+  lockerImgQuality: number;
+  lockerImgMaxSide: number;
+  lockerVideoMaxHeight: number;
+  lockerVideoKbps: number;
+  lockerVideoFps: number;
+  lockerFileMaxMb: number;
+  lockerQuotaGb: number;
   /** Cloudflare 即時縮圖（杜杜龍 2026-11-20 小範圍試用）：封面縮圖的所有選項，在「設定 › Cloudflare即時縮圖」調整。 */
   thumb: ThumbSettings;
   /**
@@ -377,6 +392,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   albumFormat: "avif",
   albumQuality: 60,
   albumScope: "treasure",
+  lockerMinRank: "Platinum",
+  lockerImgFormat: "avif",
+  lockerImgQuality: 60,
+  lockerImgMaxSide: 4096,
+  lockerVideoMaxHeight: 720,
+  lockerVideoKbps: 2500,
+  lockerVideoFps: 30,
+  lockerFileMaxMb: 200,
+  lockerQuotaGb: 20,
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,

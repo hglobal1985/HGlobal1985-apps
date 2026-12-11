@@ -67,6 +67,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/sharers.ts").then((m) => m.fillLessonRanksOnce(env)).catch((e) => console.error("lesson ranks once", e instanceof Error ? e.message : "error")); // 舊教材沒填獎銜的：一次寫入分享者現在的獎銜當起點（杜杜龍 2026-12-11，做過就不再做）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await payReminders(env).catch((e) => console.error("pay reminders", e instanceof Error ? e.message : "error")); // 未繳費／需補件提醒，頻率由超級管理員在 APP 數值設定調整（杜杜龍 2026-12-06）
+        await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.cleanLineInbox(env.DB))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
         await processFirstSyncs(env).catch((e) => console.error("first syncs", e instanceof Error ? e.message : "error"));
         await import("./schedule-reminders.ts").then((m) => m.scheduleReminders(env)).catch((e) => console.error("schedule reminders", e instanceof Error ? e.message : "error")); // 課表上傳提醒（杜杜龍 2026-12-08）

@@ -1,0 +1,120 @@
+/**
+ * Line儲存櫃（杜杜龍 2026-12-11）：前後端共用的資料格式與常數。規則見 docs/rules/line-locker.md。
+ * 會員把照片、影片、網址連結、其他檔案傳給官方 LINE 帳號，自動存進自己的儲存櫃；
+ * 在「檔案與相簿 › Line儲存櫃」底下，每位會員一個用真實姓名命名的資料夾。
+ */
+export const LOCKER_NAME = "Line儲存櫃";
+/** 四種內容：照片、影片、網址連結、其他檔案（不是照片也不是影片的都算檔案）。 */
+export const LOCKER_KINDS = ["image", "video", "link", "file"] as const;
+export type LockerKind = (typeof LOCKER_KINDS)[number];
+export const LOCKER_KIND_LABEL: Record<LockerKind, string> = { image: "照片", video: "影片", link: "連結", file: "檔案" };
+
+/**
+ * 瀏覽權限（會員本人設定，預設完全公開）：
+ * public＝完全公開（訪客也能看）；center＝和擁有者同中心的會員；rank＝指定獎銜以上的會員；
+ * link＝不公開，但拿到連結的人都能看（不會列在「檔案與相簿」裡）；private＝只有自己與共同協作者。
+ * 不論哪一種：擁有者本人、共同協作者、超級管理員、白金以上會員一律看得到。
+ */
+export const LOCKER_VIS = ["public", "center", "rank", "link", "private"] as const;
+export type LockerVisibility = (typeof LOCKER_VIS)[number];
+export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完全公開", center: "和我同中心的會員可以看", rank: "指定獎銜以上的會員可以看", link: "不公開，但拿到連結的人都可以看", private: "只有我和共同協作者" };
+/** 白金以上的會員一律看得到所有人的 Line儲存櫃（杜杜龍 2026-12-11）。 */
+export const LOCKER_VIEW_ALL_RANK = "Platinum";
+export const LOCKER_FOLDER_NAME_MAX = 30;
+export const LOCKER_ITEM_NAME_MAX = 120;
+export const LOCKER_FOLDER_DEPTH_MAX = 6;
+
+export type LockerItem = {
+  /** 永久編號：分享網址＝/f/編號（搬資料夾、改名都不會變）。 */
+  id: string;
+  kind: LockerKind;
+  name: string;
+  folderId: string;
+  ownerSub: string;
+  /** 照片／影片／檔案＝有期限的讀取網址（伺服器已確認這個人可以看）；連結＝原網址。 */
+  url: string;
+  /** 縮圖（照片、影片的預覽圖）；沒有為 null。 */
+  thumbUrl: string | null;
+  /** 下載用網址（檔名正確）；連結沒有。 */
+  downloadUrl: string | null;
+  mime: string;
+  bytes: number;
+  width: number;
+  height: number;
+  durationSec: number;
+  /** 影片還沒依後台規格壓縮（LINE 傳來的原檔；有編輯權的人用瀏覽器打開時可以壓）。 */
+  needCompress?: boolean;
+  source: "line" | "upload";
+  by: string;
+  createdAt: string;
+};
+export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string };
+export type LockerMember = { sub: string; name: string; avatar: string };
+export type LockerInfo = {
+  ownerSub: string;
+  ownerName: string;
+  centerLabel: string;
+  visibility: LockerVisibility;
+  minRank: string;
+  minRankName: string;
+  /** 已使用的空間（位元組）與上限（0＝不限）。 */
+  bytes: number;
+  quotaBytes: number;
+  counts: Record<LockerKind, number>;
+  /** edit＝可以上傳、新增資料夾、整理（擁有者、共同協作者、超級管理員）；manage＝可以改瀏覽權限與協作者（擁有者、超級管理員）。 */
+  can: { edit: boolean; manage: boolean };
+  /** 只給能管理的人：共同協作者名單、「不公開連結」的鑰匙。 */
+  members?: LockerMember[];
+  linkToken?: string;
+};
+export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string }[]; folders: LockerFolder[]; items: LockerItem[] };
+/** 單一檔案頁（/f/編號）。 */
+export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean };
+
+/** 「我」頁 Line儲存櫃格子的狀態。 */
+export type LockerMine = {
+  /** 伺服器有沒有設定好 LINE 官方帳號的金鑰（沒有＝功能還沒開通）。 */
+  configured: boolean;
+  /** 自己的獎銜能不能擁有儲存櫃（預設白金以上）。 */
+  eligible: boolean;
+  minRankName: string;
+  /** 已綁定的 LINE 帳號（可能不只一個）。 */
+  lines: { lineName: string; boundAt: string }[];
+  /** 自己的儲存櫃（還沒建立＝null；符合資格的人打開這一格就會自動建立）。 */
+  locker: LockerInfo | null;
+  /** 我是共同協作者的儲存櫃。 */
+  collab: { ownerSub: string; ownerName: string }[];
+  /** LINE 傳進來的東西放進誰的儲存櫃（''＝自己的）。 */
+  target: string;
+  /** 加官方帳號好友的網址（有設定才有）。 */
+  addFriendUrl: string | null;
+};
+
+/** 後台：每位會員的空間統計。 */
+export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; pendingVideos: number; members: number; lineBound: boolean; lastAt: string | null };
+export type LockerStats = { configured: boolean; rows: LockerStatRow[]; totalBytes: number; inbox: { pending: number; fail: number } };
+
+/** 檔名／類型 → 四種內容之一（不是照片也不是影片的全部算檔案）。 */
+export function lockerKindOf(mime: string, name: string): Exclude<LockerKind, "link"> {
+  const m = mime.toLowerCase();
+  const ext = (/\.([a-z0-9]{2,5})$/i.exec(name)?.[1] ?? "").toLowerCase();
+  if (m.startsWith("image/") || ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif"].includes(ext)) return "image";
+  if (m.startsWith("video/") || ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"].includes(ext)) return "video";
+  return "file";
+}
+
+/** 從一段文字裡找出網址（LINE 文字訊息）：http(s) 開頭，去掉結尾的標點。最多 10 個。 */
+export function extractUrls(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"'，。、）)】」』]+/gi)) {
+    const u = m[0].replace(/[.,;:!?。，；：！？]+$/, "");
+    try {
+      const p = new URL(u);
+      if (p.hostname.includes(".") && !out.includes(p.href)) out.push(p.href);
+    } catch {
+      /* 不是網址 */
+    }
+    if (out.length >= 10) break;
+  }
+  return out;
+}
