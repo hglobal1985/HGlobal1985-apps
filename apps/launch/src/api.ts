@@ -23,9 +23,10 @@ import { syncRoutes } from "./routes/sync.ts";
 import { adminCoursesRoutes } from "./routes/admin-courses.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { permRoutes } from "./routes/perm.ts";
+import { lockerRoutes } from "./routes/locker.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...lockerRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

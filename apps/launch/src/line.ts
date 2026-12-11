@@ -1,0 +1,256 @@
+/**
+ * LINE 官方帳號串接（Line儲存櫃，杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：
+ * - 收訊（webhook）：驗證簽章 → 把訊息記進收件匣 → 立刻回應 LINE；下載與存檔在背景做，失敗由每 10 分鐘的排程重試。
+ * - 綁定：還沒綁定的 LINE 帳號加好友或傳訊息時，回覆一個綁定連結，點開登入行動大學就完成。
+ * - **只用「回覆訊息」（reply）**：回覆訊息不算在官方帳號每月的訊息則數裡；絕不使用會扣額度的主動推播（push／multicast／broadcast）。
+ * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
+ */
+import { extractUrls, LOCKER_NAME } from "./contract.ts";
+import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts } from "./core/locker.ts";
+import type { D1Database, Env } from "./d1.ts";
+import { loadConfig } from "./ui-config.ts";
+
+const API = "https://api.line.me";
+const DATA_API = "https://api-data.line.me";
+/** 測試時可以換掉對外連線。 */
+let fetcher: typeof fetch = (...a) => fetch(...a);
+export const setLineFetch = (f: typeof fetch | null) => void (fetcher = f ?? ((...a) => fetch(...a)));
+
+export const lineConfigured = (env: Env) => !!env.LINE_CHANNEL_SECRET && !!env.LINE_CHANNEL_ACCESS_TOKEN;
+export const lineAddFriendUrl = (env: Env) => (env.LINE_BOT_ID ? `https://line.me/R/ti/p/${encodeURIComponent(env.LINE_BOT_ID.startsWith("@") ? env.LINE_BOT_ID : `@${env.LINE_BOT_ID}`)}` : null);
+
+/** LINE 的簽章：用 Channel secret 對原始內容做 HMAC-SHA256，再轉 base64，放在 x-line-signature。 */
+export async function verifyLineSignature(secret: string, raw: string, signature: string | null): Promise<boolean> {
+  if (!signature) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
+  const expected = btoa(String.fromCharCode(...mac));
+  if (expected.length !== signature.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  return diff === 0;
+}
+
+const auth = (env: Env) => ({ authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN ?? ""}` });
+
+/** 回覆訊息（免費，不算每月則數）。replyToken 只能用一次、收到後很快就過期，所以失敗就算了，不重試。 */
+async function reply(env: Env, replyToken: string | undefined, text: string): Promise<void> {
+  if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN) return;
+  await fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: [{ type: "text", text: text.slice(0, 4500) }] }), signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+}
+
+async function lineDisplayName(env: Env, userId: string): Promise<string> {
+  try {
+    const res = await fetcher(`${API}/v2/bot/profile/${encodeURIComponent(userId)}`, { headers: auth(env), signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return "";
+    const b = (await res.json().catch(() => null)) as { displayName?: unknown } | null;
+    return typeof b?.displayName === "string" ? b.displayName.slice(0, 50) : "";
+  } catch {
+    return "";
+  }
+}
+
+type Bind = { line_user_id: string; member_sub: string; line_name: string; target_owner: string; last_reply_at: string | null };
+const bindOf = (db: D1Database, userId: string) => db.prepare("SELECT line_user_id, member_sub, line_name, target_owner, last_reply_at FROM line_binds WHERE line_user_id = ?").bind(userId).first<Bind>();
+
+/** 還沒綁定的 LINE 帳號：給它一個綁定代碼（一個帳號固定一個，重複要就回同一個）。 */
+async function bindCodeFor(env: Env, db: D1Database, userId: string): Promise<{ code: string; lastReplyAt: string | null }> {
+  const cur = await db.prepare("SELECT code, last_reply_at FROM line_bind_codes WHERE line_user_id = ?").bind(userId).first<{ code: string; last_reply_at: string | null }>();
+  if (cur) return { code: cur.code, lastReplyAt: cur.last_reply_at };
+  const a = crypto.getRandomValues(new Uint8Array(12));
+  const code = [...a].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  await db.prepare("INSERT OR IGNORE INTO line_bind_codes (code, line_user_id, line_name) VALUES (?, ?, ?)").bind(code, userId, await lineDisplayName(env, userId)).run();
+  const row = await db.prepare("SELECT code, last_reply_at FROM line_bind_codes WHERE line_user_id = ?").bind(userId).first<{ code: string; last_reply_at: string | null }>();
+  return { code: row?.code ?? code, lastReplyAt: row?.last_reply_at ?? null };
+}
+/** 綁定連結：加上 openExternalBrowser=1，LINE 會改用手機預設的瀏覽器打開（LINE 內建瀏覽器不能用 Google 登入）。 */
+export const bindLink = (origin: string, code: string) => `${origin}/line-bind?c=${code}&openExternalBrowser=1`;
+
+/** 一次傳很多張時只回一則：同一個人 60 秒內回過就不再回。 */
+const REPLY_GAP_MS = 60_000;
+const recently = (at: string | null) => !!at && Date.now() - Date.parse(at) < REPLY_GAP_MS;
+
+type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number } };
+
+/**
+ * 收到 LINE 傳來的事件。回傳要在背景繼續做的工作（下載存檔）。
+ * 只處理一對一聊天（群組裡的訊息不收）；每則訊息先記進收件匣（同一則重送不會記兩次）。
+ */
+export async function handleLineEvents(env: Env, db: D1Database, origin: string, events: LineEvent[]): Promise<Promise<unknown>[]> {
+  const jobs: Promise<unknown>[] = [];
+  const kick = new Set<string>();
+  for (const ev of events) {
+    const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
+    if (!userId) continue;
+    try {
+      if (ev.type === "follow") {
+        const bind = await bindOf(db, userId);
+        if (bind) await reply(env, ev.replyToken, `歡迎回來！把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。`);
+        else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請先點下面的連結，登入行動大學完成綁定（只要一次）：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
+        }
+        continue;
+      }
+      if (ev.type !== "message" || !ev.message?.id) continue;
+      const m = ev.message;
+      const kind = m.type ?? "";
+      if (!["image", "video", "audio", "file", "text"].includes(kind)) continue; // 貼圖、位置等不收
+      const text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
+      const hasContent = kind !== "text" || extractUrls(text).length > 0;
+      const bind = await bindOf(db, userId);
+      if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text) VALUES (?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text).run();
+      if (!bind) {
+        const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
+        if (!recently(lastReplyAt)) {
+          await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請點下面的連結登入完成綁定（只要一次）：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
+        }
+        continue;
+      }
+      const say = async (t: string) => {
+        if (recently(bind.last_reply_at)) return;
+        bind.last_reply_at = new Date().toISOString();
+        await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
+        await reply(env, ev.replyToken, t);
+      };
+      if (!hasContent) {
+        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/learning?tab=locker&openExternalBrowser=1`);
+        continue;
+      }
+      const dest = await destinationOf(env, db, bind);
+      if (!dest.owner) {
+        await db.prepare("UPDATE line_inbox SET status = 'skip', error = ? WHERE message_id = ?").bind(dest.reason, m.id).run();
+        await say(dest.reason);
+        continue;
+      }
+      kick.add(userId);
+      await say(`收到！正在存進${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}，稍後就看得到：\n${origin}/learning?tab=locker&openExternalBrowser=1`);
+    } catch (e) {
+      console.error("line event", e instanceof Error ? e.message : "error");
+    }
+  }
+  for (const u of kick) jobs.push(processLineInbox(env, db, { userId: u, budgetSec: 25 }).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")));
+  return jobs;
+}
+
+/**
+ * 這個 LINE 帳號傳來的東西要放進誰的儲存櫃：
+ * 有指定（在「我」頁選的）而且仍有權限→照指定；否則自己符合資格→自己的；否則→自己是共同協作者的第一個儲存櫃；都沒有→不收。
+ */
+export async function destinationOf(env: Env, db: D1Database, bind: { member_sub: string; target_owner: string }): Promise<{ owner: string | null; ownerName: string; mine: boolean; reason: string }> {
+  const me = bind.member_sub;
+  if (bind.target_owner && bind.target_owner !== me) {
+    const row = await lockerRow(db, bind.target_owner);
+    if (row && (await memberCanEdit(db, row.owner_sub, me))) return { owner: row.owner_sub, ownerName: row.owner_name, mine: false, reason: "" };
+  }
+  if (await canOwnLocker(env, db, me).catch(() => false)) {
+    const row = await ensureLocker(db, me, await memberFacts(env, me));
+    return { owner: row.owner_sub, ownerName: row.owner_name, mine: true, reason: "" };
+  }
+  const collab = await db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at LIMIT 1").bind(me).first<{ owner_sub: string; owner_name: string }>();
+  if (collab) return { owner: collab.owner_sub, ownerName: collab.owner_name, mine: false, reason: "" };
+  const cfg = (await loadConfig(db)).app;
+  const rankName = (await db.prepare("SELECT name FROM ranks WHERE code = ?").bind(cfg.lockerMinRank).first<{ name: string }>())?.name ?? "指定獎銜";
+  return { owner: null, ownerName: "", mine: false, reason: `「${LOCKER_NAME}」目前開放給「${rankName}」以上的會員，或是被加為共同協作者的會員使用。` };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** 沒有檔名的照片、影片、語音：用台灣時間命名。 */
+function stampName(prefix: string, iso: string, ext: string): string {
+  const d = new Date(Date.parse(iso) + 8 * 3600_000);
+  return `${prefix}_${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}_${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}.${ext}`;
+}
+const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
+
+type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string };
+
+/** 把收件匣裡一則訊息存進儲存櫃。成功回 "done"；暫時拿不到（LINE 還在轉檔、連線失敗）丟出例外讓排程重試；確定不能存回 "skip:原因"。 */
+async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
+  const dest = await destinationOf(env, db, bind);
+  if (!dest.owner) return `skip:${dest.reason}`;
+  const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
+  if (row.kind === "text") {
+    const urls = extractUrls(row.text);
+    for (let i = 0; i < urls.length; i++) await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` });
+    return "done";
+  }
+  const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
+  if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
+  if (res.status === 404 || res.status === 410) return "skip:LINE 已經不保留這個檔案了，請重新傳一次";
+  if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
+  const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
+  const size = Number(res.headers.get("content-length")) || row.file_size || 0;
+  const ext = EXT_OF_TYPE[type] ?? (row.kind === "image" ? "jpg" : row.kind === "video" ? "mp4" : row.kind === "audio" ? "m4a" : "bin");
+  const name = row.file_name || stampName(row.kind === "image" ? "LINE照片" : row.kind === "video" ? "LINE影片" : row.kind === "audio" ? "LINE語音" : "LINE檔案", row.created_at, ext);
+  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id };
+  if (row.kind === "image" && size <= 40 * 1024 * 1024) {
+    await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
+    return "done";
+  }
+  // 影片的預覽圖（LINE 提供）：當縮圖用；拿不到就沒有縮圖。
+  let thumb: ArrayBuffer | null = null;
+  if (row.kind === "video") {
+    try {
+      const p = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content/preview`, { headers: auth(env), signal: AbortSignal.timeout(8000) });
+      if (p.ok) thumb = await p.arrayBuffer();
+    } catch {
+      thumb = null;
+    }
+  }
+  await addLockerFile(env, db, { ...base, mime: row.kind === "video" && !type.startsWith("video/") ? "video/mp4" : base.mime, stream: res.body as ReadableStream<Uint8Array>, size, thumb });
+  return "done";
+}
+
+/**
+ * 處理收件匣（背景、排程共用）：已綁定的人、還沒處理的訊息，由舊到新一則一則存。
+ * 暫時失敗的最多試 6 次（排程每 10 分鐘一次）；卡在「處理中」超過 15 分鐘的當成沒處理過。
+ */
+export async function processLineInbox(env: Env, db: D1Database, opts: { userId?: string; budgetSec?: number } = {}): Promise<{ done: number; failed: number }> {
+  if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.MEDIA) return { done: 0, failed: 0 };
+  const until = Date.now() + (opts.budgetSec ?? 120) * 1000;
+  let done = 0;
+  let failed = 0;
+  await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes')").run();
+  while (Date.now() < until) {
+    const row = await db
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
+      .bind(...(opts.userId ? [opts.userId] : []))
+      .first<InboxRow>();
+    if (!row) break;
+    // 先搶下這一則（別的執行個體同時在跑時，只有一個搶得到）。
+    const took = await db.prepare("UPDATE line_inbox SET status = 'work', tries = tries + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE message_id = ? AND status = 'pending'").bind(row.message_id).run();
+    if (!took.meta?.changes) continue;
+    const mark = (status: string, error = "") => db.prepare("UPDATE line_inbox SET status = ?, error = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE message_id = ?").bind(status, error.slice(0, 300), row.message_id).run();
+    try {
+      const bind = await bindOf(db, row.line_user_id);
+      if (!bind) {
+        await mark("pending");
+        break;
+      }
+      const r = await storeOne(env, db, row, bind);
+      if (r === "done") {
+        await mark("done");
+        done++;
+      } else {
+        await mark("skip", r.slice(5));
+        failed++;
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "error";
+      // 空間滿了、檔案太大：再試也一樣，直接標成失敗；其他（連線、LINE 還在轉檔）留給排程再試。
+      if (e instanceof LockerError) await mark("fail", msg);
+      else await mark(row.tries + 1 >= 6 ? "fail" : "pending", msg);
+      failed++;
+      if (!(e instanceof LockerError)) console.error("line store", msg);
+      if (opts.userId && !(e instanceof LockerError)) break; // 背景這一輪先停，交給排程
+    }
+  }
+  return { done, failed };
+}
+
+/** 收件匣保留 30 天就清掉（已處理與失敗的紀錄）；沒人點的綁定代碼保留 90 天。每天的例行清理呼叫。 */
+export async function cleanLineInbox(db: D1Database): Promise<void> {
+  await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')")]);
+}

@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import { extractUrls, lockerKindOf } from "../src/contract.ts";
+import { setLockerFetch } from "../src/core/locker.ts";
+import type { Env } from "../src/d1.ts";
+import { setLineFetch } from "../src/line.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+// 杜杜龍 2026-12-11：Line儲存櫃——LINE 收訊、綁定、存檔、瀏覽權限、共同協作者、資料夾。
+type R2Bucket = NonNullable<Env["MEDIA"]>;
+function memR2(): R2Bucket & { _keys(): string[] } {
+  const m = new Map<string, { body: Uint8Array; httpMetadata?: { contentType?: string } }>();
+  return {
+    put: async (k: string, v: ArrayBuffer | Uint8Array, o?: { httpMetadata?: { contentType?: string } }) => void m.set(k, { body: new Uint8Array(v as ArrayBuffer), httpMetadata: o?.httpMetadata }),
+    get: async (k: string, o?: { range?: { offset: number; length: number } }) => {
+      const x = m.get(k);
+      if (!x) return null;
+      const b = o?.range ? x.body.slice(o.range.offset, o.range.offset + o.range.length) : x.body;
+      return { ...x, size: x.body.byteLength, body: new Response(b as unknown as BodyInit).body };
+    },
+    head: async (k: string) => (m.has(k) ? { size: m.get(k)!.body.byteLength, httpMetadata: m.get(k)!.httpMetadata } : null),
+    delete: async (k: string) => void m.delete(k),
+    list: async () => ({ objects: [...m.keys()].map((key) => ({ key, size: 1 })), truncated: false }),
+    _keys: () => [...m.keys()],
+  } as unknown as R2Bucket & { _keys(): string[] };
+}
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 60 }, (_, i) => i)]);
+const mp4 = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, ...Array.from({ length: 80 }, (_, i) => i)]);
+const pdf = new TextEncoder().encode("%PDF-1.4 test file");
+const SECRET = "test-channel-secret";
+
+async function sign(raw: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)))));
+}
+
+test("小工具：檔案分類與從文字找網址", () => {
+  assert.equal(lockerKindOf("image/jpeg", "a.jpg"), "image");
+  assert.equal(lockerKindOf("", "影片.MOV"), "video");
+  assert.equal(lockerKindOf("application/pdf", "講義.pdf"), "file");
+  assert.equal(lockerKindOf("audio/mp4", "語音.m4a"), "file", "不是照片也不是影片的都算檔案");
+  assert.deepEqual(extractUrls("看這個 https://example.com/a?b=1。還有 http://test.tw/x，謝謝 https://example.com/a?b=1"), ["https://example.com/a?b=1", "http://test.tw/x"]);
+  assert.deepEqual(extractUrls("沒有網址的文字"), []);
+});
+
+test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者、資料夾", async () => {
+  const bucket = memR2();
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "tok", LINE_BOT_ID: "@testbot" };
+  const replies: string[] = [];
+  const pushes: string[] = [];
+  const content: Record<string, { type: string; body: Uint8Array }> = { m1: { type: "image/jpeg", body: jpeg }, m3: { type: "video/mp4", body: mp4 }, m4: { type: "application/pdf", body: pdf }, m9: { type: "image/jpeg", body: jpeg } };
+  setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(input);
+    if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text: string }[] }).messages[0]!.text), new Response("{}"));
+    if (u.includes("/message/push") || u.includes("/multicast") || u.includes("/broadcast")) return (pushes.push(u), new Response("{}"));
+    if (u.includes("/profile/")) return new Response(JSON.stringify({ displayName: "小明的LINE" }));
+    const mm = /message\/(\w+)\/content(\/preview)?$/.exec(u);
+    if (mm) {
+      if (mm[2]) return new Response(jpeg as unknown as BodyInit, { headers: { "content-type": "image/jpeg" } });
+      const c = content[mm[1]!];
+      return c ? new Response(c.body as unknown as BodyInit, { headers: { "content-type": c.type, "content-length": String(c.body.byteLength) } }) : new Response("", { status: 404 });
+    }
+    return new Response("", { status: 404 });
+  }) as typeof fetch);
+  setLockerFetch((async () => new Response("<html><head><title>測試網頁標題</title></head></html>", { headers: { "content-type": "text/html" } })) as typeof fetch);
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown; bytes?: Uint8Array; headers?: Record<string, string> } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { ...(opts.bytes ? {} : { "content-type": "application/json" }), ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}), ...(opts.headers ?? {}) }, body: (opts.bytes as unknown as BodyInit) ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)) }), env);
+    const text = await res.text();
+    return { status: res.status, data: (text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text) as T };
+  };
+  const hook = async (events: unknown[], sig?: string) => {
+    const raw = JSON.stringify({ destination: "x", events });
+    const res = await handleApi(new Request("https://learn.test/api/v2/line/webhook", { method: "POST", headers: { "content-type": "application/json", "x-line-signature": sig ?? (await sign(raw)) }, body: raw }), env);
+    return res.status;
+  };
+  const msg = (userId: string, id: string, m: Record<string, unknown>) => ({ type: "message", replyToken: `rt-${id}`, source: { type: "user", userId }, message: { id, ...m } });
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const [admin, student, silver, desk, president] = await Promise.all(["demo-admin", "demo-student", "demo-silver", "demo-desk", "demo-president"].map(login));
+  type Item = { id: string; kind: string; name: string; url: string; thumbUrl: string | null; downloadUrl: string | null; needCompress?: boolean; folderId: string; by: string };
+  type View = { locker: { ownerSub: string; ownerName: string; visibility: string; bytes: number; counts: Record<string, number>; can: { edit: boolean; manage: boolean }; members?: { sub: string }[]; linkToken?: string }; folders: { id: string; name: string; count: number }[]; items: Item[]; crumbs: { id: string }[] };
+  type Mine = { configured: boolean; eligible: boolean; lines: { lineName: string }[]; locker: View["locker"] | null; collab: { ownerSub: string }[]; target: string; addFriendUrl: string | null };
+
+  // 簽章
+  assert.equal(await hook([], "bad"), 401, "簽章不對要擋");
+  assert.equal(await hook([]), 200, "LINE 後台按「驗證」送空的事件");
+
+  // 加好友 → 回覆綁定連結
+  assert.equal(await hook([{ type: "follow", replyToken: "rt-f", source: { type: "user", userId: "U1" } }]), 200);
+  assert.match(replies.at(-1)!, /line-bind\?c=\w+&openExternalBrowser=1/, "加好友回覆綁定連結，用外部瀏覽器開");
+  const code = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
+
+  // 還沒綁定就傳照片：先保留，不重複洗版
+  const before = replies.length;
+  assert.equal(await hook([msg("U1", "m1", { type: "image" }), msg("U1", "m2", { type: "text", text: "參考 https://example.com/page" })]), 200);
+  assert.equal(replies.length, before, "60 秒內已經回過綁定連結，不再回");
+  assert.equal((await call<{ ok: boolean; lineName: string }>("GET", `/line/bind?c=${code}`)).data.lineName, "小明的LINE");
+  assert.equal((await call("POST", "/line/bind", { body: { code } })).status, 401, "要登入才能綁定");
+
+  // 綁定（白金、台北中心）→ 保留的訊息自動存入；資料夾名稱＝會員姓名
+  const bound = await call<Mine>("POST", "/line/bind", { token: student, body: { code } });
+  assert.equal(bound.status, 200);
+  assert.equal(bound.data.eligible, true);
+  assert.equal(bound.data.lines.length, 1);
+  assert.equal(bound.data.locker?.ownerName, "測試學員");
+  assert.equal(bound.data.addFriendUrl, "https://line.me/R/ti/p/%40testbot");
+  let v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
+  assert.deepEqual(v.items.map((x) => x.kind).sort(), ["image", "link"], "綁定前傳的照片與網址都存進來了");
+  assert.equal(v.items.find((x) => x.kind === "link")!.name, "測試網頁標題", "連結名稱＝網頁標題");
+  assert.equal(v.items.find((x) => x.kind === "link")!.url, "https://example.com/page");
+  assert.equal(v.locker.can.manage, true);
+
+  // 影片（有預覽圖、標記待壓縮）、PDF 檔案、純文字（不存）
+  await hook([msg("U1", "m3", { type: "video" })]);
+  await hook([msg("U1", "m4", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
+  await hook([msg("U1", "m5", { type: "text", text: "哈囉" })]);
+  await hook([msg("U1", "m1", { type: "image" })]); // LINE 重送同一則
+  v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
+  assert.deepEqual(v.locker.counts, { image: 1, video: 1, link: 1, file: 1 }, "四種各一個，重送的不會存兩次");
+  const video = v.items.find((x) => x.kind === "video")!;
+  assert.equal(video.needCompress, true);
+  assert.ok(video.thumbUrl, "影片有 LINE 的預覽圖");
+  assert.equal(v.items.find((x) => x.kind === "file")!.name, "講義.pdf");
+  assert.equal(pushes.length, 0, "只用免費的回覆訊息，不用會扣額度的推播");
+
+  // 讀取網址：簽過名才讀得到；影片支援分段；檔案一律下載、不讓瀏覽器執行
+  const img = v.items.find((x) => x.kind === "image")!;
+  const get = (u: string, headers?: Record<string, string>) => handleApi(new Request(`https://learn.test${u}`, { headers }), env);
+  assert.equal((await get(img.url)).status, 200);
+  assert.equal((await get(img.url.replace(/s=[\w-]+/, "s=xxxx"))).status, 404, "改過簽名讀不到");
+  const part = await get(video.url, { range: "bytes=0-9" });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 0-9/${mp4.byteLength}`);
+  const file = await get(v.items.find((x) => x.kind === "file")!.url);
+  assert.match(file.headers.get("content-disposition") ?? "", /attachment/);
+  assert.equal(file.headers.get("content-type"), "application/octet-stream");
+
+  // 「我」頁狀態；銀章不能擁有儲存櫃
+  const mine = (await call<Mine>("GET", "/locker/mine", { token: student })).data;
+  assert.equal(mine.configured, true);
+  assert.equal(mine.locker?.counts.image, 1);
+  const sMine = (await call<Mine>("GET", "/locker/mine", { token: silver })).data;
+  assert.equal(sMine.eligible, false);
+  assert.equal(sMine.locker, null);
+
+  // 瀏覽權限：預設完全公開（訪客也能看）
+  assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 200, "預設完全公開");
+  assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: silver })).data.locker.can.edit, false);
+  const set = (body: Record<string, unknown>, token = student) => call<View["locker"]>("PUT", "/locker/settings", { token, body: { owner: "demo-student", ...body } });
+  assert.equal((await set({ visibility: "center" }, silver)).status, 403, "別人不能改");
+  // 同中心
+  assert.equal((await set({ visibility: "center" })).data.visibility, "center");
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: desk })).status, 200, "同中心（台北）可以看");
+  const no = await call<{ error: { message: string } }>("GET", "/locker/view?owner=demo-student", { token: silver });
+  assert.equal(no.status, 403);
+  assert.match(no.data.error.message, /台北中心/);
+  assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客不能看");
+  // 指定獎銜以上
+  assert.equal((await set({ visibility: "rank" })).status, 400, "要選獎銜");
+  await set({ visibility: "rank", minRank: "Silver_Producer" });
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: silver })).status, 200, "銀章以上可以看");
+  await set({ visibility: "rank", minRank: "Platinum" });
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: desk })).status, 403, "金章不到白金");
+  // 不公開：白金以上、超級管理員一律看得到
+  await set({ visibility: "private" });
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: desk })).status, 403);
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: president })).status, 200, "白金以上一律看得到");
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: admin })).status, 200, "超級管理員看得到");
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: desk })).status, 403, "不公開時單一檔案也看不到");
+  // 有連結才能看
+  const link = (await set({ visibility: "link" })).data;
+  assert.ok(link.linkToken);
+  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: desk })).status, 403);
+  assert.equal((await call("GET", `/locker/view?owner=demo-student&k=${link.linkToken}`)).status, 200, "有鑰匙的連結，訪客也能看");
+  const page = await call<{ item: Item; canOpenLocker: boolean; ownerName: string }>("GET", `/locker/item/${img.id}`);
+  assert.equal(page.status, 200, "拿到單一檔案網址就能看那個檔案");
+  assert.equal(page.data.canOpenLocker, false);
+
+  // 「檔案與相簿」：Line儲存櫃底下每位會員一個資料夾；要有連結的不列給別人看
+  type Albums = { customs?: { id: string; kind: string; title: string; parent?: string; count: number; locked: boolean }[] };
+  const root = (await call<Albums>("GET", "/albums", { token: admin })).data.customs!.find((c) => c.kind === "album" && c.title === "Line儲存櫃")!;
+  assert.ok(root, "自動有「Line儲存櫃」相簿");
+  const mineFolder = (await call<Albums>("GET", "/albums", { token: student })).data.customs!.find((c) => c.id === "locker:demo-student")!;
+  assert.equal(mineFolder.parent, root.id);
+  assert.equal(mineFolder.title, "測試學員");
+  assert.equal(mineFolder.count, 4);
+  assert.equal((await call<Albums>("GET", "/albums", { token: desk })).data.customs?.some((c) => c.id === "locker:demo-student") ?? false, false, "要有連結才能看的，不列出來");
+  await set({ visibility: "center" });
+  assert.equal((await call<Albums>("GET", "/albums", { token: silver })).data.customs!.find((c) => c.id === "locker:demo-student")!.locked, true, "不同中心：看得到資料夾但鎖住");
+  await set({ visibility: "public" });
+
+  // 資料夾：新增、同名擋下、搬檔案、刪資料夾（檔案回上一層）
+  const mk = (body: Record<string, unknown>, token = student) => call<{ id: string }>("POST", "/locker/folders", { token, body: { owner: "demo-student", ...body } });
+  assert.equal((await mk({ name: "活動" }, silver)).status, 403, "不是協作者不能新增");
+  const f1 = (await mk({ name: "活動" })).data.id;
+  assert.equal((await mk({ name: "活動" })).status, 409);
+  const f2 = (await mk({ name: "12月", parentId: f1 })).data.id;
+  assert.equal((await call("PUT", `/locker/folders/${f1}`, { token: student, body: { parentId: f2 } })).status, 400, "不能搬進自己底下");
+  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { folderId: f2, name: "合照.jpg" } })).status, 200);
+  v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
+  assert.equal(v.folders.find((f) => f.id === f1)!.count, 1, "資料夾數量含底下各層");
+  const inner = (await call<View>("GET", `/locker/view?owner=demo-student&folder=${f2}`, { token: student })).data;
+  assert.deepEqual(inner.crumbs.map((c) => c.id), [f1, f2]);
+  assert.equal(inner.items[0]!.name, "合照.jpg");
+  assert.equal((await call("DELETE", `/locker/folders/${f2}`, { token: student })).status, 200);
+  assert.equal((await call<View>("GET", `/locker/view?owner=demo-student&folder=${f1}`, { token: student })).data.items.length, 1, "刪資料夾，檔案回上一層");
+
+  // 共同協作者：邀請連結加入（任何獎銜）；協作者可以上傳，不能改權限；他的 LINE 傳進主人的儲存櫃
+  assert.equal((await call("POST", "/locker/invite", { token: silver, body: { owner: "demo-student" } })).status, 403);
+  const t = (await call<{ token: string }>("POST", "/locker/invite", { token: student, body: { owner: "demo-student" } })).data.token;
+  assert.equal((await call<{ ok: boolean; ownerName: string }>("GET", `/locker/join?t=${t}`)).data.ownerName, "測試學員");
+  assert.equal((await call("POST", "/locker/join", { token: silver, body: { t } })).status, 200);
+  assert.deepEqual((await call<Mine>("GET", "/locker/mine", { token: silver })).data.collab, [{ ownerSub: "demo-student", ownerName: "測試學員" }]);
+  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/abc", name: "協作者加的" } })).status, 200);
+  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "javascript:alert(1)" } })).status, 400, "只收 http/https");
+  assert.equal((await set({ visibility: "private" }, silver)).status, 403, "協作者不能改瀏覽權限");
+  await hook([msg("U2", "m8", { type: "text", text: "嗨" })]);
+  const code2 = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
+  await call("POST", "/line/bind", { token: silver, body: { code: code2 } });
+  await hook([msg("U2", "m9", { type: "image" })]);
+  v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
+  assert.equal(v.locker.counts.image, 2, "協作者用 LINE 傳的照片進了主人的儲存櫃");
+  assert.equal(v.locker.members?.length, 1);
+  assert.ok(v.items.some((x) => x.by === "測試學員（銀章）"));
+  // 沒資格、也不是協作者的人傳 LINE：不收，回覆原因
+  await hook([msg("U3", "m10", { type: "text", text: "嗨" })]);
+  await call("POST", "/line/bind", { token: desk, body: { code: /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]! } });
+  await new Promise((r) => setTimeout(r, 5));
+  await hook([msg("U3", "m11", { type: "text", text: "https://example.com/z" })]);
+  assert.match(replies.at(-1)!, /白金/, "回覆只開放白金以上");
+  // 移除協作者
+  assert.equal((await call("DELETE", "/locker/members/demo-silver?owner=demo-student", { token: student })).status, 200);
+  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/x" } })).status, 403);
+
+  // 在行動大學直接上傳、刪除（雲端儲存一起清掉）
+  const up = await call<{ id: string }>("PUT", "/locker/upload?owner=demo-student&name=" + encodeURIComponent("手動.jpg") + "&type=image/jpeg", { token: student, bytes: jpeg, headers: { "content-length": String(jpeg.byteLength) } });
+  assert.equal(up.status, 200);
+  const keysBefore = bucket._keys().length;
+  assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: silver })).status, 403);
+  assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: student })).status, 200);
+  assert.equal(bucket._keys().length, keysBefore - 1, "檔案從雲端儲存刪掉");
+  assert.equal((await call("PUT", `/locker/items/${video.id}/replace?skip=1`, { token: student })).status, 200);
+  assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.find((x) => x.id === video.id)!.needCompress, undefined);
+
+  // 後台統計
+  assert.equal((await call("GET", "/admin/locker/stats", { token: student })).status, 403);
+  const stats = (await call<{ rows: { ownerSub: string; bytes: number; counts: Record<string, number>; lineBound: boolean }[]; totalBytes: number }>("GET", "/admin/locker/stats", { token: admin })).data;
+  assert.equal(stats.rows[0]!.ownerSub, "demo-student");
+  assert.equal(stats.rows[0]!.lineBound, true);
+  assert.ok(stats.totalBytes > 0);
+
+  // 解除綁定
+  assert.equal((await call<Mine>("DELETE", "/line/bind", { token: student })).data.lines.length, 0);
+  setLineFetch(null);
+  setLockerFetch(null);
+});

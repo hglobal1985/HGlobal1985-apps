@@ -34,6 +34,12 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   series_settings: ["series", "title", "show_in_all", "updated_at", "template"],
   my_lists: ["id", "owner_sub", "owner_name", "owner_avatar", "number", "title", "slug", "cover_item_id", "clicks", "position", "created_at", "show_rank", "cover_mode", "cover_key", "cover_bg_id", "cover_ver", "cover_text", "cover_text_on", "cover_color", "subtitle", "show_card"],
   my_list_items: ["id", "list_id", "kind", "ref", "ref2", "note", "position", "created_at"],
+  // Line儲存櫃（杜杜龍 2026-12-11）：誰的儲存櫃、資料夾、每個檔案放在哪、共同協作者、LINE 綁定（檔案本體在雲端儲存，不在這份備份裡）。
+  lockers: ["owner_sub", "owner_name", "slug", "center_key", "center_label", "visibility", "min_rank", "created_at"], // 連結鑰匙、邀請鑰匙不備份（還原後由主人重新產生）
+  locker_members: ["owner_sub", "member_sub", "member_name", "member_avatar", "added_at"],
+  locker_folders: ["id", "owner_sub", "parent_id", "name", "slug", "created_by", "created_at"],
+  locker_items: ["id", "owner_sub", "folder_id", "kind", "name", "r2_key", "thumb_key", "url", "mime", "bytes", "bytes_before", "width", "height", "duration_sec", "compress", "source", "src_ref", "created_by", "created_name", "views", "created_at"],
+  line_binds: ["line_user_id", "member_sub", "line_name", "target_owner", "bound_at"],
   recipe_categories: ["id", "name", "position", "created_by", "created_at"],
   recipes: ["id", "title", "category_id", "body", "status", "author_sub", "author_name", "created_at", "updated_at", "number", "author_center_key", "author_center_label"],
   announcements: ["id", "body", "enabled", "position", "created_by", "created_at", "updated_at"],

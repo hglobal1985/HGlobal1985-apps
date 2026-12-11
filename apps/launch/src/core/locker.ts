@@ -1,0 +1,444 @@
+/**
+ * Line儲存櫃的共用核心（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：
+ * 誰可以看／編輯、存檔（照片收到就壓縮、影片與檔案邊讀邊存）、有期限的讀取網址、列出資料夾與檔案、掛進「檔案與相簿」。
+ * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
+ */
+import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIEW_ALL_RANK, lockerKindOf, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerVisibility } from "../contract.ts";
+import { centerKey } from "../central.ts";
+import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
+import type { D1Database, Env } from "../d1.ts";
+import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
+import { ImportError, streamToR2 } from "../material-files.ts";
+import { loadConfig } from "../ui-config.ts";
+import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
+
+export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string };
+export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string };
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at";
+const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
+const MB = 1024 * 1024;
+/** 照片整張放進記憶體壓縮的上限；更大的當成一般檔案原樣存。 */
+const IMAGE_MEM_MAX = 40 * MB;
+
+// ---------- 會員的基本資料（真實姓名、中心、獎銜） ----------
+
+export type MemberFacts = { name: string; centerKey: string | null; centerLabel: string; rankCode: string | null };
+/** 用會員編號向會員中心查：真實姓名（沒填就用暱稱）、中心、獎銜代碼。示範會員直接用內建資料。只在記憶體用，獎銜不存資料庫。 */
+export async function memberFacts(env: Env, sub: string, nickname = ""): Promise<MemberFacts> {
+  const demo = DEMO_MEMBERS.find((m) => m.sub === sub);
+  if (demo) return { name: demo.name, centerKey: demo.center ? centerKey(demo.center) : null, centerLabel: demo.center ?? "", rankCode: demo.rankCode };
+  const secret = env.CENTRAL_SERVICE_SECRET;
+  const [legal, centers, rank] = await Promise.all([lookupLegalNames(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()), lookupSharerRank(secret, sub).catch(() => null)]);
+  const nick = nickname || (legal.get(sub) ? "" : await lookupDisplayName(secret, sub).catch(() => ""));
+  const label = centers.get(sub) ?? "";
+  return { name: (legal.get(sub) || nick || "會員").trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null };
+}
+
+/** 這位會員的獎銜能不能擁有儲存櫃（後台設定的門檻，預設白金）。有登入身分就用登入身分問；沒有（LINE 收訊時）用會員編號查獎銜。 */
+export async function canOwnLocker(env: Env, db: D1Database, sub: string, session?: Session | null): Promise<boolean> {
+  const min = (await loadConfig(db)).app.lockerMinRank;
+  const rankMap = await ranks(db);
+  if (session && session.sub === sub) {
+    if (session.roles.includes("super_admin")) return true;
+    return (await eligibilityFor(session, rankMap, [min])).get(min) === true;
+  }
+  const code = (await memberFacts(env, sub)).rankCode;
+  const mine = code ? rankMap.get(code)?.order : undefined;
+  const need = rankMap.get(min)?.order;
+  return mine !== undefined && need !== undefined && mine >= need;
+}
+
+// ---------- 儲存櫃 ----------
+
+export const lockerRow = (db: D1Database, owner: string) => db.prepare("SELECT * FROM lockers WHERE owner_sub = ?").bind(owner).first<LockerRow>();
+const slugSafe = (s: string) => s.normalize("NFKC").trim().replace(/[\s/\\?#%&=+:;,.'"`<>|*]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+
+/** 沒有就建立（資料夾名稱＝真實姓名）；有的話，姓名或中心變了就跟著更新。 */
+export async function ensureLocker(db: D1Database, owner: string, facts: MemberFacts): Promise<LockerRow> {
+  const cur = await lockerRow(db, owner);
+  if (cur) {
+    if (cur.owner_name !== facts.name || (cur.center_key ?? "") !== (facts.centerKey ?? "") || cur.center_label !== facts.centerLabel) {
+      await db.prepare("UPDATE lockers SET owner_name = ?, center_key = ?, center_label = ? WHERE owner_sub = ?").bind(facts.name, facts.centerKey, facts.centerLabel, owner).run();
+      return { ...cur, owner_name: facts.name, center_key: facts.centerKey, center_label: facts.centerLabel };
+    }
+    return cur;
+  }
+  // 網址名稱：預設＝姓名；同名的第二位加上 -2、-3…（之後可以自訂）。
+  const base = slugSafe(facts.name) || "member";
+  let slug = base;
+  for (let i = 2; i < 200; i++) {
+    const hit = await db.prepare("SELECT 1 AS x FROM lockers WHERE slug = ? COLLATE NOCASE").bind(slug).first();
+    if (!hit) break;
+    slug = `${base}-${i}`;
+  }
+  await db.prepare("INSERT OR IGNORE INTO lockers (owner_sub, owner_name, slug, center_key, center_label, link_token, invite_token) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(owner, facts.name, slug, facts.centerKey, facts.centerLabel, randomToken(12), randomToken(12)).run();
+  await lockerRootAlbum(db, true); // 第一個儲存櫃建立時，確保「檔案與相簿」裡有「Line儲存櫃」這個相簿
+  return (await lockerRow(db, owner))!;
+}
+
+// ---------- 誰可以看、誰可以改 ----------
+
+export type Access = { view: boolean; edit: boolean; manage: boolean; /** 看不到的原因（給鎖頭顯示）。 */ reason: string };
+const NO = (reason: string): Access => ({ view: false, edit: false, manage: false, reason });
+
+/**
+ * 一次算好這個人對很多個儲存櫃的權限：擁有者與超級管理員＝全部；共同協作者＝可看可改；白金以上＝一律可看；
+ * 其他人照儲存櫃的瀏覽權限。linkTokens＝這次請求帶來的連結鑰匙（網址 ?k=）。
+ */
+export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): Promise<Map<string, Access>> {
+  const out = new Map<string, Access>();
+  if (!rows.length) return out;
+  const s = ctx.session;
+  const superAdmin = !!s?.roles.includes("super_admin");
+  const rankMap = await ranks(ctx.db);
+  const codes = [...new Set([LOCKER_VIEW_ALL_RANK, ...rows.filter((r) => r.visibility === "rank" && r.min_rank).map((r) => r.min_rank)])];
+  const [elig, collab] = await Promise.all([
+    s ? eligibilityFor(s, rankMap, codes).catch(() => new Map<string, boolean>()) : Promise.resolve(new Map<string, boolean>()),
+    s ? ctx.db.prepare("SELECT owner_sub FROM locker_members WHERE member_sub = ?").bind(s.sub).all<{ owner_sub: string }>() : Promise.resolve({ results: [] as { owner_sub: string }[] }),
+  ]);
+  const collabOf = new Set(collab.results.map((r) => r.owner_sub));
+  const viewAll = elig.get(LOCKER_VIEW_ALL_RANK) === true;
+  const myCenter = s?.center ? centerKey(s.center.label) : null;
+  for (const r of rows) {
+    const manage = superAdmin || (!!s && s.sub === r.owner_sub);
+    if (manage || collabOf.has(r.owner_sub)) {
+      out.set(r.owner_sub, { view: true, edit: true, manage, reason: "" });
+      continue;
+    }
+    const ok = (v: boolean, reason: string): Access => (v || viewAll ? { view: true, edit: false, manage: false, reason: "" } : NO(reason));
+    if (r.visibility === "public") out.set(r.owner_sub, ok(true, ""));
+    else if (r.visibility === "center") out.set(r.owner_sub, ok(!!myCenter && myCenter === r.center_key, `只開放${r.center_label || "同中心"}的會員`));
+    else if (r.visibility === "rank") out.set(r.owner_sub, ok(elig.get(r.min_rank) === true, `只開放「${rankMap.get(r.min_rank)?.name ?? "指定獎銜"}」以上的會員`));
+    else if (r.visibility === "link") out.set(r.owner_sub, ok(!!linkToken && linkToken === r.link_token, "這個儲存櫃不公開，要有連結才能看"));
+    else out.set(r.owner_sub, ok(false, "這個儲存櫃不公開"));
+  }
+  return out;
+}
+export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Promise<Access> {
+  return (await accessMany(ctx, [row], linkToken)).get(row.owner_sub)!;
+}
+/** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
+export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row: LockerRow; access: Access; s: Session }> {
+  const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");
+  const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
+  const access = await lockerAccess(ctx, row);
+  if (!access.edit) fail(403, "forbidden", "只有儲存櫃的主人與共同協作者可以這樣做");
+  return { row, access, s };
+}
+/** 不靠登入身分：這位會員能不能把東西放進這個儲存櫃（LINE 收訊用）。 */
+export async function memberCanEdit(db: D1Database, owner: string, memberSub: string): Promise<boolean> {
+  if (owner === memberSub) return true;
+  return !!(await db.prepare("SELECT 1 AS x FROM locker_members WHERE owner_sub = ? AND member_sub = ?").bind(owner, memberSub).first());
+}
+
+// ---------- 有期限的讀取網址 ----------
+
+const enc = new TextEncoder();
+const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+async function hmac(secret: string, data: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
+}
+/** 簽章金鑰＝既有的 MEDIA_URL_SECRET；本機與測試（示範登入開著）用固定字串。正式站沒設定就不發網址。 */
+const urlSecret = (env: Env) => env.MEDIA_URL_SECRET ?? (demoEnabled(env) ? "local-dev-locker" : "");
+const DAY = 86400;
+/**
+ * 檔案的讀取網址：<img>、<video> 沒辦法帶登入憑證，所以伺服器確認「這個人可以看」之後發一個簽過名的網址。
+ * 到期時間對齊整天（有效 1～2 天），同一天內網址不變，瀏覽器快取才有用。
+ */
+export async function rawUrl(env: Env, key: string | null, opts: { name?: string; download?: boolean } = {}): Promise<string | null> {
+  const secret = urlSecret(env);
+  if (!key || !secret) return null;
+  const exp = Math.floor(Date.now() / 1000 / DAY) * DAY + 2 * DAY;
+  const sig = await hmac(secret, `${key}|${exp}`);
+  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${exp}&s=${sig}${opts.name ? `&n=${encodeURIComponent(opts.name)}` : ""}${opts.download ? "&dl=1" : ""}`;
+}
+export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
+  const secret = urlSecret(env);
+  const key = url.searchParams.get("k") ?? "";
+  const exp = Number(url.searchParams.get("e"));
+  const sig = url.searchParams.get("s") ?? "";
+  if (!secret || !/^locker\/[\w-]+\/[\w.-]+$/.test(key) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
+  const expected = await hmac(secret, `${key}|${exp}`);
+  if (expected.length !== sig.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
+  return diff === 0 ? key : null;
+}
+
+export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
+  const link = r.kind === "link";
+  const [url, thumbUrl, downloadUrl] = link ? [r.url ?? "", null, null] : await Promise.all([rawUrl(env, r.r2_key), rawUrl(env, r.thumb_key), rawUrl(env, r.r2_key, { name: r.name, download: true })]);
+  return {
+    id: r.id,
+    kind: r.kind,
+    name: r.name,
+    folderId: r.folder_id,
+    ownerSub: r.owner_sub,
+    url: url ?? "",
+    thumbUrl: thumbUrl ?? (r.kind === "image" ? url : null),
+    downloadUrl,
+    mime: r.mime,
+    bytes: r.bytes,
+    width: r.width,
+    height: r.height,
+    durationSec: r.duration_sec,
+    ...(r.kind === "video" && r.compress === "pending" ? { needCompress: true } : {}),
+    source: r.source === "upload" ? "upload" : "line",
+    by: r.created_name,
+    createdAt: r.created_at,
+  };
+}
+
+// ---------- 統計、資料夾 ----------
+
+const zeroCounts = (): Record<LockerKind, number> => ({ image: 0, video: 0, link: 0, file: 0 });
+export async function lockerUsage(db: D1Database, owner: string): Promise<{ bytes: number; counts: Record<LockerKind, number> }> {
+  const { results } = await db.prepare("SELECT kind, COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM locker_items WHERE owner_sub = ? GROUP BY kind").bind(owner).all<{ kind: LockerKind; n: number; b: number }>();
+  const counts = zeroCounts();
+  let bytes = 0;
+  for (const r of results) {
+    if (LOCKER_KINDS.includes(r.kind)) counts[r.kind] = r.n;
+    bytes += r.b;
+  }
+  return { bytes, counts };
+}
+
+export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Promise<LockerInfo> {
+  const [usage, cfg, rankMap, members] = await Promise.all([
+    lockerUsage(ctx.db, row.owner_sub),
+    loadConfig(ctx.db),
+    ranks(ctx.db),
+    access.manage ? ctx.db.prepare("SELECT member_sub AS sub, member_name AS name, member_avatar AS avatar FROM locker_members WHERE owner_sub = ? ORDER BY added_at").bind(row.owner_sub).all<{ sub: string; name: string; avatar: string }>() : Promise.resolve(null),
+  ]);
+  return {
+    ownerSub: row.owner_sub,
+    ownerName: row.owner_name,
+    centerLabel: row.center_label,
+    visibility: row.visibility,
+    minRank: row.min_rank,
+    minRankName: rankMap.get(row.min_rank)?.name ?? "",
+    bytes: usage.bytes,
+    quotaBytes: cfg.app.lockerQuotaGb * 1024 * MB,
+    counts: usage.counts,
+    can: { edit: access.edit, manage: access.manage },
+    ...(members ? { members: members.results, linkToken: row.link_token } : {}),
+  };
+}
+
+export async function foldersOf(db: D1Database, owner: string): Promise<FolderRow[]> {
+  return (await db.prepare("SELECT id, owner_sub, parent_id, name, slug FROM locker_folders WHERE owner_sub = ? ORDER BY name").bind(owner).all<FolderRow>()).results;
+}
+/** 每個資料夾（含底下各層）有幾個檔案。 */
+export async function folderCounts(db: D1Database, owner: string, folders: FolderRow[]): Promise<Map<string, number>> {
+  const { results } = await db.prepare("SELECT folder_id AS f, COUNT(*) AS n FROM locker_items WHERE owner_sub = ? GROUP BY folder_id").bind(owner).all<{ f: string; n: number }>();
+  const own = new Map(results.map((r) => [r.f, r.n]));
+  const kids = new Map<string, FolderRow[]>();
+  for (const f of folders) kids.set(f.parent_id, [...(kids.get(f.parent_id) ?? []), f]);
+  const out = new Map<string, number>();
+  const deep = (id: string, d = 0): number => {
+    if (out.has(id)) return out.get(id)!;
+    const n = (own.get(id) ?? 0) + (d > LOCKER_FOLDER_DEPTH_MAX + 2 ? 0 : (kids.get(id) ?? []).reduce((m, k) => m + deep(k.id, d + 1), 0));
+    out.set(id, n);
+    return n;
+  };
+  for (const f of folders) deep(f.id);
+  return out;
+}
+export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name });
+/** 資料夾在第幾層（最上層＝1）。 */
+export function folderDepth(folders: FolderRow[], id: string): number {
+  const by = new Map(folders.map((f) => [f.id, f]));
+  let d = 0;
+  for (let cur = by.get(id); cur && d < 50; cur = by.get(cur.parent_id)) d++;
+  return d;
+}
+
+// ---------- 存檔 ----------
+
+export class LockerError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+const extOf = (name: string, mime: string): string => {
+  const e = (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "").toLowerCase();
+  if (e) return e;
+  const m: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "application/pdf": "pdf" };
+  return m[mime.toLowerCase()] ?? "bin";
+};
+export const cleanName = (v: string): string => v.replace(/[\u0000-\u001f\u007f/\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, LOCKER_ITEM_NAME_MAX);
+const IMG_EXT: Record<string, string> = { jpeg: "jpg", webp: "webp", avif: "avif" };
+
+/** 照片：依 Line儲存櫃專屬設定壓縮（格式、畫質、長邊上限）＋產生 480 像素的小縮圖。沒有圖片轉檔服務（本機、測試）就原樣存、不做縮圖。 */
+async function processImage(env: Env, data: ArrayBuffer, mime: string, cfg: { format: "jpeg" | "webp" | "avif"; quality: number; side: number }): Promise<{ data: ArrayBuffer; mime: string; width: number; height: number; thumb: ArrayBuffer | null }> {
+  const same = { data, mime, width: 0, height: 0, thumb: null as ArrayBuffer | null };
+  const img = env.IMAGES;
+  if (!img?.info) return same;
+  try {
+    const info = await img.info(new Response(data).body!);
+    const w = info.width ?? 0;
+    const h = info.height ?? 0;
+    const scale = Math.min(1, cfg.side / Math.max(1, w, h));
+    const main = await (await img.input(new Response(data).body!).transform({ width: cfg.side, height: cfg.side, fit: "scale-down", background: "#ffffff" }).output({ format: `image/${cfg.format}`, quality: cfg.quality })).response().arrayBuffer();
+    const thumb = await (await img.input(new Response(data).body!).transform({ width: 480, height: 480, fit: "scale-down", background: "#ffffff" }).output({ format: "image/jpeg", quality: 72 })).response().arrayBuffer().catch(() => null);
+    if (!main.byteLength) return { ...same, width: w, height: h, thumb: thumb?.byteLength ? thumb : null };
+    return { data: main, mime: `image/${cfg.format}`, width: Math.round(w * scale), height: Math.round(h * scale), thumb: thumb?.byteLength ? thumb : null };
+  } catch (e) {
+    console.log("locker_image_failed", e instanceof Error ? e.message : String(e));
+    return same;
+  }
+}
+
+export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
+
+/**
+ * 存一個檔案進儲存櫃：照片→壓縮＋縮圖；影片→原檔存（標記待壓縮）；其他→原樣存。
+ * 先檢查單檔上限與這位會員的空間上限；同一則 LINE 訊息（srcRef）已經存過就不再存。回傳新檔案的編號（已存過回 null）。
+ */
+export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promise<string | null> {
+  const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+  if (f.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(f.srcRef).first())) return null;
+  const app = (await loadConfig(db)).app;
+  const maxBytes = app.lockerFileMaxMb * MB;
+  const quota = app.lockerQuotaGb * 1024 * MB;
+  const known = f.data?.byteLength ?? f.size ?? 0;
+  if (known > maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${app.lockerFileMaxMb}MB`);
+  const used = (await lockerUsage(db, f.owner)).bytes;
+  if (quota > 0 && used + known > quota) throw new LockerError("quota", `儲存櫃空間已滿（上限 ${app.lockerQuotaGb}GB）`);
+  const id = lockerId();
+  const name = cleanName(f.name) || "未命名";
+  let kind = lockerKindOf(f.mime, name);
+  let mime = f.mime || "application/octet-stream";
+  let bytes = 0;
+  let before = 0;
+  let width = f.width ?? 0;
+  let height = f.height ?? 0;
+  let thumb: ArrayBuffer | null = f.thumb ?? null;
+  let key = "";
+  let outName = name;
+  const dir = `locker/${f.owner.replace(/[^\w-]/g, "_")}`;
+  try {
+    if (kind === "image" && f.data && f.data.byteLength <= IMAGE_MEM_MAX) {
+      before = f.data.byteLength;
+      const p = await processImage(env, f.data, mime, { format: app.lockerImgFormat, quality: app.lockerImgQuality, side: app.lockerImgMaxSide });
+      // 壓完沒有比較小、格式也沒變就維持原檔。
+      const use = p.mime !== mime || p.data.byteLength < f.data.byteLength ? p : { ...p, data: f.data, mime };
+      mime = use.mime;
+      width = use.width || width;
+      height = use.height || height;
+      thumb = p.thumb ?? thumb;
+      const ext = IMG_EXT[mime.replace("image/", "")] ?? extOf(name, mime);
+      outName = /\.[A-Za-z0-9]{2,5}$/.test(name) ? name.replace(/\.[A-Za-z0-9]{2,5}$/, `.${ext}`) : `${name}.${ext}`;
+      key = `${dir}/${id}.${ext}`;
+      await bucket.put(key, use.data, { httpMetadata: { contentType: mime } });
+      bytes = use.data.byteLength;
+    } else {
+      if (kind === "image") kind = "file"; // 太大、放不進記憶體的照片：當成一般檔案原樣存
+      key = `${dir}/${id}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;
+      if (f.data) {
+        await bucket.put(key, f.data, { httpMetadata: { contentType: mime } });
+        bytes = f.data.byteLength;
+      } else if (f.stream) {
+        bytes = await streamToR2(bucket, key, f.stream, mime, Math.min(maxBytes, quota > 0 ? Math.max(0, quota - used) : maxBytes));
+      } else fail(400, "invalid_request", "沒有檔案內容");
+      before = bytes;
+    }
+  } catch (e) {
+    if (key) await bucket.delete(key).catch(() => undefined);
+    if (e instanceof ImportError) throw new LockerError(e.code === "file_too_large" ? "too_large" : e.code, e.code === "file_too_large" ? `檔案超過上限（單檔 ${app.lockerFileMaxMb}MB，或儲存櫃空間已滿）` : e.message);
+    throw e;
+  }
+  let thumbKey: string | null = null;
+  if (thumb && thumb.byteLength && kind !== "file") {
+    thumbKey = `${dir}/${id}.t.jpg`;
+    await bucket.put(thumbKey, thumb, { httpMetadata: { contentType: "image/jpeg" } }).catch(() => (thumbKey = null));
+    if (thumbKey) bytes += thumb.byteLength;
+  }
+  const res = await db
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50))
+    .run();
+  if (!res.meta?.changes) {
+    // 同一則訊息剛好同時處理兩次：後到的把檔案清掉。
+    await Promise.all([bucket.delete(key).catch(() => undefined), thumbKey ? bucket.delete(thumbKey).catch(() => undefined) : null]);
+    return null;
+  }
+  return id;
+}
+
+/** 讀網頁標題用的對外連線（測試時可以換掉）。 */
+let linkFetcher: typeof fetch = (...a) => fetch(...a);
+export const setLockerFetch = (f: typeof fetch | null) => void (linkFetcher = f ?? ((...a) => fetch(...a)));
+
+/** 存一個網址連結。名稱沒給就試著讀網頁標題，讀不到用網域。 */
+export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; url: string; name?: string; srcRef?: string }): Promise<string | null> {
+  let u: URL;
+  try {
+    u = new URL(o.url);
+  } catch {
+    throw new LockerError("bad_url", "網址格式不正確");
+  }
+  if (!/^https?:$/.test(u.protocol)) throw new LockerError("bad_url", "只能存 http 或 https 開頭的網址");
+  if (o.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(o.srcRef).first())) return null;
+  let name = cleanName(o.name ?? "");
+  if (!name && isPublicHost(u)) name = cleanName((await fetchLinkTitle(u, linkFetcher).catch(() => null)) ?? "");
+  if (!name) name = u.hostname.replace(/^www\./, "");
+  const id = lockerId();
+  const res = await db
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?)")
+    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50))
+    .run();
+  return res.meta?.changes ? id : null;
+}
+
+/** 刪除檔案（連同雲端儲存裡的主檔與縮圖）。 */
+export async function deleteItems(env: Env, db: D1Database, rows: { id: string; r2_key: string | null; thumb_key: string | null }[]): Promise<void> {
+  for (const r of rows) {
+    await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
+    if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k) await env.MEDIA.delete(k).catch(() => undefined);
+  }
+}
+
+// ---------- 掛進「檔案與相簿」 ----------
+
+/** 「檔案與相簿」裡名叫「Line儲存櫃」的自建相簿（杜杜龍自己建的那一個；沒有就建一個放在首頁）。回傳它的編號。 */
+export async function lockerRootAlbum(db: D1Database, create: boolean): Promise<string | null> {
+  const hit = await db.prepare("SELECT id FROM custom_albums WHERE name = ? AND parent = '' ORDER BY created_at LIMIT 1").bind(LOCKER_NAME).first<{ id: string }>();
+  if (hit) return hit.id;
+  const any = await db.prepare("SELECT id FROM custom_albums WHERE name = ? ORDER BY created_at LIMIT 1").bind(LOCKER_NAME).first<{ id: string }>();
+  if (any) return any.id;
+  if (!create) return null;
+  const id = lockerId(12);
+  await db.prepare("INSERT INTO custom_albums (id, parent, name) VALUES (?, '', ?)").bind(id, LOCKER_NAME).run();
+  return id;
+}
+
+/**
+ * 每位會員的儲存櫃＝「檔案與相簿 › Line儲存櫃」底下的一個資料夾（名稱＝真實姓名）。
+ * 看的人可以進去的才有縮圖；只限同中心／指定獎銜而進不去的顯示鎖頭與原因；「不公開」「要有連結」的不列出來。
+ */
+export async function lockerAlbumFolders(ctx: Ctx): Promise<AlbumFolder[]> {
+  const { results: rows } = await ctx.db.prepare("SELECT * FROM lockers").all<LockerRow>();
+  if (!rows.length) return [];
+  const root = await lockerRootAlbum(ctx.db, false);
+  if (!root) return [];
+  const [access, stats] = await Promise.all([
+    accessMany(ctx, rows),
+    ctx.db.prepare("SELECT owner_sub AS o, COUNT(*) AS n, (SELECT GROUP_CONCAT(k, '|') FROM (SELECT COALESCE(x.thumb_key, x.r2_key) AS k FROM locker_items x WHERE x.owner_sub = i.owner_sub AND x.kind = 'image' ORDER BY x.created_at DESC LIMIT 4)) AS thumbs FROM locker_items i GROUP BY owner_sub").all<{ o: string; n: number; thumbs: string | null }>(),
+  ]);
+  const stat = new Map(stats.results.map((r) => [r.o, r]));
+  const out: AlbumFolder[] = [];
+  for (const r of rows) {
+    const a = access.get(r.owner_sub)!;
+    if (!a.view && (r.visibility === "link" || r.visibility === "private")) continue;
+    const st = stat.get(r.owner_sub);
+    const thumbs = a.view && st?.thumbs ? (await Promise.all(st.thumbs.split("|").map((k) => rawUrl(ctx.env, k)))).filter((x): x is string => !!x) : [];
+    out.push({ id: `locker:${r.owner_sub}`, kind: "locker", key: r.owner_sub, title: r.owner_name, subtitle: r.center_label || undefined, groupId: "album", parent: `album:${root}`, count: st?.n ?? 0, thumb: thumbs[0] ?? null, thumbs, locked: !a.view, ...(a.view ? {} : { lockReason: a.reason }), canEdit: a.edit });
+  }
+  return out;
+}

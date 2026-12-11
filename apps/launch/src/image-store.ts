@@ -21,13 +21,13 @@ export const renameForType = (name: string, type: string): string => {
  * @param keepFormat true＝不轉格式（品牌 logo：透明背景的 PNG 轉成 JPEG 會破壞深色模式底色），只縮尺寸。
  * 其他圖片固定轉成 JPEG（2026-11-25 起不再有「存檔格式」設定）；相簿照片與教材圖片由呼叫端傳 override（相簿存檔格式與畫質）。
  */
-export async function shrinkImage(env: Env, data: ArrayBuffer, type: string, cls: ImageClass, keepFormat = false, override?: { format: "jpeg" | "webp" | "avif"; quality: number }): Promise<{ data: ArrayBuffer; type: string; size: number }> {
+export async function shrinkImage(env: Env, data: ArrayBuffer, type: string, cls: ImageClass, keepFormat = false, override?: { format: "jpeg" | "webp" | "avif"; quality: number; /** 長邊上限（Line儲存櫃專屬設定用；沒給＝照 cls 的設定）。 */ side?: number }): Promise<{ data: ArrayBuffer; type: string; size: number }> {
   const same = { data, type, size: data.byteLength };
   const fmt = TYPES[type];
   if (!fmt || !env.IMAGES?.info) return same;
   try {
     const app = (await loadConfig(env.DB)).app;
-    const side = cls === "photo" ? 0 : cls === "center" ? app.centerMaxSide : cls === "edm" ? app.edmMaxSide : app.imageMaxSide;
+    const side = override?.side ?? (cls === "photo" ? 0 : cls === "center" ? app.centerMaxSide : cls === "edm" ? app.edmMaxSide : app.imageMaxSide);
     const quality = override?.quality ?? (cls === "center" ? app.centerQuality : cls === "edm" ? app.edmQuality : app.imageQuality);
     // 全站圖片的存檔格式不再有獨立設定（杜杜龍 2026-11-25）：一般圖片固定 JPEG；相簿照片與教材圖片用「相簿存檔格式」（override）；品牌 logo 保留原格式。
     const target = override?.format ?? (keepFormat ? fmt : "jpeg");
