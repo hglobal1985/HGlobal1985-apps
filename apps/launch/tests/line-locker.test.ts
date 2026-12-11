@@ -5,6 +5,7 @@ import { extractUrls, lockerKindOf } from "../src/contract.ts";
 import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
+import { sameElsewhere } from "../src/core/locker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 // 杜杜龍 2026-12-11：Line儲存櫃——LINE 收訊、綁定、存檔、瀏覽權限、共同協作者、資料夾。
@@ -258,6 +259,15 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(v.locker.counts.image, 2, "協作者用 LINE 傳的照片進了主人的儲存櫃");
   assert.equal(v.locker.members?.length, 1);
   assert.ok(v.items.some((x) => x.by === "測試學員（銀章）"));
+  // 別的會員也存過一樣的：列出本名；對方設成只有自己看就不列
+  await env.DB.prepare("INSERT INTO lockers (owner_sub, owner_name) VALUES ('demo-x', '王小明')").run();
+  await env.DB.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, source) VALUES ('xlink1', 'demo-x', '', 'link', 'x', 'https://example.com/page', 'upload')").run();
+  const myLink = v.items.find((x) => x.url === "https://example.com/page")!.id;
+  assert.deepEqual(await sameElsewhere(env.DB, myLink), ["王小明"]);
+  await env.DB.prepare("UPDATE lockers SET visibility = 'private' WHERE owner_sub = 'demo-x'").run();
+  assert.deepEqual(await sameElsewhere(env.DB, myLink), []);
+  await env.DB.prepare("DELETE FROM locker_items WHERE id = 'xlink1'").run();
+  await env.DB.prepare("DELETE FROM lockers WHERE owner_sub = 'demo-x'").run();
   // 沒資格、也不是協作者的人傳 LINE：不收，回覆原因
   await hook([msg("U3", "m10", { type: "text", text: "嗨" })]);
   await call("POST", "/line/bind", { token: desk, body: { code: /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]! } });
