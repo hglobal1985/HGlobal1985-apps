@@ -49,5 +49,5 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string): P
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
   if (!row || row.visibility === "private") return null;
   const [nick, avatar] = await Promise.all([lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""), lookupAvatar(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
-  return { title: `${nick || row.owner_name} | 寰宇行動大學🎓`, image: /^https:\/\//.test(avatar) ? avatar : "" };
+  return { title: `${nick || row.owner_name} | 寰宇行動大學🎓`, image: /^https:\/\//.test(avatar) ? avatar.replace(/=s\d+-c$/, "=s400-c") : "" }; // Google 大頭照預設只有 96 像素，預覽卡改要 400 像素才清楚
 }
