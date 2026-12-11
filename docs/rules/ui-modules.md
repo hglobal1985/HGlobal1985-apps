@@ -163,3 +163,6 @@
 - 原因：留言框（`comment-board.tsx`）在 `onContentSizeChange` 把高度「＋2」設回去；網頁版文字框每次重繪都重新量，量到的高度永遠 ≥ 目前高度，於是一路長高，拉動視窗觸發重繪時超過 React 50 次更新上限而顯示「這個畫面暫時出了點問題」（錯誤 185）。
 - 規則：`onContentSizeChange`／`onLayout` 裡改狀態，一定要①用函式寫法比對舊值、差距很小（≤2px）就不改；或②像 `useScrollTop`（`packages/ui/src/ui/scroll-top.tsx`）一樣延後、合併成一次再判斷。不可把量到的值加減後直接設回會影響同一個量測的樣式。
 - 查前台當機：錯誤會記在 Cloudflare `learn` Worker 的記錄（訊息「client error」，含網址與堆疊），用 Workers observability 查。
+
+## 上拉面板內容多時一律包 `SheetScroll`（杜杜龍 2026-12-11 回報「分享者與會員綁定」人物封面照面板電腦版捲不動）
+- `BottomSheet` 本身不會捲動：內容（照片格、清單、長說明）可能超過畫面高度時，一律放進共用 `SheetScroll`（`ui/bottom-sheet.tsx`，最高為視窗高 62%），底部的「關閉／儲存」按鈕放在 `SheetScroll` 外面固定顯示。已修：`app/admin/sharers.tsx` 的人物封面照面板。
