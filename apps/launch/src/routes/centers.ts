@@ -405,30 +405,42 @@ export const centersRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "GET",
+    /^\/center-address-url$/,
+    async (ctx): Promise<Record<string, string>> => {
+      // 各教育中心地址的地圖網址（杜杜龍 2026-12-11；沒有設定的中心不在裡面）。
+      requireMember(ctx);
+      const { results } = await ctx.db.prepare("SELECT center_key, address_url FROM center_info WHERE address_url <> ''").all<{ center_key: string; address_url: string }>();
+      return Object.fromEntries(results.map((r) => [r.center_key, r.address_url]));
+    },
+  ],
+  [
     "PUT",
     /^\/admin\/center-info$/,
     async (ctx) => {
       // 設定教育中心的地址／停車資訊（權限同中心 EDM）。只改有帶的欄位；空白＝清除；兩個都空就整列刪掉。
       const { s, center } = await requireCenterArt(ctx, ctx.url.searchParams.get("center"));
-      const body = await readJson<{ address?: unknown; parking?: unknown }>(ctx.req);
+      const body = await readJson<{ address?: unknown; addressUrl?: unknown; parking?: unknown }>(ctx.req);
       const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-      const hasAddr = "address" in body;
+      const hasAddr = "address" in body || "addressUrl" in body;
       const hasPark = "parking" in body;
       if (!hasAddr && !hasPark) return { ok: true };
-      const cur = await ctx.db.prepare("SELECT address, parking FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string }>();
-      const address = hasAddr ? clean(body.address, 120) : (cur?.address ?? "");
+      const cur = await ctx.db.prepare("SELECT address, address_url, parking FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string; address_url: string }>();
+      const address = "address" in body ? clean(body.address, 120) : (cur?.address ?? "");
+      // 地址的地圖網址：只收 https 開頭。
+      const addressUrl = "addressUrl" in body ? (/^https:\/\/\S+$/i.test(clean(body.addressUrl, 300)) ? clean(body.addressUrl, 300) : "") : (cur?.address_url ?? "");
       // 停車資訊可以多筆（杜杜龍 2026-12-11）：收字串陣列或換行分隔的字串；每筆最多 400 字（名稱｜網址）、最多 10 筆，存成換行分隔。
       const parkList = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : []).map((x) => clean(x, 400)).filter(Boolean).slice(0, 10).join("\n");
       const parking = hasPark ? parkList(body.parking) : (cur?.parking ?? "");
       const what = hasAddr && hasPark ? "info" : hasAddr ? "address" : "parking";
       const val = hasAddr && hasPark ? `${address}｜${parking}` : hasAddr ? address : parking;
-      if (!address && !parking) {
+      if (!address && !addressUrl && !parking) {
         await ctx.db.batch([ctx.db.prepare("DELETE FROM center_info WHERE center_key = ?").bind(center.key), audit(ctx.db, s.sub, `center.${what}_clear`, "center", center.key)]);
       } else {
         await ctx.db.batch([
           ctx.db
-            .prepare("INSERT INTO center_info (center_key, center_label, address, parking) VALUES (?, ?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, parking = excluded.parking, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-            .bind(center.key, center.label, address, parking),
+            .prepare("INSERT INTO center_info (center_key, center_label, address, address_url, parking) VALUES (?, ?, ?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, address_url = excluded.address_url, parking = excluded.parking, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+            .bind(center.key, center.label, address, addressUrl, parking),
           audit(ctx.db, s.sub, val ? `center.${what}_set` : `center.${what}_clear`, "center", center.key, val),
         ]);
       }

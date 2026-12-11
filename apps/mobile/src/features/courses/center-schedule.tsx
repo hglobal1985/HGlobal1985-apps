@@ -41,7 +41,7 @@ export function parseParking(raw?: string | null): ParkingItem[] {
   }).filter((x) => x.name);
 }
 
-export function ScheduleCard({ items, title, address, parking, center }: { items: Schedules["items"]; title: string; address?: string; /** 停車資訊（杜杜龍 2026-12-11）：地址下方的獨立淡綠條，沒有就不顯示。 */ parking?: string; /** 中心原始名稱：有給才顯示「歷年課表 ›」（跳到相簿的中心課表資料夾）。 */ center?: string }) {
+export function ScheduleCard({ items, title, address, addressUrl, parking, center }: { items: Schedules["items"]; title: string; address?: string; /** 地址的地圖網址：有就直接開它導航（杜杜龍 2026-12-11）。 */ addressUrl?: string; /** 停車資訊（杜杜龍 2026-12-11）：地址下方的獨立淡綠條，沒有就不顯示。 */ parking?: string; /** 中心原始名稱：有給才顯示「歷年課表 ›」（跳到相簿的中心課表資料夾）。 */ center?: string }) {
   const { c } = useTheme();
   const { width: winW } = useWindowDimensions();
   const thumb = useThumb();
@@ -92,22 +92,22 @@ export function ScheduleCard({ items, title, address, parking, center }: { items
       </Pressable>
       {/* 交通資訊卡（杜杜龍 2026-12-11 選方案 4）：地址與停車合成一個淡綠框、細線分隔。
           停車每筆＝「名稱｜網址」（有網址右邊「地圖 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
-      {address || parks.length ? (
+      {address || addressUrl || parks.length ? (
         <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
-          {address ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address}，開啟導航`} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => undefined)} style={styles.infoRow}>
+          {address || addressUrl ? (
+            <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address ?? ""}，開啟導航`} onPress={() => Linking.openURL(addressUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ?? "")}`).catch(() => undefined)} style={styles.infoRow}>
               <View style={[styles.dot, { backgroundColor: c.accent }]}>
                 <Icon name="location" size={18} color={c.textOnAccent} />
               </View>
               <View style={{ flex: 1 }}>
                 <AppText variant="caption" tone="muted">地址</AppText>
-                <AppText variant="callout">{address}</AppText>
+                <AppText variant="callout">{address || "地圖導航"}</AppText>
               </View>
               <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
             </Pressable>
           ) : null}
           {parks.map((p, i) => {
-            const sep = address || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
+            const sep = address || addressUrl || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
             const dot = (
               <View style={[styles.dot, { borderWidth: 1.5, borderColor: c.accent }]}>
                 {p.url ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "900" }}>P</AppText> : <Icon name="information" size={18} color={c.accentText} />}

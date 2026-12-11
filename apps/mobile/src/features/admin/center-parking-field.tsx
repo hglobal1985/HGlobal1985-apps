@@ -31,7 +31,7 @@ const move = (r: Row[], i: number, d: -1 | 1) => {
 };
 
 /** 圖示鈕（沒有文字）：44×44 好按；active＝深綠底（例如已經貼過網址）。 */
-function Tool({ icon, label, onPress, disabled, danger, active }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; danger?: boolean; active?: boolean }) {
+export function Tool({ icon, label, onPress, disabled, danger, active }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; danger?: boolean; active?: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} hitSlop={2} style={[styles.tool, { backgroundColor: active ? c.accent : c.surface, borderColor: danger ? c.danger : c.border, opacity: disabled ? 0.35 : 1 }]}>
