@@ -4,37 +4,36 @@ import { confirmDanger } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
 import { OutlinePill } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
-
-/** 找這個人所在的那一對夫妻：會員用會員編號比對，上台者（未註冊）用名字比對。 */
-export function findCouple(items: Couple[], who: { name: string; memberId?: string | null }): { couple: Couple; partner: string } | null {
-  const nm = who.name.trim();
-  for (const c of items) {
-    for (const [me, other] of [[c.a, c.b], [c.b, c.a]] as const) {
-      const hit = who.memberId ? me.memberId === who.memberId : !me.memberId && me.name.trim() === nm;
-      if (hit) return { couple: c, partner: other.short || other.name };
-    }
-  }
-  return null;
-}
+import { findCouple } from "./couple-match";
 
 /**
  * 夫妻綁定標籤（杜杜龍 2026-12-11）：會員資料／上台者預設資料面板最上面，身分膠囊旁邊。
  * 這個人已經綁定夫妻就顯示「與 ○○ 是夫妻」，點一下（輸入 ok 確認）就解除；沒綁定就不顯示。
  * 夫妻名單只存在中央，這裡每次打開面板都向中央查（只有超級管理員會看到這個標籤）。
  */
-export function CoupleTag({ name, memberId }: { name: string; memberId?: string | null }) {
+export function CoupleTag({ name, legalName, memberId }: { name: string; legalName?: string | null; memberId?: string | null }) {
   const { c } = useTheme();
   const [hit, setHit] = useState<{ couple: Couple; partner: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    if (!name.trim()) return;
-    api<CouplesPage>("GET", `/assist/couples?q=${encodeURIComponent(name.trim().slice(0, 50))}`)
-      .then((r) => alive && setHit(findCouple(r.items, { name, memberId })))
-      .catch(() => {}); // 查不到就不顯示標籤，不影響編輯資料
+    // 杜杜龍 2026-12-11 回報：會員的 name 是暱稱（例如 Matte），夫妻名單存的是真實姓名，只用暱稱搜尋會找不到。
+    // 真實姓名先查、再用暱稱查，找到就停。
+    const qs = [...new Set([legalName ?? "", name].map((x) => x.trim().slice(0, 50)).filter(Boolean))];
+    (async () => {
+      for (const q of qs) {
+        try {
+          const r = await api<CouplesPage>("GET", `/assist/couples?q=${encodeURIComponent(q)}`);
+          const f = findCouple(r.items, { name, legalName, memberId });
+          if (f) return alive && setHit(f);
+        } catch {
+          return; // 查不到就不顯示標籤，不影響編輯資料
+        }
+      }
+    })();
     return () => {
       alive = false;
     };
-  }, [name, memberId]);
+  }, [name, legalName, memberId]);
   if (!hit) return null;
   const unbind = async () => {
     if (!(await confirmDanger("解除這一對夫妻？", `「${hit.couple.label}」解除後，上手白金／上手鑽石填這一對的地方會改回只顯示當初填的名字。要解除請輸入 ok。`, "解除"))) return;
