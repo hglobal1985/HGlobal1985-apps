@@ -441,3 +441,5 @@
 ### 會員本人也看得到自己的夫妻膠囊（杜杜龍 2026-12-11）
 - 會員自己的「會員基本資料」面板（「我」頁點名字、新會員自動彈出）最上面也顯示「與 ○○ 是夫妻」膠囊（`SelfCoupleTag`，`MemberEditSheet` 的 `selfCouple`）。**只能看、不能點**；解除仍由超級管理員在夫妻管理或代填面板處理。不是夫妻就不顯示。
 - 後端 `GET /me/couple`（`routes/my.ts`）：會員本人沒有權限讀夫妻名單，所以用服務 Token 的 `GET /v1/couples/resolve`（`resolveCouple`，快取 10 分鐘），依序拿會員中心的真實姓名、暱稱去查；回 `{display, partner}`，`partner` 由 `couplePartner()`（`central-lookups.ts`，測試 `tests/couple-partner.test.ts`）從 display 去掉自己那一半；分不出來就顯示「夫妻：整對 display」。不另存夫妻資料。
+- **個人頁（「認識他」，`/<會員代碼>`、`/people`）訪客也可以看（杜杜龍 2026-12-12，取代「需登入」）**：`GET /people` 不再要求登入；沒登入時課程相關內容（上台教材、學習中／已完成、留言）只列瀏覽權限是「所有人」的課程，獎章用預設樣式。畫面 `app/people.tsx` 拿掉登入提示。
+- **網址結尾多一個「/」自動轉到沒有斜線的同一頁**（`worker.ts`，308；例 `/TW9475831/` → `/TW9475831`），不再顯示 Not found。

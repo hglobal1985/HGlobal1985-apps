@@ -35,6 +35,8 @@ export function createWorker(staticFiles: StaticFiles) {
       const url = new URL(req.url);
       if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) return handleApi(req, env, exec);
       if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+      // 網址結尾多了「/」（例如 /TW9475831/）：轉到沒有斜線的同一頁，不要顯示 Not found（杜杜龍 2026-12-12）。
+      if (req.method === "GET" && url.pathname.length > 1 && url.pathname.endsWith("/")) return new Response(null, { status: 308, headers: { location: `${url.pathname.replace(/\/+$/, "") || "/"}${url.search}` } });
       // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/bookcase）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。
       const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/bookcase|\/line(?:\/[^?]*)?)?\/?$/i.exec(url.pathname) : null; // /LINE＝Line儲存櫃（夫妻的 -1／-2 網址不轉）
       if (old) {
@@ -47,12 +49,12 @@ export function createWorker(staticFiles: StaticFiles) {
         const found = await resolveShareMeta(env.DB, url).catch(() => null);
         const base = found ?? (await defaultShareMeta(env.DB, url).catch(() => null));
         // Line儲存櫃網址（/TW9475831/LINE）：標題＝會員暱稱、縮圖＝會員大頭照（杜杜龍 2026-12-12）。
-        const lockerCard = await lockerShareCard(env, env.DB, url.pathname).catch(() => null);
+        const lockerCard = await lockerShareCard(env, env.DB, url.pathname, url.origin).catch(() => null);
         const meta = base && lockerCard ? { ...base, title: lockerCard.title, ...(lockerCard.image ? { image: lockerCard.image } : {}) } : base;
         if (meta) {
           const headers = new Headers(res.headers);
           headers.delete("content-length");
-          if (found) headers.set("cache-control", "no-cache"); // 預設卡維持原本的快取標頭
+          if (found || lockerCard) headers.set("cache-control", "no-cache"); // 預設卡維持原本的快取標頭
           res = new Response(withShareMeta(await res.text(), meta), { status: 200, headers });
         }
       }

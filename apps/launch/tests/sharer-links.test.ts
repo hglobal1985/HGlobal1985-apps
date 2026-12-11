@@ -46,7 +46,7 @@ test("挑會員排序：本名完全相同 → 本名包含 → 暱稱完全相�
   assert.deepEqual(rankMemberHits(list, "馬文修").map((x) => x.name), ["阿修", "小馬", "馬文修", "馬文修的朋友"]);
 });
 
-test("會員個人頁 /people：分享者教材（綁定名字也算）、學員資料、未登入擋下（杜杜龍 2026-12-06）", async () => {
+test("會員個人頁 /people：分享者教材（綁定名字也算）、學員資料、訪客可看（杜杜龍 2026-12-06）", async () => {
   const { handleApi } = await import("../src/api.ts");
   const db = createTestDb();
   const env = { DB: db, DEMO_LOGIN: "on" } as never;
@@ -58,7 +58,7 @@ test("會員個人頁 /people：分享者教材（綁定名字也算）、學員
   const admin = await login("demo-admin");
   await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('pc1', '人物課', 'published', 'all')").run();
   await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('pl1', 'pc1', 0, '人物章', 'material', 'youtube', '人物甲')").run();
-  assert.equal((await call("/people?name=人物甲")).status, 401);
+  assert.equal((await call("/people?name=人物甲")).status, 200, "訪客也可以看個人頁（杜杜龍 2026-12-12）");
   const r = await call("/people?name=%E4%BA%BA%E7%89%A9%E7%94%B2", admin);
   assert.equal(r.status, 200);
   assert.equal(r.data.sharer.lessons.length, 1);

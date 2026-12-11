@@ -9,6 +9,7 @@ import { extractUrls, LOCKER_NAME } from "./contract.ts";
 import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
+import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 
 const API = "https://api.line.me";
@@ -71,6 +72,11 @@ export const bindLink = (origin: string, code: string) => `${origin}/line-bind?c
 const REPLY_GAP_MS = 60_000;
 const recently = (at: string | null) => !!at && Date.now() - Date.parse(at) < REPLY_GAP_MS;
 
+/** 會員的本名（會員中心的真實姓名；讀不到就用他自己儲存櫃的名稱，那也是本名）。 */
+async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string> {
+  const legal = (await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
+  return legal || (await db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>())?.owner_name || "";
+}
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 同一批訊息的判斷：一則處理完後等這麼久，沒有更新的訊息進來才由它回覆（測試時可調短）。 */
 let batchQuietMs = 2500;
@@ -165,7 +171,10 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       // 每一則都回（杜杜龍 2026-12-11：使用者要確定每個檔案都有收到；回覆訊息不扣額度，每則訊息各有自己的回覆權）。
-      const say = async (t: string) => {
+      // 每次回覆前面加上會員的本名稱呼（杜杜龍 2026-12-12）；查不到本名就不加。
+      const hello = await realNameOf(env, db, bind.member_sub).catch(() => "");
+      const say = async (t0: string) => {
+        const t = hello ? `${hello}，\n${t0}` : t0;
         bind.last_reply_at = new Date().toISOString();
         await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
         await reply(env, ev.replyToken, t);
