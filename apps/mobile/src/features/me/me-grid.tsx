@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -10,7 +11,7 @@ export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: stri
  * 「我」頁的宮格入口（杜杜龍 2026-12-07 選方案 3）：大格子＝圖示＋名稱＋小字數量，點一格就在下方切換內容、選中的格子綠框淡綠底。
  * 一列幾格：手機 4 格、至尊模式 3 格（格子更大）、平板以上 8 格。要改格子長相只改這個檔案。
  */
-export function MeGrid({ tiles, value, onChange, cols }: { tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number }) {
+export function MeGrid({ tiles, value, onChange, cols, trailing }: { tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number; /** 第一列最右邊的窄欄（快捷按鈕列的小圖示鈕）。 */ trailing?: ReactNode }) {
   const { c } = useTheme();
   const gap = space.sm;
   // 一列一列排（杜杜龍 2026-12-07 回報格子突然從 4 格跳成 3 格）：不再「量寬度算格子寬」，畫面寬度怎麼變，一列都固定 cols 格。
@@ -47,15 +48,11 @@ export function MeGrid({ tiles, value, onChange, cols }: { tiles: MeTile[]; valu
                 })}
               >
                 <Icon name={t.icon} size={28} color={c.accentText} />
-                {/* 名稱比較長的格子（Line儲存櫃）字縮小一點，手機一列 4 格也放得下、不會變成「…」。 */}
-                <AppText variant="callout" numberOfLines={1} style={[{ fontWeight: "800", textAlign: "center" }, t.label.length > 5 ? { fontSize: 13, letterSpacing: -0.3 } : null]}>
+                {/* 名稱最多兩行、不顯示數量（杜杜龍 2026-12-11：「Line儲存櫃」不可變成「Line儲…」）。 */}
+                <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
                   {t.label}
                 </AppText>
-                {t.note ? (
-                  <AppText variant="caption" tone="muted" numberOfLines={1} style={{ textAlign: "center" }}>
-                    {t.note}
-                  </AppText>
-                ) : null}
+
               </Pressable>
             );
           })}
@@ -63,6 +60,7 @@ export function MeGrid({ tiles, value, onChange, cols }: { tiles: MeTile[]; valu
           {Array.from({ length: cols - row.length }, (_, i) => (
             <View key={`pad${i}`} style={{ flex: 1, flexBasis: 0 }} />
           ))}
+          {ri === 0 ? trailing : null}
         </View>
       ))}
     </View>

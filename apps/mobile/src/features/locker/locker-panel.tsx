@@ -5,9 +5,10 @@ import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { QrCode } from "@/features/invite-button";
 import { useApi, useSession } from "@/state/session";
+import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
+import { AppText, Button, Card, ErrorView, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
 import { openExternal } from "./locker-util";
@@ -30,9 +31,28 @@ export function LockerPanel() {
   useEffect(() => {
     if (!pair || linked) return;
     const t = setInterval(reload, 4000);
-    const stop = setTimeout(() => setPair(null), 10 * 60_000);
-    return () => (clearInterval(t), clearTimeout(stop));
+    return () => clearInterval(t);
   }, [pair, linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 還沒綁定：一打開就產生綁定碼，快過期（9 分鐘）自動換新。
+  useEffect(() => {
+    if (!data || linked || !data.configured || !(data.eligible || data.collab.length)) return;
+    void makePair();
+    const t = setInterval(() => void makePair(), 9 * 60_000);
+    return () => clearInterval(t);
+  }, [!!data, linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const copyPair = async () => {
+    try {
+      await navigator.clipboard.writeText(pair ?? "");
+      flashText("已複製綁定碼");
+    } catch {
+      flashText("複製失敗，請長按數字複製");
+    }
+  };
+  // 傳送到 LINE：打開和官方帳號的聊天室，訊息框已經填好綁定碼，按送出就完成（不花官方帳號的訊息額度）。
+  const sendPair = () => {
+    const id = (data?.addFriendUrl ?? "").split("/").pop() ?? "";
+    openExternal(`https://line.me/R/oaMessage/${id}/?${encodeURIComponent(pair ?? "")}`);
+  };
   const makePair = async () => {
     setBusy(true);
     try {
@@ -93,43 +113,67 @@ export function LockerPanel() {
             </>
           ) : (
             <>
-              <AppText variant="headline">先綁定 LINE（只要一次）</AppText>
-              <AppText variant="callout" tone="muted">
-                ① 加「寰宇行動大學」官方帳號為好友。{"\n"}② 按下面的「產生綁定碼」，把 6 位數字傳給官方帳號就完成。{"\n"}（也可以直接點官方帳號回覆的綁定連結。）
-              </AppText>
+              {/* 綁定三步驟（杜杜龍 2026-12-11）：①加好友 ②複製或直接傳送綁定碼 ③自動完成。綁定碼一打開就產生、過期自動換新，不用「重新產生」。 */}
+              <AppText variant="headline">綁定 LINE（只要一次）</AppText>
+              <BindSteps step={pair ? 2 : 1} />
+              <AppText variant="callout" style={{ fontWeight: "700" }}>① 加官方帳號好友</AppText>
               {data.addFriendUrl ? (
                 <>
-                  {/* 電腦、平板：顯示 QR Code 用手機掃；手機直接按按鈕。 */}
                   {Platform.OS === "web" && lay.size !== "compact" ? (
                     <View style={{ alignItems: "center", gap: space.xs }}>
-                      <QrCode value={data.addFriendUrl} size={180} />
-                      <AppText variant="caption" tone="muted">
-                        用手機的 LINE 掃描加好友
-                      </AppText>
+                      <QrCode value={data.addFriendUrl} size={160} />
+                      <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
                     </View>
                   ) : null}
-                  <Button label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
+                  <Button variant="secondary" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
                 </>
               ) : null}
-              {/* 綁定碼（杜杜龍 2026-12-11 第二種綁定方式）：10 分鐘有效；顯示期間每 4 秒看一次綁好了沒，綁好自動換成已綁定。 */}
-              {pair ? (
-                <View style={{ alignItems: "center", gap: space.xs }}>
-                  <AppText variant="caption" tone="muted">
-                    把這 6 個數字用 LINE 傳給官方帳號（10 分鐘內有效）
-                  </AppText>
-                  <AppText selectable style={{ fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: 6 }}>
-                    {pair}
-                  </AppText>
+              <AppText variant="callout" style={{ fontWeight: "700" }}>② 把綁定碼傳給官方帳號</AppText>
+              <AppText selectable style={{ fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: 6, textAlign: "center" }}>
+                {pair ?? "······"}
+              </AppText>
+              <View style={{ flexDirection: "row", gap: space.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" label="複製" icon="copy-outline" disabled={!pair} onPress={() => void copyPair()} fullWidth />
                 </View>
-              ) : null}
-              <Button variant={pair ? "secondary" : "primary"} label={pair ? "重新產生綁定碼" : "產生綁定碼"} icon="keypad-outline" loading={busy} disabled={!data.configured} onPress={() => void makePair()} fullWidth />
-              <Button variant="secondary" label="我已經綁定好了，重新整理" icon="refresh-outline" onPress={reload} fullWidth />
+                <View style={{ flex: 1 }}>
+                  <Button label="傳到 LINE" icon="send-outline" disabled={!pair || !data.configured} onPress={() => sendPair()} fullWidth />
+                </View>
+              </View>
+              <AppText variant="callout" style={{ fontWeight: "700" }}>③ 傳送後自動完成</AppText>
             </>
           )}
         </Card>
       )}
       {choices.length > 1 ? <SegmentTabs options={choices} value={owner} onChange={setOwner} /> : null}
       {owner ? <LockerBody key={owner} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
+    </View>
+  );
+}
+
+/** 綁定步驟進度條：三個圓圈＋連線，目前這一步亮綠色、之前的打勾。 */
+function BindSteps({ step }: { step: number }) {
+  const { c } = useTheme();
+  const labels = ["加好友", "傳綁定碼", "完成"];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+      {labels.map((l, i) => {
+        const n = i + 1;
+        const done = n < step;
+        const on = n === step;
+        return (
+          <View key={l} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", width: "100%" }}>
+              <View style={{ flex: 1, height: 3, backgroundColor: i === 0 ? "transparent" : n <= step ? c.accent : c.border }} />
+              <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: done || on ? c.accent : c.surfaceMuted }}>
+                {done ? <Icon name="checkmark" size={18} color={c.textOnAccent} /> : <AppText style={{ fontWeight: "800", color: on ? c.textOnAccent : c.textMuted }}>{n}</AppText>}
+              </View>
+              <View style={{ flex: 1, height: 3, backgroundColor: i === 2 ? "transparent" : n < step ? c.accent : c.border }} />
+            </View>
+            <AppText variant="caption" style={{ fontWeight: on ? "800" : "400", color: on ? c.accentText : c.textMuted }}>{l}</AppText>
+          </View>
+        );
+      })}
     </View>
   );
 }
