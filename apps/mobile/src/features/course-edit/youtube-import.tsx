@@ -8,7 +8,7 @@ import { AppText, Button, Card, Check, Chips, ErrorView, Field, LoadingView, Not
 import { flashText } from "@/ui/flash-notice";
 import { EditSheet } from "./edit-sheet";
 
-type Sync = { appPlayer?: number; stripText?: string; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
+type Sync = { appPlayer?: number; stripText?: string; includeText?: string; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
 type SyncList = { syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabels: Record<string, string> };
 
 import { TITLE_ONLY, UPLOAD_DATE } from "./youtube-format";
@@ -19,7 +19,7 @@ export { TITLE_ONLY, UPLOAD_DATE };
  * 另有「移除文字」（多段用逗號或換行分開，會從最後的名稱裡拿掉）與「預覽」（純文字列出匯入後的教材名稱，不寫入任何資料）。
  * 課程頁的匯入／修改規則與設定頁的新增／修改規則共用。
  */
-export function SyncNamingFields({ url, courseId, prefix, format, setFormat, strip, setStrip, help }: { url: string; courseId?: string; prefix?: string; format: string; setFormat: (v: string) => void; strip: string; setStrip: (v: string) => void; help?: string }) {
+export function SyncNamingFields({ url, courseId, prefix, format, setFormat, strip, setStrip, include, setInclude, help }: { url: string; courseId?: string; prefix?: string; format: string; setFormat: (v: string) => void; strip: string; setStrip: (v: string) => void; /** 只匯入標題包含的文字（杜杜龍 2026-12-11）。 */ include: string; setInclude: (v: string) => void; help?: string }) {
   const [preview, setPreview] = useState<{ total: number; names: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
     setBusy(true);
     setErr(null);
     try {
-      setPreview(await api<{ total: number; names: string[] }>("POST", "/admin/youtube-syncs/preview", { url: url.trim(), ...(courseId ? { courseId } : {}), titlePrefix: prefix ?? "", titleFormat: format.trim(), stripText: strip }));
+      setPreview(await api<{ total: number; names: string[] }>("POST", "/admin/youtube-syncs/preview", { url: url.trim(), ...(courseId ? { courseId } : {}), titlePrefix: prefix ?? "", titleFormat: format.trim(), stripText: strip, includeText: include }));
     } catch (e) {
       setPreview(null);
       setErr((e as Error).message);
@@ -40,6 +40,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
   };
   return (
     <>
+      <Field label="只匯入標題包含的文字（選填；空白＝全部影片，多段用逗號或換行分開）" value={include} onChange={setInclude} placeholder="例如：安麗價值系列｜" />
       <Check label="教材名稱＝YouTube 影片名稱" value={same} onChange={(v) => setFormat(v ? TITLE_ONLY : "")} />
       <Check label="教材名稱＝影片上傳日期（例如 2026年11月16日）" value={byDate} onChange={(v) => setFormat(v ? UPLOAD_DATE : "")} />
       {same || byDate ? null : <Field label="命名規則（選填，沒填＝「2026年11月 名稱（主持xxx）」）" value={format} onChange={setFormat} placeholder="{年}年{月}月{日}日 王老師小線對焦" />}
@@ -83,6 +84,7 @@ export function YoutubeImportSheet({ course, onClose, onDone }: { course: Course
   const [url, setUrl] = useState("");
   const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
+  const [include, setInclude] = useState("");
   const [sortMode, setSortMode] = useState("date_desc");
   const [appPlayer, setAppPlayer] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -92,7 +94,7 @@ export function YoutubeImportSheet({ course, onClose, onDone }: { course: Course
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ imported?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, sortMode, appPlayer, syncNow: true });
+      const r = await api<{ imported?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, sortMode, appPlayer, syncNow: true });
       flashText(r.imported ? `已匯入 ${r.imported} 支影片，並加入同步清單` : r.note || "已加入同步清單");
       invalidate();
       onDone?.();
@@ -107,7 +109,7 @@ export function YoutubeImportSheet({ course, onClose, onDone }: { course: Course
     <EditSheet title="匯入 YouTube 播放清單" onClose={onClose} onSave={submit} saveLabel="匯入" dirty={!!url.trim()} busy={busy} error={error}>
       {list.data && !list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法匯入。" /> : null}
       <Field label="YouTube 播放清單網址" value={url} onChange={setUrl} placeholder="https://www.youtube.com/playlist?list=…" />
-      <SyncNamingFields url={url} courseId={course.id} prefix={course.title} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} help={list.data?.formatHelp} />
+      <SyncNamingFields url={url} courseId={course.id} prefix={course.title} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} help={list.data?.formatHelp} />
       {list.data ? <Chips title="排序規則" label="排序規則" options={Object.entries(list.data.sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} /> : null}
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <AppText variant="caption" tone="muted">匯入的影片會放在這張教材卡的最上面（不開區塊）；已經加過的影片不會重複。這份清單也會出現在「設定 › 同步 YouTube 清單」。</AppText>
@@ -195,6 +197,7 @@ export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; on
 function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; help: string; sortLabels: Record<string, string>; onClose: () => void; onDone: () => void }) {
   const [fmt, setFmt] = useState(sync.titleFormat);
   const [strip, setStrip] = useState(sync.stripText ?? "");
+  const [include, setInclude] = useState(sync.includeText ?? "");
   const [sortMode, setSortMode] = useState(sync.sortMode);
   const [appPlayer, setAppPlayer] = useState(sync.appPlayer !== 0);
   const [busy, setBusy] = useState(false);
@@ -204,7 +207,7 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, sortMode, appPlayer });
+      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, includeText: include, sortMode, appPlayer });
       flashText("已儲存同步規則");
       onDone();
     } catch (e) {
@@ -214,8 +217,8 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
     }
   };
   return (
-    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || strip !== (sync.stripText ?? "") || appPlayer !== (sync.appPlayer !== 0)} busy={busy} error={error}>
-      <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} help={help} />
+    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || appPlayer !== (sync.appPlayer !== 0)} busy={busy} error={error}>
+      <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} help={help} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <AppText variant="caption" tone="muted">按「同步」時，已匯入的舊教材名稱也會依這個規則一起更新。要解除手動排序鎖定，請到「設定 › 同步 YouTube 清單」。</AppText>
