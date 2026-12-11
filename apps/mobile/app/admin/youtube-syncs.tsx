@@ -4,7 +4,8 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { SyncAutoCard } from "@/features/sync-auto";
+import { SyncAutoCard, SyncScheduleFields } from "@/features/sync-auto";
+import { syncDaysLabel } from "@/api/client";
 import { AppPlayerCheck, SyncNamingFields } from "@/features/admin-parts";
 import { TITLE_ONLY } from "@/features/course-edit/youtube-format";
 import { useApi, useSession } from "@/state/session";
@@ -12,7 +13,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
-type Sync = { appPlayer?: number; stripText?: string; includeText?: string; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
+type Sync = { arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "還沒同步過");
 
@@ -92,6 +93,7 @@ export default function YoutubeSyncsScreen() {
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
             <AppText variant="caption">{`命名規則：${s.titleFormat}`}</AppText>
             <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>
+            <AppText variant="caption">{`自動同步：${s.autoSync === 0 ? "關閉（只手動同步）" : syncDaysLabel(s.syncDays ?? 7)}`}</AppText>
             {s.sortLocked ? <AppText variant="caption" tone="muted">已鎖定手動排序：你手動調整過這張卡的順序，同步不會重排你排好的，只會把新影片依日期插入正確位置。要恢復自動整張依日期排序，請按「修改規則」解除鎖定。</AppText> : null}
             <AppText variant="caption" tone="muted">{`上次同步：${when(s.lastSyncedAt)}${s.lastSyncedAt ? `（新增 ${s.lastImported} 支）` : ""}`}</AppText>
             {s.lastNote ? <AppText variant="caption" tone="muted" numberOfLines={6}>{s.lastNote}</AppText> : null}
@@ -130,6 +132,9 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
   const [sortMode, setSortMode] = useState(sync.sortMode);
   const [unlock, setUnlock] = useState(false);
   const [appPlayer, setAppPlayer] = useState(sync.appPlayer !== 0);
+  const [arabic, setArabic] = useState(sync.arabicNum === 1);
+  const [auto, setAuto] = useState(sync.autoSync !== 0);
+  const [days, setDays] = useState(sync.syncDays ?? 7);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
@@ -137,7 +142,7 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, includeText: include, sortMode, appPlayer, ...(unlock ? { unlock: true } : {}) });
+      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days, ...(unlock ? { unlock: true } : {}) });
       flashText("已儲存同步規則");
       onDone();
     } catch (e) {
@@ -147,10 +152,11 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
     }
   };
   return (
-    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || unlock || appPlayer !== (sync.appPlayer !== 0) || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "")} busy={busy} error={error}>
-      <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} help={help} />
+    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || unlock || appPlayer !== (sync.appPlayer !== 0) || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || auto !== (sync.autoSync !== 0) || days !== (sync.syncDays ?? 7) || arabic !== (sync.arabicNum === 1)} busy={busy} error={error}>
+      <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={help} />
       <AppText variant="caption" tone="muted">{"範例：「{年}年{月}月{日}日 王老師小線對焦」→「2026年3月14日 王老師小線對焦」。按「同步」時，已匯入的舊教材名稱也會一起更新（也可單獨按「依規則重新命名」）。"}</AppText>
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
+      <SyncScheduleFields auto={auto} setAuto={setAuto} days={days} setDays={setDays} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppText variant="caption" tone="muted">你在課程頁手動調整過這張卡的順序，系統會自動「鎖定手動排序」：之後同步不會重排你排好的：「依日期」規則會把新影片依日期插入正確位置；選「放最上面／最後面」就照選的放。</AppText>
       {sync.sortLocked ? <Chips title="手動排序鎖定" label="手動排序鎖定" options={[{ key: "keep", label: "維持鎖定（保留我排好的）" }, { key: "unlock", label: "解除鎖定（恢復自動排序）" }]} value={unlock ? "unlock" : "keep"} onChange={(v) => setUnlock(v === "unlock")} /> : null}
@@ -170,6 +176,9 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
   const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
   const [include, setInclude] = useState("");
+  const [arabic, setArabic] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [days, setDays] = useState(7);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noChapter = (cards.data ?? []).filter((x) => x.isList);
@@ -180,7 +189,7 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
     setBusy(true);
     setError(null);
     try {
-      await api("POST", "/admin/youtube-syncs", { url: url.trim(), ...(mode === "new" ? { newCardTitle: newTitle.trim() } : { courseId }), titlePrefix: prefix.trim() || (mode === "new" ? newTitle.trim() : ""), ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, sortMode, appPlayer });
+      await api("POST", "/admin/youtube-syncs", { url: url.trim(), ...(mode === "new" ? { newCardTitle: newTitle.trim() } : { courseId }), titlePrefix: prefix.trim() || (mode === "new" ? newTitle.trim() : ""), ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days });
       flashText("已新增，按「同步」就會匯入影片");
       onDone();
     } catch (e) {
@@ -199,9 +208,10 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
         <Chips label="現有的教材卡（只列純教材卡）" options={noChapter.map((x) => ({ key: x.id, label: x.title }))} value={courseId} onChange={setCourseId} />
       )}
       <Field label="教材名稱（選填，預設同教材卡名稱）" value={prefix} onChange={setPrefix} placeholder="例如：會長翡翠鑽石會議" />
-      <SyncNamingFields url={url} courseId={mode === "old" ? courseId : undefined} prefix={prefix.trim() || (mode === "new" ? newTitle.trim() : "")} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} help={help} />
+      <SyncNamingFields url={url} courseId={mode === "old" ? courseId : undefined} prefix={prefix.trim() || (mode === "new" ? newTitle.trim() : "")} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={help} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
+      <SyncScheduleFields auto={auto} setAuto={setAuto} days={days} setDays={setDays} />
     </EditSheet>
   );
 }

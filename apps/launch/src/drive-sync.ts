@@ -176,14 +176,15 @@ export async function setAutoSync(db: D1Database, weekly: boolean): Promise<void
   await db.prepare("INSERT INTO ui_settings (key, value) VALUES ('sync_auto', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(JSON.stringify({ weekly })).run();
 }
 
-/** 排程：每週自動同步一次（超過 7 天沒同步的 YouTube 清單與雲端資料夾，每次最多各 2 份）。 */
+/** 排程：自動同步（總開關開著時）：YouTube 清單依各自的開關與週期；雲端資料夾超過 7 天沒同步的。每次最多各 2 份。 */
 export async function processWeeklySyncs(env: Env): Promise<number> {
   const { weekly } = await getAutoSync(env.DB);
   if (!weekly) return 0;
   const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
   let n = 0;
   if (env.YOUTUBE_API_KEY) {
-    const { results } = await env.DB.prepare("SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND last_synced_at < ? ORDER BY last_synced_at LIMIT 2").bind(cutoff).all<{ id: string }>();
+    // 每張清單自己的開關與週期（杜杜龍 2026-12-11）：auto_sync＝0 的只手動；其餘距離上次同步超過 sync_days 天才自動同步。
+    const { results } = await env.DB.prepare("SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND auto_sync = 1 AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || sync_days || ' days') ORDER BY last_synced_at LIMIT 2").all<{ id: string }>();
     for (const r of results) (await runYoutubeSync(env, r.id), n++);
   }
   if (env.GOOGLE_DRIVE_API_KEY) {
