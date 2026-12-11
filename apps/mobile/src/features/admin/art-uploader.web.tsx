@@ -10,31 +10,19 @@ import { EdmCropper } from "./edm-cropper.web";
 import { CoverLibraryPicker, deleteUnusedCover, type PickedCover } from "./cover-library.web";
 import { CoverModePicker, defaultCoverMode, type CoverMode } from "./cover-mode.web";
 import { useUiConfig } from "@/state/ui-config";
+import { COVER_ASPECT, COVER_ASPECT_CSS, defaultCover, rectFrom } from "./cover-frame.web";
 import { composeContain, cropCompress, loadImage, loadImageUrl, type Rect } from "@/features/admin/image-tools";
 
 const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 type Job = { img: HTMLImageElement; src: string; isNew: boolean; cover: Rect; mode: CoverMode; /** 從封面庫挑了「未使用的封面檔」：儲存成功後把它刪掉。 */ consumeKey?: string };
 
-/** 預設的 16:9 封面裁切框：水平垂直置中、盡量大。 */
-function defaultCover(img: HTMLImageElement): Rect {
-  const w = Math.min(img.naturalWidth, (img.naturalHeight * 16) / 9);
-  const h = (w * 9) / 16;
-  // 垂直置中：一般照片與海報的主角多半在中間（杜杜龍 2026-11-15）。
-  return { x: Math.round((img.naturalWidth - w) / 2), y: Math.max(0, Math.round((img.naturalHeight - h) / 2)), w: Math.round(w), h: Math.round(h) };
-}
-/** 以封面框（占 EDM 寬高的比例）還原成像素。 */
-function rectFrom(img: HTMLImageElement, r: { x: number; y: number; w: number }): Rect {
-  const w = Math.round(r.w * img.naturalWidth);
-  const h = Math.round((w * 9) / 16);
-  return { x: Math.round(r.x * img.naturalWidth), y: Math.min(Math.round(r.y * img.naturalHeight), Math.max(0, img.naturalHeight - h)), w, h };
-}
 
 /** 封面與 EDM 的目前狀態（中心與系列共用同一個形狀）。 */
 export type ArtInfo = { edmUrl: string; coverUrl?: string | null; coverRect?: { x: number; y: number; w: number } | null; edmViewY: number };
 
 /**
- * 封面上傳模組（網頁版；杜杜龍 2026-11-16：中心、系列……所有「上傳 EDM 並裁切 16:9 封面」一律用這一個）：
- * 上傳整張海報後，自己拖曳裁切一個 16:9 的「封面」（或選「完整顯示」）。這個框同時決定兩處：清單卡片縮圖，以及進入頁面時 EDM 一開始停留的位置（＝框的上緣）；
+ * 封面上傳模組（網頁版；杜杜龍 2026-11-16：中心、系列……所有「上傳 EDM 並裁切封面」一律用這一個）：
+ * 上傳整張海報後，自己拖曳裁切一個「封面」（比例＝手機上看到的封面 COVER_ASPECT）（或選「完整顯示」）。這個框同時決定兩處：清單卡片縮圖，以及進入頁面時 EDM 一開始停留的位置（＝框的上緣）；
  * 做法與課程 EDM 相同。圖片在瀏覽器內壓縮，不保留原始檔案。
  * endpoints.edm＝上傳 EDM（PUT）／調整框（PATCH）／移除（DELETE）共用的網址；endpoints.cover＝上傳封面（PUT）的網址。想改裁切流程或加功能，只改這個檔案。
  */
@@ -56,7 +44,7 @@ export function ArtUploader({ label, art, endpoints, onChanged, noun = "EDM", ce
     let dead = false;
     const t = setTimeout(async () => {
       try {
-        const blob = job.mode === "contain" ? await composeContain(job.img, 640, 0.75) : await cropCompress(job.img, job.cover, 640, 0.75);
+        const blob = job.mode === "contain" ? await composeContain(job.img, 640, 0.75, COVER_ASPECT) : await cropCompress(job.img, job.cover, 640, 0.75);
         if (!dead) setPreview(URL.createObjectURL(blob));
       } catch {
         /* 預覽失敗不影響儲存 */
@@ -110,7 +98,7 @@ export function ArtUploader({ label, art, endpoints, onChanged, noun = "EDM", ce
       if (job.isNew) await api("PUT", endpoints.edm, await cropCompress(job.img, null, center ? Math.max(config.app.edmMaxSide, coverSide) : config.app.edmMaxSide, center ? quality : config.app.edmQuality / 100));
       // 完整顯示：封面是「整張照片＋淡模糊背景」合成圖，預設停留位置固定在最上緣。
       const contain = job.mode === "contain";
-      await api("PUT", endpoints.cover, contain ? await composeContain(job.img, coverSide, quality) : await cropCompress(job.img, job.cover, coverSide, quality));
+      await api("PUT", endpoints.cover, contain ? await composeContain(job.img, coverSide, quality, COVER_ASPECT) : await cropCompress(job.img, job.cover, coverSide, quality));
       await api("PATCH", endpoints.edm, { coverRect: contain ? { x: 0, y: 0, w: 1 } : { x: job.cover.x / job.img.naturalWidth, y: job.cover.y / job.img.naturalHeight, w: job.cover.w / job.img.naturalWidth } });
       await deleteUnusedCover(job.consumeKey);
       setJob(null);
@@ -140,16 +128,16 @@ export function ArtUploader({ label, art, endpoints, onChanged, noun = "EDM", ce
       {!job ? (
         <>
           {art ? (
-            <img src={resolveUrl(art.coverUrl ?? art.edmUrl)} alt={`${label}${noun}`} style={{ width: "100%", maxWidth: 320, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8, display: "block" }} />
+            <img src={resolveUrl(art.coverUrl ?? art.edmUrl)} alt={`${label}${noun}`} style={{ width: "100%", maxWidth: 320, aspectRatio: COVER_ASPECT_CSS, objectFit: "cover", borderRadius: 8, display: "block" }} />
           ) : null}
           <AppText variant="caption" tone="muted">
-            上傳後可以自己拖曳裁切 16:9 的封面：框內就是清單卡片的縮圖，也是進入頁面時一開始看到的位置。可選 JPG、PNG、WebP、HEIC，上傳時自動壓縮。
+            上傳後可以自己拖曳裁切封面（比例和手機上看到的封面一樣）：框內就是清單卡片的縮圖，也是進入頁面時一開始看到的位置。可選 JPG、PNG、WebP、HEIC，上傳時自動壓縮。
           </AppText>
           <View style={styles.buttons}>
             <Button label={art ? `更換${noun}` : `上傳${noun}`} icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
             <CoverLibraryPicker disabled={busy} onPick={fromLibrary} />
             {art ? <Button variant="secondary" label="調整裁切位置" icon="crop-outline" disabled={busy} onPress={adjust} /> : null}
-            {art ? <Button variant="ghost" label={`移除${noun}`} disabled={busy} onPress={remove} /> : null}
+            {art ? <Button variant="cancel" label={`刪除${noun}`} icon="trash-outline" disabled={busy} onPress={remove} /> : null}
           </View>
         </>
       ) : (
@@ -157,7 +145,7 @@ export function ArtUploader({ label, art, endpoints, onChanged, noun = "EDM", ce
           <AppText variant="headline">指定封面</AppText>
           <CoverModePicker mode={job.mode} img={job.img} onChange={(mode) => setJob({ ...job, mode })} />
           <AppText variant="callout" tone="muted">
-            {job.mode === "contain" ? "整張照片都會保留，放在中間，背景用同一張照片模糊補滿。確認預覽後請按「儲存封面」。" : "拖曳框內移動位置，拖四個角調整大小（橫式 16:9，比例固定）。框內就是中心卡片的縮圖，框的上緣就是進入中心頁時一開始停留的位置。調整好請按「儲存封面」。"}
+            {job.mode === "contain" ? "整張照片都會保留，放在中間，背景用同一張照片模糊補滿。確認預覽後請按「儲存封面」。" : "拖曳框內移動位置，拖四個角調整大小（比例和手機上看到的封面一樣，固定）。框內就是中心卡片的縮圖，框的上緣就是進入中心頁時一開始停留的位置。調整好請按「儲存封面」。"}
           </AppText>
           {inSheet ? null : (
             <View style={styles.buttons}>
@@ -165,11 +153,13 @@ export function ArtUploader({ label, art, endpoints, onChanged, noun = "EDM", ce
               <Button label="儲存封面" icon="save-outline" loading={busy} disabled={busy} onPress={save} />
             </View>
           )}
-          {job.mode === "crop" ? <EdmCropper src={job.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} /> : null}
+          {job.mode === "crop" ? <EdmCropper src={job.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={COVER_ASPECT} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} /> : null}
           <AppText variant="callout" tone="muted">
             封面預覽
           </AppText>
-          {preview ? <img src={preview} alt="封面預覽" style={{ width: "100%", maxWidth: 320, aspectRatio: "16 / 9", borderRadius: 8, display: "block" }} /> : <AppText>產生預覽中…</AppText>}
+          {preview ? <img src={preview} alt="封面預覽" style={{ width: "100%", maxWidth: 320, aspectRatio: COVER_ASPECT_CSS, borderRadius: 8, display: "block" }} /> : <AppText>產生預覽中…</AppText>}
+          {/* 剛選好、還沒儲存的圖：直接不要（杜杜龍 2026-12-11）。 */}
+          <Button variant="cancel" label="刪除這張（不使用）" icon="trash-outline" disabled={busy} onPress={() => (setJob(null), setMsg(null))} />
         </>
       )}
       {msg ? <AppText variant="caption">{msg}</AppText> : null}

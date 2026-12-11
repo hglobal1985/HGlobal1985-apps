@@ -8,28 +8,16 @@ import { CoverLibraryPicker, deleteUnusedCover, type PickedCover } from "./cover
 import { CoverModePicker, defaultCoverMode, type CoverMode } from "./cover-mode.web";
 import { useUiConfig } from "@/state/ui-config";
 import { composeContain, cropCompress, loadImage, loadImageUrl, type Rect } from "@/features/admin/image-tools";
+import { COVER_ASPECT, COVER_ASPECT_CSS, defaultCover, rectFrom } from "./cover-frame.web";
 import { locateCover } from "./cover-match.web";
 
 type Job = { img: HTMLImageElement; src: string; isNew: boolean; cover: Rect; mode: CoverMode; /** 從封面庫挑了「未使用的封面檔」：儲存成功後把它刪掉。 */ consumeKey?: string };
 const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
-/** 預設的 16:9 封面裁切框：水平垂直置中、盡量大。 */
-function defaultCover(img: HTMLImageElement): Rect {
-  const w = Math.min(img.naturalWidth, (img.naturalHeight * 16) / 9);
-  const h = (w * 9) / 16;
-  // 垂直置中：一般照片與海報的主角多半在中間（杜杜龍 2026-11-15）。
-  return { x: Math.round((img.naturalWidth - w) / 2), y: Math.max(0, Math.round((img.naturalHeight - h) / 2)), w: Math.round(w), h: Math.round(h) };
-}
 
-/** 以封面框（占 EDM 寬高的比例）還原成像素。 */
-function rectFrom(img: HTMLImageElement, r: { x: number; y: number; w: number }): Rect {
-  const w = Math.round(r.w * img.naturalWidth);
-  const h = Math.round((w * 9) / 16);
-  return { x: Math.round(r.x * img.naturalWidth), y: Math.min(Math.round(r.y * img.naturalHeight), Math.max(0, img.naturalHeight - h)), w, h };
-}
 
 /**
- * 管理員（網頁版）：上傳課程海報 EDM，並只設定「一個」東西——裁切封面（橫式 16:9、比例固定）。
+ * 管理員（網頁版）：上傳課程海報 EDM，並只設定「一個」東西——裁切封面（比例＝手機上看到的封面 COVER_ASPECT、固定）。
  * 這個框同時決定兩處：課程清單的縮圖，以及學員進入課程介紹頁時一開始看到的位置（＝框的上緣）。
  * 兩者由程式保證永遠同步（後端用封面框算出預設位置），不再有兩個各自設定、互相不一致的地方。
  * 圖片在瀏覽器內壓縮，不保留原始檔案。
@@ -51,7 +39,7 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
     let dead = false;
     const t = setTimeout(async () => {
       try {
-        const blob = job.mode === "contain" ? await composeContain(job.img, 640, 0.75) : await cropCompress(job.img, job.cover, 640, 0.75);
+        const blob = job.mode === "contain" ? await composeContain(job.img, 640, 0.75, COVER_ASPECT) : await cropCompress(job.img, job.cover, 640, 0.75);
         if (dead) return;
         url = URL.createObjectURL(blob);
         setPreview(url);
@@ -118,7 +106,7 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
     try {
       if (job.isNew) await api("PUT", `/admin/courses/${course.id}/edm`, await cropCompress(job.img, null, config.app.edmMaxSide, config.app.edmQuality / 100));
       const contain = job.mode === "contain"; // 完整顯示：整張照片＋淡模糊背景的合成圖，預設位置固定在最上緣
-      await api("PUT", `/admin/courses/${course.id}/cover`, contain ? await composeContain(job.img, config.app.imageMaxSide, config.app.imageQuality / 100) : await cropCompress(job.img, job.cover, config.app.imageMaxSide, config.app.imageQuality / 100));
+      await api("PUT", `/admin/courses/${course.id}/cover`, contain ? await composeContain(job.img, config.app.imageMaxSide, config.app.imageQuality / 100, COVER_ASPECT) : await cropCompress(job.img, job.cover, config.app.imageMaxSide, config.app.imageQuality / 100));
       // 封面框（占圖片寬高的比例）一併存起來；後端用它算出「預設停留位置＝封面框上緣」，兩者永遠同步。
       await api("PATCH", `/admin/courses/${course.id}`, { coverRect: contain ? { x: 0, y: 0, w: 1 } : { x: job.cover.x / job.img.naturalWidth, y: job.cover.y / job.img.naturalHeight, w: job.cover.w / job.img.naturalWidth } });
       await deleteUnusedCover(job.consumeKey);
@@ -150,7 +138,7 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
     <Section title="課程海報（EDM）與封面">
       <Card>
         <AppText tone="muted" variant="callout">
-          上傳課程海報（EDM）後，從 EDM 裁切一張橫式 16:9「封面」：框內就是課程清單的縮圖，也是學員進入課程介紹頁時一開始看到的位置（學員仍可上下拖曳看全部）。可選 JPG、PNG、WebP、HEIC（單張 20MB 內），上傳時自動壓縮，不保留原始檔案。
+          上傳課程海報（EDM）後，從 EDM 裁切一張橫式「封面」（比例和手機上看到的封面一樣）：框內就是課程清單的縮圖，也是學員進入課程介紹頁時一開始看到的位置（學員仍可上下拖曳看全部）。可選 JPG、PNG、WebP、HEIC（單張 20MB 內），上傳時自動壓縮，不保留原始檔案。
         </AppText>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
           <div>
@@ -163,7 +151,7 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
             <AppText variant="callout" tone="muted">
               目前封面（課程清單縮圖）
             </AppText>
-            {course.coverUrl ? <img src={resolveUrl(course.coverUrl)} alt="目前封面" style={{ width: 240, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 6, display: "block" }} /> : <AppText>（尚未設定，清單用色塊）</AppText>}
+            {course.coverUrl ? <img src={resolveUrl(course.coverUrl)} alt="目前封面" style={{ width: 240, aspectRatio: COVER_ASPECT_CSS, objectFit: "cover", borderRadius: 6, display: "block" }} /> : <AppText>（尚未設定，清單用色塊）</AppText>}
           </div>
         </div>
         <input ref={input} type="file" accept={FILE_ACCEPT} onChange={pick} style={{ display: "none" }} />
@@ -172,8 +160,9 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
             <Button label={course.edmUrl ? "更換 EDM" : "上傳 EDM"} icon="image-outline" disabled={busy} onPress={() => input.current?.click()} />
             <CoverLibraryPicker disabled={busy} onPick={fromLibrary} />
             {course.edmUrl ? <Button variant="secondary" label="調整封面與預設位置" icon="crop-outline" disabled={busy} onPress={adjust} /> : null}
-            {course.edmUrl ? <Button variant="ghost" label="移除 EDM" disabled={busy} onPress={() => remove("edm")} /> : null}
-            {course.coverUrl ? <Button variant="ghost" label="移除封面" disabled={busy} onPress={() => remove("cover")} /> : null}
+            {/* 刪除鈕一律明顯的紅框（杜杜龍 2026-12-11「這裡沒有刪除照片的功能」：原本淡色看不出來）。 */}
+            {course.edmUrl ? <Button variant="cancel" label="刪除 EDM" icon="trash-outline" disabled={busy} onPress={() => remove("edm")} /> : null}
+            {course.coverUrl ? <Button variant="cancel" label="刪除封面" icon="trash-outline" disabled={busy} onPress={() => remove("cover")} /> : null}
           </div>
         ) : null}
       </Card>
@@ -181,16 +170,18 @@ export function EdmManager({ course, onChanged }: { course: CourseDetail; onChan
       {job ? (
         <>
           <Card>
-            <AppText variant="headline">封面與預設停留位置（橫式 16:9，比例固定）</AppText>
+            <AppText variant="headline">封面與預設停留位置（比例和手機上看到的封面一樣，固定）</AppText>
             <AppText variant="callout" tone="muted">
               拖曳框內移動位置，拖四個角調整大小。框的上緣就是課程介紹頁一進來停留的位置。
             </AppText>
             <CoverModePicker mode={job.mode} img={job.img} onChange={(mode) => setJob({ ...job, mode })} />
-            {job.mode === "crop" ? <EdmCropper src={job.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={16 / 9} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} /> : null}
+            {job.mode === "crop" ? <EdmCropper src={job.src} imgW={job.img.naturalWidth} imgH={job.img.naturalHeight} aspect={COVER_ASPECT} value={job.cover} onChange={(cover) => setJob({ ...job, cover })} /> : null}
             <AppText variant="callout" tone="muted">
               封面預覽
             </AppText>
-            {preview ? <img src={preview} alt="封面預覽" style={{ width: "100%", maxWidth: 320, aspectRatio: "16 / 9", borderRadius: 8, display: "block" }} /> : <AppText>產生預覽中…</AppText>}
+            {preview ? <img src={preview} alt="封面預覽" style={{ width: "100%", maxWidth: 320, aspectRatio: COVER_ASPECT_CSS, borderRadius: 8, display: "block" }} /> : <AppText>產生預覽中…</AppText>}
+            {/* 剛選好、還沒儲存的圖：直接不要（杜杜龍 2026-12-11）。 */}
+            <Button variant="cancel" label="刪除這張（不使用）" icon="trash-outline" disabled={busy} onPress={() => (setJob(null), setMsg(null))} />
           </Card>
           {inSheet ? null : (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
