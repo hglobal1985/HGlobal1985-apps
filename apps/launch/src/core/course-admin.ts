@@ -10,7 +10,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
-import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, type SharerFace } from "./sharers.ts";
+import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -584,6 +584,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",
       sharerTitle: autoInfo.get(sharerKey(l.sharer.trim()))?.linked ? "" : l.sharer_title, // 已綁定會員：職稱以會員資料為準（autoTitle），教材自己存的不顯示、編輯畫面鎖住（杜杜龍 2026-12-10）
       ...(pickSharerFace([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 多位分享者：依名單順序輪播每人的照片（杜杜龍 2026-12-09）
+      ...(allSharerFaces([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 迷你播放器小圓圖：所有分享者的全部照片輪播（杜杜龍 2026-12-11）
       isLead: l.is_lead === 1,
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title && !autoInfo.get(sharerKey(l.sharer.trim()))!.linked ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
       extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ((a) => ({ ...x, ...(a?.linked ? { title: a.title } : {}), ...(a?.legal ? { shown: a.legal } : {}), rankName: rankMap.get(x.rank)?.name ?? "" }))(autoInfo.get(sharerKey(x.name.trim())))), // 已綁定會員的職稱以會員資料為準（杜杜龍 2026-12-10）

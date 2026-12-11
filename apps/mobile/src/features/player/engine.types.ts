@@ -24,6 +24,10 @@ export type Track = {
   thumbSecond?: number;
   /** 影片固定縮圖（伺服器擷取「開始時間／縮圖秒數」那一秒存好的圖，杜杜龍 2026-12-10）：有就直接用，不再另外向伺服器要截圖。 */
   frame?: string;
+  /** 分享者大頭照（迷你播放器小圓圖第一順位輪播，杜杜龍 2026-12-11）：一位分享者＝他全部的照片；多位＝所有分享者的全部照片。 */
+  faces?: string[];
+  /** 教材自己的封面圖（不含自動截圖、不含課程 EDM；小圓圖第二順位）。 */
+  cover?: string | null;
 };
 
 export type Snapshot = {
@@ -62,7 +66,7 @@ export const trackMode = (p: Playback): TrackMode => (p.kind === "youtube" ? "yo
 /** 內容指紋：同一堂的播放內容沒變就相同（Mux 的簽章網址每次都不同，所以只看網址路徑）。 */
 export const playbackFingerprint = (p: Playback): string => `${p.kind}|${p.kind === "youtube" ? p.videoId : p.url.split("?")[0]}|${p.start ?? ""}|${p.end ?? ""}`;
 
-export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null; ownArt?: boolean; thumbSecond?: number; frame?: string }): Track {
+export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null; ownArt?: boolean; thumbSecond?: number; frame?: string; faces?: string[]; cover?: string | null }): Track {
   return { key: `${meta.courseId}:${meta.lessonId}`, fp: playbackFingerprint(p), ...meta, mode: trackMode(p), playback: p };
 }
 

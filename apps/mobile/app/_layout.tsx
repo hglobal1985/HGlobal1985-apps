@@ -134,6 +134,7 @@ function AppStack() {
             <Stack.Screen name="admin/thumb-badges" options={{ title: "縮圖符號" }} />
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="admin/cover-rules" options={{ title: "影片封面規則" }} />
+            <Stack.Screen name="admin/mini-bubble-rules" options={{ title: "小圓圖規則" }} />
             <Stack.Screen name="achievements" options={{ title: "學習成就" }} />
             <Stack.Screen name="mode" options={{ title: "至尊模式" }} />
             <Stack.Screen name="admin/achievements" options={{ title: "徽章任務設定" }} />
