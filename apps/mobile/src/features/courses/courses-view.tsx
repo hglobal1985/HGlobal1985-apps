@@ -9,7 +9,7 @@ import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type Zone } from "@/api/client";
+import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type PersonCard, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterAddFab, useCenterAddKinds } from "@/features/uploads/add-fab";
 import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
@@ -38,14 +38,14 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, TrafficBox, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
-import { matchesSharerPick } from "./category-sheet";
+import { lessonSharerKeys, pickedPeople } from "./category-sheet";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
 import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { type CourseViewMode } from "./view-toggle";
 import { PeopleGrid, type PeopleFilter } from "./people-grid";
-import { personKey, splitTitles } from "@/lib/rotate";
+import { personKey } from "@/lib/rotate";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { canWatchCourse } from "./lock-reason";
 import { suggestTerms, type SearchLesson } from "./course-search";
@@ -288,7 +288,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   }, [inStack, isHome, homeKey]);
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
-  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen || (mode === "people" && (selCats.length || brandSel || rankSel)) ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
+  // 人物名單（獎銜／職稱面板的人數、人物頁、列表頁篩選共用同一份；杜杜龍 2026-12-11）：開面板或選了獎銜／職稱才讀。
+  const peopleList = useApi<{ people: PersonCard[] }>(member && (catOpen || rankSel) ? "/people/list" : null);
+  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen || (mode === "people" && (selCats.length || brandSel)) ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
   const { c } = useTheme();
   const { config, reload: reloadConfig } = useUiConfig();
   // 卡片排序模式（杜杜龍 2026-11-18：方案 2，◀ ▶ 與相鄰交換）：只有超級管理員、只在「所有系列」；課程系列與清單專區各排各的。
@@ -350,12 +352,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const peopleFilter = useMemo<PeopleFilter | null>(() => {
     if (mode !== "people") return null;
     if (rankSel) {
-      // 獎銜／職稱：這個人自己的獎銜、職稱，或教材上這位分享者標的獎銜、職稱（和面板上的堂數同一個來源），有一個符合就列出。
-      const isTitle = rankSel.startsWith(TITLE_PICK);
-      const want = isTitle ? rankSel.slice(TITLE_PICK.length) : rankSel;
-      const names = new Set<string>();
-      for (const l of searchData.data?.lessons ?? []) for (const x of [{ name: l.sharer, rank: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? []).map((e) => ({ name: e.name, rank: e.rankName, title: e.title }))]) if (personKey(x.name) && (isTitle ? splitTitles(x.title).includes(want) : (x.rank ?? "").trim() === want)) names.add(personKey(x.name));
-      return isTitle ? { title: want, names, loading: !searchData.data } : { rank: want, names, loading: !searchData.data };
+      // 獎銜／職稱：以這個人目前的獎銜、職稱為準（人物頁名單本身的欄位），和面板上的人數同一個來源（杜杜龍 2026-12-11）。
+      return rankSel.startsWith(TITLE_PICK) ? { title: rankSel.slice(TITLE_PICK.length) } : { rank: rankSel };
     }
     if (!selCats.length && !brandSel) return null;
     const ids = new Set(courses.filter(inCategory).map((x) => x.id));
@@ -517,16 +515,17 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       return (h ^ (h >>> 15)) >>> 0;
     };
     const out: ChapterItem[] = [];
+    const pickedKeys = rankSel ? pickedPeople(peopleList.data?.people, rankSel) : new Set<string>();
     for (const l of searchData.data?.lessons ?? []) {
       const co = byId.get(l.courseId);
       if (!co) continue;
       if (!inCategory(co) || !inCenter(co)) continue; // 單元頁顯示全部課程（含中心課程）；有搜尋字時不走這裡
       if (!unitFilterPass(unitFilter, l, co, { keepCompany: !!brandSel })) continue;
-      if (rankSel && !matchesSharerPick(l, rankSel)) continue;
+      if (rankSel && !lessonSharerKeys(l).some((k) => pickedKeys.has(k))) continue; // 獎銜／職稱＝這些人講的課（以人目前的獎銜、職稱為準）
       out.push({ lesson: l, course: co, locked: !canWatch(co) });
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
-  }, [chapterMode, courses, searchData.data, searchIndex, q, category, brandSel, activeCenter, member, shuffleSeed, unitFilter, rankSel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chapterMode, courses, searchData.data, searchIndex, q, category, brandSel, activeCenter, member, shuffleSeed, unitFilter, rankSel, peopleList.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // 一排放幾張：手機 2 張，寬一點的畫面 3 張，同一頁容納更多。
   // 一列幾張（杜杜龍 2026-11-18 大螢幕版面，theme/layout.ts）：手機＝中心頁直式 EDM 三張、其他 2～3 張；平板、電腦依寬度增加。
   const cols = flat ? portraitColumns(boxW) : tileColumns(boxW);
@@ -826,7 +825,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
-    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
+    {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} people={peopleList.data?.people} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
     {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
     {newOpen && newOpen !== "announce" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
