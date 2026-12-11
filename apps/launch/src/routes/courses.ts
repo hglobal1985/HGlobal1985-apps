@@ -419,7 +419,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     /^\/series-settings$/,
     async (ctx) => {
       const { results } = await ctx.db.prepare("SELECT series, title, show_in_all, sheet_title, sheet_order, sheet_strip, child_url_mode, guidance_unit, host_unit FROM series_settings").all<{ series: string; title: string; show_in_all: number; sheet_title: string; sheet_order: string; sheet_strip: string; child_url_mode: string; guidance_unit: string; host_unit: string }>();
-      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1, sheetTitle: (["number", "year", "month", "name"] as const).find((x) => x === r.sheet_title) ?? "date", sheetOrder: r.sheet_order === "asc" ? "asc" : "desc", sheetStrip: r.sheet_strip, childUrl: r.child_url_mode === "year" || r.child_url_mode === "month" || r.child_url_mode === "day" ? r.child_url_mode : "number", guidanceUnit: r.guidance_unit, hostUnit: r.host_unit }));
+      return results.map((r): SeriesSetting => ({ series: r.series, title: r.title, showInAll: r.show_in_all === 1, sheetTitle: (["number", "year", "month", "name"] as const).find((x) => x === r.sheet_title) ?? "date", sheetOrder: r.sheet_order === "asc" ? "asc" : r.sheet_order === "manual" ? "manual" : "desc", sheetStrip: r.sheet_strip, childUrl: r.child_url_mode === "year" || r.child_url_mode === "month" || r.child_url_mode === "day" ? r.child_url_mode : "number", guidanceUnit: r.guidance_unit, hostUnit: r.host_unit }));
     },
   ],
   [

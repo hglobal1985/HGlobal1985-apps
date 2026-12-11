@@ -96,7 +96,7 @@ export function MePage() {
         trailing={
           <View style={styles.side}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
-              <Icon name={restOpen ? "chevron-up" : "apps-outline"} size={18} color={c.accentText} />
+              <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={18} color={c.accentText} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
               <Icon name="options-outline" size={18} color={c.accentText} />
