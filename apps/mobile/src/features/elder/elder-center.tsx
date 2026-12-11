@@ -7,7 +7,7 @@ import { SearchableAlbum } from "@/features/courses/album-search";
 import { CenterMaterialsCard, centerListIds, useHasFiles } from "@/features/courses/center-list";
 import { isHqCenter } from "@/features/courses/center-list-ids";
 import { VIEW_TAB_LABEL } from "@/features/courses/download-tab";
-import { ScheduleCard, useCenterSchedules } from "@/features/courses/center-schedule";
+import { ScheduleCard, TrafficBox, useCenterSchedules } from "@/features/courses/center-schedule";
 import { useCoverMedia } from "@/features/courses/cover-media";
 import { canEditCenterArt } from "@/features/courses/center-rights";
 import { CenterAlbumLink } from "@/features/courses/center-album-link";
@@ -46,7 +46,9 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const hasFiles = useHasFiles(cardIds, courses);
   // 中心卡分類標籤（杜杜龍 2026-12-09，與超派同一份設定 centerTabs，全部中心卡共用）：課表／EDM／列表／相簿的順序、名稱、隱藏照設定；
   // 至尊模式多一條「重播」（這個中心的課程列），固定排在「列表」前面；「附件」有內容才出現，排在「列表」後面。
-  const byKey: Record<CenterTabKey, ElderBlock[]> = {
+  const byKey: Record<CenterTabKey | "traffic", ElderBlock[]> = {
+    // 寰宇總部專屬「交通方式」（杜杜龍 2026-12-11）：地址＋停車資訊，固定排第一個。
+    traffic: [{ key: "traffic", title: "交通方式", body: () => (address || addrUrl || park ? <TrafficBox address={address} addressUrl={addrUrl} parking={park} /> : <AppText tone="muted">還沒有地址與停車資訊。</AppText>) }],
     album: [{ key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="edm" />} /></> }],
     schedule: [{
       key: "schedule",
@@ -70,7 +72,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const blocks: ElderBlock[] = [
     ...(announce ? [announce] : []),
     // 自訂名稱：有改過才換（「列表」的預設名稱在至尊模式仍是「列表」，因為「重播」是上面那條課程列）。
-    ...tabs.flatMap((t) => byKey[t.key].map((b) => (b.key === t.key && t.label !== CENTER_TAB_DEFAULT_LABEL[t.key] ? { ...b, title: t.label } : b))),
+    ...tabs.flatMap((t) => byKey[t.key].map((b) => (b.key === t.key && t.key !== "traffic" && t.label !== CENTER_TAB_DEFAULT_LABEL[t.key] ? { ...b, title: t.label } : b))),
   ];
   return (
     <View style={{ gap: space.md }}>
