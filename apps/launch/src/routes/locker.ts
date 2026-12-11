@@ -5,7 +5,7 @@ import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, t
 import { cleanSlug } from "../core/album-paths.ts";
 import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
-import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
+import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const itemRow = (ctx: Ctx, id: string) => ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>();
@@ -110,6 +110,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return out;
     },
   ],
+  // 第二種綁定方式：產生 6 位數綁定碼，會員把它傳給官方 LINE 帳號就完成（不用在 LINE 裡點連結、登入）。
+  ["POST", /^\/line\/pair-code$/, async (ctx) => newPairCode(ctx.db, requireMember(ctx).sub)],
   [
     "DELETE",
     /^\/line\/bind$/,

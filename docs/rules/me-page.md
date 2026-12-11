@@ -49,3 +49,4 @@
 - **輪播排除 Google 帳號預設的大頭照**（怕不是人像）；會員自己在行動大學換過的頭像（`avatarChanged`／`avatar_set_at`）才放進輪播第一張。認識他頁（`/people`）同樣規則：有人物照時不顯示 Google 預設頭像。
 - 沒有任何人物照的會員維持原本的單一頭像。
 - **宮格多一格「Line儲存櫃」（杜杜龍 2026-12-11）**：排在最後（成就後面），網址 `?tab=locker`；內容＝`features/locker/locker-panel.tsx`（LINE 綁定＋儲存櫃），規則見 `docs/rules/line-locker.md`。手機一列 4 格所以多一列；平板以上所有格子排成一列（`cols = Math.max(8, 格子數)`）。
+- **只顯示 4 個快捷按鈕，其他收納，可自訂（杜杜龍 2026-12-11，取代前面「宮格兩列 8 格」「平板一列排滿」的排法）**：宮格只排 4 個快捷按鈕（一列；至尊模式一列 3 格所以是兩列），下面一列「其他功能（N）」展開才看得到其餘格子，旁邊「自訂」開 `QuickPickSheet` 勾選要放哪 4 個（依勾選先後排順序，選了立刻生效）。**預設依序＝學習中、報名紀錄、我的清單、Line儲存櫃**；沒有的功能由預設順序、再由原本順序遞補。選擇只記在這支裝置（localStorage `hglobal:me-quick`）。網址 `?tab=` 指到的格子不在快捷裡時，「其他功能」自動展開。程式在 `features/me/me-quick.tsx`（`useQuickPicked`、`splitQuick`）。新增格子時照舊加進 `me-page.tsx` 的 `tiles`，會自動進「其他功能」。

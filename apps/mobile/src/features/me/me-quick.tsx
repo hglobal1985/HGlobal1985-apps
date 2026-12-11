@@ -1,0 +1,71 @@
+import { useState } from "react";
+import { Platform } from "react-native";
+import { AppText, Button, Check } from "@/ui";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { flashText } from "@/ui/flash-notice";
+import type { MeTile, MeTileKey } from "./me-grid";
+
+/**
+ * 「我」頁的快捷按鈕（杜杜龍 2026-12-11）：頁面只顯示 4 個快捷按鈕，其他格子收在「其他功能」裡；
+ * 要放哪 4 個可以自己選（依勾選的先後排順序）。預設依序＝學習中、報名紀錄、我的清單、Line儲存櫃。
+ * 選擇只記在這支裝置（localStorage，和設定頁的「常用」一樣不上傳）；沒有的功能（例如 App 版沒有報名紀錄）自動由後面的遞補。
+ */
+export const QUICK_MAX = 4;
+const DEFAULT: MeTileKey[] = ["learning", "orders", "lists", "locker"];
+const KEY = "hglobal:me-quick";
+let mem: MeTileKey[] | null = null;
+function load(): MeTileKey[] {
+  if (mem) return mem;
+  try {
+    const v = Platform.OS === "web" && typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
+    const a = v ? (JSON.parse(v) as unknown) : null;
+    if (Array.isArray(a) && a.every((x) => typeof x === "string")) mem = a as MeTileKey[];
+  } catch {
+    /* 讀不到就用預設 */
+  }
+  return (mem ??= DEFAULT);
+}
+function save(v: MeTileKey[]): void {
+  mem = v;
+  try {
+    if (Platform.OS === "web" && typeof localStorage !== "undefined") localStorage.setItem(KEY, JSON.stringify(v));
+  } catch {
+    /* 存不了就只記在這次開啟期間 */
+  }
+}
+
+/** 記住選了哪幾個（放在頁面最上面呼叫；頁面還沒登入、還沒算出格子前也可以先呼叫）。 */
+export function useQuickPicked(): [MeTileKey[], (v: MeTileKey[]) => void] {
+  const [picked, setPicked] = useState<MeTileKey[]>(load);
+  return [picked, (v) => (save(v), setPicked(v))];
+}
+/** 把所有格子分成「快捷」與「其他」：選的裡面現在有的，不足 4 個就依預設順序、再依原本順序遞補。 */
+export function splitQuick(tiles: MeTile[], picked: MeTileKey[]): { quick: MeTile[]; rest: MeTile[]; keys: MeTileKey[] } {
+  const have = (k: MeTileKey) => tiles.some((t) => t.key === k);
+  const keys = [...new Set([...picked.filter(have), ...DEFAULT.filter(have), ...tiles.map((t) => t.key)])].slice(0, QUICK_MAX);
+  return { quick: keys.map((k) => tiles.find((t) => t.key === k)!), rest: tiles.filter((t) => !keys.includes(t.key)), keys };
+}
+
+/** 自訂快捷按鈕：勾選最多 4 個，依勾選的先後排順序；選了立刻生效。 */
+export function QuickPickSheet({ tiles, keys, onChange, onClose }: { tiles: MeTile[]; keys: MeTileKey[]; onChange: (v: MeTileKey[]) => void; onClose: () => void }) {
+  const toggle = (k: MeTileKey) => {
+    if (keys.includes(k)) return keys.length <= 1 ? flashText("至少要留一個快捷按鈕") : onChange(keys.filter((x) => x !== k));
+    if (keys.length >= QUICK_MAX) return flashText(`最多 ${QUICK_MAX} 個，請先取消一個`);
+    onChange([...keys, k]);
+  };
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline">自訂快捷按鈕</AppText>
+      <AppText variant="caption" tone="muted">
+        最多選 {QUICK_MAX} 個，依勾選的先後排順序；沒選到的收在「其他功能」裡。只記在這支裝置。預設＝學習中、報名紀錄、我的清單、Line儲存櫃。
+      </AppText>
+      <SheetScroll>
+        {tiles.map((t) => (
+          <Check key={t.key} label={keys.includes(t.key) ? `${keys.indexOf(t.key) + 1}．${t.label}` : t.label} value={keys.includes(t.key)} onChange={() => toggle(t.key)} />
+        ))}
+      </SheetScroll>
+      <Button variant="secondary" label="改回預設" onPress={() => onChange(DEFAULT.filter((k) => tiles.some((t) => t.key === k)))} fullWidth />
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+    </BottomSheet>
+  );
+}

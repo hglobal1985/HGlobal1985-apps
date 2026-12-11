@@ -259,6 +259,17 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(stats.rows[0]!.lineBound, true);
   assert.ok(stats.totalBytes > 0);
 
+  // 第二種綁定：行動大學產生 6 位數綁定碼，傳給 LINE 就綁定；錯的碼會回覆提示、用過就失效
+  const pc = (await call<{ code: string }>("POST", "/line/pair-code", { token: president })).data.code;
+  assert.match(pc, /^\d{6}$/);
+  await hook([msg("U9", "m20", { type: "text", text: pc === "000000" ? "111111" : "000000" })]);
+  assert.match(replies.at(-1)!, /不對或已經過期/);
+  await hook([msg("U9", "m21", { type: "text", text: ` ${pc} ` })]);
+  assert.match(replies.at(-1)!, /綁定完成/);
+  assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 1);
+  await hook([msg("U8", "m22", { type: "text", text: pc })]);
+  assert.match(replies.at(-1)!, /不對或已經過期/, "綁定碼只能用一次");
+
   // 解除綁定
   assert.equal((await call<Mine>("DELETE", "/line/bind", { token: student })).data.lines.length, 0);
   setLineFetch(null);
