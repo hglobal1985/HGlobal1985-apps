@@ -550,7 +550,7 @@ export type MemberStatus = "member" | "bound" | "guest";
 const STATUS_INFO: Record<MemberStatus, { icon: string; text: string; tone: "accent" | "info" | "muted" }> = {
   member: { icon: "person-circle-outline", text: "已註冊會員", tone: "info" },
   bound: { icon: "link-outline", text: "已註冊・已綁定上台者", tone: "accent" },
-  guest: { icon: "person-outline", text: "非會員（上台者）", tone: "muted" },
+  guest: { icon: "person-outline", text: "非會員上台者", tone: "muted" },
 };
 /** 面板上方的身分標示：圖示＋文字（只有超級管理員打開的代填／預設資料面板會傳；會員自己的面板不顯示）。用共用 OutlinePill。 */
 export function MemberStatusTag({ status }: { status: MemberStatus }) {

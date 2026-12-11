@@ -19,7 +19,7 @@ export function findCouple(items: Couple[], who: { name: string; memberId?: stri
 
 /**
  * 夫妻綁定標籤（杜杜龍 2026-12-11）：會員資料／上台者預設資料面板最上面，身分膠囊旁邊。
- * 這個人已經綁定夫妻就顯示「與 ○○ 綁定夫妻」，點一下（輸入 ok 確認）就解除；沒綁定就不顯示。
+ * 這個人已經綁定夫妻就顯示「與 ○○ 是夫妻」，點一下（輸入 ok 確認）就解除；沒綁定就不顯示。
  * 夫妻名單只存在中央，這裡每次打開面板都向中央查（只有超級管理員會看到這個標籤）。
  */
 export function CoupleTag({ name, memberId }: { name: string; memberId?: string | null }) {
@@ -46,5 +46,5 @@ export function CoupleTag({ name, memberId }: { name: string; memberId?: string 
       flashText((e as Error).message);
     }
   };
-  return <OutlinePill icon="heart-outline" text={`與 ${hit.partner} 綁定夫妻`} tone="accent" trailIcon="close-circle" trailColor={c.danger} onPress={() => void unbind()} label={`與 ${hit.partner} 綁定夫妻，點一下解除`} />;
+  return <OutlinePill icon="heart-outline" text={`與 ${hit.partner} 是夫妻`} tone="accent" trailIcon="close-circle" trailColor={c.danger} onPress={() => void unbind()} label={`與 ${hit.partner} 是夫妻，點一下解除`} />;
 }
