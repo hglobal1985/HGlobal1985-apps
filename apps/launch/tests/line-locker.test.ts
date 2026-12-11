@@ -144,7 +144,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.deepEqual((await call<{ owner: string | null; choose: unknown[] }>("GET", "/locker/by-code?code=TW9475831&path=a/b")).data, { owner: null, folderId: "", choose: [] });
   assert.equal((await call<Mine & { codeOk?: boolean }>("POST", "/locker/code-ok", { token: student })).data.codeOk, true);
 
-  assert.match(replies.at(-1)!, /^測試學員，\n/, "回覆前面有本名稱呼");
+  assert.match(replies.at(-1)!, /^測試學員 .+！\n\n/, "回覆前面有本名稱呼與問候");
   // 同一批傳送的只回一次，一則回覆交代全部結果（杜杜龍 2026-12-12）
   const nBefore = replies.length;
   await hook([msg("U1", "m30b", { type: "image" }), msg("U1", "m31b", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength }), msg("U1", "m42", { type: "text", text: "https://example.com/page" })]);
