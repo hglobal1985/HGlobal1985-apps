@@ -21,8 +21,27 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
    */
   async function token(secret: string): Promise<string | null> {
     if (cached && cached.until > Date.now() + 30_000) return cached.token;
-    if (!inflight) inflight = exchange(secret).finally(() => (inflight = null));
-    return inflight;
+    // 同一時間很多查詢在等：共用同一次換發。但 Workers 的 Promise 只能在建立它的請求裡完成——
+    // 原請求一結束（使用者切頁取消），搭便車的請求會等不到或直接丟錯（2026-12-11 正式站個人頁 500 的原因）。
+    // 所以等別人最多 1.5 秒，等不到、丟錯或拿到空的，就自己換一次（杜杜龍 2026-12-12 健康檢查）。
+    const other = inflight;
+    if (other) {
+      try {
+        const t = await Promise.race([other, new Promise<undefined>((r) => setTimeout(() => r(undefined), 1500))]);
+        if (t) return t;
+      } catch {
+        /* 別的請求的等待已經不能用了：自己換 */
+      }
+      if (cached && cached.until > Date.now() + 30_000) return cached.token;
+      return exchange(secret);
+    }
+    const mine = exchange(secret);
+    inflight = mine;
+    try {
+      return await mine;
+    } finally {
+      if (inflight === mine) inflight = null;
+    }
   }
   /** 分段量測（中央串接指令 2026-12-09.9 第 61 項，可選）：這一趟的總毫秒與中央 Server-Timing 的處理毫秒，只記數字，不記會員資料。 */
   function logTiming(what: string, res: Response, t0: number) {

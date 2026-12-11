@@ -75,12 +75,13 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
   }
   const need: string[] = [];
   const waiting = new Set<Promise<void>>();
+  const borrowed = new Set<string>(); // 這些名字是等「別的請求」查的
   const now = Date.now();
   for (const [k, n] of want) {
     const hit = fresh ? undefined : memo.get(`ppl:n:${k}`);
     if (hit && hit.until > now) {
       if (hit.value) out.set(k, hit.value as Person);
-    } else if (!fresh && inflight.has(k)) waiting.add(inflight.get(k)!);
+    } else if (!fresh && inflight.has(k)) (waiting.add(inflight.get(k)!), borrowed.add(k));
     else need.push(n);
   }
   if (need.length && secret) {
@@ -92,7 +93,13 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
       for (const n of need) if (inflight.get(personKey(n)) === job) inflight.delete(personKey(n));
     });
   }
-  await Promise.all(waiting);
+  // 等別的請求的查詢最多 2.5 秒、而且不讓它的錯誤傳過來（Workers 的 Promise 只能在建立它的請求裡完成，原請求被取消後會等不到或丟錯）；
+  // 等不到的名字自己再查一次（杜杜龍 2026-12-12 健康檢查）。
+  await Promise.all([...waiting].map((w) => Promise.race([w.catch(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))])));
+  if (secret && borrowed.size) {
+    const again = [...want].filter(([k]) => borrowed.has(k) && !memo.get(`ppl:n:${k}`)).map(([, n]) => n);
+    if (again.length) await fetchPeople(secret, again).catch(() => undefined);
+  }
   for (const [k] of want) {
     if (out.has(k)) continue;
     const hit = memo.get(`ppl:n:${k}`);

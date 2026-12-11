@@ -160,7 +160,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [busy, setBusy] = useState(false);
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = (k: Key) => (v: string) => setVals((s) => ({ ...s, [k]: v }));
   const onMV = (patch: Partial<MemberVals>) => {
     if ("system" in patch) setSysNotice(null);
     setVals((st) => {
@@ -247,8 +246,6 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       if (!leaving && (window.history.state as { unsavedMark?: boolean } | null)?.unsavedMark) window.history.back();
     };
   }, [guarded]);
-  const rankNone = vals.rank === "none";
-  const rankLabel = (v: string) => data?.rankOptions.find((o) => o.value === v)?.label ?? v;
   /** 選的系統是不是寰宇：只有寰宇才能選「中心」（杜杜龍 2026-11-22）；其他系統、「無」、還沒選，中心都不能選。 */
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));

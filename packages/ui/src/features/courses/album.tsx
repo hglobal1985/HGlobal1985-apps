@@ -5,7 +5,7 @@ import { createElement, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { api, resolveUrl, type CoverMediaItem, type CoverMediaKind, type CoverScope } from "@/api/client";
-import { confirmAsk , confirmDanger } from "@/features/confirm";
+import { confirmDanger } from "@/features/confirm";
 import { replaceAlbumPhoto } from "@/features/uploads/album-replace";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";

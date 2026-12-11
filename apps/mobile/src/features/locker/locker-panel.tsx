@@ -26,7 +26,7 @@ export function LockerPanel() {
   const lay = useLayout();
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
   const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   const [pair, setPair] = useState<string | null>(null);
   const linked = (data?.lines.length ?? 0) > 0;
   useEffect(() => {

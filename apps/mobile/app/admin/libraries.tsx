@@ -3,15 +3,16 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
+import { canUseSuperPage } from "@/features/perm/access";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, ListRow, LoadingView, Screen, Section, Fold } from "@/ui";
+import { AppText, Button, Card, ErrorView, ListRow, LoadingView, Screen, Section, Fold, EmptyState } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 type Row = { sub: string; number: string; title: string; owner: string; views: number; books: number };
 
 /** 書櫃管理（超級管理員，杜杜龍 2026-11-17）：產生「我的書櫃」邀請網址（24 小時、一次有效）、查看與移除書櫃。 */
-export default function AdminLibraries() {
+function AdminLibrariesInner() {
   const { data, error, loading, reload } = useApi<Row[]>("/admin/libraries");
   const [invite, setInvite] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,4 +61,16 @@ export default function AdminLibraries() {
       </Section>
     </Screen>
   );
+}
+
+/** 沒有權限的人（訪客、一般會員）直接看到說明，不載入內容（杜杜龍 2026-12-12 健康檢查：原本會顯示空的設定畫面或「網站正在升級中」）。 */
+export default function AdminLibraries() {
+  const { member } = useSession();
+  if (!canUseSuperPage(member, "admin/libraries"))
+    return (
+      <Screen header={false}>
+        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以使用「書櫃管理」" />
+      </Screen>
+    );
+  return <AdminLibrariesInner />;
 }

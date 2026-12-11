@@ -9,7 +9,6 @@ import { resolveUrl, type CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
 import { shareLink } from "@/lib/share";
 import { useThumb } from "@/lib/thumb";
-import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { BrandCover, Card, LoadingLadybug, ThumbFallback } from "@/ui";
 import { lessonHref } from "@/lib/lesson-href";
@@ -120,7 +119,6 @@ export function withAmwayTab<K extends string>(opts: { key: K; label: string }[]
  * - only="files"：只列勾了「開新視窗下載」的檔案／連結，以及帶了附件的教材；點一列進該卡片並標出那一列（和列表點檔案同一套 share-mark）。
  */
 export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; /** amway＝只列安麗行動大學的連結（杜杜龍 2026-12-11）。 */ only?: "list" | "files" | "amway" }) {
-  const { c } = useTheme();
   const { data, loading } = useCenterMaterials(courseIds);
   const fold = useAutoFold(undefined, undefined, `center:${[...courseIds].sort().join(",")}`); // 「列表」「附件」同一組展開狀態同步（杜杜龍 2026-12-11）；綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
   if (loading && !data) return <LoadingLadybug />;

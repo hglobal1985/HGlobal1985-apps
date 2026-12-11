@@ -32,25 +32,28 @@ async function checkFolder(ctx: Ctx, owner: string, folderId: string): Promise<s
 
 async function mine(ctx: Ctx): Promise<LockerMine> {
   const s = requireMember(ctx);
+  // 互不相依的查詢全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.66 秒）。
+  const linesP = ctx.db.prepare("SELECT line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_name: string; bound_at: string; target_owner: string }>();
+  const collabP = ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at").bind(s.sub).all<{ owner_sub: string; owner_name: string }>();
+  const codeP = lockerCodePath(ctx.env, s.sub).catch(() => null);
+  const rowP = lockerRow(ctx.db, s.sub);
+  for (const pr of [linesP, collabP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
-  let row = await lockerRow(ctx.db, s.sub);
+  let row = await rowP;
   if (eligible) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
-  const [lines, collab] = await Promise.all([
-    ctx.db.prepare("SELECT line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_name: string; bound_at: string; target_owner: string }>(),
-    ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at").bind(s.sub).all<{ owner_sub: string; owner_name: string }>(),
-  ]);
+  const [lines, collab, locker, codePath] = await Promise.all([linesP, collabP, row ? lockerAccess(ctx, row).then((acc) => lockerInfo(ctx, row!, acc)) : null, row ? codeP : null]);
   return {
     configured: lineConfigured(ctx.env),
     eligible,
     minRankName: rankMap.get(cfg.app.lockerMinRank)?.name ?? "",
     lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
-    locker: row ? await lockerInfo(ctx, row, await lockerAccess(ctx, row)) : null,
+    locker,
     collab: collab.results.map((c) => ({ ownerSub: c.owner_sub, ownerName: c.owner_name })),
     target: lines.results[0]?.target_owner ?? "",
     addFriendUrl: lineAddFriendUrl(ctx.env),
     codeOk: !row || !!row.code_ok || !ctx.env.CENTRAL_SERVICE_SECRET, // 沒接會員中心的測試環境不問
-    codePath: row ? await lockerCodePath(ctx.env, s.sub) : null,
+    codePath,
   };
 }
 
@@ -180,20 +183,25 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
       if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
+      // 確認可以看之後，其餘查詢互不相依，全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.5 秒）。
+      const folderId = str(ctx.url.searchParams.get("folder"), 40);
+      const pathsP = Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner).catch(() => null)]);
+      const itemsP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
+      const infoP = lockerInfo(ctx, row, access);
+      for (const pr of [pathsP, itemsP, infoP]) pr.catch(() => undefined); // 下面「找不到這個資料夾」提早結束時，不留下沒人接的錯誤
       const folders = await foldersOf(ctx.db, owner);
       const counts = await folderCounts(ctx.db, owner, folders);
-      const folderId = str(ctx.url.searchParams.get("folder"), 40);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
       // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
       // 預設網址＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用舊的 /finder/Line儲存櫃/姓名。
-      const [rootPath, codePath] = await Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner)]);
+      const [rootPath, codePath] = await pathsP;
       const lockerPath = codePath ?? (rootPath === null ? null : `${rootPath}/${lockerSlugOf(row)}`);
       const pathOf = (id: string) => folderPath(lockerPath, folders, id);
       const crumbs: { id: string; name: string; path?: string | null }[] = [];
       for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
-      const { results } = await ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
+      const { results } = await itemsP;
       return {
-        locker: await lockerInfo(ctx, row, access),
+        locker: await infoP,
         folder: cur ? { ...toFolder(cur, counts), path: pathOf(cur.id) } : null,
         crumbs,
         folders: folders.filter((f) => f.parent_id === folderId).map((f) => ({ ...toFolder(f, counts), path: pathOf(f.id) })),

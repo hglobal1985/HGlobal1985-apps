@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject } from "react";
 import { Platform } from "react-native";
 import { markOverlayPop, nextOrder, overlayAbove, registerSheet, unregisterSheet } from "./back-close";
+import { acquireEntry, entryPopped, releaseEntry } from "./history-slot";
 
 /**
  * 所有上拉面板（`BottomSheet`）的「瀏覽器上一頁／手機返回手勢」處理（杜杜龍 2026-11-26 永久指示：
@@ -69,14 +70,15 @@ export function useSheetBack(close: MutableRefObject<() => unknown>): void {
     stack.push(id);
     let popped = false;
     let alive = true;
-    const push = () => window.history.pushState({ ...(window.history.state ?? {}), hgSheet: id }, "", window.location.href);
-    push();
+    // 多記一筆紀錄；同一瞬間剛好有別的面板／視窗關掉時，會直接接手它那一筆（history-slot.ts，杜杜龍 2026-12-12）。
+    const slot = acquireEntry({ hgSheet: id });
     const onCapture = () => {
       if (stack[stack.length - 1] === id && !popped && Date.now() >= selfPopUntil && !overlayAbove(order)) lastSheetPop = Date.now();
     };
     const onPop = () => {
       if (!alive || popped || stack[stack.length - 1] !== id || Date.now() < selfPopUntil || overlayAbove(order)) return;
       popped = true;
+      entryPopped(slot); // 這一筆已經被上一頁退掉了
       void Promise.resolve()
         .then(() => close.current())
         .catch(() => undefined)
@@ -84,7 +86,7 @@ export function useSheetBack(close: MutableRefObject<() => unknown>): void {
           setTimeout(() => {
             if (!alive) return;
             popped = false; // 面板還開著（繼續編輯）：補回那一筆
-            push();
+            slot.push();
           }, 160),
         );
     };
@@ -99,19 +101,25 @@ export function useSheetBack(close: MutableRefObject<() => unknown>): void {
       unregisterSheet(order);
       if (!popped) {
         // 不是用「上一頁」關的（按取消、點背景…）：把多記的那一筆退掉，別讓其他面板、全螢幕視窗誤以為使用者離開頁面。
-        selfPopUntil = Date.now() + 400;
-        markOverlayPop();
-        if (pendingNav.length) {
-          // 有人在等「面板關好才前往別頁」：等這一筆退掉（popstate）之後才放行。
-          const run = () => {
-            window.removeEventListener("popstate", run);
-            clearTimeout(t);
-            if (stack.length === 0) flushNav();
-          };
-          const t = setTimeout(run, 250);
-          window.addEventListener("popstate", run);
-        }
-        window.history.back();
+        // 退的時機交給 history-slot（下一輪才退；這一輪若有新的面板／視窗打開就直接接手、不退）。
+        releaseEntry(
+          slot,
+          () => {
+            selfPopUntil = Date.now() + 400;
+            markOverlayPop();
+            if (pendingNav.length) {
+              // 有人在等「面板關好才前往別頁」：等這一筆退掉（popstate）之後才放行。
+              const run = () => {
+                window.removeEventListener("popstate", run);
+                clearTimeout(t);
+                if (stack.length === 0) flushNav();
+              };
+              const t = setTimeout(run, 250);
+              window.addEventListener("popstate", run);
+            }
+          },
+          () => setTimeout(() => stack.length === 0 && flushNav(), 0), // 這一筆不用退：等的人可以直接走
+        );
       } else setTimeout(() => stack.length === 0 && flushNav(), 0);
     };
   }, []);

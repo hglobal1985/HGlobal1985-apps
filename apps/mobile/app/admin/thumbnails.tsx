@@ -4,11 +4,12 @@ import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api, resolveUrl, THUMB_WIDTH_CHOICES, type ThumbSettings } from "@/api/client";
 import { Stepper } from "@/ui/stepper";
 import { Check } from "@/ui/check";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
+import { canUseSuperPage } from "@/features/perm/access";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, Chips, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, Chips, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter, EmptyState } from "@/ui";
 
 type Status = { binding: boolean; lastError: { at: string; key: string; w: number; message: string } | null; samples: string[]; totalCovers: number };
 type Probe = { w: number; kb: number | null; header: string };
@@ -36,7 +37,7 @@ const pctVal = (v: number) => Math.round(v * 100);
  * 設定 › Cloudflare即時縮圖（超級管理員，杜杜龍 2026-11-20）：Cloudflare 圖片縮放（Images 綁定）所有可調選項集中在這一頁。
  * 免費方案每月 5,000 種「不重複縮圖」，超過只是不縮（回原圖）、不會收費；總開關預設關閉。
  */
-export default function ThumbnailsScreen() {
+function ThumbnailsScreenInner() {
   const { c } = useTheme();
   const { config, reload: reloadConfig } = useUiConfig();
   const saved = config.app.thumb;
@@ -226,3 +227,15 @@ const styles = StyleSheet.create({
   sample: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });
+
+/** 沒有權限的人（訪客、一般會員）直接看到說明，不載入內容（杜杜龍 2026-12-12 健康檢查：原本會顯示空的設定畫面或「網站正在升級中」）。 */
+export default function ThumbnailsScreen() {
+  const { member } = useSession();
+  if (!canUseSuperPage(member, "admin/thumbnails"))
+    return (
+      <Screen header={false}>
+        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以使用「Cloudflare即時縮圖」" />
+      </Screen>
+    );
+  return <ThumbnailsScreenInner />;
+}

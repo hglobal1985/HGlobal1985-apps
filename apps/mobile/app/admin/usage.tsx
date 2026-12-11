@@ -407,7 +407,6 @@ function Question({ q, open, onToggle, admin }: { q: Q; open: boolean; onToggle:
  * 最下面「自己組合（進階）」才是自選列、欄、篩選的交叉表。資料來自 App 匿名回報（`lib/usage.ts`），不含會員身分。
  */
 export default function UsageScreen() {
-  const { c } = useTheme();
   const [openQ, setOpenQ] = useState<string | null>(null); // 預設全部收起（杜杜龍 2026-11-26）
   const [custom, setCustom] = useState(false);
   const [admin, setAdmin] = useState(false); // 包含管理員（杜杜龍本人）操作；預設不含（杜杜龍 2026-11-23）

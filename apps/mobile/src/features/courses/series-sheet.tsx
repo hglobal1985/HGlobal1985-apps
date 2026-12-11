@@ -8,7 +8,6 @@ import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ErrorView, LoadingLadybug } from "@/ui";
 import { ChapterList } from "./lesson-list";
 import { eventDays } from "@/features/format";
-import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { BrandCover, AppText, Button, SheetAction, SHEET_EXPAND_LABEL, SheetRow, SheetThumb, ThumbFallback } from "@/ui";
 import { SheetIconBox } from "@/ui/sheet-row";
@@ -111,7 +110,6 @@ export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose
  * `only`＝只列這幾堂（章節也可以）：課程頁「我的上台」本人上台兩堂以上時用（杜杜龍 2026-12-10），點一堂一樣跳過去並金框高光。
  */
 export function MaterialsSheet({ course, onClose, only }: { course: CourseSummary; onClose: () => void; only?: string[] }) {
-  const { c } = useTheme();
   const { data, error, loading, reload } = useApi<CourseDetail>(`/courses/${course.id}`);
   const open = () => {
     onClose();

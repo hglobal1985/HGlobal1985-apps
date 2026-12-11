@@ -2,7 +2,7 @@
 import { DEMO_MEMBERS, type Announcement } from "../contract.ts";
 import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../central.ts";
 import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
-import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, videoLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
+import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
 import { extraSharersView, parseExtraSharers, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, requireSuperAdmin, sha256, usageHits, ytThumbOf } from "../api-core.ts";

@@ -10,7 +10,6 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { minutesText } from "@/features/format";
 import { uniqueMinutes } from "./unique-minutes";
-import { LeadCaption } from "@/ui/lead-caption";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLink } from "@/lib/share";
@@ -58,7 +57,6 @@ export type GridEdit = {
   after?: ReactNode;
 };
 export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, markLesson }: { course: CourseDetail; style?: ViewStyle; /** 沒有權限（鎖住、準備中）的章節點下去的動作 */ onBlockedPress?: () => void; /** 我的上台：標成金色的那一堂（share-mark.tsx）。 */ markLesson?: string } & LessonPlayProps) {
-  const { c } = useTheme();
   const chapters = course.lessons.filter((l) => !l.material);
   const anyReady = chapters.some((l) => l.ready);
   return (
