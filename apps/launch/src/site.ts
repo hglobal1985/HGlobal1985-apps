@@ -1,16 +1,24 @@
 /** 由 Worker 直接提供 Expo Web 靜態檔（SPA）；檔案在部署時打包進來（見 scripts/embed-static.mjs）。 */
-export type StaticFiles = Record<string, { type: string; data: string }>;
+/** data＝原始內容（base64）；br＝部署時預先用最高等級 Brotli 壓好的同一份內容（base64，只有程式檔、字型等文字類大檔才有；scripts/embed-static.mjs）。 */
+export type StaticFiles = Record<string, { type: string; data: string; br?: string }>;
 
 const decoded = new Map<string, Uint8Array<ArrayBuffer>>();
-function bytesOf(files: StaticFiles, path: string): Uint8Array<ArrayBuffer> {
-  let b: Uint8Array<ArrayBuffer> | undefined = decoded.get(path);
+function bytesOf(files: StaticFiles, path: string, br = false): Uint8Array<ArrayBuffer> {
+  const key = br ? `br:${path}` : path;
+  let b: Uint8Array<ArrayBuffer> | undefined = decoded.get(key);
   if (!b) {
-    const bin = atob(files[path].data);
+    const bin = atob(br ? files[path].br! : files[path].data);
     b = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-    decoded.set(path, b);
+    decoded.set(key, b);
   }
   return b;
+}
+/** 這個瀏覽器收不收 Brotli：Cloudflare 會把 accept-encoding 改寫過，使用者瀏覽器真正送的在 request.cf.clientAcceptEncoding。 */
+function acceptsBrotli(req: Request): boolean {
+  const cf = (req as unknown as { cf?: { clientAcceptEncoding?: unknown } }).cf;
+  const ae = typeof cf?.clientAcceptEncoding === "string" ? cf.clientAcceptEncoding : (req.headers.get("accept-encoding") ?? "");
+  return /(^|[\s,])br([\s,;]|$)/i.test(ae);
 }
 
 export function serveStatic(req: Request, files: StaticFiles): Response {
@@ -49,6 +57,15 @@ export function serveStatic(req: Request, files: StaticFiles): Response {
     headers.set("content-range", `bytes ${start}-${end}/${size}`);
     headers.set("content-length", String(end - start + 1));
     return new Response(req.method === "HEAD" ? null : body.slice(start, end + 1), { status: 206, headers });
+  }
+  // 有預先壓好的版本、瀏覽器也收 Brotli：直接送壓好的那一份（杜杜龍 2026-12-12 健康檢查；比 Cloudflare 邊送邊壓小約 22%）。
+  // encodeBody: "manual"＝告訴執行環境「內容已經壓好了」，不要再壓一次。分段讀取（Range）一律走上面的原始內容。
+  if (files[path].br && acceptsBrotli(req)) {
+    const packed = bytesOf(files, path, true);
+    headers.set("content-encoding", "br");
+    headers.set("vary", "accept-encoding");
+    headers.set("content-length", String(packed.byteLength));
+    return new Response(req.method === "HEAD" ? null : packed, { status: 200, headers, encodeBody: "manual" } as ResponseInit);
   }
   headers.set("content-length", String(body.byteLength));
   return new Response(req.method === "HEAD" ? null : body, { status: 200, headers });
