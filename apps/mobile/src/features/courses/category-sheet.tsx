@@ -1,4 +1,4 @@
-import { splitTitles } from "@/lib/rotate";
+import { personKey, splitTitles } from "@/lib/rotate";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -24,6 +24,11 @@ export const lessonRanks = (l: { sharerRankName?: string; extraSharers?: { rankN
 /** 一堂的分享者職稱（第一位＋第二、三位分享者；杜杜龍 2026-12-08 職稱篩選用）。
  * 杜杜龍 2026-12-11：一個人有多個職稱時存成「A、B、C」一串，篩選要**拆成一個一個**各自成標籤（共用 `splitTitles`，和職稱輪播同一套），不可以整串當一個標籤。 */
 export const lessonTitles = (l: { sharerTitle?: string; extraSharers?: { title?: string }[] }) => [...new Set([l.sharerTitle, ...(l.extraSharers ?? []).map((x) => x.title)].flatMap((x) => splitTitles(x)))];
+/** 一堂的分享者（第一位＋第二、三位）：姓名、獎銜、職稱。獎銜／職稱的「人數」統計用（杜杜龍 2026-12-11）。 */
+export const lessonSharers = (l: { sharer?: string; sharerRankName?: string; sharerTitle?: string; extraSharers?: { name?: string; rankName?: string; title?: string }[] }) =>
+  [{ name: l.sharer, rank: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? []).map((e) => ({ name: e.name, rank: e.rankName, title: e.title }))]
+    .map((x) => ({ name: personKey(x.name), rank: (x.rank ?? "").trim(), titles: splitTitles(x.title) }))
+    .filter((x) => x.name);
 /** 獎銜與職稱共用同一個篩選值：職稱前面加這個記號（兩者互斥、只能選一個）。 */
 export const TITLE_PICK = "職稱:";
 /** 這一堂符不符合「獎銜／職稱」篩選。 */
@@ -65,15 +70,19 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   const ladder = useApi<Rank[]>("/ranks");
   const rankRows = useMemo(() => {
     const ids = new Set(courses.map((x) => x.id));
-    const n = new Map<string, number>();
-    for (const l of lessons ?? []) if (ids.has(l.courseId)) for (const r of lessonRanks(l)) n.set(r, (n.get(r) ?? 0) + 1);
+    // 數字＝有這個獎銜的不重複分享者人數（杜杜龍 2026-12-11，不是堂數：一個人講很多堂只算 1 位）。
+    const people = new Map<string, Set<string>>();
+    for (const l of lessons ?? []) if (ids.has(l.courseId)) for (const x of lessonSharers(l)) if (x.rank) (people.get(x.rank) ?? people.set(x.rank, new Set()).get(x.rank)!).add(x.name);
+    const n = new Map([...people].map(([k, v]) => [k, v.size] as const));
     const order = new Map((ladder.data ?? []).map((r) => [r.name, r.order]));
     return [...n.entries()].sort((a, b) => (order.get(b[0]) ?? -1) - (order.get(a[0]) ?? -1) || b[1] - a[1]).map(([name, count]) => ({ name, count }));
   }, [courses, lessons, ladder.data]);
   const titleRows = useMemo(() => {
     const ids = new Set(courses.map((x) => x.id));
-    const n = new Map<string, number>();
-    for (const l of lessons ?? []) if (ids.has(l.courseId)) for (const t of lessonTitles(l)) n.set(t, (n.get(t) ?? 0) + 1);
+    // 數字＝有這個職稱的不重複分享者人數（杜杜龍 2026-12-11）。
+    const people = new Map<string, Set<string>>();
+    for (const l of lessons ?? []) if (ids.has(l.courseId)) for (const x of lessonSharers(l)) for (const t of x.titles) (people.get(t) ?? people.set(t, new Set()).get(t)!).add(x.name);
+    const n = new Map([...people].map(([k, v]) => [k, v.size] as const));
     return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).map(([name, count]) => ({ name, count }));
   }, [courses, lessons]);
   // 數字＝符合的課程裡的章節（堂）總數，不是課程數。
@@ -90,7 +99,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   const toggle = (name: string) => change(sel.includes(name) ? sel.filter((v) => v !== name) : name === NONE ? [NONE] : [...sel, name]);
   const brandName = brands.find((b) => b.id === brandPick)?.name;
   const titlePick = rankPick?.startsWith(TITLE_PICK) ? rankPick.slice(TITLE_PICK.length) : null;
-  const title = tab === "title" ? (titlePick ? `已選職稱：${titlePick}（${titleRows.find((r) => r.name === titlePick)?.count ?? 0} 堂）` : "選擇職稱") : tab === "rank" ? (rankPick ? `已選獎銜：${rankPick}（${rankRows.find((r) => r.name === rankPick)?.count ?? 0} 堂）` : "選擇獎銜") : tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
+  const title = tab === "title" ? (titlePick ? `已選職稱：${titlePick}（${titleRows.find((r) => r.name === titlePick)?.count ?? 0} 位）` : "選擇職稱") : tab === "rank" ? (rankPick ? `已選獎銜：${rankPick}（${rankRows.find((r) => r.name === rankPick)?.count ?? 0} 位）` : "選擇獎銜") : tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
@@ -182,7 +191,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                   key={r.name}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={`獎銜 ${r.name}，${r.count} 堂`}
+                  accessibilityLabel={`獎銜 ${r.name}，${r.count} 位`}
                   onPress={() => {
                     const next = on ? null : r.name;
                     setRankPick(next);
@@ -215,7 +224,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                   key={r.name}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={`職稱 ${r.name}，${r.count} 堂`}
+                  accessibilityLabel={`職稱 ${r.name}，${r.count} 位`}
                   onPress={() => {
                     const next = on ? null : `${TITLE_PICK}${r.name}`;
                     setRankPick(next);

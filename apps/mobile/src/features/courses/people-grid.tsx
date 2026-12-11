@@ -1,4 +1,4 @@
-import { splitTitles, useRotating } from "@/lib/rotate";
+import { personKey, splitTitles, useRotating } from "@/lib/rotate";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -27,7 +27,7 @@ import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
  */
 /** 人物頁的篩選（杜杜龍 2026-12-11）：names＝在符合分類／品牌的課程上過台的人（獎銜／職稱時＝教材上標了這個獎銜／職稱的分享者）；rank／title＝這個人自己的獎銜、職稱（兩者有一個符合就列出）。 */
 export type PeopleFilter = { names?: Set<string>; loading?: boolean; rank?: string; title?: string };
-const passFilter = (p: PersonCard, f: PeopleFilter | null | undefined) => !f || !!f.names?.has(p.name.trim()) || (f.rank ? p.rankName === f.rank : f.title ? splitTitles(p.title).includes(f.title) : false);
+const passFilter = (p: PersonCard, f: PeopleFilter | null | undefined) => !f || !!f.names?.has(personKey(p.name)) || (f.rank ? p.rankName === f.rank : f.title ? splitTitles(p.title).includes(f.title) : false);
 
 export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; query?: string; filter?: PeopleFilter | null }) {
   const { member } = useSession();
