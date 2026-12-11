@@ -14,9 +14,9 @@ import { LINK_RULES, type LinkRule } from "../../../launch/src/link-rules";
 type Kind = Attachment["type"];
 
 /** 這一頁列的幾大類（杜杜龍 2026-12-10：先用這幾類）。一類可以包含好幾種類型（例如「簡報」＝Google 簡報＋PowerPoint）。 */
-const GROUPS: { title: string; types: Kind[]; source: string }[] = [
+const GROUPS: { title: string; types: Kind[]; source: string; /** 這一類的特殊規則（杜杜龍 2026-12-11）。 */ rule?: string }[] = [
   { title: "安麗 iShare", types: ["ishare"], source: "中央會員系統" },
-  { title: "安麗行動大學", types: ["amway_learn"], source: "安麗行動大學的學士帽標誌（拿掉文字）" },
+  { title: "安麗行動大學", types: ["amway_learn"], source: "安麗行動大學的學士帽標誌（拿掉文字）", rule: "特殊規則：這類教材一律是「短片」（編輯面板的短片勾選固定打勾、灰色不能改）。" },
   { title: "微信", types: ["wechat"], source: "中央會員系統" },
   { title: "Facebook", types: ["facebook"], source: "中央會員系統" },
   { title: "Instagram", types: ["instagram"], source: "中央會員系統" },
@@ -102,6 +102,11 @@ export default function AttachIconsScreen() {
                 圖示：{g.source}
                 {g.types.some((t) => CENTRAL_ICON_KEYS[t]) ? "（中央連不上時改用通用圖示）" : ""}
               </AppText>
+              {g.rule ? (
+                <AppText variant="caption" style={{ color: c.warning, fontWeight: "700" }}>
+                  {g.rule}
+                </AppText>
+              ) : null}
             </View>
           </View>
         ))}

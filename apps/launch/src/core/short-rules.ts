@@ -101,7 +101,7 @@ export async function applyShortRule(db: D1Database, maxMinutes: number, overwri
  * 回傳時展開 `lessonMarkFlags(row)`；前端一律 `RowThumb marks={lessonMarks(lesson, { hostUnit })}`。新增這類 API 不可自己另寫判斷。
  */
 export const lessonMarkColsSql = (l: string, c: string) =>
-  `(${l}.is_speaker = 1 OR ${effListTypeSql(c)} = 'theme') AS mkSpeaker, ${l}.is_summary AS mkSummary, (${videoLessonSql(l)} AND (${l}.is_short = 1 OR ${effListTypeSql(c)} = 'shorts')) AS mkShorts, (${l}.kind <> 'section' AND (${l}.media_type = 'demo' OR ${l}.media_ref IS NULL)) AS mkFile, (${l}.media_type = 'audio') AS mkAudio, ${c}.host_unit AS mkHost`;
+  `(${l}.is_speaker = 1 OR ${effListTypeSql(c)} = 'theme') AS mkSpeaker, ${l}.is_summary AS mkSummary, ((${videoLessonSql(l)} AND (${l}.is_short = 1 OR ${effListTypeSql(c)} = 'shorts')) OR EXISTS (SELECT 1 FROM lesson_attachments sa WHERE sa.lesson_id = ${l}.id AND sa.att_type = 'amway_learn')) AS mkShorts, (${l}.kind <> 'section' AND (${l}.media_type = 'demo' OR ${l}.media_ref IS NULL)) AS mkFile, (${l}.media_type = 'audio') AS mkAudio, ${c}.host_unit AS mkHost`;
 export type LessonMarkRow = { mkSpeaker: number | null; mkSummary: number | null; mkShorts: number | null; mkFile: number | null; mkAudio: number | null; mkHost: string | null };
 export const lessonMarkFlags = (r: LessonMarkRow) => ({
   isSpeaker: r.mkSpeaker === 1,

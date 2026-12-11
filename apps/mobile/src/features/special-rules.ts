@@ -25,7 +25,7 @@ export function centerSpecialRules(center: string): string[] {
   return [];
 }
 
-type CardLike = { id: string; title: string; zone?: string | null; guidanceUnit?: string | null; hostUnit?: string | null; isList?: boolean };
+type CardLike = { id: string; title: string; zone?: string | null; guidanceUnit?: string | null; hostUnit?: string | null; isList?: boolean; lessons?: { linkType?: string }[] };
 
 /** 課程卡、清單卡（課程頁編輯模式「設定」第一行）。 */
 export function courseSpecialRules(c: CardLike): string[] {
@@ -47,6 +47,8 @@ export function courseSpecialRules(c: CardLike): string[] {
       "開放「區塊新增照片」。",
     );
   }
+  const amway = (c.lessons ?? []).filter((l) => l.linkType === "amway_learn").length;
+  if (amway) out.push(`有 ${amway} 份「安麗行動大學」連結教材（tw.click.amway.com）：這類教材一律是「短片」，編輯面板的短片勾選固定打勾、灰色不能改（杜杜龍 2026-12-11）。`);
   if (isCompanyHost(c.hostUnit) || c.zone === "amway_brand") out.push("教材算「公司素材」：課程列表的「公司」眼睛打開時，只看這類教材。");
   if ((c.guidanceUnit ?? "") === HQ_UNIT) {
     out.push(

@@ -273,7 +273,8 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const listType = effListType(course);
   const forcedTheme = listType === "theme";
   const showShort = lesson?.isShort !== undefined;
-  const forcedShort = showShort && listType === "shorts";
+  const amwayShort = lesson?.shortForced === "amway_learn"; // 安麗行動大學的連結：一律短片（杜杜龍 2026-12-11）
+  const forcedShort = showShort && (listType === "shorts" || amwayShort);
   const otherSpeaker = value.isSpeaker && !forcedTheme ? blockPeers(course, lesson, block).find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
   // 主講：整門課只能一堂（不分區塊），勾新的會取代原本那堂。
@@ -327,7 +328,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             </View>
           </View>
           {forcedTheme ? <RedHint text={forcedHint(course, "主題")} /> : null}
-          {forcedShort ? <RedHint text={forcedHint(course, "短片")} /> : null}
+          {forcedShort ? <RedHint text={amwayShort ? "安麗行動大學的連結一律是「短片」，不能取消（杜杜龍 2026-12-11）。" : forcedHint(course, "短片")} /> : null}
           {showShort && !forcedShort ? (
             value.shortManual ? (
               <View style={styles.autoRow}>
