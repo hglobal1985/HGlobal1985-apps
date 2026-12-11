@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
@@ -25,6 +25,24 @@ export function LockerPanel() {
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
   const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
   const [busy, setBusy] = useState(false);
+  const [pair, setPair] = useState<string | null>(null);
+  const linked = (data?.lines.length ?? 0) > 0;
+  useEffect(() => {
+    if (!pair || linked) return;
+    const t = setInterval(reload, 4000);
+    const stop = setTimeout(() => setPair(null), 10 * 60_000);
+    return () => (clearInterval(t), clearTimeout(stop));
+  }, [pair, linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const makePair = async () => {
+    setBusy(true);
+    try {
+      setPair((await api<{ code: string }>("POST", "/line/pair-code")).code);
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   if (error && !data) return <ErrorView compact message={error} onRetry={reload} />;
   if (!data || !member) return loading ? <LoadingLadybug /> : null;
   const mineOk = !!data.locker;
@@ -77,7 +95,7 @@ export function LockerPanel() {
             <>
               <AppText variant="headline">先綁定 LINE（只要一次）</AppText>
               <AppText variant="callout" tone="muted">
-                ① 加「寰宇行動大學」官方帳號為好友。{"\n"}② LINE 會傳一個綁定連結給你，點開就完成。{"\n"}之後把照片、影片、檔案或網址傳給官方帳號，就會自動存進儲存櫃。
+                ① 加「寰宇行動大學」官方帳號為好友。{"\n"}② 按下面的「產生綁定碼」，把 6 位數字傳給官方帳號就完成。{"\n"}（也可以直接點官方帳號回覆的綁定連結。）
               </AppText>
               {data.addFriendUrl ? (
                 <>
@@ -93,6 +111,18 @@ export function LockerPanel() {
                   <Button label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
                 </>
               ) : null}
+              {/* 綁定碼（杜杜龍 2026-12-11 第二種綁定方式）：10 分鐘有效；顯示期間每 4 秒看一次綁好了沒，綁好自動換成已綁定。 */}
+              {pair ? (
+                <View style={{ alignItems: "center", gap: space.xs }}>
+                  <AppText variant="caption" tone="muted">
+                    把這 6 個數字用 LINE 傳給官方帳號（10 分鐘內有效）
+                  </AppText>
+                  <AppText selectable style={{ fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: 6 }}>
+                    {pair}
+                  </AppText>
+                </View>
+              ) : null}
+              <Button variant={pair ? "secondary" : "primary"} label={pair ? "重新產生綁定碼" : "產生綁定碼"} icon="keypad-outline" loading={busy} disabled={!data.configured} onPress={() => void makePair()} fullWidth />
               <Button variant="secondary" label="我已經綁定好了，重新整理" icon="refresh-outline" onPress={reload} fullWidth />
             </>
           )}

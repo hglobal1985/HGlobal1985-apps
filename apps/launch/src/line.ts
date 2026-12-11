@@ -98,6 +98,20 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       const kind = m.type ?? "";
       if (!["image", "video", "audio", "file", "text"].includes(kind)) continue; // 貼圖、位置等不收
       const text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
+      // 綁定碼（第二種綁定方式）：會員在行動大學產生的 6 位數字，傳到這裡就綁定（已綁別人的 LINE 帳號＝換成這位會員）。
+      const pair = kind === "text" ? /^\s*(\d{6})\s*$/.exec(text)?.[1] : undefined;
+      if (pair) {
+        const hit = await db.prepare("SELECT member_sub FROM line_pair_codes WHERE code = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(pair).first<{ member_sub: string }>();
+        if (hit) {
+          await db.batch([
+            db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(userId, hit.member_sub, await lineDisplayName(env, userId)),
+            db.prepare("DELETE FROM line_pair_codes WHERE code = ?").bind(pair),
+          ]);
+          await reply(env, ev.replyToken, `綁定完成！之後把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。`);
+          kick.add(userId);
+        } else await reply(env, ev.replyToken, "這組綁定碼不對或已經過期（10 分鐘內有效）。請回到行動大學「我 › Line儲存櫃」重新產生一組。");
+        continue;
+      }
       const hasContent = kind !== "text" || extractUrls(text).length > 0;
       const bind = await bindOf(db, userId);
       if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text) VALUES (?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text).run();
@@ -253,4 +267,16 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
 /** 收件匣保留 30 天就清掉（已處理與失敗的紀錄）；沒人點的綁定代碼保留 90 天。每天的例行清理呼叫。 */
 export async function cleanLineInbox(db: D1Database): Promise<void> {
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')")]);
+}
+
+/** 產生一組 6 位數的一次性綁定碼（10 分鐘有效；同一位會員舊的作廢）。 */
+export async function newPairCode(db: D1Database, memberSub: string): Promise<{ code: string; expiresAt: string }> {
+  await db.batch([db.prepare("DELETE FROM line_pair_codes WHERE member_sub = ? OR expires_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(memberSub)]);
+  const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+  for (let i = 0; i < 8; i++) {
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
+    const r = await db.prepare("INSERT OR IGNORE INTO line_pair_codes (code, member_sub, expires_at) VALUES (?, ?, ?)").bind(code, memberSub, expiresAt).run();
+    if (r.meta?.changes) return { code, expiresAt };
+  }
+  throw Error("暫時產生不了綁定碼，請再試一次");
 }

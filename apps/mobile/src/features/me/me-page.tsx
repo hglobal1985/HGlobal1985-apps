@@ -1,6 +1,9 @@
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { router, useLocalSearchParams } from "expo-router";
-import { Platform, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useTheme } from "@/theme/theme";
+import { QuickPickSheet, splitQuick, useQuickPicked } from "./me-quick";
 import { LOCKER_NAME, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
@@ -10,7 +13,7 @@ import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { GuestGate, LoadingView, Pill, Screen } from "@/ui";
+import { AppText, GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
 import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
@@ -33,6 +36,10 @@ export function MePage() {
   const gate = useProfileGate(member, modeKey !== "elder");
   useProfileRedirect(member, modeKey === "elder");
   const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const { c } = useTheme();
+  const [more, setMore] = useState<boolean | null>(null);
+  const [pick, setPick] = useState(false);
+  const [picked, setPicked] = useQuickPicked();
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
   const people = useApi<MyPeople>(member ? `/people?sub=${encodeURIComponent(member.sub)}` : null);
@@ -64,7 +71,10 @@ export function MePage() {
     { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
   ].filter((t): t is MeTile => !!t);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
-  const cols = lay.size === "compact" ? (bigLayout ? 3 : 4) : Math.max(8, tiles.length); // 平板以上：全部排成一列
+  const q = splitQuick(tiles, picked);
+  const restOpen = more ?? q.rest.some((t) => t.key === cur);
+  // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；正在看的那一格不在快捷裡時自動展開。
+  const cols = lay.size === "compact" && bigLayout ? 3 : 4;
   return (
     <View style={{ flex: 1 }}>
     <Screen wide>
@@ -77,7 +87,25 @@ export function MePage() {
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
-      <MeGrid tiles={tiles} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} />
+      <MeGrid tiles={q.quick} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} />
+      {q.rest.length ? (
+        <View style={styles.moreRow}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} onPress={() => setMore(!restOpen)} style={[styles.moreBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
+            <AppText variant="callout" style={{ fontWeight: "700" }}>
+              其他功能（{q.rest.length}）
+            </AppText>
+            <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.moreBtn, { flexGrow: 0, flexShrink: 0, flexBasis: "auto", borderColor: c.border, backgroundColor: c.surface }]}>
+            <Icon name="options-outline" size={20} color={c.accentText} />
+            <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
+              自訂
+            </AppText>
+          </Pressable>
+        </View>
+      ) : null}
+      {restOpen && q.rest.length ? <MeGrid tiles={q.rest} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} /> : null}
+      {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
       {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
       {cur === "learning" ? <ResumeCard l={learning} /> : null}
       {cur === "orders" ? <OrdersPanel /> : null}
@@ -98,5 +126,7 @@ export function MePage() {
 
 const styles = StyleSheet.create({
   head: { alignItems: "center", gap: space.xs },
+  moreRow: { flexDirection: "row", gap: space.sm },
+  moreBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, minHeight: 48, paddingHorizontal: space.md, borderWidth: 1, borderRadius: 12 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
 });
