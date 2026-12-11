@@ -26,6 +26,7 @@ import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } 
 import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, VisibilitySheet } from "./locker-sheets";
 import { compressLockerVideo, lockerCompressSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
+import { isTextItem, TextViewSheet } from "./text-sheet";
 import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind;
@@ -52,6 +53,19 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [menu, setMenu] = useState<LockerItem | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
   const [video, setVideo] = useState<LockerItem | null>(null);
+  const [textItem, setTextItem] = useState<LockerItem | null>(null);
+  const [fresh, setFresh] = useState(false);
+  // 只重新讀儲存櫃清單，不重新整理整個頁面（杜杜龍 2026-12-12）。
+  const refresh = async () => {
+    if (fresh) return;
+    setFresh(true);
+    try {
+      await reload();
+      flashText("已更新清單");
+    } finally {
+      setFresh(false);
+    }
+  };
   const [step, setStep] = useState<UploadStep | null>(null);
   const [w, setW] = useState(0);
   const canEdit = !!data?.locker.can.edit;
@@ -97,7 +111,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
   const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }] }));
-  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : openItemFile(it));
+  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
@@ -137,6 +151,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             {[LOCKER_VIS_LABEL[locker.visibility] + (locker.visibility === "rank" && locker.minRankName ? `（${locker.minRankName}）` : ""), canEdit ? `已用 ${bytesText(locker.bytes)}` : "", locker.centerLabel].filter(Boolean).join("・")}
           </AppText>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
+          <Icon name="refresh-outline" size={24} color={c.accentText} />
+        </Pressable>
         {locker.can.manage ? (
           <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
             <Icon name="settings-outline" size={24} color={c.accentText} />
@@ -229,6 +246,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       ) : null}
 
       {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} canCompress={lockerCompressSupported()} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} onCompress={() => void compress(menu)} /> : null}
+      {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
       {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
       {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
