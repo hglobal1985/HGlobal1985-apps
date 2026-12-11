@@ -37,7 +37,6 @@ import { ExtraIcons } from "./extra-icons";
 
 /** `onBlockedPress`：這一列沒有權限（鎖住、沒有連結）時點下去的動作；系列頁展開內容用它跳到該課程詳細頁（杜杜龍 2026-11-21）。 */
 export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, playingId, onPlay, onBlockedPress, hideExtras, edit }: { course: CourseDetail; lesson: Lesson; listStyle?: boolean; /** 縮圖分頁的編輯狀態（杜杜龍 2026-12-10）：點這一列＝打開編輯面板，文字下方多一排編輯鈕；其他長相和瀏覽時一樣。 */ edit?: { onPress: () => void; tools: ReactNode; /** 編輯鈕放右上角（列表編輯，杜杜龍 2026-12-11）；不傳＝文字下方（縮圖）。 */ side?: boolean }; /** 不顯示附件小圖示（「附件」分頁裡附件已經各自一列）。 */ hideExtras?: boolean; /** 這一堂的影片縮圖網址（Mux 截圖；沒有自己封面時優先於課程封面）。 */ thumbUrl?: string; /** 「縮圖」分頁：左側把圖示換成縮圖（長度壓在縮圖下方），做法與搜尋結果的單元列一致（杜杜龍 2026-12-05）。 */ thumbLead?: boolean; playingId?: string | null; onPlay?: (lessonId: string) => void; onBlockedPress?: () => void }) {
-  const { c } = useTheme();
   const ls = listStyle ?? course.isList;
   const link = lesson.linkType && !lesson.full ? lesson : null;
   const playing = !link && playingId === lesson.id;

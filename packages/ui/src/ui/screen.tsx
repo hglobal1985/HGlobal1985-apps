@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
+import { useFabVersion, visibleFab } from "@/lib/fab-registry";
 import { usePermClosed } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
@@ -88,6 +89,12 @@ export function Screen({
   const hasLead = !!(lead || hero);
   // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲一段才出現，按了捲回最上面。
   const { scrollRef, onScroll, onContentSizeChange, onLayout: onScrollerLayout, button: scrollTop } = useScrollTop();
+  // 頁尾多留一段空白，讓最後幾列可以捲到右下角浮動鈕（＋、回到頁首）的上方（杜杜龍 2026-12-12 健康檢查：
+  // 儲存櫃清單捲到最底時，最後兩個檔案右邊的「⋯」被浮動鈕蓋住、按不到）。＋直徑 60、離底 16；回到頁首疊在它上方（頂端離底 136）。
+  const fabVer = useFabVersion();
+  const [fabOn, setFabOn] = useState(false);
+  useLayoutEffect(() => setFabOn(!!visibleFab()), [fabVer]);
+  const floatClear = scrollTop && fabOn ? 120 : scrollTop || fabOn ? 60 : 0;
   return (
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
@@ -109,7 +116,7 @@ export function Screen({
       contentContainerStyle={[
         styles.content,
         gutter,
-        { paddingTop: hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg), paddingBottom: space.xxl },
+        { paddingTop: hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg), paddingBottom: space.xxl + floatClear },
       ]}
       contentInsetAdjustmentBehavior="automatic"
     >

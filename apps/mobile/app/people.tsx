@@ -143,8 +143,21 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {editing ? <AssistEditSheet member={editing} status={superAdmin ? (data.bound ? "bound" : "member") : undefined} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
-      {data.lockerPath ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText></Pressable> : null}
-      {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
+      {/* 儲存櫃與書櫃的入口放同一列、各佔一半（杜杜龍 2026-12-12 健康檢查：原本兩個各佔一整列，把下面的內容往下推）；只有一個時佔滿整列。 */}
+      {data.lockerPath || data.bookcase ? (
+        <View style={{ flexDirection: "row", gap: space.sm }}>
+          {data.lockerPath ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`他的${LOCKER_NAME}`} onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
+              <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText>
+            </Pressable>
+          ) : null}
+          {data.bookcase ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="他的書櫃" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
+              <AppText numberOfLines={1} style={{ fontWeight: "800" }}>📚 他的書櫃</AppText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}
       {cur === "lists" && data.lists?.length ? (
@@ -213,6 +226,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: space.md },
   avatar: { width: 64, height: 64, borderRadius: 32 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  entry: { flex: 1, minWidth: 0, justifyContent: "center", borderWidth: 1, borderBottomWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   hero: { alignItems: "center", gap: 4, paddingVertical: space.md },
   avatarBig: { width: 96, height: 96, borderRadius: 48 },
   shareBtn: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: 20, minHeight: 44, marginTop: space.sm },

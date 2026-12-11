@@ -73,7 +73,6 @@ function Slot({ id, onTitle, api, children }: { id: string; onTitle: (id: string
  * 只排有標題的區塊，其他內容（本卡特殊規則、說明文字…）留在原位。一個元件裡有好幾個區塊時，在元件裡面再包一層 SettingsBlocks，讓它們彼此排序。
  */
 export function SettingsBlocks({ children }: { children?: ReactNode }) {
-  const { c } = useTheme();
   const bo = useContext(BlockOrderCtx);
   const [titles, setTitles] = useState<Record<string, string | null>>({});
   const host = useContext(ReorderHostCtx);

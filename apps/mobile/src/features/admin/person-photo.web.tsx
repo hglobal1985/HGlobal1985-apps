@@ -67,7 +67,7 @@ type Job = { img: HTMLImageElement; crop: Rect; /** 要改哪一張正式人物�
  * **同一人可以有多張**（杜杜龍 2026-12-07）：上傳／挑選＝新增一張；每張可各自重新裁切或移除；前台每次顯示隨機挑一張。
  * 存成這位分享者的正式人物照：課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它。
  */
-export function PersonPhotoEditor({ name, photo, onChanged, library = true, quiet = false }: { name: string; photo: SharerPhoto | null; onChanged: () => void; /** false＝不顯示「從人物封面照選」（分享者本人沒有封面庫權限）。 */ library?: boolean; /** true＝不顯示說明小字（「我 › 上台」，杜杜龍 2026-12-10）。 */ quiet?: boolean }) {
+export function PersonPhotoEditor({ name, photo, onChanged, library = true }: { name: string; photo: SharerPhoto | null; onChanged: () => void; /** false＝不顯示「從人物封面照選」（分享者本人沒有封面庫權限）。 */ library?: boolean; /** true＝不顯示說明小字（「我 › 上台」，杜杜龍 2026-12-10）。 */ quiet?: boolean }) {
   const { config } = useUiConfig();
   const input = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);

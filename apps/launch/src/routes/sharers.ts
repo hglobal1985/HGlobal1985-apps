@@ -108,6 +108,23 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
       // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
       if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
+      // 以下這些查詢互不相依，全部同時送出、用到的地方再等（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.68 秒）。
+      const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+      const quiet = <T,>(pr: Promise<T>): Promise<T> => (pr.catch(() => undefined), pr); // 先掛上錯誤處理，前面的步驟提早失敗時不會留下「沒人接的錯誤」
+      const pubP = quiet(sub ? lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()));
+      const listsP = quiet(sub ? ownLists(ctx.db, sub) : Promise.resolve([] as Awaited<ReturnType<typeof ownLists>>));
+      const bookcaseP = quiet(sub ? ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>() : Promise.resolve(null));
+      const lockerRow0P = quiet(sub ? ctx.db.prepare("SELECT visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ visibility: string }>().catch(() => null) : Promise.resolve(null));
+      const lockerCodeP = quiet(sub ? lockerCodePath(ctx.env, sub).catch(() => null) : Promise.resolve(null));
+      const infoP = quiet(sub && name ? autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>()) : Promise.resolve(null));
+      // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：別人的獎章一律換成看的人自己選的那一套。
+      const viewerP = me?.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
+      const cardP = quiet(Promise.all([
+        sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
+        sub ? lookupMemberCard(secret, sub) : null,
+        profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
+      ]));
+      const photosP = quiet(keys.size ? sharerPhotos(ctx.db, [...keys]) : Promise.resolve(null));
       const scopeSql = !me
         ? "c.view_scope = 'all'"
         : me.role === "admin"
@@ -140,27 +157,20 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         learner = { learning: c.filter((x) => !(x.total > 0 && x.done >= x.total)), completed: c.filter((x) => x.total > 0 && x.done >= x.total), achievements: ach.results, comments: cm.results };
       }
       // 網址：有會員編號用會員代碼；否則用臨時網址（speaker＋亂數）。
-      const pub = sub ? ((await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [sub])).get(sub) ?? null) : null;
+      const pub = sub ? ((await pubP).get(sub) ?? null) : null;
       const nk = [...keys][0];
       const shownCode = pub ?? (nk && sharer ? ((await tempCodes(ctx.db, [nk])).get(nk) ?? null) : null);
-      const lists = sub ? await ownLists(ctx.db, sub) : [];
-      const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
+      const lists = await listsP;
+      const bookcase = (await bookcaseP)?.number ?? null;
       // Line儲存櫃入口（杜杜龍 2026-12-12）：這位會員有儲存櫃、而且不是「只有自己看」才給網址路徑（TW9475831/LINE）；進去後能不能看仍由儲存櫃的瀏覽權限決定。
-      const lockerRow0 = sub ? await ctx.db.prepare("SELECT visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ visibility: string }>().catch(() => null) : null;
-      const lockerPath = sub && lockerRow0 && (lockerRow0.visibility !== "private" || me?.sub === sub) ? ((await lockerCodePath(ctx.env, sub).catch(() => null)) ?? `locker/${sub}`) : null;
-      const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
-      const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+      const lockerRow0 = await lockerRow0P;
+      const lockerPath = sub && lockerRow0 && (lockerRow0.visibility !== "private" || me?.sub === sub) ? ((await lockerCodeP) ?? `locker/${sub}`) : null;
+      const info = (await infoP)?.get(nameKey(name));
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
-      // 獎章樣式只有自己看得到（串接指令 2026-12-09.13）：別人的獎章一律換成看的人自己選的那一套。
-      const viewerP = me?.kind === "central" ? viewerBadgeLookup(me.token, me.sub).catch(() => null) : Promise.resolve(null);
       // 會員編號只顯示會員自己輸入的（number_own＝1，本人用行動大學時記下）；系統自動產生的、還不知道的都不顯示（杜杜龍 2026-12-10）。
-      const [found, card, avatarRaw] = await Promise.all([
-        sub ? lookupSharerRank(secret, sub).catch(() => null) : null,
-        sub ? lookupMemberCard(secret, sub) : null,
-        profile?.avatar ? profile.avatar : sub ? lookupAvatar(secret, sub).catch(() => "") : "",
-      ]);
+      const [found, card, avatarRaw] = await cardP;
       // 沒有會員頭像（沒綁定、或會員沒設頭像）就用人物封面照（杜杜龍 2026-12-07）。
-      const all = keys.size ? await sharerPhotos(ctx.db, [...keys]) : null;
+      const all = await photosP;
       // 文字大頭照（Google 沒放照片時自動產生的彩色底＋名字，例如「H」）：這個人已經有上傳的人物照，就永遠不用它（杜杜龍 2026-12-08），
       // 頁首改用人物照輪播、彈出視窗也不列；完全沒有照片的人才照舊顯示。
       const hasPhotos = !!all && [...keys].some((k) => all.get(k)?.urls?.length);

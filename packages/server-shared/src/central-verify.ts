@@ -26,8 +26,18 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
   let loading: Promise<void> | null = null;
 
   async function loadKeys(): Promise<void> {
-    if (loading) return loading;
-    loading = (async () => {
+    // 別的請求正在抓公鑰就等它，但最多等 2 秒：Workers 的 Promise 只能在建立它的請求裡完成，
+    // 原請求被取消後，等它的請求會等不到或收到錯誤（變成「登入失效」）。等不到就自己抓一次（杜杜龍 2026-12-12 健康檢查）。
+    const other = loading;
+    if (other) {
+      try {
+        await Promise.race([other, new Promise<void>((r) => setTimeout(r, 2000))]);
+        if (keys.size) return;
+      } catch {
+        /* 別的請求的等待已經不能用了：自己抓 */
+      }
+    }
+    const mine = (async () => {
       const res = await getFetch()(`${central}/oauth/jwks`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw Error("jwks_unavailable");
       const body = (await res.json()) as { keys?: (JsonWebKey & { kid?: string; use?: string })[] };
@@ -40,10 +50,11 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
       keys.clear();
       for (const f of found) keys.set(f.kid, { key: f.key, until: Date.now() + 600_000 });
     })();
+    loading = mine;
     try {
-      await loading;
+      await mine;
     } finally {
-      loading = null;
+      if (loading === mine) loading = null;
     }
   }
 
