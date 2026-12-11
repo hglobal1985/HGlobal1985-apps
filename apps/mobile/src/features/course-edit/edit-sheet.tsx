@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { confirmSheet } from "@/features/confirm";
 import { space } from "@/theme/tokens";
-import { AppText, BlockOrderProvider, Button, NoticeBox, SettingsBlocks } from "@/ui";
+import { AppText, BlockOrderProvider, ReorderButton, ReorderHostCtx, Button, NoticeBox, SettingsBlocks } from "@/ui";
 import { useBlockOrder } from "@/lib/block-order";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
@@ -56,6 +56,12 @@ export function EditSheet({
   const { height } = useWindowDimensions();
   const blockOrder = useBlockOrder();
   const [slot, setSlot] = useState<SheetSave | null>(null);
+  // 超級管理員「調整順序」鈕，和標題同一列；面板裡任何一組區塊可排序就出現（共用同一個開關）
+  const [reorder, setReorder] = useState(false);
+  const [cans, setCans] = useState<Record<string, boolean>>({});
+  const setCan = useCallback((id: string, can: boolean) => setCans((m) => (!!m[id] === can ? m : { ...m, [id]: can })), []);
+  const reorderHost = useMemo(() => ({ reorder, setCan }), [reorder, setCan]);
+  const reorderBtn = Object.values(cans).some(Boolean) ? <ReorderButton reorder={reorder} onPress={() => setReorder((v) => !v)} /> : null;
   const isBusy = busy || !!slot?.busy;
   const isDirty = dirty || !!slot?.dirty;
   const close = async () => {
@@ -68,18 +74,21 @@ export function EditSheet({
       <SaveSlot.Provider value={setSlot}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {/* title 給空字串＝不顯示大標題（內容第一欄就是標題輸入框時，避免同一個名字出現兩次；杜杜龍 2026-12-04） */}
-        {title || headRight ? (
+        {title || headRight || reorderBtn ? (
           <View style={styles.titleRow}>
             <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
               {title}
             </AppText>
             {headRight ?? null}
+            {reorderBtn}
           </View>
         ) : null}
         <ScrollView style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {/* 所有編輯面板的區塊一律「預設收起＋超級管理員可調整上下順序」（杜杜龍 2026-12-09、2026-12-11 全站統一）。 */}
           <BlockOrderProvider value={blockOrder}>
-            <SettingsBlocks>{children}</SettingsBlocks>
+            <ReorderHostCtx.Provider value={reorderHost}>
+              <SettingsBlocks>{children}</SettingsBlocks>
+            </ReorderHostCtx.Provider>
           </BlockOrderProvider>
         </ScrollView>
         {error ? <NoticeBox tone="danger" text={error} /> : null}

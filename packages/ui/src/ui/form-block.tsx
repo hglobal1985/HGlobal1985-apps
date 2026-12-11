@@ -22,6 +22,24 @@ export function BlockOrderProvider({ value, children }: { value: BlockOrderApi |
 /** 區塊標題 → 排序用的名字：去掉結尾括號裡會變的字（例如「上台者（3 位）」→「上台者」）。 */
 export const blockKey = (title: string) => title.replace(/（[^（）]*）$/, "").trim();
 
+/**
+ * 面板標題列的「排序鈕」（杜杜龍 2026-12-11：鈕要和標題同一列）：EditSheet 提供這個插槽，面板裡所有 SettingsBlocks（含元件裡的小群組）共用同一個「排序中」開關，
+ * 只要有任何一組可排序，標題列右邊就出現一顆「調整順序」鈕；沒提供插槽（不在 EditSheet 裡）就由 SettingsBlocks 自己把鈕畫在區塊上方。
+ */
+export type ReorderHost = { reorder: boolean; setCan: (id: string, can: boolean) => void };
+export const ReorderHostCtx = createContext<ReorderHost | null>(null);
+export function ReorderButton({ reorder, onPress, inline }: { reorder: boolean; onPress: () => void; inline?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: reorder }} accessibilityLabel={reorder ? "完成調整區塊順序" : "調整區塊順序（超級管理員）"} onPress={onPress} style={({ pressed }) => [styles.reorderBtn, inline && { alignSelf: "flex-end" }, { borderColor: c.accent, backgroundColor: reorder ? c.accent : c.surface }, pressed && { opacity: 0.8 }]}>
+      <Icon name={reorder ? "checkmark" : "swap-vertical"} size={18} color={reorder ? c.textOnAccent : c.accentText} />
+      <AppText variant="callout" style={{ color: reorder ? c.textOnAccent : c.accentText, fontWeight: "800" }}>
+        {reorder ? "完成排序" : "調整順序"}
+      </AppText>
+    </Pressable>
+  );
+}
+
 /** 每個 SettingsBlocks 直接子項目＝一格（slot）；格子裡第一個 FormBlock 的標題就是這一格的名字，用來排序。 */
 type SlotApi = { register: (title: string) => () => void; primary: string | null; reorder: boolean; move: (title: string, dir: -1 | 1) => void; edge: (title: string) => { first: boolean; last: boolean } };
 const SlotCtx = createContext<SlotApi | null>(null);
@@ -58,7 +76,10 @@ export function SettingsBlocks({ children }: { children?: ReactNode }) {
   const { c } = useTheme();
   const bo = useContext(BlockOrderCtx);
   const [titles, setTitles] = useState<Record<string, string | null>>({});
-  const [reorder, setReorder] = useState(false);
+  const host = useContext(ReorderHostCtx);
+  const [ownReorder, setOwnReorder] = useState(false);
+  const reorder = host ? host.reorder : ownReorder;
+  const id = useRef(`sb${Math.random().toString(36).slice(2)}`).current;
   const onTitle = useCallback((id: string, t: string | null) => setTitles((m) => (m[id] === t ? m : { ...m, [id]: t })), []);
   const items = Children.toArray(children).map((el, i) => ({ id: isValidElement(el) && el.key != null ? String(el.key) : `i${i}`, el }));
   const order = bo?.order ?? [];
@@ -96,16 +117,15 @@ export function SettingsBlocks({ children }: { children?: ReactNode }) {
   const titleOf = useCallback((id: string) => titles[id] ?? null, [titles]);
   const api = useMemo(() => ({ reorder, move, edge, titleOf }), [reorder, move, edge, titleOf]);
   const canEdit = !!bo?.canEdit && titled.length >= 2;
+  const setCan = host?.setCan;
+  useEffect(() => {
+    if (!setCan) return;
+    setCan(id, canEdit);
+    return () => setCan(id, false);
+  }, [setCan, id, canEdit]);
   return (
     <SettingsCtx.Provider value>
-      {canEdit ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: reorder }} accessibilityLabel={reorder ? "完成調整區塊順序" : "調整區塊順序（超級管理員）"} onPress={() => setReorder((v) => !v)} style={({ pressed }) => [styles.reorderBtn, { borderColor: c.accent, backgroundColor: reorder ? c.accent : c.surface }, pressed && { opacity: 0.8 }]}>
-          <Icon name={reorder ? "checkmark" : "swap-vertical"} size={18} color={reorder ? c.textOnAccent : c.accentText} />
-          <AppText variant="callout" style={{ color: reorder ? c.textOnAccent : c.accentText, fontWeight: "800" }}>
-            {reorder ? "完成排序" : "調整區塊順序"}
-          </AppText>
-        </Pressable>
-      ) : null}
+      {canEdit && !host ? <ReorderButton reorder={ownReorder} inline onPress={() => setOwnReorder((v) => !v)} /> : null}
       <NestedCtx.Provider value={false}>
         {shown.map((x) => (
           <Slot key={x.id} id={x.id} onTitle={onTitle} api={api}>
