@@ -87,6 +87,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
+    // Line儲存櫃（杜杜龍 2026-12-11）：每位會員用了多少空間（可點進他的儲存櫃）、只對 Line儲存櫃生效的壓縮設定。
+    key: "locker",
+    title: "Line儲存櫃",
+    icon: "file-tray-full-outline",
+    items: [
+      item("admin/locker-stats", "會員空間統計", "空間統計", "pie-chart-outline", "每位會員的 Line儲存櫃用了多少空間、各類型幾個，點一下跳到他的儲存櫃；LINE 收訊狀態", sup, "Line LINE 儲存櫃 空間 容量 統計 會員 收訊 webhook"),
+      item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "誰可以擁有儲存櫃、照片與影片的畫質壓縮、單檔與每人空間上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 獎銜"),
+    ],
+  },
+  {
     key: "look",
     title: "圖片與外觀",
     icon: "images-outline",

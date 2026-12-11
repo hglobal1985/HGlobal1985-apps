@@ -1,3 +1,4 @@
+import { sizeText } from "@/features/format";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerView } from "@/api/client";
@@ -86,7 +87,7 @@ export function LockerBody({ owner, linkToken, folderId: controlled, onFolder, q
   const media = items.filter((x) => x.kind === "image" || x.kind === "video");
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
-  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: bytesText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }] }));
+  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }] }));
   const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : openItemFile(it));
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
@@ -201,7 +202,7 @@ export function LockerBody({ owner, linkToken, folderId: controlled, onFolder, q
               titleLines={2}
               leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
               title={it.name}
-              meta={<MetaLine date={dateOnly(it.createdAt)} text={it.kind === "link" ? linkHost(it.url) : bytesText(it.bytes)} />}
+              meta={<MetaLine date={dateOnly(it.createdAt)} text={it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes)} />}
               label={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
               onPress={() => open(it)}
               actions={
