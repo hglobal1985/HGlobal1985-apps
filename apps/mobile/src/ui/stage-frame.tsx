@@ -64,6 +64,11 @@ export function BlurredContain({ uri, label }: { uri: string; label?: string }) 
 
 /** 手機版課程頁最上方影片／封面區的高度（px）。 */
 export const STAGE_PHONE_H = 150;
+/**
+ * 封面裁切框的比例（杜杜龍 2026-12-11：裁切框要跟手機上看到的封面一樣）＝一般手機寬 360 ÷ 舞台高 150＝2.4:1。
+ * 課程、系列、中心封面的裁切、預覽、「完整顯示」合成圖都讀這個值；改手機舞台高度時這裡跟著變。
+ */
+export const COVER_ASPECT = 360 / STAGE_PHONE_H;
 
 const styles = StyleSheet.create({
   band: { backgroundColor: "#000", alignItems: "center" },

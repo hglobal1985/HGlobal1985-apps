@@ -87,8 +87,8 @@ let bgBlurDownscale = 18;
 export const setBgBlurDownscale = (n: number) => void (bgBlurDownscale = n);
 
 /** 照片比 16:9 窄多少：回傳「裁成 16:9 會切掉上下幾 %」（照片比 16:9 寬或一樣寬回 0）。 */
-export function cutPercentFor16x9(img: { naturalWidth: number; naturalHeight: number }): number {
-  const kept = ((img.naturalWidth / img.naturalHeight) * 9) / 16; // 裁成 16:9 後保留的高度比例
+export function cutPercentFor16x9(img: { naturalWidth: number; naturalHeight: number }, aspect = 16 / 9): number {
+  const kept = img.naturalWidth / img.naturalHeight / aspect; // 裁成封面比例後保留的高度比例
   return kept >= 1 ? 0 : Math.round((1 - kept) * 100);
 }
 
@@ -96,9 +96,9 @@ export function cutPercentFor16x9(img: { naturalWidth: number; naturalHeight: nu
  * 「完整顯示」封面：16:9 畫布，整張照片等比縮小放在正中間（完全不裁切），
  * 背景用同一張照片鋪滿再輕度模糊、略微變暗，讓前景突出又保留照片的氛圍。
  */
-export async function composeContain(img: HTMLImageElement, maxSide: number, quality = 0.88): Promise<Blob> {
+export async function composeContain(img: HTMLImageElement, maxSide: number, quality = 0.88, aspect = 16 / 9): Promise<Blob> {
   const W = Math.min(maxSide, 1280);
-  const H = Math.round((W * 9) / 16);
+  const H = Math.round(W / aspect);
   const { c, ctx } = canvasOf(W, H);
   // 背景：cover 鋪滿 → 縮小再放大＝輕度模糊
   const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight);

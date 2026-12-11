@@ -197,3 +197,7 @@
 - 封面右上角只有一顆共用鈕 `CoverEditButton`（`features/courses/cover-edit-button.tsx`，文字「封面 N」，N＝輪播相簿張數），按了打開共用面板 `CoverSheet`（`features/admin/cover-sheet.tsx`，經 admin-parts 用到才下載）：上面「海報（EDM）與封面」（上傳 EDM、裁切 16:9 封面），下面「封面輪播相簿」（排序、刪除；新增照片走右下角＋「上傳封面照片」）。
 - 用在：課程卡／清單卡封面（`EdmStage` 的 `onEditCover`，編輯模式才出現）、系列頁封面（`CenterHero` 的 `onEditCover`，超級管理員按「編輯」後才出現，與課程卡一致）、系列頁設定區塊的「封面」鈕、設定 › 系列卡。
 - 已刪除：課程頁的「封面相簿」鈕與「EDM 與封面」鈕、系列頁的「更換封面圖」「封面圖（直式＋橫式）」「封面輪播相簿」三個入口、`SeriesCoverSheet`。**不可再另做封面相關的按鈕或面板**；中心卡沒有 EDM 圖，封面照片仍在中心編輯面板（`CenterCoverPhotos`）。
+
+## 封面裁切框比例＝手機上看到的封面、三種刪除鈕（杜杜龍 2026-12-11）
+- 封面裁切框、封面預覽、「完整顯示」合成圖的比例一律讀 `COVER_ASPECT`（`ui/stage-frame.tsx`＝一般手機寬 360 ÷ 手機舞台高 `STAGE_PHONE_H` 150＝2.4:1），取代原本寫死的 16:9。預設框與舊封面框還原共用 `features/admin/cover-frame.web.ts`（`defaultCover`／`rectFrom`），課程 EDM（`edm-manager.web.tsx`）與中心／系列（`art-uploader.web.tsx`）都用它，不可各寫一份。「照片太窄、預設完整顯示」的判斷也改用這個比例（`cutPercentFor16x9(img, COVER_ASPECT)`）。改手機舞台高度時裁切比例自動跟著變。
+- 封面面板三種刪除：①剛選好還沒存的圖：裁切畫面下方紅框「刪除這張（不使用）」；②已存好的 EDM／封面：紅框「刪除 EDM」「刪除封面」（原本是看不出來的淡色「移除」）；③輪播相簿：每張照片右上角紅色刪除鈕（`CoverAlbum`，本來就有，要有照片才看得到）。
