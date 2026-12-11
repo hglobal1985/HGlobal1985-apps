@@ -214,3 +214,4 @@
 - 前端還留著一些只有「章節」才會走到的舊畫面程式（`ChapterList`、課程頁的 `chapterView`…，現在只在卡片完全沒有教材時顯示「敬請期待」），之後可以清掉；清的時候不可改變畫面。
 - 測試資料庫（`tests/sqlite-d1.ts`）會替免費課程補上活動日期，讓它們維持「要報名的一般課程」；要測純教材卡用 `createTestDb({ firstLesson: false })`。
 - **編輯畫面依影音類型的差異，不是章節殘留（杜杜龍 2026-12-11 查明）**：音檔與 Mux 影片教材用 `FullVersionSheet`、YouTube／連結教材用 `LinkMaterialSheet`、上傳檔案用 `FileMaterialSheet`（`material-sheet.tsx`），上半部同一個 `LessonInfoFields`。以第 4 屆海外旅遊特攻營（Mux 影片）的畫面為標準：「教材屬性」一律有 主講／主題／總結／短片 四格（不是影片＝短片灰色不能勾＋小字說明）、第四欄一律叫「封面」（音檔也是）。
+- **舊章節的附件不可變成教材本體（杜杜龍 2026-12-11 回報「銅章會議 2026年11月、翡翠達標班影片變成下載檔」）**：統一成教材後，舊章節掛在 `lesson_attachments` 的投影片被當成教材本體，整列變成下載檔。migration 0212 把「有影音的教材」在舊附件表裡、不是同一支影片（youtube／vimeo）的項目搬到新版附件 `lesson_extras`；`core/course-admin.ts` 另加防護：有影音的教材，舊附件表的非影片項目不算 `linkType`。
