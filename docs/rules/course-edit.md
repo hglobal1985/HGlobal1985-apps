@@ -235,3 +235,6 @@
 - **連結類型「安麗行動大學」（杜杜龍 2026-12-11）**：網域 `tw.click.amway.com` 的連結（教材本身、附件、書櫃）一律判斷成 `amway_learn`，名稱「安麗行動大學」。圖示是官方 Logo 的學士帽（拿掉「行動大學」文字），檔案 `apps/mobile/assets/amway-learn-hat.png`，在 `ui/brand-icon.tsx` 顯示（深色模式改用文字色）。規則在 `link-rules.ts`；設定 › 附件圖示列出這一類；舊資料由 migration 0213 從 web 改成 amway_learn。這是連結類型圖示，和已刪除的舊版綠色學士帽 App 圖示無關。
 - **安麗行動大學的連結一律是「短片」（杜杜龍 2026-12-11）**：連結類型 `amway_learn`（tw.click.amway.com）的教材，課程資料回傳 `isShort: true`、`shortForced: "amway_learn"`（`core/course-admin.ts`，即時算、不存資料庫，換網址自動跟著變）；編輯面板「短片」固定打勾、灰色不能改，下方紅字說明（`lesson-info.tsx`）；搜尋結果的短片標記也算它（`short-rules.ts` 的 mkShorts）。特殊規則寫在：設定 › 附件圖示「安麗行動大學」那一列（`attach-icons.tsx` 的 `rule`）、教材卡編輯模式上方「本卡特殊規則」（`special-rules.ts`，有這類教材才顯示）。**主辦單位不自動改成安麗公司**（杜杜龍 2026-12-11 選「先不改」）。
 - **貼安麗行動大學連結要用短網址**：用 `tw.click.amway.com/…`，不要用登入後網址列的長網址（`lrs.amwayacademy…indexAPI.html?…auth=Basic…&actor=…`）。長網址帶著貼上那個人的登入憑證與帳號代號，所有學員的學習紀錄會記到他身上、憑證外流，而且會過期。短網址讀不到課程名稱（要登入），標題要自己填。
+
+## 示範影片永久移除（杜杜龍 2026-12-11「新創的清單教材卡，我沒有傳任何影片，請永久移除此示範影片」）
+- 原本沒有影片的教材（連結、檔案，例如 R&J 100 的「安麗行動大學」連結）播放時，伺服器會改播內建示範影片 `/media/orientation.mp4`，畫面出現一個長條圖小影片。已全部刪除：`GET /courses/:id/lessons/:lid/playback` 對沒有影片的教材回 404「這個教材沒有影片，請點教材開啟連結」；`Playback` 型別拿掉 `demo`；影片檔、`DEMO_VIDEO_PATH`、播放器的示範標籤都刪了。課程頁的 `playLesson` 也排除連結／檔案教材（`isFileItem`），不會送進播放器。**不可再加回任何替代影片。**

@@ -103,7 +103,7 @@ export type CentralReviews = { available: boolean; scope: "all" | "center" | nul
 /** resumeAt＝續播起點（影片本身的秒數；這一堂還沒看完、上次停在中間才有）。 */
 export type Segment = { start: number | null; end: number | null; resumeAt?: number };
 export type Playback = Segment &
-  ({ kind: "demo"; url: string; label: string } | { kind: "youtube"; videoId: string } | { kind: "hls"; url: string } | { kind: "audio"; url: string });
+  ({ kind: "youtube"; videoId: string } | { kind: "hls"; url: string } | { kind: "audio"; url: string });
 
 export type AppConfig = { demoLogin: boolean };
 

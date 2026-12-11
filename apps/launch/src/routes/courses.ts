@@ -10,7 +10,7 @@ import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
-import { extraSharersView, DEMO_VIDEO_PATH, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
+import { extraSharersView, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const coursesRoutes: [string, RegExp, Handler][] = [
@@ -117,7 +117,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         if (!url) fail(503, "media_not_ready", "音檔服務尚未設定，請稍後再試");
         return { kind: "audio", url, ...seg };
       }
-      return { kind: "demo", url: DEMO_VIDEO_PATH, label: "示範影片（非正式課程內容）", ...seg };
+      // 示範影片已永久移除（杜杜龍 2026-12-11）：沒有影片的教材（連結、檔案）不再播放任何替代影片。
+      return fail(404, "no_media", "這個教材沒有影片，請點教材開啟連結");
     },
   ],
   [

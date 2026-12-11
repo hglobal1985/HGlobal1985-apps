@@ -8,7 +8,6 @@ import { pubUrl } from "./course-admin.ts";
 import { text } from "./library.ts";
 
 export const SESSION_DAYS = 30;
-export const DEMO_VIDEO_PATH = "/media/orientation.mp4";
 
 export class HttpError extends Error {
   status: number;
