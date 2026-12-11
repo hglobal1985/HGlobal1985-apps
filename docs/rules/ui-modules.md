@@ -140,3 +140,9 @@
 - 程式：排序邏輯在 `packages/ui/src/ui/form-block.tsx`（`SettingsBlocks`、`BlockOrderProvider`、`blockKey`）；App 的資料讀寫在 `apps/mobile/src/lib/block-order.ts`（`useBlockOrder`，`EditSheet` 已接好）。繳作業系統沒接 `BlockOrderProvider`，所以不顯示排序鈕。
 - **一個元件裡有好幾個區塊時**（例如教材的「教材屬性／上台者／活動日期／附件」、教材卡的「系列卡／分類／品牌」、區塊面板的「品牌／分類」、清單封面的「文字／圖庫底圖／背景漸層色」），在元件裡面再包一層 `SettingsBlocks`，它們才能彼此排序；不包的話整個元件算一格，只有第一個區塊能移動。新增面板或元件時照這個做。
 - **排序鈕放在面板標題列（杜杜龍 2026-12-11）**：「調整順序」鈕和面板大標題同一列、靠右（排序中變「完成排序」）；面板裡所有區塊群組（含元件裡的小群組）共用同一個開關、同時進入排序。`EditSheet` 提供 `ReorderHostCtx`，`SettingsBlocks` 登記自己可不可排序；不在 `EditSheet` 裡時才把鈕畫在區塊上方。
+
+## 編輯面板：區塊內禁止獨立儲存鈕，全部登記到下方「共用儲存」（杜杜龍 2026-12-11 永久指示，取代 course-edit.md 只能登記一顆的舊寫法）
+- 上拉編輯面板（`EditSheet`，`features/course-edit/edit-sheet.tsx`）版面有限：**區塊（`FormBlock`）裡面不可以再放自己的「儲存名稱／儲存地址／儲存…」鈕**。有儲存動作的欄位一律呼叫 `useSheetSave({label, onPress, busy, dirty, disabled})` 登記；面板最下方和「取消／關閉」同一列只有**一顆「儲存」**。
+- 現在支援**多個區塊同時登記**（每個 hook 用 `useId` 當編號）：按「儲存」會把所有 `dirty` 的區塊**依序**存（`onPress` 可以回傳 Promise，會等它做完）；全部沒修改時鈕是灰的；`dirty: false` 的不會被執行。有任何區塊 dirty 時按取消／上一頁會問「還沒儲存，要放棄修改嗎？」。
+- 區塊裡「還原預設」「清除」「＋新增一筆」這類即時動作可以留，但**不可以叫儲存**。`useSheetSave` 回傳 false（不在面板裡）時，欄位才自己畫儲存鈕（例如 `ThumbBadgeEditor` 的 `inSheet`）。
+- 已套用：中心編輯面板的名稱、地址、停車資訊、分類標籤、縮圖符號；封面上傳（`ArtUploader`、`EdmManager`）原本就是登記式，現在可與其他區塊並存。新增面板的欄位一律照做，不可再另畫儲存鈕。

@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
+import { useSheetSave } from "@/features/course-edit/edit-sheet";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, type IconName } from "@/ui";
@@ -96,6 +97,7 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
       setBusy(false);
     }
   };
+  useSheetSave({ label: "儲存停車資訊", onPress: save, busy, dirty });
   return (
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">停車資訊</AppText>
@@ -127,7 +129,6 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
       ))}
       <View style={styles.row}>
         {rows.length < 10 ? <Button variant="ghost" label="＋新增一筆" disabled={busy} onPress={() => setRows((r) => [...r, { name: "", url: "" }])} /> : null}
-        <Button label="儲存停車資訊" icon="checkmark-outline" loading={busy} disabled={busy || !dirty} onPress={save} />
       </View>
       {err ? (
         <AppText variant="caption" tone="danger">
