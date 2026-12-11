@@ -5,7 +5,7 @@ import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
 import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, videoLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
-import { extraSharersView, parseExtraSharers, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, sha256, usageHits, ytThumbOf } from "../api-core.ts";
+import { extraSharersView, parseExtraSharers, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, requireSuperAdmin, sha256, usageHits, ytThumbOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { bridgeNotices } from "../bridge-notices.ts";
 
@@ -184,6 +184,22 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     },
   ],
   ["GET", /^\/ui-config$/, async (ctx) => loadConfig(ctx.db)],
+  // 編輯面板區塊順序（杜杜龍 2026-12-11）：全站一份「區塊標題」先後清單；超級管理員在任何編輯面板上移／下移區塊就改這份。公開讀取（排版用，沒有機密）。
+  ["GET", /^\/block-order$/, async (ctx): Promise<{ order: string[] }> => ({ order: await loadBlockOrder(ctx.db) })],
+  [
+    "PUT",
+    /^\/admin\/block-order$/,
+    async (ctx): Promise<{ order: string[] }> => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ order?: unknown }>(ctx.req);
+      const order = [...new Set((Array.isArray(body.order) ? body.order : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 500);
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES ('block_order', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify(order)),
+        audit(ctx.db, s.sub, "block_order.set", "ui_settings", "block_order", String(order.length)),
+      ]);
+      return { order };
+    },
+  ],
   // 使用統計（杜杜龍 2026-11-22）：App 匿名回報裝置、系統、時段與首頁卡片點閱（訪客也可；格式不對就略過）；管理員交叉查詢。
   ["POST", /^\/usage$/, async (ctx) => {
     const ip = ctx.req.headers.get("cf-connecting-ip") ?? "";
@@ -224,3 +240,14 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/** 編輯面板區塊順序（ui_settings.block_order，JSON 字串陣列）。 */
+async function loadBlockOrder(db: import("../d1.ts").D1Database): Promise<string[]> {
+  const row = await db.prepare("SELECT value FROM ui_settings WHERE key = 'block_order'").first<{ value: string }>().catch(() => null);
+  try {
+    const v = JSON.parse(row?.value ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}

@@ -11,7 +11,7 @@ import { forgetSharerLink, LinkedTitleHelp, useSharerLink } from "@/features/sha
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, todayStr } from "@/ui";
+import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, SettingsBlocks, todayStr } from "@/ui";
 import { ExtrasEditor, type ExtraDraft } from "./lesson-extras";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
@@ -306,6 +306,8 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
       {otherSpeaker ? <NoticeBox text={`目前「${otherSpeaker.title}」是主題，儲存後會改成這一個。`} /> : null}
       {otherLead ? <NoticeBox text={`目前「${otherLead.title}」是主講，儲存後會改成這一個。`} /> : null}
       {otherSummary ? <NoticeBox text={`目前「${otherSummary.title}」是總結，儲存後會改成這一個。`} /> : null}
+      {/* 這幾個區塊彼此可以調整上下順序（超級管理員，杜杜龍 2026-12-11）；上面的標題欄固定在最前面。 */}
+      <SettingsBlocks>
       <FormBlock collapsible title="教材屬性">
         {/* 「主題」「總結」「短片」同一列；主題、總結互斥；勾總結＝標題固定「總結」。短片只有影片教材才有。 */}
         <View style={{ gap: space.xs }}>
@@ -393,6 +395,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           <ExtrasEditor value={extras.value} onChange={extras.onChange} />
         </FormBlock>
       ) : null}
+      </SettingsBlocks>
     </View>
   );
 }

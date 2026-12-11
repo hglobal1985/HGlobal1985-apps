@@ -10,7 +10,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { eventDays, minutesText, sharerLine } from "@/features/format";
-import { AppText, Button, Card, FormBlock, Icon, NoticeBox, SheetRow, type IconName } from "@/ui";
+import { AppText, Button, Card, FormBlock, Icon, NoticeBox, SettingsBlocks, SheetRow, type IconName } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { Check } from "@/ui/check";
 import { IconButton } from "@/ui/icon-button";
@@ -111,7 +111,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
       </AppText>
       <Check label="顯示在上拉選單（學員從寰宇大學點進來時，選單會列出這個區塊）" value={inSheet} onChange={setInSheet} />
       {inSheet ? (
-        <>
+        <SettingsBlocks>
           {lesson ? (
             <View style={{ gap: space.xs }}>
               <AppText variant="callout" tone="muted">
@@ -127,7 +127,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
           {/* 教材卡已設定的品牌、分類：區塊固定帶著、不能取消，只能再加（杜杜龍 2026-12-08 上層鎖住、下層可再加）。 */}
           <BrandField value={brandIds} onChange={setBrandIds} locked={course.brandIds ?? []} lockedBy="教材卡" />
           <CategoryField value={cats} onChange={setCats} locked={(course.category ?? "").split(/[、,，]+/).map((x) => x.trim()).filter(Boolean)} lockedBy="教材卡" />
-        </>
+        </SettingsBlocks>
       ) : null}
       <AppText variant="caption" tone="muted">
         區塊底下（到下一個區塊之前）的教材屬於這個區塊；學員點區塊標題可以收合，預設都是收起。用上下移動可以調整區塊的順序。

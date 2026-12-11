@@ -8,7 +8,7 @@ import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { PageHeader } from "@/features/page-header";
 import { useMemberNumberGate } from "@/features/my-lists/member-number-gate";
-import { FormBlock } from "@/ui/form-block";
+import { FormBlock, SettingsBlocks } from "@/ui/form-block";
 import { type ListItem } from "@/features/my-lists/item-row";
 import { coverFill, ListCover, type ListCoverMode } from "@/features/my-lists/list-cover";
 import { ListPageBody } from "@/features/my-lists/list-page";
@@ -431,6 +431,7 @@ function CoverSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
         </AppText>
       ) : (
         <View style={{ gap: space.md }}>
+          <SettingsBlocks>
           <FormBlock title="文字">
             <Field label="封面文字（留空就用清單名稱）" value={textRaw} onChange={(v) => setTextRaw(v.slice(0, 40))} placeholder={d.title} />
             <AppText variant="caption" tone="muted">
@@ -464,6 +465,7 @@ function CoverSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; on
               })}
             </View>
           </FormBlock>
+          </SettingsBlocks>
         </View>
       )}
     </EditSheet>

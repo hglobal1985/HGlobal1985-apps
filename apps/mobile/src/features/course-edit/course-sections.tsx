@@ -9,7 +9,7 @@ import { isSuperAdmin } from "@/lib/roles";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Card, Chips, DateSelect, Field, FormBlock, ListRow, NoticeBox, Pill } from "@/ui";
+import { AppText, Card, Chips, DateSelect, Field, FormBlock, ListRow, NoticeBox, Pill, SettingsBlocks } from "@/ui";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
@@ -128,8 +128,9 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
   const isSuper = isSuperAdmin(member);
   const set = <K extends keyof BasicsForm>(k: K) => (v: BasicsForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const series = useApi<string[]>(isSuper ? "/admin/series" : null);
+  // 包一層 SettingsBlocks：系列卡、分類、品牌三個區塊彼此可以調整上下順序（超級管理員，杜杜龍 2026-12-11）。
   return (
-    <>
+    <SettingsBlocks>
       <Field label={"教材卡名稱（必填）"} value={f.title} onChange={set("title")} placeholder={isList ? "例如：美力之星精彩回顧" : "例如：翡翠達標班"} />
       {/* 課程清單類型（杜杜龍 2026-12-07）：只在教材卡設定（系列卡的設定已移除）。 */}
       <ListTypePicker value={f.listType} onChange={set("listType")} />
@@ -144,7 +145,7 @@ export function BasicsFields({ isList, f, setF }: { isList: boolean; f: BasicsFo
       ) : null}
       <CategoryField collapsible value={f.category} onChange={set("category")} withInput />
       <BrandField collapsible value={f.brandIds} onChange={set("brandIds")} />
-    </>
+    </SettingsBlocks>
   );
 }
 

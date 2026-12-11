@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { confirmSheet } from "@/features/confirm";
 import { space } from "@/theme/tokens";
-import { AppText, Button, NoticeBox } from "@/ui";
+import { AppText, BlockOrderProvider, Button, NoticeBox, SettingsBlocks } from "@/ui";
+import { useBlockOrder } from "@/lib/block-order";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
 /** 面板裡的內容（例如封面上傳）自己有「儲存」時，登記到面板下方那一列（杜杜龍 2026-11-17：儲存與關閉永遠同一列）。 */
@@ -53,6 +54,7 @@ export function EditSheet({
   children: ReactNode;
 }) {
   const { height } = useWindowDimensions();
+  const blockOrder = useBlockOrder();
   const [slot, setSlot] = useState<SheetSave | null>(null);
   const isBusy = busy || !!slot?.busy;
   const isDirty = dirty || !!slot?.dirty;
@@ -75,7 +77,10 @@ export function EditSheet({
           </View>
         ) : null}
         <ScrollView style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          {children}
+          {/* 所有編輯面板的區塊一律「預設收起＋超級管理員可調整上下順序」（杜杜龍 2026-12-09、2026-12-11 全站統一）。 */}
+          <BlockOrderProvider value={blockOrder}>
+            <SettingsBlocks>{children}</SettingsBlocks>
+          </BlockOrderProvider>
         </ScrollView>
         {error ? <NoticeBox tone="danger" text={error} /> : null}
         <View style={styles.buttons}>
