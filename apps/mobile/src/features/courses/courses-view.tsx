@@ -26,7 +26,7 @@ import { cardInCenter, isCenterOwnCard, isHqCard, isHqCenter } from "./center-li
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
-import { CategorySheet, NONE, TITLE_PICK, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
+import { CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
 import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
@@ -99,7 +99,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const brandList = useApi<{ id: string; name: string }[]>("/brands");
   const [brandSel, setBrandSel] = useState<string | null>(null);
   // 獎銜篩選（杜杜龍 2026-12-08，分類面板第三頁）：看每一堂的分享者獎銜（含第二、三位分享者）；單選；和分類、品牌三選一。null＝不篩選。
-  const [rankSel, setRankSel] = useState<string | null>(null);
+  const [rankSel, setRankSel] = useState<string[]>([]); // 獎銜／職稱（可複選，杜杜龍 2026-12-11）
   const [center, setCenter] = useState(initialCenter || ALL);
   useEffect(() => {
     if (initialCategory) setSelCats(initialCategory.split("、").filter(Boolean));
@@ -134,13 +134,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [modeBeforeCat, setModeBeforeCat] = useState<CourseViewMode | null>(null);
   const pickCategory = (vs: string[]) => {
     setSelCats(vs);
-    if (vs.length) (setBrandSel(null), setRankSel(null)); // 分類、品牌、獎銜只能三選一（杜杜龍 2026-12-07／12-08）
+    if (vs.length) (setBrandSel(null), setRankSel([])); // 分類、品牌、獎銜只能三選一（杜杜龍 2026-12-07／12-08）
     if (vs.length && mode !== "chapter" && mode !== "people") {
       // 「人物」頁篩選＝留在人物、只列出符合的人（杜杜龍 2026-12-11）
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
-    } else if (!vs.length && !brandSel && !rankSel && modeBeforeCat) {
+    } else if (!vs.length && !brandSel && !rankSel.length && modeBeforeCat) {
       setMode(modeBeforeCat);
       flashMode(modeBeforeCat, c.accent);
       setModeBeforeCat(null);
@@ -160,7 +160,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   };
   const pickBrand = (id: string | null) => {
     setBrandSel(id);
-    if (id) setRankSel(null);
+    if (id) setRankSel([]);
     // 分類和品牌只能二選一（杜杜龍 2026-12-07）：選了品牌就清掉分類（不動模式，品牌一樣看「單元」）。
     if (id && selCats.length) {
       setSelCats([]);
@@ -170,16 +170,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
-    } else if (!id && !selCats.length && !rankSel && modeBeforeCat) {
+    } else if (!id && !selCats.length && !rankSel.length && modeBeforeCat) {
       setMode(modeBeforeCat);
       flashMode(modeBeforeCat, c.accent);
       setModeBeforeCat(null);
     }
   };
   // 獎銜（杜杜龍 2026-12-08）：做法和品牌一樣——選了就清掉分類、品牌，切到「列表」（單元）；清除時回到原本的模式。
-  const pickRank = (name: string | null) => {
-    setRankSel(name);
-    if (name) {
+  const pickRank = (picks: string[]) => {
+    setRankSel(picks);
+    if (picks.length) {
       setBrandSel(null);
       if (selCats.length) {
         setSelCats([]);
@@ -268,7 +268,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     setModeBeforeCat(null);
     setSelCats([]);
     setBrandSel(null);
-    setRankSel(null);
+    setRankSel([]);
     syncUrl(ALL, ALL);
     AsyncStorage.setItem(MODE_KEY, "series").catch(() => undefined);
   };
@@ -281,15 +281,15 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     });
   }); // eslint-disable-line react-hooks/exhaustive-deps
   // 告訴底部選單：課程主畫面現在是不是主頁（不是就顯示「再按一次返回主頁」提示，杜杜龍 2026-12-08）。
-  const homeKey = `${mode}|${center}|${searchOpen ? 1 : 0}|${selCats.join(",")}|${brandSel ?? ""}|${rankSel ?? ""}`;
-  const isHome = mode === "series" && center === ALL && !searchOpen && !selCats.length && !brandSel && !rankSel;
+  const homeKey = `${mode}|${center}|${searchOpen ? 1 : 0}|${selCats.join(",")}|${brandSel ?? ""}|${rankSel.join(",")}`;
+  const isHome = mode === "series" && center === ALL && !searchOpen && !selCats.length && !brandSel && !rankSel.length;
   useEffect(() => {
     if (!inStack) setCoursesHome(isHome, homeKey);
   }, [inStack, isHome, homeKey]);
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
   // 人物名單（獎銜／職稱面板的人數、人物頁、列表頁篩選共用同一份；杜杜龍 2026-12-11）：開面板或選了獎銜／職稱才讀。
-  const peopleList = useApi<{ people: PersonCard[] }>(member && (catOpen || rankSel) ? "/people/list" : null);
+  const peopleList = useApi<{ people: PersonCard[] }>(member && (catOpen || rankSel.length) ? "/people/list" : null);
   const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen || (mode === "people" && (selCats.length || brandSel)) ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
   const { c } = useTheme();
   const { config, reload: reloadConfig } = useUiConfig();
@@ -351,9 +351,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 「人物」頁的篩選（杜杜龍 2026-12-11：篩選結果留在人物頁）：分類／品牌＝在符合的課程裡上過台的人；獎銜／職稱＝那個人自己的獎銜、職稱。
   const peopleFilter = useMemo<PeopleFilter | null>(() => {
     if (mode !== "people") return null;
-    if (rankSel) {
-      // 獎銜／職稱：以這個人目前的獎銜、職稱為準（人物頁名單本身的欄位），和面板上的人數同一個來源（杜杜龍 2026-12-11）。
-      return rankSel.startsWith(TITLE_PICK) ? { title: rankSel.slice(TITLE_PICK.length) } : { rank: rankSel };
+    if (rankSel.length) {
+      // 獎銜／職稱：以這個人目前的獎銜、職稱為準（人物頁名單本身的欄位），和面板上的人數同一個來源（杜杜龍 2026-12-11；可複選）。
+      return { picks: rankSel };
     }
     if (!selCats.length && !brandSel) return null;
     const ids = new Set(courses.filter(inCategory).map((x) => x.id));
@@ -515,14 +515,14 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       return (h ^ (h >>> 15)) >>> 0;
     };
     const out: ChapterItem[] = [];
-    const pickedKeys = rankSel ? pickedPeople(peopleList.data?.people, rankSel) : new Set<string>();
+    const pickedKeys = rankSel.length ? pickedPeople(peopleList.data?.people, rankSel) : new Set<string>();
     for (const l of searchData.data?.lessons ?? []) {
       const co = byId.get(l.courseId);
       if (!co) continue;
       if (!inCategory(co) || !inCenter(co)) continue; // 單元頁顯示全部課程（含中心課程）；有搜尋字時不走這裡
       if (!unitFilterPass(unitFilter, l, co, { keepCompany: !!brandSel })) continue;
       // 獎銜／職稱（杜杜龍 2026-12-11 放寬）：這些人（目前是這個獎銜、職稱）講的課，加上教材上當時記的就是這個獎銜、職稱的課。
-      if (rankSel && !lessonSharerKeys(l).some((k) => pickedKeys.has(k)) && !lessonPickMatch(l, rankSel)) continue;
+      if (rankSel.length && !lessonSharerKeys(l).some((k) => pickedKeys.has(k)) && !lessonPickMatch(l, rankSel)) continue;
       out.push({ lesson: l, course: co, locked: !canWatch(co) });
     }
     return out.sort((a, b) => rand(a.lesson.id) - rand(b.lesson.id));
@@ -575,9 +575,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       mode={mode === "center" ? "series" : mode}
       onMode={pickMode}
       onMyCenter={goMyCenter}
-      catOn={(brandSel || rankSel ? 1 : 0) + selCats.length > 0}
+      catOn={(brandSel || rankSel.length ? 1 : 0) + selCats.length > 0}
       onCat={() => setCatOpen(true)}
-      onCatClear={() => { pickCategory([]); setBrandSel(null); setRankSel(null); }}
+      onCatClear={() => { pickCategory([]); setBrandSel(null); setRankSel([]); }}
       searchOpen={searchOpen}
       q={q}
       onQ={(v) => (setQ(v), setPicked(""))}

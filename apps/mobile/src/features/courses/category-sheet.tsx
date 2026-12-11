@@ -20,31 +20,38 @@ export const lessonsOf = (list: { lessonCount: number }[]) => list.reduce((n, x)
 export const catLabel = (v: string) => (v === NONE ? "未分類" : v);
 /** 一堂的分享者（第一位＋第二、三位）：姓名鍵（`personKey`）。 */
 export const lessonSharerKeys = (l: { sharer?: string; extraSharers?: { name?: string }[] }) => [l.sharer, ...(l.extraSharers ?? []).map((e) => e.name)].map((x) => personKey(x)).filter(Boolean);
-/** 獎銜與職稱共用同一個篩選值：職稱前面加這個記號（兩者互斥、只能選一個）。 */
+/** 獎銜與職稱共用同一個篩選值陣列：職稱前面加這個記號。 */
 export const TITLE_PICK = "職稱:";
+/** 拆開篩選值：獎銜（多個＝任一個）、職稱（多個＝全部都要有）。杜杜龍 2026-12-11 改成可複選。 */
+export function splitPicks(picks: string[]): { ranks: string[]; titles: string[] } {
+  return { ranks: picks.filter((p) => !p.startsWith(TITLE_PICK)), titles: picks.filter((p) => p.startsWith(TITLE_PICK)).map((p) => p.slice(TITLE_PICK.length)) };
+}
+/** 一個人（或教材上記的一位上台者）符不符合：獎銜是選的其中一個（沒選獎銜＝不限），而且選的職稱全部都有。 */
+export function infoPickMatch(x: { rankName?: string; title?: string }, picks: string[]): boolean {
+  if (!picks.length) return false;
+  const { ranks, titles } = splitPicks(picks);
+  if (ranks.length && !ranks.includes(x.rankName ?? "")) return false;
+  if (!titles.length) return true;
+  const mine = splitTitles(x.title);
+  return titles.every((t) => mine.includes(t));
+}
 /**
  * 篩選「獎銜／職稱」＝以**這個人目前的獎銜、職稱**為準（杜杜龍 2026-12-11）：回傳符合的人（姓名鍵）。
- * 來源是人物頁的名單 `/people/list`（已綁定會員用會員中心現況），所以面板數字、人物頁、列表頁三邊永遠一致；
- * 不看教材上那一堂當年標的獎銜、職稱。
+ * 來源是人物頁的名單 `/people/list`（已綁定會員用會員中心現況），所以面板數字、人物頁永遠一致。
  */
-export function pickedPeople(people: { name: string; rankName?: string; title?: string }[] | undefined, pick: string): Set<string> {
-  const isTitle = pick.startsWith(TITLE_PICK);
-  const want = isTitle ? pick.slice(TITLE_PICK.length) : pick;
+export function pickedPeople(people: { name: string; rankName?: string; title?: string }[] | undefined, picks: string[]): Set<string> {
   const out = new Set<string>();
-  for (const p of people ?? []) if (isTitle ? splitTitles(p.title).includes(want) : (p.rankName ?? "") === want) out.add(personKey(p.name));
+  for (const p of people ?? []) if (infoPickMatch(p, picks)) out.add(personKey(p.name));
   return out;
 }
 /** 列表頁判斷用的一堂教材（只看上台者與教材上記的獎銜、職稱）。 */
 export type PickLesson = { sharer?: string; sharerRankName?: string; sharerTitle?: string; extraSharers?: { name?: string; rankName?: string; title?: string }[] };
 /**
- * 這一堂教材上**當時記的**獎銜／職稱符不符合（杜杜龍 2026-12-11：列表頁放寬，舊獎銜的教材也找得到）。
+ * 這一堂教材上**當時記的**獎銜／職稱符不符合（杜杜龍 2026-12-11：列表頁放寬，舊獎銜的教材也找得到）：任一位上台者符合就算。
  * 例：李宜錚現在是參鑽石，「共情力」那堂記的是雙鑽石 → 選「雙鑽石」列表頁會列出「共情力」（人物頁與人數仍只看現在）。
  */
-export function lessonPickMatch(l: PickLesson, pick: string): boolean {
-  const isTitle = pick.startsWith(TITLE_PICK);
-  const want = isTitle ? pick.slice(TITLE_PICK.length) : pick;
-  const all = [{ rankName: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? [])];
-  return all.some((x) => (isTitle ? splitTitles(x.title).includes(want) : (x.rankName ?? "") === want));
+export function lessonPickMatch(l: PickLesson, picks: string[]): boolean {
+  return [{ rankName: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? [])].some((x) => infoPickMatch(x, picks));
 }
 
 /** 課程是否同時符合所選的每一個分類（多個＝交集）；沒選＝全部符合；「未分類」只能單獨選。 */
@@ -67,19 +74,20 @@ const GAP = space.sm;
  * 版面：一列固定三個、每個標籤固定大小（勾選前後尺寸、位置完全不變）。
  * **分類和品牌分開、同一層級、只能二選一（杜杜龍 2026-12-07）**：面板最上方「分類｜品牌」切換標籤（共用 `SegmentTabs`），一次只列一種，
  * 品牌不會再被擠到最下面；選了品牌就清掉分類、選了分類就清掉品牌；重新打開時停在目前使用中的那一頁。
+ * **獎銜、職稱可複選（杜杜龍 2026-12-11，取代下面的「單選」）**：獎銜多個＝任一個、職稱多個＝全部都有，兩頁可一起用；數字＝加上它之後的人數，即時變化；品牌仍單選。
  * **第三頁「獎銜」（杜杜龍 2026-12-08）**：看每一堂的分享者獎銜（含第二、三位分享者），單選；分類、品牌、獎銜三選一。
  * 只列出至少有 1 堂的獎銜，順序＝獎銜階梯由高到低；數字＝該獎銜的堂數。
  * **第四頁「職稱」（杜杜龍 2026-12-08，放在最右邊）**：做法同獎銜（看每一堂分享者的職稱，含第二、三位），單選；四選一。
  * 順序＝堂數多到少；和獎銜共用同一個篩選值（職稱加 `TITLE_PICK` 記號）。
  * **標籤順序（杜杜龍 2026-12-11 品牌與獎銜交換）**：分類｜獎銜｜品牌｜職稱。
  */
-export function CategorySheet({ courses, names, picked, brands, brand, onBrand, people, lessons, rank, onRank, onApply, onClose }: { /** 列表頁的教材（補上「只出現在教材上的舊獎銜、職稱」標籤，人數 0）。 */ lessons?: PickLesson[]; courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 人物名單（算每個獎銜、職稱有幾位；來源＝`/people/list`）。 */ people?: PersonCard[]; rank: string | null; onRank: (name: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
+export function CategorySheet({ courses, names, picked, brands, brand, onBrand, people, lessons, rank, onRank, onApply, onClose }: { /** 列表頁的教材（補上「只出現在教材上的舊獎銜、職稱」標籤，人數 0）。 */ lessons?: PickLesson[]; courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 人物名單（算每個獎銜、職稱有幾位；來源＝`/people/list`）。 */ people?: PersonCard[]; /** 獎銜／職稱篩選值（可複選，杜杜龍 2026-12-11）。 */ rank: string[]; onRank: (picks: string[]) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
   const { c } = useTheme();
   const [sel, setSel] = useState<string[]>(picked);
   const [w, setW] = useState(0);
   const [brandPick, setBrandPick] = useState<string | null>(brand);
-  const [rankPick, setRankPick] = useState<string | null>(rank);
-  const [tab, setTab] = useState<"cat" | "brand" | "rank" | "title">(rank?.startsWith(TITLE_PICK) ? "title" : rank ? "rank" : brand && !picked.length ? "brand" : "cat");
+  const [picks, setPicks] = useState<string[]>(rank);
+  const [tab, setTab] = useState<"cat" | "brand" | "rank" | "title">(rank.some((p) => p.startsWith(TITLE_PICK)) ? "title" : rank.length ? "rank" : brand && !picked.length ? "brand" : "cat");
   const ladder = useApi<Rank[]>("/ranks");
   // 獎銜／職稱的數字＝有這個獎銜／職稱的**人數**，以「這個人目前的獎銜、職稱」為準（人物頁 `/people/list` 同一份名單；杜杜龍 2026-12-11）。
   // 不再看教材上那一堂當年標的獎銜，所以數字一定等於選了之後人物頁列出的人數。
@@ -104,23 +112,36 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
   // 沒有確認鈕：每點一下就立刻套用到後面的清單；點面板外面的灰色區域關閉。
   const change = (next: string[]) => {
     setSel(next);
-    if (next.length) (setBrandPick(null), setRankPick(null)); // 選了分類＝清掉品牌、獎銜（三選一；清除由 onApply 那邊一起處理）
+    if (next.length) (setBrandPick(null), setPicks([])); // 選了分類＝清掉品牌、獎銜（三選一；清除由 onApply 那邊一起處理）
     onApply(next);
   };
   const brandLessons = (id: string) => courses.filter((x) => (x.brandIds ?? []).includes(id) || x.brandId === id).reduce((n, x) => n + x.lessonCount, 0);
   const toggle = (name: string) => change(sel.includes(name) ? sel.filter((v) => v !== name) : name === NONE ? [NONE] : [...sel, name]);
   const brandName = brands.find((b) => b.id === brandPick)?.name;
-  const titlePick = rankPick?.startsWith(TITLE_PICK) ? rankPick.slice(TITLE_PICK.length) : null;
-  const title = tab === "title" ? (titlePick ? `已選職稱：${titlePick}（${titleRows.find((r) => r.name === titlePick)?.count ?? 0} 位）` : "選擇職稱") : tab === "rank" ? (rankPick ? `已選獎銜：${shortRank(rankPick)}（${rankRows.find((r) => r.name === rankPick)?.count ?? 0} 位）` : "選擇獎銜") : tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
+  // 獎銜、職稱可複選（杜杜龍 2026-12-11，做法參考分類）：獎銜多個＝任一個（一個人只有一個獎銜）、職稱多個＝全部都要有；兩頁可以一起用。
+  // 每個標籤的數字＝「加上它之後」符合的人數（目前的獎銜、職稱）；加上去人數 0、教材上也沒記的＝灰色虛線不能點。
+  const { ranks: rankPicks, titles: titlePicks } = splitPicks(picks);
+  const titleKeys = titlePicks.map((t) => `${TITLE_PICK}${t}`);
+  const peopleOf = (p: string[]) => pickedPeople(people, p).size;
+  const lessonHas = (p: string[]) => (lessons ?? []).some((l) => lessonPickMatch(l, p));
+  const pickTotal = peopleOf(picks);
+  const togglePick = (key: string) => {
+    const next = picks.includes(key) ? picks.filter((v) => v !== key) : [...picks, key];
+    setPicks(next);
+    if (next.length) (setSel([]), setBrandPick(null)); // 選了獎銜／職稱＝清掉分類、品牌
+    onRank(next);
+  };
+  const pickLabel = picks.length ? `已選：${[...rankPicks.map(shortRank), ...titlePicks].join("＋")}（${pickTotal} 位）` : "";
+  const title = tab === "title" ? pickLabel || "選擇職稱" : tab === "rank" ? pickLabel || "選擇獎銜" : tab === "brand" ? (brandPick ? `已選品牌：${brandName ?? ""}（${brandLessons(brandPick)} 堂）` : "選擇品牌") : sel.length ? `已選：${sel.map(catLabel).join("＋")}（${total} 堂）` : "選擇分類";
   const cell = w ? Math.floor((w - GAP * (COLS - 1)) / COLS) : 0;
   return (
     <BottomSheet onClose={onClose} swipeUpClose>
       <AppText variant="headline" numberOfLines={2}>
         {title}
       </AppText>
-      {(tab === "rank" || tab === "title") && rankPick ? (
+      {(tab === "rank" || tab === "title") && picks.length ? (
         <AppText variant="caption" style={{ color: c.textMuted }}>
-          人數＝目前是這個{tab === "rank" ? "獎銜" : "職稱"}的人；列表另含教材上當時記的{tab === "rank" ? "獎銜" : "職稱"}。
+          獎銜選多個＝任一個；職稱選多個＝全部都有。人數＝目前符合的人；列表另含教材上當時記的獎銜、職稱。
         </AppText>
       ) : null}
       <SegmentTabs
@@ -178,7 +199,7 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
                     onPress={() => {
                       const next = on ? null : b.id;
                       setBrandPick(next);
-                      if (next) (setSel([]), setRankPick(null)); // 選了品牌＝清掉分類、獎銜（三選一）
+                      if (next) (setSel([]), setPicks([])); // 選了品牌＝清掉分類、獎銜、職稱
                       onBrand(next);
                     }}
                     style={[styles.chip, { width: cell || undefined, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
@@ -202,26 +223,24 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
             <AppText variant="callout" tone="muted">目前沒有標了獎銜的分享者</AppText>
           ) : (
             rankRows.map((r) => {
-              const on = rankPick === r.name;
+              const on = rankPicks.includes(r.name);
+              const left = peopleOf([r.name, ...titleKeys]);
+              const dead = !on && !left && !lessonHas([r.name, ...titleKeys]);
               return (
                 <Pressable
                   key={r.name}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={`獎銜 ${r.name}，${r.count} 位`}
-                  onPress={() => {
-                    const next = on ? null : r.name;
-                    setRankPick(next);
-                    if (next) (setSel([]), setBrandPick(null)); // 選了獎銜＝清掉分類、品牌（三選一）
-                    onRank(next);
-                  }}
-                  style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on, disabled: dead }}
+                  accessibilityLabel={`獎銜 ${r.name}，${left} 位`}
+                  disabled={dead}
+                  onPress={() => togglePick(r.name)}
+                  style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                 >
-                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : c.text }}>
+                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                     {shortRank(r.name)}
                   </AppText>
-                  <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
-                    {r.count}
+                  <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted, opacity: dead ? 0.35 : 1 }}>
+                    {left}
                   </AppText>
                 </Pressable>
               );
@@ -235,26 +254,26 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
             <AppText variant="callout" tone="muted">目前沒有標了職稱的分享者</AppText>
           ) : (
             titleRows.map((r) => {
-              const on = titlePick === r.name;
+              const key = `${TITLE_PICK}${r.name}`;
+              const on = picks.includes(key);
+              const withIt = on ? picks : [...picks, key];
+              const left = peopleOf(withIt);
+              const dead = !on && !left && !lessonHas(withIt);
               return (
                 <Pressable
                   key={r.name}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={`職稱 ${r.name}，${r.count} 位`}
-                  onPress={() => {
-                    const next = on ? null : `${TITLE_PICK}${r.name}`;
-                    setRankPick(next);
-                    if (next) (setSel([]), setBrandPick(null)); // 選了職稱＝清掉分類、品牌、獎銜（四選一）
-                    onRank(next);
-                  }}
-                  style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border }]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on, disabled: dead }}
+                  accessibilityLabel={`職稱 ${r.name}，${left} 位`}
+                  disabled={dead}
+                  onPress={() => togglePick(key)}
+                  style={[styles.chip, { width: cell, backgroundColor: on ? c.accent : c.surface, borderColor: on ? c.accent : c.border, borderStyle: dead ? "dashed" : "solid" }]}
                 >
-                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : c.text }}>
+                  <AppText variant="callout" numberOfLines={2} style={{ ...CHIP_TEXT, fontWeight: "600", color: on ? c.textOnAccent : dead ? c.textMuted : c.text, opacity: dead ? 0.35 : 1 }}>
                     {r.name}
                   </AppText>
-                  <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
-                    {r.count}
+                  <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted, opacity: dead ? 0.35 : 1 }}>
+                    {left}
                   </AppText>
                 </Pressable>
               );

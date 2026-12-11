@@ -11,6 +11,7 @@ import { shortRank } from "@/features/rank-short";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { AppText, EmptyState, ErrorView, GuestGate, LoadingView } from "@/ui";
+import { infoPickMatch } from "./category-sheet";
 import { styles } from "./chapter-list";
 import { ListPager, usePaged } from "./list-pager";
 import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
@@ -26,8 +27,8 @@ import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
  * 人名同音／錯字（杜杜龍 2026-12-10）：另外用讀音比對名字與暱稱，同音字、近音（ㄓㄗ、ㄣㄥ不分）、3 個字以上打錯 1 個字也找得到，排在完全符合的後面。
  */
 /** 人物頁的篩選（杜杜龍 2026-12-11）：names＝在符合分類／品牌的課程上過台的人（獎銜／職稱時＝教材上標了這個獎銜／職稱的分享者）；rank／title＝這個人自己的獎銜、職稱（兩者有一個符合就列出）。 */
-export type PeopleFilter = { names?: Set<string>; loading?: boolean; rank?: string; title?: string };
-const passFilter = (p: PersonCard, f: PeopleFilter | null | undefined) => !f || !!f.names?.has(personKey(p.name)) || (f.rank ? p.rankName === f.rank : f.title ? splitTitles(p.title).includes(f.title) : false);
+export type PeopleFilter = { names?: Set<string>; loading?: boolean; /** 獎銜／職稱篩選值（可複選，category-sheet 的 infoPickMatch）。 */ picks?: string[] };
+const passFilter = (p: PersonCard, f: PeopleFilter | null | undefined) => !f || !!f.names?.has(personKey(p.name)) || (f.picks?.length ? infoPickMatch(p, f.picks) : false);
 
 export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; query?: string; filter?: PeopleFilter | null }) {
   const { member } = useSession();
@@ -47,7 +48,7 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
   const near = words.length && qSyl.length ? pool.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
   if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、暱稱、職稱、中心、獎銜。" />;
-  return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${filter.rank ?? ""}|${filter.title ?? ""}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
+  return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${(filter.picks ?? []).join(",")}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
