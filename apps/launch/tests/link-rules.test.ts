@@ -17,6 +17,8 @@ test("連結類型規則：網域與路徑判斷、順序、預設", () => {
   assert.equal(t("https://example.com/a/B.PDF"), "pdf");
   assert.equal(t("https://bit.ly/x"), "web");
   assert.equal(t("https://www.amway.com.tw/iShare/abc123"), "ishare");
+  assert.equal(t("https://tw.click.amway.com/pEMQKh3g"), "amway_learn"); // 安麗行動大學（杜杜龍 2026-12-11）
+  assert.equal(t("https://click.amway.com/abc"), "web");
   assert.equal(t("https://www.amway.com.tw/product/1"), "web");
   assert.equal(t("https://www.facebook.com/groups/1"), "facebook");
   assert.equal(t("https://m.facebook.com/x"), "facebook");
