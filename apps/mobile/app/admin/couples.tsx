@@ -10,19 +10,21 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, EmptyState, Field, Icon, LoadingLadybug, LoadingView, NoticeBox, Screen } from "@/ui";
+import { AppText, Button, EmptyState, Field, Icon, LoadingLadybug, LoadingView, NoticeBox, Screen, Select } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { SegmentTabs } from "@/ui/segment-tabs";
 
 /**
  * 夫妻管理（杜杜龍 2026-12-11；中央串接指令 2026-12-11.2，三、21、第 69 項）：
  * 夫妻名單存在中央，這裡只是管理畫面（只有超級管理員，用他的會員 Token 轉給中央）。
- * 綁定（新增一對）、修改名字、誰的名字在前、自訂簡稱；解除要輸入 ok。顯示文字一律用中央回傳的 display，App 不自己組。
+ * 綁定（新增一對）、修改名字、誰的名字在前；解除要輸入 ok。顯示文字一律用中央回傳的 display／label，App 不自己組（面板裡的預覽除外）。
+ * 2026-12-11.5：整對的「簡稱」改成兩人各自的「顯示名稱」（a.short／b.short）；2026-12-11.6：獎銜可「共用」或「各自維持」（新增時必選）。
  */
 export default function CouplesAdminScreen() {
   const { member } = useSession();
   const [items, setItems] = useState<Couple[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
+  const [ranks, setRanks] = useState<{ value: string; label: string }[]>([]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export default function CouplesAdminScreen() {
       if (my !== seq.current) return;
       setItems((old) => (more ? [...(old ?? []), ...r.items] : r.items));
       setNext(r.next);
+      if (r.rankOptions?.length) setRanks(r.rankOptions);
     } catch (e) {
       if (my === seq.current) {
         setError((e as Error).message);
@@ -65,7 +68,7 @@ export default function CouplesAdminScreen() {
   if (items === null) return <LoadingView />;
 
   const unbind = async (c: Couple) => {
-    if (!(await confirmDanger("解除這一對夫妻？", `「${c.display}」解除後，上手白金／上手鑽石填這一對的地方會改回只顯示當初填的名字。要解除請輸入 ok。`, "解除"))) return;
+    if (!(await confirmDanger("解除這一對夫妻？", `「${c.label}」解除後，上手白金／上手鑽石填這一對的地方會改回只顯示當初填的名字。要解除請輸入 ok。`, "解除"))) return;
     try {
       const r = await api<{ ok: true; unbound: boolean }>("DELETE", `/assist/couples/${encodeURIComponent(c.id)}`);
       setItems((old) => (old ?? []).filter((x) => x.id !== c.id));
@@ -79,7 +82,7 @@ export default function CouplesAdminScreen() {
     <Screen header={false}>
       <AppText variant="callout" tone="muted">會員的「上手白金」「上手鑽石」選到夫妻其中一人時，會自動顯示成夫妻二人（例如「王大明&amp;林小美」）；「會後會白金」可以只選單人。名單存在會員中心。</AppText>
       <Field label="搜尋名字" value={q} onChange={setQ} placeholder="輸入夫妻其中一人的名字" />
-      <Button label="＋ 綁定一對夫妻" icon="add" onPress={() => setEdit("new")} />
+      <Button label="綁定一對夫妻" icon="add" onPress={() => setEdit("new")} />
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {items.length === 0 && !busy ? <EmptyState icon="people-outline" title={q ? "找不到符合的夫妻" : "還沒有綁定任何夫妻"} /> : null}
       {items.map((c) => (
@@ -89,6 +92,7 @@ export default function CouplesAdminScreen() {
       {edit ? (
         <CoupleSheet
           couple={edit === "new" ? null : edit}
+          ranks={ranks}
           onClose={() => setEdit(null)}
           onSaved={(c) => {
             setEdit(null);
@@ -103,60 +107,86 @@ export default function CouplesAdminScreen() {
 
 function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onUnbind: () => void }) {
   const { c: col } = useTheme();
+  // 清單標題用中央回的 label（各自維持獎銜時名字後面括弧獎銜）；名字旁顯示「顯示為○○」。
+  const who = (p: Couple["a"]) => `${p.name}${p.memberId ? "（會員）" : ""}${p.short && p.short !== p.name ? `，顯示為「${p.short}」` : ""}`;
   return (
     <View style={[styles.row, { borderColor: col.border, backgroundColor: col.surface }]}>
-      <Pressable onPress={onEdit} style={styles.main} accessibilityRole="button" accessibilityLabel={`修改 ${c.display}`}>
-        <AppText variant="headline">{c.display}</AppText>
-        <AppText variant="caption" tone="muted">
-          {c.a.name}
-          {c.a.memberId ? "（會員）" : ""}・{c.b.name}
-          {c.b.memberId ? "（會員）" : ""}
-          {c.shortName ? `・簡稱「${c.shortName}」` : ""}
-        </AppText>
-        {c.rankLabel ? <AppText variant="caption">獎銜：{c.rankLabel}（夫妻二人相同）</AppText> : null}
+      <Pressable onPress={onEdit} style={styles.main} accessibilityRole="button" accessibilityLabel={`修改 ${c.label}`}>
+        <AppText variant="headline">{c.label}</AppText>
+        <AppText variant="caption" tone="muted">{`${who(c.a)}・${who(c.b)}`}</AppText>
+        <AppText variant="caption">{c.rankMode === "separate" ? "各自維持獎銜" : c.rankLabel ? `共同獎銜：${c.rankLabel}` : "共用獎銜（還沒設定）"}</AppText>
       </Pressable>
-      <Pressable onPress={onUnbind} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={`解除 ${c.display}`}>
+      <Pressable onPress={onUnbind} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={`解除 ${c.label}`}>
         <Icon name="unlink-outline" size={22} color={col.danger} />
       </Pressable>
     </View>
   );
 }
 
-function CoupleSheet({ couple, onClose, onSaved }: { couple: Couple | null; onClose: () => void; onSaved: (c: Couple) => void }) {
+type Mode = "shared" | "separate";
+function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
   // 兩個名字欄一律用中央的名字關聯詞（串接指令 2026-12-11.4）：選會員就帶 member_id，手動改字就取消連結。
   const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null });
   const [a, setA] = useState<CoupleSide>(init("a"));
   const [b, setB] = useState<CoupleSide>(init("b"));
+  // 兩人各自的顯示名稱（2026-12-11.5，可不填＝用名字）。
+  const [short, setShort] = useState({ a: couple?.a.short ?? "", b: couple?.b.short ?? "" });
   const [first, setFirst] = useState<"a" | "b">(couple?.first ?? "a");
-  const [shortName, setShort] = useState(couple?.shortName ?? "");
+  // 獎銜「共用」或「各自維持」（2026-12-11.6）：新增時一定要選，不預設。
+  const [mode, setMode] = useState<Mode | null>(couple?.rankMode ?? null);
+  const [award, setAward] = useState(couple?.rank ?? "");
+  const [rank, setRank] = useState({ a: couple?.a.rank ?? "", b: couple?.b.rank ?? "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 兩人獎銜不同（409 award_mismatch）：讓超級管理員選一個再重送。
   const [mismatch, setMismatch] = useState<CoupleAwardMismatch | null>(null);
   const changed = (k: "a" | "b", v: CoupleSide) => v.name !== (couple?.[k].name ?? "") || v.memberId !== (couple?.[k].memberId ?? null);
-  const dirty = changed("a", a) || changed("b", b) || first !== (couple?.first ?? "a") || shortName !== (couple?.shortName ?? "");
-  const preview = shortName.trim() || [first === "a" ? a.name : b.name, first === "a" ? b.name : a.name].map((x) => x.trim()).filter(Boolean).join("&");
+  const shortChanged = (k: "a" | "b") => short[k].trim() !== (couple?.[k].short ?? "");
+  const rankChanged = (k: "a" | "b") => rank[k] !== (couple?.[k].rank ?? "");
+  const awardChanged = award !== (couple?.rank ?? "");
+  const dirty = changed("a", a) || changed("b", b) || shortChanged("a") || shortChanged("b") || first !== (couple?.first ?? "a") || mode !== (couple?.rankMode ?? null) || (mode === "shared" && awardChanged) || (mode === "separate" && (rankChanged("a") || rankChanged("b")));
+  const rankName = (v: string) => ranks.find((o) => o.value === v)?.label ?? "";
+  // 預覽：照中央的規則在畫面上先組一次（實際以儲存後中央回傳的 label 為準）：顯示名稱用 & 相連；各自維持時名字後面括弧獎銜。
+  const shown = (k: "a" | "b") => {
+    const n = (short[k].trim() || (k === "a" ? a.name : b.name)).trim();
+    const r = mode === "separate" ? rankName(rank[k]) : "";
+    return n && r ? `${n}（${r}）` : n;
+  };
+  const preview = [shown(first), shown(first === "a" ? "b" : "a")].filter(Boolean).join("&");
+  const rankOpts = [{ key: "", label: "（沒有獎銜）" }, ...ranks.map((o) => ({ key: o.value, label: o.label }))];
 
-  // 修改時：已連帳號的那一位鎖住；還沒連的那一位可以改名字，或從關聯詞選會員（PATCH 帶 member_id 連上帳號）。
+  // 修改時：已連帳號的那一位名字鎖住（顯示名稱、獎銜仍可改）；還沒連的那一位可以改名字，或從關聯詞選會員（PATCH 帶 member_id 連上帳號）。
   const patchOf = (k: "a" | "b", v: CoupleSide) => {
     if (!couple || couple[k].memberId || !changed(k, v)) return {};
     return v.memberId ? { [`${k}MemberId`]: v.memberId } : { [`${k}Name`]: v.name };
   };
 
-  const save = async (award?: string) => {
+  const save = async (pickedAward?: string) => {
     if (!a.name.trim() || !b.name.trim()) return setError("兩位的名字都要填");
+    if (!mode) return setError("請先選「共用獎銜」或「各自維持獎銜」");
     setBusy(true);
     setError(null);
     setMismatch(null);
+    const sendAward = pickedAward ?? (mode === "shared" && award && awardChanged ? award : undefined);
     try {
       const r = couple
-        ? await api<CoupleSaveResult>("PATCH", `/assist/couples/${encodeURIComponent(couple.id)}`, { first, shortName: shortName.trim() || null, ...patchOf("a", a), ...patchOf("b", b), ...(award ? { award } : {}) })
-        : await api<CoupleSaveResult>("POST", "/assist/couples", {
-            a: { name: a.name.trim(), ...(a.memberId ? { memberId: a.memberId } : {}) },
-            b: { name: b.name.trim(), ...(b.memberId ? { memberId: b.memberId } : {}) },
+        ? await api<CoupleSaveResult>("PATCH", `/assist/couples/${encodeURIComponent(couple.id)}`, {
             first,
-            shortName: shortName.trim() || undefined,
-            ...(award ? { award } : {}),
+            rankMode: mode,
+            ...patchOf("a", a),
+            ...patchOf("b", b),
+            ...(shortChanged("a") ? { aShort: short.a.trim() || null } : {}),
+            ...(shortChanged("b") ? { bShort: short.b.trim() || null } : {}),
+            ...(mode === "separate" && rankChanged("a") ? { aRank: rank.a || null } : {}),
+            ...(mode === "separate" && rankChanged("b") ? { bRank: rank.b || null } : {}),
+            ...(sendAward ? { award: sendAward } : {}),
+          })
+        : await api<CoupleSaveResult>("POST", "/assist/couples", {
+            a: { name: a.name.trim(), ...(a.memberId ? { memberId: a.memberId } : {}), ...(short.a.trim() ? { short: short.a.trim() } : {}), ...(mode === "separate" && rank.a ? { rank: rank.a } : {}) },
+            b: { name: b.name.trim(), ...(b.memberId ? { memberId: b.memberId } : {}), ...(short.b.trim() ? { short: short.b.trim() } : {}), ...(mode === "separate" && rank.b ? { rank: rank.b } : {}) },
+            first,
+            rankMode: mode,
+            ...(sendAward ? { award: sendAward } : {}),
           });
       if (!r.ok) {
         setMismatch(r.awardMismatch);
@@ -176,21 +206,38 @@ function CoupleSheet({ couple, onClose, onSaved }: { couple: Couple | null; onCl
       {(["a", "b"] as const).map((k) => {
         const label = k === "a" ? "第一位" : "第二位";
         const v = k === "a" ? a : b;
-        if (couple?.[k].memberId)
-          return (
-            <View key={k} style={{ gap: 2 }}>
-              <AppText>{label}：{v.name}（會員）</AppText>
-              <AppText variant="caption" tone="muted">已連到會員帳號，名字由會員本人在會員中心修改，這裡不能改。</AppText>
-            </View>
-          );
-        return <CoupleNameField key={k} label={`${label}名字`} value={v} onChange={k === "a" ? setA : setB} other={k === "a" ? b : a} placeholder={k === "a" ? "例如 王大明" : "例如 林小美"} />;
+        return (
+          <View key={k} style={[styles.person, { gap: space.xs }]}>
+            {couple?.[k].memberId ? (
+              <View style={{ gap: 2 }}>
+                <AppText>{label}：{v.name}（會員）</AppText>
+                <AppText variant="caption" tone="muted">已連到會員帳號，名字由會員本人在會員中心修改；顯示名稱和獎銜可以在這裡設定。</AppText>
+              </View>
+            ) : (
+              <CoupleNameField label={`${label}名字`} value={v} onChange={k === "a" ? setA : setB} other={k === "a" ? b : a} placeholder={k === "a" ? "例如 王大明" : "例如 林小美"} />
+            )}
+            <Field label="顯示名稱（可不填）" value={short[k]} onChange={(t) => setShort((o) => ({ ...o, [k]: t }))} placeholder="不填就用名字" />
+            {mode === "separate" ? <Select label={`${label}的獎銜`} value={rank[k]} options={rankOpts} onChange={(x) => setRank((o) => ({ ...o, [k]: x }))} placeholder="（沒有獎銜）" /> : null}
+          </View>
+        );
       })}
       <AppText variant="headline">誰的名字在前面</AppText>
-      <SegmentTabs value={first} onChange={setFirst} options={[{ key: "a", label: a.name.trim() || "第一位" }, { key: "b", label: b.name.trim() || "第二位" }]} />
-      <Field label="簡稱（可不填）" value={shortName} onChange={setShort} placeholder="不填就顯示兩人名字用 & 相連" />
+      <SegmentTabs value={first} onChange={setFirst} options={[{ key: "a", label: short.a.trim() || a.name.trim() || "第一位" }, { key: "b", label: short.b.trim() || b.name.trim() || "第二位" }]} />
+      <AppText variant="headline">夫妻的獎銜{couple ? "" : "（一定要選）"}</AppText>
+      <SegmentTabs<Mode | "">
+        value={mode ?? ""}
+        onChange={(x) => x && setMode(x)}
+        options={[
+          { key: "shared", label: "共用獎銜" },
+          { key: "separate", label: "各自維持獎銜" },
+        ]}
+      />
+      <AppText variant="caption" tone="muted">
+        {mode === "shared" ? "共用：兩人的獎銜永遠一樣，其中一人改了另一人也一起改。" : mode === "separate" ? "各自維持：兩人各有自己的獎銜，互不影響（已註冊的會員也會直接改他本人的獎銜）。" : "請選一種。"}
+      </AppText>
+      {mode === "shared" ? <Select label="共同獎銜" value={award} options={ranks.map((o) => ({ key: o.value, label: o.label }))} onChange={setAward} placeholder="（不設定，由會員中心依兩人目前的獎銜決定）" /> : null}
       <AppText variant="caption" tone="muted">預覽：{preview || "—"}（實際以會員中心儲存後的為準）</AppText>
-      {couple?.rankLabel ? <AppText variant="caption" tone="muted">夫妻獎銜：{couple.rankLabel}（兩人一律相同，由會員中心同步）</AppText> : null}
-      {mismatch ? <AwardPick m={mismatch} onClose={() => setMismatch(null)} onPick={(award) => void save(award)} /> : null}
+      {mismatch ? <AwardPick m={mismatch} onClose={() => setMismatch(null)} onPick={(x) => void save(x)} /> : null}
     </EditSheet>
   );
 }
@@ -199,6 +246,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingLeft: space.md },
   main: { flex: 1, paddingVertical: space.sm, gap: 2, minHeight: minTouch, justifyContent: "center" },
   iconBtn: { width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center" },
+  person: { paddingBottom: space.sm },
 });
 
 /** 兩人獎銜不同（中央 409 award_mismatch）：列出兩人各自的獎銜（和這對記著的獎銜），另加「用較高的」；選完帶 award 重送。 */
