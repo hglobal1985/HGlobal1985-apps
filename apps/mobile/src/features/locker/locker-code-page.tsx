@@ -16,13 +16,15 @@ import { LockerAddFab } from "./locker-fab";
 export function LockerCodeScreen({ code, path = "" }: { code: string; path?: string }) {
   const { c } = useTheme();
   const { k } = useLocalSearchParams<{ k?: string }>();
+  // 上一頁＝這位會員的個人頁 /TW9475831（杜杜龍 2026-12-12；夫妻的 -1／-2 拿掉）。
+  const personHref = `/${code.replace(/-\d$/, "").toUpperCase()}`;
   const { data, error, reload } = useApi<LockerByCode>(`/locker/by-code?code=${encodeURIComponent(code)}${path ? `&path=${encodeURIComponent(path)}` : ""}`);
   if (error && !data) return <Screen header={false}><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data) return <Screen header={false}><LoadingView /></Screen>;
   if (!data.owner)
     return (
       <View style={{ flex: 1 }}>
-        <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />
+        <HeaderSlotScreen title={LOCKER_NAME} backTo={personHref} />
         <Screen wide>
           <EmptyState icon="file-tray-outline" title={data.choose.length ? "這個會員編號有兩位會員" : "找不到這個儲存櫃"} />
         </Screen>
@@ -38,7 +40,7 @@ export function LockerCodeScreen({ code, path = "" }: { code: string; path?: str
     );
   return (
     <View style={{ flex: 1 }}>
-      <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />
+      <HeaderSlotScreen title={LOCKER_NAME} backTo={personHref} />
       <Screen wide>
         <LockerBody owner={data.owner} linkToken={k} startFolderId={data.folderId} alias key={`${data.owner}:${data.folderId}`} />
       </Screen>
