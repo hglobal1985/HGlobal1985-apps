@@ -13,8 +13,8 @@ export const nameKey = (s: string): string => s.replace(/\s+/g, "").toLowerCase(
  * 「上台」算哪些教材（杜杜龍 2026-12-10：「我」頁上台與課程頁「我的上台」兩邊要同步）：章節，或不是試看片段的其他教材。
  * 「我」頁上台（GET /people 的 sharer）與課程頁「我的上台」（GET /my/success-path）一律用這一份判斷，不可各寫一份。
  */
-export const stageLessonSql = (a: string) => `(${a}.kind = 'chapter' OR (${a}.kind = 'material' AND ${a}.media_type <> 'demo'))`;
-export const isStageLesson = (r: { kind: string; media_type: string }) => r.kind === "chapter" || (r.kind === "material" && r.media_type !== "demo");
+export const stageLessonSql = (a: string) => `(${a}.kind <> 'section' AND ${a}.media_type <> 'demo')`;
+export const isStageLesson = (r: { kind: string; media_type: string }) => r.kind !== "section" && r.media_type !== "demo";
 
 /** 所有課程裡出現過的分享者（主分享者＋其他分享者）：名字鍵 → { 顯示名, 出現在哪些課程與幾堂 }。 */
 export async function sharerIndex(db: D1Database): Promise<Map<string, { name: string; courses: Set<string>; lessons: number }>> {
@@ -53,7 +53,7 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
   const { results } = await db
     .prepare(
       `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
-         SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind IN ('chapter', 'material') AND sharer <> ''
+         SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind <> 'section' AND sharer <> ''
          UNION ALL SELECT trim(json_extract(j.value, '$.name')), 1, 0 FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
          UNION ALL SELECT trim(sharer_name), 0, 1 FROM sharer_links
        ) WHERE name IS NOT NULL AND name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 20`,
@@ -88,7 +88,7 @@ async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sou
     db
       .prepare(
         `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
-           SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind IN ('chapter', 'material') AND sharer <> ''
+           SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind <> 'section' AND sharer <> ''
            UNION ALL SELECT trim(json_extract(j.value, '$.name')), 1, 0 FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
            UNION ALL SELECT trim(sharer_name), 0, 1 FROM sharer_links
          ) WHERE name IS NOT NULL AND name <> '' GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 3000`,

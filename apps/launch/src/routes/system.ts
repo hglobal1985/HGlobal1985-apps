@@ -169,7 +169,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           eventDate: r.eventDate,
           // 縮圖右上角小圖示的旗標：主題、總結、短片、檔案（沒有影音、只有附加檔案；列表「檔案」眼睛鈕也看它）、音檔——全站同一份（short-rules.ts 的 lessonMarkFlags，杜杜龍 2026-12-08）。
           ...(({ hostUnit: _h, ...f }) => f)(lessonMarkFlags(r)),
-          isMaterial: r.lessonKind === "material",
+          isMaterial: true, // 章節已統一成教材（杜杜龍 2026-12-11）；欄位保留給舊版 App
           blockId: r.blockId ?? null,
           ...(r.mkFile === 1 && r.fileBytes ? { fileBytes: r.fileBytes } : {}),
           minutes: r.minutes,

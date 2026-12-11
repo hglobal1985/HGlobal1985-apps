@@ -19,7 +19,7 @@ export async function internalPeople(ctx: Ctx): Promise<{ items: { name: string;
     ctx.db
       .prepare(
         `SELECT name, COUNT(*) AS n FROM (
-           SELECT trim(sharer) AS name FROM lessons WHERE kind IN ('chapter', 'material') AND sharer <> ''
+           SELECT trim(sharer) AS name FROM lessons WHERE kind <> 'section' AND sharer <> ''
            UNION ALL SELECT trim(json_extract(j.value, '$.name')) FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
          ) WHERE name IS NOT NULL AND name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY n DESC, name LIMIT 60`,
       )

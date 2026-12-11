@@ -22,7 +22,7 @@ import { FRAME_RETRY_HOURS } from "./contract/media-misc.ts";
 const AUTO_SEC = "(CASE WHEN end_seconds IS NOT NULL AND end_seconds > COALESCE(start_seconds, 0) AND COALESCE(start_seconds, 0) + 20 >= end_seconds THEN (COALESCE(start_seconds, 0) + end_seconds) / 2 ELSE COALESCE(start_seconds, 0) + 20 END)";
 export const FRAME_SEC = `COALESCE(thumb_second, ${AUTO_SEC})`;
 /** 這一堂要哪一張固定縮圖（「來源:影片@秒數」）；NULL＝不需要（不是影片）。 */
-export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind IN ('chapter','material') THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
+export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind <> 'section' THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
 const WANT = FRAME_WANT;
 /** 失敗後多久再試：第 1 次 1 小時、第 2 次 6 小時、第 3 次 1 天、之後每 7 天（YouTube 偶爾一次讀不到；已下架、不允許嵌入的影片不要一直試）。 */
 export const RETRY_AFTER_MS = FRAME_RETRY_HOURS.map((h) => h * 3600_000);

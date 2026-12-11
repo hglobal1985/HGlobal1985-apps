@@ -5,7 +5,7 @@ import type { D1PreparedStatement } from "../d1.ts";
 import { TranscribeError, transcribeNext, transcriptView } from "../transcribe.ts";
 import { DEFAULT_FIELDS, OTHER as EDM_OTHER, loadFields, normalizeFields, saveFields, structurePending, structureStats } from "../edm-structure.ts";
 import { AI_MODELS, AiStopped, loadSelection } from "../ai-models.ts";
-import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, ensureMatUrl, brandIdsFrom, blockCats, clearThemeInBlock, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
+import { type CommentRow, type MediaType, SUMMARY_TITLE, assertCentralRank, attachmentKeys, audit, backfillCourseUrls, ensureMatUrl, brandIdsFrom, blockCats, clearThemeInBlock, clearSummaryInBlock, courseDeleteImpact, courseDetail, courseRightsFor, courseSubKey, createCourse, dayOrNull, deleteR2Files, duplicateCourse, fail, isListCourse, listCourses, noteJobTitle, notifyNewContent, randomId, ranks, readJson, registrationCount, requireAdmin, requireCourseCreator, requireCourseManager, requireCourseStaff, requireLessonManager, requireSuperAdmin, toComment, updateCourse } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { adminLessonRoutes } from "./admin-lessons.ts";
 import { adminBrandSeriesRoutes } from "./admin-brands-series.ts";
@@ -209,47 +209,36 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const admin = await requireCourseManager(ctx, courseId);
       const body = await readJson<{ title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; eventDate?: unknown; kind?: unknown; isSpeaker?: unknown; isSummary?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown }>(ctx.req);
       const isList = await isListCourse(ctx, courseId);
-      const kind = body.kind === "section" ? "section" : body.kind === "material" ? "material" : "chapter";
+      const kind = body.kind === "section" ? "section" : "material"; // 單元只有教材與區塊兩種（章節已統一成教材，杜杜龍 2026-12-11；舊版 App 傳 chapter 也當教材）
       const sharer = typeof body.sharer === "string" ? body.sharer.trim().slice(0, 60) : "";
       const sharerTitle = typeof body.sharerTitle === "string" ? body.sharerTitle.trim().slice(0, 50) : "";
       const sharerRank = typeof body.sharerRank === "string" ? body.sharerRank.trim().slice(0, 40) : "";
       await assertCentralRank(ctx, sharerRank);
       if (sharerTitle) await noteJobTitle(ctx, sharerTitle);
       if (sharerTitle && sharer) { const job = import("../core/title-sync.ts").then((m) => m.syncSharerTitles(ctx, [sharer])).catch(() => undefined); if (ctx.defer) ctx.defer(job); else await job; } // 職稱彙整到會員基本資料（杜杜龍 2026-12-10）
-      const speakerNew = kind === "chapter" && body.isSpeaker === true;
-      const summaryNew = kind === "chapter" && body.isSummary === true;
+      const speakerNew = kind === "material" && body.isSpeaker === true;
+      const summaryNew = kind === "material" && body.isSummary === true;
       const title = (typeof body.title === "string" ? body.title.trim().slice(0, 120) : "") || (summaryNew ? SUMMARY_TITLE : ""); // 總結的名稱可自訂，沒填才用「總結」（杜杜龍 2026-12-09）
       if (speakerNew && summaryNew) fail(400, "summary_speaker_exclusive", "主講人與總結與銷售課程不能同時勾選");
-      if (!title) fail(400, "title_required", `請輸入${kind === "material" ? "教材" : "章節"}名稱`);
+      if (!title) fail(400, "title_required", `請輸入${kind === "material" ? "教材" : "區塊"}名稱`);
       const eventDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate);
       const course = await ctx.db.prepare("SELECT (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number }>();
       if (!course) return fail(404, "not_found", "找不到這門課程");
       const id = `${courseId}-${randomId(6)}`;
       // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
-      const full = kind !== "chapter" ? await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first<{ id: string; position: number }>() : null;
+      const full = await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first<{ id: string; position: number }>();
       const speaker = speakerNew;
-      // 套裝課程：新章節放在第一個區塊的前面（不要掉進最後一個區塊裡）。
-      let insertAt = full ? full.position : course.maxpos + 1;
-      const shift: D1PreparedStatement[] = [];
-      if (kind === "chapter" && !isList) {
-        const firstSec = await ctx.db.prepare("SELECT MIN(position) AS p FROM lessons WHERE course_id = ? AND kind = 'section'").bind(courseId).first<{ p: number | null }>();
-        if (firstSec?.p != null) {
-          insertAt = firstSec.p;
-          const rows = (await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND position >= ? ORDER BY position DESC").bind(courseId, insertAt).all<{ id: string; position: number }>()).results;
-          shift.push(...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(-r.position - 1, r.id)), ...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(r.position + 1, r.id)));
-        }
-      }
+      const insertAt = full ? full.position : course.maxpos + 1;
       const blockBrands = kind === "section" ? ((await brandIdsFrom(ctx, body)) ?? []) : []; // 區塊品牌可複選（杜杜龍 2026-12-07）
       await ctx.db.batch([
-        ...shift,
-        ...(summaryNew ? [ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND kind = 'chapter'").bind(courseId)] : []),
         ...(full ? [ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(course.maxpos + 1, full.id)] : []),
         ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind, is_speaker, is_summary, brand_id, brand_ids, categories, in_sheet) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'demo', ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, insertAt, title || "主講人", sharer, sharerRank, sharerTitle, eventDate, 0, kind, speaker ? 1 : 0, summaryNew ? 1 : 0, blockBrands[0] ?? null, blockBrands.join(","), kind === "section" ? blockCats(body.categories) : "", kind === "section" && body.inSheet === false ? 0 : 1),
-        // 新章節勾主題：取消同一個區塊其他章節的主題（杜杜龍 2026-12-10 改成每個區塊一個；要在新增之後才知道它在哪個區塊）。
-        ...(speaker && kind === "chapter" ? [clearThemeInBlock(ctx.db, courseId, id)] : []),
+        // 新教材勾主題／總結：取消同一個區塊其他教材的（每個區塊一個；要在新增之後才知道它在哪個區塊）。
+        ...(speaker ? [clearThemeInBlock(ctx.db, courseId, id)] : []),
+        ...(summaryNew ? [clearSummaryInBlock(ctx.db, courseId, id)] : []),
         audit(ctx.db, admin.sub, "lesson.create", "lesson", id, `${kind}:${title}`),
       ]);
-      if (kind !== "section") await notifyNewContent(ctx, courseId, kind === "material" ? "教材" : "章節");
+      if (kind !== "section") await notifyNewContent(ctx, courseId, "教材");
       return courseDetail(ctx, courseId);
     },
   ],
@@ -262,7 +251,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這門課程");
       if (!(await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first())) {
         const chapters = await ctx.db
-          .prepare("SELECT media_type, media_ref, duration_minutes FROM lessons WHERE course_id = ? AND kind = 'chapter' ORDER BY position")
+          .prepare("SELECT media_type, media_ref, duration_minutes FROM lessons WHERE course_id = ? AND kind <> 'section' AND is_full = 0 ORDER BY position")
           .bind(courseId)
           .all<{ media_type: MediaType; media_ref: string | null; duration_minutes: number }>();
         const withMedia = chapters.results.filter((l) => l.media_ref && l.media_type !== "demo");
@@ -313,7 +302,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const admin = await requireCourseManager(ctx, courseId);
       const body = await readJson<{ ids?: unknown }>(ctx.req);
       const given = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
-      // 章節與教材各自排序：傳進來的 ids 必須剛好是同一組（章節或教材）的全部；排好後放回這一組原本佔用的順位，另一組不動。
+      // 傳進來的 ids 必須剛好是這門課全部的教材與區塊標題（不含完整版影片）；排好後放回原本佔用的順位。
       const current = await ctx.db.prepare("SELECT id, kind, position FROM lessons WHERE course_id = ? AND is_full = 0").bind(courseId).all<{ id: string; kind: string; position: number }>();
       const byId = new Map(current.results.map((r) => [r.id, r]));
       // 連結區塊（品牌資訊卡）裡的項目屬於來源清單：它們彼此的先後順序換到來源清單（放回它們原本佔用的順位），其餘項目照一般規則。
@@ -335,9 +324,8 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       }
       if (ids.length) {
         // 套裝課程（杜杜龍 2026-11-19）：章節也可以放進區塊，所以傳進全部項目（章節、區塊、教材）時當成同一組一起排序。
-        const mixed = ids.length === current.results.length;
         // 分類區域標題（section）和教材（material）同一組一起排序。
-        const grp = (k: string | undefined) => (mixed ? "all" : k === "chapter" || k === undefined ? "chapter" : "material");
+        const grp = (_k: string | undefined) => "all"; // 教材與區塊標題同一組一起排序（章節已統一成教材，杜杜龍 2026-12-11）
         const first = byId.get(ids[0]!)!;
         const group = current.results.filter((r) => grp(r.kind) === grp(first.kind));
         if (ids.length !== group.length || new Set(ids).size !== ids.length || ids.some((i) => grp(byId.get(i)?.kind) !== grp(first.kind))) fail(400, "invalid_order", "順序不正確，請重新整理後再試");

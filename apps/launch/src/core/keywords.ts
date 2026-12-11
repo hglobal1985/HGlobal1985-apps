@@ -259,7 +259,7 @@ export function clearThemeInBlock(db: D1Database, courseId: string, id: string):
 export function clearSummaryInBlock(db: D1Database, courseId: string, id: string): D1PreparedStatement {
   return db
     .prepare(
-      "UPDATE lessons SET is_summary = 0 WHERE course_id = ?1 AND kind = 'material' AND is_summary = 1 AND id <> ?2 AND position > COALESCE((SELECT MAX(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position < (SELECT position FROM lessons WHERE id = ?2)), -1) AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position > (SELECT position FROM lessons WHERE id = ?2)), 1000000000)",
+      "UPDATE lessons SET is_summary = 0 WHERE course_id = ?1 AND kind <> 'section' AND is_summary = 1 AND id <> ?2 AND position > COALESCE((SELECT MAX(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position < (SELECT position FROM lessons WHERE id = ?2)), -1) AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ?1 AND kind = 'section' AND position > (SELECT position FROM lessons WHERE id = ?2)), 1000000000)",
     )
     .bind(courseId, id);
 }
@@ -312,8 +312,8 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     if (body.isSummary === true && body.isSpeaker === true) fail(400, "summary_speaker_exclusive", "主講人與總結與銷售課程不能同時勾選");
     if (body.isSummary === true && cur.kind === "section") fail(400, "summary_chapter_only", "區塊不能設為總結");
     if (body.isSummary === true) {
-      // 影片教材（章節）：每門課一個；其他教材：每個區塊一個（與主題相同）。
-      clearSummary.push(cur.kind === "chapter" ? ctx.db.prepare("UPDATE lessons SET is_summary = 0 WHERE course_id = ? AND kind = 'chapter' AND is_summary = 1 AND id <> ?").bind(cur.course_id, id) : clearSummaryInBlock(ctx.db, cur.course_id, id));
+      // 每個區塊一個（與主題相同；章節與教材已統一，杜杜龍 2026-12-11）。
+      clearSummary.push(clearSummaryInBlock(ctx.db, cur.course_id, id));
       if (body.isSpeaker === undefined) sets.push(["is_speaker", 0]);
     }
     sets.push(["is_summary", body.isSummary === true ? 1 : 0]);
