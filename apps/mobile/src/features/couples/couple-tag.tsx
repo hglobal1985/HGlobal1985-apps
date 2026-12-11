@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
 import { api, type Couple, type CouplesPage } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
-import { space } from "@/theme/tokens";
-import { Icon } from "@/ui";
+import { OutlinePill } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /** 找這個人所在的那一對夫妻：會員用會員編號比對，上台者（未註冊）用名字比對。 */
@@ -48,17 +46,5 @@ export function CoupleTag({ name, memberId }: { name: string; memberId?: string 
       flashText((e as Error).message);
     }
   };
-  return (
-    <Pressable onPress={() => void unbind()} accessibilityRole="button" accessibilityLabel={`與 ${hit.partner} 綁定夫妻，點一下解除`} style={[styles.tag, { borderColor: c.accentText }]}>
-      <Icon name="heart-outline" size={18} color={c.accentText} />
-      <Text style={{ fontSize: 13, fontWeight: "800", color: c.accentText, flexShrink: 1 }} numberOfLines={1}>
-        與 {hit.partner} 綁定夫妻
-      </Text>
-      <Icon name="close-circle" size={18} color={c.danger} />
-    </Pressable>
-  );
+  return <OutlinePill icon="heart-outline" text={`與 ${hit.partner} 綁定夫妻`} tone="accent" trailIcon="close-circle" trailColor={c.danger} onPress={() => void unbind()} label={`與 ${hit.partner} 綁定夫妻，點一下解除`} />;
 }
-
-const styles = StyleSheet.create({
-  tag: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 36, maxWidth: "100%", marginBottom: space.sm },
-});

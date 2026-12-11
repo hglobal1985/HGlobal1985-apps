@@ -9,7 +9,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Icon } from "@/ui";
+import { AppText, Button, Icon, OutlinePill, PillRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 
@@ -552,17 +552,10 @@ const STATUS_INFO: Record<MemberStatus, { icon: string; text: string; tone: "acc
   bound: { icon: "link-outline", text: "已註冊・已綁定上台者", tone: "accent" },
   guest: { icon: "person-outline", text: "非會員（上台者）", tone: "muted" },
 };
-/** 面板上方的身分標示：圖示＋文字（只有超級管理員打開的代填／預設資料面板會傳；會員自己的面板不顯示）。 */
+/** 面板上方的身分標示：圖示＋文字（只有超級管理員打開的代填／預設資料面板會傳；會員自己的面板不顯示）。用共用 OutlinePill。 */
 export function MemberStatusTag({ status }: { status: MemberStatus }) {
-  const { c } = useTheme();
   const info = STATUS_INFO[status];
-  const color = info.tone === "accent" ? c.accentText : info.tone === "info" ? c.text : c.textMuted;
-  return (
-    <View accessibilityRole="text" accessibilityLabel={`身分：${info.text}`} style={[styles.status, { borderColor: color }]}>
-      <Icon name={info.icon as never} size={18} color={color} />
-      <Text style={{ fontSize: 13, fontWeight: "800", color }}>{info.text}</Text>
-    </View>
-  );
+  return <OutlinePill keep icon={info.icon} text={info.text} tone={info.tone === "info" ? "text" : info.tone} label={`身分：${info.text}`} />;
 }
 
 /** couple：要查夫妻綁定的人（只有超級管理員打開、有身分標示時才查；杜杜龍 2026-12-11：膠囊旁顯示「與誰綁定夫妻」，點了解除）。 */
@@ -570,10 +563,10 @@ export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, 
   return (
     <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
       {status ? (
-        <View style={styles.statusRow}>
+        <PillRow style={styles.statusRow}>
           <MemberStatusTag status={status} />
           {couple ? <CoupleTag name={couple.name} memberId={couple.memberId} /> : null}
-        </View>
+        </PillRow>
       ) : null}
       <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
     </EditSheet>
@@ -589,8 +582,7 @@ function nickFs(t: string, w: number): number {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
-  status: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 28, marginBottom: space.sm },
-  statusRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: -space.sm },
+  statusRow: { marginTop: -space.sm, marginBottom: space.sm },
   col: { flex: 1, minWidth: 0, gap: space.sm },
   // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
   colLeft: { flex: 4 },
