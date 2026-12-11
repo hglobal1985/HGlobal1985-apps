@@ -150,6 +150,7 @@ function AppStack() {
             <Stack.Screen name="admin/storage" options={{ title: "儲存空間管理" }} />
             <Stack.Screen name="admin/locker-stats" options={{ title: "會員空間統計" }} />
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
+            <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="orders/[id]" options={{ title: "報名明細" }} />
