@@ -1,6 +1,6 @@
 import { albumKey } from "@/lib/album-open";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
@@ -12,7 +12,7 @@ import { openCenterAlbum } from "./center-album-link";
 import { EdmLightbox } from "./edm-viewer";
 
 /**
- * 中心每月課表（杜杜龍 2026-11-21 選方案 A）：中心頁封面與廣播公告下方的課表卡（沒有標題）——縮圖、最近幾個月的月份小鈕（同一列最右邊是「歷年課表」進入鈕）；
+ * 中心每月課表（杜杜龍 2026-12-11 從五款設計選方案 A「左右切換月份」，取代 2026-11-21 的月份小鈕版）：中心頁封面與廣播公告下方的課表卡——中間大字月份、左右箭頭換月份、課表圖、淡綠地址條（導航）、「看歷年課表 ›」；
  * 點圖用照片放大視窗（下載、分享、雙指縮放）。沒有任何課表時整張卡不顯示。資料公開（訪客也看得到）。
  * 上傳在中心頁「編輯」面板的「課表管理」（features/admin/center-schedule-editor.web.tsx）。
  */
@@ -44,38 +44,39 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
     Image.getSize(src, (w, h) => (w > 0 && h > 0 ? setRatio((r) => ({ ...r, [src]: w / h })) : undefined), () => undefined);
   }, [src, ratio]);
   if (!sel) return null;
-  const chipLabel = (ym: string) => (ym.slice(0, 4) === now.slice(0, 4) ? `${Number(ym.slice(5))}月` : `${ym.slice(0, 4)}/${Number(ym.slice(5))}`);
+  // 方案 A（杜杜龍 2026-12-11 從五款挑選）：中間大字月份、左右箭頭換月份（左＝更早、右＝較新；items 由新到舊），
+  // 下面課表圖（依原比例、寬度撐滿），再下面淡綠地址條（點了開導航），最下面「看歷年課表 ›」。
+  const at = items.findIndex((x) => x.ym === sel.ym);
+  const older = items[at + 1];
+  const newer = items[at - 1];
+  const yr = Number(sel.ym.slice(0, 4));
+  const sub = sel.ym === now ? `${yr} 年・本月` : `${yr} 年`;
+  const Arrow = ({ to, dir }: { to?: { ym: string }; dir: "back" | "forward" }) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={to ? `${dir === "back" ? "上一個" : "下一個"}月：${ymLabel(to.ym)}` : dir === "back" ? "沒有更早的課表" : "沒有更新的課表"} accessibilityState={{ disabled: !to }} disabled={!to} onPress={() => to && setPicked(to.ym)} hitSlop={6} style={[styles.arrow, { backgroundColor: c.accentSoft, opacity: to ? 1 : 0.35 }]}>
+      <Icon name={dir === "back" ? "chevron-back" : "chevron-forward"} size={26} color={c.accentText} />
+    </Pressable>
+  );
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      {items.length > 1 ? (
-        // 月份小鈕在左、「歷年課表」在同一列最右邊（杜杜龍 2026-11-21）；上方不再有「本月課表」標題。
-        <View style={styles.chipRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.chips}>
-            {/* 固定只顯示最近三個月的月份鈕（杜杜龍 2026-12-09），更早的從「歷年課表 ›」看。 */}
-            {items.slice(0, 3).map((x) => {
-              const on = x.ym === sel.ym;
-              return (
-                <Pressable key={x.ym} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={ymLabel(x.ym)} onPress={() => setPicked(x.ym)} style={[styles.chip, { backgroundColor: on ? c.accent : c.surfaceMuted, borderColor: on ? c.accent : c.border }]}>
-                  <AppText variant="callout" style={{ color: on ? c.textOnAccent : c.text, fontWeight: on ? "800" : "600" }}>
-                    {chipLabel(x.ym)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          {/* 歷年課表＝跳到「課程 › 相簿 › 中心課表」這個中心的資料夾（杜杜龍 2026-12-09，取代上拉選單）；沒給中心就不顯示。 */}
-          {center ? <Pressable accessibilityRole="link" accessibilityLabel="歷年課表（到課程 › 相簿）" onPress={() => openCenterAlbum(center, "schedule")} hitSlop={8} style={styles.linkBtn}>
-            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
-              歷年課表 ›
-            </AppText>
-          </Pressable> : null}
+      <View style={styles.head}>
+        <Arrow to={older} dir="back" />
+        <View style={{ flex: 1, alignItems: "center" }}>
+          <AppText variant="title" style={{ fontWeight: "900" }} accessibilityRole="header">
+            {`${Number(sel.ym.slice(5))} 月課表`}
+          </AppText>
+          <AppText variant="caption" tone="muted">
+            {sub}
+          </AppText>
         </View>
-      ) : null}
-      {/* 地址收在課表卡最下面（杜杜龍 2026-11-21 方案二）：細線分隔、小字地址、右邊「導航 ›」與「歷年課表 ›」同樣大小；點整列開啟 Google 地圖。 */}
+        <Arrow to={newer} dir="forward" />
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      </Pressable>
       {address ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address}，開啟導航`} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => undefined)} style={[styles.addr, { borderTopColor: c.border }]}>
-          <Icon name="location" size={14} color={c.accentText} />
-          <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address}，開啟導航`} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => undefined)} style={[styles.addr, { backgroundColor: c.accentSoft }]}>
+          <Icon name="location" size={18} color={c.accentText} />
+          <AppText variant="callout" style={{ flex: 1 }}>
             {address}
           </AppText>
           <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
@@ -83,22 +84,24 @@ export function ScheduleCard({ items, title, address, center }: { items: Schedul
           </AppText>
         </Pressable>
       ) : null}
-      {/* 課表圖放最下方（杜杜龍 2026-11-23）：月份、歷年課表、地址、導航都在圖上方。 */}
-      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
-        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-      </Pressable>
-      {zoom ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, items.findIndex((x) => x.ym === sel.ym))} onClose={() => setZoom(false)} /> : null}
+      {/* 歷年課表＝跳到「課程 › 相簿 › 中心課表」這個中心的資料夾（杜杜龍 2026-12-09）；沒給中心就不顯示。 */}
+      {center ? (
+        <Pressable accessibilityRole="link" accessibilityLabel="看歷年課表（到課程 › 相簿）" onPress={() => openCenterAlbum(center, "schedule")} style={styles.linkBtn}>
+          <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
+            看歷年課表 ›
+          </AppText>
+        </Pressable>
+      ) : null}
+      {zoom ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, at)} onClose={() => setZoom(false)} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: space.sm },
-  chipRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  linkBtn: { minHeight: 44, justifyContent: "center" },
-  img: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: "hidden", backgroundColor: "#fff" },
-  chips: { gap: 6, paddingVertical: 2 },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  addr: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 2 },
-  fill: { width: "100%", height: "100%" },
+  card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.md },
+  head: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  arrow: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  img: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", backgroundColor: "#fff" },
+  addr: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10 },
+  linkBtn: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });
