@@ -2,7 +2,10 @@ import { lessonHref } from "@/lib/lesson-href";
 import { MiniWindow } from "@/ui/mini-window";
 import { getMiniPref } from "@/ui/mini-pref";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
-import { MINI_RADIUS } from "@/ui/mini-spec";
+import { MINI_CIRCLE, MINI_RADIUS } from "@/ui/mini-spec";
+import { resolveUrl } from "@/api/client";
+import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
@@ -276,7 +279,7 @@ export function PlayerLayer() {
       if (sn.switching && nextMini === "on") nextMini = "fade"; // 換章節的空檔：小視窗不顯示（聲音照常播）
       setMini((v) => (v === nextMini ? v : nextMini));
       const flNow = css.split("|")[4];
-      const live = flNow === "5" && tr?.mode !== "audio"; // 影片的小圓圖：影片本身就是圓圖畫面（不再放封面）
+      const live = flNow === "5" && bubbleShow(tr).kind === "live"; // 小圓圖三個順位（杜杜龍 2026-12-11，features/player/bubble.ts）：分享者大頭照＞教材封面＞影片本身的畫面；只有第三順位才露出影片
       setCircleLive((v) => (v === live ? v : live));
       {
         // 影片一律維持原始比例（杜杜龍 2026-12-05）：Mux 與 YouTube 同一個值（ui/stage-frame.tsx 的 STAGE_VIDEO_FIT）。
@@ -494,7 +497,12 @@ export function PlayerLayer() {
         ) : <div style={{ width: "100%", height: "100%", background: "#000" }} />}
         circleContent={
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
-            {circleLive ? null : <img src={art} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" }} />}
+            {circleLive ? null : ((b) => {
+              const spin = { width: "100%", height: "100%", animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" } as const;
+              // 小圓圖三個順位（杜杜龍 2026-12-11）：①分享者大頭照輪播 ②教材封面 ③影片畫面（上面的 circleLive）；純音檔沒有畫面＝原本的圖片
+              if (b.kind === "faces") return <div style={spin}><PersonAvatar url={b.uris[0]!} urls={b.uris} size={MINI_CIRCLE} name="分享者" /></div>;
+              return <img src={b.kind === "cover" ? resolveUrl(b.uri) : art} alt="" draggable={false} style={{ ...spin, objectFit: "cover" }} />;
+            })(bubbleShow(s.track))}
             {!s.playing ? <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)", color: "#fff", font: "700 20px sans-serif" }}>{s.loading && !s.error ? <LoadingLadybug size={30} /> : "▶"}</div> : null}
           </div>
         }

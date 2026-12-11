@@ -723,6 +723,8 @@ export const engine = {
         if (t.mode === "video" && t.playback.kind === "hls" && !t.ownArt) applySessionThumb(t);
       }
       if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
+      // 播放中才換了分享者大頭照或教材封面：小圓圖馬上跟著換（杜杜龍 2026-12-11）
+      if ((snap.track.faces ?? []).join() !== (t.faces ?? []).join() || (snap.track.cover ?? null) !== (t.cover ?? null)) emit({ track: { ...snap.track, faces: t.faces, cover: t.cover } });
       return true;
     }
     ++_requestSeq; // 切換影片不再詢問（杜杜龍 2026-11-25），直接換

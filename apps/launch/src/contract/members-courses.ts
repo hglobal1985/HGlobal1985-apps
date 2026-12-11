@@ -350,7 +350,7 @@ export type Lesson = {
   /** 這位分享者的人物照共幾張（每次隨機挑一張）。 */
   sharerPhotoCount?: number;
   /** 分享者大頭照（人物照或已綁定會員的頭像；杜杜龍 2026-12-09：播放清單左側的播放圖示換成它）。沒有就不給。 */
-  /** 勾了「主講」：同一門課只有一堂，課程顯示的主講人用這一堂的分享者（杜杜龍 2026-12-09）。 */ isLead?: boolean; sharerFace?: string; /** 這位分享者全部的人物照（兩張以上自動輪播，PersonAvatar）。 */ sharerFaceUrls?: string[];
+  /** 勾了「主講」：同一門課只有一堂，課程顯示的主講人用這一堂的分享者（杜杜龍 2026-12-09）。 */ isLead?: boolean; sharerFace?: string; /** 這位分享者全部的人物照（兩張以上自動輪播，PersonAvatar）。 */ sharerFaceUrls?: string[]; /** 多位分享者時，所有分享者的全部人物照（迷你播放器小圓圖輪播用，杜杜龍 2026-12-11）。 */ sharerAllFaces?: string[];
   posterUrl?: string | null;
   /** 影片「縮圖」用的畫面秒數（管理者在剪輯時間軸指定；沒有＝起始時間，起始時間也沒有＝第 20 秒）。 */
   thumbSecond?: number;

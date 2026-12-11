@@ -108,6 +108,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/thumb-badges", title: "縮圖符號", kind: "open", base: [], api: ["GET /admin/thumb-badges"], shared: ["WRITE /admin/thumb-badges"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
   { route: "admin/cover-rules", title: "影片封面規則", kind: "open", base: [], api: ["/admin/cover-rules"] },
+  { route: "admin/mini-bubble-rules", title: "小圓圖規則", kind: "open", base: [], api: [] },
   { route: "admin/list-cover-bgs", title: "清單封面底圖", kind: "open", base: [], api: ["/admin/list-cover-bgs*"] },
   { route: "admin/thumbnails", title: "Cloudflare即時縮圖", kind: "open", base: [], api: ["/admin/thumb/*"], config: ["app.thumb"] },
   // 分類與網址

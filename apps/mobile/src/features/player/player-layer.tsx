@@ -12,6 +12,8 @@ import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { notePipStarted } from "./pip-help-store";
 import { PipHelp, useNativePipHelp } from "./pip-help";
+import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { bubbleShow } from "./bubble";
 
 const MARGIN = 8;
 const BAR = 64; // 底部分頁列大約高度
@@ -91,14 +93,17 @@ function MiniLayer() {
   placeRef.current = place;
 
   const isAudio = t?.mode === "audio";
-  const p = windowed && !isAudio ? engine.player() : null;
+  const bubble = bubbleShow(t); // 小圓圖三個順位（杜杜龍 2026-12-11，bubble.ts）：分享者大頭照＞教材封面＞影片本身的畫面
+  const p = (windowed || (circle && bubble.kind === "live")) && !isAudio ? engine.player() : null;
   if (!circle && !(windowed && (p || isAudio))) return null;
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   const art = s.artworkUrl ? { uri: resolveUrl(s.artworkUrl) } : require("../../../assets/icon.png");
   if (circle)
     return (
       <Animated.View style={[styles.circle, { transform: pan.getTranslateTransform() }]} {...responder.panHandlers} accessibilityLabel="恢復迷你播放器（可按住拖曳移動）" accessibilityRole="button">
-        <Animated.Image source={art} style={[styles.art, s.playing ? { transform: [{ rotate }] } : null]} />
+        <Animated.View style={[styles.art, { overflow: "hidden", borderRadius: (CIRCLE - 9) / 2 }, s.playing ? { transform: [{ rotate }] } : null]}>
+          {bubble.kind === "faces" ? <PersonAvatar url={bubble.uris[0]!} urls={bubble.uris} size={CIRCLE - 9} name="分享者" /> : bubble.kind === "live" && p ? <VideoView player={p} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="cover" /> : <Image source={bubble.kind === "cover" ? { uri: resolveUrl(bubble.uri) } : art} style={styles.art} />}
+        </Animated.View>
         {!s.playing ? (
           <View style={styles.dim} pointerEvents="none">
             <Ionicons name="play" size={22} color="#fff" />

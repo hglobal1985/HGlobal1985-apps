@@ -72,6 +72,7 @@
 - （杜杜龍 2026-12-04）時間軸預覽視窗（`range-preview.web.tsx`）支援 YouTube、音檔、Mux（hls.js，網址向 /courses/:cid/lessons/:lid/playback 取）；新增影音來源要在預覽也支援，功能要和原模組一模一樣。
 - （杜杜龍 2026-12-04）影片縮成小視窗後，播放中的控制列（PlayerControls）也要跟著隱藏：LessonStage 用 CollapseFollow 包住（至尊／超派共用）。
 - （杜杜龍 2026-12-04）影片的最小化小圓圖：圓圈裡直接顯示影片即時畫面並 360 度旋轉（播放才轉）；純音檔的小圓圖仍用封面圖旋轉。位置在 player-layer.web.tsx（circleLive）。
+- **小圓圖三個順位（杜杜龍 2026-12-11，取代上一條「影片一律顯示即時畫面」）**：迷你播放器縮成圓形小圓圖時，①分享者大頭照輪播（一位分享者＝他全部的照片；多位＝所有分享者的全部照片，依教材名單順序；後端 `allSharerFaces` 給 `Lesson.sharerAllFaces`，只有一位時用 `sharerFaceUrls`）②都沒有大頭照＝教材自己上傳的封面（`posterUrl` 或非自動的 `coverUrl`；不含自動截圖與課程 EDM）③都沒有＝影片本身播放中的畫面（純音檔＝原本的圖片）。判斷只寫在 `features/player/bubble.ts`（`bubbleShow`、`BUBBLE_RULES`），網頁版 `player-layer.web.tsx`、App 版 `player-layer.tsx` 都用它；播放中照片／封面改了 `engine.web.ts` 會馬上換。輪播用 `PersonAvatar`（秒數照「APP 數值設定 › 人物封面照」），整個圓圈播放時照舊旋轉。設定 › 圖片與外觀 ›「小圓圖規則」（`admin/mini-bubble-rules`，超級管理員，只能看）直接顯示 `BUBBLE_RULES`，改規則這頁自動跟著變。
 - （杜杜龍 2026-12-04）區塊名稱可自訂換行：輸入框為多行，存檔時換行最多一行、去掉換行前後空白；伺服器本來就保留名稱中間的換行（只修剪頭尾）。
 - （杜杜龍 2026-12-04 更正）區塊名稱的換行只用在封面文字：資料庫保留換行，伺服器輸出的 title 一律單行（flatTitle），含換行時另給 coverTitle 供封面文字與編輯面板使用；新增顯示區塊名稱的地方請用 title，不要用 coverTitle。
 - （杜杜龍 2026-12-04）Mux 裁切時間軸總長＝預覽影片讀到的整支影片長度（onDuration → videoLen），不是這一段的分鐘數；「到影片結尾」也用它。有開始／結束時間時顯示「清除開始／結束（回到整支影片）」。

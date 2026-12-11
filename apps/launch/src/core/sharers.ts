@@ -270,6 +270,19 @@ export function pickSharerFace(people: { name: string }[], faces: Map<string, Sh
   return { sharerFace: urls[0]!, ...(urls.length > 1 ? { sharerFaceUrls: urls } : {}) };
 }
 
+/**
+ * 迷你播放器小圓圖的大頭照（杜杜龍 2026-12-11）：多位分享者時，**所有分享者的全部人物照**依名單順序串起來輪播
+ * （播放清單圖示仍是每人一張，`pickSharerFace`）。只有一位分享者、或串起來和每人一張一樣時不回傳（前端直接用 sharerFaceUrls）。
+ */
+export function allSharerFaces(people: { name: string }[], faces: Map<string, SharerFace>): { sharerAllFaces: string[] } | undefined {
+  const named = people.map((p) => (p.name ?? "").trim()).filter(Boolean);
+  if (named.length < 2) return undefined;
+  const found = named.map((n) => faces.get(nameKey(n))).filter((f): f is SharerFace => !!f);
+  const all = [...new Set(found.flatMap((f) => (f.urls.length ? f.urls : [f.url])))];
+  const each = new Set(found.map((f) => f.url));
+  return all.length > each.size ? { sharerAllFaces: all } : undefined;
+}
+
 /** 非會員上台者的預設基本資料（杜杜龍 2026-12-10，sharer_defaults）。欄位名稱和前端會員資料共用模組（MemberVals）一致。 */
 export type SharerDefaults = { legal: string; title: string; rank: string; system: string; center: string; plat: string; diam: string; amg: string; join: string; nonAmway: boolean };
 export const SHARER_DEFAULT_KEYS = ["legal", "title", "rank", "system", "center", "plat", "diam", "amg", "join"] as const;
