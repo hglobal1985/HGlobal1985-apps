@@ -513,5 +513,5 @@ function ElderHomeworkCard() {
 /** 第五大分類「相簿」卡（杜杜龍 2026-11-25）：與四個分類同款，點開前往相簿專區（/albums）。 */
 function ElderAlbumCard() {
   const { data } = useApi<AlbumsResponse>("/albums");
-  return <ElderZoneCard zone={ELDER_ALBUM_ZONE} count={data?.total ?? 0} onPress={() => router.push("/album")} />;
+  return <ElderZoneCard zone={ELDER_ALBUM_ZONE} count={data?.total ?? 0} onPress={() => router.push("/finder")} />;
 }

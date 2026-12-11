@@ -16,7 +16,7 @@ export function openCenterAlbum(center: string, scope: CenterAlbumScope): void {
   const folder = scope === "schedule" ? `schedule:${centerKeyOf(center)}` : `center:${centerKeyOf(center)}:${scope}`;
   saveAlbumPos({ group: scope, folder, photo: null, mode: "library" });
   setAlbumDirect(folder);
-  router.push("/album");
+  router.push("/finder");
 }
 
 /** 「完整版 ›」文字連結（中心頁 EDM／相簿分頁搜尋列右邊）：樣式與課表卡的「歷年課表 ›」一致。 */

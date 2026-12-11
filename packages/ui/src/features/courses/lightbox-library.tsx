@@ -376,7 +376,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   useEffect(() => {
     // 網址列顯示目前這一層的網址（導覽套件記的仍是 /album，見 lib/url-alias.ts）；還原上次位置完成前不動。
     if (!ready || !data || busy || herePath === null) return;
-    if (typeof window !== "undefined" && window.location?.pathname?.startsWith("/album")) showUrlAlias(albumUrl(herePath));
+    if (typeof window !== "undefined" && window.location?.pathname?.startsWith("/finder")) showUrlAlias(albumUrl(herePath));
   }, [ready, !!data, busy, herePath]); // eslint-disable-line react-hooks/exhaustive-deps
   const [urlSheet, setUrlSheet] = useState(false);
   const showSettings = admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" && view?.folder.kind !== "locker";
