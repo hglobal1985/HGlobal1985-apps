@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, type AssistGroup, type AssistGroupsPage, type AssistGroupType, type AssistHelper, type AssistScope, type AssistScopeType, type StaffMember, type StaffSearch } from "@/api/client";
+import { api, type AssistGroup, type AssistGroupsPage, type AssistGroupType, type AssistHelper, type AssistScope, type AssistScopeType } from "@/api/client";
 import { SCOPE_LABEL, scopeText } from "@/features/assist/assist-parts";
 import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -10,10 +10,10 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, EmptyState, Field, Icon, LoadingLadybug, LoadingView, NoticeBox, Screen, Select } from "@/ui";
-import { BottomSheet } from "@/ui/bottom-sheet";
 import { Check } from "@/ui/check";
 import { flashText } from "@/ui/flash-notice";
 import { SegmentTabs } from "@/ui/segment-tabs";
+import { MemberPicker } from "@/features/assist/member-picker";
 
 const GROUP_TYPES: AssistGroupType[] = ["center", "upline_diamond", "upline_platinum", "after_meeting_group"];
 type Person = { memberId: string; name: string; legalName?: string; avatarUrl?: string | null; center?: string };
@@ -337,48 +337,6 @@ function GroupPick({ type: gtype, value, onChange, onAdd }: { type: AssistGroupT
 }
 
 /** 選一位會員：一打開就列出最新加入的會員，輸入姓名即時搜尋（用會員職務指派的查人，超級管理員才有）。 */
-function MemberPicker({ title, onClose, onPick }: { title: string; onClose: () => void; onPick: (p: Person) => void }) {
-  const { c } = useTheme();
-  const [q, setQ] = useState("");
-  const [list, setList] = useState<StaffMember[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    const t = setTimeout(() => {
-      api<StaffSearch>("GET", q.trim() ? `/staff-roles?q=${encodeURIComponent(q.trim().slice(0, 30))}` : "/staff-roles?scope=all&order=newest")
-        .then((r) => alive && (setList(r.members), setError(null)))
-        .catch((e: Error) => alive && setError(e.message))
-        .finally(() => alive && setLoading(false));
-    }, q.trim() ? 400 : 0);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
-  }, [q]);
-  return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="headline">{title}</AppText>
-      <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
-      </View>
-      {error ? <NoticeBox tone="danger" text={error} /> : null}
-      {loading ? <LoadingLadybug /> : null}
-      <View style={{ gap: space.xs }}>
-        {list.map((m) => (
-          <Pressable key={m.memberId} accessibilityRole="button" accessibilityLabel={`選擇${m.legalName || m.name}`} onPress={() => onPick(m)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-            <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} />
-          </Pressable>
-        ))}
-      </View>
-      {!loading && !list.length && !error ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-    </BottomSheet>
-  );
-}
-
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, padding: space.md, borderWidth: 1, borderRadius: radius.md },
   group: { gap: space.xs, padding: space.md, borderWidth: 2, borderRadius: radius.md },

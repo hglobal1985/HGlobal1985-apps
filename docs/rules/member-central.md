@@ -388,3 +388,10 @@
   - 後端轉接 `routes/assist.ts` 的 `/assist/couples`（GET／POST／PATCH／DELETE，用會員 Token 呼叫中央 `/v1/eligibility/assist/couples`）；中央錯誤（already_in_couple、duplicate_display、display_too_long、same_person、404）由 `coupleDeny` 轉成中文。
   - 關聯詞：`centralSuggest` 依 field-definitions 的 `couple_mode` 帶 `&couple=`（`coupleModeOf`），不寫死。儲存後畫面一律用中央回傳的值，App 不自己把名字轉成夫妻。
   - 行動大學自己存的上手名字（非會員上台者預設資料 `sharer_defaults`）讀寫時用服務 Token `GET /v1/couples/resolve?name=` 轉換（`applyCoupleRules`：plat、diam 強制；amg 只有本來就是兩人時才轉），結果快取 10 分鐘。顯示會員的上手照舊用 members/lookup。
+
+## 夫妻獎銜同步（串接指令 2026-12-11.3、檢查清單 70；杜杜龍 2026-12-11）
+- **夫妻的獎銜永遠相同，全部由中央執行**：本人改、窗口代改、超級管理員改、審核通過，中央都在同一次寫入把配偶一起改。行動大學**不做任何同步邏輯、不存副本**。
+- 顯示「與配偶同步」：中央回 `award_synced_with`（配偶 id 或名字，沒有是 null）。本人會員資料（`centralProfileView` 的 `awardSyncedWith`→`profile-prompt.tsx` 獎銜標籤）、代填面板（`toAssistMember`→`assist-edit.tsx` 的 `tags.rank`）都在獎銜旁顯示；審核清單（`central-reviews.tsx`）有值時寫「夫妻二人同步」。
+- 存檔後更新畫面：寫入回應的 `updated_members`（含配偶）一律交給 `forgetUpdated()`（`central-profile.ts`）清掉記憶體快取，畫面重讀就拿到中央的新值；適用本人存欄位（`centralWriteField`）、代改（`PUT /assist/member/:id`、`orders.ts` 的會員資料修改，回傳 `updatedMembers`）、審核決定（`centralDecide`）、夫妻新增／修改。
+- 夫妻管理（`app/admin/couples.tsx`）：名單顯示夫妻共同獎銜 `rank`；新增或連結會員時中央回 409 `award_mismatch`，後端轉成 `{ ok: false, awardMismatch }`（不當錯誤），畫面跳出上拉面板 `AwardPick` 列出兩人獎銜＋「用較高的」，選完帶 `award`（代碼或 `"higher"`）重送；選錯回 422 顯示「選的獎銜不在清單內」。配偶之後才註冊：修改面板按「已經註冊了：連結會員」用共用的 `features/assist/member-picker.tsx` 選會員，PATCH 帶 `aMemberId`／`bMemberId`；那一方已連結會回「這一方已經連結會員」。
+- 配偶被連帶改獎銜：中央的 `member.profile_changed` 事件原因是 `couple_sync` 時，通知標題寫「獎銜已與配偶同步」（不寫成申請結果）。

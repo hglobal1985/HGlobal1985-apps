@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：報名與審核：報名紀錄、審核群組、審核邀請、職務（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG } from "../contract.ts";
-import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, prefetchMemberFields, centerMembers, centralDecide, centralReviews, staffAssign, staffSearch, mayManageStaff, mayReview, centerKey, rankOptions } from "../central.ts";
+import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, prefetchMemberFields, centerMembers, centralDecide, forgetUpdated, centralReviews, staffAssign, staffSearch, mayManageStaff, mayReview, centerKey, rankOptions } from "../central.ts";
 import { callCentral } from "../central-base.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, reconcileCsv, reconcileMark, reconcileReport, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, reportPayment, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
@@ -141,7 +141,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       }
       if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的欄位");
       const res = await callCentral(s.token, `/v1/eligibility/members/${encodeURIComponent(memberId!)}/profile`, { method: "PUT", body: JSON.stringify(out) });
-      if (res?.ok) return { ok: true };
+      if (res?.ok) return { ok: true, updatedMembers: forgetUpdated(((await res.json().catch(() => null)) as { updated_members?: unknown } | null)?.updated_members) };
       const status = res?.status ?? 503;
       const eb = (await res?.json().catch(() => null)) as { error?: { details?: { reason?: string } } } | null;
       const reason = eb?.error?.details?.reason;

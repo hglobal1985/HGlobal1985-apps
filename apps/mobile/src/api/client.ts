@@ -108,6 +108,8 @@ export type {
   StaffSearch,
   AssistGroup,
   Couple,
+  CoupleAwardMismatch,
+  CoupleSaveResult,
   CouplesPage,
   AssistGroupsPage,
   AssistGroupType,

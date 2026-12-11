@@ -94,7 +94,7 @@ export type AssistGroupType = Exclude<AssistScopeType, "member">;
 export type AssistScope = { type: AssistScopeType; value: string; source: "assigned" | "auto"; label: string };
 export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[] };
 /** 窗口看得到的會員基本資料（沒有信箱、電話、會員編號；沒開 Amway 專區的會員 Amway 欄位是空的）。只即時回給窗口本人，不保存。 */
-export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[]; /** 職務名稱（審核員、會長…；中央有提供才有）。 */ roles: string[] };
+export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[]; /** 職務名稱（審核員、會長…；中央有提供才有）。 */ roles: string[]; /** 夫妻獎銜同步（串接指令 2026-12-11.3）：配偶的會員 id 或名字；沒有夫妻是 null。 */ awardSyncedWith?: string | null };
 export type AssistMembersPage = { members: AssistMember[]; next: string | null };
 /** 我負責的會員「全部」（表格排序與篩選用；不設上限，杜杜龍 2026-12-07）：每次最多讀 1000 位，next 有值＝還有，畫面帶 cursor 接著讀到讀完。rankOptions 只有第一批有。 */
 export type AssistMembersAll = { members: AssistMember[]; next: string | null; rankOptions: { value: string; label: string }[] };
@@ -248,6 +248,8 @@ export type ProfileForm = {
   /** join_date＝加入日期（"YYYY-MM-DD"，空字串＝沒填；串接指令 2026-12-07.3）；中央舊版沒有這欄時畫面當空白。 */
   fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group", { value: string; pending: string | null; status: string }> & { join_date?: { value: string; pending: string | null; status: string } };
   rankOptions: { value: string; label: string }[];
+  /** 夫妻獎銜同步（串接指令 2026-12-11.3）：有值就在獎銜旁顯示「與配偶同步」。 */
+  awardSyncedWith?: string | null;
   /** 中央提供的自訂系統提醒詞與提醒範本（{word} 換成命中的詞）；讀不到就沒有，畫面不顯示提醒。 */
   /** 會後會小組白金領導人的欄位名稱（中央 field-definitions 的 label）。 */
   amgLabel?: string;

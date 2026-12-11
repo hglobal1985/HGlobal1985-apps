@@ -1,6 +1,7 @@
 /** 中央會員串接：中央審核佇列（獎銜、中心申請）與職務指派（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import type { CentralReviews, StaffMember, StaffRole, StaffSearch } from "./contract.ts";
 import { callCentral } from "./central-base.ts";
+import { forgetUpdated } from "./central-profile.ts";
 
 /**
  * 中央的「獎銜、中心」新申請審核佇列（GET /v1/eligibility/reviews，杜杜龍 2026-11-17）：用會員本人的 Token 即時讀取，
@@ -63,6 +64,8 @@ export async function centralDecide(token: string, id: string, decision: "approv
   forgetLists(token);
   const res = await callCentral(token, `/v1/eligibility/reviews/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify(value === undefined ? { decision } : { decision, value }) });
   const body = res ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
+  // 夫妻獎銜同步（2026-12-11.3）：通過後連配偶一起改，清掉所有被改到的會員快取。
+  if (res?.ok) forgetUpdated(body?.updated_members);
   return { status: res?.status ?? 503, body };
 }
 

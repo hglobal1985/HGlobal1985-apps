@@ -19,6 +19,8 @@ import { MemberEditSheet, MemberFields, memberMissing, type MemberKey, type Memb
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
+  /** 夫妻獎銜同步（2026-12-11.3）：有值就在獎銜旁顯示「與配偶同步」。 */
+  awardSyncedWith?: string | null;
   /** 會後會小組白金領導人的欄位名稱（中央 field-definitions 的 label，串接指令 2026-12-08.2）。 */
   amgLabel?: string;
   legalName: string;
@@ -350,7 +352,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     amgLabel: data?.amgLabel ?? "會後會小組白金領導人",
     showAmway: amway,
     bad: showBad ? (missing.map((k) => MV_OF[k]).filter(Boolean) as MemberKey[]) : [],
-    tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
+    tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)) ?? (data?.awardSyncedWith ? "與配偶同步" : undefined), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
     sysWarn: sysWords,
     readOnly,
     stack,

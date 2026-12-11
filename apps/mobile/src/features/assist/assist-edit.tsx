@@ -82,6 +82,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
       rankOptions={ranks}
       amway={{ nonAmway: false }}
       bad={showBad ? missing : []}
+      tags={member.awardSyncedWith ? { rank: "與配偶同步" } : undefined}
     />
   );
 }

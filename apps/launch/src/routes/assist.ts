@@ -4,8 +4,8 @@
  */
 import type { AssistGroupsPage, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
 import { UPGRADING_MSG } from "../contract.ts";
-import type { Couple, CouplePerson, CouplesPage } from "../contract.ts";
-import { ASSIST_GROUP_TYPES, assistCall, assistError, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
+import type { Couple, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
+import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
 import { fail, readJson, requireMember } from "../api-core.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
@@ -162,7 +162,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的欄位");
       const r = await assistCall(s.token, `members/${encodeURIComponent(memberId!)}/profile`, { method: "PUT", body: JSON.stringify(out) });
       if (r.status !== 200) return deny(r, "你沒有權限修改這位會員（窗口只能改自己負責範圍內的會員，也不能改自己）");
-      return { ok: true, changed: Array.isArray(r.body?.changed) ? r.body.changed : [] };
+      return { ok: true, changed: Array.isArray(r.body?.changed) ? r.body.changed : [], updatedMembers: forgetUpdated(r.body?.updated_members) };
     },
   ],
   [
@@ -263,7 +263,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples$/,
     async (ctx) => {
       const s = central(ctx);
-      const b = await readJson<{ a?: unknown; b?: unknown; first?: unknown; shortName?: unknown }>(ctx.req);
+      const b = await readJson<{ a?: unknown; b?: unknown; first?: unknown; shortName?: unknown; award?: unknown }>(ctx.req);
       const person = (x: unknown, who: string) => {
         const o = (x ?? {}) as { name?: unknown; memberId?: unknown };
         const name = typeof o.name === "string" ? o.name.trim() : "";
@@ -272,10 +272,13 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         if ([...name].length > 50) return fail(422, "invalid_field", `${who}的名字最多 50 個字`);
         return { ...(name ? { name } : {}), ...(memberId ? { member_id: memberId } : {}) };
       };
-      const body = { a: person(b.a, "第一位"), b: person(b.b, "第二位"), first: b.first === "b" ? "b" : "a", ...(typeof b.shortName === "string" && b.shortName.trim() ? { short_name: b.shortName.trim().slice(0, 50) } : {}) };
+      const body = { a: person(b.a, "第一位"), b: person(b.b, "第二位"), first: b.first === "b" ? "b" : "a", ...(typeof b.shortName === "string" && b.shortName.trim() ? { short_name: b.shortName.trim().slice(0, 50) } : {}), ...awardOf(b.award) };
       const r = await assistCall(s.token, "assist/couples", { method: "POST", body: JSON.stringify(body) });
+      const mm = awardMismatch(r);
+      if (mm) return mm;
       if (r.status !== 200 && r.status !== 201) return coupleDeny(r);
-      return { ok: true, couple: toCouple(r.body ?? {}) };
+      forgetUpdated(r.body?.updated_members);
+      return { ok: true, couple: toCouple(r.body ?? {}) } satisfies CoupleSaveResult;
     },
   ],
   [
@@ -283,7 +286,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples\/([^/]+)$/,
     async (ctx, m) => {
       const s = central(ctx);
-      const b = await readJson<{ first?: unknown; shortName?: unknown; aName?: unknown; bName?: unknown }>(ctx.req);
+      const b = await readJson<{ first?: unknown; shortName?: unknown; aName?: unknown; bName?: unknown; aMemberId?: unknown; bMemberId?: unknown; award?: unknown }>(ctx.req);
       const out: Record<string, unknown> = {};
       if (b.first === "a" || b.first === "b") out.first = b.first;
       if (b.shortName === null || typeof b.shortName === "string") out.short_name = typeof b.shortName === "string" && b.shortName.trim() ? b.shortName.trim().slice(0, 50) : null;
@@ -292,10 +295,17 @@ export const assistRoutes: [string, RegExp, Handler][] = [
           if (!v.trim() || [...v.trim()].length > 50) return fail(422, "invalid_field", "名字不可空白，最多 50 個字");
           out[k] = { name: v.trim() };
         }
+      // 配偶之後才註冊（2026-12-11.3）：把會員連結到還沒有帳號的那一方；名字沒給就用會員的顯示名稱。
+      for (const [k, v] of [["a", b.aMemberId], ["b", b.bMemberId]] as const)
+        if (typeof v === "string" && /^[\w.-]{1,80}$/.test(v)) out[k] = { ...((out[k] as object) ?? {}), member_id: v };
       if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的內容");
+      Object.assign(out, awardOf(b.award));
       const r = await assistCall(s.token, `assist/couples/${encodeURIComponent(m![1]!)}`, { method: "PATCH", body: JSON.stringify(out) });
+      const mm = awardMismatch(r);
+      if (mm) return mm;
       if (r.status !== 200) return coupleDeny(r);
-      return { ok: true, couple: toCouple(r.body ?? {}) };
+      forgetUpdated(r.body?.updated_members);
+      return { ok: true, couple: toCouple(r.body ?? {}) } satisfies CoupleSaveResult;
     },
   ],
   [
@@ -317,8 +327,17 @@ function toCouple(x: Record<string, unknown>): Couple | null {
     return { name: typeof o.name === "string" ? o.name : "", memberId: typeof o.member_id === "string" && o.member_id ? o.member_id : null };
   };
   if (typeof x.couple_id !== "string" || typeof x.display !== "string") return null;
-  return { id: x.couple_id, a: p(x.a), b: p(x.b), first: x.first === "b" ? "b" : "a", shortName: typeof x.short_name === "string" && x.short_name ? x.short_name : null, display: x.display, source: x.source === "member_number" ? "member_number" : "manual", updatedAt: typeof x.updated_at === "string" ? x.updated_at : null };
+  return { id: x.couple_id, a: p(x.a), b: p(x.b), first: x.first === "b" ? "b" : "a", shortName: typeof x.short_name === "string" && x.short_name ? x.short_name : null, display: x.display, source: x.source === "member_number" ? "member_number" : "manual", updatedAt: typeof x.updated_at === "string" ? x.updated_at : null, rank: typeof x.rank === "string" && x.rank ? x.rank : null, rankLabel: typeof x.rank_label === "string" && x.rank_label ? x.rank_label : typeof x.rank === "string" && x.rank ? x.rank : null };
 }
+/** 兩人獎銜不同（409 award_mismatch，串接指令 2026-12-11.3）：轉成畫面要的格式，讓超級管理員選一個再帶 award 重送。 */
+function awardMismatch(r: AssistResult): CoupleSaveResult | null {
+  if (r.status !== 409 || assistError(r).code !== "award_mismatch") return null;
+  const d = ((r.body?.error ?? {}) as { details?: { members?: unknown; couple_rank?: unknown; couple_rank_label?: unknown } }).details ?? {};
+  const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const members = (Array.isArray(d.members) ? d.members : []).map((m) => { const o = (m ?? {}) as Record<string, unknown>; return { memberId: s(o.member_id) ?? "", rank: s(o.rank), rankLabel: s(o.rank_label) ?? s(o.rank) ?? "（沒有獎銜）" }; });
+  return { ok: false, awardMismatch: { members, coupleRank: s(d.couple_rank), coupleRankLabel: s(d.couple_rank_label) ?? s(d.couple_rank) } };
+}
+const awardOf = (v: unknown) => (typeof v === "string" && /^[\w.-]{1,40}$/.test(v) ? { award: v } : {});
 /** 夫妻管理的錯誤：中央的代碼換成杜杜龍看得懂的中文。 */
 function coupleDeny(r: AssistResult): never {
   const e = assistError(r);
@@ -328,6 +347,8 @@ function coupleDeny(r: AssistResult): never {
   if (r.status === 409 && e.code === "duplicate_display") return fail(409, "duplicate_display", "顯示文字和另一對夫妻相同，請改簡稱或名字");
   if (r.status === 422) {
     if (e.reason === "display_too_long") return fail(422, "display_too_long", "兩人名字合起來超過 50 個字，請填「簡稱」");
+    if (e.code === "already_linked" || e.reason === "already_linked") return fail(422, "already_linked", "這一方已經連結會員");
+    if (d.field_key === "award") return fail(422, "invalid_field", "選的獎銜不在會員中心的清單內，請重新選擇");
     if (e.reason === "same_person") return fail(422, "same_person", "兩位是同一個人，請重新選擇");
     const fk = typeof d.field_key === "string" ? d.field_key : "";
     return fail(422, "invalid_field", fk.startsWith("a.") ? "第一位的名字不正確（不可空白，最多 50 個字）" : fk.startsWith("b.") ? "第二位的名字不正確（不可空白，最多 50 個字）" : e.message || "會員中心不接受這些內容");
