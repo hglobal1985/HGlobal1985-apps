@@ -70,7 +70,14 @@ export function normalizeCenterTabs(v: unknown): CenterTabSetting[] {
 /** 寰宇總部中心頁不顯示的分類標籤（杜杜龍 2026-12-09「總部：隱藏課表，重播，檔案」）：總部只留 EDM、相簿；其他中心照全部共用的設定。 */
 export const HQ_HIDDEN_CENTER_TABS: readonly CenterTabKey[] = ["schedule", "list", "files"];
 /** 某個中心實際要顯示的分類標籤：共用設定裡沒隱藏的，寰宇總部再拿掉 `HQ_HIDDEN_CENTER_TABS`。超派、至尊中心頁都用這一個。 */
-export const centerTabsFor = (tabs: CenterTabSetting[], isHq: boolean): CenterTabSetting[] => tabs.filter((x) => !x.hidden && !(isHq && HQ_HIDDEN_CENTER_TABS.includes(x.key)));
+export type CenterViewTabKey = CenterTabKey | "traffic";
+export type CenterViewTab = { key: CenterViewTabKey; label: string; hidden: boolean };
+/** 寰宇總部專屬的分類標籤「交通方式」（杜杜龍 2026-12-11）：固定排第一個，內容＝地址＋停車資訊；不在共用設定裡，其他中心沒有。 */
+export const HQ_TRAFFIC_TAB: CenterViewTab = { key: "traffic", label: "交通方式", hidden: false };
+export const centerTabsFor = (tabs: CenterTabSetting[], isHq: boolean): CenterViewTab[] => [
+  ...(isHq ? [HQ_TRAFFIC_TAB] : []),
+  ...tabs.filter((x) => !x.hidden && !(isHq && HQ_HIDDEN_CENTER_TABS.includes(x.key))),
+];
 
 export type UiConfig = {
   sortGroups: SortGroup[];

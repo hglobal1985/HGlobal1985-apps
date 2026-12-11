@@ -26,6 +26,57 @@ export function useCenterSchedules(center: string) {
 export const thisYm = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7);
 export const ymLabel = (ym: string) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
 
+/**
+ * 交通資訊卡（杜杜龍 2026-12-11）：地址與停車合成一個淡綠框、細線分隔；課表卡下方與寰宇總部「交通方式」分頁共用同一個。
+ * 地址／停車都沒有時回傳 null。
+ */
+export function TrafficBox({ address, addressUrl, parking }: { address?: string; addressUrl?: string; parking?: string }) {
+  const { c } = useTheme();
+  const parks = parseParking(parking);
+  if (!(address || addressUrl || parks.length)) return null;
+  return (
+        <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
+        {address || addressUrl ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address ?? ""}，開啟導航`} onPress={() => Linking.openURL(addressUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ?? "")}`).catch(() => undefined)} style={styles.infoRow}>
+            <View style={[styles.dot, { backgroundColor: c.accent }]}>
+              <Icon name="location" size={18} color={c.textOnAccent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppText variant="caption" tone="muted">地址</AppText>
+              <AppText variant="callout">{address || "導航"}</AppText>
+            </View>
+            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
+          </Pressable>
+        ) : null}
+        {parks.map((p, i) => {
+          const sep = address || addressUrl || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
+          const dot = (
+            <View style={[styles.dot, { borderWidth: 1.5, borderColor: c.accent }]}>
+              {p.url ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "900" }}>P</AppText> : <Icon name="information" size={18} color={c.accentText} />}
+            </View>
+          );
+          return (
+            <View key={i}>
+              {sep}
+              {p.url ? (
+                <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}，開啟導航`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
+                  {dot}
+                  <AppText variant="callout" style={{ flex: 1 }}>{p.name}</AppText>
+                  <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
+                </Pressable>
+              ) : (
+                <View accessible accessibilityLabel={`停車資訊：${p.name}`} style={styles.infoRow}>
+                  {dot}
+                  <AppText variant="callout" tone="muted" style={{ flex: 1 }}>{p.name}</AppText>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+  );
+}
+
 /** 停車資訊一筆：「名稱｜網址」、只有名稱、或只有網址（自動叫「停車場 N」）。 */
 export type ParkingItem = { name: string; url: string | null };
 const isUrl = (x: string) => /^https?:\/\/\S+$/i.test(x);
@@ -59,7 +110,6 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
     Image.getSize(src, (w, h) => (w > 0 && h > 0 ? setRatio((r) => ({ ...r, [src]: w / h })) : undefined), () => undefined);
   }, [src, ratio]);
   if (!sel) return null;
-  const parks = parseParking(parking);
   // 方案 A（杜杜龍 2026-12-11 從五款挑選）：中間大字月份、左右箭頭換月份；
   // 2026-12-11 杜杜龍再調整：左右互換——左＝下一個月（較新）、右＝上一個月（更早）（items 由新到舊）；點中間月份標題回到本月（預設那一張）。
   // 下面課表圖（依原比例、寬度撐滿），再下面淡綠地址條（點了開導航）、停車資訊條，最下面「看歷年課表 ›」。
@@ -92,47 +142,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
       </Pressable>
       {/* 交通資訊卡（杜杜龍 2026-12-11 選方案 4）：地址與停車合成一個淡綠框、細線分隔。
           停車每筆＝「名稱｜網址」（有網址右邊「導航 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
-      {address || addressUrl || parks.length ? (
-        <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
-          {address || addressUrl ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address ?? ""}，開啟導航`} onPress={() => Linking.openURL(addressUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ?? "")}`).catch(() => undefined)} style={styles.infoRow}>
-              <View style={[styles.dot, { backgroundColor: c.accent }]}>
-                <Icon name="location" size={18} color={c.textOnAccent} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <AppText variant="caption" tone="muted">地址</AppText>
-                <AppText variant="callout">{address || "導航"}</AppText>
-              </View>
-              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
-            </Pressable>
-          ) : null}
-          {parks.map((p, i) => {
-            const sep = address || addressUrl || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
-            const dot = (
-              <View style={[styles.dot, { borderWidth: 1.5, borderColor: c.accent }]}>
-                {p.url ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "900" }}>P</AppText> : <Icon name="information" size={18} color={c.accentText} />}
-              </View>
-            );
-            return (
-              <View key={i}>
-                {sep}
-                {p.url ? (
-                  <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}，開啟導航`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
-                    {dot}
-                    <AppText variant="callout" style={{ flex: 1 }}>{p.name}</AppText>
-                    <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
-                  </Pressable>
-                ) : (
-                  <View accessible accessibilityLabel={`停車資訊：${p.name}`} style={styles.infoRow}>
-                    {dot}
-                    <AppText variant="callout" tone="muted" style={{ flex: 1 }}>{p.name}</AppText>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
+      <TrafficBox address={address} addressUrl={addressUrl} parking={parking} />
       {/* 歷年課表＝跳到「課程 › 相簿 › 中心課表」這個中心的資料夾（杜杜龍 2026-12-09）；沒給中心就不顯示。 */}
       {center ? (
         <Pressable accessibilityRole="link" accessibilityLabel="看歷年課表（到課程 › 相簿）" onPress={() => openCenterAlbum(center, "schedule")} style={styles.linkBtn}>

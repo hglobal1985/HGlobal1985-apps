@@ -36,7 +36,7 @@ import { SuccessPath } from "./success-path";
 import { CrownIcon } from "@/ui/crown-icon";
 import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
-import { ScheduleCard, useCenterSchedules } from "./center-schedule";
+import { ScheduleCard, TrafficBox, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
 import { matchesSharerPick } from "./category-sheet";
 import { parseUnitFilter, UnitFilter, unitFilterPass, type UnitFilterValue } from "./unit-filter";
@@ -419,7 +419,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const zoneSections = useMemo(() => ZONES.map((z) => ({ zone: z.id, items: flat ? [] : groups.filter((g) => g.nearest.zone === z.id) })), [flat, groups]);
   // 中心頁的「課程｜清單」切換（杜杜龍 2026-11-21 方案 A）：兩種都有才顯示切換，只有一種就直接顯示那一種。
   // 杜杜龍 2026-11-21：中心頁第一個分頁是「相簿」（與封面輪播同一份資料）；預設仍停在課程，課程與清單都沒有時預設相簿。
-  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files" | "photos">("course");
+  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic">("course");
   const nList = flat ? groups.filter((g) => g.nearest.isList).length : 0;
   const nCourse = flat ? groups.length - nList : 0;
   const centerPage = flat && activeCenter !== ALL;
@@ -432,10 +432,10 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 預設打開「課表」（杜杜龍 2026-12-09，全部中心卡一樣，取代原本預設 EDM）；課表被隱藏（例如寰宇總部）就開 EDM，再沒有就開第一個。
   // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09，centerTabsFor）。
   const centerTabs = useMemo(() => centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(activeCenter)), [config.centerTabs, activeCenter]);
-  const firstCenterTab = centerTabs.some((x) => x.key === "schedule") ? "schedule" : centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
-  const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
+  const firstCenterTab = centerTabs.some((x) => x.key === "traffic") ? "traffic" : centerTabs.some((x) => x.key === "schedule") ? "schedule" : centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
+  const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
   const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
-  const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
+  const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
   // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
   const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
@@ -733,6 +733,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         <>
           <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" searchRight={<CenterAlbumLink center={activeCenter} scope="cover" />} />
         </>
+      ) : centerPage && tab === "traffic" ? (
+        // 寰宇總部專屬「交通方式」（杜杜龍 2026-12-11）：地址＋停車資訊（編輯面板「基本資料」填的同一份）。
+        centerAddress || centerAddrLink || centerPark ? <TrafficBox address={centerAddress} addressUrl={centerAddrLink} parking={centerPark} /> : <EmptyState icon="car-outline" title="還沒有交通方式" body="管理者在「編輯 › 基本資料」填寫地址與停車資訊後會顯示在這裡" />
       ) : centerPage && tab === "schedule" ? (
         <>
           {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} addressUrl={centerAddrLink} parking={centerPark} /> : (
