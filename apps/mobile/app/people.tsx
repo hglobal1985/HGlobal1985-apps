@@ -16,7 +16,7 @@ import { dateOnly } from "@/features/format";
 import { useLayout } from "@/theme/layout";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
-import { api, resolveUrl, type AssistMemberDetail } from "@/api/client";
+import { api, LOCKER_NAME, resolveUrl, type AssistMemberDetail } from "@/api/client";
 import { AssistEditSheet, SharerDefaultsSheet } from "@/features/assist/assist-parts";
 import type { SharerDefaultsDetail } from "@/features/assist/sharer-defaults-edit";
 import { SharerPhotoPanel } from "@/features/admin/person-photo";
@@ -37,6 +37,8 @@ type Person = {
   rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
   lists?: { title: string; url: string; count: number; coverMode: never; coverUrl: string | null; coverBgUrl: string | null; coverColor?: string | null; coverText?: string | null }[];
   bookcase?: string | null;
+  /** 這位會員的 Line儲存櫃網址路徑（TW9475831/LINE；沒有或不公開＝null）。 */
+  lockerPath?: string | null;
   code?: string | null;
   name: string;
   sub: string | null;
@@ -141,6 +143,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {editing ? <AssistEditSheet member={editing} status={superAdmin ? (data.bound ? "bound" : "member") : undefined} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
+      {data.lockerPath ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText></Pressable> : null}
       {data.bookcase ? <Pressable accessibilityRole="button" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, { borderColor: c.accent, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md }]}><AppText style={{ flex: 1, fontWeight: "800" }}>📚 他的書櫃</AppText></Pressable> : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}
       {cur === "lists" && !data.lists?.length ? <AppText tone="muted" style={{ textAlign: "center" }}>還沒有播放清單</AppText> : null}
