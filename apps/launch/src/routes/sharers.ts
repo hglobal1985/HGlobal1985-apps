@@ -1,3 +1,4 @@
+import { lockerCodePath } from "../core/locker-code.ts";
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
@@ -144,6 +145,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const shownCode = pub ?? (nk && sharer ? ((await tempCodes(ctx.db, [nk])).get(nk) ?? null) : null);
       const lists = sub ? await ownLists(ctx.db, sub) : [];
       const bookcase = sub ? ((await ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>())?.number ?? null) : null;
+      // Line儲存櫃入口（杜杜龍 2026-12-12）：這位會員有儲存櫃、而且不是「只有自己看」才給網址路徑（TW9475831/LINE）；進去後能不能看仍由儲存櫃的瀏覽權限決定。
+      const lockerRow0 = sub ? await ctx.db.prepare("SELECT visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ visibility: string }>().catch(() => null) : null;
+      const lockerPath = sub && lockerRow0 && (lockerRow0.visibility !== "private" || me?.sub === sub) ? ((await lockerCodePath(ctx.env, sub).catch(() => null)) ?? `locker/${sub}`) : null;
       const info = sub && name ? (await autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>())).get(nameKey(name)) : undefined;
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
@@ -195,7 +199,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, sharer, learner };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, lockerPath, sharer, learner };
     },
   ],
   [
