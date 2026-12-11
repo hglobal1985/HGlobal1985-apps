@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：封面輪播與相簿（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { treasureCourseId } from "../treasure-box.ts";
-import { HQ_UNIT, type ThumbBadgeKind, THUMB_BADGE_KINDS, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
+import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
 import { recipeShortPath, type RecipeDetail } from "../contract.ts";
 import { centerKey } from "../central.ts";
@@ -647,24 +647,6 @@ export async function addCoverRow(db: D1Database, o: { s: Session; kind: CoverMe
   return id;
 }
 
-/** 縮圖符號的權限：課程＝能編輯那門課的人；系列＝超級管理員；中心＝該中心的編輯者（與中心封面相同）。 */
-export async function thumbBadgeTarget(ctx: Ctx, kindRaw: unknown, keyRaw: unknown): Promise<{ s: Session; kind: ThumbBadgeKind; key: string }> {
-  const kind = THUMB_BADGE_KINDS.find((k) => k === kindRaw) ?? fail(400, "invalid_kind", "種類不正確");
-  const raw = typeof keyRaw === "string" ? keyRaw.trim().slice(0, 100) : "";
-  if (!raw) fail(400, "key_required", "缺少對象");
-  if (kind === "course") {
-    if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(raw).first())) fail(404, "not_found", "找不到這門課程");
-    await requireCourseArt(ctx, requireMember(ctx), raw);
-    return { s: requireMember(ctx), kind, key: raw };
-  }
-  if (kind === "series") {
-    const s = requireSuperAdmin(ctx);
-    if (!(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE series = ? LIMIT 1").bind(raw).first())) fail(404, "not_found", "找不到這個系列卡");
-    return { s, kind, key: raw };
-  }
-  const { s, center } = await requireCenterArt(ctx, raw);
-  return { s, kind, key: center.key };
-}
 export async function requireCenterArt(ctx: Ctx, label: string | null): Promise<{ s: Session; center: { key: string; label: string } }> {
   const s = requireMember(ctx);
   const rights = await rightsOf(ctx);

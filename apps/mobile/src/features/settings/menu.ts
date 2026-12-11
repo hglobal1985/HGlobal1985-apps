@@ -92,7 +92,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "images-outline",
     items: [
       item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
-      item("admin/thumb-badges", "縮圖符號", "縮圖符號", "happy-outline", "總覽並設定中心卡、系列卡、課程卡的小縮圖符號（emoji 或文字）與顏色", sup, "縮圖 符號 emoji"),
       item("admin/attach-icons", "附件圖示", "附件圖示", "attach-outline", "總覽各種附件來源（iShare、微信、FB、IG、YouTube、PDF、簡報、Canva、其他）對應的圖示與判斷規則", sup, "附件 圖示 icon logo 來源 ishare 微信 facebook instagram pdf 簡報 canva"),
       item("admin/cover-rules", "影片封面規則", "封面規則", "film-outline", "YouTube、Mux 影片封面圖的三個順位（指定的那一格＞開始時間＋20 秒＞連結預設縮圖）與目前抓圖狀態，只能看", sup, "封面 縮圖 影格 截圖 抓圖 youtube mux 順位"),
       item("admin/mini-bubble-rules", "小圓圖規則", "小圓圖規則", "ellipse-outline", "迷你播放器縮成圓形小圓圖時顯示什麼的三個順位（分享者大頭照輪播＞教材封面圖＞影片播放中的畫面），只能看", sup, "迷你 播放器 小圓圖 圓形 大頭照 分享者 封面 輪播 順位"),

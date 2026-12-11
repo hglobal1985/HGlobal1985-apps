@@ -105,7 +105,6 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/page-syncs", title: "同步網頁檔案", kind: "open", base: [], api: ["/admin/page-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   // 圖片與外觀（縮圖符號在課程、中心的編輯面板也能改，所以只有總覽清單算這一頁專用）
   { route: "admin/brand-logos", title: "品牌 Logo", kind: "open", base: [], api: ["/admin/brand-logos*"] },
-  { route: "admin/thumb-badges", title: "縮圖符號", kind: "open", base: [], api: ["GET /admin/thumb-badges"], shared: ["WRITE /admin/thumb-badges"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
   { route: "admin/cover-rules", title: "影片封面規則", kind: "open", base: [], api: ["/admin/cover-rules"] },
   { route: "admin/mini-bubble-rules", title: "小圓圖規則", kind: "open", base: [], api: [] },

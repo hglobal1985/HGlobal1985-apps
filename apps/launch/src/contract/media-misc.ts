@@ -32,10 +32,7 @@ export type AlbumsResponse = { total: number; groups: AlbumGroup[]; /** 相簿�
 /** 封面輪播／相簿的一個項目：image 或短片；width／height 為 0＝尺寸未知（當橫式）。 */
 export type CoverMediaItem = { id: string; scope: CoverScope; /** 相簿照片（區塊照片）的 AI 場景標籤，逗號分隔（杜杜龍 2026-11-24）。 */ scene?: string; /** 上傳時間（相簿資料夾排序用）。 */ createdAt?: string; /** 上傳者暱稱與頭像（單張看圖顯示；舊照片沒有）。 */ uploader?: string; uploaderAvatar?: string; /** 區塊相簿的子資料夾編號（沒有＝未分類）。 */ folderId?: string; /** 綁定的課程（課程 EDM 併入中心 EDM 空間；綁定的照片不能刪，只能更換）。 */ courseId?: string | null; courseTitle?: string | null; kind: "image" | "video"; url: string; posterUrl: string | null; width: number; height: number; durationSec: number; /** 中心 EDM：AI 辨識出的活動日期（YYYY-MM-DD）與海報文字（搜尋用）；還沒辨識完是 null／空字串。 */ eventDate?: string | null; text?: string };
 /** 縮圖符號（杜杜龍 2026-11-23）：系列卡、課程卡、中心卡的小縮圖。symbol＝emoji 或短文字（最多 4 個字）；fg 文字色、bg 底色（#RRGGBB）。 */
-export type ThumbBadgeKind = "course" | "series" | "center";
-export type ThumbBadge = { kind: ThumbBadgeKind; key: string; symbol: string; fg: string; bg: string };
 /** 設定頁總覽的一列：沒設定時 badge 是 null。 */
-export type ThumbBadgeRow = { kind: ThumbBadgeKind; key: string; label: string; sub: string; badge: ThumbBadge | null };
 /**
  * 影片封面（固定縮圖）的順位（杜杜龍 2026-12-10，設定頁「影片封面規則」只顯示、不可改）：
  * 1. 你在編輯教材指定的那一格（剪輯時間軸「使用當前封面」＝縮圖秒數 thumb_second）；
@@ -79,8 +76,6 @@ export type CoverRulesStatus = {
 };
 
 /** 縮圖符號的色票（畫面上點選；也可輸入自訂色碼）。 */
-export const THUMB_BADGE_COLORS = ["#0C603C", "#2F5D3A", "#4C8A5B", "#8B6F47", "#B3261E", "#D97706", "#E6B422", "#2563A8", "#6B4FA0", "#374151", "#FFFFFF", "#F4EFE6"] as const;
-export const THUMB_BADGE_KINDS: ThumbBadgeKind[] = ["course", "series", "center"];
 export type StaffRole = { value: string; label: string };
 /** legalName＝本名、avatarUrl＝頭像：即時向中央讀、不保存（杜杜龍 2026-12-06：會員相關頁面都要顯示本名＋頭像＋中心）。 */
 export type StaffMember = { memberId: string; name: string; center: string; roles: string[]; legalName?: string; avatarUrl?: string | null; /** 加入中央的時間（串接指令 2026-12-08.3）。 */ joinedAt?: string | null };
