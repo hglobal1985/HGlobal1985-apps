@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { CoupleTag } from "@/features/couples/couple-tag";
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
@@ -564,10 +565,16 @@ export function MemberStatusTag({ status }: { status: MemberStatus }) {
   );
 }
 
-export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus }) {
+/** couple：要查夫妻綁定的人（只有超級管理員打開、有身分標示時才查；杜杜龍 2026-12-11：膠囊旁顯示「與誰綁定夫妻」，點了解除）。 */
+export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, couple, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus; couple?: { name: string; memberId?: string | null } }) {
   return (
     <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
-      {status ? <MemberStatusTag status={status} /> : null}
+      {status ? (
+        <View style={styles.statusRow}>
+          <MemberStatusTag status={status} />
+          {couple ? <CoupleTag name={couple.name} memberId={couple.memberId} /> : null}
+        </View>
+      ) : null}
       <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
     </EditSheet>
   );
@@ -582,7 +589,8 @@ function nickFs(t: string, w: number): number {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
-  status: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 28, marginTop: -space.sm, marginBottom: space.sm },
+  status: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, minHeight: 28, marginBottom: space.sm },
+  statusRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: -space.sm },
   col: { flex: 1, minWidth: 0, gap: space.sm },
   // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
   colLeft: { flex: 4 },

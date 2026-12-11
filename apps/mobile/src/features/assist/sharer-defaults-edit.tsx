@@ -34,6 +34,7 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showS
   return (
     <MemberEditSheet
       status={showStatus ? "guest" : undefined}
+      couple={showStatus ? { name: detail.name } : undefined}
       onClose={onClose}
       onSave={save}
       dirty={dirty}
