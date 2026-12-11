@@ -51,10 +51,62 @@ export async function sortMaterialsByDate(db: D1Database, courseId: string): Pro
   return order.length;
 }
 
+/** 名稱開頭的數字（阿拉伯數字或國字），沒有就是 null。 */
+const leadNum = (title: string): number | null => {
+  const m = /^\s*(\d+)/.exec(title);
+  if (m) return Number(m[1]);
+  const c = LEAD_CN.exec(title);
+  return c ? cnToInt(c[1]!) : null;
+};
+
+/** 依名稱開頭的數字由小到大重排教材（杜杜龍 2026-12-11「從 1 開始排序」）；沒有數字的排在最後、維持原順序。有區塊的卡不動。 */
+export async function sortMaterialsByNumber(db: D1Database, courseId: string): Promise<number> {
+  const { results } = await db.prepare("SELECT id, kind, is_full, title FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number; title: string }>();
+  if (results.some((r) => r.kind === "section")) return 0;
+  const lead = results.filter((r) => r.kind !== "material" && r.is_full !== 1);
+  const mats = results.filter((r) => r.kind === "material" && r.is_full !== 1);
+  const tail = results.filter((r) => r.is_full === 1);
+  const key = (t: string) => leadNum(t) ?? Number.MAX_SAFE_INTEGER;
+  const sorted = [...mats].sort((a, b) => key(a.title) - key(b.title));
+  const order = [...lead, ...sorted, ...tail].map((r) => r.id);
+  if (order.every((id, i) => id === results[i]!.id)) return 0;
+  await db.batch([db.prepare("UPDATE lessons SET position = -position WHERE course_id = ?").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
+  return order.length;
+}
+
+/** 依這份同步的排序規則整張重排（手動排序鎖定時不動）。 */
+export async function resortSync(db: D1Database, sync: { course_id: string; sort_mode: string; sort_locked: number }): Promise<void> {
+  if (sync.sort_locked) return;
+  const mode = asSortMode(sync.sort_mode);
+  if (mode === "date_desc") await sortMaterialsByDate(db, sync.course_id);
+  else if (mode === "num_asc") await sortMaterialsByNumber(db, sync.course_id);
+}
+
+/** 國字數字轉成整數（零～九百九十九；「十一」「二十」「一百零五」「兩」都可以）。 */
+export function cnToInt(s: string): number | null {
+  const d: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  let total = 0;
+  let cur = 0;
+  for (const ch of s) {
+    if (ch in d) cur = d[ch]!;
+    else if (ch === "十") (total += (cur || 1) * 10), (cur = 0);
+    else if (ch === "百") (total += (cur || 1) * 100), (cur = 0);
+    else return null;
+  }
+  return total + cur;
+}
+/** 名稱開頭的國字數字，後面要接分隔符號（：、｜、空白…）才算，避免把「一場」「三年」這種字改掉。 */
+const LEAD_CN = /^\s*([零〇一二兩三四五六七八九十百]+)(?=\s*[：:｜|、.．,，\s])/;
+/** 開頭的國字數字改成阿拉伯數字（杜杜龍 2026-12-11：「二十一：一場…」→「21：一場…」）。 */
+export const leadCnToArabic = (title: string): string => title.replace(LEAD_CN, (m, cn: string) => {
+  const n = cnToInt(cn);
+  return n === null ? m : m.replace(cn, String(n));
+});
+
 /** 同步的排序規則（杜杜龍 2026-11-20）。 */
-export const SYNC_SORT_MODES = ["date_desc", "top", "bottom"] as const;
+export const SYNC_SORT_MODES = ["date_desc", "top", "bottom", "num_asc"] as const;
 export type SyncSortMode = (typeof SYNC_SORT_MODES)[number];
-export const SYNC_SORT_LABEL: Record<SyncSortMode, string> = { date_desc: "依日期新到舊（預設；已手動排序的卡，新影片也依日期插入正確位置，不動其餘）", top: "新影片放最上面（其餘不動）", bottom: "新影片放最後面（其餘不動）" };
+export const SYNC_SORT_LABEL: Record<SyncSortMode, string> = { date_desc: "依日期新到舊（預設；已手動排序的卡，新影片也依日期插入正確位置，不動其餘）", top: "新影片放最上面（其餘不動）", bottom: "新影片放最後面（其餘不動）", num_asc: "依名稱開頭的數字由小到大（1、2、3…）" }; // 杜杜龍 2026-12-11
 export const asSortMode = (v: unknown): SyncSortMode => ((SYNC_SORT_MODES as readonly unknown[]).includes(v) ? (v as SyncSortMode) : "date_desc");
 
 /**
@@ -301,7 +353,7 @@ export const filterInclude = <T extends { title: string }>(items: T[], text: str
   return keys.length ? items.filter((it) => keys.some((k) => it.title.includes(k))) : items;
 };
 
-export function syncTitle(format: string, videoTitle: string, date: string | null, strip: string[] = []): string {
+export function syncTitle(format: string, videoTitle: string, date: string | null, strip: string[] = [], arabic = false): string {
   const t = videoTitle.replace(/\s+/g, " ");
   const ym = /(\d{4})\s*年\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*[日號])?/.exec(t);
   const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
@@ -319,12 +371,13 @@ export function syncTitle(format: string, videoTitle: string, date: string | nul
     .replace(/\{主持\}/g, host)
     .replace(/\{標題\}/g, t);
   // 移除指定的文字（杜杜龍 2026-11-23）：對最後產生的名稱做，所以影片標題與規則裡的字都能移除。
-  return strip.reduce((acc, x) => acc.split(x).join(""), out).replace(/\s+/g, " ").trim();
+  const name = strip.reduce((acc, x) => acc.split(x).join(""), out).replace(/\s+/g, " ").trim();
+  return arabic ? leadCnToArabic(name) : name;
 }
 
 /** 一批新影片的教材名稱：同批或和卡內原有的教材同名就加「（月/日）」；規則含 {日} 時不加。匯入與預覽共用。 */
-export function syncNamesFor(items: { title: string; date: string | null }[], fmt: string, strip: string[], existing: Set<string>): string[] {
-  const base = items.map((it) => syncTitle(fmt, it.title, it.date, strip).slice(0, 120) || it.title);
+export function syncNamesFor(items: { title: string; date: string | null }[], fmt: string, strip: string[], existing: Set<string>, arabic = false): string[] {
+  const base = items.map((it) => syncTitle(fmt, it.title, it.date, strip, arabic).slice(0, 120) || it.title);
   const count = new Map<string, number>();
   for (const n of base) count.set(n, (count.get(n) ?? 0) + 1);
   const hasDay = fmt.includes("{日}") || fmt.includes("{上傳日期}");
@@ -352,11 +405,11 @@ export async function existingVideoIds(db: D1Database, courseId: string): Promis
  */
 export async function runYoutubeSync(env: Env, syncId: string): Promise<{ imported: number; note: string }> {
   const db = env.DB;
-  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, sort_mode, sort_locked, use_app_player FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
+  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, use_app_player FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ arabic_num: number; include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
   if (!sync) return { imported: 0, note: "找不到這個同步設定" };
   const finish = async (out: { imported: number; note: string }) => {
     // 只有「依日期新到舊」且沒有被手動鎖定時，才整張重排（手動排序永遠優先，杜杜龍 2026-11-20）。
-    if (asSortMode(sync.sort_mode) === "date_desc" && !sync.sort_locked) await sortMaterialsByDate(db, sync.course_id);
+    await resortSync(db, sync);
     await db.prepare("UPDATE youtube_syncs SET last_synced_at = ?, last_imported = ?, last_note = ? WHERE id = ?").bind(new Date().toISOString(), out.imported, out.note.slice(0, 600), syncId).run();
     return out;
   };
@@ -376,7 +429,7 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
   const lines: string[] = [];
   // 名稱一樣的教材才加日期（杜杜龍 2026-11-20）：同一批裡、或和這張卡原本就有的教材同名，就在名稱後面加「（月/日）」。
   const existing = new Set((await db.prepare("SELECT title FROM lessons WHERE course_id = ?").bind(sync.course_id).all<{ title: string }>()).results.map((r) => r.title));
-  const names = syncNamesFor(items, sync.title_format || defaultSyncFormat(sync.title_prefix), parseStrip(sync.strip_text), existing);
+  const names = syncNamesFor(items, sync.title_format || defaultSyncFormat(sync.title_prefix), parseStrip(sync.strip_text), existing, sync.arabic_num === 1);
   // 使用行動大學播放器（杜杜龍 2026-11-24，預設）：存成影片來源在 App 內播放；沒勾＝存成外部連結，點了開新網頁到 YouTube。
   const appPlayer = sync.use_app_player !== 0;
   await db.batch(
@@ -395,6 +448,7 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
   const mode = asSortMode(sync.sort_mode);
   if (mode === "bottom") await placeAtEnd(db, sync.course_id, ids);
   else if (mode === "top") await placeOnTop(db, sync.course_id, ids);
+  else if (mode === "num_asc") await placeAtEnd(db, sync.course_id, ids); // 馬上會在 finish 依數字整張重排（鎖定時就放最後面）
   else if (sync.sort_locked) await placeByDate(db, sync.course_id, items.map((it, i) => ({ id: ids[i]!, date: it.date })));
   else await placeOnTop(db, sync.course_id, ids); // 馬上會在 finish 依日期整張重排
   return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) });
@@ -406,7 +460,7 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
  */
 export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ renamed: number; note: string }> {
   const db = env.DB;
-  const sync = await db.prepare("SELECT playlist_id, course_id, title_prefix, title_format, strip_text, include_text, sort_mode, sort_locked FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ include_text: string; strip_text: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
+  const sync = await db.prepare("SELECT playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ arabic_num: number; include_text: string; strip_text: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
   if (!sync) return { renamed: 0, note: "找不到這個同步設定" };
   if (!env.YOUTUBE_API_KEY) return { renamed: 0, note: "尚未設定 YouTube 金鑰" };
   const read = await readPlaylist(env.YOUTUBE_API_KEY, sync.playlist_id, new Set());
@@ -415,7 +469,7 @@ export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ ren
   const byVideo = new Map(filterInclude(read.items, sync.include_text).map((it) => [it.id, it]));
   const targets = rows.filter((r) => byVideo.has(r.media_ref));
   const fmt = sync.title_format || defaultSyncFormat(sync.title_prefix);
-  const base = targets.map((r) => syncTitle(fmt, byVideo.get(r.media_ref)!.title, byVideo.get(r.media_ref)!.date, parseStrip(sync.strip_text)).slice(0, 120) || r.title);
+  const base = targets.map((r) => syncTitle(fmt, byVideo.get(r.media_ref)!.title, byVideo.get(r.media_ref)!.date, parseStrip(sync.strip_text), sync.arabic_num === 1).slice(0, 120) || r.title);
   const count = new Map<string, number>();
   for (const n of base) count.set(n, (count.get(n) ?? 0) + 1);
   const stmts = targets.flatMap((r, i) => {
@@ -427,7 +481,7 @@ export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ ren
     return name === r.title ? [] : [db.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(name, r.id)];
   });
   if (stmts.length) await db.batch(stmts);
-  if (asSortMode(sync.sort_mode) === "date_desc" && !sync.sort_locked) await sortMaterialsByDate(db, sync.course_id);
+  await resortSync(db, sync);
   return { renamed: stmts.length, note: stmts.length ? `已重新命名 ${stmts.length} 個教材` : "名稱都已經符合命名規則" };
 }
 

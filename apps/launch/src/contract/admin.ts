@@ -84,3 +84,15 @@ export type CoupleAwardMismatch = { members: { memberId: string; rank: string | 
 export type CouplePeopleItem = { name: string; memberId: string | null; /** 人名簿上的人（source_label「人名簿」，2026-12-11.7）：選了就帶 person_id（不和 member_id 一起送）。 */ personId: string | null; kind: "member" | "guest"; source: string; sourceLabel: string; rankLabel: string; center: string; avatarUrl: string | null; note: string; couple: string | null };
 export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false; awardMismatch: CoupleAwardMismatch };
 export type CouplesPage = { items: Couple[]; next: string | null; /** 獎銜下拉的選項（中央 field-definitions 的 rank.options）。 */ rankOptions: { value: string; label: string }[] };
+
+/** YouTube 同步清單的自動同步週期（杜杜龍 2026-12-11）：每張清單自己選；天數＝距離上次同步幾天後自動再同步。 */
+export const SYNC_DAY_OPTIONS = [
+  { days: 1, label: "每天" },
+  { days: 3, label: "每 3 天" },
+  { days: 7, label: "每週" },
+  { days: 14, label: "每 2 週" },
+  { days: 30, label: "每月" },
+] as const;
+/** 不在選項裡的一律當成每週。 */
+export const asSyncDays = (v: unknown): number => (SYNC_DAY_OPTIONS.some((o) => o.days === v) ? (v as number) : 7);
+export const syncDaysLabel = (days: number): string => SYNC_DAY_OPTIONS.find((o) => o.days === days)?.label ?? `每 ${days} 天`;
