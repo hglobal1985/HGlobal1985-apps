@@ -56,3 +56,8 @@
 - **網頁上傳**（`locker-upload.web.ts`）：照片交給伺服器壓；影片原檔上傳並擷取一格預覽圖；一次請求上限 95MB（更大的請用 LINE 傳）。**影片壓縮**：`compressLockerVideo` 把影片抓回瀏覽器、依專屬設定用共用的 `compressVideo` 重新錄製（時間約等於影片長度），壓完比原檔小才換掉，否則只把「待壓縮」標記拿掉。App 版（`locker-upload.ts`）還沒有上傳與壓縮。
 - **頁面**：`/line-bind`（綁定，登入後自動完成）、`/locker-join`（共同協作者邀請）、`/f/[id]`（單一檔案頁 `LockerItemScreen`）、`/locker/[owner]`（某位會員的儲存櫃）。`line-bind`、`locker-join`、`locker`、`f`、`album`、`line` 已加進短網址保留字（`RESERVED_SLUGS`）與底部選單的固定頁面（`nav-tabs.tsx`）。
 - **檔案與相簿頁**（`lightbox-library.tsx`）：`kind === "locker"` 的資料夾不讀相簿照片，直接顯示 `LockerBody`；上方搜尋框「此頁」會過濾儲存櫃的資料夾與檔案名稱。相簿自己沒有照片、只有下一層時（Line儲存櫃這一層），下一層資料夾用整頁格子排，搜尋「此頁」可以用名字找會員的資料夾。
+
+## 後台（設定 › Line儲存櫃，超級管理員；功能總表 `menu.ts` 的 `locker` 組，已登記 `PERM_PAGES`）
+- **會員空間統計**（`app/admin/locker-stats.tsx`，`GET /admin/locker/stats`）：整體狀態（總用量、儲存櫃數、還沒存好的 LINE 訊息、LINE 金鑰有沒有設定、收訊網址可複製）＋每位會員一列（已用空間、照片／影片／連結／檔案各幾個、壓縮省了多少、還沒壓縮的影片數、協作者數、有沒有綁定 LINE），**點一列跳到那位會員的儲存櫃**（`/locker/會員編號`）。可依空間、最近上傳、姓名排序。
+- **Line儲存櫃設定**（`app/admin/locker-settings.tsx`，存進畫面設定 `app.locker*`，`PUT /admin/ui-config`）：**只對 Line儲存櫃生效**，和「儲存空間管理」的全站圖片／短片設定互不影響。欄位：最低獎銜 `lockerMinRank`（預設白金）、照片 `lockerImgFormat`／`lockerImgQuality`／`lockerImgMaxSide`（預設照杜杜龍目前相簿的設定：AVIF、60%、4096）、影片 `lockerVideoMaxHeight`／`lockerVideoKbps`／`lockerVideoFps`（720p、2500、30）、單檔上限 `lockerFileMaxMb`（200）、每人空間上限 `lockerQuotaGb`（20，0＝不限）。整頁一個儲存鈕（`SettingsFooter`＋`useUnsavedPrompt`）。改設定只影響之後存進來的檔案，已存的不重壓。
+- 每個檔案的大小顯示照全站規則用 `sizeText`（MB、小數一位）；儲存櫃的總用量用 `bytesText`（自動換 GB／MB）。

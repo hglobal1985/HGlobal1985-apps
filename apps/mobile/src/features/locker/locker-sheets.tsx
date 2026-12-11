@@ -1,3 +1,4 @@
+import { sizeText } from "@/features/format";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type Rank } from "@/api/client";
@@ -45,7 +46,7 @@ export function ItemMenuSheet({ item, canEdit, canCompress, onClose, onOpen, onC
         {item.name}
       </AppText>
       <AppText variant="caption" tone="muted">
-        {[item.kind === "link" ? "連結" : bytesText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
+        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
       </AppText>
       <SheetScroll>
         <SheetRow leading={lead(item.kind === "link" ? "open-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />

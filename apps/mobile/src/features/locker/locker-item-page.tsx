@@ -1,3 +1,4 @@
+import { sizeText } from "@/features/format";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -13,7 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { VideoViewer } from "@/ui/video-viewer";
-import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerHref, openItemFile } from "./locker-util";
+import { dateOnly, durationText, fileIcon, itemHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的清單」裡的儲存櫃檔案也連到這裡。
@@ -55,7 +56,7 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
         )}
         <AppText variant="title">{it.name}</AppText>
         <AppText variant="callout" tone="muted">
-          {[LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : bytesText(it.bytes), durationText(it.durationSec), dateOnly(it.createdAt)].filter(Boolean).join("・")}
+          {[LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), durationText(it.durationSec), dateOnly(it.createdAt)].filter(Boolean).join("・")}
         </AppText>
         <AppText variant="callout" tone="muted">
           {data.ownerName}的{LOCKER_NAME}
