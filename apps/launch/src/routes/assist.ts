@@ -4,9 +4,10 @@
  */
 import type { AssistGroupsPage, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
 import { UPGRADING_MSG } from "../contract.ts";
-import type { Couple, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
+import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
 import { fail, readJson, requireMember } from "../api-core.ts";
+import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
 
@@ -256,6 +257,43 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       if (r.status !== 200 || !r.body) return coupleDeny(r);
       const rows = Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [];
       return { items: rows.map(toCouple).filter((x): x is Couple => !!x), next: typeof r.body.next_cursor === "string" && r.body.next_cursor ? r.body.next_cursor : null };
+    },
+  ],
+  [
+    "GET",
+    /^\/assist\/couples\/people$/,
+    async (ctx): Promise<{ items: CouplePeopleItem[] }> => {
+      // 夫妻名字關聯詞（串接指令 2026-12-11.4）：超級管理員本人的 Token 轉給中央；不保存、不寫日誌。
+      const s = central(ctx);
+      const q = clip(ctx.url.searchParams.get("q"), 30);
+      const r = await assistCall(s.token, `assist/couples/people${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+      if (r.status === 429) return fail(429, "rate_limited", "查得太快了，請稍等幾秒再打字");
+      if (r.status !== 200 || !r.body) return coupleDeny(r);
+      const str = (v: unknown) => (typeof v === "string" ? v : "");
+      const coupleText = (v: unknown): string | null => {
+        if (!v) return null;
+        if (typeof v === "string") return v;
+        const o = v as { display?: unknown; partner?: unknown; partner_name?: unknown; name?: unknown };
+        return str(o.display) || str(o.partner_name) || str(o.partner) || str(o.name) || "另一位";
+      };
+      const items = (Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [])
+        .map((o): CouplePeopleItem => {
+          const a = str(o.avatar_url);
+          return {
+            name: str(o.name).slice(0, 50),
+            memberId: str(o.member_id) || null,
+            kind: o.kind === "member" && str(o.member_id) ? "member" : "guest",
+            source: str(o.source),
+            sourceLabel: str(o.source_label),
+            rankLabel: str(o.rank_label),
+            center: str(o.center),
+            avatarUrl: a.startsWith("/") ? `${CENTRAL}${a}` : /^https:\/\//.test(a) ? a : null,
+            note: str(o.note).slice(0, 30),
+            couple: coupleText(o.couple),
+          };
+        })
+        .filter((x) => x.name);
+      return { items };
     },
   ],
   [

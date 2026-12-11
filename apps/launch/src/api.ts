@@ -96,7 +96,7 @@ const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-vi
 /** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（首頁的公告、金句、設定每次都會打）。 */
 // 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定、公告…）完全不看登入身分，
 // 以前每次都先向會員中心確認身分（冷啟動時要多等 0.1～1 秒）；現在直接查資料。新增這類公開 GET 時，確認處理函式沒用到 ctx.session 再加進來。
-const NO_SESSION = /^\/api\/v2\/(announcements|quotes\/random|config|version|client-errors|central\/webhook|internal\/notices|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|thumb-badges|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art|broadcasts)(\?|$)/;
+const NO_SESSION = /^\/api\/v2\/(announcements|quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|thumb-badges|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art|broadcasts)(\?|$)/;
 
 async function context(req: Request, env: Env, url: URL): Promise<Ctx> {
   const light = /^\/api\/v2\/me\/(central-profile|vocab)$/.test(url.pathname);
