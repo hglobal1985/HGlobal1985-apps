@@ -417,7 +417,9 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       if (!hasAddr && !hasPark) return { ok: true };
       const cur = await ctx.db.prepare("SELECT address, parking FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string }>();
       const address = hasAddr ? clean(body.address, 120) : (cur?.address ?? "");
-      const parking = hasPark ? clean(body.parking, 200) : (cur?.parking ?? "");
+      // 停車資訊可以多筆（杜杜龍 2026-12-11）：收字串陣列或換行分隔的字串；每筆最多 200 字、最多 10 筆，存成換行分隔。
+      const parkList = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : []).map((x) => clean(x, 200)).filter(Boolean).slice(0, 10).join("\n");
+      const parking = hasPark ? parkList(body.parking) : (cur?.parking ?? "");
       const what = hasAddr && hasPark ? "info" : hasAddr ? "address" : "parking";
       const val = hasAddr && hasPark ? `${address}｜${parking}` : hasAddr ? address : parking;
       if (!address && !parking) {

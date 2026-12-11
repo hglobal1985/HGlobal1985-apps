@@ -175,4 +175,5 @@
 ## 課表卡：左右箭頭互換、點月份回本月、停車資訊（杜杜龍 2026-12-11，取代上一段「左＝更早、右＝較新」）
 - **左邊箭頭＝下一個月（較新）、右邊箭頭＝上一個月（更早）**；到頭的那一邊變淡、不能按。
 - **點中間的月份標題（「N 月課表」）回到本月**（預設那一張：本月，沒有本月就用不晚於本月最新的）；已經在本月時標題不能按。
-- **停車資訊**：地址條下方獨立一條淡綠條，格式和地址一樣、前面是汽車圖示（`car`），只顯示文字、不能點（沒有「導航 ›」）；沒有填就不顯示。資料存 `center_info.parking`（migration 0208，最多 200 字）；讀取 `GET /center-parking`（登入會員，和 `/center-info` 一樣回「中心鍵 → 文字」）；寫入和地址同一支 `PUT /admin/center-info?center=`，**只改有帶的欄位**（`{address}` 或 `{parking}`，空白＝清除，兩個都空才刪整列）。編輯在中心頁「編輯 › 基本資料」的「停車資訊」欄（`CenterAddressField field="parking"`，和地址共用同一個元件）。至尊模式中心頁也一起顯示。測試 `tests/center-names.test.ts`。
+- **停車資訊**：地址條下方獨立一條淡綠條，格式和地址一樣、前面是汽車圖示（`car`），只顯示文字、不能點（沒有「導航 ›」）；沒有填就不顯示。資料存 `center_info.parking`（migration 0208，每筆最多 200 字）；讀取 `GET /center-parking`（登入會員，和 `/center-info` 一樣回「中心鍵 → 文字」）；寫入和地址同一支 `PUT /admin/center-info?center=`，**只改有帶的欄位**（`{address}` 或 `{parking}`，空白＝清除，兩個都空才刪整列）。編輯在中心頁「編輯 › 基本資料」的「停車資訊」欄（`CenterAddressField field="parking"`，和地址共用同一個元件）。至尊模式中心頁也一起顯示。測試 `tests/center-names.test.ts`。
+- **停車資訊可以多筆（杜杜龍 2026-12-11 補）**：存成換行分隔（最多 10 筆、每筆 200 字；`PUT` 可傳字串陣列）。編輯用 `CenterParkingField`（`features/admin/center-parking-field.tsx`：每筆一格、垃圾桶刪、「＋新增一筆」、一次儲存）。課表卡每筆一條：**整筆是網址（http/https 開頭）就變成可點的連結**（連結圖示、底線、右邊「開啟 ›」），其他是汽車圖示的純文字。
