@@ -116,6 +116,9 @@ export async function fetchLinkInfo(input: URL, fetcher: typeof fetch = fetch, y
       if (title || date) return { title, date };
     }
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
+      // Google 地圖（含 maps.app.goo.gl 短網址轉過去的）：地點名稱就在網址 /maps/place/名稱/ 裡，網頁標題只是「Google 地圖」（杜杜龍 2026-12-11 停車資訊自動抓名稱）。
+      const place = googlePlaceName(u);
+      if (place) return { title: place, date: null };
       const res = await fetcher(u.toString(), { redirect: "manual", signal: ctl.signal, headers });
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
@@ -126,7 +129,8 @@ export async function fetchLinkInfo(input: URL, fetcher: typeof fetch = fetch, y
       }
       if (!res.ok || !/text\/html|application\/xhtml/i.test(res.headers.get("content-type") ?? "")) return none;
       const html = await readLimited(res);
-      return { title: cleanFetchedTitle(extractTitle(html)), date: extractDate(html) };
+      const t = cleanFetchedTitle(extractTitle(html));
+      return { title: t && /^google\s*(maps|地圖)$/i.test(t.trim()) ? null : t, date: extractDate(html) };
     }
     return none;
   } catch {
@@ -139,4 +143,18 @@ export async function fetchLinkInfo(input: URL, fetcher: typeof fetch = fetch, y
 /** 抓連結的名稱；抓不到回 null（呼叫端改用類型的預設名稱）。 */
 export async function fetchLinkTitle(input: URL, fetcher: typeof fetch = fetch): Promise<string | null> {
   return (await fetchLinkInfo(input, fetcher)).title;
+}
+
+/** Google 地圖網址裡的地點名稱（/maps/place/名稱/ 或 ?q=名稱）；不是地圖網址回 null。 */
+export function googlePlaceName(u: URL): string | null {
+  if (!/(^|\.)google\.[a-z.]+$/i.test(u.hostname) || !u.pathname.startsWith("/maps")) return null;
+  const m = /\/maps\/place\/([^/]+)/.exec(u.pathname);
+  const raw = m?.[1] ?? u.searchParams.get("q") ?? u.searchParams.get("query");
+  if (!raw) return null;
+  try {
+    const name = decodeURIComponent(raw.replace(/\+/g, " ")).trim();
+    return name && !/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(name) ? name.slice(0, 60) : null;
+  } catch {
+    return null;
+  }
 }
