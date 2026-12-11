@@ -45,7 +45,7 @@ test("完全公開：訪客可看免費且已上架的公開課程與章節；�
   assert.equal((await call("GET", `/courses/${id}/lessons/${lessonId}/playback`, { token: student })).status, 403);
   assert.equal((await call("POST", "/orders", { token: student, body: { courseIds: [id] } })).status, 200);
   assert.equal((await call<CourseDetail>("GET", `/courses/${id}`, { token: student })).data.lessons[0]!.locked, false);
-  assert.equal((await call("GET", `/courses/${id}/lessons/${lessonId}/playback`, { token: student })).status, 200);
+  assert.equal((await call("GET", `/courses/${id}/lessons/${lessonId}/playback`, { token: student })).status, 404); // 報名後有權限；這堂沒有影片（示範影片已永久移除，杜杜龍 2026-12-11）
   assert.equal((await call("POST", `/courses/${id}/lessons/${lessonId}/complete`, { token: student })).status, 200);
   // 清單／教材類（沒有報名）完全公開：訪客不用報名就能進
   const list = await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "公開清單", isList: true, status: "published" } });

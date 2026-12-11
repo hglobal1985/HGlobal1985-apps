@@ -18,7 +18,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { Dropdown } from "@/ui/dropdown";
 import { SHEET_TITLE_MODES, sheetTitleMode, type SheetTitleMode } from "./naming-modes";
-import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs, SpecialRulesBanner } from "@/ui";
+import { AppText, Button, Card, Check, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs, SpecialRulesBanner } from "@/ui";
 import { seriesSpecialRules } from "@/features/special-rules";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
@@ -227,7 +227,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 ) : null}
                 <Field label="系列標題（只改顯示的名稱）" value={titleDraft ?? shownTitle} onChange={setTitleDraft} placeholder={series} />
                 {titleDraft !== null && titleDraft.trim() !== shownTitle ? <Button label="儲存標題" disabled={busy} onPress={() => saveSettings({ title: titleDraft.trim() === series ? "" : titleDraft.trim() }, "已儲存標題").then(() => setTitleDraft(null))} fullWidth /> : null}
-                <View style={{ gap: space.xs }}>
+                {/* 下拉展開時這一層要壓在後面欄位之上（杜杜龍 2026-12-11 回報選項被下面的欄位文字蓋住）。 */}
+                <View style={{ gap: space.xs, zIndex: titleModeOpen ? 50 : 0 }}>
                   <AppText variant="callout">上拉選單的標題</AppText>
                   {/* 和「子課程網址最末端」共用同一套命名規則（naming-modes.ts，杜杜龍 2026-12-09），一樣用下拉選單 */}
                   <Dropdown flow options={SHEET_TITLE_MODES.map((x) => ({ value: x.key, label: `${x.label}（${x.example}）` }))} value={sheetOpt.title} label={`${sheetTitleMode(sheetOpt.title).label}（${sheetTitleMode(sheetOpt.title).example}）`} disabled={busy} open={titleModeOpen} onOpenChange={setTitleModeOpen} onPick={(v) => saveSettings({ sheetTitle: v as SheetTitleMode }, `上拉選單標題改用「${sheetTitleMode(v as SheetTitleMode).label}」`)} />
@@ -243,23 +244,30 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             )}
             <Button variant="secondary" icon="images-outline" label={cm.items.length ? `封面（輪播相簿 ${cm.items.length}）` : "封面"} onPress={() => setCoverOpen(true)} fullWidth />
             {series !== UNCATEGORIZED ? <Button variant="secondary" icon="copy-outline" label="套用設定到全系列課程" onPress={() => setApplyOpen(true)} fullWidth /> : null}
-            <AppText variant="caption" tone="muted">
-              下面每張卡可以用 ◀ ▶ 調整順序、用眼睛鈕隱藏（只是不在這個系列頁顯示）。系列裡的卡是自動收集的，不能在這裡新增。
-            </AppText>
+            {/* 編輯模式只顯示設定，不再列出下方的清單／縮圖（杜杜龍 2026-12-11）；原本卡片上的眼睛鈕改成這裡的勾選。 */}
+            {withHidden.length ? (
+              <View style={{ gap: space.xs }}>
+                <AppText variant="callout">在系列頁顯示的卡</AppText>
+                {seriesOrdered(withHidden, sheetOpt.order).map((x) => (
+                  <Check key={x.id} label={x.title} value={!x.seriesHidden} onChange={() => toggleHide(x)} />
+                ))}
+                <AppText variant="caption" tone="muted">取消勾選＝只是不在這個系列頁顯示。系列裡的卡是自動收集的，不能在這裡新增。</AppText>
+              </View>
+            ) : null}
           </Card>
         ) : null}
         {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
-        {!hiddenFromMember && shown.length ? (
+        {!hiddenFromMember && !adminEdit && shown.length ? (
           <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : [])]} value={view === "files" && !hasFiles ? "thumb" : view} onChange={pick} />
         ) : null}
-        {!hiddenFromMember && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
-        {!hiddenFromMember && view === "list" ? (
+        {!hiddenFromMember && !adminEdit && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
+        {!hiddenFromMember && !adminEdit && view === "list" ? (
           <View style={{ gap: space.md }}>
             {listBlock("課程卡", courseCards)}
             {listBlock("清單卡", listCards)}
           </View>
         ) : null}
-        {!hiddenFromMember && (view === "thumb" || (view === "files" && !hasFiles)) ? (
+        {!hiddenFromMember && !adminEdit && (view === "thumb" || (view === "files" && !hasFiles)) ? (
           <View style={{ gap: space.lg }} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
             {gridBlock("課程卡", courseCards, courseCols)}
             {gridBlock("清單卡", listCards, listCols)}

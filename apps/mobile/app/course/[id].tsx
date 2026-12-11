@@ -42,7 +42,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { StageWidth } from "@/ui/stage-frame";
 import { courseInvitePath, coursePath } from "@/lib/course-path";
-import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SpecialRulesBanner } from "@/ui";
+import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Screen, Section, SegmentTabs, TopBarButton, SpecialRulesBanner } from "@/ui";
 import { courseSpecialRules } from "@/features/special-rules";
 
 type Mode = "view" | "edit" | "preview";
@@ -212,7 +212,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const lastStage = useRef<{ key: string; audio: boolean } | null>(null);
   if (session.pinned && session.track) lastStage.current = { key: session.track.key, audio: session.track.mode === "audio" };
   if (!playingId || editing) lastStage.current = null;
-  const playLesson = playingId && !editing ? course?.lessons.find((l) => l.id === playingId) : undefined;
+  // 連結／檔案教材（開新視窗）不進播放器（杜杜龍 2026-12-11：示範影片已永久移除，這類教材不能播放）。
+  const playLesson = playingId && !editing ? course?.lessons.find((l) => l.id === playingId && !isFileItem(l)) : undefined;
   const audioArt = playLesson?.media?.type === "audio" ? playLesson.posterUrl || (playLesson.coverUrl && (!playLesson.coverAuto || playLesson.sharerCover) ? playLesson.coverUrl : null) : null;
   const stayMini = useStayMini(); // 迷你播放器／小圓圖正在播時點別的影片：就在迷你播放器播，不長出整頁播放器（杜杜龍 2026-11-25）
   const stage = playLesson && !stayMini ? (session.pinned && session.track ? { key: session.track.key, audio: session.track.mode === "audio" } : lastStage.current) : null;
@@ -736,7 +737,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
         {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
         {session.playError ? <NoticeBox tone="danger" text={session.playError} /> : null}
         {playLesson && session.engineError ? <NoticeBox tone="danger" text={session.engineError} /> : null}
-        {session.playback?.kind === "demo" && playLesson ? <Pill label={session.playback.label} tone="warning" /> : null}
         {!editing && !member ? <LoginPrompt /> : null}
         {playLesson?.completed && !playNext && !course.isList && !playLesson.full && playChapters.some((l) => l.id === playLesson.id) ? (
           <NoticeBox tone="success" text="恭喜！你已完成這門課程的最後一堂。" />

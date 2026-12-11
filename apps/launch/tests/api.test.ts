@@ -134,8 +134,8 @@ test("播放與進度：付費課程需先開通；設定免費且符合資格�
   assert.equal((await call("GET", "/courses/start/lessons/start-welcome/playback", { token })).status, 403);
   const [order] = (await call<Order[]>("POST", "/orders", { token, body: { courseIds: ["start"] } })).data;
   assert.equal(order!.status, "opened");
-  const p = await call<{ url: string }>("GET", "/courses/start/lessons/start-welcome/playback", { token });
-  assert.equal(p.data.url, "/media/orientation.mp4");
+  // 示範影片已永久移除（杜杜龍 2026-12-11）：沒有影片的教材不播放任何替代影片。
+  assert.equal((await call("GET", "/courses/start/lessons/start-welcome/playback", { token })).status, 404);
   assert.equal((await call("GET", "/courses/start/lessons/talk-welcome/playback", { token })).status, 404, "章節必須屬於該課程");
   assert.equal((await call<CourseDetail>("GET", "/courses/start", { token })).data.enrollment, "opened");
   await call("POST", "/courses/start/lessons/start-welcome/complete", { token });
