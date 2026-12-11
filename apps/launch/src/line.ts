@@ -122,8 +122,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         }
         continue;
       }
+      // 每一則都回（杜杜龍 2026-12-11：使用者要確定每個檔案都有收到；回覆訊息不扣額度，每則訊息各有自己的回覆權）。
       const say = async (t: string) => {
-        if (recently(bind.last_reply_at)) return;
         bind.last_reply_at = new Date().toISOString();
         await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
         await reply(env, ev.replyToken, t);
@@ -139,7 +139,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       kick.add(userId);
-      await say(`收到！正在存進${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}，稍後就看得到：\n${origin}/learning?tab=locker&openExternalBrowser=1`);
+      const what = kind === "image" ? "照片" : kind === "video" ? "影片" : kind === "text" ? `${extractUrls(text).length} 個連結` : m.fileName ? `檔案「${m.fileName.slice(0, 40)}」` : "檔案";
+      await say(`✅ 已收到${what}，正在存進${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}。\n${origin}/learning?tab=locker&openExternalBrowser=1`);
     } catch (e) {
       console.error("line event", e instanceof Error ? e.message : "error");
     }
