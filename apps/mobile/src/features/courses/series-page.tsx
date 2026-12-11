@@ -25,7 +25,7 @@ import { TopBarButton } from "@/ui/top-bar";
 import { CenterHero } from "./center-hero";
 import { UploadSheet } from "@/features/uploads/add-fab";
 import { useCoverMedia } from "./cover-media";
-import { CenterListCard, CenterMaterialsCard, useHasFiles } from "./center-list";
+import { CenterListCard, CenterMaterialsCard, useHasAmway, useHasFiles } from "./center-list";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { SeriesCardTile } from "./series-card-tile";
 import { useSeriesSettings } from "./series-settings";
@@ -34,7 +34,7 @@ import { confirmSheet } from "@/features/confirm";
 import { seriesOrdered } from "./sort";
 import { useCoverStats } from "./cover-stats";
 
-type View_ = "list" | "thumb" | "files";
+type View_ = "list" | "thumb" | "files" | "amway";
 const GAP = space.md;
 
 /**
@@ -134,6 +134,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   // 「檔案」分類標籤（杜杜龍 2026-12-08，全站同一套）：這個系列的卡片裡有檔案／連結教材才顯示，沒有內容就隱藏。
   const fileCardIds = useMemo(() => (adminEdit ? [] : shown.map((x) => x.id)), [adminEdit, shown]);
   const hasFiles = useHasFiles(fileCardIds, shown);
+  const hasAmway = useHasAmway(fileCardIds); // 「安麗行動大學」分類（杜杜龍 2026-12-11）：有這個網域的連結才出現
   const colsOf = (n: number) => Math.max(1, n);
   const courseCols = colsOf(portraitColumns(boxW)); // 課程卡：直式 3:4，手機一列三張，大螢幕依寬度增加
   const listCols = colsOf(tileColumns(boxW)); // 清單卡：橫式 4:3，手機一列兩張，大螢幕依寬度增加
@@ -258,9 +259,10 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         ) : null}
         {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
         {!hiddenFromMember && !adminEdit && shown.length ? (
-          <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : [])]} value={view === "files" && !hasFiles ? "thumb" : view} onChange={pick} />
+          <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), ...(hasAmway ? [{ key: "amway" as const, label: VIEW_TAB_LABEL.amway }] : [])]} value={(view === "files" && !hasFiles) || (view === "amway" && !hasAmway) ? "thumb" : view} onChange={pick} />
         ) : null}
         {!hiddenFromMember && !adminEdit && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
+        {!hiddenFromMember && !adminEdit && view === "amway" && hasAmway ? <CenterMaterialsCard courseIds={fileCardIds} only="amway" /> : null}
         {!hiddenFromMember && !adminEdit && view === "list" ? (
           <View style={{ gap: space.md }}>
             {listBlock("課程卡", courseCards)}

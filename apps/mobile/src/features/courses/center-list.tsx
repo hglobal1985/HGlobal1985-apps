@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useAutoFold } from "./auto-fold";
+import { VIEW_TAB_LABEL } from "./download-tab";
 import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
 import { StyleSheet, View } from "react-native";
@@ -72,7 +73,7 @@ const styles = StyleSheet.create({
 });
 
 /** 中心頁「列表」「附件」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; /** 有影音來源：點了直接播放。 */ playable?: boolean; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：同步列在「附件」分頁（杜杜龍 2026-12-08；2026-12-10 起「列表」也照樣顯示）。 */ download?: boolean; /** 這個教材帶了幾個附件（杜杜龍 2026-12-10）。 */ extras?: number };
+type CenterMaterial = { /** 安麗行動大學的連結（杜杜龍 2026-12-11「安麗行動大學」分類）。 */ amway?: boolean; id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; /** 有影音來源：點了直接播放。 */ playable?: boolean; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：同步列在「附件」分頁（杜杜龍 2026-12-08；2026-12-10 起「列表」也照樣顯示）。 */ download?: boolean; /** 這個教材帶了幾個附件（杜杜龍 2026-12-10）。 */ extras?: number };
 
 /** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「附件」兩個分頁共用）。 */
 function useCenterMaterials(courseIds: string[]) {
@@ -98,6 +99,19 @@ export function useHasFiles(courseIds: string[], cards?: readonly { id: string; 
   return data ? data.items.some(isFileEntry) : known;
 }
 
+/** 這批卡片裡有沒有「安麗行動大學」的連結（杜杜龍 2026-12-11：有才顯示「安麗行動大學」分類標籤）。 */
+export function useHasAmway(courseIds: string[]): boolean {
+  const data = useCenterMaterials(courseIds).data;
+  return !!data?.items.some((m) => m.amway);
+}
+
+/** 中心頁分類標籤加上「安麗行動大學」（杜杜龍 2026-12-11）：排在「附件」後面，沒有「附件」就排在「列表」後面；沒有「列表」（例如寰宇總部）就不加。 */
+export function withAmwayTab<K extends string>(opts: { key: K; label: string }[], show: boolean): { key: K | "amway"; label: string }[] {
+  const at = Math.max(opts.findIndex((x) => x.key === "files"), opts.findIndex((x) => x.key === "list"));
+  if (!show || at < 0) return opts;
+  return [...opts.slice(0, at + 1), { key: "amway" as const, label: VIEW_TAB_LABEL.amway }, ...opts.slice(at + 1)];
+}
+
 /**
  * 中心頁、系列頁的「列表」與「附件」分頁【共用模組】（杜杜龍 2026-11-21 更正；2026-12-08 加「檔案」；2026-12-10 改名「附件」）：
  * 列出這批卡片裡的「每一個教材」（章節與其他教材，不只是課程本身），列的樣子用全站清單列模組（`CompactRow`）：
@@ -105,13 +119,14 @@ export function useHasFiles(courseIds: string[], cards?: readonly { id: string; 
  * - only="list"（預設）：全部教材（非影片教材也原地顯示，杜杜龍 2026-12-10）；點一列進該課程（章節直接開始播放）。
  * - only="files"：只列勾了「開新視窗下載」的檔案／連結，以及帶了附件的教材；點一列進該卡片並標出那一列（和列表點檔案同一套 share-mark）。
  */
-export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; only?: "list" | "files" }) {
+export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; /** amway＝只列安麗行動大學的連結（杜杜龍 2026-12-11）。 */ only?: "list" | "files" | "amway" }) {
   const { c } = useTheme();
   const { data, loading } = useCenterMaterials(courseIds);
   const fold = useAutoFold(undefined, undefined, `center:${[...courseIds].sort().join(",")}`); // 「列表」「附件」同一組展開狀態同步（杜杜龍 2026-12-11）；綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
   if (loading && !data) return <LoadingLadybug />;
-  const files = only === "files";
-  const items = (data?.items ?? []).filter((m) => !files || isFileEntry(m));
+  const amway = only === "amway";
+  const files = only === "files" || amway; // 安麗行動大學分頁的排法與點按方式和「附件」相同
+  const items = (data?.items ?? []).filter((m) => (amway ? !!m.amway : !files || isFileEntry(m)));
   if (!items.length) return null;
   // 依「區塊名稱（沒有區塊就用課程名稱）」分組，每組上方一條標題列＋教材數；組與組之間依該組最新的日期由新到舊。
   const groups = new Map<string, { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; latest: string }>();
