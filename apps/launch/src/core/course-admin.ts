@@ -580,6 +580,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(l.kind !== "section" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : {}),
       // 短片（杜杜龍 2026-12-07）：只有影片教材有；shortManual＝管理員手動改過。
       ...(l.kind !== "section" && l.is_full === 0 && (l.media_type === "youtube" || l.media_type === "mux") && l.media_ref ? { isShort: l.is_short === 1, shortManual: l.short_manual === 1 } : {}),
+      // 安麗行動大學的連結（tw.click.amway.com）一律是短片、不能取消（杜杜龍 2026-12-11）。
+      ...(l.kind !== "section" && linkOf.get(l.id)?.type === "amway_learn" ? { isShort: true, shortForced: "amway_learn" as const } : {}),
       sharer: l.sharer,
       sharerShown: autoInfo.get(sharerKey(l.sharer.trim()))?.legal || undefined, // 非會員上台者的真實姓名：前台顯示它，連結與編輯仍用 sharer（杜杜龍 2026-12-10）
       sharerRank: l.sharer_rank,
