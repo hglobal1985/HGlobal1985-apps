@@ -4,8 +4,8 @@
  * 「#」不能用：瀏覽器不會把 # 後面的字送到伺服器，LINE 裡的連結也會斷掉，所以改用連字號。
  * 編號與代碼一律即時向會員中心查（只放記憶體最多 10 分鐘），不寫進資料庫。
  */
-import { lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
-import type { Env } from "../d1.ts";
+import { lookupAvatar, lookupDisplayName, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
+import type { D1Database, Env } from "../d1.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
 export const LOCKER_URL_WORD = "LINE";
@@ -35,4 +35,19 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
   const subs = ordered(await resolvePublicCode(env.CENTRAL_SERVICE_SECRET, code).catch(() => []));
   if (m[2]) return { sub: subs[Number(m[2]) - 1] ?? null, subs: [], code };
   return subs.length === 1 ? { sub: subs[0]!, subs: [], code } : { sub: null, subs, code };
+}
+
+/**
+ * 儲存櫃網址的分享預覽卡（杜杜龍 2026-12-12）：標題＝「會員暱稱 | 寰宇行動大學🎓」、縮圖＝這位會員的大頭照。
+ * 不是儲存櫃網址、找不到會員、儲存櫃設成「只有自己看」就回 null（用全站預設卡）；沒有大頭照就只換標題。
+ */
+export async function lockerShareCard(env: Env, db: D1Database, path: string): Promise<{ title: string; image: string } | null> {
+  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/line(?:\/.*)?$/i.exec(path);
+  if (!m) return null;
+  const { sub } = await ownersByCode(env, m[1]!);
+  if (!sub) return null;
+  const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
+  if (!row || row.visibility === "private") return null;
+  const [nick, avatar] = await Promise.all([lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""), lookupAvatar(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
+  return { title: `${nick || row.owner_name} | 寰宇行動大學🎓`, image: /^https:\/\//.test(avatar) ? avatar : "" };
 }
