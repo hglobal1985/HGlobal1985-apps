@@ -6,7 +6,7 @@
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
 import { extractUrls, LOCKER_NAME } from "./contract.ts";
-import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts } from "./core/locker.ts";
+import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { loadConfig } from "./ui-config.ts";
@@ -103,6 +103,7 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
   const wait = rows.filter((r) => r.status === "pending" || r.status === "work");
   const lines: string[] = [];
   if (done.length) lines.push(`✅ ${count(done)}已存進${where}。`);
+  for (const n of [...new Set(done.map((r) => r.error).filter((e) => e.startsWith("提醒：")))].slice(0, 4)) lines.push(n);
   if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
   if (bad.length) lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => r.error || "請再傳一次"))].slice(0, 3).join("；")}`);
   if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，稍後會自動存好。`);
@@ -257,6 +258,14 @@ const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": 
 
 type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string };
 
+/** 存好之後的提醒：別的會員也存過一樣的（寫出本名）。沒有就回空字串。 */
+async function sameNote(db: D1Database, ids: (string | null)[], what: string): Promise<string> {
+  const names = new Set<string>();
+  for (const id of ids) if (id) for (const n of await sameElsewhere(db, id).catch(() => [])) names.add(n);
+  return names.size ? `提醒：${[...names].slice(0, 5).join("、")}也存過一樣的${what}。` : "";
+}
+const doneWith = (note: string) => (note ? `done:${note}` : "done");
+
 /** 把收件匣裡一則訊息存進儲存櫃。成功回 "done"；暫時拿不到（LINE 還在轉檔、連線失敗）丟出例外讓排程重試；確定不能存回 "skip:原因"。 */
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
@@ -268,21 +277,24 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
       // 純文字：存成文字檔，檔名＝文字開頭（最多 30 個字），點開就是全文；一模一樣的文字再傳一次算重複。
       const body = row.text.trim();
       const title = (body.split(/\r?\n/)[0] ?? "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 30) || "文字";
-      await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
-      return "done";
+      const id = await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
+      return doneWith(await sameNote(db, [id], "文字"));
     }
     let saved = 0;
     let dups = 0;
+    const linkIds: (string | null)[] = [];
     for (let i = 0; i < urls.length; i++) {
       try {
-        if (await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` })) saved++;
+        const id = await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` });
+        if (id) (saved++, linkIds.push(id));
       } catch (e) {
         if (e instanceof LockerError && e.code === "duplicate") dups++;
         else throw e;
       }
     }
     if (!saved && dups) return `dup:${dups === 1 ? "這個連結已經存過了，這次不重複存。" : `這 ${dups} 個連結都已經存過了，這次不重複存。`}`;
-    return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。` : "done";
+    const note = await sameNote(db, linkIds, "連結");
+    return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。${note ? `\n${note}` : ""}` : doneWith(note);
   }
   const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
   if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
@@ -294,8 +306,8 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const name = row.file_name || stampName(row.kind === "image" ? "LINE照片" : row.kind === "video" ? "LINE影片" : row.kind === "audio" ? "LINE語音" : "LINE檔案", row.created_at, ext);
   const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id };
   if (row.kind === "image" && size <= 40 * 1024 * 1024) {
-    await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
-    return "done";
+    const id = await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
+    return doneWith(await sameNote(db, [id], "照片"));
   }
   // 影片的預覽圖（LINE 提供）：當縮圖用；拿不到就沒有縮圖。
   let thumb: ArrayBuffer | null = null;
@@ -307,8 +319,8 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
       thumb = null;
     }
   }
-  await addLockerFile(env, db, { ...base, mime: row.kind === "video" && !type.startsWith("video/") ? "video/mp4" : base.mime, stream: res.body as ReadableStream<Uint8Array>, size, thumb });
-  return "done";
+  const id = await addLockerFile(env, db, { ...base, mime: row.kind === "video" && !type.startsWith("video/") ? "video/mp4" : base.mime, stream: res.body as ReadableStream<Uint8Array>, size, thumb });
+  return doneWith(await sameNote(db, [id], row.kind === "video" ? "影片（依檔案大小判斷）" : "檔案"));
 }
 
 /**

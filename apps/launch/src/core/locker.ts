@@ -418,6 +418,27 @@ export async function deleteItems(env: Env, db: D1Database, rows: { id: string; 
   }
 }
 
+/**
+ * 還有哪些會員的儲存櫃也存了一樣的東西（杜杜龍 2026-12-12：LINE 回覆要提醒，但照樣存）。回傳他們的本名（最多 5 位）。
+ * 判斷方式和「重複檔案」一樣：照片、文字＝內容一模一樣；影片＝大小一樣；其他檔案＝檔名＋大小一樣；連結＝網址一樣。
+ * 儲存櫃設成「只有自己看」或「有連結才能看」的會員不列出（不洩漏他存了什麼）。
+ */
+export async function sameElsewhere(db: D1Database, itemId: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT l.owner_name AS name FROM locker_items me
+       JOIN locker_items o ON o.owner_sub != me.owner_sub AND o.kind = me.kind AND (
+         (me.content_hash IS NOT NULL AND me.content_hash != '' AND o.content_hash = me.content_hash)
+         OR (me.kind = 'link' AND o.url = me.url)
+         OR (me.kind IN ('video', 'file') AND (me.content_hash IS NULL OR me.content_hash = '') AND me.bytes_before > 0 AND o.bytes_before = me.bytes_before AND (me.kind = 'video' OR o.name = me.name)))
+       JOIN lockers l ON l.owner_sub = o.owner_sub
+       WHERE me.id = ? AND l.visibility NOT IN ('private', 'link') AND l.owner_name != '' LIMIT 5`,
+    )
+    .bind(itemId)
+    .all<{ name: string }>();
+  return results.map((r) => r.name);
+}
+
 // ---------- 網址路徑（/album/Line儲存櫃/會員/資料夾…） ----------
 
 export const lockerSlugOf = (row: { slug: string; owner_name: string }) => row.slug || cleanSlug(row.owner_name) || "member";
