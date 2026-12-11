@@ -105,6 +105,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "pricetags-outline",
     items: [
       item("admin/keywords", "關鍵字管理", "關鍵字", "pricetags-outline", "集中新增、改名、刪除課程的分類、系列、場地", sup, "分類 系列 場地 關鍵字"),
+      item("admin/series-cards", "系列卡", "系列卡", "albums-outline", "列出所有系列卡（含只有一張卡、首頁會直接打開那張卡的系列），點進系列頁管理設定，或直接改封面", sup, "系列 系列卡 封面 EDM 輪播 相簿 單卡"),
       item("admin/short-links", "短網址", "短網址", "link-outline", "集中設定分類、系列、中心的短網址與課程專屬網址", sup, "網址 連結"),
       item("admin/short-rules", "教材自動分類規則", "自動分類", "git-branch-outline", "短片自動判斷（片長門檻、重新掃描）、短片類／主題類清單", sup, "短片 分類 規則"),
       item("admin/list-rules", "課程排序與條件", "課程排序", "swap-vertical-outline", "全部課程的排序優先順位、卡片緞帶文字與顏色", sup, "排序 緞帶 順序"),

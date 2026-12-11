@@ -192,3 +192,8 @@
 ## 人物照面板精簡（杜杜龍 2026-12-10）
 - 「○○的人物照」面板（`features/admin/person-photo.web.tsx`）：標題不再加「（前台每次隨機顯示一張）」，**所有灰色說明小字都拿掉**（只留「先填分享者姓名…」這個沒有名字時的提示）。
 - 上方按鈕精簡成同一列平分寬度：「新增」（沒有照片時「上傳」）、「從封面照選」（`CoverLibraryPicker fullWidth`）、只有音檔封面時多一顆「裁切」。
+
+## 「封面」整合成一個模組：EDM 封面圖＋輪播相簿同一個面板（杜杜龍 2026-12-11「EDM 和封面是同一個東西，模組化、全部一致」）
+- 封面右上角只有一顆共用鈕 `CoverEditButton`（`features/courses/cover-edit-button.tsx`，文字「封面 N」，N＝輪播相簿張數），按了打開共用面板 `CoverSheet`（`features/admin/cover-sheet.tsx`，經 admin-parts 用到才下載）：上面「海報（EDM）與封面」（上傳 EDM、裁切 16:9 封面），下面「封面輪播相簿」（排序、刪除；新增照片走右下角＋「上傳封面照片」）。
+- 用在：課程卡／清單卡封面（`EdmStage` 的 `onEditCover`，編輯模式才出現）、系列頁封面（`CenterHero` 的 `onEditCover`，超級管理員按「編輯」後才出現，與課程卡一致）、系列頁設定區塊的「封面」鈕、設定 › 系列卡。
+- 已刪除：課程頁的「封面相簿」鈕與「EDM 與封面」鈕、系列頁的「更換封面圖」「封面圖（直式＋橫式）」「封面輪播相簿」三個入口、`SeriesCoverSheet`。**不可再另做封面相關的按鈕或面板**；中心卡沒有 EDM 圖，封面照片仍在中心編輯面板（`CenterCoverPhotos`）。

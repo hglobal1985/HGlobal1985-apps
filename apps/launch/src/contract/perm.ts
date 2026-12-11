@@ -112,6 +112,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/thumbnails", title: "Cloudflare即時縮圖", kind: "open", base: [], api: ["/admin/thumb/*"], config: ["app.thumb"] },
   // 分類與網址
   { route: "admin/keywords", title: "關鍵字管理", kind: "open", base: [], api: ["/admin/keywords*"], shared: ["GET /admin/courses"] },
+  { route: "admin/series-cards", title: "系列卡", kind: "open", base: [], api: [], shared: ["GET /admin/courses"] },
   { route: "admin/short-links", title: "短網址", kind: "open", base: [], api: ["/admin/short-links*", "/admin/list-urls", "/admin/course-urls/backfill"], shared: ["/admin/series-settings"] },
   { route: "admin/short-rules", title: "教材自動分類規則", kind: "open", base: [], api: ["/admin/short-rule*"] },
   { route: "admin/list-rules", title: "課程排序與條件", kind: "open", base: [], api: [], config: ["seriesOrder", "ribbons"] },

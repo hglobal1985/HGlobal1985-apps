@@ -74,7 +74,7 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
   // 共用網址（只會放行，不會擋）
   assert.deepEqual(own("GET", "/admin/review-groups"), [], "課程的審核窗口面板也會讀，不能擋");
   assert.deepEqual(shared("GET", "/admin/review-groups"), ["admin/review-groups"]);
-  assert.deepEqual(shared("GET", "/admin/courses").sort(), ["admin/drive-syncs", "admin/keywords", "admin/page-syncs", "admin/youtube-syncs"]);
+  assert.deepEqual(shared("GET", "/admin/courses").sort(), ["admin/drive-syncs", "admin/keywords", "admin/page-syncs", "admin/series-cards", "admin/youtube-syncs"]);
   assert.deepEqual(shared("POST", "/admin/courses"), [], "新增課程不跟著任何設定頁開放");
   assert.deepEqual(shared("PUT", "/admin/sharers/photo"), ["admin/sharers"]);
   // 永遠不能被開放的網址：權限設定本身、備份還原、畫面設定（另有欄位歸屬的檢查）、本人裝置、職務指派、協助窗口、Mux、課程管理

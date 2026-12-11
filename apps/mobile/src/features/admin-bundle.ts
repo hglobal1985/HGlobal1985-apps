@@ -11,7 +11,7 @@ export { NewCourseSheet } from "@/features/course-edit/new-course";
 export { CenterEditSheet, CenterScheduleSheet } from "@/features/admin/center-edit-sheet";
 export { TimeRangePicker } from "@/features/uploads/time-range-picker";
 export { SeriesEdm } from "@/features/admin/series-edm";
-export { SeriesCoverSheet } from "@/features/admin/series-cover-sheet";
+export { CoverSheet } from "@/features/admin/cover-sheet";
 export { BlockPhotosSheet } from "@/features/course-edit/block-photos-sheet";
 export { SeriesApplySheet } from "@/features/courses/series-apply-sheet";
 export { HostField } from "@/features/course-edit/field-groups";

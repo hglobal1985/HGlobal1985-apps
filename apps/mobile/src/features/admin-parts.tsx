@@ -38,7 +38,7 @@ export const TimeRangePicker = lazyPart(bundle, "TimeRangePicker");
 export const SeriesEdm = lazyPart(bundle, "SeriesEdm");
 
 // 系列頁（features/courses/series-page.tsx）
-export const SeriesCoverSheet = lazyPart(bundle, "SeriesCoverSheet");
+export const CoverSheet = lazyPart(bundle, "CoverSheet");
 export const SeriesApplySheet = lazyPart(bundle, "SeriesApplySheet");
 export const HostField = lazyPart(bundle, "HostField");
 
