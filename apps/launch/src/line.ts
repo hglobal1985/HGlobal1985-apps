@@ -269,8 +269,11 @@ export async function cleanLineInbox(db: D1Database): Promise<void> {
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')")]);
 }
 
-/** 產生一組 6 位數的一次性綁定碼（10 分鐘有效；同一位會員舊的作廢）。 */
+/** 產生一組 6 位數的一次性綁定碼（10 分鐘有效；還有 3 分鐘以上效期的沿用，否則作廢換新）。 */
 export async function newPairCode(db: D1Database, memberSub: string): Promise<{ code: string; expiresAt: string }> {
+  // 同一位會員還有 3 分鐘以上有效的就沿用（重新整理頁面、換分頁不會讓剛複製的碼失效）。
+  const cur = await db.prepare("SELECT code, expires_at FROM line_pair_codes WHERE member_sub = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+3 minutes')").bind(memberSub).first<{ code: string; expires_at: string }>();
+  if (cur) return { code: cur.code, expiresAt: cur.expires_at };
   await db.batch([db.prepare("DELETE FROM line_pair_codes WHERE member_sub = ? OR expires_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(memberSub)]);
   const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
   for (let i = 0; i < 8; i++) {
