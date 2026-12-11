@@ -11,6 +11,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, ErrorView, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
+import { LockerNumberGate } from "./locker-number-gate";
 import { openExternal } from "./locker-util";
 
 /**
@@ -85,6 +86,8 @@ export function LockerPanel() {
     await act(() => api("DELETE", "/line/bind"), "已解除綁定");
   };
   const target = data.target || member.sub;
+  // 第一次使用：先確認（或填寫）會員編號，儲存櫃網址要用它（杜杜龍 2026-12-12）。確認前不顯示其他內容。
+  if (data.locker && data.codeOk === false) return <LockerNumberGate onDone={reload} />;
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}

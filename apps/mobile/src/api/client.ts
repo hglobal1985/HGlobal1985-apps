@@ -6,7 +6,7 @@ export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDD
 export { SYNC_DAY_OPTIONS, syncDaysLabel } from "../../../launch/src/contract";
 export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
-export type { LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerMine, LockerMember, LockerStats, LockerStatRow } from "../../../launch/src/contract";
+export type { LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow } from "../../../launch/src/contract";
 export type { CenterTabKey, CenterTabSetting } from "../../../launch/src/contract";
 export { NOTICE_GROUPS, NOTICE_TYPES, EMAIL_MODES, CONFIRM_METHODS, REPORT_TO_CONFIRM } from "../../../launch/src/contract";
 export { AUTO_FRAME_OFFSET, autoFrameSecond, FRAME_CRON, FRAME_RETRY_HOURS, type CoverRulesStatus, type CoverRuleFailed } from "../../../launch/src/contract";

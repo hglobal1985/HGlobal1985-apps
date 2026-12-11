@@ -1,10 +1,11 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
-import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerItemPage, type LockerKind, type LockerMine, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
+import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
 import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
+import { lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -48,6 +49,8 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     collab: collab.results.map((c) => ({ ownerSub: c.owner_sub, ownerName: c.owner_name })),
     target: lines.results[0]?.target_owner ?? "",
     addFriendUrl: lineAddFriendUrl(ctx.env),
+    codeOk: !row || !!row.code_ok || !ctx.env.CENTRAL_SERVICE_SECRET, // 沒接會員中心的測試環境不問
+    codePath: row ? await lockerCodePath(ctx.env, s.sub) : null,
   };
 }
 
@@ -137,6 +140,38 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "POST",
+    /^\/locker\/code-ok$/,
+    async (ctx) => {
+      // 第一次使用：會員確認（或剛填好）自己的會員編號，之後不再詢問。只記「確認過了」，不存編號。
+      const s = requireMember(ctx);
+      await ctx.db.prepare("UPDATE lockers SET code_ok = 1 WHERE owner_sub = ?").bind(s.sub).run();
+      return mine(ctx);
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/by-code$/,
+    async (ctx): Promise<LockerByCode> => {
+      // 會員編號網址 /TW9475831/LINE/資料夾…：找出是誰的儲存櫃、停在哪個資料夾。夫妻共用編號又沒寫 -1／-2：回兩位讓畫面選。
+      const hit = await ownersByCode(ctx.env, str(ctx.url.searchParams.get("code"), 30));
+      const nameOf = async (sub: string) => (await lockerRow(ctx.db, sub))?.owner_name ?? "";
+      if (!hit.sub) {
+        const choose = (await Promise.all(hit.subs.map(async (sub, i) => ({ code: `${hit.code}-${i + 1}`, name: await nameOf(sub) })))).filter((x) => x.name);
+        return { owner: null, folderId: "", choose };
+      }
+      if (!(await lockerRow(ctx.db, hit.sub))) return { owner: null, folderId: "", choose: [] };
+      const folders = await foldersOf(ctx.db, hit.sub);
+      let cur = "";
+      for (const seg of (ctx.url.searchParams.get("path") ?? "").split("/").map((x) => x.normalize("NFKC").trim()).filter(Boolean).slice(0, 12)) {
+        const f = folders.find((x) => x.parent_id === cur && folderSlugOf(x).toLowerCase() === seg.toLowerCase());
+        if (!f) break;
+        cur = f.id;
+      }
+      return { owner: hit.sub, folderId: cur, choose: [] };
+    },
+  ],
+  [
     "GET",
     /^\/locker\/view$/,
     async (ctx): Promise<LockerView> => {
@@ -150,8 +185,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folderId = str(ctx.url.searchParams.get("folder"), 40);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
       // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
-      const rootPath = await lockerRootPath(ctx.db);
-      const lockerPath = rootPath === null ? null : `${rootPath}/${lockerSlugOf(row)}`;
+      // 預設網址＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用舊的 /finder/Line儲存櫃/姓名。
+      const [rootPath, codePath] = await Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner)]);
+      const lockerPath = codePath ?? (rootPath === null ? null : `${rootPath}/${lockerSlugOf(row)}`);
       const pathOf = (id: string) => folderPath(lockerPath, folders, id);
       const crumbs: { id: string; name: string; path?: string | null }[] = [];
       for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
@@ -163,6 +199,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         folders: folders.filter((f) => f.parent_id === folderId).map((f) => ({ ...toFolder(f, counts), path: pathOf(f.id) })),
         items: await Promise.all(results.map((r) => toItem(ctx.env, r))),
         lockerPath,
+        byCode: !!codePath,
         lockerSlug: lockerSlugOf(row),
         rootPath,
       };

@@ -67,7 +67,9 @@ export type LockerInfo = {
   members?: LockerMember[];
   linkToken?: string;
 };
-export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; lockerSlug: string; rootPath: string | null };
+export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; /** true＝lockerPath 是會員編號網址（TW9475831/LINE，前面不加 /finder）。 */ byCode?: boolean; lockerSlug: string; rootPath: string | null };
+/** 用會員編號網址找儲存櫃（/TW9475831/LINE）：owner＝找到的會員；夫妻共用編號時 choose 列出兩位（code＝TW9475831-1）。 */
+export type LockerByCode = { owner: string | null; folderId: string; choose: { code: string; name: string }[] };
 /** 單一檔案頁（/f/編號）。 */
 export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean };
 
@@ -88,6 +90,10 @@ export type LockerMine = {
   target: string;
   /** 加官方帳號好友的網址（有設定才有）。 */
   addFriendUrl: string | null;
+  /** 會員編號確認過了沒（第一次使用要先確認或填寫；沒有自己的儲存櫃＝不用確認）。 */
+  codeOk?: boolean;
+  /** 我的儲存櫃網址路徑（TW9475831/LINE；會員中心查不到編號＝null）。 */
+  codePath?: string | null;
 };
 
 /** 後台：每位會員的空間統計。 */

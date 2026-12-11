@@ -34,6 +34,7 @@ export function checkSlug(raw: unknown): string {
   const s = typeof raw === "string" ? raw.normalize("NFKC").trim().toLowerCase() : "";
   if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(s)) return fail(400, "invalid_slug", "網址名稱要 3 到 30 個字，只能用英文、數字與連字號（-）");
   if (s === "bookcase") return fail(400, "invalid_slug", "「bookcase」是書櫃專用的網址名稱，請換一個");
+  if (s === "line") return fail(400, "invalid_slug", "「line」是Line儲存櫃專用的網址名稱，請換一個");
   return s;
 }
 export function checkTitle(raw: unknown): string {
