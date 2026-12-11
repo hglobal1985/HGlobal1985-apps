@@ -1,3 +1,4 @@
+import { splitTitles } from "@/lib/rotate";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -20,8 +21,9 @@ export const lessonsOf = (list: { lessonCount: number }[]) => list.reduce((n, x)
 export const catLabel = (v: string) => (v === NONE ? "未分類" : v);
 /** 一堂的分享者獎銜（第一位＋第二、三位分享者，去掉空白與重複；杜杜龍 2026-12-08 獎銜篩選用）。 */
 export const lessonRanks = (l: { sharerRankName?: string; extraSharers?: { rankName?: string }[] }) => [...new Set([l.sharerRankName, ...(l.extraSharers ?? []).map((x) => x.rankName)].map((x) => (x ?? "").trim()).filter(Boolean))];
-/** 一堂的分享者職稱（第一位＋第二、三位分享者；杜杜龍 2026-12-08 職稱篩選用）。 */
-export const lessonTitles = (l: { sharerTitle?: string; extraSharers?: { title?: string }[] }) => [...new Set([l.sharerTitle, ...(l.extraSharers ?? []).map((x) => x.title)].map((x) => (x ?? "").trim()).filter(Boolean))];
+/** 一堂的分享者職稱（第一位＋第二、三位分享者；杜杜龍 2026-12-08 職稱篩選用）。
+ * 杜杜龍 2026-12-11：一個人有多個職稱時存成「A、B、C」一串，篩選要**拆成一個一個**各自成標籤（共用 `splitTitles`，和職稱輪播同一套），不可以整串當一個標籤。 */
+export const lessonTitles = (l: { sharerTitle?: string; extraSharers?: { title?: string }[] }) => [...new Set([l.sharerTitle, ...(l.extraSharers ?? []).map((x) => x.title)].flatMap((x) => splitTitles(x)))];
 /** 獎銜與職稱共用同一個篩選值：職稱前面加這個記號（兩者互斥、只能選一個）。 */
 export const TITLE_PICK = "職稱:";
 /** 這一堂符不符合「獎銜／職稱」篩選。 */
