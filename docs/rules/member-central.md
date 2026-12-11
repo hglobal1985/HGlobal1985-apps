@@ -424,4 +424,4 @@
 ### 會員資料／上台者面板顯示夫妻綁定（杜杜龍 2026-12-11）
 - 超級管理員在人物頁打開「會員基本資料」或「上台者預設資料」面板時，最上面身分膠囊（已註冊會員／已註冊・已綁定上台者／非會員上台者）旁邊，若這個人已經綁定夫妻，多一個膠囊「與 ○○ 是夫妻 ⊗」（杜杜龍 2026-12-11 改字：身分改「非會員上台者」不加括弧；夫妻改「與 ○○ 是夫妻」不寫「綁定」）（○○＝配偶的顯示名稱，沒有就用名字）。
 - 點這個膠囊＝解除這一對夫妻：和夫妻管理頁同一套 `confirmDanger`（要輸入 ok），送 `DELETE /assist/couples/:id`，成功後膠囊消失。
-- 元件：`apps/mobile/src/features/couples/couple-tag.tsx`（`CoupleTag`＋`findCouple`）；`MemberEditSheet` 的 `couple` 參數（只有傳了 `status` 的面板才帶）。查法：`GET /assist/couples?q=名字`，會員用會員編號比對，上台者（未註冊）用名字比對且該側沒有會員編號。夫妻資料一律以中央為準，不在行動大學另存；查不到或失敗就不顯示膠囊。
+- 元件：`apps/mobile/src/features/couples/couple-tag.tsx`（`CoupleTag`＋`findCouple`）；`MemberEditSheet` 的 `couple` 參數（只有傳了 `status` 的面板才帶）。查法：`GET /assist/couples?q=`，**先用真實姓名查、再用暱稱查**（杜杜龍 2026-12-11 回報：馬文修的會員名字是暱稱 Matte，只用暱稱查找不到）；比對在 `couple-match.ts`（測試 `apps/mobile/tests/couple-match.test.ts`）：會員用會員編號比對，夫妻名單那一側沒有會員編號時，暱稱或真實姓名相同也算；上台者（未註冊）用名字比對。夫妻資料一律以中央為準，不在行動大學另存；查不到或失敗就不顯示膠囊。

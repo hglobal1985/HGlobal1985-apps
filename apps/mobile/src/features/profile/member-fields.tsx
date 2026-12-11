@@ -559,13 +559,13 @@ export function MemberStatusTag({ status }: { status: MemberStatus }) {
 }
 
 /** couple：要查夫妻綁定的人（只有超級管理員打開、有身分標示時才查；杜杜龍 2026-12-11：膠囊旁顯示「與誰綁定夫妻」，點了解除）。 */
-export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, couple, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus; couple?: { name: string; memberId?: string | null } }) {
+export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, couple, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus; couple?: { name: string; legalName?: string | null; memberId?: string | null } }) {
   return (
     <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
       {status ? (
         <PillRow style={styles.statusRow}>
           <MemberStatusTag status={status} />
-          {couple ? <CoupleTag name={couple.name} memberId={couple.memberId} /> : null}
+          {couple ? <CoupleTag name={couple.name} legalName={couple.legalName} memberId={couple.memberId} /> : null}
         </PillRow>
       ) : null}
       <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>

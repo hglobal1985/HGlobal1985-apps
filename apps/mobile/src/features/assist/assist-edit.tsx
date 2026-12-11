@@ -69,7 +69,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
   return (
     <MemberEditSheet
       status={status}
-      couple={status ? { name: member.name, memberId: member.memberId } : undefined}
+      couple={status ? { name: member.name, legalName: member.legalName, memberId: member.memberId } : undefined}
       onClose={onClose}
       onSave={save}
       dirty={keys.length > 0}
