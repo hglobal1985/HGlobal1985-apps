@@ -14,8 +14,10 @@ export function createTestDb(opts: { firstLesson?: boolean } = {}): D1Database {
   db.exec("PRAGMA foreign_keys = ON;");
   const dir = new URL("../migrations/", import.meta.url);
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  // 章節與教材已統一（杜杜龍 2026-12-11）：免費、沒日期的卡＝純教材卡（不用報名）。種子資料的免費課程補上活動日期，維持「要報名的一般課程」。
+  db.exec("UPDATE courses SET event_start = '2030-01-05' WHERE is_list = 0 AND price_twd = 0 AND COALESCE(event_start, '') = ''");
   if (opts.firstLesson !== false)
-    db.exec("CREATE TRIGGER test_first_lesson AFTER INSERT ON courses WHEN NEW.is_list = 0 AND IFNULL(NEW.created_by_sub, '') <> '' AND NEW.title NOT LIKE '%（複製）' BEGIN INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type) VALUES (NEW.id || '-l1', NEW.id, 1, '第 1 堂', 0, 'demo'); END;");
+    db.exec("CREATE TRIGGER test_first_lesson AFTER INSERT ON courses WHEN NEW.is_list = 0 AND IFNULL(NEW.created_by_sub, '') <> '' AND NEW.title NOT LIKE '%（複製）' BEGIN INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type) VALUES (NEW.id || '-l1', NEW.id, 1, '第 1 堂', 0, 'demo'); UPDATE courses SET event_start = '2030-01-05' WHERE id = NEW.id AND COALESCE(event_start, '') = ''; END;");
 
   const statement = (sql: string, values: unknown[] = []): D1PreparedStatement & { exec(): D1Result } => {
     // 正式 D1 一個 UNION 查詢最多 5 段（超過會「too many terms in compound SELECT」整個請求失敗）；本機 SQLite 沒這個限制，

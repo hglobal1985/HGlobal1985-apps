@@ -24,7 +24,7 @@ test("分享者綁定：名字去空白比對、主分享者與其他分享者�
 test("分享者姓名關聯詞：其他分享者、已綁定的名字都要出現，已綁定排最前（杜杜龍 2026-12-05）", async () => {
   const { sharerNameHints } = await import("../src/core/sharers.ts");
   const db = createTestDb();
-  const l = (await db.prepare("SELECT id FROM lessons WHERE kind IN ('chapter', 'material') LIMIT 2").all<{ id: string }>()).results;
+  const l = (await db.prepare("SELECT id FROM lessons WHERE kind <> 'section' LIMIT 2").all<{ id: string }>()).results;
   assert.ok(l.length >= 2);
   await db.prepare("UPDATE lessons SET sharer = '關聯甲' WHERE id = ?").bind(l[0]!.id).run();
   await db.prepare("UPDATE lessons SET extra_sharers = ? WHERE id = ?").bind(JSON.stringify([{ name: "關聯乙", rank: "", title: "" }]), l[1]!.id).run();
@@ -57,7 +57,7 @@ test("會員個人頁 /people：分享者教材（綁定名字也算）、學員
   const login = async (sub: string) => ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub }) }), env)).json()) as { token: string }).token;
   const admin = await login("demo-admin");
   await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('pc1', '人物課', 'published', 'all')").run();
-  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('pl1', 'pc1', 0, '人物章', 'chapter', '人物甲')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('pl1', 'pc1', 0, '人物章', 'material', 'youtube', '人物甲')").run();
   assert.equal((await call("/people?name=人物甲")).status, 401);
   const r = await call("/people?name=%E4%BA%BA%E7%89%A9%E7%94%B2", admin);
   assert.equal(r.status, 200);
@@ -96,7 +96,7 @@ test("臨時網址永遠能轉址：分享者改名後，舊的 /speaker 網址�
   };
   const admin = ((await (await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env)).json()) as { token: string }).token;
   await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('mc1', '改名課', 'published', 'all')").run();
-  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('ml1', 'mc1', 0, '改名章', 'chapter', 'Ruby呂素如')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('ml1', 'mc1', 0, '改名章', 'material', 'youtube', 'Ruby呂素如')").run();
   const list = (await call("/admin/sharers", admin)).data.sharers as { name: string; code: string; tempCode: string }[];
   const old = list.find((x) => x.name === "Ruby呂素如")!.tempCode;
   assert.ok(/^speaker\d{2}$/.test(old));
@@ -113,6 +113,6 @@ test("臨時網址永遠能轉址：分享者改名後，舊的 /speaker 網址�
   assert.notEqual(fresh, old);
   assert.equal((await call(`/people?code=${fresh}`, admin)).data.name, "呂素如老師");
   // 舊名字又被用回來：舊網址回到原本的名字
-  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer) VALUES ('ml2', 'mc1', 1, '回來章', 'chapter', 'Ruby呂素如')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer) VALUES ('ml2', 'mc1', 1, '回來章', 'material', 'youtube', 'Ruby呂素如')").run();
   assert.equal((await call(`/people?code=${old}`, admin)).data.name, "Ruby呂素如");
 });

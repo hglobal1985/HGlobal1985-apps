@@ -228,10 +228,21 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
       const full = await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND is_full = 1").bind(courseId).first<{ id: string; position: number }>();
       const speaker = speakerNew;
-      const insertAt = full ? full.position : course.maxpos + 1;
+      // 沒指定 kind: "material" 的新增（舊的「新增章節」入口、舊版 App）：有區塊時放在第一個區塊的前面（不要掉進最後一個區塊裡）。
+      let insertAt = full ? full.position : course.maxpos + 1;
+      const shift: D1PreparedStatement[] = [];
+      if (kind === "material" && body.kind !== "material" && !isList) {
+        const firstSec = await ctx.db.prepare("SELECT MIN(position) AS p FROM lessons WHERE course_id = ? AND kind = 'section'").bind(courseId).first<{ p: number | null }>();
+        if (firstSec?.p != null) {
+          insertAt = firstSec.p;
+          const rows = (await ctx.db.prepare("SELECT id, position FROM lessons WHERE course_id = ? AND position >= ? ORDER BY position DESC").bind(courseId, insertAt).all<{ id: string; position: number }>()).results;
+          shift.push(...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(-r.position - 1, r.id)), ...rows.map((r) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(r.position + 1, r.id)));
+        }
+      }
       const blockBrands = kind === "section" ? ((await brandIdsFrom(ctx, body)) ?? []) : []; // 區塊品牌可複選（杜杜龍 2026-12-07）
       await ctx.db.batch([
-        ...(full ? [ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(course.maxpos + 1, full.id)] : []),
+        ...shift,
+        ...(full && !shift.length ? [ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(course.maxpos + 1, full.id)] : []),
         ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, event_date, auto_cover, kind, is_speaker, is_summary, brand_id, brand_ids, categories, in_sheet) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'demo', ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, courseId, insertAt, title || "主講人", sharer, sharerRank, sharerTitle, eventDate, 0, kind, speaker ? 1 : 0, summaryNew ? 1 : 0, blockBrands[0] ?? null, blockBrands.join(","), kind === "section" ? blockCats(body.categories) : "", kind === "section" && body.inSheet === false ? 0 : 1),
         // 新教材勾主題／總結：取消同一個區塊其他教材的（每個區塊一個；要在新增之後才知道它在哪個區塊）。
         ...(speaker ? [clearThemeInBlock(ctx.db, courseId, id)] : []),

@@ -32,11 +32,11 @@ test("課程頁「人物」：需登入、只算看得到的課程、手動獎�
   await db.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('pp1', '人物課一', 'published', 'all'), ('pp2', '人物課二', 'published', 'all'), ('pp3', '只限連結', 'published', 'link_login')").run();
   await db
     .prepare(
-      `INSERT INTO lessons (id, course_id, position, title, kind, sharer, sharer_rank, sharer_title, event_date, extra_sharers) VALUES
-       ('pq1', 'pp1', 0, '舊的', 'chapter', '名片甲', '', '舊職稱', '2025-01-01', '[]'),
-       ('pq2', 'pp2', 0, '新的', 'chapter', '名片 甲', ?1, '新職稱', '2026-01-01', '[]'),
-       ('pq3', 'pp1', 1, '別人的', 'chapter', '名片乙', '', '', '2026-02-01', ?2),
-       ('pq4', 'pp3', 0, '看不到', 'chapter', '名片丙', '', '', '2026-03-01', '[]')`,
+      `INSERT INTO lessons (id, course_id, position, title, kind, media_type, sharer, sharer_rank, sharer_title, event_date, extra_sharers) VALUES
+       ('pq1', 'pp1', 0, '舊的', 'material', 'youtube', '名片甲', '', '舊職稱', '2025-01-01', '[]'),
+       ('pq2', 'pp2', 0, '新的', 'material', 'youtube', '名片 甲', ?1, '新職稱', '2026-01-01', '[]'),
+       ('pq3', 'pp1', 1, '別人的', 'material', 'youtube', '名片乙', '', '', '2026-02-01', ?2),
+       ('pq4', 'pp3', 0, '看不到', 'material', 'youtube', '名片丙', '', '', '2026-03-01', '[]')`,
     )
     .bind(rank.code, JSON.stringify([{ name: "名片甲", rank: "", title: "" }]))
     .run();

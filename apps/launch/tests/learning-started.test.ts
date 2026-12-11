@@ -102,6 +102,7 @@ test("搜尋索引：已上架課程的章節標題、分享者與日期（未�
   await call("PATCH", `/admin/courses/${pub.id}`, admin, { status: "published" });
   await call("POST", `/admin/courses/${pub.id}/lessons`, admin, { title: "搜尋章節", sharer: "李講師", sharerTitle: "經理", eventDate: "2026-11-03" });
   await call("POST", `/admin/courses/${draft.id}/lessons`, admin, { title: "不該出現" });
+  await env.DB.prepare("UPDATE lessons SET media_type = 'youtube', media_ref = 'vidSearch001' WHERE title IN ('搜尋章節', '不該出現')").run(); // 有影音來源的教材才進索引
   const r = await call<{ lessons: { id: string; courseId: string; position: number; title: string; sharer: string; sharerTitle: string; eventDate: string | null; completed: boolean; ready: boolean }[] }>("GET", "/search-index", admin);
   assert.equal(r.status, 200);
   assert.equal((await call("GET", "/search-index")).status, 200); // 不用登入也能讀

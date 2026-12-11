@@ -158,7 +158,7 @@ test("個人頁與人物清單（串接指令 2026-12-09.13）：手動填的獎
   const env: Env = { DB: createTestDb() };
   await env.DB.prepare("INSERT OR IGNORE INTO ranks (code, name, sort_order) VALUES ('Diamond', '鑽石', 950000)").run();
   await env.DB.prepare("INSERT INTO courses (id, title, status, view_scope) VALUES ('bc1', '獎章課', 'published', 'all')").run();
-  await env.DB.prepare("INSERT INTO lessons (id, course_id, position, title, kind, sharer, sharer_rank) VALUES ('bl1', 'bc1', 0, '獎章章', 'chapter', '講師甲', 'Diamond')").run();
+  await env.DB.prepare("INSERT INTO lessons (id, course_id, position, title, kind, media_type, media_ref, sharer, sharer_rank) VALUES ('bl1', 'bc1', 0, '獎章章', 'material', 'youtube', 'vidBadge001', '講師甲', 'Diamond')").run();
   const get = async (sub: string, path: string) => (await handleApi(new Request(`https://learn.test/api/v2${path}`, { headers: { authorization: `Bearer ${token(sub)}` } }), env)).json() as Promise<Record<string, unknown>>;
   type R = { rankLabel: string; rankBadge: string | null; rankBadgeArt: Record<string, number> | null };
   // 個人頁：沒綁定會員、獎銜是手動填的 → 也有獎章圖，而且是看的人自己選的那一套

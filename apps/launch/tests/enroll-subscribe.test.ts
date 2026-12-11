@@ -20,8 +20,8 @@ test("課程類手動報名＝訂閱：新章節、時間地點更新都通知�
   await call("POST", "/orders", { token: a, body: { courseIds: [c.id] } });
   await call("POST", `/admin/courses/${c.id}/lessons`, { token: admin, body: { title: "新的一堂" } });
   const titles = async (t: string) => (await call<{ title: string }[]>("GET", "/notifications", { token: t })).data.map((n) => n.title);
-  assert.ok((await titles(a)).some((t) => t.includes("有新章節")), "已報名者收到新章節通知");
-  assert.ok(!(await titles(b)).some((t) => t.includes("有新章節")), "沒報名的人不通知");
+  assert.ok((await titles(a)).some((t) => t.includes("有新教材")), "已報名者收到新章節通知");
+  assert.ok(!(await titles(b)).some((t) => t.includes("有新教材")), "沒報名的人不通知");
   await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { location: "新地點" } });
   assert.ok((await titles(a)).some((t) => t.includes("時間或地點有更新")));
   // 清單類：不能報名

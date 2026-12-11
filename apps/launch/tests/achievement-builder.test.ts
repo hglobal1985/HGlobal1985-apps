@@ -38,7 +38,7 @@ test("指定學習：指定教材、課程卡、系列卡都能達成；搜尋�
   await db.prepare("DELETE FROM achievements").run();
   for (const [id, series] of [["c1", "S1"], ["c2", "S1"], ["c3", "S1"]]) await db.prepare("INSERT INTO courses (id, title, series, status) VALUES (?, ?, ?, 'published')").bind(id, `課程${id}`, series).run();
   for (const [lid, cid] of [["l1", "c1"], ["l2", "c2"]]) {
-    await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind) VALUES (?, ?, 0, ?, 'chapter')").bind(lid, cid, `章${lid}`).run();
+    await db.prepare("INSERT INTO lessons (id, course_id, position, title, kind, duration_minutes, media_type, media_ref) VALUES (?, ?, 0, ?, 'material', 5, 'youtube', ?)").bind(lid, cid, `章${lid}`, `vid${lid}`).run();
     await db.prepare("INSERT INTO lesson_progress (member_sub, lesson_id, course_id) VALUES ('m1', ?, ?)").bind(lid, cid).run();
   }
   await db.prepare("INSERT INTO achievements (id, name, condition_type, threshold, lesson_id) VALUES ('t1', 't1', 'target_lesson', 1, 'l1')").run();

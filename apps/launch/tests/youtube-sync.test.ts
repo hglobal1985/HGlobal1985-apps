@@ -185,7 +185,7 @@ test("手動調整教材順序後，這張卡的同步自動鎖定", async () =>
   await q("INSERT INTO lessons (id, course_id, position, title, duration_minutes, kind, event_date) VALUES ('m1', ?, 101, 'm1', 0, 'material', '2026-01-01'), ('m2', ?, 102, 'm2', 0, 'material', '2026-02-01')", cid, cid);
   await q("INSERT INTO youtube_syncs (id, url, playlist_id, course_id, title_prefix) VALUES ('s1', 'u', 'PLX', ?, 'x')", cid);
   assert.equal((await db.prepare("SELECT sort_locked FROM youtube_syncs WHERE id = 's1'").first<{ sort_locked: number }>())?.sort_locked, 0);
-  assert.equal((await call("POST", `/admin/courses/${cid}/lessons/order?lite=1`, { ids: ["m2", "m1"] }, token)).status, 200);
+  assert.equal((await call("POST", `/admin/courses/${cid}/lessons/order?lite=1`, { ids: [`${cid}-l1`, "m2", "m1"] }, token)).status, 200);
   assert.equal((await db.prepare("SELECT sort_locked FROM youtube_syncs WHERE id = 's1'").first<{ sort_locked: number }>())?.sort_locked, 1);
   // 設定頁可解除鎖定
   assert.equal((await call("PATCH", "/admin/youtube-syncs/s1", { unlock: true, sortMode: "top" }, token)).status, 200);

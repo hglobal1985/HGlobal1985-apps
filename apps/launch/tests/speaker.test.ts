@@ -31,6 +31,7 @@ test("主講人章節：同一門課最多一堂（勾新的自動轉移）、�
   assert.equal((await call("PATCH", `/admin/lessons/${mat}`, token, { isSpeaker: true })).status, 200, "教材也可以勾主題");
   await call("PATCH", `/admin/lessons/${mat}`, token, { isSpeaker: false });
   await call("PATCH", `/admin/lessons/${l2}`, token, { isSpeaker: true });
+  await call("PATCH", `/admin/lessons/${l2}`, token, { mediaType: "youtube", mediaRef: "dQw4w9WgXcQ" }); // 有影音來源的教材才進索引
   const idx = (await call<{ lessons: { id: string; isSpeaker: boolean }[] }>("GET", "/search-index", token)).data.lessons.filter((l) => l.isSpeaker).map((l) => l.id);
   assert.deepEqual(idx, [l2]);
 });
