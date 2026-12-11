@@ -1,3 +1,4 @@
+import { shortRank } from "@/features/rank-short";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage } from "@/api/client";
@@ -153,7 +154,7 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
     return n && r ? `${n}（${r}）` : n;
   };
   const preview = [shown(first), shown(first === "a" ? "b" : "a")].filter(Boolean).join("&");
-  const rankOpts = [{ key: "", label: "（沒有獎銜）" }, ...ranks.map((o) => ({ key: o.value, label: o.label }))];
+  const rankOpts = [{ key: "", label: "（沒有獎銜）" }, ...ranks.map((o) => ({ key: o.value, label: shortRank(o.label) }))];
 
   // 修改時：已連帳號的那一位名字鎖住（顯示名稱、獎銜仍可改）；還沒連的那一位可以改名字，或從關聯詞選會員（PATCH 帶 member_id 連上帳號）。
   const patchOf = (k: "a" | "b", v: CoupleSide) => {

@@ -1,3 +1,4 @@
+import { shortRank } from "@/features/rank-short";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useApi } from "@/state/session";
@@ -9,7 +10,7 @@ import { SuggestField, SuggestList, useSuggestions } from "./suggest-input";
 /** 獎銜選單：與會員中心相同的清單（後端 /admin/central-options 轉接），最前面多一個「不填」。 */
 export function useRankOptions(): SelectOption[] {
   const { data } = useApi<{ ranks: { value: string; label: string }[] }>("/admin/central-options");
-  return [{ key: "", label: "不填" }, ...(data?.ranks ?? []).map((r) => ({ key: r.value, label: r.label }))];
+  return [{ key: "", label: "不填" }, ...(data?.ranks ?? []).map((r) => ({ key: r.value, label: shortRank(r.label) }))];
 }
 
 /**

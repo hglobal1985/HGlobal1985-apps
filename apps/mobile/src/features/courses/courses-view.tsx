@@ -89,6 +89,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const adminList = useApi<CourseSummary[]>(manager ? "/admin/courses" : null);
   const centerArt = useApi<CenterArt[]>("/center-art");
   const centerInfo = useApi<Record<string, string>>(member ? "/center-info" : null); // 各中心地址（中心沒有課程時的提示用）
+  const centerParking = useApi<Record<string, string>>(member ? "/center-parking" : null); // 各中心停車資訊（課表卡地址下方，杜杜龍 2026-12-11）
   // 已選的分類（可複選；多個＝同時有這些分類）。空陣列＝全部分類。
   const [selCats, setSelCats] = useState<string[]>(initialCategory ? initialCategory.split("、").filter(Boolean) : []);
   const category = selCats.join("、");
@@ -673,6 +674,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const centerHero =
     activeCenter !== ALL ? <CenterHero art={art} media={cm.carousel} stats={stats} title={centerTitle(activeCenter)} /> : undefined;
   const centerAddress = activeCenter !== ALL ? centerInfo.data?.[normCenter(activeCenter)] : undefined;
+  const centerPark = activeCenter !== ALL ? centerParking.data?.[normCenter(activeCenter)] : undefined;
   const archivedBlock =
     manager && archived.length ? (
       <View style={{ gap: space.sm }}>
@@ -709,7 +711,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {/* 中心頁順序（杜杜龍 2026-11-21 方案 A）：封面 → 廣播公告（緊接在封面下方）→ 地址 → 本月課表 → 課程／清單。 */}
       {/* 有課表時，地址收進課表卡最下面（杜杜龍 2026-11-21 方案二）；沒有課表才單獨顯示地址卡。 */}
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
-      {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
+      {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} parking={centerPark} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
       {centerPage ? (
         // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
         // 原本的「重播」（卡片格）移除；附件有內容才出現，排在重播後面。
@@ -731,7 +733,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         </>
       ) : centerPage && tab === "schedule" ? (
         <>
-          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} /> : (
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} parking={centerPark} /> : (
             <>
               {centerAddress ? <CenterAddress address={centerAddress} /> : null}
               <EmptyState icon="calendar-outline" title="還沒有課表" body="中心上傳課表後會顯示在這裡" />
@@ -823,7 +825,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
     {newOpen && newOpen !== "announce" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
-      <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} art={art} onClose={() => setArtOpen(false)} onAddressSaved={centerInfo.reload} onArtChanged={centerArt.reload} onBroadcastChanged={() => setBcTick((n) => n + 1)} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
+      <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} parking={centerParking.data?.[normCenter(activeCenter)] ?? ""} onParkingSaved={centerParking.reload} art={art} onClose={() => setArtOpen(false)} onAddressSaved={centerInfo.reload} onArtChanged={centerArt.reload} onBroadcastChanged={() => setBcTick((n) => n + 1)} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
     ) : null}
     </View>
   );
