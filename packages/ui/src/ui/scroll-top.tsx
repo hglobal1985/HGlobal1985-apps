@@ -155,13 +155,22 @@ export function useScrollTop(): {
     update();
     wakeFloats();
   };
+  // 杜杜龍 2026-12-11：網頁版把視窗拉得很長時，內容高度／可視高度會連續變動，
+  // 在同一輪裡直接改狀態會連鎖重繪→React「更新次數過多」當機（錯誤 185）。
+  // 內容與版面變動一律延後、合併成一次再判斷。
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const later = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { timer.current = null; update(); }, 60);
+  };
   const onContentSizeChange = (_w: number, h: number) => {
     geo.current.content = h;
-    update();
+    later();
   };
   const onLayout = (e: LayoutChangeEvent) => {
     geo.current.view = e.nativeEvent.layout.height;
-    update();
+    later();
   };
   const button = mode ? (
     <ScrollTopButton dir={mode} onPress={() => (mode === "up" ? scrollRef.current?.scrollTo({ y: 0, animated: true }) : scrollRef.current?.scrollToEnd({ animated: true }))} />
