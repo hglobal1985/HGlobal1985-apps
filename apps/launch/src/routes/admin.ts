@@ -164,7 +164,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       const kind = ctx.url.searchParams.get("kind");
       const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       if (kind === "lesson") {
-        const { results } = await ctx.db.prepare("SELECT l.id, l.title, c.title AS sub FROM lessons l JOIN courses c ON c.id = l.course_id WHERE (l.kind = 'chapter' OR (l.kind = 'material' AND COALESCE(l.media_ref, '') <> '')) AND (l.title LIKE ?1 ESCAPE '\\' OR c.title LIKE ?1 ESCAPE '\\') ORDER BY c.title, l.position LIMIT 20").bind(like).all<{ id: string; title: string; sub: string }>();
+        const { results } = await ctx.db.prepare("SELECT l.id, l.title, c.title AS sub FROM lessons l JOIN courses c ON c.id = l.course_id WHERE (l.kind <> 'section' AND COALESCE(l.media_ref, '') <> '') AND (l.title LIKE ?1 ESCAPE '\\' OR c.title LIKE ?1 ESCAPE '\\') ORDER BY c.title, l.position LIMIT 20").bind(like).all<{ id: string; title: string; sub: string }>();
         return results;
       }
       if (kind === "course") {

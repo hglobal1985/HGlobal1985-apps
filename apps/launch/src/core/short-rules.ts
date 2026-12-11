@@ -25,8 +25,8 @@ const KEY = "short_rule";
 /** 有效的課程清單類型（SQL；c＝courses 的別名）：就是教材卡自己的設定（系列卡不再有這個設定，杜杜龍 2026-12-07）。 */
 export const effListTypeSql = (c: string) => `${c}.list_type`;
 
-/** 影片教材（可以是短片的教材）：章節或教材、不是自動多出的完整版、YouTube／Mux 且有來源。 */
-export const videoLessonSql = (l: string) => `(${l}.kind IN ('chapter', 'material') AND ${l}.is_full = 0 AND ${l}.media_type IN ('youtube', 'mux') AND ${l}.media_ref IS NOT NULL)`;
+/** 影片教材（可以是短片的教材）：不是區塊、不是自動多出的完整版、YouTube／Mux 且有來源。 */
+export const videoLessonSql = (l: string) => `(${l}.kind <> 'section' AND ${l}.is_full = 0 AND ${l}.media_type IN ('youtube', 'mux') AND ${l}.media_ref IS NOT NULL)`;
 
 /** 自動規則（SQL 條件；l＝lessons 的別名；分鐘數是整數，片長以無條件進位的分鐘存，所以「未滿 15 分鐘」＝ ≤ 15）。 */
 export function autoShortSql(l: string, minutes: number): string {
@@ -101,7 +101,7 @@ export async function applyShortRule(db: D1Database, maxMinutes: number, overwri
  * 回傳時展開 `lessonMarkFlags(row)`；前端一律 `RowThumb marks={lessonMarks(lesson, { hostUnit })}`。新增這類 API 不可自己另寫判斷。
  */
 export const lessonMarkColsSql = (l: string, c: string) =>
-  `(${l}.is_speaker = 1 OR ${effListTypeSql(c)} = 'theme') AS mkSpeaker, ${l}.is_summary AS mkSummary, (${videoLessonSql(l)} AND (${l}.is_short = 1 OR ${effListTypeSql(c)} = 'shorts')) AS mkShorts, (${l}.kind = 'material' AND (${l}.media_type = 'demo' OR ${l}.media_ref IS NULL)) AS mkFile, (${l}.media_type = 'audio') AS mkAudio, ${c}.host_unit AS mkHost`;
+  `(${l}.is_speaker = 1 OR ${effListTypeSql(c)} = 'theme') AS mkSpeaker, ${l}.is_summary AS mkSummary, (${videoLessonSql(l)} AND (${l}.is_short = 1 OR ${effListTypeSql(c)} = 'shorts')) AS mkShorts, (${l}.kind <> 'section' AND (${l}.media_type = 'demo' OR ${l}.media_ref IS NULL)) AS mkFile, (${l}.media_type = 'audio') AS mkAudio, ${c}.host_unit AS mkHost`;
 export type LessonMarkRow = { mkSpeaker: number | null; mkSummary: number | null; mkShorts: number | null; mkFile: number | null; mkAudio: number | null; mkHost: string | null };
 export const lessonMarkFlags = (r: LessonMarkRow) => ({
   isSpeaker: r.mkSpeaker === 1,
@@ -120,9 +120,9 @@ export const downloadLinkSql = (l: string) =>
   `EXISTS (SELECT 1 FROM lesson_attachments da WHERE da.lesson_id = ${l}.id AND da.kind = 'link' AND (CASE WHEN ${l}.open_new IS NULL THEN COALESCE(da.att_type, '') NOT IN ('youtube', 'vimeo') ELSE ${l}.open_new = 1 END))`;
 /**
  * 搜尋索引（/search-index）與中心「列表」分頁裡會出現的單元條件（全站唯一一份；杜杜龍 2026-12-09 中心卡數字也用它算，兩邊一致）：
- * 章節一律算；教材只算清單卡、短片、短片類／主題類卡裡有影音來源的；另含只有附加檔案（非音檔）或「開新視窗下載」連結（downloadLinkSql）的「檔案」教材。表別名固定 l（單元）、c（課程）。
+ * 有影音來源的教材一律算（章節與教材已統一，不再限清單卡／短片／主題類卡；杜杜龍 2026-12-11），混合型教材卡裡自動多出的「完整版影片」不列（清單卡、短片類／主題類卡照舊）；另含只有附加檔案（非音檔）或「開新視窗下載」連結（downloadLinkSql）的「檔案」教材。表別名固定 l（單元）、c（課程）。
  */
-export const searchLessonSql = () => `(l.kind = 'chapter' OR ((c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.kind = 'material' AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind = 'material' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND (EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) OR ${downloadLinkSql("l")}) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac'))))`;
+export const searchLessonSql = () => `((l.kind <> 'section' AND (l.is_full = 0 OR c.is_list = 1 OR l.is_short = 1 OR ${effListTypeSql("c")} <> 'mixed') AND l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR (l.kind <> 'section' AND (l.media_type = 'demo' OR l.media_ref IS NULL) AND (EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND NOT (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac')) OR ${downloadLinkSql("l")}) AND NOT EXISTS (SELECT 1 FROM lesson_attachments fa WHERE fa.lesson_id = l.id AND fa.kind = 'file' AND (fa.content_type LIKE 'audio/%' OR lower(fa.name) GLOB '*.mp3' OR lower(fa.name) GLOB '*.m4a' OR lower(fa.name) GLOB '*.wav' OR lower(fa.name) GLOB '*.aac' OR lower(fa.name) GLOB '*.ogg' OR lower(fa.name) GLOB '*.flac'))))`;
 
 /** 誰可以瀏覽哪些課程（搜尋索引與中心數字共用）：訪客只看「所有人」；登入者依身份；已報名的課程照常（非管理員要多綁一次會員編號 sub）。 */
 export const viewScopeSql = (me: { role: string; hglobal?: boolean; center?: unknown } | null | undefined): string =>

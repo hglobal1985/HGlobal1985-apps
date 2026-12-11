@@ -50,7 +50,7 @@ test("活動年份：沒有活動日期的課程改用標題裡的西元年", as
 });
 
 test("活動年月 202611、系列指導單位強制一致", async () => {
-  const db = createTestDb();
+  const db = createTestDb({ firstLesson: false });
   const env = { DB: db, DEMO_LOGIN: "on" } as never;
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), env);

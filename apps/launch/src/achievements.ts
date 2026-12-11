@@ -4,14 +4,18 @@
  */
 import type { Achievement, AchievementType } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
+import { learnLessonSql } from "./lesson-kind.ts";
 
 type Def = { id: string; name: string; description: string; icon: string; condition_type: AchievementType; threshold: number; course_id: string | null; feature: string | null; lesson_id: string | null; unit: string | null; series: string | null };
 
 type Q = { sql: string; args: unknown[] };
 
-/** 完整學完某門課（有章節且每一堂都完成）。 */
+/** 可以學習的教材（全站同一份判斷 `learnLessonSql`；章節與教材已統一，杜杜龍 2026-12-11）。 */
+const LEARN = learnLessonSql("lessons");
+const LEARN_L = learnLessonSql("l");
+/** 完整學完某門課（有可以學習的教材，且每一份都完成）。 */
 const courseDoneQ = (sub: string, courseId: string): Q => ({
-  sql: "SELECT CASE WHEN (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') > 0 AND (SELECT COUNT(*) FROM lesson_progress WHERE member_sub = ?2 AND course_id = ?1 AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')) >= (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND kind = 'chapter') THEN 1 ELSE 0 END AS n",
+  sql: `SELECT CASE WHEN (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND ${LEARN}) > 0 AND (SELECT COUNT(*) FROM lesson_progress WHERE member_sub = ?2 AND course_id = ?1 AND lesson_id IN (SELECT id FROM lessons WHERE ${LEARN})) >= (SELECT COUNT(*) FROM lessons WHERE course_id = ?1 AND ${LEARN}) THEN 1 ELSE 0 END AS n`,
   args: [courseId, sub],
 });
 
@@ -23,7 +27,7 @@ const courseDoneQ = (sub: string, courseId: string): Q => ({
 function plan(sub: string, d: Def): Q | null {
   switch (d.condition_type) {
     case "lessons_completed":
-      return { sql: "SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')", args: [sub] };
+      return { sql: `SELECT COUNT(*) AS n FROM lesson_progress WHERE member_sub = ? AND lesson_id IN (SELECT id FROM lessons WHERE ${LEARN})`, args: [sub] };
     case "courses_enrolled":
       return { sql: "SELECT COUNT(DISTINCT course_id) AS n FROM enrollments WHERE member_sub = ?", args: [sub] };
     case "learning_days":
@@ -33,8 +37,8 @@ function plan(sub: string, d: Def): Q | null {
     case "courses_completed":
       return {
         sql: `SELECT COUNT(*) AS n FROM (SELECT e.course_id FROM enrollments e WHERE e.member_sub = ?1 GROUP BY e.course_id
-           HAVING (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND l.kind = 'chapter') > 0
-              AND (SELECT COUNT(*) FROM lesson_progress p WHERE p.member_sub = ?1 AND p.course_id = e.course_id AND p.lesson_id IN (SELECT id FROM lessons WHERE kind = 'chapter')) >= (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND l.kind = 'chapter'))`,
+           HAVING (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND ${LEARN_L}) > 0
+              AND (SELECT COUNT(*) FROM lesson_progress p WHERE p.member_sub = ?1 AND p.course_id = e.course_id AND p.lesson_id IN (SELECT id FROM lessons WHERE ${LEARN})) >= (SELECT COUNT(*) FROM lessons l WHERE l.course_id = e.course_id AND ${LEARN_L}))`,
         args: [sub],
       };
     case "course_completed":
@@ -55,7 +59,7 @@ function plan(sub: string, d: Def): Q | null {
     case "streak_days":
       return { sql: "SELECT COALESCE(MAX(c), 0) AS n FROM (SELECT COUNT(*) AS c FROM (SELECT d, julianday(d) - ROW_NUMBER() OVER (ORDER BY d) AS g FROM (SELECT DISTINCT date(completed_at, '+8 hours') AS d FROM lesson_progress WHERE member_sub = ?)) GROUP BY g)", args: [sub] };
     case "watch_minutes":
-      return { sql: "SELECT CAST(COALESCE(SUM(COALESCE(NULLIF(l.duration_minutes, 0), (l.end_seconds - l.start_seconds) / 60.0, 0)), 0) AS INTEGER) AS n FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.member_sub = ? AND l.kind = 'chapter'", args: [sub] };
+      return { sql: `SELECT CAST(COALESCE(SUM(COALESCE(NULLIF(l.duration_minutes, 0), (l.end_seconds - l.start_seconds) / 60.0, 0)), 0) AS INTEGER) AS n FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.member_sub = ? AND ${LEARN_L}`, args: [sub] };
     case "centers_subscribed":
       return { sql: "SELECT COUNT(*) AS n FROM center_subscriptions WHERE member_sub = ? AND center_key NOT LIKE 'series:%'", args: [sub] };
     case "subscriptions_total":

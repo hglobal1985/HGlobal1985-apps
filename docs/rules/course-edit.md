@@ -139,7 +139,7 @@
   - **短片（每個教材自己的勾勾）**：`lessons.is_short`（目前是不是短片）＋`lessons.short_manual`（1＝管理員手動設定過，自動規則不再改它；migration 0175）。**自動規則**（唯一正本 `apps/launch/src/core/short-rules.ts` 的 `autoShortSql`）：章節或教材、不是完整版、只有一個 YouTube／Mux 影片來源（音檔不算）、片長未滿門檻（預設 15 分鐘，`ui_settings` 的 `short_rule`；片長以無條件進位分鐘存，所以「未滿 15 分鐘」＝`duration_minutes <= 15`）、**不是同一支影片裁切成多段**（自己有起訖秒數、或同一支影片在別處被裁切過的都不算）。新匯入／上傳／換影片：改教材時立刻算該課程（`updateLesson` 後 `syncAutoShorts(db, courseId)`），另外 cron 每 10 分鐘在補片長之後全站補算（`syncAutoShorts(env.DB)`）；複製課程會連同短片設定一起帶。
   - **教材編輯面板**（`lesson-info.tsx` 的 `LessonInfoFields`）：「主題｜總結｜短片」同一列，「短片」只有影片教材才出現（`Lesson.isShort` 有值）。勾／取消＝送 `isShort: true/false`（伺服器記成手動）；手動過的下面有「改回自動判斷」＝送 `isShort: null`。
   - **課程清單類型** `list_type`：`mixed` 混合類（預設）／`shorts` 短片類／`theme` 主題類，【2026-12-07 稍後改：**只在教材卡設定**（`courses.list_type`），系列卡的設定已移除，見最後的「基本資料四項整理」】~~系列卡（`series_settings.list_type`）與教材卡都有；系列不是混合類就照系列~~。短片類＝底下影片一律算短片（不看片長）；主題類＝底下教材一律算主題。被強制時教材面板的「短片」／「主題」打勾變灰、不能取消，旁邊紅色小字說明怎麼取消（`forcedHint`）；教材卡基本資料的類型被系列鎖住時也變灰＋紅字。共用元件 `features/course-edit/list-type.tsx`（`ListTypePicker`、`LIST_TYPE_LABEL`、`effListType`、`RedHint`），系列卡設定、教材卡基本資料、設定頁一律用它，不可另做。舊的「短片專輯」（`is_shorts`）＝短片類（migration 已轉），`CourseSummary.isShorts` 只是相容欄位（＝有效類型是短片類）。初始值：寰宇文化、美力之星＝短片類；安麗新品與特惠直播培訓＝主題類。
-  - **單元索引**（`/search-index`）：`isShorts`＝影片教材且（`is_short = 1` 或 有效類型是短片類）；`isSpeaker`＝`is_speaker = 1` 或 有效類型是主題類；不是混合類的教材卡、或本身是短片的教材，影音教材都會進索引。
+  - 【2026-12-11 已改：有影音來源的教材一律進索引，不再限短片／非混合類，見最後的「章節與教材永久統一」】**單元索引**（`/search-index`）：`isShorts`＝影片教材且（`is_short = 1` 或 有效類型是短片類）；`isSpeaker`＝`is_speaker = 1` 或 有效類型是主題類；不是混合類的教材卡、或本身是短片的教材，影音教材都會進索引。
   - **設定頁「教材自動分類規則」**（`app/admin/short-rules.tsx`，「我」頁設定宮格在「課程排序與條件」下面，只有超級管理員）：片長門檻（−／＋）、目前短片數與手動數、**預覽重新掃描全站**（`GET /admin/short-rule/preview?minutes=`：會變成短片／會取消短片／手動改過而結果不同的衝突清單）→ 有衝突時選「保留手動設定｜也要覆蓋」→ `confirmDanger` 輸入 ok → `POST /admin/short-rule/apply {maxMinutes, overwriteManual, confirm:"ok"}`（伺服器也檢查 ok、寫稽核）。門檻改了沒套用就離開會問「儲存／放棄／繼續編輯」（儲存＝打開預覽）。下方列出目前設為短片類、主題類的教材卡。
 - **基本資料移除三個欄位（杜杜龍 2026-12-07，取代 11-19 的「無」、修改日期、套裝課程規則）**：教材卡「基本資料」與「新增教材卡」（共用 `BasicsFields`）**不再有**：①「無（這門課沒有主講人、獎銜、職稱）」→ 主講人留空就是沒有（新增時也不再強制填主講人）；舊資料勾過「無」的課，之後填了主講人會自動送 `noSpeaker: false` 讓主講人顯示；②「修改日期」→ 日期統一在「時間與地點」改，基本資料不再送日期；③「套裝課程」勾選 → 完全移除不再使用（日期 7 天以上自動勾選也取消；「套用到全系列課程」也拿掉這個欄位）。資料庫欄位 `no_speaker`、`is_package` 與舊資料都保留不刪。基本資料多了「課程清單類型」三選一（見上一條）。
 - **基本資料四項整理（杜杜龍 2026-12-07，永久；取代上面「課程清單類型」的系列卡部分、「基本資料移除三個欄位」的主講人部分、第 23 條的品牌單選）**：
@@ -198,3 +198,18 @@
 - 是否綁定：`GET /admin/sharer-profile?name=` 多回 `linked`，已綁定時 `title`＝會員的全部職稱（`useSharerLink`，同名字只查一次）。點選關連詞自動帶入時，已綁定的不把職稱帶進教材。
 - 後端顯示一律以會員資料為準：已綁定的上台者，課程詳情的 `sharerTitle` 回空字串、`autoTitle` 回會員職稱；其他上台者的 `title` 換成會員職稱；`/search-index`、`/center-materials` 也一樣（`autoSharerInfo` 回 `linked`）。**取代 2026-12-06「有手動輸入的永遠優先」**（只對已綁定的人；沒綁定的照舊用教材自己填的）。
 - 教材資料庫裡舊的手動職稱不刪（全站職稱彙整 `core/title-sync.ts` 仍會讀它，補進會員資料）；編輯時鎖住的欄位若和會員職稱不同會被清空，存檔後就不再存手動值。
+
+## 章節與教材永久統一成「教材」（杜杜龍 2026-12-11，違反視為嚴重錯誤）
+- **單元只有兩種**：教材（`lessons.kind = 'material'`）與區塊標題（`kind = 'section'`）。舊的「章節」（`kind = 'chapter'`）已由 migration 0211 全部轉成教材；資料庫另有保險機制（trigger），任何寫入 `chapter` 的資料會自動改成 `material`。
+- **程式不可以再用「章節／教材」區分任何規則**。要判斷是不是區塊，一律寫 `kind = 'section'`／`kind <> 'section'`；`CourseDetail` 單元的 `material` 欄位一律是 `true`（只留給舊版 App），新程式不要用它。
+- **「可以學習的教材」全站唯一一份判斷**＝`apps/launch/src/lesson-kind.ts` 的 `learnLessonSql()`：不是區塊、不是自動多出的「完整版影片」、有影音來源或已設定長度（只有附件或外部連結的教材不算）。課程堂數、總時數、學習進度、完課、成就（完成堂數、學習時數、完成課程）都用它，不可另寫。
+- **起因**：篩選獎銜「GAR 參鑽石」時人物頁有李宜錚、列表頁卻沒有她的課，因為人物頁與列表頁對「教材算不算」各有一套規則。統一後連帶定案三條（杜杜龍同意）：
+  1. **列表頁／單元索引（`searchLessonSql`）**：有影音來源的教材一律列出（原本混合類教材卡只列短片）；混合類教材卡裡自動多出的「完整版影片」不列。
+  2. **要不要報名（`materialLike`／`MATERIAL_LIKE_SQL`）**：免費、沒日期＝純教材卡（不用報名、打開就能看）；有費用、有日期或指定邀請制才是要報名的課程。不再看「有沒有章節」。
+  3. **進度與成就**：有影音的教材都算；已取得的成就不收回。
+- 主題、總結：每個區塊各一個（`clearThemeInBlock`／`clearSummaryInBlock`），不再有「章節每門課一個」。
+- 教材編號：同一張卡從 1 連續編號（不再章節、教材各自編號）；排序網址 `lessons/order` 要送整張卡全部的教材與區塊標題（不含完整版影片）。
+- 新增單元 `POST /admin/courses/:id/lessons`：`kind` 只認 `section`，其餘一律建立教材；沒明講 `kind: "material"` 的舊入口，有區塊時放在第一個區塊前面。
+- 中心頁教材清單（`/center-materials`）回傳 `playable`：有影音來源的教材點了直接播放。
+- 前端還留著一些只有「章節」才會走到的舊畫面程式（`ChapterList`、課程頁的 `chapterView`…，現在只在卡片完全沒有教材時顯示「敬請期待」），之後可以清掉；清的時候不可改變畫面。
+- 測試資料庫（`tests/sqlite-d1.ts`）會替免費課程補上活動日期，讓它們維持「要報名的一般課程」；要測純教材卡用 `createTestDb({ firstLesson: false })`。

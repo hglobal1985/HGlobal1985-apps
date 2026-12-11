@@ -54,12 +54,12 @@ test("中心訂閱（從 688 開始、可取消）與廣播公告（新增、秒
   // 系列裡的課程新增章節／教材：通知系列訂閱者；同一門課 6 小時內合併成一則（杜杜龍 2026-12-06）；新增的人自己不收通知，改寫進發送紀錄
   const updates = async () => (await call<{ type: string; title: string; body: string; count: number }[]>("GET", "/notifications", { token: b })).data.filter((n) => n.type === "course_update");
   assert.equal((await call("POST", `/admin/courses/${m2.id}/lessons`, { token: admin, body: { title: "第一堂" } })).status, 200);
-  assert.deepEqual((await updates()).map((n) => [n.title, n.count]), [["系列新課有新章節", 1]]);
+  assert.deepEqual((await updates()).map((n) => [n.title, n.count]), [["系列新課有新教材", 1]]);
   assert.ok((await updates())[0]!.body.includes("新系列"));
   assert.equal((await call("POST", `/admin/courses/${m2.id}/lessons`, { token: admin, body: { title: "第二堂" } })).status, 200);
   assert.equal((await call("POST", `/admin/courses/${m2.id}/materials`, { token: admin, body: { url: "https://example.com/a.pdf", title: "講義" } })).status, 200);
   assert.deepEqual((await updates()).map((n) => [n.title, n.count]), [["系列新課有新教材（共 3 次更新）", 3]], "同一門課合併成一則");
   assert.equal((await call<{ title: string }[]>("GET", "/notifications", { token: admin })).data.filter((n) => n.title.includes("系列新課")).length, 0, "新增的人自己不收通知");
-  const log = (await call<{ title: string; sent: number; merged: number }[]>("GET", "/notice-log", { token: admin })).data.find((r) => r.title === "新章節：系列新課");
-  assert.deepEqual(log && [log.sent, log.merged], [1, 1], "發送紀錄：兩次新增章節合併成一筆");
+  const log = (await call<{ title: string; sent: number; merged: number }[]>("GET", "/notice-log", { token: admin })).data.find((r) => r.title === "新教材：系列新課");
+  assert.deepEqual(log && [log.sent, log.merged], [1, 2], "發送紀錄：三次新增教材合併成一筆");
 });

@@ -6,6 +6,7 @@ import { type Ctx, type Session, brandFor, eligibilityFor, splitBrandIds, fail, 
 import { type Rights, centerSlugMap, courseCan, hostCenterOf, pubUrl, rightsOf, seriesSlugMap } from "./course-admin.ts";
 import { parseCoverRect } from "./library.ts";
 import { listTypeOf } from "./short-rules.ts";
+import { learnLessonSql } from "../lesson-kind.ts";
 
 // ---------- courses ----------
 
@@ -29,7 +30,6 @@ export type CourseRow = {
   /** 課程清單類型（杜杜龍 2026-12-07）：mixed／shorts／theme；只在教材卡設定。 */
   list_type: string;
   is_list: number;
-  chapter_n: number;
   url_name: string | null;
   mat_url: string | null;
   course_no: number | null;
@@ -84,13 +84,13 @@ export type CourseRow = {
 };
 
 /**
- * 「純教材」判斷（杜杜龍 2026-11-20：教材卡只剩一種）：舊的清單型卡片（is_list=1），或是「沒有章節、免費、沒有日期」的教材卡。
- * 純教材卡沿用清單的規則：不需要報名、不顯示緞帶與費用、不列入學習中；一加上章節、日期或費用，就自動變成一般課程的規則。
+ * 「純教材」判斷（杜杜龍 2026-11-20：教材卡只剩一種）：舊的清單型卡片（is_list=1），或是「免費、沒有日期」的教材卡（章節與教材已統一，不再看有沒有章節；杜杜龍 2026-12-11）。
+ * 純教材卡沿用清單的規則：不需要報名、不顯示緞帶與費用、不列入學習中；一加上日期或費用，就自動變成一般課程的規則。
  */
-export const materialLike = (r: { invite_only: number; is_list: number; chapter_n: number; price_twd: number; price_tba: number; event_start: string | null; event_end: string | null }): boolean =>
-  r.invite_only !== 1 && (r.is_list === 1 || (r.chapter_n === 0 && r.price_twd === 0 && r.price_tba !== 1 && !r.event_start && !r.event_end)); // 指定邀請制一定是要報名的一般課程（杜杜龍 2026-11-20）
+export const materialLike = (r: { invite_only: number; is_list: number; price_twd: number; price_tba: number; event_start: string | null; event_end: string | null }): boolean =>
+  r.invite_only !== 1 && (r.is_list === 1 || (r.price_twd === 0 && r.price_tba !== 1 && !r.event_start && !r.event_end)); // 指定邀請制一定是要報名的一般課程（杜杜龍 2026-11-20）
 /** 同一個判斷的 SQL 版（FROM courses 的查詢用）。 */
-export const MATERIAL_LIKE_SQL = `(invite_only = 0 AND (is_list = 1 OR (NOT EXISTS (SELECT 1 FROM lessons ch WHERE ch.course_id = courses.id AND ch.kind = 'chapter') AND price_twd = 0 AND price_tba <> 1 AND COALESCE(event_start, '') = '' AND COALESCE(event_end, '') = '')))`;
+export const MATERIAL_LIKE_SQL = `(invite_only = 0 AND (is_list = 1 OR (price_twd = 0 AND price_tba <> 1 AND COALESCE(event_start, '') = '' AND COALESCE(event_end, '') = '')))`;
 
 /** 這一堂課唯一的網址（杜杜龍 2026-12-07）：系列有短網址＝系列縮寫/編號；沒有但有主辦中心＝中心縮寫/編號；都沒有＝null（用 /course/流水號）。 */
 function pagePathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string> }): string | null {
@@ -147,10 +147,12 @@ function leadSpeaker(raw: string | null, rankMap: Map<string, { name: string }>)
   return { speaker: name ?? "", speakerTitle: title ?? "", speakerRankName: rank ? (rankMap.get(rank)?.name ?? "") : "" };
 }
 
-export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, (SELECT json_array(l.sharer, l.sharer_title, l.sharer_rank) FROM lessons l WHERE l.course_id = c.id AND l.kind IN ('chapter', 'material') AND l.is_full = 0 AND l.sharer <> '' ORDER BY l.is_lead DESC, l.position LIMIT 1) AS lead_sharer, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.list_type, c.is_list, (SELECT COUNT(*) FROM lessons ch WHERE ch.course_id = c.id AND ch.kind = 'chapter') AS chapter_n, c.url_name, c.mat_url, c.course_no, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.brand_ids, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
-  (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS lesson_count,
-  (SELECT COALESCE(SUM(duration_minutes), 0) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1)))) AS total_minutes,
-  (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND l.course_id IN (SELECT id FROM courses WHERE is_list = 1))) AND l.duration_minutes = 0) AS zero_minute_lessons,
+/** 可以學習的教材（堂數、總時數、進度都用同一份 `learnLessonSql`；章節與教材已統一，杜杜龍 2026-12-11）。 */
+const LEARN_L = learnLessonSql("l");
+export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, (SELECT json_array(l.sharer, l.sharer_title, l.sharer_rank) FROM lessons l WHERE l.course_id = c.id AND l.kind <> 'section' AND l.is_full = 0 AND l.sharer <> '' ORDER BY l.is_lead DESC, l.position LIMIT 1) AS lead_sharer, c.is_package, c.category, c.price_twd, c.min_rank_code, c.theme, c.status, c.description, c.guidance_unit, c.host_unit, c.host_center_key, c.is_shorts, c.list_type, c.is_list, c.url_name, c.mat_url, c.course_no, c.free_from, c.free_until, c.review_group_id, c.allow_president, c.invite_only, c.invite_code, c.event_start, c.event_end, c.is_public, c.price_tba, c.hide_home, c.brand_id, c.brand_ids, c.zone, c.diamond_free, c.series, c.series_order, c.series_hidden, (SELECT a.edm_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_edm_key, (SELECT a.art_version FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_art_version, (SELECT a.cover_key FROM series_art a WHERE a.series = c.series AND c.series <> '') AS series_cover_key, c.early_bird, c.early_price_twd, c.early_until, c.location, c.location_none, c.show_lesson_dates, c.sheet_strip, c.is_online, c.chapter_covers, c.block_photos, c.auto_cover, c.center_course, c.edm_key, c.cover_key, c.edm_view_y, c.cover_rect, c.art_version, c.created_by_sub, c.edited_by_name, c.edited_at, c.updated_at, c.created_at,
+  (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND ${LEARN_L}) AS lesson_count,
+  (SELECT COALESCE(SUM(duration_minutes), 0) FROM lessons l WHERE l.course_id = c.id AND ${LEARN_L}) AS total_minutes,
+  (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND ${LEARN_L} AND l.duration_minutes = 0) AS zero_minute_lessons,
   (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND ((l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id))) + (SELECT COUNT(*) FROM cover_media pm WHERE pm.owner_kind = 'course' AND pm.scope = 'cover' AND pm.owner_key IN (SELECT id FROM lessons WHERE course_id = c.id AND kind = 'section')) AS material_count
   FROM courses c`;
 
@@ -160,10 +162,10 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
   const [e, p, d, st, w, last, pl] = await db.batch([
     db.prepare("SELECT course_id, hidden FROM enrollments WHERE member_sub = ?").bind(sub),
     db.prepare("SELECT i.course_id, i.order_id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.member_sub = ? AND o.status = 'pending' ORDER BY o.created_at").bind(sub),
-    db.prepare("SELECT p.course_id AS course_id, COUNT(*) AS n, COALESCE(SUM(l.duration_minutes), 0) AS m FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id AND l.kind = 'chapter' WHERE p.member_sub = ? GROUP BY p.course_id").bind(sub),
+    db.prepare(`SELECT p.course_id AS course_id, COUNT(*) AS n, COALESCE(SUM(l.duration_minutes), 0) AS m FROM lesson_progress p JOIN lessons l ON l.id = p.lesson_id AND ${LEARN_L} WHERE p.member_sub = ? GROUP BY p.course_id`).bind(sub),
     db.prepare("SELECT course_id, hidden FROM learning_started WHERE member_sub = ?").bind(sub),
     // 還沒看完的章節：播放到哪（比例）× 該章長度，讓進度條隨播放前進。
-    db.prepare("SELECT w.course_id AS course_id, SUM(w.ratio * l.duration_minutes) AS m, SUM(w.ratio) AS n FROM lesson_watch w JOIN lessons l ON l.id = w.lesson_id AND l.kind = 'chapter' LEFT JOIN lesson_progress p ON p.lesson_id = w.lesson_id AND p.member_sub = w.member_sub WHERE w.member_sub = ? AND p.lesson_id IS NULL GROUP BY w.course_id").bind(sub),
+    db.prepare(`SELECT w.course_id AS course_id, SUM(w.ratio * l.duration_minutes) AS m, SUM(w.ratio) AS n FROM lesson_watch w JOIN lessons l ON l.id = w.lesson_id AND ${LEARN_L} LEFT JOIN lesson_progress p ON p.lesson_id = w.lesson_id AND p.member_sub = w.member_sub WHERE w.member_sub = ? AND p.lesson_id IS NULL GROUP BY w.course_id`).bind(sub),
     // 最近一次學習時間：打開課程頁、播放紀錄、完成章節、開始學習四者取最新（「學習中」依最近一次開啟排序，杜杜龍 2026-12-10）。
     db.prepare("SELECT course_id, MAX(t) AS t FROM (SELECT course_id, opened_at AS t FROM course_opens WHERE member_sub = ? UNION ALL SELECT course_id, updated_at AS t FROM lesson_watch WHERE member_sub = ? UNION ALL SELECT course_id, completed_at FROM lesson_progress WHERE member_sub = ? UNION ALL SELECT course_id, created_at FROM learning_started WHERE member_sub = ?) GROUP BY course_id").bind(sub, sub, sub, sub),
     // 播放過（超過 1% 才會有播放紀錄）的課：純教材靠它列進「學習中」（杜杜龍 2026-12-10，取代 2026-11-16「純教材不列入學習中」）。

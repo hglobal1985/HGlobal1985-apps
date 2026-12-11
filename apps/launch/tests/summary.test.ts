@@ -44,20 +44,21 @@ test("總結與銷售課程：每門課最多一堂（勾新的自動轉移）�
   const mat = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義", kind: "material" })).data.lessons.find((l) => l.title === "講義")!.id;
   const mat2 = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義二", kind: "material" })).data.lessons.find((l) => l.title === "講義二")!.id;
   assert.equal((await call("PATCH", `/admin/lessons/${mat}`, token, { isSummary: true })).status, 200, "教材可以勾");
-  assert.deepEqual((await summaries()).sort(), [l1, mat].sort(), "章節的總結不受影響");
+  assert.deepEqual(await summaries(), [mat], "同一個區塊只能一個：原本那堂的總結轉移過來（章節與教材已統一，杜杜龍 2026-12-11）");
   assert.equal((await flags()).find((l) => l.id === mat)!.title, "講義", "教材勾總結，名稱保留自訂（杜杜龍 2026-12-09）");
   await call("PATCH", `/admin/lessons/${mat2}`, token, { isSummary: true });
-  assert.deepEqual((await summaries()).sort(), [l1, mat2].sort(), "同一個區塊（這裡是整份）只能一個，勾新的取代");
+  assert.deepEqual(await summaries(), [mat2], "同一個區塊（這裡是整份）只能一個，勾新的取代");
   await call("PATCH", `/admin/lessons/${mat2}`, token, { isSpeaker: true });
   assert.deepEqual([(await flags()).find((l) => l.id === mat2)!.isSummary, (await flags()).find((l) => l.id === mat2)!.isSpeaker], [false, true], "教材的主題與總結也互斥");
   const sec = (await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "區塊", kind: "section" })).data.lessons.find((l) => l.section)!.id;
   assert.equal((await call("PATCH", `/admin/lessons/${sec}`, token, { isSummary: true })).status, 400, "區塊不能勾");
 
+  await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: true });
   await call("POST", `/admin/lessons/${l1}/duplicate`, token);
   assert.deepEqual(await summaries(), [l1], "複製的那堂不帶標記");
   await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: false });
   assert.deepEqual(await summaries(), [], "可以全部不勾");
-  await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: true });
+  await call("PATCH", `/admin/lessons/${l1}`, token, { isSummary: true, mediaType: "youtube", mediaRef: "dQw4w9WgXcQ" }); // 有影音來源的教材才進索引
   const idx = (await call<{ lessons: { id: string; isSummary: boolean }[] }>("GET", "/search-index", token)).data.lessons.filter((l) => l.isSummary).map((l) => l.id);
   assert.deepEqual(idx, [l1]);
 });

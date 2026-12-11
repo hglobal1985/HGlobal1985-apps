@@ -180,7 +180,7 @@ async function runCoursePlaylist(db: D1Database, job: Job, key: string, have: Se
     for (const c of cols) base[c] = tpl[c];
     const keys = Object.keys(base);
     stmts.push(db.prepare(`INSERT INTO courses (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`).bind(...keys.map((k) => base[k] ?? null)));
-    stmts.push(db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, kind) VALUES (?, ?, 1, ?, 0, 'youtube', ?, 'chapter')").bind(`${id}-${short()}`, id, name, it.id));
+    stmts.push(db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, kind) VALUES (?, ?, 1, ?, 0, 'youtube', ?, 'material')").bind(`${id}-${short()}`, id, name, it.id));
     lines.push(`${name}｜${center || "（未判讀）"}｜${it.title}`);
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));

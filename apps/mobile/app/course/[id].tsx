@@ -184,9 +184,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   useEffect(() => {
     if (lesson) setPlayingId(lesson);
   }, [lesson]);
-  // 網址 ?N：播放第 N 章（章節清單前面顯示的編號）；章節資料載入後才找得到。
-  // 網址 ?N：一般課程＝第 N 章；清單卡＝第 N 段影片（清單只有教材）。
-  const chapterLesson = chapter && course ? course.lessons.find((l) => (course.isList ? l.material && !l.full && !l.section : !l.material) && l.position === chapter)?.id : undefined;
+  // 網址 ?N：播放第 N 份教材（清單前面顯示的編號；章節與教材已統一，杜杜龍 2026-12-11）；資料載入後才找得到。
+  const chapterLesson = chapter && course ? course.lessons.find((l) => !l.full && !l.section && l.position === chapter)?.id : undefined;
   useEffect(() => {
     if (chapterLesson) setPlayingId(chapterLesson);
   }, [chapterLesson]);
@@ -200,10 +199,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const stayMini = useStayMini(); // 迷你播放器／小圓圖正在播時點別的影片：就在迷你播放器播，不長出整頁播放器（杜杜龍 2026-11-25）
   const stage = playLesson && !stayMini ? (session.pinned && session.track ? { key: session.track.key, audio: session.track.mode === "audio" } : lastStage.current) : null;
   const playLegacy = !!playLesson && session.legacyYoutube && !!session.playback;
-  const playChapters = course ? course.lessons.filter((l) => !l.material && !l.section) : [];
-  const playNext = playLesson && !playLesson.material ? playChapters[playChapters.findIndex((l) => l.id === playLesson.id) + 1] : undefined;
+  // 可以學習的教材（不含區塊標題、完整版影片、只有附件或連結的教材）：判斷「是不是最後一堂」用。
+  const playChapters = course ? course.lessons.filter((l) => !l.section && !l.full && !isFileItem(l)) : [];
+  const playNext = playLesson ? playChapters[playChapters.findIndex((l) => l.id === playLesson.id) + 1] : undefined;
   // 進入課程頁就是「播放器版面」（杜杜龍 2026-11-17）：還沒按播放時，舞台是 EDM 加大播放鈕、下方是待機的控制列；按下去才開始載入並播放第一堂。
-  const firstPlayable = course && !editing ? course.lessons.find((l) => !l.locked && !l.full && !l.section && (course.isList ? l.material : !l.material)) : undefined;
+  const firstPlayable = course && !editing ? course.lessons.find((l) => !l.locked && !l.full && !l.section && (course.isList || !isFileItem(l))) : undefined;
   const playLesson_ = (lid: string) => {
     const sn = engine.getSnapshot();
     if (sn.track && sn.collapsed) engine.keepMiniOnce();
@@ -688,7 +688,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
         {playLesson && session.engineError ? <NoticeBox tone="danger" text={session.engineError} /> : null}
         {session.playback?.kind === "demo" && playLesson ? <Pill label={session.playback.label} tone="warning" /> : null}
         {!editing && !member ? <LoginPrompt /> : null}
-        {playLesson?.completed && !playNext && !playLesson.material ? (
+        {playLesson?.completed && !playNext && !course.isList && !playLesson.full && playChapters.some((l) => l.id === playLesson.id) ? (
           <NoticeBox tone="success" text="恭喜！你已完成這門課程的最後一堂。" />
         ) : null}
         {!editing ? stickyNotice : null}

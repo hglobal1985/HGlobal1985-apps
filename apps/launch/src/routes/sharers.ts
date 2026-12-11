@@ -9,6 +9,7 @@ import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
+import { learnLessonSql } from "../lesson-kind.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import type { Ctx, Handler, Session } from "../api-core.ts";
 
@@ -120,7 +121,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const sharer = rows.length ? { lessons: rows.map((r) => ({ coverUrl: pubUrl(r.coverKey, r.coverVer), block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, minutes: r.minutes ?? 0, eventDate: r.eventDate?.slice(0, 10) ?? null, ...lessonMarkFlags(r) /* 縮圖右上角小圖示（全站同一份判斷，杜杜龍 2026-12-08） */ })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
       let learner: unknown = null;
       if (sub) {
-        const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.is_full = 0 AND l.media_ref IS NOT NULL AND l.media_type <> 'demo' AND c.is_list = 1)))`;
+        const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND ${learnLessonSql("l")})`;
         const [courses, ach, cm] = await Promise.all([
           ctx.db
             .prepare(`SELECT c.id, c.title, ${lessonCnt} AS total, (SELECT COUNT(*) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS done, (SELECT MAX(completed_at) FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) AS last, COALESCE(c.cover_key, c.edm_key) AS coverKey, c.art_version AS coverVer FROM courses c WHERE c.status = 'published' AND c.is_list = 0 AND ${scopeSql} AND EXISTS (SELECT 1 FROM lesson_progress p WHERE p.course_id = c.id AND p.member_sub = ?) ORDER BY last DESC LIMIT 100`)
@@ -225,7 +226,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       })().catch(() => new Map<string, RankBadgeInfo>());
       const [rows, links, rankMap] = await Promise.all([
         ctx.db
-          .prepare(`SELECT l.course_id AS courseId, l.sharer, l.sharer_rank AS rank, l.sharer_title AS title, l.extra_sharers AS extra FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND (l.kind = 'chapter' OR (l.kind = 'material' AND l.media_type <> 'demo')) AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY COALESCE(l.event_date, c.event_start) DESC, l.rowid DESC`)
+          .prepare(`SELECT l.course_id AS courseId, l.sharer, l.sharer_rank AS rank, l.sharer_title AS title, l.extra_sharers AS extra FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND ${stageLessonSql("l")} AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY COALESCE(l.event_date, c.event_start) DESC, l.rowid DESC`)
           .bind(...scopeArgs)
           .all<{ courseId: string; sharer: string; rank: string; title: string; extra: string }>(),
         ctx.db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>(),

@@ -51,7 +51,7 @@ test("雲端資料夾同步：只加新檔案、放進區塊、最新的在最�
     await db.prepare("UPDATE drive_syncs SET title_format = '{年}年{月}月' WHERE id = 'd1'").run();
     const b = await runDriveSync(env, "d1");
     assert.equal(b.imported, 0);
-    assert.equal((await db.prepare("SELECT title FROM lessons WHERE kind = 'material' ORDER BY position LIMIT 1").first<{ title: string }>())?.title, "2026年11月");
+    assert.equal((await db.prepare("SELECT title FROM lessons WHERE course_id = 'c1' AND kind = 'material' ORDER BY position LIMIT 1").first<{ title: string }>())?.title, "2026年11月");
     assert.equal(b.total, 3);
     const sync = await db.prepare("SELECT last_total, last_imported FROM drive_syncs WHERE id = 'd1'").first<{ last_total: number; last_imported: number }>();
     assert.equal(sync?.last_total, 3);

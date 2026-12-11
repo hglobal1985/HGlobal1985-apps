@@ -55,8 +55,10 @@ test("章節封面：課程要先勾選；上傳橫式／直式、顯示、換�
   assert.match(l.posterUrl ?? "", /\/media\/pub\?k=lesson%2F/);
   const served = await call("GET", l.coverUrl!.replace("/api/v2", ""));
   assert.equal(served.status, 200); // 公開圖片
+  await env.DB.prepare("UPDATE lessons SET media_type = 'youtube', media_ref = 'vidArt00001' WHERE id = ?").bind(lessonId).run(); // 有影音來源的教材才進列表索引
   const idx = (await call<{ lessons: { id: string; coverUrl: string | null }[] }>("GET", "/search-index")).data.lessons.find((x) => x.id === lessonId);
   assert.ok(idx?.coverUrl);
+  await env.DB.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL WHERE id = ?").bind(lessonId).run();
 
   const before = bucket.objects.size;
   await call("PUT", `/admin/lessons/${lessonId}/art?part=cover`, admin, JPEG); // 換新圖：舊檔刪除

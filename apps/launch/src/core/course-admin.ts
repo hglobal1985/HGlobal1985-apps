@@ -535,8 +535,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   }
   const groupPos = new Map<string, number>();
   {
-    const n = { chapter: 0, material: 0 };
-    for (const l of lessonRows) groupPos.set(l.id, l.kind === "section" ? 0 : ++n[l.kind === "material" ? "material" : "chapter"]);
+    let n = 0; // 教材從 1 開始連續編號（章節已統一成教材，不再各自編號；杜杜龍 2026-12-11）
+    for (const l of lessonRows) groupPos.set(l.id, l.kind === "section" ? 0 : ++n);
   }
   // 區塊照片（杜杜龍 2026-11-24）：開放的課程，每個區塊帶出自己的照片（cover_media，owner_key＝區塊編號；連結區塊用來源區塊）。
   if (row.block_photos === 1 && ctx.defer) kickFilePhotos(ctx.env, ctx.defer);
@@ -557,9 +557,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     lessons: [...lessonRows.map((l) => ({
       id: l.id,
       ...(l.src ? { courseId: l.src } : {}),
-      // 顯示用序號：章節與教材各自從 1 開始編號（資料庫裡的 position 是整門課共用、不重複的排序）。
+      // 顯示用序號：教材從 1 開始編號（資料庫裡的 position 是整門課共用、不重複的排序）。
       position: groupPos.get(l.id)!,
-      material: l.kind === "material" || l.kind === "section",
+      material: true, // 單元只有教材與區塊標題兩種（章節已統一成教材，杜杜龍 2026-12-11）；欄位保留給還沒更新的舊版 App
       ...(l.kind === "section"
         ? { section: true, ...(l.link_block_id ? { linkedBlockId: l.link_block_id, linkedCourseId: sourceCourseOf.get(l.id) } : {}), inSheet: l.in_sheet === 1, categories: l.categories, brandId: l.brand_id, brandName: ctx.brands?.find((b) => b.id === l.brand_id)?.name ?? null, brandIds: splitBrandIds(l.brand_ids), brandNames: splitBrandIds(l.brand_ids).map((x: string) => ctx.brands?.find((b) => b.id === x)?.name ?? "").filter(Boolean), brand: brandForBlock(ctx, l.brand_id, l.cover_key), ...(l.link_block_id && lockOf(l)?.locked ? { blockLocked: true, lockLines: lockOf(l)!.lines } : {}), ...(photoKeyOf.has(l.id) ? (() => { const all = photosOf.get(photoKeyOf.get(l.id)!) ?? []; return { photoKey: photoKeyOf.get(l.id), photoCount: all.length, photos: all }; })() : {}) }
         : {}),
@@ -575,9 +575,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       // 章節日期空白＝跟著課程日期（課程日期改了章節跟著變）；dateFollows 給編輯畫面判斷。
       eventDate: l.event_date ?? row.event_start,
       dateFollows: l.event_date === null,
-      ...(l.kind === "chapter" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : l.kind === "material" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : {}),
+      ...(l.kind !== "section" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : {}),
       // 短片（杜杜龍 2026-12-07）：只有影片教材有；shortManual＝管理員手動改過。
-      ...((l.kind === "chapter" || l.kind === "material") && l.is_full === 0 && (l.media_type === "youtube" || l.media_type === "mux") && l.media_ref ? { isShort: l.is_short === 1, shortManual: l.short_manual === 1 } : {}),
+      ...(l.kind !== "section" && l.is_full === 0 && (l.media_type === "youtube" || l.media_type === "mux") && l.media_ref ? { isShort: l.is_short === 1, shortManual: l.short_manual === 1 } : {}),
       sharer: l.sharer,
       sharerShown: autoInfo.get(sharerKey(l.sharer.trim()))?.legal || undefined, // 非會員上台者的真實姓名：前台顯示它，連結與編輯仍用 sharer（杜杜龍 2026-12-10）
       sharerRank: l.sharer_rank,
@@ -597,15 +597,15 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       posterUrl: l.poster_key ? pubUrl(l.poster_key, l.art_version) : null,
       ...(l.photo_key ? { photoUrl: pubUrl(l.photo_key, l.art_version), photoCrop: parseCrop(l.photo_crop) } : {}),
       // 還沒上傳／設定內容的章節（新增課程時自動建立的空白示範章節）＝敬請期待。
-      ready: (l.media_type !== "demo" && !!l.media_ref) || l.duration_minutes > 0 || (l.kind === "material" && linkOf.has(l.id)),
+      ready: (l.media_type !== "demo" && !!l.media_ref) || l.duration_minutes > 0 || (l.kind !== "section" && linkOf.has(l.id)),
       // 完全公開的課程：任何人（含訪客與會員）都可以看章節，不需要報名。
       locked: l.kind === "section" ? lockedAll : (lockOf(l)?.locked ?? lockedAll),
       // 清單項目的圖示類型（連結類型，或清單裡的 YouTube 影片）；規則在 link-rules.ts（杜杜龍 2026-11-18）。
-      ...(l.kind === "material" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
+      ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
-      ...(l.kind === "material" && !l.is_full && linkOf.get(l.id) ? { openNew: l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
-      ...(l.kind === "material" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}), // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
-      ...(l.kind === "material" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
+      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
+      ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}), // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
+      ...(l.kind !== "section" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
       // 影片來源只給管理員（編輯用）；學員一律透過 playback API 取得授權後的播放資訊。
       ...(admin ? { media: { type: l.media_type, ref: l.media_ref } } : {}),
       ...(extrasOf.get(l.id)?.length ? { extras: extrasOf.get(l.id)!.map((x) => ((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? { ...x, url: undefined } : x)) } : {}),
@@ -990,7 +990,7 @@ export async function deleteR2Files(env: Env, keys: (string | null | undefined)[
  * 還沒有任何教材就放最後（完整版影片永遠在最後）。回傳要放的順序位置與要先執行的搬移指令。
  */
 export async function materialSlot(db: D1Database, courseId: string): Promise<{ at: number; pre: D1PreparedStatement[] }> {
-  const first = await db.prepare("SELECT MIN(position) AS p FROM lessons WHERE course_id = ? AND is_full = 0 AND kind IN ('material', 'section')").bind(courseId).first<{ p: number | null }>();
+  const first = await db.prepare("SELECT MIN(position) AS p FROM lessons WHERE course_id = ? AND is_full = 0").bind(courseId).first<{ p: number | null }>();
   if (first?.p != null)
     return { at: first.p, pre: [db.prepare("UPDATE lessons SET position = -(position + 1) WHERE course_id = ? AND position >= ?").bind(courseId, first.p), db.prepare("UPDATE lessons SET position = -position WHERE course_id = ? AND position < 0").bind(courseId)] };
   const max = (await db.prepare("SELECT COALESCE(MAX(position), 0) AS m FROM lessons WHERE course_id = ?").bind(courseId).first<{ m: number }>())?.m ?? 0;

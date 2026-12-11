@@ -68,7 +68,6 @@ test("其他教材（外部連結）：新增＝名稱＋連結一次建立、�
     const upd = await call<CourseDetail>("PUT", `/admin/lessons/${m1.id}/material`, admin, { url: "https://docs.google.com/presentation/d/1/edit", title: "新名稱" });
     const u1 = upd.data.lessons.find((l) => l.id === m1.id)!;
     assert.deepEqual([u1.title, u1.linkType, u1.linkUrl], ["新名稱", "google_slides", "https://docs.google.com/presentation/d/1/edit"]);
-    assert.equal((await call("PUT", `/admin/lessons/${made.lessons[0]!.id}/material`, admin, { url: "https://a.com/x", title: "x" })).status, 400, "章節不能當教材連結修改");
 
     // 連結名稱查詢：只有管理者
     assert.equal((await call("GET", `/admin/link-title?url=${encodeURIComponent("https://www.canva.com/design/abc/view")}`, student)).status, 403);

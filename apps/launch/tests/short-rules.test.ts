@@ -61,7 +61,7 @@ test("短片自動規則：單一影片、未滿 15 分鐘才算；裁切成多�
   // 單元索引：短片照 is_short
   const idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
   assert.equal(idx.find((x) => x.id === edge)?.isShorts, true);
-  assert.equal(idx.find((x) => x.id === long), undefined, "混合類的一般教材卡，不是短片的教材不進單元索引");
+  assert.equal(idx.find((x) => x.id === long)?.isShorts, false, "混合類教材卡裡不是短片的教材也進單元索引（章節與教材已統一，杜杜龍 2026-12-11），只是不算短片");
 });
 
 test("課程清單類型只在教材卡設定（系列卡沒有）；短片類底下影片一律是短片、主題類底下一律是主題", async () => {
@@ -72,14 +72,14 @@ test("課程清單類型只在教材卡設定（系列卡沒有）；短片類�
   const b = await makeCourse(s, admin, "主題課", { listType: "theme" });
   const vb = await addVideo(s, admin, b, "新品介紹", "vidThemeB01", 50);
   let idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
-  assert.equal(idx.find((x) => x.id === longA), undefined, "還是混合類：40 分以上不是短片");
+  assert.equal(idx.find((x) => x.id === longA)?.isShorts, false, "還是混合類：40 分以上不是短片");
   assert.equal(idx.find((x) => x.id === vb)?.isSpeaker, true, "教材卡自己設主題類");
   // 系列卡不再有清單類型：送了也不會改，也不會回傳
   await s.call("PUT", "/admin/series-settings", admin, { series: "短片系列", listType: "shorts" });
   const settings = (await s.call<Record<string, unknown>[]>("GET", "/series-settings")).data;
   assert.equal("listType" in (settings.find((x) => x.series === "短片系列") ?? {}), false);
   idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;
-  assert.equal(idx.find((x) => x.id === longA), undefined, "系列送 shorts 沒有作用");
+  assert.equal(idx.find((x) => x.id === longA)?.isShorts, false, "系列送 shorts 沒有作用");
   // 教材卡設短片類：不看片長
   await s.call("PATCH", `/admin/courses/${a}`, admin, { listType: "shorts" });
   idx = (await s.call<Idx>("GET", "/search-index", admin)).data.lessons;

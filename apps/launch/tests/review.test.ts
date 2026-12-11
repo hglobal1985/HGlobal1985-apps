@@ -264,8 +264,8 @@ test("學習進度百分比：每堂都有長度依長度算，有一堂沒長�
   await call("POST", `/courses/${c.id}/lessons/${l1}/complete`, { token: student });
   const pct = async () => (await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data.progressPercent;
   assert.equal(await pct(), 25, "30／120 分鐘");
-  await call("PATCH", `/admin/lessons/${l2}`, { token: admin, body: { minutes: 0 } });
-  assert.equal(await pct(), 50, "第 2 堂沒有長度：改依章節數 1／2");
+  await call("PATCH", `/admin/lessons/${l2}`, { token: admin, body: { mediaType: "youtube", mediaRef: "dQw4w9WgXcQ", minutes: 0 } });
+  assert.equal(await pct(), 50, "第 2 堂（YouTube）沒有長度：改依堂數 1／2");
 });
 
 test("完整版影片：手動勾選新增一列（自動帶入章節共用影片）、永遠在教材最後、不能複製／排序、不計入進度、可刪除", async () => {
@@ -293,7 +293,7 @@ test("完整版影片：手動勾選新增一列（自動帶入章節共用影�
   assert.equal((await call<CourseDetail>("GET", `/courses/${c.id}`, { token: student })).data.completedLessons, 0, "不計入進度");
   // 之後新增的教材排在完整版前面；完整版永遠最後，不能複製、不能被排序。
   const after = (await call<CourseDetail>("POST", `/admin/courses/${c.id}/lessons`, { token: admin, body: { title: "講義", kind: "material" } })).data;
-  assert.deepEqual(after.lessons.filter((l) => l.material).map((l) => l.title), ["講義", "完整版影片"]);
+  assert.deepEqual(after.lessons.map((l) => l.title), ["第 1 堂", "第 2 堂", "講義", "完整版影片"]);
   assert.equal((await call("POST", `/admin/lessons/${fullId}/duplicate`, { token: admin })).status, 400);
   assert.equal((await call("POST", `/admin/courses/${c.id}/lessons/order`, { token: admin, body: { ids: [fullId] } })).status, 400);
   // 取消勾選＝刪除那一列

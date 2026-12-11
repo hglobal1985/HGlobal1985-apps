@@ -14,35 +14,28 @@ function setup() {
   return { call };
 }
 
-test("其他教材：不計入章節堂數；序號各自從 1；各自排序；複製一堂", async () => {
+test("教材：連續編號、整份一起排序、複製一堂（章節與教材已統一，杜杜龍 2026-12-11）", async () => {
   const { call } = setup();
   const token = (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token;
   const made = await call<CourseDetail>("POST", "/admin/courses", token, { title: "教材測試", hostUnit: "寰宇總部" });
   const id = made.data.id;
-  // 章節 2 堂（建立時已有第 1 堂）＋教材 2 份
+  // 建立時已有第 1 堂；再加 3 份（不帶 kind、舊版 App 傳 chapter、傳 material 都一律是教材）
   await call("POST", `/admin/courses/${id}/lessons`, token, { title: "第二堂" });
-  await call("POST", `/admin/courses/${id}/lessons`, token, { title: "講義 A", kind: "material" });
+  await call("POST", `/admin/courses/${id}/lessons`, token, { title: "講義 A", kind: "chapter" });
   const d = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons`, token, { title: "講義 B", kind: "material" });
   assert.equal(d.status, 200);
-  assert.equal(d.data.lessonCount, 2); // 教材不計入
-  const chapters = d.data.lessons.filter((l) => !l.material && !l.full);
-  const materials = d.data.lessons.filter((l) => l.material);
-  assert.deepEqual(chapters.map((l) => l.position), [1, 2]);
-  assert.deepEqual(materials.map((l) => [l.title, l.position]), [["講義 A", 1], ["講義 B", 2]]);
-  // 教材各自排序：B 排前面，章節不動
-  const re = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons/order`, token, { ids: [materials[1]!.id, materials[0]!.id] });
-  assert.deepEqual(re.data.lessons.filter((l) => l.material).map((l) => l.title), ["講義 B", "講義 A"]);
-  assert.deepEqual(re.data.lessons.filter((l) => !l.material && !l.full).map((l) => l.title), ["第 1 堂", "第二堂"]);
-  // 傳錯組（章節 id 混教材 id）會被擋
-  const bad = await call("POST", `/admin/courses/${id}/lessons/order`, token, { ids: [chapters[0]!.id, materials[0]!.id] });
+  assert.ok(d.data.lessons.every((l) => l.material), "單元一律是教材");
+  assert.deepEqual(d.data.lessons.map((l) => [l.title, l.position]), [["第 1 堂", 1], ["第二堂", 2], ["講義 A", 3], ["講義 B", 4]], "同一組連續編號");
+  assert.equal(d.data.lessonCount, 0, "沒有影音、沒有長度的教材不計入堂數");
+  const ids = d.data.lessons.map((l) => l.id);
+  // 整份一起排序
+  const re = await call<CourseDetail>("POST", `/admin/courses/${id}/lessons/order`, token, { ids: [ids[3], ids[0], ids[1], ids[2]] });
+  assert.deepEqual(re.data.lessons.map((l) => l.title), ["講義 B", "第 1 堂", "第二堂", "講義 A"]);
+  // 只送一部分會被擋
+  const bad = await call("POST", `/admin/courses/${id}/lessons/order`, token, { ids: [ids[0], ids[2]] });
   assert.equal(bad.status, 400);
-  // 複製章節：放在原本那堂後面、章節堂數 +1
-  const cp = await call<CourseDetail>("POST", `/admin/lessons/${chapters[0]!.id}/duplicate`, token);
+  // 複製：放在原本那份後面
+  const cp = await call<CourseDetail>("POST", `/admin/lessons/${ids[0]}/duplicate`, token);
   assert.equal(cp.status, 200);
-  assert.equal(cp.data.lessonCount, 3);
-  assert.deepEqual(cp.data.lessons.filter((l) => !l.material && !l.full).map((l) => l.title), ["第 1 堂", "第 1 堂（複製）", "第二堂"]);
-  // 複製教材：不增加章節堂數
-  const cm = await call<CourseDetail>("POST", `/admin/lessons/${materials[0]!.id}/duplicate`, token);
-  assert.equal(cm.data.lessonCount, 3);
-  assert.equal(cm.data.lessons.filter((l) => l.material).length, 3);
+  assert.deepEqual(cp.data.lessons.map((l) => l.title), ["講義 B", "第 1 堂", "第 1 堂（複製）", "第二堂", "講義 A"]);
 });
