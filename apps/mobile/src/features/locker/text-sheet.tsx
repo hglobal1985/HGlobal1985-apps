@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { shareLink } from "@/lib/share";
+import { space } from "@/theme/tokens";
+import { itemHref } from "./locker-util";
 import { resolveUrl, type LockerItem } from "@/api/client";
 import { AppText, Button, LoadingLadybug, NoticeBox } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
@@ -40,7 +44,15 @@ export function TextViewSheet({ item, onClose }: { item: LockerItem; onClose: ()
           </AppText>
         </SheetScroll>
       )}
-      <Button variant="secondary" label="複製全文" icon="copy-outline" disabled={text === null} onPress={() => void copy()} fullWidth />
+      {/* 複製全文、分享同一列（杜杜龍 2026-12-12）；分享＝這個檔案的永久連結 /f/編號。 */}
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" label="複製全文" icon="copy-outline" disabled={text === null} onPress={() => void copy()} fullWidth />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" label="分享" icon="share-outline" onPress={() => void shareLink(item.name.replace(/\.txt$/i, ""), itemHref(item.id)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} fullWidth />
+        </View>
+      </View>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
