@@ -51,11 +51,57 @@ export function useQuickPicked(on: boolean): [MeTileKey[], (v: MeTileKey[]) => v
   }, [on]);
   return [picked, (v) => (save(v), setPicked(v), void api("PUT", "/me/quick", { keys: v }).catch(() => flashText("沒有存到雲端，請再試一次")))];
 }
+// ---------- 點擊次數：4 個快捷按鈕自動把常用的排在最左邊（杜杜龍 2026-12-12） ----------
+const CLICK_KEY = "hglobal:me-quick-clicks";
+let clicks: Record<string, number> | null = null;
+function loadClicks(): Record<string, number> {
+  if (clicks) return clicks;
+  try {
+    const v = Platform.OS === "web" && typeof localStorage !== "undefined" ? localStorage.getItem(CLICK_KEY) : null;
+    const o = v ? (JSON.parse(v) as unknown) : null;
+    if (o && typeof o === "object") clicks = o as Record<string, number>;
+  } catch {
+    /* 讀不到就從零開始 */
+  }
+  return (clicks ??= {});
+}
+function saveClicks(v: Record<string, number>): void {
+  clicks = v;
+  try {
+    if (Platform.OS === "web" && typeof localStorage !== "undefined") localStorage.setItem(CLICK_KEY, JSON.stringify(v));
+  } catch {
+    /* 存不了就只記在這次開啟期間 */
+  }
+}
+/** 點了一個格子：次數加一（這支裝置＋雲端）。畫面上的順序不會馬上跳動，下次進「我」頁才依新的次數排。 */
+export function countQuickClick(k: MeTileKey): void {
+  const c = { ...loadClicks() };
+  c[k] = (c[k] ?? 0) + 1;
+  saveClicks(c);
+  void api("POST", "/me/quick/click", { key: k }).catch(() => undefined);
+}
+/**
+ * 進頁面時的點擊次數（之後不變，按鈕才不會在手指底下換位置）；雲端的回來後以雲端為準（所有裝置同步）。
+ */
+export function useQuickClicks(on: boolean): Record<string, number> {
+  const [snap, setSnap] = useState<Record<string, number>>(() => ({ ...loadClicks() }));
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    api<{ clicks?: Record<string, number> }>("GET", "/me/quick").then((r) => {
+      if (alive && r.clicks && Object.keys(r.clicks).length) (saveClicks(r.clicks), setSnap({ ...r.clicks }));
+    }, () => undefined);
+    return () => void (alive = false);
+  }, [on]);
+  return snap;
+}
+
 /** 把所有格子分成「快捷」與「其他」：選的裡面現在有的，不足 4 個就依預設順序、再依原本順序遞補。 */
-export function splitQuick(tiles: MeTile[], picked: MeTileKey[]): { quick: MeTile[]; rest: MeTile[]; keys: MeTileKey[] } {
+export function splitQuick(tiles: MeTile[], picked: MeTileKey[], /** 點擊次數：有給就把常點的排在左邊（次數一樣照原本順序）。 */ clickCount?: Record<string, number>): { quick: MeTile[]; rest: MeTile[]; keys: MeTileKey[] } {
   const have = (k: MeTileKey) => tiles.some((t) => t.key === k);
   const keys = [...new Set([...picked.filter(have), ...DEFAULT.filter(have), ...tiles.map((t) => t.key)])].slice(0, QUICK_MAX);
-  return { quick: keys.map((k) => tiles.find((t) => t.key === k)!), rest: tiles.filter((t) => !keys.includes(t.key)), keys };
+  const shown = clickCount ? keys.map((k, i) => ({ k, i })).sort((a, b) => (clickCount[b.k] ?? 0) - (clickCount[a.k] ?? 0) || a.i - b.i).map((x) => x.k) : keys;
+  return { quick: shown.map((k) => tiles.find((t) => t.key === k)!), rest: tiles.filter((t) => !keys.includes(t.key)), keys };
 }
 
 /** 自訂快捷按鈕：勾選最多 4 個，依勾選的先後排順序；選了立刻生效。 */
@@ -69,7 +115,7 @@ export function QuickPickSheet({ tiles, keys, onChange, onClose }: { tiles: MeTi
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">自訂快捷按鈕</AppText>
       <AppText variant="caption" tone="muted">
-        最多選 {QUICK_MAX} 個，依勾選的先後排順序；沒選到的收在「其他功能」裡。會同步到你的所有裝置。預設＝學習中、報名紀錄、我的清單、Line儲存櫃。
+        最多選 {QUICK_MAX} 個；常點的會自動排到最左邊。沒選到的收在「其他功能」裡。會同步到你的所有裝置。預設＝學習中、報名紀錄、我的清單、Line儲存櫃。
       </AppText>
       <SheetScroll>
         {tiles.map((t) => (

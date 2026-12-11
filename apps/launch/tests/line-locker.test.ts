@@ -116,6 +116,10 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   await hook([msg("U1", "m3", { type: "video" })]);
   await hook([msg("U1", "m4", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
   await hook([msg("U1", "m5", { type: "text", text: "哈囉" })]);
+  // 純文字存成文字檔（檔名＝文字開頭），回覆「文字已存進」；驗完刪掉，後面的數量照舊
+  const note = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.find((x) => x.name === "哈囉.txt")!;
+  assert.ok(note && replies.some((r) => /^✅ 文字已存進/.test(r)), "純文字存成文字檔");
+  assert.equal((await call("DELETE", `/locker/items/${note.id}`, { token: student })).status, 200);
   await hook([msg("U1", "m1", { type: "image" })]); // LINE 重送同一則
   v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
   assert.deepEqual(v.locker.counts, { image: 1, video: 1, link: 1, file: 1 }, "四種各一個，重送的不會存兩次");

@@ -89,7 +89,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   if (error && !data) return <NoticeBox tone="warning" text={error} />;
   if (!data) return loading ? <LoadingLadybug /> : null;
   const { locker } = data;
-  const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, data.items.filter((x) => x.kind === k).length])) as Record<LockerKind, number>;
   const qk = query.trim().toLowerCase();
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
   const items = data.items.filter((x) => (tab === "all" || x.kind === tab) && hit(x.name));
@@ -179,7 +178,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           ))}
         </ScrollView>
       ) : null}
-      <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.key === "all" || !counts[t.key as LockerKind] ? t.label : `${t.label} ${counts[t.key as LockerKind]}` }))} value={tab} onChange={setTab} />
+      <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (

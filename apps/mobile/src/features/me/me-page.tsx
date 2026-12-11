@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { QuickPickSheet, splitQuick, useQuickPicked } from "./me-quick";
+import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPicked } from "./me-quick";
 import { LOCKER_NAME, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
@@ -40,6 +40,7 @@ export function MePage() {
   const [more, setMore] = useState<boolean | null>(null);
   const [pick, setPick] = useState(false);
   const [picked, setPicked] = useQuickPicked(!!member);
+  const clickCount = useQuickClicks(!!member);
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
   const people = useApi<MyPeople>(member ? `/people?sub=${encodeURIComponent(member.sub)}` : null);
@@ -71,7 +72,8 @@ export function MePage() {
     { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
   ].filter((t): t is MeTile => !!t);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
-  const q = splitQuick(tiles, picked);
+  const q = splitQuick(tiles, picked, clickCount);
+  const pickTab = (k: MeTileKey) => (countQuickClick(k), router.setParams({ tab: k }));
   const restOpen = more ?? q.rest.some((t) => t.key === cur);
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；正在看的那一格不在快捷裡時自動展開。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -87,24 +89,30 @@ export function MePage() {
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
-      {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝展開其他功能、下＝自訂快捷按鈕（杜杜龍 2026-12-11）。 */}
+      {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝自訂快捷按鈕、下＝展開其他功能（杜杜龍 2026-12-12 上下對調）。 */}
       <MeGrid
         tiles={q.quick}
         value={cur}
         cols={cols}
-        onChange={(k) => router.setParams({ tab: k })}
+        onChange={pickTab}
         trailing={
           <View style={styles.side}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
-              <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={18} color={c.accentText} />
-            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
               <Icon name="options-outline" size={18} color={c.accentText} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
+              <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={18} color={c.accentText} />
             </Pressable>
           </View>
         }
       />
-      {restOpen && q.rest.length ? <MeGrid tiles={q.rest} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} /> : null}
+      {/* 其他功能（杜杜龍 2026-12-12 重新設計）：淡綠底的一條、強制一列小按鈕（按鈕自動縮窄、文字不縮小），和下方內容用分隔線隔開。 */}
+      {restOpen && q.rest.length ? (
+        <View style={[styles.restBox, { backgroundColor: c.accentSoft, borderColor: c.accent }]}>
+          <MeGrid compact tiles={q.rest} value={cur} cols={q.rest.length} onChange={pickTab} />
+        </View>
+      ) : null}
+      <View style={[styles.divider, { backgroundColor: c.border }]} />
       {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
       {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
       {cur === "learning" ? <ResumeCard l={learning} /> : null}
@@ -127,6 +135,8 @@ export function MePage() {
 const styles = StyleSheet.create({
   head: { alignItems: "center", gap: space.xs },
   side: { width: 34, gap: space.xs },
+  restBox: { borderWidth: 1, borderRadius: 14, padding: space.xs },
+  divider: { height: 2, borderRadius: 1, marginVertical: space.xs },
   sideBtn: { flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
 });

@@ -80,7 +80,7 @@ type BatchRow = { kind: string; status: string; error: string; file_name: string
 const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["檔案", "個"], file: ["檔案", "個"] };
 /** 一批訊息的處理結果寫成一則回覆：只有一則時寫得具體；多則時依結果分行統計（存好／重複／失敗／還在處理）。 */
 export function batchReplyText(rows: BatchRow[], where: string, link: string): string {
-  const whatOf = (r: BatchRow) => (r.kind === "image" ? "照片" : r.kind === "video" ? "影片" : r.kind === "text" ? `${extractUrls(r.text).length} 個連結` : r.file_name ? `檔案「${r.file_name.slice(0, 40)}」` : "檔案");
+  const whatOf = (r: BatchRow) => (r.kind === "image" ? "照片" : r.kind === "video" ? "影片" : r.kind === "text" ? (extractUrls(r.text).length ? `${extractUrls(r.text).length} 個連結` : "文字") : r.file_name ? `檔案「${r.file_name.slice(0, 40)}」` : "檔案");
   if (rows.length === 1) {
     const r = rows[0]!;
     const what = whatOf(r);
@@ -91,8 +91,11 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
   }
   const count = (list: BatchRow[]) => {
     const n = new Map<string, number>();
-    for (const r of list) n.set(UNIT[r.kind]?.[0] ?? "檔案", (n.get(UNIT[r.kind]?.[0] ?? "檔案") ?? 0) + 1);
-    return [...n].map(([k, v]) => `${v} ${Object.values(UNIT).find((u) => u[0] === k)?.[1] ?? "個"}${k}`).join("、");
+    for (const r of list) {
+      const k = r.kind === "text" && !extractUrls(r.text).length ? "文字" : (UNIT[r.kind]?.[0] ?? "檔案");
+      n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    return [...n].map(([k, v]) => `${v} ${k === "文字" ? "則" : (Object.values(UNIT).find((u) => u[0] === k)?.[1] ?? "個")}${k}`).join("、");
   };
   const done = rows.filter((r) => r.status === "done");
   const dup = rows.filter((r) => r.status === "skip" && r.error.startsWith("dup:"));
@@ -148,7 +151,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         } else await reply(env, ev.replyToken, "這組綁定碼不對，請到行動大學「我 › Line儲存櫃」確認你的綁定碼。");
         continue;
       }
-      const hasContent = kind !== "text" || extractUrls(text).length > 0;
+      // 純文字（沒有網址）也收：存成一個文字檔（杜杜龍 2026-12-12）。
+      const hasContent = kind !== "text" || text.trim().length > 0;
       const bind = await bindOf(db, userId);
       if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text, replied) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text, bind ? 0 : 1).run();
       if (!bind) {
@@ -167,7 +171,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       };
       if (!hasContent) {
         const mine = await lockerCodePath(env, bind.member_sub).catch(() => null);
-        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/${mine ?? "learning?tab=locker"}${mine ? "?" : "&"}openExternalBrowser=1`);
+        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}`);
         continue;
       }
       const dest = await destinationOf(env, db, bind);
@@ -181,7 +185,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       const where = `${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}`;
       // 連結＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用「我」頁的網址。
       const codePath = await lockerCodePath(env, dest.owner).catch(() => null);
-      const link = codePath ? `${origin}/${codePath}?openExternalBrowser=1` : `${origin}/learning?tab=locker&openExternalBrowser=1`;
+      // 會員編號網址保持乾淨、不加任何參數（杜杜龍 2026-12-12）。
+      const link = codePath ? `${origin}/${codePath}` : `${origin}/learning?tab=locker&openExternalBrowser=1`;
       const msgId = m.id;
       const started = Date.now();
       jobs.push(
@@ -259,6 +264,13 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
+    if (!urls.length) {
+      // 純文字：存成文字檔，檔名＝文字開頭（最多 30 個字），點開就是全文；一模一樣的文字再傳一次算重複。
+      const body = row.text.trim();
+      const title = (body.split(/\r?\n/)[0] ?? "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 30) || "文字";
+      await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
+      return "done";
+    }
     let saved = 0;
     let dups = 0;
     for (let i = 0; i < urls.length; i++) {
