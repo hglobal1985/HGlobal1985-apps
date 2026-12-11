@@ -4,7 +4,7 @@
  * - 讀（顯示用）：服務 Token 的 POST /v1/people/lookup（名字也比對其他寫法），結果放記憶體最多 10 分鐘；全部清單 GET /v1/people（同音搜尋用）。
  * - 寫（只有超級管理員）：用他本人在行動大學登入的會員 Token；非 200 一律當作沒有權限。寫完清掉這裡的快取。
  */
-import { CENTRAL, callCentral, centralFetch, logCall, memo } from "./central-base.ts";
+import { CENTRAL, centralFetch, logCall, memo } from "./central-base.ts";
 import { serviceToken } from "./central-lookups.ts";
 
 /** 人名簿的一個人（已換成行動大學「預設基本資料」用的欄位名稱，和前端會員資料共用模組 MemberVals 一致）。 */
@@ -74,16 +74,38 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
     if (t) want.set(personKey(t), t);
   }
   const need: string[] = [];
+  const waiting = new Set<Promise<void>>();
   const now = Date.now();
   for (const [k, n] of want) {
     const hit = fresh ? undefined : memo.get(`ppl:n:${k}`);
     if (hit && hit.until > now) {
       if (hit.value) out.set(k, hit.value as Person);
-    } else need.push(n);
+    } else if (!fresh && inflight.has(k)) waiting.add(inflight.get(k)!);
+    else need.push(n);
   }
-  if (!need.length || !secret) return out;
-  const token = await serviceToken(secret);
-  if (!token) return out;
+  if (need.length && secret) {
+    // 同一時間別的請求正在查同一個名字就等它（例如人物清單同時算獎銜與中心），不要重複問中央。
+    const job = fetchPeople(secret, need);
+    for (const n of need) inflight.set(personKey(n), job);
+    waiting.add(job);
+    void job.finally(() => {
+      for (const n of need) if (inflight.get(personKey(n)) === job) inflight.delete(personKey(n));
+    });
+  }
+  await Promise.all(waiting);
+  for (const [k] of want) {
+    if (out.has(k)) continue;
+    const hit = memo.get(`ppl:n:${k}`);
+    if (hit?.value) out.set(k, hit.value as Person);
+  }
+  return out;
+}
+
+const inflight = new Map<string, Promise<void>>();
+/** 向中央查這些名字（每次最多 200 個），結果（含查不到的）放進快取。中央沒回應的這次略過、不快取。 */
+async function fetchPeople(secret: string, need: string[]): Promise<void> {
+  const token = await serviceToken(secret).catch(() => null);
+  if (!token) return;
   for (let i = 0; i < need.length; i += 200) {
     const chunk = need.slice(i, i + 200);
     try {
@@ -99,7 +121,6 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
         const p = byId.get(str(m.person_id));
         if (!k || !p || p.mergedInto) continue;
         got.add(k);
-        out.set(k, p);
         memo.set(`ppl:n:${k}`, { value: p, until: Date.now() + TTL });
       }
       for (const n of chunk) {
@@ -110,22 +131,24 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
       /* 這次中央沒回應：略過、不快取 */
     }
   }
-  return out;
 }
 
-/** 讀一個人（用 person_id；fresh 讀，不快取）。查不到或已綁定會員回 null。 */
-export async function getPerson(secret: string | undefined, personId: string): Promise<Person | null> {
-  if (!secret || !personId) return null;
-  const token = await serviceToken(secret);
-  if (!token) return null;
+/** 讀一個人（用 person_id；不用快取）。查不到或已綁定會員回 null；中央沒回應回 undefined（寫入前要分清楚，不可當成沒有這個人）。 */
+export async function getPerson(secret: string | undefined, personId: string): Promise<Person | null | undefined> {
+  if (!secret || !personId) return undefined;
+  const token = await serviceToken(secret).catch(() => null);
+  if (!token) return undefined;
   try {
+    const t0 = Date.now();
     const res = await centralFetch(`${CENTRAL}/v1/people/${encodeURIComponent(personId)}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return null;
+    logCall(token, "/v1/people/:id", Date.now() - t0);
+    if (res.status === 404) return null;
+    if (!res.ok) return undefined;
     const b = (await res.json().catch(() => null)) as { person?: unknown } | null;
     const p = toPerson(b?.person ?? b);
     return p && !p.mergedInto ? p : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -173,13 +196,19 @@ export const PEOPLE_FIELD: Record<string, string> = {
 export const FIELD_OF_PEOPLE: Record<string, string> = Object.fromEntries(Object.entries(PEOPLE_FIELD).map(([a, b]) => [b, a]));
 
 export type PeopleWrite = { status: number; body: Record<string, unknown> | null };
-/** 寫人名簿（超級管理員本人的會員 Token）。成功後清快取。 */
-export async function peopleCall(token: string, path: string, init: RequestInit = {}): Promise<PeopleWrite> {
-  const res = await callCentral(token, `/v1/people${path}`, init);
-  if (!res) return { status: 0, body: null };
-  const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (res.ok) forgetPeople();
-  return { status: res.status, body };
+/** 寫人名簿（超級管理員本人的會員 Token）。成功後清快取。timeout：搬家一次 500 筆要久一點。 */
+export async function peopleCall(token: string, path: string, init: RequestInit = {}, timeout = 8000): Promise<PeopleWrite> {
+  const t0 = Date.now();
+  try {
+    const res = await centralFetch(`${CENTRAL}/v1/people${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) }, signal: AbortSignal.timeout(timeout) });
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (res.ok) forgetPeople();
+    return { status: res.status, body };
+  } catch {
+    return { status: 0, body: null };
+  } finally {
+    logCall(token, `/v1/people${path === "/import" ? path : path.replace(/^\/[^/]+/, "/:id")}`, Date.now() - t0);
+  }
 }
 
 /** 中央的錯誤 → 給畫面看的中文說明與要標的欄位（預設基本資料的欄位名稱）。 */

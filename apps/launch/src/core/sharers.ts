@@ -1,5 +1,5 @@
 import type { D1Database } from "../d1.ts";
-import { lookupSharerRank, lookupSharerTitles, prefetchMemberFields } from "../central.ts";
+import { allPeople, lookupPeople, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -49,7 +49,7 @@ export async function sharerCourseIds(db: D1Database, sub: string): Promise<Set<
  * 分享者姓名打字建議（關聯詞）：用過的分享者（第 1 位與「其他分享者」）、主講人，加上已綁定會員的分享者名字（去重）。
  * 已綁定的排最前面、其餘用得多的在前（杜杜龍 2026-12-05 回報：已綁定的人打字時不會出現關聯詞——原本漏了其他分享者、主題教材與只有綁定紀錄的名字）。
  */
-export async function sharerNameHints(db: D1Database, q: string): Promise<string[]> {
+export async function sharerNameHints(db: D1Database, env: Env, q: string): Promise<string[]> {
   const { results } = await db
     .prepare(
       `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
@@ -66,7 +66,7 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
     const { soundQuery, nameSoundMatch } = await import("../phonetic-search.ts");
     const qs = soundQuery(q);
     if (qs.length) {
-      for (const n of await soundNames(db)) {
+      for (const n of await soundNames(db, env)) {
         if (out.length >= 20) break;
         if (!out.includes(n.name) && n.sounds.some((s) => nameSoundMatch(s, qs))) out.push(n.name);
       }
@@ -75,12 +75,16 @@ export async function sharerNameHints(db: D1Database, q: string): Promise<string
   return out;
 }
 
-/** 所有上台者名字與讀音（含非會員填的真實姓名），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */
+/** 所有上台者名字與讀音（含非會員的真實姓名：人名簿的本名，串接指令 2026-12-11.7），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */
 let soundCache: { at: number; rows: { name: string; sounds: string[][] }[] } | null = null;
-async function soundNames(db: D1Database): Promise<{ name: string; sounds: string[][] }[]> {
+/** 人名簿或上台者名字改了：下次讀音搜尋重新整理。 */
+export function soundCacheReset(): void {
+  soundCache = null;
+}
+async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sounds: string[][] }[]> {
   if (soundCache && Date.now() - soundCache.at < 300_000) return soundCache.rows;
   const { syllables } = await import("../phonetic-search.ts");
-  const [{ results }, defs] = await Promise.all([
+  const [{ results }, people, local] = await Promise.all([
     db
       .prepare(
         `SELECT name, SUM(n) AS n, MAX(b) AS b FROM (
@@ -90,10 +94,16 @@ async function soundNames(db: D1Database): Promise<{ name: string; sounds: strin
          ) WHERE name IS NOT NULL AND name <> '' GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 3000`,
       )
       .all<{ name: string }>(),
-    db.prepare("SELECT name_key, data FROM sharer_defaults").all<{ name_key: string; data: string }>().then((r) => new Map(r.results.map((x) => [x.name_key, parseSharerDefaults(x.data).legal.trim()]))).catch(() => new Map<string, string>()),
+    allPeople(env.CENTRAL_SERVICE_SECRET).catch(() => undefined),
+    localSharerDefaults(db),
   ]);
-  const rows = results.map((r) => ({ name: r.name, sounds: [r.name, defs.get(nameKey(r.name)) ?? ""].filter(Boolean).map((x) => syllables(x)) }));
-  soundCache = { at: Date.now(), rows };
+  // 名字（正式名字或其他寫法）→ 本名：人名簿為準，過渡期人名簿沒有的才用本地舊資料。
+  const legalOf = new Map<string, string>();
+  for (const p of people ?? []) if (p.legal) for (const n of [p.displayName, ...p.aliases]) legalOf.set(personKey(n), p.legal);
+  for (const [k, d] of local) if (d.legal.trim() && !legalOf.has(k)) legalOf.set(k, d.legal.trim());
+  const rows = results.map((r) => ({ name: r.name, sounds: [r.name, legalOf.get(personKey(r.name)) ?? legalOf.get(nameKey(r.name)) ?? ""].filter(Boolean).map((x) => syllables(x)) }));
+  // 人名簿讀不到時只快取 1 分鐘，很快再試。
+  soundCache = { at: people ? Date.now() : Date.now() - 240_000, rows };
   return rows;
 }
 
@@ -138,11 +148,12 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
   const linked = new Set(results.map((r) => r.name_key));
   const unlinked = keys.filter((k) => !linked.has(k));
   if (unlinked.length) {
-    const defs = await sharerDefaultsOf(db, unlinked);
+    const nameOf = new Map(names.map((n) => [nameKey(n.trim()), n.trim()] as const));
+    const defs = await sharerDefaultsOf(db, env, unlinked.map((k) => nameOf.get(k) ?? k));
     if (defs.size) {
       const rankMap = await ranks(db);
       for (const [k, d] of defs) {
-        const rankName = d.nonAmway || d.rank === "none" ? "" : (rankMap.get(d.rank)?.name ?? "");
+        const rankName = d.nonAmway || d.rank === "none" ? "" : d.rankLabel || (rankMap.get(d.rank)?.name ?? "");
         const title = d.title.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean).join("、");
         const legal = d.legal.trim();
         if (rankName || title || legal) out.set(k, { rankName, title, ...(legal ? { legal } : {}) });
@@ -274,12 +285,47 @@ export function parseSharerDefaults(raw: string | null | undefined): SharerDefau
   }
   return out;
 }
-/** 讀多位上台者的預設基本資料（name_key → 資料）；表很小，整張讀出來再比對。 */
-export async function sharerDefaultsOf(db: D1Database, keys: string[]): Promise<Map<string, SharerDefaults>> {
-  const want = new Set(keys.filter(Boolean));
-  const out = new Map<string, SharerDefaults>();
-  if (!want.size) return out;
+/** 非會員上台者的基本資料＋人名簿資訊（串接指令 2026-12-11.7）。personId＝人名簿編號（還沒在人名簿＝null，過渡期的本地舊資料）。 */
+export type SharerPerson = SharerDefaults & { personId: string | null; displayName: string; aliases: string[]; rankLabel: string };
+
+export function sharerPersonOf(p: Person): SharerPerson {
+  return { legal: p.legal, title: p.title, rank: p.rank, system: p.system, center: p.center, plat: p.plat, diam: p.diam, amg: p.amg, join: p.join, nonAmway: p.nonAmway, personId: p.personId, displayName: p.displayName, aliases: p.aliases, rankLabel: p.rankLabel };
+}
+
+/** 本地舊的預設基本資料（搬家前的副本；搬家確認後會清空，之後這裡永遠是空的）。 */
+async function localSharerDefaults(db: D1Database): Promise<Map<string, SharerDefaults>> {
   const rows = (await db.prepare("SELECT name_key, data FROM sharer_defaults").all<{ name_key: string; data: string }>().catch(() => ({ results: [] as { name_key: string; data: string }[] }))).results;
-  for (const r of rows) if (want.has(r.name_key)) out.set(r.name_key, parseSharerDefaults(r.data));
+  return new Map(rows.map((r) => [r.name_key, parseSharerDefaults(r.data)]));
+}
+
+/**
+ * 讀多位非會員上台者的基本資料（串接指令 2026-12-11.7：正本在中央「非會員人名簿」）。names＝上台者名字；回傳 nameKey → 資料。
+ * 用 POST /v1/people/lookup 查（名字也比對其他寫法，快取最多 10 分鐘；fresh＝不用快取）。
+ * 過渡期：人名簿還沒有這個人、也還沒搬過家（sharer_people 沒有對照）時，暫時用本地舊的 sharer_defaults。
+ */
+export async function sharerDefaultsOf(db: D1Database, env: Env, names: string[], fresh = false): Promise<Map<string, SharerPerson>> {
+  const byKey = new Map<string, string>();
+  for (const n of names) if (n.trim()) byKey.set(nameKey(n.trim()), n.trim());
+  const out = new Map<string, SharerPerson>();
+  if (!byKey.size) return out;
+  const people = await lookupPeople(env.CENTRAL_SERVICE_SECRET, [...byKey.values()], fresh).catch(() => new Map<string, Person>());
+  const missing: string[] = [];
+  for (const [k, n] of byKey) {
+    const p = people.get(personKey(n));
+    if (p) out.set(k, sharerPersonOf(p));
+    else missing.push(k);
+  }
+  if (missing.length) {
+    const [local, moved] = await Promise.all([localSharerDefaults(db), db.prepare("SELECT name_key FROM sharer_people").all<{ name_key: string }>().then((r) => new Set(r.results.map((x) => x.name_key))).catch(() => new Set<string>())]);
+    for (const k of missing) {
+      const d = local.get(k);
+      if (d && !moved.has(k)) out.set(k, { ...d, personId: null, displayName: byKey.get(k) ?? "", aliases: [], rankLabel: "" });
+    }
+  }
   return out;
+}
+
+/** 記下「上台者名字 → 人名簿編號」對照（本地只存這個，串接指令 2026-12-11.7）。 */
+export function rememberPerson(db: D1Database, name: string, personId: string) {
+  return db.prepare("INSERT INTO sharer_people (name_key, person_id, sharer_name) VALUES (?1, ?2, ?3) ON CONFLICT(name_key) DO UPDATE SET person_id = ?2, sharer_name = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(nameKey(name), personId, name.trim());
 }

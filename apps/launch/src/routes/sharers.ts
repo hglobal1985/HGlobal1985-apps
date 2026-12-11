@@ -1,10 +1,10 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, applyCoupleRules, staffSearch, mayManageStaff } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, emptySharerDefaults, isStageLesson, parseSharerDefaults, SHARER_DEFAULT_KEYS, sharerDefaultsOf, stageLessonSql } from "../core/sharers.ts";
-import { assertCentralCenters } from "../core/library.ts";
+import { autoSharerInfo, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
+import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
@@ -181,10 +181,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         manual = { rankLabel: rankMap?.get(results.find((x) => x.r && rankMap.has(x.r))?.r ?? "")?.name ?? "", title: results.find((x) => x.t.trim())?.t.trim() ?? "" };
       }
       // 非會員上台者的預設基本資料（杜杜龍 2026-12-10）：超級管理員填過就以它為準（優先於教材上手動填的）。
-      const defs = !sub && nk ? (await sharerDefaultsOf(ctx.db, [nk])).get(nk) : undefined;
+      // 串接指令 2026-12-11.7：正本在中央「非會員人名簿」（sharerDefaultsOf 會查人名簿，名字也比對其他寫法）。
+      const defs = !sub && nk && name ? (await sharerDefaultsOf(ctx.db, ctx.env, [name]).catch(() => undefined))?.get(nk) : undefined;
       if (defs) {
         const rankMap = await ranks(ctx.db);
-        const dRank = defs.nonAmway || defs.rank === "none" ? "" : (rankMap.get(defs.rank)?.name ?? "");
+        const dRank = defs.nonAmway || defs.rank === "none" ? "" : defs.rankLabel || (rankMap.get(defs.rank)?.name ?? "");
         const dTitle = defs.title.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean).join("、");
         manual = { rankLabel: dRank || (defs.nonAmway ? "" : manual?.rankLabel ?? ""), title: dTitle || manual?.title || "" };
       }
@@ -252,7 +253,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         autoSharerInfo(ctx.db, ctx.env, [...people.values()].map((e) => e.name), 100) /* 非會員也讀預設基本資料（杜杜龍 2026-12-10） */.catch(() => new Map<string, { rankName: string; title: string }>()),
         subs.length ? lookupCenterLabels(secret, subs).catch(() => new Map<string, string>()) : new Map<string, string>(),
         subs.length ? ctx.db.prepare(`SELECT sub, avatar, name FROM member_profiles WHERE sub IN (${subs.map(() => "?").join(",")})`).bind(...subs).all<{ sub: string; avatar: string; name: string }>() : { results: [] as { sub: string; avatar: string; name: string }[] },
-        sharerDefaultsOf(ctx.db, [...people.keys()].filter((k) => !subOf.has(k))),
+        sharerDefaultsOf(ctx.db, ctx.env, [...people.entries()].filter(([k]) => !subOf.has(k)).map(([, e]) => e.name)).catch(() => new Map<string, SharerDefaults>()),
       ]);
       // 沒有人物照的已綁定會員，用會員頭像（本站沒存過就向會員中心讀，最多 100 位、一次整批查，只放記憶體）。
       const avatar = new Map(profiles.results.filter((p) => p.avatar).map((p) => [p.sub, p.avatar]));
@@ -399,17 +400,32 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/sharers\/link$/,
     async (ctx) => {
       const s = requireSuperAdmin(ctx);
-      const b = await readJson<{ name?: unknown; memberSub?: unknown; memberName?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; memberSub?: unknown; memberName?: unknown; take?: unknown }>(ctx.req);
       const name = String(b.name ?? "").trim().slice(0, 60);
       const sub = String(b.memberSub ?? "").trim().slice(0, 80);
       const mname = String(b.memberName ?? "").trim().slice(0, 60);
       if (!name || !sub) fail(400, "invalid_input", "請選擇上台者與會員");
-      await ctx.db
-        .prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET member_sub = ?3, member_name = ?4, created_by = ?5, created_at = datetime('now')")
-        .bind(nameKey(name), name, sub, mname, s.sub)
-        .run();
-      await audit(ctx.db, s.sub, "sharer.link", "sharer", nameKey(name), sub).run();
-      return { ok: true };
+      const k = nameKey(name);
+      // 非會員人名簿（串接指令 2026-12-11.7）：這位上台者在人名簿上時，先請中央綁定成會員 POST /v1/people/<id>/merge（不能復原；畫面要打字輸入 ok），
+      // take＝比對時選「非會員」的欄位（中央用人名簿的值蓋掉會員的；只有年份的加入日期不能帶，422 year_only）。中央成功後才記本地綁定。
+      const person = (await sharerDefaultsOf(ctx.db, ctx.env, [name], true).catch(() => new Map<string, never>())).get(k);
+      if (person?.personId) {
+        const w = requirePeopleWriter(s);
+        const take = (Array.isArray(b.take) ? b.take : []).map((x) => PEOPLE_FIELD[String(x)]).filter((x): x is string => !!x && x !== "display_name" && x !== "aliases");
+        const r = await peopleCall(w.token, `/${encodeURIComponent(person.personId)}/merge`, { method: "POST", body: JSON.stringify({ member_id: sub, take_from_person: [...new Set(take)] }) });
+        if ((r.status < 200 || r.status >= 300) && !(r.status === 409 && (r.body?.error as { code?: unknown } | undefined)?.code === "already_merged")) {
+          const e = await peopleError(ctx.env.CENTRAL_SERVICE_SECRET, r);
+          fail(e.status, e.code, e.message);
+        }
+        forgetMember(sub); // 會員資料可能被中央改了：下次讀最新的
+      }
+      await ctx.db.batch([
+        ctx.db
+          .prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET member_sub = ?3, member_name = ?4, created_by = ?5, created_at = datetime('now')")
+          .bind(k, name, sub, mname, s.sub),
+        audit(ctx.db, s.sub, person?.personId ? "sharer.merge" : "sharer.link", "sharer", k, person?.personId ? `${person.personId} → ${sub}` : sub),
+      ]);
+      return { ok: true, merged: !!person?.personId };
     },
   ],
   [
@@ -494,6 +510,21 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         fk === tk ? Promise.resolve(null) : ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(tk).first<{ member_sub: string }>(),
       ]);
       if (fl && tl && fl.member_sub !== tl.member_sub) fail(409, "sharer_conflict", `「${to}」已經綁定另一位會員，不能合併；請先解除其中一邊的綁定`);
+      // 非會員人名簿（串接指令 2026-12-11.7）：改名先寫回中央——舊名字是正式名字就改 display_name（中央會把舊名字加進其他寫法，
+      // 已存的上手值與夫妻名單一起換）；舊名字只是其他寫法就把那個寫法換成新名字。新名字已經是人名簿上另一個人＝兩邊合併，人名簿不動、回報給畫面。
+      let note: string | null = null;
+      const person = !fl && fk !== tk ? (await sharerDefaultsOf(ctx.db, ctx.env, [from], true)).get(fk) : undefined;
+      if (person?.personId) {
+        const w = requirePeopleWriter(s);
+        const main = personKey(person.displayName) === personKey(from);
+        const body = main ? { display_name: to } : { aliases: [...person.aliases.filter((a) => personKey(a) !== personKey(from)), to] };
+        const r = await peopleCall(w.token, `/${encodeURIComponent(person.personId)}`, { method: "PUT", body: JSON.stringify(body) });
+        if (r.status === 409) note = "新名字在人名簿已經是另一個人：行動大學已合併，人名簿上的兩個人請到會員中心後台「人名簿」處理";
+        else if (r.status < 200 || r.status >= 300) {
+          const e = await peopleError(ctx.env.CENTRAL_SERVICE_SECRET, r);
+          fail(e.status, e.code, e.message);
+        }
+      }
       const rows = (await ctx.db.prepare("SELECT id, sharer, extra_sharers FROM lessons WHERE sharer <> '' OR extra_sharers <> '[]'").all<{ id: string; sharer: string; extra_sharers: string }>()).results;
       const stmts: D1PreparedStatement[] = [];
       let n = 0;
@@ -507,7 +538,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         stmts.push(ctx.db.prepare("UPDATE lessons SET sharer = ?, extra_sharers = ? WHERE id = ?").bind(hitMain ? to : r.sharer, hitExtra ? JSON.stringify(next) : r.extra_sharers, r.id));
       }
       stmts.push(ctx.db.prepare("UPDATE sharer_photos SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
-      if (fk !== tk) stmts.push(ctx.db.prepare("UPDATE OR IGNORE sharer_defaults SET name_key = ? WHERE name_key = ?").bind(tk, fk)); // 預設基本資料跟著搬（新名字已經有就保留新名字的）
+      if (fk !== tk) {
+        stmts.push(ctx.db.prepare("UPDATE OR IGNORE sharer_defaults SET name_key = ? WHERE name_key = ?").bind(tk, fk)); // 過渡期的本地舊資料跟著搬（新名字已經有就保留新名字的）
+        // 人名簿對照跟著搬（新名字已經有對照就保留新名字的）
+        stmts.push(ctx.db.prepare("UPDATE OR IGNORE sharer_people SET name_key = ?1, sharer_name = ?2 WHERE name_key = ?3").bind(tk, to, fk));
+        stmts.push(ctx.db.prepare("DELETE FROM sharer_people WHERE name_key = ?").bind(fk));
+      }
       if (fl && !tl) stmts.push(ctx.db.prepare("UPDATE OR REPLACE sharer_links SET name_key = ?, sharer_name = ? WHERE name_key = ?").bind(tk, to, fk));
       else if (fl) stmts.push(ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(fk)); // 同一位會員：留新名字那筆
       if (fk !== tk) {
@@ -518,55 +554,112 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       }
       stmts.push(audit(ctx.db, s.sub, "sharer.rename", "sharer", fk, `${from} → ${to}`));
       for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
-      return { ok: true, lessons: n };
+      soundCacheReset();
+      return { ok: true, lessons: n, ...(note ? { note } : {}) };
     },
   ],
   [
     "GET",
     /^\/admin\/sharers\/defaults$/,
     async (ctx) => {
-      // 非會員上台者的預設基本資料（杜杜龍 2026-12-10）：只有超級管理員。已綁定會員的請改用「代填會員資料」（以會員中心為準）。
-      requireSuperAdmin(ctx);
+      // 非會員上台者的基本資料（串接指令 2026-12-11.7：正本在中央「非會員人名簿」，這裡只讀寫中央）：只有超級管理員。
+      // 已綁定會員的請改用「代填會員資料」（以會員中心為準）。上手白金／鑽石的夫妻寫法中央會自動轉，這裡不再自己轉。
+      const s = requireSuperAdmin(ctx);
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 60);
       if (!name) fail(400, "invalid_input", "請指定上台者");
       const k = nameKey(name);
-      const [linked, defs, rankMap] = await Promise.all([ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>(), sharerDefaultsOf(ctx.db, [k]), ranks(ctx.db)]);
+      const [linked, defs, rankMap, opts] = await Promise.all([
+        ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>(),
+        sharerDefaultsOf(ctx.db, ctx.env, [name], true),
+        ranks(ctx.db),
+        s.kind === "central" ? rankOptionList(s.token).catch(() => []) : Promise.resolve([]),
+      ]);
       if (linked) fail(409, "sharer_linked", "這位上台者已經綁定會員，請改用代填會員資料");
-      // 還沒填過：先帶入教材上最近一筆手動填的獎銜與職稱（和人物頁現在顯示的一樣），不要一打開都是空白。
-      let vals = defs.get(k);
-      if (!vals) {
+      const found = defs.get(k);
+      let vals: SharerDefaults;
+      if (found) {
+        const { personId: _p, displayName: _d, aliases: _a, rankLabel: _r, ...rest } = found;
+        vals = rest;
+      } else {
+        // 人名簿還沒有這個人：先帶入教材上最近一筆手動填的獎銜與職稱（和人物頁現在顯示的一樣），不要一打開都是空白。
         vals = emptySharerDefaults();
         const { results } = await ctx.db.prepare("SELECT l.sharer_rank AS r, l.sharer_title AS t FROM lessons l JOIN courses c ON c.id = l.course_id WHERE replace(lower(trim(l.sharer)), ' ', '') = ? AND (l.sharer_rank <> '' OR l.sharer_title <> '') ORDER BY COALESCE(l.event_date, c.event_start, '') DESC, l.rowid DESC LIMIT 20").bind(k).all<{ r: string; t: string }>();
         vals.rank = results.find((x) => x.r && rankMap.has(x.r))?.r ?? "";
         vals.title = results.find((x) => x.t.trim())?.t.trim() ?? "";
       }
-      vals = await applyCoupleRules(ctx.env.CENTRAL_SERVICE_SECRET, vals); // 舊的單人上手名字顯示成目前的夫妻 display
-      return { name, vals, rankOptions: [...rankMap.values()].filter((r) => r.order > 0 && r.order < 1000000).map((r) => ({ value: r.code, label: r.name })) };
+      // 獎銜選項以中央為準（人名簿用中央的選項檢查）；讀不到才用本站的獎銜表。
+      const rankOptions = opts.length ? opts : [...rankMap.values()].filter((r) => r.order > 0 && r.order < 1000000).map((r) => ({ value: r.code, label: r.name }));
+      return { name, vals, rankOptions, personId: found?.personId ?? null, displayName: found?.displayName || null, aliases: found?.aliases ?? [] };
     },
   ],
   [
     "PUT",
     /^\/admin\/sharers\/defaults$/,
     async (ctx) => {
-      const s = requireSuperAdmin(ctx);
-      const b = await readJson<{ name?: unknown; vals?: unknown }>(ctx.req);
+      // 寫回中央人名簿（串接指令 2026-12-11.7）：有 person_id 就 PUT 只送改了的欄位；沒有就 POST 新增。用超級管理員本人的 Token。
+      // 錯誤：409 duplicate_name「這個名字已經是○○的名字或其他寫法」；422 標出欄位（code＝invalid_field:<欄位>）；其他非 200 一律當作沒有權限。
+      const s = requirePeopleWriter(requireSuperAdmin(ctx));
+      const b = await readJson<{ name?: unknown; vals?: unknown; aliases?: unknown }>(ctx.req);
       const name = String(b.name ?? "").trim().slice(0, 60);
       if (!name) fail(400, "invalid_input", "請指定上台者");
       const k = nameKey(name);
       if (await ctx.db.prepare("SELECT 1 FROM sharer_links WHERE name_key = ?").bind(k).first()) fail(409, "sharer_linked", "這位上台者已經綁定會員，請改用代填會員資料");
-      let v = parseSharerDefaults(JSON.stringify(b.vals ?? {}));
+      const v = parseSharerDefaults(JSON.stringify(b.vals ?? {}));
       for (const key of SHARER_DEFAULT_KEYS) v[key] = v[key].trim();
-      // 夫妻規則（串接指令 2026-12-11.2）：上手白金／鑽石強制存夫妻 display，會後會只有填夫妻寫法才換成目前的 display。
-      v = await applyCoupleRules(ctx.env.CENTRAL_SERVICE_SECRET, v);
-      // 獎銜必須是獎銜表裡的代碼（或「無」）；中心必須在會員中心的中心清單裡（資料正本規則）。
-      if (v.rank && v.rank !== "none" && !(await ranks(ctx.db)).has(v.rank)) fail(400, "invalid_input", "獎銜不在獎銜清單裡");
-      if (v.center && v.center !== "無") await assertCentralCenters(ctx, [v.center]);
-      if (v.join && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(v.join)) fail(400, "invalid_input", "加入年份格式不對");
-      await ctx.db.batch([
-        ctx.db.prepare("INSERT INTO sharer_defaults (name_key, data, updated_by) VALUES (?1, ?2, ?3) ON CONFLICT(name_key) DO UPDATE SET data = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(k, JSON.stringify(v), s.sub),
-        audit(ctx.db, s.sub, "sharer.defaults", "sharer", k),
-      ]);
-      return { ok: true, vals: v }; // 存好的值（可能已換成夫妻 display），畫面用它更新
+      const cur = (await sharerDefaultsOf(ctx.db, ctx.env, [name], true)).get(k);
+      const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+      let r;
+      if (cur?.personId) {
+        const aliases = b.aliases === undefined ? undefined : cleanAliases(b.aliases, cur.displayName || name);
+        const body = changedFields(cur, v, aliases);
+        if (!Object.keys(body).length) return { ok: true, vals: v, personId: cur.personId, aliases: cur.aliases };
+        r = await peopleCall(s.token, `/${encodeURIComponent(cur.personId)}`, { method: "PUT", body: JSON.stringify(body) });
+      } else {
+        const extra = b.aliases === undefined ? [] : cleanAliases(b.aliases, "");
+        r = await peopleCall(s.token, "", { method: "POST", body: JSON.stringify(personBody(name, v, { aliases: extra })) });
+      }
+      if (r.status < 200 || r.status >= 300) {
+        const e = await peopleError(secret, r);
+        fail(e.status, e.code, e.message);
+      }
+      const p = toPerson((r.body?.person as unknown) ?? r.body);
+      const personId = p?.personId ?? cur?.personId ?? null;
+      await ctx.db.batch([...(personId ? [rememberPerson(ctx.db, name, personId)] : []), audit(ctx.db, s.sub, "sharer.defaults", "sharer", k, personId ?? "")]);
+      soundCacheReset();
+      return { ok: true, vals: p ? sharerPersonOf(p) : v, personId, aliases: p?.aliases ?? [] }; // 中央存好的值（上手可能已換成夫妻 display），畫面用它更新
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharers\/people-migration$/,
+    async (ctx) => {
+      // 一次性搬家的狀態（超級管理員）：還沒搬＝null；搬過＝結果與失敗清單。另外回本地還有幾筆舊資料。
+      requireSuperAdmin(ctx);
+      const [m, left] = await Promise.all([peopleMigration(ctx), ctx.db.prepare("SELECT COUNT(*) AS n FROM sharer_defaults").first<{ n: number }>().catch(() => ({ n: 0 }))]);
+      return { migration: m, localRows: left?.n ?? 0 };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/people-import$/,
+    async (ctx) => {
+      // 一次性搬家（串接指令 2026-12-11.7 六、74）：先備份 sharer_defaults 到 R2，再用超級管理員本人的 Token 匯入人名簿。
+      const s = requirePeopleWriter(requireSuperAdmin(ctx));
+      const m = await importSharerPeople(ctx, s);
+      await audit(ctx.db, s.sub, "sharer.people_import", "sharer", "*", `${m.created}/${m.updated}/${m.failed.length}`).run();
+      soundCacheReset();
+      return { migration: m };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/people-clear-local$/,
+    async (ctx) => {
+      // 清掉本地 sharer_defaults（杜杜龍確認搬家正確、同意後才按；畫面要打字輸入 ok）。對照表 sharer_people 保留。
+      const s = requirePeopleWriter(requireSuperAdmin(ctx));
+      const n = await clearLocalSharerDefaults(ctx);
+      await audit(ctx.db, s.sub, "sharer.defaults_clear", "sharer", "*", String(n)).run();
+      return { ok: true, removed: n };
     },
   ],
   [

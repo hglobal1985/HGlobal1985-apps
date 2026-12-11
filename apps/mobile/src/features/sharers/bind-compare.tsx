@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, type AssistMemberDetail } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
@@ -15,6 +15,9 @@ import { flashText } from "@/ui/flash-notice";
  * 先比對非會員的預設基本資料（sharer_defaults，沒填過就用教材上最近一筆手動填的獎銜／職稱）與會員中心的資料，
  * 有差異的欄位一列一列列出，每個欄位獨立勾選要保留哪一邊；選「非會員」的欄位在綁定後寫進會員中心（代填，會員會收到通知）。
  * 沒有差異就照舊只問一次「確認綁定」。三個綁定入口（上台者管理、綁定建議、教材編輯選會員）都用這一份。
+ * 非會員人名簿（串接指令 2026-12-11.7）：非會員那一邊讀中央人名簿；人名簿上有這個人（personId）時，後端 POST /admin/sharers/link 會先請中央綁定
+ * （中央 POST /v1/people/<id>/merge，take_from_person＝選「非會員」的欄位，中央直接寫進會員資料並通知會員）；只有年份的加入日期不能帶（中央 422 year_only），
+ * 那一列只能保留會員的。人名簿綁定不能復原：一律打字輸入 ok 才能確定（confirmDanger）。人名簿沒有這個人（中央沒回應等）才照舊本地綁定＋代填（可以解除，照舊的確認方式）。
  */
 type Key = "legal" | "title" | "join" | "rank" | "system" | "center" | "plat" | "diam" | "amg";
 type Vals = Record<Key, string> & { nonAmway: boolean };
@@ -56,7 +59,10 @@ function centralBody(rows: Row[], pick: Record<string, "guest" | "member">): Rec
   return body;
 }
 
-type Pending = { name: string; member: { sub: string; name: string }; rows: Row[]; done: (ok: boolean) => void };
+type Pending = { name: string; member: { sub: string; name: string }; rows: Row[]; personId: string | null; done: (ok: boolean) => void };
+/** 只有年份的加入日期不能從人名簿帶到會員（中央 422 year_only）。 */
+const yearOnly = (r: Row) => r.key === "join" && /^\d{4}$/.test(r.guest.trim());
+const BIND_WARN = "綁定之後不能復原：人名簿上的這個人會併進會員帳號（只留名字），之後一律以會員中心的資料為準。";
 
 /**
  * 綁定流程：`bind(名字, 會員, 沒差異時的確認文字)` → 有差異就打開比對面板，沒差異就照舊確認（不給文字＝直接綁定）。
@@ -68,16 +74,25 @@ export function useBindFlow(): { bind: (name: string, member: { sub: string; nam
   const bind = async (name: string, member: { sub: string; name: string }, confirm?: { title: string; body: string } | null) => {
     // 兩邊資料一起讀；讀不到（已綁定過、會員中心沒回應）就不比對，照舊綁定。
     const [g, m] = await Promise.all([
-      api<{ vals: Vals }>("GET", `/admin/sharers/defaults?name=${encodeURIComponent(name)}`).then((r) => r.vals).catch(() => null),
+      api<{ vals: Vals; personId?: string | null }>("GET", `/admin/sharers/defaults?name=${encodeURIComponent(name)}`).catch(() => null),
       api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(member.sub)}`).catch(() => null),
     ]);
-    const rows = g && m ? diffRows(g, m) : [];
+    const personId = g?.personId ?? null;
+    const rows = g && m ? diffRows(g.vals, m) : [];
     if (!rows.length) {
+      if (personId) {
+        // 人名簿上的人：綁定不能復原，一律打字輸入 ok（教材編輯選會員也一樣）。
+        const body = `${confirm?.body ?? `把上台者「${name}」綁定給會員「${member.name}」。`}\n${BIND_WARN}`;
+        if (!(await confirmDanger(confirm?.title ?? "確認綁定", body, "綁定"))) return false;
+        await api("POST", "/admin/sharers/link", { name, memberSub: member.sub, memberName: member.name, take: [] });
+        return true;
+      }
+      // 人名簿沒有這個人：只是本地綁定（可以解除），照舊（給了文字才問一次）。
       if (confirm && !(await confirmAsk(confirm.title, confirm.body, "綁定"))) return false;
       await link(name, member);
       return true;
     }
-    return new Promise<boolean>((done) => setPending({ name, member, rows, done }));
+    return new Promise<boolean>((done) => setPending({ name, member, rows, personId, done }));
   };
   const sheet = pending ? (
     <CompareSheet
@@ -96,14 +111,26 @@ export function useBindFlow(): { bind: (name: string, member: { sub: string; nam
 function CompareSheet({ p, onClose, link }: { p: Pending; onClose: (ok: boolean) => void; link: (name: string, m: { sub: string; name: string }) => Promise<unknown> }) {
   const { c } = useTheme();
   // 預設保留會員中心的資料（會員資料以中央為準）；會員那邊沒填的欄位預設用非會員的。
-  const [pick, setPick] = useState<Record<string, "guest" | "member">>(() => Object.fromEntries(p.rows.map((r) => [r.key, r.member.trim() ? "member" : "guest"])));
+  // 人名簿綁定時，只有年份的加入日期只能保留會員的。
+  const locked = (r: Row) => !!p.personId && yearOnly(r);
+  const [pick, setPick] = useState<Record<string, "guest" | "member">>(() => Object.fromEntries(p.rows.map((r) => [r.key, r.member.trim() || locked(r) ? "member" : "guest"])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ok = useRef(false);
   const save = async () => {
+    const take = p.rows.filter((r) => pick[r.key] === "guest" && !locked(r)).map((r) => r.key);
+    if (p.personId && !(await confirmDanger("確認綁定", `把上台者「${p.name}」綁定給會員「${p.member.name}」${take.length ? `，並把 ${take.length} 個欄位改成非會員的資料（會員會收到通知）` : ""}。\n${BIND_WARN}`, "綁定"))) return;
     setBusy(true);
     setError(null);
     try {
+      if (p.personId) {
+        // 人名簿上的人：中央一次完成綁定與欄位帶入（不能復原）。
+        await api("POST", "/admin/sharers/link", { name: p.name, memberSub: p.member.sub, memberName: p.member.name, take });
+        flashText(take.length ? `已綁定，並把 ${take.length} 個欄位寫進會員資料（會員會收到通知）` : `已綁定「${p.name}」→「${p.member.name}」`);
+        ok.current = true;
+        onClose(true);
+        return;
+      }
       await link(p.name, p.member);
       const body = centralBody(p.rows, pick);
       if (Object.keys(body).length) {
@@ -132,10 +159,16 @@ function CompareSheet({ p, onClose, link }: { p: Pending; onClose: (ok: boolean)
           <AppText variant="caption" tone="muted" style={{ fontWeight: "800" }}>
             {r.label}
           </AppText>
+          {locked(r) ? (
+            <AppText variant="caption" tone="muted">
+              非會員只有年份，不能帶到會員資料（會員的加入日期需要完整日期），只能保留會員的。
+            </AppText>
+          ) : null}
           {(["guest", "member"] as const).map((side) => {
             const on = pick[r.key] === side;
+            const off = side === "guest" && locked(r);
             return (
-              <Pressable key={side} onPress={() => setPick((x) => ({ ...x, [r.key]: side }))} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${r.label}保留${side === "guest" ? "非會員" : "會員"}的資料`} style={[styles.opt, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accentSoft : c.surface }]}>
+              <Pressable key={side} disabled={off} onPress={() => setPick((x) => ({ ...x, [r.key]: side }))} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={`${r.label}保留${side === "guest" ? "非會員" : "會員"}的資料`} style={[styles.opt, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accentSoft : c.surface }, off ? { opacity: 0.45 } : null]}>
                 <Icon name={on ? "radio-button-on" : "radio-button-off"} size={20} color={on ? c.accentText : c.textMuted} />
                 <Icon name={side === "guest" ? "person-outline" : "person-circle-outline"} size={18} color={on ? c.accentText : c.textMuted} />
                 <Text style={{ fontSize: 12, fontWeight: "800", color: on ? c.accentText : c.textMuted, flexShrink: 0 }}>{side === "guest" ? "非會員" : "會員"}</Text>

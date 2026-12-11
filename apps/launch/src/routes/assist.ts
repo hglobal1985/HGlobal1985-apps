@@ -282,6 +282,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
           return {
             name: str(o.name).slice(0, 50),
             memberId: str(o.member_id) || null,
+            personId: o.kind === "member" && str(o.member_id) ? null : str(o.person_id) || null,
             kind: o.kind === "member" && str(o.member_id) ? "member" : "guest",
             source: str(o.source),
             sourceLabel: str(o.source_label),
@@ -303,16 +304,18 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       const s = central(ctx);
       const b = await readJson<{ a?: unknown; b?: unknown; first?: unknown; rankMode?: unknown; award?: unknown }>(ctx.req);
       const person = (x: unknown, who: string) => {
-        const o = (x ?? {}) as { name?: unknown; memberId?: unknown; short?: unknown; rank?: unknown };
+        const o = (x ?? {}) as { name?: unknown; memberId?: unknown; personId?: unknown; short?: unknown; rank?: unknown };
         const name = typeof o.name === "string" ? o.name.trim() : "";
         const memberId = typeof o.memberId === "string" && o.memberId.trim() ? o.memberId.trim() : undefined;
+        // 選到人名簿上的人（2026-12-11.7）：帶 person_id；不和 member_id 一起送。
+        const personId = !memberId && typeof o.personId === "string" && /^[\w.-]{1,80}$/.test(o.personId) ? o.personId : undefined;
         if (!name && !memberId) return fail(422, "invalid_field", `請填寫${who}的名字`);
         if ([...name].length > 50) return fail(422, "invalid_field", `${who}的名字最多 50 個字`);
         const short = typeof o.short === "string" ? o.short.trim() : "";
         if ([...short].length > 50) return fail(422, "invalid_field", `${who}的顯示名稱最多 50 個字`);
         // 各自維持獎銜時才帶 rank（獎銜代碼；null＝沒有）；共用時一律不送（中央會回 shared_mode）。
         const rank = b.rankMode === "separate" && (o.rank === null || (typeof o.rank === "string" && /^[\w.-]{1,40}$/.test(o.rank))) ? { rank: o.rank } : {};
-        return { ...(name ? { name } : {}), ...(memberId ? { member_id: memberId } : {}), ...(short ? { short } : {}), ...rank };
+        return { ...(name ? { name } : {}), ...(memberId ? { member_id: memberId } : {}), ...(personId ? { person_id: personId } : {}), ...(short ? { short } : {}), ...rank };
       };
       // 2026-12-11.5 起兩人各自的顯示名稱（a.short／b.short），不再送整對的簡稱；2026-12-11.6 新增時一定要選共用或各自維持獎銜。
       if (b.rankMode !== "shared" && b.rankMode !== "separate") return fail(422, "rank_mode_required", "請先選「共用獎銜」或「各自維持獎銜」");
@@ -330,7 +333,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples\/([^/]+)$/,
     async (ctx, m) => {
       const s = central(ctx);
-      const b = await readJson<{ first?: unknown; aName?: unknown; bName?: unknown; aShort?: unknown; bShort?: unknown; aRank?: unknown; bRank?: unknown; aMemberId?: unknown; bMemberId?: unknown; rankMode?: unknown; award?: unknown }>(ctx.req);
+      const b = await readJson<{ first?: unknown; aName?: unknown; bName?: unknown; aShort?: unknown; bShort?: unknown; aRank?: unknown; bRank?: unknown; aMemberId?: unknown; bMemberId?: unknown; aPersonId?: unknown; bPersonId?: unknown; rankMode?: unknown; award?: unknown }>(ctx.req);
       const out: Record<string, unknown> = {};
       if (b.first === "a" || b.first === "b") out.first = b.first;
       // 舊的整對「簡稱」不再使用（2026-12-11.5）：儲存時一律送 null，改用兩人各自的顯示名稱。
@@ -353,6 +356,9 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       // 配偶之後才註冊（2026-12-11.3）：把會員連結到還沒有帳號的那一方；名字沒給就用會員的顯示名稱。
       for (const [k, v] of [["a", b.aMemberId], ["b", b.bMemberId]] as const)
         if (typeof v === "string" && /^[\w.-]{1,80}$/.test(v)) out[k] = { ...((out[k] as object) ?? {}), member_id: v };
+      // 還沒註冊的那一位連到人名簿上的人（2026-12-11.7）：帶 person_id（同一位已經帶 member_id 就不送）。
+      for (const [k, v] of [["a", b.aPersonId], ["b", b.bPersonId]] as const)
+        if (typeof v === "string" && /^[\w.-]{1,80}$/.test(v) && !(out[k] as { member_id?: unknown } | undefined)?.member_id) out[k] = { ...((out[k] as object) ?? {}), person_id: v };
       if (!Object.keys(out).length) return fail(422, "nothing_to_save", "沒有要修改的內容");
       Object.assign(out, awardOf(b.award));
       const r = await assistCall(s.token, `assist/couples/${coupleIdOf(m)}`, { method: "PATCH", body: JSON.stringify(out) });
@@ -379,8 +385,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
 function toCouple(x: Record<string, unknown>): Couple | null {
   const t = (v: unknown) => (typeof v === "string" && v ? v : null);
   const p = (v: unknown): CouplePerson => {
-    const o = (v ?? {}) as { name?: unknown; member_id?: unknown; short?: unknown; rank?: unknown; rank_label?: unknown };
-    return { name: typeof o.name === "string" ? o.name : "", memberId: t(o.member_id), short: t(o.short), rank: t(o.rank), rankLabel: t(o.rank_label) ?? t(o.rank) };
+    const o = (v ?? {}) as { name?: unknown; member_id?: unknown; person_id?: unknown; short?: unknown; rank?: unknown; rank_label?: unknown };
+    return { name: typeof o.name === "string" ? o.name : "", memberId: t(o.member_id), personId: t(o.member_id) ? null : t(o.person_id), short: t(o.short), rank: t(o.rank), rankLabel: t(o.rank_label) ?? t(o.rank) };
   };
   if (typeof x.couple_id !== "string" || typeof x.display !== "string") return null;
   return { id: x.couple_id, a: p(x.a), b: p(x.b), first: x.first === "b" ? "b" : "a", shortName: typeof x.short_name === "string" && x.short_name ? x.short_name : null, display: x.display, source: x.source === "member_number" ? "member_number" : "manual", updatedAt: typeof x.updated_at === "string" ? x.updated_at : null, rank: t(x.rank), rankLabel: t(x.rank_label) ?? t(x.rank), rankMode: x.rank_mode === "separate" ? "separate" : "shared", label: t(x.label) ?? x.display };

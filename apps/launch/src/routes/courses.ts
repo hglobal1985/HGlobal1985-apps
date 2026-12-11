@@ -330,7 +330,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 留言的 @ 標記選單（杜杜龍 2026-12-10）：資料庫裡的分享者名字（已綁定會員的排前面，被標記的人會收到通知）；訪客也可以用（留言板全面開放）。
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 20);
-      return sharerNameHints(ctx.db, q);
+      return sharerNameHints(ctx.db, ctx.env, q);
     },
   ],
   [

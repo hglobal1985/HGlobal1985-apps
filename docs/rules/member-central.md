@@ -351,29 +351,41 @@
 
 ## 非會員上台者也能改「預設基本資料」（杜杜龍 2026-12-10）
 - 人物頁上**沒綁定會員的上台者**：超級管理員點名字或獎銜標籤＝打開預設基本資料面板（`features/assist/sharer-defaults-edit.tsx` 的 `SharerDefaultsSheet`），畫面和規則一律用會員資料共用模組 `MemberEditSheet`（和代填會員資料、會員自己的面板一模一樣，含「非 Amway 會員」勾勾、必填規則）。已綁定會員的照舊走代填會員資料（以會員中心為準）。
-- 資料存在本站 `sharer_defaults`（migration 0205，以上台者名字比對鍵 name_key 為主鍵，內容 JSON＝MemberVals＋nonAmway）。網址：`GET/PUT /admin/sharers/defaults`（只有超級管理員；已綁定會員回 409）。獎銜必須在獎銜表、中心必須在中央中心清單（`assertCentralCenters`）。
+- **資料存在中央「非會員人名簿」（2026-12-11.7 起，見下方「非會員上台者的基本資料存在中央人名簿」）**；網址：`GET/PUT /admin/sharers/defaults`（只有超級管理員；已綁定會員回 409；PUT 要中央超級管理員本人登入）。欄位檢查（獎銜、中心詞庫、加入年份格式）由中央做，錯誤標在對應欄位。舊的本地表 `sharer_defaults`（migration 0205）只剩搬家前的副本。
 - 第一次打開還沒填過：先帶入教材上最近一筆手動填的獎銜與職稱。
-- 誰會用到：人物頁（獎銜、職稱、年資、中心）、課程「人物」清單、課程列表與教材列的自動獎銜／職稱（`autoSharerInfo` 對沒綁定的名字讀它；教材上手動填的仍優先）。改名（`/admin/sharers/rename`）時跟著搬到新名字；綁定會員後不再使用。
+- 誰會用到：人物頁（獎銜、職稱、年資、中心）、課程「人物」清單、課程列表與教材列的自動獎銜／職稱（`autoSharerInfo` 對沒綁定的名字讀它；教材上手動填的仍優先）。改名（`/admin/sharers/rename`）時中央一起改；綁定會員後不再使用。
 - **面板上方的身分標示（杜杜龍 2026-12-10，只有超級管理員看得到）**：人物頁打開的面板最上面一個圖示＋文字膠囊：「已註冊會員」（人像圈，深色）／「已註冊・已綁定上台者」（連結，綠色）／「非會員（上台者）」（人像，灰色）。元件＝共用模組的 `MemberStatusTag`，`MemberEditSheet` 傳 `status` 才顯示；人物頁只有超級管理員才傳（`/people` 回 `bound`），會員自己的面板、協助窗口頁都不傳。
-- **綁定前比對資料（杜杜龍 2026-12-10）**：手動把「非會員（上台者）」綁定給「已註冊會員」時，先比對非會員的預設基本資料（`sharer_defaults`，沒填過用教材上最近一筆手動填的獎銜／職稱）和會員中心的資料；有差異的欄位一列一張卡片，**每個欄位獨立點選保留「非會員」或「會員」那一邊**（預設保留會員；會員沒填的預設用非會員）。按「綁定」＝綁定，選「非會員」的欄位再用代填寫進會員中心（會員會收到通知）。沒有差異就照舊確認一次。唯一一份＝`features/sharers/bind-compare.tsx` 的 `useBindFlow()`；上台者管理頁「綁定會員」面板、綁定建議「確認」、教材編輯選會員自動綁定都用它（「一次確認只有一位候選」的整批綁定不比對，保留會員資料）。
+- **綁定前比對資料（杜杜龍 2026-12-10）**：手動把「非會員（上台者）」綁定給「已註冊會員」時，先比對非會員的基本資料（中央人名簿；人名簿沒有時用教材上最近一筆手動填的獎銜／職稱）和會員中心的資料；有差異的欄位一列一張卡片，**每個欄位獨立點選保留「非會員」或「會員」那一邊**（預設保留會員；會員沒填的預設用非會員）。按「綁定」＝綁定，選「非會員」的欄位再用代填寫進會員中心（會員會收到通知）。沒有差異就照舊確認一次。唯一一份＝`features/sharers/bind-compare.tsx` 的 `useBindFlow()`；上台者管理頁「綁定會員」面板、綁定建議「確認」、教材編輯選會員自動綁定都用它（「一次確認只有一位候選」的整批綁定不比對，保留會員資料；2026-12-11.7 起人名簿上的人也會在中央綁定，所以整批也要打字輸入 ok）。
 - **超級管理員代替編輯可以不填必填欄位（杜杜龍 2026-12-10）**：代填會員資料（`AssistEditSheet`）與非會員預設資料面板，超級管理員按儲存不檢查必填；其他協助窗口照舊要填完。會員自己的面板也照舊。
 - **加入年份選單不列最近 12 年（杜杜龍 2026-12-10）**：共用模組的加入年份上拉選單最新只到「今年－12」（年資 12 年），往前到 1900 年（`MIN_SENIORITY`）。已經存的較新年份照樣顯示在框裡。
 - **鎖住的欄位只顯示灰色文字（杜杜龍 2026-12-10）**：會後會小組勾「無」或「不固定」時，框裡顯示同樣的字（「無」／「不固定」），灰色、不是輸入框、點不進去；上手鑽石勾「同上」也一樣（`NameBox` 鎖住時改用 `DisabledText`）。
 
-## 非會員上台者的基本資料只存在行動大學（杜杜龍 2026-12-11 更正，取代 2026-12-10「改存中央」）
-- **未註冊會員的上台者資料一律只存在行動大學本地的 `sharer_defaults`，不存中央。**這是杜杜龍明確同意的例外：非會員上台者的獎銜、系統、中心、上手、會後會等欄位可存在行動大學（會員的 Amway 資料仍以中央為準、不存本地）。
-- 獎銜、中心的值仍要用中央清單檢查（`assertCentralCenters`、獎銜表），只讀取不寫入中央。
-- 綁定成會員時照現有做法：杜杜龍逐欄選保留哪一邊，選「非會員」的欄位用協助窗口代填寫進會員中心。
-- 前一份給中央的指令 `docs/central-request-guest-sharer-profile.md` 作廢；已給中央補救指令 `docs/central-request-guest-sharer-cancel.md`（取消 guest-profiles，已做的撤回）。中央 2026-12-11 回覆：guest-profiles 網址已全部移除（一律 404）、資料表已刪除；串接指令 2026-12-11.1 檢查清單第 68 項＝不適用（已取消），`INTEGRATED_VERSION` 已升為 2026-12-11.1。**不可呼叫或撰寫任何 guest-profiles 程式。****不要再做「匯入中央、讀寫改走中央、刪本地表」。**
+## 非會員上台者的基本資料存在中央「非會員人名簿」（串接指令 2026-12-11.7，三、22、檢查清單 74；杜杜龍 2026-12-11 新決定）
+- **取代**同日稍早的「非會員上台者的基本資料只存在行動大學」：杜杜龍 2026-12-11 新決定，還沒註冊會員的人（上台者、上手、配偶…）全生態系共用一份，存在中央人名簿。**人名簿是正本，行動大學不再保存這些基本資料欄位**，只在 `sharer_people`（migration 0207）記「上台者名字 → person_id」對照。上台介紹、人物照、課程上的角色仍存行動大學。
+- 程式：中央呼叫 `apps/launch/src/central-people.ts`（`lookupPeople`、`getPerson`、`allPeople`、`peopleCall`、`peopleError`）；行動大學端 `core/people-registry.ts`（欄位對照 `personBody`、只送改過的欄位 `changedFields`、其他寫法 `cleanAliases`、搬家 `importSharerPeople`、清本地 `clearLocalSharerDefaults`）；讀取入口仍是 `core/sharers.ts` 的 `sharerDefaultsOf(db, env, 名字們, fresh?)`。
+- **讀（任何人，訪客也行）**：服務 Token `POST /v1/people/lookup {display_names}`（一次最多 200 個，名字也比對其他寫法；`matched_names` 對到 person_id），結果（含查不到的）放記憶體 10 分鐘，同時查同一個名字只問一次；同音搜尋的本名用 `GET /v1/people`（全部分頁讀，快取 10 分鐘）。已綁定會員（`merged_into` 有值）的不用。
+- **過渡期**：人名簿沒有、而且還沒搬過（`sharer_people` 沒對照）的名字，暫時用本地舊的 `sharer_defaults`；搬家確認、本地清空後這段自然不會用到。
+- **寫（只有中央的超級管理員本人，用他在行動大學登入的會員 Token；`requirePeopleWriter`）**：預設基本資料面板 `PUT /admin/sharers/defaults`＝有 person_id 就 `PUT /v1/people/<id>`（只送改過的欄位，空白＝null 清空），沒有就 `POST /v1/people`；成功後記對照。錯誤：409 `duplicate_name`→「「名字」已經是「誰」的名字或其他寫法」（「其他寫法」那格橘框）；422→錯誤代碼 `invalid_field:<欄位>`，面板把那一格標橘框；其他非 200 一律「沒有權限修改人名簿（只有超級管理員）」。
+- **其他寫法（aliases）**：面板最下面一格，一行一個（簡稱、英文名、常見錯字），最多 20 個；`MemberEditSheet` 的 `after` 放這一格。
+- **欄位對照（搬家與新增共用 `personBody`）**：display_name＝這位上台者在行動大學顯示的名字（有真實姓名就用真實姓名，教材上也是顯示它），上台者名字不一樣時放進 aliases；legal→legal_name、title→job_title（陣列）、rank→rank、system→education_system、center→education_center、plat→upline_platinum、diam→upline_diamond、amg→after_meeting_group、join→join_date、nonAmway→non_amway；**空的欄位不送**。
+- **改名** `POST /admin/sharers/rename`：舊名字是人名簿的正式名字就 `PUT {display_name: 新名字}`（中央自動把舊名字加進其他寫法、已存的上手值與夫妻名單一起換）；舊名字只是其他寫法就把那個寫法換成新名字。新名字已經是另一個人（409）＝行動大學照樣合併，回 `note` 提醒到中央後台人名簿處理。對照表跟著搬。
+- **綁定會員** `POST /admin/sharers/link`（三個綁定入口與「一次確認全部」都走它）：人名簿上有這個人時先呼叫 `POST /v1/people/<id>/merge {member_id, take_from_person}`（take＝比對面板選「非會員」的欄位；**只有年份的加入日期不能帶**，那一列「非會員」選項鎖住），中央成功後才記本地綁定。**不能復原：畫面一律 `confirmDanger` 打字輸入 ok**。人名簿沒有這個人時照舊本地綁定＋代填（可以解除）。
+- **上手的夫妻寫法中央自動轉**：`applyCoupleRules` 已刪除，行動大學不再自己轉。
+- **一次性搬家**（上台者管理頁最上面「非會員人名簿（搬家）」卡片，`features/sharers/people-migrate.tsx`；只有超級管理員本人）：`POST /admin/sharers/people-import`＝①先把 `sharer_defaults`、`sharer_links`、`sharer_people` 照每週備份格式備份到 R2 的 `backups-once/sharer-defaults-<時間>/`（不貼到對話或 Issue；公開圖片網址讀不到）②匯入 `POST /v1/people/import`（一次最多 500 筆；跳過已綁定會員、已有對照的；職稱合併教材上手動填的）③比對 `results`（記對照）與 `failed`（名字、欄位、原因列在卡片上，可以「再搬一次」）。結果存在 `ui_settings` 的 `people_migration`（`GET /admin/sharers/people-migration`）。
+- **清掉本地 `sharer_defaults`**：確認搬家正確、畫面都改讀中央後，**先告訴杜杜龍**，由杜杜龍在同一張卡片按「清掉本地舊資料」（打字 ok；`POST /admin/sharers/people-clear-local`，只清 `sharer_defaults`，對照表保留）。
+- **人名網址** `/api/v2/internal/people`：已在人名簿（有對照）的上台者不再列出（中央關聯詞已用人名簿列他們）；全部都進人名簿後，可請杜杜龍在中央後台「App › 平台設定 › 人名網址」清空停用。
+- **夫妻管理頁**：關聯詞的人名簿上的人（`source_label`「人名簿」、帶 `person_id`）列上有「人名簿」小標籤；選了帶 `a:{person_id}`／`b:{person_id}`（不和 member_id 一起送），欄位下方標示「已連到人名簿」；夫妻清單的 a／b 多 `personId`，顯示「（人名簿）」。
+- 給中央的舊指令 `docs/central-request-guest-sharer-profile.md`、`docs/central-request-guest-sharer-cancel.md`（guest-profiles）仍作廢，不可呼叫 guest-profiles；人名簿是中央另外做的新功能（`/v1/people`）。
+
 ## 手動填的職稱彙整到會員基本資料（杜杜龍 2026-12-10：「你把全網的分享找的職稱，我手動填寫的，都同步彙整到會員基本資料的欄位」）
 - 程式：`apps/launch/src/core/title-sync.ts`（`syncSharerTitles`）。來源＝教材第一位分享者職稱 `lessons.sharer_title`＋其他分享者 `extra_sharers` 的職稱（「、」「,」拆開）。
 - **只加不刪**：基本資料原本的職稱全部保留，沒有的才補在後面（最多 20 個）。
-- 已綁定會員：寫中央 `job_title`，要用**超級管理員自己的登入**；別人走協助窗口代改（先讀最新再合併），自己走 `/v1/me/profile`。非會員：寫本地 `sharer_defaults.title`（永久存本地，杜杜龍 2026-12-11）。
-- 什麼時候跑：①存教材或新增章節時，有填職稱就在背景同步那幾位（非超級管理員存檔時只更新非會員，會員的等下一次整批）；②超級管理員每天第一次打開 App，前端 `features/title-sync-daily.tsx` 在背景呼叫 `POST /admin/sharers/sync-titles` 整批同步一次。
+- 已綁定會員：寫中央 `job_title`，要用**超級管理員自己的登入**；別人走協助窗口代改（先讀最新再合併），自己走 `/v1/me/profile`。非會員（串接指令 2026-12-11.7）：寫中央人名簿的 `job_title`（先讀最新再合併；人名簿沒有這個人就新增），**不再寫本地 `sharer_defaults.title`**；只有中央超級管理員本人、而且一次性搬家做完後才寫（搬家時已把教材職稱帶過去），其他人存教材時先跳過（`skippedGuests`），等超級管理員每天的整批同步。
+- 什麼時候跑：①存教材或新增章節時，有填職稱就在背景同步那幾位（非超級管理員存檔時先跳過，等下一次超級管理員整批）；②超級管理員每天第一次打開 App，前端 `features/title-sync-daily.tsx` 在背景呼叫 `POST /admin/sharers/sync-titles` 整批同步一次。
 - 教材上手動填的職稱照舊優先顯示（只有那一個就不輪播）；沒手動填的才自動帶會員的全部職稱並輪播。
 
 ## 非會員上台者改名字要立刻顯示（杜杜龍 2026-12-10 回報：幫別人改名字後重新整理沒更新）
-- 預設基本資料面板（`SharerDefaultsSheet`）裡改的名字存成 `sharer_defaults.data.legal`（真實姓名），原本人物頁和人物清單沒讀它。
+- 預設基本資料面板（`SharerDefaultsSheet`）裡改的名字存成真實姓名（2026-12-11.7 起存中央人名簿的 legal_name），原本人物頁和人物清單沒讀它。
 - 現在：`/people` 回 `legalName`（非會員＝預設基本資料的真實姓名），人物頁資訊卡與上方標題、分享標題都優先顯示它；`/people/list` 每人附 `legal`（和原名不同才有），人物清單顯示它，搜尋（文字與讀音）也找得到。
 - 網址與連結仍用原本的上台者名字（教材上填的名字），不會因為改真實姓名而失聯。
 - **教材上的上台者名字也顯示真實姓名**（杜杜龍 2026-12-10 同意）：`autoSharerInfo` 對非會員回 `legal`；課程詳情、中心頁重播、搜尋索引的教材都多帶 `sharerShown`（額外上台者帶 `shown`）。前台 `sharerList`／`sharerLine`／`SharerLine` 顯示它，「認識他」連結與編輯畫面仍用教材存的 `sharer`；搜尋真實姓名也找得到。教材資料本身不改。
@@ -387,7 +399,7 @@
   - 設定頁「夫妻管理」`app/admin/couples.tsx`（人員與權限組、只限超級管理員 `canUseSuperPage`、`PERM_PAGES` 為 locked）：搜尋、載入更多、綁定一對（`EditSheet`，上一頁會詢問）、修改名字（已註冊會員的名字鎖住，要本人到會員中心改）、誰在前、簡稱；解除用 `confirmDanger`（打字 ok），中央回 `unbound: true` 時提示相關會員資料已改回單人。
   - 後端轉接 `routes/assist.ts` 的 `/assist/couples`（GET／POST／PATCH／DELETE，用會員 Token 呼叫中央 `/v1/eligibility/assist/couples`）；中央錯誤（already_in_couple、duplicate_display、display_too_long、same_person、404）由 `coupleDeny` 轉成中文。
   - 關聯詞：`centralSuggest` 依 field-definitions 的 `couple_mode` 帶 `&couple=`（`coupleModeOf`），不寫死。儲存後畫面一律用中央回傳的值，App 不自己把名字轉成夫妻。
-  - 行動大學自己存的上手名字（非會員上台者預設資料 `sharer_defaults`）讀寫時用服務 Token `GET /v1/couples/resolve?name=` 轉換（`applyCoupleRules`：plat、diam 強制；amg 只有本來就是兩人時才轉），結果快取 10 分鐘。顯示會員的上手照舊用 members/lookup。
+  - ~~行動大學自己存的上手名字用 `applyCoupleRules` 轉換~~（2026-12-11.7 起非會員資料存中央人名簿，中央自動轉，`applyCoupleRules` 已刪除）。顯示會員的上手照舊用 members/lookup。
 
 ## 夫妻獎銜同步（串接指令 2026-12-11.3、檢查清單 70；杜杜龍 2026-12-11）
 - **夫妻的獎銜永遠相同，全部由中央執行**：本人改、窗口代改、超級管理員改、審核通過，中央都在同一次寫入把配偶一起改。行動大學**不做任何同步邏輯、不存副本**。

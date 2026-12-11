@@ -29,7 +29,7 @@ test("分享者姓名關聯詞：其他分享者、已綁定的名字都要出�
   await db.prepare("UPDATE lessons SET sharer = '關聯甲' WHERE id = ?").bind(l[0]!.id).run();
   await db.prepare("UPDATE lessons SET extra_sharers = ? WHERE id = ?").bind(JSON.stringify([{ name: "關聯乙", rank: "", title: "" }]), l[1]!.id).run();
   await db.prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name) VALUES ('關聯丙', '關聯丙', 'sub-z', 'Z')").run();
-  const hints = await sharerNameHints(db, "關聯");
+  const hints = await sharerNameHints(db, {} as never, "關聯"); // 測試沒有中央：人名簿讀不到就只用本地名字
   assert.equal(hints[0], "關聯丙"); // 只有綁定紀錄（教材還沒存）也要出現，且已綁定排最前
   assert.ok(hints.includes("關聯甲"));
   assert.ok(hints.includes("關聯乙")); // 其他分享者

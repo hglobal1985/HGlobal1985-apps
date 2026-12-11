@@ -3,6 +3,8 @@
  * GET /api/v2/internal/people?q=<文字>&limit=10，Authorization: Bearer <APP_BRIDGE_SECRET>（常數時間比對，沒設或不對一律 401）。
  * 只回「還沒綁定會員的上台者」名字＋簡短說明「上台者」：不回獎銜、中心、聯絡方式等其他資料；已綁定會員的不回（中央用會員資料列出）。
  * q 空白回最常出現的。中央不保存這些名字（只有超級管理員綁定時選到的那個會存進夫妻名單）；行動大學這邊也不另存任何東西。
+ * 非會員人名簿（串接指令 2026-12-11.7）上線後：已經在人名簿的上台者（sharer_people 有對照）不再列出——中央的關聯詞已經用人名簿列他們（「人名簿」標籤＋person_id）；
+ * 這個網址只補「還沒進人名簿」的上台者名字。全部都進人名簿後，可請杜杜龍在中央後台「App › 平台設定 › 人名網址」清空停用。
  */
 import { bridgeAuthorized } from "../../../packages/server-shared/src/app-bridge.ts";
 import { fail } from "./api-core.ts";
@@ -13,7 +15,7 @@ export async function internalPeople(ctx: Ctx): Promise<{ items: { name: string;
   if (!bridgeAuthorized(ctx.env.APP_BRIDGE_SECRET, ctx.req.headers.get("authorization"))) return fail(401, "unauthorized", "未授權");
   const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
   const limit = Math.min(10, Math.max(1, Number(ctx.url.searchParams.get("limit")) || 10));
-  const [names, linked] = await Promise.all([
+  const [names, linked, inRegistry] = await Promise.all([
     ctx.db
       .prepare(
         `SELECT name, COUNT(*) AS n FROM (
@@ -24,8 +26,9 @@ export async function internalPeople(ctx: Ctx): Promise<{ items: { name: string;
       .bind(q)
       .all<{ name: string }>(),
     ctx.db.prepare("SELECT name_key FROM sharer_links").all<{ name_key: string }>(),
+    ctx.db.prepare("SELECT name_key FROM sharer_people").all<{ name_key: string }>().catch(() => ({ results: [] as { name_key: string }[] })),
   ]);
-  const bound = new Set(linked.results.map((r) => r.name_key));
+  const bound = new Set([...linked.results, ...inRegistry.results].map((r) => r.name_key));
   const seen = new Set<string>();
   const items: { name: string; note: string }[] = [];
   for (const r of names.results) {
