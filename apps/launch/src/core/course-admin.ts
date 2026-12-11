@@ -526,7 +526,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const linkRows = { results: sourceCourses.length ? [...ownLinks, ...moreLinks] : ownLinks };
   const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number }>();
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id)) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0 });
+  // 有影音的教材（Mux、音檔、YouTube）：舊附件表裡不是同一支影片的項目不算教材本體（否則整列變成下載檔，杜杜龍 2026-12-11 回報；資料已由 0212 搬到新版附件）。
+  const mediaLessons = new Set(lessonRows.filter((l) => l.kind !== "section" && l.media_ref && l.media_type !== "demo").map((l) => l.id));
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0 });
   // 同一支影片（同一個網址）給同一個編號：「縮圖」分頁的區塊總時間，同一支影片重疊的時間段只算一次（杜杜龍 2026-12-10）。只給編號，不給影片網址。
   const mediaKeyOf = new Map<string, number>();
   {
