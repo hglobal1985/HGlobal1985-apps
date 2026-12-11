@@ -1,5 +1,6 @@
 // 把 Expo Web 輸出（apps/mobile/dist）打包成 Worker 模組，部署時不需另外上傳靜態資源。
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { createHash } from "node:crypto";
 import { extname, join, relative } from "node:path";
 import { subsetFont, usedIconNames } from "./subset-icons.mjs";
@@ -106,6 +107,23 @@ if (files["/index.html"]) {
   files["/index.html"].data = Buffer.from(out, "utf8").toString("base64");
 }
 if (!files["/index.html"]) throw Error("找不到 apps/mobile/dist/index.html，請先執行 npm run build:web -w @learn/mobile");
+// 預先壓縮（杜杜龍 2026-12-12 健康檢查）：程式檔、字型等文字類檔案在這裡先用最高等級的 Brotli 壓好一份（br），
+// 瀏覽器支援就直接送這一份（site.ts）。以前交給 Cloudflare 邊送邊壓，為了速度只用低等級：
+// 共用程式檔 338KB、主程式 291KB；預先壓好是 258KB、230KB，每次改版後使用者第一次開啟少下載約 22%。
+// index.html 不預先壓（每次請求都要套上分享預覽的標題與圖片）。
+let brSaved = 0;
+let brCount = 0;
+for (const [path, f] of Object.entries(files)) {
+  if (path === "/index.html" || !/\.(js|css|json|svg|ttf|txt|map)$/i.test(path)) continue;
+  const raw = Buffer.from(f.data, "base64");
+  if (raw.length < 4096) continue;
+  const br = brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+  if (br.length > raw.length * 0.9) continue; // 壓不太下去的就不多存一份
+  f.br = br.toString("base64");
+  brSaved += raw.length - br.length;
+  brCount++;
+}
+console.log(`precompressed ${brCount} files with brotli, saves ${(brSaved / 1024).toFixed(0)} KiB over the wire`);
 mkdirSync(new URL("../.generated/", import.meta.url), { recursive: true });
 writeFileSync(out, `export const files = ${JSON.stringify(files)};\n`);
 console.log(`embedded ${Object.keys(files).length} files, ${(bytes / 1024).toFixed(0)} KiB`);
