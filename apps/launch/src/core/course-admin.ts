@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { lessonShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
 import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
@@ -540,6 +541,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     let n = 0; // 教材從 1 開始連續編號（章節已統一成教材，不再各自編號；杜杜龍 2026-12-11）
     for (const l of lessonRows) groupPos.set(l.id, l.kind === "section" ? 0 : ++n);
   }
+  // 分享網址的永久編號（杜杜龍 2026-12-11，share-nos.ts）：排序改變也不會變。
+  const shareNoOf = await lessonShareNos(ctx.db, id, lessonRows.filter((l) => l.kind !== "section").map((l) => l.id), groupPos).catch(() => new Map<string, number>());
   // 區塊照片（杜杜龍 2026-11-24）：開放的課程，每個區塊帶出自己的照片（cover_media，owner_key＝區塊編號；連結區塊用來源區塊）。
   if (row.block_photos === 1 && ctx.defer) kickFilePhotos(ctx.env, ctx.defer);
   const photosOf = new Map<string, CoverMediaItem[]>();
@@ -561,6 +564,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(l.src ? { courseId: l.src } : {}),
       // 顯示用序號：教材從 1 開始編號（資料庫裡的 position 是整門課共用、不重複的排序）。
       position: groupPos.get(l.id)!,
+      ...(shareNoOf.has(l.id) ? { shareNo: shareNoOf.get(l.id) } : {}),
       material: true, // 單元只有教材與區塊標題兩種（章節已統一成教材，杜杜龍 2026-12-11）；欄位保留給還沒更新的舊版 App
       ...(l.kind === "section"
         ? { section: true, ...(l.link_block_id ? { linkedBlockId: l.link_block_id, linkedCourseId: sourceCourseOf.get(l.id) } : {}), inSheet: l.in_sheet === 1, categories: l.categories, brandId: l.brand_id, brandName: ctx.brands?.find((b) => b.id === l.brand_id)?.name ?? null, brandIds: splitBrandIds(l.brand_ids), brandNames: splitBrandIds(l.brand_ids).map((x: string) => ctx.brands?.find((b) => b.id === x)?.name ?? "").filter(Boolean), brand: brandForBlock(ctx, l.brand_id, l.cover_key), ...(l.link_block_id && lockOf(l)?.locked ? { blockLocked: true, lockLines: lockOf(l)!.lines } : {}), ...(photoKeyOf.has(l.id) ? (() => { const all = photosOf.get(photoKeyOf.get(l.id)!) ?? []; return { photoKey: photoKeyOf.get(l.id), photoCount: all.length, photos: all }; })() : {}) }
