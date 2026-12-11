@@ -101,15 +101,14 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       // 綁定碼（第二種綁定方式）：會員在行動大學產生的 6 位數字，傳到這裡就綁定（已綁別人的 LINE 帳號＝換成這位會員）。
       const pair = kind === "text" ? /^\s*(\d{6})\s*$/.exec(text)?.[1] : undefined;
       if (pair) {
-        const hit = await db.prepare("SELECT member_sub FROM line_pair_codes WHERE code = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(pair).first<{ member_sub: string }>();
+        const hit = await db.prepare("SELECT member_sub FROM line_pair_codes WHERE code = ?").bind(pair).first<{ member_sub: string }>();
         if (hit) {
           await db.batch([
             db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(userId, hit.member_sub, await lineDisplayName(env, userId)),
-            db.prepare("DELETE FROM line_pair_codes WHERE code = ?").bind(pair),
           ]);
           await reply(env, ev.replyToken, `綁定完成！之後把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。`);
           kick.add(userId);
-        } else await reply(env, ev.replyToken, "這組綁定碼不對或已經過期（10 分鐘內有效）。請回到行動大學「我 › Line儲存櫃」重新產生一組。");
+        } else await reply(env, ev.replyToken, "這組綁定碼不對，請到行動大學「我 › Line儲存櫃」確認你的綁定碼。");
         continue;
       }
       const hasContent = kind !== "text" || extractUrls(text).length > 0;
@@ -269,15 +268,16 @@ export async function cleanLineInbox(db: D1Database): Promise<void> {
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')")]);
 }
 
-/** 產生一組 6 位數的一次性綁定碼（10 分鐘有效；還有 3 分鐘以上效期的沿用，否則作廢換新）。 */
+/**
+ * 會員的綁定碼（杜杜龍 2026-12-11 改成永久）：每位會員固定一組 6 位數字，永久有效、不會換、也不會給別人用；
+ * 同一位會員要綁第二個 LINE 帳號、或重新綁定，都用同一組。
+ */
 export async function newPairCode(db: D1Database, memberSub: string): Promise<{ code: string; expiresAt: string }> {
-  // 同一位會員還有 3 分鐘以上有效的就沿用（重新整理頁面、換分頁不會讓剛複製的碼失效）。
-  const cur = await db.prepare("SELECT code, expires_at FROM line_pair_codes WHERE member_sub = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+3 minutes')").bind(memberSub).first<{ code: string; expires_at: string }>();
+  const cur = await db.prepare("SELECT code, expires_at FROM line_pair_codes WHERE member_sub = ?").bind(memberSub).first<{ code: string; expires_at: string }>();
   if (cur) return { code: cur.code, expiresAt: cur.expires_at };
-  await db.batch([db.prepare("DELETE FROM line_pair_codes WHERE member_sub = ? OR expires_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(memberSub)]);
-  const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
-  for (let i = 0; i < 8; i++) {
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
+  const expiresAt = "9999-12-31T00:00:00.000Z";
+  for (let i = 0; i < 20; i++) {
+    const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000));
     const r = await db.prepare("INSERT OR IGNORE INTO line_pair_codes (code, member_sub, expires_at) VALUES (?, ?, ?)").bind(code, memberSub, expiresAt).run();
     if (r.meta?.changes) return { code, expiresAt };
   }
