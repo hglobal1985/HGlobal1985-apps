@@ -3,6 +3,7 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import { ALBUM_ZONE_NAME } from "@/lib/album-open";
 import { centerKeyOf } from "@/features/format";
 import { groupBySeries, orderGroups, seriesOrdered, sortCourses } from "@/features/courses/sort";
 import { useSeriesSettings } from "@/features/courses/series-settings";
@@ -33,7 +34,7 @@ export const ELDER_ZONES: ElderZoneDef[] = [
 ];
 
 /** 第五大分類「相簿」（杜杜龍 2026-11-25）：不是課程分類，點開前往 /albums；數量＝全站相簿照片數。 */
-export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: "相簿", icon: "images", unit: "張照片" };
+export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: ALBUM_ZONE_NAME, icon: "images", unit: "張照片" };
 
 /** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };

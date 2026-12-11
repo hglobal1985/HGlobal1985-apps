@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { router } from "expo-router";
 import { setAlbumDirect } from "@/lib/album-memory";
+import { ALBUM_ZONE_NAME } from "@/lib/album-open";
 import { Platform, View } from "react-native";
 import { AlbumViewer } from "@/features/courses/edm-viewer";
 import { HeaderSlotScreen } from "@/ui/header-slot";
@@ -23,7 +24,7 @@ export default function AlbumRoute() {
   return (
     // 相簿頁跟著全站配色（杜杜龍 2026-12-09：預設不要黑色系，系統切暗色才變暗；單張看圖仍是黑底）。
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <HeaderSlotScreen title="相簿" backTo="/courses" />
+      <HeaderSlotScreen title={ALBUM_ZONE_NAME} backTo="/courses" />
       <AlbumThemed>
         <AlbumViewer inline onClose={leave} />
       </AlbumThemed>
