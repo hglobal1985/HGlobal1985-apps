@@ -47,3 +47,22 @@ export function CoupleTag({ name, legalName, memberId }: { name: string; legalNa
   };
   return <OutlinePill icon="heart-outline" text={`與 ${hit.partner} 是夫妻`} tone="accent" trailIcon="close-circle" trailColor={c.danger} onPress={() => void unbind()} label={`與 ${hit.partner} 是夫妻，點一下解除`} />;
 }
+
+/**
+ * 會員本人的夫妻膠囊（杜杜龍 2026-12-11：夫妻膠囊也要給會員本人看得到）：會員自己的「會員基本資料」面板最上面。
+ * 只能看、不能點（解除由超級管理員在夫妻管理處理）；不是夫妻就不顯示。資料來自 GET /me/couple（中央的夫妻名單，不另存）。
+ */
+export function SelfCoupleTag() {
+  const [v, setV] = useState<{ display: string | null; partner: string | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<{ display: string | null; partner: string | null }>("GET", "/me/couple")
+      .then((r) => alive && setV(r))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!v?.display) return null;
+  return <OutlinePill icon="heart-outline" text={v.partner ? `與 ${v.partner} 是夫妻` : `夫妻：${v.display}`} tone="accent" />;
+}

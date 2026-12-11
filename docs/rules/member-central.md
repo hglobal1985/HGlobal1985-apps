@@ -425,3 +425,7 @@
 - 超級管理員在人物頁打開「會員基本資料」或「上台者預設資料」面板時，最上面身分膠囊（已註冊會員／上台者（已註冊且綁定上台者名字，杜杜龍 2026-12-11 改成只寫「上台者」三個字）／非會員上台者）旁邊，若這個人已經綁定夫妻，多一個膠囊「與 ○○ 是夫妻 ⊗」（杜杜龍 2026-12-11 改字：身分改「非會員上台者」不加括弧；夫妻改「與 ○○ 是夫妻」不寫「綁定」）（○○＝配偶的顯示名稱，沒有就用名字）。
 - 點這個膠囊＝解除這一對夫妻：和夫妻管理頁同一套 `confirmDanger`（要輸入 ok），送 `DELETE /assist/couples/:id`，成功後膠囊消失。
 - 元件：`apps/mobile/src/features/couples/couple-tag.tsx`（`CoupleTag`＋`findCouple`）；`MemberEditSheet` 的 `couple` 參數（只有傳了 `status` 的面板才帶）。查法：`GET /assist/couples?q=`，**先用真實姓名查、再用暱稱查**（杜杜龍 2026-12-11 回報：馬文修的會員名字是暱稱 Matte，只用暱稱查找不到）；比對在 `couple-match.ts`（測試 `apps/mobile/tests/couple-match.test.ts`）：會員用會員編號比對，夫妻名單那一側沒有會員編號時，暱稱或真實姓名相同也算；上台者（未註冊）用名字比對。夫妻資料一律以中央為準，不在行動大學另存；查不到或失敗就不顯示膠囊。
+
+### 會員本人也看得到自己的夫妻膠囊（杜杜龍 2026-12-11）
+- 會員自己的「會員基本資料」面板（「我」頁點名字、新會員自動彈出）最上面也顯示「與 ○○ 是夫妻」膠囊（`SelfCoupleTag`，`MemberEditSheet` 的 `selfCouple`）。**只能看、不能點**；解除仍由超級管理員在夫妻管理或代填面板處理。不是夫妻就不顯示。
+- 後端 `GET /me/couple`（`routes/my.ts`）：會員本人沒有權限讀夫妻名單，所以用服務 Token 的 `GET /v1/couples/resolve`（`resolveCouple`，快取 10 分鐘），依序拿會員中心的真實姓名、暱稱去查；回 `{display, partner}`，`partner` 由 `couplePartner()`（`central-lookups.ts`，測試 `tests/couple-partner.test.ts`）從 display 去掉自己那一半；分不出來就顯示「夫妻：整對 display」。不另存夫妻資料。

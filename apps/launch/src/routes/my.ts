@@ -4,7 +4,7 @@ import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -642,6 +642,24 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       return (await centralProfileView(s.sub, s.token)) ?? fail(502, "central_unavailable", UPGRADING_MSG);
+    },
+  ],
+  // 會員本人看自己的夫妻（杜杜龍 2026-12-11：夫妻膠囊也要給會員本人看得到）。夫妻名單只存中央：
+  // 用服務 Token 的 GET /v1/couples/resolve，依序拿真實姓名、暱稱去查（不另存）。回 display（整對）與 partner（另一位，分不出來是 null）；不是夫妻回 null。
+  [
+    "GET",
+    /^\/me\/couple$/,
+    async (ctx): Promise<{ display: string | null; partner: string | null }> => {
+      const s = requireMember(ctx);
+      if (s.kind !== "central") return { display: null, partner: null };
+      const doc = await profileDoc(s.sub, s.token);
+      const val = (k: string) => { const v = doc?.fields?.[k]?.value; return typeof v === "string" ? v.trim() : ""; };
+      const names = [...new Set([val("legal_name"), val("display_name")].filter(Boolean))];
+      for (const n of names) {
+        const display = await resolveCouple(ctx.env.CENTRAL_SERVICE_SECRET, n);
+        if (display) return { display, partner: couplePartner(display, names) };
+      }
+      return { display: null, partner: null };
     },
   ],
   // 我的獎章樣式（串接指令 2026-12-09.12，杜杜龍 2026-12-09）：獎章圖有三個版本，會員選了之後所有寰宇 App 都顯示那個版本。

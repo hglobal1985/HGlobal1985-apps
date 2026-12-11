@@ -673,6 +673,16 @@ export async function resolveCouple(secret: string | undefined, name: string): P
   }
 }
 
+/** 從夫妻 display（例如「李宜錚&馬文修」）找出「另一位」：去掉和自己名字（暱稱或真實姓名）相同的那一半；分不出來回 null（畫面改顯示整個 display）。 */
+export function couplePartner(display: string, myNames: string[]): string | null {
+  const norm = (x: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const mine = new Set(myNames.map(norm).filter(Boolean));
+  const parts = display.split("&").map((x) => x.trim()).filter(Boolean);
+  if (parts.length !== 2) return null;
+  const rest = parts.filter((x) => !mine.has(norm(x)));
+  return rest.length === 1 ? rest[0]! : null;
+}
+
 /** 上台者預設資料的上手欄位套用夫妻規則：上手白金、上手鑽石「強制」換成夫妻 display；會後會「不強制」，只有填的是夫妻寫法（含 &）才換成目前的 display。 */
 export async function applyCoupleRules<T extends { plat: string; diam: string; amg: string }>(secret: string | undefined, v: T): Promise<T> {
   const [plat, diam, amg] = await Promise.all([resolveCouple(secret, v.plat), resolveCouple(secret, v.diam), v.amg.includes("&") ? resolveCouple(secret, v.amg) : Promise.resolve(null)]);
