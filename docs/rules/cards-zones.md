@@ -329,3 +329,7 @@
   - **選了品牌**（安麗品牌館，`brandSel`）時不藏，免得整館空白（2026-12-09 回報的問題）。
   - 公司**打開**＝只看安麗公司主辦的（不變）。
 - 程式：`unit-filter.tsx` 的 `unitFilterPass(…, { keepCompany })`；`courses-view.tsx` 三處呼叫都傳 `keepCompany: !!brandSel`。
+
+### 「認識他」膠囊蓋在文字上、不推開後面的字（杜杜龍 2026-12-11，取代 2026-12-10「獎銜、職稱往後排」）
+- 點上台者名字冒出的「認識他」膠囊，**直接覆蓋在名字右邊的獎銜／職稱文字上**，後面的字位置不動（不再被往右推、也不再因此縮小職稱字級）。
+- 做法（`features/courses/compact-row.tsx` 的 `SharerLine`）：膠囊放在名字外框內，`position: absolute; left: 100%`（`styles.askOver`）不佔排版位置；名字那一段（含「·」、獎銜）的外框加 `zIndex: 2`，才會疊在後面職稱欄的上層（網頁版每個 View 都是自己的疊層，只給膠囊 zIndex 不夠）。
