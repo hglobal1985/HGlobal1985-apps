@@ -49,7 +49,8 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "tok", LINE_BOT_ID: "@testbot" };
   const replies: string[] = [];
   const pushes: string[] = [];
-  const content: Record<string, { type: string; body: Uint8Array }> = { m1: { type: "image/jpeg", body: jpeg }, m3: { type: "video/mp4", body: mp4 }, m4: { type: "application/pdf", body: pdf }, m9: { type: "image/jpeg", body: jpeg } };
+  const jpeg2 = new Uint8Array([...jpeg, 99, 98, 97]);
+  const content: Record<string, { type: string; body: Uint8Array }> = { m1: { type: "image/jpeg", body: jpeg }, m3: { type: "video/mp4", body: mp4 }, m4: { type: "application/pdf", body: pdf }, m9: { type: "image/jpeg", body: jpeg2 }, m30: { type: "image/jpeg", body: jpeg }, m31: { type: "application/pdf", body: pdf } };
   setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = String(input);
     if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text: string }[] }).messages[0]!.text), new Response("{}"));
@@ -122,6 +123,16 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.ok(video.thumbUrl, "影片有 LINE 的預覽圖");
   assert.equal(v.items.find((x) => x.kind === "file")!.name, "講義.pdf");
   assert.equal(pushes.length, 0, "只用免費的回覆訊息，不用會扣額度的推播");
+
+  // 每則都依結果回覆；重複的照片、檔案、連結不再存，回覆告知
+  assert.match(replies.at(-1)!, /^(✅|ℹ️|⚠️)/);
+  await hook([msg("U1", "m30", { type: "image" })]);
+  assert.match(replies.at(-1)!, /已經存過了/, "同一張照片再傳一次");
+  await hook([msg("U1", "m31", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
+  assert.match(replies.at(-1)!, /已經存過了/, "同一個檔案再傳一次");
+  await hook([msg("U1", "m32", { type: "text", text: "https://example.com/page" })]);
+  assert.match(replies.at(-1)!, /連結已經存過了/);
+  assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.length, 4, "重複的都沒有存");
 
   // 讀取網址：簽過名才讀得到；影片支援分段；檔案一律下載、不讓瀏覽器執行
   const img = v.items.find((x) => x.kind === "image")!;
@@ -243,7 +254,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/x" } })).status, 403);
 
   // 在行動大學直接上傳、刪除（雲端儲存一起清掉）
-  const up = await call<{ id: string }>("PUT", "/locker/upload?owner=demo-student&name=" + encodeURIComponent("手動.jpg") + "&type=image/jpeg", { token: student, bytes: jpeg, headers: { "content-length": String(jpeg.byteLength) } });
+  const up = await call<{ id: string }>("PUT", "/locker/upload?owner=demo-student&name=" + encodeURIComponent("手動.jpg") + "&type=image/jpeg", { token: student, bytes: new Uint8Array([...jpeg, 1, 2, 3, 4]), headers: { "content-length": String(jpeg.byteLength + 4) } });
   assert.equal(up.status, 200);
   const keysBefore = bucket._keys().length;
   assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: silver })).status, 403);

@@ -14,7 +14,7 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
-    if (e instanceof LockerError) fail(e.code === "bad_url" ? 400 : 413, e.code, e.message);
+    if (e instanceof LockerError) fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 413, e.code, e.message);
     throw e;
   }
 }

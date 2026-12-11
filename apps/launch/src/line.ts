@@ -138,9 +138,31 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         await say(dest.reason);
         continue;
       }
-      kick.add(userId);
+      // 先處理這一則、再依結果回覆（杜杜龍 2026-12-11：重複的檔案要告知不存）。大檔案 40 秒內處理不完，先回「處理中」，背景照樣存完。
       const what = kind === "image" ? "照片" : kind === "video" ? "影片" : kind === "text" ? `${extractUrls(text).length} 個連結` : m.fileName ? `檔案「${m.fileName.slice(0, 40)}」` : "檔案";
-      await say(`✅ 已收到${what}，正在存進${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}。\n${origin}/learning?tab=locker&openExternalBrowser=1`);
+      const where = `${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}`;
+      const link = `${origin}/learning?tab=locker&openExternalBrowser=1`;
+      const msgId = m.id;
+      jobs.push(
+        (async () => {
+          const work = processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 120 });
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const done = await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 40_000)))]);
+          clearTimeout(timer);
+          const row = done ? await db.prepare("SELECT status, error FROM line_inbox WHERE message_id = ?").bind(msgId).first<{ status: string; error: string }>() : null;
+          let t = `⏳ 已收到${what}，檔案比較大，正在存進${where}，請稍後到儲存櫃查看。\n${link}`;
+          if (row?.status === "done") t = `✅ ${what}已存進${where}。${row.error ? `\n${row.error}` : ""}\n${link}`;
+          else if (row?.status === "skip" && row.error.startsWith("dup:")) t = `ℹ️ ${row.error.slice(4)}`;
+          else if (row?.status === "skip" || row?.status === "fail") t = `⚠️ ${what}沒有存成功：${row.error || "請再傳一次"}`;
+          else if (row?.status === "pending") t = `⏳ 已收到${what}，正在處理中，稍後會自動存進${where}。\n${link}`;
+          await say(t);
+          await work.catch(() => undefined);
+        })().catch(async (e) => {
+          // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
+          console.error("line reply", e instanceof Error ? e.message : "error");
+          await reply(env, ev.replyToken, `⚠️ ${what}處理時發生錯誤，請稍後再傳一次。`).catch(() => undefined);
+        }),
+      );
     } catch (e) {
       console.error("line event", e instanceof Error ? e.message : "error");
     }
@@ -187,8 +209,18 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
-    for (let i = 0; i < urls.length; i++) await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` });
-    return "done";
+    let saved = 0;
+    let dups = 0;
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        if (await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` })) saved++;
+      } catch (e) {
+        if (e instanceof LockerError && e.code === "duplicate") dups++;
+        else throw e;
+      }
+    }
+    if (!saved && dups) return `dup:${dups === 1 ? "這個連結已經存過了，這次不重複存。" : `這 ${dups} 個連結都已經存過了，這次不重複存。`}`;
+    return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。` : "done";
   }
   const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
   if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
@@ -221,7 +253,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
  * 處理收件匣（背景、排程共用）：已綁定的人、還沒處理的訊息，由舊到新一則一則存。
  * 暫時失敗的最多試 6 次（排程每 10 分鐘一次）；卡在「處理中」超過 15 分鐘的當成沒處理過。
  */
-export async function processLineInbox(env: Env, db: D1Database, opts: { userId?: string; budgetSec?: number } = {}): Promise<{ done: number; failed: number }> {
+export async function processLineInbox(env: Env, db: D1Database, opts: { userId?: string; budgetSec?: number; /** 只處理這一則（收到訊息時先處理、再回覆結果）。 */ messageId?: string } = {}): Promise<{ done: number; failed: number }> {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.MEDIA) return { done: 0, failed: 0 };
   const until = Date.now() + (opts.budgetSec ?? 120) * 1000;
   let done = 0;
@@ -229,8 +261,8 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes')").run();
   while (Date.now() < until) {
     const row = await db
-      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
-      .bind(...(opts.userId ? [opts.userId] : []))
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
+      .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []))
       .first<InboxRow>();
     if (!row) break;
     // 先搶下這一則（別的執行個體同時在跑時，只有一個搶得到）。
@@ -244,17 +276,18 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
         break;
       }
       const r = await storeOne(env, db, row, bind);
-      if (r === "done") {
-        await mark("done");
+      if (r.startsWith("done")) {
+        await mark("done", r.slice(5));
         done++;
       } else {
-        await mark("skip", r.slice(5));
+        await mark("skip", r.startsWith("dup:") ? r : r.slice(5));
         failed++;
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "error";
       // 空間滿了、檔案太大：再試也一樣，直接標成失敗；其他（連線、LINE 還在轉檔）留給排程再試。
-      if (e instanceof LockerError) await mark("fail", msg);
+      if (e instanceof LockerError && e.code === "duplicate") await mark("skip", `dup:${msg}`);
+      else if (e instanceof LockerError) await mark("fail", msg);
       else await mark(row.tries + 1 >= 6 ? "fail" : "pending", msg);
       failed++;
       if (!(e instanceof LockerError)) console.error("line store", msg);
