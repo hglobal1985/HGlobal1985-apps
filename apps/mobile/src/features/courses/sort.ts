@@ -22,7 +22,12 @@ export function newestFirst<T extends CourseSummary>(items: T[], order: "desc" |
 }
 
 /** 系列頁／梯次選單的項目排序：一律日期最新在上（見 newestFirst；不再依手動排序）。 */
-export function seriesOrdered<T extends CourseSummary>(items: T[], order: "desc" | "asc" = "desc"): T[] {
+export function seriesOrdered<T extends CourseSummary>(items: T[], order: "desc" | "asc" | "manual" = "desc"): T[] {
+  // 手動排序（杜杜龍 2026-12-11）：依超級管理員排的順序（seriesOrder 1、2、3…）；還沒排過（0）的放最後、依日期新到舊。
+  if (order === "manual") {
+    const base = newestFirst(items, "desc");
+    return [...base.filter((x) => x.seriesOrder > 0).sort((a, b) => a.seriesOrder - b.seriesOrder), ...base.filter((x) => !(x.seriesOrder > 0))];
+  }
   return newestFirst(items, order);
 }
 

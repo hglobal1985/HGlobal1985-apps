@@ -87,9 +87,22 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const shown = adminEdit ? withHidden : withHidden.filter((x) => !x.seriesHidden);
   const sheetOpt = settings.sheetOf(series);
   const [titleModeOpen, setTitleModeOpen] = useState(false);
-  const ordered = (items: CourseSummary[]) => seriesOrdered(items, sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
-  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, sheetOpt.order]);
-  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, sheetOpt.order]);
+  // 手動排序：先換畫面、背景存檔（/admin/series-order），失敗還原。
+  const [orderOver, setOrderOver] = useState<string[] | null>(null);
+  useEffect(() => setOrderOver(null), [data]);
+  const withOrder = (items: CourseSummary[]) => (orderOver ? items.map((x) => ({ ...x, seriesOrder: orderOver.indexOf(x.id) + 1 })) : items);
+  const manualList = seriesOrdered(withOrder(withHidden), sheetOpt.order);
+  const moveCard = (i: number, d: -1 | 1) => {
+    const ids = manualList.map((x) => x.id);
+    const j = i + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    setOrderOver(ids);
+    api("POST", "/admin/series-order", { series, ids }).then(() => reload(), (e: Error) => (setOrderOver(null), flashText(e.message)));
+  };
+  const ordered = (items: CourseSummary[]) => seriesOrdered(withOrder(items), sheetOpt.order); // 預設日期最新在上，可在編輯系列卡改成遞增（杜杜龍 2026-12-04，不再手動排序）
+  const courseCards = useMemo(() => ordered(shown.filter((x) => !x.isList)), [shown, sheetOpt.order, orderOver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listCards = useMemo(() => ordered(shown.filter((x) => x.isList)), [shown, sheetOpt.order, orderOver]); // eslint-disable-line react-hooks/exhaustive-deps
   // 系列只有一張卡（杜杜龍 2026-12-06）：一般會員直接略過系列頁、進那張卡（用取代，按上一頁不會又彈回系列頁）；超級管理員要用系列頁管理，不略過。
   const soloCard = !admin && !editing && !!data && !adminList.loading && courseCards.length + listCards.length === 1 ? (courseCards[0] ?? listCards[0])! : null;
   useEffect(() => {
@@ -109,7 +122,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         flashText(e.message);
       });
   };
-  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: SheetTitleMode; sheetOrder?: "desc" | "asc"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
+  const saveSettings = async (body: { title?: string; showInAll?: boolean; sheetTitle?: SheetTitleMode; sheetOrder?: "desc" | "asc" | "manual"; sheetStrip?: string; guidanceUnit?: string; hostUnit?: string }, done: string) => {
     setBusy(true);
     try {
       await api("PUT", "/admin/series-settings", { series, ...body });
@@ -239,7 +252,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 {stripDraft !== null && stripDraft.trim() !== sheetOpt.strip ? <Button label="儲存移除文字" disabled={busy} onPress={() => saveSettings({ sheetStrip: stripDraft.trim() }, "已儲存").then(() => setStripDraft(null))} fullWidth /> : null}
                 <View style={{ gap: space.xs }}>
                   <AppText variant="callout">梯次排序</AppText>
-                  <SegmentTabs options={[{ key: "desc" as const, label: "遞減（新→舊）" }, { key: "asc" as const, label: "遞增（舊→新）" }]} value={sheetOpt.order} onChange={(v) => saveSettings({ sheetOrder: v }, v === "desc" ? "改為遞減" : "改為遞增")} />
+                  <SegmentTabs options={[{ key: "desc" as const, label: "新→舊" }, { key: "asc" as const, label: "舊→新" }, { key: "manual" as const, label: "手動排序" }]} value={sheetOpt.order} onChange={(v) => saveSettings({ sheetOrder: v }, v === "desc" ? "改為新→舊" : v === "asc" ? "改為舊→新" : "改為手動排序，可在下面用上下箭頭排")} />
                 </View>
               </>
             )}
@@ -249,9 +262,23 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             {withHidden.length ? (
               <View style={{ gap: space.xs }}>
                 <AppText variant="callout">在系列頁顯示的卡</AppText>
-                {seriesOrdered(withHidden, sheetOpt.order).map((x) => (
-                  <Check key={x.id} label={x.title} value={!x.seriesHidden} onChange={() => toggleHide(x)} />
+                {/* 手動排序（杜杜龍 2026-12-11）：每張卡右邊 ▲▼ 移動，立刻生效、背景存檔；其他排序方式時箭頭保持顯示、灰色。 */}
+                {manualList.map((x, i) => (
+                  <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Check label={x.title} value={!x.seriesHidden} onChange={() => toggleHide(x)} />
+                    </View>
+                    {(["up", "down"] as const).map((d) => {
+                      const off = sheetOpt.order !== "manual" || (d === "up" ? i === 0 : i === manualList.length - 1);
+                      return (
+                        <Pressable key={d} accessibilityRole="button" accessibilityLabel={`${x.title} ${d === "up" ? "往上移" : "往下移"}`} disabled={off} onPress={() => moveCard(i, d === "up" ? -1 : 1)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface, opacity: off ? 0.35 : 1 }]}>
+                          <Ionicons name={d === "up" ? "chevron-up" : "chevron-down"} size={20} color={c.accentText} />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 ))}
+                {sheetOpt.order !== "manual" ? <AppText variant="caption" tone="muted">上面「梯次排序」選「手動排序」，才能用上下箭頭排順序。</AppText> : null}
                 <AppText variant="caption" tone="muted">取消勾選＝只是不在這個系列頁顯示。系列裡的卡是自動收集的，不能在這裡新增。</AppText>
               </View>
             ) : null}
