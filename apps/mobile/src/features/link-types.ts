@@ -14,6 +14,7 @@ const ICONS: Record<Attachment["type"], IconName> = {
   google_drive: "logo-google",
   notion: "book-outline",
   ishare: "heart-outline",
+  amway_learn: "school-outline",
   facebook: "logo-facebook",
   instagram: "logo-instagram",
   wechat: "logo-wechat",

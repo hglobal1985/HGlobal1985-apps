@@ -19,6 +19,7 @@ export const LINK_TYPES: Record<AttachmentType, { label: string; defaultTitle: s
   google_drive: { label: "Google 雲端硬碟", defaultTitle: "Google 雲端硬碟" },
   notion: { label: "Notion 頁面", defaultTitle: "Notion 頁面" },
   ishare: { label: "安麗 iShare", defaultTitle: "安麗 iShare" },
+  amway_learn: { label: "安麗行動大學", defaultTitle: "安麗行動大學" },
   facebook: { label: "Facebook", defaultTitle: "Facebook 連結" },
   instagram: { label: "Instagram", defaultTitle: "Instagram 連結" },
   wechat: { label: "微信 WeChat", defaultTitle: "微信連結" },
@@ -55,6 +56,8 @@ export const LINK_RULES: LinkRule[] = [
   { type: "notion", hosts: ["notion.so", "notion.site"] },
   // 社群與安麗 iShare（杜杜龍 2026-12-10：圖示用中央會員系統「個人資料頁連結」的預設圖）
   { type: "ishare", exact: ["amway.com.tw"], pathStarts: ["/ishare"] },
+  // 安麗行動大學（杜杜龍 2026-12-11：tw.click.amway.com 的連結一律用學士帽圖示）
+  { type: "amway_learn", exact: ["tw.click.amway.com"] },
   { type: "facebook", hosts: ["facebook.com", "fb.com", "fb.watch", "fb.me"] },
   { type: "instagram", hosts: ["instagram.com", "instagr.am"] },
   { type: "wechat", hosts: ["weixin.qq.com", "wechat.com"] },

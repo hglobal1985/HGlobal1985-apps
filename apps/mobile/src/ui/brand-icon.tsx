@@ -5,6 +5,8 @@ import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
 import { BRAND_ICONS, OFFICE_BADGES, centralIconUrl } from "@/lib/brand-icons";
 import { useTheme } from "@/theme/theme";
 
+const AMWAY_LEARN_HAT = require("../../assets/amway-learn-hat.png");
+
 /**
  * 附件類型的圖示：有官方品牌圖形的（YouTube、Vimeo、Google 簡報／文件／試算表／表單／雲端硬碟、Notion、Canva、PDF、網頁）
  * 用官方圖形與品牌色；Office 用官方色字母方塊；iShare、Facebook、Instagram、微信用中央會員系統的圖示（讀不到改用通用圖示）；其餘（壓縮檔…）用通用圖示。
@@ -15,6 +17,9 @@ export function BrandIcon({ type, fallback, size = 30, official, fitHeight }: { 
   const central = centralIconUrl(type);
   const brand = BRAND_ICONS[type];
   const badge = OFFICE_BADGES[type];
+  // 安麗行動大學（杜杜龍 2026-12-11）：官方 Logo 的學士帽（拿掉「行動大學」文字），黑色圖形，深色模式改用文字色才看得到。
+  if (type === "amway_learn")
+    return <Image source={AMWAY_LEARN_HAT} style={{ width: size, height: size, tintColor: c.text }} resizeMode="contain" accessibilityElementsHidden />;
   // 中央會員系統的圖示（杜杜龍 2026-12-10）：圓角方塊；中央連不上時改用通用圖示。
   if (central && failed !== central)
     return <Image source={{ uri: central }} onError={() => setFailed(central)} style={{ width: size, height: size, borderRadius: Math.round(size * 0.22) }} accessibilityElementsHidden />;

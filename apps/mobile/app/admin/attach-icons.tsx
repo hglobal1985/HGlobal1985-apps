@@ -16,6 +16,7 @@ type Kind = Attachment["type"];
 /** 這一頁列的幾大類（杜杜龍 2026-12-10：先用這幾類）。一類可以包含好幾種類型（例如「簡報」＝Google 簡報＋PowerPoint）。 */
 const GROUPS: { title: string; types: Kind[]; source: string }[] = [
   { title: "安麗 iShare", types: ["ishare"], source: "中央會員系統" },
+  { title: "安麗行動大學", types: ["amway_learn"], source: "安麗行動大學的學士帽標誌（拿掉文字）" },
   { title: "微信", types: ["wechat"], source: "中央會員系統" },
   { title: "Facebook", types: ["facebook"], source: "中央會員系統" },
   { title: "Instagram", types: ["instagram"], source: "中央會員系統" },

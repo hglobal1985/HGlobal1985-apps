@@ -200,6 +200,7 @@ export type AttachmentType =
   | "google_drive"
   | "notion"
   | "ishare"
+  | "amway_learn"
   | "facebook"
   | "instagram"
   | "wechat"
