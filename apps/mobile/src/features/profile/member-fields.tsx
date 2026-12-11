@@ -411,8 +411,9 @@ export function MemberFields({
           {editName ? (
             <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => (!start.legal && v.legal.trim() === name.trim() ? set("legal")("") : null, setEditName(false))} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
           ) : (
-            <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" style={styles.nameTap}>
-              <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
+            <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" hitSlop={nick ? 10 : undefined} style={[styles.nameTap, nick ? { minHeight: 0 } : null]}>
+              {/* 有暱稱時本名和暱稱行高緊密（杜杜龍 2026-12-11）：不留 44 高的空白，點擊範圍用 hitSlop 補。 */}
+              <AppText variant="headline" numberOfLines={1} style={[{ flexShrink: 1 }, nick ? { lineHeight: Math.round((type.headline.fontSize ?? 17) * 1.2) } : null]}>
                 {main}
               </AppText>
               <Icon name="create-outline" size={18} color={c.accentText} />
@@ -421,7 +422,7 @@ export function MemberFields({
           {/* 暱稱放第二行（杜杜龍 2026-12-11）：太長就自動縮小字、強制一行；這裡不能改暱稱，要到中央會員中心改。 */}
           {nick ? (
             <View onLayout={(e) => setNickW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
-              <AppText variant="caption" tone="muted" numberOfLines={1} accessibilityLabel={`暱稱 ${nick}（請到中央會員中心修改）`} style={{ fontSize: nickFs(nick, nickW), lineHeight: Math.round(nickFs(nick, nickW) * 1.3) }}>
+              <AppText variant="caption" tone="muted" numberOfLines={1} accessibilityLabel={`暱稱 ${nick}（請到中央會員中心修改）`} style={{ fontSize: nickFs(nick, nickW), lineHeight: Math.round(nickFs(nick, nickW) * 1.15) }}>
                 {nick}
               </AppText>
             </View>
