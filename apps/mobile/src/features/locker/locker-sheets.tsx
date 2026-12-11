@@ -11,6 +11,7 @@ import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
 import { bytesText, itemHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
@@ -37,6 +38,7 @@ export function ItemMenuSheet({ item, canEdit, canCompress, onClose, onOpen, onC
   if (addList) return <AddToListSheet target={{ kind: "locker", ref: item.id }} title={item.name} onClose={onClose} />;
   const del = async () => {
     onClose();
+    await new Promise<void>((r) => afterSheetClose(r)); // 等選單面板的瀏覽紀錄退掉再開確認面板，否則會多退一頁（杜杜龍 2026-12-12 回報按壓縮影片跳回上一頁）
     if (!(await confirmDanger("刪除這個檔案？", `「${item.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
     await run(() => api("DELETE", `/locker/items/${item.id}`), onChanged, "已刪除");
   };
@@ -53,10 +55,10 @@ export function ItemMenuSheet({ item, canEdit, canCompress, onClose, onOpen, onC
         <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemHref(item.id)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的清單" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
-        {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), onRename())} /> : null}
-        {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), onMove())} /> : null}
+        {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
+        {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
         {/* 不能用的功能保持顯示、灰色（杜杜龍 2026-12-11）：這個瀏覽器不能壓影片時說明原因。 */}
-        {canEdit && item.needCompress ? <SheetRow leading={lead("contract-outline")} title="壓縮影片" subtitle={canCompress ? "依後台設定的影片規格壓縮，省空間" : "這個瀏覽器不支援，請用電腦或手機的 Chrome"} disabled={!canCompress} chevron={false} onPress={() => (onClose(), onCompress())} /> : null}
+        {canEdit && item.needCompress ? <SheetRow leading={lead("contract-outline")} title="壓縮影片" subtitle={canCompress ? "依後台設定的影片規格壓縮，省空間" : "這個瀏覽器不支援，請用電腦或手機的 Chrome"} disabled={!canCompress} chevron={false} onPress={() => (onClose(), afterSheetClose(onCompress))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
