@@ -11,6 +11,7 @@ import { useThumb } from "@/lib/thumb";
 import { useTheme } from "@/theme/theme";
 import { radius } from "@/theme/tokens";
 import { BrandCover, CornerRibbon, CourseCover } from "@/ui";
+import { COVER_ASPECT } from "@/ui/stage-frame";
 import { ribbonsFor } from "./ribbons";
 import { CardCount } from "@/ui/card-count";
 import { BlockSheet, MaterialsSheet, SeriesSheet, shownBlocks } from "./series-sheet";
@@ -19,7 +20,7 @@ import { nearestOf, type SeriesGroup } from "./sort";
 
 /** EDM 填滿方框、靠上對齊（先依寬度放大，不夠高再依高度放大）。 */
 /** viewY＝EDM 預設位置（0～1，與課程頁上方 EDM 舞台相同）：直式 EDM 放在 16:9 視窗裡，從這個位置開始顯示。 */
-export function TopFill({ uri, w, h, viewY = 0, fillBlur = false }: { uri: string; w: number; h: number; viewY?: number; fillBlur?: boolean }) {
+export function TopFill({ uri, w, h, viewY = 0, fillBlur = false, rect }: { uri: string; w: number; h: number; viewY?: number; fillBlur?: boolean; /** 管理員在封面面板框的範圍（占 EDM 寬高的比例）：有給就照這個框放大、置中（杜杜龍 2026-12-11「縮圖不是我設定的位置」），不再只對齊上緣。 */ rect?: { x: number; y: number; w: number } | null }) {
   const [ratio, setRatio] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
@@ -29,6 +30,19 @@ export function TopFill({ uri, w, h, viewY = 0, fillBlur = false }: { uri: strin
     };
   }, [uri]);
   const r = ratio ?? 0.7;
+  if (rect && rect.w > 0 && ratio !== null) {
+    // 框的寬度＝卡片寬度；框的中心放在卡片中間。圖不夠高的部分用同一張圖模糊補滿。
+    const iw = w / rect.w;
+    const ih = iw / r;
+    const cropMid = rect.y * ih + w / COVER_ASPECT / 2;
+    const top = ih >= h ? Math.min(0, Math.max(h - ih, h / 2 - cropMid)) : (h - ih) / 2;
+    return (
+      <>
+        {ih < h ? <Image source={{ uri }} resizeMode="cover" blurRadius={18} style={[{ position: "absolute", top: -12, left: -12, width: w + 24, height: h + 24 }, Platform.OS === "web" ? ({ filter: "blur(18px)" } as object) : null]} accessibilityIgnoresInvertColors /> : null}
+        <Image source={{ uri }} resizeMode="stretch" style={{ position: "absolute", top, left: -rect.x * iw, width: iw, height: ih }} accessibilityIgnoresInvertColors />
+      </>
+    );
+  }
   // 圖比方框「矮胖」（高度不夠填滿）＝完整顯示（不裁切），背景用同一張圖放大模糊填滿。
   if (fillBlur && ratio !== null && r > w / h) {
     const ch = w / r;
@@ -72,7 +86,7 @@ export function TileCover({ rep, width, height, flat, inSeries: given, title }: 
   const { edm, cropped } = tileCoverOf(rep, flat, inSeries);
   if (rep.brand && !inSeries) return <BrandCover brand={rep.brand} fill />;
   if (edm && cropped) return <Image source={{ uri: thumb(resolveUrl(edm), width) }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, width, height }} accessibilityIgnoresInvertColors />;
-  if (edm) return <TopFill uri={thumb(resolveUrl(edm), width)} w={width} h={height} viewY={flat || !inSeries ? rep.edmViewY : 0} fillBlur={flat} />;
+  if (edm) return <TopFill uri={thumb(resolveUrl(edm), width)} w={width} h={height} viewY={flat || !inSeries ? rep.edmViewY : 0} fillBlur={flat} rect={edm === rep.edmUrl ? rep.coverRect : null} />;
   return <CourseCover theme={rep.theme} label={rep.category} title={title} fill />;
 }
 
