@@ -395,21 +395,39 @@ export const centersRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "GET",
+    /^\/center-parking$/,
+    async (ctx): Promise<Record<string, string>> => {
+      // 各教育中心的停車資訊（杜杜龍 2026-12-11；沒有設定的中心不在裡面）。權限同地址：登入會員都能讀。
+      requireMember(ctx);
+      const { results } = await ctx.db.prepare("SELECT center_key, parking FROM center_info WHERE parking <> ''").all<{ center_key: string; parking: string }>();
+      return Object.fromEntries(results.map((r) => [r.center_key, r.parking]));
+    },
+  ],
+  [
     "PUT",
     /^\/admin\/center-info$/,
     async (ctx) => {
-      // 設定教育中心的地址（權限同中心 EDM）。空白＝清除。
+      // 設定教育中心的地址／停車資訊（權限同中心 EDM）。只改有帶的欄位；空白＝清除；兩個都空就整列刪掉。
       const { s, center } = await requireCenterArt(ctx, ctx.url.searchParams.get("center"));
-      const body = await readJson<{ address?: unknown }>(ctx.req);
-      const address = typeof body.address === "string" ? body.address.trim().slice(0, 120) : "";
-      if (!address) {
-        await ctx.db.batch([ctx.db.prepare("DELETE FROM center_info WHERE center_key = ?").bind(center.key), audit(ctx.db, s.sub, "center.address_clear", "center", center.key)]);
+      const body = await readJson<{ address?: unknown; parking?: unknown }>(ctx.req);
+      const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+      const hasAddr = "address" in body;
+      const hasPark = "parking" in body;
+      if (!hasAddr && !hasPark) return { ok: true };
+      const cur = await ctx.db.prepare("SELECT address, parking FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string }>();
+      const address = hasAddr ? clean(body.address, 120) : (cur?.address ?? "");
+      const parking = hasPark ? clean(body.parking, 200) : (cur?.parking ?? "");
+      const what = hasAddr && hasPark ? "info" : hasAddr ? "address" : "parking";
+      const val = hasAddr && hasPark ? `${address}｜${parking}` : hasAddr ? address : parking;
+      if (!address && !parking) {
+        await ctx.db.batch([ctx.db.prepare("DELETE FROM center_info WHERE center_key = ?").bind(center.key), audit(ctx.db, s.sub, `center.${what}_clear`, "center", center.key)]);
       } else {
         await ctx.db.batch([
           ctx.db
-            .prepare("INSERT INTO center_info (center_key, center_label, address) VALUES (?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-            .bind(center.key, center.label, address),
-          audit(ctx.db, s.sub, "center.address_set", "center", center.key, address),
+            .prepare("INSERT INTO center_info (center_key, center_label, address, parking) VALUES (?, ?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, parking = excluded.parking, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+            .bind(center.key, center.label, address, parking),
+          audit(ctx.db, s.sub, val ? `center.${what}_set` : `center.${what}_clear`, "center", center.key, val),
         ]);
       }
       return { ok: true };

@@ -1,3 +1,4 @@
+import { shortRank } from "@/features/rank-short";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type AssistMe, type AssistMember, type AssistMembersAll } from "@/api/client";
@@ -199,7 +200,7 @@ function raw(m: AssistMember, k: FKey): string {
 
 /** 某個篩選的選項與人數（依其他篩選後的名單計算）。 */
 function optionsFor(k: FKey, list: AssistMember[], rankOptions: { value: string; label: string }[]): { key: string; label: string; count: number }[] {
-  if (k === "rank") return rankOptions.map((o) => ({ key: o.value, label: o.label, count: list.filter((m) => m.rank === o.value).length }));
+  if (k === "rank") return rankOptions.map((o) => ({ key: o.value, label: shortRank(o.label), count: list.filter((m) => m.rank === o.value).length }));
   const counts = new Map<string, number>();
   for (const m of list) {
     const v = raw(m, k);

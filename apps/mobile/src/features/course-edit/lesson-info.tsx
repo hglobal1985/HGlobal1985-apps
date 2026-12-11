@@ -1,3 +1,4 @@
+import { shortRank } from "@/features/rank-short";
 import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -142,7 +143,7 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n:
     setLinkTick((t) => t + 1);
     try {
       const p = await api<{ rank: string; rankLabel: string; title: string; linked?: boolean }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
-      const r = p.rank || rankOptions.find((o) => o.key && o.label === p.rankLabel)?.key || "";
+      const r = p.rank || rankOptions.find((o) => o.key && o.label === shortRank(p.rankLabel ?? ""))?.key || "";
       const t = p.linked ? "" : p.title;
       if (r || t) onChange({ name: who, ...(r ? { rank: r } : {}), ...(t ? { title: t } : {}) });
     } catch {
