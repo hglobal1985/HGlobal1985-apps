@@ -4,6 +4,8 @@ import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
 import { useApi } from "@/state/session";
+import { elderTextScale } from "@/lib/elder-mode";
+import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon } from "@/ui";
@@ -390,6 +392,7 @@ export function MemberFields({
   const main = v.legal || name || "（沒有姓名）";
   const nick = name && name !== main ? name : "";
   const [editName, setEditName] = useState(false);
+  const [nickW, setNickW] = useState(0); // 第二行暱稱可用的寬度（放不下就縮小字，強制一行）
   const [failed, setFailed] = useState(false);
   const isBad = (k: MemberKey) => bad.includes(k);
 
@@ -411,11 +414,18 @@ export function MemberFields({
             <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" style={styles.nameTap}>
               <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {main}
-                {nick ? <AppText variant="callout" tone="muted">{`（${nick}）`}</AppText> : null}
               </AppText>
               <Icon name="create-outline" size={18} color={c.accentText} />
             </Pressable>
           )}
+          {/* 暱稱放第二行（杜杜龍 2026-12-11）：太長就自動縮小字、強制一行；這裡不能改暱稱，要到中央會員中心改。 */}
+          {nick ? (
+            <View onLayout={(e) => setNickW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
+              <AppText variant="caption" tone="muted" numberOfLines={1} accessibilityLabel={`暱稱 ${nick}（請到中央會員中心修改）`} style={{ fontSize: nickFs(nick, nickW), lineHeight: Math.round(nickFs(nick, nickW) * 1.3) }}>
+                {nick}
+              </AppText>
+            </View>
+          ) : null}
         </View>
         {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；會員編號欄位已移除。 */}
         <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
@@ -560,6 +570,13 @@ export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, 
       <View style={{ marginTop: status ? 0 : -space.sm }}>{loading ? <AppText tone="muted">讀取中…</AppText> : <MemberFields {...fields} />}</View>
     </EditSheet>
   );
+}
+
+/** 暱稱字級：原本 13，寬度放不下就照比例縮小（最小 8）；中文、全形≈1 字寬，英數≈0.58（網頁不支援自動縮字，自己算）。 */
+function nickFs(t: string, w: number): number {
+  if (!w) return 13;
+  const em = [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F]/.test(ch) ? 1 : 0.58), 0);
+  return Math.max(8, Math.min(13, Math.floor(((w - 2) / (em * UI_SCALE * elderTextScale())) * 10) / 10));
 }
 
 const styles = StyleSheet.create({
