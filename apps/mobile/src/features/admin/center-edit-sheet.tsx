@@ -2,6 +2,7 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { centerTitle } from "@/features/format";
 import type { CenterArt } from "@/api/client";
 import { CenterAddressField } from "./center-address-field";
+import { CenterParkingField } from "./center-parking-field";
 import { CenterBroadcastEditor } from "./center-broadcast-editor";
 import { CenterCoverPhotos } from "./center-cover-photos";
 import { CenterScheduleEditor } from "./center-schedule-editor";
@@ -27,7 +28,7 @@ export function CenterEditSheet({ center, address, parking = "", onParkingSaved,
         <FormBlock title="基本資料">
           <CenterNameField key={center} center={center} />
           <CenterAddressField center={center} current={address} onSaved={onAddressSaved} />
-          <CenterAddressField field="parking" center={center} current={parking} onSaved={onParkingSaved ?? onAddressSaved} />
+          <CenterParkingField center={center} current={parking} onSaved={onParkingSaved ?? onAddressSaved} />
         </FormBlock>
         {admin ? (
           <FormBlock title="分類標籤（全部中心卡共用）" hint="中心頁上方「課表／EDM／重播／附件／相簿」的名稱、順序、顯示或隱藏；改一次，所有中心卡一起變。">

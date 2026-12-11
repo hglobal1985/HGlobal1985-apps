@@ -85,14 +85,32 @@ export function ScheduleCard({ items, title, address, parking, center }: { items
           </AppText>
         </Pressable>
       ) : null}
-      {parking ? (
-        <View accessible accessibilityLabel={`停車資訊：${parking}`} style={[styles.addr, { backgroundColor: c.accentSoft }]}>
-          <Icon name="car" size={18} color={c.accentText} />
-          <AppText variant="callout" style={{ flex: 1 }}>
-            {parking}
-          </AppText>
-        </View>
-      ) : null}
+      {/* 停車資訊可以多筆（杜杜龍 2026-12-11）：每筆一條；是網址的那筆可以點（開連結），其他只顯示文字。 */}
+      {(parking ?? "").split("\n").map((x) => x.trim()).filter(Boolean).map((p, i) => {
+        const url = /^https?:\/\/\S+$/i.test(p);
+        const body = (
+          <>
+            <Icon name={url ? "link" : "car"} size={18} color={c.accentText} />
+            <AppText variant="callout" numberOfLines={url ? 1 : undefined} style={[{ flex: 1 }, url ? { color: c.accentText, textDecorationLine: "underline" } : null]}>
+              {url ? p.replace(/^https?:\/\//i, "") : p}
+            </AppText>
+            {url ? (
+              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
+                開啟 ›
+              </AppText>
+            ) : null}
+          </>
+        );
+        return url ? (
+          <Pressable key={i} accessibilityRole="link" accessibilityLabel={`停車資訊連結：${p}`} onPress={() => Linking.openURL(p).catch(() => undefined)} style={[styles.addr, { backgroundColor: c.accentSoft }]}>
+            {body}
+          </Pressable>
+        ) : (
+          <View key={i} accessible accessibilityLabel={`停車資訊：${p}`} style={[styles.addr, { backgroundColor: c.accentSoft }]}>
+            {body}
+          </View>
+        );
+      })}
       {/* 歷年課表＝跳到「課程 › 相簿 › 中心課表」這個中心的資料夾（杜杜龍 2026-12-09）；沒給中心就不顯示。 */}
       {center ? (
         <Pressable accessibilityRole="link" accessibilityLabel="看歷年課表（到課程 › 相簿）" onPress={() => openCenterAlbum(center, "schedule")} style={styles.linkBtn}>

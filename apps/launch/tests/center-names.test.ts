@@ -59,6 +59,8 @@ test("教育中心地址：權限（同中心 EDM）、讀取、清除", async (
   assert.equal((await call("GET", "/center-parking")).status, 401);
   assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { address: "" })).status, 200);
   assert.deepEqual((await call<Record<string, string>>("GET", "/center-parking", student)).data, { 台北中心: "地下室 B1" }, "清地址不動停車");
+  assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { parking: [" B1 ", "", "https://maps.app.goo.gl/x"] })).status, 200);
+  assert.deepEqual((await call<Record<string, string>>("GET", "/center-parking", student)).data, { 台北中心: "B1\nhttps://maps.app.goo.gl/x" }, "多筆停車資訊，空白的去掉");
   assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { parking: "" })).status, 200);
   assert.deepEqual((await call<Record<string, string>>("GET", "/center-parking", student)).data, {});
 });
