@@ -4,7 +4,7 @@ import { handleApi } from "../src/api.ts";
 import { extractUrls, lockerKindOf } from "../src/contract.ts";
 import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
-import { setLineFetch } from "../src/line.ts";
+import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 // 杜杜龍 2026-12-11：Line儲存櫃——LINE 收訊、綁定、存檔、瀏覽權限、共同協作者、資料夾。
@@ -50,7 +50,8 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   const replies: string[] = [];
   const pushes: string[] = [];
   const jpeg2 = new Uint8Array([...jpeg, 99, 98, 97]);
-  const content: Record<string, { type: string; body: Uint8Array }> = { m1: { type: "image/jpeg", body: jpeg }, m3: { type: "video/mp4", body: mp4 }, m4: { type: "application/pdf", body: pdf }, m9: { type: "image/jpeg", body: jpeg2 }, m30: { type: "image/jpeg", body: jpeg }, m31: { type: "application/pdf", body: pdf } };
+  const content: Record<string, { type: string; body: Uint8Array }> = { m1: { type: "image/jpeg", body: jpeg }, m3: { type: "video/mp4", body: mp4 }, m4: { type: "application/pdf", body: pdf }, m9: { type: "image/jpeg", body: jpeg2 }, m30b: { type: "image/jpeg", body: jpeg }, m31b: { type: "application/pdf", body: pdf }, m30: { type: "image/jpeg", body: jpeg }, m31: { type: "application/pdf", body: pdf } };
+  setLineBatchQuiet(20);
   setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = String(input);
     if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text: string }[] }).messages[0]!.text), new Response("{}"));
@@ -125,7 +126,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(pushes.length, 0, "只用免費的回覆訊息，不用會扣額度的推播");
 
   // 每則都依結果回覆；重複的照片、檔案、連結不再存，回覆告知
-  assert.match(replies.at(-1)!, /^(✅|ℹ️|⚠️)/);
+  assert.ok(replies.some((r) => /^✅ 影片已存進/.test(r)) && replies.some((r) => /^✅ 檔案「講義.pdf」已存進/.test(r)), "分開傳的各回一則");
   await hook([msg("U1", "m30", { type: "image" })]);
   assert.match(replies.at(-1)!, /已經存過了/, "同一張照片再傳一次");
   await hook([msg("U1", "m31", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
@@ -133,6 +134,12 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   await hook([msg("U1", "m32", { type: "text", text: "https://example.com/page" })]);
   assert.match(replies.at(-1)!, /連結已經存過了/);
   assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.length, 4, "重複的都沒有存");
+
+  // 同一批傳送的只回一次，一則回覆交代全部結果（杜杜龍 2026-12-12）
+  const nBefore = replies.length;
+  await hook([msg("U1", "m30b", { type: "image" }), msg("U1", "m31b", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength }), msg("U1", "m42", { type: "text", text: "https://example.com/page" })]);
+  assert.equal(replies.length, nBefore + 1, "三則同一批只回一次");
+  assert.match(replies.at(-1)!, /ℹ️ 1 張照片、1 個檔案、1 則連結已經存過了/);
 
   // 讀取網址：簽過名才讀得到；影片支援分段；檔案一律下載、不讓瀏覽器執行
   const img = v.items.find((x) => x.kind === "image")!;

@@ -70,6 +70,42 @@ export const bindLink = (origin: string, code: string) => `${origin}/line-bind?c
 const REPLY_GAP_MS = 60_000;
 const recently = (at: string | null) => !!at && Date.now() - Date.parse(at) < REPLY_GAP_MS;
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** 同一批訊息的判斷：一則處理完後等這麼久，沒有更新的訊息進來才由它回覆（測試時可調短）。 */
+let batchQuietMs = 2500;
+export const setLineBatchQuiet = (ms: number) => void (batchQuietMs = ms);
+
+type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string };
+const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["檔案", "個"], file: ["檔案", "個"] };
+/** 一批訊息的處理結果寫成一則回覆：只有一則時寫得具體；多則時依結果分行統計（存好／重複／失敗／還在處理）。 */
+export function batchReplyText(rows: BatchRow[], where: string, link: string): string {
+  const whatOf = (r: BatchRow) => (r.kind === "image" ? "照片" : r.kind === "video" ? "影片" : r.kind === "text" ? `${extractUrls(r.text).length} 個連結` : r.file_name ? `檔案「${r.file_name.slice(0, 40)}」` : "檔案");
+  if (rows.length === 1) {
+    const r = rows[0]!;
+    const what = whatOf(r);
+    if (r.status === "done") return `✅ ${what}已存進${where}。${r.error ? `\n${r.error}` : ""}\n${link}`;
+    if (r.status === "skip" && r.error.startsWith("dup:")) return `ℹ️ ${r.error.slice(4)}`;
+    if (r.status === "skip" || r.status === "fail") return `⚠️ ${what}沒有存成功：${r.error || "請再傳一次"}`;
+    return `⏳ 已收到${what}，檔案比較大，正在存進${where}，請稍後到儲存櫃查看。\n${link}`;
+  }
+  const count = (list: BatchRow[]) => {
+    const n = new Map<string, number>();
+    for (const r of list) n.set(UNIT[r.kind]?.[0] ?? "檔案", (n.get(UNIT[r.kind]?.[0] ?? "檔案") ?? 0) + 1);
+    return [...n].map(([k, v]) => `${v} ${Object.values(UNIT).find((u) => u[0] === k)?.[1] ?? "個"}${k}`).join("、");
+  };
+  const done = rows.filter((r) => r.status === "done");
+  const dup = rows.filter((r) => r.status === "skip" && r.error.startsWith("dup:"));
+  const bad = rows.filter((r) => (r.status === "skip" && !r.error.startsWith("dup:")) || r.status === "fail");
+  const wait = rows.filter((r) => r.status === "pending" || r.status === "work");
+  const lines: string[] = [];
+  if (done.length) lines.push(`✅ ${count(done)}已存進${where}。`);
+  if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
+  if (bad.length) lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => r.error || "請再傳一次"))].slice(0, 3).join("；")}`);
+  if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，稍後會自動存好。`);
+  if (done.length || wait.length) lines.push(link);
+  return lines.join("\n");
+}
+
 type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number } };
 
 /**
@@ -113,7 +149,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       }
       const hasContent = kind !== "text" || extractUrls(text).length > 0;
       const bind = await bindOf(db, userId);
-      if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text) VALUES (?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text).run();
+      if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text, replied) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text, bind ? 0 : 1).run();
       if (!bind) {
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
         if (!recently(lastReplyAt)) {
@@ -134,33 +170,43 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       }
       const dest = await destinationOf(env, db, bind);
       if (!dest.owner) {
-        await db.prepare("UPDATE line_inbox SET status = 'skip', error = ? WHERE message_id = ?").bind(dest.reason, m.id).run();
+        await db.prepare("UPDATE line_inbox SET status = 'skip', replied = 1, error = ? WHERE message_id = ?").bind(dest.reason, m.id).run();
         await say(dest.reason);
         continue;
       }
-      // 先處理這一則、再依結果回覆（杜杜龍 2026-12-11：重複的檔案要告知不存）。大檔案 40 秒內處理不完，先回「處理中」，背景照樣存完。
-      const what = kind === "image" ? "照片" : kind === "video" ? "影片" : kind === "text" ? `${extractUrls(text).length} 個連結` : m.fileName ? `檔案「${m.fileName.slice(0, 40)}」` : "檔案";
+      // 先處理這一則、再回覆結果（杜杜龍 2026-12-11：重複的檔案要告知不存）。
+      // 同一批傳送的只回一次（杜杜龍 2026-12-12）：每則處理完先等一下，後面還有新訊息就交給最後那一則回；最後那一則等整批處理完，一次回報全部結果。
       const where = `${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}`;
       const link = `${origin}/learning?tab=locker&openExternalBrowser=1`;
       const msgId = m.id;
+      const started = Date.now();
       jobs.push(
         (async () => {
           const work = processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 120 });
           let timer: ReturnType<typeof setTimeout> | undefined;
-          const done = await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 40_000)))]);
+          await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 40_000)))]);
           clearTimeout(timer);
-          const row = done ? await db.prepare("SELECT status, error FROM line_inbox WHERE message_id = ?").bind(msgId).first<{ status: string; error: string }>() : null;
-          let t = `⏳ 已收到${what}，檔案比較大，正在存進${where}，請稍後到儲存櫃查看。\n${link}`;
-          if (row?.status === "done") t = `✅ ${what}已存進${where}。${row.error ? `\n${row.error}` : ""}\n${link}`;
-          else if (row?.status === "skip" && row.error.startsWith("dup:")) t = `ℹ️ ${row.error.slice(4)}`;
-          else if (row?.status === "skip" || row?.status === "fail") t = `⚠️ ${what}沒有存成功：${row.error || "請再傳一次"}`;
-          else if (row?.status === "pending") t = `⏳ 已收到${what}，正在處理中，稍後會自動存進${where}。\n${link}`;
-          await say(t);
+          await sleep(batchQuietMs);
+          const later = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ?1 AND replied = 0 AND rowid > (SELECT rowid FROM line_inbox WHERE message_id = ?2) LIMIT 1").bind(userId, msgId).first();
+          if (!later) {
+            // 我是這一批的最後一則：等其他則處理完（最多等到收到後 45 秒），再一次回報。很久以前留下來的（超過 10 分鐘）不算這一批。
+            await db.prepare("UPDATE line_inbox SET replied = 1 WHERE line_user_id = ? AND replied = 0 AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").bind(userId).run();
+            while (Date.now() - started < 45_000) {
+              const busy = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ? AND replied = 0 AND status IN ('pending', 'work') LIMIT 1").bind(userId).first();
+              if (!busy) break;
+              await sleep(Math.max(batchQuietMs / 2, 50));
+            }
+            const { results: found } = await db.prepare("SELECT message_id, kind, status, error, file_name, text FROM line_inbox WHERE line_user_id = ? AND replied = 0 ORDER BY rowid LIMIT 60").bind(userId).all<BatchRow & { message_id: string }>();
+            // 逐則搶下「由我回報」（同時有兩個執行個體在跑時，同一則只會被回報一次）。
+            const results: BatchRow[] = [];
+            for (const r of found) if ((await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ? AND replied = 0").bind(r.message_id).run()).meta?.changes) results.push(r);
+            if (results.length) await say(batchReplyText(results, where, link));
+          }
           await work.catch(() => undefined);
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
-          await reply(env, ev.replyToken, `⚠️ ${what}處理時發生錯誤，請稍後再傳一次。`).catch(() => undefined);
+          await reply(env, ev.replyToken, "⚠️ 處理時發生錯誤，請稍後再傳一次。").catch(() => undefined);
         }),
       );
     } catch (e) {
