@@ -102,7 +102,7 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">停車資訊</AppText>
       <AppText variant="caption" tone="muted">
-        可以填多筆。每筆填「名稱」；有地圖網址就按剪貼簿圖示貼上（名稱空著時會自動抓網址的名稱），課表卡上會出現「地圖 ›」可以點開；只填名稱＝文字提醒（例如「大樓無停車位，請勿停騎樓」）。
+        可以填多筆。每筆填「名稱」；有地圖網址就按剪貼簿圖示貼上（名稱空著時會自動抓網址的名稱），課表卡上會出現「導航 ›」可以點開；只填名稱＝文字提醒（例如「大樓無停車位，請勿停騎樓」）。
       </AppText>
       {rows.map((v, i) => (
         <View key={i} style={[styles.item, { borderColor: c.border }]}>

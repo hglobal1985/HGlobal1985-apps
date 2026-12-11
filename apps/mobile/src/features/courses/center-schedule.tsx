@@ -91,7 +91,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
       {/* 交通資訊卡（杜杜龍 2026-12-11 選方案 4）：地址與停車合成一個淡綠框、細線分隔。
-          停車每筆＝「名稱｜網址」（有網址右邊「地圖 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
+          停車每筆＝「名稱｜網址」（有網址右邊「導航 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
       {address || addressUrl || parks.length ? (
         <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
           {address || addressUrl ? (
@@ -101,7 +101,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
               </View>
               <View style={{ flex: 1 }}>
                 <AppText variant="caption" tone="muted">地址</AppText>
-                <AppText variant="callout">{address || "地圖導航"}</AppText>
+                <AppText variant="callout">{address || "導航"}</AppText>
               </View>
               <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
             </Pressable>
@@ -117,10 +117,10 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
               <View key={i}>
                 {sep}
                 {p.url ? (
-                  <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}，開啟地圖`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}，開啟導航`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
                     {dot}
                     <AppText variant="callout" style={{ flex: 1 }}>{p.name}</AppText>
-                    <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>地圖 ›</AppText>
+                    <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
                   </Pressable>
                 ) : (
                   <View accessible accessibilityLabel={`停車資訊：${p.name}`} style={styles.infoRow}>
