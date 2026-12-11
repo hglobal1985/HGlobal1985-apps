@@ -36,10 +36,15 @@ const compose = (u: Unit): UnitFilterValue => {
   return parts.length ? parts.join("+") : "all";
 };
 
-/** 單元清單套用篩選：公司打開＝只留安麗公司主辦的（和其他條件同時成立）；其餘照舊：勾了主題／總結＝符合其中任何一種就顯示；勾了短片＝只顯示短片；勾了檔案＝只顯示檔案教材。course＝這堂所屬的教材卡（判斷主辦單位）。 */
-export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean; isFile?: boolean }, course?: { hostUnit?: string | null }) => {
+/**
+ * 單元清單套用篩選：公司打開＝只留安麗公司主辦的（和其他條件同時成立）；其餘照舊：勾了主題／總結＝符合其中任何一種就顯示；勾了短片＝只顯示短片；勾了檔案＝只顯示檔案教材。course＝這堂所屬的教材卡（判斷主辦單位）。
+ * 公司關閉（杜杜龍 2026-12-11）：有開主題、總結、短片或檔案時，安麗公司主辦的教材藏起來；眼睛全關＝看全部；
+ * 選了品牌（安麗品牌館，keepCompany）時不藏，免得整館空白。
+ */
+export const unitFilterPass = (f: UnitFilterValue, l: { isSpeaker?: boolean; isShorts?: boolean; isSummary?: boolean; isFile?: boolean }, course?: { hostUnit?: string | null }, opts?: { keepCompany?: boolean }) => {
   const u = parse(f);
   if (u.company && !isCompanyHost(course?.hostUnit)) return false;
+  if (!u.company && !opts?.keepCompany && (u.speaker || u.summary || u.shorts || u.files) && isCompanyHost(course?.hostUnit)) return false;
   if (u.files) return !!l.isFile;
   if (u.shorts) return !!l.isShorts;
   if (u.speaker || u.summary) return (u.speaker && !!l.isSpeaker) || (u.summary && !!l.isSummary);
