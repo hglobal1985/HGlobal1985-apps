@@ -38,7 +38,7 @@ export function EditSheet({
   title,
   onClose,
   onSave,
-  dirty = false,
+  dirty,
   busy = false,
   error,
   saveLabel = "儲存",
@@ -49,6 +49,7 @@ export function EditSheet({
   title: string;
   onClose: () => void;
   onSave?: () => void;
+  /** 有沒有還沒儲存的修改；沒傳＝不追蹤（取消鈕一律叫「取消」）。 */
   dirty?: boolean;
   busy?: boolean;
   error?: string | null;
@@ -89,7 +90,7 @@ export function EditSheet({
   const reorderHost = useMemo(() => ({ reorder, setCan }), [reorder, setCan]);
   const reorderBtn = Object.values(cans).some(Boolean) ? <ReorderButton reorder={reorder} onPress={() => setReorder((v) => !v)} /> : null;
   const isBusy = busy || running || list.some((x) => x.busy);
-  const isDirty = dirty || list.some((x) => x.dirty);
+  const isDirty = !!dirty || list.some((x) => x.dirty);
   const close = async () => {
     if (isBusy) return;
     if (isDirty && !(await confirmSheet({ title: "還沒儲存", message: "剛才的修改還沒儲存，要放棄修改嗎？", cancelLabel: "繼續編輯", confirmLabel: "放棄", danger: true }))) return;
@@ -120,7 +121,7 @@ export function EditSheet({
         {error ? <NoticeBox tone="danger" text={error} /> : null}
         <View style={styles.buttons}>
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label={hideSave && !hasSlot ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
+            <Button variant="cancel" label={(hideSave && !hasSlot) || ((hasSlot || dirty !== undefined) && !isDirty) ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
           </View>
           {!hideSave && onSave ? (
             <View style={{ flex: 1 }}>
