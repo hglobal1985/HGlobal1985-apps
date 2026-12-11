@@ -128,12 +128,12 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
   return (
     <View style={styles.wrap}>
       <AppText variant="callout" style={{ fontWeight: "700" }}>
-        {audio ? "音檔封面（人物照，每次隨機顯示）" : "章節封面"}
+        {audio ? "音檔封面（正方形；沒上傳就用人物照隨機）" : "章節封面"}
       </AppText>
       {audio ? (
         <View style={{ gap: space.xs }}>
           <AppText variant="caption" tone="muted">
-            {pool.length ? `前台每次顯示時，會從「${lesson.sharer}」的 ${pool.length} 張人物照隨機挑一張（不是固定這堂的封面）。在這裡上傳的照片會加入他的人物照；也可以在「設定 › 分享者與會員綁定」管理。` : lesson.sharer ? `「${lesson.sharer}」還沒有人物照。在這裡上傳的照片會成為他的人物照，之後每次隨機顯示。` : "還沒填分享者姓名；填了之後，前台會從這位分享者的人物照隨機挑一張顯示。"}
+            {own ? "這堂已有自己的封面，前台固定顯示它（杜杜龍 2026-12-11）。移除後改回從人物照隨機挑。" : pool.length ? `這堂還沒有自己的封面：前台每次從「${lesson.sharer}」的 ${pool.length} 張人物照隨機挑一張。上傳後就固定用這張（也會加入他的人物照）。` : lesson.sharer ? `「${lesson.sharer}」還沒有人物照。在這裡上傳的封面會固定給這堂用，也會加入他的人物照。` : "還沒填分享者姓名；填了之後，前台會從這位分享者的人物照隨機挑一張顯示。"}
           </AppText>
           {pool.length ? (
             <View style={styles.pool}>
@@ -146,7 +146,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
           {own ? (
             <View style={styles.ownRow}>
               <Image source={{ uri: resolveUrl(own) }} style={styles.poolImg} resizeMode="cover" accessibilityLabel="這堂上傳的人物照" />
-              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>這堂上傳的照片（只是其中一張，一樣隨機出現）</AppText>
+              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>這堂的封面（前台固定顯示這張）</AppText>
               <Button variant="ghost" label="移除" disabled={busy} onPress={() => remove("cover")} />
             </View>
           ) : null}
@@ -163,10 +163,11 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
         </View>}
       </View>}
       <View style={styles.buttons}>
-        <Button variant="secondary" label={audio ? "上傳人物照" : "上傳圖片"} icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
+        <Button variant="secondary" label={audio ? "上傳封面" : "上傳圖片"} icon="image-outline" loading={busy} disabled={busy} onPress={() => input.current?.click()} />
         <CoverLibraryPicker disabled={busy} onPick={fromLibrary} only={audio ? "person" : undefined} />
         {audio && lesson.photoUrl ? <Button variant="secondary" label="重新調整裁切" icon="crop-outline" disabled={busy} onPress={() => void loadImageUrl(resolveUrl(lesson.photoUrl!)).then((img) => start(img, undefined, lesson.photoCrop, true)).catch((e: Error) => setMsg(e.message))} /> : null}
-        {canFrames ? <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy} onPress={() => setFrames(true)} /> : null}
+        {/* 不能用的功能保持顯示、灰色不能按（杜杜龍 2026-12-11，畫面一致）：音檔沒有影片畫面可選。 */}
+        <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy || !canFrames} onPress={() => setFrames(true)} />
       </View>
       {msg ? (
         <AppText variant="caption" style={{ color: "#b3261e" }}>

@@ -74,10 +74,11 @@ async function resolveOne(db: D1Database, h: { kind: SourceKind; ref: string; tx
       const c = await courseOf(h.ref);
       if (c) out.push({ ...base, title: c.title, sub: h.txt.slice(0, 60), link: `/course/${c.id}`, thumb: pub(c.k, c.v ?? 0), courseId: c.id });
     } else if (h.kind === "lesson" || h.kind === "section") {
-      const l = await db.prepare(`SELECT l.title, l.media_type AS mt, l.sharer, c.id AS cid, c.title AS ct, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND ${PUBLIC}`).bind(h.ref).first<{ title: string; mt: string | null; sharer: string | null; cid: string; ct: string; k: string | null; v: number | null }>();
+      const l = await db.prepare(`SELECT l.title, l.media_type AS mt, l.sharer, l.cover_key AS lk, l.art_version AS lv, c.id AS cid, c.title AS ct, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND ${PUBLIC}`).bind(h.ref).first<{ title: string; mt: string | null; sharer: string | null; lk: string | null; lv: number | null; cid: string; ct: string; k: string | null; v: number | null }>();
       // 音檔：小圖＝分享者的人物封面照，每次隨機挑一張（杜杜龍 2026-12-07）；沒有人物照才用課程封面。
       let person: string | null = null;
-      if (l && h.kind === "lesson" && l.mt === "audio" && l.sharer?.trim()) {
+      if (l && h.kind === "lesson" && l.mt === "audio" && l.lk) person = pub(l.lk, l.lv ?? 0); // 音檔有自己的封面就固定用它（杜杜龍 2026-12-11）
+      else if (l && h.kind === "lesson" && l.mt === "audio" && l.sharer?.trim()) {
         const urls = (await sharerPhotos(db, [nameKey(l.sharer.trim())]).catch(() => null))?.get(nameKey(l.sharer.trim()))?.urls ?? [];
         person = urls.length ? urls[Math.floor(Math.random() * urls.length)]! : null;
       }

@@ -213,3 +213,4 @@
 - 中心頁教材清單（`/center-materials`）回傳 `playable`：有影音來源的教材點了直接播放。
 - 前端還留著一些只有「章節」才會走到的舊畫面程式（`ChapterList`、課程頁的 `chapterView`…，現在只在卡片完全沒有教材時顯示「敬請期待」），之後可以清掉；清的時候不可改變畫面。
 - 測試資料庫（`tests/sqlite-d1.ts`）會替免費課程補上活動日期，讓它們維持「要報名的一般課程」；要測純教材卡用 `createTestDb({ firstLesson: false })`。
+- **編輯畫面依影音類型的差異，不是章節殘留（杜杜龍 2026-12-11 查明）**：音檔與 Mux 影片教材用 `FullVersionSheet`、YouTube／連結教材用 `LinkMaterialSheet`、上傳檔案用 `FileMaterialSheet`（`material-sheet.tsx`），上半部同一個 `LessonInfoFields`。以第 4 屆海外旅遊特攻營（Mux 影片）的畫面為標準：「教材屬性」一律有 主講／主題／總結／短片 四格（不是影片＝短片灰色不能勾＋小字說明）、第四欄一律叫「封面」（音檔也是）。

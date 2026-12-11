@@ -174,7 +174,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           ...(r.mkFile === 1 && r.fileBytes ? { fileBytes: r.fileBytes } : {}),
           minutes: r.minutes,
           // 上傳的封面優先；再來是影片固定縮圖（指定開始時間那一秒，杜杜龍 2026-12-10）；沒有且是 YouTube 影片＝YouTube 縮圖（杜杜龍 2026-11-25）；其餘留空，畫面改用課程封面。
-          coverUrl: personPhoto(r) ?? (r.coverKey ? pubUrl(r.coverKey, r.artVersion) : r.frameKey ? pubUrl(r.frameKey, 0) : ytThumbOf(r.mediaType, r.mediaRef)),
+          coverUrl: (r.coverKey ? null : personPhoto(r)) ?? (r.coverKey ? pubUrl(r.coverKey, r.artVersion) : r.frameKey ? pubUrl(r.frameKey, 0) : ytThumbOf(r.mediaType, r.mediaRef)),
           ready: r.mkFile === 1 || (r.mediaType !== "demo" && !!r.mediaRef) || r.minutes > 0,
           completed: !!r.doneAt,
           // 看完的時間（「我」頁「已完成」依最新看完排序，杜杜龍 2026-12-08）

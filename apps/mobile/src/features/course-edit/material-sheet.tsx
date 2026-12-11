@@ -18,7 +18,6 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
-import { SharerPhotoPanel } from "@/features/admin/person-photo";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
@@ -480,10 +479,10 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
   return (
     <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && (lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)))} busy={busy} error={error}>
       {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
-      {/* 音檔的封面＝分享者的人物照，和「分享者與會員綁定」同一個功能（杜杜龍 2026-12-07）；前台每次隨機顯示一張。 */}
+      {/* 音檔也叫「封面」（杜杜龍 2026-12-11，取代 12-07 的「人物照」欄）：可上傳這堂自己的封面，沒上傳就從分享者的人物照隨機挑一張。 */}
       {lesson.media?.type === "audio" && !lesson.full ? (
-        <FormBlock collapsible title="人物照">
-          <SharerPhotoPanel name={info.sharer ?? lesson.sharer ?? ""} />
+        <FormBlock collapsible title="封面">
+          <LessonArt lesson={lesson} audio onChanged={invalidate} />
         </FormBlock>
       ) : null}
       {(lesson.media?.type === "mux" || lesson.media?.type === "youtube") && !lesson.full ? (
