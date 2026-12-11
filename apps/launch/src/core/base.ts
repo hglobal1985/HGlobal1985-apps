@@ -75,7 +75,7 @@ export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>):
     }
     if (r.kind === "section") {
       any = r.id;
-      curShown = r.in_sheet === 1;
+      curShown = r.in_sheet === 1 && !!r.title.trim(); // 沒有名稱的區塊不列進上拉選單（杜杜龍 2026-12-11）
       cur = null;
       if (curShown) {
         const b = r.brand_id ? brands.find((x) => x.id === r.brand_id) : undefined;

@@ -321,7 +321,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (typeof body.openNew === "boolean") sets.push(["open_new", body.openNew ? 1 : 0]);
   const title = text(body.title, 120);
   if (title !== undefined) {
-    if (!title) fail(400, "title_required", "請輸入標題");
+    if (!title && cur.kind !== "section") fail(400, "title_required", "請輸入標題"); // 區塊名稱可以空白＝不顯示標題（杜杜龍 2026-12-11）
     sets.push(["title", title]);
   }
   if (cur.kind === "section") {

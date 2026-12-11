@@ -18,7 +18,7 @@ import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/
 import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { useLessonSession } from "@/features/player/use-lesson-session";
-import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
+import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, EditLessonRows, LessonSheet, MoveToBlockSheet, DeleteBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
 import type { SectionKey } from "@/features/course-edit/course-sections";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
@@ -112,7 +112,26 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const thumbEntry = useRef<{ id: string | null; detail: Record<string, boolean> } | null>(null);
   const pickLayout = (v: "thumb" | "detail" | "album" | "download") => {
     const isHead = (id: string) => blockHeads.some((h) => h.id === id);
-    if (listLayout === "detail" && v === "thumb") {
+    // 「附件」分頁和「列表」一樣是綠色標題列，共用同一份展開狀態 foldTrack（杜杜龍 2026-12-11 回報：列表展開、附件卻收起）。
+    const listLike = (x: string) => x === "detail" || x === "download";
+    if (listLike(listLayout) && listLike(v) && listLayout !== v) {
+      foldInit.current = { ...foldTrack.current };
+      foldGen.current++;
+      foldSynced.current = true;
+    } else if (listLayout === "download" && v === "thumb") {
+      const first = blockHeads.find((h) => foldTrack.current[h.id])?.id ?? null;
+      openBlocks.current = first ? [first] : [];
+      thumbEntry.current = { id: first, detail: { ...foldTrack.current } };
+      foldSynced.current = true;
+    } else if (listLayout === "thumb" && v === "download") {
+      const cur = openBlocks.current.find(isHead) ?? null;
+      const e = thumbEntry.current;
+      foldInit.current = e && e.id === cur ? { ...e.detail } : Object.fromEntries(blockHeads.map((h) => [h.id, h.id === cur]));
+      foldTrack.current = { ...foldInit.current };
+      foldGen.current++;
+      foldSynced.current = true;
+      thumbEntry.current = null;
+    } else if (listLayout === "detail" && v === "thumb") {
       const first = blockHeads.find((h) => foldTrack.current[h.id])?.id ?? null;
       openBlocks.current = first ? [first] : [];
       thumbEntry.current = { id: first, detail: { ...foldTrack.current } };
@@ -158,6 +177,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const hasBlocks = course?.lessons.some((l) => l.section) ?? false; // 已有區塊就隱藏最上方的「新增教材」，改從各區塊裡新增（杜杜龍 2026-12-04）
   const [sheet, setSheet] = useState<SectionKey | "art" | "newLesson" | "newMaterial" | "newSection" | null>(null);
   const [moveTarget, setMoveTarget] = useState<Lesson | null>(null); // 要移到其他區塊的教材
+  const [delBlock, setDelBlock] = useState<Lesson | null>(null); // 要刪除、裡面還有教材的區塊（先選怎麼處理教材）
   const [settingsOpen, setSettingsOpen] = useState(false); // 編輯模式的「設定」預設收起
   useEffect(() => {
     if (!editing) setSettingsOpen(false);
@@ -382,11 +402,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
     const leadId = rows[0] && !rows[0].section ? [rows[0].id] : [];
     const heads = rows.filter((l) => l.section).map((l) => l.id);
     // 編輯頁和展示頁切換時，區塊的展開／收起保持一致（杜杜龍 2026-12-10）：
-    // 「列表」＝照瀏覽時每個區塊目前的狀態；「縮圖」＝瀏覽時點開的那一個（openBlocks）；其他分頁沒有區塊可對照＝全部展開。
-    if (next === "edit" && curLayout === "detail") openBlocks.current = [...leadId, ...heads.filter((id) => foldTrack.current[id] !== false)];
+    // 「列表」「附件」＝照瀏覽時每個區塊目前的狀態（同一份 foldTrack）；「縮圖」＝瀏覽時點開的那一個（openBlocks）；其他分頁沒有區塊可對照＝全部展開。
+    if (next === "edit" && (curLayout === "detail" || curLayout === "download")) openBlocks.current = [...leadId, ...heads.filter((id) => foldTrack.current[id] !== false)];
     else if (next === "edit" && curLayout !== "thumb") openBlocks.current = [...leadId, ...heads];
     if (mode === "edit") {
       foldInit.current = Object.fromEntries(heads.map((id) => [id, openBlocks.current.includes(id)]));
+      foldTrack.current = { ...foldInit.current }; // 回到瀏覽後切「列表」「附件」也照編輯模式的狀態
       if (listLayout === "download" && !hasDownload) setListLayout("detail"); // 編輯模式停在「附件」、瀏覽時沒有「附件」分頁：回到列表
     }
     setMode(next);
@@ -477,17 +498,54 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
     const what = l.section ? "區塊" : l.material ? "教材" : "章節";
     // 區塊裡已經有內容（教材、照片）→ 要打字輸入 ok 才能刪（杜杜龍 2026-12-04）。
     const idx = course!.lessons.findIndex((x) => x.id === l.id);
-    let inside = 0;
-    if (l.section) for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) inside++;
-    if (l.section && (inside > 0 || l.photoKey)) {
-      if (!(await confirmSheet({ title: "刪除區塊", message: `「${l.title}」裡已經有${inside ? ` ${inside} 份教材` : "照片"}，刪除後裡面的內容會一併刪除，無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
+    // 區塊裡的教材＝後面到下一個區塊之前（完整版影片不屬於區塊）；刪區塊時一起刪（杜杜龍 2026-12-11）。
+    const gone = new Set([l.id]);
+    if (l.section) for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) if (!course!.lessons[i]!.full) gone.add(course!.lessons[i]!.id);
+    const inside = gone.size - 1;
+    if (l.section && inside > 0) return setDelBlock(l); // 有教材：先選「一起刪除」或「移到別的區塊」（杜杜龍 2026-12-11）
+    if (l.section && l.photoKey) {
+      if (!(await confirmSheet({ title: "刪除區塊", message: `「${l.title || "（沒有標題的區塊）"}」裡已經有${inside ? ` ${inside} 份教材` : "照片"}，刪除後裡面的內容會一併刪除，無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
     } else if (l.section) {
       if (!(await confirmDanger(`刪除${what}`, `確定刪除「${l.title}」？`, "刪除"))) return;
     } else {
       // danger-ok: 杜杜龍 2026-12-04 指定：單一教材／章節只要再按一次確認，不必輸入 ok
       if (!(await confirmAsk(`刪除${what}`, `確定刪除「${l.title}」？這一${l.material ? "份" : "堂"}的音檔與附件會一併刪除。`, "刪除"))) return;
     }
-    optimistic(renumber(course!.lessons.filter((x) => x.id !== l.id)), () => api("DELETE", `/admin/lessons/${tmpIds.current[l.id] ?? l.id}`));
+    optimistic(renumber(course!.lessons.filter((x) => !gone.has(x.id))), () => api("DELETE", `/admin/lessons/${tmpIds.current[l.id] ?? l.id}`));
+  };
+  /** 刪除區塊並把裡面的教材移到另一個區塊的最後面（blockId＝null：移到最上方的未歸區塊）；先排好順序，區塊變空的再刪（杜杜龍 2026-12-11）。 */
+  const deleteBlockKeep = (head: Lesson, blockId: string | null) => {
+    const group = blockGroup;
+    const at = group.findIndex((x) => x.id === head.id);
+    if (at < 0) return;
+    let end = at + 1;
+    while (end < group.length && !group[end]!.section) end++;
+    const moved = group.slice(at + 1, end);
+    const rest = [...group.slice(0, at), ...group.slice(end)];
+    let to = blockId ? rest.findIndex((x) => x.id === blockId) + 1 : 0;
+    if (blockId && to <= 0) return;
+    while (to < rest.length && !rest[to]!.section) to++;
+    const ordered = [...rest.slice(0, to), ...moved, ...rest.slice(to)];
+    // 送到伺服器的順序：被刪的區塊先放在最後面（已經是空的），再刪掉它。
+    const groupIds = new Set(group.map((x) => x.id));
+    const all = course!.lessons;
+    const slots = all.map((x, i) => (groupIds.has(x.id) && !x.full ? i : -1)).filter((i) => i >= 0);
+    const withHead = [...ordered, head];
+    const merged = [...all];
+    slots.forEach((slot, k) => (merged[slot] = withHead[k]!));
+    const ids = (pkgBlocks ? merged.filter((x) => !x.full) : merged.filter((x) => !x.full && x.material)).map((x) => tmpIds.current[x.id] ?? x.id);
+    optimistic(renumber(merged.filter((x) => x.id !== head.id)), async () => {
+      await api("POST", `/admin/courses/${course!.id}/lessons/order?lite=1`, { ids });
+      await api("DELETE", `/admin/lessons/${tmpIds.current[head.id] ?? head.id}`);
+    });
+  };
+  /** 刪除區塊並連同裡面的教材（要打字輸入 ok）。 */
+  const deleteBlockAll = async (head: Lesson, count: number) => {
+    if (!(await confirmSheet({ title: "刪除區塊與教材", message: `會刪除「${head.title.trim() || "沒有名稱的區塊"}」和裡面的 ${count} 份教材（含音檔與附件），無法復原。`, confirmLabel: "永久刪除", cancelLabel: "先不要", danger: true, typeOk: true }))) return;
+    const idx = course!.lessons.findIndex((x) => x.id === head.id);
+    const gone = new Set([head.id]);
+    for (let i = idx + 1; i < course!.lessons.length && !course!.lessons[i]!.section; i++) if (!course!.lessons[i]!.full) gone.add(course!.lessons[i]!.id);
+    optimistic(renumber(course!.lessons.filter((x) => !gone.has(x.id))), () => api("DELETE", `/admin/lessons/${tmpIds.current[head.id] ?? head.id}`));
   };
   // 「未歸區塊」整組刪除（杜杜龍 2026-12-04）：一次刪掉沒歸區塊的所有教材，要打字輸入 ok。
   const deleteUngrouped = async (items: Lesson[]) => {
@@ -718,6 +776,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
             <SpecialRulesBanner rules={courseSpecialRules(course)} />
             {settingsOpen ? (
               <>
+                {/* 「顯示完整版影片」從教材列表上方搬進設定（杜杜龍 2026-12-11 同意），列表直接接在分頁標籤下面。 */}
+                {canEditContent ? <Card><Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} /></Card> : null}
                 {canEditContent ? <SectionList course={course} onOpen={setSheet} /> : (
                   <Card style={{ paddingVertical: 0 }}>
                     <ListRow icon="eye-outline" title="上架與刪除" subtitle={statusText} onPress={() => setSheet("status")} />
@@ -734,7 +794,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
                 列表／縮圖／相簿＝區塊編輯；附件＝同一款區塊編輯，但每個區塊只列「非影片」教材（isFileItem）與帶了附件的教材，一樣有新增教材、移動教材。 */}
             <SegmentTabs options={viewTabs} value={listLayout} onChange={pickLayout} />
             <Section title="">
-              {listLayout === "download" ? null : <Check label="顯示完整版影片" value={!!fullRow} onChange={toggleFull} disabled={lessonBusy} />}
               {gridEdit ? (
                 <FullVersionList course={viewChapters ? thumbView : listView} layout="thumb" edit={gridEdit} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x))} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               ) : (
@@ -772,7 +831,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
           <Section title="">
             <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
               {curLayout === "download" && hasDownload ? (
-                <DownloadList course={fileView} markLesson={mark} />
+                <DownloadList key={`dl${foldGen.current}`} course={fileView} markLesson={mark} foldInit={foldInit.current} foldTrack={foldTrack} />
               ) : (
               <FullVersionList key={`fv${jump?.n ?? 0}-${foldGen.current}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? (foldSynced.current ? undefined : block)} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
@@ -802,6 +861,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
       ) : null}
       {photoBlock ? <BlockPhotosSheet head={photoBlock} onClose={() => setPhotoBlock(null)} onChanged={reload} /> : null}
       {pickBlock ? <PickMaterialsSheet items={blockGroup} blockId={pickBlock} onMove={(ids) => (moveManyToBlock(ids, pickBlock), setPickBlock(null))} onClose={() => setPickBlock(null)} /> : null}
+      {delBlock ? (() => {
+        const idx = course.lessons.findIndex((x) => x.id === delBlock.id);
+        let n = 0;
+        for (let i = idx + 1; i < course.lessons.length && !course.lessons[i]!.section; i++) if (!course.lessons[i]!.full) n++;
+        return <DeleteBlockSheet items={blockGroup} head={delBlock} count={n} onClose={() => setDelBlock(null)} onDeleteAll={() => (setDelBlock(null), void deleteBlockAll(delBlock, n))} onMoveTo={(id) => (setDelBlock(null), deleteBlockKeep(delBlock, id))} />;
+      })() : null}
       {moveTarget ? <MoveToBlockSheet items={blockGroup} lesson={moveTarget} onPick={(id) => (moveToBlock(moveTarget, id), setMoveTarget(null))} onClose={() => setMoveTarget(null)} /> : null}
       {/* 右下角「＋新增教材」（杜杜龍 2026-11-23：每張卡的頁面都要有新增鈕）；杜杜龍 2026-12-10 改：預設隱藏，按上方「編輯」進入編輯模式才出現。 */}
       {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && editing ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
