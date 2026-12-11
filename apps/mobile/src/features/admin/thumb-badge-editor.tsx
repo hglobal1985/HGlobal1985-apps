@@ -1,3 +1,4 @@
+import { useSheetSave } from "@/features/course-edit/edit-sheet";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, THUMB_BADGE_COLORS, type ThumbBadgeKind } from "@/api/client";
@@ -85,6 +86,7 @@ export function ThumbBadgeEditor({ kind, id, label, onChanged, bare }: { kind: T
       setBusy(false);
     }
   };
+  const inSheet = useSheetSave({ label: "儲存縮圖符號", onPress: save, busy, dirty, disabled: !valid });
   const shownSymbol = symbol.trim();
   const body = (
     <View style={{ gap: space.md }}>
@@ -109,9 +111,11 @@ export function ThumbBadgeEditor({ kind, id, label, onChanged, bare }: { kind: T
         <View style={{ flex: 1 }}>
           <Button variant="cancel" label="恢復預設" fullWidth disabled={busy || !current} onPress={clear} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Button label={dirty ? "儲存" : "已儲存"} fullWidth disabled={busy || !valid || !dirty} onPress={save} />
-        </View>
+        {inSheet ? null : (
+          <View style={{ flex: 1 }}>
+            <Button label={dirty ? "儲存" : "已儲存"} fullWidth disabled={busy || !valid || !dirty} onPress={save} />
+          </View>
+        )}
       </View>
     </View>
   );

@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
+import { useSheetSave } from "@/features/course-edit/edit-sheet";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
@@ -59,6 +60,7 @@ export function CenterAddressField({ center, current, currentUrl = "", onSaved }
     }
   };
   const dirty = draft.trim() !== current || url !== currentUrl;
+  useSheetSave({ label: "儲存地址", onPress: () => save(draft, url), busy, dirty });
   return (
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">中心地址</AppText>
@@ -78,7 +80,6 @@ export function CenterAddressField({ center, current, currentUrl = "", onSaved }
         <Tool icon="close-circle-outline" label="清除地圖網址" disabled={!url} onPress={() => setUrl("")} />
       </View>
       <View style={styles.row}>
-        <Button label="儲存地址" icon="checkmark-outline" loading={busy} disabled={busy || !dirty} onPress={() => save(draft, url)} />
         {current || currentUrl ? <Button variant="ghost" label="清除" disabled={busy} onPress={() => save("", "")} /> : null}
       </View>
       {err ? (

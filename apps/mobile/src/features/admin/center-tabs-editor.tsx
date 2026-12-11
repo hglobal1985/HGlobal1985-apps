@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, CENTER_TAB_DEFAULT_LABEL, normalizeCenterTabs, type CenterTabSetting } from "@/api/client";
+import { useSheetSave } from "@/features/course-edit/edit-sheet";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -42,6 +43,7 @@ export function CenterTabsEditor() {
       setBusy(false);
     }
   };
+  useSheetSave({ label: "儲存分類標籤", onPress: () => save(tabs), busy, dirty });
   const arrow = (label: string, icon: "chevron-up" | "chevron-down", onPress: () => void, disabled: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface, opacity: disabled ? 0.35 : 1 }]}>
       <Icon name={icon} size={22} color={c.accentText} />
@@ -70,7 +72,6 @@ export function CenterTabsEditor() {
       ))}
       <AppText variant="caption" tone="muted">由上到下＝中心頁由左到右的順序。「附件」勾選顯示時，也要那個中心有檔案、連結教材或附件才會出現。</AppText>
       <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
-        <Button label="儲存分類標籤" icon="checkmark-outline" loading={busy} disabled={busy || !dirty} onPress={() => void save(tabs)} />
         <Button variant="ghost" label="還原預設" disabled={busy} onPress={() => setTabs(normalizeCenterTabs([]))} />
       </View>
     </View>

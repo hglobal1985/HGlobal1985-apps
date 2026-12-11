@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { confirmSheet } from "@/features/confirm";
 import { space } from "@/theme/tokens";
@@ -6,20 +6,26 @@ import { AppText, BlockOrderProvider, ReorderButton, ReorderHostCtx, Button, Not
 import { useBlockOrder } from "@/lib/block-order";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
-/** 面板裡的內容（例如封面上傳）自己有「儲存」時，登記到面板下方那一列（杜杜龍 2026-11-17：儲存與關閉永遠同一列）。 */
-export type SheetSave = { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; dirty?: boolean };
-const SaveSlot = createContext<((s: SheetSave | null) => void) | null>(null);
+/**
+ * 面板裡的內容（封面上傳、名稱、地址…）自己有「儲存」時，登記到面板下方那一列（杜杜龍 2026-11-17：儲存與關閉永遠同一列）。
+ * 杜杜龍 2026-12-11：面板裡各區塊**禁止**自己放儲存鈕；同一個面板可以有很多個區塊登記，下方只有一顆共用的「儲存」，
+ * 按下去會把所有「有修改」的區塊依序儲存（鈕上一律只寫「儲存」）。
+ * onPress 可以回傳 Promise（會等它做完再存下一個）。dirty＝false 表示沒修改（不會被執行；全部都沒修改時鈕是灰的）。
+ */
+export type SheetSave = { label: string; onPress: () => void | Promise<unknown>; busy?: boolean; disabled?: boolean; dirty?: boolean };
+const SaveSlot = createContext<((id: string, s: SheetSave | null) => void) | null>(null);
 /** 在 EditSheet 裡面登記儲存鈕（傳 null＝沒有）；回傳 true＝真的在面板裡（呼叫端就不要再自己畫儲存鈕）。 */
 export function useSheetSave(spec: SheetSave | null): boolean {
   const set = useContext(SaveSlot);
+  const id = useId();
   const press = useRef(spec?.onPress);
   press.current = spec?.onPress;
   const on = !!spec;
   useEffect(() => {
     if (!set) return;
-    set(on ? { label: spec!.label, busy: spec!.busy, disabled: spec!.disabled, dirty: spec!.dirty, onPress: () => press.current?.() } : null);
-    return () => set(null);
-  }, [set, on, spec?.label, spec?.busy, spec?.disabled, spec?.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+    set(id, on ? { label: spec!.label, busy: spec!.busy, disabled: spec!.disabled, dirty: spec!.dirty, onPress: () => press.current?.() } : null);
+    return () => set(id, null);
+  }, [set, id, on, spec?.label, spec?.busy, spec?.disabled, spec?.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   return !!set;
 }
 
@@ -55,15 +61,35 @@ export function EditSheet({
 }) {
   const { height } = useWindowDimensions();
   const blockOrder = useBlockOrder();
-  const [slot, setSlot] = useState<SheetSave | null>(null);
+  const [slots, setSlots] = useState<Record<string, SheetSave>>({});
+  const setSlot = useCallback((id: string, s: SheetSave | null) => setSlots((m) => {
+    if (!s) {
+      if (!(id in m)) return m;
+      const { [id]: _drop, ...rest } = m;
+      return rest;
+    }
+    return { ...m, [id]: s };
+  }), []);
+  const list = Object.values(slots);
+  const hasSlot = list.length > 0;
+  const runnable = list.filter((x) => !x.disabled && x.dirty !== false);
+  const [running, setRunning] = useState(false);
+  const saveAll = async () => {
+    setRunning(true);
+    try {
+      for (const x of runnable) await x.onPress();
+    } finally {
+      setRunning(false);
+    }
+  };
   // 超級管理員「調整順序」鈕，和標題同一列；面板裡任何一組區塊可排序就出現（共用同一個開關）
   const [reorder, setReorder] = useState(false);
   const [cans, setCans] = useState<Record<string, boolean>>({});
   const setCan = useCallback((id: string, can: boolean) => setCans((m) => (!!m[id] === can ? m : { ...m, [id]: can })), []);
   const reorderHost = useMemo(() => ({ reorder, setCan }), [reorder, setCan]);
   const reorderBtn = Object.values(cans).some(Boolean) ? <ReorderButton reorder={reorder} onPress={() => setReorder((v) => !v)} /> : null;
-  const isBusy = busy || !!slot?.busy;
-  const isDirty = dirty || !!slot?.dirty;
+  const isBusy = busy || running || list.some((x) => x.busy);
+  const isDirty = dirty || list.some((x) => x.dirty);
   const close = async () => {
     if (isBusy) return;
     if (isDirty && !(await confirmSheet({ title: "還沒儲存", message: "剛才的修改還沒儲存，要放棄修改嗎？", cancelLabel: "繼續編輯", confirmLabel: "放棄", danger: true }))) return;
@@ -94,15 +120,15 @@ export function EditSheet({
         {error ? <NoticeBox tone="danger" text={error} /> : null}
         <View style={styles.buttons}>
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label={hideSave && !slot ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
+            <Button variant="cancel" label={hideSave && !hasSlot ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
           </View>
           {!hideSave && onSave ? (
             <View style={{ flex: 1 }}>
               <Button label={saveLabel} icon="save-outline" fullWidth loading={busy} disabled={busy} onPress={onSave} />
             </View>
-          ) : slot ? (
+          ) : hasSlot ? (
             <View style={{ flex: 1 }}>
-              <Button label={slot.label} icon="save-outline" fullWidth loading={!!slot.busy} disabled={!!slot.busy || !!slot.disabled} onPress={slot.onPress} />
+              <Button label="儲存" icon="save-outline" fullWidth loading={isBusy && (running || list.some((x) => x.busy))} disabled={isBusy || runnable.length === 0} onPress={() => void saveAll()} />
             </View>
           ) : null}
         </View>
