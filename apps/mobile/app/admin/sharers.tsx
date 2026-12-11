@@ -13,7 +13,7 @@ import { PeopleMigrateCard } from "@/features/sharers/people-migrate";
 import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -204,8 +204,11 @@ export default function SharersScreen() {
         return (
           <BottomSheet onClose={() => setPhotoOf(null)}>
             <AppText variant="headline">{`${r.name}的人物封面照`}</AppText>
-            <AppText variant="caption" tone="muted">課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它；可以放好幾張，每次顯示時隨機挑一張。</AppText>
-            <PersonPhotoEditor name={r.name} photo={r.photo ?? null} onChanged={reload} />
+            {/* 照片多時要能上下捲動（杜杜龍 2026-12-11 電腦版捲不動）：內容放進共用 SheetScroll，「關閉」固定在下面。 */}
+            <SheetScroll gap={8}>
+              <AppText variant="caption" tone="muted">課程頁「人物」名片、「認識他」頁、沒有自己封面的音檔教材都會用它；可以放好幾張，每次顯示時隨機挑一張。</AppText>
+              <PersonPhotoEditor name={r.name} photo={r.photo ?? null} onChanged={reload} />
+            </SheetScroll>
             <Button variant="cancel" label="關閉" onPress={() => setPhotoOf(null)} fullWidth />
           </BottomSheet>
         );
