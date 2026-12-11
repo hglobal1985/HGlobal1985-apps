@@ -7,6 +7,19 @@ import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import type { D1Database } from "../d1.ts";
+
+/** 「我」頁各格子的點擊次數（最多記 20 種）。 */
+async function quickClicks(db: D1Database, sub: string): Promise<Record<string, number>> {
+  const row = await db.prepare("SELECT me_clicks FROM member_prefs WHERE member_sub = ?").bind(sub).first<{ me_clicks: string }>().catch(() => null);
+  try {
+    const o = row?.me_clicks ? (JSON.parse(row.me_clicks) as unknown) : null;
+    if (o && typeof o === "object") return Object.fromEntries(Object.entries(o as Record<string, unknown>).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "number").slice(0, 20)) as Record<string, number>;
+  } catch {
+    /* 壞掉的資料當成沒有 */
+  }
+  return {};
+}
 
 export const myRoutes: [string, RegExp, Handler][] = [
   // 「我」頁的快捷按鈕（杜杜龍 2026-12-11）：選了哪 4 個存在雲端，所有裝置同步。沒設定過回空陣列（畫面用預設）。
@@ -19,7 +32,17 @@ export const myRoutes: [string, RegExp, Handler][] = [
     } catch {
       keys = [];
     }
-    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [] };
+    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], clicks: await quickClicks(ctx.db, s.sub) };
+  }],
+  // 點了哪個格子：次數加一（4 個快捷按鈕依次數把常用的排在最左邊；杜杜龍 2026-12-12）。
+  ["POST", /^\/me\/quick\/click$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const key = (await readJson<{ key?: unknown }>(ctx.req)).key;
+    if (typeof key !== "string" || !/^[a-z]{2,20}$/.test(key)) return fail(400, "invalid_request", "格子代碼不正確");
+    const clicks = await quickClicks(ctx.db, s.sub);
+    clicks[key] = Math.min((clicks[key] ?? 0) + 1, 1_000_000);
+    await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_clicks) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_clicks = ?2").bind(s.sub, JSON.stringify(clicks)).run();
+    return { ok: true };
   }],
   ["PUT", /^\/me\/quick$/, async (ctx) => {
     const s = requireMember(ctx);

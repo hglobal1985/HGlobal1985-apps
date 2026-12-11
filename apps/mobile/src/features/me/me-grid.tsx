@@ -11,9 +11,9 @@ export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: stri
  * 「我」頁的宮格入口（杜杜龍 2026-12-07 選方案 3）：大格子＝圖示＋名稱＋小字數量，點一格就在下方切換內容、選中的格子綠框淡綠底。
  * 一列幾格：手機 4 格、至尊模式 3 格（格子更大）、平板以上 8 格。要改格子長相只改這個檔案。
  */
-export function MeGrid({ tiles, value, onChange, cols, trailing }: { tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number; /** 第一列最右邊的窄欄（快捷按鈕列的小圖示鈕）。 */ trailing?: ReactNode }) {
+export function MeGrid({ tiles, value, onChange, cols, trailing, compact }: { /** 小按鈕（「其他功能」展開列用）：矮一點、圖示小一點，文字大小不變。 */ compact?: boolean; tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number; /** 第一列最右邊的窄欄（快捷按鈕列的小圖示鈕）。 */ trailing?: ReactNode }) {
   const { c } = useTheme();
-  const gap = space.sm;
+  const gap = compact ? space.xs : space.sm;
   // 一列一列排（杜杜龍 2026-12-07 回報格子突然從 4 格跳成 3 格）：不再「量寬度算格子寬」，畫面寬度怎麼變，一列都固定 cols 格。
   const rows: MeTile[][] = [];
   for (let i = 0; i < tiles.length; i += cols) rows.push(tiles.slice(i, i + cols));
@@ -34,20 +34,20 @@ export function MeGrid({ tiles, value, onChange, cols, trailing }: { tiles: MeTi
                   flex: 1,
                   flexBasis: 0,
                   minWidth: 0,
-                  minHeight: 92,
+                  minHeight: compact ? 64 : 92,
                   borderRadius: radius.md,
                   borderWidth: on ? 2 : 1,
                   borderColor: on ? c.accent : c.border,
                   backgroundColor: on ? c.accentSoft : c.surface,
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 4,
-                  paddingVertical: space.sm,
+                  gap: compact ? 2 : 4,
+                  paddingVertical: compact ? space.xs : space.sm,
                   paddingHorizontal: 2,
                   opacity: pressed ? 0.85 : 1,
                 })}
               >
-                <Icon name={t.icon} size={28} color={c.accentText} />
+                <Icon name={t.icon} size={compact ? 20 : 28} color={c.accentText} />
                 {/* 名稱最多兩行、不顯示數量（杜杜龍 2026-12-11：「Line儲存櫃」不可變成「Line儲…」）。 */}
                 <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
                   {t.label}
