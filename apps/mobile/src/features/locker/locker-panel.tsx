@@ -33,12 +33,10 @@ export function LockerPanel() {
     const t = setInterval(reload, 4000);
     return () => clearInterval(t);
   }, [pair, linked]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 還沒綁定：一打開就產生綁定碼，快過期（9 分鐘）自動換新。
+  // 還沒綁定：一打開就拿自己的綁定碼（每人永久固定一組）。
   useEffect(() => {
     if (!data || linked || !data.configured || !(data.eligible || data.collab.length)) return;
     void makePair();
-    const t = setInterval(() => void makePair(), 9 * 60_000);
-    return () => clearInterval(t);
   }, [!!data, linked]); // eslint-disable-line react-hooks/exhaustive-deps
   const copyPair = async () => {
     try {
@@ -93,23 +91,20 @@ export function LockerPanel() {
       {!data.eligible && !data.collab.length ? (
         <NoticeBox text={`${LOCKER_NAME}目前開放給「${data.minRankName || "白金"}」以上的會員使用。還沒到這個獎銜的夥伴，可以請有儲存櫃的夥伴把你加為「共同協作者」，就能一起使用他的儲存櫃。`} />
       ) : (
+        // 綁定成功後整個綁定區塊隱藏（杜杜龍 2026-12-11）；解除綁定移到儲存櫃設定（⚙）。只剩「LINE 傳進來放哪個儲存櫃」（有兩個以上才出現）。
+        bound ? (
+          choices.length > 1 ? (
+            <View style={{ gap: space.xs }}>
+              <AppText variant="caption" tone="muted">
+                LINE 傳進來的東西放進：
+              </AppText>
+              <SegmentTabs options={choices} value={choices.some((x) => x.key === target) ? target : choices[0]!.key} onChange={(k) => void act(() => api("PUT", "/locker/target", { owner: k }), "已更新")} />
+            </View>
+          ) : null
+        ) : (
         <Card>
           {bound ? (
             <>
-              <AppText variant="headline">已綁定 LINE：{data.lines.map((l) => l.lineName || "LINE 帳號").join("、")}</AppText>
-              <AppText variant="callout" tone="muted">
-                把照片、影片、檔案或網址傳給「寰宇行動大學」官方帳號，就會自動存進儲存櫃。
-              </AppText>
-              {/* LINE 傳進來放哪一個儲存櫃：只有一個可以放時不用選，保持顯示、灰色（杜杜龍 2026-12-11）。 */}
-              {choices.length > 1 ? (
-                <View style={{ gap: space.xs }}>
-                  <AppText variant="caption" tone="muted">
-                    LINE 傳進來的東西放進：
-                  </AppText>
-                  <SegmentTabs options={choices} value={choices.some((x) => x.key === target) ? target : choices[0]!.key} onChange={(k) => void act(() => api("PUT", "/locker/target", { owner: k }), "已更新")} />
-                </View>
-              ) : null}
-              <Button variant="ghost" label="解除 LINE 綁定" loading={busy} onPress={() => void unbind()} />
             </>
           ) : (
             <>
@@ -129,6 +124,7 @@ export function LockerPanel() {
                 </>
               ) : null}
               <AppText variant="callout" style={{ fontWeight: "700" }}>② 把綁定碼傳給官方帳號</AppText>
+              <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>這是你專屬的綁定碼，永久不變</AppText>
               <AppText selectable style={{ fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: 6, textAlign: "center" }}>
                 {pair ?? "······"}
               </AppText>
@@ -144,9 +140,10 @@ export function LockerPanel() {
             </>
           )}
         </Card>
+        )
       )}
       {choices.length > 1 ? <SegmentTabs options={choices} value={owner} onChange={setOwner} /> : null}
-      {owner ? <LockerBody key={owner} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
+      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
     </View>
   );
 }

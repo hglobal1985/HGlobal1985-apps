@@ -263,12 +263,13 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   const pc = (await call<{ code: string }>("POST", "/line/pair-code", { token: president })).data.code;
   assert.match(pc, /^\d{6}$/);
   await hook([msg("U9", "m20", { type: "text", text: pc === "000000" ? "111111" : "000000" })]);
-  assert.match(replies.at(-1)!, /不對或已經過期/);
+  assert.match(replies.at(-1)!, /不對/);
   await hook([msg("U9", "m21", { type: "text", text: ` ${pc} ` })]);
   assert.match(replies.at(-1)!, /綁定完成/);
   assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 1);
+  assert.equal((await call<{ code: string }>("POST", "/line/pair-code", { token: president })).data.code, pc, "綁定碼永久固定");
   await hook([msg("U8", "m22", { type: "text", text: pc })]);
-  assert.match(replies.at(-1)!, /不對或已經過期/, "綁定碼只能用一次");
+  assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 2, "同一組碼可以再綁第二個 LINE 帳號");
 
   // 解除綁定
   assert.equal((await call<Mine>("DELETE", "/line/bind", { token: student })).data.lines.length, 0);
