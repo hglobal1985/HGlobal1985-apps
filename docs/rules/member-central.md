@@ -393,5 +393,19 @@
 - **夫妻的獎銜永遠相同，全部由中央執行**：本人改、窗口代改、超級管理員改、審核通過，中央都在同一次寫入把配偶一起改。行動大學**不做任何同步邏輯、不存副本**。
 - 顯示「與配偶同步」：中央回 `award_synced_with`（配偶 id 或名字，沒有是 null）。本人會員資料（`centralProfileView` 的 `awardSyncedWith`→`profile-prompt.tsx` 獎銜標籤）、代填面板（`toAssistMember`→`assist-edit.tsx` 的 `tags.rank`）都在獎銜旁顯示；審核清單（`central-reviews.tsx`）有值時寫「夫妻二人同步」。
 - 存檔後更新畫面：寫入回應的 `updated_members`（含配偶）一律交給 `forgetUpdated()`（`central-profile.ts`）清掉記憶體快取，畫面重讀就拿到中央的新值；適用本人存欄位（`centralWriteField`）、代改（`PUT /assist/member/:id`、`orders.ts` 的會員資料修改，回傳 `updatedMembers`）、審核決定（`centralDecide`）、夫妻新增／修改。
-- 夫妻管理（`app/admin/couples.tsx`）：名單顯示夫妻共同獎銜 `rank`；新增或連結會員時中央回 409 `award_mismatch`，後端轉成 `{ ok: false, awardMismatch }`（不當錯誤），畫面跳出上拉面板 `AwardPick` 列出兩人獎銜＋「用較高的」，選完帶 `award`（代碼或 `"higher"`）重送；選錯回 422 顯示「選的獎銜不在清單內」。配偶之後才註冊：修改面板按「已經註冊了：連結會員」用共用的 `features/assist/member-picker.tsx` 選會員，PATCH 帶 `aMemberId`／`bMemberId`；那一方已連結會回「這一方已經連結會員」。
-- 配偶被連帶改獎銜：中央的 `member.profile_changed` 事件原因是 `couple_sync` 時，通知標題寫「獎銜已與配偶同步」（不寫成申請結果）。
+- 夫妻管理（`app/admin/couples.tsx`）：名單顯示夫妻共同獎銜 `rank`；新增或連結會員時中央回 409 `award_mismatch`，後端轉成 `{ ok: false, awardMismatch }`（不當錯誤），畫面跳出上拉面板 `AwardPick` 列出兩人獎銜＋「用較高的」，選完帶 `award`（代碼或 `"higher"`）重送；選錯回 422 顯示「選的獎銜不在清單內」。配偶之後才註冊：**2026-12-11.4 起改成從名字關聯詞選會員**（見下一段），PATCH 帶 `aMemberId`／`bMemberId`；那一方已連結會回「這一方已經連結會員」。
+- 配偶被連帶改獎銜：**改用 2026-12-11.4 的 `member.rank_synced` 事件**（見下一段），不要用 `member.profile_changed` 猜原因。
+
+## 夫妻名字關聯詞、獎銜同步事件、人名網址（串接指令 2026-12-11.4、檢查清單 71；杜杜龍 2026-12-11）
+- **夫妻管理的兩個名字欄**一律用 `features/couples/couple-name-field.tsx` 的 `CoupleNameField`，資料讀中央 `GET /v1/eligibility/assist/couples/people`（後端轉接 `GET /assist/couples/people`，超級管理員本人 Token，不保存、不寫日誌；429 顯示「查得太快了」）：
+  - 點到欄位先列一次（空白＝最新會員），打字 200 毫秒後再查；每列頭像（沒有用 App 圖示 `ThumbFallback`）、名字、小字「會員｜獎銜｜中心」或「行動大學｜未註冊｜上台者」（來源用中央的 `source_label`）。
+  - 選會員＝連同 `member_id` 送出（POST 的 a／b 帶 `memberId`），欄位下方標示「已連到會員帳號」；之後手動改字就取消連結、只送名字。
+  - `couple` 有值的列變灰、寫「已和○○綁定」，點了只跳鎖頭提示、不能選；另一欄已選的人（同會員或同名字）不列。
+  - 修改一對時：已連帳號的那一位鎖住（只顯示），還沒連的可以改名字或從關聯詞選會員（PATCH 帶 `member_id` 連上帳號）；兩人獎銜不同照第 70 項的 `AwardPick` 處理。
+  - 舊的「已經註冊了：連結會員」按鈕已拿掉（關聯詞就能選會員）；`features/assist/member-picker.tsx` 仍給協助窗口管理用。
+- **獎銜同步事件**：中央對被連帶改獎銜的配偶送 `member.rank_synced`（同時還有一則 `member.profile_changed`，兩則順序不一定）。`routes/system.ts` 收到 `rank_synced` 才發站內通知「獎銜已與配偶同步」並清掉這位會員的快取（新獎銜一律重新讀取）；若同一次寫入的 `profile_changed` 先到、已發了「你的獎銜申請有結果了」，就把那則（2 分鐘內）刪掉換成同步通知；`profile_changed` 後到時，`notifyReviewResult` 2 分鐘內只發一則的規則會自動略過。行動大學沒有顯示中央通知，所以不會和中央的「您的獎銜已與配偶同步為○○」重複。
+- **人名網址（給中央讀未註冊上台者）**：`GET https://learn.hglobal1985.com/api/v2/internal/people?q=&limit=10`（`internal-people.ts`；路由在 `routes/system.ts`，`api.ts` 的 `NO_SESSION` 已加入，不查登入身分）。
+  - 驗證：`Authorization: Bearer <APP_BRIDGE_SECRET>`，用共用的 `bridgeAuthorized`（常數時間比對，金鑰沒設、少於 16 字或不對一律 401）。
+  - 只回「還沒綁定會員的上台者」（章節／教材的上台者與其他上台者，排除 `sharer_links` 已綁定的），`{items:[{name, note:"上台者"}]}`，最多 10 筆、名字最長 50 字；q 空白回出現次數最多的。不回獎銜、中心、聯絡方式；本機實測 0.01 秒內回應。
+  - 中央後台「App › 平台設定 › 人名網址」按「測試」看到「收到 N 個名字」就是成功。
+

@@ -111,6 +111,7 @@ export type {
   CoupleAwardMismatch,
   CoupleSaveResult,
   CouplesPage,
+  CouplePeopleItem,
   AssistGroupsPage,
   AssistGroupType,
   AssistHelper,

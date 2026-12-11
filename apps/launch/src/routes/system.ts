@@ -66,6 +66,8 @@ export const systemRoutes: [string, RegExp, Handler][] = [
   ],
   // 內部橋接：繳作業系統通知頁讀行動大學指定類別的通知（APP_BRIDGE_SECRET；不走一般登入）
   ["POST", /^\/internal\/notices$/, async (ctx) => bridgeNotices(ctx)],
+  // 人名網址：中央的夫妻名字關聯詞讀行動大學「還沒綁定會員的上台者」名字（串接指令 2026-12-11.4；APP_BRIDGE_SECRET，只讀、不存中央）
+  ["GET", /^\/internal\/people$/, async (ctx) => (await import("../internal-people.ts")).internalPeople(ctx)],
   [
     "POST",
     /^\/central\/webhook$/,
@@ -93,10 +95,17 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         const raw = [evx.fields, evx.changed_fields, evx.keys, evx.changed].flat().filter((x): x is string => typeof x === "string");
         await audit(ctx.db, "central", "webhook.profile_changed", "member", ev.member_id, Object.keys(evx).join(",").slice(0, 200) + "|" + raw.join(",").slice(0, 200)).run().catch(() => undefined);
         const hit = raw.map((k) => k.replace(/^amway\./, "")).filter((k) => k in REVIEW_FIELD_LABEL);
-        // 夫妻獎銜同步（串接指令 2026-12-11.3）：被連帶改到獎銜的配偶，通知標題寫「獎銜已與配偶同步」，不寫成申請結果。
-        const why = [evx.reason, evx.cause, (evx.detail as { reason?: unknown } | undefined)?.reason].find((x) => typeof x === "string");
-        if (why === "couple_sync" && hit.includes("rank")) await notify(ctx.db, { sub: ev.member_id }, "apply", "獎銜已與配偶同步", "夫妻的獎銜一律相同，配偶的獎銜改了，您的也一起更新", "/settings").run().catch(() => undefined);
-        else if (hit.length) await notifyReviewResult(ctx.db, ev.member_id, [...new Set(hit.map((k) => REVIEW_FIELD_LABEL[k]!))].join("、")).catch(() => undefined);
+        // 「申請有結果」通知 2 分鐘內只發一則（notifyReviewResult 內建）：配偶被連帶同步時，member.rank_synced 先到就不會再多一則。
+        if (hit.length) await notifyReviewResult(ctx.db, ev.member_id, [...new Set(hit.map((k) => REVIEW_FIELD_LABEL[k]!))].join("、")).catch(() => undefined);
+      } else if (ev.type === "member.rank_synced" && typeof ev.member_id === "string") {
+        // 夫妻獎銜同步（串接指令 2026-12-11.4）：這位會員的獎銜因為配偶改了而被連帶同步（事件不帶值，新獎銜一律重新讀取）。
+        // 只有收到這個事件才說「已與配偶同步」，不用 member.profile_changed 去猜。行動大學沒有顯示中央通知，所以這裡發一則站內通知；
+        // 同一次寫入的 member.profile_changed 可能先到、已經發了「申請有結果了」，就把那一則換掉，不重複。
+        forgetMember(ev.member_id);
+        const since = new Date(Date.now() - 120_000).toISOString();
+        await ctx.db.prepare("DELETE FROM notifications WHERE recipient_sub = ? AND type = 'apply' AND title LIKE '你的%申請有結果了' AND created_at > ?").bind(ev.member_id, since).run().catch(() => undefined);
+        const dup = await ctx.db.prepare("SELECT 1 AS x FROM notifications WHERE recipient_sub = ? AND type = 'apply' AND title = '獎銜已與配偶同步' AND created_at > ?").bind(ev.member_id, since).first().catch(() => null);
+        if (!dup) await notify(ctx.db, { sub: ev.member_id }, "apply", "獎銜已與配偶同步", "夫妻的獎銜一律相同：配偶的獎銜改了，您的也一起更新。到「設定」看最新的獎銜", "/settings").run().catch(() => undefined);
       } else if (ev.type === "eco.alert" && typeof ev.member_id === "string") {
         // 網站巡檢警報（串接指令 2026-11-27.8）：中央對每位超級管理員送一則；這裡發站內通知，手機推播由背景推播流程送出。
         const d = (ev as { detail?: { name?: unknown; alert?: unknown; note?: unknown } }).detail;

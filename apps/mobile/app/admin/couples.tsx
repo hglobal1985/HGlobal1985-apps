@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage } from "@/api/client";
-import { MemberPicker, type PickedPerson } from "@/features/assist/member-picker";
+import { CoupleNameField, type CoupleSide } from "@/features/couples/couple-name-field";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { confirmDanger } from "@/features/confirm";
@@ -123,36 +123,41 @@ function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onU
 }
 
 function CoupleSheet({ couple, onClose, onSaved }: { couple: Couple | null; onClose: () => void; onSaved: (c: Couple) => void }) {
-  const [aName, setA] = useState(couple?.a.name ?? "");
-  const [bName, setB] = useState(couple?.b.name ?? "");
+  // 兩個名字欄一律用中央的名字關聯詞（串接指令 2026-12-11.4）：選會員就帶 member_id，手動改字就取消連結。
+  const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null });
+  const [a, setA] = useState<CoupleSide>(init("a"));
+  const [b, setB] = useState<CoupleSide>(init("b"));
   const [first, setFirst] = useState<"a" | "b">(couple?.first ?? "a");
   const [shortName, setShort] = useState(couple?.shortName ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // 配偶之後才註冊（2026-12-11.3）：把會員連結到還沒有帳號的那一方。
-  const [link, setLink] = useState<{ a?: PickedPerson; b?: PickedPerson }>({});
-  const [picking, setPicking] = useState<"a" | "b" | null>(null);
   // 兩人獎銜不同（409 award_mismatch）：讓超級管理員選一個再重送。
   const [mismatch, setMismatch] = useState<CoupleAwardMismatch | null>(null);
-  const dirty = !!link.a || !!link.b || aName !== (couple?.a.name ?? "") || bName !== (couple?.b.name ?? "") || first !== (couple?.first ?? "a") || shortName !== (couple?.shortName ?? "");
-  const preview = shortName.trim() || [first === "a" ? aName : bName, first === "a" ? bName : aName].map((x) => x.trim()).filter(Boolean).join("&");
+  const changed = (k: "a" | "b", v: CoupleSide) => v.name !== (couple?.[k].name ?? "") || v.memberId !== (couple?.[k].memberId ?? null);
+  const dirty = changed("a", a) || changed("b", b) || first !== (couple?.first ?? "a") || shortName !== (couple?.shortName ?? "");
+  const preview = shortName.trim() || [first === "a" ? a.name : b.name, first === "a" ? b.name : a.name].map((x) => x.trim()).filter(Boolean).join("&");
+
+  // 修改時：已連帳號的那一位鎖住；還沒連的那一位可以改名字，或從關聯詞選會員（PATCH 帶 member_id 連上帳號）。
+  const patchOf = (k: "a" | "b", v: CoupleSide) => {
+    if (!couple || couple[k].memberId || !changed(k, v)) return {};
+    return v.memberId ? { [`${k}MemberId`]: v.memberId } : { [`${k}Name`]: v.name };
+  };
 
   const save = async (award?: string) => {
+    if (!a.name.trim() || !b.name.trim()) return setError("兩位的名字都要填");
     setBusy(true);
     setError(null);
     setMismatch(null);
     try {
       const r = couple
-        ? await api<CoupleSaveResult>("PATCH", `/assist/couples/${encodeURIComponent(couple.id)}`, {
+        ? await api<CoupleSaveResult>("PATCH", `/assist/couples/${encodeURIComponent(couple.id)}`, { first, shortName: shortName.trim() || null, ...patchOf("a", a), ...patchOf("b", b), ...(award ? { award } : {}) })
+        : await api<CoupleSaveResult>("POST", "/assist/couples", {
+            a: { name: a.name.trim(), ...(a.memberId ? { memberId: a.memberId } : {}) },
+            b: { name: b.name.trim(), ...(b.memberId ? { memberId: b.memberId } : {}) },
             first,
-            shortName: shortName.trim() || null,
-            ...(aName !== couple.a.name && !couple.a.memberId && !link.a ? { aName } : {}),
-            ...(bName !== couple.b.name && !couple.b.memberId && !link.b ? { bName } : {}),
-            ...(link.a ? { aMemberId: link.a.memberId } : {}),
-            ...(link.b ? { bMemberId: link.b.memberId } : {}),
+            shortName: shortName.trim() || undefined,
             ...(award ? { award } : {}),
-          })
-        : await api<CoupleSaveResult>("POST", "/assist/couples", { a: { name: aName }, b: { name: bName }, first, shortName: shortName.trim() || undefined, ...(award ? { award } : {}) });
+          });
       if (!r.ok) {
         setMismatch(r.awardMismatch);
         setBusy(false);
@@ -170,28 +175,21 @@ function CoupleSheet({ couple, onClose, onSaved }: { couple: Couple | null; onCl
     <EditSheet title={couple ? "修改夫妻" : "綁定一對夫妻"} onClose={onClose} onSave={() => void save()} dirty={dirty} busy={busy} error={error}>
       {(["a", "b"] as const).map((k) => {
         const label = k === "a" ? "第一位" : "第二位";
-        const name = k === "a" ? aName : bName;
-        if (couple?.[k].memberId) return <AppText key={k}>{label}：{name}（會員）</AppText>;
-        if (link[k]) return (
-          <View key={k} style={{ gap: space.xs }}>
-            <AppText>{label}：連結到會員「{link[k]!.legalName || link[k]!.name}」（儲存後生效）</AppText>
-            <Button variant="cancel" label="取消連結" onPress={() => setLink((o) => ({ ...o, [k]: undefined }))} />
-          </View>
-        );
-        return (
-          <View key={k} style={{ gap: space.xs }}>
-            <Field label={`${label}名字`} value={name} onChange={k === "a" ? setA : setB} placeholder={k === "a" ? "例如 王大明" : "例如 林小美"} />
-            {couple ? <Button variant="secondary" label={`${label}已經註冊了：連結會員`} icon="link-outline" onPress={() => setPicking(k)} /> : null}
-          </View>
-        );
+        const v = k === "a" ? a : b;
+        if (couple?.[k].memberId)
+          return (
+            <View key={k} style={{ gap: 2 }}>
+              <AppText>{label}：{v.name}（會員）</AppText>
+              <AppText variant="caption" tone="muted">已連到會員帳號，名字由會員本人在會員中心修改，這裡不能改。</AppText>
+            </View>
+          );
+        return <CoupleNameField key={k} label={`${label}名字`} value={v} onChange={k === "a" ? setA : setB} other={k === "a" ? b : a} placeholder={k === "a" ? "例如 王大明" : "例如 林小美"} />;
       })}
-      {couple?.a.memberId || couple?.b.memberId ? <AppText variant="caption" tone="muted">已註冊會員的名字由會員本人在會員中心修改，這裡不能改。</AppText> : null}
       <AppText variant="headline">誰的名字在前面</AppText>
-      <SegmentTabs value={first} onChange={setFirst} options={[{ key: "a", label: aName.trim() || "第一位" }, { key: "b", label: bName.trim() || "第二位" }]} />
+      <SegmentTabs value={first} onChange={setFirst} options={[{ key: "a", label: a.name.trim() || "第一位" }, { key: "b", label: b.name.trim() || "第二位" }]} />
       <Field label="簡稱（可不填）" value={shortName} onChange={setShort} placeholder="不填就顯示兩人名字用 & 相連" />
       <AppText variant="caption" tone="muted">預覽：{preview || "—"}（實際以會員中心儲存後的為準）</AppText>
       {couple?.rankLabel ? <AppText variant="caption" tone="muted">夫妻獎銜：{couple.rankLabel}（兩人一律相同，由會員中心同步）</AppText> : null}
-      {picking ? <MemberPicker title={`選擇要連結到「${picking === "a" ? "第一位" : "第二位"}」的會員`} onClose={() => setPicking(null)} onPick={(p) => { setLink((o) => ({ ...o, [picking]: p })); setPicking(null); }} /> : null}
       {mismatch ? <AwardPick m={mismatch} onClose={() => setMismatch(null)} onPick={(award) => void save(award)} /> : null}
     </EditSheet>
   );
