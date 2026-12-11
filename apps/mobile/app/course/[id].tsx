@@ -202,11 +202,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   useEffect(() => {
     if (lesson) setPlayingId(lesson);
   }, [lesson]);
-  // 網址 ?N：播放第 N 份教材（清單前面顯示的編號；章節與教材已統一，杜杜龍 2026-12-11）；資料載入後才找得到。
-  const chapterLesson = chapter && course ? course.lessons.find((l) => !l.full && !l.section && l.position === chapter)?.id : undefined;
+  // 網址 ?N：播放永久編號 N 的教材（shareNo，排序改變不會變；杜杜龍 2026-12-11）；這門課還沒配號才照畫面序號找。資料載入後才找得到。
+  const chapterLesson = chapter && course ? (course.lessons.some((l) => l.shareNo) ? course.lessons.find((l) => !l.section && l.shareNo === chapter) : course.lessons.find((l) => !l.full && !l.section && l.position === chapter))?.id : undefined;
   useEffect(() => {
     if (chapterLesson) setPlayingId(chapterLesson);
   }, [chapterLesson]);
+  // 分享網址指到的教材已經刪除（永久編號不會再給別的教材）：提示一句，停在課程頁（杜杜龍 2026-12-11）。
+  const goneNo = !!chapter && !!course && !chapterLesson && course.lessons.some((l) => l.shareNo);
+  useEffect(() => {
+    if (goneNo) flashText("這個教材已經刪除或移除，請看看這門課的其他教材");
+  }, [goneNo]);
   const session = useLessonSession(course, editing ? null : playingId, reload);
   // 換章節的空檔（新的播放授權還沒回來）繼續顯示上一個播放器，避免畫面閃回 EDM。
   const lastStage = useRef<{ key: string; audio: boolean } | null>(null);

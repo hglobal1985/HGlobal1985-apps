@@ -139,12 +139,12 @@ function MaterialShare({ course, lesson }: { course: CourseDetail; lesson: Lesso
 
 /** 非清單課程的音檔／影片教材：每一列都有自己的分享鈕（杜杜龍 2026-12-05）；網址帶這一堂的編號，點開直接播放，分享者與標題取這一堂自己的設定。 */
 function MediaShare({ course, lesson }: { course: CourseDetail; lesson: Lesson }) {
-  return <RowShare label={`分享：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson.position), { teacher: course.speaker ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })} />;
+  return <RowShare label={`分享：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), { teacher: course.speaker ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })} />;
 }
 
 /** 清單卡裡每段影片最右側的「分享」鈕：網址＝清單網址?N（點開直接播放這一段），文字用「設定 > 分享預設值」的清單影片範本。 */
 function ListItemShare({ course, lesson }: { course: CourseDetail; lesson: Lesson }) {
-  return <RowShare label={`分享影片：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson.position), undefined, undefined, undefined, { title: course.title, item: lesson.title })} />;
+  return <RowShare label={`分享影片：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), undefined, undefined, undefined, { title: course.title, item: lesson.title })} />;
 }
 
 
