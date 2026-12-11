@@ -420,7 +420,8 @@ export function MemberFields({
         {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；會員編號欄位已移除。 */}
         <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
           <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={22} color={amway?.nonAmway ? c.accentText : c.textMuted} />
-          <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 13, color: c.text }}>非 Amway 會員</Text>
+          {/* 文字分兩行「非 Amway／會員」置中，讓出姓名的寬度（杜杜龍 2026-12-11）。 */}
+          <Text numberOfLines={2} style={{ fontWeight: "800", fontSize: 13, lineHeight: 16, color: c.text, textAlign: "center" }}>{"非 Amway\n會員"}</Text>
         </Pressable>
       </View>
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
