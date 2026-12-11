@@ -51,6 +51,13 @@ test("教育中心地址：權限（同中心 EDM）、讀取、清除", async (
   assert.equal((await call("GET", "/center-info")).status, 401);
   assert.equal((await call("PUT", "/admin/center-info?center=台北中心", admin, { address: "" })).status, 200);
   assert.deepEqual((await call<Record<string, string>>("GET", "/center-info", student)).data, {}, "空白＝清除");
+  // 地址的地圖網址（杜杜龍 2026-12-11）：只收 https；和地址、停車互不影響。
+  assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { address: "台北市某路 1 號", addressUrl: "https://maps.app.goo.gl/x" })).status, 200);
+  assert.deepEqual((await call<Record<string, string>>("GET", "/center-address-url", student)).data, { 台北中心: "https://maps.app.goo.gl/x" });
+  assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { addressUrl: "javascript:alert(1)" })).status, 200);
+  assert.deepEqual((await call<Record<string, string>>("GET", "/center-address-url", student)).data, {}, "不是 https 的網址不收");
+  assert.deepEqual((await call<Record<string, string>>("GET", "/center-info", student)).data, { 台北中心: "台北市某路 1 號" }, "改網址不動地址文字");
+  assert.equal((await call("PUT", "/admin/center-info?center=台北中心", admin, { address: "" })).status, 200);
   // 停車資訊（杜杜龍 2026-12-11）：只改有帶的欄位，地址和停車互不影響；兩個都空就清掉。
   assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { address: "台北市某路 1 號" })).status, 200);
   assert.equal((await call("PUT", "/admin/center-info?center=台北中心", president, { parking: " 地下室 B1 " })).status, 200);

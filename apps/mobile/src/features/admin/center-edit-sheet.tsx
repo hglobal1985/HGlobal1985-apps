@@ -16,7 +16,7 @@ import { isHqCenter } from "@/features/courses/center-list-ids";
 import { centerSpecialRules } from "@/features/special-rules";
 
 /** 中心頁 TopBar「編輯」面板：名稱、地址、中心首頁圖、封面輪播照片、廣播公告（2026-11-21 由 courses-view.tsx 拆出來，只有管理者打開時才下載）。 */
-export function CenterEditSheet({ center, address, parking = "", onParkingSaved, onClose, onAddressSaved, onArtChanged, onBroadcastChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; /** 停車資訊（杜杜龍 2026-12-11） */ parking?: string; onParkingSaved?: () => void; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onBroadcastChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
+export function CenterEditSheet({ center, address, addressUrl = "", parking = "", onParkingSaved, onClose, onAddressSaved, onArtChanged, onBroadcastChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; /** 地址的地圖網址（杜杜龍 2026-12-11） */ addressUrl?: string; /** 停車資訊（杜杜龍 2026-12-11） */ parking?: string; onParkingSaved?: () => void; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onBroadcastChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
   const { member } = useSession();
   const admin = isSuperAdmin(member);
   return (
@@ -27,7 +27,7 @@ export function CenterEditSheet({ center, address, parking = "", onParkingSaved,
         <SpecialRulesBanner rules={centerSpecialRules(center)} />
         <FormBlock title="基本資料">
           <CenterNameField key={center} center={center} />
-          <CenterAddressField center={center} current={address} onSaved={onAddressSaved} />
+          <CenterAddressField center={center} current={address} currentUrl={addressUrl} onSaved={onAddressSaved} />
           <CenterParkingField center={center} current={parking} onSaved={onParkingSaved ?? onAddressSaved} />
         </FormBlock>
         {admin ? (

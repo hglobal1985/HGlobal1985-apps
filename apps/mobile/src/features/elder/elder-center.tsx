@@ -34,6 +34,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const sch = useCenterSchedules(center);
   const info = useApi<Record<string, string>>(member ? "/center-info" : null);
   const address = info.data?.[centerKeyOf(center)];
+  const addrUrl = useApi<Record<string, string>>(member ? "/center-address-url" : null).data?.[centerKeyOf(center)];
   const park = useApi<Record<string, string>>(member ? "/center-parking" : null).data?.[centerKeyOf(center)]; // 停車資訊（杜杜龍 2026-12-11）
   // 封面輪播＋訂閱鈕＋點閱數（杜杜龍 2026-11-24）：與超派模式中心頁同一個 CenterHero、同一個封面統計（進來點閱 +1、訂閱後收新課表與公告通知）。
   const centerArt = useApi<CenterArt[]>("/center-art");
@@ -52,7 +53,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
       title: "課表",
       body: () => (
         <>
-          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={center} title={centerTitle(center)} address={address} parking={park} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
+          {sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={center} title={centerTitle(center)} address={address} addressUrl={addrUrl} parking={park} /> : <AppText tone="muted">還沒有課表。中心上傳課表後會顯示在這裡。</AppText>}
         </>
       ),
     }],

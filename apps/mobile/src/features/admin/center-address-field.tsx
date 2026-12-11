@@ -1,54 +1,85 @@
-import { useEffect, useState } from "react";
+import * as Clipboard from "expo-clipboard";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
-
-const FIELD = {
-  address: { label: "中心地址", noun: "地址", max: 120, hint: "例如：台北市中山區某某路 1 號 3 樓" },
-  parking: { label: "停車資訊", noun: "停車資訊", max: 200, hint: "例如：大樓地下室 B1 停車場，每小時 40 元" },
-} as const;
+import { Tool } from "./center-parking-field";
 
 /**
- * 教育中心地址／停車資訊（編輯中心頁，與 EDM 同一個面板）：地址顯示在課表卡與中心頁；停車資訊（杜杜龍 2026-12-11）顯示在課表卡地址下方。
- * 留空儲存＝清除；兩個欄位分開存、互不影響（後端只改有帶的欄位）。
+ * 教育中心地址（編輯中心頁，與 EDM 同一個面板）：顯示在課表卡與中心頁；留空儲存＝清除。
+ * 杜杜龍 2026-12-11：和停車資訊一樣可以「貼上地圖網址」——名稱（地址文字）空著時自動抓網址裡的中文名稱，也可以自己改；
+ * 網址不顯示，只有「貼上網址」「清除網址」兩顆圖示鈕；有網址時課表卡的「導航」直接開這個網址，沒有就用地址文字搜尋。
  */
-export function CenterAddressField({ center, current, onSaved, field = "address" }: { center: string; current: string; onSaved: () => void; field?: keyof typeof FIELD }) {
-  const f = FIELD[field];
+export function CenterAddressField({ center, current, currentUrl = "", onSaved }: { center: string; current: string; currentUrl?: string; onSaved: () => void }) {
   const { c } = useTheme();
   const [draft, setDraft] = useState(current);
+  const [url, setUrl] = useState(currentUrl);
   const [busy, setBusy] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setDraft(current), [current]);
-  const save = async (address: string) => {
+  useEffect(() => setUrl(currentUrl), [currentUrl]);
+  const seq = useRef(0);
+  const autoName = (u: string) => {
+    const my = ++seq.current;
+    setFetching(true);
+    api<{ title: string | null }>("GET", `/admin/link-title?url=${encodeURIComponent(u)}`)
+      .then((r) => {
+        const t = (r.title ?? "").trim().slice(0, 120);
+        if (t && my === seq.current) setDraft((d) => (d.trim() ? d : t));
+      })
+      .catch(() => undefined)
+      .finally(() => my === seq.current && setFetching(false));
+  };
+  const pasteUrl = async () => {
+    setErr(null);
+    try {
+      const text = (await Clipboard.getStringAsync()).trim().slice(0, 300);
+      if (!/^https:\/\/\S+$/i.test(text)) return setErr("剪貼簿裡不是 https 開頭的網址，請先複製地圖連結");
+      setUrl(text);
+      if (!draft.trim()) autoName(text);
+    } catch {
+      setErr("無法讀取剪貼簿，請允許瀏覽器的貼上權限");
+    }
+  };
+  const save = async (address: string, addressUrl: string) => {
     setBusy(true);
     setErr(null);
     try {
-      await api("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { [field]: address });
+      await api("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { address, addressUrl });
       onSaved();
-      flashText(address.trim() ? `已更新${f.label}` : `已清除${f.label}`);
+      flashText(address.trim() || addressUrl ? "已更新中心地址" : "已清除中心地址");
     } catch (e) {
       setErr((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  const dirty = draft.trim() !== current || url !== currentUrl;
   return (
     <View style={{ gap: space.xs }}>
-      <AppText variant="callout">{f.label}</AppText>
+      <AppText variant="callout">中心地址</AppText>
       <TextInput
         value={draft}
-        onChangeText={(v) => setDraft(v.slice(0, f.max))}
-        placeholder={f.hint}
+        onChangeText={(v) => setDraft(v.slice(0, 120))}
+        placeholder={fetching ? "正在抓取網址的名稱…" : "例如：台北市中山區某某路 1 號 3 樓（可貼地圖網址自動帶入）"}
         placeholderTextColor={c.textMuted}
-        accessibilityLabel={f.label}
+        accessibilityLabel="中心地址"
         style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
       />
+      <View style={styles.tools}>
+        <AppText variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
+          {url ? "✓ 已貼上地圖網址（導航直接開它）" : "還沒有地圖網址（導航用地址文字搜尋）"}
+        </AppText>
+        <Tool icon="clipboard-outline" label="貼上地圖網址" active={!!url} onPress={() => void pasteUrl()} />
+        <Tool icon="close-circle-outline" label="清除地圖網址" disabled={!url} onPress={() => setUrl("")} />
+      </View>
       <View style={styles.row}>
-        <Button label={`儲存${f.noun}`} icon="checkmark-outline" loading={busy} disabled={busy || draft.trim() === current} onPress={() => save(draft)} />
-        {current ? <Button variant="ghost" label="清除" disabled={busy} onPress={() => save("")} /> : null}
+        <Button label="儲存地址" icon="checkmark-outline" loading={busy} disabled={busy || !dirty} onPress={() => save(draft, url)} />
+        {current || currentUrl ? <Button variant="ghost" label="清除" disabled={busy} onPress={() => save("", "")} /> : null}
       </View>
       {err ? (
         <AppText variant="caption" tone="danger">
@@ -61,5 +92,6 @@ export function CenterAddressField({ center, current, onSaved, field = "address"
 
 const styles = StyleSheet.create({
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
+  tools: { flexDirection: "row", alignItems: "center", gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
 });
