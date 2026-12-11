@@ -63,6 +63,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
   const [rowW, setRowW] = useState(0);
+  const [topH, setTopH] = useState(0); // 名字＋第二行那一塊的高度（職稱從這裡往下排）
   const [nameNat, setNameNat] = useState(0); // 名字在原本字級（25）時的實際寬度（看不見的量尺量出來）
   // 每一頁的資訊卡都一樣寬（杜杜龍 2026-12-10：首頁和「我」頁的獎銜一邊 2 行一邊 3 行）：首頁左右留白 12、其他頁 16，
   // 差 8 點就讓獎銜的折行判斷不同。資訊卡最寬＝螢幕寬扣掉標準留白（lay.gutter）、最多 560，不跟著外框變，哪一頁算出來都一樣。
@@ -201,36 +202,74 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       </View>
     );
   }
+  // 職稱可以排到獎章下方、一直寫到最右邊（杜杜龍 2026-12-11）：獎章改成浮在文字欄右上角，
+  // 名字、第二行照舊讓出獎章的寬度；職稱逐行排，某一行的高度還碰得到獎章「圖案本體」（透明背景不算）時讓出獎章寬度，
+  // 低於圖案底部的行就用整個文字欄的寬度（到螢幕右邊）。
+  const colW = rowW ? rowW - av - space.md : 0;
+  const reserve = member.rankBadge ? badgeColW + space.md : 0;
+  const bb = member.rankBadge ? badgeBox(member.rankBadgeArt) : null;
+  const badgeColH = bb ? Math.max(AVATAR, bb.h) : 0;
+  // 圖案在欄位裡上下置中；transform 縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 4 點安全距離。
+  const artBottom = bb ? badgeColH / 2 + (bb.h / 2) * scale * 1.1 + 4 : 0;
+  const titleLH = Math.round(titleFs * 1.35);
+  const titleRows = (() => {
+    if (!titleList.length || !colW || !topH) return null;
+    const rows: { text: string; w: number }[] = [];
+    let cur = "";
+    for (let i = 0; i < titleList.length; i++) {
+      const piece = titleList[i] + (i < titleList.length - 1 ? "、" : "");
+      const top = topH + 2 + rows.length * titleLH * k;
+      const avail = top < artBottom ? colW - reserve : colW;
+      if (cur && widthEm(cur + piece) * titleFs * k > avail - 2) {
+        rows.push({ text: cur, w: avail });
+        cur = piece;
+      } else cur += piece;
+    }
+    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k < artBottom ? colW - reserve : colW });
+    return rows;
+  })();
+  const titleBlock = titleRows ? (
+    <View accessibilityRole="text" accessibilityLabel={titleLine}>
+      {titleRows.map((r, i) => (
+        <AppText key={i} variant="caption" tone="muted" style={{ maxWidth: r.w, fontSize: titleFs, lineHeight: titleLH, letterSpacing: -0.2 }}>
+          {r.text}
+        </AppText>
+      ))}
+    </View>
+  ) : titleText ? (
+    <View style={{ paddingRight: reserve }}>{titleText}</View>
+  ) : null;
   return (
     <View style={[styles.who, rowMax ? { maxWidth: rowMax } : null]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {avatar}
-      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={styles.textCol}>
-        <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
-          {/* 名字＝本名、粗體、字級 25（杜杜龍 2026-12-10 指定），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
-          <AppText variant="callout" numberOfLines={1} ellipsizeMode="clip" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: nameFs, lineHeight: Math.max(RANK_BOX_H, Math.round(nameFs * 1.25)) }}>
-            {shownName}
-          </AppText>
-          {/* 獎銜框換到名字下一行時置中（杜杜龍 2026-12-10）。 */}
-          {rankOwnLine && rankTag ? <View style={{ width: "100%", alignItems: "center" }}>{rankTag}</View> : rankTag}
-        </View>
-        {/* 看不見的量尺：量名字在原本字級時的實際寬度，用來把名字縮到剛好塞滿一行。 */}
-        <View pointerEvents="none" aria-hidden style={styles.ruler}>
-          <View style={{ alignSelf: "flex-start" }} onLayout={(e) => setNameNat(Math.ceil(e.nativeEvent.layout.width))}>
-            <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", fontSize: NAME_FS, lineHeight: Math.round(NAME_FS * 1.25) }}>
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={[styles.textCol, { minHeight: badgeColH * scale }]}>
+        <View style={{ paddingRight: reserve, gap: 2 }} onLayout={(e) => setTopH(Math.ceil(e.nativeEvent.layout.height))}>
+          <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
+            {/* 名字＝本名、粗體、字級 25（杜杜龍 2026-12-10 指定），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
+            <AppText variant="callout" numberOfLines={1} ellipsizeMode="clip" style={{ flexShrink: 0, maxWidth: textW || undefined, fontWeight: "800", fontSize: nameFs, lineHeight: Math.max(RANK_BOX_H, Math.round(nameFs * 1.25)) }}>
               {shownName}
             </AppText>
+            {/* 獎銜框換到名字下一行時置中（杜杜龍 2026-12-10）。 */}
+            {rankOwnLine && rankTag ? <View style={{ width: "100%", alignItems: "center" }}>{rankTag}</View> : rankTag}
           </View>
+          {/* 看不見的量尺：量名字在原本字級時的實際寬度，用來把名字縮到剛好塞滿一行。 */}
+          <View pointerEvents="none" aria-hidden style={styles.ruler}>
+            <View style={{ alignSelf: "flex-start" }} onLayout={(e) => setNameNat(Math.ceil(e.nativeEvent.layout.width))}>
+              <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", fontSize: NAME_FS, lineHeight: Math.round(NAME_FS * 1.25) }}>
+                {shownName}
+              </AppText>
+            </View>
+          </View>
+          {infoText}
         </View>
-        {infoText}
-        {titleText}
+        {titleBlock}
+        {/* 獎章浮在文字欄右上角（杜杜龍 2026-12-07 預覽圖：最右邊）；點了和點名字一樣（編輯基本資料，杜杜龍 2026-12-10）。 */}
+        {member.rankBadge ? (
+          <View style={[styles.badge, { transform: [{ scale }] }]}>
+            <RankBadge url={member.rankBadge} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={AVATAR} />
+          </View>
+        ) : null}
       </Pressable>
-      {/* 獎章放在最右邊（杜杜龍 2026-12-07 預覽圖） */}
-      {/* 獎章區也算「名字區塊」：點了和點名字一樣（編輯基本資料，杜杜龍 2026-12-10）。 */}
-      {member.rankBadge ? (
-        <Pressable onPress={onPress} disabled={!onPress} accessibilityElementsHidden={!onPress} importantForAccessibility={onPress ? "auto" : "no-hide-descendants"} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : undefined} style={{ transform: [{ scale }] }}>
-          <RankBadge url={member.rankBadge} label={member.rankLabel} art={member.rankBadgeArt} layoutHeight={AVATAR} />
-        </Pressable>
-      ) : null}
       {avatarSheet}
     </View>
   );
@@ -240,7 +279,8 @@ const styles = StyleSheet.create({
   // 頭像＋文字＋獎章作為一組、整組置中（杜杜龍 2026-12-07），跟下方職務標籤同一條中線。
   // 頭像、文字、獎章都靠上對齊名字（杜杜龍 2026-12-11：原本上下置中，職稱多行時頭像和獎章會掉到中間）。
   who: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
-  textCol: { flexGrow: 0, flexShrink: 1, minWidth: 0, gap: 2, justifyContent: "center" },
+  textCol: { flex: 1, minWidth: 0, gap: 2 },
+  badge: { position: "absolute", right: 0, top: 0 },
   ruler: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
   rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
