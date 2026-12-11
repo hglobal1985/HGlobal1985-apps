@@ -21,6 +21,32 @@ function inScrolledList(target: unknown): boolean {
 }
 
 /**
+ * 網頁版手機鍵盤打開時的「看得到的範圍」（杜杜龍 2026-12-11 回報：點職稱打字，取消／儲存下面多出一大段空白）。
+ * Android Chrome 預設鍵盤只縮小「可視範圍」（visualViewport），整頁版面還是原本的高度，面板貼在整頁最下面就和鍵盤錯開；
+ * 這時把面板的背景層改成剛好等於可視範圍，面板就一定貼在鍵盤正上方。鍵盤沒開或瀏覽器會自己縮整頁時回 null（照原本排版）。
+ */
+function useVisibleArea(): { top: number; height: number } | null {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const update = () => {
+      const gap = window.innerHeight - vv.height - vv.offsetTop; // 可視範圍下面被鍵盤蓋住的高度
+      const next = gap > 80 || vv.offsetTop > 1 ? { top: Math.round(vv.offsetTop), height: Math.round(vv.height) } : null;
+      setArea((old) => (old?.top === next?.top && old?.height === next?.height ? old : next));
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, []);
+  return area;
+}
+
+/**
  * 底部彈出面板的外框（從螢幕下方向上滑出、背後半透明、點外面等於取消）。
  * 「確認視窗」「改播詢問」等所有從下方彈出的面板都用它，樣式與手勢只在這裡改一次。
  *
@@ -54,6 +80,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
   const expandRef = useRef(onExpand);
   expandRef.current = onExpand;
   const { height: winH } = useWindowDimensions();
+  const visible = useVisibleArea();
   // 大螢幕（平板、電腦）：面板不再整片滿版，置中、限制寬度（theme/layout.ts 的 sheetMax，杜杜龍 2026-11-18）。
   const { sheetMax } = useLayout();
   const [sheetH, setSheetH] = useState(0);
@@ -129,7 +156,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
     );
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, visible ? { position: "absolute", left: 0, right: 0, top: visible.top, height: visible.height, flex: undefined } : null]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="關閉" onPress={onClose} />
         <Animated.View
           onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height))}
