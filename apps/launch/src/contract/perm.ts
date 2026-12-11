@@ -80,6 +80,7 @@ export const PERM_PAGES: PermPage[] = [
   // Line儲存櫃（杜杜龍 2026-12-11）
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
   { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb", "app.lockerQuotaGb"] },
+  { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },
   // 人員與權限
   { route: "admin/assist", title: "協助窗口管理", kind: "locked", base: [], api: [], why: "這一頁在指定「誰可以代改哪些會員的資料」，牽涉會員個資，固定只有超級管理員可以使用。" },

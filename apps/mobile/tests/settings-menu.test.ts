@@ -35,7 +35,7 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
   assert.deepEqual(rv[0]!.items.map((i) => i.title), ["報名審核", "對帳", "報名與營收報表"]);
   const sup = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true, courseRights: { manageEditors: true } }, { isHelper: true, staff: true }));
   assert.equal(sup.length, 14); // 2026-12-11 新增「Line儲存櫃」一組
-  assert.equal(sup.flatMap((g) => g.items).length, 43, "（2026-12-11 再新增：Line儲存櫃的會員空間統計、Line儲存櫃設定，共 43 個）原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則、系列卡，共 42 個）");
+  assert.equal(sup.flatMap((g) => g.items).length, 44, "（2026-12-12 新增：Line儲存櫃規則，共 44 個；2026-12-11 再新增：Line儲存櫃的會員空間統計、Line儲存櫃設定，共 43 個）原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則、系列卡，共 42 個）");
   // 課表上傳進度：超級管理員與總部秘書看得到，會長看不到（杜杜龍 2026-12-08）
   const titlesOf = (m: Record<string, unknown>) => visibleGroups(who(m)).flatMap((g) => g.items).map((i) => i.title);
   assert.ok(titlesOf({ titles: ["總部秘書"] }).includes("課表上傳進度"));

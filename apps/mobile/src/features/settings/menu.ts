@@ -94,6 +94,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/locker-stats", "會員空間統計", "空間統計", "pie-chart-outline", "每位會員的 Line儲存櫃用了多少空間、各類型幾個，點一下跳到他的儲存櫃；LINE 收訊狀態", sup, "Line LINE 儲存櫃 空間 容量 統計 會員 收訊 webhook"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "誰可以擁有儲存櫃、照片與影片的畫質壓縮、單檔與每人空間上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 獎銜"),
+      item("admin/locker-rules", "Line儲存櫃規則", "規則總覽", "document-text-outline", "彙整 Line儲存櫃所有規則：誰可以用、綁定、LINE 收什麼、重複檔案、回覆方式、網址、預覽卡片、瀏覽權限，只能看", sup, "Line LINE 儲存櫃 規則 回覆 綁定 重複 網址 會員編號"),
     ],
   },
   {
