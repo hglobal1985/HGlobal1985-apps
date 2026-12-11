@@ -6,6 +6,9 @@ import { useSyncExternalStore } from "react";
  */
 export const TITLE_ROTATE_MS = 1000;
 
+/** 人名比對用的鍵（和後端 `nameKey` 同一套：去掉所有空白、轉小寫）：統計人數、人物頁篩選都用它，同一個人不會因空白或大小寫被算成兩位。 */
+export const personKey = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, "").toLowerCase();
+
 /** 把「A、B，C」這種多職稱文字拆成一個一個（去掉重複與空白）。 */
 export const splitTitles = (s: string | null | undefined): string[] => [...new Set((s ?? "").split(/[、,，]+/).map((x) => x.trim()).filter(Boolean))];
 

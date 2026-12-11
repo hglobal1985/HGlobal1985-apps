@@ -45,7 +45,7 @@ import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordi
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { type CourseViewMode } from "./view-toggle";
 import { PeopleGrid, type PeopleFilter } from "./people-grid";
-import { splitTitles } from "@/lib/rotate";
+import { personKey, splitTitles } from "@/lib/rotate";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { canWatchCourse } from "./lock-reason";
 import { suggestTerms, type SearchLesson } from "./course-search";
@@ -354,13 +354,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       const isTitle = rankSel.startsWith(TITLE_PICK);
       const want = isTitle ? rankSel.slice(TITLE_PICK.length) : rankSel;
       const names = new Set<string>();
-      for (const l of searchData.data?.lessons ?? []) for (const x of [{ name: l.sharer, rank: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? []).map((e) => ({ name: e.name, rank: e.rankName, title: e.title }))]) if (x.name?.trim() && (isTitle ? splitTitles(x.title).includes(want) : (x.rank ?? "").trim() === want)) names.add(x.name.trim());
+      for (const l of searchData.data?.lessons ?? []) for (const x of [{ name: l.sharer, rank: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? []).map((e) => ({ name: e.name, rank: e.rankName, title: e.title }))]) if (personKey(x.name) && (isTitle ? splitTitles(x.title).includes(want) : (x.rank ?? "").trim() === want)) names.add(personKey(x.name));
       return isTitle ? { title: want, names, loading: !searchData.data } : { rank: want, names, loading: !searchData.data };
     }
     if (!selCats.length && !brandSel) return null;
     const ids = new Set(courses.filter(inCategory).map((x) => x.id));
     const names = new Set<string>();
-    for (const l of searchData.data?.lessons ?? []) if (ids.has(l.courseId)) for (const n of [l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)]) if (n?.trim()) names.add(n.trim());
+    for (const l of searchData.data?.lessons ?? []) if (ids.has(l.courseId)) for (const n of [l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)]) if (personKey(n)) names.add(personKey(n));
     return { names, loading: !searchData.data };
   }, [mode, rankSel, selCats, brandSel, courses, searchData.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // 中心卡右下角的數字與排序（杜杜龍 2026-12-09，取代 2026-11-16 只算課程教材數）：該中心「所有內容」都算——
