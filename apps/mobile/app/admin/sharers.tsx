@@ -3,12 +3,14 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
 import { api } from "@/api/client";
-import { confirmAsk } from "@/features/confirm";
+import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { type SharerRow } from "@/features/sharers/bind-row";
 import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { PeopleMigrateCard } from "@/features/sharers/people-migrate";
+import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { BottomSheet } from "@/ui/bottom-sheet";
@@ -69,7 +71,8 @@ export default function SharersScreen() {
   const unique = shown.filter((s) => s.candidates.length === 1);
   const confirmAll = async () => {
     if (!unique.length || busy) return;
-    if (!(await confirmAsk("全部確認", `把 ${unique.length} 位「只有一位同名會員」的分享者一次綁定？請先確認名單沒有同名不同人。`, "全部綁定"))) return;
+    // 在人名簿上的人綁定後不能復原（串接指令 2026-12-11.7）：一律打字輸入 ok。
+    if (!(await confirmDanger("全部確認", `把 ${unique.length} 位「只有一位同名會員」的分享者一次綁定？請先確認名單沒有同名不同人。\n在人名簿上的人綁定後不能復原（併進會員帳號，以會員中心的資料為準）。`, "全部綁定"))) return;
     setBusy(true);
     let ok = 0;
     for (const s of unique) {
@@ -115,6 +118,7 @@ export default function SharersScreen() {
       <AppText variant="callout" tone="muted">
         綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的上台」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
       </AppText>
+      {isSuperAdmin(member) ? <PeopleMigrateCard /> : null}
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
         {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱或本名與分享者名字完全相同的會員）。</AppText> : null}
@@ -225,8 +229,8 @@ function SharerRenameSheet({ row, all, onClose, onDone }: { row: SharerRow; all:
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ lessons: number }>("POST", "/admin/sharers/rename", { from: row.name, to });
-      flashText(`已改名，${r.lessons} 堂教材一起更新`);
+      const r = await api<{ lessons: number; note?: string }>("POST", "/admin/sharers/rename", { from: row.name, to });
+      flashText(`已改名，${r.lessons} 堂教材一起更新${r.note ? `（${r.note}）` : ""}`); // note：人名簿那邊沒能一起改的說明（串接指令 2026-12-11.7）
       onDone();
       onClose();
     } catch (e) {

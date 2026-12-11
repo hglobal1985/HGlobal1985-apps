@@ -17,6 +17,7 @@ export * from "./central-member.ts";
 export * from "./central-staff.ts";
 export * from "./central-profile.ts";
 export * from "./central-lookups.ts";
+export * from "./central-people.ts";
 export * from "./central-assist.ts";
 
 /** 前台錯誤統計 → 中央（生態系統功能 3；只送種類、頁面路徑、次數；版本號對應 apps/mobile/app.json）。 */
@@ -228,7 +229,7 @@ export function forgetMember(sub: string): void {
 // ---------- 中央新標準（2026-11-12.10）：webhook 驗簽、服務金鑰查信箱、版本回報 ----------
 
 /** 這份程式採用的中央串接指令版本，以及已做到的平台標準（least_scope 由杜杜龍在中央後台勾選，不在程式內宣稱）。 */
-export const INTEGRATED_VERSION = "2026-12-11.6";
+export const INTEGRATED_VERSION = "2026-12-11.7";
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "snapshot_reconcile", "in_app_delete"];
 export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 

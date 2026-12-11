@@ -108,7 +108,7 @@ export default function CouplesAdminScreen() {
 function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onUnbind: () => void }) {
   const { c: col } = useTheme();
   // 清單標題用中央回的 label（各自維持獎銜時名字後面括弧獎銜）；名字旁顯示「顯示為○○」。
-  const who = (p: Couple["a"]) => `${p.name}${p.memberId ? "（會員）" : ""}${p.short && p.short !== p.name ? `，顯示為「${p.short}」` : ""}`;
+  const who = (p: Couple["a"]) => `${p.name}${p.memberId ? "（會員）" : p.personId ? "（人名簿）" : ""}${p.short && p.short !== p.name ? `，顯示為「${p.short}」` : ""}`;
   return (
     <View style={[styles.row, { borderColor: col.border, backgroundColor: col.surface }]}>
       <Pressable onPress={onEdit} style={styles.main} accessibilityRole="button" accessibilityLabel={`修改 ${c.label}`}>
@@ -126,7 +126,7 @@ function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onU
 type Mode = "shared" | "separate";
 function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
   // 兩個名字欄一律用中央的名字關聯詞（串接指令 2026-12-11.4）：選會員就帶 member_id，手動改字就取消連結。
-  const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null });
+  const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null, personId: couple?.[k].personId ?? null });
   const [a, setA] = useState<CoupleSide>(init("a"));
   const [b, setB] = useState<CoupleSide>(init("b"));
   // 兩人各自的顯示名稱（2026-12-11.5，可不填＝用名字）。
@@ -140,7 +140,7 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
   const [error, setError] = useState<string | null>(null);
   // 兩人獎銜不同（409 award_mismatch）：讓超級管理員選一個再重送。
   const [mismatch, setMismatch] = useState<CoupleAwardMismatch | null>(null);
-  const changed = (k: "a" | "b", v: CoupleSide) => v.name !== (couple?.[k].name ?? "") || v.memberId !== (couple?.[k].memberId ?? null);
+  const changed = (k: "a" | "b", v: CoupleSide) => v.name !== (couple?.[k].name ?? "") || v.memberId !== (couple?.[k].memberId ?? null) || (v.personId ?? null) !== (couple?.[k].personId ?? null);
   const shortChanged = (k: "a" | "b") => short[k].trim() !== (couple?.[k].short ?? "");
   const rankChanged = (k: "a" | "b") => rank[k] !== (couple?.[k].rank ?? "");
   const awardChanged = award !== (couple?.rank ?? "");
@@ -158,7 +158,8 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
   // 修改時：已連帳號的那一位名字鎖住（顯示名稱、獎銜仍可改）；還沒連的那一位可以改名字，或從關聯詞選會員（PATCH 帶 member_id 連上帳號）。
   const patchOf = (k: "a" | "b", v: CoupleSide) => {
     if (!couple || couple[k].memberId || !changed(k, v)) return {};
-    return v.memberId ? { [`${k}MemberId`]: v.memberId } : { [`${k}Name`]: v.name };
+    // 人名簿上的人（2026-12-11.7）：名字＋person_id 一起送。
+    return v.memberId ? { [`${k}MemberId`]: v.memberId } : { [`${k}Name`]: v.name, ...(v.personId ? { [`${k}PersonId`]: v.personId } : {}) };
   };
 
   const save = async (pickedAward?: string) => {
@@ -182,8 +183,8 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
             ...(sendAward ? { award: sendAward } : {}),
           })
         : await api<CoupleSaveResult>("POST", "/assist/couples", {
-            a: { name: a.name.trim(), ...(a.memberId ? { memberId: a.memberId } : {}), ...(short.a.trim() ? { short: short.a.trim() } : {}), ...(mode === "separate" && rank.a ? { rank: rank.a } : {}) },
-            b: { name: b.name.trim(), ...(b.memberId ? { memberId: b.memberId } : {}), ...(short.b.trim() ? { short: short.b.trim() } : {}), ...(mode === "separate" && rank.b ? { rank: rank.b } : {}) },
+            a: { name: a.name.trim(), ...(a.memberId ? { memberId: a.memberId } : a.personId ? { personId: a.personId } : {}), ...(short.a.trim() ? { short: short.a.trim() } : {}), ...(mode === "separate" && rank.a ? { rank: rank.a } : {}) },
+            b: { name: b.name.trim(), ...(b.memberId ? { memberId: b.memberId } : b.personId ? { personId: b.personId } : {}), ...(short.b.trim() ? { short: short.b.trim() } : {}), ...(mode === "separate" && rank.b ? { rank: rank.b } : {}) },
             first,
             rankMode: mode,
             ...(sendAward ? { award: sendAward } : {}),

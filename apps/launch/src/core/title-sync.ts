@@ -3,11 +3,15 @@
  * - 來源：教材的第一位分享者職稱（lessons.sharer_title）＋其他分享者的職稱（lessons.extra_sharers 的 title）；「、」「,」隔開的拆成多個。
  * - 只「加進去」、不刪：基本資料原本有的職稱全部保留，教材上有、資料裡沒有的才補在後面（最多 20 個，中央上限）。
  * - 已綁定會員：寫中央 job_title（超級管理員用自己的 Token；別人走協助窗口代改，自己走 /v1/me/profile）；先讀最新的再合併，不用快取，免得蓋掉剛改的。
- * - 沒綁定的非會員：寫行動大學的預設基本資料 sharer_defaults.title（中央做好非會員資料後再搬過去，見 docs/central-request-guest-sharer-profile.md）。
+ * - 沒綁定的非會員（串接指令 2026-12-11.7）：寫中央「非會員人名簿」的 job_title（先讀最新的再合併；人名簿還沒有這個人就新增）。
+ *   只有中央的超級管理員本人能寫，而且要等一次性搬家做完（搬家時已經把教材上的職稱一起帶過去）；其他人存教材時先跳過，等超級管理員下次整批同步。
+ *   不再寫本地 sharer_defaults。
  */
 import type { Ctx } from "./base.ts";
 import { parseExtraSharers } from "./library.ts";
-import { nameKey, parseSharerDefaults } from "./sharers.ts";
+import { nameKey, rememberPerson, sharerDefaultsOf } from "./sharers.ts";
+import { peopleMigration, personBody } from "./people-registry.ts";
+import { peopleCall } from "../central.ts";
 import { assistCall, centralWriteField, forgetMember, toAssistMember } from "../central.ts";
 import { profileDoc } from "../central-member.ts";
 
@@ -38,14 +42,14 @@ export async function manualTitles(ctx: Ctx, keys?: Set<string>): Promise<Map<st
   return out;
 }
 
-export type TitleSyncResult = { guests: number; members: number; failed: number; skippedMembers: number };
+export type TitleSyncResult = { guests: number; members: number; failed: number; skippedMembers: number; /** 非會員：不是超級管理員、或還沒搬家到人名簿，這次先不寫。 */ skippedGuests: number };
 
 /**
  * 彙整（names 給了就只處理這幾位，教材存檔後用；不給＝全站）。
  * 會員的部分只有登入者是中央的超級管理員才做（要用他的 Token）；其他人存教材時只更新非會員的預設資料，會員的等超級管理員下次整批同步。
  */
 export async function syncSharerTitles(ctx: Ctx, names?: string[]): Promise<TitleSyncResult> {
-  const res: TitleSyncResult = { guests: 0, members: 0, failed: 0, skippedMembers: 0 };
+  const res: TitleSyncResult = { guests: 0, members: 0, failed: 0, skippedMembers: 0, skippedGuests: 0 };
   const want = names ? new Set(names.map((n) => nameKey(n.trim())).filter(Boolean)) : undefined;
   if (want && !want.size) return res;
   const titles = await manualTitles(ctx, want);
@@ -53,31 +57,32 @@ export async function syncSharerTitles(ctx: Ctx, names?: string[]): Promise<Titl
   const links = (await ctx.db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results;
   const subOf = new Map(links.map((l) => [l.name_key, l.member_sub]));
 
-  // 非會員：合併進 sharer_defaults.title。
+  // 非會員：合併進人名簿的 job_title（串接指令 2026-12-11.7）。
+  const s = ctx.session;
+  const writer = s && s.kind === "central" && s.roles.includes("super_admin") ? s : null;
   const guestKeys = [...titles.keys()].filter((k) => !subOf.has(k));
-  if (guestKeys.length) {
-    const rows = new Map((await ctx.db.prepare("SELECT name_key, data FROM sharer_defaults").all<{ name_key: string; data: string }>()).results.map((r) => [r.name_key, r.data]));
+  if (guestKeys.length && (!writer || !(await peopleMigration(ctx)))) res.skippedGuests = guestKeys.length;
+  else if (guestKeys.length && writer) {
+    const cur = await sharerDefaultsOf(ctx.db, ctx.env, guestKeys.map((k) => titles.get(k)!.name), true);
     const stmts = [];
     for (const k of guestKeys) {
-      const raw = rows.get(k);
-      const d = parseSharerDefaults(raw);
-      const m = mergeTitles(splitTitles(d.title), titles.get(k)!.titles);
-      if (!m.changed) continue;
-      let data: Record<string, unknown> = {};
+      const t = titles.get(k)!;
+      const d = cur.get(k);
+      const m = mergeTitles(splitTitles(d?.title ?? ""), t.titles);
+      if (!m.changed && d?.personId) continue;
       try {
-        data = JSON.parse(raw || "{}") as Record<string, unknown>;
+        const r = d?.personId
+          ? await peopleCall(writer.token, `/${encodeURIComponent(d.personId)}`, { method: "PUT", body: JSON.stringify({ job_title: m.list }) })
+          : await peopleCall(writer.token, "", { method: "POST", body: JSON.stringify(personBody(t.name, d, { titles: m.list })) });
+        if (r.status < 200 || r.status >= 300) throw new Error(String(r.status));
+        const id = d?.personId ?? (typeof r.body?.person_id === "string" ? r.body.person_id : typeof (r.body?.person as { person_id?: unknown } | undefined)?.person_id === "string" ? ((r.body!.person as { person_id: string }).person_id) : null);
+        if (id) stmts.push(rememberPerson(ctx.db, t.name, id));
+        res.guests++;
       } catch {
-        data = {};
+        res.failed++;
       }
-      data.title = m.list.join("、").slice(0, 200);
-      stmts.push(
-        ctx.db
-          .prepare("INSERT INTO sharer_defaults (name_key, data, updated_by, updated_at) VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(name_key) DO UPDATE SET data = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-          .bind(k, JSON.stringify(data), "title-sync"),
-      );
     }
-    if (stmts.length) await ctx.db.batch(stmts);
-    res.guests = stmts.length;
+    for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
   }
 
   // 已綁定會員：同一位會員可能綁了好幾個名字，職稱合在一起。
@@ -88,29 +93,28 @@ export async function syncSharerTitles(ctx: Ctx, names?: string[]): Promise<Titl
     bySub.set(sub, mergeTitles(bySub.get(sub) ?? [], e.titles).list);
   }
   if (!bySub.size) return res;
-  const s = ctx.session;
-  if (!s || s.kind !== "central" || !s.roles.includes("super_admin")) {
+  if (!writer) {
     res.skippedMembers = bySub.size;
     return res;
   }
   for (const [sub, add] of bySub) {
     try {
-      if (sub === s.sub) {
+      if (sub === writer.sub) {
         // 自己：協助窗口不能改自己，走 /v1/me/profile（先清快取讀最新的）。
         forgetMember(sub);
-        const v = (await profileDoc(sub, s.token))?.fields?.job_title?.value;
+        const v = (await profileDoc(sub, writer.token))?.fields?.job_title?.value;
         const cur = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : typeof v === "string" ? splitTitles(v) : [];
         const m = mergeTitles(cur, add);
         if (!m.changed) continue;
-        const w = await centralWriteField(s.token, "job_title", m.list.join("、"));
+        const w = await centralWriteField(writer.token, "job_title", m.list.join("、"));
         if (!w.ok) throw new Error(w.message);
       } else {
-        const r = await assistCall(s.token, `members/${encodeURIComponent(sub)}/profile`);
+        const r = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`);
         const mem = r.status === 200 && r.body ? toAssistMember(r.body) : null;
         if (!mem) throw new Error(`讀不到會員資料（${r.status}）`);
         const m = mergeTitles(mem.jobTitle, add);
         if (!m.changed) continue;
-        const w = await assistCall(s.token, `members/${encodeURIComponent(sub)}/profile`, { method: "PUT", body: JSON.stringify({ job_title: m.list }) });
+        const w = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`, { method: "PUT", body: JSON.stringify({ job_title: m.list }) });
         if (w.status !== 200) throw new Error(`會員中心不接受（${w.status}）`);
       }
       forgetMember(sub);

@@ -143,7 +143,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
       const q = (ctx.url.searchParams.get("q") ?? "").trim().slice(0, 30);
-      return sharerNameHints(ctx.db, q);
+      return sharerNameHints(ctx.db, ctx.env, q);
     },
   ],
   [

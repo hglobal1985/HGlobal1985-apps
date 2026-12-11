@@ -683,8 +683,3 @@ export function couplePartner(display: string, myNames: string[]): string | null
   return rest.length === 1 ? rest[0]! : null;
 }
 
-/** 上台者預設資料的上手欄位套用夫妻規則：上手白金、上手鑽石「強制」換成夫妻 display；會後會「不強制」，只有填的是夫妻寫法（含 &）才換成目前的 display。 */
-export async function applyCoupleRules<T extends { plat: string; diam: string; amg: string }>(secret: string | undefined, v: T): Promise<T> {
-  const [plat, diam, amg] = await Promise.all([resolveCouple(secret, v.plat), resolveCouple(secret, v.diam), v.amg.includes("&") ? resolveCouple(secret, v.amg) : Promise.resolve(null)]);
-  return { ...v, plat: plat ?? v.plat, diam: diam ?? v.diam, amg: amg ?? v.amg };
-}
