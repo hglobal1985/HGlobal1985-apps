@@ -564,7 +564,12 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
             autoFocus={autoFocus}
             maxLength={500}
             onScroll={(e) => setScrollY(e.nativeEvent.contentOffset?.y ?? 0)}
-            onContentSizeChange={(e) => setH(Math.max(INPUT_MIN, Math.min(noSend ? 260 : 140, Math.ceil(e.nativeEvent.contentSize.height) + 2)))}
+            onContentSizeChange={(e) => {
+              // 杜杜龍 2026-12-11：網頁版量到的高度永遠 ≥ 目前高度，若每次都「＋2」設回去會一路長高、
+              // 拉動視窗時連鎖重繪超過上限而當機（React 錯誤 185）。差 2 以內視為沒變。
+              const next = Math.max(INPUT_MIN, Math.min(noSend ? 260 : 140, Math.ceil(e.nativeEvent.contentSize.height) + 2));
+              setH((cur) => (Math.abs(next - cur) <= 2 ? cur : next));
+            }}
             style={[styles.input, typo.callout, { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: h, color: c.text, borderColor: c.border, backgroundColor: c.background }, overlay ? ({ color: "transparent", caretColor: c.text, backgroundColor: "transparent" } as object) : null]}
           />
         </View>

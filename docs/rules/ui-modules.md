@@ -158,3 +158,8 @@
 - 杜杜龍回報：課程頁「列表」展開「音檔」，切到「附件」卻是收起。原因：當初只做了「列表↔縮圖」同步，「附件」分頁（`DownloadList`）自己另外判斷要不要收起，沒有接上。
 - 課程頁：「列表」「附件」共用同一份展開狀態 `foldTrack`（`app/course/[id].tsx` 的 `pickLayout`，`DownloadList` 收 `foldInit`／`foldTrack`）；「縮圖」一次只能展開一個，照原本規則換算；瀏覽↔編輯切換也照同一份。
 - 其他頁：`useAutoFold(mustOpen, init, share)`（`features/courses/auto-fold.ts`）第三個參數 `share`＝共用名稱，同名的清單共用一份展開狀態（例如中心頁、系列頁、至尊模式的「列表」「附件」用 `center:課程編號們`）。**新增任何「同一批區塊、不同分頁」的清單一律傳 share，不可自己另記一份。**
+
+## 量高度的回呼不可以在同一輪連鎖改狀態（杜杜龍 2026-12-11，拉動網頁版視窗當機）
+- 原因：留言框（`comment-board.tsx`）在 `onContentSizeChange` 把高度「＋2」設回去；網頁版文字框每次重繪都重新量，量到的高度永遠 ≥ 目前高度，於是一路長高，拉動視窗觸發重繪時超過 React 50 次更新上限而顯示「這個畫面暫時出了點問題」（錯誤 185）。
+- 規則：`onContentSizeChange`／`onLayout` 裡改狀態，一定要①用函式寫法比對舊值、差距很小（≤2px）就不改；或②像 `useScrollTop`（`packages/ui/src/ui/scroll-top.tsx`）一樣延後、合併成一次再判斷。不可把量到的值加減後直接設回會影響同一個量測的樣式。
+- 查前台當機：錯誤會記在 Cloudflare `learn` Worker 的記錄（訊息「client error」，含網址與堆疊），用 Workers observability 查。
