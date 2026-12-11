@@ -107,6 +107,8 @@ export type {
   StaffRole,
   StaffSearch,
   AssistGroup,
+  Couple,
+  CouplesPage,
   AssistGroupsPage,
   AssistGroupType,
   AssistHelper,

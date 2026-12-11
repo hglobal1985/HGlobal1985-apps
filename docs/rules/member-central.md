@@ -379,7 +379,12 @@
 - **教材上的上台者名字也顯示真實姓名**（杜杜龍 2026-12-10 同意）：`autoSharerInfo` 對非會員回 `legal`；課程詳情、中心頁重播、搜尋索引的教材都多帶 `sharerShown`（額外上台者帶 `shown`）。前台 `sharerList`／`sharerLine`／`SharerLine` 顯示它，「認識他」連結與編輯畫面仍用教材存的 `sharer`；搜尋真實姓名也找得到。教材資料本身不改。
 
 
-## 夫妻管理（杜杜龍 2026-12-11，等中央完成）
+## 夫妻管理（杜杜龍 2026-12-11；串接指令 2026-12-11.2 已完成，檢查清單 69）
 - 需求：設定頁新增「夫妻管理」（超級管理員），可綁定、解除、換夫妻名字先後順序、自訂顯示簡稱；夫妻成員可以是還沒註冊的人（只有名字）；中央「兩個相同會員編號 → 詢問綁定夫妻」的那種也要在這頁看得到、能管理。
 - 顯示規則：上手白金、上手鑽石**強制**存成夫妻二人「甲&乙」（或簡稱）；會後會小組白金領導人**不強制**，可選單人或夫妻二人。
 - 杜杜龍決定**夫妻資料存在中央**、行動大學只做管理頁。給中央的指令：`docs/central-request-couples.md`。中央回報新版本後：照實際網址做設定頁「夫妻管理」（登記進 `features/settings/menu.ts` 與權限總表 `PERM_PAGES`、上一頁要攔、解除用 `confirmSheet`），關聯詞照 field-definitions 的夫妻模式呼叫，不寫死；再升 `INTEGRATED_VERSION`。中央還沒做好之前不要在行動大學另建一份夫妻資料。
+- **已完成（2026-12-11.2）**：
+  - 設定頁「夫妻管理」`app/admin/couples.tsx`（人員與權限組、只限超級管理員 `canUseSuperPage`、`PERM_PAGES` 為 locked）：搜尋、載入更多、綁定一對（`EditSheet`，上一頁會詢問）、修改名字（已註冊會員的名字鎖住，要本人到會員中心改）、誰在前、簡稱；解除用 `confirmDanger`（打字 ok），中央回 `unbound: true` 時提示相關會員資料已改回單人。
+  - 後端轉接 `routes/assist.ts` 的 `/assist/couples`（GET／POST／PATCH／DELETE，用會員 Token 呼叫中央 `/v1/eligibility/assist/couples`）；中央錯誤（already_in_couple、duplicate_display、display_too_long、same_person、404）由 `coupleDeny` 轉成中文。
+  - 關聯詞：`centralSuggest` 依 field-definitions 的 `couple_mode` 帶 `&couple=`（`coupleModeOf`），不寫死。儲存後畫面一律用中央回傳的值，App 不自己把名字轉成夫妻。
+  - 行動大學自己存的上手名字（非會員上台者預設資料 `sharer_defaults`）讀寫時用服務 Token `GET /v1/couples/resolve?name=` 轉換（`applyCoupleRules`：plat、diam 強制；amg 只有本來就是兩人時才轉），結果快取 10 分鐘。顯示會員的上手照舊用 members/lookup。

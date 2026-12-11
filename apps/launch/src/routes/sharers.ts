@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, applyCoupleRules, staffSearch, mayManageStaff } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -540,6 +540,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         vals.rank = results.find((x) => x.r && rankMap.has(x.r))?.r ?? "";
         vals.title = results.find((x) => x.t.trim())?.t.trim() ?? "";
       }
+      vals = await applyCoupleRules(ctx.env.CENTRAL_SERVICE_SECRET, vals); // 舊的單人上手名字顯示成目前的夫妻 display
       return { name, vals, rankOptions: [...rankMap.values()].filter((r) => r.order > 0 && r.order < 1000000).map((r) => ({ value: r.code, label: r.name })) };
     },
   ],
@@ -553,8 +554,10 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!name) fail(400, "invalid_input", "請指定上台者");
       const k = nameKey(name);
       if (await ctx.db.prepare("SELECT 1 FROM sharer_links WHERE name_key = ?").bind(k).first()) fail(409, "sharer_linked", "這位上台者已經綁定會員，請改用代填會員資料");
-      const v = parseSharerDefaults(JSON.stringify(b.vals ?? {}));
+      let v = parseSharerDefaults(JSON.stringify(b.vals ?? {}));
       for (const key of SHARER_DEFAULT_KEYS) v[key] = v[key].trim();
+      // 夫妻規則（串接指令 2026-12-11.2）：上手白金／鑽石強制存夫妻 display，會後會只有填夫妻寫法才換成目前的 display。
+      v = await applyCoupleRules(ctx.env.CENTRAL_SERVICE_SECRET, v);
       // 獎銜必須是獎銜表裡的代碼（或「無」）；中心必須在會員中心的中心清單裡（資料正本規則）。
       if (v.rank && v.rank !== "none" && !(await ranks(ctx.db)).has(v.rank)) fail(400, "invalid_input", "獎銜不在獎銜清單裡");
       if (v.center && v.center !== "無") await assertCentralCenters(ctx, [v.center]);
@@ -563,7 +566,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("INSERT INTO sharer_defaults (name_key, data, updated_by) VALUES (?1, ?2, ?3) ON CONFLICT(name_key) DO UPDATE SET data = ?2, updated_by = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(k, JSON.stringify(v), s.sub),
         audit(ctx.db, s.sub, "sharer.defaults", "sharer", k),
       ]);
-      return { ok: true };
+      return { ok: true, vals: v }; // 存好的值（可能已換成夫妻 display），畫面用它更新
     },
   ],
   [

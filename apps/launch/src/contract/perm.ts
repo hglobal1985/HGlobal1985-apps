@@ -80,6 +80,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },
   // 人員與權限
   { route: "admin/assist", title: "協助窗口管理", kind: "locked", base: [], api: [], why: "這一頁在指定「誰可以代改哪些會員的資料」，牽涉會員個資，固定只有超級管理員可以使用。" },
+  { route: "admin/couples", title: "夫妻管理", kind: "locked", base: [], api: [], why: "夫妻名單存在會員中心，會影響所有會員的上手顯示，固定只有超級管理員可以改。" },
   { route: "admin/staff-roles", title: "會員職務指派", kind: "locked", base: [], api: [], why: "誰可以指派職務是由會員中心決定的，行動大學不另外分配。" },
   { route: "admin/editors", title: "小編管理", kind: "scoped", base: STAFF_BASE, api: ["/admin/editors*"] },
   // 課程的「審核窗口」面板也會讀審核群組清單，所以只把「修改」算成這一頁專用。
