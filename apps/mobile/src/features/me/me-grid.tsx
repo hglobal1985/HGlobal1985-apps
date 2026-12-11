@@ -48,7 +48,7 @@ export function MeGrid({ tiles, value, onChange, cols, trailing }: { tiles: MeTi
                 })}
               >
                 <Icon name={t.icon} size={28} color={c.accentText} />
-                                {/* 名稱最多兩行、不顯示數量（杜杜龍 2026-12-11：「Line儲存櫃」不可變成「Line儲…」）。 */}
+                {/* 名稱最多兩行、不顯示數量（杜杜龍 2026-12-11：「Line儲存櫃」不可變成「Line儲…」）。 */}
                 <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
                   {t.label}
                 </AppText>
