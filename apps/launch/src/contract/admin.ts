@@ -76,5 +76,8 @@ export { UPGRADING_MSG, UPGRADING_TITLE, UPGRADING_HINT, OFFLINE_MSG, isUpgradin
 
 /** 夫妻名單（中央，串接指令 2026-12-11.2，三、21；管理頁「夫妻管理」）。display＝實際顯示的文字（有簡稱用簡稱，否則「排前面&排後面」）。 */
 export type CouplePerson = { name: string; memberId: string | null };
-export type Couple = { id: string; a: CouplePerson; b: CouplePerson; first: "a" | "b"; shortName: string | null; display: string; source: "member_number" | "manual"; updatedAt: string | null };
+export type Couple = { id: string; a: CouplePerson; b: CouplePerson; first: "a" | "b"; shortName: string | null; display: string; source: "member_number" | "manual"; updatedAt: string | null; /** 夫妻共同的獎銜（中央回傳）。 */ rank: string | null; rankLabel: string | null };
+/** 新增夫妻或連結會員時兩人獎銜不同（中央 409 award_mismatch）：讓超級管理員選一個再帶 award 重送。 */
+export type CoupleAwardMismatch = { members: { memberId: string; rank: string | null; rankLabel: string }[]; coupleRank: string | null; coupleRankLabel: string | null };
+export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false; awardMismatch: CoupleAwardMismatch };
 export type CouplesPage = { items: Couple[]; next: string | null };

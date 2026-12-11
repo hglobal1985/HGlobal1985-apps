@@ -93,7 +93,10 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         const raw = [evx.fields, evx.changed_fields, evx.keys, evx.changed].flat().filter((x): x is string => typeof x === "string");
         await audit(ctx.db, "central", "webhook.profile_changed", "member", ev.member_id, Object.keys(evx).join(",").slice(0, 200) + "|" + raw.join(",").slice(0, 200)).run().catch(() => undefined);
         const hit = raw.map((k) => k.replace(/^amway\./, "")).filter((k) => k in REVIEW_FIELD_LABEL);
-        if (hit.length) await notifyReviewResult(ctx.db, ev.member_id, [...new Set(hit.map((k) => REVIEW_FIELD_LABEL[k]!))].join("、")).catch(() => undefined);
+        // 夫妻獎銜同步（串接指令 2026-12-11.3）：被連帶改到獎銜的配偶，通知標題寫「獎銜已與配偶同步」，不寫成申請結果。
+        const why = [evx.reason, evx.cause, (evx.detail as { reason?: unknown } | undefined)?.reason].find((x) => typeof x === "string");
+        if (why === "couple_sync" && hit.includes("rank")) await notify(ctx.db, { sub: ev.member_id }, "apply", "獎銜已與配偶同步", "夫妻的獎銜一律相同，配偶的獎銜改了，您的也一起更新", "/settings").run().catch(() => undefined);
+        else if (hit.length) await notifyReviewResult(ctx.db, ev.member_id, [...new Set(hit.map((k) => REVIEW_FIELD_LABEL[k]!))].join("、")).catch(() => undefined);
       } else if (ev.type === "eco.alert" && typeof ev.member_id === "string") {
         // 網站巡檢警報（串接指令 2026-11-27.8）：中央對每位超級管理員送一則；這裡發站內通知，手機推播由背景推播流程送出。
         const d = (ev as { detail?: { name?: unknown; alert?: unknown; note?: unknown } }).detail;

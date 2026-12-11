@@ -94,7 +94,7 @@ export async function centralSetBadgeSet(sub: string, token: string, set: string
 }
 
 export type AmwayFieldView = { value: string; pending: string | null; status: string };
-export type CentralProfileView = { /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
+export type CentralProfileView = { /** 夫妻獎銜同步（2026-12-11.3）：配偶 id 或名字，沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
 /** 加入日期（串接指令 2026-12-07.3，type "date"）：值是 "YYYY-MM-DD"；格式不對（或中央以後換成沒見過的格式）一律當空白，不讓畫面壞掉。 */
 const isoDate = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 function dateField(x: { value?: unknown; pending_value?: unknown; status?: string } | undefined): AmwayFieldView {
@@ -156,12 +156,12 @@ export function jobTitleList(v: string | null): string[] {
 export async function centralProfileView(sub: string, token: string): Promise<CentralProfileView | null> {
   const [p, a0, opts, hw, defs] = await Promise.all([profileDoc(sub, token), amwayMe(sub, token), rankOptionList(token), hglobalCenterWords(token).catch(() => undefined), fieldDefinitions(token).catch(() => undefined)]);
   const amgLabel = fieldLabelOf(defs, "after_meeting_group");
-  const a = a0 as { enabled?: boolean; hglobal?: boolean; hglobal_systems?: string[]; fields?: Record<string, { value?: unknown; pending_value?: unknown; status?: string }> } | undefined;
+  const a = a0 as { award_synced_with?: unknown; enabled?: boolean; hglobal?: boolean; hglobal_systems?: string[]; fields?: Record<string, { value?: unknown; pending_value?: unknown; status?: string }> } | undefined;
   if (!p || !a) return null;
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), jobTitle: jobTitleText(p.fields?.job_title?.value), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { awardSyncedWith: typeof a.award_synced_with === "string" && a.award_synced_with ? a.award_synced_with : null, ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), jobTitle: jobTitleText(p.fields?.job_title?.value), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /**
@@ -204,14 +204,22 @@ export async function centralSetAvatar(token: string, body: ArrayBuffer | null):
   }
 }
 
+/** 夫妻獎銜同步（串接指令 2026-12-11.3）：寫入回應的 updated_members（含配偶）全部清掉記憶體快取，畫面重讀時拿到中央最新的值；App 不自己推算。 */
+export function forgetUpdated(v: unknown): string[] {
+  const ids = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x).slice(0, 20) : [];
+  for (const id of ids) for (const k of [...memo.keys()]) if (k.includes(`:${id}`)) memo.delete(k);
+  return ids;
+}
+
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
 export async function centralWriteField(token: string, key: "job_title" | "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", value: string | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
   const path = key === "legal_name" || key === "display_name" || key === "job_title" ? `/v1/me/profile/fields/${key}` : `/v1/me/amway/fields/${key}`;
   // 職稱是多項標籤（中央 job_title 為文字陣列）：面板的一個字串拆成陣列再送；空白＝清空（空陣列）。
   const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value: key === "job_title" ? jobTitleList(value) : value }) });
   if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
-  const b = (await res.json().catch(() => null)) as { status?: string; error?: { message?: string; details?: { reason?: string } } } | null;
+  const b = (await res.json().catch(() => null)) as { status?: string; updated_members?: unknown; error?: { message?: string; details?: { reason?: string } } } | null;
   if (!res.ok) return { ok: false, status: res.status === 403 ? 403 : res.status === 422 ? 422 : 502, message: b?.error?.message ?? "會員中心拒絕了這次修改", reason: b?.error?.details?.reason };
+  forgetUpdated(b?.updated_members);
   return { ok: true, status: b?.status ?? null };
 }
 

@@ -66,7 +66,7 @@ export type NoticeCategory = "review" | "subscribe" | "comment" | "achievement" 
 export type HomeworkNotices = { available: boolean; origin: string; notices: { id: string; title: string; body: string; link: string; read: boolean; createdAt: string }[] };
 
 /** 中央的一筆「獎銜、中心」新申請（只即時顯示，不保存）。 */
-export type CentralReview = { id: string; /** 申請人（只在審核者本人開啟時即時讀取，不保存）。 */ member_id?: string; display_name: string | null; /** 申請人本名與上手（中央即時提供，不保存；讀不到就沒有）。 */ legal_name?: string | null; upline_platinum?: string | null; upline_diamond?: string | null; field_key: string; field_label: string; center: string | null; current_value: unknown; requested_value: unknown; created_at: string };
+export type CentralReview = { id: string; /** 申請人（只在審核者本人開啟時即時讀取，不保存）。 */ member_id?: string; display_name: string | null; /** 申請人本名與上手（中央即時提供，不保存；讀不到就沒有）。 */ legal_name?: string | null; upline_platinum?: string | null; upline_diamond?: string | null; field_key: string; field_label: string; /** 夫妻獎銜同步（2026-12-11.3）：有值＝通過後夫妻二人同步生效。 */ award_synced_with?: string | null; center: string | null; current_value: unknown; requested_value: unknown; created_at: string };
 /** available＝false：這位會員沒有審核權限、或中央暫時不可用（畫面直接不顯示審核區）。 */
 /** App 內指派職務（杜杜龍 2026-11-21，中央串接指令 2026-11-21.1）：職務選項一律用中央回傳的 assignable_roles，不寫死。 */
 export type CoverMediaKind = "center" | "series" | "course";

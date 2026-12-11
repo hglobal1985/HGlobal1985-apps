@@ -42,6 +42,7 @@ export function toAssistMember(o: Record<string, unknown>): AssistMember | null 
     joinDate: str(o.join_date),
     jobTitle: Array.isArray(jt) ? jt.filter((x): x is string => typeof x === "string" && !!x) : typeof jt === "string" && jt ? [jt] : [],
     roles: roleLabels(o.roles),
+    awardSyncedWith: str(o.award_synced_with) || null,
   };
 }
 

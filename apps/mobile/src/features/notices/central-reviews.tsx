@@ -83,6 +83,7 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
             <AppText variant="headline">
               {applicantLabel(r.legal_name, r.display_name) || "會員"}　申請{r.field_label}
             </AppText>
+            {r.award_synced_with ? <AppText variant="caption" style={{ fontWeight: "800" }}>夫妻二人同步：通過後配偶的獎銜也會一起改成同一個</AppText> : null}
             <AppText variant="body">
               {show(r, r.current_value)} → <AppText variant="body" style={{ fontWeight: "800" }}>{show(r, r.requested_value)}</AppText>
             </AppText>
