@@ -75,11 +75,12 @@ export const LIST_COVER_COLORS: { hex: string; to: string; name: string }[] = [
 export { UPGRADING_MSG, UPGRADING_TITLE, UPGRADING_HINT, OFFLINE_MSG, isUpgradingMessage, networkFailMessage } from "../../../../packages/server-shared/src/upgrading.ts";
 
 /** 夫妻名單（中央，串接指令 2026-12-11.2，三、21；管理頁「夫妻管理」）。display＝實際顯示的文字（有簡稱用簡稱，否則「排前面&排後面」）。 */
-export type CouplePerson = { name: string; memberId: string | null };
-export type Couple = { id: string; a: CouplePerson; b: CouplePerson; first: "a" | "b"; shortName: string | null; display: string; source: "member_number" | "manual"; updatedAt: string | null; /** 夫妻共同的獎銜（中央回傳）。 */ rank: string | null; rankLabel: string | null };
+/** short＝這個人在夫妻裡的顯示名稱（null＝用名字；2026-12-11.5）；rank／rankLabel＝各自維持獎銜時這個人的獎銜（2026-12-11.6）。 */
+export type CouplePerson = { name: string; memberId: string | null; short: string | null; rank: string | null; rankLabel: string | null };
+export type Couple = { id: string; a: CouplePerson; b: CouplePerson; first: "a" | "b"; shortName: string | null; display: string; source: "member_number" | "manual"; updatedAt: string | null; /** 夫妻共同的獎銜（中央回傳）。 */ rank: string | null; rankLabel: string | null; /** shared＝夫妻共用獎銜；separate＝各自維持（2026-12-11.6）。 */ rankMode: "shared" | "separate"; /** 要顯示的文字：共用＝display；各自維持＝名字後面括弧獎銜（中央組好，App 不自己組）。 */ label: string };
 /** 新增夫妻或連結會員時兩人獎銜不同（中央 409 award_mismatch）：讓超級管理員選一個再帶 award 重送。 */
 export type CoupleAwardMismatch = { members: { memberId: string; rank: string | null; rankLabel: string }[]; coupleRank: string | null; coupleRankLabel: string | null };
 /** 夫妻名字關聯詞的一列（中央 GET /v1/eligibility/assist/couples/people，串接指令 2026-12-11.4）：member＝已註冊會員；guest＝未註冊（夫妻名單上的或各 App 的上台者）。couple 有值＝已經在某對夫妻裡（顯示文字）。 */
 export type CouplePeopleItem = { name: string; memberId: string | null; kind: "member" | "guest"; source: string; sourceLabel: string; rankLabel: string; center: string; avatarUrl: string | null; note: string; couple: string | null };
 export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false; awardMismatch: CoupleAwardMismatch };
-export type CouplesPage = { items: Couple[]; next: string | null };
+export type CouplesPage = { items: Couple[]; next: string | null; /** 獎銜下拉的選項（中央 field-definitions 的 rank.options）。 */ rankOptions: { value: string; label: string }[] };

@@ -253,10 +253,10 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       if (q) qs.set("q", q);
       const cursor = clip(sp.get("cursor"), 300);
       if (cursor) qs.set("cursor", cursor);
-      const r = await assistCall(s.token, `assist/couples?${qs}`);
+      const [r, ranks] = await Promise.all([assistCall(s.token, `assist/couples?${qs}`), rankOptionList(s.token).catch(() => [])]);
       if (r.status !== 200 || !r.body) return coupleDeny(r);
       const rows = Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [];
-      return { items: rows.map(toCouple).filter((x): x is Couple => !!x), next: typeof r.body.next_cursor === "string" && r.body.next_cursor ? r.body.next_cursor : null };
+      return { items: rows.map(toCouple).filter((x): x is Couple => !!x), next: typeof r.body.next_cursor === "string" && r.body.next_cursor ? r.body.next_cursor : null, rankOptions: ranks.filter((o) => o.value !== "none") };
     },
   ],
   [
@@ -301,16 +301,22 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples$/,
     async (ctx) => {
       const s = central(ctx);
-      const b = await readJson<{ a?: unknown; b?: unknown; first?: unknown; shortName?: unknown; award?: unknown }>(ctx.req);
+      const b = await readJson<{ a?: unknown; b?: unknown; first?: unknown; rankMode?: unknown; award?: unknown }>(ctx.req);
       const person = (x: unknown, who: string) => {
-        const o = (x ?? {}) as { name?: unknown; memberId?: unknown };
+        const o = (x ?? {}) as { name?: unknown; memberId?: unknown; short?: unknown; rank?: unknown };
         const name = typeof o.name === "string" ? o.name.trim() : "";
         const memberId = typeof o.memberId === "string" && o.memberId.trim() ? o.memberId.trim() : undefined;
         if (!name && !memberId) return fail(422, "invalid_field", `請填寫${who}的名字`);
         if ([...name].length > 50) return fail(422, "invalid_field", `${who}的名字最多 50 個字`);
-        return { ...(name ? { name } : {}), ...(memberId ? { member_id: memberId } : {}) };
+        const short = typeof o.short === "string" ? o.short.trim() : "";
+        if ([...short].length > 50) return fail(422, "invalid_field", `${who}的顯示名稱最多 50 個字`);
+        // 各自維持獎銜時才帶 rank（獎銜代碼；null＝沒有）；共用時一律不送（中央會回 shared_mode）。
+        const rank = b.rankMode === "separate" && (o.rank === null || (typeof o.rank === "string" && /^[\w.-]{1,40}$/.test(o.rank))) ? { rank: o.rank } : {};
+        return { ...(name ? { name } : {}), ...(memberId ? { member_id: memberId } : {}), ...(short ? { short } : {}), ...rank };
       };
-      const body = { a: person(b.a, "第一位"), b: person(b.b, "第二位"), first: b.first === "b" ? "b" : "a", ...(typeof b.shortName === "string" && b.shortName.trim() ? { short_name: b.shortName.trim().slice(0, 50) } : {}), ...awardOf(b.award) };
+      // 2026-12-11.5 起兩人各自的顯示名稱（a.short／b.short），不再送整對的簡稱；2026-12-11.6 新增時一定要選共用或各自維持獎銜。
+      if (b.rankMode !== "shared" && b.rankMode !== "separate") return fail(422, "rank_mode_required", "請先選「共用獎銜」或「各自維持獎銜」");
+      const body = { a: person(b.a, "第一位"), b: person(b.b, "第二位"), first: b.first === "b" ? "b" : "a", rank_mode: b.rankMode, ...(b.rankMode === "shared" ? awardOf(b.award) : {}) };
       const r = await assistCall(s.token, "assist/couples", { method: "POST", body: JSON.stringify(body) });
       const mm = awardMismatch(r);
       if (mm) return mm;
@@ -324,15 +330,26 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     /^\/assist\/couples\/([^/]+)$/,
     async (ctx, m) => {
       const s = central(ctx);
-      const b = await readJson<{ first?: unknown; shortName?: unknown; aName?: unknown; bName?: unknown; aMemberId?: unknown; bMemberId?: unknown; award?: unknown }>(ctx.req);
+      const b = await readJson<{ first?: unknown; aName?: unknown; bName?: unknown; aShort?: unknown; bShort?: unknown; aRank?: unknown; bRank?: unknown; aMemberId?: unknown; bMemberId?: unknown; rankMode?: unknown; award?: unknown }>(ctx.req);
       const out: Record<string, unknown> = {};
       if (b.first === "a" || b.first === "b") out.first = b.first;
-      if (b.shortName === null || typeof b.shortName === "string") out.short_name = typeof b.shortName === "string" && b.shortName.trim() ? b.shortName.trim().slice(0, 50) : null;
+      // 舊的整對「簡稱」不再使用（2026-12-11.5）：儲存時一律送 null，改用兩人各自的顯示名稱。
+      out.short_name = null;
+      if (b.rankMode === "shared" || b.rankMode === "separate") out.rank_mode = b.rankMode;
       for (const [k, v] of [["a", b.aName], ["b", b.bName]] as const)
         if (typeof v === "string") {
           if (!v.trim() || [...v.trim()].length > 50) return fail(422, "invalid_field", "名字不可空白，最多 50 個字");
           out[k] = { name: v.trim() };
         }
+      // 兩人各自的顯示名稱（null 或空白＝改回名字）與各自維持時的獎銜（只送改過的；null＝沒有獎銜）。
+      for (const [k, v] of [["a", b.aShort], ["b", b.bShort]] as const)
+        if (v === null || typeof v === "string") {
+          const sv = typeof v === "string" ? v.trim() : "";
+          if ([...sv].length > 50) return fail(422, "invalid_field", "顯示名稱最多 50 個字");
+          out[k] = { ...((out[k] as object) ?? {}), short: sv || null };
+        }
+      for (const [k, v] of [["a", b.aRank], ["b", b.bRank]] as const)
+        if (v === null || (typeof v === "string" && /^[\w.-]{1,40}$/.test(v))) out[k] = { ...((out[k] as object) ?? {}), rank: v };
       // 配偶之後才註冊（2026-12-11.3）：把會員連結到還沒有帳號的那一方；名字沒給就用會員的顯示名稱。
       for (const [k, v] of [["a", b.aMemberId], ["b", b.bMemberId]] as const)
         if (typeof v === "string" && /^[\w.-]{1,80}$/.test(v)) out[k] = { ...((out[k] as object) ?? {}), member_id: v };
@@ -360,12 +377,13 @@ export const assistRoutes: [string, RegExp, Handler][] = [
 
 /** 中央夫妻資料 → 前端格式（缺必要欄位回 null）。 */
 function toCouple(x: Record<string, unknown>): Couple | null {
+  const t = (v: unknown) => (typeof v === "string" && v ? v : null);
   const p = (v: unknown): CouplePerson => {
-    const o = (v ?? {}) as { name?: unknown; member_id?: unknown };
-    return { name: typeof o.name === "string" ? o.name : "", memberId: typeof o.member_id === "string" && o.member_id ? o.member_id : null };
+    const o = (v ?? {}) as { name?: unknown; member_id?: unknown; short?: unknown; rank?: unknown; rank_label?: unknown };
+    return { name: typeof o.name === "string" ? o.name : "", memberId: t(o.member_id), short: t(o.short), rank: t(o.rank), rankLabel: t(o.rank_label) ?? t(o.rank) };
   };
   if (typeof x.couple_id !== "string" || typeof x.display !== "string") return null;
-  return { id: x.couple_id, a: p(x.a), b: p(x.b), first: x.first === "b" ? "b" : "a", shortName: typeof x.short_name === "string" && x.short_name ? x.short_name : null, display: x.display, source: x.source === "member_number" ? "member_number" : "manual", updatedAt: typeof x.updated_at === "string" ? x.updated_at : null, rank: typeof x.rank === "string" && x.rank ? x.rank : null, rankLabel: typeof x.rank_label === "string" && x.rank_label ? x.rank_label : typeof x.rank === "string" && x.rank ? x.rank : null };
+  return { id: x.couple_id, a: p(x.a), b: p(x.b), first: x.first === "b" ? "b" : "a", shortName: typeof x.short_name === "string" && x.short_name ? x.short_name : null, display: x.display, source: x.source === "member_number" ? "member_number" : "manual", updatedAt: typeof x.updated_at === "string" ? x.updated_at : null, rank: t(x.rank), rankLabel: t(x.rank_label) ?? t(x.rank), rankMode: x.rank_mode === "separate" ? "separate" : "shared", label: t(x.label) ?? x.display };
 }
 /** 兩人獎銜不同（409 award_mismatch，串接指令 2026-12-11.3）：轉成畫面要的格式，讓超級管理員選一個再帶 award 重送。 */
 function awardMismatch(r: AssistResult): CoupleSaveResult | null {
@@ -384,9 +402,12 @@ function coupleDeny(r: AssistResult): never {
   if (r.status === 409 && e.code === "already_in_couple") return fail(409, "already_in_couple", `${who}已經在另一對夫妻裡，請先到那一對解除`);
   if (r.status === 409 && e.code === "duplicate_display") return fail(409, "duplicate_display", "顯示文字和另一對夫妻相同，請改簡稱或名字");
   if (r.status === 422) {
-    if (e.reason === "display_too_long") return fail(422, "display_too_long", "兩人名字合起來超過 50 個字，請填「簡稱」");
+    if (e.reason === "display_too_long") return fail(422, "display_too_long", "兩人的顯示名稱合起來超過 50 個字，請把其中一位的「顯示名稱」改短");
     if (e.code === "already_linked" || e.reason === "already_linked") return fail(422, "already_linked", "這一方已經連結會員");
     if (d.field_key === "award") return fail(422, "invalid_field", "選的獎銜不在會員中心的清單內，請重新選擇");
+    if (e.code === "shared_mode" || e.reason === "shared_mode") return fail(422, "shared_mode", "夫妻共用獎銜時，請用「共同獎銜」設定，不能各自設定");
+    if (d.field_key === "a.short" || d.field_key === "b.short") return fail(422, "invalid_field", `${d.field_key === "a.short" ? "第一位" : "第二位"}的顯示名稱不正確（最多 50 個字）`);
+    if (d.field_key === "a.rank" || d.field_key === "b.rank") return fail(422, "invalid_field", `${d.field_key === "a.rank" ? "第一位" : "第二位"}的獎銜不在會員中心的清單內`);
     if (e.reason === "same_person") return fail(422, "same_person", "兩位是同一個人，請重新選擇");
     const fk = typeof d.field_key === "string" ? d.field_key : "";
     return fail(422, "invalid_field", fk.startsWith("a.") ? "第一位的名字不正確（不可空白，最多 50 個字）" : fk.startsWith("b.") ? "第二位的名字不正確（不可空白，最多 50 個字）" : e.message || "會員中心不接受這些內容");
