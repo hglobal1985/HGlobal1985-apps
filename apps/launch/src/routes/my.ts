@@ -9,6 +9,25 @@ import { syncRanks, type LibRow, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, 
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
+  // 「我」頁的快捷按鈕（杜杜龍 2026-12-11）：選了哪 4 個存在雲端，所有裝置同步。沒設定過回空陣列（畫面用預設）。
+  ["GET", /^\/me\/quick$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const row = await ctx.db.prepare("SELECT me_quick FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ me_quick: string }>().catch(() => null);
+    let keys: unknown = [];
+    try {
+      keys = row?.me_quick ? JSON.parse(row.me_quick) : [];
+    } catch {
+      keys = [];
+    }
+    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [] };
+  }],
+  ["PUT", /^\/me\/quick$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const b = await readJson<{ keys?: unknown }>(ctx.req);
+    const keys = [...new Set((Array.isArray(b.keys) ? b.keys : []).filter((x): x is string => typeof x === "string" && /^[a-z]{2,20}$/.test(x)))].slice(0, 4);
+    await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_quick) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_quick = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, JSON.stringify(keys)).run();
+    return { keys };
+  }],
   // ----- 加入我的清單 -----
   ["GET", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/api/client";
 import { Platform } from "react-native";
 import { AppText, Button, Check } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
@@ -8,7 +9,7 @@ import type { MeTile, MeTileKey } from "./me-grid";
 /**
  * 「我」頁的快捷按鈕（杜杜龍 2026-12-11）：頁面只顯示 4 個快捷按鈕，其他格子收在「其他功能」裡；
  * 要放哪 4 個可以自己選（依勾選的先後排順序）。預設依序＝學習中、報名紀錄、我的清單、Line儲存櫃。
- * 選擇只記在這支裝置（localStorage，和設定頁的「常用」一樣不上傳）；沒有的功能（例如 App 版沒有報名紀錄）自動由後面的遞補。
+ * 選擇存在雲端、所有裝置同步（這支裝置另外記一份，開頁面時先用它畫、不會閃）；沒有的功能（例如 App 版沒有報名紀錄）自動由後面的遞補。
  */
 export const QUICK_MAX = 4;
 const DEFAULT: MeTileKey[] = ["learning", "orders", "lists", "locker"];
@@ -34,10 +35,21 @@ function save(v: MeTileKey[]): void {
   }
 }
 
-/** 記住選了哪幾個（放在頁面最上面呼叫；頁面還沒登入、還沒算出格子前也可以先呼叫）。 */
-export function useQuickPicked(): [MeTileKey[], (v: MeTileKey[]) => void] {
+/**
+ * 記住選了哪幾個（放在頁面最上面呼叫）。**存在雲端、所有裝置同步**（杜杜龍 2026-12-11，`GET/PUT /me/quick`）：
+ * 先用這支裝置上次記的畫出來（不閃），伺服器的回來後以伺服器為準；改了立刻存雲端。
+ */
+export function useQuickPicked(on: boolean): [MeTileKey[], (v: MeTileKey[]) => void] {
   const [picked, setPicked] = useState<MeTileKey[]>(load);
-  return [picked, (v) => (save(v), setPicked(v))];
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    api<{ keys: string[] }>("GET", "/me/quick").then((r) => {
+      if (alive && r.keys.length) (save(r.keys as MeTileKey[]), setPicked(r.keys as MeTileKey[]));
+    }, () => undefined);
+    return () => void (alive = false);
+  }, [on]);
+  return [picked, (v) => (save(v), setPicked(v), void api("PUT", "/me/quick", { keys: v }).catch(() => flashText("沒有存到雲端，請再試一次")))];
 }
 /** 把所有格子分成「快捷」與「其他」：選的裡面現在有的，不足 4 個就依預設順序、再依原本順序遞補。 */
 export function splitQuick(tiles: MeTile[], picked: MeTileKey[]): { quick: MeTile[]; rest: MeTile[]; keys: MeTileKey[] } {
@@ -57,7 +69,7 @@ export function QuickPickSheet({ tiles, keys, onChange, onClose }: { tiles: MeTi
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">自訂快捷按鈕</AppText>
       <AppText variant="caption" tone="muted">
-        最多選 {QUICK_MAX} 個，依勾選的先後排順序；沒選到的收在「其他功能」裡。只記在這支裝置。預設＝學習中、報名紀錄、我的清單、Line儲存櫃。
+        最多選 {QUICK_MAX} 個，依勾選的先後排順序；沒選到的收在「其他功能」裡。會同步到你的所有裝置。預設＝學習中、報名紀錄、我的清單、Line儲存櫃。
       </AppText>
       <SheetScroll>
         {tiles.map((t) => (

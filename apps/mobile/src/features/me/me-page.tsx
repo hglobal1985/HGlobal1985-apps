@@ -13,7 +13,7 @@ import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { AppText, GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
+import { GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
 import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
@@ -39,7 +39,7 @@ export function MePage() {
   const { c } = useTheme();
   const [more, setMore] = useState<boolean | null>(null);
   const [pick, setPick] = useState(false);
-  const [picked, setPicked] = useQuickPicked();
+  const [picked, setPicked] = useQuickPicked(!!member);
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
   const people = useApi<MyPeople>(member ? `/people?sub=${encodeURIComponent(member.sub)}` : null);
@@ -87,23 +87,23 @@ export function MePage() {
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
-      <MeGrid tiles={q.quick} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} />
-      {q.rest.length ? (
-        <View style={styles.moreRow}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} onPress={() => setMore(!restOpen)} style={[styles.moreBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
-            <AppText variant="callout" style={{ fontWeight: "700" }}>
-              其他功能（{q.rest.length}）
-            </AppText>
-            <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.moreBtn, { flexGrow: 0, flexShrink: 0, flexBasis: "auto", borderColor: c.border, backgroundColor: c.surface }]}>
-            <Icon name="options-outline" size={20} color={c.accentText} />
-            <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
-              自訂
-            </AppText>
-          </Pressable>
-        </View>
-      ) : null}
+      {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝展開其他功能、下＝自訂快捷按鈕（杜杜龍 2026-12-11）。 */}
+      <MeGrid
+        tiles={q.quick}
+        value={cur}
+        cols={cols}
+        onChange={(k) => router.setParams({ tab: k })}
+        trailing={
+          <View style={styles.side}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
+              <Icon name={restOpen ? "chevron-up" : "apps-outline"} size={18} color={c.accentText} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
+              <Icon name="options-outline" size={18} color={c.accentText} />
+            </Pressable>
+          </View>
+        }
+      />
       {restOpen && q.rest.length ? <MeGrid tiles={q.rest} value={cur} cols={cols} onChange={(k) => router.setParams({ tab: k })} /> : null}
       {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
       {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
@@ -126,7 +126,7 @@ export function MePage() {
 
 const styles = StyleSheet.create({
   head: { alignItems: "center", gap: space.xs },
-  moreRow: { flexDirection: "row", gap: space.sm },
-  moreBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, minHeight: 48, paddingHorizontal: space.md, borderWidth: 1, borderRadius: 12 },
+  side: { width: 34, gap: space.xs },
+  sideBtn: { flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
 });
