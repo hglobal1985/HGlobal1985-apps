@@ -235,6 +235,20 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   // ---------- 資料夾 ----------
   [
+    "GET",
+    /^\/locker\/folders$/,
+    async (ctx) => {
+      // 這個儲存櫃的全部資料夾（搬檔案時選目的地用）。
+      const owner = str(ctx.url.searchParams.get("owner"), 80);
+      const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
+      const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
+      if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
+      const folders = await foldersOf(ctx.db, owner);
+      const counts = await folderCounts(ctx.db, owner, folders);
+      return { folders: folders.map((f) => toFolder(f, counts)) };
+    },
+  ],
+  [
     "POST",
     /^\/locker\/folders$/,
     async (ctx) => {
@@ -410,7 +424,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return { ok: true };
       }
       const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
-      const type = (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      // 類型由網址帶（網頁上傳的標頭固定是 application/octet-stream）；video/mp4;codecs=… 只取前面。
+      const type = (q.get("type") || ctx.req.headers.get("content-type") || "").split(";")[0]!.trim().toLowerCase();
       if (!/^video\/(mp4|webm)$/.test(type)) fail(400, "invalid_request", "壓縮後的影片要是 MP4 或 WebM");
       const data = await ctx.req.arrayBuffer();
       if (!data.byteLength) fail(400, "invalid_request", "沒有檔案內容");

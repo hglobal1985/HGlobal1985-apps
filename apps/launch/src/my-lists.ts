@@ -18,7 +18,8 @@ const fail = (status: number, code: string, message: string): never => {
   throw new ListError(status, code, message);
 };
 
-export const LIST_ITEM_KINDS = ["course", "lesson", "series", "center", "recipe", "person"] as const;
+/** locker＝Line儲存櫃裡的一個檔案（ref＝檔案編號，點了開 /f/編號；杜杜龍 2026-12-11）。 */
+export const LIST_ITEM_KINDS = ["course", "lesson", "series", "center", "recipe", "person", "locker"] as const;
 export type ListItemKind = (typeof LIST_ITEM_KINDS)[number];
 export const LIST_ITEM_MAX = 100;
 const NAME_MAX = 30;
@@ -158,6 +159,11 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
     ? await db.prepare(`SELECT r.id, r.title, r.status, c.name AS cat, (SELECT m.r2_key FROM cover_media m WHERE m.owner_kind = 'course' AND m.owner_key = 'rcp:' || r.id AND m.kind = 'image' ORDER BY m.position LIMIT 1) AS thumb FROM recipes r LEFT JOIN recipe_categories c ON c.id = r.category_id WHERE r.id IN (${mk(recipeIds.length)})`).bind(...recipeIds).all<RC>()
     : { results: [] as RC[] };
   const rMap = new Map(recipes.results.map((r) => [r.id, r]));
+  // Line儲存櫃的檔案（杜杜龍 2026-12-11）：名稱＋「誰的儲存櫃」；檔案被刪了顯示已下架。封面不放（檔案網址要驗證權限）。
+  const lockerIds = results.filter((r) => r.kind === "locker").map((r) => r.ref);
+  type LK = { id: string; name: string; kind: string; owner_name: string | null };
+  const lockerRows = lockerIds.length ? await db.prepare(`SELECT i.id, i.name, i.kind, l.owner_name FROM locker_items i LEFT JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.id IN (${mk(lockerIds.length)})`).bind(...lockerIds).all<LK>().catch(() => ({ results: [] as LK[] })) : { results: [] as LK[] };
+  const kMap = new Map(lockerRows.results.map((r) => [r.id, r]));
   const [courses, lessons] = await Promise.all([
     courseIds.length ? db.prepare(`SELECT id, title, status, cover_key, edm_key, art_version FROM courses WHERE id IN (${mk(courseIds.length)})`).bind(...courseIds).all<C>() : Promise.resolve({ results: [] as C[] }),
     lessonIds.length ? db.prepare(`SELECT id, title, course_id, kind, cover_key, frame_key, art_version FROM lessons WHERE id IN (${mk(lessonIds.length)})`).bind(...lessonIds).all<L>() : Promise.resolve({ results: [] as L[] }),
@@ -180,6 +186,11 @@ export async function resolveItems(db: D1Database, listId: string): Promise<List
       return { ...r, title: x?.title || "已下架的內容", subtitle: x?.cat ?? "", coverUrl: pub(x?.thumb ?? null, 0), missing: !x || x.status !== "published" };
     }
     if (r.kind === "person") return { ...r, title: r.ref2 || r.ref, subtitle: "", coverUrl: null, missing: false };
+    if (r.kind === "locker") {
+      const x = kMap.get(r.ref);
+      const kindLabel: Record<string, string> = { image: "照片", video: "影片", link: "連結", file: "檔案" };
+      return { ...r, title: x?.name || "已下架的內容", subtitle: x ? `${x.owner_name ?? ""}的 Line儲存櫃・${kindLabel[x.kind] ?? "檔案"}` : "", coverUrl: null, missing: !x };
+    }
     return { ...r, title: r.ref, subtitle: "", coverUrl: null, missing: false };
   });
 }

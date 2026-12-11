@@ -1,7 +1,9 @@
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { router, useLocalSearchParams } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
-import type { Achievement, LibraryMine, Order } from "@/api/client";
+import { LOCKER_NAME, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
+import { LockerAddFab } from "@/features/locker/locker-fab";
+import { LockerPanel } from "@/features/locker/locker-panel";
 import { centerTitle } from "@/features/format";
 import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
@@ -38,6 +40,7 @@ export function MePage() {
   const lists = useApi<{ quota: { used: number } }>(member && isWeb && features.myLists ? "/my-lists" : null);
   const lib = useApi<LibraryMine>(member && isWeb && features.library ? "/library/mine" : null);
   const ach = useApi<Achievement[]>(member && (features.achievements || features.library) ? "/me/achievements" : null);
+  const locker = useApi<LockerMine>(member ? "/locker/mine" : null);
   if (!ready) return <Screen><LoadingView /></Screen>;
   if (!member)
     return (
@@ -57,10 +60,13 @@ export function MePage() {
     features.meFinished && { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data && learning.idx.ready ? learning.counts.doneLessons : undefined, "堂") },
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") }, // 個人上台的數量＝上台的教材堂數，和課程頁「我的上台」標題數字一樣（杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
+    // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
+    { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
   ].filter((t): t is MeTile => !!t);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
-  const cols = lay.size === "compact" ? (bigLayout ? 3 : 4) : 8;
+  const cols = lay.size === "compact" ? (bigLayout ? 3 : 4) : Math.max(8, tiles.length); // 平板以上：全部排成一列
   return (
+    <View style={{ flex: 1 }}>
     <Screen wide>
       {gate.element}
       <View style={styles.head}>
@@ -82,7 +88,11 @@ export function MePage() {
       {cur === "finished" ? <FinishedPanel l={learning} /> : null}
       {cur === "stage" ? <StagePanel p={people} /> : null}
       {cur === "badges" ? <AchievementsPanel /> : null}
+      {cur === "locker" ? <LockerPanel /> : null}
     </Screen>
+    {/* Line儲存櫃的右下角綠色＋（上傳、新增連結、新增資料夾）：打開儲存櫃而且可以編輯時才出現。 */}
+    {cur === "locker" ? <LockerAddFab /> : null}
+    </View>
   );
 }
 

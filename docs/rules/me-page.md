@@ -48,3 +48,4 @@
 - 本人照片來源：`GET /my/sharer-names` 回傳 `{ names, photos }`，`photos`＝本人綁定的所有分享者人物照。
 - **輪播排除 Google 帳號預設的大頭照**（怕不是人像）；會員自己在行動大學換過的頭像（`avatarChanged`／`avatar_set_at`）才放進輪播第一張。認識他頁（`/people`）同樣規則：有人物照時不顯示 Google 預設頭像。
 - 沒有任何人物照的會員維持原本的單一頭像。
+- **宮格多一格「Line儲存櫃」（杜杜龍 2026-12-11）**：排在最後（成就後面），網址 `?tab=locker`；內容＝`features/locker/locker-panel.tsx`（LINE 綁定＋儲存櫃），規則見 `docs/rules/line-locker.md`。手機一列 4 格所以多一列；平板以上所有格子排成一列（`cols = Math.max(8, 格子數)`）。
