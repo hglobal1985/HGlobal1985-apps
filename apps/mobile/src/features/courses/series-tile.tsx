@@ -55,15 +55,20 @@ export function TopFill({ uri, w, h, viewY = 0, fillBlur = false }: { uri: strin
  * 卡片封面的挑選與繪製（唯一來源，杜杜龍 2026-11-24 永久指示：至尊模式的封面一律與超派模式一致）。
  * flat＝中心頁／單門課（用課程自己的 EDM）；inSeries＝系列卡（用系列封面）。
  */
-export function tileCoverOf(rep: CourseSummary, flat: boolean, inSeries: boolean) {
+/** 系列有自己設定的封面（裁切封面或 EDM）：首頁的系列卡不論裡面幾張卡，一律用系列封面（杜杜龍 2026-12-11：只有一張卡的系列換了封面前台沒更新）。 */
+const seriesArtOf = (rep: CourseSummary, flat: boolean, inSeries: boolean) => inSeries || (!flat && !!rep.series && !!(rep.seriesCoverUrl || rep.seriesEdmUrl));
+
+export function tileCoverOf(rep: CourseSummary, flat: boolean, given: boolean) {
+  const inSeries = seriesArtOf(rep, flat, given);
   const ownCover = !flat && !inSeries ? rep.coverUrl || rep.seriesCoverUrl : null;
   const cropped = (flat && !rep.edmUrl && !!rep.coverUrl) || (!flat && inSeries && !!rep.seriesCoverUrl) || !!ownCover;
   const edm = flat ? rep.edmUrl || rep.coverUrl : inSeries ? rep.seriesCoverUrl || rep.seriesEdmUrl : ownCover || rep.edmUrl;
   return { edm, cropped };
 }
 
-export function TileCover({ rep, width, height, flat, inSeries, title }: { rep: CourseSummary; width: number; height: number; flat: boolean; inSeries: boolean; title: string }) {
+export function TileCover({ rep, width, height, flat, inSeries: given, title }: { rep: CourseSummary; width: number; height: number; flat: boolean; inSeries: boolean; title: string }) {
   const thumb = useThumb();
+  const inSeries = seriesArtOf(rep, flat, given);
   const { edm, cropped } = tileCoverOf(rep, flat, inSeries);
   if (rep.brand && !inSeries) return <BrandCover brand={rep.brand} fill />;
   if (edm && cropped) return <Image source={{ uri: thumb(resolveUrl(edm), width) }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, width, height }} accessibilityIgnoresInvertColors />;
