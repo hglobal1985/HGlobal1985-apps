@@ -47,16 +47,17 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
   const parks = parseParking(parking);
   if (!(address || addressUrl || parks.length)) return null;
   return (
+    <View style={{ gap: space.sm }}>
+      {/* 只有地址列是淡綠底（杜杜龍 2026-12-11）；停車資訊沒有底色、沒有「地址」小標。 */}
+      {address || addressUrl ? (
         <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
-        {address || addressUrl ? (
-          // 地址列特別規則（杜杜龍 2026-12-11）：點地址文字＝複製到剪貼簿並顯示「已複製」；右邊「導航 ›」才開導航。停車資訊維持整列點擊開導航。
+          {/* 地址列特別規則（杜杜龍 2026-12-11）：點地址文字＝複製到剪貼簿並顯示「已複製」；右邊「導航 ›」才開導航。停車資訊維持整列點擊開導航。 */}
           <View style={styles.infoRow}>
             <Pressable accessibilityRole="button" accessibilityLabel={`中心地址：${address ?? ""}，點一下複製`} disabled={!address} onPress={() => void copyAddress(address ?? "")} style={styles.addrCopy}>
               <View style={[styles.dot, { backgroundColor: c.accent }]}>
                 <Icon name="location" size={18} color={c.textOnAccent} />
               </View>
               <View style={{ flex: 1 }}>
-                <AppText variant="caption" tone="muted">地址</AppText>
                 <AppText variant="callout">{address || "導航"}</AppText>
               </View>
             </Pressable>
@@ -64,9 +65,12 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
               <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
             </Pressable>
           </View>
-        ) : null}
+        </View>
+      ) : null}
+      {parks.length ? (
+      <View style={styles.box}>
         {parks.map((p, i) => {
-          const sep = address || addressUrl || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
+          const sep = i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
           const dot = (
             <View style={[styles.dot, { borderWidth: 1.5, borderColor: c.accent }]}>
               {p.url ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "900" }}>P</AppText> : <Icon name="information" size={18} color={c.accentText} />}
@@ -91,6 +95,8 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
           );
         })}
       </View>
+      ) : null}
+    </View>
   );
 }
 
