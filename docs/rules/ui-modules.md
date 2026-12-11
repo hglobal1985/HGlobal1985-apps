@@ -131,3 +131,11 @@
 - 一列膠囊標籤（身分、狀態、綁定…）**一律顯示在同一列，不可換到第二列**；空間不夠時膠囊自己縮、文字尾端顯示「…」。
 - 共用元件 `packages/ui/src/ui/pill-row.tsx`（從 `@/ui` 匯入）：`PillRow` 包住整列（不換行）＋ `OutlinePill`（外框膠囊：`icon`、`text`、`tone`＝muted／text／accent、`trailIcon`／`trailColor`、`onPress` 可點、`keep`＝這顆不縮，讓其他膠囊縮）。
 - 新增並排膠囊一律用它們，不要自己寫 `flexWrap: "wrap"` 的膠囊列。已套用：會員資料／上台者面板最上面的「身分」＋「與 ○○ 是夫妻」（身分膠囊 `keep`，名字長時縮夫妻那顆）。
+
+## 編輯面板區塊：超級管理員可調整上下順序（杜杜龍 2026-12-11，全站統一）
+- **所有編輯上拉面板（`EditSheet`）自動包 `SettingsBlocks`**：面板裡每個 `FormBlock` 一律「預設收起＋展開鈕」，不用再自己寫 `collapsible`（要一直展開寫 `collapsible={false}`）。
+- 超級管理員打開面板，右上方有「調整區塊順序」鈕（面板裡有 2 個以上區塊才出現）。按下後每個區塊標題右邊變成「↑ 上移／↓ 下移」（到頂／到底的那顆變淡），按「完成排序」回到展開鈕。每按一次就存。
+- 順序是**全站一份**：伺服器 `ui_settings.block_order`（`GET /block-order` 公開讀、`PUT /admin/block-order` 只有超級管理員），內容是區塊標題的先後清單。**同名區塊在不同面板共用同一個先後**（例如各面板的「封面」「影音來源」）；標題結尾括號裡的字不算（「上台者（3 位）」＝「上台者」）。
+- 只排「有標題的區塊」；沒有標題的內容（本卡特殊規則、說明文字、標題輸入框…）留在原位。還沒排過的區塊也留在原位。
+- 程式：排序邏輯在 `packages/ui/src/ui/form-block.tsx`（`SettingsBlocks`、`BlockOrderProvider`、`blockKey`）；App 的資料讀寫在 `apps/mobile/src/lib/block-order.ts`（`useBlockOrder`，`EditSheet` 已接好）。繳作業系統沒接 `BlockOrderProvider`，所以不顯示排序鈕。
+- **一個元件裡有好幾個區塊時**（例如教材的「教材屬性／上台者／活動日期／附件」、教材卡的「系列卡／分類／品牌」、區塊面板的「品牌／分類」、清單封面的「文字／圖庫底圖／背景漸層色」），在元件裡面再包一層 `SettingsBlocks`，它們才能彼此排序；不包的話整個元件算一格，只有第一個區塊能移動。新增面板或元件時照這個做。

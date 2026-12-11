@@ -20,7 +20,7 @@ export { NoticeBox } from "./notice-box";
 export { Chips } from "./chips";
 export { Slider } from "./slider";
 export { SheetRow, SheetThumb, CountPill, NARROW_FONT, NARROW, narrowDate } from "./sheet-row";
-export { FormBlock, SettingsBlocks } from "./form-block";
+export { BlockOrderProvider, FormBlock, SettingsBlocks, blockKey, type BlockOrderApi } from "./form-block";
 export { SpecialRulesBanner } from "./special-rules-banner";
 export { Ticker } from "./ticker";
 export { Field } from "./field";
