@@ -4,7 +4,6 @@ import { showUrlAlias } from "@/lib/url-alias";
 import { blockOfLesson, useScrollToMark } from "@/features/courses/share-mark";
 import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
 import { useEffect, useRef, useState } from "react";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurredContain, StageFrame } from "@/ui/stage-frame";
 import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
@@ -18,9 +17,8 @@ import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/
 import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { useLessonSession } from "@/features/player/use-lesson-session";
-import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, EditLessonRows, LessonSheet, MoveToBlockSheet, DeleteBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
+import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, CoverSheet, EditLessonRows, LessonSheet, MoveToBlockSheet, DeleteBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
 import type { SectionKey } from "@/features/course-edit/course-sections";
-import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { NewCourseSheet } from "@/features/admin-parts";
 import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
@@ -44,7 +42,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { StageWidth } from "@/ui/stage-frame";
 import { courseInvitePath, coursePath } from "@/lib/course-path";
-import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SettingsBlocks, SpecialRulesBanner } from "@/ui";
+import { AppText, Button, Card, LoginPrompt, ErrorView, ListRow, LoadingView, LockMask, NoticeBox, Pill, Screen, Section, SegmentTabs, TopBarButton, SpecialRulesBanner } from "@/ui";
 import { courseSpecialRules } from "@/features/special-rules";
 
 type Mode = "view" | "edit" | "preview";
@@ -676,18 +674,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
                 <BlurredContain uri={resolveUrl(playLesson?.photoUrl || audioArt)} label="音檔封面" />
               </StageFrame>
             ) : (
-              <EdmStage course={course} stats={course.isList ? stats : undefined} comments={!editing && commentCount !== null ? { count: commentCount, onPress: scrollToComments } : undefined} canManageAlbum={editing} />
+              <EdmStage course={course} stats={course.isList ? stats : undefined} comments={!editing && commentCount !== null ? { count: commentCount, onPress: scrollToComments } : undefined} onEditCover={editing && canEditContent ? () => setSheet("art") : undefined} />
             )
           }
           idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
         />
         )}
-        {editing && canEditContent ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="編輯 EDM 與封面" onPress={() => setSheet("art")} style={styles.edmEdit}>
-            <Ionicons name="create-outline" size={20} color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>EDM 與封面</Text>
-          </Pressable>
-        ) : null}
     </>
   );
 
@@ -848,12 +840,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
       </View>
       </View>
       {sheet === "art" ? (
-        <EditSheet title="EDM 與封面" onClose={() => setSheet(null)} hideSave>
-          {/* 設定面板的次要區塊預設收起（SettingsBlocks，杜杜龍 2026-12-09）；EDM 是這個面板的主功能，維持展開。 */}
-          <SettingsBlocks>
-            <EdmManager course={course} onChanged={invalidate} />
-          </SettingsBlocks>
-        </EditSheet>
+        <CoverSheet kind="course" course={course} onChanged={invalidate} onClose={() => setSheet(null)} />
       ) : sheet === "newLesson" || sheet === "newMaterial" || sheet === "newSection" ? (
         sheet === "newMaterial" ? <NewMaterialSheet course={course} afterBlock={materialBlock} onClose={() => setSheet(null)} /> : sheet === "newSection" ? <SectionTitleSheet course={course} onClose={() => setSheet(null)} /> : <NewLessonSheet course={course} onClose={() => setSheet(null)} />
       ) : sheet ? (
@@ -897,7 +884,6 @@ const styles = StyleSheet.create({
   banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xs, minHeight: minTouch },
   bannerText: { flex: 1, color: "#fff", fontWeight: "700", fontSize: 15 },
   bannerBtn: { minHeight: 36, minWidth: 64, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
-  edmEdit: { position: "absolute", right: space.sm, bottom: space.sm, flexDirection: "row", alignItems: "center", gap: 6, minHeight: minTouch, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: "rgba(0,0,0,0.6)" },
   lessonRow: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   lessonMain: { flex: 1, minHeight: minTouch, justifyContent: "center", paddingLeft: space.sm },
   pending: { flexDirection: "row", alignItems: "center", gap: space.sm },

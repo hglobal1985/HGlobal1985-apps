@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
-import { HostField, SeriesApplySheet, SeriesCoverSheet } from "@/features/admin-parts";
+import { CoverSheet, HostField, SeriesApplySheet } from "@/features/admin-parts";
 import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
@@ -23,10 +23,8 @@ import { seriesSpecialRules } from "@/features/special-rules";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
 import { CenterHero } from "./center-hero";
-import { CoverAlbum } from "@/features/courses/album";
 import { UploadSheet } from "@/features/uploads/add-fab";
 import { useCoverMedia } from "./cover-media";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { CenterListCard, CenterMaterialsCard, useHasFiles } from "./center-list";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { SeriesCardTile } from "./series-card-tile";
@@ -61,7 +59,6 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const adminEdit = admin && editing;
   const [coverOpen, setCoverOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [albumOpen, setAlbumOpen] = useState(false);
   const cm = useCoverMedia("series", series);
   const [applyOpen, setApplyOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -173,7 +170,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         permPath={path} // 永久網址（備用）：短網址改了也永遠有效（杜杜龍 2026-12-09 共用邀請做法）
         extra={canAdd ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
       />
-      <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={admin && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>
+      <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={adminEdit && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>
         {/* 系列公告緊貼封面下方（杜杜龍 2026-11-21）；課程頁、各中心頁各有自己的公告橫條。 */}
         <LoginPrompt />
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
@@ -244,8 +241,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
                 </View>
               </>
             )}
-            <Button variant="secondary" icon="image-outline" label="封面圖（直式＋橫式）" onPress={() => setCoverOpen(true)} fullWidth />
-            <Button variant="secondary" icon="images-outline" label={`封面輪播相簿（${cm.items.length}）`} onPress={() => setAlbumOpen(true)} fullWidth />
+            <Button variant="secondary" icon="images-outline" label={cm.items.length ? `封面（輪播相簿 ${cm.items.length}）` : "封面"} onPress={() => setCoverOpen(true)} fullWidth />
             {series !== UNCATEGORIZED ? <Button variant="secondary" icon="copy-outline" label="套用設定到全系列課程" onPress={() => setApplyOpen(true)} fullWidth /> : null}
             <AppText variant="caption" tone="muted">
               下面每張卡可以用 ◀ ▶ 調整順序、用眼睛鈕隱藏（只是不在這個系列頁顯示）。系列裡的卡是自動收集的，不能在這裡新增。
@@ -285,21 +281,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         />
       ) : null}
       {applyOpen ? <SeriesApplySheet series={series} title={shownTitle} courses={all.filter((x) => !x.isList)} onClose={() => setApplyOpen(false)} /> : null}
-      {albumOpen ? (
-        <BottomSheet onClose={() => setAlbumOpen(false)}>
-          <AppText variant="headline">{`${shownTitle}封面輪播相簿`}</AppText>
-          <SheetScroll>
-            <View style={{ gap: 12 }}>
-              <AppText variant="caption" tone="muted">上傳照片請按右下角綠色＋ ›「上傳封面照片」。</AppText>
-              <CoverAlbum kind="series" ownerKey={series} title={shownTitle} items={cm.items} canEdit onChanged={cm.reload} />
-            </View>
-          </SheetScroll>
-          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
-          <Button variant="cancel" label="關閉" onPress={() => setAlbumOpen(false)} fullWidth />
-        </BottomSheet>
-      ) : null}
       {coverOpen ? (
-        <SeriesCoverSheet series={series} title={shownTitle} edmUrl={art?.edmUrl} onClose={() => setCoverOpen(false)} onChanged={artList.reload} />
+        <CoverSheet kind="series" series={series} title={shownTitle} edmUrl={art?.edmUrl} onClose={() => setCoverOpen(false)} onChanged={() => (artList.reload(), cm.reload())} />
       ) : null}
     </View>
   );

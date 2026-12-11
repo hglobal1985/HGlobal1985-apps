@@ -10,6 +10,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { EdmLightbox, lightboxItem } from "./edm-viewer";
 import { STAGE_PHONE_H } from "@/ui/stage-frame";
+import { CoverEditButton } from "./cover-edit-button";
 import { CoverBadges, type CoverStats } from "./cover-stats";
 import { CoverCarousel } from "./cover-carousel";
 
@@ -90,15 +91,8 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
       <View style={styles.chips} pointerEvents="box-none">
         <CoverBadges stats={stats} />
       </View>
-      {/* 右上角「更換封面圖」（系列頁，超級管理員；杜杜龍 2026-11-20：不必先進編輯模式就能直接改封面）。 */}
-      {onEditCover ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="更換封面圖" onPress={onEditCover} style={styles.editCover}>
-          <Icon name="image-outline" size={18} color="#fff" />
-          <AppText variant="callout" style={{ color: "#fff", fontWeight: "800" }}>
-            更換封面圖
-          </AppText>
-        </Pressable>
-      ) : null}
+      {/* 右上角共用「封面」鈕（CoverEditButton，杜杜龍 2026-12-11：與課程卡同一顆、打開同一個封面面板）。 */}
+      {onEditCover ? <CoverEditButton count={media.length} onPress={onEditCover} /> : null}
       {open && art && !media.length ? <EdmLightbox uri={art.edmUrl} title={title} onClose={() => setOpen(false)} /> : null}
       {openId !== null && images.length ? <EdmLightbox uri={images[0]!.url} title={title} items={images.map((x) => lightboxItem(x, title))} index={Math.max(0, images.findIndex((x) => x.id === openId))} onClose={() => setOpenId(null)} /> : null}
     </View>
@@ -137,5 +131,4 @@ const styles = StyleSheet.create({
   nameWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
   box: { overflow: "hidden", backgroundColor: "#2F5D3A", alignSelf: "stretch" },
   chips: { position: "absolute", left: 12, right: 12, bottom: 10 },
-  editCover: { position: "absolute", right: 12, top: 12, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)" },
 });
