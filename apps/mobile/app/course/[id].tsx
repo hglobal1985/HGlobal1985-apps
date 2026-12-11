@@ -738,12 +738,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
               {gridEdit ? (
                 <FullVersionList course={viewChapters ? thumbView : listView} layout="thumb" edit={gridEdit} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x))} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               ) : (
-              <BlockEditList key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? (l) => isFileItem(l) || hasExtras(l) : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+              <BlockEditList course={course} key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? (l) => isFileItem(l) || hasExtras(l) : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
               )}
             </Section>
             {listLayout !== "download" && !(gridEdit && viewChapters) && (lessons.length || !hasBlocks) ? ( // 縮圖分頁：章節已照瀏覽時排在格子上方
               <Section title="未歸區塊的章節">
-                <EditLessonRows group={lessons} word="教材" onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
+                <EditLessonRows course={course} group={lessons} onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
                 {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
                 <NoticeBox text="同一支影片可以切成多堂：每堂選同一支影片，再填各自的「開始／結束」時間，學員點選教材就會跳到該段。" />
               </Section>
