@@ -13,7 +13,7 @@ import { cleanSlug, customAlbumPath } from "./album-paths.ts";
 import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
-export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string };
+export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
 export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string };
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string };
 export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at";

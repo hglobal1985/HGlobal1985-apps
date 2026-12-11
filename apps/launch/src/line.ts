@@ -8,6 +8,7 @@
 import { extractUrls, LOCKER_NAME } from "./contract.ts";
 import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
+import { lockerCodePath } from "./core/locker-code.ts";
 import { loadConfig } from "./ui-config.ts";
 
 const API = "https://api.line.me";
@@ -165,7 +166,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         await reply(env, ev.replyToken, t);
       };
       if (!hasContent) {
-        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/learning?tab=locker&openExternalBrowser=1`);
+        const mine = await lockerCodePath(env, bind.member_sub).catch(() => null);
+        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/${mine ?? "learning?tab=locker"}${mine ? "?" : "&"}openExternalBrowser=1`);
         continue;
       }
       const dest = await destinationOf(env, db, bind);
@@ -177,7 +179,9 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       // 先處理這一則、再回覆結果（杜杜龍 2026-12-11：重複的檔案要告知不存）。
       // 同一批傳送的只回一次（杜杜龍 2026-12-12）：每則處理完先等一下，後面還有新訊息就交給最後那一則回；最後那一則等整批處理完，一次回報全部結果。
       const where = `${dest.mine ? "你" : `「${dest.ownerName}」`}的${LOCKER_NAME}`;
-      const link = `${origin}/learning?tab=locker&openExternalBrowser=1`;
+      // 連結＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用「我」頁的網址。
+      const codePath = await lockerCodePath(env, dest.owner).catch(() => null);
+      const link = codePath ? `${origin}/${codePath}?openExternalBrowser=1` : `${origin}/learning?tab=locker&openExternalBrowser=1`;
       const msgId = m.id;
       const started = Date.now();
       jobs.push(

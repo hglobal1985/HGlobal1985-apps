@@ -9,7 +9,6 @@ import { confirmSheet } from "@/features/confirm";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { onAlbumBump } from "@/lib/album-memory";
-import { albumUrl } from "@/lib/album-open";
 import { showUrlAlias } from "@/lib/url-alias";
 import { usePageBack } from "@/lib/page-back";
 import { shareLink } from "@/lib/share";
@@ -27,7 +26,7 @@ import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } 
 import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, VisibilitySheet } from "./locker-sheets";
 import { compressLockerVideo, lockerCompressSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
-import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, openItemFile } from "./locker-util";
+import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind;
 type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
@@ -38,13 +37,13 @@ type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newF
  * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的清單。
  * 上傳、新增連結、新增資料夾走右下角綠色＋（LockerAddFab，放在頁面最外層）。
  */
-export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false }: { /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
+export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
   const { c } = useTheme();
   const { config } = useUiConfig();
   // 從網址直接開進來（/album/…/資料夾）：從那個資料夾開始，並帶著網址上的連結鑰匙。
   const [start] = useState(() => (controlled === undefined ? takeLockerStart(owner) : null));
   const linkToken = linkProp ?? start?.linkToken;
-  const [inner, setInner] = useState(start?.folderId ?? "");
+  const [inner, setInner] = useState(startFolderId ?? start?.folderId ?? "");
   const folderId = controlled ?? inner;
   const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
   const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
@@ -59,8 +58,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 網址列顯示目前這一層的網址（瀏覽時跟著變；導覽套件記的仍是原本那一頁，見 lib/url-alias.ts）。
   const herePath = data ? (data.folder?.path ?? data.lockerPath) : null;
   useEffect(() => {
-    if (alias && herePath) showUrlAlias(`${albumUrl(herePath)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`);
-  }, [alias, herePath, linkToken]);
+    if (alias && herePath) showUrlAlias(`${lockerPathUrl(herePath, data?.byCode)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`);
+  }, [alias, herePath, linkToken, data?.byCode]);
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   useEffect(() => onAlbumBump(() => reloadRef.current()), []);
@@ -231,9 +230,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       ) : null}
 
       {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} canCompress={lockerCompressSupported()} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} onCompress={() => void compress(menu)} /> : null}
-      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
+      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
-      {sheet?.t === "folderUrl" ? <UrlNameSheet title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
+      {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
       {sheet?.t === "vis" ? <VisibilitySheet locker={locker} onClose={() => setSheet(null)} onSaved={reload} /> : null}
       {sheet?.t === "members" ? <MembersSheet locker={locker} onClose={() => setSheet(null)} onChanged={reload} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
@@ -252,7 +251,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           }}
         />
       ) : null}
-      {sheet?.t === "folder" ? <FolderMenu f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
+      {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
       {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
       {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
     </View>
@@ -270,7 +269,7 @@ function Crumb({ label, current, onPress }: { label: string; current?: boolean; 
   );
 }
 
-function FolderMenu({ f, onClose, onRename, onDelete, onUrl }: { f: LockerFolder; onClose: () => void; onRename: () => void; onDelete: () => void; onUrl?: () => void }) {
+function FolderMenu({ byCode, f, onClose, onRename, onDelete, onUrl }: { byCode?: boolean; f: LockerFolder; onClose: () => void; onRename: () => void; onDelete: () => void; onUrl?: () => void }) {
   const { c } = useTheme();
   return (
     <BottomSheet onClose={onClose}>
@@ -279,7 +278,7 @@ function FolderMenu({ f, onClose, onRename, onDelete, onUrl }: { f: LockerFolder
       </AppText>
       <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="重新命名" onPress={onRename} />
       {/* 網址名稱：算不出網址時（Line儲存櫃相簿放在特殊位置）保持顯示、灰色。 */}
-      <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={f.path ? decodeURI(albumUrl(f.path)) : "目前沒有可以自訂的網址"} disabled={!onUrl} onPress={onUrl} />
+      <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={f.path ? decodeURI(lockerPathUrl(f.path, byCode)) : "目前沒有可以自訂的網址"} disabled={!onUrl} onPress={onUrl} />
       <SheetRow leading={<Icon name="trash-outline" size={22} color={c.danger} />} title="刪除資料夾" subtitle="裡面的檔案不會被刪，會往上搬一層" chevron={false} onPress={onDelete} />
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>

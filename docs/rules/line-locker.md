@@ -78,3 +78,10 @@
   - ⏳ 40 秒內處理不完（大影片）：先回「檔案比較大，正在存進…請稍後到儲存櫃查看」，背景照樣存完。
 - **重複怎麼判斷**（`addLockerFile`／`addLockerLink`，同一個儲存櫃內）：照片＝原檔內容指紋 SHA-256 一樣（`locker_items.content_hash`，migration 0222）；影片＝同大小（LINE 的影片檔名每次不同）；其他檔案＝同檔名＋同大小；連結＝同網址。網頁上傳重複的也一樣擋下（回 409「已經存過了」）。只比對這次之後存進來的照片指紋，舊照片沒有指紋、不會被當成重複。
 - **同一批傳送的只回一次（杜杜龍 2026-12-12，取代「每一則都個別回覆」）**：一次選很多張照片／檔案一起傳，只回一則，內容依結果分行統計（✅ 幾張照片、幾支影片已存進／ℹ️ 幾個已經存過／⚠️ 幾個沒存成功與原因／⏳ 幾個還在處理）；只有一則時照舊寫具體結果。做法（`line.ts`）：每則處理完先等 `batchQuietMs`（2.5 秒），收件匣裡有比自己更新、還沒回報的訊息就不回，交給最後那一則；最後那一則等整批處理完（最多到收到後 45 秒）再回報所有 `line_inbox.replied = 0` 的訊息並標成已回報（migration 0223；超過 10 分鐘的舊訊息不算同一批）。回覆文字唯一一份在 `batchReplyText`。分開傳（間隔超過約 3 秒）仍各回一則。
+
+## 儲存櫃網址統一用會員編號（杜杜龍 2026-12-12，取代「預設網址＝/finder/Line儲存櫃/姓名」）
+- **網址＝`/<國碼二碼><會員編號>/LINE`**（例 `learn.hglobal1985.com/TW9475831/LINE`，`LINE` 大小寫都認）；裡面的資料夾接在後面（`/TW9475831/LINE/資料夾`）。**夫妻共用同一個編號：加 `-1`、`-2`**（`/TW9475831-1/LINE`；不能用 `#`，瀏覽器不會把 # 後面送到伺服器、LINE 裡的連結也會斷）；沒寫 -1／-2 時畫面列出兩位讓人選。先後順序用會員代號排序、固定不變。
+- 程式：`core/locker-code.ts`（`lockerCodeOf`、`lockerCodePath`、`ownersByCode`；代碼一律即時問會員中心 `lookupPublicCodes`／`resolvePublicCode`，**不寫進資料庫**）；`GET /locker/by-code?code=&path=`；`/locker/view` 的 `lockerPath` 與各資料夾 `path` 改用會員編號網址並回 `byCode: true`（會員中心查不到編號才退回舊的 `/finder/…/姓名`）。畫面組網址一律用 `lockerPathUrl(path, byCode)`（`locker-util.ts`）。路由 `app/[slug]/[name].tsx`（認 `LINE`）與 `app/[slug]/[name]/[...rest].tsx`，頁面 `locker-code-page.tsx`。
+- 舊網址（`/finder/Line儲存櫃/姓名`、`/locker/會員代號`）照樣打得開，開了之後網址列自動換成會員編號網址。會員改過編號：舊的 `/舊代碼/LINE…` 由 `worker.ts` 永久轉到新代碼。`byCode` 時儲存櫃設定的「網址名稱」改成灰色只能看（固定用會員編號）；資料夾仍可自訂網址名稱。我的清單網址名稱不可取 `line`。
+- LINE 官方帳號回覆裡的連結也改成這個網址（查不到編號才用 `/learning?tab=locker`）。
+- **第一次使用要先確認會員編號**（`locker-number-gate.tsx`，「我 › Line儲存櫃」有自己的儲存櫃而且還沒確認時，整格只顯示這張卡）：先查會員中心（`GET /me/central-profile` 的 `memberNumber`＋`memberCountry`）——已填過就顯示「TW9475831」請會員按「正確」或「修改」；沒填過（仍是系統隨機編號）就要填寫，必填、只填數字，**國碼（ISO 二碼）由會員中心依會員國家自動帶入**（中央規定畫面不讓會員選國家）。儲存＝`PUT /me/central-profile` 的 `member_number`（和基本資料、清單分享同一條路）。確認後 `POST /locker/code-ok` 記在 `lockers.code_ok`（migration 0224，只記是否確認、不存編號），之後不再問。只是別人協作者、沒有自己儲存櫃的人不用確認。

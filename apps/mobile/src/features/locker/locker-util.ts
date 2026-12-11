@@ -13,8 +13,10 @@ export function bytesText(n: number): string {
 export const durationText = (sec: number): string => (sec > 0 ? `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}` : "");
 /** 檔案的永久分享網址（/f/編號：搬資料夾、改名都不會變）。 */
 export const itemHref = (id: string) => `/f/${id}`;
+/** 伺服器給的路徑 → 網址：會員編號網址（TW9475831/LINE/資料夾，杜杜龍 2026-12-12）直接接在網域後面；其餘是 /finder/…。 */
+export const lockerPathUrl = (path: string, byCode?: boolean) => (byCode ? `/${path.split("/").map(encodeURIComponent).join("/")}` : albumUrl(path));
 /** 儲存櫃頁的網址（「不公開、有連結可看」時帶上鑰匙）。 */
-export const lockerHref = (owner: string, linkToken?: string, /** 伺服器給的美化網址路徑（有就用 /album/Line儲存櫃/姓名）。 */ path?: string | null) => `${path ? albumUrl(path) : `/locker/${encodeURIComponent(owner)}`}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`;
+export const lockerHref = (owner: string, linkToken?: string, /** 伺服器給的網址路徑（有就用它）。 */ path?: string | null, byCode?: boolean) => `${path ? lockerPathUrl(path, byCode) : `/locker/${encodeURIComponent(owner)}`}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}`;
 export const KIND_ICON: Record<LockerKind, IconName> = { image: "image-outline", video: "videocam-outline", link: "link-outline", file: "document-outline" };
 export function fileIcon(it: { kind: LockerKind; name: string; mime: string }): IconName {
   if (it.kind !== "file") return KIND_ICON[it.kind];

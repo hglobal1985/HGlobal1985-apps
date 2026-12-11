@@ -35,7 +35,7 @@ export function createWorker(staticFiles: StaticFiles) {
       if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) return handleApi(req, env, exec);
       if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/bookcase）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。
-      const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/bookcase)?\/?$/.exec(url.pathname) : null;
+      const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/bookcase|\/line(?:\/[^?]*)?)?\/?$/i.exec(url.pathname) : null; // /LINE＝Line儲存櫃（夫妻的 -1／-2 網址不轉）
       if (old) {
         const to = await movedCodeTarget(env.CENTRAL_SERVICE_SECRET, old[1]!).catch(() => null);
         if (to) return new Response(null, { status: 308, headers: { location: `/${to}${old[2] ?? ""}${url.search}`, "cache-control": "no-store" } });

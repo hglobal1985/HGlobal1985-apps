@@ -135,6 +135,10 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.match(replies.at(-1)!, /連結已經存過了/);
   assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.length, 4, "重複的都沒有存");
 
+  // 會員編號網址（/TW9475831/LINE）：測試環境沒接會員中心，查不到就回空的；確認編號只記「確認過了」
+  assert.deepEqual((await call<{ owner: string | null; choose: unknown[] }>("GET", "/locker/by-code?code=TW9475831&path=a/b")).data, { owner: null, folderId: "", choose: [] });
+  assert.equal((await call<Mine & { codeOk?: boolean }>("POST", "/locker/code-ok", { token: student })).data.codeOk, true);
+
   // 同一批傳送的只回一次，一則回覆交代全部結果（杜杜龍 2026-12-12）
   const nBefore = replies.length;
   await hook([msg("U1", "m30b", { type: "image" }), msg("U1", "m31b", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength }), msg("U1", "m42", { type: "text", text: "https://example.com/page" })]);
