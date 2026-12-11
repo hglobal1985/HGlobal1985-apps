@@ -26,7 +26,7 @@ import { cardInCenter, isCenterOwnCard, isHqCard, isHqCenter } from "./center-li
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
 import { useCoverStats } from "./cover-stats";
-import { CategorySheet, NONE, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
+import { CategorySheet, NONE, TITLE_PICK, courseCats as cats, lessonsOf, matchesCats } from "./category-sheet";
 import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
@@ -44,7 +44,8 @@ import { flashMode } from "./mode-flash";
 import { collapseZones, openZone, toggleZone, useOpenZone } from "./zone-accordion";
 import { ZoneMoveSheet, zoneLabel } from "./zone-move-sheet";
 import { type CourseViewMode } from "./view-toggle";
-import { PeopleGrid } from "./people-grid";
+import { PeopleGrid, type PeopleFilter } from "./people-grid";
+import { splitTitles } from "@/lib/rotate";
 import { ChapterList, type ChapterItem } from "./chapter-list";
 import { canWatchCourse } from "./lock-reason";
 import { suggestTerms, type SearchLesson } from "./course-search";
@@ -132,7 +133,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const pickCategory = (vs: string[]) => {
     setSelCats(vs);
     if (vs.length) (setBrandSel(null), setRankSel(null)); // 分類、品牌、獎銜只能三選一（杜杜龍 2026-12-07／12-08）
-    if (vs.length && mode !== "chapter") {
+    if (vs.length && mode !== "chapter" && mode !== "people") {
+      // 「人物」頁篩選＝留在人物、只列出符合的人（杜杜龍 2026-12-11）
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
@@ -162,7 +164,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       setSelCats([]);
       syncUrl("", ALL);
     }
-    if (id && mode !== "chapter" && !selCats.length) {
+    if (id && mode !== "chapter" && mode !== "people" && !selCats.length) {
       setModeBeforeCat(mode === "center" ? "series" : mode);
       setMode("chapter");
       flashMode("chapter", c.accent);
@@ -181,7 +183,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         setSelCats([]);
         syncUrl("", ALL);
       }
-      if (mode !== "chapter") {
+      if (mode !== "chapter" && mode !== "people") {
         setModeBeforeCat(mode === "center" ? "series" : mode);
         setMode("chapter");
         flashMode("chapter", c.accent);
@@ -284,7 +286,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   }, [inStack, isHome, homeKey]);
   const [, setWantIndex] = useState(false);
   const chapterMode = mode === "chapter" && !q.trim(); // 有搜尋字時一律顯示引擎的教材卡結果（杜杜龍 2026-11-25）
-  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
+  const searchData = useApi<{ lessons: SearchLesson[] }>(chapterMode || catOpen || (mode === "people" && (selCats.length || brandSel || rankSel)) ? "/search-index" : null); // 分類面板的「獎銜」頁要算每個獎銜有幾堂
   const { c } = useTheme();
   const { config, reload: reloadConfig } = useUiConfig();
   // 卡片排序模式（杜杜龍 2026-11-18：方案 2，◀ ▶ 與相鄰交換）：只有超級管理員、只在「所有系列」；課程系列與清單專區各排各的。
@@ -342,6 +344,23 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
   const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
   const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || (x.brandIds ?? []).includes(brandSel) || x.brandId === brandSel);
+  // 「人物」頁的篩選（杜杜龍 2026-12-11：篩選結果留在人物頁）：分類／品牌＝在符合的課程裡上過台的人；獎銜／職稱＝那個人自己的獎銜、職稱。
+  const peopleFilter = useMemo<PeopleFilter | null>(() => {
+    if (mode !== "people") return null;
+    if (rankSel) {
+      // 獎銜／職稱：這個人自己的獎銜、職稱，或教材上這位分享者標的獎銜、職稱（和面板上的堂數同一個來源），有一個符合就列出。
+      const isTitle = rankSel.startsWith(TITLE_PICK);
+      const want = isTitle ? rankSel.slice(TITLE_PICK.length) : rankSel;
+      const names = new Set<string>();
+      for (const l of searchData.data?.lessons ?? []) for (const x of [{ name: l.sharer, rank: l.sharerRankName, title: l.sharerTitle }, ...(l.extraSharers ?? []).map((e) => ({ name: e.name, rank: e.rankName, title: e.title }))]) if (x.name?.trim() && (isTitle ? splitTitles(x.title).includes(want) : (x.rank ?? "").trim() === want)) names.add(x.name.trim());
+      return isTitle ? { title: want, names, loading: !searchData.data } : { rank: want, names, loading: !searchData.data };
+    }
+    if (!selCats.length && !brandSel) return null;
+    const ids = new Set(courses.filter(inCategory).map((x) => x.id));
+    const names = new Set<string>();
+    for (const l of searchData.data?.lessons ?? []) if (ids.has(l.courseId)) for (const n of [l.sharer, ...(l.extraSharers ?? []).map((x) => x.name)]) if (n?.trim()) names.add(n.trim());
+    return { names, loading: !searchData.data };
+  }, [mode, rankSel, selCats, brandSel, courses, searchData.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // 中心卡右下角的數字與排序（杜杜龍 2026-12-09，取代 2026-11-16 只算課程教材數）：該中心「所有內容」都算——
   // EDM 張數＋列表單元數（和中心頁「列表」分頁同一個東西）＋課表張數，由多到少排，同數量依名稱。數字由後端一次算好（/center-counts）；
   // 還沒讀到時先用舊算法（課程內含的教材數）頂著。
@@ -721,7 +740,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         </>
       ) : mode === "people" ? (
         // 人物（杜杜龍 2026-12-07）：所有分享者的名片，點了進「認識他」。有搜尋字就只列符合的人（杜杜龍 2026-12-10）。
-        <PeopleGrid seed={shuffleSeed} query={q} />
+        <PeopleGrid seed={shuffleSeed} query={q} filter={peopleFilter} />
       ) : chapterMode || eng.searching ? (
         // 有搜尋字＝一律顯示引擎的「單元」清單（杜杜龍 2026-11-25：以超派原本的搜尋結果為準，至尊與它一致）。
         <>

@@ -21,9 +21,14 @@ import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
  * 左邊人物封面照（圓形，高度和列表縮圖一樣）；右邊第一行「名字 獎銜」、第二行「職稱 中心 年資」，右側靠右放獎銜的獎章圖（靜態、不要動畫；中央沒有獎章就不放），不顯示堂數（杜杜龍 2026-12-08 移除「N 堂」標籤）。
  * 點一列前往「認識他」個人頁（/people?name=，已綁定會員會自動顯示會員資料）。需登入。
  * 搜尋（杜杜龍 2026-12-10，取代「按搜尋切到單元」）：在「人物」按搜尋就留在人物，只比對列表用到的欄位——名字、暱稱、職稱、中心、獎銜（不分大小寫、忽略空白）。
+ * 篩選（杜杜龍 2026-12-11）：在人物頁用分類面板（分類／獎銜／品牌／職稱）篩選，結果留在人物頁：分類、品牌＝在符合的課程上過台的人；獎銜、職稱＝這個人自己的。
  * 人名同音／錯字（杜杜龍 2026-12-10）：另外用讀音比對名字與暱稱，同音字、近音（ㄓㄗ、ㄣㄥ不分）、3 個字以上打錯 1 個字也找得到，排在完全符合的後面。
  */
-export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: string }) {
+/** 人物頁的篩選（杜杜龍 2026-12-11）：names＝在符合分類／品牌的課程上過台的人（獎銜／職稱時＝教材上標了這個獎銜／職稱的分享者）；rank／title＝這個人自己的獎銜、職稱（兩者有一個符合就列出）。 */
+export type PeopleFilter = { names?: Set<string>; loading?: boolean; rank?: string; title?: string };
+const passFilter = (p: PersonCard, f: PeopleFilter | null | undefined) => !f || !!f.names?.has(p.name.trim()) || (f.rank ? p.rankName === f.rank : f.title ? splitTitles(p.title).includes(f.title) : false);
+
+export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; query?: string; filter?: PeopleFilter | null }) {
   const { member } = useSession();
   const list = useApi<{ people: PersonCard[] }>(member ? "/people/list" : null);
   // 人名同音／錯字（杜杜龍 2026-12-10：打「洪引淳」也要找到「洪穎淳」）：共用 features/sharers/name-sound.ts。
@@ -32,13 +37,16 @@ export function PeopleGrid({ seed = 0, query = "" }: { seed?: number; query?: st
   if (list.error && !list.data) return <ErrorView message={list.error} onRetry={list.reload} />;
   if (!list.data) return <LoadingView />;
   if (!list.data.people.length) return <EmptyState icon="people-outline" title="還沒有分享者" />;
+  if (filter?.loading) return <LoadingView />;
+  const pool = list.data.people.filter((p) => passFilter(p, filter));
+  if (!pool.length) return <EmptyState icon="people-outline" title="沒有符合篩選的人物" body="換一個分類、品牌、獎銜或職稱試試。" />;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
-  const exact = words.length ? list.data.people.filter((p) => words.every((w) => hay(p).includes(w))) : list.data.people;
-  const near = words.length && qSyl.length ? list.data.people.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
+  const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : pool;
+  const near = words.length && qSyl.length ? pool.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
   if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、暱稱、職稱、中心、獎銜。" />;
-  return <PeopleRows key={words.length ? "q" : "all"} people={shown} seed={seed} />;
+  return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${filter.rank ?? ""}|${filter.title ?? ""}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
 
 /** 洗牌（每次進入「人物」重新排一次）。 */

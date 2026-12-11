@@ -21,6 +21,9 @@ import { runPageBack } from "@/lib/page-back";
  * 有上一頁就照常回上一頁；沒有傳 backTo 才用下面依網址判斷的預設。
  */
 const TITLE_FS = 18;
+/** 一行時字小於這個就改成換行（杜杜龍 2026-12-11）。 */
+const TITLE_MIN = 15;
+const TITLE_LH = 1.18;
 
 export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTop, backTo, backAlways }: { title: string; onBack?: () => void; right?: ReactNode; safeTop?: boolean; shadow?: boolean; backTo?: string; /** 一律去 backTo（不管有沒有上一頁）：例如清單頁返回一定回到寰宇大學並定位到那張卡。 */ backAlways?: boolean }) {
   const { c } = useTheme();
@@ -34,10 +37,18 @@ export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTo
     else router.replace((backTo ?? fallback) as never);
   });
   const top = safeTop ? insets.top : 0;
-  // 標題強制一行、完整顯示不出現「…」（杜杜龍 2026-12-10）：量出標題可用寬度，字太多就自動縮小字級（最小 11）。
+  // 標題完整顯示不出現「…」（杜杜龍 2026-12-10）：量出標題可用寬度，字太多就自動縮小字級。
   const [titleW, setTitleW] = useState(0);
   const units = [...title].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? (ch === " " ? 0.32 : 0.6) : 1), 0);
-  const titleFs = titleW && units ? Math.max(11, Math.min(TITLE_FS, Math.floor(((titleW - 2) / (units * 1.04)) * 10) / 10)) : TITLE_FS;
+  // 空間不夠（右邊按鈕多、名稱長）時改成「縮小字體＋換兩行或三行」（杜杜龍 2026-12-11，取代強制一行）：先試一行，字會小於 TITLE_MIN 才換兩行，再不夠換三行；
+  // 每一種行數都要塞得進標題列的高度。三行仍放不下才用最小字 11（不出現「…」）。
+  const fit = (lines: number) => {
+    const byWidth = ((titleW - 2) * lines * (lines > 1 ? 0.86 : 1)) / (units * 1.04); // 換行時每行尾端會留空，打 86 折
+    const byHeight = (barHeight - 6) / (lines * TITLE_LH);
+    return Math.floor(Math.min(TITLE_FS, byWidth, byHeight) * 10) / 10;
+  };
+  const pick = !titleW || !units ? { lines: 1, fs: TITLE_FS } : ([1, 2, 3].map((n) => ({ lines: n, fs: fit(n) })).find((x) => x.fs >= TITLE_MIN) ?? { lines: 3, fs: Math.max(11, fit(3)) });
+  const titleFs = pick.fs;
   return (
     <View style={styles.wrap} nativeID="app-top-bar">
       <View style={[styles.bar, { height: barHeight + top, paddingTop: top, backgroundColor: c.surface }]}>
@@ -45,7 +56,7 @@ export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTo
           <Ionicons name="arrow-back" size={26} color={c.text} />
         </Pressable>
         <View style={styles.titleBox} onLayout={(e) => setTitleW(Math.floor(e.nativeEvent.layout.width))}>
-          <Text numberOfLines={1} ellipsizeMode="clip" accessibilityRole="header" style={[styles.title, { color: c.text, fontSize: titleFs }]}>
+          <Text numberOfLines={pick.lines} ellipsizeMode="clip" accessibilityRole="header" style={[styles.title, { color: c.text, fontSize: titleFs, lineHeight: Math.round(titleFs * TITLE_LH) }]}>
             {title}
           </Text>
         </View>

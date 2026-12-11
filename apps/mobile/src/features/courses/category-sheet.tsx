@@ -50,6 +50,7 @@ const GAP = space.sm;
  * 只列出至少有 1 堂的獎銜，順序＝獎銜階梯由高到低；數字＝該獎銜的堂數。
  * **第四頁「職稱」（杜杜龍 2026-12-08，放在最右邊）**：做法同獎銜（看每一堂分享者的職稱，含第二、三位），單選；四選一。
  * 順序＝堂數多到少；和獎銜共用同一個篩選值（職稱加 `TITLE_PICK` 記號）。
+ * **標籤順序（杜杜龍 2026-12-11 品牌與獎銜交換）**：分類｜獎銜｜品牌｜職稱。
  */
 export function CategorySheet({ courses, names, picked, brands, brand, onBrand, lessons, rank, onRank, onApply, onClose }: { courses: CourseSummary[]; names: string[]; picked: string[]; brands: { id: string; name: string }[]; brand: string | null; onBrand: (id: string | null) => void; /** 單元索引（算每個獎銜有幾堂）。 */ lessons?: SearchLesson[]; rank: string | null; onRank: (name: string | null) => void; onApply: (sel: string[]) => void; onClose: () => void }) {
   const { c } = useTheme();
@@ -96,8 +97,8 @@ export function CategorySheet({ courses, names, picked, brands, brand, onBrand, 
       <SegmentTabs
         options={[
           { key: "cat", label: "分類" },
-          ...(brands.length ? [{ key: "brand" as const, label: "品牌" }] : []),
           { key: "rank", label: "獎銜" },
+          ...(brands.length ? [{ key: "brand" as const, label: "品牌" }] : []),
           { key: "title", label: "職稱" },
         ]}
         value={tab}
