@@ -6,7 +6,7 @@
 export { EdmManager } from "@/features/admin/edm-manager";
 export { SectionList, SectionSheet } from "@/features/course-edit/course-sections";
 export { NewMaterialSheet } from "@/features/course-edit/material-sheet";
-export { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, PickMaterialsSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/course-edit/lessons";
+export { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, EditLessonRows, LessonSheet, MoveToBlockSheet, DeleteBlockSheet, NewLessonSheet, PickMaterialsSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/course-edit/lessons";
 export { NewCourseSheet } from "@/features/course-edit/new-course";
 export { CenterEditSheet, CenterScheduleSheet } from "@/features/admin/center-edit-sheet";
 export { TimeRangePicker } from "@/features/uploads/time-range-picker";

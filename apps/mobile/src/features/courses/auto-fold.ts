@@ -13,13 +13,21 @@ const BOTTOM_BAR = 72;
  * - 使用者點過的組記住自己的狀態（只在這次停留這頁期間）。
  * 用法：`const fold = useAutoFold(mustOpen)`；外層 View 加 `ref={fold.ref} onLayout={fold.onLayout} style={fold.style}`；
  * 每組 `open={fold.isOpen(key)} onToggle={() => fold.toggle(key)}`。
+ * `share`＝同一頁不同分頁共用展開狀態的名稱（見上方 SHARED）。
  * `init`＝從編輯模式切回來時，各組照編輯模式的展開／收起（杜杜龍 2026-12-10：編輯頁和展示頁切換時展開狀態要一致）。
  */
-export function useAutoFold(mustOpen?: (key: string) => boolean, init?: Record<string, boolean>) {
+/**
+ * 同一頁不同分頁（列表、附件…）裡的同一組，展開／收起要同步（杜杜龍 2026-12-11 永久，全站統一）：
+ * 傳同一個 `share` 名稱的清單共用一份狀態（只在這次開著 App 期間記住）。新增任何「同一批區塊、不同分頁」的清單一律傳 share。
+ */
+const SHARED = new Map<string, Record<string, boolean>>();
+
+export function useAutoFold(mustOpen?: (key: string) => boolean, init?: Record<string, boolean>, share?: string) {
   const { height } = useWindowDimensions();
   const ref = useRef<ElementRef<typeof View>>(null);
   const [allOpen, setAllOpen] = useState<boolean | null>(null);
-  const [picked, setPicked] = useState<Record<string, boolean>>(() => ({ ...init }));
+  const store = share ? (SHARED.get(share) ?? SHARED.set(share, {}).get(share)!) : null;
+  const [picked, setPicked] = useState<Record<string, boolean>>(() => ({ ...store, ...init }));
   const onLayout = useCallback(() => {
     if (allOpen !== null) return;
     const el = ref.current;
@@ -29,7 +37,15 @@ export function useAutoFold(mustOpen?: (key: string) => boolean, init?: Record<s
       setAllOpen(y + h <= view - BOTTOM_BAR);
     });
   }, [allOpen, height]);
-  const isOpen = (key: string) => picked[key] ?? (mustOpen?.(key) || allOpen !== false);
-  const toggle = (key: string) => setPicked((p) => ({ ...p, [key]: !isOpen(key) }));
+  const isOpen = (key: string) => {
+    const v = picked[key] ?? (mustOpen?.(key) || allOpen !== false);
+    if (store && allOpen !== null) store[key] = v; // 已決定的狀態記進共用狀態，切到別的分頁照這個展開
+    return v;
+  };
+  const toggle = (key: string) => {
+    const v = !isOpen(key);
+    if (store) store[key] = v;
+    setPicked((p) => ({ ...p, [key]: v }));
+  };
   return { ref, onLayout, isOpen, toggle, style: allOpen === null ? { opacity: 0 } : null };
 }

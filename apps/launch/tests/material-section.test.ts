@@ -33,5 +33,6 @@ test("素材的分類區域標題：只有清單能新增、不編號、不算�
   assert.equal((await call("PATCH", `/admin/lessons/${d.lessons[0]!.id}`, { token: admin, body: { title: "影片花絮" } })).status, 200);
   assert.equal((await call("DELETE", `/admin/lessons/${d.lessons[1]!.id}`, { token: admin })).status, 200);
   d = (await call<CourseDetail>("GET", `/courses/${list.id}`, { token: admin })).data;
-  assert.deepEqual(d.lessons.map((l) => l.title), ["影片花絮", "第一屆簡報"]);
+  // 刪除區塊＝連同區塊裡的教材一起刪（杜杜龍 2026-12-11；要保留教材，前端先把教材移到別的區塊再刪）
+  assert.deepEqual(d.lessons.map((l) => l.title), ["影片花絮"]);
 });

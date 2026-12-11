@@ -26,18 +26,41 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/lessons\/([\w-]+)$/,
     async (ctx, [id]) => {
       const admin = requireAdmin(ctx);
-      const lesson = await ctx.db.prepare("SELECT course_id, media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; media_type: string; media_ref: string | null }>();
+      const lesson = await ctx.db.prepare("SELECT course_id, kind, position FROM lessons WHERE id = ?").bind(id).first<{ course_id: string; kind: string; position: number }>();
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
-      const files = await attachmentKeys(ctx.db, "lesson_id", id);
-      const lart = await ctx.db.prepare("SELECT cover_key, poster_key, photo_key, frame_key FROM lessons WHERE id = ?").bind(id).first<{ cover_key: string | null; poster_key: string | null; photo_key: string | null; frame_key: string | null }>();
-      files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key, lart?.frame_key].filter((k): k is string => !!k));
-      await ctx.db.batch([ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(id), audit(ctx.db, admin.sub, "lesson.delete", "lesson", id)]);
+      // 刪除區塊＝連同區塊裡的教材一起刪（杜杜龍 2026-12-11 回報：只刪了區塊，裡面的教材併到上一個區塊）。
+      // 區塊裡的教材＝排在它後面、下一個區塊之前的教材（完整版影片不算，它不屬於任何區塊）。
+      const ids = [id];
+      if (lesson.kind === "section") {
+        const { results } = await ctx.db.prepare("SELECT id, kind, is_full FROM lessons WHERE course_id = ? AND position > ? ORDER BY position").bind(lesson.course_id, lesson.position).all<{ id: string; kind: string; is_full: number }>();
+        for (const r of results) {
+          if (r.kind === "section") break;
+          if (r.is_full !== 1) ids.push(r.id);
+        }
+      }
+      const files: string[] = [];
+      const audios: string[] = [];
+      for (const one of ids) {
+        files.push(...(await attachmentKeys(ctx.db, "lesson_id", one)));
+        const extras = await ctx.db.prepare("SELECT r2_key FROM lesson_extras WHERE lesson_id = ? AND r2_key IS NOT NULL").bind(one).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+        files.push(...extras.results.map((r) => r.r2_key));
+        const lart = await ctx.db.prepare("SELECT media_type, media_ref, cover_key, poster_key, photo_key, frame_key FROM lessons WHERE id = ?").bind(one).first<{ media_type: string; media_ref: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; frame_key: string | null }>();
+        files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key, lart?.frame_key].filter((k): k is string => !!k));
+        if (lart?.media_type === "audio" && lart.media_ref) audios.push(lart.media_ref);
+      }
+      await ctx.db.batch([
+        ...ids.map((one) => ctx.db.prepare("DELETE FROM lesson_extras WHERE lesson_id = ?").bind(one)),
+        ...ids.map((one) => ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(one)),
+        ...ids.map((one) => audit(ctx.db, admin.sub, "lesson.delete", "lesson", one)),
+      ]);
       await renumber(ctx.db, lesson.course_id);
       // 完整版影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
-      const shared = lesson.media_ref ? await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE media_ref = ? LIMIT 1").bind(lesson.media_ref).first() : null;
-      if (lesson.media_type === "audio" && lesson.media_ref && !shared) await ctx.env.MEDIA?.delete(lesson.media_ref).catch(() => undefined);
+      for (const ref of new Set(audios)) {
+        const shared = await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE media_ref = ? LIMIT 1").bind(ref).first();
+        if (!shared) await ctx.env.MEDIA?.delete(ref).catch(() => undefined);
+      }
       await deleteR2Files(ctx.env, files); // 附件檔案與封面徹底從儲存空間刪除
-      return { ok: true };
+      return { ok: true, deleted: ids.length };
     },
   ],
   [

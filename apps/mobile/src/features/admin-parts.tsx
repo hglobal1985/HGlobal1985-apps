@@ -22,6 +22,7 @@ export const EditLessonRows = lazyPart(bundle, "EditLessonRows");
 export const LessonSheet = lazyPart(bundle, "LessonSheet");
 export const BlockPhotosSheet = lazyPart(bundle, "BlockPhotosSheet");
 export const MoveToBlockSheet = lazyPart(bundle, "MoveToBlockSheet");
+export const DeleteBlockSheet = lazyPart(bundle, "DeleteBlockSheet");
 export const PickMaterialsSheet = lazyPart(bundle, "PickMaterialsSheet");
 export const NewLessonSheet = lazyPart(bundle, "NewLessonSheet");
 export const SectionTitleSheet = lazyPart(bundle, "SectionTitleSheet");

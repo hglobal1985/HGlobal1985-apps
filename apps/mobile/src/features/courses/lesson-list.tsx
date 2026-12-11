@@ -106,6 +106,9 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
  * 「其他教材」區塊的清單：外部連結教材（杜杜龍 2026-11-16）——最左側是連結類型的官方 Logo（取代播放鈕）、點一下開啟外部連結、
  * 最右側有「分享」鈕（系統分享選單；文字範本在「設定 > 分享預設值」）。沒有連結的列（完整版影片、尚未改版的舊教材）維持原本的播放樣子。
  */
+/** 區塊名稱空白＝不顯示標題（杜杜龍 2026-12-11）。 */
+export const untitled = (head: Lesson) => !head.title.trim();
+
 /** 某一堂教材屬於哪個區塊（區塊標題列的編號）；不在區塊裡回 null。 */
 function blockOf(course: CourseDetail, lessonId: string): string | null {
   let cur: string | null = null;
@@ -156,8 +159,9 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
             // nativeID＝讓「我的上台」點卡後能捲到這一堂（杜杜龍 2026-12-06；清單分頁原本沒有）；金色只標那一列（2026-12-05），不框整個區塊。
             <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ scrollMarginTop: 72 } as ViewStyle, markBlockStyle(b.head.id, markBlock) && { ...markBlockStyle(b.head.id, markBlock), borderRadius: radius.md + 4 }]}>
             <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
-              <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />
-              {fold.isOpen(b.head.id) ? <>
+              {/* 區塊名稱空白＝不顯示標題列，教材一直展開（杜杜龍 2026-12-11）。 */}
+              {untitled(b.head) ? null : <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />}
+              {untitled(b.head) || fold.isOpen(b.head.id) ? <>
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}
               </> : null}
@@ -180,7 +184,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
           defaultOpenId={openBlock}
           onOpenChange={onOpenBlock}
           renderCell={(b, { on, dimmed, toggle, width: cell }) => (
-            <Pressable nativeID={`blk-${b.head.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${b.head.title}，${on ? "點一下收合" : "點一下展開"}`} onPress={toggle} style={({ pressed }) => [{ width: cell, scrollMarginTop: 72 } as ViewStyle, dimmed || (!b.items.some(shown) && !hasBlockPhotos(b.head)) ? fadedStyle : null, pressed && { opacity: 0.75 }]}>
+            <Pressable nativeID={`blk-${b.head.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${b.head.title || "區塊"}，${on ? "點一下收合" : "點一下展開"}`} onPress={toggle} style={({ pressed }) => [{ width: cell, scrollMarginTop: 72 } as ViewStyle, dimmed || (!b.items.some(shown) && !hasBlockPhotos(b.head)) ? fadedStyle : null, pressed && { opacity: 0.75 }]}>
               <View style={{ width: cell, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: "#fff", borderWidth: on ? 3 : 1, borderColor: on ? c.accent : c.border, ...markBlockStyle(b.head.id, markBlock) }}>
                 {b.head.coverUrl ? (
                   <Image source={{ uri: thumb(resolveUrl(b.head.coverUrl), 240) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors />
@@ -200,9 +204,11 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
                   <Ionicons name={on ? "chevron-up" : "chevron-down"} size={12} color={c.accentText} />
                 </View>
               </View>
-              <AppText variant="headline" numberOfLines={2} style={{ marginTop: 6, fontWeight: "800", color: on ? c.accentText : c.text }}>
-                {b.head.title}
-              </AppText>
+              {untitled(b.head) ? null : (
+                <AppText variant="headline" numberOfLines={2} style={{ marginTop: 6, fontWeight: "800", color: on ? c.accentText : c.text }}>
+                  {b.head.title}
+                </AppText>
+              )}
               {edit ? edit.cellTools(b.head) : null}
             </Pressable>
           )}

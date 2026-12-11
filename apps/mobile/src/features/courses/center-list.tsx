@@ -108,7 +108,7 @@ export function useHasFiles(courseIds: string[], cards?: readonly { id: string; 
 export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; only?: "list" | "files" }) {
   const { c } = useTheme();
   const { data, loading } = useCenterMaterials(courseIds);
-  const fold = useAutoFold(); // 綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
+  const fold = useAutoFold(undefined, undefined, `center:${[...courseIds].sort().join(",")}`); // 「列表」「附件」同一組展開狀態同步（杜杜龍 2026-12-11）；綠色標題列：一頁放得下全部展開、放不下全部收起（杜杜龍 2026-12-09，見 auto-fold.ts）
   if (loading && !data) return <LoadingLadybug />;
   const files = only === "files";
   const items = (data?.items ?? []).filter((m) => !files || isFileEntry(m));
