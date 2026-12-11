@@ -7,6 +7,7 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMediaItem, type RecipesResponse } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { RecipeZone } from "@/features/recipes/recipe-zone";
+import { LockerBody } from "@/features/locker/locker-body";
 import { LightboxGrid } from "@/features/courses/lightbox-grid";
 import { AlbumInfoPanel, AlbumPermissionsPanel } from "./album-admin";
 import { AlbumBackHeader } from "./album-header";
@@ -111,6 +112,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
 
   const openFolder = async (f: AlbumFolder) => {
     if (f.locked) return void flashText(f.lockReason || "沒有權限進入這個相簿");
+    // Line儲存櫃裡某位會員的資料夾（杜杜龍 2026-12-11）：內容（照片、影片、連結、檔案）由儲存櫃畫面自己讀，不走相簿照片的網址。
+    if (f.kind === "locker") return void (setView({ folder: f, items: [] }), trackUsage("album_folder", "Line儲存櫃"), setFocusId(undefined), setQ(""));
     if (busy) return;
     setBusy(true);
     try {
@@ -269,15 +272,22 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
     );
   };
   // 這個資料夾裡的下一層自建相簿：一排橫向卡片（可左右滑），放在照片格上方。
-  const viewKids = view ? kidsOf(view.folder.id) : [];
+  // 搜尋「此頁」時下一層相簿也照名稱過濾（杜杜龍 2026-12-11：Line儲存櫃底下是每位會員的資料夾，要能用名字找）。
+  const viewKids = view ? kidsOf(view.folder.id).filter((f) => !key || scope !== "page" || `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
+  // 這個相簿自己沒有照片、只有下一層（例如 Line儲存櫃）：下一層用整頁的格子排（好找）；有照片時才是照片格上方的一排橫向卡片。
   const kidStrip = viewKids.length ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-      {viewKids.map((f) => card(f, Math.min(cardW, 132)))}
-    </ScrollView>
+    view && !view.items.length ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{viewKids.map((f) => card(f))}</View>
+    ) : (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {viewKids.map((f) => card(f, Math.min(cardW, 132)))}
+      </ScrollView>
+    )
   ) : null;
-  const emptyHint = view?.folder.kind === "album" && !view.items.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{view.folder.canEdit ? "這個相簿還沒有照片，按右下角綠色＋上傳照片或新增相簿。" : "這個相簿還沒有照片。"}</AppText> : null;
+  const emptyHint = view?.folder.kind === "album" && !view.items.length && !kidsOf(view.folder.id).length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{view.folder.canEdit ? "這個相簿還沒有照片，按右下角綠色＋上傳照片或新增相簿。" : "這個相簿還沒有照片。"}</AppText> : null;
   const reloadView = async () => {
     if (!view) return void reload(); // 相簿首頁／類別：重新讀資料夾清單（例如剛新增了相簿）
+    if (view.folder.kind === "locker") return void reload(); // 儲存櫃的內容由 LockerBody 自己重讀，這裡只更新資料夾清單的數量
     try {
       const r = await api<{ folder?: AlbumFolder; items: CoverMediaItem[] }>("GET", `/albums/folder?id=${encodeURIComponent(view.folder.id)}`);
       setView({ folder: r.folder ?? view.folder, items: r.items.filter((x) => x.kind === "image") });
@@ -304,7 +314,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const goUp = () => {
     if (!view) return;
     setSortBy(null);
-    const p = view.folder.kind === "album" ? (view.folder.parent ?? "") : null;
+    const p = view.folder.kind === "album" || view.folder.kind === "locker" ? (view.folder.parent ?? "") : null;
     if (p === null) return void (setGroup(cur?.id ?? null), setView(null));
     if (p === "") return void (setGroup(null), setView(null));
     if (p.startsWith("group:")) return void (setGroup(p.slice(6)), setView(null));
@@ -326,7 +336,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   useEffect(() => onAlbumBump(() => void reloadRef.current()), []);
 
   // 上方工具列（TopBar）：右側「設定」鈕（超級管理員）——相簿首頁／類別＝全部相簿的上傳權限；打開資料夾＝這個資料夾的資訊與權限。返回鍵＝退一層（資料夾 → 類別 → 首頁；已在首頁回傳 false，交給相簿看圖離開頁面）。
-  useHeaderSlot(1, admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null);
+  useHeaderSlot(1, admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" && view?.folder.kind !== "locker" ? <TopBarButton label="設定" accessibilityLabel={view ? "相簿資訊與權限" : "相簿權限設定"} iconName="settings-outline" onPress={() => setPanel(view ? "info" : "perms")} /> : null);
   usePageBack(() => {
     // 從中心卡的連結直接開這個資料夾：返回＝回到真正的上一頁（album-memory.ts 的 albumDirect，杜杜龍 2026-12-09）。
     if (view && !(hasSubs && sub !== null) && albumDirect() === view.folder.id) return false;
@@ -339,7 +349,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
     return false;
   }, 2);
   useEffect(() => {
-    if (view && !view.items.length) void reloadView(); // 從單張看圖回到資料夾：重新讀這個資料夾的照片
+    if (view && !view.items.length && view.folder.kind !== "locker") void reloadView(); // 從單張看圖回到資料夾：重新讀這個資料夾的照片
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // 回到上次位置（杜杜龍 2026-11-25）：資料讀回來後，開到上次的類別／資料夾；沒權限或不存在了就停在相簿首頁／該類別。
   const [ready, setReady] = useState(!restore || !!initial);
@@ -364,7 +374,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       <View style={{ flex: 1, minWidth: 0 }}>
         {/* 搜尋列：與頁面相簿共用 AlbumSearchBar（深色款＋「此頁／全部」切換），永遠顯示 */}
         <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-          <AlbumSearchBar dark q={q} setQ={setQ} scope={scope} onScope={setScope} placeholder={scope === "page" ? (inRecipe ? "搜尋食譜的名稱、食材" : view ? "搜尋這個資料夾的照片" : cur ? `搜尋「${cur.label}」裡的資料夾與照片` : "搜尋相簿類別與資料夾") : "搜尋全部相簿的場景、照片文字"} />
+          <AlbumSearchBar dark q={q} setQ={setQ} scope={scope} onScope={setScope} placeholder={scope === "page" ? (inRecipe ? "搜尋食譜的名稱、食材" : view?.folder.kind === "locker" ? "搜尋這個儲存櫃的檔案名稱" : view && !view.items.length && kidsOf(view.folder.id).length ? "搜尋這裡的資料夾名稱" : view ? "搜尋這個資料夾的照片" : cur ? `搜尋「${cur.label}」裡的資料夾與照片` : "搜尋相簿類別與資料夾") : "搜尋全部相簿的場景、照片文字"} />
         </View>
         {/* 類別返回列：在某個類別裡時，回到相簿首頁（類別資料夾） */}
         {cur && !view ? <AlbumBackHeader title={cur.label} meta={`${cur.folders.length + catCustoms.length} 個資料夾`} /> : null}
@@ -379,6 +389,11 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
             {kidStrip}
             <SubfolderHome subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} onNew={() => setFsheet({ t: "new", move: false })} onMenu={(id) => setFsheet({ t: "menu", id })} />
           </View>
+        ) : view && view.folder.kind === "locker" && !(scope === "all" && key) ? (
+          // Line儲存櫃：某位會員的資料夾——用儲存櫃自己的畫面（資料夾、照片／影片／連結／檔案分類；上傳走右下角＋）。
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}>
+            <LockerBody key={view.folder.key} owner={view.folder.key} query={scope === "page" ? key : ""} />
+          </ScrollView>
         ) : view && !(scope === "all" && key) ? (
           <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 6 }}>
             <LightboxGrid
@@ -390,10 +405,10 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               onMove={isBlock && sf.subs?.canManage ? (ids) => (setMoveIds(ids), setFsheet({ t: "move" })) : undefined}
               // 上傳一律走相簿頁右下角綠色＋（杜杜龍 2026-12-09，移除長條上傳鈕）；這裡只留區塊相簿的「新增資料夾」（不是上傳），以及這個相簿裡的下一層自建相簿。
               extra={
-                (isBlock && !hasSubs && !key && sf.subs?.canManage) || (kidStrip && !key) || emptyHint ? (
+                (isBlock && !hasSubs && !key && sf.subs?.canManage) || kidStrip || emptyHint ? (
                   <View style={{ gap: 8 }}>
                     {isBlock && !hasSubs && !key && sf.subs?.canManage ? <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>{btn("新增資料夾", () => setFsheet({ t: "new", move: false }), "folder-open-outline")}</View> : null}
-                    {key ? null : kidStrip}
+                    {kidStrip}
                     {emptyHint}
                   </View>
                 ) : undefined

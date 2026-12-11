@@ -205,6 +205,16 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call("DELETE", `/locker/folders/${f2}`, { token: student })).status, 200);
   assert.equal((await call<View>("GET", `/locker/view?owner=demo-student&folder=${f1}`, { token: student })).data.items.length, 1, "刪資料夾，檔案回上一層");
 
+  // 全部資料夾（搬檔案選目的地用）；儲存櫃的檔案可以加入「我的清單」，刪掉後顯示已下架
+  assert.deepEqual((await call<{ folders: { id: string; name: string }[] }>("GET", "/locker/folders?owner=demo-student", { token: student })).data.folders.map((f) => f.name), ["活動"]);
+  const list = await call<{ id: string }>("POST", "/my-lists", { token: desk, body: { title: "收藏" } });
+  assert.equal(list.status, 200, JSON.stringify(list.data));
+  assert.equal((await call("PUT", `/my-lists/${list.data.id}/item`, { token: desk, body: { kind: "locker", ref: img.id } })).status, 200);
+  const inList = (await call<{ items: { kind: string; title: string; subtitle: string; missing: boolean }[] }>("GET", `/my-lists/${list.data.id}`, { token: desk })).data.items[0]!;
+  assert.equal(inList.title, "合照.jpg");
+  assert.match(inList.subtitle, /測試學員的 Line儲存櫃・照片/);
+  assert.equal(inList.missing, false);
+
   // 共同協作者：邀請連結加入（任何獎銜）；協作者可以上傳，不能改權限；他的 LINE 傳進主人的儲存櫃
   assert.equal((await call("POST", "/locker/invite", { token: silver, body: { owner: "demo-student" } })).status, 403);
   const t = (await call<{ token: string }>("POST", "/locker/invite", { token: student, body: { owner: "demo-student" } })).data.token;

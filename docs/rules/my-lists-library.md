@@ -46,3 +46,4 @@
 - 清單頁上方「邀請」按下去前先檢查（`features/my-lists/member-number-gate.tsx` 的 `useMemberNumberGate`，接在 `PageHeader` 的 `beforeInvite`／`HeaderInvite` 的 `beforeOpen`）：會員中心沒有**自己填過**的會員編號（中央自動產生的隨機編號不算，`memberNumber` 為空）就先彈出「分享前先填會員編號」面板，**必填、只能填數字（不含國碼）**；按取消就不分享。
 - 儲存＝寫回中央會員資料的會員編號（`PUT /me/central-profile` 的 `member_number`，和基本資料面板同一條路）。後端寫成功後 `moveOwnerNumber`：這位會員所有清單與書櫃的網址編號換成新編號，舊編號記進 `my_list_number_moves`（migration 0206），**舊的分享網址照樣打得開**（`findPublic`、`libOf2` 找不到時查這張表）。
 - 存好後清單頁重新讀資料，邀請面板直接顯示新編號的網址。測試：`apps/launch/tests/list-number-move.test.ts`。
+- **清單可以放 Line儲存櫃的檔案（杜杜龍 2026-12-11）**：項目類型多一種 `locker`（migration 0218，`ref`＝檔案編號），點了開 `/f/編號`；規則見 `docs/rules/line-locker.md`。

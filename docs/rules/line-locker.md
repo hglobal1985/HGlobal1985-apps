@@ -45,3 +45,14 @@
 
 ## 掛進「檔案與相簿」
 - 每位會員的儲存櫃是自建相簿「Line儲存櫃」（杜杜龍自己建的那一個；找不到會自動建）底下的資料夾：`AlbumFolder.kind = "locker"`、`id = locker:會員編號`、`parent = album:相簿編號`（`lockerAlbumFolders`，由 `albumsIndex` 併進 `customs`）。內容不走 `/albums/folder`，由 `/locker/view` 讀。
+
+## 畫面（apps/mobile/src/features/locker/）
+- **入口**：主選單「我」宮格最後一格「Line儲存櫃」（`me-page.tsx`，網址 `?tab=locker`；看哪個儲存櫃、哪個資料夾記在 `?lo=`、`?lf=`，瀏覽器上一頁可以退回上一層）。格子名稱比較長，`me-grid.tsx` 對超過 5 個字的名稱自動縮小字級；平板以上所有格子排成一列。
+- **`LockerPanel`**（`locker-panel.tsx`，「我」頁的內容）：還沒綁定＝兩步驟說明＋「加官方帳號好友」（電腦、平板另外顯示 QR Code）；已綁定＝LINE 名稱＋解除綁定；自己是別人的共同協作者時，可以切換看哪個儲存櫃、指定 LINE 傳進來放哪個；不符合資格也不是協作者＝說明。
+- **`LockerBody`**（`locker-body.tsx`，唯一一份儲存櫃內容畫面，「我」頁、檔案與相簿頁、`/locker/會員編號` 共用）：標題（誰的儲存櫃、誰可以看、主人的設定鈕）→ 目前位置 → 這一層的資料夾（橫向一排）→ 分類 `SegmentTabs`（全部／照片／影片／連結／檔案）→ 內容。照片、影片是縮圖格（手機 3 欄；點了用 `EdmLightbox` 看大圖／`VideoViewer` 播放），連結、檔案是 `CompactRow` 清單列（點了開連結／下載）。
+- **每個檔案的分享與加入清單**：清單列右邊固定有「加入清單」「分享」兩顆（`RowAddToList`、`RowShare`）；每個檔案的「⋯」開 `ItemMenuSheet`（開啟、分享連結、加入我的清單、下載；有編輯權另有重新命名、搬到資料夾、壓縮影片、刪除）。分享網址一律 `/f/編號`（`itemHref`）。「我的清單」多一種項目 `locker`（migration 0218；`my-lists.ts` 的 `resolveItems` 顯示「某某的 Line儲存櫃・照片」，檔案刪了顯示已下架；點了開 `/f/編號`）。
+- **上傳、新增連結、新增資料夾一律走右下角綠色＋**：`LockerAddFab`（`locker-fab.tsx`）放在頁面最外層（「我」頁、`app/album.tsx`、`app/locker/[owner].tsx`），由 `locker-current.ts` 知道目前開的是誰的儲存櫃、哪個資料夾、能不能編輯；按了選項由 `LockerBody` 開對應的面板。新增會顯示儲存櫃的頁面時，記得在頁面最外層放 `LockerAddFab`。
+- **面板**（`locker-sheets.tsx`，全部用共用的 `BottomSheet`／`EditSheet`）：`VisibilitySheet`（誰可以看；不適用的獎銜選單保持顯示、灰色）、`MembersSheet`（共同協作者、分享邀請連結、重設邀請連結要打 ok）、`LockerMenuSheet`、`NameSheet`（新增資料夾／改名／新增連結）、`MoveSheet`。刪除檔案＝`confirmDanger`（打 ok）；刪除資料夾只刪分類、檔案往上搬一層，所以用一般確認（已標 `danger-ok`）。
+- **網頁上傳**（`locker-upload.web.ts`）：照片交給伺服器壓；影片原檔上傳並擷取一格預覽圖；一次請求上限 95MB（更大的請用 LINE 傳）。**影片壓縮**：`compressLockerVideo` 把影片抓回瀏覽器、依專屬設定用共用的 `compressVideo` 重新錄製（時間約等於影片長度），壓完比原檔小才換掉，否則只把「待壓縮」標記拿掉。App 版（`locker-upload.ts`）還沒有上傳與壓縮。
+- **頁面**：`/line-bind`（綁定，登入後自動完成）、`/locker-join`（共同協作者邀請）、`/f/[id]`（單一檔案頁 `LockerItemScreen`）、`/locker/[owner]`（某位會員的儲存櫃）。`line-bind`、`locker-join`、`locker`、`f`、`album`、`line` 已加進短網址保留字（`RESERVED_SLUGS`）與底部選單的固定頁面（`nav-tabs.tsx`）。
+- **檔案與相簿頁**（`lightbox-library.tsx`）：`kind === "locker"` 的資料夾不讀相簿照片，直接顯示 `LockerBody`；上方搜尋框「此頁」會過濾儲存櫃的資料夾與檔案名稱。相簿自己沒有照片、只有下一層時（Line儲存櫃這一層），下一層資料夾用整頁格子排，搜尋「此頁」可以用名字找會員的資料夾。

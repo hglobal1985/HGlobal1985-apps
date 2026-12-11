@@ -8,6 +8,7 @@ export const HQ_SLUG = "hq";
 export const RESERVED_SLUGS = new Set([
   "courses", "course", "learn", "learning", "notices", "me", "admin", "orders", "settings", "achievements", "auth",
   "privacy", "support", "api", "assets", "static", "login", "logout", "home", "index", "app", "www", "c", "s", "hq", "library", "library-invite", "people", "bookcase",
+  "album", "line", "line-bind", "locker", "locker-join", "f", // 檔案與相簿、Line儲存櫃（杜杜龍 2026-12-11）
 ]);
 
 /** 課程網址名稱的可接受寫法：原樣、去掉前導 0（-001→-1）、補成三位數（相容舊網址）。 */

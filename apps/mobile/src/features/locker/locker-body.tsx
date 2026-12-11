@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerView } from "@/api/client";
+import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
+import { EdmLightbox, type LightboxItem } from "@/features/courses/edm-viewer";
+import { RowShare } from "@/features/courses/material-rows";
+import { confirmSheet } from "@/features/confirm";
+import { RowAddToList } from "@/features/my-lists/add-to-list";
+import { UploadProgress } from "@/features/uploads/upload-progress";
+import { onAlbumBump } from "@/lib/album-memory";
+import { usePageBack } from "@/lib/page-back";
+import { shareLink } from "@/lib/share";
+import { useApi } from "@/state/session";
+import { useUiConfig } from "@/state/ui-config";
+import { useTheme } from "@/theme/theme";
+import { minTouch, radius, space } from "@/theme/tokens";
+import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, SegmentTabs, SheetRow } from "@/ui";
+import { BottomSheet } from "@/ui/bottom-sheet";
+import { flashText } from "@/ui/flash-notice";
+import { SafeImage as Image } from "@/ui/safe-image";
+import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
+import { VideoViewer } from "@/ui/video-viewer";
+import { onLockerAction, setLockerCurrent, type LockerAction } from "./locker-current";
+import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, VisibilitySheet } from "./locker-sheets";
+import { compressLockerVideo, lockerCompressSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
+import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, openItemFile } from "./locker-util";
+
+type Tab = "all" | LockerKind;
+type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem };
+
+/**
+ * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
+ * 標題（誰的儲存櫃、誰可以看）→ 目前位置 → 這一層的資料夾 → 分類（全部／照片／影片／連結／檔案）→ 內容。
+ * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的清單。
+ * 上傳、新增連結、新增資料夾走右下角綠色＋（LockerAddFab，放在頁面最外層）。
+ */
+export function LockerBody({ owner, linkToken, folderId: controlled, onFolder, query = "" }: { /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
+  const { c } = useTheme();
+  const { config } = useUiConfig();
+  const [inner, setInner] = useState("");
+  const folderId = controlled ?? inner;
+  const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
+  const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
+  const [tab, setTab] = useState<Tab>("all");
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [menu, setMenu] = useState<LockerItem | null>(null);
+  const [photo, setPhoto] = useState<number | null>(null);
+  const [video, setVideo] = useState<LockerItem | null>(null);
+  const [step, setStep] = useState<UploadStep | null>(null);
+  const [w, setW] = useState(0);
+  const canEdit = !!data?.locker.can.edit;
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => onAlbumBump(() => reloadRef.current()), []);
+  // 右下角＋知道現在開的是哪個儲存櫃、哪個資料夾（離開畫面就清掉）。
+  useEffect(() => {
+    setLockerCurrent(data ? { owner, folderId, canEdit } : null);
+    return () => setLockerCurrent(null);
+  }, [owner, folderId, canEdit, !!data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upload = async () => {
+    const files = await pickLockerFiles();
+    if (!files.length) return;
+    const r = await uploadLockerFiles(owner, folderId, files, config.app.lockerFileMaxMb, setStep);
+    if (r.ok) flashText(`已上傳 ${r.ok} 個`);
+    if (r.errors.length) flashText(r.errors[0]!);
+    reloadRef.current();
+  };
+  const act = useRef<(a: LockerAction) => void>(() => undefined);
+  act.current = (a) => (a === "upload" ? void upload() : setSheet(a === "link" ? { t: "link" } : { t: "newFolder" }));
+  useEffect(() => onLockerAction((a) => act.current(a)), []);
+  // 上方工具列的返回鍵（檔案與相簿頁、儲存櫃頁）：在子資料夾裡先退一層。「我」頁由網址記位置，不用這個。
+  usePageBack(() => {
+    if (!folderId) return false;
+    go(data?.folder?.parentId ?? "");
+    return true;
+  }, 3, controlled === undefined);
+
+  if (error && !data) return <NoticeBox tone="warning" text={error} />;
+  if (!data) return loading ? <LoadingLadybug /> : null;
+  const { locker } = data;
+  const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, data.items.filter((x) => x.kind === k).length])) as Record<LockerKind, number>;
+  const qk = query.trim().toLowerCase();
+  const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
+  const items = data.items.filter((x) => (tab === "all" || x.kind === tab) && hit(x.name));
+  const folders = data.folders.filter((f) => hit(f.name));
+  const media = items.filter((x) => x.kind === "image" || x.kind === "video");
+  const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
+  const photos = media.filter((x) => x.kind === "image");
+  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: bytesText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }] }));
+  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : openItemFile(it));
+  const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
+  const gap = 4;
+  const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
+  const share = (it: LockerItem) => shareLink(it.name, itemHref(it.id));
+  const compress = async (it: LockerItem) => {
+    if (!(await confirmSheet({ title: "壓縮這支影片？", message: `會在這個瀏覽器裡依後台設定的規格（最高 ${config.app.lockerVideoMaxHeight}p）重新壓縮，時間大約等於影片長度，過程中請不要離開這一頁。壓完比原檔小才會換掉。`, confirmLabel: "開始壓縮" }))) return;
+    try {
+      const r = await compressLockerVideo(it, { maxHeight: config.app.lockerVideoMaxHeight, kbps: config.app.lockerVideoKbps, fps: config.app.lockerVideoFps }, setStep);
+      flashText(r === "done" ? "已壓縮完成" : "這支影片已經夠小，維持原檔");
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+    reloadRef.current();
+  };
+  const delFolder = async (f: LockerFolder) => {
+    // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
+    if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;
+    try {
+      await api("DELETE", `/locker/folders/${f.id}`);
+      if (folderId === f.id) go(f.parentId);
+      else reload();
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  const tabs: { key: Tab; label: string }[] = [{ key: "all", label: "全部" }, ...LOCKER_KINDS.map((k) => ({ key: k as Tab, label: LOCKER_KIND_LABEL[k] }))];
+  const empty = !items.length && !(tab === "all" && folders.length);
+  return (
+    <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
+      {/* 標題：誰的儲存櫃、誰可以看；主人有設定鈕。 */}
+      <View style={styles.head}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText variant="headline" numberOfLines={2}>
+            {locker.ownerName}的{LOCKER_NAME}
+          </AppText>
+          <AppText variant="caption" tone="muted">
+            {[LOCKER_VIS_LABEL[locker.visibility] + (locker.visibility === "rank" && locker.minRankName ? `（${locker.minRankName}）` : ""), canEdit ? `已用 ${bytesText(locker.bytes)}` : "", locker.centerLabel].filter(Boolean).join("・")}
+          </AppText>
+        </View>
+        {locker.can.manage ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
+            <Icon name="settings-outline" size={24} color={c.accentText} />
+          </Pressable>
+        ) : null}
+      </View>
+      {/* 目前位置：在子資料夾裡才顯示，每一段都可以點回去。 */}
+      {data.crumbs.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 2 }}>
+          <Crumb label={LOCKER_NAME} onPress={() => go("")} />
+          {data.crumbs.map((x, i) => (
+            <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+              <Icon name="chevron-forward" size={16} color={c.textMuted} />
+              <Crumb label={x.name} current={i === data.crumbs.length - 1} onPress={() => go(x.id)} />
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+      {/* 這一層的資料夾：橫向一排，可左右滑。 */}
+      {folders.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          {folders.map((f) => (
+            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`資料夾 ${f.name}，${f.count} 個`} onPress={() => go(f.id)} style={({ pressed }) => [styles.folder, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}>
+              <Icon name="folder" size={26} color={c.accent} />
+              <View style={{ flexShrink: 1 }}>
+                <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "700", maxWidth: 150 }}>
+                  {f.name}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {f.count} 個
+                </AppText>
+              </View>
+              {canEdit ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`資料夾「${f.name}」的選項`} hitSlop={8} onPress={() => setSheet({ t: "folder", f })} style={styles.dots}>
+                  <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
+                </Pressable>
+              ) : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.key === "all" || !counts[t.key as LockerKind] ? t.label : `${t.label} ${counts[t.key as LockerKind]}` }))} value={tab} onChange={setTab} />
+      {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
+      {empty ? <EmptyState icon="file-tray-outline" title={qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
+      {media.length && tile ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+          {media.map((it) => (
+            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`} onPress={() => open(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+              {it.thumbUrl ? <Image source={{ uri: resolveUrl(it.thumbUrl) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={it.kind === "video" ? "videocam-outline" : "image-outline"} size={34} color={c.textMuted} /></View>}
+              {it.kind === "video" ? (
+                <>
+                  <View style={styles.center} pointerEvents="none">
+                    <Icon name="play-circle" size={Math.min(44, Math.round(tile * 0.4))} color="#fff" />
+                  </View>
+                  <AppText variant="caption" style={[styles.badge, THUMB_TEXT_FX]}>
+                    {[durationText(it.durationSec), it.needCompress && canEdit ? "未壓縮" : ""].filter(Boolean).join("・")}
+                  </AppText>
+                </>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
+                <Icon name="ellipsis-horizontal" size={20} color="#fff" />
+              </Pressable>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {rows.length ? (
+        <Card style={LIST_CARD}>
+          {rows.map((it) => (
+            <CompactRow
+              key={it.id}
+              titleLines={2}
+              leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
+              title={it.name}
+              meta={<MetaLine date={dateOnly(it.createdAt)} text={it.kind === "link" ? linkHost(it.url) : bytesText(it.bytes)} />}
+              label={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
+              onPress={() => open(it)}
+              actions={
+                <RowButtons>
+                  <RowAddToList target={{ kind: "locker", ref: it.id }} title={it.name} />
+                  <RowShare label={`分享：${it.name}`} onShare={() => share(it)} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項`} hitSlop={6} onPress={() => setMenu(it)} style={styles.rowDots}>
+                    <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
+                  </Pressable>
+                </RowButtons>
+              }
+            />
+          ))}
+        </Card>
+      ) : null}
+
+      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} canCompress={lockerCompressSupported()} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} onCompress={() => void compress(menu)} /> : null}
+      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet({ t: what }))} /> : null}
+      {sheet?.t === "vis" ? <VisibilitySheet locker={locker} onClose={() => setSheet(null)} onSaved={reload} /> : null}
+      {sheet?.t === "members" ? <MembersSheet locker={locker} onClose={() => setSheet(null)} onChanged={reload} /> : null}
+      {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
+      {sheet?.t === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/locker/links", { owner, folderId, url, name }), reload())} /> : null}
+      {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
+      {sheet?.t === "renameItem" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), reload())} /> : null}
+      {sheet?.t === "move" ? (
+        <MoveSheet
+          owner={owner}
+          current={sheet.it.folderId}
+          onClose={() => setSheet(null)}
+          onPick={(fid) => {
+            const it = sheet.it;
+            setSheet(null);
+            api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message));
+          }}
+        />
+      ) : null}
+      {sheet?.t === "folder" ? <FolderMenu f={sheet.f} onClose={() => setSheet(null)} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
+      {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
+      {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
+    </View>
+  );
+}
+
+function Crumb({ label, current, onPress }: { label: string; current?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`回到 ${label}`} disabled={current} onPress={onPress} hitSlop={6} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 4 }}>
+      <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "700", color: current ? c.text : c.accentText, maxWidth: 180 }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function FolderMenu({ f, onClose, onRename, onDelete }: { f: LockerFolder; onClose: () => void; onRename: () => void; onDelete: () => void }) {
+  const { c } = useTheme();
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline" numberOfLines={2}>
+        資料夾「{f.name}」
+      </AppText>
+      <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="重新命名" onPress={onRename} />
+      <SheetRow leading={<Icon name="trash-outline" size={22} color={c.danger} />} title="刪除資料夾" subtitle="裡面的檔案不會被刪，會往上搬一層" chevron={false} onPress={onDelete} />
+      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+    </BottomSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  round: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
+  folder: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, paddingLeft: space.md, paddingRight: space.sm, borderWidth: 1, borderRadius: radius.md },
+  dots: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
+  center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", left: 6, bottom: 4, color: "#fff", fontWeight: "700" },
+  tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
+  rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
+});

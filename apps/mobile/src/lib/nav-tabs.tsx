@@ -16,7 +16,7 @@ import type { NavHint, NavTab } from "@/ui/nav-types";
  */
 
 /** 短網址（/縮寫）：單層路徑且不是網站固定頁面。 */
-const FIXED = new Set(["/me", "/mode", "/learning", "/notices", "/achievements", "/orders", "/courses", "/album", "/admin", "/settings", "/auth"]);
+const FIXED = new Set(["/me", "/mode", "/learning", "/notices", "/achievements", "/orders", "/courses", "/album", "/admin", "/settings", "/auth", "/line-bind", "/locker-join"]);
 /**
  * 會員個人頁（/TW9475831 會員編號網址、/speaker12 上台者臨時網址）不是課程頁（杜杜龍 2026-12-07 回報「選單卡住」）：
  * 以前被當成課程分頁的短網址記住，之後按「課程」就跑去自己的個人頁、又被轉回「我」，看起來像卡住。

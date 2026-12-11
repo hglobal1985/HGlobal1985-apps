@@ -3,7 +3,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 
-export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges";
+export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges" | "locker";
 export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: string };
 
 /**
@@ -47,7 +47,8 @@ export function MeGrid({ tiles, value, onChange, cols }: { tiles: MeTile[]; valu
                 })}
               >
                 <Icon name={t.icon} size={28} color={c.accentText} />
-                <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", textAlign: "center" }}>
+                {/* 名稱比較長的格子（Line儲存櫃）字縮小一點，手機一列 4 格也放得下、不會變成「…」。 */}
+                <AppText variant="callout" numberOfLines={1} style={[{ fontWeight: "800", textAlign: "center" }, t.label.length > 5 ? { fontSize: 13, letterSpacing: -0.3 } : null]}>
                   {t.label}
                 </AppText>
                 {t.note ? (
