@@ -4,7 +4,7 @@ import type { CenterArt, CourseSummary } from "@/api/client";
 import { CenterHero } from "@/features/courses/center-hero";
 import { useCoverStats } from "@/features/courses/cover-stats";
 import { SearchableAlbum } from "@/features/courses/album-search";
-import { CenterMaterialsCard, centerListIds, useHasFiles } from "@/features/courses/center-list";
+import { CenterMaterialsCard, centerListIds, useHasAmway, useHasFiles } from "@/features/courses/center-list";
 import { isHqCenter } from "@/features/courses/center-list-ids";
 import { VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ScheduleCard, TrafficBox, useCenterSchedules } from "@/features/courses/center-schedule";
@@ -44,6 +44,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
   const cardIds = centerListIds(courses, center); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
   const hasFiles = useHasFiles(cardIds, courses);
+  const hasAmway = useHasAmway(cardIds); // 「安麗行動大學」分類（杜杜龍 2026-12-11）
   // 中心卡分類標籤（杜杜龍 2026-12-09，與超派同一份設定 centerTabs，全部中心卡共用）：課表／EDM／列表／相簿的順序、名稱、隱藏照設定；
   // 至尊模式多一條「重播」（這個中心的課程列），固定排在「列表」前面；「附件」有內容才出現，排在「列表」後面。
   const byKey: Record<CenterTabKey | "traffic", ElderBlock[]> = {
@@ -64,7 +65,11 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
       { key: "list", title: VIEW_TAB_LABEL.list, body: () => (courses.length ? <CenterMaterialsCard courseIds={cardIds} /> : <AppText tone="muted">還沒有教材。</AppText>) },
     ],
     // 「檔案」（杜杜龍 2026-12-08，與超派模式中心頁同一套；2026-12-09 也納入分類標籤設定）：有檔案／連結教材才出現。
-    files: hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : [],
+    files: [
+      ...(hasFiles ? [{ key: "files", title: VIEW_TAB_LABEL.file, body: () => <CenterMaterialsCard courseIds={cardIds} only="files" /> }] : []),
+      // 「安麗行動大學」（杜杜龍 2026-12-11）：這個網域的連結算短片、不算附件，另列一條，排在「附件」後面。
+      ...(hasAmway ? [{ key: "amway", title: VIEW_TAB_LABEL.amway, body: () => <CenterMaterialsCard courseIds={cardIds} only="amway" /> }] : []),
+    ],
     // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
     photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
   };

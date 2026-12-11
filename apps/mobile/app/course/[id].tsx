@@ -32,7 +32,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { DOWNLOAD_TAB, DownloadList, hasExtras, hasFileTab, isFileItem, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
+import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasExtras, hasFileTab, isAmwayItem, isFileItem, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -100,7 +100,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const openBlocks = useRef<string[]>(block ? [block] : []); // 目前展開的區塊（瀏覽／編輯切換時沿用）
   const foldTrack = useRef<Record<string, boolean>>({}); // 瀏覽「列表」各區塊目前展開／收起（切到編輯模式時照做）
   const foldInit = useRef<Record<string, boolean> | undefined>(undefined); // 從編輯模式切回來時，「列表」各區塊照編輯模式展開／收起
-  const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）
+  const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download" | "amway">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）
   const [albumOpen, setAlbumOpen] = useState<string | null>(album ?? null); // 相簿分頁自動展開的區塊（「瀏覽本區照片」跳過來，杜杜龍 2026-11-24）
   // 「列表」和「縮圖」的區塊展開／收起同步（杜杜龍 2026-12-10「列表 VS 縮圖的欄位展開或收起狀態，兩邊是同步的」）：
   // 列表→縮圖：縮圖展開列表裡第一個展開的區塊（縮圖一次只能展開一個）；列表全部收起＝縮圖也全部收起。
@@ -108,20 +108,20 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const foldGen = useRef(0); // 切回「列表」時換一個新的清單，讓新的展開狀態生效
   const foldSynced = useRef(false); // 切換過分頁後，縮圖不再自動展開分享網址指定的區塊（照列表的狀態）
   const thumbEntry = useRef<{ id: string | null; detail: Record<string, boolean> } | null>(null);
-  const pickLayout = (v: "thumb" | "detail" | "album" | "download") => {
+  const pickLayout = (v: "thumb" | "detail" | "album" | "download" | "amway") => {
     const isHead = (id: string) => blockHeads.some((h) => h.id === id);
     // 「附件」分頁和「列表」一樣是綠色標題列，共用同一份展開狀態 foldTrack（杜杜龍 2026-12-11 回報：列表展開、附件卻收起）。
-    const listLike = (x: string) => x === "detail" || x === "download";
+    const listLike = (x: string) => x === "detail" || x === "download" || x === "amway"; // 「安麗行動大學」分頁也是綠色標題列（杜杜龍 2026-12-11）
     if (listLike(listLayout) && listLike(v) && listLayout !== v) {
       foldInit.current = { ...foldTrack.current };
       foldGen.current++;
       foldSynced.current = true;
-    } else if (listLayout === "download" && v === "thumb") {
+    } else if ((listLayout === "download" || listLayout === "amway") && v === "thumb") {
       const first = blockHeads.find((h) => foldTrack.current[h.id])?.id ?? null;
       openBlocks.current = first ? [first] : [];
       thumbEntry.current = { id: first, detail: { ...foldTrack.current } };
       foldSynced.current = true;
-    } else if (listLayout === "thumb" && v === "download") {
+    } else if (listLayout === "thumb" && (v === "download" || v === "amway")) {
       const cur = openBlocks.current.find(isHead) ?? null;
       const e = thumbEntry.current;
       foldInit.current = e && e.id === cur ? { ...e.detail } : Object.fromEntries(blockHeads.map((h) => [h.id, h.id === cur]));
@@ -273,7 +273,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
       foldTrack.current = { ...foldTrack.current, [b]: true };
       if (foldInit.current) foldInit.current = { ...foldInit.current, [b]: true };
     }
-    if (listLayout === "album" || listLayout === "download") pickLayout("detail");
+    if (listLayout === "album" || listLayout === "download" || listLayout === "amway") pickLayout("detail");
     setJump((j) => ({ id: lid, block: b, n: (j?.n ?? 0) + 1 }));
   };
   // 課程介紹頁需登入：未登入導向登入，完成後回到這一頁。「完全公開」的課程例外，訪客直接看得到。
@@ -381,6 +381,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   // 「附件」分頁的範圍：區塊裡的教材，加上套裝課程第一個區塊前面的章節（章節的附件也要列進來）。
   const fileView: CourseDetail = pkgBlocks && lessons.length ? { ...blockView, lessons: [...lessons, ...blockView.lessons] } : blockView;
   const hasDownload = hasFileTab(fileView); // 有影片以外的檔案／連結，或有教材帶了附件，才顯示「附件」標籤
+  const hasAmway = hasAmwayTab(fileView); // 有安麗行動大學的連結才顯示「安麗行動大學」標籤（杜杜龍 2026-12-11）
   const curLayout = listLayout;
   // 沒有教材列、只有區塊照片的課程（成交百寶箱）：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
@@ -389,7 +390,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   // 「列表／縮圖」分類標籤所有教材卡、清單卡永遠固定顯示（杜杜龍 2026-12-08 再次確認，見 course-edit.md）。
   const showTabs = !(editing && !!course.can?.edit);
   // 分類標籤：瀏覽與編輯共用同一組（杜杜龍 2026-12-10）；編輯模式「附件」永遠顯示（瀏覽時沒內容才隱藏）。
-  const viewTabs = [{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload || editing ? [DOWNLOAD_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])];
+  const viewTabs = [{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload || editing ? [DOWNLOAD_TAB] : []), ...(hasAmway ? [AMWAY_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])];
   // 有章節的課程切到「縮圖」：章節（含併進來的完整版影片）也改成縮圖列，和教材同一套（ChapterList 只負責列表樣式）。
   const chapterThumb = showTabs && showChapters && curLayout === "thumb";
   const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...blockView.lessons.filter((l) => l.material)] };
@@ -402,12 +403,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
     const heads = rows.filter((l) => l.section).map((l) => l.id);
     // 編輯頁和展示頁切換時，區塊的展開／收起保持一致（杜杜龍 2026-12-10）：
     // 「列表」「附件」＝照瀏覽時每個區塊目前的狀態（同一份 foldTrack）；「縮圖」＝瀏覽時點開的那一個（openBlocks）；其他分頁沒有區塊可對照＝全部展開。
-    if (next === "edit" && (curLayout === "detail" || curLayout === "download")) openBlocks.current = [...leadId, ...heads.filter((id) => foldTrack.current[id] !== false)];
+    if (next === "edit" && (curLayout === "detail" || curLayout === "download" || curLayout === "amway")) openBlocks.current = [...leadId, ...heads.filter((id) => foldTrack.current[id] !== false)];
     else if (next === "edit" && curLayout !== "thumb") openBlocks.current = [...leadId, ...heads];
     if (mode === "edit") {
       foldInit.current = Object.fromEntries(heads.map((id) => [id, openBlocks.current.includes(id)]));
       foldTrack.current = { ...foldInit.current }; // 回到瀏覽後切「列表」「附件」也照編輯模式的狀態
-      if (listLayout === "download" && !hasDownload) setListLayout("detail"); // 編輯模式停在「附件」、瀏覽時沒有「附件」分頁：回到列表
+      if ((listLayout === "download" && !hasDownload) || (listLayout === "amway" && !hasAmway)) setListLayout("detail"); // 編輯模式停在「附件」、瀏覽時沒有「附件」分頁：回到列表
     }
     setMode(next);
     restoreAnchor(anchor);
@@ -789,10 +790,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
               {gridEdit ? (
                 <FullVersionList course={viewChapters ? thumbView : listView} layout="thumb" edit={gridEdit} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x))} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               ) : (
-              <BlockEditList course={course} key={listLayout === "download" ? "file" : "all"} only={listLayout === "download" ? (l) => isFileItem(l) || hasExtras(l) : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
+              <BlockEditList course={course} key={listLayout === "download" ? "file" : listLayout === "amway" ? "amway" : "all"} only={listLayout === "download" ? (l) => (isFileItem(l) && !isAmwayItem(l)) || hasExtras(l) : listLayout === "amway" ? isAmwayItem : undefined} initialOpen={openBlocks.current} onOpenChange={(ids) => (openBlocks.current = ids)} extraMovable={lessons.length > 0 && pkgBlocks} items={materials} onEdit={editLesson} onMoveItem={moveLesson} onMoveBlock={moveBlock} onCopy={duplicateLesson} onDelete={deleteLesson} onDeleteGroup={deleteUngrouped} onAddMaterial={(blockId) => (setMaterialBlock(blockId), setSheet("newMaterial"))} onAddBlock={() => setSheet("newSection")} onMoveTo={setMoveTarget} onPickMove={setPickBlock} onAddPhotos={setPhotoBlock} busy={lessonBusy} />
               )}
             </Section>
-            {listLayout !== "download" && !(gridEdit && viewChapters) && (lessons.length || !hasBlocks) ? ( // 縮圖分頁：章節已照瀏覽時排在格子上方
+            {listLayout !== "download" && listLayout !== "amway" && !(gridEdit && viewChapters) && (lessons.length || !hasBlocks) ? ( // 縮圖分頁：章節已照瀏覽時排在格子上方
               <Section title="未歸區塊的章節">
                 <EditLessonRows course={course} group={lessons} onMoveTo={pkgBlocks ? setMoveTarget : undefined} onEdit={editLesson} onMove={(i, j) => moveLesson(lessons, i, j)} onCopy={duplicateLesson} onDelete={deleteLesson} busy={lessonBusy} />
                 {hasBlocks ? null : <Button variant="secondary" label="新增教材" icon="add" onPress={() => (setMaterialBlock(undefined), setSheet("newMaterial"))} fullWidth />}
@@ -806,11 +807,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
         {showTabs ? (
           <SegmentTabs
             options={viewTabs}
-            value={curLayout === "download" && !hasDownload ? "detail" : curLayout}
+            value={(curLayout === "download" && !hasDownload) || (curLayout === "amway" && !hasAmway) ? "detail" : curLayout}
             onChange={pickLayout}
           />
         ) : null}
-        {!showChapters || chapterThumb || (curLayout === "download" && hasDownload) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）；「附件」分頁只列附件，章節的附件已在裡面（杜杜龍 2026-12-10）
+        {!showChapters || chapterThumb || (curLayout === "download" && hasDownload) || (curLayout === "amway" && hasAmway) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）；「附件」分頁只列附件，章節的附件已在裡面（杜杜龍 2026-12-10）
           <View>
           <ChapterList course={chapterView} style={allLocked ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked ? (
@@ -819,13 +820,15 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
           </View>
         )}
         {/* 列表／縮圖沒有東西可顯示就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
-        {showTabs && (chapterThumb || curLayout === "download" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
+        {showTabs && (chapterThumb || curLayout === "download" || curLayout === "amway" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
           <Section title="">
             <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
-              {curLayout === "download" && hasDownload ? (
+              {curLayout === "amway" && hasAmway ? (
+                <DownloadList key={`am${foldGen.current}`} amway course={fileView} markLesson={mark} foldInit={foldInit.current} foldTrack={foldTrack} />
+              ) : curLayout === "download" && hasDownload ? (
                 <DownloadList key={`dl${foldGen.current}`} course={fileView} markLesson={mark} foldInit={foldInit.current} foldTrack={foldTrack} />
               ) : (
-              <FullVersionList key={`fv${jump?.n ?? 0}-${foldGen.current}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? (foldSynced.current ? undefined : block)} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
+              <FullVersionList key={`fv${jump?.n ?? 0}-${foldGen.current}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? (foldSynced.current ? undefined : block)} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" || curLayout === "amway" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (

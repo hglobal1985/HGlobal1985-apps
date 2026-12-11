@@ -225,7 +225,8 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           minutes: r.minutes ?? 0,
           ...(icon ? { iconType: icon } : {}),
           // 「檔案」分類（杜杜龍 2026-12-08，與課程頁 Lesson.openNew 同一個判斷）：勾了「開新視窗下載」的檔案／連結教材，只放在「檔案」分頁。
-          ...(r.kind !== "section" && r.attType && (r.openNew === null ? !["youtube", "vimeo"].includes(r.attType) : r.openNew === 1) ? { download: true } : {}),
+          ...(r.kind !== "section" && r.attType === "amway_learn" ? { amway: true } : {}), // 「安麗行動大學」分類（杜杜龍 2026-12-11）
+          ...(r.kind !== "section" && r.attType && r.attType !== "amway_learn" && (r.openNew === null ? !["youtube", "vimeo"].includes(r.attType) : r.openNew === 1) ? { download: true } : {}),
           // 教材附件數（杜杜龍 2026-12-10）：帶了附件的教材也列進「附件」分頁（網址不在這裡，點下去進課程頁）。
           ...(r.extras ? { extras: r.extras } : {}),
         });

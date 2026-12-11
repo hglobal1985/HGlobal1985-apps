@@ -117,7 +117,7 @@ export const lessonMarkFlags = (r: LessonMarkRow) => ({
  * 有外部連結附件，且教材勾了「開新視窗下載」；沒設定過的＝不是 YouTube／Vimeo 就算（和課程頁 `openNew`、中心頁／系列頁「檔案」分頁同一個判斷）。
  */
 export const downloadLinkSql = (l: string) =>
-  `EXISTS (SELECT 1 FROM lesson_attachments da WHERE da.lesson_id = ${l}.id AND da.kind = 'link' AND (CASE WHEN ${l}.open_new IS NULL THEN COALESCE(da.att_type, '') NOT IN ('youtube', 'vimeo') ELSE ${l}.open_new = 1 END))`;
+  `EXISTS (SELECT 1 FROM lesson_attachments da WHERE da.lesson_id = ${l}.id AND da.kind = 'link' AND COALESCE(da.att_type, '') <> 'amway_learn' AND (CASE WHEN ${l}.open_new IS NULL THEN COALESCE(da.att_type, '') NOT IN ('youtube', 'vimeo') ELSE ${l}.open_new = 1 END))`;
 /**
  * 搜尋索引（/search-index）與中心「列表」分頁裡會出現的單元條件（全站唯一一份；杜杜龍 2026-12-09 中心卡數字也用它算，兩邊一致）：
  * 有影音來源的教材一律算（章節與教材已統一，不再限清單卡／短片／主題類卡；杜杜龍 2026-12-11），混合型教材卡裡自動多出的「完整版影片」不列（清單卡、短片類／主題類卡照舊）；另含只有附加檔案（非音檔）或「開新視窗下載」連結（downloadLinkSql）的「檔案」教材。表別名固定 l（單元）、c（課程）。

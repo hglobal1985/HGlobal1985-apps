@@ -21,7 +21,7 @@ import { LinkInvite } from "@/features/invite-button";
 import { HeaderAddToList } from "@/features/my-lists/add-to-list";
 import { useCenterNames } from "@/state/center-names";
 import { SeriesTile } from "./series-tile";
-import { CenterMaterialsCard, centerListIds, useHasFiles } from "./center-list";
+import { CenterMaterialsCard, centerListIds, useHasAmway, useHasFiles, withAmwayTab } from "./center-list";
 import { cardInCenter, isCenterOwnCard, isHqCard, isHqCenter } from "./center-list-ids";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { useSeriesSettings } from "./series-settings";
@@ -417,7 +417,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const zoneSections = useMemo(() => ZONES.map((z) => ({ zone: z.id, items: flat ? [] : groups.filter((g) => g.nearest.zone === z.id) })), [flat, groups]);
   // 中心頁的「課程｜清單」切換（杜杜龍 2026-11-21 方案 A）：兩種都有才顯示切換，只有一種就直接顯示那一種。
   // 杜杜龍 2026-11-21：中心頁第一個分頁是「相簿」（與封面輪播同一份資料）；預設仍停在課程，課程與清單都沒有時預設相簿。
-  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic">("course");
+  const [kindTab, setKindTab] = useState<"album" | "schedule" | "course" | "list" | "files" | "amway" | "photos" | "traffic">("course");
   const nList = flat ? groups.filter((g) => g.nearest.isList).length : 0;
   const nCourse = flat ? groups.length - nList : 0;
   const centerPage = flat && activeCenter !== ALL;
@@ -429,16 +429,17 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
   // 預設打開「課表」（杜杜龍 2026-12-09，全部中心卡一樣，取代原本預設 EDM）；課表被隱藏（例如寰宇總部）就開 EDM，再沒有就開第一個。
   // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09，centerTabsFor）。
-  const centerTabs = useMemo(() => centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(activeCenter)), [config.centerTabs, activeCenter]);
-  const firstCenterTab = centerTabs.some((x) => x.key === "traffic") ? "traffic" : centerTabs.some((x) => x.key === "schedule") ? "schedule" : centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
-  const autoTab: "album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
-  const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab);
-  const tab: "album" | "schedule" | "course" | "list" | "files" | "photos" | "traffic" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
-  // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
-  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
   // 中心頁「檔案」分類標籤（杜杜龍 2026-12-08，與課程頁同一套）：這個中心的卡片裡有勾「開新視窗下載」的檔案／連結才顯示，沒有內容就隱藏。
   const centerCardIds = useMemo(() => (centerPage ? centerListIds(groups.map((g) => g.nearest), activeCenter) : []), [centerPage, groups, activeCenter]);
   const hasCenterFiles = useHasFiles(centerCardIds, data);
+  const hasCenterAmway = useHasAmway(centerCardIds); // 「安麗行動大學」分類（杜杜龍 2026-12-11）：有這個網域的連結才出現，排在「附件」（沒有就「列表」）後面
+  const centerTabs = useMemo(() => centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(activeCenter)), [config.centerTabs, activeCenter]);
+  const firstCenterTab = centerTabs.some((x) => x.key === "traffic") ? "traffic" : centerTabs.some((x) => x.key === "schedule") ? "schedule" : centerTabs.some((x) => x.key === "album") ? "album" : (centerTabs.find((x) => x.key !== "files")?.key ?? "album");
+  const autoTab: "album" | "schedule" | "course" | "list" | "files" | "amway" | "photos" | "traffic" = centerPage ? firstCenterTab : kindTab === "list" ? "list" : "course";
+  const pickedOk = kindTab === "course" || centerTabs.some((x) => x.key === kindTab) || (kindTab === "amway" && hasCenterAmway);
+  const tab: "album" | "schedule" | "course" | "list" | "files" | "amway" | "photos" | "traffic" = centerPage && tabPicked && pickedOk ? kindTab : autoTab;
+  // 有勾「指導單位」的卡（課程卡、清單卡）不算中心自己的卡（杜杜龍 2026-12-08）：中心頁的列表、縮圖、檔案都不列（以後新增的也一樣）。
+  const flatShown = useMemo(() => (centerPage ? groups.filter((g) => isHqCenter(activeCenter) || isCenterOwnCard(g.nearest)) : groups), [centerPage, groups, activeCenter]);
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
@@ -718,7 +719,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         // 中心卡專屬分類標籤（杜杜龍 2026-12-09，只有中心卡這樣，教材卡不變）：課表 › EDM › 重播（原「列表」）› 相簿（中心封面照片）；
         // 原本的「重播」（卡片格）移除；附件有內容才出現，排在重播後面。
         // 名稱／順序／隱藏讀 centerTabs（杜杜龍 2026-12-09）；「檔案」也在設定裡，但這個中心有檔案內容才出現。
-        <SegmentTabs options={centerTabs.filter((x) => x.key !== "files" || hasCenterFiles).map((x) => ({ key: x.key, label: x.label }))} value={tab === "files" && !hasCenterFiles ? firstCenterTab : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
+        <SegmentTabs options={withAmwayTab(centerTabs.filter((x) => x.key !== "files" || hasCenterFiles).map((x) => ({ key: x.key, label: x.label })), hasCenterAmway)} value={tab === "files" && !hasCenterFiles ? firstCenterTab : tab === "course" ? "list" : tab} onChange={(k) => { setKindTab(k); setTabPicked(true); }} />
       ) : flat && nCourse > 0 && nList > 0 ? (
         <SegmentTabs options={[{ key: "course", label: `課程 ${nCourse}` }, { key: "list", label: `清單 ${nList}` }]} value={tab} onChange={setKindTab} />
       ) : null}
@@ -779,7 +780,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               </AppText>
             </Pressable>
           ) : null}
-          {centerPage && (tab === "list" || tab === "files" || tab === "course") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : "list"} /> : null}
+          {centerPage && (tab === "list" || tab === "files" || tab === "amway" || tab === "course") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : tab === "amway" && hasCenterAmway ? "amway" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>

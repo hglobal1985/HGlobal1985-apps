@@ -274,6 +274,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   const forcedTheme = listType === "theme";
   const showShort = lesson?.isShort !== undefined;
   const amwayShort = lesson?.shortForced === "amway_learn"; // 安麗行動大學的連結：一律短片（杜杜龍 2026-12-11）
+  const amwayLink = amwayShort || lesson?.linkType === "amway_learn"; // 「安麗行動大學」分類：連結來自 tw.click.amway.com 就自動打勾、不能改
   const forcedShort = showShort && (listType === "shorts" || amwayShort);
   const otherSpeaker = value.isSpeaker && !forcedTheme ? blockPeers(course, lesson, block).find((l) => l.isSpeaker) : undefined;
   const otherSummary = value.isSummary ? peers.find((l) => l.isSummary) : undefined;
@@ -353,11 +354,18 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           ) : null}
         </View>
         {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
+        {/* 「安麗行動大學」分類（杜杜龍 2026-12-11）：一律顯示、灰色不能手動改；連結來自 tw.click.amway.com 就自動打勾。 */}
+        <View>
+          <Check label="安麗行動大學" value={amwayLink} disabled onChange={() => undefined} />
+          <AppText variant="caption" tone="muted">
+            {amwayLink ? "這是安麗行動大學的連結：自動歸在「安麗行動大學」分類，算短片、不列進「附件」。" : "連結來自安麗行動大學（tw.click.amway.com）時會自動打勾，不能手動勾選。"}
+          </AppText>
+        </View>
         {showOpenNew ? (
           <View>
-            <Check label="開新視窗下載" value={value.openNew} onChange={(v) => set({ openNew: v })} />
+            <Check label="開新視窗下載" value={amwayLink ? false : value.openNew} disabled={amwayLink} onChange={(v) => set({ openNew: v })} />
             <AppText variant="caption" tone="muted">
-              檔案會直接跳出下載視窗、網址會直接開新網頁；非影片的教材在「列表」原地顯示，也會同步出現在「附件」分類。
+              {amwayLink ? "安麗行動大學的連結算短片、不算附件，所以不能勾「開新視窗下載」。" : "檔案會直接跳出下載視窗、網址會直接開新網頁；非影片的教材在「列表」原地顯示，也會同步出現在「附件」分類。"}
             </AppText>
           </View>
         ) : null}

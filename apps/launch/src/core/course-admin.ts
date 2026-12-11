@@ -607,7 +607,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       // 清單項目的圖示類型（連結類型，或清單裡的 YouTube 影片）；規則在 link-rules.ts（杜杜龍 2026-11-18）。
       ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
-      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
+      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
       ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}), // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
       ...(l.kind !== "section" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
       // 影片來源只給管理員（編輯用）；學員一律透過 playback API 取得授權後的播放資訊。
