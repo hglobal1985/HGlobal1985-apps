@@ -100,7 +100,7 @@ test("影片教材（章節）的主題：每個區塊各一個（杜杜龍 2026
   await add({ title: "區塊二", kind: "section" });
   await add({ title: "C1", kind: "chapter" });
   await add({ title: "C2", kind: "chapter" });
-  let d = await add({ title: "C3", kind: "chapter" });
+  const d = await add({ title: "C3", kind: "chapter" });
   const idOf = (t: string) => d.lessons.find((l) => l.title === t)!.id;
   // 排成：區塊一（C1、C3）、區塊二（C2）
   const order = ["區塊一", "C1", "C3", "區塊二", "C2"].map(idOf);
