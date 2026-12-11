@@ -310,9 +310,21 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   if (known > maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${app.lockerFileMaxMb}MB`);
   const used = (await lockerUsage(db, f.owner)).bytes;
   if (quota > 0 && used + known > quota) throw new LockerError("quota", `儲存櫃空間已滿（上限 ${app.lockerQuotaGb}GB）`);
+  // 重複檔案（杜杜龍 2026-12-11）：照片＝原檔內容指紋一樣；影片、其他檔案＝同類型、同大小（LINE 傳來的影片檔名每次不同，用大小判斷），
+  // 其他檔案還要同檔名。同一個儲存櫃已經有就不存，丟出 duplicate 讓呼叫端告知。
+  const name0 = cleanName(f.name) || "未命名";
+  const kind0 = lockerKindOf(f.mime, name0);
+  let hash: string | null = null;
+  if (f.data) hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", f.data))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const dup = hash
+    ? await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND content_hash = ? LIMIT 1").bind(f.owner, hash).first<{ name: string }>()
+    : known > 0 && kind0 !== "image"
+      ? await db.prepare(`SELECT name FROM locker_items WHERE owner_sub = ? AND kind = ? AND bytes_before = ? ${kind0 === "file" ? "AND name = ?" : ""} LIMIT 1`).bind(f.owner, kind0, known, ...(kind0 === "file" ? [name0] : [])).first<{ name: string }>()
+      : null;
+  if (dup) throw new LockerError("duplicate", `這個${kind0 === "image" ? "照片" : kind0 === "video" ? "影片" : "檔案"}已經存過了（「${dup.name}」），這次不重複存。`);
   const id = lockerId();
-  const name = cleanName(f.name) || "未命名";
-  let kind = lockerKindOf(f.mime, name);
+  const name = name0;
+  let kind = kind0;
   let mime = f.mime || "application/octet-stream";
   let bytes = 0;
   let before = 0;
@@ -360,8 +372,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     if (thumbKey) bytes += thumb.byteLength;
   }
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50))
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash)
     .run();
   if (!res.meta?.changes) {
     // 同一則訊息剛好同時處理兩次：後到的把檔案清掉。
@@ -385,6 +397,8 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   }
   if (!/^https?:$/.test(u.protocol)) throw new LockerError("bad_url", "只能存 http 或 https 開頭的網址");
   if (o.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(o.srcRef).first())) return null;
+  const same = await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND kind = 'link' AND url = ? LIMIT 1").bind(o.owner, u.href.slice(0, 2000)).first<{ name: string }>();
+  if (same) throw new LockerError("duplicate", `這個連結已經存過了（「${same.name}」），這次不重複存。`);
   let name = cleanName(o.name ?? "");
   if (!name && isPublicHost(u)) name = cleanName((await fetchLinkTitle(u, linkFetcher).catch(() => null)) ?? "");
   if (!name) name = u.hostname.replace(/^www\./, "");
