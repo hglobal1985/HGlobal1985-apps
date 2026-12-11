@@ -10,7 +10,7 @@ import { shareLink } from "@/lib/share";
 import { useThumb } from "@/lib/thumb";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { BrandCover, Card, LoadingLadybug, CardThumb } from "@/ui";
+import { BrandCover, Card, LoadingLadybug, ThumbFallback } from "@/ui";
 import { lessonHref } from "@/lib/lesson-href";
 import { useApi } from "@/state/session";
 import type { Attachment } from "@/api/client";
@@ -50,7 +50,7 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
       onPress={() => router.push(`/course/${course.id}`)}
       leading={
         <View style={styles.thumb}>
-          {course.brand ? <BrandCover brand={course.brand} fill /> : img ? <Image source={{ uri: thumb(resolveUrl(img), 160) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <CardThumb kind="course" id={course.id} />}
+          {course.brand ? <BrandCover brand={course.brand} fill /> : img ? <Image source={{ uri: thumb(resolveUrl(img), 160) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <ThumbFallback />}
         </View>
       }
       title={course.title}

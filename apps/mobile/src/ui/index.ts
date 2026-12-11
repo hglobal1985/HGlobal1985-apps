@@ -13,4 +13,3 @@ export { SafeImage } from "@/ui/safe-image";
 export { ThumbLock } from "./thumb-lock";
 export { ThumbDuration } from "./thumb-duration";
 export { GuestGate } from "./guest-gate";
-export { CardThumb, ThumbBadgeView } from "./thumb-badge";

@@ -18,7 +18,7 @@ import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/
 import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { useLessonSession } from "@/features/player/use-lesson-session";
-import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, ThumbBadgeEditor, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
+import { BlockEditList, BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, EdmManager, EditLessonRows, LessonSheet, MoveToBlockSheet, NewLessonSheet, NewMaterialSheet, PickMaterialsSheet, preloadCourseEditor, SectionList, SectionSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/admin-parts";
 import type { SectionKey } from "@/features/course-edit/course-sections";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
@@ -793,7 +793,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
           {/* 設定面板的次要區塊預設收起（SettingsBlocks，杜杜龍 2026-12-09）；EDM 是這個面板的主功能，維持展開。 */}
           <SettingsBlocks>
             <EdmManager course={course} onChanged={invalidate} />
-            <ThumbBadgeEditor kind="course" id={course.id} label={course.title} />
           </SettingsBlocks>
         </EditSheet>
       ) : sheet === "newLesson" || sheet === "newMaterial" || sheet === "newSection" ? (

@@ -35,7 +35,7 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
   assert.deepEqual(rv[0]!.items.map((i) => i.title), ["報名審核", "對帳", "報名與營收報表"]);
   const sup = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true, courseRights: { manageEditors: true } }, { isHelper: true, staff: true }));
   assert.equal(sup.length, 13);
-  assert.equal(sup.flatMap((g) => g.items).length, 41, "原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則，共 41 個）");
+  assert.equal(sup.flatMap((g) => g.items).length, 40, "原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則，共 41 個）");
   // 課表上傳進度：超級管理員與總部秘書看得到，會長看不到（杜杜龍 2026-12-08）
   const titlesOf = (m: Record<string, unknown>) => visibleGroups(who(m)).flatMap((g) => g.items).map((i) => i.title);
   assert.ok(titlesOf({ titles: ["總部秘書"] }).includes("課表上傳進度"));
@@ -51,7 +51,7 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
 
 test("找功能：名稱有中的排前面，也比對其他說法；只找得到自己看得到的", () => {
   const all = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true }, { staff: true, isHelper: true }));
-  assert.deepEqual(searchSettings(all, "縮圖").slice(0, 2).map((h) => h.item.short).sort(), ["即時縮圖", "縮圖符號"].sort());
+  assert.deepEqual(searchSettings(all, "縮圖").slice(0, 1).map((h) => h.item.short), ["即時縮圖"]);
   assert.equal(searchSettings(all, " 對帳 ")[0]!.item.title, "對帳");
   assert.ok(searchSettings(all, "youtube").some((h) => h.item.title === "同步 YouTube 清單"), "不分大小寫");
   assert.ok(searchSettings(all, "徽章").some((h) => h.item.title === "徽章任務設定"));

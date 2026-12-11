@@ -7,7 +7,6 @@ import { CenterBroadcastEditor } from "./center-broadcast-editor";
 import { CenterCoverPhotos } from "./center-cover-photos";
 import { CenterScheduleEditor } from "./center-schedule-editor";
 import { CenterNameField } from "./center-name-field";
-import { ThumbBadgeEditor } from "./thumb-badge-editor";
 import { CenterTabsEditor } from "./center-tabs-editor";
 import { isSuperAdmin } from "@/lib/roles";
 import { useSession } from "@/state/session";
@@ -36,7 +35,6 @@ export function CenterEditSheet({ center, address, addressUrl = "", parking = ""
           </FormBlock>
         ) : null}
         <CenterCoverPhotos center={center} onChanged={() => { onCoverChanged(); onArtChanged(); }} />
-        <ThumbBadgeEditor kind="center" id={center} label={centerTitle(center)} />
         <FormBlock title="廣播公告">
           <CenterBroadcastEditor center={center} onChanged={onBroadcastChanged} />
         </FormBlock>

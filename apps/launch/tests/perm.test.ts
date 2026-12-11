@@ -56,7 +56,6 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
     ["POST", "/admin/drive-syncs/s1/delete-with-materials", "admin/drive-syncs"],
     ["DELETE", "/admin/page-syncs/s1", "admin/page-syncs"],
     ["PUT", "/admin/brand-logos/b1/logo", "admin/brand-logos"],
-    ["GET", "/admin/thumb-badges", "admin/thumb-badges"],
     ["GET", "/admin/cover-rules", "admin/cover-rules"],
     ["PATCH", "/admin/list-cover-bgs/gabcd", "admin/list-cover-bgs"],
     ["DELETE", "/admin/thumb/status", "admin/thumbnails"],
@@ -75,7 +74,6 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
   // 共用網址（只會放行，不會擋）
   assert.deepEqual(own("GET", "/admin/review-groups"), [], "課程的審核窗口面板也會讀，不能擋");
   assert.deepEqual(shared("GET", "/admin/review-groups"), ["admin/review-groups"]);
-  assert.deepEqual(own("PUT", "/admin/thumb-badges"), [], "課程、中心的編輯面板也會改縮圖符號，不能擋");
   assert.deepEqual(shared("GET", "/admin/courses").sort(), ["admin/drive-syncs", "admin/keywords", "admin/page-syncs", "admin/youtube-syncs"]);
   assert.deepEqual(shared("POST", "/admin/courses"), [], "新增課程不跟著任何設定頁開放");
   assert.deepEqual(shared("PUT", "/admin/sharers/photo"), ["admin/sharers"]);

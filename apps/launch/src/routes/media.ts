@@ -2,9 +2,9 @@
 import { reserveThumb, thumbUsage } from "../thumb-quota.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
 import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE, urlNameVariants } from "../short-links.ts";
-import { type ListUrlItem, type ThumbBadge, type ThumbBadgeKind, type ThumbBadgeRow, THUMB_WIDE_WIDTHS, THUMB_AVATAR_WIDTH } from "../contract.ts";
+import { type ListUrlItem, THUMB_WIDE_WIDTHS, THUMB_AVATAR_WIDTH } from "../contract.ts";
 import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
-import { centerKey, centerList } from "../central.ts";
+import { centerKey } from "../central.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
 import { fetchLinkInfo } from "../link-title.ts";
 import { loadFileSettings, normalizeFileSettings, saveFileSettings } from "../material-files.ts";
@@ -14,7 +14,7 @@ import { loadConfig } from "../ui-config.ts";
 import { SITE_ICON } from "../og.ts";
 import { sniffImage, verifyAudioUrl } from "../media.ts";
 import { listMuxAssets, MuxApiError } from "../mux.ts";
-import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbBadgeTarget, thumbFormat, thumbSig, thumbOutput, thumbTransform, avatarTransform } from "../api-core.ts";
+import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbFormat, thumbSig, thumbOutput, thumbTransform, avatarTransform } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { mediaAlbumRoutes } from "./media-albums.ts";
 
@@ -576,64 +576,6 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (e.code === "mux_api_unauthorized") return fail(503, e.code, "Mux API 存取權杖無效或權限不足");
         return fail(503, e.code, "Mux 暫時無法連線，請稍後再試");
       }
-    },
-  ],
-  // ---------- 縮圖符號（杜杜龍 2026-11-23）：系列卡、課程卡、中心卡的小縮圖符號與顏色 ----------
-  [
-    "GET",
-    /^\/thumb-badges$/,
-    async (ctx): Promise<ThumbBadge[]> => {
-      const { results } = await ctx.db.prepare("SELECT kind, key, symbol, fg, bg FROM thumb_badges").all<ThumbBadge>();
-      return results;
-    },
-  ],
-  [
-    "GET",
-    /^\/admin\/thumb-badges$/,
-    async (ctx): Promise<ThumbBadgeRow[]> => {
-      // 設定頁總覽：所有課程、系列、中心與各自目前的縮圖符號（超級管理員）。
-      const s = requireSuperAdmin(ctx);
-      const [courses, series, badges, centers] = await Promise.all([
-        ctx.db.prepare("SELECT id, title, series FROM courses ORDER BY series, title").all<{ id: string; title: string; series: string }>(),
-        ctx.db.prepare("SELECT DISTINCT series FROM courses WHERE series <> '' ORDER BY series").all<{ series: string }>(),
-        ctx.db.prepare("SELECT kind, key, symbol, fg, bg FROM thumb_badges").all<ThumbBadge>(),
-        s.kind === "central" ? centerList(s.token).catch(() => [] as string[]) : Promise.resolve([] as string[]),
-      ]);
-      const map = new Map(badges.results.map((b) => [`${b.kind}:${b.key}`, b]));
-      const row = (kind: ThumbBadgeKind, key: string, label: string, sub: string): ThumbBadgeRow => ({ kind, key, label, sub, badge: map.get(`${kind}:${key}`) ?? null });
-      return [
-        ...centers.map((c) => row("center", centerKey(c), c, "中心卡")),
-        ...series.results.map((r) => row("series", r.series, r.series, "系列卡")),
-        ...courses.results.map((r) => row("course", r.id, r.title, r.series ? `課程卡・${r.series}` : "課程卡")),
-      ];
-    },
-  ],
-  [
-    "PUT",
-    /^\/admin\/thumb-badges$/,
-    async (ctx) => {
-      const b = await readJson<{ kind?: unknown; key?: unknown; symbol?: unknown; fg?: unknown; bg?: unknown }>(ctx.req);
-      const { kind, key, s } = await thumbBadgeTarget(ctx, b.kind, b.key);
-      const symbol = typeof b.symbol === "string" ? b.symbol.trim() : "";
-      if (!symbol) fail(400, "symbol_required", "請輸入符號（emoji 或最多 4 個字）");
-      if ([...symbol].length > 4) fail(400, "symbol_too_long", "符號最多 4 個字");
-      const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : d);
-      const fg = hex(b.fg, "#FFFFFF");
-      const bg = hex(b.bg, "#0C603C");
-      await ctx.db.batch([
-        ctx.db.prepare("INSERT INTO thumb_badges (kind, key, symbol, fg, bg, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(kind, key) DO UPDATE SET symbol = excluded.symbol, fg = excluded.fg, bg = excluded.bg, updated_by = excluded.updated_by, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(kind, key, symbol, fg, bg, s.sub),
-        audit(ctx.db, s.sub, "thumb_badge.set", kind, key),
-      ]);
-      return { kind, key, symbol, fg, bg } satisfies ThumbBadge;
-    },
-  ],
-  [
-    "DELETE",
-    /^\/admin\/thumb-badges$/,
-    async (ctx) => {
-      const { kind, key, s } = await thumbBadgeTarget(ctx, ctx.url.searchParams.get("kind"), ctx.url.searchParams.get("key"));
-      await ctx.db.batch([ctx.db.prepare("DELETE FROM thumb_badges WHERE kind = ? AND key = ?").bind(kind, key), audit(ctx.db, s.sub, "thumb_badge.clear", kind, key)]);
-      return { ok: true };
     },
   ],
   ["GET", /^\/admin\/short-links$/, async (ctx) => (requireSuperAdmin(ctx), listShortLinks(ctx))],

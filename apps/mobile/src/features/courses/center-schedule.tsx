@@ -1,5 +1,6 @@
 import { albumKey } from "@/lib/album-open";
 import { useEffect, useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
@@ -8,6 +9,7 @@ import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
 import { openCenterAlbum } from "./center-album-link";
 import { EdmLightbox } from "./edm-viewer";
 
@@ -26,6 +28,16 @@ export function useCenterSchedules(center: string) {
 export const thisYm = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7);
 export const ymLabel = (ym: string) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
 
+/** 複製地址到剪貼簿並顯示「已複製」（杜杜龍 2026-12-11）。 */
+async function copyAddress(text: string) {
+  try {
+    await Clipboard.setStringAsync(text);
+    flashText("已複製");
+  } catch {
+    flashText("無法複製，請長按文字手動複製");
+  }
+}
+
 /**
  * 交通資訊卡（杜杜龍 2026-12-11）：地址與停車合成一個淡綠框、細線分隔；課表卡下方與寰宇總部「交通方式」分頁共用同一個。
  * 地址／停車都沒有時回傳 null。
@@ -37,16 +49,21 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
   return (
         <View style={[styles.box, { backgroundColor: c.accentSoft }]}>
         {address || addressUrl ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={`中心地址：${address ?? ""}，開啟導航`} onPress={() => Linking.openURL(addressUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ?? "")}`).catch(() => undefined)} style={styles.infoRow}>
-            <View style={[styles.dot, { backgroundColor: c.accent }]}>
-              <Icon name="location" size={18} color={c.textOnAccent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppText variant="caption" tone="muted">地址</AppText>
-              <AppText variant="callout">{address || "導航"}</AppText>
-            </View>
-            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
-          </Pressable>
+          // 地址列特別規則（杜杜龍 2026-12-11）：點地址文字＝複製到剪貼簿並顯示「已複製」；右邊「導航 ›」才開導航。停車資訊維持整列點擊開導航。
+          <View style={styles.infoRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`中心地址：${address ?? ""}，點一下複製`} disabled={!address} onPress={() => void copyAddress(address ?? "")} style={styles.addrCopy}>
+              <View style={[styles.dot, { backgroundColor: c.accent }]}>
+                <Icon name="location" size={18} color={c.textOnAccent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText variant="caption" tone="muted">地址</AppText>
+                <AppText variant="callout">{address || "導航"}</AppText>
+              </View>
+            </Pressable>
+            <Pressable accessibilityRole="link" accessibilityLabel="開啟導航" hitSlop={8} onPress={() => Linking.openURL(addressUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ?? "")}`).catch(() => undefined)} style={styles.navBtn}>
+              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
+            </Pressable>
+          </View>
         ) : null}
         {parks.map((p, i) => {
           const sep = address || addressUrl || i > 0 ? <View style={[styles.sep, { backgroundColor: c.border }]} /> : null;
@@ -162,6 +179,8 @@ const styles = StyleSheet.create({
   arrow: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   img: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", backgroundColor: "#fff" },
   box: { borderRadius: radius.md, overflow: "hidden" },
+  addrCopy: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
+  navBtn: { minHeight: 44, justifyContent: "center", paddingLeft: 8 },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: space.md, paddingVertical: 8 },
   dot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   sep: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: space.md },
