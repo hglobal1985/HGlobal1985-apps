@@ -126,6 +126,7 @@ function AppStack() {
             <Stack.Screen name="admin/editors" options={{ title: "小編管理" }} />
             <Stack.Screen name="admin/staff-roles" options={{ title: "會員職務指派" }} />
             <Stack.Screen name="admin/assist" options={{ title: "協助窗口管理" }} />
+            <Stack.Screen name="admin/couples" options={{ title: "夫妻管理" }} />
             <Stack.Screen name="admin/assist-members" options={{ title: "我負責的會員" }} />
             <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />

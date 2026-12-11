@@ -641,3 +641,40 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
     }),
   );
 }
+
+
+/**
+ * 夫妻 display（串接指令 2026-12-11.2，三、21）：用服務 Token 呼叫 GET /v1/couples/resolve?name=，回 {display}；不在任何一對夫妻裡（404）或讀不到回 null。
+ * 結果在記憶體快取 10 分鐘（中央允許的上限）；讀不到不快取。給行動大學自己存的舊上手名字（上台者預設資料）換成夫妻 display。
+ */
+export async function resolveCouple(secret: string | undefined, name: string): Promise<string | null> {
+  const n = name.trim();
+  if (!n || !secret || n === "無" || n === "不固定" || n === "同上") return null;
+  const key = `couple:${n}`;
+  const hit = memo.get(key);
+  if (hit && hit.until > Date.now()) return hit.value as string | null;
+  const token = await serviceToken(secret);
+  if (!token) return null;
+  try {
+    const t0 = Date.now();
+    const res = await centralFetch(`${CENTRAL}/v1/couples/resolve?name=${encodeURIComponent(n.slice(0, 60))}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000) });
+    logCall(token, "/v1/couples/resolve", Date.now() - t0);
+    if (res.status === 404) {
+      memo.set(key, { value: null, until: Date.now() + 600_000 });
+      return null;
+    }
+    if (!res.ok) return null;
+    const b = (await res.json().catch(() => null)) as { display?: unknown } | null;
+    const d = typeof b?.display === "string" && b.display.trim() ? b.display.trim() : null;
+    memo.set(key, { value: d, until: Date.now() + 600_000 });
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+/** 上台者預設資料的上手欄位套用夫妻規則：上手白金、上手鑽石「強制」換成夫妻 display；會後會「不強制」，只有填的是夫妻寫法（含 &）才換成目前的 display。 */
+export async function applyCoupleRules<T extends { plat: string; diam: string; amg: string }>(secret: string | undefined, v: T): Promise<T> {
+  const [plat, diam, amg] = await Promise.all([resolveCouple(secret, v.plat), resolveCouple(secret, v.diam), v.amg.includes("&") ? resolveCouple(secret, v.amg) : Promise.resolve(null)]);
+  return { ...v, plat: plat ?? v.plat, diam: diam ?? v.diam, amg: amg ?? v.amg };
+}

@@ -73,3 +73,8 @@ export const LIST_COVER_COLORS: { hex: string; to: string; name: string }[] = [
 /** 網站暫時無法服務（部署更新、系統錯誤、會員中心連不上、維護中…）時，全站統一顯示的白話提示：「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07 定稿）。
  *  唯一一份文字在 packages/server-shared/src/upgrading.ts（繳作業系統也用同一份），這裡只是轉出給後端與 App。 */
 export { UPGRADING_MSG, UPGRADING_TITLE, UPGRADING_HINT, OFFLINE_MSG, isUpgradingMessage, networkFailMessage } from "../../../../packages/server-shared/src/upgrading.ts";
+
+/** 夫妻名單（中央，串接指令 2026-12-11.2，三、21；管理頁「夫妻管理」）。display＝實際顯示的文字（有簡稱用簡稱，否則「排前面&排後面」）。 */
+export type CouplePerson = { name: string; memberId: string | null };
+export type Couple = { id: string; a: CouplePerson; b: CouplePerson; first: "a" | "b"; shortName: string | null; display: string; source: "member_number" | "manual"; updatedAt: string | null };
+export type CouplesPage = { items: Couple[]; next: string | null };

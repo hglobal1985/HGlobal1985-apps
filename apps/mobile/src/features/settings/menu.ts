@@ -58,6 +58,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "people-outline",
     items: [
       item("admin/assist", "協助窗口管理", "協助窗口", "git-network-outline", "指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法", sup, "窗口 上手"),
+      item("admin/couples", "夫妻管理", "夫妻管理", "heart-outline", "上手白金、上手鑽石自動顯示夫妻二人；綁定、解除、名字先後、簡稱", sup, "夫妻 配偶 上手 白金 鑽石 簡稱"),
       item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯"),
       item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員"),
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯"),
