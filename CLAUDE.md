@@ -71,6 +71,7 @@
 - 編輯面板：`EditSheet`（取消在左、儲存在右同一列）；按鈕取消 `variant="cancel"`（左、紅框）、儲存在右（深綠）；欄位群組 `FormBlock`、`BrandField`／`CategoryField`／`HostField`。
 - **下拉選單（杜杜龍 2026-11-24 永久指示，不可另做）**：原地展開的下拉一律用 `Dropdown`（`ui/dropdown.tsx`，即會員資料獎銜／中心／系統的樣式：深綠 2px 框、選中淡綠底、再按一次收起）；`Select` 在至尊模式自動改用它（不顯示欄位標籤），超派模式仍是上拉面板。
 - **至尊模式專用控制項（杜杜龍 2026-11-24 永久指示，不可另做）**：`ui/elder-controls.tsx` 的 `ELDER_FIELD`（粗 4px 綠框、大圓角、高度）、`ElderTabs`（標籤列，通知頁用）；至尊模式下拉＝`Dropdown big`（`Select` 自動帶）、搜尋框也用同一份 `ELDER_FIELD`。新增至尊模式頁面的標籤／下拉／輸入框一律用它們。
+- **不能用的功能保持顯示、灰色不能按（杜杜龍 2026-12-11 永久）**：同一種面板不論內容類型，欄位位置一致；不適用的勾選／按鈕不可隱藏，改灰色並用小字說明（見 docs/rules/ui-modules.md）。
 - 日期：`DateSelect`；切換鈕：`SegmentTabs`；勾選：`Check`；數量膠囊：`CountPill`／`CardCount`。
 - **並排膠囊強制同一列（杜杜龍 2026-12-11）**：`PillRow`＋`OutlinePill`（放不下就縮、顯示…，不換行），見 docs/rules/ui-modules.md。
 - **本卡特殊規則**：編輯／設定第一行一律 `SpecialRulesBanner`（亮橘色、只能看、有特殊才顯示），內容只寫在 `features/special-rules.ts`（杜杜龍 2026-12-09，見 docs/rules/ui-modules.md）。

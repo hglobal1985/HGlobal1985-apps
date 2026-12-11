@@ -105,7 +105,7 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid}`, admin, jpeg)).status, 200);
   assert.ok(!bucket._keys().includes(row.cover_key), "舊的封面檔要刪掉");
 
-  // 音檔封面每次顯示都從照片池隨機（杜杜龍 2026-12-07：前台人物照要有新鮮感）：有沒有自己上傳封面都一樣；自己的封面另外回 ownCoverUrl 給編輯畫面
+  // 音檔封面：有自己上傳的封面＝固定用它（杜杜龍 2026-12-11）；沒有＝每次從照片池隨機（2026-12-07）；自己的封面另外回 ownCoverUrl 給編輯畫面
   const cover = (await db.prepare("SELECT cover_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ cover_key: string }>())!.cover_key;
   const shown = { pa1: new Set<string>(), pa2: new Set<string>() };
   for (let i = 0; i < 30; i++) {
@@ -117,7 +117,7 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
       assert.equal(d.lessons.find((l) => l.id === "pa2")!.sharerPhotoCount, 2);
     }
   }
-  assert.deepEqual([...shown.pa1].sort(), ["old", "own"], "自己上傳封面的音檔也隨機");
+  assert.deepEqual([...shown.pa1].sort(), ["old"], "自己上傳封面的音檔固定用自己的（杜杜龍 2026-12-11）");
   assert.deepEqual([...shown.pa2].sort(), ["old", "own"]);
   // 教材編輯畫面：回整個照片池
   assert.equal(((await call("GET", "/admin/sharer-photo?name=照片 甲", admin)).data.urls as string[]).length, 2);

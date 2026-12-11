@@ -321,11 +321,10 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             <View style={{ flex: 1 }}>
               <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
             </View>
-            {showShort ? (
-              <View style={{ flex: 1 }}>
-                <Check label="短片" value={forcedShort || value.isShort} disabled={forcedShort} onChange={(v) => set({ isShort: v, shortManual: true })} />
-              </View>
-            ) : null}
+            {/* 不能用的功能保持顯示、灰色不能勾（杜杜龍 2026-12-11，畫面一致）：不是影片的教材「短片」也照樣顯示。 */}
+            <View style={{ flex: 1 }}>
+              <Check label="短片" value={showShort && (forcedShort || value.isShort)} disabled={!showShort || forcedShort} onChange={(v) => set({ isShort: v, shortManual: true })} />
+            </View>
           </View>
           {forcedTheme ? <RedHint text={forcedHint(course, "主題")} /> : null}
           {forcedShort ? <RedHint text={forcedHint(course, "短片")} /> : null}
@@ -346,6 +345,10 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
                 {lesson?.shortManual ? "儲存後「短片」改回由系統自動判斷。" : "「短片」由系統自動判斷（單一影片、片長未滿設定的分鐘數）；手動勾選或取消後，自動規則就不再改它。"}
               </AppText>
             )
+          ) : !showShort ? (
+            <AppText variant="caption" tone="muted">
+              {lesson ? "「短片」只有影片教材可以設定（這則不是影片，所以是灰色）。" : "「短片」在新增之後，是影片教材才能設定。"}
+            </AppText>
           ) : null}
         </View>
         {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
