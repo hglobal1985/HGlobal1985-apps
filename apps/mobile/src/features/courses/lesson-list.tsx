@@ -158,7 +158,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
             <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ scrollMarginTop: 72 } as ViewStyle, markBlockStyle(b.head.id, markBlock) && { ...markBlockStyle(b.head.id, markBlock), borderRadius: radius.md + 4 }]}>
             <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
               {/* 區塊名稱空白＝不顯示標題列，教材一直展開（杜杜龍 2026-12-11）。 */}
-              {untitled(b.head) ? null : <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} />}
+              {untitled(b.head) ? null : <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} blockNo={b.head.blockNo} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} />}
               {untitled(b.head) || fold.isOpen(b.head.id) ? <>
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}
