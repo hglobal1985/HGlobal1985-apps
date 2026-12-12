@@ -2,14 +2,15 @@ import { SelfInfoCard } from "@/features/me/self-info-card";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect } from "react";
 import { hasUnsaved, runGuarded } from "@/lib/unsaved-guard";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
+import { useTheme } from "@/theme/theme";
 import { PushSwitchRow } from "@/features/push-switch";
 import { AccountCenterLink, ProfilePrompt } from "@/features/profile-prompt-parts";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { Button, GuestGate, InstallCard, LoadingView, Screen } from "@/ui";
+import { AppText, Button, GuestGate, InstallCard, LoadingView, Screen } from "@/ui";
 import { askSwitchToMaker, FontSizeCard } from "./mode-actions";
 
 /**
@@ -20,6 +21,7 @@ import { askSwitchToMaker, FontSizeCard } from "./mode-actions";
 export function ModePage() {
   const { member, ready } = useSession();
   const lay = useLayout();
+  const { c } = useTheme();
   const { fill } = useLocalSearchParams<{ fill?: string }>(); // 登入後自動帶過來（會員資料沒填完）：捲到沒填的欄位
   // 返回（含瀏覽器／手機返回鍵）離開前：表單有未儲存的改動就攔下，交給表單顯示「尚未儲存」與「放棄」。
   const nav = useNavigation();
@@ -44,15 +46,11 @@ export function ModePage() {
           <PushSwitchRow banner />
         </>
       ) : null}
-      {/* 最上方並排：報名紀錄｜超派模式（杜杜龍 2026-11-24） */}
-      <View style={{ flexDirection: "row", gap: space.sm }}>
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" label="報名紀錄" onPress={() => runGuarded(() => router.push((member ? { pathname: "/learning", params: { tab: "orders" } } : "/me") as never))} fullWidth />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button variant="cancel" label={`${MODE_PROFILES.super.name}模式`} onPress={() => runGuarded(() => void askSwitchToMaker())} fullWidth />
-        </View>
-      </View>
+      {/* 回超派模式：獨立一整列、文字完整顯示，放在訊息通知下方（杜杜龍 2026-12-12，取代原本和報名紀錄並排、字被截成「超派模…」）。 */}
+      <Pressable accessibilityRole="button" accessibilityLabel={`回${MODE_PROFILES.super.name}模式，正常字體`} onPress={() => runGuarded(() => void askSwitchToMaker())} style={({ pressed }) => [{ minHeight: 56, borderRadius: 14, borderWidth: 3, borderColor: c.danger, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md, paddingVertical: space.sm }, pressed && { opacity: 0.8 }]}>
+        <AppText style={{ color: c.danger, fontWeight: "800", textAlign: "center" }}>{`回${MODE_PROFILES.super.name}模式/正常字體`}</AppText>
+      </Pressable>
+      <Button variant="secondary" label="報名紀錄" onPress={() => runGuarded(() => router.push((member ? { pathname: "/learning", params: { tab: "orders" } } : "/me") as never))} fullWidth />
       {member && !member.demo ? <AccountCenterLink /> : null}
       {!ready ? <LoadingView /> : null}
       {member ? (

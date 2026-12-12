@@ -112,7 +112,8 @@ const splitCode = (error: string): { code: string; msg: string } => {
   const m = /^(E\d\d)\|/.exec(error);
   return m ? { code: m[1]!, msg: error.slice(4) } : { code: "", msg: error };
 };
-export const lineErrorTag = (code: string, messageId = "") => `LK-${code || "E99"}${messageId ? `-${messageId.slice(-6)}` : ""}`;
+/** 回覆裡顯示的錯誤代碼＋中文說明（杜杜龍 2026-12-12：代碼後面一定要有中文說明），例：LK-E03-123456（檔案超過單檔上限）。 */
+export const lineErrorTag = (code: string, messageId = "") => `LK-${code || "E99"}${messageId ? `-${messageId.slice(-6)}` : ""}（${LINE_ERROR_CODES[code || "E99"] ?? LINE_ERROR_CODES.E99}）`;
 
 type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string; message_id?: string };
 const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["音檔", "個"], file: ["檔案", "個"] };
@@ -126,10 +127,10 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
     if (r.status === "skip" && r.error.startsWith("dup:")) return `ℹ️ ${r.error.slice(4)}`;
     if (r.status === "skip" || r.status === "fail") {
       const e = splitCode(r.error);
-      return `⚠️ ${what}沒有存成功：${e.msg || "請再傳一次"}\n錯誤代碼：${lineErrorTag(e.code, r.message_id)}（可複製給管理員）`;
+      return `⚠️ ${what}沒有存成功：${e.msg || "請再傳一次"}\n錯誤代碼：${lineErrorTag(e.code, r.message_id)}\n可長按複製給管理員`;
     }
     const e = splitCode(r.error);
-    return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再試" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成，請稍後到儲存櫃查看。${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}（一直沒出現時可複製給管理員）` : ""}\n${link}`;
+    return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再試" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成，請稍後到儲存櫃查看。${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}\n一直沒出現時可長按複製給管理員` : ""}\n${link}`;
   }
   const count = (list: BatchRow[]) => {
     const n = new Map<string, number>();
@@ -149,7 +150,7 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
   if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
   if (bad.length) {
     lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => splitCode(r.error).msg || "請再傳一次"))].slice(0, 3).join("；")}`);
-    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}（可複製給管理員）`);
+    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n可長按複製給管理員`);
   }
   if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，大約 10 分鐘內會自動存好。`);
   if (done.length || wait.length) lines.push(link);
@@ -232,7 +233,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       const dest = await destinationOf(env, db, bind);
       if (!dest.owner) {
         await db.prepare("UPDATE line_inbox SET status = 'skip', replied = 1, error = ? WHERE message_id = ?").bind(coded("E01", dest.reason), m.id).run();
-        await say(`${dest.reason}\n代碼：${lineErrorTag("E01", m.id)}（可複製給管理員）`);
+        await say(`${dest.reason}\n代碼：${lineErrorTag("E01", m.id)}\n可長按複製給管理員`);
         continue;
       }
       // 先處理這一則、再回覆結果（杜杜龍 2026-12-11：重複的檔案要告知不存）。
@@ -273,13 +274,13 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
-          await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", msgId)}（可複製給管理員）`).catch(() => undefined);
+          await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", msgId)}\n可長按複製給管理員`).catch(() => undefined);
         }),
       );
     } catch (e) {
       // 連這裡都出錯也要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
       console.error("line event", e instanceof Error ? e.message : "error");
-      await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", ev.message?.id)}（可複製給管理員）`).catch(() => undefined);
+      await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", ev.message?.id)}\n可長按複製給管理員`).catch(() => undefined);
     }
   }
   for (const u of kick) jobs.push(processLineInbox(env, db, { userId: u, budgetSec: 25 }).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")));
