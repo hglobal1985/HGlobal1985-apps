@@ -16,7 +16,7 @@ import type { NavHint, NavTab } from "@/ui/nav-types";
  */
 
 /** 短網址（/縮寫）：單層路徑且不是網站固定頁面。 */
-const FIXED = new Set(["/me", "/mode", "/learning", "/notices", "/achievements", "/orders", "/courses", "/finder", "/album", "/admin", "/settings", "/auth", "/line-bind", "/locker-join"]);
+const FIXED = new Set(["/me", "/mode", "/learning", "/notices", "/achievements", "/orders", "/courses", "/finder", "/album", "/admin", "/settings", "/auth", "/line-bind", "/locker-join", "/team"]);
 /**
  * 會員個人頁（/TW9475831 會員編號網址、/speaker12 上台者臨時網址）不是課程頁（杜杜龍 2026-12-07 回報「選單卡住」）：
  * 以前被當成課程分頁的短網址記住，之後按「課程」就跑去自己的個人頁、又被轉回「我」，看起來像卡住。
@@ -62,7 +62,7 @@ export const NAV_TABS: NavTab[] = [
       } else router.navigate((lastCoursesHref ?? "/courses") as Href);
     },
   },
-  { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list"),
+  { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p === "/team" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list"),
     // 點底部「我」（或在「我」頁再點一次）一律回到預設的那一格（杜杜龍 2026-12-12 回報：每次進來都停在上次的 Line儲存櫃）。
     // 明確帶空的 tab，蓋掉上次留在網址的 ?tab=…；其他頁面要直接開某一格，照樣用 /learning?tab=… 連過來。
     onPress: () => router.navigate({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never) },
