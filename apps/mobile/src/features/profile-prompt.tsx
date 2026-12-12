@@ -15,7 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
+import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
@@ -171,12 +171,15 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const apply = useCallback((d: View_) => {
     setData(d);
     const v = formVals(d);
+    // 暱稱還空著：帶入 Google 名稱（登入時的名字，杜杜龍 2026-12-12「Google 的名稱要寫入暱稱欄位」）；真實姓名維持空白讓會員自己填。按儲存會一併寫回會員中心。
+    const google = (member?.name ?? "").trim();
+    if (!v.display_name.trim() && google && google !== d.legalName.trim()) v.display_name = google;
     const follow = !v.after_meeting_group.trim(); // 從來沒存過值才自動帶入上手白金（串接指令 2026-12-08.2）
     setVals(follow && d.fields.after_meeting_group ? { ...v, after_meeting_group: v.upline_platinum } : v);
     setVer((n) => n + 1);
     setTick(d.enabled || !d.legalName.trim());
     setError(null);
-  }, []);
+  }, [member?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(() => {
     api<View_>("GET", "/me/central-profile")
       .then(apply)
@@ -305,7 +308,9 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     }
     if (missing.length) {
       setShowBad(true);
-      setMsg({ ok: false, text: "還有標示「必填」的欄位沒填" });
+      // 紅字寫出是哪幾個欄位沒填（杜杜龍 2026-12-12）。
+      const names = missing.map((k) => (MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
+      setMsg({ ok: false, text: `還沒填：${names.join("、")}` });
       return;
     }
     setBusy(true);
@@ -342,7 +347,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     vals: toMV(vals),
     start: initial ? toMV(initial) : toMV(vals),
     onChange: onMV,
-    name: data?.nickname ?? "",
+    name: vals.display_name || data?.nickname || "",
     avatarUrl: member?.avatarUrl ?? null,
     rankOptions: data?.rankOptions ?? [],
     hglobalSystems: data?.hglobalSystems ?? [],
@@ -380,7 +385,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     <Wrap inline={inline} onClose={tryClose} lift={lift}>
       <Body inline={inline} lift={lift} maxH={Math.round(winH * (winH >= winW ? 0.86 : 0.5))}>
           {msg ? (
-            <AppText variant="caption" tone={msg.ok ? "success" : "danger"} numberOfLines={2}>
+            <AppText variant="caption" tone={msg.ok ? "success" : "danger"} numberOfLines={4}>
               {msg.text}
             </AppText>
           ) : null}
