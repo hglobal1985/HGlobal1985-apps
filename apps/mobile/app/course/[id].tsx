@@ -215,6 +215,22 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   useEffect(() => {
     if (chapterLesson) setPlayingId(chapterLesson);
   }, [chapterLesson]);
+  // 區塊分享網址（?b=數字、?block=區塊id）打開：上方播放器換成這個區塊的第一支影片（杜杜龍 2026-12-12「播放片段不正確，不是我給的網址」：原本照舊播整門課第一支）。
+  // 網址同時指定了教材（?N、?lesson=、mark）就照教材，不改。
+  const blockLesson = (() => {
+    if (!block || !course || lesson || chapter || markParam) return undefined;
+    const i = course.lessons.findIndex((l) => l.id === block);
+    if (i < 0) return undefined;
+    for (let j = i + 1; j < course.lessons.length; j++) {
+      const l = course.lessons[j]!;
+      if (l.section) break;
+      if (!l.full && !isFileItem(l)) return l.id;
+    }
+    return undefined;
+  })();
+  useEffect(() => {
+    if (blockLesson) setPlayingId(blockLesson);
+  }, [blockLesson]);
   // 分享網址指到的教材已經刪除（永久編號不會再給別的教材）：提示一句，停在課程頁（杜杜龍 2026-12-11）。
   const goneNo = !!chapter && !!course && !chapterLesson && course.lessons.some((l) => l.shareNo);
   useEffect(() => {
