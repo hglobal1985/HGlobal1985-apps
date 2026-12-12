@@ -29,6 +29,16 @@ function central(ctx: Ctx) {
   if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
   return s;
 }
+/**
+ * 讀團隊名單用誰的身份：平常是本人；超級管理員「檢視身份」時，用超級管理員本人的 Token 帶 as_member_id 代看那位會員的團隊
+ * （串接指令 2026-12-12.3，第 78 項；只有 team/me、team/members 可以，協助窗口名單不行）。名單只放記憶體、不保存、不寫日誌。
+ */
+function teamCaller(ctx: Ctx, path: string): { token: string; sub: string; as: string | null } {
+  const s = requireMember(ctx);
+  if (s.viewAs?.token && path.startsWith("team/")) return { token: s.viewAs.token, sub: s.viewAs.by, as: s.sub };
+  const c = central(ctx);
+  return { token: c.token, sub: c.sub, as: null };
+}
 /** 個別會員範圍（value＝會員 ID）的顯示名稱：用本名（讀不到就寫「指定會員」）。 */
 async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope[]> {
   const ids = [...new Set(scopes.filter((x) => x.type === "member").map((x) => x.value))];
@@ -39,10 +49,11 @@ async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope
 const clip = (v: string | null, n: number) => (v ?? "").trim().slice(0, n);
 
 /** 把自己負責的會員讀出來（中央每頁 50 位，這裡一次最多讀 20 頁＝1000 位；next 有值＝還有，帶 cursor 接著讀）。「我負責的會員」與「團隊學習看板」共用。 */
-async function readAssistMembers(ctx: Ctx, /** assist/members＝協助窗口負責的會員；team/members＝白金以上自己的團隊（串接指令 2026-12-12.1，欄位相同）。 */ path: "assist/members" | "team/members" = "assist/members"): Promise<{ s: ReturnType<typeof central>; first: boolean; members: AssistMember[]; next: string | null }> {
-  const s = central(ctx);
+async function readAssistMembers(ctx: Ctx, /** assist/members＝協助窗口負責的會員；team/members＝白金以上自己的團隊（串接指令 2026-12-12.1，欄位相同）。 */ path: "assist/members" | "team/members" = "assist/members"): Promise<{ s: { token: string; sub: string; as: string | null }; first: boolean; members: AssistMember[]; next: string | null }> {
+  const s = teamCaller(ctx, path);
   const sp = ctx.url.searchParams;
   const qs = new URLSearchParams({ limit: "50", order: "newest" });
+  if (s.as) qs.set("as_member_id", s.as);
   const q = clip(sp.get("q"), 31);
   if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
   if (q) qs.set("q", q);
@@ -79,6 +90,11 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       // 入口判斷：先問中央自己是不是窗口；非中央會員或任何非 200 都當不是。
       const s = requireMember(ctx);
       const none: AssistMe = { isHelper: false, all: false, scopes: [] };
+      // 檢視身份：只代看團隊（team/me 帶 as_member_id），協助窗口身份不代看。
+      if (s.viewAs?.token) {
+        const t = await assistCall(s.viewAs.token, `team/me?as_member_id=${encodeURIComponent(s.sub)}`).catch(() => null);
+        return t && t.status === 200 && t.body?.is_leader === true ? { ...none, isLeader: true, teamCount: typeof t.body.member_count === "number" ? t.body.member_count : 0 } : none;
+      }
       if (s.kind !== "central") return none;
       // 白金以上自動看到自己的團隊（串接指令 2026-12-12.1，三、24）：資格全由中央判斷（team/me），這裡不自己比獎銜；非 200 當作沒有。
       const [r, t] = await Promise.all([assistCall(s.token, "assist/me"), assistCall(s.token, "team/me").catch(() => null)]);
