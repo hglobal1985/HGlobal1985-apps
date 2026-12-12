@@ -6,7 +6,7 @@ import { cleanSlug } from "../core/album-paths.ts";
 import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
-import { ensureShareNos, SHARE_NO_RE } from "../core/locker-share-no.ts";
+import { ensureShareNos, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { addCoverRow, requireCenterArt } from "../core/media.ts";
@@ -15,6 +15,8 @@ import { structureEdm } from "../edm-structure.ts";
 import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）；舊版畫面送 true／false。 */
+const publicLevel = (v: unknown): number => (v === true ? 1 : v === 1 || v === 2 ? v : 0);
 const itemRow = (ctx: Ctx, id: string) => ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>();
 /** 存檔失敗（空間滿、檔案太大、網址不對）轉成看得懂的錯誤。 */
 async function guard<T>(run: () => Promise<T>): Promise<T> {
@@ -235,16 +237,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/locker\/by-no$/,
     async (ctx): Promise<{ id: string }> => {
-      // 檔案的會員編號網址 /TW9475831/2026a001（杜杜龍 2026-12-12）→ 檔案編號，畫面再照 /f/編號 的方式開（能不能看由 /locker/item 判斷）。
-      // 「有連結才能看」的儲存櫃：流水號猜得到，不能用這種網址（要用原本的分享連結）。
-      const no = str(ctx.url.searchParams.get("no"), 20).toLowerCase();
-      if (!SHARE_NO_RE.test(no)) fail(404, "not_found", "找不到這個檔案");
+      // 檔案的會員編號網址 /TW9475831/2026-k7m4x（杜杜龍 2026-12-12；舊的流水號 2026a001 也認）→ 檔案編號，
+      // 畫面再照 /f/編號 的方式開（能不能看由 /locker/item 判斷）。
+      const key = normalizeShareKey(str(ctx.url.searchParams.get("no"), 20)) ?? fail(404, "not_found", "找不到這個檔案");
       const hit = await ownersByCode(ctx.env, str(ctx.url.searchParams.get("code"), 30));
       for (const sub of hit.sub ? [hit.sub] : hit.subs) {
-        const r = await ctx.db.prepare("SELECT i.id AS id, l.visibility AS vis FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.owner_sub = ? AND i.share_no = ?").bind(sub, no).first<{ id: string; vis: string }>();
-        if (!r) continue;
-        if (r.vis === "link") fail(403, "forbidden", "這個檔案要用原本的分享連結才能看");
-        return { id: r.id };
+        const r = await ctx.db.prepare(`SELECT id FROM locker_items WHERE owner_sub = ? AND ${key.col} = ?`).bind(sub, key.value).first<{ id: string }>();
+        if (r) return { id: r.id };
       }
       return fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
     },
@@ -265,7 +264,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 只看得到公開內容的人在最上層：列出所有單獨公開的檔案（不論放在哪個資料夾）；進到公開的資料夾後照一般方式看。
       const pubRoot = !!access.publicOnly && !folderId;
       const itemsP = pubRoot
-        ? ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND public = 1 ORDER BY created_at DESC, id LIMIT 1000`).bind(owner).all<ItemRow>()
+        ? ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND public >= 1 ORDER BY created_at DESC, id LIMIT 1000`).bind(owner).all<ItemRow>()
         : ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
       // 下面各層資料夾裡的檔案（杜杜龍 2026-12-12：照片、影片等分類標籤要列出所有子資料夾裡的，不論幾層）：先整櫃讀出來，下面再留這一層底下的。
       const deepP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id != ? ORDER BY created_at DESC, id LIMIT 3000`).bind(owner, folderId).all<ItemRow>();
@@ -276,7 +275,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
       const pubSet = publicFolderIds(folders);
       if (access.publicOnly && cur && !pubSet.has(cur.id)) fail(403, "forbidden", "這個資料夾只開放給他的團隊、同中心會員與白金以上領導人");
-      const mark = <T extends { id: string; public?: boolean },>(f: T): T => (pubSet.has(f.id) ? { ...f, public: true } : f);
+      const mark = <T extends { id: string; public?: boolean },>(f: T): T => (pubSet.has(f.id) ? { ...f, public: true, ...(publicFolderIds(folders, 2).has(f.id) ? { everyone: true } : {}) } : f);
       // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
       // 預設網址＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用舊的 /finder/Line儲存櫃/姓名。
       const [rootPath, codePath] = await pathsP;
@@ -292,9 +291,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         for (const f of folders) if (!below.has(f.id) && (f.parent_id === folderId || below.has(f.parent_id))) (below.add(f.id), (grew = true));
       }
       const nameOfFolder = new Map(folders.map((f) => [f.id, f.name]));
-      // 每個檔案的分享網址 /TW9475831/2026a001（杜杜龍 2026-12-12）；「有連結才能看」的儲存櫃編號猜得到，仍用亂數的 /f/編號。
-      const code = codePath && row.visibility !== "link" ? codePath.replace(/\/LINE$/i, "") : null;
-      const withUrl = <T extends { shareNo?: string },>(it: T): T => (code && it.shareNo ? { ...it, shareUrl: `/${code}/${it.shareNo}` } : it);
+      // 每個檔案的分享網址 /TW9475831/2026-k7m4x（杜杜龍 2026-12-12）；完全公開（訪客也能看）的資料夾，裡面的檔案都標 everyone。
+      const code = codePath ? codePath.replace(/\/LINE$/i, "") : null;
+      const evSet = publicFolderIds(folders, 2);
+      const withUrl = <T extends { shareNo?: string; folderId: string },>(it: T): T => ({ ...it, ...(code && it.shareNo ? { shareUrl: `/${code}/${it.shareNo}` } : {}), ...(evSet.has(it.folderId) ? { everyone: true } : {}) });
       const deepRows = (await deepP).results.filter((r) => below.has(r.folder_id) && (!access.publicOnly || (pubSet.has(r.folder_id) && !(pubRoot && r.public))));
       return {
         deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
@@ -429,7 +429,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await requireLockerEdit(ctx, f.owner_sub);
       const b = await readJson<{ name?: unknown; parentId?: unknown; public?: unknown }>(ctx.req);
       // 資料夾公開給所有會員＝裡面各層的檔案與資料夾都公開。
-      if (typeof b.public === "boolean") await ctx.db.prepare("UPDATE locker_folders SET public = ? WHERE id = ?").bind(b.public ? 1 : 0, f.id).run();
+      if (b.public !== undefined) await ctx.db.prepare("UPDATE locker_folders SET public = ? WHERE id = ?").bind(publicLevel(b.public), f.id).run();
       const name = b.name === undefined ? f.name : cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
       if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
       const folders = await foldersOf(ctx.db, f.owner_sub);
@@ -557,19 +557,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]): Promise<LockerItemPage> => {
       // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
       let it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
-      if (!it.share_no) {
+      if (!it.share_code) {
         await ensureShareNos(ctx.db, it.owner_sub).catch(() => undefined);
         it = (await itemRow(ctx, id!)) ?? it;
       }
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
-      const codeP = it.share_no && row.visibility !== "link" ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
+      const codeP = it.share_code ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
       // 誰看得到單一檔案（杜杜龍 2026-12-12）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
       // 或這個檔案被放進任何一份「我的清單」——清單裡的資料一律公開給拿到連結的人，訪客也看得到。
       const full = access.view && !access.publicOnly;
       const inList = full ? true : !!(await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first());
-      const isPublic = full || inList ? true : !!it.public || publicFolderIds(await foldersOf(ctx.db, it.owner_sub)).has(it.folder_id);
-      if (!full && !inList && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
+      const fold = full || inList ? [] : await foldersOf(ctx.db, it.owner_sub);
+      const isPublic = full || inList ? true : !!it.public || publicFolderIds(fold).has(it.folder_id);
+      // 完全公開（訪客也能看；杜杜龍 2026-12-12）：這個檔案或它所在的資料夾設成 2，沒登入也能看。
+      const everyone = !full && !inList && (it.public === 2 || publicFolderIds(fold, 2).has(it.folder_id));
+      if (!full && !inList && !everyone && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
@@ -587,7 +590,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await requireLockerEdit(ctx, it.owner_sub);
       const b = await readJson<{ name?: unknown; folderId?: unknown; public?: unknown }>(ctx.req);
       // 一鍵公開給所有會員／取消公開（杜杜龍 2026-12-12）。
-      if (typeof b.public === "boolean") await ctx.db.prepare("UPDATE locker_items SET public = ? WHERE id = ?").bind(b.public ? 1 : 0, it.id).run();
+      if (b.public !== undefined) await ctx.db.prepare("UPDATE locker_items SET public = ? WHERE id = ?").bind(publicLevel(b.public), it.id).run();
       const name = b.name === undefined ? it.name : cleanName(str(b.name, 200));
       if (!name) fail(400, "invalid_request", "請輸入名稱");
       const folderId = b.folderId === undefined ? it.folder_id : await checkFolder(ctx, it.owner_sub, str(b.folderId, 40));

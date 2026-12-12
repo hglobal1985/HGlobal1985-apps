@@ -171,3 +171,9 @@
   - 網址裡的會員編號不存資料庫（每次問會員中心，`lockerCodeOf`）；夫妻共用編號照樣加 `-1`／`-2`。後端在 `/locker/view`、`/locker/item` 回每個檔案的 `shareUrl`，畫面分享一律用 `itemShareHref`（沒有 `shareUrl` 才用 `/f/編號`）。
   - 打開：`app/[slug]/[name].tsx` 認出「會員編號／年份字母三位數」→ `locker-no-page.tsx` 呼叫 `GET /locker/by-no?code=&no=` 找到檔案，再用原本的單一檔案頁顯示（網址列不變，能不能看照舊由 `/locker/item` 判斷）。預覽卡片和儲存櫃網址一樣（會員暱稱＋他上傳的照片）。
   - **「有連結才能看」的儲存櫃不用這種網址**：流水號猜得到，所以這種儲存櫃的檔案仍分享 `/f/亂數編號`，`/locker/by-no` 也拒絕。舊的 `/f/編號` 網址永遠有效。
+- **檔案網址改成「年份-5 個亂碼」＋公開程度三選一（杜杜龍 2026-12-12 晚上，取代上一條的 a001 流水號）**：
+  - 網址 `/TW9475831/2026-k7m4x`：年份＝檔案存進來那一年（台灣時間），亂碼 5 個字，只用 17 個不會看錯、聽錯的字 `23456789fhkmrtwxy`（拿掉 0 O 1 I L Z S B G Q U V C D E P N A J）；大小寫都認、畫面一律小寫；每人每年 17^5＝1,419,857 種，猜不到。每位會員裡不重複，配好就永久不變。程式 `core/locker-share-no.ts`（`newShareCode`、`ensureShareNos`、`normalizeShareKey`），migration 0233（`locker_items.share_code`）。舊檔案第一次打開儲存櫃或單一檔案頁時自動配號。
+  - 舊網址照樣打得開：早上發出的流水號 `/TW9475831/2026a406`（`share_no`，不再發新的）、更舊的 `/f/編號`。
+  - **公開程度三選一**（檔案「⋯」與資料夾「⋯」的「誰看得到」，`PublicLevelSheet`）：`locker_items.public`／`locker_folders.public` 0＝不公開（主人、協作者、團隊、同中心、白金以上）、1＝公開給所有會員（要登入）、2＝**完全公開（訪客也能看）**；資料夾的設定套用到裡面每一層。`PUT /locker/items/:id`、`/locker/folders/:id` 的 `public` 收 0／1／2（舊版畫面送 true／false 仍可用）。畫面輸出 `public`（≥1）與 `everyone`（＝2，含繼承資料夾）。
+  - 完全公開只開放「單一檔案頁」給訪客（`GET /locker/item/:id`）；整個儲存櫃的瀏覽頁訪客仍看不到。
+  - **三種公開程度網址格式完全一樣**，改公開程度不用重發網址。**LINE 預覽卡片**：完全公開的檔案＝「檔名 | 寰宇大學🎓」＋檔案本身的圖（影片用預覽圖）；其他公開程度不露出內容，用會員暱稱＋他上傳的照片（`lockerShareCard`）。

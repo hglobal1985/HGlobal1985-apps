@@ -25,13 +25,13 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
 import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
-import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, LockerTermsSheet, MembersSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, levelOf, LockerMenuSheet, LockerTermsSheet, MembersSheet, MoveSheet, NameSheet, PUBLIC_LEVEL_TITLE, PublicLevelSheet } from "./locker-sheets";
 import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { bytesText, dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "terms" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "terms" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -227,7 +227,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               key={f.id}
               leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name="folder" size={24} color={c.accentText} /></View>}
               title={`${f.public && canEdit ? "🌐 " : ""}${f.name}`}
-              meta={<MetaLine text={`${f.count} 個${f.public ? "・公開" : ""}`} />}
+              meta={<MetaLine text={`${f.count} 個${f.everyone ? "・完全公開" : f.public ? "・公開給會員" : ""}`} />}
               label={`資料夾 ${f.name}，${f.count} 個`}
               onPress={() => (searching && closeSearch(), go(f.id))}
               actions={
@@ -322,7 +322,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           }}
         />
       ) : null}
-      {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => (setSheet(null), void api("PUT", `/locker/folders/${sheet.f.id}`, { public: !sheet.f.public }).then(() => (flashText(sheet.f.public ? "已取消公開" : "已公開給所有會員"), reload()), (e: Error) => flashText(e.message)))} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
+      {sheet?.t === "folderLevel" ? <PublicLevelSheet name={sheet.f.name} folder level={levelOf(sheet.f)} onClose={() => setSheet(null)} onPick={(l) => void api("PUT", `/locker/folders/${sheet.f.id}`, { public: l }).then(() => (flashText(`已改成「${PUBLIC_LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
+      {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
       {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
       {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
     </View>
@@ -348,7 +349,7 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
         資料夾「{f.name}」
       </AppText>
       <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增子資料夾" subtitle="在這個資料夾裡面再分類（最多 6 層）" onPress={onNewSub} />
-      <SheetRow leading={<Icon name={f.public ? "earth" : "earth-outline"} size={22} color={c.accent} />} title={f.public ? "已公開給所有會員（點一下取消）" : "公開給所有會員"} subtitle={f.public ? "裡面每一層的檔案，登入的會員都看得到" : "預設只有你的團隊與白金以上領導人看得到"} chevron={false} onPress={onPublic} />
+      <SheetRow leading={<Icon name={f.everyone ? "earth" : f.public ? "people-outline" : "lock-closed-outline"} size={22} color={c.accent} />} title={`誰看得到：${PUBLIC_LEVEL_TITLE(levelOf(f))}`} subtitle="點一下改成不公開、所有會員，或完全公開（訪客也能看）；裡面每一層都照這個設定" onPress={onPublic} />
       <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="重新命名" onPress={onRename} />
       {/* 網址名稱：算不出網址時（Line儲存櫃相簿放在特殊位置）保持顯示、灰色。 */}
       <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={f.path ? decodeURI(lockerPathUrl(f.path, byCode)) : "目前沒有可以自訂的網址"} disabled={!onUrl} onPress={onUrl} />

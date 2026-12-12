@@ -16,16 +16,19 @@ import { teamRelated } from "../central-team.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; public?: number; share_no?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; public?: number; share_no?: string | null; share_code?: string | null };
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number };
-/** 「公開給所有會員」的資料夾（自己設成公開，或上面任何一層是公開的）。 */
-export function publicFolderIds(folders: FolderRow[]): Set<string> {
+/**
+ * 「公開給所有會員」的資料夾（自己設成公開，或上面任何一層是公開的）。
+ * min＝2：只算「完全公開（訪客也能看）」的資料夾（杜杜龍 2026-12-12；public 欄位 0 不公開、1 所有會員、2 完全公開）。
+ */
+export function publicFolderIds(folders: FolderRow[], min = 1): Set<string> {
   const by = new Map(folders.map((f) => [f.id, f]));
   const out = new Set<string>();
-  for (const f of folders) for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if (x.public) (out.add(f.id), (i = 99));
+  for (const f of folders) for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if ((x.public ?? 0) >= min) (out.add(f.id), (i = 99));
   return out;
 }
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, public, share_no";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, public, share_no, share_code";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -202,7 +205,8 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     by: r.created_name,
     createdAt: r.created_at,
     ...(r.public ? { public: true } : {}),
-    ...(r.share_no ? { shareNo: r.share_no } : {}),
+    ...(r.public === 2 ? { everyone: true } : {}),
+    ...(r.share_code ? { shareNo: r.share_code } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
     ...(r.ocr_text ? { text: r.ocr_text.slice(0, 400) } : {}),
   };
@@ -264,7 +268,7 @@ export async function folderCounts(db: D1Database, owner: string, folders: Folde
   for (const f of folders) deep(f.id);
   return out;
 }
-export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, ...(f.public ? { public: true } : {}) });
+export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, ...(f.public ? { public: true } : {}), ...(f.public === 2 ? { everyone: true } : {}) });
 /** 資料夾在第幾層（最上層＝1）。 */
 export function folderDepth(folders: FolderRow[], id: string): number {
   const by = new Map(folders.map((f) => [f.id, f]));
@@ -517,7 +521,7 @@ export async function lockerAlbumFolders(ctx: Ctx): Promise<AlbumFolder[]> {
   if (!rows.length) return [];
   const root = await lockerRootAlbum(ctx.db, false);
   if (!root) return [];
-  const PUB = "(i.public = 1 OR i.folder_id IN (SELECT id FROM locker_folders WHERE public = 1))";
+  const PUB = "(i.public >= 1 OR i.folder_id IN (SELECT id FROM locker_folders WHERE public >= 1))";
   const statSql = (cond: string) => `SELECT owner_sub AS o, COUNT(*) AS n, (SELECT GROUP_CONCAT(k, '|') FROM (SELECT COALESCE(x.thumb_key, x.r2_key) AS k FROM locker_items x WHERE x.owner_sub = i.owner_sub AND x.kind = 'image' ${cond.replace(/i\./g, "x.")} ORDER BY x.created_at DESC LIMIT 4)) AS thumbs FROM locker_items i WHERE 1 = 1 ${cond} GROUP BY owner_sub`;
   type St = { o: string; n: number; thumbs: string | null };
   const [access, stats, pubStats] = await Promise.all([accessMany(ctx, rows), ctx.db.prepare(statSql("")).all<St>(), ctx.db.prepare(statSql(`AND ${PUB}`)).all<St>()]);

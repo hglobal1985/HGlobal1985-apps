@@ -206,6 +206,14 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(page.status, 200);
   assert.equal(page.data.canOpenLocker, false, "不能逛整個儲存櫃");
   assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "公開給所有會員＝要登入，訪客看不到");
+  // 完全公開（訪客也能看；杜杜龍 2026-12-12）：public＝2，沒登入也看得到；改回 1 又要登入。
+  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 2 } })).status, 200);
+  const guest = await call<{ item: Item & { everyone?: boolean; shareNo?: string } }>("GET", `/locker/item/${img.id}`);
+  assert.equal(guest.status, 200, "完全公開的檔案訪客看得到");
+  assert.equal(guest.data.item.everyone, true);
+  assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{5}$/, "檔案網址編號＝年份-5 個亂碼");
+  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } })).status, 200);
+  assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "改回所有會員＝訪客又看不到");
   // 放進我的清單：拿到連結的人（含訪客）都看得到那個檔案
   await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title, slug, number) VALUES ('L1', 'demo-student', '清單', 'l1', 'TW1')").run().catch(async () => void (await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title) VALUES ('L1', 'demo-student', '清單')").run()));
   await env.DB.prepare("INSERT INTO my_list_items (id, list_id, kind, ref) VALUES ('LI1', 'L1', 'locker', ?)").bind(video.id).run();

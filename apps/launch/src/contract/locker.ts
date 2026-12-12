@@ -29,9 +29,9 @@ export const LOCKER_FOLDER_DEPTH_MAX = 6;
 export type LockerItem = {
   /** 永久編號：分享網址＝/f/編號（搬資料夾、改名都不會變）。 */
   id: string;
-  /** 會員編號網址用的檔案編號（2026a001；杜杜龍 2026-12-12）。 */
+  /** 會員編號網址用的檔案編號（2026-k7m4x；杜杜龍 2026-12-12）。 */
   shareNo?: string;
-  /** 分享網址＝/TW9475831/2026a001（會員中心查不到編號、或儲存櫃設成「有連結才能看」時沒有，改用 /f/編號）。 */
+  /** 分享網址＝/TW9475831/2026-k7m4x（會員中心查不到編號時沒有，改用 /f/編號）。 */
   shareUrl?: string;
   kind: LockerKind;
   name: string;
@@ -53,12 +53,14 @@ export type LockerItem = {
   createdAt: string;
   /** 已設成「公開給所有會員」（自己設的，或所在的資料夾是公開的）。 */
   public?: boolean;
+  /** 完全公開（訪客也能看；含繼承上層資料夾；杜杜龍 2026-12-12）。 */
+  everyone?: boolean;
   /** 活動日期（LINE 傳來的照片被 AI 認出是活動海報才有，YYYY-MM-DD）。 */
   eventDate?: string;
   /** AI 讀出的圖上文字（最多 400 字）。 */
   text?: string;
 };
-export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 已設成「公開給所有會員」（含繼承上層資料夾）。 */ public?: boolean };
+export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 已設成「公開給所有會員」（含繼承上層資料夾）。 */ public?: boolean; /** 已設成「完全公開（訪客也能看）」（含繼承上層資料夾；杜杜龍 2026-12-12）。 */ everyone?: boolean };
 export type LockerMember = { sub: string; name: string; avatar: string };
 export type LockerInfo = {
   ownerSub: string;

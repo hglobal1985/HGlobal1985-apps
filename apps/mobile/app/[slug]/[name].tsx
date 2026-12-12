@@ -44,7 +44,7 @@ export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
   if ((name ?? "").toLowerCase() === "bookcase" && /\d/.test(slug ?? "")) return <LibraryScreen number={(slug ?? "").toLowerCase()} />;
   if ((name ?? "").toLowerCase() === "line" && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerCodeScreen code={slug!} />;
-  if (/^\d{4}[a-z]{1,3}\d{3}$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
+  if (/^\d{4}(-[0-9a-z]{5}|[a-z]{1,3}\d{3})$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
   return <CourseOrList />;
 }
 
