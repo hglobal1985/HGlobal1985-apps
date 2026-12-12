@@ -177,7 +177,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         else {
           const { code } = await bindCodeFor(env, db, userId);
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請把你的會員編號（只要數字，例如 9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
+          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
         }
         continue;
       }
@@ -209,7 +209,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
             const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
             if (!recently(lastReplyAt)) {
               await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」。請把你的會員編號（只要數字，例如 9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n也可以點連結登入綁定：\n${bindLink(origin, code)}`;
+              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」。請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n也可以點連結登入綁定：\n${bindLink(origin, code)}`;
             }
           }
           await reply(env, ev.replyToken, BOT_ONLY_REPLY + extra);
@@ -224,7 +224,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
         if (!recently(lastReplyAt)) {
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請把你的會員編號（只要數字，例如 9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
+          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
         }
         continue;
       }
