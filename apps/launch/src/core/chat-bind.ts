@@ -39,7 +39,7 @@ export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId
   if (!p) return null;
   const { subs, ambiguous } = await ownersOf(env, p);
   if (ambiguous) return `這個會員編號在好幾個國家都有，請在前面加上國碼再傳一次，例如：TW${p.digits}`;
-  if (!subs.length) return `找不到這個會員編號（${p.country}${p.digits}）。\n請確認後再傳一次，只要數字，例如：9475831。\n會員編號要先在行動大學的會員資料填好；在「我 › ${o.lockerName}」可以看到你的完整編號。`;
+  if (!subs.length) return `找不到這個會員編號（${p.country}${p.digits}）。\n請確認後再傳一次（只要數字，不用國碼）。\n會員編號要先在行動大學的會員資料填好；在「我 › ${o.lockerName}」可以看到你的完整編號。`;
   if (subs.length > 1 && !p.part) return `這個會員編號是夫妻共用，請在後面加上 -1 或 -2 再傳一次，例如：${p.digits}-1。\n在行動大學「我 › ${o.lockerName}」可以看到你自己的完整編號。`;
   const sub = p.part ? subs[p.part - 1] : subs[0];
   if (!sub) return `找不到這個會員編號（${p.country}${p.digits}-${p.part}），請確認後再傳一次。`;
