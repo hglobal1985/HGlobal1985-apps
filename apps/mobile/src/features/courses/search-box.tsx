@@ -113,7 +113,7 @@ export function useSearchVoice({ value, onChange, onOpen }: { value: string; onC
   const [focusTick, setFocusTick] = useState(0); // 辨識不支援時，請第二列輸入框取得焦點（改用鍵盤上的麥克風）
   const failed = () => {
     setFocusTick((n) => n + 1);
-    flashText("請按鍵盤上的麥克風說話");
+    flashText(/iPhone|iPad/.test(typeof navigator !== "undefined" ? navigator.userAgent ?? "" : "") ? "請點下方文字框，再按鍵盤上的麥克風說話" : "請按鍵盤上的麥克風說話");
   };
   const voice = useVoice((text) => onChange((base.current ? base.current + " " : "") + text), { noMeter: true, deferMs: 340, silenceMs: 10000, onFail: failed });
   const press = () => {

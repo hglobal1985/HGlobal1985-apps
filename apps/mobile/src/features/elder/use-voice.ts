@@ -15,8 +15,16 @@ type Rec = {
   abort: () => void;
 };
 
+/** iPhone／iPad（含偽裝成 Mac 的 iPad）。 */
+const isIOS = () => typeof navigator !== "undefined" && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints ?? 0) > 1));
+/** 從 Safari「加入主畫面」打開的網頁 App。 */
+const standalone = () => typeof window !== "undefined" && ((navigator as unknown as { standalone?: boolean }).standalone === true || !!window.matchMedia?.("(display-mode: standalone)").matches);
+
 function recognizer(): (new () => Rec) | null {
   if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  // iPhone 加到主畫面的網頁 App（杜杜龍 2026-12-12 回報：按語音搜尋整個當機動不了）：這個環境的語音辨識一啟動就結束或沒反應，
+  // 當作不支援，改用鍵盤上的麥克風（iPhone 鍵盤的聽寫很好用）。Safari 分頁裡照常用語音辨識。
+  if (isIOS() && standalone()) return null;
   const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
@@ -137,6 +145,8 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
     lastText.current = "";
     running.current = true;
     let spoke = false;
+    let quickEnds = 0; // 啟動後不到 1.5 秒就被瀏覽器結束的次數：連續 2 次就放棄（避免「啟動→結束→再啟動」無限循環把畫面卡死）
+    let relaunches = 0;
     const finish = () => {
       running.current = false;
       if (idle.current) clearTimeout(idle.current);
@@ -148,6 +158,7 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
     };
     const launch = (): boolean => {
       const r = new R();
+      const startedAt = Date.now();
       r.lang = "zh-TW";
       r.interimResults = true;
       r.continuous = true; // 連續聽，不因為短暫停頓就結束
@@ -181,11 +192,15 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
           running.current = false;
           setError("請允許使用麥克風，才能用說的找課程。");
-        } else if (e.error === "no-speech" && !running.current) setError("沒有聽到聲音，請再按一次麥克風。");
+        } else if (e.error === "no-speech") {
+          if (!running.current) setError("沒有聽到聲音，請再按一次麥克風。");
+        } else running.current = false; // 其他錯誤（麥克風被占用、網路、中斷…）：不再自動重連，直接結束
       };
       r.onend = () => {
         // 還沒到自己設的結束時間、瀏覽器卻先斷了：接著重新聽（Android 常這樣），把已聽到的字留著。
-        if (running.current && rec.current === r) {
+        quickEnds = Date.now() - startedAt < 1500 ? quickEnds + 1 : 0;
+        if (running.current && rec.current === r && quickEnds < 2 && relaunches < 30) {
+          relaunches++;
           heard.current = (heard.current + finals.current + lastText.current).trim();
           lastText.current = "";
           finals.current = "";
@@ -201,6 +216,7 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
           setListening(false);
           sound.current = false;
           stopMeter();
+          if (quickEnds >= 2 && !spoke) opts?.onFail?.(); // 語音辨識一直立刻結束（這台裝置不能用）：改用鍵盤上的麥克風
         }
       };
       try {
@@ -225,7 +241,8 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
       else startFakeMeter();
       return true;
     };
-    if (opts?.deferMs) {
+    if (opts?.deferMs && !isIOS()) {
+      // iPhone 一定要在按下的那一瞬間啟動語音辨識（延後啟動會被擋下），所以 iPhone 不延後。
       // 手機（Android）啟動語音辨識會卡住主畫面 1～2 秒：先讓畫面立刻顯示「聽的狀態」與動畫，等動畫放完再啟動辨識（杜杜龍 2026-12-06）。
       setTimeout(() => {
         if (running.current && !go()) opts.onFail?.();
