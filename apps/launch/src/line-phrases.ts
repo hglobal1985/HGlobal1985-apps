@@ -69,6 +69,27 @@ export const RETRY_WISH = [
   "您的積極我看見了，繼續前進！🚀", "成功就在多一次的行動裡！🏆", "有您的用心，一切都會越來越好！🌟", "保持信心，我們與您同在！❤️", "下一步會更精彩，我對您充滿信心！✨",
 ];
 
+/** 複姓（四個字的名字先看是不是複姓）。 */
+const COMPOUND_SURNAMES = ["歐陽", "司馬", "諸葛", "上官", "東方", "皇甫", "尉遲", "公孫", "慕容", "夏侯", "令狐", "長孫", "宇文", "司徒", "端木", "張簡", "范姜", "簡郭", "周黃", "張廖", "江謝", "鍾離"];
+/**
+ * LINE 回覆的稱呼（杜杜龍 2026-12-12）：去掉姓氏、不加獎銜，名字後面加「寶貝」。例：杜建龍 → 建龍寶貝。
+ * - 中文名字：三個字去掉第一個字；四個字（複姓或冠夫姓）去掉前兩個字；兩個字去掉姓只剩一個字。
+ * - 中英混寫（例「Grace 鍾麗淑」）用中文的部分；只有英文就用第一個英文字（例 Grace → Grace寶貝）。
+ * - 沒有名字回空字串（回覆就不加稱呼）。
+ */
+export function babyName(full: string): string {
+  const name = full.trim();
+  if (!name) return "";
+  const zh = (name.match(/[\u3400-\u9fff]+/g) ?? []).sort((a, b) => b.length - a.length)[0] ?? "";
+  let given = "";
+  if (zh.length >= 4) given = zh.slice(2);
+  else if (zh.length === 3) given = COMPOUND_SURNAMES.includes(zh.slice(0, 2)) ? zh.slice(2) : zh.slice(1);
+  else if (zh.length === 2) given = zh.slice(1);
+  else if (zh.length === 1) given = zh;
+  else given = name.split(/\s+/)[0] ?? "";
+  return given ? `${given}寶貝` : "";
+}
+
 /** 把一則回覆包上稱呼、問候與結尾的鼓勵（依內容是成功、提醒還是沒存成功挑不同的話）；沒有稱呼就只加結尾。 */
 export function politeReply(hello: string, body: string): string {
   const tail = body.includes("⚠️") ? `${pick(RETRY_INVITE)}${pick(RETRY_WISH)}` : body.includes("✅") ? `${pick(OK_PRAISE)}${pick(OK_WISH)}` : `${pick(INFO_THANKS)}${pick(INFO_WISH)}`;
