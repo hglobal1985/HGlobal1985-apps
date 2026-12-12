@@ -12,6 +12,7 @@ import { ImportError, streamToR2 } from "../material-files.ts";
 import { cleanSlug, customAlbumPath } from "./album-paths.ts";
 import { loadConfig } from "../ui-config.ts";
 import { quotaFor } from "./locker-quota.ts";
+import { teamRelated } from "../central-team.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
@@ -109,6 +110,9 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): P
   const collabOf = new Set(collab.results.map((r) => r.owner_sub));
   const viewAll = elig.get(LOCKER_VIEW_ALL_RANK) === true;
   const myCenter = s?.center ? centerKey(s.center.label) : null;
+  // 自己團隊的上線＋下線看得到整個儲存櫃（串接指令 2026-12-12.2）：白金以上本來就全看得到，不用問；其他人才問中央。
+  const askTeam = s && s.kind === "central" && !viewAll && !superAdmin ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && !collabOf.has(o)) : [];
+  const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
   for (const r of rows) {
     const manage = superAdmin || (!!s && s.sub === r.owner_sub);
     if (manage || collabOf.has(r.owner_sub)) {
@@ -117,8 +121,7 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): P
     }
     // 固定規則（杜杜龍 2026-12-12，取代原本主人自己選的 5 種瀏覽權限）：白金以上＝整個儲存櫃都看得到；
     // 其他登入的會員＝只看得到主人設成「公開給所有會員」的檔案與資料夾；訪客＝看不到（清單連結另外處理）。
-    // 「自己團隊的上線＋下線」等會員中心提供判斷後再加在這裡。
-    if (viewAll) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "" });
+    if (viewAll || team.has(r.owner_sub)) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "" });
     else if (s) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "", publicOnly: true });
     else out.set(r.owner_sub, NO("登入後才能看這個儲存櫃"));
   }
