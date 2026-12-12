@@ -217,7 +217,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     width: r.width,
     height: r.height,
     durationSec: r.duration_sec,
-    source: r.source === "upload" ? "upload" : r.source === "wechat" ? "wechat" : "line",
+    source: r.source === "upload" ? "upload" : "line",
     by: r.created_name,
     createdAt: r.created_at,
     ...(r.public ? { public: true } : {}),
@@ -331,7 +331,7 @@ async function processImage(env: Env, data: ArrayBuffer, mime: string, cfg: { fo
   }
 }
 
-export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload" | "wechat"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
+export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
 
 export const LOCKER_BODY_MAX = 20000;
 /** 文字檔的內容（給搜尋用，最多 2 萬字）；不是文字檔或太大回空字串。 */
@@ -445,7 +445,7 @@ let linkFetcher: typeof fetch = (...a) => fetch(...a);
 export const setLockerFetch = (f: typeof fetch | null) => void (linkFetcher = f ?? ((...a) => fetch(...a)));
 
 /** 存一個網址連結。名稱沒給就試著讀網頁標題，讀不到用網域。 */
-export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload" | "wechat"; url: string; name?: string; srcRef?: string }): Promise<string | null> {
+export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; url: string; name?: string; srcRef?: string }): Promise<string | null> {
   let u: URL;
   try {
     u = new URL(o.url);

@@ -13,7 +13,6 @@ import { BOT_ONLY_REPLY, babyName, chatOrSave, politeReply } from "./line-phrase
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 import { bindRequestReply } from "./core/chat-bind.ts";
-import { wechatConfigured, wechatMediaResponse } from "./wechat.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -76,7 +75,7 @@ const REPLY_GAP_MS = 10_000;
 const recently = (at: string | null) => !!at && Date.now() - Date.parse(at) < REPLY_GAP_MS;
 
 /** 會員的本名（會員中心的真實姓名；讀不到就用他自己儲存櫃的名稱，那也是本名）。 */
-export async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string> {
+async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string> {
   const legal = (await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
   return legal || (await db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>())?.owner_name || "";
 }
@@ -117,7 +116,7 @@ const splitCode = (error: string): { code: string; msg: string } => {
 /** 回覆裡顯示的錯誤代碼＋中文說明（杜杜龍 2026-12-12：代碼後面一定要有中文說明），例：LK-E03-123456（檔案超過單檔上限）。 */
 export const lineErrorTag = (code: string, messageId = "") => `LK-${code || "E99"}${messageId ? `-${messageId.slice(-6)}` : ""}（${LINE_ERROR_CODES[code || "E99"] ?? LINE_ERROR_CODES.E99}）`;
 
-export type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string; message_id?: string };
+type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string; message_id?: string };
 const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["音檔", "個"], file: ["檔案", "個"] };
 /** 一批訊息的處理結果寫成一則回覆：只有一則時寫得具體；多則時依結果分行統計（存好／重複／失敗／還在處理）。 */
 export function batchReplyText(rows: BatchRow[], where: string, link: string): string {
@@ -271,7 +270,26 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
             }
           }
           const work = big || (await db.prepare("SELECT status FROM line_inbox WHERE message_id = ?").bind(msgId).first<{ status: string }>())?.status === "skip" ? Promise.resolve({ done: 0, failed: 0 }) : processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 20 });
-          await reportBatch(db, { userId, msgId: msgId!, started, work, say: (t) => say(batchReplyText(t, where, link)) });
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), WORK_WAIT_MS)))]);
+          clearTimeout(timer);
+          await sleep(batchQuietMs);
+          const later = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ?1 AND replied = 0 AND rowid > (SELECT rowid FROM line_inbox WHERE message_id = ?2) LIMIT 1").bind(userId, msgId).first();
+          if (!later) {
+            // 我是這一批的最後一則：等其他則處理完（最多等到收到後 45 秒），再一次回報。很久以前留下來的（超過 10 分鐘）不算這一批。
+            await db.prepare("UPDATE line_inbox SET replied = 1 WHERE line_user_id = ? AND replied = 0 AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").bind(userId).run();
+            while (Date.now() - started < REPLY_BY_MS) {
+              // 只等「正在存」的；還沒開始的大檔（交給排程）不用等。
+              const busy = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ? AND replied = 0 AND (status = 'work' OR (status = 'pending' AND tries = 0 AND file_size <= ?)) LIMIT 1").bind(userId, BIG_FILE_BYTES).first();
+              if (!busy) break;
+              await sleep(Math.max(batchQuietMs / 2, 50));
+            }
+            const { results: found } = await db.prepare("SELECT message_id, kind, status, error, file_name, text FROM line_inbox WHERE line_user_id = ? AND replied = 0 ORDER BY rowid LIMIT 60").bind(userId).all<BatchRow & { message_id: string }>();
+            // 逐則搶下「由我回報」（同時有兩個執行個體在跑時，同一則只會被回報一次）。
+            const results: BatchRow[] = [];
+            for (const r of found) if ((await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ? AND replied = 0").bind(r.message_id).run()).meta?.changes) results.push(r);
+            if (results.length) await say(batchReplyText(results, where, link));
+          }
           await work.catch(() => undefined);
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
@@ -286,34 +304,6 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
     }
   }
   return jobs;
-}
-
-/**
- * 同一批傳送只回一次（LINE 與微信共用）：這一則處理完（最多等 WORK_WAIT_MS）後等一下，後面還有新訊息就交給最後那一則回；
- * 最後那一則等整批處理完（最多到收到後 REPLY_BY_MS），把還沒回報的全部交給 say 一次回報。
- */
-export async function reportBatch(db: D1Database, o: { userId: string; msgId: string; started: number; work: Promise<unknown>; say: (rows: BatchRow[]) => Promise<void> }): Promise<void> {
-  const { userId, msgId, started, work } = o;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), WORK_WAIT_MS)))]);
-  clearTimeout(timer);
-  await sleep(batchQuietMs);
-  const later = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ?1 AND replied = 0 AND rowid > (SELECT rowid FROM line_inbox WHERE message_id = ?2) LIMIT 1").bind(userId, msgId).first();
-  if (!later) {
-    // 我是這一批的最後一則：等其他則處理完（最多等到收到後 45 秒），再一次回報。很久以前留下來的（超過 10 分鐘）不算這一批。
-    await db.prepare("UPDATE line_inbox SET replied = 1 WHERE line_user_id = ? AND replied = 0 AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").bind(userId).run();
-    while (Date.now() - started < REPLY_BY_MS) {
-      // 只等「正在存」的；還沒開始的大檔（交給排程）不用等。
-      const busy = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ? AND replied = 0 AND (status = 'work' OR (status = 'pending' AND tries = 0 AND file_size <= ?)) LIMIT 1").bind(userId, BIG_FILE_BYTES).first();
-      if (!busy) break;
-      await sleep(Math.max(batchQuietMs / 2, 50));
-    }
-    const { results: found } = await db.prepare("SELECT message_id, kind, status, error, file_name, text FROM line_inbox WHERE line_user_id = ? AND replied = 0 ORDER BY rowid LIMIT 60").bind(userId).all<BatchRow & { message_id: string }>();
-    // 逐則搶下「由我回報」（同時有兩個執行個體在跑時，同一則只會被回報一次）。
-    const results: BatchRow[] = [];
-    for (const r of found) if ((await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ? AND replied = 0").bind(r.message_id).run()).meta?.changes) results.push(r);
-    if (results.length) await o.say(results);
-  }
 }
 
 /**
@@ -343,9 +333,9 @@ function stampName(prefix: string, iso: string, ext: string): string {
   const d = new Date(Date.parse(iso) + 8 * 3600_000);
   return `${prefix}_${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}_${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}.${ext}`;
 }
-const EXT_OF_TYPE: Record<string, string> = { "audio/amr": "amr", "audio/speex": "spx", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
+const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
 
-type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; /** 微信的 media_id／PicUrl（JSON；LINE 是空字串）。 */ media_ref?: string };
+type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string };
 
 /** 存好之後的提醒：別的會員也存過一樣的（寫出本名）。沒有就回空字串。 */
 async function sameNote(db: D1Database, ids: (string | null)[], what: string): Promise<string> {
@@ -360,17 +350,13 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const dest = await destinationOf(env, db, bind);
   if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
-  // 微信傳來的（杜杜龍 2026-12-12）：帳號寫成 wx:openid，存檔來源標「微信」，檔名前綴用「微信照片」等。
-  const wx = row.line_user_id.startsWith("wx:");
-  const source = wx ? ("wechat" as const) : ("line" as const);
-  const app = wx ? "微信" : "LINE";
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
     if (!urls.length) {
       // 純文字：存成文字檔，檔名＝文字開頭（最多 30 個字），點開就是全文；一模一樣的文字再傳一次算重複。
       const body = row.text.trim();
       const title = (body.split(/\r?\n/)[0] ?? "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 30) || "文字";
-      const id = await addLockerFile(env, db, { owner: dest.owner, by: who, source, name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
+      const id = await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
       return doneWith(await sameNote(db, [id], "文字"));
     }
     let saved = 0;
@@ -378,7 +364,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
     const linkIds: (string | null)[] = [];
     for (let i = 0; i < urls.length; i++) {
       try {
-        const id = await addLockerLink(db, { owner: dest.owner, by: who, source, url: urls[i]!, srcRef: `${row.message_id}#${i}` });
+        const id = await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` });
         if (id) (saved++, linkIds.push(id));
       } catch (e) {
         if (e instanceof LockerError && e.code === "duplicate") dups++;
@@ -389,29 +375,22 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
     const note = await sameNote(db, linkIds, "連結");
     return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。${note ? `\n${note}` : ""}` : doneWith(note);
   }
-  let res: Response;
-  if (wx) {
-    const got = await wechatMediaResponse(env, db, row.media_ref ?? "", row.kind);
-    if (typeof got === "string") return got;
-    res = got;
-  } else {
-    res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
-    if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
-    if (res.status === 404 || res.status === 410) return `skip:${coded("E02", "LINE 已經不保留這個檔案了，請重新傳一次")}`;
-    if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
-  }
+  const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
+  if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
+  if (res.status === 404 || res.status === 410) return `skip:${coded("E02", "LINE 已經不保留這個檔案了，請重新傳一次")}`;
+  if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
   const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
   const size = Number(res.headers.get("content-length")) || row.file_size || 0;
   const ext = EXT_OF_TYPE[type] ?? (row.kind === "image" ? "jpg" : row.kind === "video" ? "mp4" : row.kind === "audio" ? "m4a" : "bin");
-  const name = row.file_name || stampName(`${app}${row.kind === "image" ? "照片" : row.kind === "video" ? "影片" : row.kind === "audio" ? "語音" : "檔案"}`, row.created_at, ext);
-  const base = { owner: dest.owner, by: who, source, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id };
+  const name = row.file_name || stampName(row.kind === "image" ? "LINE照片" : row.kind === "video" ? "LINE影片" : row.kind === "audio" ? "LINE語音" : "LINE檔案", row.created_at, ext);
+  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id };
   if (row.kind === "image" && size <= 40 * 1024 * 1024) {
     const id = await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
     return doneWith(await sameNote(db, [id], "照片"));
   }
   // 影片的預覽圖（LINE 提供）：當縮圖用；拿不到就沒有縮圖。
   let thumb: ArrayBuffer | null = null;
-  if (row.kind === "video" && !wx) {
+  if (row.kind === "video") {
     try {
       const p = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content/preview`, { headers: auth(env), signal: AbortSignal.timeout(8000) });
       if (p.ok) thumb = await p.arrayBuffer();
@@ -428,14 +407,14 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
  * 暫時失敗的最多試 6 次（排程每 10 分鐘一次）；卡在「處理中」超過 15 分鐘的當成沒處理過。
  */
 export async function processLineInbox(env: Env, db: D1Database, opts: { userId?: string; budgetSec?: number; /** 只處理這一則（收到訊息時先處理、再回覆結果）。 */ messageId?: string } = {}): Promise<{ done: number; failed: number }> {
-  if (!env.MEDIA || (!env.LINE_CHANNEL_ACCESS_TOKEN && !wechatConfigured(env))) return { done: 0, failed: 0 };
+  if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.MEDIA) return { done: 0, failed: 0 };
   const until = Date.now() + (opts.budgetSec ?? 120) * 1000;
   let done = 0;
   let failed = 0;
   await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
   while (Date.now() < until) {
     const row = await db
-      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
       .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []))
       .first<InboxRow>();
     if (!row) break;

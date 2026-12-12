@@ -34,7 +34,7 @@ async function ownersOf(env: Env, p: { country: string; digits: string }): Promi
  * 聊天軟體收到一則文字：是會員編號就記一筆綁定申請，回傳要回覆的文字；不是會員編號回 null（照一般訊息處理）。
  * 同一個聊天帳號只留最新一筆申請；同一位會員最多同時 5 筆（多的刪最舊的）。
  */
-export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId: string; chatName: () => Promise<string>; text: string; app: string; lockerName: string; openUrl: string; /** 這位會員能不能用這個聊天軟體（不能＝回傳要回覆的原因）；微信第一階段只開放名單上的人。 */ refuse?: (sub: string) => Promise<string | null> }): Promise<string | null> {
+export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId: string; chatName: () => Promise<string>; text: string; app: string; lockerName: string; openUrl: string }): Promise<string | null> {
   const p = parseMemberNumber(o.text);
   if (!p) return null;
   const { subs, ambiguous } = await ownersOf(env, p);
@@ -43,8 +43,6 @@ export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId
   if (subs.length > 1 && !p.part) return `這個會員編號是夫妻共用，請在後面加上 -1 或 -2 再傳一次，例如：${p.digits}-1。\n在行動大學「我 › ${o.lockerName}」可以看到你自己的完整編號。`;
   const sub = p.part ? subs[p.part - 1] : subs[0];
   if (!sub) return `找不到這個會員編號（${p.country}${p.digits}-${p.part}），請確認後再傳一次。`;
-  const no = o.refuse ? await o.refuse(sub) : null;
-  if (no) return no;
   const cur = await db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(o.chatUserId).first<{ member_sub: string }>();
   if (cur?.member_sub === sub) return `這個${o.app}帳號已經綁定好了，直接傳照片、影片或網址就會存進「${o.lockerName}」。`;
   const id = crypto.randomUUID();

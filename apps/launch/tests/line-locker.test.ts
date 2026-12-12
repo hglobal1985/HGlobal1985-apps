@@ -6,7 +6,6 @@ import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
 import { parseMemberNumber, setBindResolver } from "../src/core/chat-bind.ts";
-import { setWechatFetch } from "../src/wechat.ts";
 import { sameElsewhere } from "../src/core/locker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -557,102 +556,4 @@ test("會員編號綁定：哪些文字算會員編號", () => {
   assert.equal(parseMemberNumber("我的編號 9475831"), null);
   assert.equal(parseMemberNumber("1234"), null, "太短不算");
   assert.equal(parseMemberNumber("TW9475831-3"), null);
-});
-
-test("微信儲存櫃：簽章驗證、只開放名單上的人、傳會員編號按是我綁定、照片與連結存進同一個儲存櫃（來源標微信）、客服訊息回報", async () => {
-  const bucket = memR2();
-  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, WECHAT_APPID: "wxapp", WECHAT_SECRET: "wxsecret", WECHAT_TOKEN: "wxtoken" };
-  const sent: string[] = [];
-  let tokenCalls = 0;
-  setLineBatchQuiet(20);
-  setWechatFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
-    const u = String(input);
-    if (u.includes("/cgi-bin/token")) return (tokenCalls++, new Response(JSON.stringify({ access_token: "AT", expires_in: 7200 }), { headers: { "content-type": "application/json" } }));
-    if (u.includes("/message/custom/send")) return (sent.push((JSON.parse(String(init?.body)) as { text: { content: string } }).text.content), new Response("{\"errcode\":0}", { headers: { "content-type": "application/json" } }));
-    if (u.includes("/qrcode/create")) return new Response(JSON.stringify({ ticket: "t", url: "http://weixin.qq.com/q/abc" }), { headers: { "content-type": "application/json" } });
-    if (u.startsWith("https://pic.test/")) return new Response(jpeg as unknown as BodyInit, { headers: { "content-type": "image/jpeg" } });
-    return new Response("", { status: 404 });
-  }) as typeof fetch);
-  setLockerFetch((async () => new Response("<html><head><title>微信網頁</title></head></html>", { headers: { "content-type": "text/html" } })) as typeof fetch);
-  setBindResolver(async (_e, code) => (code === "TW7777777" ? ["demo-president"] : code === "TW8888888" ? ["demo-student"] : []));
-  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
-    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
-    const text = await res.text();
-    return { status: res.status, data: (text.startsWith("{") ? JSON.parse(text) : text) as T };
-  };
-  const sig = async (ts: string, nonce: string, token = "wxtoken") => [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode([token, ts, nonce].sort().join(""))))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  let n = 0;
-  const wx = async (fields: Record<string, string>, badSig = false) => {
-    const ts = String(1700000000 + ++n);
-    const s = await sig(ts, "nn", badSig ? "wrong" : "wxtoken");
-    const xml = `<xml><ToUserName><![CDATA[gh_test]]></ToUserName><FromUserName><![CDATA[${fields.from ?? "OPEN1"}]]></FromUserName><CreateTime>${ts}</CreateTime>${Object.entries(fields).filter(([k]) => k !== "from").map(([k, v]) => `<${k}><![CDATA[${v}]]></${k}>`).join("")}</xml>`;
-    const res = await handleApi(new Request(`https://learn.test/api/v2/wechat/webhook?signature=${s}&timestamp=${ts}&nonce=nn`, { method: "POST", headers: { "content-type": "text/xml" }, body: xml }), env);
-    const body = await res.text();
-    return { status: res.status, text: /<Content><!\[CDATA\[([\s\S]*?)\]\]><\/Content>/.exec(body)?.[1] ?? body };
-  };
-  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
-  const [admin, president, student] = await Promise.all(["demo-admin", "demo-president", "demo-student"].map(login));
-
-  // 測試號頁面按「提交」：簽章對才回 echostr
-  const ts = "1700000000";
-  assert.equal((await call("GET", `/wechat/webhook?signature=${await sig(ts, "x")}&timestamp=${ts}&nonce=x&echostr=hello`)).data, "hello");
-  assert.equal((await call("GET", `/wechat/webhook?signature=bad&timestamp=${ts}&nonce=x&echostr=hello`)).status, 401);
-  assert.equal((await wx({ MsgType: "text", Content: "嗨" }, true)).status, 401, "收訊簽章不對要擋");
-
-  // 加好友：說明用會員編號綁定
-  assert.match((await wx({ MsgType: "event", Event: "subscribe" })).text, /會員編號/);
-  // 不在名單上的會員：傳編號會被擋
-  assert.match((await wx({ MsgType: "text", Content: "TW7777777", MsgId: "1" })).text, /只開放給受邀/);
-  // 加進名單（超級管理員）
-  assert.equal((await call("POST", "/admin/locker/wechat/members", { token: student, body: { sub: "demo-president", name: "測試會長" } })).status, 403);
-  assert.equal((await call("POST", "/admin/locker/wechat/members", { token: admin, body: { sub: "demo-president", name: "測試會長" } })).status, 200);
-  const adm = (await call<{ configured: boolean; webhookUrl: string; members: { sub: string; bound: boolean }[] }>("GET", "/admin/locker/wechat", { token: admin })).data;
-  assert.equal(adm.configured, true);
-  assert.equal(adm.webhookUrl, "https://learn.test/api/v2/wechat/webhook");
-  assert.deepEqual(adm.members.map((m) => [m.sub, m.bound]), [["demo-president", false]]);
-  // 名單外的人「我」頁沒有微信；名單上的人有（含 QR 碼）
-  assert.equal((await call<{ wechat?: unknown }>("GET", "/locker/mine", { token: student })).data.wechat, undefined);
-  type M = { lines: unknown[]; wechat?: { binds: { name: string }[]; qrUrl: string | null }; bindRequests: { id: string; chat: string }[] };
-  assert.equal((await call<M>("GET", "/locker/mine", { token: president })).data.wechat?.qrUrl, "http://weixin.qq.com/q/abc");
-
-  // 還沒綁定就傳照片：先保留、回覆綁定說明
-  assert.match((await wx({ MsgType: "image", PicUrl: "https://pic.test/1.jpg", MediaId: "M1", MsgId: "2" })).text, /還沒有綁定.*會員編號/s);
-  assert.match((await wx({ MsgType: "text", Content: "TW7777777", MsgId: "3" })).text, /已收到綁定申請/);
-  let me = (await call<M>("GET", "/locker/mine", { token: president })).data;
-  assert.equal(me.bindRequests[0]!.chat, "wechat");
-  me = (await call<M>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: true } })).data;
-  assert.equal(me.wechat!.binds.length, 1, "微信綁定好了");
-  assert.equal(me.lines.length, 0, "LINE 綁定清單不含微信");
-  assert.match(sent.at(-1)!, /綁定完成/, "微信主動告知綁好了");
-  // 綁定前保留的照片已存進儲存櫃，來源標微信
-  type V = { items: { name: string; source: string; kind: string; url: string }[] };
-  let v = (await call<V>("GET", "/locker/view?owner=demo-president", { token: president })).data;
-  assert.equal(v.items.filter((i) => i.kind === "image").length, 1);
-  assert.equal(v.items[0]!.source, "wechat");
-  assert.match(v.items[0]!.name, /^微信照片_/);
-
-  // 綁好後傳連結：背景存好，用客服訊息回報結果
-  const r = await wx({ MsgType: "link", Title: "好文章", Url: "https://example.com/wx", MsgId: "4" });
-  assert.equal(r.text, "success", "存檔的回報不用被動回覆");
-  v = (await call<V>("GET", "/locker/view?owner=demo-president", { token: president })).data;
-  assert.ok(v.items.some((i) => i.url === "https://example.com/wx" && i.source === "wechat"));
-  assert.match(sent.at(-1)!, /已存進你的/);
-  // 微信重送同一則：不重複處理
-  const before = sent.length;
-  await wx({ MsgType: "link", Title: "好文章", Url: "https://example.com/wx", MsgId: "4" });
-  assert.equal(sent.length, before);
-  // 聊天文字：回機器人說明
-  assert.match((await wx({ MsgType: "text", Content: "你好", MsgId: "5" })).text, /這個微信是機器人/);
-  // 檔案：微信收不到，請改用 LINE
-  assert.match((await wx({ MsgType: "file", MsgId: "6" })).text, /改用 LINE/);
-  assert.ok(tokenCalls <= 2, "連線憑證存起來重複用");
-  // 從名單移除：之後傳的不收
-  assert.equal((await call("DELETE", "/admin/locker/wechat/members/demo-president", { token: admin })).status, 200);
-  assert.match((await wx({ MsgType: "link", Title: "x", Url: "https://example.com/y", MsgId: "7" })).text, /只開放給受邀/);
-  // 解除微信綁定不影響 LINE
-  await call("POST", "/admin/locker/wechat/members", { token: admin, body: { sub: "demo-president", name: "測試會長" } });
-  assert.equal((await call<M>("DELETE", "/wechat/bind", { token: president })).data.wechat!.binds.length, 0);
-  setWechatFetch(null);
-  setLockerFetch(null);
-  setBindResolver(null);
 });
