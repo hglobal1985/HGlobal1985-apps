@@ -7,6 +7,8 @@ import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
+import { loadConfig } from "../ui-config.ts";
+import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 
@@ -44,7 +46,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
     } catch {
       keys = [];
     }
-    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], clicks: await quickClicks(ctx.db, s.sub) };
+    // 後台設定的預設順序（杜杜龍 2026-12-12）：獎銜達到門檻的會員用 meQuickRank，其他人用 meQuickAll；會員自訂過（keys 有值）就照自己的。
+    const app = (await loadConfig(ctx.db)).app;
+    const high = (await eligibilityFor(s, await ranks(ctx.db), [app.meQuickRankCode]).catch(() => new Map<string, boolean>())).get(app.meQuickRankCode) === true;
+    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], clicks: await quickClicks(ctx.db, s.sub), defaults: high ? app.meQuickRank : app.meQuickAll };
   }],
   // 點了哪個格子：次數加一（4 個快捷按鈕依次數把常用的排在最左邊；杜杜龍 2026-12-12）。
   ["POST", /^\/me\/quick\/click$/, async (ctx) => {

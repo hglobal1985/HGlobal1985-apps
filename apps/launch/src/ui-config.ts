@@ -90,6 +90,11 @@ function learnPct(r: Record<string, unknown>, d: AppSettings): { learnStartPct: 
   return { learnStartPct: start, learnDonePct: done };
 }
 
+/** 「我」頁快捷按鈕代碼清單：小寫英文、去重、最多 4 個；空的用預設。 */
+const quickKeys = (v: unknown, def: string[]): string[] => {
+  const a = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z]{2,20}$/.test(x)))].slice(0, 4) : [];
+  return a.length ? a : def;
+};
 const pick = <T extends string | number>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
 const hex = (v: unknown, def: string) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : def);
 /** 即時縮圖設定：每個欄位都限制在合法範圍內，壞資料一律退回預設。 */
@@ -205,6 +210,9 @@ export function normalizeApp(raw: unknown): AppSettings {
     albumScope: pick(r.albumScope, ["off", "treasure", "all"] as const, d.albumScope),
     // Line儲存櫃專屬（杜杜龍 2026-12-11）：獎銜代碼只收英數與底線，是否存在由畫面的獎銜選單保證。
     lockerMinRank: typeof r.lockerMinRank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(r.lockerMinRank) ? r.lockerMinRank : d.lockerMinRank,
+    meQuickAll: quickKeys(r.meQuickAll, d.meQuickAll),
+    meQuickRank: quickKeys(r.meQuickRank, d.meQuickRank),
+    meQuickRankCode: typeof r.meQuickRankCode === "string" && /^[A-Za-z0-9_]{1,60}$/.test(r.meQuickRankCode) ? r.meQuickRankCode : d.meQuickRankCode,
     lockerImgFormat: pick(r.lockerImgFormat, ["jpeg", "webp", "avif"] as const, d.lockerImgFormat),
     lockerImgQuality: num(r.lockerImgQuality, d.lockerImgQuality, 30, 100),
     lockerImgMaxSide: num(r.lockerImgMaxSide, d.lockerImgMaxSide, 800, 4096),

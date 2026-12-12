@@ -4,8 +4,22 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 
-export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges" | "locker" | "card";
-export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: string };
+export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges" | "locker" | "card" | "team";
+export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: string; /** 這個人不能用的原因（有值＝格子照樣顯示、可以點，點了在下方說明為什麼不能用；杜杜龍 2026-12-12）。 */ lock?: string };
+/** 所有格子的代碼與名稱（設定頁「『我』頁按鈕順序」、快捷按鈕共用；新增格子要加在這裡）。 */
+export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
+  { key: "team", label: "我的團隊" },
+  { key: "locker", label: "Line儲存櫃" },
+  { key: "lists", label: "我的清單" },
+  { key: "learning", label: "學習中" },
+  { key: "comments", label: "留言" },
+  { key: "orders", label: "報名紀錄" },
+  { key: "bookcase", label: "我的書櫃" },
+  { key: "finished", label: "已完成" },
+  { key: "stage", label: "上台" },
+  { key: "badges", label: "成就" },
+  { key: "card", label: "我的名片" },
+];
 
 /**
  * 「我」頁的宮格入口（杜杜龍 2026-12-07 選方案 3）：大格子＝圖示＋名稱＋小字數量，點一格就在下方切換內容、選中的格子綠框淡綠底。

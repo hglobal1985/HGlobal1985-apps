@@ -330,6 +330,13 @@ export type AppSettings = {
    * lockerFileMaxMb＝單一檔案上限；lockerQuotaGb＝每位會員的空間上限（0＝不限）。
    */
   lockerMinRank: string;
+  /**
+   * 「我」頁 4 個快捷按鈕的預設順序（杜杜龍 2026-12-12，設定 ›「我」頁按鈕順序）：meQuickAll＝所有人含訪客；
+   * meQuickRank＝獎銜達到 meQuickRankCode 以上的會員。會員自己自訂過的照他自己的。格子代碼見 me-grid.tsx 的 ME_TILE_NAMES。
+   */
+  meQuickAll: string[];
+  meQuickRank: string[];
+  meQuickRankCode: string;
   lockerImgFormat: "jpeg" | "webp" | "avif";
   lockerImgQuality: number;
   lockerImgMaxSide: number;
@@ -393,6 +400,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   albumQuality: 60,
   albumScope: "treasure",
   lockerMinRank: "Platinum",
+  meQuickAll: ["team", "comments", "lists", "learning"],
+  meQuickRank: ["team", "locker", "lists", "learning"],
+  meQuickRankCode: "Bronze",
   lockerImgFormat: "avif",
   lockerImgQuality: 60,
   lockerImgMaxSide: 4096,

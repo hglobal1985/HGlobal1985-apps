@@ -7,13 +7,15 @@ import { centerTitle } from "@/features/format";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, LoadingView, NoticeBox, Screen, SegmentTabs, Select } from "@/ui";
+import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, SegmentTabs, Select } from "@/ui";
 
 /**
  * 團隊學習看板（杜杜龍 2026-12-12）：我負責的夥伴有沒有在學。
  * 名單與「誰看得到誰」跟「我負責的會員」完全一樣（由會員中心判斷）；學習狀況是行動大學自己的紀錄。名單只在這個畫面，不保存。
  * 手機優先：一位夥伴一列（姓名、獎銜・中心、最近學習、30 天內幾堂、總共幾堂），點一列進他的個人頁。
  */
+/** 沒有權限看團隊時的說明（「我」頁的格子與這裡共用）。 */
+export const TEAM_LOCK_REASON = "獎銜白金以上的領導人會自動看到自己的團隊（夥伴的上手白金、上手鑽石或會後會小組白金領導人填的是你）；中心審核員與被指定的協助窗口會看到自己負責的會員。你目前不在這些身分裡，所以還不能使用。";
 type Tab = "all" | "active" | "quiet" | "none";
 const PAGE = 100;
 const DAY = 86400_000;
@@ -23,7 +25,8 @@ const lastText = (iso: string | null) => {
   return d === null ? "還沒開始學習" : d === 0 ? "今天有學習" : d === 1 ? "昨天有學習" : `${d} 天前學習`;
 };
 
-export default function TeamLearningScreen() {
+/** 放在「我 › 我的團隊」那一格裡（杜杜龍 2026-12-12：從設定頁搬到「我」頁）。沒有權限的說明由「我」頁的格子統一顯示。 */
+export function TeamLearningBody() {
   const { c } = useTheme();
   const me = useApi<AssistMe>("/assist/me");
   const [scope, setScope] = useState("");
@@ -92,13 +95,10 @@ export default function TeamLearningScreen() {
     return hit.sort((a, b) => (tab === "quiet" ? t(a) - t(b) : t(b) - t(a)) || a.name.localeCompare(b.name, "zh-Hant"));
   }, [all, tab, q]);
 
-  if (me.loading && !me.data) return <LoadingView />;
+  if (me.loading && !me.data) return <LoadingLadybug />;
   if (!me.data?.isHelper && !me.data?.isLeader)
-    return (
-      <Screen header={false}>
-        <EmptyState icon="lock-closed-outline" title="你目前沒有可以查看的夥伴" body="獎銜白金以上會自動看到自己的團隊（夥伴的上手白金、上手鑽石或會後會小組白金領導人填的是你）；中心審核員會自動看到自己中心的會員。" />
-      </Screen>
-    );
+    return <EmptyState icon="lock-closed-outline" title="你目前沒有可以查看的夥伴" body={TEAM_LOCK_REASON} />;
+
   const tabs: { key: Tab; label: string }[] = [
     { key: "all", label: `全部 ${count.all}` },
     { key: "active", label: `有在學 ${count.active}` },
@@ -107,7 +107,7 @@ export default function TeamLearningScreen() {
   ];
   const tone = (m: TeamLearningRow) => (kind(m) === "active" ? c.accentText : kind(m) === "quiet" ? c.danger : c.textMuted);
   return (
-    <Screen header={false}>
+    <View style={{ gap: space.md }}>
       <NoticeBox text={`這裡列出你的團隊與你負責的夥伴在行動大學的學習狀況。「有在學」＝最近 ${days} 天內有完成教材；「久沒學」＝學過，但超過 ${days} 天沒有新的進度。點一位夥伴可以看他的個人頁。`} />
       {me.data.isHelper && !me.data.all && scopes.length > 1 ? <Select label="範圍" value={scope} options={[{ key: "", label: "全部範圍" }, ...scopes.map((s, i) => ({ key: String(i + 1), label: scopeText(s) }))]} onChange={setScope} /> : null}
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
@@ -137,7 +137,7 @@ export default function TeamLearningScreen() {
         </Card>
       ) : null}
       {list.length > shown ? <Button variant="secondary" label={`再顯示 ${Math.min(PAGE, list.length - shown)} 位（共 ${list.length} 位）`} onPress={() => setShown((n) => n + PAGE)} fullWidth /> : null}
-    </Screen>
+    </View>
   );
 }
 
