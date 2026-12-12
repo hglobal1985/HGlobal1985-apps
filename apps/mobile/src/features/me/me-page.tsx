@@ -3,7 +3,7 @@ import { ViewAsSheet } from "@/features/view-as/view-as";
 import { isSuperAdmin } from "@/lib/roles";
 import { TopBar, TopBarButton } from "@/ui/top-bar";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPicked } from "./me-quick";
@@ -20,7 +20,7 @@ import { space } from "@/theme/tokens";
 import { EmptyState, GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
 import { flashText } from "@/ui/flash-notice";
-import { TEAM_LOCK_REASON, TeamLearningBody } from "@/features/team/team-learning";
+import { TEAM_LOCK_REASON } from "@/features/team/team-learning";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
 import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
@@ -89,7 +89,8 @@ export function MePage() {
   const q = splitQuick(tiles, picked, clickCount, quickDefaults);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
   const curLock = tiles.find((t) => t.key === cur)?.lock;
-  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, router.setParams({ tab: k }));
+  // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
+  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : router.setParams({ tab: k }));
   const restOpen = more ?? q.rest.some((t) => t.key === cur);
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；正在看的那一格不在快捷裡時自動展開。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -150,7 +151,7 @@ export function MePage() {
       {cur === "badges" ? <AchievementsPanel /> : null}
       {cur === "locker" ? <LockerPanel /> : null}
       {cur === "card" ? <CardPanel /> : null}
-      {cur === "team" ? <TeamLearningBody /> : null}
+      {cur === "team" ? <TeamRedirect /> : null}
         </>
       )}
     </Screen>
@@ -168,3 +169,9 @@ const styles = StyleSheet.create({
   sideBtn: { flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
 });
+
+/** 舊網址 ?tab=team：換成我的團隊整頁（/team）。 */
+function TeamRedirect() {
+  useEffect(() => void router.replace("/team"), []);
+  return null;
+}
