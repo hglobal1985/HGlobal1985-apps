@@ -7,7 +7,7 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { Icon, type IconName } from "./icon";
 import { AppText } from "./text";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "cancel" | "dangerSolid";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "cancel" | "dangerSolid" | "register" | "alertOutline";
 
 export function Button({
   label,
@@ -17,8 +17,11 @@ export function Button({
   disabled,
   loading,
   fullWidth,
+  sub,
 }: {
   label: string;
+  /** 第二行小字（杜杜龍 2026-12-12：報名鈕的費用與資格、審核中的「點擊查看」）：字縮小，按鈕高度不變。 */
+  sub?: string;
   onPress?: () => void;
   variant?: ButtonVariant;
   icon?: IconName;
@@ -40,6 +43,10 @@ export function Button({
     cancel: { bg: "transparent", fg: c.danger, border: c.danger },
     // 危險動作的確認（刪除、移除…）：實心紅底白字。
     dangerSolid: { bg: c.dangerFill, fg: "#fff", border: c.dangerFill },
+    // 報名課程（杜杜龍 2026-12-12：報名按鈕全部改紅色系）：實心紅底白字。
+    register: { bg: c.dangerFill, fg: "#fff", border: c.dangerFill },
+    // 提醒狀態（例如報名審核中，杜杜龍 2026-12-12）：紅色細框＋紅字，不填色。
+    alertOutline: { bg: "transparent", fg: c.danger, border: c.danger },
   }[variant];
   const inactive = disabled || loading;
   if (perm.hidden) return null;
@@ -60,9 +67,20 @@ export function Button({
     >
       <View style={styles.row}>
         {loading ? <LoadingLadybug size={28} /> : icon ? <Icon name={icon} color={look.fg} size={18} /> : null}
-        <AppText variant="headline" numberOfLines={1} style={{ color: look.fg, flexShrink: 1 }}>
-          {label}
-        </AppText>
+        {sub ? (
+          <View style={{ flexShrink: 1, alignItems: "center" }}>
+            <AppText variant="headline" numberOfLines={1} style={{ color: look.fg, lineHeight: 20 }}>
+              {label}
+            </AppText>
+            <AppText numberOfLines={1} style={{ color: look.fg, fontSize: 11, lineHeight: 13, opacity: 0.9 }}>
+              {sub}
+            </AppText>
+          </View>
+        ) : (
+          <AppText variant="headline" numberOfLines={1} style={{ color: look.fg, flexShrink: 1 }}>
+            {label}
+          </AppText>
+        )}
       </View>
     </Pressable>
   );

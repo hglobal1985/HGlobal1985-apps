@@ -279,10 +279,11 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
   const seq = useRef(0);
   // 不再等登入檢查（/me）完成才抓資料：請求本來就會帶著登入憑證，伺服器自己判斷；登入狀態確定後只有「換了帳號」才重抓。
   // maxAge：多久內抓過的就直接用（0＝一定重抓：重新整理、資料異動、換帳號）。
-  const load = useCallback((maxAge: number) => {
+  const load = useCallback((maxAge: number, fresh = false) => {
     if (!path) return;
     const id = ++seq.current;
-    const hit = peekCache<T>(path);
+    // fresh＝換了人（登入、登出、檢視身份切換）：不可先拿快取裡前一個人的資料出來顯示。
+    const hit = fresh ? undefined : peekCache<T>(path);
     if (hit !== undefined) {
       setData(hit);
       setLoading(false);
@@ -316,6 +317,12 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
     const sub = member?.sub;
     const prev = last.current;
     if (!prev || prev.path !== path) {
+      // 不用抓了（path 變成 null，例如檢視身份時不抓本人的資料）：清掉手上的舊資料，不要繼續顯示前一個人的（杜杜龍 2026-12-12 回報頭像不同步）。
+      if (!path) {
+        seq.current++;
+        setData(undefined);
+        setLoading(false);
+      }
       // 第一次（或換了要抓的資料）：10 秒內剛抓過（例如開機預先抓的）就直接用。
       last.current = { path, sub, version, settled: ready };
       loadedOnce.current = true;
@@ -331,9 +338,10 @@ export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): 
       return;
     }
     if (prev.sub !== sub) {
-      // 換了帳號（登入、登出）：一定重抓。
+      // 換了帳號（登入、登出、檢視身份切換）：先清掉前一個人的資料，再一定重抓（杜杜龍 2026-12-12）。
       last.current = { path, sub, version, settled: true };
-      load(0);
+      setData(undefined);
+      load(0, true);
       return;
     }
     if (prev.version !== version) {

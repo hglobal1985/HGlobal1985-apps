@@ -92,9 +92,22 @@ export function TeamLearningBody() {
       if (id === seq.current) setMore(false);
     }
   };
+  // 換人（檢視身份切到另一位、結束檢視）：先清掉前一位的組織圖與畫面狀態，再用新身份重抓（杜杜龍 2026-12-12 回報切到第二個人還看到第一個人的結果）。
+  const viewSub = member?.sub;
+  const shownSub = useRef(viewSub);
+  if (shownSub.current !== viewSub) {
+    shownSub.current = viewSub;
+    seq.current++; // 前一位還沒抓完的結果作廢
+    setRows(null);
+    setMore(false);
+    setError(null);
+    setCollapsed(new Set());
+    setPick(null);
+    setQ("");
+  }
   useEffect(() => {
     if (me.data?.isHelper || me.data?.isLeader) void load();
-  }, [me.data?.isHelper, me.data?.isLeader]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me.data?.isHelper, me.data?.isLeader, viewSub]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 我自己的上手白金、上手鑽石（會員中心資料）：畫在我的圈圈上面（杜杜龍 2026-12-12）。
   const prof = useApi<{ legalName?: string; fields?: Record<string, { value?: string } | undefined> }>(member && !member.demo ? "/me/central-profile" : null);
@@ -413,7 +426,7 @@ export function TeamLearningBody() {
           {hits.map((n) => (
             <Pressable key={n.id} accessibilityRole="button" onPress={() => jump(n.id)} style={({ pressed }) => [styles.hit, { borderColor: c.border }, pressed && { backgroundColor: c.accentSoft }]}>
               <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{n.name}</AppText>
-              <AppText variant="caption" tone="muted" numberOfLines={1}>{[n.rank, n.center ? centerTitle(n.center) : ""].filter(Boolean).join("・") || (n.row || n.me ? "" : "（只有名字）")}</AppText>
+              <AppText variant="caption" tone="muted" numberOfLines={1}>{[n.rank, n.center ? centerTitle(n.center) : ""].filter(Boolean).join("・")}</AppText>
             </Pressable>
           ))}
         </View>
@@ -498,6 +511,9 @@ function Face({ uri, size, c }: { uri: string | null | undefined; size: number; 
  * 一格：頭像（我＝粗綠框＋「我」、只有名字的人＝虛線框、不能點）、名字等文字、下面是收起／展開小按鈕（收起時顯示藏了幾位）。
  * level 2＝頭像右上角加獎章、名字＋中心＋最高職務；1＝頭像＋名字＋獎銜；0＝獎章圖取代頭像、名字特別大（字太小的時候）。
  */
+/** 頭像右上角的獎章大小：寬＝頭像的一半。 */
+const BADGE_W = AV / 2;
+const BADGE_H = AV * 0.6;
 const Bubble = memo(function Bubble({ p, level, lit, onOpen, onToggle }: { p: Placed; level: Level; /** 剛用「找夥伴」跳過來：亮橘色粗框 3 秒。 */ lit: boolean; onOpen: (n: TreeNode) => void; onToggle: (id: string) => void }) {
   const { c } = useTheme();
   const n = p.node;
@@ -522,8 +538,9 @@ const Bubble = memo(function Bubble({ p, level, lit, onOpen, onToggle }: { p: Pl
           </View>
         )}
         {level === 2 && badge && !asBadge ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: CELL_W / 2 + AV / 2 - 20, top: AV_TOP - 14 }}>
-            <StaticRankBadge url={badge.url!} art={badge.art} width={24} maxHeight={40} label={n.rank} />
+          // 獎章疊在頭像右上角、一半壓在照片上（杜杜龍 2026-12-12）：獎章中心放在頭像圓周右上 45 度那一點。
+          <View pointerEvents="none" style={{ position: "absolute", width: BADGE_W, height: BADGE_H, alignItems: "center", justifyContent: "center", left: CELL_W / 2 + AV * 0.354 - BADGE_W / 2, top: AV_TOP + AV / 2 - AV * 0.354 - BADGE_H / 2 }}>
+            <StaticRankBadge url={badge.url!} art={badge.art} width={BADGE_W} maxHeight={BADGE_H} label={n.rank} />
           </View>
         ) : null}
         {n.me ? (
@@ -542,7 +559,7 @@ const Bubble = memo(function Bubble({ p, level, lit, onOpen, onToggle }: { p: Pl
           ) : (
             <>
               <Fit text={n.name} base={15} bold color={nameOnly ? c.textMuted : c.text} />
-              <Fit text={n.company ? "所有人的共同上線" : n.center ? centerTitle(n.center) : nameOnly ? "（只有名字）" : ""} base={11} color={c.textMuted} />
+              <Fit text={n.company ? "所有人的共同上線" : n.center ? centerTitle(n.center) : ""} base={11} color={c.textMuted} />
               <Fit text={role} base={11} bold color={c.accentText} />
             </>
           )}
