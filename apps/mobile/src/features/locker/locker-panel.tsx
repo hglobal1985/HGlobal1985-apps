@@ -94,9 +94,8 @@ export function LockerPanel() {
     return (
       // 一頁看完（杜杜龍 2026-12-12）：同意鈕放最上面、標題列縮緊；展開的內文可以超過一頁。
       <Card style={{ gap: space.sm }}>
-        <AppText variant="headline">{LOCKER_NAME}使用規則</AppText>
+        <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800" }}>{LOCKER_NAME}使用規則（點標題看說明）</AppText>
         <Button label="我已了解，開始使用" onPress={() => void act(() => api("POST", "/locker/terms"), "歡迎使用")} fullWidth />
-        <AppText variant="caption" tone="muted">點標題看說明；之後按儲存櫃旁的驚嘆號隨時可再看。</AppText>
         <LockerTermsText compact />
       </Card>
     );

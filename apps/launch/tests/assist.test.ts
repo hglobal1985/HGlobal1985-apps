@@ -194,3 +194,41 @@ test("白金以上自動看到自己的團隊（串接指令 2026-12-12.1）：�
   assert.equal(((await (await get("/assist/me")).json()) as { isLeader?: boolean }).isLeader, undefined);
   assert.equal((await get("/assist/team-learning?src=team")).status, 403);
 });
+
+test("Line儲存櫃：自己團隊的上線／下線看得到整個儲存櫃（串接指令 2026-12-12.2），沒有關係的只看得到公開的", async () => {
+  const { clearTeamRelated } = await import("../src/central-team.ts");
+  clearTeamRelated();
+  let asked = 0;
+  setCentralFetch(async (url, init) => {
+    const path = url.replace(ISS, "");
+    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
+    if (path === "/v1/eligibility/team/related") {
+      asked++;
+      const ids = (JSON.parse(String(init?.body)) as { member_ids: string[] }).member_ids;
+      return ok({ related: ids.map((id) => ({ member_id: id, relation: id === "m_up" ? "upline" : id === "m_down" ? "downline" : "none" })) });
+    }
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  const db = env.DB;
+  for (const o of ["m_up", "m_down", "m_other"]) {
+    await db.prepare("INSERT INTO lockers (owner_sub, owner_name) VALUES (?, ?)").bind(o, o).run();
+    await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url) VALUES (?, ?, 'link', '連結', 'https://example.com')").bind(`i_${o}`, o).run();
+  }
+  const t = token("m_me");
+  const view = async (o: string) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2/locker/view?owner=${o}`, { headers: { authorization: `Bearer ${t}` } }), env);
+    return { status: res.status, data: (await res.json()) as { items: unknown[]; locker: { publicOnly?: boolean } } };
+  };
+  const up = await view("m_up");
+  assert.deepEqual([up.status, up.data.items.length, up.data.locker.publicOnly], [200, 1, undefined], "上線的儲存櫃看得到全部");
+  const down = await view("m_down");
+  assert.deepEqual([down.data.items.length, down.data.locker.publicOnly], [1, undefined], "下線的也看得到全部");
+  const other = await view("m_other");
+  assert.deepEqual([other.data.items.length, other.data.locker.publicOnly], [0, true], "沒有關係：只看得到公開的");
+  const before = asked;
+  await view("m_up");
+  assert.equal(asked, before, "10 分鐘內不重複問中央");
+});

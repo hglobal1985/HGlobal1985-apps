@@ -44,13 +44,13 @@ export function LockerTermsText({ compact = false }: { /** 第一次使用的規
   const [open, setOpen] = useState<string | null>(null);
   // 只顯示標題（圖示＋標題），點一下展開條列內文，同時只展開一條（杜杜龍 2026-12-12）。
   return (
-    <View style={{ gap: compact ? 6 : space.sm }}>
+    <View style={{ gap: compact ? 4 : space.sm }}>
       {lockerTerms({ minRank: nameOf(config.app.lockerMinRank), tiers }).map((t) => {
         const on = open === t.title;
         return (
           <View key={t.title} style={{ borderWidth: 1, borderColor: on ? c.accent : c.border, borderRadius: 12, overflow: "hidden" }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : t.title)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: compact ? 44 : 52, paddingHorizontal: space.md, backgroundColor: on ? c.accentSoft : c.surface }}>
-              <AppText style={{ fontSize: compact ? 18 : 22 }}>{t.icon}</AppText>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : t.title)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: compact ? 38 : 52, paddingHorizontal: space.md, backgroundColor: on ? c.accentSoft : c.surface }}>
+              <AppText style={{ fontSize: compact ? 16 : 22 }}>{t.icon}</AppText>
               <AppText variant="callout" numberOfLines={1} style={{ flex: 1, fontWeight: "800" }}>{t.title}</AppText>
               <Icon name={on ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
             </Pressable>
