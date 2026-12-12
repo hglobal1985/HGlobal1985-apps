@@ -47,6 +47,11 @@ type Props = {
   playing?: { id: string; title: string } | null;
   /** 課程頁：同一頁跳到那一堂（展開區塊、捲過去、金框高光）。不給（完整留言頁）＝打開課程頁並標記那一堂。 */
   onJump?: (lessonId: string) => void;
+  /**
+   * 別的留言板（杜杜龍 2026-12-12：Line儲存櫃檔案頁）：list＝列出／新增留言的網址，base＝單則留言（編輯、刪除、按讚）的網址前綴，
+   * note＝輸入框下面的小字（「你的留言會通知上傳者 ○○○」）。給了就一次列出全部、不附上影片、沒有檢舉／封鎖（主人自己就能刪）。
+   */
+  board?: { list: string; base: string; note?: string; modNote?: string };
 };
 
 /** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
@@ -70,12 +75,14 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump }: Props) {
+function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board }: Props) {
+  const listPath = board?.list ?? `/courses/${courseId}/comments`;
+  const base = board?.base ?? "/comments";
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
   useRegisterJump(full ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
   const { c } = useTheme();
   const { member } = useSession();
-  const { data, error, reload } = useApi<CourseComment[]>(`/courses/${courseId}/comments`);
+  const { data, error, reload } = useApi<CourseComment[]>(listPath);
   // 留言、編輯後伺服器直接回傳最新清單，先用它（重新整理後以重新讀到的為準）。
   const [fresh, setFresh] = useState<CourseComment[] | null>(null);
   useEffect(() => setFresh(null), [data]);
@@ -87,7 +94,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   const [edit, setEdit] = useState<{ cm: CourseComment; text: string } | null>(null);
   // 附上的影片：這門課正在播放或暫停的那一堂（播放器關掉就沒有）；不提供移除（杜杜龍 2026-12-10）。
   const track = usePlayer().track;
-  const attach = playing !== undefined ? playing : track && track.courseId === courseId ? { id: track.lessonId, title: track.title } : null;
+  const attach = board ? null : playing !== undefined ? playing : track && track.courseId === courseId ? { id: track.lessonId, title: track.title } : null;
   // 訪客的稱呼：選填，記在這台裝置，下次不用再打。
   const [guestName, setGuestName] = useGuestName(!member);
   const jump = (lessonId: string) => (onJump ? onJump(lessonId) : router.push({ pathname: "/course/[id]", params: { id: courseId, mark: lessonId } }));
@@ -111,7 +118,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   // 從通知進來（完整留言頁）：那一則捲到畫面中間。
   const scrolled = useRef(false);
   useEffect(() => {
-    if (!full || !focusId || !list || scrolled.current || Platform.OS !== "web" || typeof document === "undefined") return;
+    if (!(full || board) || !focusId || !list || scrolled.current || Platform.OS !== "web" || typeof document === "undefined") return;
     scrolled.current = true;
     setTimeout(() => document.getElementById(`cm-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,7 +127,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     if (!body.trim()) return false;
     setBusy(true);
     try {
-      setFresh(await api<CourseComment[]>("POST", `/courses/${courseId}/comments`, { body, ...(parentId ? { parentId } : {}), ...(attach ? { lessonId: attach.id } : {}), ...(member ? {} : { guestName }) }));
+      setFresh(await api<CourseComment[]>("POST", listPath, { body, ...(parentId ? { parentId } : {}), ...(attach ? { lessonId: attach.id } : {}), ...(member ? {} : { guestName }) }));
       return true;
     } catch (e) {
       flashText((e as Error).message);
@@ -170,16 +177,16 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   const remove = async (cm: CourseComment) => {
     const hasReplies = !cm.parentId && (list ?? []).some((x) => x.parentId === cm.id);
     const tail = hasReplies ? "底下的回覆也會一起刪除。" : "刪除後無法復原。";
-    const msg = cm.mine ? tail : `這是「${cm.authorName}」的留言；你是這門課主辦中心的管理員，可以刪除。${tail}`;
+    const msg = cm.mine ? tail : `這是「${cm.authorName}」的留言；${board?.modNote ?? "你是這門課主辦中心的管理員"}，可以刪除。${tail}`;
     // danger-ok: 刪除一則留言是一般動作（和以前一樣按確定即可），不是重設金鑰、刪帳號那類高度危險動作
     if (!(await confirmAsk("刪除這則留言？", msg, "刪除"))) return;
-    if (await act(() => api("DELETE", `/comments/${cm.id}`), "已刪除留言")) setFresh((list ?? []).filter((x) => x.id !== cm.id && x.parentId !== cm.id));
+    if (await act(() => api("DELETE", `${base}/${cm.id}`), "已刪除留言")) setFresh((list ?? []).filter((x) => x.id !== cm.id && x.parentId !== cm.id));
   };
   const saveEdit = async () => {
     if (!edit || !edit.text.trim()) return;
     setBusy(true);
     try {
-      setFresh(await api<CourseComment[]>("PATCH", `/comments/${edit.cm.id}`, { body: edit.text }));
+      setFresh(await api<CourseComment[]>("PATCH", `${base}/${edit.cm.id}`, { body: edit.text }));
       setEdit(null);
       flashText("已更新留言");
     } catch (e) {
@@ -195,7 +202,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   };
 
   const goFull = () => router.push({ pathname: "/comments/[courseId]", params: { courseId } });
-  const shown = full ? threads : threads.slice(0, PREVIEW);
+  const shown = full || board ? threads : threads.slice(0, PREVIEW);
   const row = (cm: CourseComment, isReply: boolean) => (
     <CommentRow
       key={cm.id}
@@ -205,7 +212,8 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       onReply={() => void startReply(cm)}
       onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
       onDelete={cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
-      onMore={member && !cm.mine ? () => setMore(cm) : undefined}
+      onMore={member && !cm.mine && !board ? () => setMore(cm) : undefined}
+      likeBase={base}
       onJump={jump}
     />
   );
@@ -225,6 +233,14 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
           />
         )}
         <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
+        {board?.note ? (
+          <View style={styles.boardNote}>
+            <Ionicons name="notifications-outline" size={16} color={c.textMuted} />
+            <AppText variant="callout" tone="muted" style={{ flexShrink: 1 }}>
+              {board.note}
+            </AppText>
+          </View>
+        ) : null}
         {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
         {list && !threads.length ? (
           <AppText variant="callout" tone="muted">
@@ -291,7 +307,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
 }
 
 /** 一則留言（主留言或回覆）。 */
-function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void }) {
+function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump, likeBase }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void; likeBase: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const know = useAskChip();
@@ -343,7 +359,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           ) : null}
         </Pressable>
         <View style={[styles.actions, styles.actionsBottom]}>
-          {cm.hidden ? null : <LikeAct cm={cm} />}
+          {cm.hidden ? null : <LikeAct cm={cm} base={likeBase} />}
           {onReply ? <Act label="回覆" onPress={onReply} /> : null}
           {onEdit ? <Act label="編輯" onPress={onEdit} /> : null}
           {onDelete ? <Act label="刪除" danger onPress={onDelete} /> : null}
@@ -408,7 +424,7 @@ function LessonLink({ id, title, onJump }: { id: string; title: string; onJump: 
 /**
  * 按讚（杜杜龍 2026-12-10）：時間後面一顆「讚」＋讚數；會員、訪客都能按，再按一次收回。按下立刻變色（先改畫面再送出），失敗就改回來。
  */
-function LikeAct({ cm }: { cm: CourseComment }) {
+function LikeAct({ cm, base }: { cm: CourseComment; base: string }) {
   const { c } = useTheme();
   const [st, setSt] = useState({ liked: !!cm.liked, likes: cm.likes ?? 0 });
   const busy = useRef(false);
@@ -420,7 +436,7 @@ function LikeAct({ cm }: { cm: CourseComment }) {
     const next = !st.liked;
     setSt({ liked: next, likes: Math.max(0, st.likes + (next ? 1 : -1)) });
     try {
-      const r = await api<{ liked: boolean; likes: number }>("POST", `/comments/${cm.id}/like`, { like: next });
+      const r = await api<{ liked: boolean; likes: number }>("POST", `${base}/${cm.id}/like`, { like: next });
       setSt({ liked: r.liked, likes: r.likes });
     } catch (e) {
       setSt(prev);
@@ -659,6 +675,7 @@ const CM_COL = 64;
 const CM_COL_REPLY = 56;
 
 const styles = StyleSheet.create({
+  boardNote: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 },
   like: { flexDirection: "row", alignItems: "center", gap: 3 },
   // 文字裡的「認識他」膠囊：和那一行文字垂直置中（網頁 vertical-align: middle）。
   // 不佔位置（寬高 0），裡面的膠囊浮在名字右邊、垂直置中蓋住後面的字（杜杜龍 2026-12-10：觸發時不改變排版）。

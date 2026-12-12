@@ -214,6 +214,32 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{3}$/, "檔案網址編號＝年份-3 個亂碼");
   assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } })).status, 200);
   assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "改回所有會員＝訪客又看不到");
+  // 檔案頁留言板（杜杜龍 2026-12-12）：看得到檔案的人才能留言；每一則都通知上傳者；回覆通知被回覆的人；主人可以刪任何留言。
+  type Cm = { id: string; body: string; mine: boolean; canDelete?: boolean; parentId?: string };
+  const noticesOf = async (sub: string, type: string) => (await env.DB.prepare("SELECT title, link FROM notifications WHERE recipient_sub = ? AND type = ?").bind(sub, type).all<{ title: string; link: string }>()).results;
+  assert.equal((await call("POST", `/locker/items/${img.id}/comments`, { body: { body: "訪客想留言" }, headers: { "x-guest-id": "guest-aaaaaaaaaaaaaaaa" } })).status, 403, "公開給會員的檔案，訪客不能留言");
+  const c1 = await call<Cm[]>("POST", `/locker/items/${img.id}/comments`, { token: desk, body: { body: "拍得真好" } });
+  assert.equal(c1.status, 200);
+  assert.equal(c1.data.length, 1);
+  assert.equal(c1.data[0]!.mine, true);
+  const ownerNotes = await noticesOf("demo-student", "locker_comment");
+  assert.equal(ownerNotes.length, 1, "留言通知上傳者");
+  assert.match(ownerNotes[0]!.link, new RegExp(`^/f/${img.id}\\?focus=`));
+  const r1 = await call<Cm[]>("POST", `/locker/items/${img.id}/comments`, { token: student, body: { body: "謝謝", parentId: c1.data[0]!.id } });
+  assert.equal(r1.status, 200);
+  assert.equal((await noticesOf("demo-student", "locker_comment")).length, 1, "自己留言不通知自己");
+  assert.equal((await noticesOf("demo-desk", "comment")).length, 1, "回覆通知被回覆的人");
+  const reply = r1.data.find((x) => x.parentId)!;
+  assert.equal((await call("DELETE", `/locker/comments/${reply.id}`, { token: desk })).status, 403, "不能刪別人的留言");
+  assert.equal((await call("PATCH", `/locker/comments/${c1.data[0]!.id}`, { token: desk, body: { body: "拍得真好！" } })).status, 200, "可以編輯自己的");
+  assert.equal((await call<{ likes: number }>("POST", `/locker/comments/${c1.data[0]!.id}/like`, { token: student, body: { like: true } })).data.likes, 1);
+  assert.equal((await call("DELETE", `/locker/comments/${c1.data[0]!.id}`, { token: student })).status, 200, "主人可以刪任何留言");
+  assert.equal((await call<Cm[]>("GET", `/locker/items/${img.id}/comments`, { token: desk })).data.length, 0, "主留言刪掉，回覆一起刪");
+  await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 2 } });
+  const g = await call<Cm[]>("POST", `/locker/items/${img.id}/comments`, { body: { body: "訪客來了", guestName: "小明" }, headers: { "x-guest-id": "guest-aaaaaaaaaaaaaaaa" } });
+  assert.equal(g.status, 200, "完全公開的檔案訪客也能留言");
+  assert.equal((await noticesOf("demo-student", "locker_comment")).length, 2);
+  await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } });
   // 放進我的清單：拿到連結的人（含訪客）都看得到那個檔案
   await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title, slug, number) VALUES ('L1', 'demo-student', '清單', 'l1', 'TW1')").run().catch(async () => void (await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title) VALUES ('L1', 'demo-student', '清單')").run()));
   await env.DB.prepare("INSERT INTO my_list_items (id, list_id, kind, ref) VALUES ('LI1', 'L1', 'locker', ?)").bind(video.id).run();
