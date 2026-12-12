@@ -126,89 +126,43 @@ export const TEXT_TOP = AV_TOP + AV + 4;
 export const FOLD_TOP = TEXT_TOP + 48;
 export const FOLD_H = 20;
 export const CELL_H = FOLD_TOP + FOLD_H;
-const GAP_Y = 30;
-/** 下線很多（都沒有再往下）時排成方陣，左邊留一條走線的空間。 */
-const GUTTER = 16;
-const GRID_MIN = 5;
-
-type Item = { kind: "node"; node: TreeNode } | { kind: "grid"; nodes: TreeNode[]; cols: number };
+const GAP_Y = 60;
 
 /**
- * 排版（杜杜龍 2026-12-12 第二版）：每個人一格；下線排在他正下方。
- * - 有再往下的下線（分支）照順序排成一列；**沒有再往下的下線有 5 位以上時排成方陣**（以前全部排成一長列，整張圖太寬，看全圖時縮到看不見）。
- *   方陣幾欄由畫面決定（手機直拿就窄一點、平板橫放就寬一點），讓整張圖最放得進畫面。
- * - 連線一律直角折線：上線往下一小段 → 橫線 → 往下接到每一位；方陣走左邊的直線，每一排再橫接過去，線不會穿過任何人。
+ * 排版（杜杜龍 2026-12-12 第三次指示）：像太陽光一樣，一層一層分開。
+ * - 每個人的下線**全部排在他正下方的同一列**（不換列、不排方陣），上線在下線群的正中間。
+ * - 連線一律**直線**：從上線（收起鈕下緣）直接拉到每一位下線的頭像上緣，像光線一樣放射出去（不用直角折線）。
+ * - 看全圖、全螢幕也照這種排法，下線很多時整張圖會很寬、縮得很小，杜杜龍說沒關係。
  * collapsed＝收起來的人（下線不畫，顯示收起了幾位）。
  */
-export function layout(root: TreeNode, collapsed: Set<string>, /** 方陣最多幾欄（不給＝約略正方形）；畫面會試幾種、挑整張圖最放得進畫面的那一種。 */ cap?: number): { placed: Placed[]; segs: Seg[]; width: number; height: number } {
+export function layout(root: TreeNode, collapsed: Set<string>): { placed: Placed[]; segs: Seg[]; width: number; height: number } {
   const placed: Placed[] = [];
   const segs: Seg[] = [];
   const kidsOf = (n: TreeNode) => (collapsed.has(n.id) ? [] : n.children);
-  const items = new Map<string, Item[]>();
   const size = new Map<string, { w: number; h: number }>();
-  const gridSize = (n: number, cols: number) => {
-    const rows = Math.ceil(n / cols);
-    return { w: GUTTER + cols * CELL_W, h: rows * CELL_H + (rows - 1) * GAP_Y };
-  };
-  const itemSize = (it: Item) => (it.kind === "node" ? size.get(it.node.id)! : gridSize(it.nodes.length, it.cols));
   const measure = (n: TreeNode): { w: number; h: number } => {
     const kids = kidsOf(n);
-    if (!kids.length) return (size.set(n.id, { w: CELL_W, h: CELL_H }), { w: CELL_W, h: CELL_H });
-    kids.forEach(measure);
-    const leaves = kids.filter((k) => !kidsOf(k).length);
-    const list: Item[] =
-      leaves.length >= GRID_MIN
-        ? [...kids.filter((k) => kidsOf(k).length).map((k) => ({ kind: "node" as const, node: k })), { kind: "grid" as const, nodes: leaves, cols: Math.min(leaves.length, cap ?? Math.max(3, Math.ceil(Math.sqrt(leaves.length)))) }]
-        : kids.map((k) => ({ kind: "node" as const, node: k }));
-    items.set(n.id, list);
-    const ss = list.map(itemSize);
-    const out = { w: Math.max(CELL_W, ss.reduce((s, x) => s + x.w, 0)), h: CELL_H + GAP_Y + Math.max(...ss.map((x) => x.h)) };
+    const ss = kids.map(measure);
+    const out = ss.length
+      ? { w: Math.max(CELL_W, ss.reduce((s, x) => s + x.w, 0)), h: CELL_H + GAP_Y + Math.max(...ss.map((x) => x.h)) }
+      : { w: CELL_W, h: CELL_H };
     size.set(n.id, out);
     return out;
   };
-  const avTop = (top: number) => top + AV_TOP;
   const place = (n: TreeNode, left: number, top: number, parent: Placed | null): Placed => {
     const s = size.get(n.id)!;
     const me: Placed = { node: n, x: left + s.w / 2, y: top + AV_TOP + AV / 2, top, parent, hidden: collapsed.has(n.id) ? count(n) : 0 };
     placed.push(me);
-    const list = items.get(n.id);
-    if (!list) return me;
+    const kids = kidsOf(n);
+    if (!kids.length) return me;
     const rowTop = top + CELL_H + GAP_Y;
-    const busY = rowTop - GAP_Y / 2;
-    const total = list.reduce((sum, it) => sum + itemSize(it).w, 0);
+    const total = kids.reduce((sum, k) => sum + size.get(k.id)!.w, 0);
     let x = left + (s.w - total) / 2;
-    const attach: number[] = [];
-    for (const it of list) {
-      const w = itemSize(it).w;
-      if (it.kind === "node") {
-        const k = place(it.node, x, rowTop, me);
-        attach.push(k.x);
-        segs.push([k.x, busY, k.x, avTop(rowTop)]);
-      } else {
-        const trunk = x + GUTTER / 2;
-        attach.push(trunk);
-        const rows = Math.ceil(it.nodes.length / it.cols);
-        segs.push([trunk, busY, trunk, busY + (rows - 1) * (CELL_H + GAP_Y)]);
-        for (let r = 0; r < rows; r++) {
-          const rt = rowTop + r * (CELL_H + GAP_Y);
-          const by = rt - GAP_Y / 2;
-          const row = it.nodes.slice(r * it.cols, (r + 1) * it.cols);
-          let last = trunk;
-          row.forEach((k, i) => {
-            const p = place(k, x + GUTTER + i * CELL_W, rt, me);
-            segs.push([p.x, by, p.x, avTop(rt)]);
-            last = p.x;
-          });
-          segs.push([trunk, by, last, by]);
-        }
-      }
-      x += w;
+    for (const k of kids) {
+      const p = place(k, x, rowTop, me);
+      segs.push([me.x, top + CELL_H, p.x, rowTop + AV_TOP]);
+      x += size.get(k.id)!.w;
     }
-    // 上線往下的一小段＋橫線（連到每一位的直線起點）。
-    segs.push([me.x, top + CELL_H, me.x, busY]);
-    const lo = Math.min(me.x, ...attach);
-    const hi = Math.max(me.x, ...attach);
-    if (hi > lo) segs.push([lo, busY, hi, busY]);
     return me;
   };
   const total = measure(root);
