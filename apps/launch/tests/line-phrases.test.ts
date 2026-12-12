@@ -15,3 +15,11 @@ test("LINE 回覆詞庫：數量夠多、沒有重複、一律正面表述（杜
   assert.match(politeReply("王小明 白金", "✅ 照片已存進你的Line儲存櫃。"), /^王小明 白金 .+！\n\n✅ 照片已存進你的Line儲存櫃。\n\n.+/);
   assert.match(politeReply("", "⚠️ 照片沒有存成功：檔案太大"), /^⚠️ 照片沒有存成功：檔案太大\n\n.+/);
 });
+
+test("LINE 文字：聊天還是要存（杜杜龍 2026-12-12）", async () => {
+  const { chatOrSave } = await import("../src/line-phrases.ts");
+  for (const t of ["嗨", "謝謝", "請問怎麼用", "你好，我想問一下儲存櫃怎麼分享給團隊？", "這個要怎麼刪除"]) assert.equal(chatOrSave(t).chat, true, t);
+  assert.deepEqual(chatOrSave("存：明天 10 點新竹中心"), { chat: false, text: "明天 10 點新竹中心" });
+  const note = "12/15 新竹中心會議記錄\n1. 下個月講師安排\n2. 場地費用確認\n3. 新人培訓流程";
+  assert.deepEqual(chatOrSave(note), { chat: false, text: note });
+});
