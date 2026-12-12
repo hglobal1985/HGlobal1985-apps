@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { useAutoFold } from "./auto-fold";
 import type { CourseDetail, Lesson } from "@/api/client";
+import { courseShareParts } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { Card } from "@/ui";
 import { LIST_CARD, ListSection } from "./compact-row";
@@ -97,7 +98,7 @@ export function DownloadList({ course, onBlockedPress, markLesson, foldInit, fol
         .map((b) => (
           <Card key={b.head.id} style={LIST_CARD}>
             {/* 區塊名稱空白＝不顯示標題列、一直展開（杜杜龍 2026-12-11）。 */}
-            {b.head.title.trim() ? <ListSection title={b.head.title} count={b.items.length} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} /> : null}
+            {b.head.title.trim() ? <ListSection title={b.head.title} count={b.items.length} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} /> : null}
             {!b.head.title.trim() || fold.isOpen(b.head.id) ? byDate(b.items).map(row) : null}
           </Card>
         ))}

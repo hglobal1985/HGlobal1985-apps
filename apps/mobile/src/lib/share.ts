@@ -1,7 +1,7 @@
 import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
 import { Platform, Share } from "react-native";
-import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, type UiConfig } from "@/api/client";
+import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type UiConfig } from "@/api/client";
 
 /**
  * 分享、下載到手機的圖片一律是 JPEG（杜杜龍 2026-11-25）：相簿照片可能存成 AVIF／WebP（省空間），
@@ -72,12 +72,33 @@ export const setShareSettings = (s: UiConfig["share"]) => {
 
 /**
  * 分享：一律呼叫手機的系統分享選單（網頁用 Web Share、App 用系統 Share）。
- * 分享出去的內容＝文字（一般：邀請文字；單堂課程傳 course：「我剛聽完這場 {主講人}的這場精彩演講 {課程名稱}…」）＋「按此開啟網址 👉」＋網址（範本在 shareSettings）。
- * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含邀請文字）。
+ * 文字統一格式（杜杜龍 2026-12-12）：第一行「系列 - 卡片 - 區塊 - 教材（寰宇行動大學）」、空一行、「按此開啟網址 👉」、網址（格式在「設定 > 分享預設值」）。
+ * parts＝名稱段落（依序系列、卡片、區塊、教材；空白略過、重複只留一個）；沒傳就只用 title 一段，傳空陣列＝沒有名稱（首頁邀請）。
+ * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含文字）。
  */
-export async function shareLink(title: string, url: string, course?: { teacher: string; teacherTitle?: string; title: string }, material?: { title: string }, chapter?: { sharer: string; sharerTitle?: string; title: string }, list?: { title: string; item?: string }): Promise<"shared" | "copied" | "cancelled"> {
-  return shareText(title, shareMessage(shareSettings, shareUrl(url), course, material, chapter, list));
+export async function shareLink(title: string, url: string, parts?: ShareParts): Promise<"shared" | "copied" | "cancelled"> {
+  return shareText(title, shareMessage(shareSettings, shareUrl(url), parts ?? [title]));
 }
+
+/** 課程卡分享的名稱段落：系列（未分類不列）- 課程名稱。 */
+export const courseShareParts = (course: { series?: string | null; title: string }): ShareParts => [shareSeries(course.series), course.title];
+
+type ShareLesson = { id: string; position: number; section?: boolean; title: string };
+/** 教材所在的區塊名稱：往前找最近的一個區塊（section，名稱空白就沒有）。 */
+export function blockTitleOf(lessons: ShareLesson[], lessonId: string): string {
+  const me = lessons.find((l) => l.id === lessonId);
+  if (!me) return "";
+  let title = "";
+  for (const l of lessons) if (l.section && l.position < me.position) title = l.title;
+  return title;
+}
+
+/** 教材分享的名稱段落：系列 - 課程 - 區塊 - 教材。 */
+export const lessonShareParts = (course: { series?: string | null; title: string; lessons?: ShareLesson[] }, lesson: { id: string; title: string }): ShareParts => [
+  ...courseShareParts(course),
+  course.lessons ? blockTitleOf(course.lessons, lesson.id) : "",
+  lesson.title,
+];
 
 /** 邀請特定會員擔任課程審核人員：文字範本在「設定 > 分享預設值」的 reviewerInviteText。 */
 export function shareReviewerInvite(courseTitle: string, path: string): Promise<"shared" | "copied" | "cancelled"> {

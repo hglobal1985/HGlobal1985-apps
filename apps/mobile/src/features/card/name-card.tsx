@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSession } from "@/state/session";
 import { Linking, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { api, CARD_INTRO_MAX, CARD_LINK_LABEL_MAX, CARD_LINKS_MAX, CARD_PICK_MAX, type MemberCard, type MemberCardLink, type MemberCardMine, type MemberCardView } from "@/api/client";
@@ -64,6 +65,7 @@ export function NameCardView({ card, lists }: { card: MemberCardView; /** 這位
 /** 「我 › 我的名片」：看目前的名片內容、編輯、分享名片網址。 */
 export function CardPanel() {
   const { c } = useTheme();
+  const { member } = useSession();
   const { data, error, reload } = useApi<MemberCardMine>("/me/card");
   const [edit, setEdit] = useState(false);
   if (error && !data) return <ErrorView message={error} onRetry={reload} />;
@@ -93,7 +95,7 @@ export function CardPanel() {
         </View>
         {/* 還沒有會員編號網址時：分享鈕保持顯示、灰色（杜杜龍 2026-12-11：不能用的功能不隱藏）。 */}
         <View style={{ flex: 1 }}>
-          <Button variant="secondary" label="分享名片" disabled={!path} onPress={() => void shareLink("我的名片", `/${path}`).then((r) => (r === "copied" ? flashText("已複製名片網址") : undefined), () => undefined)} fullWidth />
+          <Button variant="secondary" label="分享名片" disabled={!path} onPress={() => void shareLink("我的名片", `/${path}`, [`${member?.name || "我"}的名片`]).then((r) => (r === "copied" ? flashText("已複製名片網址") : undefined), () => undefined)} fullWidth />
         </View>
       </View>
       {path ? (

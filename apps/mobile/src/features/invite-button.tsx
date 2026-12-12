@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
 import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, shareRecipeText } from "@/lib/share";
+import type { ShareParts } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
@@ -16,11 +17,10 @@ import { useApi } from "@/state/session";
  * 按下去從下方彈出面板：這一頁的 QR Code、網址文字、複製、分享（系統分享選單）。
  * QR Code 在手機上自己產生（不連外部服務、不洩漏網址）。要改外觀只改這個檔案；新增可分享的頁面，在它的上方工具列放 HeaderInvite。
  */
-type ShareCourse = { teacher: string; teacherTitle?: string; title: string };
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
 /** beforeOpen＝打開面板前先做的檢查（例如我的清單第一次分享要先填會員編號）；回 false 就不打開。 */
-export function HeaderInvite({ title, path, course, list, recipe, permPath, beforeOpen }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
+export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen }: { title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const press = async () => {
@@ -30,7 +30,7 @@ export function HeaderInvite({ title, path, course, list, recipe, permPath, befo
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
-      {open ? <InviteSheet title={title} path={path} course={course} list={list} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
+      {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -67,7 +67,7 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
   );
 }
 
-function InviteSheet({ title, path: mainPath, course, list, recipe, permPath, onClose }: { title: string; path: string; course?: ShareCourse; list?: { title: string }; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
+function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose }: { title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
   // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
@@ -82,7 +82,7 @@ function InviteSheet({ title, path: mainPath, course, list, recipe, permPath, on
     }
   };
   const share = async () => {
-    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, course, undefined, undefined, list); // 課程／清單頁沿用原本的分享文字範本
+    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, parts); // 統一格式：系列 - 卡片（寰宇行動大學）
     if (r === "copied") flashText("已複製連結");
   };
   return (

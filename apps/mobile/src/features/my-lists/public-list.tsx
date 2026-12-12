@@ -64,7 +64,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
   const sharer = { sub: data.ownerSub, name: data.ownerName || "會員", role: "student", demo: false, rank: null, avatarUrl: data.ownerAvatar, rankLabel: data.sharer?.rankLabel ?? null, rankBadge: data.sharer?.rankBadge ?? null, rankBadgeArt: data.sharer?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as unknown as Member;
   return (
     <>
-      <PageHeader title={data.title} path={`/${data.number}/${data.slug}`} list={{ title: data.title }} backTo="/courses" />
+      <PageHeader title={data.title} path={`/${data.number}/${data.slug}`} backTo="/courses" />
       <Screen header={false}>
         <ListPageBody
           member={data.showCard === false ? null : sharer}

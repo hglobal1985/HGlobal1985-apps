@@ -1,7 +1,7 @@
 /** 行動大學 API 路由：管理：課程、章節、系列、關鍵字、品牌標誌（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { syncSeriesOrderFromTreasure, treasureCourseId } from "../treasure-box.ts";
 import { rankOptionList } from "../central.ts";
-import type { D1PreparedStatement } from "../d1.ts";
+import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { TranscribeError, transcribeNext, transcriptView } from "../transcribe.ts";
 import { DEFAULT_FIELDS, OTHER as EDM_OTHER, loadFields, normalizeFields, saveFields, structurePending, structureStats } from "../edm-structure.ts";
 import { AI_MODELS, AiStopped, loadSelection } from "../ai-models.ts";

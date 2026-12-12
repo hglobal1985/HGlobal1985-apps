@@ -2,14 +2,14 @@ import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { type CourseDetail, type Lesson } from "@/api/client";
+import { type CourseDetail, type Lesson, type ShareParts } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { minutesText, sizeText } from "@/features/format";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
-import { shareLink } from "@/lib/share";
+import { lessonShareParts, shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { ROW_THUMB_STYLE, RowThumb } from "@/ui/row-thumb";
 import { ShareIcon } from "@/ui";
@@ -133,27 +133,27 @@ export function RowShare({ label, onShare }: { label: string; onShare: () => Pro
 
 /** 教材最右側的「分享」鈕：分享出去的是外部連結本身（文字範本見「設定 > 分享預設值」的教材分享文字）。 */
 function MaterialShare({ course, lesson }: { course: CourseDetail; lesson: Lesson }) {
-  return <RowShare label={`分享教材：${lesson.title}`} onShare={() => shareLink(lesson.title, lesson.linkUrl!, { teacher: course.speaker ?? "", teacherTitle: course.speakerTitle ?? "", title: course.title }, { title: lesson.title })} />;
+  return <RowShare label={`分享教材：${lesson.title}`} onShare={() => shareLink(lesson.title, lesson.linkUrl!, lessonShareParts(course, lesson))} />;
 }
 
 /** 非清單課程的音檔／影片教材：每一列都有自己的分享鈕（杜杜龍 2026-12-05）；網址帶這一堂的編號，點開直接播放，分享者與標題取這一堂自己的設定。 */
 function MediaShare({ course, lesson }: { course: CourseDetail; lesson: Lesson }) {
-  return <RowShare label={`分享：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), { teacher: course.speaker ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })} />;
+  return <RowShare label={`分享：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), lessonShareParts(course, lesson))} />;
 }
 
 /** 清單卡裡每段影片最右側的「分享」鈕：網址＝清單網址?N（點開直接播放這一段），文字用「設定 > 分享預設值」的清單影片範本。 */
 function ListItemShare({ course, lesson }: { course: CourseDetail; lesson: Lesson }) {
-  return <RowShare label={`分享影片：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), undefined, undefined, undefined, { title: course.title, item: lesson.title })} />;
+  return <RowShare label={`分享影片：${lesson.title}`} onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), lessonShareParts(course, lesson))} />;
 }
 
 
 /** 區塊（或課程）標題列右側的兩顆鈕（杜杜龍 2026-11-21）：加入我的清單＋分享，和下方每列教材的鈕完全一樣；有 blockId＝整個區塊，沒有＝整門課。 */
-export function SectionActions({ courseId, blockId, title, path }: { courseId: string; blockId?: string | null; title: string; path?: string | null }) {
+export function SectionActions({ courseId, blockId, title, path, parts }: { courseId: string; blockId?: string | null; title: string; path?: string | null; /** 分享文字的名稱段落（系列、課程、區塊；杜杜龍 2026-12-12）；沒給就只用 title。 */ parts?: ShareParts }) {
   const base = path ? `/${path}` : `/course/${courseId}`;
   return (
     <RowButtons>
       <RowAddToList target={blockId ? { kind: "lesson", ref: blockId, ref2: courseId } : { kind: "course", ref: courseId }} title={title} />
-      <RowShare label={`分享：${title}`} onShare={() => shareLink(title, blockId ? `${base}?block=${blockId}` : base, undefined, { title })} />
+      <RowShare label={`分享：${title}`} onShare={() => shareLink(title, blockId ? `${base}?block=${blockId}` : base, parts ?? [title])} />
     </RowButtons>
   );
 }

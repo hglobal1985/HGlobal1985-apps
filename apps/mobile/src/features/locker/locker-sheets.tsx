@@ -1,7 +1,7 @@
 import { sizeText } from "@/features/format";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type Rank } from "@/api/client";
+import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type Rank, type ShareParts } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
@@ -83,7 +83,7 @@ export function LockerTermsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
+export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; /** 分享文字的名稱段落（誰的儲存櫃、資料夾、檔名）。 */ shareParts?: ShareParts; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
   const { c } = useTheme();
   const [addList, setAddList] = useState(false);
   // 放到中心 EDM（杜杜龍 2026-12-12）：超級管理員可以選任何中心；中心職員／可編輯他人課程的小編只能放自己的中心；其他人看得到但灰色。
@@ -131,7 +131,7 @@ export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRen
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
         <SheetRow leading={lead(item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
-        <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemHref(item.id)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
+        <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemHref(item.id), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的清單" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter(true) : void toEdm(myCenter))} /> : null}

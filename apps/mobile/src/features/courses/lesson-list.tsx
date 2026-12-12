@@ -12,7 +12,7 @@ import { minutesText } from "@/features/format";
 import { uniqueMinutes } from "./unique-minutes";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
-import { shareLink } from "@/lib/share";
+import { courseShareParts, lessonShareParts, shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
@@ -158,7 +158,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
             <View key={b.head.id} nativeID={`blk-${b.head.id}`} style={[{ scrollMarginTop: 72 } as ViewStyle, markBlockStyle(b.head.id, markBlock) && { ...markBlockStyle(b.head.id, markBlock), borderRadius: radius.md + 4 }]}>
             <Card style={{ paddingVertical: 0, paddingHorizontal: space.sm, ...(b.head.blockLocked ? { position: "relative", minHeight: 230, overflow: "hidden" } : {}) }}>
               {/* 區塊名稱空白＝不顯示標題列，教材一直展開（杜杜龍 2026-12-11）。 */}
-              {untitled(b.head) ? null : <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} />} />}
+              {untitled(b.head) ? null : <ListSection title={b.head.title} count={b.items.filter(shown).length + blockPhotoCount(b.head)} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} />}
               {untitled(b.head) || fold.isOpen(b.head.id) ? <>
               {onBrowsePhotos ? <BrowsePhotosRow head={b.head} onPress={() => onBrowsePhotos(b.head.id)} /> : <BlockPhotos head={b.head} />}
               {b.items.filter(shown).length ? b.items.filter(shown).map(itemRow) : hasBlockPhotos(b.head) ? null : <AppText tone="muted" style={{ padding: space.md }}>這個區塊還沒有教材</AppText>}
@@ -240,7 +240,7 @@ function ChapterShare({ course, lesson }: { course: CourseDetail; lesson: Lesson
   return (
     <RowShare
       label={`分享章節：${lesson.title}`}
-      onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), { teacher: course.speaker ?? "", title: course.title }, undefined, { sharer: lesson.sharer ?? "", sharerTitle: lesson.sharerTitle ?? "", title: lesson.title })}
+      onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), lessonShareParts(course, lesson))}
     />
   );
 }
