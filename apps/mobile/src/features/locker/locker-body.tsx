@@ -141,11 +141,11 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const qk = query.trim().toLowerCase();
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
   const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
-  const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? data.items.filter((x) => hit(x.name)) : (hits?.items ?? []);
+  const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? (tab === "all" || !data.deepItems?.length ? data.items : [...data.items, ...data.deepItems].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))).filter((x) => hit(x.name)) : (hits?.items ?? []); // 分類標籤（照片、影片…）連子資料夾裡的一起列，不論幾層；「全部」只列這一層＋資料夾
   const items = pool.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
-  const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "");
+  const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "folderName" in it && it.folderName ? `📁 ${it.folderName}` : "");
   const media = items.filter((x) => x.kind === "image" || x.kind === "video");
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");

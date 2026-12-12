@@ -88,7 +88,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   // 這個測試沿用「白金以上才有儲存櫃」的門檻（正式預設已改成 15% 以上，杜杜龍 2026-12-12）。
   await call("PUT", "/admin/ui-config", { token: admin, body: { app: { lockerMinRank: "Platinum" } } });
   type Item = { id: string; kind: string; name: string; url: string; thumbUrl: string | null; downloadUrl: string | null; needCompress?: boolean; folderId: string; by: string };
-  type View = { locker: { ownerSub: string; ownerName: string; visibility: string; bytes: number; counts: Record<string, number>; can: { edit: boolean; manage: boolean }; members?: { sub: string }[]; linkToken?: string }; folders: { id: string; name: string; count: number }[]; items: Item[]; crumbs: { id: string }[] };
+  type View = { locker: { ownerSub: string; ownerName: string; visibility: string; bytes: number; counts: Record<string, number>; can: { edit: boolean; manage: boolean }; members?: { sub: string }[]; linkToken?: string }; folders: { id: string; name: string; count: number }[]; items: Item[]; deepItems?: (Item & { folderName?: string })[]; crumbs: { id: string }[] };
   type Mine = { configured: boolean; eligible: boolean; lines: { lineName: string }[]; locker: View["locker"] | null; collab: { ownerSub: string }[]; target: string; addFriendUrl: string | null };
 
   // 簽章
@@ -234,9 +234,14 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { folderId: f2, name: "合照.jpg" } })).status, 200);
   v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
   assert.equal(v.folders.find((f) => f.id === f1)!.count, 1, "資料夾數量含底下各層");
+  // 分類標籤要列出子資料夾裡的（不論幾層，杜杜龍 2026-12-12）：最上層與第一層都帶得到第二層裡的照片；它自己那一層不重複列
+  assert.ok(v.deepItems?.some((x) => x.id === img.id && x.folderName === "12月") && !v.items.some((x) => x.id === img.id), "最上層帶出兩層底下的照片");
+  const mid = (await call<View>("GET", `/locker/view?owner=demo-student&folder=${f1}`, { token: student })).data;
+  assert.deepEqual(mid.deepItems?.map((x) => x.id), [img.id], "中間那層只帶自己底下的");
   const inner = (await call<View>("GET", `/locker/view?owner=demo-student&folder=${f2}`, { token: student })).data;
   assert.deepEqual(inner.crumbs.map((c) => c.id), [f1, f2]);
   assert.equal(inner.items[0]!.name, "合照.jpg");
+  assert.deepEqual(inner.deepItems, [], "最底層沒有更下面的");
   assert.equal((await call("DELETE", `/locker/folders/${f2}`, { token: student })).status, 200);
   assert.equal((await call<View>("GET", `/locker/view?owner=demo-student&folder=${f1}`, { token: student })).data.items.length, 1, "刪資料夾，檔案回上一層");
 
