@@ -4,10 +4,12 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { Card, Chips, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
+import { View } from "react-native";
+import { useTheme } from "@/theme/theme";
+import { Button, Card, Chips, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
 import { Stepper } from "@/ui/stepper";
 
-const KEYS = ["lockerMinRank", "lockerImgFormat", "lockerImgQuality", "lockerImgMaxSide", "lockerVideoMaxHeight", "lockerVideoKbps", "lockerVideoFps", "lockerFileMaxMb", "lockerQuotaGb"] as const;
+const KEYS = ["lockerMinRank", "lockerImgFormat", "lockerImgQuality", "lockerImgMaxSide", "lockerVideoMaxHeight", "lockerVideoKbps", "lockerVideoFps", "lockerFileMaxMb", "lockerQuotaGb", "lockerTiers"] as const;
 
 /**
  * 設定 › Line儲存櫃 › Line儲存櫃設定（超級管理員，杜杜龍 2026-12-11）：**只對 Line儲存櫃生效**的專屬設定——
@@ -16,14 +18,15 @@ const KEYS = ["lockerMinRank", "lockerImgFormat", "lockerImgQuality", "lockerImg
  */
 export default function LockerSettingsScreen() {
   const { member } = useSession();
+  const { c } = useTheme();
   const { config, reload } = useUiConfig();
   const ranks = useApi<Rank[]>("/ranks");
   const pick = () => Object.fromEntries(KEYS.map((k) => [k, config.app[k]])) as Pick<typeof config.app, (typeof KEYS)[number]>;
   const [v, setV] = useState(pick);
-  useEffect(() => setV(pick()), KEYS.map((k) => config.app[k])); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(pick()), KEYS.map((k) => JSON.stringify(config.app[k]))); // eslint-disable-line react-hooks/exhaustive-deps
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-  const dirty = KEYS.some((k) => v[k] !== config.app[k]);
+  const dirty = KEYS.some((k) => JSON.stringify(v[k]) !== JSON.stringify(config.app[k]));
   const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
   const save = async (): Promise<boolean> => {
     setSaving(true);
@@ -64,7 +67,20 @@ export default function LockerSettingsScreen() {
       <Section title="容量上限">
         <Card>
           <Stepper label="單一檔案上限" hint="超過的檔案不會存（LINE 傳來的會標成失敗）。預設 200MB" value={v.lockerFileMaxMb} min={10} max={1000} step={10} unit="MB" onChange={(n) => set({ lockerFileMaxMb: n })} />
-          <Stepper label="每位會員的空間上限" hint="滿了就不能再存，要先刪掉一些。0＝不限制。預設 20GB" value={v.lockerQuotaGb} min={0} max={1000} step={5} unit="GB" onChange={(n) => set({ lockerQuotaGb: n })} />
+          <Stepper label="沒有對應獎銜時的空間上限" hint="會員的獎銜沒有落在下面任何一級時用這個（例如只有協作身分）。0＝不限制。預設 2GB" value={v.lockerQuotaGb} min={0} max={1000} step={1} unit="GB" zero="不限制" onChange={(n) => set({ lockerQuotaGb: n })} />
+        </Card>
+      </Section>
+      <Section title="依獎銜分級的空間上限">
+        <Card>
+          <NoticeBox text="會員的獎銜達到哪一級，就用那一級的上限（取達到的最高一級）。0GB＝不限容量。要針對個別會員開放特殊容量，請到「會員空間統計」點那位會員的「容量」。" />
+          {v.lockerTiers.map((t, i) => (
+            <View key={i} style={{ gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 10 }}>
+              <Select label={`第 ${i + 1} 級：從哪個獎銜開始`} value={t.rank} options={(ranks.data ?? []).filter((r) => r.code !== "none").map((r) => ({ key: r.code, label: `${r.name}以上` }))} onChange={(k) => set({ lockerTiers: v.lockerTiers.map((x, n) => (n === i ? { ...x, rank: k } : x)) })} />
+              <Stepper label="空間上限" value={t.gb} min={0} max={1000} step={1} unit="GB" zero="不限容量" onChange={(n) => set({ lockerTiers: v.lockerTiers.map((x, k) => (k === i ? { ...x, gb: n } : x)) })} />
+              <Button variant="cancel" label="移除這一級" onPress={() => set({ lockerTiers: v.lockerTiers.filter((_, n) => n !== i) })} />
+            </View>
+          ))}
+          <Button variant="secondary" label="＋ 新增一級" disabled={v.lockerTiers.length >= 12} onPress={() => set({ lockerTiers: [...v.lockerTiers, { rank: "Platinum", gb: 10 }] })} />
         </Card>
       </Section>
     </Screen>

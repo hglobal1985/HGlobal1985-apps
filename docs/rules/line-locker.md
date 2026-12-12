@@ -134,3 +134,15 @@
 - 還沒綁定的帳號：10 秒內連續傳只回一次綁定說明（原本 60 秒）。
 - 回覆裡音檔寫「音檔」（依副檔名或 LINE 語音訊息判斷）。
 - **錯誤代碼後面一定帶中文說明（杜杜龍 2026-12-12）**：回覆裡顯示成 `LK-E03-123456（檔案超過單檔上限）`，下一行「可長按複製給管理員」（`lineErrorTag`，說明文字取自 `LINE_ERROR_CODES`）。
+
+## 新規則：固定瀏覽規則、一鍵公開、容量分級、使用規則（杜杜龍 2026-12-12，取代前面「瀏覽權限」一節的五種選項與統一容量）
+- **瀏覽權限改成固定規則，主人不能自己選**（`core/locker.ts` 的 `accessMany`；`lockers.visibility`、`min_rank`、`link_token` 欄位保留但不再使用，`VisibilitySheet` 已移除）：
+  - 看得到整個儲存櫃：主人、共同協作者、白金以上（`LOCKER_VIEW_ALL_RANK`）、超級管理員。
+  - 其他登入的會員＝`Access.publicOnly`：只看得到「公開給所有會員」的內容。
+  - 訪客：看不到（403）。
+  - **「自己團隊的上線＋下線」還沒做**：要等會員中心提供判斷（指令在 `docs/central-request-locker-team-access.md`），做好後加在 `accessMany`。
+- **一鍵公開給所有會員**（migration 0230：`locker_items.public`、`locker_folders.public`）：`PUT /locker/items/:id {public}`、`PUT /locker/folders/:id {public}`（有編輯權的人）。資料夾公開＝底下每一層都公開（`publicFolderIds`）。「所有會員」＝要登入，訪客看不到（杜杜龍選的）。
+  - `publicOnly` 的人：`/locker/view` 最上層列出最上面一層的公開資料夾＋所有單獨公開的檔案；進公開資料夾後照常瀏覽；搜尋、`/locker/folders`、相簿裡的儲存櫃格子（數量與縮圖只算公開的，一個都沒有就不列）都只算公開的。**新增任何會回傳儲存櫃內容的網址，都要處理 `publicOnly`。**
+- **加入「我的清單」＝對外公開**：`GET /locker/item/:id` 對「被放進任何一份我的清單」的檔案，不論身分（含訪客）都給看；從清單拿掉就恢復原本規則。
+- **容量依獎銜分級**（`core/locker-quota.ts` 的 `quotaFor`）：特殊指定（`locker_quota_overrides`，`PUT /admin/locker/quota`，在「會員空間統計」點「容量」）＞依獎銜分級（`app.lockerTiers`，取達到的最高一級；預設 15% 以上 2GB、白金 10GB、鑽石 20GB、皇冠大使 0＝不限；在「Line儲存櫃設定」調整）＞`app.lockerQuotaGb`（沒有對應獎銜時，預設 2GB）。門檻 `app.lockerMinRank` 預設改成 `Percent_15`（15%）。
+- **使用規則**：文字唯一一份在 `features/locker/locker-terms.ts`（自動帶入門檻與容量分級）；第一次使用先顯示、按「我已了解」（`POST /locker/terms`，`member_prefs.locker_terms` 記版本）；標題旁驚嘆號與設定裡「誰可以看」隨時可看。**規則有變：改文字＋把 `contract/locker.ts` 的 `LOCKER_TERMS_VERSION` 加 1**，並同步 `locker-rules.ts` 與這份文件。
