@@ -45,7 +45,7 @@ export function brandFor(ctx: Ctx, row: { brand_id?: string | null; edm_key?: st
   const b = ctx.brands?.find((x) => x.id === row.brand_id);
   return b?.logo_key ? { logoUrl: brandUrl(b.logo_key, b.art_version), bgColor: b.bg_color, bgColorDark: b.bg_color_dark, bgUrl: b.bg_key ? brandUrl(b.bg_key, b.art_version) : null } : null;
 }
-/** 清單的區塊（只列勾了「顯示在上拉選單」的）：上拉選單用；count＝底下有內容的素材數。 */
+/** 清單的區塊（只列勾了「顯示在上拉選單」的）：上拉選單用；count＝底下有內容的素材數（不含附件，杜杜龍 2026-12-12）。 */
 /** 區塊名稱的換行只用在封面文字（杜杜龍 2026-12-04）；其他所有地方一律把換行換成空白、單行顯示。 */
 /** 區塊的分類＝自己的＋教材卡的（上層鎖住、下層可再加，杜杜龍 2026-12-08）；品牌同理。封面 logo 仍只看區塊自己的品牌。 */
 const withParent = (own: string, parent: string) => [...new Set(`${own}、${parent}`.split(/[、,，]+/).map((x) => x.trim()).filter(Boolean))].join("、");
@@ -55,19 +55,25 @@ export type SheetBlock = { id: string; title: string; coverUrl: string | null; b
 export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>): Promise<Map<string, SheetBlock[]>> {
   const [{ results }, brands, photoRows] = await Promise.all([
     db
-      .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, c.brand_ids AS course_brands, c.category AS course_cats, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
-      .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; course_brands: string; course_cats: string; in_sheet: number; link_block_id: string | null; has: number }>(),
+      .prepare("SELECT l.id, l.course_id, l.kind, l.title, l.cover_key, l.art_version, l.brand_id, l.brand_ids, l.categories, c.brand_ids AS course_brands, c.category AS course_cats, l.in_sheet, l.link_block_id, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id) AS has, (l.kind = 'material' AND EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') AND COALESCE(a.att_type, '') <> 'amway_learn') AND (CASE WHEN l.open_new IS NULL THEN COALESCE((SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1), '') NOT IN ('youtube', 'vimeo') ELSE l.open_new = 1 END)) AS dl FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.course_id IN (SELECT course_id FROM lessons WHERE kind = 'section') AND l.is_full = 0 ORDER BY l.course_id, l.position")
+      .all<{ id: string; course_id: string; kind: string; title: string; cover_key: string | null; art_version: number; brand_id: string | null; brand_ids: string; categories: string; course_brands: string; course_cats: string; in_sheet: number; link_block_id: string | null; has: number; dl: number }>(),
     brandsP ?? loadBrands(db),
     db.prepare("SELECT owner_key, COUNT(*) AS n FROM cover_media WHERE owner_kind = 'course' AND scope = 'cover' GROUP BY owner_key").all<{ owner_key: string; n: number }>(),
   ]);
   const counts = new Map<string, number>(); // 每個區塊底下有內容的素材數（連結區塊要用來源區塊的數字）
   const links: { block: SheetBlock; src: string }[] = [];
+  const filesOnly = new Set<SheetBlock>(); // 底下有附件的區塊：最後若沒有任何教材內容（只有附件），整個不列進上拉選單，管理員也一樣
   let any: string | null = null;
   const map = new Map<string, SheetBlock[]>();
   let cur: SheetBlock | null = null;
   let curCourse = "";
   let curShown = false;
   for (const r of results) {
+    // 附件（勾了「開新視窗下載」的檔案／連結教材，與課程頁「附件」分頁同一個判斷）不算區塊的教材數：上拉選單只算教材內容（杜杜龍 2026-12-12）。
+    if (r.dl) {
+      if (cur && r.course_id === curCourse) filesOnly.add(cur);
+      r.has = 0;
+    }
     if (r.course_id !== curCourse) {
       curCourse = r.course_id;
       cur = null;
@@ -91,6 +97,11 @@ export async function loadBlocks(db: D1Database, brandsP?: Promise<BrandRow[]>):
   // 區塊照片也算內容（杜杜龍 2026-11-24：沒內容的區塊不對外展示，有照片就不是空的）。
   const photoCounts = new Map<string, number>(photoRows.results.map((r) => [r.owner_key, r.n]));
   for (const list of map.values()) for (const b of list) if (!links.some((l) => l.block === b)) b.count += photoCounts.get(b.id) ?? 0;
+  // 只有附件、沒有教材內容的區塊：上拉選單整個不列（杜杜龍 2026-12-12「上拉選單不顯示附件，只要顯示教材內容」）。
+  for (const [k, list] of map) {
+    const keep = list.filter((b) => !(filesOnly.has(b) && b.count === 0));
+    if (keep.length !== list.length) keep.length ? map.set(k, keep) : map.delete(k);
+  }
   if (links.length) {
     // 連結區塊（品牌資訊卡）：數量用來源區塊的；封面＝來源清單的系列封面。
     const arts = (await db.prepare("SELECT c.id, COALESCE(a.cover_key, a.edm_key, c.cover_key) AS cover_key, NULL AS edm_key, COALESCE(a.art_version, c.art_version) AS art_version FROM courses c LEFT JOIN series_art a ON a.series = c.series AND c.series <> ''").all<{ id: string; cover_key: string | null; edm_key: string | null; art_version: number }>()).results;
