@@ -21,7 +21,7 @@ export const setWechatFetch = (f: typeof fetch | null) => void (fetcher = f ?? (
 export const wechatConfigured = (env: Env) => !!env.WECHAT_APPID && !!env.WECHAT_SECRET && !!env.WECHAT_TOKEN;
 /** 微信版的「這是機器人」說明（文字同 LINE，只把 LINE 換成微信）。 */
 const WX_BOT_ONLY = BOT_ONLY_REPLY.replace("LINE", "微信");
-const HOWTO = `請把你的會員編號（例如 TW9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。`;
+const HOWTO = `請把你的會員編號（只要數字，例如 9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。`;
 
 async function sha1Hex(s: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)));
