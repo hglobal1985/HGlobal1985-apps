@@ -405,7 +405,7 @@ export function MemberFields({
         </Pressable>
   );
   return (
-    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 1 : 0.7 } : null]} accessibilityState={{ disabled: !!readOnly }}>
+    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.7 } : null]} accessibilityState={{ disabled: !!readOnly }}>
       <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>
         {avatarUrl && !failed ? (
           <Image source={{ uri: avatarUrl }} onError={() => setFailed(true)} style={[styles.av, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
