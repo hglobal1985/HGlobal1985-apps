@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import { extractUrls, lockerKindOf } from "../src/contract.ts";
+import { extractUrls, isLockerAudio, lockerKindOf } from "../src/contract.ts";
 import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
@@ -37,6 +37,11 @@ async function sign(raw: string): Promise<string> {
 }
 
 test("小工具：檔案分類與從文字找網址", () => {
+  // 音檔分類（杜杜龍 2026-12-12）：資料上是檔案，畫面依類型／副檔名分到「音檔」
+  for (const n of ["a.mp3", "b.M4A", "c.wav", "d.flac", "e.ogg", "f.opus", "g.aac", "h.wma", "i.amr", "j.aiff", "k.caf"]) assert.equal(isLockerAudio({ kind: "file", mime: "", name: n }), true, n);
+  assert.equal(isLockerAudio({ kind: "file", mime: "audio/x-m4a", name: "錄音" }), true);
+  assert.equal(isLockerAudio({ kind: "file", mime: "application/pdf", name: "a.pdf" }), false);
+  assert.equal(isLockerAudio({ kind: "video", mime: "video/mp4", name: "a.mp4" }), false);
   assert.equal(lockerKindOf("image/jpeg", "a.jpg"), "image");
   assert.equal(lockerKindOf("", "影片.MOV"), "video");
   assert.equal(lockerKindOf("application/pdf", "講義.pdf"), "file");

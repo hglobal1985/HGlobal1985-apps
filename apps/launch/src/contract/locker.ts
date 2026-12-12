@@ -117,6 +117,18 @@ export function lockerKindOf(mime: string, name: string): Exclude<LockerKind, "l
   return "file";
 }
 
+/**
+ * 音檔（杜杜龍 2026-12-12）：儲存櫃的「音檔」分類標籤用。資料庫裡音檔仍存成「檔案」（kind＝file），畫面依類型／副檔名分出來。
+ * 副檔名：mp3、m4a、aac、wav、flac、ogg、oga、opus、wma、amr、aiff、aif、caf、weba、mid、midi（或類型是 audio/ 開頭）。
+ */
+export const LOCKER_AUDIO_EXTS = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba", "mid", "midi"] as const;
+export const LOCKER_AUDIO_LABEL = "音檔";
+export function isLockerAudio(it: { kind: string; mime: string; name: string }): boolean {
+  if (it.kind !== "file") return false;
+  const ext = (/\.([a-z0-9]{2,5})$/i.exec(it.name)?.[1] ?? "").toLowerCase();
+  return it.mime.toLowerCase().startsWith("audio/") || (LOCKER_AUDIO_EXTS as readonly string[]).includes(ext);
+}
+
 /** 從一段文字裡找出網址（LINE 文字訊息）：http(s) 開頭，去掉結尾的標點。最多 10 個。 */
 export function extractUrls(text: string): string[] {
   const out: string[] = [];
