@@ -1,7 +1,7 @@
 import { SelfInfoCard } from "@/features/me/self-info-card";
-import { ViewAsSheet } from "@/features/view-as/view-as";
+import { ViewAsButton } from "@/features/view-as/view-as";
 import { isSuperAdmin } from "@/lib/roles";
-import { TopBar, TopBarButton } from "@/ui/top-bar";
+import { TopBar } from "@/ui/top-bar";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -58,10 +58,9 @@ export function MePage() {
   const lib = useApi<LibraryMine>(member && isWeb && features.library ? "/library/mine" : null);
   const ach = useApi<Achievement[]>(member && (features.achievements || features.library) ? "/me/achievements" : null);
   const locker = useApi<LockerMine>(member ? "/locker/mine" : null);
-  const [viewAsOpen, setViewAsOpen] = useState(false);
   // 上方工具列一律顯示（杜杜龍 2026-12-12）；超級管理員（或正在檢視別人的身份時）右邊有「檢視身份」。
   const canViewAs = isSuperAdmin(member) || !!member?.viewAs;
-  const topBar = <TopBar safeTop shadow title="我" backTo="/" right={canViewAs ? <TopBarButton label="檢視身份" iconName="eye-outline" accessibilityLabel="用其他會員的身份檢視畫面" onPress={() => setViewAsOpen(true)} /> : undefined} />;
+  const topBar = <TopBar safeTop shadow title="我" backTo="/" right={canViewAs ? <ViewAsButton /> : undefined} />;
   if (!ready) return <Screen topBar={topBar}><LoadingView /></Screen>;
   const earned = (ach.data ?? []).filter((a) => a.earned).length;
   const pendingOrders = (orders.data ?? []).filter((o) => o.status === "pending").length;
@@ -98,7 +97,6 @@ export function MePage() {
     <View style={{ flex: 1 }}>
     <Screen wide header={false} topBar={topBar}>
       {gate.element}
-      {viewAsOpen ? <ViewAsSheet onClose={() => setViewAsOpen(false)} /> : null}
       {member ? (
       <View style={styles.head}>
         <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
