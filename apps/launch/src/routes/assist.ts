@@ -5,7 +5,7 @@
 import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope, TeamLearning } from "../contract.ts";
 import { TEAM_RECENT_DAYS, UPGRADING_MSG } from "../contract.ts";
 import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
-import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
+import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, viewerBadgeLookup, badgeArtOf, type AssistResult } from "../central.ts";
 import { fail, readJson, requireMember } from "../api-core.ts";
 import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
@@ -105,6 +105,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       // 學習紀錄是行動大學自己的資料；名單只在這次請求的記憶體裡對照，不保存、不寫日誌。
       // src=team＝白金以上自己的團隊（中央 team/members，只能看）；沒給＝協助窗口負責的會員。兩種都有的人，畫面分別讀再合併（同一位只列一次）。
       const r = await readAssistMembers(ctx, ctx.url.searchParams.get("src") === "team" ? "team/members" : "assist/members");
+      // 獎章圖（杜杜龍 2026-12-12 組織圖）：用「看的人」自己選的獎章版本對照（和其他顯示別人獎章的地方同一套）；讀不到就不給圖。
+      const badgeOf = await viewerBadgeLookup(r.s.token, r.s.sub).catch(() => null);
       const since = new Date(Date.now() - TEAM_RECENT_DAYS * 86400_000).toISOString();
       const stat = new Map<string, { lessons: number; courses: number; recent: number; last: string | null }>();
       const ids = r.members.map((m) => m.memberId);
@@ -119,10 +121,14 @@ export const assistRoutes: [string, RegExp, Handler][] = [
           for (const x of results) stat.set(x.sub, { lessons: x.lessons, courses: x.courses, recent: x.recent ?? 0, last: x.last });
         }),
       );
+      const badge = (m: AssistMember) => {
+        const b = badgeOf ? badgeOf(m.rank, m.rankLabel) : null;
+        return { rankBadge: b?.url ?? null, rankBadgeArt: badgeArtOf(b) };
+      };
       return {
         members: r.members.map((m) => {
           const st = stat.get(m.memberId);
-          return { memberId: m.memberId, name: m.legalName || m.name, nick: m.name, avatarUrl: m.avatarUrl, system: m.system, uplineDiamond: m.uplineDiamond, afterMeetingGroup: m.afterMeetingGroup, joinDate: m.joinDate, jobTitle: m.jobTitle, rankLabel: m.rankLabel, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
+          return { memberId: m.memberId, name: m.legalName || m.name, nick: m.name, avatarUrl: m.avatarUrl, system: m.system, uplineDiamond: m.uplineDiamond, afterMeetingGroup: m.afterMeetingGroup, joinDate: m.joinDate, jobTitle: m.jobTitle, rankLabel: m.rankLabel, ...badge(m), roles: m.roles, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
         }),
         next: r.next,
         recentDays: TEAM_RECENT_DAYS,

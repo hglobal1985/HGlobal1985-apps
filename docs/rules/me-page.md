@@ -67,7 +67,7 @@
 
 ## 「我」頁按鈕：全部都看得到、後台設定預設順序、我的團隊搬進來（杜杜龍 2026-12-12）
 - **所有人（含訪客）都看得到全部的格子**：不再因為沒登入、沒權限而隱藏（至尊模式沒開放的功能、App 版的報名紀錄除外）。不能用的格子照樣顯示、可以點，點了在下方顯示「目前還不能使用」＋原因（`MeTile.lock`）；訪客點任何一格都是登入提示（`GuestGate`）。訪客進「我」頁不再只有一張登入卡。新增格子時，沒權限的情況一律給 `lock` 原因，不可以把格子藏起來。
-- **「我的團隊」格子**（`MeTileKey` 的 `team`）：圈圈組織圖（`features/team/team-learning.tsx` 的 `TeamLearningBody`；2026-12-12 由清單看板改成圈圈圖，見 member-central.md「我的團隊改成圈圈組織圖」）。設定頁原本的入口與 `/admin/team-learning` 頁已移除。能不能用＝`GET /assist/me` 的 `isHelper || isLeader`；不能用的原因文字＝`TEAM_LOCK_REASON`。
+- **「我的團隊」格子**（`MeTileKey` 的 `team`）：按了另開整頁 `/team`（2026-12-12），組織圖（`features/team/team-learning.tsx` 的 `TeamLearningBody`；2026-12-12 由清單看板改成圈圈圖，見 member-central.md「我的團隊改成圈圈組織圖」）。設定頁原本的入口與 `/admin/team-learning` 頁已移除。能不能用＝`GET /assist/me` 的 `isHelper || isLeader`；不能用的原因文字＝`TEAM_LOCK_REASON`。
 - **4 個快捷按鈕的預設順序由後台設定**（設定 ›「我」頁按鈕順序，`app/admin/me-buttons.tsx`，已登記功能總表與 `PERM_PAGES`）：兩組——`app.meQuickAll` 所有人含訪客（預設：我的團隊、留言、我的清單、學習中）、`app.meQuickRank` 指定獎銜以上（預設：我的團隊、Line儲存櫃、我的清單、學習中），門檻獎銜 `app.meQuickRankCode`（預設 `Bronze`＝15%銅章，可在同一頁改）。哪一組由伺服器判斷（`GET /me/quick` 的 `defaults`，用 `eligibilityFor`）。
 - **會員仍可自訂（杜杜龍選「後台只是預設」）**：會員按「自訂快捷按鈕」改過就照自己的，常點的排左邊；沒自訂過的人完全照後台順序（不依點擊次數重排，全站一致）；「改回預設」＝清掉自訂。格子代碼與名稱唯一一份在 `me-grid.tsx` 的 `ME_TILE_NAMES`。
 
