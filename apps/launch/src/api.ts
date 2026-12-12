@@ -24,9 +24,11 @@ import { adminCoursesRoutes } from "./routes/admin-courses.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { permRoutes } from "./routes/perm.ts";
 import { lockerRoutes } from "./routes/locker.ts";
+import { viewAsRoutes } from "./routes/view-as.ts";
+import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...lockerRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...lockerRoutes, ...viewAsRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -62,7 +64,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
     // 功能權限模組（core/perm.ts）：設定功能頁的網址先過權限關卡（沒有任何設定、或是超級管理員＝什麼都不做）。
     await permGate(ctx, req.method, path);
     const out = await handler(ctx, [...re.exec(path)!].slice(1));
-    if (ctx.touched && ctx.session) await touchCourse(env.DB, ctx.touched, ctx.session).run().catch(() => undefined);
+    if (ctx.touched && ctx.session && !ctx.session.viewAs) await touchCourse(env.DB, ctx.touched, ctx.session).run().catch(() => undefined);
     res = out instanceof Response ? out : json(out);
   } catch (e) {
     if (e instanceof HttpError) res = json({ error: { code: e.code, message: e.message } }, e.status);
@@ -102,5 +104,11 @@ const NO_SESSION = /^\/api\/v2\/(announcements|quotes\/random|config|version|cli
 async function context(req: Request, env: Env, url: URL): Promise<Ctx> {
   const light = /^\/api\/v2\/me\/(central-profile|vocab)$/.test(url.pathname);
   const session = NO_SESSION.test(url.pathname) ? null : await loadSession(env, req, req.method === "GET" && url.pathname === "/api/v2/me", light);
+  // 檢視身份（core/view-as.ts）：超級管理員帶 x-view-as 時，換成那位會員的身份；只能讀。挑會員的名單網址（/view-as/…）用本人身份。
+  const target = req.headers.get(VIEW_AS_HEADER);
+  if (target && session && !url.pathname.startsWith("/api/v2/view-as/")) {
+    if (req.method !== "GET") fail(403, "view_as_readonly", VIEW_AS_READONLY);
+    return { env, db: env.DB, req, url, platform: platformOf(req), session: await viewAsSession(env, session, target) };
+  }
   return { env, db: env.DB, req, url, platform: platformOf(req), session };
 }

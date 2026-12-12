@@ -5,8 +5,8 @@
  * - **只用「回覆訊息」（reply）**：回覆訊息不算在官方帳號每月的訊息則數裡；絕不使用會扣額度的主動推播（push／multicast／broadcast）。
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
-import { extractUrls, isLockerAudio, LOCKER_NAME } from "./contract.ts";
-import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
+import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
+import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { politeReply } from "./line-phrases.ts";
@@ -248,8 +248,17 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       jobs.push(
         (async () => {
           // 大檔（已知大小超過 25MB）不在這裡處理：背景只有約 30 秒存不完，交給排程，這裡先回「已收到、處理中」。
-          const big = (Number(m.fileSize) || 0) > BIG_FILE_BYTES;
-          const work = big ? Promise.resolve({ done: 0, failed: 0 }) : processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 20 });
+          let big = (Number(m.fileSize) || 0) > BIG_FILE_BYTES;
+          // 大檔先比對重複（杜杜龍 2026-12-12：本人重複傳的檔案要告知重複、不處理）：同類型、同大小（其他檔案再加同檔名）已經有了，就直接標成重複、不交給排程下載。
+          if (big && dest.owner) {
+            const k = kind === "video" ? "video" : kind === "audio" ? "file" : lockerKindOf("", m.fileName ?? "");
+            const same = await sameSizeItem(db, dest.owner, k, Number(m.fileSize), m.fileName ?? "").catch(() => null);
+            if (same) {
+              await db.prepare("UPDATE line_inbox SET status = 'skip', error = ? WHERE message_id = ?").bind(`dup:${duplicateText(k, same.name)}`, msgId).run();
+              big = false;
+            }
+          }
+          const work = big || (await db.prepare("SELECT status FROM line_inbox WHERE message_id = ?").bind(msgId).first<{ status: string }>())?.status === "skip" ? Promise.resolve({ done: 0, failed: 0 }) : processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 20 });
           let timer: ReturnType<typeof setTimeout> | undefined;
           await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), WORK_WAIT_MS)))]);
           clearTimeout(timer);

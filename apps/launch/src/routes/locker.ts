@@ -47,7 +47,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
   let row = await rowP;
-  if (eligible) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
+  if (eligible && !s.viewAs) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
   const [lines, collab, locker, codePath] = await Promise.all([linesP, collabP, row ? lockerAccess(ctx, row).then((acc) => lockerInfo(ctx, row!, acc)) : null, row ? codeP : null]);
   return {
     configured: lineConfigured(ctx.env),

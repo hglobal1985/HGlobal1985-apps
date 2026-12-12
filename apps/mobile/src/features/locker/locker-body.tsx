@@ -169,9 +169,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const empty = !items.length && !(tab === "all" && folders.length);
   return (
     <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      {/* 標題：誰的儲存櫃、誰可以看；主人有設定鈕。 */}
-      <View style={styles.head}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      {/* 標題：誰的儲存櫃、誰可以看；主人有設定鈕。
+          排版（杜杜龍 2026-12-12 截圖回報名稱被擠成「杜建龍的Lin…」）：名稱與說明自己佔滿一整列，四個圓鈕放在下一列靠右，手機上名稱不再被擠。 */}
+      <View style={{ gap: space.sm }}>
+        <View style={{ minWidth: 0 }}>
           <AppText variant="headline" numberOfLines={2}>
             {locker.ownerName}的{LOCKER_NAME}
           </AppText>
@@ -179,6 +180,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             {[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊與白金以上領導人可看", canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : "", locker.centerLabel].filter(Boolean).join("・")}
           </AppText>
         </View>
+        <View style={styles.head}>
         <Pressable accessibilityRole="button" accessibilityLabel={searching ? "關閉搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: searching }} onPress={() => (searching ? closeSearch() : setSearching(true))} style={[styles.round, { backgroundColor: searching ? c.accent : c.accentSoft }]}>
           <Icon name={searching ? "close" : "search-outline"} size={24} color={searching ? c.textOnAccent : c.accentText} />
         </Pressable>
@@ -193,6 +195,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             <Icon name="settings-outline" size={24} color={c.accentText} />
           </Pressable>
         ) : null}
+        </View>
       </View>
       {/* 搜尋列＋範圍（預設只搜這個儲存櫃；切換後記住）。 */}
       {searching ? (
@@ -356,7 +359,7 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
   round: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
   folder: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, paddingLeft: space.md, paddingRight: space.sm, borderWidth: 1, borderRadius: radius.md },
   dots: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },

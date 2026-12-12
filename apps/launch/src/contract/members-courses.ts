@@ -18,6 +18,8 @@ export type Member = {
   rank: Rank | null;
   role: Role;
   demo: boolean;
+  /** 「檢視身份」模式：超級管理員正在用這位會員的身份看畫面（只能看、不能改）。 */
+  viewAs?: boolean;
   /** 會員中心的頭像網址（公開；沒有頭像或模擬會員為 null）。 */
   avatarUrl?: string | null;
   /** 對外獎銜（取自會員中心；獎銜為「無」顯示「安麗寶寶」）。只放記憶體，不存資料庫。 */
