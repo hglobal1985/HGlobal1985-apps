@@ -1,3 +1,4 @@
+import { Pill } from "@/ui";
 import { splitTitles } from "@/lib/rotate";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
@@ -298,3 +299,9 @@ const styles = StyleSheet.create({
   stackText: { flex: 1, minWidth: 0, gap: space.xs, alignItems: "center" },
   stackRank: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, flexWrap: "wrap" },
 });
+
+/** 「寰宇創辦人」膠囊（杜杜龍 2026-12-12）：和職務膠囊同一款，金黃色（Pill 的 bright），排在職務膠囊最前面；任何人看他的資訊卡都看得到。 */
+export const FOUNDER_TITLE = "寰宇創辦人";
+export function FounderPill() {
+  return <Pill label={FOUNDER_TITLE} tone="bright" />;
+}

@@ -1,3 +1,4 @@
+import { FOUNDER_TITLE, FounderPill } from "@/features/member-header";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState, type ReactNode } from "react";
@@ -16,10 +17,12 @@ export type ListPageCover = { coverMode: ListCoverMode; coverUrl: string | null;
  * ① 最上方「我的個人資訊卡」（主人可在編輯模式勾選要不要顯示；和「我」頁同一個 MemberHeader）；② 清單封面大圖；
  * ③ 標題（大字）＋副標題；④ 內容列（全站縮圖模組 RowThumb）。編輯模式由呼叫端傳 `edit`：標題、副標題點一下原地改。
  */
-export function ListPageBody({ member, jobTitle, cover, title, subtitle, items, edit, top, itemActions, onOpenItem, footer }: {
+export function ListPageBody({ member, jobTitle, founder, cover, title, subtitle, items, edit, top, itemActions, onOpenItem, footer }: {
   member: Member | null;
   /** 資訊卡上的職稱（公開清單＝清單主人的；不給＝主人自己看，自動讀本人的）。 */
   jobTitle?: string | null;
+  /** 清單主人是寰宇創辦人：資訊卡下方顯示金黃色膠囊。 */
+  founder?: boolean;
   cover: ListPageCover;
   title: string;
   subtitle: string;
@@ -36,6 +39,7 @@ export function ListPageBody({ member, jobTitle, cover, title, subtitle, items, 
   return (
     <>
       {member ? <SelfInfoCard member={member} jobTitle={jobTitle} /> : null}
+      {member && (founder || member.titles?.includes(FOUNDER_TITLE)) ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}><FounderPill /></View> : null}
       {top}
       <ListCover mode={cover.coverMode} imageUrl={cover.coverUrl} bgUrl={cover.coverBgUrl} color={cover.coverColor} title={title} text={cover.coverText} height={190} />
       <View style={{ gap: 4 }}>
