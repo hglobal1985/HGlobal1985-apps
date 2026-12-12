@@ -36,6 +36,8 @@ export const COMPANY_NAME = "安麗公司";
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
 const SKIP = new Set(["無", "不固定", "同上", "none", "-"]);
 const parts = (s: string) => s.split(/[&＆、,，/／]+/).map(norm).filter((x) => x && !SKIP.has(x));
+/** 上手欄位常見寫在名字後面的獎銜與稱呼（名單裡的人自己的獎銜另外加進來）。 */
+const RANK_WORDS = ["皇冠大使", "皇冠", "雙鑽石", "三鑽石", "執行專才鑽石", "鑽石", "翡翠", "藍寶石", "紅寶石", "明珠", "創辦人白金", "F.白金", "白金", "EDC", "大使", "老師"];
 const clean = (s: string | undefined) => (parts(s ?? "").length ? (s ?? "").trim() : "");
 
 /** 職務由高到低（圈圈上只顯示最高的一個；沒列到的排在後面、照中央給的順序）。 */
@@ -60,14 +62,31 @@ export function buildTree(rows: TeamLearningRow[], me: MeInfo): TreeNode {
     nodes.set(r.memberId, { id: r.memberId, row: r, name: r.name || r.nick || "（未填姓名）", rank: r.rankLabel, children: [], avatar: r.avatarUrl ?? null, badge: r.rankBadge ? { url: r.rankBadge, art: r.rankBadgeArt ?? null } : undefined, center: r.center, roles: r.roles ?? [] });
     for (const n of [r.name, r.nick ?? ""]) if (norm(n) && !byName.has(norm(n))) byName.set(norm(n), r.memberId);
   }
-  // 一個名字（可能是夫妻）→ 圈圈：對到名單裡的人就用他；否則建立「只有名字」的圈圈（同一個名字只建一個）。
+  // 名字後面接獎銜（杜杜龍 2026-12-12 回報「王儷凱皇冠大使」和會員「王儷凱」變成兩個圈圈）：比對前先去掉結尾的獎銜名稱。
+  // 獎銜名稱＝名單裡每個人的獎銜＋常見獎銜（長的先比，例如先比「皇冠大使」再比「大使」）。
+  const suffixes = [...new Set([...rows.map((r) => norm(r.rankLabel ?? "")), norm(me.rank), ...RANK_WORDS.map(norm)].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const strip = (p: string): string => {
+    let x = p;
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const sf of suffixes) {
+        if (x.length > sf.length + 1 && x.endsWith(sf)) {
+          x = x.slice(0, -sf.length);
+          changed = true;
+        }
+      }
+    }
+    return x;
+  };
+  // 一個名字（可能是夫妻）→ 圈圈：對到名單裡的人就用他（原字或去掉獎銜後）；否則建立「只有名字」的圈圈（同一個名字只建一個，名字顯示去掉獎銜後的）。
   const nodeOf = (label: string): TreeNode | null => {
     const ps = parts(label);
     if (!ps.length) return null;
-    const hit = ps.map((p) => byName.get(p)).find(Boolean);
+    const hit = ps.map((p) => byName.get(p) ?? byName.get(strip(p))).find(Boolean);
     if (hit) return nodes.get(hit)!;
-    const key = `name:${ps.slice().sort().join("&")}`;
-    if (!nodes.has(key)) nodes.set(key, { id: key, row: null, name: label.trim(), rank: "", children: [] });
+    const bare = ps.map(strip);
+    const key = `name:${bare.slice().sort().join("&")}`;
+    if (!nodes.has(key)) nodes.set(key, { id: key, row: null, name: ps.length === 1 && bare[0] !== ps[0] ? label.trim().slice(0, bare[0]!.length) : label.trim(), rank: "", children: [] });
     return nodes.get(key)!;
   };
   const parentOf = new Map<string, string>();

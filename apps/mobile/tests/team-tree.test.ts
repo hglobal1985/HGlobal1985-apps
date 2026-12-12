@@ -51,3 +51,13 @@ test("組織圖：最高職務、往上的路徑", () => {
   const f = buildTree([row("a", "王小明", "杜建龍")], { id: "me", name: "杜建龍", rank: "", uplinePlatinum: "", uplineDiamond: "" });
   assert.deepEqual(pathTo(f, "a"), ["__amway", "me"]);
 });
+
+test("組織圖：上手名字後面接獎銜也對到同一位會員（杜杜龍 2026-12-12「王儷凱皇冠大使」與「王儷凱」）", () => {
+  const rows = [{ ...row("w", "王儷凱"), rankLabel: "皇冠大使" }, row("t", "湯惠榮", "", "王儷凱皇冠大使"), row("q", "邱讌涵", "", "王儷凱"), row("x", "某甲", "", "李四鑽石"), row("y", "某乙", "", "李四")];
+  const f = buildTree(rows, { id: "me", name: "杜建龍", rank: "白金", uplinePlatinum: "", uplineDiamond: "" });
+  const w = find(f, (x) => x.id === "w")!;
+  assert.deepEqual(w.children.map((x) => x.id).sort(), ["q", "t"], "兩種寫法都接在同一個王儷凱底下");
+  assert.equal(find(f, (x) => x.name === "王儷凱皇冠大使"), null, "不再多一個「王儷凱皇冠大使」圈圈");
+  const li = find(f, (x) => x.id.startsWith("name:") && x.name === "李四")!;
+  assert.deepEqual(li.children.map((x) => x.id).sort(), ["x", "y"], "不在名單裡的人也合併成同一個圈圈、名字去掉獎銜");
+});
