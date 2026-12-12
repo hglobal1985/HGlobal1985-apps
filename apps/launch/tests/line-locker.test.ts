@@ -100,6 +100,14 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(await hook([{ type: "follow", replyToken: "rt-f", source: { type: "user", userId: "U1" } }]), 200);
   assert.match(replies.at(-1)!, /line-bind\?c=\w+&openExternalBrowser=1/, "加好友回覆綁定連結，用外部瀏覽器開");
   const code = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
+  assert.match(replies.at(-1)!, /2️⃣ 傳你的會員編號/, "歡迎文字是精簡的綁定教學");
+  // 後台改歡迎文字（杜杜龍 2026-12-12）：只有超級管理員能改，改了 LINE 就用新的；{綁定連結} 照樣代入
+  assert.equal((await call("PUT", "/admin/locker/line-replies", { token: student, body: { custom: { welcome: "x" } } })).status, 403);
+  const rv = (await call<{ custom: Record<string, string>; defs: { key: string }[] }>("PUT", "/admin/locker/line-replies", { token: admin, body: { custom: { welcome: "嗨！{儲存櫃}\n{綁定連結}", botOnly: "" } } })).data;
+  assert.deepEqual(Object.keys(rv.custom), ["welcome"], "空白＝用預設，不存");
+  await hook([{ type: "follow", replyToken: "rt-f2", source: { type: "user", userId: "U1" } }]);
+  assert.match(replies.at(-1)!, /^嗨！Line儲存櫃\nhttps?:\/\/\S+\/line-bind\?c=\w+/);
+  await call("PUT", "/admin/locker/line-replies", { token: admin, body: { custom: {} } });
 
   // 還沒綁定就傳照片：先保留，不重複洗版
   const before = replies.length;

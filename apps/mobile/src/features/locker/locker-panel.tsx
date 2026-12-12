@@ -126,7 +126,7 @@ export function LockerPanel() {
                       <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
                     </View>
                   ) : null}
-                  <Button variant="secondary" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
+                  <Button variant="register" label="1. 加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
                 </>
               ) : null}
               <AppText variant="callout" style={{ fontWeight: "700" }}>② 把你的會員編號傳給官方帳號</AppText>
@@ -140,7 +140,7 @@ export function LockerPanel() {
                       <Button variant="secondary" label="複製" icon="copy-outline" onPress={() => void copyCode()} fullWidth />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Button label="傳到 LINE" icon="send-outline" disabled={!data.configured || !data.addFriendUrl} onPress={() => sendCode()} fullWidth />
+                      <Button variant="register" label="2. 傳到 LINE" icon="send-outline" disabled={!data.configured || !data.addFriendUrl} onPress={() => sendCode()} fullWidth />
                     </View>
                   </View>
                 </>
@@ -160,6 +160,7 @@ export function LockerPanel() {
   );
 }
 
+/** 三個綁定動作按鈕（加好友、傳到 LINE、是我）同一款紅色填滿、文字前面標 1. 2. 3.（杜杜龍 2026-12-12）。 */
 /** 綁定步驟進度條：三個圓圈＋連線，目前這一步亮綠色、之前的打勾。 */
 function BindSteps({ step }: { step: number }) {
   const { c } = useTheme();
@@ -202,7 +203,7 @@ function BindRequestCard({ chatName, app, busy, onDecide }: { chatName: string; 
           <Button variant="cancel" label="不是我" disabled={busy} onPress={() => onDecide(false)} fullWidth />
         </View>
         <View style={{ flex: 1 }}>
-          <Button label="是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
+          <Button variant="register" label="3. 是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
         </View>
       </View>
     </Card>
