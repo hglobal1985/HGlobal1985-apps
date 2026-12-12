@@ -123,6 +123,8 @@ export type {
   AssistMemberDetail,
   AssistMembersPage,
   AssistMembersAll,
+  TeamLearning,
+  TeamLearningRow,
   AssistScope,
   AssistScopeType,
   LibraryItem,

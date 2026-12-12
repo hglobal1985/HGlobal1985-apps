@@ -128,6 +128,7 @@ function AppStack() {
             <Stack.Screen name="admin/assist" options={{ title: "協助窗口管理" }} />
             <Stack.Screen name="admin/couples" options={{ title: "夫妻管理" }} />
             <Stack.Screen name="admin/assist-members" options={{ title: "我負責的會員" }} />
+            <Stack.Screen name="admin/team-learning" options={{ title: "團隊學習看板" }} />
             <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />

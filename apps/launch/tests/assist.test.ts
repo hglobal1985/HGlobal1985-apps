@@ -129,3 +129,35 @@ test("協助窗口表格版不設上限：每次讀 20 頁（1000 位）先回�
   assert.deepEqual(b.members.map((m) => m.memberId), ["m_21", "m_22", "m_23", "m_24", "m_25"]);
   assert.equal(b.next, null);
 });
+
+test("團隊學習看板：名單由中央決定，學習狀況用行動大學的紀錄；沒有權限照樣被擋", async () => {
+  let allow = true;
+  setCentralFetch(async (url) => {
+    const path = url.replace(ISS, "");
+    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
+    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
+    if (path.startsWith("/v1/eligibility/assist/members")) return allow ? ok({ members: [{ member_id: "m_a", display_name: "阿明", legal_name: "王小明", rank_label: "白金", education_center: "新竹中心" }, { member_id: "m_b", display_name: "阿華" }, { member_id: "m_c", display_name: "阿美" }], next_cursor: null }) : ok({ error: { code: "forbidden", message: "不是窗口" } }, 403);
+    return new Response("{}", { status: 404 });
+  });
+  const env: Env = { DB: createTestDb() };
+  const db = env.DB;
+  const lesson = (await db.prepare("SELECT id, course_id AS c FROM lessons LIMIT 3").all<{ id: string; c: string }>()).results;
+  const add = (sub: string, i: number, at: string) => db.prepare("INSERT INTO lesson_progress (member_sub, course_id, lesson_id, completed_at) VALUES (?, ?, ?, ?)").bind(sub, lesson[i]!.c, lesson[i]!.id, at).run();
+  const now = Date.now();
+  await add("m_a", 0, new Date(now - 2 * 86400_000).toISOString());
+  await add("m_a", 1, new Date(now - 90 * 86400_000).toISOString());
+  await add("m_b", 0, new Date(now - 60 * 86400_000).toISOString());
+  await add("m_outsider", 0, new Date(now).toISOString()); // 不在名單裡的人不會出現
+  const t = token("m_me");
+  const res = await handleApi(new Request("https://learn.test/api/v2/assist/team-learning", { headers: { authorization: `Bearer ${t}` } }), env);
+  assert.equal(res.status, 200);
+  const data = (await res.json()) as { members: { memberId: string; name: string; rankLabel: string; lessons: number; recent: number; last: string | null }[]; recentDays: number };
+  assert.equal(data.recentDays, 30);
+  assert.deepEqual(data.members.map((m) => [m.memberId, m.lessons, m.recent, !!m.last]), [["m_a", 2, 1, true], ["m_b", 1, 0, true], ["m_c", 0, 0, false]]);
+  assert.equal(data.members[0]!.name, "王小明", "有本名用本名");
+  assert.equal(data.members[0]!.rankLabel, "白金");
+  allow = false;
+  assert.equal((await handleApi(new Request("https://learn.test/api/v2/assist/team-learning", { headers: { authorization: `Bearer ${t}` } }), env)).status, 403, "中央說不是窗口就看不到");
+  assert.equal((await handleApi(new Request("https://learn.test/api/v2/assist/team-learning"), env)).status, 401);
+});

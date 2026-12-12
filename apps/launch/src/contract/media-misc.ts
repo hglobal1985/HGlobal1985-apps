@@ -95,6 +95,11 @@ export type AssistMember = { memberId: string; name: string; legalName: string; 
 export type AssistMembersPage = { members: AssistMember[]; next: string | null };
 /** 我負責的會員「全部」（表格排序與篩選用；不設上限，杜杜龍 2026-12-07）：每次最多讀 1000 位，next 有值＝還有，畫面帶 cursor 接著讀到讀完。rankOptions 只有第一批有。 */
 export type AssistMembersAll = { members: AssistMember[]; next: string | null; rankOptions: { value: string; label: string }[] };
+/** 團隊學習看板（杜杜龍 2026-12-12）：「最近有學習」＝這麼多天內有完成教材。 */
+export const TEAM_RECENT_DAYS = 30;
+/** 看板上的一位夥伴：lessons＝完成的教材堂數；courses＝上過幾門課；recent＝最近 30 天完成幾堂；last＝最近一次完成教材的時間（沒學過＝null）。 */
+export type TeamLearningRow = { memberId: string; name: string; rankLabel: string; center: string; uplinePlatinum: string; lessons: number; courses: number; recent: number; last: string | null };
+export type TeamLearning = { members: TeamLearningRow[]; next: string | null; recentDays: number };
 export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; label: string }[] };
 export type AssistGroup = { name: string; aliases: string[]; memberCount: number };
 export type AssistGroupsPage = { groups: AssistGroup[]; next: string | null };

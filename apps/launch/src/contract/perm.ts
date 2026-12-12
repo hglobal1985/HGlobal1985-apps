@@ -132,6 +132,7 @@ export const PERM_PAGES: PermPage[] = [
   // 其他
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
   { route: "admin/assist-members", title: "我負責的會員", kind: "locked", base: [], api: [], why: "誰是協助窗口、負責哪些會員，是由會員中心的資料決定的，行動大學不另外分配。" },
+  { route: "admin/team-learning", title: "團隊學習看板", kind: "locked", base: [], api: [], why: "看得到哪些夥伴的學習狀況，跟「我負責的會員」一樣由會員中心的資料決定，行動大學不另外分配。" },
   { route: "admin/backups", title: "備份還原", kind: "locked", base: [], api: [], why: "還原會覆蓋整個網站的正式資料，固定只有超級管理員可以使用。" },
 ];
 
