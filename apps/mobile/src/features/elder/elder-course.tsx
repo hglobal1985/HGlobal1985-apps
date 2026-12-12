@@ -1,6 +1,6 @@
 import { FULL_ICON } from "@/features/courses/full-icon";
 import { markBlockStyle, markRow } from "@/features/courses/share-mark";
-import { DOWNLOAD_TAB, downloadItems, hasExtras } from "@/features/courses/download-tab";
+import { DOWNLOAD_TAB, downloadItems, hasExtras, withoutDownloads } from "@/features/courses/download-tab";
 import { ExtraIcons, ExtraSourceClip, openExtra } from "@/features/courses/extra-icons";
 import { BrandIcon } from "@/ui/brand-icon";
 import { TYPE_INFO } from "@/features/link-types";
@@ -245,7 +245,7 @@ export function ElderCourse({
   const { c } = useTheme();
   const bw = useBorderW(2);
   const [tab, setTab] = useState<"learn" | "intro" | "download">(locked ? "intro" : "learn");
-  const viewCourse = course; // 非影片教材在「上課」原地顯示，也同步列在「附件」標籤（杜杜龍 2026-12-10 取消原本的隱藏）
+  const viewCourse = withoutDownloads(course); // 附件只放在「附件」標籤，「上課」不列（杜杜龍 2026-12-12，取消 12-10 的原地顯示）
   const items = elderItems(viewCourse);
   const can = (l: Lesson) => !l.locked && (l.ready || !!l.linkUrl);
   const current = items.find((l) => l.id === playingId);
