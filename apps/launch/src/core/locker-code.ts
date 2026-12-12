@@ -6,7 +6,7 @@
  */
 import { lookupDisplayName, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
 import { sharerPhotos } from "./sharers.ts";
-import { normalizeShareKey } from "./locker-share-no.ts";
+import { itemIdByShareKey } from "./locker-share-no.ts";
 import { foldersOf, publicFolderIds, rawUrl } from "./locker.ts";
 import type { D1Database, Env } from "../d1.ts";
 
@@ -44,21 +44,27 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
  * 儲存櫃網址的分享預覽卡（杜杜龍 2026-12-12）：標題＝「會員暱稱 | 寰宇大學🎓」（字少才不會被截斷）、
  * 縮圖＝這位會員**自己上傳到行動大學的照片**（設定頁的人物照＋在行動大學換過的大頭照），每次開網址隨機一張；
  * **不用 Google 帳號預設的大頭照**，沒有上傳過照片就用全站預設圖。
- * 不是儲存櫃網址、找不到會員、儲存櫃設成「只有自己看」就回 null（用全站預設卡）。
+ * 單一檔案的網址（/TW9475831/2026-k7m）：預覽圖一律是檔案本身的圖（不論公開程度）；完全公開的標題用檔名。
+ * 不是儲存櫃網址、找不到會員就回 null（用全站預設卡）。
  */
 export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string } | null> {
   // 儲存櫃網址，或裡面單一檔案的網址 /TW9475831/2026-k7m4x（舊的 /TW9475831/2026a001 也認）。
-  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/(line(?:\/.*)?|\d{4}-[0-9a-z]{5}|\d{4}[a-z]{1,3}\d{3})$/i.exec(path);
+  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/(line(?:\/.*)?|\d{4}-[0-9a-z]{3,8}|\d{4}[a-z]{1,3}\d{3})$/i.exec(path);
   if (!m) return null;
   const { sub } = await ownersByCode(env, m[1]!);
   if (!sub) return null;
-  // 完全公開（訪客也能看）的檔案：預覽卡片直接顯示檔案名稱與檔案本身的圖（影片用預覽圖）；其他公開程度不露出內容（杜杜龍 2026-12-12）。
-  const key = normalizeShareKey(m[2]!);
-  if (key) {
-    const it = await db.prepare(`SELECT name, kind, r2_key, thumb_key, folder_id, public FROM locker_items WHERE owner_sub = ? AND ${key.col} = ?`).bind(sub, key.value).first<{ name: string; kind: string; r2_key: string | null; thumb_key: string | null; folder_id: string; public: number }>();
-    if (it && (it.public === 2 || publicFolderIds(await foldersOf(db, sub), 2).has(it.folder_id))) {
-      const img = await rawUrl(env, it.thumb_key ?? (it.kind === "image" ? it.r2_key : null)).catch(() => null);
-      return { title: `${it.name.replace(/\.txt$/i, "")} | 寰宇大學🎓`, image: img ? `${origin}${img}` : "" };
+  // 單一檔案的網址：不論公開程度，預覽圖一律用這個檔案本身的圖（照片＝縮圖、影片＝預覽圖；杜杜龍 2026-12-12）。
+  // 標題：完全公開＝檔名；其他公開程度＝會員暱稱（下面照舊）。沒有圖的檔案（連結、文件）用會員照片。
+  let fileImage = "";
+  if (m[2] && !/^line/i.test(m[2])) {
+    const id = await itemIdByShareKey(db, sub, m[2]);
+    const it = id ? await db.prepare("SELECT name, kind, mime, r2_key, thumb_key, folder_id, public FROM locker_items WHERE id = ?").bind(id).first<{ name: string; kind: string; mime: string; r2_key: string | null; thumb_key: string | null; folder_id: string; public: number }>() : null;
+    if (it) {
+      // 預覽圖要 JPEG／PNG（LINE 看不懂 AVIF／WebP）：縮圖一律是 JPEG；沒有縮圖的照片原檔是 JPEG／PNG 才用。
+      const key = it.thumb_key ?? (it.kind === "image" && /jpe?g|png/i.test(it.mime) ? it.r2_key : null);
+      const img = key ? await rawUrl(env, key).catch(() => null) : null;
+      fileImage = img ? `${origin}${img}` : "";
+      if (it.public === 2 || publicFolderIds(await foldersOf(db, sub), 2).has(it.folder_id)) return { title: `${it.name.replace(/\.txt$/i, "")} | 寰宇大學🎓`, image: fileImage };
     }
   }
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
@@ -72,5 +78,5 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   const photos = keys.length ? await sharerPhotos(db, keys).catch(() => null) : null;
   const pool = [...new Set([...(profile?.avatar_set_at && profile.avatar ? [profile.avatar] : []), ...keys.flatMap((k) => photos?.get(k)?.urls ?? [])])];
   const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : "";
-  return { title: `${nick || row.owner_name} | 寰宇大學🎓`, image: pick ? (pick.startsWith("/") ? `${origin}${pick}` : /^https:\/\//.test(pick) ? pick : "") : "" };
+  return { title: `${nick || row.owner_name} | 寰宇大學🎓`, image: fileImage || (pick ? (pick.startsWith("/") ? `${origin}${pick}` : /^https:\/\//.test(pick) ? pick : "") : "") };
 }

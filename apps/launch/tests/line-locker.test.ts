@@ -211,7 +211,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   const guest = await call<{ item: Item & { everyone?: boolean; shareNo?: string } }>("GET", `/locker/item/${img.id}`);
   assert.equal(guest.status, 200, "完全公開的檔案訪客看得到");
   assert.equal(guest.data.item.everyone, true);
-  assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{5}$/, "檔案網址編號＝年份-5 個亂碼");
+  assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{3}$/, "檔案網址編號＝年份-3 個亂碼");
   assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } })).status, 200);
   assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "改回所有會員＝訪客又看不到");
   // 放進我的清單：拿到連結的人（含訪客）都看得到那個檔案
