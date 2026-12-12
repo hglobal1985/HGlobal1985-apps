@@ -56,17 +56,17 @@ const isWeb = Platform.OS === "web";
  * 點章節＝原地播放（杜杜龍 2026-11-16）：上方的 EDM 換成播放器（同一個位置），章節清單不動；網址的 ?lesson=章節編號 記住播放哪一堂，舊的 /learn/… 網址會轉到這裡。
  */
 export default function CourseRoute() {
-  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; mark?: string; album?: string }>();
+  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string }>();
   // /course/流水號（沒有系列／中心網址的課程，杜杜龍 2026-12-07）：先換成課程編號再顯示；原本的 /course/亂數編號照常開。
   if (/^\d{1,9}$/.test(params.id)) return <CourseByNo no={params.id} params={params} />;
-  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
+  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
 }
 
-function CourseByNo({ no, params }: { no: string; params: { edit?: string; lesson?: string; block?: string; mark?: string; album?: string } }) {
+function CourseByNo({ no, params }: { no: string; params: { edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string } }) {
   const r = useApi<{ courseId: string }>(`/course-no/${no}`);
   if (r.loading && !r.data) return <LoadingView />;
   if (!r.data) return <ErrorView message="找不到這門課程" onRetry={r.reload} />;
-  return <CourseDetailScreen id={r.data.courseId} edit={params.edit} lesson={params.lesson} block={params.block} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
+  return <CourseDetailScreen id={r.data.courseId} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
 }
 
 /** 課程介紹頁本體（/course/編號 與課程專屬網址 /系列或中心縮寫/編號 共用）。 */
@@ -76,12 +76,11 @@ export function chapterFromParams(params: Record<string, unknown>): number | und
   return k ? Number(k) : undefined;
 }
 
-export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: markParam, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
+export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockParam, blockNo, mark: markParam, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 網址 ?b=數字：區塊的永久編號（杜杜龍 2026-12-12）。 */ blockNo?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
   const { member, ready, invalidate } = useSession();
   // 留言附上的影片按「前往」（杜杜龍 2026-12-10）：不換頁，同一頁標記那一堂（金框高光）、展開它的區塊並捲過去；n＝第幾次跳（同一堂再按一次也會重新捲）。
   const [jump, setJump] = useState<{ id: string; block?: string; n: number } | null>(null);
   const mark = jump?.id ?? markParam;
-  useScrollToMark(mark, jump ? jump.block : block, jump?.n); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   const { c } = useTheme();
   // 至尊模式（杜杜龍 2026-11-24）：沒有管理員編輯模式，版面改成 ElderCourse（上課／介紹兩頁）。
   const profile = useModeProfile();
@@ -89,6 +88,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const seriesSettings = useSeriesSettings();
   const lay = useLayout();
   const { data, error, loading, reload } = useApi<CourseDetail>(`/courses/${id}`);
+  // 網址 ?b=數字＝永久編號那個區塊（排序改變不會變；杜杜龍 2026-12-12）；舊網址 ?block=區塊id 照樣有效。資料載入後才找得到。
+  const block = blockParam ?? (blockNo && data ? data.lessons.find((l) => l.section && l.blockNo === Number(blockNo))?.id : undefined);
+  useScrollToMark(mark, jump ? jump.block : block, jump?.n); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   // 剛儲存回來的最新資料（重新載入完成前先用它，避免下一次儲存誤判「別人剛改過」）。
   const [saved, setSaved] = useState<CourseDetail | null>(null);
   const base = saved && saved.id === data?.id && (saved.admin?.updatedAt ?? "") > (data?.admin?.updatedAt ?? "") ? saved : data;
@@ -99,6 +101,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const stats = useCoverStats("course", data?.id ?? null, `/course/${id}`, data?.isList ? "清單" : "課程");
   // 教材區右上角「縮圖／詳細列表」切換：每次進入課程卡頁一律從「縮圖」開始（杜杜龍 2026-11-21，不再記住上次的選擇）；區塊預設全部收起。
   const openBlocks = useRef<string[]>(block ? [block] : []); // 目前展開的區塊（瀏覽／編輯切換時沿用）
+  const blockSeen = useRef(blockParam);
+  if (block && blockSeen.current !== block) {
+    blockSeen.current = block; // ?b=數字 等資料載入後才知道是哪個區塊：那時再把它設成展開
+    openBlocks.current = [block];
+  }
   const foldTrack = useRef<Record<string, boolean>>({}); // 瀏覽「列表」各區塊目前展開／收起（切到編輯模式時照做）
   const foldInit = useRef<Record<string, boolean> | undefined>(undefined); // 從編輯模式切回來時，「列表」各區塊照編輯模式展開／收起
   const [listLayout, setListLayout] = useState<"thumb" | "detail" | "album" | "download" | "amway">(album ? "album" : "detail"); // 從搜尋的「場景」結果進來＝直接開相簿（杜杜龍 2026-11-24）

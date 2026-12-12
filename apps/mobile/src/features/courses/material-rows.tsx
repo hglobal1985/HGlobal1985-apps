@@ -148,12 +148,12 @@ function ListItemShare({ course, lesson }: { course: CourseDetail; lesson: Lesso
 
 
 /** 區塊（或課程）標題列右側的兩顆鈕（杜杜龍 2026-11-21）：加入我的清單＋分享，和下方每列教材的鈕完全一樣；有 blockId＝整個區塊，沒有＝整門課。 */
-export function SectionActions({ courseId, blockId, title, path, parts }: { courseId: string; blockId?: string | null; title: string; path?: string | null; /** 分享文字的名稱段落（系列、課程、區塊；杜杜龍 2026-12-12）；沒給就只用 title。 */ parts?: ShareParts }) {
+export function SectionActions({ courseId, blockId, blockNo, title, path, parts }: { courseId: string; blockId?: string | null; /** 區塊永久編號：分享網址＝課程網址?b=數字（杜杜龍 2026-12-12）；還沒配號才用 ?block=區塊id。 */ blockNo?: number | null; title: string; path?: string | null; /** 分享文字的名稱段落（系列、課程、區塊；杜杜龍 2026-12-12）；沒給就只用 title。 */ parts?: ShareParts }) {
   const base = path ? `/${path}` : `/course/${courseId}`;
   return (
     <RowButtons>
       <RowAddToList target={blockId ? { kind: "lesson", ref: blockId, ref2: courseId } : { kind: "course", ref: courseId }} title={title} />
-      <RowShare label={`分享：${title}`} onShare={() => shareLink(title, blockId ? `${base}?block=${blockId}` : base, parts ?? [title])} />
+      <RowShare label={`分享：${title}`} onShare={() => shareLink(title, blockId ? (blockNo ? `${base}?b=${blockNo}` : `${base}?block=${blockId}`) : base, parts ?? [title])} />
     </RowButtons>
   );
 }
