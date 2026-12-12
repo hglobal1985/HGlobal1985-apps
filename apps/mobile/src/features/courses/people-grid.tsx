@@ -52,7 +52,8 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
 }
 
 /** 人物清單字級（杜杜龍 2026-12-12「人物列表的字體全部再放大」）：名字＋獎銜 19、中心年資與職稱 16（原本 14／12）；至尊模式與手機字體放大照樣疊加（global-scale）。 */
-const BIG = { name: { fontSize: 19, lineHeight: 26 }, sub: { fontSize: 16, lineHeight: 22 } } as const;
+// 行高緊密（杜杜龍 2026-12-12「講師同列的行高要緊密」）：名字、中心、職稱三行貼近，行與行之間不留空隙。
+const BIG = { name: { fontSize: 19, lineHeight: 23 }, sub: { fontSize: 16, lineHeight: 19 } } as const;
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
 function shuffled<T>(xs: T[]): T[] {
@@ -104,7 +105,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
             <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
-            <View style={[styles.mid, { justifyContent: "center" }]}>
+            <View style={[styles.mid, { justifyContent: "center", gap: 0 }]}>
               <AppText variant="callout" numberOfLines={1} style={BIG.name}>
                 <AppText variant="callout" style={[BIG.name, { fontWeight: "800" }]}>{p.legal || p.name}</AppText>
                 {p.rankName ? <AppText variant="callout" style={[BIG.name, { color: c.accentText, fontWeight: "400" }]}>{` ${shortRank(p.rankName)}`}</AppText> : null}
