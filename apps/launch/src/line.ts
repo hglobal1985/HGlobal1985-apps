@@ -9,8 +9,8 @@ import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contrac
 import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
-import { BOT_ONLY_REPLY, chatOrSave, politeReply } from "./line-phrases.ts";
-import { lookupLegalNames, lookupSharerRank } from "./central-lookups.ts";
+import { BOT_ONLY_REPLY, babyName, chatOrSave, politeReply } from "./line-phrases.ts";
+import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 
 const API = "https://api.line.me";
@@ -233,10 +233,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       // 每一則都回（杜杜龍 2026-12-11：使用者要確定每個檔案都有收到；回覆訊息不扣額度，每則訊息各有自己的回覆權）。
-      // 每次回覆前面加上會員的本名稱呼（杜杜龍 2026-12-12）；查不到本名就不加。
-      const [realName, rank] = await Promise.all([realNameOf(env, db, bind.member_sub).catch(() => ""), lookupSharerRank(env.CENTRAL_SERVICE_SECRET, bind.member_sub).catch(() => null)]);
-      // 稱呼＝本名＋獎銜（杜杜龍 2026-12-12）；沒有獎銜只寫本名。
-      const hello = realName ? `${realName}${rank?.rankLabel ? ` ${rank.rankLabel}` : ""}` : "";
+      // 稱呼（杜杜龍 2026-12-12 最新）：本名去掉姓氏、不加獎銜，後面加「寶貝」（例：杜建龍 → 建龍寶貝）；查不到本名就不加。
+      const hello = babyName(await realNameOf(env, db, bind.member_sub).catch(() => ""));
       const say = async (t0: string) => {
         const t = politeReply(hello, t0);
         bind.last_reply_at = new Date().toISOString();
