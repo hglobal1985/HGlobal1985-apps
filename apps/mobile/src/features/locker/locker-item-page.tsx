@@ -81,7 +81,7 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
       <CommentBoard
         courseId={`locker-${it.id}`}
         focusId={typeof focus === "string" ? focus : undefined}
-        board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: data.can.edit ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
+        board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
       />
       {/* 進不了整個儲存櫃的人（只拿到這個檔案的連結）：按鈕保持顯示、灰色（杜杜龍 2026-12-11）。 */}
       <Button variant="secondary" label={`看${data.ownerName}的其他檔案`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
