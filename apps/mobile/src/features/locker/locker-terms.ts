@@ -19,7 +19,7 @@ export function lockerTerms(x: LockerTermsCtx): LockerTerm[] {
     {
       icon: "👀",
       title: "誰看得到",
-      points: ["你和共同協作者", "全寰宇白金以上領導人", "你團隊的上線與下線", "其他會員、訪客：預設看不到"],
+      points: ["你和共同協作者", "全寰宇白金以上領導人", "你團隊的上線與下線", "同中心的所有會員", "其他會員、訪客：預設看不到"],
     },
     {
       icon: "🌐",

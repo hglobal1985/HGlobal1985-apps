@@ -256,7 +256,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, onClose
       <AppText variant="headline">儲存櫃設定</AppText>
       <UsageRing used={locker.bytes} quota={locker.quotaBytes} />
       <SheetScroll>
-        <SheetRow leading={<Icon name="eye-outline" size={22} color={c.accent} />} title="誰可以看" subtitle="固定規則：你的團隊與白金以上領導人；單一檔案可另外公開給所有會員" onPress={() => onPick("terms")} />
+        <SheetRow leading={<Icon name="eye-outline" size={22} color={c.accent} />} title="誰可以看" subtitle="固定規則：你的團隊、同中心會員與白金以上領導人；單一檔案可另外公開給所有會員" onPress={() => onPick("terms")} />
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={`${locker.members?.length ?? 0} 位`} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="share-outline" size={22} color={c.accent} />} title="分享我的儲存櫃" subtitle="拿到連結的人要登入，而且符合瀏覽規則才看得到" chevron={false} onPress={share} />
         {lines ? <SheetRow leading={<Icon name="chatbubble-ellipses-outline" size={22} color={c.danger} />} title="解除 LINE 綁定" subtitle={`已綁定：${lines.join("、")}`} chevron={false} onPress={() => (onClose(), onUnbind?.())} /> : null}

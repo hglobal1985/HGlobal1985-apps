@@ -93,7 +93,7 @@ export type Access = { view: boolean; edit: boolean; manage: boolean; /** 看不
 const NO = (reason: string): Access => ({ view: false, edit: false, manage: false, reason });
 
 /**
- * 一次算好這個人對很多個儲存櫃的權限：擁有者與超級管理員＝全部；共同協作者＝可看可改；白金以上＝一律可看；
+ * 一次算好這個人對很多個儲存櫃的權限：擁有者與超級管理員＝全部；共同協作者＝可看可改；白金以上、團隊上下線、同中心會員＝一律可看；
  * 其他人照儲存櫃的瀏覽權限。linkTokens＝這次請求帶來的連結鑰匙（網址 ?k=）。
  */
 export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): Promise<Map<string, Access>> {
@@ -121,7 +121,9 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): P
     }
     // 固定規則（杜杜龍 2026-12-12，取代原本主人自己選的 5 種瀏覽權限）：白金以上＝整個儲存櫃都看得到；
     // 其他登入的會員＝只看得到主人設成「公開給所有會員」的檔案與資料夾；訪客＝看不到（清單連結另外處理）。
-    if (viewAll || team.has(r.owner_sub)) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "" });
+    // 同中心的所有會員也看得到整個儲存櫃（杜杜龍 2026-12-12）：比對儲存櫃主人的中心與看的人的中心。
+    const sameCenter = !!myCenter && !!r.center_key && r.center_key === myCenter;
+    if (viewAll || team.has(r.owner_sub) || sameCenter) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "" });
     else if (s) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "", publicOnly: true });
     else out.set(r.owner_sub, NO("登入後才能看這個儲存櫃"));
   }

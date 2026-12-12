@@ -112,6 +112,7 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   assert.equal((await lockerSlug({ slug: "" })).data.slug, "測試學員", "空白＝改回姓名");
 
   // 沒有公開內容的儲存櫃：不列在別人（不到白金）的總覽，但網址還是找得到是誰的；進去只看得到公開的（這裡一個都沒有）
+  await env.DB.prepare("UPDATE lockers SET center_key = 'other-center' WHERE owner_sub = 'demo-student'").run(); // 同中心會看得到全部（杜杜龍 2026-12-12），這裡測不同中心
   const hidden = await resolve("line/測試學員", desk);
   assert.equal(hidden.kind, "locker");
   assert.equal(hidden.listed, false);

@@ -21,7 +21,7 @@ export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完
 /** 白金以上的會員一律看得到所有人的 Line儲存櫃（杜杜龍 2026-12-11）。 */
 export const LOCKER_VIEW_ALL_RANK = "Platinum";
 /** 使用規則的版本（規則文字有變就加 1，所有會員會再看一次；文字在 mobile 的 features/locker/locker-terms.ts）。 */
-export const LOCKER_TERMS_VERSION = 1;
+export const LOCKER_TERMS_VERSION = 2; // 2：加「同中心的所有會員」看得到（杜杜龍 2026-12-12），所有會員再看一次
 export const LOCKER_FOLDER_NAME_MAX = 30;
 export const LOCKER_ITEM_NAME_MAX = 120;
 export const LOCKER_FOLDER_DEPTH_MAX = 6;

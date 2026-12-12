@@ -13,7 +13,7 @@ import { onAlbumBump } from "@/lib/album-memory";
 import { showUrlAlias } from "@/lib/url-alias";
 import { usePageBack } from "@/lib/page-back";
 import { shareLink } from "@/lib/share";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -48,6 +48,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [inner, setInner] = useState(startFolderId ?? start?.folderId ?? "");
   const folderId = controlled ?? inner;
   const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
+  const { member } = useSession();
   const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
   const [tab, setTab] = useState<Tab>("all");
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -175,24 +176,21 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
+          {/* 標題與下一行資訊各自強制一行、放不下自動縮小字（杜杜龍 2026-12-12）；自己的儲存櫃寫「我的LINE儲存櫃」，不顯示全名。 */}
           <Pressable accessibilityRole="button" accessibilityLabel="查看使用規則" onPress={() => setSheet({ t: "terms" })} style={styles.title}>
-            <AppText variant="headline" numberOfLines={2} style={{ flexShrink: 1 }}>
-              {locker.ownerName}的{LOCKER_NAME}
-            </AppText>
-            <Icon name="information-circle-outline" size={22} color={c.accentText} />
+            <FitLine text={owner === member?.sub ? "我的LINE儲存櫃" : `${locker.ownerName}的${LOCKER_NAME}`} max={18} min={11} bold />
+            <Icon name="information-circle-outline" size={20} color={c.accentText} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
-            <Icon name="refresh-outline" size={22} color={c.accentText} />
+          <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" hitSlop={4} disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
+            <Icon name="refresh-outline" size={20} color={c.accentText} />
           </Pressable>
           {locker.can.manage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
-              <Icon name="settings-outline" size={22} color={c.accentText} />
+            <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
+              <Icon name="settings-outline" size={20} color={c.accentText} />
             </Pressable>
           ) : null}
         </View>
-        <AppText variant="caption" tone="muted">
-          {[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊與白金以上可看", locker.centerLabel, canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : ""].filter(Boolean).join("・")}
-        </AppText>
+        <FitLine text={[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊、同中心與白金以上可看", locker.centerLabel, canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : ""].filter(Boolean).join("・")} max={12} min={8} muted />
       </View>
       <AlbumSearchBar q={sq} setQ={setSq} noTag placeholder="搜尋檔名、文字、日期（例：12/11）" />
       {/* 有打字才顯示搜尋範圍（預設只搜這個儲存櫃；切換後記住）與結果說明。 */}
@@ -360,8 +358,8 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, minHeight: minTouch },
-  round: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
+  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, minHeight: 38 },
+  round: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" }, // 縮小（杜杜龍 2026-12-12），hitSlop 補足觸控範圍
   // 上方區塊往下滑時釘在頂端（杜杜龍 2026-12-12）；網頁用 sticky，手機原生版沒有 sticky，照常排列。
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
@@ -371,3 +369,22 @@ const styles = StyleSheet.create({
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
 });
+
+const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
+/**
+ * 強制一行、放不下就自動縮小字（杜杜龍 2026-12-12：儲存櫃標題與資訊各一行）。
+ * 網頁不支援 adjustsFontSizeToFit，所以量寬度、依字數估算字級（中日文 1 個字寬、英數約 0.58）；App 另加 adjustsFontSizeToFit。
+ */
+function FitLine({ text, max, min, bold = false, muted = false }: { text: string; max: number; min: number; bold?: boolean; muted?: boolean }) {
+  const { c } = useTheme();
+  const [w, setW] = useState(0);
+  const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
+  const size = w ? Math.max(min, Math.min(max, Math.floor((w - 2) / units))) : max;
+  return (
+    <View style={{ flexShrink: 1, flexGrow: 1, minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
+      <AppText numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...NO_SCALE} style={{ fontSize: size, lineHeight: Math.round(size * 1.35), fontWeight: bold ? "700" : "500", color: muted ? c.textMuted : c.text }}>
+        {text}
+      </AppText>
+    </View>
+  );
+}
