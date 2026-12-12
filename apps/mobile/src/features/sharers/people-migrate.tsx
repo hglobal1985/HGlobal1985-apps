@@ -19,7 +19,7 @@ type Migration = {
   failed: { name: string; field: string; reason: string; message: string }[];
   clearedAt?: string | null;
 };
-const LABEL: Record<string, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入年份", aliases: "其他寫法", displayName: "名字", nonAmway: "非 Amway 會員" };
+const LABEL: Record<string, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份", aliases: "其他寫法", displayName: "名字", nonAmway: "非 Amway 會員" };
 const when = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 
 /**

@@ -40,11 +40,11 @@ export function SubscriberSheet({ course, onClose }: { course: CourseDetail; onC
     <EditSheet title="訂閱名單" onClose={onClose} hideSave>
       <View style={styles.search}>
         <TextInput
-          accessibilityLabel="搜尋暱稱"
+          accessibilityLabel="搜尋姓名"
           value={q}
           onChangeText={setQ}
           onSubmitEditing={search}
-          placeholder="搜尋暱稱"
+          placeholder="搜尋姓名"
           placeholderTextColor={c.textMuted}
           returnKeyType="search"
           style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]}
@@ -70,7 +70,7 @@ export function SubscriberSheet({ course, onClose }: { course: CourseDetail; onC
                 </View>
               )}
               <AppText variant="headline" style={{ flex: 1 }} numberOfLines={1}>
-                {r.name || "（未提供暱稱）"}
+                {r.name || "（未填本名）"}
               </AppText>
               <AppText variant="caption" tone="muted">
                 {r.subscribedAt.slice(0, 10)}

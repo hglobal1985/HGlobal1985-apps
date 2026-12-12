@@ -75,7 +75,7 @@ test("中央會員：驗證 Token，取得顯示名稱，不回傳獎銜", async
   const call = setup();
   const me = await call<{ member: Member }>("GET", "/me", { token: token() });
   assert.equal(me.data.member.sub, "m_alice");
-  assert.equal(me.data.member.name, "愛麗絲");
+  assert.equal(me.data.member.name, "王小明（本名）", "名稱一律用中央本名，不用暱稱");
   assert.equal(me.data.member.rank, null);
   assert.equal(me.data.member.demo, false);
   assert.equal(me.data.member.role, "student");
@@ -116,7 +116,7 @@ test("中央會員領課、資料只以 sub 關聯；超級管理員可審核", 
   const [order] = (await call<Order[]>("POST", "/orders", { token: alice, body: { courseIds: ["share"] } })).data;
   assert.equal(order.legalName, "王小明（本名）", "付費報名存下真實姓名快照（對帳用）");
   assert.match(order.payRef ?? "", /^P[A-Z2-9]{8}$/, "付費報名有唯一付款代碼");
-  assert.equal(order.memberName, "愛麗絲");
+  assert.equal(order.memberName, "王小明（本名）");
   assert.equal((await call("POST", `/admin/orders/${order.id}/review`, { token: alice, body: { action: "paid" } })).status, 404);
   const approved = await call<Order>("POST", `/admin/orders/${order.id}/review`, { token: bob, body: { action: "paid", paidTwd: order.totalTwd, payMethod: "cash" } });
   assert.equal(approved.data.status, "opened");

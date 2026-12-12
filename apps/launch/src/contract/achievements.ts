@@ -192,10 +192,7 @@ export type AdminAchievement = {
   memberTotal: number;
 };
 
-/** 申請人顯示名稱：本名＋暱稱同時顯示，例如「王小明（小明）」；兩者相同或只有一個時只顯示一個。 */
-export function applicantLabel(legalName: string | null | undefined, nickname: string | null | undefined): string {
-  const legal = (legalName ?? "").trim();
-  const nick = (nickname ?? "").trim();
-  if (legal && nick && legal !== nick) return `${legal}（${nick}）`;
-  return legal || nick;
+/** 申請人顯示名稱：只顯示本名（杜杜龍 2026-12-12 全站不用暱稱）；第二個參數是登入名稱（也已是本名），本名查不到時才用。 */
+export function applicantLabel(legalName: string | null | undefined, fallback: string | null | undefined): string {
+  return (legalName ?? "").trim() || (fallback ?? "").trim();
 }

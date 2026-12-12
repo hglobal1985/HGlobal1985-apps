@@ -47,7 +47,7 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
   const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : pool;
   const near = words.length && qSyl.length ? pool.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
-  if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、暱稱、職稱、中心、獎銜。" />;
+  if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、職稱、中心、獎銜。" />;
   return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${(filter.picks ?? []).join(",")}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
 

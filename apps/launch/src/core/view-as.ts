@@ -1,3 +1,4 @@
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank, staffSearch, centerKey } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { type Session, fail } from "./base.ts";
@@ -28,7 +29,7 @@ export async function viewAsSession(env: Env, real: Session, target: string): Pr
   ]);
   const roles = staff?.members.find((m) => m.memberId === target)?.roles ?? [];
   const center = (centers.get(target) ?? "").trim();
-  const name = legal.get(target) || shown || prof?.name || "";
+  const name = legal.get(target) || prof?.name || (shown ? NO_LEGAL_NAME : ""); // 只用本名（杜杜龍 2026-12-12）；暱稱只用來判斷「有這位會員」
   // 查不到任何資料＝不是這款 App 的會員（或編號打錯）：不組出空白身份。
   if (!name && !rank && !center && !roles.length) return fail(404, "member_not_found", "找不到這位會員（他可能還沒有登入過行動大學）");
   return {

@@ -87,7 +87,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/admin\/recipe-authors$/,
     async (ctx) => {
-      // 挑會員（只有超級管理員；更換食譜上傳者、分享者綁定會員共用）：從行動大學已註冊（用過的）會員裡找，暱稱與本名都能搜尋。
+      // 挑會員（只有超級管理員；更換食譜上傳者、分享者綁定會員共用）：從行動大學已註冊（用過的）會員裡找。2026-12-12 起全站只用本名（member_profiles.name＝本名），名稱一律顯示本名。
       // 暱稱＝本站記的 member_profiles；本名只在這一次搜尋時向會員中心讀（記憶體短暫快取，不存資料庫、不寫日誌、不記搜尋字）。
       // 排序（杜杜龍 2026-12-05：優先本名、其次暱稱）：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含。
       // 會員中心的搜尋只比對暱稱（不比對本名），所以「還沒用過行動大學」的會員只能用暱稱找到。
@@ -107,7 +107,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       const out = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; center: string }>();
       for (const p of [...pool.results.filter((p) => (legal.get(p.sub) ?? "").toLowerCase().includes(ql)), ...byNick.results]) {
         if (out.size >= 40) break;
-        if (!out.has(p.sub)) out.set(p.sub, { sub: p.sub, name: p.name, legalName: legal.get(p.sub) ?? "", avatar: p.avatar || null, center: "" });
+        if (!out.has(p.sub)) out.set(p.sub, { sub: p.sub, name: legal.get(p.sub) || p.name, legalName: legal.get(p.sub) ?? "", avatar: p.avatar || null, center: "" });
       }
       // 還沒用過行動大學的會員（不在 member_profiles）：向會員中心依暱稱搜尋（2～30 字，任何啟用中的會員，附所屬中心；杜杜龍 2026-11-26 回報查不到會員）。
       if (ctx.session?.kind === "central" && mayManageStaff(ctx.session.roles) && q.length >= 2) {
@@ -117,7 +117,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
         for (const m of st?.members ?? []) {
           const mine = out.get(m.memberId);
           if (mine) mine.center = m.center;
-          else if (out.size < 40) out.set(m.memberId, { sub: m.memberId, name: m.name, legalName: names.get(m.memberId) ?? "", avatar: null, center: m.center });
+          else if (out.size < 40 && names.get(m.memberId)) out.set(m.memberId, { sub: m.memberId, name: names.get(m.memberId)!, legalName: names.get(m.memberId)!, avatar: null, center: m.center }); // 只列有本名的，名稱顯示本名（杜杜龍 2026-12-12 不用暱稱）
         }
       }
       return { members: rankMemberHits([...out.values()], q).slice(0, 20) };
@@ -138,10 +138,11 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
         // 還沒用過行動大學的會員：再向會員中心確認這位會員存在（暱稱與所屬中心都以會員中心為準，不信任畫面傳來的）。
         const nm = typeof (b as { name?: unknown }).name === "string" ? ((b as { name: string }).name).slice(0, 30) : "";
         const hit = nm.length >= 2 ? (await staffSearch(s.token, nm).catch(() => null))?.members.find((m) => m.memberId === sub) : undefined;
-        if (hit) {
-          prof = { name: hit.name };
+        const legalName = hit ? (await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub) ?? "" : "";
+        if (hit && legalName) {
+          prof = { name: legalName }; // 只用本名（杜杜龍 2026-12-12）
           label = hit.center;
-          await ctx.db.prepare("INSERT OR IGNORE INTO member_profiles (sub, name) VALUES (?, ?)").bind(sub, hit.name.slice(0, 60)).run(); // 只記顯示名稱（之後搜尋、上傳者標記用）
+          await ctx.db.prepare("INSERT OR IGNORE INTO member_profiles (sub, name) VALUES (?, ?)").bind(sub, legalName.slice(0, 60)).run(); // 只記本名（之後搜尋、上傳者標記用）
         }
       }
       if (!prof) return fail(404, "member_not_found", "找不到這位會員");

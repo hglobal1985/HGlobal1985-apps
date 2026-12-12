@@ -16,7 +16,7 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 /**
  * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
  * 版面（兩欄、欄位名稱在框內左上角、框與框間距 8）：
- * - 第一列：頭像＋姓名（點姓名旁的筆改真實姓名，保留原本文字）；暱稱放括號。
+ * - 第一列：頭像＋真實姓名欄位（一開始就能直接打字）；不顯示暱稱（杜杜龍 2026-12-12）。
  * - 第二列：職稱（一整列；多個標籤，點建議或自己打，✕ 移除）。
  * - extra（會員自己用：會員編號＋「非 Amway 會員」）。
  * - 左欄：加入年份、獎銜、系統、中心（系統選「其他」時這格換成「自訂系統」）；右欄：上手白金、上手鑽石、會後會白金小組（兩格高）。
@@ -46,7 +46,7 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
 }
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MemberKey, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入年份" };
+export const MEMBER_KEY_LABEL: Record<MemberKey, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 const OTHER = "__other__";
@@ -235,7 +235,7 @@ export function MemberFields({
   /** 原本（已儲存）的值：判斷會後會是否跟著上手白金、取消「無」時的還原。 */
   start: MemberVals;
   onChange: (patch: Partial<MemberVals>) => void;
-  /** 顯示名稱（暱稱）：真實姓名沒填時顯示它；和真實姓名不同時放括號。 */
+  /** 登入名稱（2026-12-12 起已是本名）：只用在沒有頭像時的第一個字。 */
   name: string;
   avatarUrl?: string | null;
   rankOptions: { value: string; label: string }[];
@@ -392,11 +392,7 @@ export function MemberFields({
   useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 姓名
-  // 本名欄位維持空白（杜杜龍 2026-12-12）：沒填真實姓名就顯示「請填寫真實姓名」，不拿 Google 名稱代替；Google 名稱（暱稱）放第二行。
-  const main = v.legal || "（請填寫真實姓名）";
-  const nick = name && name !== v.legal ? name : "";
-  const [editName, setEditName] = useState(false);
-  const [nickW, setNickW] = useState(0); // 第二行暱稱可用的寬度（放不下就縮小字，強制一行）
+  // 只顯示本名（杜杜龍 2026-12-12：暱稱只在背景建檔到會員中心，本站畫面永久不顯示）；沒填就顯示「請填寫真實姓名」。
   const [failed, setFailed] = useState(false);
   const isBad = (k: MemberKey) => bad.includes(k);
 
@@ -418,26 +414,9 @@ export function MemberFields({
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
-          {/* 按編輯時保留原本顯示的名字，不要變空白；沒改就離開，不算修改。 */}
-          {editName ? (
-            <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => setEditName(false)} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
-          ) : (
-            <Pressable onPress={() => setEditName(true)} accessibilityRole="button" accessibilityLabel="修改真實姓名" hitSlop={nick ? 10 : undefined} style={[styles.nameTap, nick ? { minHeight: 0 } : null]}>
-              {/* 有暱稱時本名和暱稱行高緊密（杜杜龍 2026-12-11）：不留 44 高的空白，點擊範圍用 hitSlop 補。 */}
-              <AppText variant="headline" numberOfLines={1} tone={v.legal ? undefined : "muted"} style={[{ flexShrink: 1 }, nick ? { lineHeight: Math.round((type.headline.fontSize ?? 17) * 1.2) } : null]}>
-                {main}
-              </AppText>
-              <Icon name="create-outline" size={18} color={c.accentText} />
-            </Pressable>
-          )}
-          {/* 暱稱放第二行（杜杜龍 2026-12-11）：太長就自動縮小字、強制一行；這裡不能改暱稱，要到中央會員中心改。 */}
-          {nick ? (
-            <View onLayout={(e) => setNickW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
-              <AppText variant="caption" tone="muted" numberOfLines={1} accessibilityLabel={`暱稱 ${nick}（請到中央會員中心修改）`} style={{ fontSize: nickFs(nick, nickW), lineHeight: Math.round(nickFs(nick, nickW) * 1.15) }}>
-                {nick}
-              </AppText>
-            </View>
-          ) : null}
+          {/* 真實姓名一開始就是可以直接打字的欄位（杜杜龍 2026-12-12：和上手白金一樣，不用先按修改圖示）。 */}
+          <AppText variant="caption" tone="muted">真實姓名</AppText>
+          <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text }]} />
         </View>
         {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；一欄直排（至尊模式頁）時改到姓名下面獨立一列，姓名才不會被擠成一個字（杜杜龍 2026-12-12）。 */}
         {stack ? null : nonAmwayBox}
@@ -481,7 +460,7 @@ export function MemberFields({
             <InCol.Provider value>
               <View style={[styles.col, styles.colLeft, stack ? styles.colStack : null]}>
                 {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
-                <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
+                <PickBox label="加入安麗年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
                 <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
                 <PickBox
                   label="系統"
@@ -585,12 +564,6 @@ export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, 
   );
 }
 
-/** 暱稱字級：原本 13，寬度放不下就照比例縮小（最小 8）；中文、全形≈1 字寬，英數≈0.58（網頁不支援自動縮字，自己算）。 */
-function nickFs(t: string, w: number): number {
-  if (!w) return 13;
-  const em = [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F]/.test(ch) ? 1 : 0.58), 0);
-  return Math.max(8, Math.min(13, Math.floor(((w - 2) / (em * UI_SCALE * elderTextScale())) * 10) / 10));
-}
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm },
@@ -604,8 +577,7 @@ const styles = StyleSheet.create({
   nonAmwayRow: { alignSelf: "stretch", justifyContent: "flex-start", gap: 8, minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   boxCol: { flexDirection: "column", alignItems: "stretch", justifyContent: "space-around" },
   inputCol: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 34 },
-  nameTap: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
-  nameInput: { minHeight: 44, borderWidth: 2, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 0 },
+  nameInput: { minHeight: 36, paddingHorizontal: 0, paddingVertical: 2 },
   box: { height: BOX_H, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 10, paddingTop: 5 },
   lblRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 15, flexShrink: 0 },
   lbl: { fontSize: 12, lineHeight: 15 },

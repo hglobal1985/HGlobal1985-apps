@@ -1,3 +1,4 @@
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 /** 行動大學 API 共用核心：基礎：型別、共用小工具、登入身分、資料讀取輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { DEMO_MEMBERS, ACHIEVEMENT_TYPES, ACH_UNITS, iconText, type AchievementType, type AdminAchievement, type ClientPlatform, type Member, type NoticeType, NOTICE_TYPES, type BrandCover, FEATURES, type Rank } from "../contract.ts";
 import { amwayMe, centerKey, forgetMember, profileSummary, isAdmin, looksLikeJwt, memberContext, rankEligibility, verifyAccessToken } from "../central.ts";
@@ -178,15 +179,15 @@ export function requireAdmin(ctx: Ctx): Session {
 
 export const demoEnabled = (env: Env) => env.DEMO_LOGIN === "on";
 
-/** 會員最新暱稱與頭像（migration 0135 member_profiles）：登入使用時只有「變動」才寫入，相簿上傳者標記永遠顯示最新版本（杜杜龍 2026-11-25）。 */
+/** 會員最新本名與頭像（migration 0135 member_profiles；2026-12-12 起 name 只存本名，暱稱不用）：登入使用時只有「變動」才寫入，相簿上傳者標記永遠顯示最新版本（杜杜龍 2026-11-25）。 */
 export const profMemo = new Map<string, string>();
 export async function touchProfile(db: D1Database, sub: string, name: string, avatar: string | null): Promise<void> {
-  if (!name || name === "會員") return;
+  if (!name || name === "會員" || name === NO_LEGAL_NAME) return;
   const sig = `${name}|${avatar ?? ""}`;
   if (profMemo.get(sub) === sig) return;
   profMemo.set(sub, sig);
   await db
-    .prepare("INSERT INTO member_profiles (sub, name, avatar, updated_at) VALUES (?1, ?2, ?3, datetime('now')) ON CONFLICT(sub) DO UPDATE SET name = ?2, avatar = ?3, updated_at = datetime('now') WHERE name <> ?2 OR avatar <> ?3")
+    .prepare("INSERT INTO member_profiles (sub, name, avatar, updated_at, name_checked_at) VALUES (?1, ?2, ?3, datetime('now'), datetime('now')) ON CONFLICT(sub) DO UPDATE SET name = ?2, avatar = ?3, updated_at = datetime('now'), name_checked_at = datetime('now') WHERE name <> ?2 OR avatar <> ?3")
     .bind(sub, name.slice(0, 60), (avatar ?? "").slice(0, 500))
     .run()
     .catch(() => void profMemo.delete(sub));
@@ -511,4 +512,25 @@ export async function purgeMember(db: D1Database, sub: string, actor: string, ac
     audit(db, actor, action, "member", sub),
   ]);
   forgetMember(sub);
+}
+
+/**
+ * 本站記的會員名稱跟著會員中心的本名走（杜杜龍 2026-12-12「以中央會員為主要依據」）：每次排程挑 100 位最久沒核對的，
+ * 向會員中心讀本名（legal_name）寫回 member_profiles.name；會員中心說沒填＝清成空白（畫面顯示「（未填本名）」），查不到（失敗）就不動、下次再試。
+ */
+export async function refreshProfileNames(env: Env): Promise<number> {
+  const { lookupLegalNames, knownLegalName } = await import("../central-lookups.ts");
+  const { results } = await env.DB.prepare("SELECT sub, name FROM member_profiles WHERE sub NOT LIKE 'demo-%' AND (name_checked_at IS NULL OR name_checked_at < datetime('now', '-1 day')) ORDER BY name_checked_at IS NOT NULL, name_checked_at LIMIT 100").all<{ sub: string; name: string }>();
+  if (!results.length || !env.CENTRAL_SERVICE_SECRET) return 0;
+  await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, results.map((r) => r.sub));
+  // 保險：整批沒有任何一位讀到本名，多半是會員中心沒開放本名欄位或暫時異常，這批先不動，免得把所有名字清空。
+  if (results.length >= 5 && !results.some((r) => knownLegalName(r.sub))) return 0;
+  const stmts = [];
+  for (const r of results) {
+    const legal = knownLegalName(r.sub);
+    if (legal === undefined) continue;
+    stmts.push(env.DB.prepare("UPDATE member_profiles SET name = ?2, name_checked_at = datetime('now') WHERE sub = ?1").bind(r.sub, legal.slice(0, 60)));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return stmts.length;
 }

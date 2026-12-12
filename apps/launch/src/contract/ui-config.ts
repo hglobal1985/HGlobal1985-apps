@@ -152,7 +152,7 @@ export type ShareSettings = {
   recipeAliases: string[];
   /** 分享食譜時，放在文字最後的說明＋網址：{網址} 會換成食譜的短網址。 */
   recipeText: string;
-  /** 分享食譜時，網址下面再空一行放的上傳者說明：{暱稱}、{中心}（沒有中心時中心省略）。 */
+  /** 分享食譜時，網址下面再空一行放的上傳者說明：{姓名}（本名）、{中心}（沒有中心時中心省略；舊的 {暱稱} 也當成姓名）。 */
   recipeUploaderText: string;
 };
 export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
@@ -171,7 +171,7 @@ export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
   recipePrefix: "icook",
   recipeAliases: [],
   recipeText: "更多食譜按這裡 👉 {網址}",
-  recipeUploaderText: "食譜上傳：{暱稱} {中心}",
+  recipeUploaderText: "食譜上傳：{姓名} {中心}",
   reviewerInviteText: "邀請你擔任「{課程名稱}」的報名審核人員。請在 24 小時內點開下方網址並登入寰宇行動大學，按「接受」後就能審核這門課的報名。",
 };
 

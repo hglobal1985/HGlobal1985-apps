@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：報名與審核、報名名單（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import type { Roster, RosterRow, Subscribers, Order, PaymentMethodKey, PaymentReport, MyTasks, NoticeType } from "../contract.ts";
 import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetchMemberFields } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
@@ -400,7 +401,7 @@ export async function subscribersCsv(ctx: Ctx, courseId: string): Promise<Respon
   const s = await subscriberAccess(ctx, courseId);
   const { rows } = await subscriberRows(ctx, courseId, "", 5000, 0);
   await audit(ctx.db, s.sub, "subscribers.export", "course", courseId, String(rows.length)).run();
-  const lines = [["暱稱", "訂閱時間"], ...rows.map((r) => [r.name || "（未提供暱稱）", r.subscribedAt])];
+  const lines = [["姓名", "訂閱時間"], ...rows.map((r) => [r.name || NO_LEGAL_NAME, r.subscribedAt])];
   return new Response("\ufeff" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n"), {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="subscribers-${courseId}-${iso().slice(0, 10)}.csv"`, "cache-control": "no-store" },
   });

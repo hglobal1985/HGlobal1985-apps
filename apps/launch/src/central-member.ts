@@ -1,3 +1,4 @@
+import { NO_LEGAL_NAME } from "./contract.ts";
 /** 中央會員串接：會員資料（顯示名稱、頭像、獎銜、資料完整度、欄位定義、獎銜選項）（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import { CENTRAL, cached, callCentral } from "./central-base.ts";
 
@@ -16,10 +17,11 @@ export async function profileDoc(sub: string, token: string): Promise<ProfileDoc
 export async function profileSummary(sub: string, token: string): Promise<{ name: string; avatarUrl: string | null }> {
   const body = await profileDoc(sub, token);
   if (!body) return { name: "會員", avatarUrl: null };
-  const v = body.fields?.display_name?.value;
+  // 全站只用本名（杜杜龍 2026-12-12）：名稱＝會員中心的真實姓名（legal_name）；暱稱（display_name）只建檔在會員中心、本站不使用。沒填本名＝NO_LEGAL_NAME。
+  const v = body.fields?.legal_name?.value;
   const a = typeof body.avatar?.url === "string" ? body.avatar.url : "";
   const avatarUrl = a.startsWith("/") ? `${CENTRAL}${a}` : /^https:\/\//.test(a) ? a : null;
-  return { name: typeof v === "string" && v.trim() ? v.trim().slice(0, 50) : "會員", avatarUrl };
+  return { name: typeof v === "string" && v.trim() ? v.trim().slice(0, 50) : NO_LEGAL_NAME, avatarUrl };
 }
 
 /** 會員在會員中心的獎銜（只放記憶體快取供首頁顯示，不寫入資料庫；杜杜龍 2026-11-12 授權讀取）。查不到回 undefined。 */

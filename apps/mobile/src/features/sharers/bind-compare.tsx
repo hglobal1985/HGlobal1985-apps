@@ -22,7 +22,7 @@ import { flashText } from "@/ui/flash-notice";
 type Key = "legal" | "title" | "join" | "rank" | "system" | "center" | "plat" | "diam" | "amg";
 type Vals = Record<Key, string> & { nonAmway: boolean };
 type Row = { key: Key; label: string; guest: string; member: string; guestShown: string; memberShown: string };
-const LABEL: Record<Key, string> = { legal: "真實姓名", title: "職稱", join: "加入年份", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人" };
+const LABEL: Record<Key, string> = { legal: "真實姓名", title: "職稱", join: "加入安麗年份", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人" };
 const ORDER: Key[] = ["legal", "title", "join", "rank", "system", "center", "plat", "diam", "amg"];
 const titles = (s: string) => s.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean);
 
