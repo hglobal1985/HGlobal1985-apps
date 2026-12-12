@@ -15,7 +15,7 @@ import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, 
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
-import { bytesText, itemHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
+import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
  * Line儲存櫃的各種上拉面板（杜杜龍 2026-12-11）：單一檔案的選單、命名（新增資料夾／改名／新增連結）、搬到資料夾、瀏覽權限、共同協作者。
@@ -131,7 +131,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
         <SheetRow leading={lead(item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
-        <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemHref(item.id), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
+        <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的清單" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter(true) : void toEdm(myCenter))} /> : null}

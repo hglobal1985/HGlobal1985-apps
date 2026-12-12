@@ -29,6 +29,10 @@ export const LOCKER_FOLDER_DEPTH_MAX = 6;
 export type LockerItem = {
   /** 永久編號：分享網址＝/f/編號（搬資料夾、改名都不會變）。 */
   id: string;
+  /** 會員編號網址用的檔案編號（2026a001；杜杜龍 2026-12-12）。 */
+  shareNo?: string;
+  /** 分享網址＝/TW9475831/2026a001（會員中心查不到編號、或儲存櫃設成「有連結才能看」時沒有，改用 /f/編號）。 */
+  shareUrl?: string;
   kind: LockerKind;
   name: string;
   folderId: string;

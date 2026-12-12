@@ -14,7 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { VideoViewer } from "@/ui/video-viewer";
-import { dateOnly, durationText, fileIcon, itemHref, linkHost, lockerHref, openItemFile } from "./locker-util";
+import { dateOnly, durationText, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的清單」裡的儲存櫃檔案也連到這裡。
@@ -38,7 +38,7 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
     );
   if (!data) return <Screen>{head}{loading ? <LoadingView /> : null}</Screen>;
   const it = data.item;
-  const share = () => void shareLink(it.name, itemHref(it.id), [`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
+  const share = () => void shareLink(it.name, itemShareHref(it), [`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
   const ratio = it.width && it.height ? Math.min(1.6, Math.max(0.5, it.height / it.width)) : 0.66;
   return (
     <Screen>

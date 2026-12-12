@@ -5,7 +5,8 @@ import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, t
 import { cleanSlug } from "../core/album-paths.ts";
 import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
-import { lockerCodePath, ownersByCode } from "../core/locker-code.ts";
+import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
+import { ensureShareNos, SHARE_NO_RE } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { addCoverRow, requireCenterArt } from "../core/media.ts";
@@ -232,6 +233,24 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/locker\/by-no$/,
+    async (ctx): Promise<{ id: string }> => {
+      // 檔案的會員編號網址 /TW9475831/2026a001（杜杜龍 2026-12-12）→ 檔案編號，畫面再照 /f/編號 的方式開（能不能看由 /locker/item 判斷）。
+      // 「有連結才能看」的儲存櫃：流水號猜得到，不能用這種網址（要用原本的分享連結）。
+      const no = str(ctx.url.searchParams.get("no"), 20).toLowerCase();
+      if (!SHARE_NO_RE.test(no)) fail(404, "not_found", "找不到這個檔案");
+      const hit = await ownersByCode(ctx.env, str(ctx.url.searchParams.get("code"), 30));
+      for (const sub of hit.sub ? [hit.sub] : hit.subs) {
+        const r = await ctx.db.prepare("SELECT i.id AS id, l.visibility AS vis FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.owner_sub = ? AND i.share_no = ?").bind(sub, no).first<{ id: string; vis: string }>();
+        if (!r) continue;
+        if (r.vis === "link") fail(403, "forbidden", "這個檔案要用原本的分享連結才能看");
+        return { id: r.id };
+      }
+      return fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+    },
+  ],
+  [
+    "GET",
     /^\/locker\/view$/,
     async (ctx): Promise<LockerView> => {
       // 看一個儲存櫃（或裡面的某個資料夾）：先確認這個人可以看，再列出這一層的資料夾與檔案（新的在前）。
@@ -241,6 +260,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
       // 確認可以看之後，其餘查詢互不相依，全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.5 秒）。
       const folderId = str(ctx.url.searchParams.get("folder"), 40);
+      await ensureShareNos(ctx.db, owner).catch(() => undefined); // 還沒有會員編號網址編號（2026a001）的檔案先配號
       const pathsP = Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner).catch(() => null)]);
       // 只看得到公開內容的人在最上層：列出所有單獨公開的檔案（不論放在哪個資料夾）；進到公開的資料夾後照一般方式看。
       const pubRoot = !!access.publicOnly && !folderId;
@@ -272,15 +292,18 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         for (const f of folders) if (!below.has(f.id) && (f.parent_id === folderId || below.has(f.parent_id))) (below.add(f.id), (grew = true));
       }
       const nameOfFolder = new Map(folders.map((f) => [f.id, f.name]));
+      // 每個檔案的分享網址 /TW9475831/2026a001（杜杜龍 2026-12-12）；「有連結才能看」的儲存櫃編號猜得到，仍用亂數的 /f/編號。
+      const code = codePath && row.visibility !== "link" ? codePath.replace(/\/LINE$/i, "") : null;
+      const withUrl = <T extends { shareNo?: string },>(it: T): T => (code && it.shareNo ? { ...it, shareUrl: `/${code}/${it.shareNo}` } : it);
       const deepRows = (await deepP).results.filter((r) => below.has(r.folder_id) && (!access.publicOnly || (pubSet.has(r.folder_id) && !(pubRoot && r.public))));
       return {
-        deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
+        deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
         locker: await infoP,
         folder: cur ? mark({ ...toFolder(cur, counts), path: pathOf(cur.id), ...(access.publicOnly && !pubSet.has(cur.parent_id) ? { parentId: "" } : {}) }) : null,
         crumbs,
         // 只看得到公開內容的人在最上層：列出「最上面一層」的公開資料夾（它的上層不是公開的）。
         folders: (pubRoot ? folders.filter((f) => pubSet.has(f.id) && !pubSet.has(f.parent_id)) : folders.filter((f) => f.parent_id === folderId)).map((f) => mark({ ...toFolder(f, counts), path: pathOf(f.id) })),
-        items: (await Promise.all(results.map((r) => toItem(ctx.env, r)))).map((it) => (pubSet.has(it.folderId) ? { ...it, public: true } : it)),
+        items: (await Promise.all(results.map((r) => toItem(ctx.env, r)))).map(withUrl).map((it) => (pubSet.has(it.folderId) ? { ...it, public: true } : it)),
         lockerPath,
         byCode: !!codePath,
         lockerSlug: lockerSlugOf(row),
@@ -533,8 +556,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     /^\/locker\/item\/([\w-]+)$/,
     async (ctx, [id]): Promise<LockerItemPage> => {
       // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
-      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      let it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      if (!it.share_no) {
+        await ensureShareNos(ctx.db, it.owner_sub).catch(() => undefined);
+        it = (await itemRow(ctx, id!)) ?? it;
+      }
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const codeP = it.share_no && row.visibility !== "link" ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
       // 誰看得到單一檔案（杜杜龍 2026-12-12）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
       // 或這個檔案被放進任何一份「我的清單」——清單裡的資料一律公開給拿到連結的人，訪客也看得到。
@@ -545,7 +573,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
-      return { item: await toItem(ctx.env, it), ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full };
+      const code = await codeP;
+      const item = await toItem(ctx.env, it);
+      return { item: code && item.shareNo ? { ...item, shareUrl: `/${code}/${item.shareNo}` } : item, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full };
     },
   ],
   [

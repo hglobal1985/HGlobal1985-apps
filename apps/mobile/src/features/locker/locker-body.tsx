@@ -28,7 +28,7 @@ import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, LockerTermsSheet, MembersSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
-import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
+import { bytesText, dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "terms" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
@@ -157,7 +157,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
   // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
   const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
-  const share = (it: LockerItem) => shareLink(it.name, itemHref(it.id), shareParts(it));
+  const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it));
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
     if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;
