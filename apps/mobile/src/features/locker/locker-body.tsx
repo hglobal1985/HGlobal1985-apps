@@ -1,6 +1,6 @@
 import { sizeText } from "@/features/format";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -68,8 +68,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     }
   };
   // 搜尋（杜杜龍 2026-12-12）：檔名、網址、文字內容、日期；範圍預設只搜這個儲存櫃，可切成全網站（會員的選擇存在伺服器，所有裝置同步）。
-  const [searching, setSearching] = useState(false);
+  // 搜尋框常駐在標題下方（杜杜龍 2026-12-12 選 B 款）：有打字＝正在搜尋。
   const [sq, setSq] = useState("");
+  const searching = sq.trim() !== "";
   const [scope, setScope] = useState<LockerSearchScope | null>(null);
   const [found, setFound] = useState<{ key: string; res: LockerSearch } | null>(null);
   const sKey = searching ? sq.trim() : "";
@@ -99,7 +100,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     setScope(x);
     api("PUT", "/locker/search-scope", { scope: x }).catch(() => undefined); // 訪客存不了：只在這個畫面記著
   };
-  const closeSearch = () => (setSearching(false), setSq(""), setFound(null));
+  const closeSearch = () => (setSq(""), setFound(null));
   const [step, setStep] = useState<UploadStep | null>(null);
   const [w, setW] = useState(0);
   const canEdit = !!data?.locker.can.edit;
@@ -169,41 +170,37 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const empty = !items.length && !(tab === "all" && folders.length);
   return (
     <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      {/* 標題：誰的儲存櫃、誰可以看；主人有設定鈕。
-          排版（杜杜龍 2026-12-12 截圖回報名稱被擠成「杜建龍的Lin…」）：名稱與說明自己佔滿一整列，四個圓鈕放在下一列靠右，手機上名稱不再被擠。 */}
-      <View style={{ gap: space.sm }}>
-        <View style={{ minWidth: 0 }}>
-          <AppText variant="headline" numberOfLines={2}>
-            {locker.ownerName}的{LOCKER_NAME}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊與白金以上領導人可看", canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : "", locker.centerLabel].filter(Boolean).join("・")}
-          </AppText>
-        </View>
+      {/* 上方區塊（杜杜龍 2026-12-12 選 B 款）：標題＋ⓘ（看使用規則）、右邊重新整理與設定兩顆小圓鈕；下一行小字（誰可以看・中心・已用容量）；
+          再下面一整列常駐搜尋框。這一塊連同目前位置、分類標籤，往下滑時永久釘在頂端（網頁 position: sticky）。 */}
+      <View style={[styles.sticky, { backgroundColor: c.background }]}>
+      <View style={{ gap: 2 }}>
         <View style={styles.head}>
-        <Pressable accessibilityRole="button" accessibilityLabel={searching ? "關閉搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: searching }} onPress={() => (searching ? closeSearch() : setSearching(true))} style={[styles.round, { backgroundColor: searching ? c.accent : c.accentSoft }]}>
-          <Icon name={searching ? "close" : "search-outline"} size={24} color={searching ? c.textOnAccent : c.accentText} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="查看使用規則" onPress={() => setSheet({ t: "terms" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
-          <Icon name="alert-circle-outline" size={24} color={c.accentText} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
-          <Icon name="refresh-outline" size={24} color={c.accentText} />
-        </Pressable>
-        {locker.can.manage ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
-            <Icon name="settings-outline" size={24} color={c.accentText} />
+          <Pressable accessibilityRole="button" accessibilityLabel="查看使用規則" onPress={() => setSheet({ t: "terms" })} style={styles.title}>
+            <AppText variant="headline" numberOfLines={2} style={{ flexShrink: 1 }}>
+              {locker.ownerName}的{LOCKER_NAME}
+            </AppText>
+            <Icon name="information-circle-outline" size={22} color={c.accentText} />
           </Pressable>
-        ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
+            <Icon name="refresh-outline" size={22} color={c.accentText} />
+          </Pressable>
+          {locker.can.manage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
+              <Icon name="settings-outline" size={22} color={c.accentText} />
+            </Pressable>
+          ) : null}
         </View>
+        <AppText variant="caption" tone="muted">
+          {[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊與白金以上可看", locker.centerLabel, canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : ""].filter(Boolean).join("・")}
+        </AppText>
       </View>
-      {/* 搜尋列＋範圍（預設只搜這個儲存櫃；切換後記住）。 */}
+      <AlbumSearchBar q={sq} setQ={setSq} noTag placeholder="搜尋檔名、文字、日期（例：12/11）" />
+      {/* 有打字才顯示搜尋範圍（預設只搜這個儲存櫃；切換後記住）與結果說明。 */}
       {searching ? (
         <View style={{ gap: space.sm }}>
-          <AlbumSearchBar q={sq} setQ={setSq} noTag placeholder="搜尋檔名、文字內容、日期（例：12/11）" />
           <SegmentTabs options={(["own", "all"] as const).map((k) => ({ key: k, label: LOCKER_SEARCH_SCOPE_LABEL[k] }))} value={scope ?? "own"} onChange={pickScope} />
           <AppText variant="caption" tone="muted">
-            {!sKey ? "輸入文字就會開始找；範圍會幫你記住，下次搜尋照這個範圍。" : hits === null ? "搜尋中…" : `找到 ${hits!.items.length} 個檔案${hits!.folders.length ? `、${hits!.folders.length} 個資料夾` : ""}${hits!.more ? "（只列最新的 200 個，請多打幾個字縮小範圍）" : ""}`}
+            {hits === null ? "搜尋中…" : `找到 ${hits!.items.length} 個檔案${hits!.folders.length ? `、${hits!.folders.length} 個資料夾` : ""}${hits!.more ? "（只列最新的 200 個，請多打幾個字縮小範圍）" : ""}`}
           </AppText>
         </View>
       ) : null}
@@ -220,6 +217,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </ScrollView>
       ) : null}
       <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
+      </View>
       {/* 這一層的資料夾：放在「全部」標籤裡面（杜杜龍 2026-12-12）。
           排列方式和其他分類（連結、檔案）完全一樣：直向清單列 `CompactRow`，不再用橫向可左右滑的一排（杜杜龍 2026-12-12 永久取消）。 */}
       {tab === "all" && folders.length ? (
@@ -361,8 +359,11 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
+  head: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, minHeight: minTouch },
   round: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
+  // 上方區塊往下滑時釘在頂端（杜杜龍 2026-12-12）；網頁用 sticky，手機原生版沒有 sticky，照常排列。
+  sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, bottom: 4, color: "#fff", fontWeight: "700" },
   pubBadge: { position: "absolute", left: 6, top: 4 },

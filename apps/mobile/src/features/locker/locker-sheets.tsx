@@ -254,10 +254,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, onClose
   return (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">儲存櫃設定</AppText>
-      <AppText variant="caption" tone="muted">
-        已使用 {bytesText(locker.bytes)}
-        {locker.quotaBytes ? `／上限 ${bytesText(locker.quotaBytes)}` : ""}
-      </AppText>
+      <UsageRing used={locker.bytes} quota={locker.quotaBytes} />
       <SheetScroll>
         <SheetRow leading={<Icon name="eye-outline" size={22} color={c.accent} />} title="誰可以看" subtitle="固定規則：你的團隊與白金以上領導人；單一檔案可另外公開給所有會員" onPress={() => onPick("terms")} />
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={`${locker.members?.length ?? 0} 位`} onPress={() => onPick("members")} />
@@ -267,5 +264,30 @@ export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, onClose
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
+  );
+}
+
+/**
+ * 容量圓環（杜杜龍 2026-12-12 選設計圖 C 款的圓環，放在儲存櫃設定面板最上面）：
+ * 綠色圓環＝已用比例，中間大字百分比＋「已用」，右邊已用／上限。沒有上限時只顯示已用多少。
+ */
+function UsageRing({ used, quota }: { used: number; quota?: number | null }) {
+  const { c } = useTheme();
+  const pct = quota ? Math.min(100, Math.round((used / quota) * 100)) : null;
+  const deg = ((pct ?? 0) / 100) * 360;
+  const ring = Platform.OS === "web" ? ({ backgroundImage: `conic-gradient(${c.accent} 0 ${deg}deg, ${c.surfaceMuted} ${deg}deg 360deg)` } as object) : { borderWidth: 9, borderColor: c.accent };
+  return (
+    <View accessible accessibilityLabel={`已用 ${bytesText(used)}${quota ? `，上限 ${bytesText(quota)}，約 ${pct}%` : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: space.lg, paddingVertical: space.sm }}>
+      <View style={[{ width: 84, height: 84, borderRadius: 42, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }, ring]}>
+        <View style={{ width: 66, height: 66, borderRadius: 33, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
+          <AppText style={{ fontSize: 20, lineHeight: 24, fontWeight: "800" }}>{pct === null ? "—" : `${pct}%`}</AppText>
+          <AppText variant="caption" tone="muted">已用</AppText>
+        </View>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="callout" style={{ fontWeight: "700" }}>已用 {bytesText(used)}</AppText>
+        <AppText variant="caption" tone="muted">{quota ? `上限 ${bytesText(quota)}・還剩 ${bytesText(Math.max(0, quota - used))}` : "沒有設定容量上限"}</AppText>
+      </View>
+    </View>
   );
 }
