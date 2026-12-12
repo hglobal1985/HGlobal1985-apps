@@ -1,8 +1,9 @@
 import { sizeText } from "@/features/format";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, resolveUrl, type LockerItemPage } from "@/api/client";
+import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { shareLink } from "@/lib/share";
@@ -27,6 +28,8 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
   const [zoom, setZoom] = useState(false);
   const [play, setPlay] = useState(false);
   const [addList, setAddList] = useState(false);
+  // 從留言通知進來（/f/編號?focus=留言）：那一則淡綠底並捲到畫面中間。
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const head = <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />;
   if (error && !data)
     return (
@@ -54,7 +57,8 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
             <Icon name={fileIcon(it)} size={64} color={c.accent} />
           </View>
         )}
-        <AppText variant="title">{it.name}</AppText>
+        {/* 檔案名稱和下面兩行灰色小字同一個字級、同一個顏色（杜杜龍 2026-12-12）。 */}
+        <AppText variant="callout" tone="muted">{it.name}</AppText>
         <AppText variant="callout" tone="muted">
           {[LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), durationText(it.durationSec), dateOnly(it.createdAt)].filter(Boolean).join("・")}
         </AppText>
@@ -73,6 +77,12 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
         </View>
         {it.kind === "image" || it.kind === "video" ? <Button variant="ghost" label="下載" icon="download-outline" onPress={() => openItemFile(it)} fullWidth /> : null}
       </Card>
+      {/* 檔案留言板（杜杜龍 2026-12-12 選款式一：檔案卡下面直接接留言板）：看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。 */}
+      <CommentBoard
+        courseId={`locker-${it.id}`}
+        focusId={typeof focus === "string" ? focus : undefined}
+        board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: data.can.edit ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
+      />
       {/* 進不了整個儲存櫃的人（只拿到這個檔案的連結）：按鈕保持顯示、灰色（杜杜龍 2026-12-11）。 */}
       <Button variant="secondary" label={`看${data.ownerName}的其他檔案`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
       {data.canOpenLocker ? null : (

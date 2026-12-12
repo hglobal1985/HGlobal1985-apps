@@ -55,13 +55,14 @@ export async function findMentions(db: D1Database, body: string): Promise<string
  * 留言通知：被 @ 標記、已綁定會員的分享者，以及被回覆的那則留言的作者（同一個人只通知一次，不通知自己）。
  * 只通知「新增」的標記（編輯時舊的已通知過）。連結＝完整留言板並強調這一則。
  */
-export async function commentNotices(db: D1Database, s: { sub: string; name: string; guest?: boolean }, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null }): Promise<D1PreparedStatement[]> {
+export async function commentNotices(db: D1Database, s: { sub: string; name: string; guest?: boolean }, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null; /** 別的留言板（Line儲存櫃檔案頁）：通知連結與標題。 */ link?: string; title?: string; /** 已通知的人（呼叫端拿來避免重複通知）。 */ done?: Set<string> }): Promise<D1PreparedStatement[]> {
   const fresh = o.mentions.filter((n) => !(o.before ?? []).includes(n));
-  const course = await db.prepare("SELECT title FROM courses WHERE id = ?").bind(o.courseId).first<{ title: string }>();
-  const link = `/comments/${o.courseId}?focus=${o.commentId}`;
+  const course = o.title === undefined ? await db.prepare("SELECT title FROM courses WHERE id = ?").bind(o.courseId).first<{ title: string }>() : { title: o.title };
+  const link = o.link ?? `/comments/${o.courseId}?focus=${o.commentId}`;
   const snippet = `${course?.title ?? "課程"}：${o.body.replace(/\s+/g, " ").slice(0, 80)}`;
   const who = s.guest ? `${s.name}（訪客）` : s.name;
-  const done = new Set<string>([s.sub]);
+  const done = o.done ?? new Set<string>();
+  done.add(s.sub);
   const out: D1PreparedStatement[] = [];
   if (fresh.length) {
     const want = new Set(fresh.map(nameKey));
@@ -73,7 +74,10 @@ export async function commentNotices(db: D1Database, s: { sub: string; name: str
     }
   }
   // 被回覆的是訪客：訪客沒有通知頁，不通知。
-  if (o.replyTo && !done.has(o.replyTo) && !isGuestSub(o.replyTo)) out.push(notify(db, { sub: o.replyTo }, "comment", `${who} 回覆了你的留言`, snippet, link));
+  if (o.replyTo && !done.has(o.replyTo) && !isGuestSub(o.replyTo)) {
+    done.add(o.replyTo);
+    out.push(notify(db, { sub: o.replyTo }, "comment", `${who} 回覆了你的留言`, snippet, link));
+  }
   return out;
 }
 

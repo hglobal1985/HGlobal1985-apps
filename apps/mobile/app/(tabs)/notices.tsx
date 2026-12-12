@@ -36,6 +36,7 @@ const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
   system: "notifications-outline",
   task: "checkbox-outline",
   comment: "chatbubbles-outline",
+  locker_comment: "file-tray-full-outline",
 };
 
 /**

@@ -135,6 +135,22 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): P
 export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Promise<Access> {
   return (await accessMany(ctx, [row], linkToken)).get(row.owner_sub)!;
 }
+/**
+ * 誰看得到單一檔案（杜杜龍 2026-12-12；檔案頁與檔案留言板共用）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
+ * 這個檔案被放進任何一份「我的清單」（清單裡的資料一律公開給拿到連結的人，訪客也看得到）；
+ * 完全公開（訪客也能看）：這個檔案或它所在的資料夾設成 2。看不到就擋下（403）。full＝能進整個儲存櫃。
+ */
+export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "public">, linkToken = ""): Promise<{ access: Access; full: boolean }> {
+  const access = await lockerAccess(ctx, row, linkToken);
+  const full = access.view && !access.publicOnly;
+  if (full) return { access, full };
+  if (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first()) return { access, full };
+  const fold = await foldersOf(ctx.db, it.owner_sub);
+  const isPublic = !!it.public || publicFolderIds(fold).has(it.folder_id);
+  const everyone = it.public === 2 || publicFolderIds(fold, 2).has(it.folder_id);
+  if (!everyone && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
+  return { access, full };
+}
 /** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
 export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row: LockerRow; access: Access; s: Session }> {
   const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");

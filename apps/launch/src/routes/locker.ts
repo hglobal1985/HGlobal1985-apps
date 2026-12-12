@@ -3,7 +3,7 @@ import { LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, 
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
@@ -564,16 +564,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       }
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const codeP = it.share_code ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
-      const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
-      // 誰看得到單一檔案（杜杜龍 2026-12-12）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
-      // 或這個檔案被放進任何一份「我的清單」——清單裡的資料一律公開給拿到連結的人，訪客也看得到。
-      const full = access.view && !access.publicOnly;
-      const inList = full ? true : !!(await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first());
-      const fold = full || inList ? [] : await foldersOf(ctx.db, it.owner_sub);
-      const isPublic = full || inList ? true : !!it.public || publicFolderIds(fold).has(it.folder_id);
-      // 完全公開（訪客也能看；杜杜龍 2026-12-12）：這個檔案或它所在的資料夾設成 2，沒登入也能看。
-      const everyone = !full && !inList && (it.public === 2 || publicFolderIds(fold, 2).has(it.folder_id));
-      if (!full && !inList && !everyone && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
+      const { access, full } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
