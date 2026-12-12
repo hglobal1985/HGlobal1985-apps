@@ -25,7 +25,7 @@ import { VideoViewer } from "@/ui/video-viewer";
 import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, VisibilitySheet } from "./locker-sheets";
-import { compressLockerVideo, lockerCompressSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
+import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
@@ -116,16 +116,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const gap = 4;
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
   const share = (it: LockerItem) => shareLink(it.name, itemHref(it.id));
-  const compress = async (it: LockerItem) => {
-    if (!(await confirmSheet({ title: "壓縮這支影片？", message: `會在這個瀏覽器裡依後台設定的規格（最高 ${config.app.lockerVideoMaxHeight}p）重新壓縮，時間大約等於影片長度，過程中請不要離開這一頁。壓完比原檔小才會換掉。`, confirmLabel: "開始壓縮" }))) return;
-    try {
-      const r = await compressLockerVideo(it, { maxHeight: config.app.lockerVideoMaxHeight, kbps: config.app.lockerVideoKbps, fps: config.app.lockerVideoFps }, setStep);
-      flashText(r === "done" ? "已壓縮完成" : "這支影片已經夠小，維持原檔");
-    } catch (e) {
-      flashText((e as Error).message);
-    }
-    reloadRef.current();
-  };
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
     if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;
@@ -209,7 +199,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                     <Icon name="play-circle" size={Math.min(44, Math.round(tile * 0.4))} color="#fff" />
                   </View>
                   <AppText variant="caption" style={[styles.badge, THUMB_TEXT_FX]}>
-                    {[durationText(it.durationSec), it.needCompress && canEdit ? "未壓縮" : ""].filter(Boolean).join("・")}
+                    {durationText(it.durationSec)}
                   </AppText>
                 </>
               ) : null}
@@ -245,7 +235,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </Card>
       ) : null}
 
-      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} canCompress={lockerCompressSupported()} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} onCompress={() => void compress(menu)} /> : null}
+      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
       {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}

@@ -42,8 +42,6 @@ export type LockerItem = {
   width: number;
   height: number;
   durationSec: number;
-  /** 影片還沒依後台規格壓縮（LINE 傳來的原檔；有編輯權的人用瀏覽器打開時可以壓）。 */
-  needCompress?: boolean;
   source: "line" | "upload";
   by: string;
   createdAt: string;
@@ -97,7 +95,7 @@ export type LockerMine = {
 };
 
 /** 後台：每位會員的空間統計。 */
-export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; pendingVideos: number; members: number; lineBound: boolean; lastAt: string | null };
+export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null };
 export type LockerStats = { configured: boolean; rows: LockerStatRow[]; totalBytes: number; inbox: { pending: number; fail: number } };
 
 /** 檔名／類型 → 四種內容之一（不是照片也不是影片的全部算檔案）。 */

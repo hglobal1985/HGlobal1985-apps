@@ -30,8 +30,8 @@ const run = async (job: () => Promise<unknown>, done: () => void, okText?: strin
 };
 const origin = () => (Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : "https://learn.hglobal1985.com");
 
-/** 單一檔案的選單：開啟、分享連結、加入清單、下載；有編輯權的人另外有重新命名、搬資料夾、壓縮影片、刪除。 */
-export function ItemMenuSheet({ item, canEdit, canCompress, onClose, onOpen, onChanged, onRename, onMove, onCompress }: { item: LockerItem; canEdit: boolean; canCompress: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; onCompress: () => void }) {
+/** 單一檔案的選單：開啟、分享連結、加入清單、下載；有編輯權的人另外有重新命名、搬資料夾、刪除。 */
+export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
   const { c } = useTheme();
   const [addList, setAddList] = useState(false);
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
@@ -57,8 +57,6 @@ export function ItemMenuSheet({ item, canEdit, canCompress, onClose, onOpen, onC
         {item.kind === "image" || item.kind === "video" ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
         {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
-        {/* 不能用的功能保持顯示、灰色（杜杜龍 2026-12-11）：這個瀏覽器不能壓影片時說明原因。 */}
-        {canEdit && item.needCompress ? <SheetRow leading={lead("contract-outline")} title="壓縮影片" subtitle={canCompress ? "依後台設定的影片規格壓縮，省空間" : "這個瀏覽器不支援，請用電腦或手機的 Chrome"} disabled={!canCompress} chevron={false} onPress={() => (onClose(), afterSheetClose(onCompress))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />

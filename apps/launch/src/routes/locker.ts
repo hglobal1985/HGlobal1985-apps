@@ -495,34 +495,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
-    "PUT",
-    /^\/locker\/items\/([\w-]+)\/replace$/,
-    async (ctx, [id]) => {
-      // 影片壓縮完成：用壓好的檔案換掉原檔（有編輯權的人在瀏覽器壓的）。skip=1＝這支不用壓（已經夠小），只把「待壓縮」標記拿掉。
-      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      await requireLockerEdit(ctx, it.owner_sub);
-      if (it.kind !== "video" || !it.r2_key) fail(400, "invalid_request", "只有影片可以壓縮");
-      const q = ctx.url.searchParams;
-      if (q.get("skip") === "1") {
-        await ctx.db.prepare("UPDATE locker_items SET compress = 'done' WHERE id = ?").bind(it.id).run();
-        return { ok: true };
-      }
-      const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
-      // 類型由網址帶（網頁上傳的標頭固定是 application/octet-stream）；video/mp4;codecs=… 只取前面。
-      const type = (q.get("type") || ctx.req.headers.get("content-type") || "").split(";")[0]!.trim().toLowerCase();
-      if (!/^video\/(mp4|webm)$/.test(type)) fail(400, "invalid_request", "壓縮後的影片要是 MP4 或 WebM");
-      const data = await ctx.req.arrayBuffer();
-      if (!data.byteLength) fail(400, "invalid_request", "沒有檔案內容");
-      const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
-      const thumbBytes = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
-      const key = `${it.r2_key!.replace(/\.[^./]+$/, "")}.c.${type === "video/webm" ? "webm" : "mp4"}`;
-      await bucket.put(key, data, { httpMetadata: { contentType: type } });
-      await ctx.db.prepare("UPDATE locker_items SET r2_key = ?, mime = ?, bytes = ?, width = CASE WHEN ?4 > 0 THEN ?4 ELSE width END, height = CASE WHEN ?5 > 0 THEN ?5 ELSE height END, duration_sec = CASE WHEN ?6 > 0 THEN ?6 ELSE duration_sec END, compress = 'done', name = ?7 WHERE id = ?8").bind(key, type, data.byteLength + thumbBytes, num("w"), num("h"), num("dur"), it.name.replace(/\.[A-Za-z0-9]{2,5}$/, type === "video/webm" ? ".webm" : ".mp4"), it.id).run();
-      if (key !== it.r2_key) await bucket.delete(it.r2_key!).catch(() => undefined);
-      return { ok: true };
-    },
-  ],
-  [
     "GET",
     /^\/locker\/raw$/,
     async (ctx) => {
@@ -586,7 +558,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           bytes: mineItems.reduce((n, x) => n + x.b, 0),
           saved: mineItems.reduce((n, x) => n + x.saved, 0),
           counts,
-          pendingVideos: mineItems.reduce((n, x) => n + (x.pend ?? 0), 0),
           members: mem.get(l.owner_sub) ?? 0,
           lineBound: bound.has(l.owner_sub),
           lastAt: mineItems.reduce<string | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null),

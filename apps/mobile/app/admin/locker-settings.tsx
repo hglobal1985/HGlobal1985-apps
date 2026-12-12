@@ -61,14 +61,6 @@ export default function LockerSettingsScreen() {
           <NoticeBox text="會員把照片下載回手機時拿到的就是這個格式。AVIF 最省空間，但部分舊手機、舊軟體打不開；如果常有人要把照片存回手機相簿，建議改用 JPEG。" />
         </Card>
       </Section>
-      <Section title="影片">
-        <Card>
-          <NoticeBox text="LINE 傳來的影片，LINE 自己已經壓過一次，伺服器先照原檔存。儲存櫃的主人或共同協作者用瀏覽器打開儲存櫃時，可以對「未壓縮」的影片按「壓縮影片」，依這裡的規格在瀏覽器內重新壓縮（時間約等於影片長度），壓完比原檔小才會換掉。" />
-          <Chips title="影片畫面高度（最高）" value={String(v.lockerVideoMaxHeight)} onChange={(k) => set({ lockerVideoMaxHeight: Number(k) })} options={[{ key: "480", label: "480p" }, { key: "720", label: "720p" }, { key: "1080", label: "1080p" }]} />
-          <Stepper label="影片位元率" hint="數字越大畫質越好、檔案越大（預設 2500）" value={v.lockerVideoKbps} min={500} max={8000} step={100} unit="kbps" onChange={(n) => set({ lockerVideoKbps: n })} />
-          <Stepper label="影片每秒格數" hint="30 最順，24 較省空間（預設 30）" value={v.lockerVideoFps} min={15} max={60} step={5} unit="fps" onChange={(n) => set({ lockerVideoFps: n })} />
-        </Card>
-      </Section>
       <Section title="容量上限">
         <Card>
           <Stepper label="單一檔案上限" hint="超過的檔案不會存（LINE 傳來的會標成失敗）。預設 200MB" value={v.lockerFileMaxMb} min={10} max={1000} step={10} unit="MB" onChange={(n) => set({ lockerFileMaxMb: n })} />

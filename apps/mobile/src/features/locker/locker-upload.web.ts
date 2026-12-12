@@ -1,5 +1,4 @@
-import { api, apiUpload, resolveUrl } from "@/api/client";
-import { compressVideo, videoCompressSupported } from "@/features/uploads/video-compress";
+import { api, apiUpload } from "@/api/client";
 
 /**
  * Line儲存櫃在網頁上直接上傳（杜杜龍 2026-12-11）：照片交給伺服器依「Line儲存櫃專屬設定」壓縮；
@@ -86,29 +85,4 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
   }
   onStep(null);
   return { ok, errors };
-}
-
-export const lockerCompressSupported = () => videoCompressSupported();
-
-/** 把一支「待壓縮」的影片下載回瀏覽器、依規格重新錄製、換掉原檔。壓完沒有比較小就保留原檔（只把標記拿掉）。 */
-export async function compressLockerVideo(item: { id: string; url: string; name: string; bytes: number }, spec: { maxHeight: number; kbps: number; fps: number }, onStep: (s: UploadStep | null) => void): Promise<"done" | "skipped"> {
-  try {
-    onStep({ label: "下載影片中…", pct: null });
-    const res = await fetch(resolveUrl(item.url));
-    if (!res.ok) throw Error("讀不到這支影片");
-    const blob = await res.blob();
-    const file = new File([blob], item.name, { type: blob.type || "video/mp4" });
-    onStep({ label: "壓縮影片中（時間約等於影片長度，請不要離開這一頁）", pct: 0 });
-    const r = await compressVideo(file, { ...spec, maxMb: 100000, maxSec: 100000 }, (p) => onStep({ label: "壓縮影片中（時間約等於影片長度，請不要離開這一頁）", pct: p }));
-    if (r.blob.size >= blob.size * 0.95 || r.blob.size > REQUEST_MAX_MB * 1024 * 1024) {
-      await api("PUT", `/locker/items/${item.id}/replace?skip=1`);
-      return "skipped";
-    }
-    onStep({ label: "上傳壓縮後的影片", pct: 0 });
-    await apiUpload("PUT", `/locker/items/${item.id}/replace?w=${r.width}&h=${r.height}&dur=${Math.round(r.durationSec)}&type=${encodeURIComponent(r.type.split(";")[0]!)}`, r.blob, (p) => onStep({ label: "上傳壓縮後的影片", pct: p }));
-    if (r.poster) await api("PUT", `/locker/items/${item.id}/thumb`, r.poster).catch(() => undefined);
-    return "done";
-  } finally {
-    onStep(null);
-  }
 }

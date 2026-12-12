@@ -76,7 +76,6 @@ export default function LockerStatsScreen() {
           </AppText>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
             {r.lineBound ? null : <Pill label="還沒綁定 LINE" tone="warning" />}
-            {r.pendingVideos ? <Pill label={`${r.pendingVideos} 支影片還沒壓縮`} tone="warning" /> : null}
             {r.members ? <Pill label={`協作者 ${r.members} 位`} /> : null}
           </View>
         </Pressable>
