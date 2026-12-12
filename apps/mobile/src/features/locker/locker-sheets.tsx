@@ -154,7 +154,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         {item.name}
       </AppText>
       <AppText variant="caption" tone="muted">
-        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
+        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : item.source === "wechat" ? "從微信傳入" : ""].filter(Boolean).join("・")}
       </AppText>
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
@@ -276,7 +276,7 @@ export function MembersSheet({ locker, onClose, onChanged }: { locker: LockerInf
 }
 
 /** 儲存櫃設定選單（主人／超級管理員）：瀏覽權限、共同協作者、分享儲存櫃。 */
-export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "terms" | "members" | "url") => void }) {
+export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, wechats, onUnbindWechat, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; wechats?: string[]; onUnbindWechat?: () => void; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "terms" | "members" | "url") => void }) {
   const { c } = useTheme();
   const share = () => void shareLink(`${locker.ownerName}的${LOCKER_NAME}`, lockerHref(locker.ownerSub, undefined, path, byCode)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
   return (
@@ -288,6 +288,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, onUnbind, onClose
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={`${locker.members?.length ?? 0} 位`} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="share-outline" size={22} color={c.accent} />} title="分享我的儲存櫃" subtitle="拿到連結的人要登入，而且符合瀏覽規則才看得到" chevron={false} onPress={share} />
         {lines ? <SheetRow leading={<Icon name="chatbubble-ellipses-outline" size={22} color={c.danger} />} title="解除 LINE 綁定" subtitle={`已綁定：${lines.join("、")}`} chevron={false} onPress={() => (onClose(), onUnbind?.())} /> : null}
+        {wechats ? <SheetRow leading={<Icon name="chatbubbles-outline" size={22} color={c.danger} />} title="解除微信綁定" subtitle={`已綁定：${wechats.join("、")}`} chevron={false} onPress={() => (onClose(), onUnbindWechat?.())} /> : null}
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!path || byCode} onPress={() => onPick("url")} />
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />

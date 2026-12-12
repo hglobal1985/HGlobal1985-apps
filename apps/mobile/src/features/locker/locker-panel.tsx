@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
-import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
+import { api, LOCKER_NAME, LOCKER_NAME_WECHAT, type LockerMine } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { QrCode } from "@/features/invite-button";
 import { useApi, useSession } from "@/state/session";
@@ -34,10 +34,11 @@ export function LockerPanel() {
   const requests = data?.bindRequests ?? [];
   // 還沒綁定：每 4 秒看一次有沒有新的綁定申請（傳完會員編號，這裡幾秒內就跳出「是我」確認）。
   useEffect(() => {
-    if (!data || linked || !data.configured || !(data.eligible || data.collab.length)) return;
+    const wxWait = !!data?.wechat && !data.wechat.binds.length;
+    if (!data || !(data.eligible || data.collab.length) || !((!linked && data.configured) || wxWait)) return;
     const t = setInterval(reload, 4000);
     return () => clearInterval(t);
-  }, [!!data, linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!data, linked, data?.wechat?.binds.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(code);
@@ -74,6 +75,12 @@ export function LockerPanel() {
     if (!(await confirmSheet({ title: "解除 LINE 綁定？", message: "解除後，用 LINE 傳的東西不會再存進儲存櫃（已經存好的檔案不受影響）。之後可以再綁定。", confirmLabel: "解除綁定", danger: true }))) return;
     await act(() => api("DELETE", "/line/bind"), "已解除綁定");
   };
+  const unbindWechat = async () => {
+    if (!(await confirmSheet({ title: "解除微信綁定？", message: "解除後，用微信傳的東西不會再存進儲存櫃（已經存好的檔案不受影響）。之後可以再綁定。", confirmLabel: "解除綁定", danger: true }))) return;
+    await act(() => api("DELETE", "/wechat/bind"), "已解除微信綁定");
+  };
+  const wx = data.wechat;
+  const wxBound = !!wx && wx.binds.length > 0;
   const target = data.target || member.sub;
   // 第一次使用：先確認（或填寫）會員編號，儲存櫃網址要用它（杜杜龍 2026-12-12）。確認前不顯示其他內容。
   if (data.locker && data.codeOk === false) return <LockerNumberGate onDone={reload} />;
@@ -153,16 +160,17 @@ export function LockerPanel() {
         </Card>
         )
       )}
+      {/* 微信綁定（杜杜龍 2026-12-12；只有微信收件名單上的人看得到）：順序和 LINE 一樣，綁好就隱藏。 */}
+      {wx && !wxBound && (data.eligible || data.collab.length) ? <WechatBindCard qrUrl={wx.qrUrl} configured={wx.configured} code={code} hasRequest={requests.some((q) => q.chat === "wechat")} onCopy={() => void copyCode()} /> : null}
       {choices.length > 1 ? <SegmentTabs options={choices} value={owner} onChange={setOwner} /> : null}
-      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
+      {owner ? <LockerBody key={owner} title={wx ? `我的${LOCKER_NAME_WECHAT}` : undefined} wechats={wxBound ? wx!.binds.map((b) => b.name || "微信帳號") : undefined} onUnbindWechat={wxBound ? () => void unbindWechat() : undefined} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
     </View>
   );
 }
 
 /** 綁定步驟進度條：三個圓圈＋連線，目前這一步亮綠色、之前的打勾。 */
-function BindSteps({ step }: { step: number }) {
+function BindSteps({ step, labels = ["加好友", "傳會員編號", "按「是我」"] }: { step: number; labels?: string[] }) {
   const { c } = useTheme();
-  const labels = ["加好友", "傳會員編號", "按「是我」"];
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
       {labels.map((l, i) => {
@@ -204,6 +212,45 @@ function BindRequestCard({ chatName, app, busy, onDecide }: { chatName: string; 
           <Button label="是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
         </View>
       </View>
+    </Card>
+  );
+}
+
+/**
+ * 綁定微信（杜杜龍 2026-12-12：順序和 LINE 一樣）：①掃 QR 碼加好友 ②傳會員編號 ③回到這裡按「是我」。
+ * 微信沒有「打開聊天室並填好文字」的網址，所以只有「複製」。手機上自己的螢幕掃不到，要先截圖再用「掃一掃」選相簿。
+ */
+function WechatBindCard({ qrUrl, configured, code, hasRequest, onCopy }: { qrUrl: string | null; configured: boolean; code: string; hasRequest: boolean; onCopy: () => void }) {
+  return (
+    <Card>
+      <AppText variant="headline">綁定微信（只要一次）</AppText>
+      <BindSteps step={hasRequest ? 3 : 2} labels={["加微信好友", "傳會員編號", "按「是我」"]} />
+      {!configured ? <NoticeBox tone="warning" text="微信帳號還在設定中，暫時收不到微信傳來的檔案。" /> : null}
+      <AppText variant="callout" style={{ fontWeight: "700" }}>① 用微信掃 QR 碼加好友</AppText>
+      {qrUrl ? (
+        <View style={{ alignItems: "center", gap: space.xs }}>
+          <QrCode value={qrUrl} size={170} />
+          <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>
+            用另一支手機的微信「掃一掃」掃描；只有這支手機的話，先截圖，再到微信「掃一掃」右上角選相簿裡的這張圖。
+          </AppText>
+        </View>
+      ) : (
+        <NoticeBox text="暫時拿不到微信 QR 碼，請向杜杜龍索取測試號的 QR 碼。" />
+      )}
+      <AppText variant="callout" style={{ fontWeight: "700" }}>② 把你的會員編號傳給微信帳號</AppText>
+      {code ? (
+        <>
+          <AppText selectable style={{ fontSize: 34, lineHeight: 44, fontWeight: "800", letterSpacing: 2, textAlign: "center" }}>
+            {code}
+          </AppText>
+          <Button variant="secondary" label="複製會員編號" icon="copy-outline" onPress={onCopy} fullWidth />
+          <AppText variant="caption" tone="muted">微信不能自動填好文字，請複製後到微信聊天室貼上送出。</AppText>
+        </>
+      ) : (
+        <NoticeBox tone="warning" text="會員中心還沒有你的會員編號，請先到「我 › 會員資料」填寫會員編號，再回來綁定。" />
+      )}
+      <AppText variant="callout" style={{ fontWeight: "700" }}>③ 回到這裡按「是我」</AppText>
+      <AppText variant="caption" tone="muted">傳送後幾秒內，這裡會跳出確認；按「是我」就完成。</AppText>
     </Card>
   );
 }

@@ -199,3 +199,13 @@
 - 認得的寫法：`TW9475831`、`tw 9475831`、只打數字 `9475831`（到 TW、CN、HK、MO、MY、SG 找；好幾國都有就請他加國碼）、全形數字、`TW9475831-1`。夫妻共用編號沒寫 -1／-2 會回覆請他加上（順序同網址：依會員代號排序）。已綁定同一人再傳＝回「已經綁定好了」。同一個聊天帳號只留最新一筆申請，同一位會員最多 5 筆。
 - 「我 › 儲存櫃」：還沒綁定時三步驟＝①加好友 ②傳會員編號（大字顯示＋「複製」「傳到 LINE」，LINE 訊息框預先填好編號）③回到這裡按「是我」；畫面每 4 秒檢查。有申請時最上面跳出綠框確認卡（「不是我」紅框在左、「是我」在右）。會員中心查不到編號＝提示先到會員資料填寫。
 - LINE 回覆：還沒綁定的人一律說明「傳會員編號→到行動大學按是我」，綁定連結保留成備用方式。只用免費回覆訊息。規則頁文字已同步（`locker-rules.ts`）。測試：`tests/line-locker.test.ts`。
+
+## 微信（LINE微信儲存櫃，杜杜龍 2026-12-12；第一階段測試號封測）
+- **只開放給微信收件名單上的會員**（`locker_wechat_members`，migration 0237；「設定 › Line儲存櫃設定 › 微信收件名單」用選會員面板加人、移除，馬上生效；`GET /admin/locker/wechat`、`POST /admin/locker/wechat/members`、`DELETE /admin/locker/wechat/members/:sub`，已登記 `PERM_PAGES`）。第一階段名單＝杜杜龍、王儷凱。
+- **改名只限名單上的人**（杜杜龍：只有被授權的人名稱才改）：`/locker/mine` 對名單上的人多回 `wechat`；有它＝「我」頁格子、自己的儲存櫃標題用 `LOCKER_NAME_WECHAT`「LINE微信儲存櫃」。其他人、檔案與相簿的相簿名、設定頁照舊「Line儲存櫃」（杜杜龍同意設定頁先不改）。
+- **和 LINE 共用一切**：同一個儲存櫃、收件匣 `line_inbox`、綁定表 `line_binds`、綁定申請；微信帳號一律寫 `wx:openid`、訊息編號 `wx:MsgId`；`line_inbox.media_ref` 存 `{"m":media_id,"p":PicUrl}`。存檔來源 `source = 'wechat'`（檔案資訊顯示「從微信傳入」，檔名前綴「微信照片／微信影片／微信語音」），海報辨識也包含微信照片。`/locker/mine` 的 `lines` 只列 LINE；`DELETE /line/bind` 只解 LINE、`DELETE /wechat/bind` 只解微信（⚙ 選單分兩列）。
+- **程式**：`src/wechat.ts`（簽章驗證、XML、連線憑證存 `wechat_state` 重複用、客服訊息、下載、QR 碼、收訊處理）；收件匣存檔共用 `line.ts` 的 `processLineInbox`／`storeOne`（依 `wx:` 分流下載）與 `reportBatch`（同一批只回一次）。網址：`GET/POST /api/v2/wechat/webhook`（GET＝測試號頁面按提交時的驗證，回 echostr）。金鑰 `WECHAT_APPID`（一般變數）、`WECHAT_SECRET`、`WECHAT_TOKEN`（機密）由杜杜龍在 Cloudflare 後台設定。
+- **回覆方式**：微信要 5 秒內回應。綁定說明、聊天說明（`這個微信是機器人…`）、不支援的訊息＝收到當下被動回覆；要存的內容回 `success`，背景存好後用**客服訊息**回報結果（對方 48 小時內傳過訊息才能傳、免費；錯誤代碼前綴 `WX-`）。按「是我」綁定後也用客服訊息告知「綁定完成」。微信重送同一則（MsgId 相同）只處理一次。
+- **下載**：照片先用 PicUrl（不算每日次數），失敗再用 `media/get`；影片 `media/get` 回影片網址再下載；語音是 AMR 格式（瀏覽器可能不能直接播）。微信的檔案 3 天後失效（40007＝E02）；每日次數用完（45009）留給排程隔天再試。沒有影片預覽圖（省下載次數）。
+- **綁定**：和 LINE 同一套（傳會員編號＋「是我」），`bindRequestReply` 多了 `refuse`：不在名單上的會員傳編號會被告知「只開放給受邀試用的會員」。「我 › 儲存櫃」的微信綁定卡：①QR 碼（`qrcode/create` 永久 QR，存 30 天；手機要截圖再用「掃一掃」選相簿）②大字會員編號＋「複製會員編號」（微信沒有預填文字的網址）③按「是我」。
+- 測試：`tests/line-locker.test.ts` 的「微信儲存櫃」。規則頁（`locker-rules.ts`）有「微信（測試號封測）」段落。
