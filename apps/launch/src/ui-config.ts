@@ -221,6 +221,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     lockerVideoFps: num(r.lockerVideoFps, d.lockerVideoFps, 15, 60),
     lockerFileMaxMb: num(r.lockerFileMaxMb, d.lockerFileMaxMb, 1, 1000),
     lockerQuotaGb: num(r.lockerQuotaGb, d.lockerQuotaGb, 0, 1000),
+    lockerTiers: Array.isArray(r.lockerTiers) ? (r.lockerTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; gb?: unknown }) : {})).filter((x): x is { rank: string; gb: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.gb === "number" && Number.isFinite(x.gb) && x.gb >= 0 && x.gb <= 100000).map((x) => ({ rank: x.rank, gb: Math.round(x.gb * 10) / 10 })).slice(0, 12) : d.lockerTiers,
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
     payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),

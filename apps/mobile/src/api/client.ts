@@ -4,7 +4,7 @@ import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launc
 export { classifyLink, parseHttpsUrl } from "../../../launch/src/links";
 export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDDEN_CENTER_TABS, HQ_TRAFFIC_TAB, centerTabsFor, normalizeCenterTabs } from "../../../launch/src/contract";
 export { SYNC_DAY_OPTIONS, syncDaysLabel } from "../../../launch/src/contract";
-export { isLockerAudio, LOCKER_AUDIO_LABEL } from "../../../launch/src/contract";
+export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
 export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";

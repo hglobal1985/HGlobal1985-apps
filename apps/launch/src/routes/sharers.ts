@@ -167,7 +167,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const bookcase = (await bookcaseP)?.number ?? null;
       // Line儲存櫃入口（杜杜龍 2026-12-12）：這位會員有儲存櫃、而且不是「只有自己看」才給網址路徑（TW9475831/LINE）；進去後能不能看仍由儲存櫃的瀏覽權限決定。
       const lockerRow0 = await lockerRow0P;
-      const lockerPath = sub && lockerRow0 && (lockerRow0.visibility !== "private" || me?.sub === sub) ? ((await lockerCodeP) ?? `locker/${sub}`) : null;
+      const lockerPath = sub && lockerRow0 && me ? ((await lockerCodeP) ?? `locker/${sub}`) : null; // 登入會員才有入口（杜杜龍 2026-12-12：訪客看不到儲存櫃）；進去後看得到多少由固定規則決定
       const info = (await infoP)?.get(nameKey(name));
       // 頭像資訊卡第二行（杜杜龍 2026-12-07）：年資（加入日期）・會員編號（公開網址代碼去掉國碼）・中心；讀不到的就不顯示，只放記憶體不保存。
       // 會員編號只顯示會員自己輸入的（number_own＝1，本人用行動大學時記下）；系統自動產生的、還不知道的都不顯示（杜杜龍 2026-12-10）。

@@ -11,6 +11,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, ErrorView, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
+import { LockerTermsText } from "./locker-sheets";
 import { LockerNumberGate } from "./locker-number-gate";
 import { openExternal } from "./locker-util";
 
@@ -88,6 +89,16 @@ export function LockerPanel() {
   const target = data.target || member.sub;
   // 第一次使用：先確認（或填寫）會員編號，儲存櫃網址要用它（杜杜龍 2026-12-12）。確認前不顯示其他內容。
   if (data.locker && data.codeOk === false) return <LockerNumberGate onDone={reload} />;
+  // 第一次使用（或規則改版後）：先看使用規則，按「我已了解」才進儲存櫃（杜杜龍 2026-12-12）。之後按標題旁的驚嘆號隨時可以再看。
+  if ((data.locker || data.collab.length) && data.termsOk === false)
+    return (
+      <Card style={{ gap: space.md }}>
+        <AppText variant="headline">{LOCKER_NAME}使用規則</AppText>
+        <AppText variant="caption" tone="muted">第一次使用請先看過下面的規則；之後按儲存櫃標題旁的驚嘆號，隨時可以再看。</AppText>
+        <LockerTermsText />
+        <Button label="我已了解，開始使用" onPress={() => void act(() => api("POST", "/locker/terms"), "歡迎使用")} fullWidth />
+      </Card>
+    );
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}

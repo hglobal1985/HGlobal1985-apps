@@ -68,7 +68,9 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   assert.deepEqual(await resolve("recipe"), { kind: "group", group: "recipe", folderId: null });
   assert.deepEqual(await resolve("edm/台北中心"), { kind: "folder", group: "edm", folderId: edm.folders[0]!.id });
   assert.deepEqual(await resolve("年會-花絮", admin), { kind: "folder", group: null, folderId: custom.id });
-  assert.deepEqual(await resolve("line儲存櫃/測試學員/12月-會議"), { kind: "locker", group: null, folderId: "locker:demo-student", owner: "demo-student", lockerFolderId: f1, listed: true });
+  assert.deepEqual(await resolve("line儲存櫃/測試學員/12月-會議", student), { kind: "locker", group: null, folderId: "locker:demo-student", owner: "demo-student", lockerFolderId: f1, listed: true });
+  // 訪客看不到儲存櫃（杜杜龍 2026-12-12 固定瀏覽規則）：網址仍找得到位置，但不在他的清單裡，進去會被擋
+  assert.equal((await resolve("line儲存櫃/測試學員/12月-會議")).listed, false);
   assert.equal((await resolve("沒有這個")).kind, "none");
 
   // 儲存櫃畫面帶出每一層的網址
@@ -109,10 +111,12 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   assert.equal((await lockerSlug({ folderId: f2, slug: "DEC" })).status, 409, "同一層資料夾不能撞名");
   assert.equal((await lockerSlug({ slug: "" })).data.slug, "測試學員", "空白＝改回姓名");
 
-  // 不公開的儲存櫃：不列在總覽，但網址還是找得到是誰的（能不能看由儲存櫃自己判斷）
-  await call("PUT", "/locker/settings", { token: student, body: { owner: "demo-student", visibility: "private" } });
+  // 沒有公開內容的儲存櫃：不列在別人（不到白金）的總覽，但網址還是找得到是誰的；進去只看得到公開的（這裡一個都沒有）
   const hidden = await resolve("line/測試學員", desk);
   assert.equal(hidden.kind, "locker");
   assert.equal(hidden.listed, false);
-  assert.equal((await call("GET", "/locker/view?owner=demo-student", { token: desk })).status, 403);
+  const dv = await call<{ items: unknown[]; folders: unknown[]; locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk });
+  assert.equal(dv.status, 200);
+  assert.deepEqual([dv.data.locker.publicOnly, dv.data.items.length, dv.data.folders.length], [true, 0, 0]);
+  assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客看不到");
 });

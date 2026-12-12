@@ -1,12 +1,13 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
-import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
+import { LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
+import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { addCoverRow, requireCenterArt } from "../core/media.ts";
 import { ocrEdmImage } from "../edm-vision.ts";
 import { structureEdm } from "../edm-structure.ts";
@@ -41,6 +42,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const collabP = ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at").bind(s.sub).all<{ owner_sub: string; owner_name: string }>();
   const codeP = lockerCodePath(ctx.env, s.sub).catch(() => null);
   const rowP = lockerRow(ctx.db, s.sub);
+  const termsP = ctx.db.prepare("SELECT locker_terms AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: number }>().catch(() => null);
   for (const pr of [linesP, collabP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
@@ -51,6 +53,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     configured: lineConfigured(ctx.env),
     eligible,
     minRankName: rankMap.get(cfg.app.lockerMinRank)?.name ?? "",
+    termsOk: ((await termsP)?.v ?? 0) >= LOCKER_TERMS_VERSION,
     lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
     locker,
     collab: collab.results.map((c) => ({ ownerSub: c.owner_sub, ownerName: c.owner_name })),
@@ -62,6 +65,34 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
 }
 
 export const lockerRoutes: [string, RegExp, Handler][] = [
+  [
+    "POST",
+    /^\/locker\/terms$/,
+    // 會員看過使用規則，按了「我已了解」（記版本；規則改版後會再顯示一次）。
+    async (ctx) => {
+      const s = requireMember(ctx);
+      await ctx.db.prepare("INSERT INTO member_prefs (member_sub, locker_terms) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET locker_terms = ?2").bind(s.sub, LOCKER_TERMS_VERSION).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/locker\/quota$/,
+    // 特殊指定會員的容量（超級管理員）：gb＝數字（0＝不限）；gb＝null＝取消特殊指定，回到依獎銜分級。
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ sub?: unknown; gb?: unknown; note?: unknown }>(ctx.req);
+      const sub = str(b.sub, 80);
+      if (!sub) fail(400, "invalid_request", "請指定會員");
+      if (b.gb === null) await ctx.db.prepare("DELETE FROM locker_quota_overrides WHERE member_sub = ?").bind(sub).run();
+      else {
+        const gb = typeof b.gb === "number" && Number.isFinite(b.gb) && b.gb >= 0 && b.gb <= 100000 ? Math.round(b.gb * 10) / 10 : fail(400, "invalid_request", "容量要是 0 以上的數字（0＝不限）");
+        await ctx.db.prepare("INSERT INTO locker_quota_overrides (member_sub, gb, note, set_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(member_sub) DO UPDATE SET gb = ?2, note = ?3, set_by = ?4, updated_at = ?5").bind(sub, gb, str(b.note, 100), s.sub, new Date().toISOString()).run();
+      }
+      clearQuotaMemo();
+      return { ok: true, ...(await quotaFor(ctx.env, ctx.db, sub)) };
+    },
+  ],
   [
     "GET",
     /^\/locker\/search$/,
@@ -211,26 +242,34 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 確認可以看之後，其餘查詢互不相依，全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.5 秒）。
       const folderId = str(ctx.url.searchParams.get("folder"), 40);
       const pathsP = Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner).catch(() => null)]);
-      const itemsP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
+      // 只看得到公開內容的人在最上層：列出所有單獨公開的檔案（不論放在哪個資料夾）；進到公開的資料夾後照一般方式看。
+      const pubRoot = !!access.publicOnly && !folderId;
+      const itemsP = pubRoot
+        ? ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND public = 1 ORDER BY created_at DESC, id LIMIT 1000`).bind(owner).all<ItemRow>()
+        : ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
       const infoP = lockerInfo(ctx, row, access);
       for (const pr of [pathsP, itemsP, infoP]) pr.catch(() => undefined); // 下面「找不到這個資料夾」提早結束時，不留下沒人接的錯誤
       const folders = await foldersOf(ctx.db, owner);
       const counts = await folderCounts(ctx.db, owner, folders);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
+      const pubSet = publicFolderIds(folders);
+      if (access.publicOnly && cur && !pubSet.has(cur.id)) fail(403, "forbidden", "這個資料夾只開放給他的團隊與白金以上領導人");
+      const mark = <T extends { id: string; public?: boolean },>(f: T): T => (pubSet.has(f.id) ? { ...f, public: true } : f);
       // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
       // 預設網址＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用舊的 /finder/Line儲存櫃/姓名。
       const [rootPath, codePath] = await pathsP;
       const lockerPath = codePath ?? (rootPath === null ? null : `${rootPath}/${lockerSlugOf(row)}`);
       const pathOf = (id: string) => folderPath(lockerPath, folders, id);
       const crumbs: { id: string; name: string; path?: string | null }[] = [];
-      for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
+      for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) if (!access.publicOnly || pubSet.has(f.id)) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
       const { results } = await itemsP;
       return {
         locker: await infoP,
-        folder: cur ? { ...toFolder(cur, counts), path: pathOf(cur.id) } : null,
+        folder: cur ? mark({ ...toFolder(cur, counts), path: pathOf(cur.id), ...(access.publicOnly && !pubSet.has(cur.parent_id) ? { parentId: "" } : {}) }) : null,
         crumbs,
-        folders: folders.filter((f) => f.parent_id === folderId).map((f) => ({ ...toFolder(f, counts), path: pathOf(f.id) })),
-        items: await Promise.all(results.map((r) => toItem(ctx.env, r))),
+        // 只看得到公開內容的人在最上層：列出「最上面一層」的公開資料夾（它的上層不是公開的）。
+        folders: (pubRoot ? folders.filter((f) => pubSet.has(f.id) && !pubSet.has(f.parent_id)) : folders.filter((f) => f.parent_id === folderId)).map((f) => mark({ ...toFolder(f, counts), path: pathOf(f.id) })),
+        items: (await Promise.all(results.map((r) => toItem(ctx.env, r)))).map((it) => (pubSet.has(it.folderId) ? { ...it, public: true } : it)),
         lockerPath,
         byCode: !!codePath,
         lockerSlug: lockerSlugOf(row),
@@ -323,8 +362,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
       if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
-      const folders = await foldersOf(ctx.db, owner);
-      const counts = await folderCounts(ctx.db, owner, folders);
+      const all = await foldersOf(ctx.db, owner);
+      const pubSet = publicFolderIds(all);
+      const folders = access.publicOnly ? all.filter((f) => pubSet.has(f.id)) : all;
+      const counts = await folderCounts(ctx.db, owner, all);
       return { folders: folders.map((f) => toFolder(f, counts)) };
     },
   ],
@@ -352,7 +393,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 重新命名，或搬到另一個資料夾底下（parentId；不能搬進自己或自己底下）。
       const f = (await ctx.db.prepare("SELECT id, owner_sub, parent_id, name FROM locker_folders WHERE id = ?").bind(id!).first<{ id: string; owner_sub: string; parent_id: string; name: string }>()) ?? fail(404, "not_found", "找不到這個資料夾");
       await requireLockerEdit(ctx, f.owner_sub);
-      const b = await readJson<{ name?: unknown; parentId?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; parentId?: unknown; public?: unknown }>(ctx.req);
+      // 資料夾公開給所有會員＝裡面各層的檔案與資料夾都公開。
+      if (typeof b.public === "boolean") await ctx.db.prepare("UPDATE locker_folders SET public = ? WHERE id = ?").bind(b.public ? 1 : 0, f.id).run();
       const name = b.name === undefined ? f.name : cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
       if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
       const folders = await foldersOf(ctx.db, f.owner_sub);
@@ -458,7 +501,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以放到中心 EDM");
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
-      if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
+      if (!access.view || (access.publicOnly && !it.public)) fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
       const { s, center } = await requireCenterArt(ctx, str((await readJson<{ center?: unknown }>(ctx.req)).center, 100));
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const obj = (await bucket.get(r2)) ?? fail(404, "not_found", "找不到這張照片的檔案");
@@ -482,11 +525,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
-      if (!access.view && row.visibility !== "link") fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
+      // 誰看得到單一檔案（杜杜龍 2026-12-12）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
+      // 或這個檔案被放進任何一份「我的清單」——清單裡的資料一律公開給拿到連結的人，訪客也看得到。
+      const full = access.view && !access.publicOnly;
+      const inList = full ? true : !!(await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first());
+      const isPublic = full || inList ? true : !!it.public || publicFolderIds(await foldersOf(ctx.db, it.owner_sub)).has(it.folder_id);
+      if (!full && !inList && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊與白金以上領導人" : access.reason || "沒有權限看這個檔案");
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
-      return { item: await toItem(ctx.env, it), ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: access.view };
+      return { item: await toItem(ctx.env, it), ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full };
     },
   ],
   [
@@ -496,7 +544,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 重新命名、搬到別的資料夾。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; folderId?: unknown; public?: unknown }>(ctx.req);
+      // 一鍵公開給所有會員／取消公開（杜杜龍 2026-12-12）。
+      if (typeof b.public === "boolean") await ctx.db.prepare("UPDATE locker_items SET public = ? WHERE id = ?").bind(b.public ? 1 : 0, it.id).run();
       const name = b.name === undefined ? it.name : cleanName(str(b.name, 200));
       if (!name) fail(400, "invalid_request", "請輸入名稱");
       const folderId = b.folderId === undefined ? it.folder_id : await checkFolder(ctx, it.owner_sub, str(b.folderId, 40));
@@ -598,6 +648,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       ]);
       const bound = new Set(binds.results.map((b) => b.s));
       const mem = new Map(members.results.map((m) => [m.o, m.n]));
+      const notes = new Map((await ctx.db.prepare("SELECT member_sub AS s, note FROM locker_quota_overrides").all<{ s: string; note: string }>().catch(() => ({ results: [] as { s: string; note: string }[] }))).results.map((x) => [x.s, x.note]));
+      const quotas = new Map(await Promise.all(lockers.results.map(async (l) => [l.owner_sub, await quotaFor(ctx.env, ctx.db, l.owner_sub).catch(() => null)] as const)));
       const rows = lockers.results.map((l) => {
         const mineItems = items.results.filter((x) => x.o === l.owner_sub);
         const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, mineItems.find((x) => x.kind === k)?.n ?? 0])) as Record<LockerKind, number>;
@@ -611,6 +663,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           counts,
           members: mem.get(l.owner_sub) ?? 0,
           lineBound: bound.has(l.owner_sub),
+          quotaGb: quotas.get(l.owner_sub)?.gb,
+          quotaSource: quotas.get(l.owner_sub)?.source,
+          ...(notes.get(l.owner_sub) ? { quotaNote: notes.get(l.owner_sub) } : {}),
           lastAt: mineItems.reduce<string | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null),
         };
       });
