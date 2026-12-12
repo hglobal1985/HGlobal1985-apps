@@ -74,3 +74,25 @@ export function politeReply(hello: string, body: string): string {
   const tail = body.includes("⚠️") ? `${pick(RETRY_INVITE)}${pick(RETRY_WISH)}` : body.includes("✅") ? `${pick(OK_PRAISE)}${pick(OK_WISH)}` : `${pick(INFO_THANKS)}${pick(INFO_WISH)}`;
   return `${hello ? `${hello} ${pick(GREET)}！\n\n` : ""}${body}\n\n${tail}`;
 }
+
+/** 會員打字問問題、聊天時的固定回覆（杜杜龍 2026-12-12 指定原文，不加稱呼與鼓勵語）。 */
+export const BOT_ONLY_REPLY = "這個LINE是機器人，沒有真人服務，無法回答你問題，請你聯絡你的上手領導人。";
+/** 想把一段短文字存起來時，最前面加「存」（例：「存：明天 10 點新竹中心」）就一定存，不當成聊天。 */
+const SAVE_PREFIX = /^\s*存\s*[:：]\s*/;
+/** 問句、打招呼、道謝、找人的字眼。 */
+const CHAT_WORDS = /[?？]|請問|請教|怎麼|怎樣|如何|為什麼|為何|可以嗎|可不可以|能不能|有沒有|是什麼|是不是|多少|哪裡|哪個|幾點|幾號|什麼時候|嗎|呢|吧|你好|您好|哈囉|嗨|hi\b|hello|謝謝|感謝|早安|午安|晚安|在嗎|客服|真人|老師|幫我|幫忙|不會用|看不到|找不到/i;
+
+/**
+ * 沒有網址的文字：是「聊天／問問題」（回固定說明、不存）還是「要存的筆記」（存成文字檔）？（杜杜龍 2026-12-12）
+ * - 最前面打「存：」→ 一定存（回傳 save，text＝去掉「存：」的內容）。
+ * - 一行、40 個字以內 → 聊天（嗨、謝謝、請問怎麼用…；短短一句很少是要存的資料）。
+ * - 200 個字以內、有問號或問句／招呼／道謝字眼 → 聊天。
+ * - 其他（多行或比較長的文字，像會議記錄、講稿）→ 存成文字檔。
+ */
+export function chatOrSave(raw: string): { chat: true } | { chat: false; text: string } {
+  const t = raw.trim();
+  if (SAVE_PREFIX.test(t)) return { chat: false, text: t.replace(SAVE_PREFIX, "").trim() };
+  if (!t.includes("\n") && [...t].length <= 40) return { chat: true };
+  if ([...t].length <= 200 && CHAT_WORDS.test(t)) return { chat: true };
+  return { chat: false, text: t };
+}

@@ -9,7 +9,7 @@ import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contrac
 import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
-import { politeReply } from "./line-phrases.ts";
+import { BOT_ONLY_REPLY, chatOrSave, politeReply } from "./line-phrases.ts";
 import { lookupLegalNames, lookupSharerRank } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 
@@ -188,7 +188,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         await reply(env, ev.replyToken, `這種訊息（${kind === "sticker" ? "貼圖" : kind === "location" ? "位置" : kind || "未知類型"}）不會存進「${LOCKER_NAME}」。可以存的有：照片、影片、音檔、檔案、網址、文字。\n代碼：${lineErrorTag("E06", m.id)}`);
         continue;
       }
-      const text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
+      let text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
       // 綁定碼（第二種綁定方式）：會員在行動大學產生的 6 位數字，傳到這裡就綁定（已綁別人的 LINE 帳號＝換成這位會員）。
       const pair = kind === "text" ? /^\s*(\d{6})\s*$/.exec(text)?.[1] : undefined;
       if (pair) {
@@ -202,9 +202,27 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         } else await reply(env, ev.replyToken, "這組綁定碼不對，請到行動大學「我 › Line儲存櫃」確認你的綁定碼。");
         continue;
       }
-      // 純文字（沒有網址）也收：存成一個文字檔（杜杜龍 2026-12-12）。
-      const hasContent = kind !== "text" || text.trim().length > 0;
       const bind = await bindOf(db, userId);
+      // 打字問問題、聊天（杜杜龍 2026-12-12）：沒有網址的文字先判斷是不是聊天（`chatOrSave`）；是聊天就回固定說明「這個LINE是機器人…」，
+      // 不存進儲存櫃、不進收件匣。還沒綁定的人，60 秒內第一次再附上綁定連結。
+      if (kind === "text" && text.trim() && !extractUrls(text).length) {
+        const cs = chatOrSave(text);
+        if (cs.chat) {
+          let extra = "";
+          if (!bind) {
+            const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
+            if (!recently(lastReplyAt)) {
+              await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」：\n${bindLink(origin, code)}`;
+            }
+          }
+          await reply(env, ev.replyToken, BOT_ONLY_REPLY + extra);
+          continue;
+        }
+        text = cs.text;
+      }
+      // 純文字（沒有網址）也收：存成一個文字檔（杜杜龍 2026-12-12）；聊天已在上面先回掉了。
+      const hasContent = kind !== "text" || text.trim().length > 0;
       if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text, replied) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text, bind ? 0 : 1).run();
       if (!bind) {
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);

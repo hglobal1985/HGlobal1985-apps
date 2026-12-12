@@ -123,8 +123,15 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   // 影片（有預覽圖、標記待壓縮）、PDF 檔案、純文字（不存）
   await hook([msg("U1", "m3", { type: "video" })]);
   await hook([msg("U1", "m4", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
-  await hook([msg("U1", "m5", { type: "text", text: "哈囉" })]);
-  // 純文字存成文字檔（檔名＝文字開頭），回覆「文字已存進」；驗完刪掉，後面的數量照舊
+  // 打字聊天、問問題：回固定說明、不存（杜杜龍 2026-12-12）
+  const chatBefore = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.length;
+  await hook([msg("U1", "m5a", { type: "text", text: "哈囉" })]);
+  assert.equal(replies.at(-1), "這個LINE是機器人，沒有真人服務，無法回答你問題，請你聯絡你的上手領導人。");
+  await hook([msg("U1", "m5b", { type: "text", text: "請問這個要怎麼把照片分享給下線看呢？我試了好幾次都找不到按鈕" })]);
+  assert.match(replies.at(-1)!, /^這個LINE是機器人/);
+  assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.length, chatBefore, "聊天不存");
+  // 最前面打「存：」就存成文字檔（檔名＝文字開頭），回覆「文字已存進」；驗完刪掉，後面的數量照舊
+  await hook([msg("U1", "m5", { type: "text", text: "存：哈囉" })]);
   const note = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.find((x) => x.name === "哈囉.txt")!;
   assert.ok(note && replies.some((r) => /✅ 文字已存進/.test(r)), "純文字存成文字檔");
   assert.equal((await call("DELETE", `/locker/items/${note.id}`, { token: student })).status, 200);
