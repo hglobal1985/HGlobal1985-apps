@@ -187,6 +187,9 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   // 瀏覽權限＝固定規則（杜杜龍 2026-12-12，取代主人自己選的 5 種）：主人、協作者、白金以上、超級管理員看得到全部；
   // 其他登入會員只看得到「公開給所有會員」的；訪客看不到；放進「我的清單」的檔案，拿到連結的人（含訪客）都看得到。
   assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客看不到儲存櫃");
+  // 同中心的所有會員看得到整個儲存櫃（杜杜龍 2026-12-12）
+  assert.equal((await call<View & { locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk })).data.locker.publicOnly, undefined, "同中心看得到全部");
+  await env.DB.prepare("UPDATE lockers SET center_key = 'other-center' WHERE owner_sub = 'demo-student'").run(); // 下面測不同中心
   let dv = (await call<View & { locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk })).data;
   assert.equal(dv.locker.publicOnly, true, "金章（不到白金）只看得到公開的");
   assert.equal(dv.items.length, 0, "還沒有公開的檔案");

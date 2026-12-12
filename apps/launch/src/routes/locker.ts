@@ -255,7 +255,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const counts = await folderCounts(ctx.db, owner, folders);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
       const pubSet = publicFolderIds(folders);
-      if (access.publicOnly && cur && !pubSet.has(cur.id)) fail(403, "forbidden", "這個資料夾只開放給他的團隊與白金以上領導人");
+      if (access.publicOnly && cur && !pubSet.has(cur.id)) fail(403, "forbidden", "這個資料夾只開放給他的團隊、同中心會員與白金以上領導人");
       const mark = <T extends { id: string; public?: boolean },>(f: T): T => (pubSet.has(f.id) ? { ...f, public: true } : f);
       // 網址路徑（/album/Line儲存櫃/會員/資料夾…）：每一層都帶，畫面用來顯示美化網址與分享。
       // 預設網址＝會員編號網址 /TW9475831/LINE（杜杜龍 2026-12-12）；會員中心查不到編號才用舊的 /finder/Line儲存櫃/姓名。
@@ -541,7 +541,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const full = access.view && !access.publicOnly;
       const inList = full ? true : !!(await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first());
       const isPublic = full || inList ? true : !!it.public || publicFolderIds(await foldersOf(ctx.db, it.owner_sub)).has(it.folder_id);
-      if (!full && !inList && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊與白金以上領導人" : access.reason || "沒有權限看這個檔案");
+      if (!full && !inList && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
