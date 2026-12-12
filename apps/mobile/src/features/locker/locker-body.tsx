@@ -219,8 +219,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           ))}
         </ScrollView>
       ) : null}
-      {/* 這一層的資料夾：橫向一排，可左右滑。 */}
-      {folders.length ? (
+      <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
+      {/* 這一層的資料夾：放在「全部」標籤裡面（杜杜龍 2026-12-12），橫向一排，可左右滑；切到照片、影片等分類時不顯示。 */}
+      {tab === "all" && folders.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {folders.map((f) => (
             <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`資料夾 ${f.name}，${f.count} 個`} onPress={() => (searching && closeSearch(), go(f.id))} style={({ pressed }) => [styles.folder, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}>
@@ -242,7 +243,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           ))}
         </ScrollView>
       ) : null}
-      <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (
