@@ -45,6 +45,9 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   return out;
 }
 
+/** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
+export const MEMBER_KEY_LABEL: Record<MemberKey, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入年份" };
+
 const NONE = "無";
 const OTHER = "__other__";
 const AMG_TERMS = ["無", "不固定"];
@@ -364,9 +367,8 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  // 加入年份選單不列最近 12 年（杜杜龍 2026-12-10）：最新只到「今年－12」（年資 12 年），往前到 1900 年。已存的較新年份照樣顯示。
-  const MIN_SENIORITY = 12;
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - MIN_SENIORITY - 1900 + 1 }, (_, j) => ({ key: String(thisYear - MIN_SENIORITY - j), label: `${thisYear - MIN_SENIORITY - j}年（年資${MIN_SENIORITY + j}年）` }))];
+  // 加入年份選單（杜杜龍 2026-12-12 取消 2026-12-10「不列最近 12 年」）：從今年開始往前到 1900 年，今年也可以選（新加入的會員）。
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, j) => ({ key: String(thisYear - j), label: j ? `${thisYear - j}年（年資${j}年）` : `${thisYear}年（今年）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
@@ -390,8 +392,9 @@ export function MemberFields({
   useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 姓名
-  const main = v.legal || name || "（沒有姓名）";
-  const nick = name && name !== main ? name : "";
+  // 本名欄位維持空白（杜杜龍 2026-12-12）：沒填真實姓名就顯示「請填寫真實姓名」，不拿 Google 名稱代替；Google 名稱（暱稱）放第二行。
+  const main = v.legal || "（請填寫真實姓名）";
+  const nick = name && name !== v.legal ? name : "";
   const [editName, setEditName] = useState(false);
   const [nickW, setNickW] = useState(0); // 第二行暱稱可用的寬度（放不下就縮小字，強制一行）
   const [failed, setFailed] = useState(false);
@@ -411,17 +414,17 @@ export function MemberFields({
           <Image source={{ uri: avatarUrl }} onError={() => setFailed(true)} style={[styles.av, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
         ) : (
           <View style={[styles.av, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}>
-            <AppText variant="headline" style={{ color: c.accentText }}>{main.trim().slice(0, 1) || "?"}</AppText>
+            <AppText variant="headline" style={{ color: c.accentText }}>{(v.legal || name).trim().slice(0, 1) || "?"}</AppText>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* 按編輯時保留原本顯示的名字，不要變空白；沒改就離開，不算修改。 */}
           {editName ? (
-            <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => (!start.legal && v.legal.trim() === name.trim() ? set("legal")("") : null, setEditName(false))} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
+            <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} onBlur={() => setEditName(false)} autoFocus placeholder="真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.text, borderColor: c.accentText }]} />
           ) : (
-            <Pressable onPress={() => (v.legal ? null : set("legal")(main === "（沒有姓名）" ? "" : main), setEditName(true))} accessibilityRole="button" accessibilityLabel="修改真實姓名" hitSlop={nick ? 10 : undefined} style={[styles.nameTap, nick ? { minHeight: 0 } : null]}>
+            <Pressable onPress={() => setEditName(true)} accessibilityRole="button" accessibilityLabel="修改真實姓名" hitSlop={nick ? 10 : undefined} style={[styles.nameTap, nick ? { minHeight: 0 } : null]}>
               {/* 有暱稱時本名和暱稱行高緊密（杜杜龍 2026-12-11）：不留 44 高的空白，點擊範圍用 hitSlop 補。 */}
-              <AppText variant="headline" numberOfLines={1} style={[{ flexShrink: 1 }, nick ? { lineHeight: Math.round((type.headline.fontSize ?? 17) * 1.2) } : null]}>
+              <AppText variant="headline" numberOfLines={1} tone={v.legal ? undefined : "muted"} style={[{ flexShrink: 1 }, nick ? { lineHeight: Math.round((type.headline.fontSize ?? 17) * 1.2) } : null]}>
                 {main}
               </AppText>
               <Icon name="create-outline" size={18} color={c.accentText} />
