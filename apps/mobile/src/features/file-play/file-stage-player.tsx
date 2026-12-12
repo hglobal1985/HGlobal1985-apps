@@ -1,12 +1,12 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
-import { stopFile, type FilePlayItem } from "./store";
+import { registerFileToggle, reportFileState, stopFile, type FilePlayItem } from "./store";
 
 /** 附件影音在課程頁「上方封面處」原地播放（iOS／Android App 版，expo-video；網頁版見 file-stage-player.web.tsx，規則相同）。 */
 export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: string }) {
@@ -23,6 +23,8 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
   useEventListener(player, "playingChange", sync);
   useEventListener(player, "timeUpdate", sync);
   useEventListener(player, "playbackRateChange", sync);
+  useEffect(() => reportFileState(s.playing, s.loading), [s.playing, s.loading]);
+  useEffect(() => (registerFileToggle(() => (player.playing ? player.pause() : player.play())), () => registerFileToggle(null)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View>
       <StageFrame>

@@ -17,6 +17,9 @@ export type FileMediaKind = "video" | "audio";
 export type FilePlayItem = { key: string; title: string; media: FileMediaKind; uri: string };
 
 let cur: FilePlayItem | null = null;
+/** 播放器回報的狀態（列上的播放中呼吸動畫 NowPlayingIcon 用）＋播放器登記的「播放／暫停」動作。 */
+let fstate = { playing: false, loading: true };
+let toggler: (() => void) | null = null;
 let hosts = 0;
 let loadingKey: string | null = null;
 const subs = new Set<() => void>();
@@ -45,6 +48,25 @@ export function useFileStageHost(): FilePlayItem | null {
   return useFilePlay();
 }
 
+/** 目前播放中的檔案編號（不需要重畫時用）。 */
+export const currentFileKey = (): string | null => cur?.key ?? null;
+/** 播放器（FileStagePlayer）回報狀態、登記播放／暫停。 */
+export function reportFileState(playing: boolean, loading: boolean) {
+  if (fstate.playing === playing && fstate.loading === loading) return;
+  fstate = { playing, loading };
+  emit();
+}
+export function registerFileToggle(f: (() => void) | null) {
+  toggler = f;
+}
+/** 列上再點一次正在播的那一列＝播放／暫停（和課程影片同一個做法）。 */
+export function toggleFile() {
+  toggler?.();
+}
+export function useFileState(): { playing: boolean; loading: boolean } {
+  return useSyncExternalStore(subscribe, () => fstate, () => fstate);
+}
+
 /** `dl://附件編號`（檔案網址）→ 播放連結，開始播放。 */
 export async function playFile(x: { key: string; url: string; title: string; media: FileMediaKind }): Promise<void> {
   if (cur?.key === x.key || loadingKey === x.key) return;
@@ -54,6 +76,7 @@ export async function playFile(x: { key: string; url: string; title: string; med
     engine.pause();
     trackFeature("open_material");
     cur = { key: x.key, title: x.title, media: x.media, uri: resolveUrl(url) };
+    fstate = { playing: false, loading: true };
     emit();
   } catch (e) {
     flashText((e as Error).message || "播放失敗，請稍後再試");
