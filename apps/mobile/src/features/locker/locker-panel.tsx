@@ -30,7 +30,8 @@ export function LockerPanel() {
   const [busy, setBusy] = useState(false);
   const linked = (data?.lines.length ?? 0) > 0;
   // 綁定用的會員編號（杜杜龍 2026-12-12，取代 6 位數綁定碼）＝儲存櫃網址的第一段（夫妻共用編號會帶 -1／-2）。
-  const code = data?.codePath ? data.codePath.split("/")[0]! : "";
+  // 只顯示數字、不加國碼（杜杜龍 2026-12-12「移除國碼，只要數字部分，LINE 也一樣」）；夫妻共用編號保留 -1／-2。傳過去後伺服器自動找國家。
+  const code = data?.codePath ? data.codePath.split("/")[0]!.replace(/^[A-Za-z]{2}/, "") : "";
   const requests = data?.bindRequests ?? [];
   // 還沒綁定：每 4 秒看一次有沒有新的綁定申請（傳完會員編號，這裡幾秒內就跳出「是我」確認）。
   useEffect(() => {
