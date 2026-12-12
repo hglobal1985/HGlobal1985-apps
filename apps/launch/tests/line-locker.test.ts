@@ -437,7 +437,7 @@ test("LINE 一定要回覆：不支援的訊息、大檔先回處理中、失敗
   // 貼圖：不收，但要回覆
   assert.equal(await hook([msg("900000111111", { type: "sticker" })]), 200);
   assert.match(replies.at(-1)!, /貼圖.*不會存/s);
-  assert.match(replies.at(-1)!, /LK-E06-111111/);
+  assert.match(replies.at(-1)!, /LK-E06-111111（這種訊息不支援）/);
   // 大音檔（98MB）：不在當下處理，先回「已收到…處理中」，留給排程
   assert.equal(await hook([msg("900000222222", { type: "file", fileName: "演講錄音.mp3", fileSize: 98226287 })]), 200);
   assert.match(replies.at(-1)!, /已收到音檔「演講錄音\.mp3」/);
@@ -448,6 +448,6 @@ test("LINE 一定要回覆：不支援的訊息、大檔先回處理中、失敗
   await env.DB.prepare("UPDATE line_inbox SET replied = 1").run();
   assert.equal(await hook([msg("900000333333", { type: "audio" })]), 200);
   assert.match(replies.at(-1)!, /沒有存成功/);
-  assert.match(replies.at(-1)!, /錯誤代碼：LK-E02-333333（可複製給管理員）/);
+  assert.match(replies.at(-1)!, /錯誤代碼：LK-E02-333333（LINE 已經不保留這個檔案）\n可長按複製給管理員/);
   setLineFetch(null);
 });

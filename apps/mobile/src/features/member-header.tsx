@@ -180,16 +180,11 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     // 有獎章時（杜杜龍 2026-11-24）：姓名字體縮小一點，獎章放在右邊、高度與頭像一樣大。
     const hasBadge = !!member.rankBadge;
     return (
-      <View style={styles.stack}>
+      // 直排（杜杜龍 2026-12-12 回報至尊模式頁字體放大後，姓名與職稱被擠成一個字一行）：
+      // 第一列＝頭像＋獎章置中並排；第二列＝姓名、獎銜、資訊、職稱用整個寬度置中，不再夾在頭像和獎章中間。
+      <View style={styles.stackCol}>
+        <View style={styles.stackTop}>
         {avatar}
-        <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={label} style={styles.stackText}>
-          <AppText variant="title" numberOfLines={2} style={{ fontSize: fs(hasBadge ? 17 : 20), lineHeight: fs(hasBadge ? 24 : 28), textAlign: "center" }}>
-            {shownName}
-          </AppText>
-          {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
-          {infoText}
-          {titleText}
-        </Pressable>
         {hasBadge ? (
           // 獎章放大用 transform（不佔版面），列高只等於頭像高度，上下不留大片空白（杜杜龍 2026-11-24）。
           <View style={{ width: Math.round(Math.max(BADGE_W, badgeBox(member.rankBadgeArt).w) * BADGE_STACK_SCALE), height: av, alignItems: "center", justifyContent: "center" }}>
@@ -198,6 +193,15 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
             </View>
           </View>
         ) : null}
+        </View>
+        <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={label} style={styles.stackTextFull}>
+          <AppText variant="title" numberOfLines={2} style={{ fontSize: fs(20), lineHeight: fs(28), textAlign: "center" }}>
+            {shownName}
+          </AppText>
+          {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
+          {infoText}
+          {titleText}
+        </Pressable>
         {avatarSheet}
       </View>
     );
@@ -287,6 +291,9 @@ const styles = StyleSheet.create({
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
   cam: { position: "absolute", right: -2, bottom: -2, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   stack: { flexDirection: "row", alignItems: "center", gap: space.md },
+  stackCol: { alignItems: "center", gap: space.sm },
+  stackTop: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.lg },
+  stackTextFull: { alignSelf: "stretch", gap: space.xs, alignItems: "center" },
   stackText: { flex: 1, minWidth: 0, gap: space.xs, alignItems: "center" },
   stackRank: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xs, flexWrap: "wrap" },
 });
