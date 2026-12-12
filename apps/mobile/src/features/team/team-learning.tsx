@@ -39,6 +39,8 @@ const dist = (a: Touch, b: Touch) => Math.hypot(a.pageX - b.pageX, a.pageY - b.p
 const mid = (a: Touch, b: Touch): Pt => ({ x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 });
 /** 圖裡的字不吃全站字體放大（圖會整張縮放，字級已照格子算好）。 */
 const NO_SCALE = { dataSet: { noScale: "" } } as object;
+/** 我的團隊整頁不觸發「按住下拉重新整理」（杜杜龍 2026-12-12：組織圖要上下拖曳；全螢幕的圖也一樣）。 */
+const NO_PULL = { dataSet: { noPullRefresh: "" } } as object;
 
 /**
  * 我的團隊整頁（`app/team.tsx`；杜杜龍 2026-12-12：從「我」頁按「我的團隊」另開一頁、保持上方工具列、組織圖沒有外框、整頁都是圖）。
@@ -401,6 +403,7 @@ export function TeamLearningBody() {
     <View
       ref={viewRef as never}
       onLayout={(e) => onBox(Math.floor(e.nativeEvent.layout.width), Math.floor(e.nativeEvent.layout.height))}
+      {...NO_PULL}
       style={[styles.view, { backgroundColor: c.background }, Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab", userSelect: "none" } as object) : null]}
       {...responder.panHandlers}
     >
@@ -439,7 +442,7 @@ export function TeamLearningBody() {
     </View>
   );
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} {...NO_PULL}>
       <View style={styles.top}>
         {error ? <NoticeBox tone="warning" text={error} /> : null}
         <AppText variant="callout" style={{ fontWeight: "800" }}>
