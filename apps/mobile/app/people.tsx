@@ -10,13 +10,14 @@ import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/peop
 import { LIST_CARD } from "@/features/courses/compact-row";
 import { MemberHeader } from "@/features/member-header";
 import { AvatarPopover } from "@/features/people/avatar-popover";
+import { NameCardView } from "@/features/card/name-card";
 import { PageHeader } from "@/features/page-header";
 import { conditionText } from "@/features/achievements/text";
 import { dateOnly } from "@/features/format";
 import { useLayout } from "@/theme/layout";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { useApi, useSession } from "@/state/session";
-import { api, LOCKER_NAME, resolveUrl, type AssistMemberDetail } from "@/api/client";
+import { api, LOCKER_NAME, resolveUrl, type AssistMemberDetail, type MemberCardView } from "@/api/client";
 import { AssistEditSheet, SharerDefaultsSheet } from "@/features/assist/assist-parts";
 import type { SharerDefaultsDetail } from "@/features/assist/sharer-defaults-edit";
 import { SharerPhotoPanel } from "@/features/admin/person-photo";
@@ -39,6 +40,8 @@ type Person = {
   bookcase?: string | null;
   /** 這位會員的 Line儲存櫃網址路徑（TW9475831/LINE；沒有或不公開＝null）。 */
   lockerPath?: string | null;
+  /** 個人名片（會員自己編排；沒寫過＝null）。 */
+  nameCard?: MemberCardView | null;
   code?: string | null;
   name: string;
   sub: string | null;
@@ -64,7 +67,7 @@ type Person = {
 export default function PeopleScreen({ code }: { code?: string } = {}) {
   const { c } = useTheme();
   const { member } = useSession();
-  const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string }>();
+  const p = useLocalSearchParams<{ sub?: string; name?: string; code?: string; preview?: string }>();
   const wanted = code ?? p.code;
   // 沒帶任何參數（例如從通知頁、底部「課程」分頁回到這一頁時導覽把參數弄丟了）：直接回課程頁，不顯示錯誤（杜杜龍 2026-12-06 回報）。
   const given = wanted ? (recallPerson(wanted) ?? `code=${encodeURIComponent(wanted)}`) : p.sub ? `sub=${encodeURIComponent(p.sub)}` : p.name ? `name=${encodeURIComponent(p.name)}` : "";
@@ -102,7 +105,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
   // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、書櫃、報名紀錄合併成唯一的窗口）。
-  if (data.self && !data.choices) return <Redirect href={(data.sharer ? { pathname: "/learning", params: { tab: "stage" } } : "/learning") as never} />;
+  if (data.self && !data.choices && !p.preview) return <Redirect href={(data.sharer ? { pathname: "/learning", params: { tab: "stage" } } : "/learning") as never} />;
   // 夫妻共用同一個編號：兩位都列出來讓使用者選。
   if (data.choices)
     return (
@@ -143,6 +146,8 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {editing ? <AssistEditSheet member={editing} status={superAdmin ? (data.bound ? "bound" : "member") : undefined} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
+      {/* 個人名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程；會員沒寫就不顯示。 */}
+      {data.nameCard ? <NameCardView card={data.nameCard} lists={(data.lists ?? []) as never} /> : null}
       {/* 儲存櫃與書櫃的入口放同一列、各佔一半（杜杜龍 2026-12-12 健康檢查：原本兩個各佔一整列，把下面的內容往下推）；只有一個時佔滿整列。 */}
       {data.lockerPath || data.bookcase ? (
         <View style={{ flexDirection: "row", gap: space.sm }}>

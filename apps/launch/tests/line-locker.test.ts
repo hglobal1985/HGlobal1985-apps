@@ -375,7 +375,7 @@ test("Line儲存櫃海報辨識：只辨識 LINE 傳來的照片、可用開關�
   const db = env.DB;
   await db.prepare("INSERT INTO lockers (owner_sub, owner_name, visibility) VALUES ('demo-desk', '櫃檯', 'public')").run();
   for (const [id, source] of [["p1", "line"], ["p2", "upload"]] as const) {
-    await bucket.put(`locker/demo-desk/${id}.jpg`, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+    await bucket.put(`locker/demo-desk/${id}.jpg`, jpeg as never, { httpMetadata: { contentType: "image/jpeg" } });
     await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, mime, bytes, source, created_at) VALUES (?, 'demo-desk', 'image', ?, ?, 'image/jpeg', 64, ?, '2026-12-10T02:00:00.000Z')").bind(id, `${id}.jpg`, `locker/demo-desk/${id}.jpg`, source).run();
   }
   // 開關關掉：不辨識
