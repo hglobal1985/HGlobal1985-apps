@@ -407,6 +407,13 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       const lesson = detail.lessons.find((l) => l.id === att.lesson_id);
       if (!(att.extra ? lesson?.extras?.some((x) => x.id === att.id && x.url) : lesson?.linkUrl)) return fail(403, "forbidden", "你目前沒有下載這個檔案的權限（可能尚未報名，或獎銜、身分不符）");
       const set = await loadFileSettings(ctx.db);
+      // 直接播放（杜杜龍 2026-12-12，附件的影片／音檔點了在上方封面處播放）：同樣先檢查權限，但不算下載次數與流量、不記下載紀錄；
+      // 連結 3 小時內可以重複讀（播放器拖曳時間軸要一段一段讀），一律在畫面裡播放、不跳下載。編號以「pl-」開頭和一次性下載連結區分。
+      if ((await readJson<{ play?: boolean }>(ctx.req).catch(() => ({}) as { play?: boolean })).play) {
+        const pid = `pl-${randomId(16)}${randomId(16)}`;
+        await ctx.db.prepare("INSERT INTO download_tickets (id, att_id, member_sub, member_name, expires_at) VALUES (?, ?, ?, ?, ?)").bind(pid, att.id, s.sub, s.name.slice(0, 60), iso(new Date(Date.now() + 3 * 3600_000))).run();
+        return { url: `${ctx.url.origin}/api/v2/media/dl?t=${pid}`, name: att.name };
+      }
       if (s.role !== "admin" && (set.dailyDownloads > 0 || set.dailyDownloadMb > 0)) {
         const use = await ctx.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM material_downloads WHERE member_sub = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')").bind(s.sub).first<{ n: number; bytes: number }>();
         if (set.dailyDownloads > 0 && (use?.n ?? 0) >= set.dailyDownloads) return fail(429, "download_limit", "你今天下載的次數已達上限，請明天再試");

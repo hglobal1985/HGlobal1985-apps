@@ -21,6 +21,7 @@ import { flashText } from "@/ui/flash-notice";
 import { LEAD_FACE, LessonLead } from "./lead-face";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ExtraIcons } from "./extra-icons";
+import { DownloadButton, lessonFileMedia, playFileItem, useFilePlaying } from "@/features/file-play/row-parts";
 
 /**
  * 「教材列」模組包（杜杜龍 2026-11-20）：教材一列的呈現只有這一份——左側連結類型的官方圖示（YouTube 紅色圖示…）、
@@ -40,10 +41,14 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const ls = listStyle ?? course.isList;
   const link = lesson.linkType && !lesson.full ? lesson : null;
   const playing = !link && playingId === lesson.id;
+  // 附件裡的影片／音檔（杜杜龍 2026-12-12，file-play 模組）：左側統一播放三角形／音符、點了在上方封面處播放、右側多一顆下載鈕。
+  const fm = edit ? undefined : lessonFileMedia(lesson);
+  const filePlaying = useFilePlaying(lesson.id);
+  const leadLesson = fm ? { ...lesson, iconType: undefined, sharerFace: undefined, sharerFaceUrls: undefined, kind: fm } : lesson;
   // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
@@ -64,10 +69,10 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
   // 「縮圖」分頁的非影片教材（網頁、PDF、Google 文件…連結或檔案）：一律只顯示教材類別的圖示，不用封面圖（杜杜龍 2026-12-10）；
   // 外框和縮圖同寬同高（96、16:9），標題才和其他列對齊；YouTube、Vimeo 連結算影片，照樣用縮圖。
-  const typeOnly = !!link && link.linkType !== "youtube" && link.linkType !== "vimeo";
+  const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo");
   const typeBox = (
     <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
-      <LessonLead lesson={lesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeText(lesson.fileBytes) : ""} logoSize={36} />
+      <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeText(lesson.fileBytes) : ""} logoSize={36} />
     </View>
   );
   const leading = thumbLead ? (typeOnly ? typeBox : thumbBox) : iconLead;
@@ -76,7 +81,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
     <CompactRow
       anchor={`anc-${lesson.id}`}
       leading={leading}
-      highlight={playing}
+      highlight={playing || filePlaying}
       title={lesson.title}
       titleLines={2}
       meta={
@@ -88,11 +93,13 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
         </>
       }
       // 編輯狀態：右側的「加入清單、分享」換成文字下方的一排編輯鈕（和區塊標題列同一個原則，杜杜龍 2026-12-10）。
-      actions={edit ? (edit.side ? edit.tools : undefined) : <RowActions course={course} lesson={lesson}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : lesson.ready && !lesson.locked ? ls ? <ListItemShare course={course} lesson={lesson} /> : <MediaShare course={course} lesson={lesson} /> : null}</RowActions>}
+      actions={edit ? (edit.side ? edit.tools : undefined) : <RowActions course={course} lesson={lesson} lead={fm ? <DownloadButton url={lesson.linkUrl!} title={lesson.title} /> : undefined}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : lesson.ready && !lesson.locked ? ls ? <ListItemShare course={course} lesson={lesson} /> : <MediaShare course={course} lesson={lesson} /> : null}</RowActions>}
       onPress={
         edit ? edit.onPress : (link
           ? link.linkUrl
-            ? isDownloadUrl(link.linkUrl)
+            ? fm
+              ? () => playFileItem(lesson.id, link.linkUrl!, lesson.title, fm)
+              : isDownloadUrl(link.linkUrl)
               ? () => (trackFeature("open_material"), void downloadMaterial(link.linkUrl!))
               : () => (trackFeature("open_material"), void Linking.openURL(link.linkUrl!).catch(() => flashText("無法開啟連結")))
             : undefined
@@ -107,11 +114,12 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
 }
 
 /** 教材列最右側：「加入我的清單」圓鈕＋分享鈕（杜杜龍 2026-11-21 配方案 1）；鎖住或完整版影片不放加入鈕。 */
-export function RowActions({ course, lesson, children }: { course: CourseDetail; lesson: Lesson; children: ReactNode }) {
+export function RowActions({ course, lesson, children, lead }: { course: CourseDetail; lesson: Lesson; children: ReactNode; /** 放在「加入我的清單」左邊（附件影音的下載鈕，杜杜龍 2026-12-12）。 */ lead?: ReactNode }) {
   const canAdd = !lesson.locked && (lesson.linkUrl || lesson.ready); // 完整版影片也能加入清單，和其他列一致（杜杜龍 2026-12-09）
-  if (!canAdd && !children) return null;
+  if (!canAdd && !children && !lead) return null;
   return (
     <RowButtons>
+      {lead}
       {canAdd ? <RowAddToList target={{ kind: "lesson", ref: lesson.id, ref2: course.id }} title={lesson.title} /> : null}
       {children}
     </RowButtons>

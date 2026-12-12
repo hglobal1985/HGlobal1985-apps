@@ -14,6 +14,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppGate } from "@/features/app-gate";
 import { ConfirmSheetHost } from "@/features/confirm";
+import { FilePlayHost } from "@/features/file-play/file-play-host";
 import { TitleSyncDaily } from "@/features/title-sync-daily";
 import { FlashHost } from "@/ui/flash-notice";
 import { PlayerLayer } from "@/features/player/player-layer";
@@ -243,6 +244,7 @@ export default function RootLayout() {
           <PlayerLayer />
           <PermHost />
           <ConfirmSheetHost />
+          <FilePlayHost />
           <TitleSyncDaily />
           <FlashHost />
           <StatusBarCover />

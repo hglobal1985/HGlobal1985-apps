@@ -31,6 +31,8 @@ import { centerTitle } from "@/features/format";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
+import { stopFile, useFileStageHost } from "@/features/file-play/store";
+import { FileStagePlayer } from "@/features/file-play/file-stage-player";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
 import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasExtras, hasFileTab, isAmwayItem, isDownloadItem, isFileItem, VIEW_TAB_LABEL, withoutDownloads } from "@/features/courses/download-tab";
@@ -204,6 +206,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   }, [manages]);
   // 原地播放：正在播放哪一堂（編輯模式不播放）。播放邏輯（授權、進度回報、自動完成…）都在 useLessonSession。
   const [playingId, setPlayingId] = useState<string | null>(lesson ?? null);
+  // 附件的影片／音檔（杜杜龍 2026-12-12，features/file-play）：在上方封面處原地播放；離開這頁自動停止。
+  const filePlay = useFileStageHost();
   // 封面右下角的留言數（杜杜龍 2026-12-10）：由留言板讀到留言後回報，點了捲到留言區；換課程先清掉。
   const [commentCount, setCommentCount] = useState<number | null>(null);
   useEffect(() => setCommentCount(null), [id]);
@@ -253,6 +257,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 進入課程頁就是「播放器版面」（杜杜龍 2026-11-17）：還沒按播放時，舞台是 EDM 加大播放鈕、下方是待機的控制列；按下去才開始載入並播放第一堂。
   const firstPlayable = course && !editing ? course.lessons.find((l) => !l.locked && !l.full && !l.section && (course.isList || !isFileItem(l))) : undefined;
   const playLesson_ = (lid: string) => {
+    stopFile(); // 改播課程影片：附件影音收起
     const sn = engine.getSnapshot();
     if (sn.track && sn.collapsed) engine.keepMiniOnce();
     // 迷你狀態＝影片浮在畫面上（沒有佔用這一頁）、或是小圓圖。
@@ -718,7 +723,9 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const stageNode = (
     <>
         {/* 迷你播放器／小圓圖播放中：上方不放封面與時間軸（杜杜龍 2026-11-25）。 */}
-        {hideTop ? null : (
+        {filePlay ? (
+          <FileStagePlayer key={filePlay.key} item={filePlay} cover={course.coverUrl || course.edmUrl ? resolveUrl((course.coverUrl || course.edmUrl)!) : undefined} />
+        ) : hideTop ? null : (
         <LessonStage
           stage={stage}
           legacy={playLegacy ? session.playback : null}
