@@ -50,7 +50,7 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   const { sub } = await ownersByCode(env, m[1]!);
   if (!sub) return null;
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
-  if (!row || row.visibility === "private") return null;
+  if (!row) return null;
   const [nick, links, profile] = await Promise.all([
     lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""),
     db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(sub).all<{ name_key: string }>(),

@@ -20,6 +20,8 @@ export type LockerVisibility = (typeof LOCKER_VIS)[number];
 export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完全公開", center: "和我同中心的會員可以看", rank: "指定獎銜以上的會員可以看", link: "不公開，但拿到連結的人都可以看", private: "只有我和共同協作者" };
 /** 白金以上的會員一律看得到所有人的 Line儲存櫃（杜杜龍 2026-12-11）。 */
 export const LOCKER_VIEW_ALL_RANK = "Platinum";
+/** 使用規則的版本（規則文字有變就加 1，所有會員會再看一次；文字在 mobile 的 features/locker/locker-terms.ts）。 */
+export const LOCKER_TERMS_VERSION = 1;
 export const LOCKER_FOLDER_NAME_MAX = 30;
 export const LOCKER_ITEM_NAME_MAX = 120;
 export const LOCKER_FOLDER_DEPTH_MAX = 6;
@@ -45,12 +47,14 @@ export type LockerItem = {
   source: "line" | "upload";
   by: string;
   createdAt: string;
+  /** 已設成「公開給所有會員」（自己設的，或所在的資料夾是公開的）。 */
+  public?: boolean;
   /** 活動日期（LINE 傳來的照片被 AI 認出是活動海報才有，YYYY-MM-DD）。 */
   eventDate?: string;
   /** AI 讀出的圖上文字（最多 400 字）。 */
   text?: string;
 };
-export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null };
+export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 已設成「公開給所有會員」（含繼承上層資料夾）。 */ public?: boolean };
 export type LockerMember = { sub: string; name: string; avatar: string };
 export type LockerInfo = {
   ownerSub: string;
@@ -62,6 +66,8 @@ export type LockerInfo = {
   /** 已使用的空間（位元組）與上限（0＝不限）。 */
   bytes: number;
   quotaBytes: number;
+  /** 看的人只看得到「公開給所有會員」的內容（不是主人、協作者、白金以上）。 */
+  publicOnly?: boolean;
   counts: Record<LockerKind, number>;
   /** edit＝可以上傳、新增資料夾、整理（擁有者、共同協作者、超級管理員）；manage＝可以改瀏覽權限與協作者（擁有者、超級管理員）。 */
   can: { edit: boolean; manage: boolean };
@@ -88,6 +94,8 @@ export type LockerMine = {
   /** 自己的獎銜能不能擁有儲存櫃（預設白金以上）。 */
   eligible: boolean;
   minRankName: string;
+  /** 已經看過目前這一版的使用規則（沒看過＝先顯示規則）。 */
+  termsOk?: boolean;
   /** 已綁定的 LINE 帳號（可能不只一個）。 */
   lines: { lineName: string; boundAt: string }[];
   /** 自己的儲存櫃（還沒建立＝null；符合資格的人打開這一格就會自動建立）。 */
@@ -105,7 +113,7 @@ export type LockerMine = {
 };
 
 /** 後台：每位會員的空間統計。 */
-export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null };
+export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、default＝統一上限。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "default"; quotaNote?: string };
 export type LockerStats = { configured: boolean; rows: LockerStatRow[]; totalBytes: number; inbox: { pending: number; fail: number } };
 
 /** 檔名／類型 → 四種內容之一（不是照片也不是影片的全部算檔案）。 */
