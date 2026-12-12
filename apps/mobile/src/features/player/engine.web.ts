@@ -573,7 +573,7 @@ if (typeof window !== "undefined") {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || snap.track?.mode !== "youtube") return;
     // 只接受「目前這個 iframe」送來的訊息：換章節時舊 iframe 殘留的位置、長度、狀態不能寫進新的一堂。
     if (!ytFrame || e.source !== ytFrame.contentWindow) return;
-    let d: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number } | number };
+    let d: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number; videoData?: { isLive?: boolean; video_id?: string }; progressState?: { seekableEnd?: number; isAtLiveHead?: boolean } } | number };
     try {
       d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
     } catch {
@@ -589,6 +589,7 @@ if (typeof window !== "undefined") {
     else if (state === 5 || state === -1) ytStopLoadingLater();
     else if (state === 0) emit({ playing: false, segmentEnded: true });
     if (d.event === "infoDelivery" && typeof d.info === "object") {
+      ytLiveEdge(d.info);
       if (typeof d.info.currentTime === "number") emit({ position: d.info.currentTime });
       if (typeof d.info.duration === "number" && d.info.duration > 0 && d.info.duration !== snap.duration) emit({ duration: d.info.duration });
     }
@@ -597,6 +598,25 @@ if (typeof window !== "undefined") {
       ytCaptionsOff();
     }
   });
+}
+
+/**
+ * YouTube 直播（杜杜龍 2026-12-12「放直播的連結，無法從直播當下播放，會變成從頭播放」）：
+ * 我們換影片時一律帶起始秒數（續播記憶或這一堂的起點，常常是 0），直播被帶 0 秒就從直播的最開頭播。
+ * 偵測到 YouTube 回報 videoData.isLive，就在這一次載入跳到直播最新的位置（progressState.seekableEnd）一次；
+ * 之後使用者自己拉時間軸回看不再干涉（每次載入只跳一次）。已經在最新位置（isAtLiveHead）就不跳。
+ */
+let ytLiveLoad = -1; // 這一次載入（loadId）偵測到是直播
+let ytLiveDone = -1; // 這一次載入已經跳到直播最新位置
+function ytLiveEdge(info: { videoData?: { isLive?: boolean; video_id?: string }; progressState?: { seekableEnd?: number; isAtLiveHead?: boolean }; currentTime?: number }) {
+  if (info.videoData) ytLiveLoad = info.videoData.isLive ? snap.loadId : ytLiveLoad === snap.loadId ? -1 : ytLiveLoad;
+  if (ytLiveLoad !== snap.loadId || ytLiveDone === snap.loadId) return;
+  const ps = info.progressState;
+  const edge = ps?.seekableEnd ?? 0;
+  if (!ps || !(edge > 0)) return; // 還沒拿到直播的可播放範圍，等下一則
+  ytLiveDone = snap.loadId;
+  if (ps.isAtLiveHead || (typeof info.currentTime === "number" && edge - info.currentTime < 30)) return;
+  ytCommand("seekTo", [edge, true]);
 }
 
 /** YouTube 有些環境（例如 LINE）不准程式代按播放，會一直停在待機：等候 8 秒後就不再顯示讀取中，改由「請點影片中央」提示處理。 */
