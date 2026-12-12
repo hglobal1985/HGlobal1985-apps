@@ -5,7 +5,7 @@ import { unstable_createElement } from "react-native-web";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
-import { stopFile, type FilePlayItem } from "./store";
+import { registerFileToggle, reportFileState, stopFile, type FilePlayItem } from "./store";
 
 /**
  * 附件影音在課程頁「上方封面處」原地播放（網頁版；App 版見 file-stage-player.tsx）。
@@ -29,6 +29,8 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
     };
   }, [item.uri]);
   const v = () => ref.current;
+  useEffect(() => reportFileState(s.playing, s.loading), [s.playing, s.loading]);
+  useEffect(() => (registerFileToggle(() => (v()?.paused ? void v()?.play() : v()?.pause())), () => registerFileToggle(null)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View>
       <StageFrame>

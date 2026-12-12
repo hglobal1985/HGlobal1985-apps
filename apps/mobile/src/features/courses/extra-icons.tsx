@@ -10,8 +10,8 @@ import { MarkIcon } from "@/ui/thumb-corner-mark";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
 import { CompactRow, MetaLine, RowButtons } from "./compact-row";
-import { LessonLead } from "./lead-face";
-import { DownloadButton, extraFileMedia, playFileItem, useFilePlaying } from "@/features/file-play/row-parts";
+import { LEAD_FACE, LessonLead } from "./lead-face";
+import { DownloadButton, FileNowPlaying, extraFileMedia, playFileItem, useFilePlaying } from "@/features/file-play/row-parts";
 
 /**
  * 【教材附件的前台顯示】（杜杜龍 2026-12-10，附件在編輯教材面板的「附件」欄新增，資料表 lesson_extras）：
@@ -65,7 +65,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
       highlight={playing}
       leading={
         <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-          {fm ? <LessonLead lesson={{ kind: fm, sharer: "" }} /> : <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />}
+          {playing ? <FileNowPlaying size={LEAD_FACE} /> : fm ? <LessonLead lesson={{ kind: fm, sharer: "" }} /> : <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />}
         </View>
       }
       actions={fm ? <RowButtons><DownloadButton url={extra.url!} title={extra.name} /></RowButtons> : undefined}

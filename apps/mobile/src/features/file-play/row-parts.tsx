@@ -4,7 +4,8 @@ import type { Attachment, Lesson } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { useTheme } from "@/theme/theme";
-import { playFile, useFilePlay, type FileMediaKind } from "./store";
+import { NowPlayingIcon } from "@/ui/now-playing-icon";
+import { currentFileKey, playFile, toggleFile, useFilePlay, useFileState, type FileMediaKind } from "./store";
 
 /**
  * 附件影音的列零件（杜杜龍 2026-12-12，全站統一）：教材列 `MaterialRow`、附件列 `ExtraRow` 都用這一份。
@@ -20,9 +21,14 @@ export function lessonFileMedia(l: Pick<Lesson, "fileMedia" | "linkUrl" | "full"
 export function extraFileMedia(x: Attachment): FileMediaKind | undefined {
   return x.kind === "file" && x.media && isDownloadUrl(x.url) ? x.media : undefined;
 }
-/** 點一下播放（同一個檔案正在播就不重來）。 */
+/** 點一下播放；正在播的那一列再點＝播放／暫停（和課程影片列同一個做法）。 */
 export function playFileItem(key: string, url: string, title: string, media: FileMediaKind) {
+  if (currentFileKey() === key) return toggleFile();
   void playFile({ key, url, title, media });
+}
+/** 播放中那一列的左側圖示：全站同一個 NowPlayingIcon（播放中＝暫停圖示＋呼吸動畫、強調色；讀取中＝瓢蟲），狀態來自附件播放器。 */
+export function FileNowPlaying({ size }: { size: number }) {
+  return <NowPlayingIcon size={size} state={useFileState()} />;
 }
 /** 這個檔案是不是正在播放（列要標成播放中）。 */
 export function useFilePlaying(key: string): boolean {

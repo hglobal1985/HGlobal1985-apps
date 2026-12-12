@@ -12,13 +12,13 @@ import { LoadingLadybug } from "./loading-ladybug";
  * - 沒在播（暫停、載入中、手機瀏覽器擋掉自動播放、播放器還在換上一堂）：靜止的播放三角形，點一下＝播放。
  * lessonId＝這一列的章節編號；播放器的目前章節不是它時，一律當作「還沒開始」。
  */
-export function NowPlayingIcon({ size = 36, lessonId, color }: { size?: number; lessonId?: string; /** 預設主題強調色；放在深色底（正在播放整列變色）時給白色。 */ color?: string }) {
+export function NowPlayingIcon({ size = 36, lessonId, color, state }: { size?: number; lessonId?: string; /** 預設主題強調色；放在深色底（正在播放整列變色）時給白色。 */ color?: string; /** 不是全站播放器播的（附件影音，杜杜龍 2026-12-12）：直接給播放狀態，動畫與顏色完全相同。 */ state?: { playing: boolean; loading: boolean } }) {
   const { c } = useTheme();
   const s = usePlayer();
   const mine = !lessonId || s.track?.lessonId === lessonId;
-  const live = mine && s.playing;
+  const live = state ? state.playing : mine && s.playing;
   // 讀取中（杜杜龍 2026-12-04）：按下播放後，影片還沒開始播之前，這一列的播放鈕換成讀取中瓢蟲（和影片下方控制列同一個動畫）。
-  const loading = !live && ((mine && s.loading) || (!mine && !s.error));
+  const loading = state ? !state.playing && state.loading : !live && ((mine && s.loading) || (!mine && !s.error));
   // 「播放過」只在同一次載入（loadId）內有效：換章節、關閉播放後自動歸零，不會把上一堂的狀態帶過來。
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
