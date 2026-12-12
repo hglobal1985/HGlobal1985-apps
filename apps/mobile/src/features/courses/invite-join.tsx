@@ -9,15 +9,15 @@ import { AppText, Button } from "@/ui";
  * 旁邊有「無邀請碼」（改走一般的人工審核）與「確定」（邀請碼正確就免審核直接開通）。
  * 課程沒有設邀請碼時，直接送出申請（一律人工審核）。
  */
-export function InviteJoin({ hasCode, busy, error, onSubmit }: { hasCode: boolean; busy: boolean; error?: string | null; onSubmit: (code?: string) => void }) {
+export function InviteJoin({ hasCode, busy, error, onSubmit, label = "報名課程", sub }: { hasCode: boolean; busy: boolean; error?: string | null; onSubmit: (code?: string) => void; /** 按鈕文字與第二行費用／資格（杜杜龍 2026-12-12）。 */ label?: string; sub?: string }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   if (!open)
     return hasCode ? (
-      <Button label="報名課程" icon="key-outline" disabled={busy} onPress={() => setOpen(true)} fullWidth />
+      <Button variant="register" label={label} sub={sub} icon="key-outline" disabled={busy} onPress={() => setOpen(true)} fullWidth />
     ) : (
-      <Button label="申請報名・等候人工審核" icon="create-outline" loading={busy} disabled={busy} onPress={() => onSubmit()} fullWidth />
+      <Button variant="register" label={label} sub={sub ? `${sub}・人工審核` : "等候人工審核"} icon="create-outline" loading={busy} disabled={busy} onPress={() => onSubmit()} fullWidth />
     );
   return (
     <View style={{ gap: space.sm }}>
