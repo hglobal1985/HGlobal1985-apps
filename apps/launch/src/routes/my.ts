@@ -6,6 +6,7 @@ import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from ".
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { cardMine, saveCard } from "../core/member-card.ts";
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 
@@ -22,6 +23,17 @@ async function quickClicks(db: D1Database, sub: string): Promise<Record<string, 
 }
 
 export const myRoutes: [string, RegExp, Handler][] = [
+  // 個人名片（杜杜龍 2026-12-12）：「我 › 我的名片」讀目前內容與可選項目、存檔。
+  ["GET", /^\/me\/card$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const { lookupPublicCodes } = await import("../central-lookups.ts");
+    const code = (await lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, [s.sub]).catch(() => new Map<string, string>())).get(s.sub) ?? null;
+    return cardMine(ctx.db, s.sub, code);
+  }],
+  ["PUT", /^\/me\/card$/, async (ctx) => {
+    const s = requireMember(ctx);
+    return { card: await saveCard(ctx.db, s.sub, await readJson<unknown>(ctx.req)) };
+  }],
   // 「我」頁的快捷按鈕（杜杜龍 2026-12-11）：選了哪 4 個存在雲端，所有裝置同步。沒設定過回空陣列（畫面用預設）。
   ["GET", /^\/me\/quick$/, async (ctx) => {
     const s = requireMember(ctx);

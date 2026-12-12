@@ -4,7 +4,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 
-export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges" | "locker";
+export type MeTileKey = "orders" | "lists" | "comments" | "bookcase" | "learning" | "finished" | "stage" | "badges" | "locker" | "card";
 export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: string };
 
 /**

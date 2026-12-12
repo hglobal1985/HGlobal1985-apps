@@ -7,6 +7,7 @@ import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPi
 import { LOCKER_NAME, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
+import { CardPanel } from "@/features/card/name-card";
 import { centerTitle } from "@/features/format";
 import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
@@ -70,6 +71,8 @@ export function MePage() {
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
     // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
     { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
+    // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
+    { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
   ].filter((t): t is MeTile => !!t);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
   const q = splitQuick(tiles, picked, clickCount);
@@ -125,6 +128,7 @@ export function MePage() {
       {cur === "stage" ? <StagePanel p={people} /> : null}
       {cur === "badges" ? <AchievementsPanel /> : null}
       {cur === "locker" ? <LockerPanel /> : null}
+      {cur === "card" ? <CardPanel /> : null}
     </Screen>
     {/* Line儲存櫃的右下角綠色＋（上傳、新增連結、新增資料夾）：打開儲存櫃而且可以編輯時才出現。 */}
     {cur === "locker" ? <LockerAddFab /> : null}
