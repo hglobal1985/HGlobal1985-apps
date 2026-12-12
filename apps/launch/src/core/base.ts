@@ -30,7 +30,7 @@ export const fail = (status: number, code: string, message: string): never => {
 };
 
 /** demo：模擬會員（rankCode 為示範獎銜）；central：中央會員（不持有獎銜，資格每次向中央查詢）。 */
-export type SessionBase = { sub: string; name: string; role: "student" | "admin"; roles: string[]; hglobal: boolean; center: { key: string; label: string } | null };
+export type SessionBase = { /** 「檢視身份」模式（core/view-as.ts）：超級管理員用這位會員的身份看畫面；by＝真正登入的超級管理員。只能讀、不能寫。 */ viewAs?: { by: string }; sub: string; name: string; role: "student" | "admin"; roles: string[]; hglobal: boolean; center: { key: string; label: string } | null };
 export type Session = SessionBase & ({ kind: "demo"; rankCode: string } | { kind: "central"; token: string; avatarUrl: string | null; rankValue?: string | null; rankLabel?: string });
 export type Ctx = { env: Env; db: D1Database; req: Request; url: URL; platform: ClientPlatform; session: Session | null; /** 回應送出後才做的背景工作（沒有執行環境時為 undefined，呼叫端就改成等它做完）。 */ defer?: (p: Promise<unknown>) => void; touched?: string; /** 功能權限模組放行（core/perm.ts 的 permGate）：這個請求屬於「已開放給這個人」的設定頁，超級管理員／管理員專用的檢查看到它就放行（只限這個請求）。 */ permGrant?: { route: string; level: "view" | "edit" }; /** 品牌 logo（組課程封面用，列表／詳情載入）。 */ brands?: BrandRow[]; /** 清單的區塊（顯示在上拉選單的）：courseId → 區塊。 */ blocks?: Map<string, SheetBlock[]>; /** 中心縮寫（centerKey → slug），列表／詳情組課程網址用。 */ centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string>; /** 只有一門課的系列（邀請／分享直接用系列短網址）。 */ singleSeries?: Set<string> };
 
@@ -266,7 +266,7 @@ export function memberOf(s: Session, rankMap: Map<string, Rank>, extra: { duties
   const base = { sub: s.sub, name: s.name, role: s.role, titles: [...new Set(titles)], reviewer: s.role === "admin" || ["super_admin", "secretary", "reviewer", "president"].some((r) => s.roles.includes(r)) || !!extra.duties?.length, center: s.center?.label ?? null };
   // 中央會員的獎銜屬 Amway 資料，App 不取得也不顯示；只有模擬會員帶示範獎銜。
   if (s.kind === "central") return { ...base, rank: null, demo: false, avatarUrl: s.avatarUrl, rankLabel: s.rankLabel ?? (s.rankValue === undefined ? null : rankLabelOf(s.rankValue, rankMap)), rankBadge: null };
-  return { ...base, rank: rankMap.get(s.rankCode) ?? null, demo: true, rankBadge: null };
+  return { ...base, rank: rankMap.get(s.rankCode) ?? null, demo: true, rankBadge: null, ...(s.viewAs ? { viewAs: true, rankLabel: rankLabelOf(s.rankCode, rankMap) } : {}) };
 }
 
 /** 各最低獎銜是否符合：模擬會員比對示範獎銜；中央會員向中央查詢（fail closed）。 */

@@ -62,7 +62,10 @@ export const NAV_TABS: NavTab[] = [
       } else router.navigate((lastCoursesHref ?? "/courses") as Href);
     },
   },
-  { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list") },
+  { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list"),
+    // 點底部「我」（或在「我」頁再點一次）一律回到預設的那一格（杜杜龍 2026-12-12 回報：每次進來都停在上次的 Line儲存櫃）。
+    // 明確帶空的 tab，蓋掉上次留在網址的 ?tab=…；其他頁面要直接開某一格，照樣用 /learning?tab=… 連過來。
+    onPress: () => router.navigate({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never) },
   { key: "notices", href: "/notices", title: "通知", icon: "notifications-outline", active: "notifications", match: (p) => p === "/notices" },
   { key: "settings", href: "/me", title: "設定", icon: "settings-outline", active: "settings", match: (p) => p === "/me" || p.startsWith("/admin") || p.startsWith("/settings") },
 ];

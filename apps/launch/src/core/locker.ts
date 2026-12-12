@@ -326,6 +326,15 @@ export function lockerBodyOf(mime: string, name: string, data: ArrayBuffer | und
  * 存一個檔案進儲存櫃：照片→壓縮＋縮圖；影片→原檔存（標記待壓縮）；其他→原樣存。
  * 先檢查單檔上限與這位會員的空間上限；同一則 LINE 訊息（srcRef）已經存過就不再存。回傳新檔案的編號（已存過回 null）。
  */
+/** 重複檔案的說明文字（LINE 回覆與網頁上傳共用）。 */
+export const duplicateText = (kind: LockerKind, name: string) => `這個${kind === "image" ? "照片" : kind === "video" ? "影片" : "檔案"}已經存過了（「${name}」），這次不重複存。`;
+/**
+ * 還沒下載內容就能判斷的重複（杜杜龍 2026-12-12：大檔也要先告知重複、不處理）：影片、其他檔案＝同類型、同大小；其他檔案還要同檔名。照片要比內容，這裡不判斷。
+ */
+export async function sameSizeItem(db: D1Database, owner: string, kind: LockerKind, bytes: number, name: string): Promise<{ name: string } | null> {
+  if (!(bytes > 0) || kind === "image" || kind === "link") return null;
+  return db.prepare(`SELECT name FROM locker_items WHERE owner_sub = ? AND kind = ? AND bytes_before = ? ${kind === "file" ? "AND name = ?" : ""} LIMIT 1`).bind(owner, kind, bytes, ...(kind === "file" ? [name] : [])).first<{ name: string }>();
+}
 export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promise<string | null> {
   const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
   if (f.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(f.srcRef).first())) return null;
@@ -345,10 +354,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   if (f.data) hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", f.data))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const dup = hash
     ? await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND content_hash = ? LIMIT 1").bind(f.owner, hash).first<{ name: string }>()
-    : known > 0 && kind0 !== "image"
-      ? await db.prepare(`SELECT name FROM locker_items WHERE owner_sub = ? AND kind = ? AND bytes_before = ? ${kind0 === "file" ? "AND name = ?" : ""} LIMIT 1`).bind(f.owner, kind0, known, ...(kind0 === "file" ? [name0] : [])).first<{ name: string }>()
-      : null;
-  if (dup) throw new LockerError("duplicate", `這個${kind0 === "image" ? "照片" : kind0 === "video" ? "影片" : "檔案"}已經存過了（「${dup.name}」），這次不重複存。`);
+    : await sameSizeItem(db, f.owner, kind0, known, name0);
+  if (dup) throw new LockerError("duplicate", duplicateText(kind0, dup.name));
   const id = lockerId();
   const name = name0;
   let kind = kind0;

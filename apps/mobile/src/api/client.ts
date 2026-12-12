@@ -150,6 +150,31 @@ const TOKEN_KEY = "hglobal:learn:session-token";
 
 let token: string | null = null;
 
+/**
+ * 檢視身份（杜杜龍 2026-12-12，只有超級管理員）：設定後每個請求帶 x-view-as，伺服器改用那位會員的身份回資料（只能看）。
+ * 只記在這個分頁（網頁 sessionStorage）：關掉分頁或重新開 App 就自動結束，不會一直停在別人的身份。
+ */
+const VIEW_AS_KEY = "hglobal:learn:view-as";
+let viewAs: string | null = (() => {
+  try {
+    return (globalThis as { sessionStorage?: Storage }).sessionStorage?.getItem(VIEW_AS_KEY) ?? null;
+  } catch {
+    return null;
+  }
+})();
+export const viewAsSub = () => viewAs;
+export function setViewAs(sub: string | null): void {
+  viewAs = sub;
+  try {
+    const ss = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+    if (sub) ss?.setItem(VIEW_AS_KEY, sub);
+    else ss?.removeItem(VIEW_AS_KEY);
+  } catch {
+    // 不能存也沒關係：只是重新整理後會回到本人
+  }
+  clearApiCache();
+}
+
 /** 把 API 回傳的相對路徑（例如 /media/x.mp4）轉成完整網址；Web 版維持同網域相對路徑。 */
 export function resolveUrl(url: string): string {
   return /^https?:\/\//.test(url) ? url : `${API_BASE}${url}`;
@@ -232,6 +257,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   const bearer = token ?? central;
   if (bearer) headers.authorization = `Bearer ${bearer}`;
   else headers["x-guest-id"] = await loadGuestId();
+  if (bearer && viewAs) headers["x-view-as"] = viewAs;
   if (body !== undefined) headers["content-type"] = raw ? "application/octet-stream" : "application/json";
   let res: Response;
   try {

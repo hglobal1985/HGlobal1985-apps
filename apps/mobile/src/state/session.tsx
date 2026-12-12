@@ -138,7 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // 記住這次的會員（下次開 App 先顯示）；登入檢查確定沒登入才清掉。
   useEffect(() => {
     if (member) {
-      saveLastMember(member);
+      if (!member.viewAs) saveLastMember(member); // 檢視身份時不把別人的資料記成「下次開 App 先顯示的會員」
       endModeLinkForMember(); // 分享網址帶的模式，已登入的人不套用
     } else if (ready) saveLastMember(null);
   }, [member, ready]);
