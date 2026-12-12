@@ -83,9 +83,36 @@ export function LockerTermsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）。 */
+export type PublicLevel = 0 | 1 | 2;
+export const levelOf = (x: { public?: boolean; everyone?: boolean }): PublicLevel => (x.everyone ? 2 : x.public ? 1 : 0);
+const LEVELS: { level: PublicLevel; icon: IconName; title: string; sub: string }[] = [
+  { level: 0, icon: "lock-closed-outline", title: "不公開", sub: "只有你、協作者、你的團隊、同中心會員與白金以上領導人看得到" },
+  { level: 1, icon: "people-outline", title: "公開給所有會員", sub: "登入的會員都看得到；沒登入的人會被請去登入" },
+  { level: 2, icon: "earth", title: "完全公開（訪客也能看）", sub: "不用登入，拿到網址的人都看得到；LINE 預覽會顯示檔案本身" },
+];
+export const PUBLIC_LEVEL_TITLE = (l: PublicLevel) => LEVELS[l]!.title;
+/** 選公開程度的上拉面板（檔案、資料夾共用）。folder＝資料夾：裡面每一層都照這個設定。 */
+export function PublicLevelSheet({ name, level, folder, onPick, onClose }: { name: string; level: PublicLevel; folder?: boolean; onPick: (l: PublicLevel) => void; onClose: () => void }) {
+  const { c } = useTheme();
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline" numberOfLines={2}>
+        「{name}」誰看得到？
+      </AppText>
+      {folder ? <AppText variant="caption" tone="muted">資料夾的設定會套用到裡面每一層的檔案</AppText> : null}
+      {LEVELS.map((x) => (
+        <SheetRow key={x.level} leading={<Icon name={x.icon} size={22} color={c.accent} />} title={x.level === level ? `✓ ${x.title}（目前）` : x.title} subtitle={x.sub} chevron={false} onPress={() => (onClose(), x.level !== level && onPick(x.level))} />
+      ))}
+      <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
+    </BottomSheet>
+  );
+}
+
 export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; /** 分享文字的名稱段落（誰的儲存櫃、資料夾、檔名）。 */ shareParts?: ShareParts; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
   const { c } = useTheme();
   const [addList, setAddList] = useState(false);
+  const [pickLevel, setPickLevel] = useState(false);
   // 放到中心 EDM（杜杜龍 2026-12-12）：超級管理員可以選任何中心；中心職員／可編輯他人課程的小編只能放自己的中心；其他人看得到但灰色。
   const { member } = useSession();
   const rights = member?.courseRights;
@@ -100,6 +127,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
     await run(() => api("POST", `/locker/items/${item.id}/to-edm`, { center }), () => undefined, `已放到 ${center} 的 EDM`);
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
+  if (pickLevel) return <PublicLevelSheet name={item.name} level={levelOf(item)} onClose={onClose} onPick={(l) => void run(() => api("PUT", `/locker/items/${item.id}`, { public: l }), onChanged, `已改成「${PUBLIC_LEVEL_TITLE(l)}」`)} />;
   if (addList) return <AddToListSheet target={{ kind: "locker", ref: item.id }} title={item.name} onClose={onClose} />;
   const del = async () => {
     onClose();
@@ -135,8 +163,8 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         <SheetRow leading={lead("list-outline")} title="加入我的清單" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter(true) : void toEdm(myCenter))} /> : null}
-        {/* 一鍵公開給所有會員（杜杜龍 2026-12-12）：不能改的人看得到這一列、灰色。 */}
-        <SheetRow leading={lead(item.public ? "earth" : "earth-outline")} title={item.public ? "已公開給所有會員（點一下取消）" : "公開給所有會員"} subtitle={canEdit ? (item.public ? "登入的會員都看得到這個檔案" : "預設只有你的團隊與白金以上領導人看得到") : "只有儲存櫃的主人與協作者可以設定"} disabled={!canEdit} chevron={false} onPress={() => (onClose(), void run(() => api("PUT", `/locker/items/${item.id}`, { public: !item.public }), onChanged, item.public ? "已取消公開" : "已公開給所有會員"))} />
+        {/* 公開程度三選一（杜杜龍 2026-12-12）：不能改的人看得到這一列、灰色。 */}
+        <SheetRow leading={lead(item.everyone ? "earth" : item.public ? "people-outline" : "lock-closed-outline")} title={`誰看得到：${PUBLIC_LEVEL_TITLE(levelOf(item))}`} subtitle={canEdit ? "點一下改成不公開、所有會員，或完全公開（訪客也能看）" : "只有儲存櫃的主人與協作者可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
         {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
