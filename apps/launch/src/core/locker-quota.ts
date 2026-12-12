@@ -6,6 +6,7 @@
 import type { D1Database, Env } from "../d1.ts";
 import { loadConfig } from "../ui-config.ts";
 import { ranks } from "./base.ts";
+import { isFounder } from "./founder.ts";
 import { memberFacts } from "./locker.ts";
 
 export type QuotaInfo = { gb: number; source: "override" | "tier" | "default"; rank?: string };
@@ -13,6 +14,7 @@ const memo = new Map<string, { at: number; code: string | null }>();
 export const clearQuotaMemo = () => memo.clear();
 
 export async function quotaFor(env: Env, db: D1Database, owner: string): Promise<QuotaInfo> {
+  if (await isFounder(db, owner)) return { gb: 0, source: "override" }; // 創辦人：容量不限（杜杜龍 2026-12-12）
   const ov = await db.prepare("SELECT gb FROM locker_quota_overrides WHERE member_sub = ?").bind(owner).first<{ gb: number }>().catch(() => null);
   if (ov) return { gb: Math.max(0, ov.gb), source: "override" };
   const app = (await loadConfig(db)).app;

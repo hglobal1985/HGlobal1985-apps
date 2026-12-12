@@ -3,6 +3,7 @@ import { allPeople, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerT
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
+import { isFounder } from "./founder.ts";
 import { parseCrop, pubUrl } from "./course-admin.ts";
 import type { SharerPhoto, SharerPhotoItem } from "../contract.ts";
 
@@ -85,6 +86,8 @@ export function splitUplineNames(raw: string, suffixes: string[]): string[] {
 
 /** 這位會員「本人分享過」的課程編號（沒有綁定任何名字就是空的，只多一次很快的查詢）。 */
 export async function sharerCourseIds(db: D1Database, sub: string): Promise<Set<string>> {
+  // 創辦人（core/founder.ts）：所有課程都比照「本人分享過的課」＝免報名、不受瀏覽範圍與獎銜限制直接看（杜杜龍 2026-12-12）。
+  if (await isFounder(db, sub)) return new Set((await db.prepare("SELECT id FROM courses").all<{ id: string }>()).results.map((r) => r.id));
   const { results } = await db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(sub).all<{ name_key: string }>();
   if (!results.length) return new Set();
   const keys = new Set(results.map((r) => r.name_key));
