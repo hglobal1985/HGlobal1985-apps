@@ -7,6 +7,8 @@
  */
 import { resolvePublicCode } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
+import { fillReply } from "./line-replies.ts";
+import { LINE_REPLY_DEFS, type LineReplies, type LineReplyKey } from "../contract/line-replies.ts";
 
 /** 申請有效時間：30 分鐘。 */
 export const BIND_REQUEST_MINUTES = 30;
@@ -34,24 +36,25 @@ async function ownersOf(env: Env, p: { country: string; digits: string }): Promi
  * 聊天軟體收到一則文字：是會員編號就記一筆綁定申請，回傳要回覆的文字；不是會員編號回 null（照一般訊息處理）。
  * 同一個聊天帳號只留最新一筆申請；同一位會員最多同時 5 筆（多的刪最舊的）。
  */
-export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId: string; chatName: () => Promise<string>; text: string; app: string; lockerName: string; openUrl: string }): Promise<string | null> {
+export async function bindRequestReply(env: Env, db: D1Database, o: { chatUserId: string; chatName: () => Promise<string>; text: string; app: string; lockerName: string; openUrl: string; replies?: LineReplies }): Promise<string | null> {
+  const t = (key: LineReplyKey, vars: Record<string, string | number> = {}) => fillReply(o.replies?.[key] ?? LINE_REPLY_DEFS.find((d) => d.key === key)!.def, { 儲存櫃: o.lockerName, ...vars });
   const p = parseMemberNumber(o.text);
   if (!p) return null;
   const { subs, ambiguous } = await ownersOf(env, p);
-  if (ambiguous) return `這個會員編號在好幾個國家都有，請在前面加上國碼再傳一次，例如：TW${p.digits}`;
-  if (!subs.length) return `找不到這個會員編號（${p.country}${p.digits}）。\n請確認後再傳一次（只要數字，不用國碼）。\n會員編號要先在行動大學的會員資料填好；在「我 › ${o.lockerName}」可以看到你的完整編號。`;
-  if (subs.length > 1 && !p.part) return `這個會員編號是夫妻共用，請在後面加上 -1 或 -2 再傳一次，例如：${p.digits}-1。\n在行動大學「我 › ${o.lockerName}」可以看到你自己的完整編號。`;
+  if (ambiguous) return t("bindAmbiguous", { 編號: p.digits });
+  if (!subs.length) return t("bindNotFound", { 編號: `${p.country}${p.digits}` });
+  if (subs.length > 1 && !p.part) return t("bindCouple", { 編號: p.digits });
   const sub = p.part ? subs[p.part - 1] : subs[0];
-  if (!sub) return `找不到這個會員編號（${p.country}${p.digits}-${p.part}），請確認後再傳一次。`;
+  if (!sub) return t("bindNotFound", { 編號: `${p.country}${p.digits}-${p.part}` });
   const cur = await db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(o.chatUserId).first<{ member_sub: string }>();
-  if (cur?.member_sub === sub) return `這個${o.app}帳號已經綁定好了，直接傳照片、影片或網址就會存進「${o.lockerName}」。`;
+  if (cur?.member_sub === sub) return t("bindAlready");
   const id = crypto.randomUUID();
   await db.batch([
     db.prepare("DELETE FROM locker_bind_requests WHERE chat_user_id = ?").bind(o.chatUserId),
     db.prepare("INSERT INTO locker_bind_requests (id, chat_user_id, chat_name, member_sub) VALUES (?, ?, ?, ?)").bind(id, o.chatUserId, (await o.chatName().catch(() => "")).slice(0, 50), sub),
     db.prepare("DELETE FROM locker_bind_requests WHERE member_sub = ?1 AND id NOT IN (SELECT id FROM locker_bind_requests WHERE member_sub = ?1 ORDER BY created_at DESC LIMIT 5)").bind(sub),
   ]);
-  return `已收到綁定申請。\n請打開行動大學「我 › ${o.lockerName}」，按「是我」就完成綁定（${BIND_REQUEST_MINUTES} 分鐘內有效）：\n${o.openUrl}`;
+  return t("bindReceived", { 分鐘: BIND_REQUEST_MINUTES, 開啟連結: o.openUrl });
 }
 
 /** 某位會員還沒處理的綁定申請（新的在前）。 */

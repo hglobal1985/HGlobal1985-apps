@@ -1,5 +1,7 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
+import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
+import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
@@ -685,6 +687,17 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const obj = await bucket.get(key);
       if (!obj) return new Response("Not found", { status: 404 });
       return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
+    },
+  ],
+  // ---------- 後台：LINE 自動回覆文字（杜杜龍 2026-12-12）----------
+  ["GET", /^\/admin\/locker\/line-replies$/, async (ctx): Promise<LineRepliesView> => (requireSuperAdmin(ctx), { custom: await loadCustomReplies(ctx.db), defs: LINE_REPLY_DEFS, rules: LINE_REPLY_RULES })],
+  [
+    "PUT",
+    /^\/admin\/locker\/line-replies$/,
+    async (ctx): Promise<LineRepliesView> => {
+      requireSuperAdmin(ctx);
+      const body = await readJson<{ custom?: unknown }>(ctx.req);
+      return { custom: await saveReplies(ctx.db, body.custom), defs: LINE_REPLY_DEFS, rules: LINE_REPLY_RULES };
     },
   ],
   // ---------- 後台：每位會員的空間統計 ----------

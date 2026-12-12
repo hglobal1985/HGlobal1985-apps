@@ -9,10 +9,12 @@ import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contrac
 import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
-import { BOT_ONLY_REPLY, babyName, chatOrSave, politeReply } from "./line-phrases.ts";
+import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 import { bindRequestReply } from "./core/chat-bind.ts";
+import { loadReplies, replyText } from "./core/line-replies.ts";
+import type { LineReplies, LineReplyKey } from "./contract.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -166,17 +168,20 @@ type LineEvent = { type?: string; replyToken?: string; source?: { type?: string;
  */
 export async function handleLineEvents(env: Env, db: D1Database, origin: string, events: LineEvent[]): Promise<Promise<unknown>[]> {
   const jobs: Promise<unknown>[] = [];
+  // 回覆文字範本（杜杜龍 2026-12-12：後台「設定 › LINE 自動回覆」可以改）；這一批事件只讀一次。
+  let replies: LineReplies | undefined;
+  const T = async (key: LineReplyKey, vars?: Record<string, string | number>) => replyText((replies ??= await loadReplies(db)), key, { 儲存櫃: LOCKER_NAME, ...vars });
   for (const ev of events) {
     const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
     if (!userId) continue;
     try {
       if (ev.type === "follow") {
         const bind = await bindOf(db, userId);
-        if (bind) await reply(env, ev.replyToken, `歡迎回來！把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。`);
+        if (bind) await reply(env, ev.replyToken, await T("welcomeBack"));
         else {
           const { code } = await bindCodeFor(env, db, userId);
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
+          await reply(env, ev.replyToken, await T("welcome", { 綁定連結: bindLink(origin, code) }));
         }
         continue;
       }
@@ -185,13 +190,13 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       const kind = m.type ?? "";
       if (!["image", "video", "audio", "file", "text"].includes(kind)) {
         // 貼圖、位置等不收；但一定要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
-        await reply(env, ev.replyToken, `這種訊息（${kind === "sticker" ? "貼圖" : kind === "location" ? "位置" : kind || "未知類型"}）不會存進「${LOCKER_NAME}」。可以存的有：照片、影片、音檔、檔案、網址、文字。\n代碼：${lineErrorTag("E06", m.id)}`);
+        await reply(env, ev.replyToken, await T("unsupported", { 類型: kind === "sticker" ? "貼圖" : kind === "location" ? "位置" : kind || "未知類型", 代碼: lineErrorTag("E06", m.id) }));
         continue;
       }
       let text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
       // 綁定（杜杜龍 2026-12-12，取代 6 位數綁定碼）：傳會員編號＝送出綁定申請，會員在行動大學「我 › 儲存櫃」按「是我」才綁定。
       if (kind === "text") {
-        const answer = await bindRequestReply(env, db, { chatUserId: userId, chatName: () => lineDisplayName(env, userId), text, app: "LINE", lockerName: LOCKER_NAME, openUrl: `${origin}/learning?tab=locker&openExternalBrowser=1` });
+        const answer = await bindRequestReply(env, db, { chatUserId: userId, chatName: () => lineDisplayName(env, userId), text, app: "LINE", lockerName: LOCKER_NAME, replies: (replies ??= await loadReplies(db)), openUrl: `${origin}/learning?tab=locker&openExternalBrowser=1` });
         if (answer) {
           await reply(env, ev.replyToken, answer);
           continue;
@@ -208,10 +213,12 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
             const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
             if (!recently(lastReplyAt)) {
               await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」。請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n也可以點連結登入綁定：\n${bindLink(origin, code)}`;
+              extra = `
+
+${await T("unbound", { 綁定連結: bindLink(origin, code) })}`;
             }
           }
-          await reply(env, ev.replyToken, BOT_ONLY_REPLY + extra);
+          await reply(env, ev.replyToken, (await T("botOnly")) + extra);
           continue;
         }
         text = cs.text;
@@ -223,7 +230,9 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
         if (!recently(lastReplyAt)) {
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請把你的會員編號（只要數字，不用國碼）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
+          await reply(env, ev.replyToken, `${await T("unbound", { 綁定連結: bindLink(origin, code) })}${hasContent ? `
+
+${await T("held")}` : ""}`);
         }
         continue;
       }
@@ -238,7 +247,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       };
       if (!hasContent) {
         const mine = await lockerCodePath(env, bind.member_sub).catch(() => null);
-        await say(`把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。\n\n打開我的儲存櫃：\n${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}`);
+        await say(await T("emptyText", { 儲存櫃連結: `${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}` }));
         continue;
       }
       const dest = await destinationOf(env, db, bind);
@@ -294,13 +303,13 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
-          await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", msgId)}\n可長按複製給管理員`).catch(() => undefined);
+          await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", msgId) })).catch(() => undefined);
         }),
       );
     } catch (e) {
       // 連這裡都出錯也要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
       console.error("line event", e instanceof Error ? e.message : "error");
-      await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", ev.message?.id)}\n可長按複製給管理員`).catch(() => undefined);
+      await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", ev.message?.id) }).catch(() => "⚠️ 處理時發生錯誤，請稍後再傳一次。")).catch(() => undefined);
     }
   }
   return jobs;
