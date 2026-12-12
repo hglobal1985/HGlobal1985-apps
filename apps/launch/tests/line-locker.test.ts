@@ -414,3 +414,40 @@ test("Line儲存櫃海報辨識：只辨識 LINE 傳來的照片、可用開關�
   await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url) VALUES ('l1', 'demo-desk', 'link', '連結', 'https://example.com')").run();
   assert.equal((await call("POST", "/locker/items/l1/to-edm", { token: admin, body: { center: "台北中心" } })).status, 400);
 });
+
+test("LINE 一定要回覆：不支援的訊息、大檔先回處理中、失敗附錯誤代碼", async () => {
+  const bucket = memR2();
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "tok", LINE_BOT_ID: "@testbot" };
+  const replies: string[] = [];
+  let contentCalls = 0;
+  setLineBatchQuiet(20);
+  setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(input);
+    if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text: string }[] }).messages[0]!.text), new Response("{}"));
+    if (u.includes("/profile/")) return new Response(JSON.stringify({ displayName: "測試" }));
+    if (/message\/\w+\/content$/.test(u)) return (contentCalls++, new Response("", { status: 404 })); // LINE 已經不保留
+    return new Response("", { status: 404 });
+  }) as typeof fetch);
+  const hook = async (events: unknown[]) => {
+    const raw = JSON.stringify({ destination: "x", events });
+    return (await handleApi(new Request("https://learn.test/api/v2/line/webhook", { method: "POST", headers: { "content-type": "application/json", "x-line-signature": await sign(raw) }, body: raw }), env)).status;
+  };
+  const msg = (id: string, m: Record<string, unknown>) => ({ type: "message", replyToken: `rt-${id}`, source: { type: "user", userId: "U1" }, message: { id, ...m } });
+  await env.DB.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES ('U1', 'demo-president', '測試')").run();
+  // 貼圖：不收，但要回覆
+  assert.equal(await hook([msg("900000111111", { type: "sticker" })]), 200);
+  assert.match(replies.at(-1)!, /貼圖.*不會存/s);
+  assert.match(replies.at(-1)!, /LK-E06-111111/);
+  // 大音檔（98MB）：不在當下處理，先回「已收到…處理中」，留給排程
+  assert.equal(await hook([msg("900000222222", { type: "file", fileName: "演講錄音.mp3", fileSize: 98226287 })]), 200);
+  assert.match(replies.at(-1)!, /已收到音檔「演講錄音\.mp3」/);
+  assert.match(replies.at(-1)!, /10 分鐘內/);
+  assert.equal(contentCalls, 0, "大檔不在收到當下下載");
+  assert.equal((await env.DB.prepare("SELECT status FROM line_inbox WHERE message_id = '900000222222'").first<{ status: string }>())!.status, "pending");
+  // 存不成功：回覆原因與可複製的錯誤代碼
+  await env.DB.prepare("UPDATE line_inbox SET replied = 1").run();
+  assert.equal(await hook([msg("900000333333", { type: "audio" })]), 200);
+  assert.match(replies.at(-1)!, /沒有存成功/);
+  assert.match(replies.at(-1)!, /錯誤代碼：LK-E02-333333（可複製給管理員）/);
+  setLineFetch(null);
+});

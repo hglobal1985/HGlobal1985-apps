@@ -144,7 +144,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
-  { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改"), item("admin/team-learning", "團隊學習看板", "學習看板", "podium-outline", "我的團隊與我負責的夥伴有沒有在學：最近學習日、30 天內完成幾堂、多久沒學習", (x) => x.isHelper || !!x.isLeader, "團隊 學習 進度 夥伴 看板")] },
+  { key: "assist", title: "我的團隊", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改"), item("admin/team-learning", "團隊學習看板", "學習看板", "podium-outline", "我的團隊與我負責的夥伴有沒有在學：最近學習日、30 天內完成幾堂、多久沒學習", (x) => x.isHelper || !!x.isLeader, "團隊 學習 進度 夥伴 看板")] },
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },
 ];
 
