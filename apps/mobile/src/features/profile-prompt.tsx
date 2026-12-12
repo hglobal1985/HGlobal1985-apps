@@ -393,7 +393,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           {data ? (
             <FadedForm.Provider value={readOnly}>
             <CompactForm.Provider value={!stack}>
-            <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.7 } : null]} accessibilityState={{ disabled: readOnly }}>
+            <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.5 } : null]} accessibilityState={{ disabled: readOnly }}>
               {/* 欄位一律用共用模組 MemberFields（杜杜龍 2026-12-10：和「代填會員資料」面板同一份畫面與規則）。 */}
               <MemberFields key={ver} {...fieldProps} />
             </View>
@@ -406,22 +406,24 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           <AppText variant="headline" style={{ color: c.warning }}>
             尚未儲存
           </AppText>
-          <AppText>{incomplete ? "會員資料還沒有填完整。要先把資料填完再儲存，還是放棄、直接離開？" : "資料還沒有儲存。請按「儲存」；不想存就按「放棄」，會還原成原本的資料，並留在這一頁。"}</AppText>
+          <AppText>{incomplete ? "會員資料還沒有填完整。要先把資料填完再儲存，還是按「取消」直接離開？" : "資料還沒有儲存。請按「儲存」；不想存就按「取消」，會還原成原本的資料，並留在這一頁。"}</AppText>
         </View>
       ) : null}
       <View ref={saveBox} collapsable={false} style={[styles.actions, typing ? { display: "none" } : null]}>
         {inline ? (
-          // 至尊模式頁（杜杜龍 2026-11-25）：檢視狀態＝「編輯｜儲存」同一列（儲存灰掉）；編輯狀態有改動或資料沒填完被攔下時，「放棄」在儲存鈕左邊。
+          // 至尊模式頁（杜杜龍 2026-11-25）：檢視狀態＝「編輯｜儲存」同一列（儲存灰掉）；按了編輯，同一顆按鈕變「取消」（還原並回到檢視狀態；資料沒填完被攔下時＝真的離開）。
           readOnly ? (
             <View style={{ flex: 1 }}>
               <Button variant="dangerSolid" label="編輯" icon="create-outline" onPress={() => setEditing(true)} fullWidth />
             </View>
-          ) : dirty || (leaving && incomplete) ? (
+          ) : (
             <View style={{ flex: 1 }}>
               <Button
                 variant="cancel"
-                label="放棄"
+                label="取消"
                 icon="close"
+                // 按了「編輯」之後，這顆按鈕留在原位、文字變「取消」（杜杜龍 2026-12-12：按鈕不要消失）；資料沒填完又沒東西可還原時灰色不能按。
+                disabled={!savedComplete && !dirty && !leaving}
                 onPress={() => {
                   const go = leaving;
                   if (data) apply(data);
@@ -433,7 +435,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 fullWidth
               />
             </View>
-          ) : null
+          )
         ) : (
           <View style={{ flex: 1 }}>
             <Button variant="cancel" label="關閉" icon="close" onPress={tryClose} fullWidth />
