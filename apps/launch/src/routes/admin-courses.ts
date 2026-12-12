@@ -11,6 +11,19 @@ import { adminLessonRoutes } from "./admin-lessons.ts";
 import { adminBrandSeriesRoutes } from "./admin-brands-series.ts";
 import { adminKeywordRosterRoutes } from "./admin-keywords-roster.ts";
 
+/**
+ * 把這些教材的順位先移到負數（避開 UNIQUE(course_id, position)）。資料庫一道指令最多只能帶 100 個參數，
+ * 教材多的課程（例如 215 個）一次全部放進 IN (…) 會出錯、整個移動失敗（杜杜龍 2026-12-12 回報無法移動教材區塊），所以每 90 個分一道。
+ */
+function negate(db: D1Database, ids: string[]): D1PreparedStatement[] {
+  const out: D1PreparedStatement[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    out.push(db.prepare(`UPDATE lessons SET position = -position WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part));
+  }
+  return out;
+}
+
 export const adminCoursesRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
@@ -322,16 +335,21 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const foreign = given.filter((i) => !byId.has(i));
       const foreignStmts: D1PreparedStatement[] = [];
       if (foreign.length) {
-        const { results: rows } = await ctx.db
-          .prepare(`SELECT id, course_id, position FROM lessons WHERE id IN (${foreign.map(() => "?").join(",")}) AND course_id IN (SELECT s.course_id FROM lessons k JOIN lessons s ON s.id = k.link_block_id WHERE k.course_id = ?)`)
-          .bind(...foreign, courseId)
-          .all<{ id: string; course_id: string; position: number }>();
+        const rows: { id: string; course_id: string; position: number }[] = [];
+        for (let i = 0; i < foreign.length; i += 90) {
+          const part = foreign.slice(i, i + 90); // 一道指令最多 100 個參數，分批查
+          const r = await ctx.db
+            .prepare(`SELECT id, course_id, position FROM lessons WHERE id IN (${part.map(() => "?").join(",")}) AND course_id IN (SELECT s.course_id FROM lessons k JOIN lessons s ON s.id = k.link_block_id WHERE k.course_id = ?)`)
+            .bind(...part, courseId)
+            .all<{ id: string; course_id: string; position: number }>();
+          rows.push(...r.results);
+        }
         if (rows.length !== new Set(foreign).size) fail(400, "invalid_order", "順序不正確，請重新整理後再試");
         const per = new Map<string, string[]>();
         for (const id of foreign) per.set(rows.find((r) => r.id === id)!.course_id, [...(per.get(rows.find((r) => r.id === id)!.course_id) ?? []), id]);
         for (const [, list] of per) {
           const slots = rows.filter((r) => list.includes(r.id)).map((r) => r.position).sort((x, y) => x - y);
-          foreignStmts.push(ctx.db.prepare(`UPDATE lessons SET position = -position WHERE id IN (${list.map(() => "?").join(",")})`).bind(...list), ...list.map((id, i) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(slots[i]!, id)));
+          foreignStmts.push(...negate(ctx.db, list), ...list.map((id, i) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(slots[i]!, id)));
         }
       }
       if (ids.length) {
@@ -344,7 +362,7 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
         const slots = group.map((r) => r.position).sort((x, y) => x - y);
         // 先移到負數避開 UNIQUE(course_id, position)，再寫入新順序。
         await ctx.db.batch([
-          ctx.db.prepare(`UPDATE lessons SET position = -position WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids),
+          ...negate(ctx.db, ids),
           ...ids.map((id, i) => ctx.db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(slots[i]!, id)),
           ...foreignStmts,
           audit(ctx.db, admin.sub, "lesson.reorder", "course", courseId),
