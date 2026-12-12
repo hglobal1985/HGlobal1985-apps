@@ -247,8 +247,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const itemsP = pubRoot
         ? ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND public = 1 ORDER BY created_at DESC, id LIMIT 1000`).bind(owner).all<ItemRow>()
         : ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id = ? ORDER BY created_at DESC, id LIMIT 1000`).bind(owner, folderId).all<ItemRow>();
+      // 下面各層資料夾裡的檔案（杜杜龍 2026-12-12：照片、影片等分類標籤要列出所有子資料夾裡的，不論幾層）：先整櫃讀出來，下面再留這一層底下的。
+      const deepP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND folder_id != ? ORDER BY created_at DESC, id LIMIT 3000`).bind(owner, folderId).all<ItemRow>();
       const infoP = lockerInfo(ctx, row, access);
-      for (const pr of [pathsP, itemsP, infoP]) pr.catch(() => undefined); // 下面「找不到這個資料夾」提早結束時，不留下沒人接的錯誤
+      for (const pr of [pathsP, itemsP, deepP, infoP]) pr.catch(() => undefined); // 下面「找不到這個資料夾」提早結束時，不留下沒人接的錯誤
       const folders = await foldersOf(ctx.db, owner);
       const counts = await folderCounts(ctx.db, owner, folders);
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
@@ -263,7 +265,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const crumbs: { id: string; name: string; path?: string | null }[] = [];
       for (let f = cur, i = 0; f && i < 20; f = folders.find((x) => x.id === f!.parent_id) ?? null, i++) if (!access.publicOnly || pubSet.has(f.id)) crumbs.unshift({ id: f.id, name: f.name, path: pathOf(f.id) });
       const { results } = await itemsP;
+      // 這一層底下所有的子資料夾（不論幾層）；只看得到公開內容的人只算公開的資料夾，最上層已列過的單獨公開檔案不重複。
+      const below = new Set<string>();
+      for (let grew = true, i = 0; grew && i < 30; i++) {
+        grew = false;
+        for (const f of folders) if (!below.has(f.id) && (f.parent_id === folderId || below.has(f.parent_id))) (below.add(f.id), (grew = true));
+      }
+      const nameOfFolder = new Map(folders.map((f) => [f.id, f.name]));
+      const deepRows = (await deepP).results.filter((r) => below.has(r.folder_id) && (!access.publicOnly || (pubSet.has(r.folder_id) && !(pubRoot && r.public))));
       return {
+        deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
         locker: await infoP,
         folder: cur ? mark({ ...toFolder(cur, counts), path: pathOf(cur.id), ...(access.publicOnly && !pubSet.has(cur.parent_id) ? { parentId: "" } : {}) }) : null,
         crumbs,
