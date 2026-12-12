@@ -3,7 +3,7 @@ import { allPeople, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerT
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
-import { isFounder, withFounderTitle } from "./founder.ts";
+import { isFounder } from "./founder.ts";
 import { parseCrop, pubUrl } from "./course-admin.ts";
 import type { SharerPhoto, SharerPhotoItem } from "../contract.ts";
 
@@ -219,7 +219,7 @@ export async function autoSharerInfo(db: D1Database, env: Env, names: string[], 
   await Promise.all(
     subs.map(async (sub) => {
       const [rank, title] = await Promise.all([lookupSharerRank(env.CENTRAL_SERVICE_SECRET, sub).catch(() => null), lookupSharerTitles(env.CENTRAL_SERVICE_SECRET, sub).catch(() => "")]);
-      info.set(sub, { rankName: rank?.rankLabel ?? "", title: await withFounderTitle(db, sub, title) });
+      info.set(sub, { rankName: rank?.rankLabel ?? "", title });
     }),
   );
   for (const r of results) {
