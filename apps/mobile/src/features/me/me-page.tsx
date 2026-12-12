@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPicked } from "./me-quick";
-import { LOCKER_NAME, type AssistMe, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
+import { LOCKER_NAME, LOCKER_NAME_WECHAT, type AssistMe, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
 import { CardPanel } from "@/features/card/name-card";
@@ -80,7 +80,7 @@ export function MePage() {
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") }, // 個人上台的數量＝上台的教材堂數，和課程頁「我的上台」標題數字一樣（杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
     // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
-    { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
+    { key: "locker", label: locker.data?.wechat ? LOCKER_NAME_WECHAT : LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
     // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
   ];

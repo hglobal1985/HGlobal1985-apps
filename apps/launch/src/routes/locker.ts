@@ -7,6 +7,7 @@ import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
+import { handleWechatMessage, parseWechatXml, verifyWechat, wechatAllowed, wechatConfigured, wechatQrUrl, wechatSend, wechatTextXml } from "../wechat.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
@@ -42,7 +43,8 @@ async function checkFolder(ctx: Ctx, owner: string, folderId: string): Promise<s
 async function mine(ctx: Ctx): Promise<LockerMine> {
   const s = requireMember(ctx);
   // 互不相依的查詢全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.66 秒）。
-  const linesP = ctx.db.prepare("SELECT line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_name: string; bound_at: string; target_owner: string }>();
+  const linesP = ctx.db.prepare("SELECT line_user_id, line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_user_id: string; line_name: string; bound_at: string; target_owner: string }>();
+  const wxOkP = wechatAllowed(ctx.db, s.sub);
   const collabP = ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at").bind(s.sub).all<{ owner_sub: string; owner_name: string }>();
   const codeP = lockerCodePath(ctx.env, s.sub).catch(() => null);
   const rowP = lockerRow(ctx.db, s.sub);
@@ -59,7 +61,9 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     eligible,
     minRankName: rankMap.get(cfg.app.lockerMinRank)?.name ?? "",
     termsOk: ((await termsP)?.v ?? 0) >= LOCKER_TERMS_VERSION,
-    lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
+    lines: lines.results.filter((l) => !l.line_user_id.startsWith("wx:")).map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
+    // 微信（杜杜龍 2026-12-12）：只有微信收件名單上的人才有這一段（名稱也只有他們改成「LINE微信儲存櫃」）。
+    ...((await wxOkP) ? { wechat: { configured: wechatConfigured(ctx.env), binds: lines.results.filter((l) => l.line_user_id.startsWith("wx:")).map((l) => ({ name: l.line_name, boundAt: l.bound_at })), qrUrl: await wechatQrUrl(ctx.env, ctx.db).catch(() => null) } } : {}),
     locker,
     collab: collab.results.map((c) => ({ ownerSub: c.owner_sub, ownerName: c.owner_name })),
     target: lines.results[0]?.target_owner ?? "",
@@ -118,6 +122,64 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (scope !== "own" && scope !== "all") fail(400, "bad_scope", "搜尋範圍不正確");
       await saveLockerScope(ctx, s.sub, scope as "own" | "all");
       return { ok: true, scope };
+    },
+  ],
+  // ---------- 微信收訊（杜杜龍 2026-12-12，規則見 docs/rules/line-locker.md「微信」） ----------
+  [
+    "GET",
+    /^\/wechat\/webhook$/,
+    // 在測試號頁面按「提交」時微信來驗證：簽章對了就原樣回傳 echostr。
+    async (ctx) => (await verifyWechat(ctx.env, ctx.url)) ? new Response(ctx.url.searchParams.get("echostr") ?? "", { headers: { "content-type": "text/plain" } }) : new Response("bad signature", { status: 401 }),
+  ],
+  [
+    "POST",
+    /^\/wechat\/webhook$/,
+    async (ctx) => {
+      // 微信要 5 秒內回應：被動回覆（綁定說明、聊天說明）直接回；要存的檔案放到背景，存好再用客服訊息回報。
+      if (!wechatConfigured(ctx.env) || !(await verifyWechat(ctx.env, ctx.url))) return new Response("bad signature", { status: 401 });
+      const x = parseWechatXml(await ctx.req.text());
+      let out: { reply: string | null; job?: Promise<unknown> } = { reply: null };
+      try {
+        out = await handleWechatMessage(ctx.env, ctx.db, ctx.url.origin, x);
+      } catch (e) {
+        console.error("wechat webhook", e instanceof Error ? e.message : "error");
+        out = { reply: "⚠️ 處理時發生錯誤，請稍後再傳一次。" };
+      }
+      if (out.job) {
+        if (ctx.defer) ctx.defer(out.job);
+        else await out.job;
+      }
+      return new Response(out.reply && x.FromUserName && x.ToUserName ? wechatTextXml(x.FromUserName, x.ToUserName, out.reply) : "success", { headers: { "content-type": out.reply ? "application/xml" : "text/plain" } });
+    },
+  ],
+  // 微信收件名單（第一階段只開放給名單上的人；超級管理員在「Line儲存櫃設定」管理）。
+  [
+    "GET",
+    /^\/admin\/locker\/wechat$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT m.member_sub, m.member_name, (SELECT COUNT(*) FROM line_binds b WHERE b.member_sub = m.member_sub AND b.line_user_id LIKE 'wx:%') AS bound FROM locker_wechat_members m ORDER BY m.added_at").all<{ member_sub: string; member_name: string; bound: number }>();
+      return { configured: wechatConfigured(ctx.env), hasAppId: !!ctx.env.WECHAT_APPID, hasSecret: !!ctx.env.WECHAT_SECRET, hasToken: !!ctx.env.WECHAT_TOKEN, webhookUrl: `${ctx.url.origin}/api/v2/wechat/webhook`, members: results.map((r) => ({ sub: r.member_sub, name: r.member_name, bound: r.bound > 0 })) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/locker\/wechat\/members$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ sub?: unknown; name?: unknown }>(ctx.req);
+      const sub = str(b.sub, 80) || fail(400, "bad_member", "請選擇會員");
+      await ctx.db.prepare("INSERT INTO locker_wechat_members (member_sub, member_name, added_by) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub) DO UPDATE SET member_name = ?2").bind(sub, str(b.name, 60), s.sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/locker\/wechat\/members\/([^/]+)$/,
+    async (ctx, [sub]) => {
+      requireSuperAdmin(ctx);
+      await ctx.db.prepare("DELETE FROM locker_wechat_members WHERE member_sub = ?").bind(decodeURIComponent(sub!)).run();
+      return { ok: true };
     },
   ],
   // ---------- LINE 收訊 ----------
@@ -188,6 +250,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const hit = await decideBindRequest(ctx.db, s.sub, id!, accept);
       if (accept && !hit) fail(404, "not_found", "這個綁定申請已經過期（30 分鐘），請在 LINE 再傳一次會員編號");
       if (hit) {
+        // 微信可以主動告訴對方綁好了（對方剛傳過訊息，48 小時內的客服訊息免費）；LINE 不傳（主動訊息要扣額度）。
+        if (hit.chatUserId.startsWith("wx:")) await wechatSend(ctx.env, ctx.db, hit.chatUserId.slice(3), "綁定完成！之後把照片、影片或網址直接傳到這裡，就會自動存進你的儲存櫃。").catch(() => undefined);
         const job = processLineInbox(ctx.env, ctx.db, { userId: hit.chatUserId, budgetSec: 25 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(job);
         else await job;
@@ -201,7 +265,17 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
       const s = requireMember(ctx);
-      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub).run();
+      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ? AND line_user_id NOT LIKE 'wx:%'").bind(s.sub).run();
+      return mine(ctx);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/wechat\/bind$/,
+    async (ctx) => {
+      // 解除自己所有的微信綁定（已經存進儲存櫃的檔案不受影響）。
+      const s = requireMember(ctx);
+      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ? AND line_user_id LIKE 'wx:%'").bind(s.sub).run();
       return mine(ctx);
     },
   ],

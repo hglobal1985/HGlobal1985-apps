@@ -13,7 +13,7 @@ export const LOCKER_POSTER_MIN_TEXT = 12;
 
 /** 還沒辨識的儲存櫃照片編號（只有 LINE 傳來的）。 */
 export async function lockerOcrIds(db: D1Database, limit: number): Promise<string[]> {
-  const { results } = await db.prepare("SELECT id FROM locker_items WHERE source = 'line' AND kind = 'image' AND r2_key IS NOT NULL AND (ocr_status = '' OR (ocr_status = 'working' AND ocr_at < ?)) ORDER BY created_at DESC LIMIT ?").bind(STALE(), limit).all<{ id: string }>();
+  const { results } = await db.prepare("SELECT id FROM locker_items WHERE source IN ('line', 'wechat') AND kind = 'image' AND r2_key IS NOT NULL AND (ocr_status = '' OR (ocr_status = 'working' AND ocr_at < ?)) ORDER BY created_at DESC LIMIT ?").bind(STALE(), limit).all<{ id: string }>();
   return results.map((r) => r.id);
 }
 
