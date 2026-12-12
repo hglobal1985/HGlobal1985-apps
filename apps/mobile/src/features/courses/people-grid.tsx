@@ -51,6 +51,9 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
   return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${(filter.picks ?? []).join(",")}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
 
+/** 人物清單字級（杜杜龍 2026-12-12「人物列表的字體全部再放大」）：名字＋獎銜 19、中心年資與職稱 16（原本 14／12）；至尊模式與手機字體放大照樣疊加（global-scale）。 */
+const BIG = { name: { fontSize: 19, lineHeight: 26 }, sub: { fontSize: 16, lineHeight: 22 } } as const;
+
 /** 洗牌（每次進入「人物」重新排一次）。 */
 function shuffled<T>(xs: T[]): T[] {
   const a = [...xs];
@@ -102,17 +105,17 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
           >
             <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
             <View style={[styles.mid, { justifyContent: "center" }]}>
-              <AppText variant="callout" numberOfLines={1}>
-                <AppText variant="callout" style={{ fontWeight: "800" }}>{p.legal || p.name}</AppText>
-                {p.rankName ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "400" }}>{` ${shortRank(p.rankName)}`}</AppText> : null}
+              <AppText variant="callout" numberOfLines={1} style={BIG.name}>
+                <AppText variant="callout" style={[BIG.name, { fontWeight: "800" }]}>{p.legal || p.name}</AppText>
+                {p.rankName ? <AppText variant="callout" style={[BIG.name, { color: c.accentText, fontWeight: "400" }]}>{` ${shortRank(p.rankName)}`}</AppText> : null}
               </AppText>
               {line2 ? (
-                <AppText variant="caption" tone="muted" numberOfLines={1}>
+                <AppText variant="caption" tone="muted" numberOfLines={1} style={BIG.sub}>
                   {line2}
                 </AppText>
               ) : null}
               {line3 ? (
-                <AppText variant="caption" tone="muted" numberOfLines={2}>
+                <AppText variant="caption" tone="muted" numberOfLines={2} style={BIG.sub}>
                   <RotatingTitle title={line3} />
                 </AppText>
               ) : null}
