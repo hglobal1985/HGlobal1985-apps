@@ -113,3 +113,9 @@
 - **LINE 標誌縮圖**（`packages/ui/src/ui/line-logo.tsx` 的 `LineLogo`，自己畫的 SVG）：「檔案與相簿」裡「Line儲存櫃」相簿（底下有 `kind === "locker"` 的自建相簿）縮圖固定用它；會員儲存櫃沒有照片時也用它。有照片的會員儲存櫃仍顯示自己的照片；鎖住的顯示鎖頭。
 - **成交百寶箱已搬到杜建龍的 Line儲存櫃**：相簿首頁不再有「成交百寶箱」類別（`core/media.ts` 的 `defs` 拿掉 `treasure`）。332 張照片是**複製**到儲存櫃（資料夾「成交百寶箱」＋9 個品牌子資料夾，`src_ref = album:<cover_media.id>`）；「成交百寶箱」課程頁各品牌區塊的相簿仍用原本的照片（`cover_media`），沒有刪。`groupId === "treasure"` 的判斷（`albumScope` 試行範圍、`folderRef`）保留不動。
 - 規則頁文字更正：白金以上、超級管理員不論瀏覽權限都看得到（原本誤寫「只有自己看的除外」，程式與測試一直是都看得到）。
+
+## 海報辨識：LINE 傳來的活動海報自動讀出活動資訊（杜杜龍 2026-12-12）
+- **辨識**（`apps/launch/src/locker-ocr.ts`；migration 0228 在 `locker_items` 加 `ocr_text`、`event_date`、`ocr_status`〔空＝待辨識、`working`、`done`、`failed`〕、`ocr_at`）：只辨識 `source = 'line'` 的照片（在行動大學上傳的、搬過來的成交百寶箱都不辨識）。和中心 EDM 共用同一個模型與讀圖程式（`edm-vision.ts` 的 `readPoster`，`ocrEdmImage` 也改用它；**新增海報類辨識一律走 `readPoster`**）。讀得出日期而且文字至少 12 個字才算海報（`event_date` 有值）；其餘只留文字給搜尋。
+- **排程與開關（杜杜龍要求「後台作一個開關讓我控制」）**：`ai-batch.ts` 的第四個工作 `locker poster`，開關 `aiOnLocker`、順序 `aiPrioLocker`（`search-settings.ts`，預設開、排第 4）；畫面就是「設定 › AI 文字辨識 › 辨識優先順序與開關」那一列（`ai-progress.tsx` 的 `ON_KEY`／`PRIO_KEY`），同頁多一張「Line儲存櫃的活動海報」進度卡（`GET /admin/ai/progress` 的 `locker`）。不另外做開關頁。
+- **畫面**：`LockerItem` 多 `eventDate`、`text`（最多 400 字）；海報縮圖左下角「📅 月/日」、⋯ 選單上方一行「AI 辨識：活動海報，活動日期…」、看大圖資訊有活動日期與圖上的文字；儲存櫃搜尋也比對 `ocr_text` 與 `event_date`。
+- **放到中心 EDM**（`POST /locker/items/:id/to-edm {center}`，照片 ⋯ 選單）：要看得到這個檔案＋有那個中心的 EDM 管理權限（`requireCenterArt`，和中心頁上傳 EDM 同一套）。**複製**一份到中心 EDM（`addCoverRow`），已辨識的文字與日期直接帶過去（不再花 AI），欄位整理背景做。超級管理員先選中心（`/centers`，中央清單）；其他人只能自己的中心；沒權限的人這一列保持顯示、灰色（「中心管理者才能使用」）。

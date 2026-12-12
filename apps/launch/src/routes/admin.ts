@@ -312,7 +312,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 設定 › AI 文字辨識：中心 EDM 文字辨識、相簿場景辨識的完成張數與進度，以及今天的 AI 額度（已用、剩餘）。
       requireSuperAdmin(ctx);
-      const [ocr, scene, photoOcr, st, used] = await Promise.all([
+      const [ocr, scene, photoOcr, st, used, lockerOcr] = await Promise.all([
         ctx.db
           .prepare("SELECT center_key AS grp, COUNT(*) AS total, SUM(ocr_status = 'done') AS done, SUM(ocr_status = 'failed') AS failed FROM cover_media WHERE owner_kind = 'center' AND scope = 'edm' AND kind = 'image' GROUP BY center_key ORDER BY total DESC")
           .all<{ grp: string | null; total: number; done: number; failed: number }>(),
@@ -324,6 +324,10 @@ export const adminRoutes: [string, RegExp, Handler][] = [
           .all<{ grp: string; label: string; total: number; done: number; failed: number }>(),
         loadAiSettings(ctx.db),
         aiTodayUsed(ctx.db),
+        ctx.db
+          .prepare("SELECT l.owner_name AS label, COUNT(*) AS total, SUM(i.ocr_status = 'done') AS done, SUM(i.ocr_status = 'failed') AS failed FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.source = 'line' AND i.kind = 'image' GROUP BY i.owner_sub ORDER BY total DESC")
+          .all<{ label: string; total: number; done: number; failed: number }>()
+          .catch(() => ({ results: [] as { label: string; total: number; done: number; failed: number }[] })),
       ]);
       const pack = (rows: { label: string; total: number; done: number; failed: number }[]) => {
         const total = rows.reduce((n, r) => n + r.total, 0);
@@ -335,6 +339,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         ocr: pack(ocr.results.map((r) => ({ label: r.grp || "（未知中心）", total: r.total, done: r.done, failed: r.failed }))),
         scene: pack(scene.results),
         photoOcr: pack(photoOcr.results),
+        locker: pack(lockerOcr.results),
         ai: { capEnabled: st.capEnabled, dailyCap: st.dailyCap, used, remaining: Math.max(0, st.dailyCap - used) },
         jobs: await (async () => {
           const ss = await (await import("../search-settings.ts")).loadSearchSettings(ctx.db);
@@ -342,6 +347,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
             { key: "edm", label: "中心 EDM 文字辨識", on: ss.aiOnEdm !== false, prio: Number(ss.aiPrioEdm ?? 1) },
             { key: "photoOcr", label: "相簿照片文字辨識（OCR）", on: ss.photoOcrEnabled !== false, prio: Number(ss.aiPrioPhotoOcr ?? 2) },
             { key: "scene", label: "相簿場景標籤辨識", on: ss.aiOnScene !== false, prio: Number(ss.aiPrioScene ?? 3) },
+            { key: "locker", label: "Line儲存櫃的活動海報", on: ss.aiOnLocker !== false, prio: Number(ss.aiPrioLocker ?? 4) },
           ].sort((a, b) => a.prio - b.prio);
         })(),
       };

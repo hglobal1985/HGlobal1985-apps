@@ -6,7 +6,7 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { shareLink } from "@/lib/share";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, SheetRow } from "@/ui";
@@ -34,6 +34,19 @@ const origin = () => (Platform.OS === "web" && typeof window !== "undefined" ? w
 export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
   const { c } = useTheme();
   const [addList, setAddList] = useState(false);
+  // 放到中心 EDM（杜杜龍 2026-12-12）：超級管理員可以選任何中心；中心職員／可編輯他人課程的小編只能放自己的中心；其他人看得到但灰色。
+  const { member } = useSession();
+  const rights = member?.courseRights;
+  const myCenter = rights?.center ?? "";
+  const edmOk = !!rights && (rights.all || (!!myCenter && (rights.manageEditors || !!rights.editor?.editOthers)));
+  const [pickCenter, setPickCenter] = useState(false);
+  const centers = useApi<string[]>(pickCenter ? "/centers" : null);
+  const toEdm = async (center: string) => {
+    onClose();
+    await new Promise<void>((r) => afterSheetClose(r));
+    if (!(await confirmSheet({ title: `放到「${center}」的 EDM？`, message: `會把「${item.name}」複製一份到 ${center} 的 EDM${item.eventDate ? `（活動日期 ${item.eventDate}）` : ""}；儲存櫃裡的原檔不會動。`, confirmLabel: "放到中心 EDM" }))) return;
+    await run(() => api("POST", `/locker/items/${item.id}/to-edm`, { center }), () => undefined, `已放到 ${center} 的 EDM`);
+  };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
   if (addList) return <AddToListSheet target={{ kind: "locker", ref: item.id }} title={item.name} onClose={onClose} />;
   const del = async () => {
@@ -42,6 +55,19 @@ export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRen
     if (!(await confirmDanger("刪除這個檔案？", `「${item.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
     await run(() => api("DELETE", `/locker/items/${item.id}`), onChanged, "已刪除");
   };
+  if (pickCenter)
+    return (
+      <BottomSheet onClose={onClose}>
+        <AppText variant="headline">放到哪個中心的 EDM？</AppText>
+        <SheetScroll>
+          {(centers.data ?? []).map((x) => (
+            <SheetRow key={x} leading={lead("business-outline")} title={x} subtitle={x === myCenter ? "我的中心" : undefined} chevron={false} onPress={() => void toEdm(x)} />
+          ))}
+          {!centers.data ? <AppText tone="muted">{centers.error ?? "讀取中心清單…"}</AppText> : null}
+        </SheetScroll>
+        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+      </BottomSheet>
+    );
   return (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline" numberOfLines={2}>
@@ -50,11 +76,13 @@ export function ItemMenuSheet({ item, canEdit, onClose, onOpen, onChanged, onRen
       <AppText variant="caption" tone="muted">
         {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
       </AppText>
+      {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
         <SheetRow leading={lead(item.kind === "link" ? "open-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
         <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemHref(item.id)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的清單" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
+        {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter(true) : void toEdm(myCenter))} /> : null}
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
         {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}

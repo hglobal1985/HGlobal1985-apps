@@ -61,29 +61,21 @@ export function parseVision(raw: string, uploaded?: Date): { text: string; date:
   return { text: clean, date: inferred ?? (ok ? date : null) };
 }
 
-/** 辨識一張 EDM 圖；成功寫入結果。額度用完（AiStopped）不改狀態，之後再試。 */
-export async function ocrEdmImage(env: Env, db: D1Database, rowId: string): Promise<void> {
-  if (!env.AI || !env.MEDIA) return;
-  const claim = await db.prepare("UPDATE cover_media SET ocr_status = 'working', ocr_at = ? WHERE id = ? AND kind = 'image' AND (ocr_status = '' OR (ocr_status = 'working' AND ocr_at < ?))").bind(new Date().toISOString(), rowId, new Date(Date.now() - 600_000).toISOString()).run();
-  if (!claim.meta?.changes) return;
-  const row = await db.prepare("SELECT r2_key, created_at FROM cover_media WHERE id = ?").bind(rowId).first<{ r2_key: string; created_at: string | null }>();
-  if (!row) return;
-  const release = () => db.prepare("UPDATE cover_media SET ocr_status = '' WHERE id = ? AND ocr_status = 'working'").bind(rowId).run();
+export type PosterRead = { status: "done"; text: string; date: string | null; model: string } | { status: "failed"; model: string } | { status: "retry" };
+/**
+ * 用視覺模型讀一張海報圖（R2 裡的檔案）：回辨識文字與活動日期。中心 EDM（ocrEdmImage）與 Line儲存櫃海報（locker-ocr.ts）共用這一份。
+ * failed＝這張讀不了；retry＝這次先不算（例如模型授權剛同意），之後再試；額度用完或帳號不能用所選模型丟 AiStopped（呼叫端要把狀態退回排隊）。
+ */
+export async function readPoster(env: Env, db: D1Database, r2Key: string, uploaded?: Date): Promise<PosterRead> {
+  if (!env.AI || !env.MEDIA) return { status: "retry" };
   const model = (await loadSelection(db)).edm_vision!;
-  const fail = async () => void (await db.prepare("UPDATE cover_media SET ocr_status = 'failed', ocr_model = ? WHERE id = ?").bind(model, rowId).run());
-  const obj = await env.MEDIA.get(row.r2_key);
-  if (!obj) return fail();
+  const obj = await env.MEDIA.get(r2Key);
+  if (!obj) return { status: "failed", model };
   let bytes: Uint8Array = new Uint8Array(await new Response(obj.body).arrayBuffer());
   let type = obj.httpMetadata?.contentType ?? "image/jpeg";
   ({ bytes, type } = await prepareVisionImage(env, bytes, type, 1600));
-  if (!bytes.length || bytes.length > MAX_BYTES) return fail();
-  let est = 0;
-  try {
-    est = await reserveAi(db, model, { inputTokens: 2500, outputTokens: 500 }); // 額度用完會丟 AiStopped（呼叫端接住，之後再試）
-  } catch (e) {
-    await release();
-    throw e;
-  }
+  if (!bytes.length || bytes.length > MAX_BYTES) return { status: "failed", model };
+  const est = await reserveAi(db, model, { inputTokens: 2500, outputTokens: 500 }); // 額度用完會丟 AiStopped（呼叫端接住，之後再試）
   // 注意：不可把「今天日期」放進提示——模型會把它當成海報內容寫進辨識文字（杜杜龍 2026-11-24 回報）。日期由程式從文字推（inferDate）。
   const prompt = `你是文字辨識（OCR）工具。請把這張活動海報（EDM）上「看得到的文字」逐字抄寫出來（中文為主），依畫面由上到下、由左到右，換行用 \\n。嚴格規定：只能寫圖片上實際出現的文字；不可以寫任何你自己的話、說明、開場白、判斷或猜測；不要使用 Markdown 符號（例如 ** ###）。event_date 只有在海報上明確寫出完整日期時才填（YYYY-MM-DD），沒寫就填 null，不可猜。只回傳 JSON，不要其他說明：{"text":"圖片上的全部文字","event_date":"YYYY-MM-DD 或 null"}`;
   let out = "";
@@ -95,30 +87,43 @@ export async function ocrEdmImage(env: Env, db: D1Database, rowId: string): Prom
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
       await markExhausted(db);
-      await release();
       throw new AiStopped("今天的 AI 免費額度已用完");
     }
     await refundAi(db, est);
-    if (/5018|not allowed to access/i.test(msg)) {
-      // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
-      await release();
-      throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
-    }
+    // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
+    if (/5018|not allowed to access/i.test(msg)) throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
     if (/5016|agree|license/i.test(msg)) {
       // Llama 3.2 Vision 第一次使用要先同意 Meta 授權（送一次 "agree"），之後會自動重試。
       await env.AI.run(model as never, { prompt: "agree" } as never).catch(() => undefined);
-      await release();
-      return;
+      return { status: "retry" };
     }
-    return fail();
+    return { status: "failed", model };
   }
-  let parsed: { text: string; date: string | null };
   try {
-    parsed = parseVision(out, row.created_at ? new Date(row.created_at) : undefined);
+    return { status: "done", model, ...parseVision(out, uploaded) };
   } catch {
-    return fail(); // 解析出錯不可卡在「處理中」
+    return { status: "failed", model }; // 解析出錯不可卡在「處理中」
   }
-  const { text, date } = parsed;
+}
+
+/** 辨識一張 EDM 圖；成功寫入結果。額度用完（AiStopped）不改狀態，之後再試。 */
+export async function ocrEdmImage(env: Env, db: D1Database, rowId: string): Promise<void> {
+  if (!env.AI || !env.MEDIA) return;
+  const claim = await db.prepare("UPDATE cover_media SET ocr_status = 'working', ocr_at = ? WHERE id = ? AND kind = 'image' AND (ocr_status = '' OR (ocr_status = 'working' AND ocr_at < ?))").bind(new Date().toISOString(), rowId, new Date(Date.now() - 600_000).toISOString()).run();
+  if (!claim.meta?.changes) return;
+  const row = await db.prepare("SELECT r2_key, created_at FROM cover_media WHERE id = ?").bind(rowId).first<{ r2_key: string; created_at: string | null }>();
+  if (!row) return;
+  const release = () => db.prepare("UPDATE cover_media SET ocr_status = '' WHERE id = ? AND ocr_status = 'working'").bind(rowId).run();
+  let r: PosterRead;
+  try {
+    r = await readPoster(env, db, row.r2_key, row.created_at ? new Date(row.created_at) : undefined);
+  } catch (e) {
+    await release();
+    throw e;
+  }
+  if (r.status === "retry") return void (await release());
+  if (r.status === "failed") return void (await db.prepare("UPDATE cover_media SET ocr_status = 'failed', ocr_model = ? WHERE id = ?").bind(r.model, rowId).run());
+  const { text, date, model } = r;
   await db.prepare("UPDATE cover_media SET ocr_text = ?, event_date = ?, ocr_status = 'done', ocr_model = ?, ocr_fields = '', ocr_fmt = '' WHERE id = ?").bind(text, date, model, rowId).run();
   // 接著套入欄位格式（杜杜龍 2026-11-24）；額度用完或失敗不影響辨識結果，之後背景會補整理。
   await structureEdm(env, db, rowId).catch(() => undefined);

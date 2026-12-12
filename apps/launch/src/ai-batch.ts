@@ -10,12 +10,14 @@ import { structurePending } from "./edm-structure.ts";
 import { photoOcrIds, ocrPhoto } from "./photo-ocr.ts";
 import { sceneIds, sceneImage } from "./scene-vision.ts";
 import { loadSearchSettings } from "./search-settings.ts";
+import { lockerOcrIds, ocrLockerImage } from "./locker-ocr.ts";
 
 type Job = { name: string; on: string; prio: string; ids: (db: D1Database, n: number) => Promise<string[]>; run: (env: Env, db: D1Database, id: string) => Promise<void> };
 const JOBS: Job[] = [
   { name: "edm ocr", on: "aiOnEdm", prio: "aiPrioEdm", ids: edmOcrIds, run: ocrEdmImage },
   { name: "photo ocr", on: "photoOcrEnabled", prio: "aiPrioPhotoOcr", ids: photoOcrIds, run: ocrPhoto },
   { name: "photo scene", on: "aiOnScene", prio: "aiPrioScene", ids: sceneIds, run: sceneImage },
+  { name: "locker poster", on: "aiOnLocker", prio: "aiPrioLocker", ids: lockerOcrIds, run: ocrLockerImage }, // Line儲存櫃：LINE 傳來的活動海報（杜杜龍 2026-12-12）
 ];
 
 export async function runAiBatch(env: Env, db: D1Database, opts: { budgetSec?: number } = {}): Promise<{ done: number; stopped: boolean }> {

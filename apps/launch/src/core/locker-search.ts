@@ -46,8 +46,8 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   for (const t of terms) {
     const like = `%${likeEsc(t)}%`;
     const date = lockerDateLike(t);
-    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\'${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ?" : ""})`);
-    binds.push(like, like, like, ...(date ? [date] : []));
+    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR ocr_text LIKE ? ESCAPE '\\'${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ? OR COALESCE(event_date, '') LIKE ?" : ""})`);
+    binds.push(like, like, like, like, ...(date ? [date, date] : []));
   }
   type Hit = ItemRow & { body: string };
   const chunks: string[][] = [];
@@ -88,7 +88,7 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   };
   const items: LockerSearchHit[] = await Promise.all(
     top.map(async (r) => {
-      const s = snippet(r.body);
+      const s = snippet(r.body) ?? snippet(r.ocr_text ?? "");
       return { ...(await toItem(ctx.env, r)), ownerName: nameOf.get(r.owner_sub) ?? row.owner_name, folderName: folderRows.get(r.folder_id)?.name ?? "", ...(s ? { snippet: s } : {}) };
     }),
   );

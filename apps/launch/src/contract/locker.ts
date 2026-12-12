@@ -45,6 +45,10 @@ export type LockerItem = {
   source: "line" | "upload";
   by: string;
   createdAt: string;
+  /** 活動日期（LINE 傳來的照片被 AI 認出是活動海報才有，YYYY-MM-DD）。 */
+  eventDate?: string;
+  /** AI 讀出的圖上文字（最多 400 字）。 */
+  text?: string;
 };
 export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null };
 export type LockerMember = { sub: string; name: string; avatar: string };

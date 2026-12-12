@@ -359,3 +359,53 @@ test("Line儲存櫃搜尋：檔名、文字內容、日期；範圍預設只搜�
   assert.equal((await call("GET", "/locker/search?owner=other-closed&q=x", { token })).status, 403);
   assert.equal((await call("GET", "/locker/search?owner=nobody&q=x", { token })).status, 404);
 });
+
+test("Line儲存櫃海報辨識：只辨識 LINE 傳來的照片、可用開關關掉、搜尋找得到、中心管理者可放到中心 EDM", async () => {
+  const { runAiBatch } = await import("../src/ai-batch.ts");
+  const { saveSearchSettings } = await import("../src/search-settings.ts");
+  const bucket = memR2();
+  let aiCalls = 0;
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, AI: { run: async () => (aiCalls++, { response: JSON.stringify({ text: "新竹中心 創業說明會\n12月20日 晚上7:30\n主講：王大明 鑽石", event_date: null }) }) } as unknown as Env["AI"] };
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const [admin, desk] = await Promise.all([login("demo-admin"), login("demo-desk")]);
+  const db = env.DB;
+  await db.prepare("INSERT INTO lockers (owner_sub, owner_name, visibility) VALUES ('demo-desk', '櫃檯', 'public')").run();
+  for (const [id, source] of [["p1", "line"], ["p2", "upload"]] as const) {
+    await bucket.put(`locker/demo-desk/${id}.jpg`, jpeg, { httpMetadata: { contentType: "image/jpeg" } });
+    await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, mime, bytes, source, created_at) VALUES (?, 'demo-desk', 'image', ?, ?, 'image/jpeg', 64, ?, '2026-12-10T02:00:00.000Z')").bind(id, `${id}.jpg`, `locker/demo-desk/${id}.jpg`, source).run();
+  }
+  // 開關關掉：不辨識
+  await saveSearchSettings(db, { aiOnEdm: false, photoOcrEnabled: false, aiOnScene: false, aiOnLocker: false });
+  await runAiBatch(env, db, { budgetSec: 30 });
+  assert.equal(aiCalls, 0, "開關關掉就不辨識");
+  await saveSearchSettings(db, { aiOnLocker: true });
+  const r = await runAiBatch(env, db, { budgetSec: 30 });
+  assert.equal(r.done, 1);
+  assert.equal(aiCalls, 1, "只辨識 LINE 傳來的那一張");
+  const row = await db.prepare("SELECT ocr_status AS s, ocr_text AS t, event_date AS d FROM locker_items WHERE id = 'p1'").first<{ s: string; t: string; d: string | null }>();
+  assert.equal(row!.s, "done");
+  assert.match(row!.t, /創業說明會/);
+  assert.equal(row!.d, "2026-12-20", "年份取離上傳日最近的");
+  assert.equal((await db.prepare("SELECT ocr_status AS s FROM locker_items WHERE id = 'p2'").first<{ s: string }>())!.s, "", "在行動大學上傳的不辨識");
+  // 搜尋找得到海報文字與活動日期；清單帶活動日期
+  type S = { items: { id: string; eventDate?: string; snippet?: string }[] };
+  const find = async (q: string) => (await call<S>("GET", `/locker/search?owner=demo-desk&q=${encodeURIComponent(q)}`, { token: desk })).data.items;
+  assert.deepEqual((await find("創業說明會")).map((x) => x.id), ["p1"]);
+  assert.equal((await find("王大明"))[0]!.eventDate, "2026-12-20");
+  assert.deepEqual((await find("12/20")).map((x) => x.id), ["p1"], "用活動日期也找得到");
+  // 放到中心 EDM：超級管理員可以；沒有中心管理權限的人不行；不是照片不行
+  assert.equal((await call("POST", "/locker/items/p1/to-edm", { token: desk, body: { center: "台北中心" } })).status, 403);
+  const put = await call<{ id: string; center: string }>("POST", "/locker/items/p1/to-edm", { token: admin, body: { center: "台北中心" } });
+  assert.equal(put.status, 200);
+  const cm = await db.prepare("SELECT scope, owner_kind AS k, ocr_text AS t, event_date AS d, ocr_status AS s, r2_key FROM cover_media WHERE id = ?").bind(put.data.id).first<{ scope: string; k: string; t: string; d: string; s: string; r2_key: string }>();
+  assert.deepEqual([cm!.scope, cm!.k, cm!.d, cm!.s], ["edm", "center", "2026-12-20", "done"]);
+  assert.match(cm!.t, /創業說明會/);
+  assert.ok(bucket._keys().includes(cm!.r2_key) && cm!.r2_key !== "locker/demo-desk/p1.jpg", "是複製一份，不是共用原檔");
+  assert.equal(aiCalls <= 2, true, "已辨識的文字直接帶過去");
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url) VALUES ('l1', 'demo-desk', 'link', '連結', 'https://example.com')").run();
+  assert.equal((await call("POST", "/locker/items/l1/to-edm", { token: admin, body: { center: "台北中心" } })).status, 400);
+});
