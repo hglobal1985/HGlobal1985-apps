@@ -8,8 +8,8 @@ import { space } from "@/theme/tokens";
 import { AppText, Fold } from "@/ui";
 
 type Pack = { total: number; done: number; failed: number; pending: number; groups: { label: string; total: number; done: number; failed: number }[] };
-export type JobRow = { key: "edm" | "photoOcr" | "scene"; label: string; on: boolean; prio: number };
-export type Progress = { jobs?: JobRow[]; ocr: Pack; scene: Pack; photoOcr?: Pack; ai: { capEnabled: boolean; dailyCap: number; used: number; remaining: number } };
+export type JobRow = { key: "edm" | "photoOcr" | "scene" | "locker"; label: string; on: boolean; prio: number };
+export type Progress = { jobs?: JobRow[]; ocr: Pack; scene: Pack; photoOcr?: Pack; locker?: Pack; ai: { capEnabled: boolean; dailyCap: number; used: number; remaining: number } };
 
 function Bar({ done, total }: { done: number; total: number }) {
   const { c } = useTheme();
@@ -60,8 +60,8 @@ function PackCard({ title, rule, pack }: { title: string; rule: string; pack: Pa
   );
 }
 
-export const PRIO_KEY = { edm: "aiPrioEdm", photoOcr: "aiPrioPhotoOcr", scene: "aiPrioScene" } as const;
-export const ON_KEY = { edm: "aiOnEdm", photoOcr: "photoOcrEnabled", scene: "aiOnScene" } as const;
+export const PRIO_KEY = { edm: "aiPrioEdm", photoOcr: "aiPrioPhotoOcr", scene: "aiPrioScene", locker: "aiPrioLocker" } as const;
+export const ON_KEY = { edm: "aiOnEdm", photoOcr: "photoOcrEnabled", scene: "aiOnScene", locker: "aiOnLocker" } as const;
 
 /** 辨識來源設定（優先順序＋開關）轉成 search-settings 要存的值（杜杜龍 2026-11-26：隨頁面唯一的「儲存」一起存）。 */
 export const jobsValues = (jobs: JobRow[]): Record<string, number | boolean> => ({
@@ -152,6 +152,7 @@ export function AiProgressPanel({ data, reload, jobs, setJobs, dirty }: { data: 
       <PackCard title="中心 EDM 文字辨識" rule="只辨識中心 EDM；套用「欄位格式範本」，可被文字搜尋。" pack={data.ocr} />
       <PackCard title="相簿場景辨識" rule="辨識其他相簿（例如成交百寶箱）與「食譜」專區的照片；認出行為、場景、物品，搜尋時分類標籤＝「場景」，食譜搜尋也會比對這些標籤。" pack={data.scene} />
       <PackCard title="相簿照片文字辨識（OCR）" rule="只辨識相簿（區塊）照片，不含食譜照片（食譜只做場景辨識、不做文字辨識）；讀出照片裡的文字（招牌、白板、包裝…），相簿搜尋與場景搜尋都能用文字找到。可在「搜尋與 AI 設定」開關。" pack={data.photoOcr ?? { total: 0, done: 0, failed: 0, pending: 0, groups: [] }} />
+      <PackCard title="Line儲存櫃的活動海報" rule="只辨識會員「用 LINE 傳進儲存櫃」的照片（在行動大學上傳的不辨識）；讀出海報文字與活動日期，儲存櫃搜尋找得到，中心管理者可一鍵放到中心 EDM。開關在上方「辨識優先順序與開關」。" pack={data.locker ?? { total: 0, done: 0, failed: 0, pending: 0, groups: [] }} />
     </View>
   );
 }

@@ -148,7 +148,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const media = items.filter((x) => x.kind === "image" || x.kind === "video");
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
-  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }] }));
+  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
   const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
@@ -253,6 +253,11 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                     {durationText(it.durationSec)}
                   </AppText>
                 </>
+              ) : null}
+              {it.kind === "image" && it.eventDate ? (
+                <AppText variant="caption" style={[styles.badge, THUMB_TEXT_FX]}>
+                  📅 {Number(it.eventDate.slice(5, 7))}/{Number(it.eventDate.slice(8, 10))}
+                </AppText>
               ) : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />

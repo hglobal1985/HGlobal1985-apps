@@ -7,6 +7,9 @@ import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, Lock
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
+import { addCoverRow, requireCenterArt } from "../core/media.ts";
+import { ocrEdmImage } from "../edm-vision.ts";
+import { structureEdm } from "../edm-structure.ts";
 import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -445,6 +448,32 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   // ---------- 單一檔案 ----------
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]{1,40})\/to-edm$/,
+    // 把儲存櫃裡的活動海報複製一份到中心 EDM（杜杜龍 2026-12-12）：要看得到這個檔案，而且有那個中心的 EDM 管理權限（和中心頁上傳 EDM 同一套檢查）。
+    // 儲存櫃已經辨識過的文字與活動日期直接帶過去（不再花一次 AI），欄位整理在背景做；還沒辨識的照中心 EDM 的流程辨識。
+    async (ctx, [id]) => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以放到中心 EDM");
+      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const access = await lockerAccess(ctx, row);
+      if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
+      const { s, center } = await requireCenterArt(ctx, str((await readJson<{ center?: unknown }>(ctx.req)).center, 100));
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const obj = (await bucket.get(r2)) ?? fail(404, "not_found", "找不到這張照片的檔案");
+      const data = await new Response(obj.body).arrayBuffer();
+      const type = obj.httpMetadata?.contentType || it.mime || "image/jpeg";
+      const key = `album/${crypto.randomUUID().slice(0, 8)}/${crypto.randomUUID()}.${(r2.split(".").pop() ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg"}`;
+      await bucket.put(key, data, { httpMetadata: { contentType: type } });
+      const cid = await addCoverRow(ctx.db, { s, kind: "center", centerKey: center.key, ownerKey: "", scope: "edm" }, { kind: "image", r2Key: key, posterKey: null, width: it.width, height: it.height, durationSec: 0, bytes: data.byteLength, by: s.sub });
+      if (it.ocr_text) {
+        await ctx.db.prepare("UPDATE cover_media SET ocr_text = ?, event_date = ?, ocr_status = 'done', ocr_model = 'locker', ocr_fields = '', ocr_fmt = '' WHERE id = ?").bind(it.ocr_text, it.event_date ?? null, cid).run();
+        if (ctx.defer) ctx.defer(structureEdm(ctx.env, ctx.db, cid).catch(() => undefined));
+      } else if (ctx.defer) ctx.defer(ocrEdmImage(ctx.env, ctx.db, cid).catch(() => undefined));
+      return { ok: true, id: cid, center: center.label };
+    },
+  ],
   [
     "GET",
     /^\/locker\/item\/([\w-]+)$/,
