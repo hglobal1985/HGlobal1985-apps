@@ -2,8 +2,8 @@
  * 行動大學 API 路由：會員資料協助窗口（杜杜龍 2026-12-08；中央串接指令 2026-12-09.1，三、17、檢查清單第 56 項）。
  * 全部轉給中央（本人 Token、權限由中央判斷、任何非 200 當沒有權限）；名單、搜尋字與範圍不保存、不寫日誌。
  */
-import type { AssistGroupsPage, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
-import { UPGRADING_MSG } from "../contract.ts";
+import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope, TeamLearning } from "../contract.ts";
+import { TEAM_RECENT_DAYS, UPGRADING_MSG } from "../contract.ts";
 import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
 import { fail, readJson, requireMember } from "../api-core.ts";
@@ -38,6 +38,39 @@ async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope
 }
 const clip = (v: string | null, n: number) => (v ?? "").trim().slice(0, n);
 
+/** 把自己負責的會員讀出來（中央每頁 50 位，這裡一次最多讀 20 頁＝1000 位；next 有值＝還有，帶 cursor 接著讀）。「我負責的會員」與「團隊學習看板」共用。 */
+async function readAssistMembers(ctx: Ctx): Promise<{ s: ReturnType<typeof central>; first: boolean; members: AssistMember[]; next: string | null }> {
+  const s = central(ctx);
+  const sp = ctx.url.searchParams;
+  const qs = new URLSearchParams({ limit: "50", order: "newest" });
+  const q = clip(sp.get("q"), 31);
+  if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
+  if (q) qs.set("q", q);
+  const st = sp.get("scope_type");
+  const sv = clip(sp.get("scope_value"), 80);
+  if (st && sv && isAssistScopeType(st)) {
+    qs.set("scope_type", st);
+    qs.set("scope_value", sv);
+  }
+  let cursor = clip(sp.get("cursor"), 300);
+  const first = !cursor;
+  const out: AssistMember[] = [];
+  for (let page = 0; page < 20; page++) {
+    if (cursor) qs.set("cursor", cursor);
+    const r = await assistCall(s.token, `assist/members?${qs}`);
+    if (r.status !== 200 || !r.body) return deny(r);
+    const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
+    for (const m of rows.map(toAssistMember)) if (m) out.push(m);
+    const nextCursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+    if (!nextCursor || nextCursor === cursor) {
+      cursor = "";
+      break;
+    }
+    cursor = nextCursor;
+  }
+  return { s, first, members: out, next: cursor || null };
+}
+
 export const assistRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
@@ -58,35 +91,39 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     async (ctx): Promise<AssistMembersAll> => {
       // 表格版（杜杜龍 2026-12-07）：把負責的會員全部讀完，畫面才能依任一欄排序、篩選。只轉給畫面，不保存。
       // 不設上限（杜杜龍 2026-12-07：會員至少 1000 位以上）：中央每頁最多 50 位，這裡每次讀 20 頁（1000 位）就先回傳，next 有值時畫面帶 cursor 接著讀。
-      const s = central(ctx);
-      const sp = ctx.url.searchParams;
-      const qs = new URLSearchParams({ limit: "50", order: "newest" });
-      const q = clip(sp.get("q"), 31);
-      if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
-      if (q) qs.set("q", q);
-      const st = sp.get("scope_type");
-      const sv = clip(sp.get("scope_value"), 80);
-      if (st && sv && isAssistScopeType(st)) {
-        qs.set("scope_type", st);
-        qs.set("scope_value", sv);
-      }
-      let cursor = clip(sp.get("cursor"), 300);
-      const ranksP = cursor ? Promise.resolve([]) : rankOptionList(s.token).catch(() => []);
-      const out: AssistMembersAll["members"] = [];
-      for (let page = 0; page < 20; page++) {
-        if (cursor) qs.set("cursor", cursor);
-        const r = await assistCall(s.token, `assist/members?${qs}`);
-        if (r.status !== 200 || !r.body) return deny(r);
-        const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
-        for (const m of rows.map(toAssistMember)) if (m) out.push(m);
-        const nextCursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
-        if (!nextCursor || nextCursor === cursor) {
-          cursor = "";
-          break;
-        }
-        cursor = nextCursor;
-      }
-      return { members: out, next: cursor || null, rankOptions: await ranksP };
+      const r = await readAssistMembers(ctx);
+      return { members: r.members, next: r.next, rankOptions: r.first ? await rankOptionList(r.s.token).catch(() => []) : [] };
+    },
+  ],
+  [
+    "GET",
+    /^\/assist\/team-learning$/,
+    async (ctx): Promise<TeamLearning> => {
+      // 團隊學習看板（杜杜龍 2026-12-12）：自己負責的會員（名單與權限全由中央判斷，和「我負責的會員」同一份）各自的學習狀況。
+      // 學習紀錄是行動大學自己的資料；名單只在這次請求的記憶體裡對照，不保存、不寫日誌。
+      const r = await readAssistMembers(ctx);
+      const since = new Date(Date.now() - TEAM_RECENT_DAYS * 86400_000).toISOString();
+      const stat = new Map<string, { lessons: number; courses: number; recent: number; last: string | null }>();
+      const ids = r.members.map((m) => m.memberId);
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 90) chunks.push(ids.slice(i, i + 90));
+      await Promise.all(
+        chunks.map(async (ch) => {
+          const { results } = await ctx.db
+            .prepare(`SELECT member_sub AS sub, COUNT(*) AS lessons, COUNT(DISTINCT course_id) AS courses, SUM(completed_at >= ?) AS recent, MAX(completed_at) AS last FROM lesson_progress WHERE member_sub IN (${ch.map(() => "?").join(",")}) GROUP BY member_sub`)
+            .bind(since, ...ch)
+            .all<{ sub: string; lessons: number; courses: number; recent: number | null; last: string | null }>();
+          for (const x of results) stat.set(x.sub, { lessons: x.lessons, courses: x.courses, recent: x.recent ?? 0, last: x.last });
+        }),
+      );
+      return {
+        members: r.members.map((m) => {
+          const st = stat.get(m.memberId);
+          return { memberId: m.memberId, name: m.legalName || m.name, rankLabel: m.rankLabel, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
+        }),
+        next: r.next,
+        recentDays: TEAM_RECENT_DAYS,
+      };
     },
   ],
   [
