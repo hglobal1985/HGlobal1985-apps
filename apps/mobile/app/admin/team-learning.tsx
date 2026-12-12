@@ -49,19 +49,27 @@ export default function TeamLearningScreen() {
       sp.set("scope_value", sc.value);
     }
     try {
-      // 伺服器每次最多回 1000 位，next 有值就接著讀；讀到的先顯示。
+      // 兩種來源（串接指令 2026-12-12.1）：協助窗口負責的會員＋白金以上自己的團隊；同一位會員只列一次。選了窗口範圍時只看那個範圍。
+      const sources = [me.data?.isHelper ? "assist" : "", me.data?.isLeader && !scope ? "team" : ""].filter(Boolean);
       let all: TeamLearningRow[] = [];
-      let next: string | null = "";
-      for (let i = 0; next !== null && i < 500; i++) {
-        if (next) sp.set("cursor", next);
-        const r: TeamLearning = await api<TeamLearning>("GET", `/assist/team-learning?${sp}`);
-        if (id !== seq.current) return;
-        all = [...all, ...r.members];
-        next = r.next;
-        setDays(r.recentDays);
-        setRows(all);
-        setMore(!!next);
+      const seen = new Set<string>();
+      for (const src of sources) {
+        // 伺服器每次最多回 1000 位，next 有值就接著讀；讀到的先顯示。
+        const qs = new URLSearchParams(src === "assist" ? sp : undefined);
+        if (src === "team") qs.set("src", "team");
+        let next: string | null = "";
+        for (let i = 0; next !== null && i < 500; i++) {
+          if (next) qs.set("cursor", next);
+          const r: TeamLearning = await api<TeamLearning>("GET", `/assist/team-learning?${qs}`);
+          if (id !== seq.current) return;
+          all = [...all, ...r.members.filter((m) => !seen.has(m.memberId) && (seen.add(m.memberId), true))];
+          next = r.next;
+          setDays(r.recentDays);
+          setRows(all);
+          setMore(!!next || src !== sources[sources.length - 1]);
+        }
       }
+      if (!sources.length) setRows([]);
     } catch (e) {
       if (id === seq.current) setError((e as Error).message);
     } finally {
@@ -69,8 +77,8 @@ export default function TeamLearningScreen() {
     }
   };
   useEffect(() => {
-    if (me.data?.isHelper) void load();
-  }, [me.data?.isHelper, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (me.data?.isHelper || me.data?.isLeader) void load();
+  }, [me.data?.isHelper, me.data?.isLeader, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setShown(PAGE), [tab, q, scope]);
 
   const all = rows ?? [];
@@ -85,10 +93,10 @@ export default function TeamLearningScreen() {
   }, [all, tab, q]);
 
   if (me.loading && !me.data) return <LoadingView />;
-  if (!me.data?.isHelper)
+  if (!me.data?.isHelper && !me.data?.isLeader)
     return (
       <Screen header={false}>
-        <EmptyState icon="lock-closed-outline" title="你目前沒有負責的夥伴" body="中心審核員會自動負責自己中心的會員；上手白金、上手鑽石等其他範圍由超級管理員在「協助窗口管理」指定。" />
+        <EmptyState icon="lock-closed-outline" title="你目前沒有可以查看的夥伴" body="獎銜白金以上會自動看到自己的團隊（夥伴的上手白金、上手鑽石或會後會小組白金領導人填的是你）；中心審核員會自動看到自己中心的會員。" />
       </Screen>
     );
   const tabs: { key: Tab; label: string }[] = [
@@ -100,8 +108,8 @@ export default function TeamLearningScreen() {
   const tone = (m: TeamLearningRow) => (kind(m) === "active" ? c.accentText : kind(m) === "quiet" ? c.danger : c.textMuted);
   return (
     <Screen header={false}>
-      <NoticeBox text={`這裡列出你負責的夥伴在行動大學的學習狀況。「有在學」＝最近 ${days} 天內有完成教材；「久沒學」＝學過，但超過 ${days} 天沒有新的進度。點一位夥伴可以看他的個人頁。`} />
-      {!me.data.all && scopes.length > 1 ? <Select label="範圍" value={scope} options={[{ key: "", label: "全部範圍" }, ...scopes.map((s, i) => ({ key: String(i + 1), label: scopeText(s) }))]} onChange={setScope} /> : null}
+      <NoticeBox text={`這裡列出你的團隊與你負責的夥伴在行動大學的學習狀況。「有在學」＝最近 ${days} 天內有完成教材；「久沒學」＝學過，但超過 ${days} 天沒有新的進度。點一位夥伴可以看他的個人頁。`} />
+      {me.data.isHelper && !me.data.all && scopes.length > 1 ? <Select label="範圍" value={scope} options={[{ key: "", label: "全部範圍" }, ...scopes.map((s, i) => ({ key: String(i + 1), label: scopeText(s) }))]} onChange={setScope} /> : null}
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={20} color={c.textMuted} />
         <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="搜尋姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋夥伴姓名" style={[type.body, { flex: 1, color: c.text, outlineStyle: "none" } as never]} />

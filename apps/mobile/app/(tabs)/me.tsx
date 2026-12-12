@@ -45,7 +45,7 @@ export default function MeScreen() {
   // 「會員職務指派」入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）。
   const staffAccess = useApi<{ available: boolean }>(member ? "/staff-roles/access" : null);
   // 「我負責的會員」入口：先問中央自己是不是協助窗口（串接指令 2026-12-09.1；任何非 200 都當不是）。
-  const assistMe = useApi<{ isHelper: boolean }>(member ? "/assist/me" : null);
+  const assistMe = useApi<{ isHelper: boolean; isLeader?: boolean }>(member ? "/assist/me" : null);
   const demo = useApi<Member[]>(!member && config.data?.demoLogin ? "/demo-members" : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
@@ -81,7 +81,7 @@ export default function MeScreen() {
   };
 
   // 管理功能（杜杜龍 2026-12-08 設定頁整合，款 5）：搜尋＋常用＋分組清單，全部來自功能總表（features/settings/menu.ts）；每一項誰看得到照舊。
-  const groups = member && features.manageSection ? visibleGroups({ member, isWeb, isHelper: !!assistMe.data?.isHelper, staff: !!staffAccess.data?.available }) : [];
+  const groups = member && features.manageSection ? visibleGroups({ member, isWeb, isHelper: !!assistMe.data?.isHelper, isLeader: !!assistMe.data?.isLeader, staff: !!staffAccess.data?.available }) : [];
   return (
     <Screen>
       {gate.element}

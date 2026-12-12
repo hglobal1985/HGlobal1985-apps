@@ -39,7 +39,7 @@ async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope
 const clip = (v: string | null, n: number) => (v ?? "").trim().slice(0, n);
 
 /** 把自己負責的會員讀出來（中央每頁 50 位，這裡一次最多讀 20 頁＝1000 位；next 有值＝還有，帶 cursor 接著讀）。「我負責的會員」與「團隊學習看板」共用。 */
-async function readAssistMembers(ctx: Ctx): Promise<{ s: ReturnType<typeof central>; first: boolean; members: AssistMember[]; next: string | null }> {
+async function readAssistMembers(ctx: Ctx, /** assist/members＝協助窗口負責的會員；team/members＝白金以上自己的團隊（串接指令 2026-12-12.1，欄位相同）。 */ path: "assist/members" | "team/members" = "assist/members"): Promise<{ s: ReturnType<typeof central>; first: boolean; members: AssistMember[]; next: string | null }> {
   const s = central(ctx);
   const sp = ctx.url.searchParams;
   const qs = new URLSearchParams({ limit: "50", order: "newest" });
@@ -57,8 +57,8 @@ async function readAssistMembers(ctx: Ctx): Promise<{ s: ReturnType<typeof centr
   const out: AssistMember[] = [];
   for (let page = 0; page < 20; page++) {
     if (cursor) qs.set("cursor", cursor);
-    const r = await assistCall(s.token, `assist/members?${qs}`);
-    if (r.status !== 200 || !r.body) return deny(r);
+    const r = await assistCall(s.token, `${path}?${qs}`);
+    if (r.status !== 200 || !r.body) return deny(r, path === "team/members" ? "獎銜白金以上才能查看自己的團隊" : undefined);
     const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
     for (const m of rows.map(toAssistMember)) if (m) out.push(m);
     const nextCursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
@@ -80,9 +80,11 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const none: AssistMe = { isHelper: false, all: false, scopes: [] };
       if (s.kind !== "central") return none;
-      const r = await assistCall(s.token, "assist/me");
-      if (r.status !== 200 || !r.body) return none;
-      return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)) };
+      // 白金以上自動看到自己的團隊（串接指令 2026-12-12.1，三、24）：資格全由中央判斷（team/me），這裡不自己比獎銜；非 200 當作沒有。
+      const [r, t] = await Promise.all([assistCall(s.token, "assist/me"), assistCall(s.token, "team/me").catch(() => null)]);
+      const team = t && t.status === 200 && t.body?.is_leader === true ? { isLeader: true, teamCount: typeof t.body.member_count === "number" ? t.body.member_count : 0 } : {};
+      if (r.status !== 200 || !r.body) return { ...none, ...team };
+      return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)), ...team };
     },
   ],
   [
@@ -101,7 +103,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     async (ctx): Promise<TeamLearning> => {
       // 團隊學習看板（杜杜龍 2026-12-12）：自己負責的會員（名單與權限全由中央判斷，和「我負責的會員」同一份）各自的學習狀況。
       // 學習紀錄是行動大學自己的資料；名單只在這次請求的記憶體裡對照，不保存、不寫日誌。
-      const r = await readAssistMembers(ctx);
+      // src=team＝白金以上自己的團隊（中央 team/members，只能看）；沒給＝協助窗口負責的會員。兩種都有的人，畫面分別讀再合併（同一位只列一次）。
+      const r = await readAssistMembers(ctx, ctx.url.searchParams.get("src") === "team" ? "team/members" : "assist/members");
       const since = new Date(Date.now() - TEAM_RECENT_DAYS * 86400_000).toISOString();
       const stat = new Map<string, { lessons: number; courses: number; recent: number; last: string | null }>();
       const ids = r.members.map((m) => m.memberId);

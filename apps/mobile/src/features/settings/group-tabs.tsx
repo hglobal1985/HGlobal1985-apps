@@ -39,7 +39,7 @@ export function SettingsGroupTabs({ route }: { route: string }) {
   // 只有「人員與權限」這一組需要先問中央能不能指派職務（任何非 200 都當沒有）。
   const staff = useApi<{ available: boolean }>(member && hit?.group.key === "people" ? "/staff-roles/access" : null);
   const ctx = member ? { member, isWeb: Platform.OS === "web", isHelper: false, staff: !!staff.data?.available } : null;
-  const allowed = !!(hit && ctx && features.manageSection && canSeeItem(hit.item, { ...ctx, isHelper: true }));
+  const allowed = !!(hit && ctx && features.manageSection && canSeeItem(hit.item, { ...ctx, isHelper: true, isLeader: true }));
   const path = hit?.item.path;
   useEffect(() => {
     if (allowed && path) touchRecent(path);

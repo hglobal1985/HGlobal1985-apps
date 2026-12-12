@@ -7,7 +7,7 @@ import { canUsePage } from "../perm/access.ts";
  * 設定頁的分組清單、搜尋、常用，以及各功能頁上方的「同組分頁」都讀這一份；**新增管理功能頁一律加在這裡**（不要再把入口直接寫進設定頁）。
  * 每一項誰看得到（show）照原本的規則，一個字都沒放寬；後端每個請求仍會再檢查權限。
  */
-export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
+export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 白金以上、可以查看自己的團隊（GET /assist/me 的 isLeader，中央判斷）。 */ isLeader?: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
 export type SettingsItem = {
   /** 頁面堆疊的路由名稱（app/_layout.tsx 的 Stack.Screen name）。 */
   route: string;
@@ -144,7 +144,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
-  { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改"), item("admin/team-learning", "團隊學習看板", "學習看板", "podium-outline", "我負責的夥伴有沒有在學：最近學習日、30 天內完成幾堂、多久沒學習", (x) => x.isHelper, "團隊 學習 進度 夥伴 看板")] },
+  { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改"), item("admin/team-learning", "團隊學習看板", "學習看板", "podium-outline", "我的團隊與我負責的夥伴有沒有在學：最近學習日、30 天內完成幾堂、多久沒學習", (x) => x.isHelper || !!x.isLeader, "團隊 學習 進度 夥伴 看板")] },
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },
 ];
 
