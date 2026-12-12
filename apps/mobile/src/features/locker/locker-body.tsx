@@ -220,28 +220,30 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </ScrollView>
       ) : null}
       <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
-      {/* 這一層的資料夾：放在「全部」標籤裡面（杜杜龍 2026-12-12），橫向一排，可左右滑；切到照片、影片等分類時不顯示。 */}
+      {/* 這一層的資料夾：放在「全部」標籤裡面（杜杜龍 2026-12-12）。
+          排列方式和其他分類（連結、檔案）完全一樣：直向清單列 `CompactRow`，不再用橫向可左右滑的一排（杜杜龍 2026-12-12 永久取消）。 */}
       {tab === "all" && folders.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+        <Card style={LIST_CARD}>
           {folders.map((f) => (
-            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`資料夾 ${f.name}，${f.count} 個`} onPress={() => (searching && closeSearch(), go(f.id))} style={({ pressed }) => [styles.folder, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}>
-              <Icon name="folder" size={26} color={c.accent} />
-              <View style={{ flexShrink: 1 }}>
-                <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "700", maxWidth: 150 }}>
-                  {f.name}
-                </AppText>
-                <AppText variant="caption" tone="muted">
-                  {f.count} 個{f.public ? "・🌐 公開" : ""}
-                </AppText>
-              </View>
-              {canEdit ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`資料夾「${f.name}」的選項`} hitSlop={8} onPress={() => setSheet({ t: "folder", f })} style={styles.dots}>
-                  <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
-                </Pressable>
-              ) : null}
-            </Pressable>
+            <CompactRow
+              key={f.id}
+              leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name="folder" size={24} color={c.accentText} /></View>}
+              title={`${f.public && canEdit ? "🌐 " : ""}${f.name}`}
+              meta={<MetaLine text={`${f.count} 個${f.public ? "・公開" : ""}`} />}
+              label={`資料夾 ${f.name}，${f.count} 個`}
+              onPress={() => (searching && closeSearch(), go(f.id))}
+              actions={
+                canEdit ? (
+                  <RowButtons>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`資料夾「${f.name}」的選項`} hitSlop={6} onPress={() => setSheet({ t: "folder", f })} style={styles.rowDots}>
+                      <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
+                    </Pressable>
+                  </RowButtons>
+                ) : undefined
+              }
+            />
           ))}
-        </ScrollView>
+        </Card>
       ) : null}
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
@@ -361,8 +363,6 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
   round: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, alignItems: "center", justifyContent: "center" },
-  folder: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 56, paddingLeft: space.md, paddingRight: space.sm, borderWidth: 1, borderRadius: radius.md },
-  dots: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, bottom: 4, color: "#fff", fontWeight: "700" },
   pubBadge: { position: "absolute", left: 6, top: 4 },
