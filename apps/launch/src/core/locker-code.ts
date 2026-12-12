@@ -45,7 +45,7 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
  * 不是儲存櫃網址、找不到會員、儲存櫃設成「只有自己看」就回 null（用全站預設卡）。
  */
 export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string } | null> {
-  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/line(?:\/.*)?$/i.exec(path);
+  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/(?:line(?:\/.*)?|\d{4}[a-z]{1,3}\d{3})$/i.exec(path); // 儲存櫃網址，或裡面單一檔案的網址 /TW9475831/2026a001
   if (!m) return null;
   const { sub } = await ownersByCode(env, m[1]!);
   if (!sub) return null;

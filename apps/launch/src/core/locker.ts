@@ -16,7 +16,7 @@ import { teamRelated } from "../central-team.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; public?: number };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; public?: number; share_no?: string | null };
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number };
 /** 「公開給所有會員」的資料夾（自己設成公開，或上面任何一層是公開的）。 */
 export function publicFolderIds(folders: FolderRow[]): Set<string> {
@@ -25,7 +25,7 @@ export function publicFolderIds(folders: FolderRow[]): Set<string> {
   for (const f of folders) for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if (x.public) (out.add(f.id), (i = 99));
   return out;
 }
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, public";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, public, share_no";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -202,6 +202,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     by: r.created_name,
     createdAt: r.created_at,
     ...(r.public ? { public: true } : {}),
+    ...(r.share_no ? { shareNo: r.share_no } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
     ...(r.ocr_text ? { text: r.ocr_text.slice(0, 400) } : {}),
   };

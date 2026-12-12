@@ -12,6 +12,8 @@ import { chapterFromParams, CourseDetailScreen } from "../course/[id]";
 /** 會員書櫃（/會員編號/bookcase）：只有打開書櫃網址才下載。 */
 /** 會員的 Line儲存櫃（/國碼＋會員編號/LINE，杜杜龍 2026-12-12）：只有打開這種網址才下載。 */
 const LockerCodeScreen = lazyPart(() => import("@/features/locker/locker-code-page"), "LockerCodeScreen", <LoadingView />);
+/** Line儲存櫃單一檔案的會員編號網址（/TW9475831/2026a001，杜杜龍 2026-12-12）：只有打開這種網址才下載。 */
+const LockerNoScreen = lazyPart(() => import("@/features/locker/locker-no-page"), "LockerNoScreen", <LoadingView />);
 const LibraryScreen = lazyPart(() => import("@/features/library/library-view"), "LibraryScreen", <LoadingView />);
 
 /**
@@ -42,6 +44,7 @@ export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
   if ((name ?? "").toLowerCase() === "bookcase" && /\d/.test(slug ?? "")) return <LibraryScreen number={(slug ?? "").toLowerCase()} />;
   if ((name ?? "").toLowerCase() === "line" && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerCodeScreen code={slug!} />;
+  if (/^\d{4}[a-z]{1,3}\d{3}$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
   return <CourseOrList />;
 }
 
