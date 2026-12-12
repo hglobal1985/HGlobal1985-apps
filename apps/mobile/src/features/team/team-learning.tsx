@@ -98,7 +98,9 @@ export function TeamLearningBody() {
 
   // 我自己的上手白金、上手鑽石（會員中心資料）：畫在我的圈圈上面（杜杜龍 2026-12-12）。
   const prof = useApi<{ legalName?: string; fields?: Record<string, { value?: string } | undefined> }>(member && !member.demo ? "/me/central-profile" : null);
-  const fv = (k: string) => prof.data?.fields?.[k]?.value ?? "";
+  // 只用「現在這位」的資料：在這頁切換檢視身份時，畫面會留著切換前本人的資料（杜杜龍 2026-12-12 回報 Grace 上面畫成杜杜龍的上手）；檢視身份讀不到他的上手，就直接接在安麗公司底下。
+  const profData = member && !member.demo ? prof.data : undefined;
+  const fv = (k: string) => profData?.fields?.[k]?.value ?? "";
   const myName = member?.legalName || member?.name || "我";
   const tree = useMemo(
     () =>
@@ -108,13 +110,13 @@ export function TeamLearningBody() {
         rank: member?.rankLabel ?? "",
         uplinePlatinum: fv("upline_platinum"),
         uplineDiamond: fv("upline_diamond"),
-        names: [member?.name ?? "", prof.data?.legalName ?? ""],
+        names: [member?.name ?? "", profData?.legalName ?? ""],
         avatar: member?.avatarUrl ?? null,
         badge: member?.rankBadge ? { url: member.rankBadge, art: member.rankBadgeArt ?? null } : undefined,
         center: member?.center ?? "",
         roles: member?.titles ?? [],
       }),
-    [rows, member, prof.data], // eslint-disable-line react-hooks/exhaustive-deps
+    [rows, member, profData], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 排版：一層一列、直線放射（杜杜龍 2026-12-12：不用直角線與方陣，看全圖／全螢幕也一樣）。
   const lay = useMemo(() => layout(tree, collapsed), [tree, collapsed]);
@@ -299,11 +301,11 @@ export function TeamLearningBody() {
   // 一開始（與名單讀進來後）把「我」放在畫面正中央（杜杜龍 2026-12-12）；使用者動過畫面就不再自動移。
   const centered = useRef("");
   useEffect(() => {
-    const key = `${rows?.length ?? -1}:${prof.data ? 1 : 0}:${box.w}x${box.h}`;
+    const key = `${rows?.length ?? -1}:${profData ? 1 : 0}:${box.w}x${box.h}`;
     if (!box.w || !rows || !meId || touched.current || centered.current === key) return;
     centered.current = key;
     centerOn(meId, 1, false);
-  }, [box.w, box.h, rows, lay, prof.data, meId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [box.w, box.h, rows, lay, profData, meId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 收起／展開某一位之後：那一位留在畫面上原來的位置（不會因為圖變大變小而跳走）。
   const anchor = useRef<{ id: string; sx: number; sy: number; center?: boolean } | null>(null);
