@@ -81,6 +81,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
   { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb", "app.lockerQuotaGb"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
+  { route: "admin/me-buttons", title: "「我」頁按鈕順序", kind: "open", base: [], api: [], config: ["app.meQuickAll", "app.meQuickRank", "app.meQuickRankCode"] },
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },
   // 人員與權限
   { route: "admin/assist", title: "協助窗口管理", kind: "locked", base: [], api: [], why: "這一頁在指定「誰可以代改哪些會員的資料」，牽涉會員個資，固定只有超級管理員可以使用。" },
@@ -132,7 +133,6 @@ export const PERM_PAGES: PermPage[] = [
   // 其他
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
   { route: "admin/assist-members", title: "我負責的會員", kind: "locked", base: [], api: [], why: "誰是協助窗口、負責哪些會員，是由會員中心的資料決定的，行動大學不另外分配。" },
-  { route: "admin/team-learning", title: "團隊學習看板", kind: "locked", base: [], api: [], why: "看得到哪些夥伴的學習狀況，跟「我負責的會員」一樣由會員中心的資料決定，行動大學不另外分配。" },
   { route: "admin/backups", title: "備份還原", kind: "locked", base: [], api: [], why: "還原會覆蓋整個網站的正式資料，固定只有超級管理員可以使用。" },
 ];
 

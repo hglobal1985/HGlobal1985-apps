@@ -64,3 +64,9 @@
 - **資料**：migration 0229 `member_cards`；`core/member-card.ts`（`loadCard`、`saveCard`、`cardMine`、`cardView`），網址 `GET／PUT /me/card`；個人頁 `GET /people` 多回 `nameCard`（沒寫＝null，畫面不顯示）。內容一律由伺服器整理檢查：連結只收 `http／https`，清單要是自己的，課程要在可選範圍內。
 - **誰看得到什麼**：名片本身公開（訪客也看得到）；主推課程照「看的人」的瀏覽範圍過濾（和個人頁其他內容同一份 `scopeSql`），看不到的課程不顯示。
 - **不存會員中心的資料（資料正本規則）**：聯絡方式只收會員「自己決定公開的連結」（LINE 加好友連結、FB、IG、網站…）；電話、信箱、LINE ID 等會員中心的資料不在行動大學另存一份。要顯示那些要先問杜杜龍並由中央提供。
+
+## 「我」頁按鈕：全部都看得到、後台設定預設順序、我的團隊搬進來（杜杜龍 2026-12-12）
+- **所有人（含訪客）都看得到全部的格子**：不再因為沒登入、沒權限而隱藏（至尊模式沒開放的功能、App 版的報名紀錄除外）。不能用的格子照樣顯示、可以點，點了在下方顯示「目前還不能使用」＋原因（`MeTile.lock`）；訪客點任何一格都是登入提示（`GuestGate`）。訪客進「我」頁不再只有一張登入卡。新增格子時，沒權限的情況一律給 `lock` 原因，不可以把格子藏起來。
+- **「我的團隊」格子**（`MeTileKey` 的 `team`）：就是團隊學習看板（`features/team/team-learning.tsx` 的 `TeamLearningBody`）。設定頁原本的入口與 `/admin/team-learning` 頁已移除。能不能用＝`GET /assist/me` 的 `isHelper || isLeader`；不能用的原因文字＝`TEAM_LOCK_REASON`。
+- **4 個快捷按鈕的預設順序由後台設定**（設定 ›「我」頁按鈕順序，`app/admin/me-buttons.tsx`，已登記功能總表與 `PERM_PAGES`）：兩組——`app.meQuickAll` 所有人含訪客（預設：我的團隊、留言、我的清單、學習中）、`app.meQuickRank` 指定獎銜以上（預設：我的團隊、Line儲存櫃、我的清單、學習中），門檻獎銜 `app.meQuickRankCode`（預設 `Bronze`＝15%銅章，可在同一頁改）。哪一組由伺服器判斷（`GET /me/quick` 的 `defaults`，用 `eligibilityFor`）。
+- **會員仍可自訂（杜杜龍選「後台只是預設」）**：會員按「自訂快捷按鈕」改過就照自己的，常點的排左邊；沒自訂過的人完全照後台順序（不依點擊次數重排，全站一致）；「改回預設」＝清掉自訂。格子代碼與名稱唯一一份在 `me-grid.tsx` 的 `ME_TILE_NAMES`。

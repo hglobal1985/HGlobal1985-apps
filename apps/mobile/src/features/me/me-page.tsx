@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPicked } from "./me-quick";
-import { LOCKER_NAME, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
+import { LOCKER_NAME, type AssistMe, type Achievement, type LibraryMine, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
 import { CardPanel } from "@/features/card/name-card";
@@ -14,7 +14,10 @@ import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
+import { EmptyState, GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
+import { useUiConfig } from "@/state/ui-config";
+import { flashText } from "@/ui/flash-notice";
+import { TEAM_LOCK_REASON, TeamLearningBody } from "@/features/team/team-learning";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
 import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
@@ -40,7 +43,9 @@ export function MePage() {
   const { c } = useTheme();
   const [more, setMore] = useState<boolean | null>(null);
   const [pick, setPick] = useState(false);
-  const [picked, setPicked] = useQuickPicked(!!member);
+  const { config } = useUiConfig();
+  const [picked, setPicked, quickDefaults] = useQuickPicked(!!member, config.app.meQuickAll);
+  const assist = useApi<AssistMe>(member ? "/assist/me" : null);
   const clickCount = useQuickClicks(!!member);
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
@@ -51,16 +56,15 @@ export function MePage() {
   const ach = useApi<Achievement[]>(member && (features.achievements || features.library) ? "/me/achievements" : null);
   const locker = useApi<LockerMine>(member ? "/locker/mine" : null);
   if (!ready) return <Screen><LoadingView /></Screen>;
-  if (!member)
-    return (
-      <Screen>
-        <GuestGate body="登入後，這裡會有你的學習進度、報名紀錄、清單與成就。" />
-      </Screen>
-    );
   const earned = (ach.data ?? []).filter((a) => a.earned).length;
   const pendingOrders = (orders.data ?? []).filter((o) => o.status === "pending").length;
   const n = (v: number | undefined, unit: string) => (v === undefined ? "" : `${v} ${unit}`);
-  const tiles: MeTile[] = [
+  // 所有人（含訪客）都看得到全部的格子；不能用的照樣顯示，點了在下方說明原因（杜杜龍 2026-12-12）。
+  const guestLock = member ? undefined : "這個功能要登入才能使用。登入後，這裡會有你的學習進度、報名紀錄、清單與成就。";
+  const canTeam = !!assist.data?.isHelper || !!assist.data?.isLeader;
+  const tiles0: (MeTile | false)[] = [
+    // 我的團隊（杜杜龍 2026-12-12：從設定頁搬到「我」頁）：團隊學習看板。
+    { key: "team", label: "我的團隊", icon: "people-outline", note: assist.data?.teamCount ? `${assist.data.teamCount} 位` : "", lock: member && assist.data && !canTeam ? TEAM_LOCK_REASON : undefined },
     isWeb && { key: "orders", label: "報名紀錄", icon: "receipt-outline", note: pendingOrders ? `${pendingOrders} 筆審核中` : n(orders.data?.length, "筆") },
     isWeb && features.myLists && { key: "lists", label: "我的清單", icon: "list-outline", note: n(lists.data?.quota.used, "份") },
     features.comments && { key: "comments", label: "留言", icon: "chatbubble-outline", note: n(people.data ? (people.data.learner?.comments.length ?? 0) : undefined, "則") },
@@ -73,10 +77,12 @@ export function MePage() {
     { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
     // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
-  ].filter((t): t is MeTile => !!t);
-  const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : "learning";
-  const q = splitQuick(tiles, picked, clickCount);
-  const pickTab = (k: MeTileKey) => (countQuickClick(k), router.setParams({ tab: k }));
+  ];
+  const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
+  const q = splitQuick(tiles, picked, clickCount, quickDefaults);
+  const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
+  const curLock = tiles.find((t) => t.key === cur)?.lock;
+  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, router.setParams({ tab: k }));
   const restOpen = more ?? q.rest.some((t) => t.key === cur);
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；正在看的那一格不在快捷裡時自動展開。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -84,6 +90,7 @@ export function MePage() {
     <View style={{ flex: 1 }}>
     <Screen wide>
       {gate.element}
+      {member ? (
       <View style={styles.head}>
         <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
         <View style={styles.pills}>
@@ -92,6 +99,7 @@ export function MePage() {
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
+      ) : null}
       {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝自訂快捷按鈕、下＝展開其他功能（杜杜龍 2026-12-12 上下對調）。 */}
       <MeGrid
         tiles={q.quick}
@@ -100,7 +108,7 @@ export function MePage() {
         onChange={pickTab}
         trailing={
           <View style={styles.side}>
-            <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => setPick(true)} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => (member ? setPick(true) : flashText("登入後才能自訂快捷按鈕"))} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
               <Icon name="options-outline" size={18} color={c.accentText} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
@@ -117,6 +125,11 @@ export function MePage() {
       ) : null}
       <View style={[styles.divider, { backgroundColor: c.border }]} />
       {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
+      {curLock ? (
+        // 不能用的功能：格子照樣顯示，點了在這裡說明原因；訪客附登入鈕。
+        member ? <EmptyState icon="lock-closed-outline" title="目前還不能使用" body={curLock} /> : <GuestGate body={curLock} />
+      ) : (
+        <>
       {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
       {cur === "learning" ? <ResumeCard l={learning} /> : null}
       {cur === "orders" ? <OrdersPanel /> : null}
@@ -129,9 +142,12 @@ export function MePage() {
       {cur === "badges" ? <AchievementsPanel /> : null}
       {cur === "locker" ? <LockerPanel /> : null}
       {cur === "card" ? <CardPanel /> : null}
+      {cur === "team" ? <TeamLearningBody /> : null}
+        </>
+      )}
     </Screen>
     {/* Line儲存櫃的右下角綠色＋（上傳、新增連結、新增資料夾）：打開儲存櫃而且可以編輯時才出現。 */}
-    {cur === "locker" ? <LockerAddFab /> : null}
+    {cur === "locker" && !curLock ? <LockerAddFab /> : null}
     </View>
   );
 }
