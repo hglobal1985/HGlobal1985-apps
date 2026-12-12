@@ -89,7 +89,7 @@ export type AssistScopeType = "center" | "upline_diamond" | "upline_platinum" | 
 export type AssistGroupType = Exclude<AssistScopeType, "member">;
 /** 一個負責範圍；source：auto＝中心審核員自動帶的自己中心、assigned＝超級管理員指定。label＝畫面顯示用（個別會員是姓名）。 */
 export type AssistScope = { type: AssistScopeType; value: string; source: "assigned" | "auto"; label: string };
-export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[] };
+export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[]; /** 白金以上、自動可以查看自己的團隊（中央 team/me 判斷）。 */ isLeader?: boolean; /** 團隊不重複的人數。 */ teamCount?: number };
 /** 窗口看得到的會員基本資料（沒有信箱、電話、會員編號；沒開 Amway 專區的會員 Amway 欄位是空的）。只即時回給窗口本人，不保存。 */
 export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[]; /** 職務名稱（審核員、會長…；中央有提供才有）。 */ roles: string[]; /** 夫妻獎銜同步（串接指令 2026-12-11.3）：配偶的會員 id 或名字；沒有夫妻是 null。 */ awardSyncedWith?: string | null };
 export type AssistMembersPage = { members: AssistMember[]; next: string | null };
