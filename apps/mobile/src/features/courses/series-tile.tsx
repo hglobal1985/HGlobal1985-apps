@@ -122,8 +122,9 @@ export function SeriesTile({ group, width, flat = false, typeTag = false }: { gr
   // 第一層任何卡（中心卡除外）點了都先彈上拉選單：系列＝卡片清單；單張卡／獨立卡＝區塊 > 教材 > 章節（杜杜龍 2026-11-20）。
   const open = () => {
     if (!flat) trackUsage(inSeries ? "card_series" : "card_course", inSeries ? rep.series : rep.id); // 首頁卡片點閱統計（中心頁的卡不算）
-    // 只有一張課程卡（杜杜龍 2026-12-09 全站一致，取代 2026-11-20「單張卡也先彈上拉選單」）：系列卡只綁一門課、獨立卡、中心頁的卡，一律跳過上拉選單直接進課程卡。
-    if (flat || sessions.length === 1) return void router.push(`/course/${rep.id}`);
+    // 只有一張課程卡（杜杜龍 2026-12-09 全站一致，取代 2026-11-20「單張卡也先彈上拉選單」）：系列卡只綁一門課、獨立卡、中心頁的卡，跳過上拉選單直接進課程卡。
+    // 例外（杜杜龍 2026-12-12「寰宇文化點了沒有上拉選單」）：這門課有分區塊，就先彈區塊上拉選單（BlockSheet），點區塊再進課程頁；中心頁的卡照舊直接進。
+    if (flat || (sessions.length === 1 && !shownBlocks(rep, isAdmin).length)) return void router.push(`/course/${rep.id}`);
     setSheet(true);
   };
   const unlisted = inSeries && !settings.listed(rep.series); // 只有超級管理員會看到：關掉了「顯示在所有系列」或是「未分類」
