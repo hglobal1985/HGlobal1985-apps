@@ -92,11 +92,12 @@ export function LockerPanel() {
   // 第一次使用（或規則改版後）：先看使用規則，按「我已了解」才進儲存櫃（杜杜龍 2026-12-12）。之後按標題旁的驚嘆號隨時可以再看。
   if ((data.locker || data.collab.length) && data.termsOk === false)
     return (
-      <Card style={{ gap: space.md }}>
+      // 一頁看完（杜杜龍 2026-12-12）：同意鈕放最上面、標題列縮緊；展開的內文可以超過一頁。
+      <Card style={{ gap: space.sm }}>
         <AppText variant="headline">{LOCKER_NAME}使用規則</AppText>
-        <AppText variant="caption" tone="muted">第一次使用請先看過下面的規則；之後按儲存櫃標題旁的驚嘆號，隨時可以再看。</AppText>
-        <LockerTermsText />
         <Button label="我已了解，開始使用" onPress={() => void act(() => api("POST", "/locker/terms"), "歡迎使用")} fullWidth />
+        <AppText variant="caption" tone="muted">點標題看說明；之後按儲存櫃旁的驚嘆號隨時可再看。</AppText>
+        <LockerTermsText compact />
       </Card>
     );
   return (
