@@ -393,7 +393,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           {data ? (
             <FadedForm.Provider value={readOnly}>
             <CompactForm.Provider value={!stack}>
-            <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.8 } : null]} accessibilityState={{ disabled: readOnly }}>
+            <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.7 } : null]} accessibilityState={{ disabled: readOnly }}>
               {/* 欄位一律用共用模組 MemberFields（杜杜龍 2026-12-10：和「代填會員資料」面板同一份畫面與規則）。 */}
               <MemberFields key={ver} {...fieldProps} />
             </View>
@@ -414,7 +414,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           // 至尊模式頁（杜杜龍 2026-11-25）：檢視狀態＝「編輯｜儲存」同一列（儲存灰掉）；編輯狀態有改動或資料沒填完被攔下時，「放棄」在儲存鈕左邊。
           readOnly ? (
             <View style={{ flex: 1 }}>
-              <Button variant="secondary" label="編輯" icon="create-outline" onPress={() => setEditing(true)} fullWidth />
+              <Button variant="dangerSolid" label="編輯" icon="create-outline" onPress={() => setEditing(true)} fullWidth />
             </View>
           ) : dirty || (leaving && incomplete) ? (
             <View style={{ flex: 1 }}>
