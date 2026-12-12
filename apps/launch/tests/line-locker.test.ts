@@ -310,3 +310,52 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   setLineFetch(null);
   setLockerFetch(null);
 });
+
+test("Line儲存櫃搜尋：檔名、文字內容、日期；範圍預設只搜這個儲存櫃、可切全網站並記住；看不到的儲存櫃不會出現", async () => {
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: memR2() };
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const token = (await call<{ token: string }>("POST", "/auth/demo", { body: { sub: "demo-desk" } })).data.token;
+  const db = env.DB;
+  for (const [o, n, v] of [["demo-desk", "小學生", "public"], ["other-open", "公開人", "public"], ["other-closed", "不公開人", "private"]] as const) await db.prepare("INSERT INTO lockers (owner_sub, owner_name, visibility) VALUES (?, ?, ?)").bind(o, n, v).run();
+  await db.prepare("INSERT INTO locker_folders (id, owner_sub, parent_id, name) VALUES ('f1', 'demo-desk', '', '成交百寶箱'), ('f2', 'demo-desk', 'f1', '紐崔萊')").run();
+  const add = (id: string, owner: string, folder: string, kind: string, name: string, extra: { url?: string; body?: string; at?: string } = {}) =>
+    db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, owner, folder, kind, name, extra.url ?? null, extra.body ?? "", extra.at ?? "2026-12-01T02:00:00.000Z").run();
+  await add("a1", "demo-desk", "f2", "link", "紐崔萊蛋白素介紹", { url: "https://example.com/protein" });
+  await add("a2", "demo-desk", "", "file", "筆記.txt", { body: "今天學到 100%_有效 的跟進方法，記得明天打電話", at: "2026-12-11T18:30:00.000Z" }); // 台灣時間 12/12
+  await add("b1", "other-open", "", "link", "紐崔萊早餐食譜", { url: "https://example.com/b" });
+  await add("c1", "other-closed", "", "link", "紐崔萊秘密", { url: "https://example.com/c" });
+  type S = { scope: string; items: { id: string; ownerName: string; folderName: string; snippet?: string }[]; folders: { id: string; name: string }[] };
+  const find = async (q: string, scope = "", t: string | undefined = token) => (await call<S>("GET", `/locker/search?owner=demo-desk&q=${encodeURIComponent(q)}${scope ? `&scope=${scope}` : ""}`, { token: t })).data;
+
+  let r = await find("紐崔萊");
+  assert.equal(r.scope, "own", "預設只搜這個儲存櫃");
+  assert.deepEqual(r.items.map((x) => x.id), ["a1"]);
+  assert.equal(r.items[0]!.folderName, "紐崔萊");
+  assert.deepEqual(r.folders.map((f) => f.id), ["f2"], "資料夾名稱符合也列出");
+  r = await find("跟進");
+  assert.deepEqual(r.items.map((x) => x.id), ["a2"], "找得到文字檔內容");
+  assert.match(r.items[0]!.snippet ?? "", /跟進方法/);
+  assert.deepEqual((await find("100%_")).items.map((x) => x.id), ["a2"], "% 和 _ 當成一般字");
+  assert.deepEqual((await find("%")).items.map((x) => x.id), ["a2"]);
+  assert.deepEqual((await find("2026-12-12")).items.map((x) => x.id), ["a2"], "日期用台灣時間");
+  assert.deepEqual((await find("12/12")).items.map((x) => x.id), ["a2"]);
+  assert.deepEqual((await find("2026/12")).items.map((x) => x.id).sort(), ["a1", "a2"]);
+  assert.deepEqual((await find("紐崔萊 protein")).items.map((x) => x.id), ["a1"], "多個字要全部符合");
+  assert.deepEqual((await find("")).items, [], "沒有搜尋字不列東西");
+
+  r = await find("紐崔萊", "all");
+  assert.deepEqual(r.items.map((x) => x.id).sort(), ["a1", "b1"], "全網站：看得到的才出現，不公開的不出現");
+  assert.equal(r.items.find((x) => x.id === "b1")!.ownerName, "公開人");
+  assert.equal((await find("紐崔萊")).scope, "own", "沒按儲存就不會改掉記住的範圍");
+  assert.equal((await call("PUT", "/locker/search-scope", { token, body: { scope: "all" } })).status, 200);
+  assert.equal((await find("紐崔萊")).scope, "all", "記住的範圍");
+  assert.equal((await call("PUT", "/locker/search-scope", { token, body: { scope: "x" } })).status, 400);
+  assert.equal((await call("PUT", "/locker/search-scope", { body: { scope: "all" } })).status, 401, "訪客不能存");
+  // 訪客：公開的儲存櫃可以搜；不公開的進不去
+  assert.deepEqual((await find("紐崔萊", "all", undefined)).items.map((x) => x.id).sort(), ["a1", "b1"]);
+  assert.equal((await call("GET", "/locker/search?owner=other-closed&q=x", { token })).status, 403);
+  assert.equal((await call("GET", "/locker/search?owner=nobody&q=x", { token })).status, 404);
+});

@@ -120,7 +120,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   const deep = (c: AlbumFolder, d = 0): number => c.count + (d > 20 ? 0 : (kids.get(c.id) ?? []).reduce((n, k) => n + deep(k, d + 1), 0));
   const shown = customs.filter((c) => c.canEdit || deep(c) > 0);
   const sort = (a: AlbumFolder, b: AlbumFolder) => b.count - a.count || a.title.localeCompare(b.title, "zh-Hant");
-  const defs: [string, string][] = [["edm", "中心 EDM"], ["schedule", "中心課表"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["treasure", "成交百寶箱"], ["person", "人物封面照"], ["recipe", "食譜"]];
+  // 「成交百寶箱」類別已移到杜建龍的 Line儲存櫃（杜杜龍 2026-12-12）：這裡不再列出；課程頁裡的品牌區塊相簿不受影響。
+  const defs: [string, string][] = [["edm", "中心 EDM"], ["schedule", "中心課表"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["person", "人物封面照"], ["recipe", "食譜"]];
   const order = cfg.albumOrder ?? [];
   const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 100 + defs.findIndex((d) => d[0] === id));
   const out = defs

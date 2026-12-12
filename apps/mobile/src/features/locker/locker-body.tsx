@@ -1,7 +1,8 @@
 import { sizeText } from "@/features/format";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerView } from "@/api/client";
+import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { EdmLightbox, type LightboxItem } from "@/features/courses/edm-viewer";
 import { RowShare } from "@/features/courses/material-rows";
@@ -30,7 +31,7 @@ import { isTextItem, TextViewSheet } from "./text-sheet";
 import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind;
-type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -66,6 +67,39 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       setFresh(false);
     }
   };
+  // 搜尋（杜杜龍 2026-12-12）：檔名、網址、文字內容、日期；範圍預設只搜這個儲存櫃，可切成全網站（會員的選擇存在伺服器，所有裝置同步）。
+  const [searching, setSearching] = useState(false);
+  const [sq, setSq] = useState("");
+  const [scope, setScope] = useState<LockerSearchScope | null>(null);
+  const [found, setFound] = useState<{ key: string; res: LockerSearch } | null>(null);
+  const sKey = searching ? sq.trim() : "";
+  useEffect(() => {
+    if (!searching) return;
+    let alive = true;
+    const t = setTimeout(
+      () => {
+        api<LockerSearch>("GET", `/locker/search?owner=${encodeURIComponent(owner)}&q=${encodeURIComponent(sKey)}${scope ? `&scope=${scope}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`).then(
+          (res) => {
+            if (!alive) return;
+            setScope((x) => x ?? res.scope);
+            setFound({ key: `${sKey}|${scope ?? res.scope}`, res });
+          },
+          (e: Error) => alive && flashText(e.message),
+        );
+      },
+      sKey ? 400 : 0,
+    );
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [searching, sKey, scope, owner, linkToken]);
+  const pickScope = (x: LockerSearchScope) => {
+    if (x === scope) return;
+    setScope(x);
+    api("PUT", "/locker/search-scope", { scope: x }).catch(() => undefined); // 訪客存不了：只在這個畫面記著
+  };
+  const closeSearch = () => (setSearching(false), setSq(""), setFound(null));
   const [step, setStep] = useState<UploadStep | null>(null);
   const [w, setW] = useState(0);
   const canEdit = !!data?.locker.can.edit;
@@ -105,8 +139,12 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const { locker } = data;
   const qk = query.trim().toLowerCase();
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
-  const items = data.items.filter((x) => (tab === "all" || x.kind === tab) && hit(x.name));
-  const folders = data.folders.filter((f) => hit(f.name));
+  const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
+  const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? data.items.filter((x) => hit(x.name)) : (hits?.items ?? []);
+  const items = pool.filter((x) => tab === "all" || x.kind === tab);
+  const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
+  /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
+  const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "");
   const media = items.filter((x) => x.kind === "image" || x.kind === "video");
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
@@ -141,6 +179,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             {[LOCKER_VIS_LABEL[locker.visibility] + (locker.visibility === "rank" && locker.minRankName ? `（${locker.minRankName}）` : ""), canEdit ? `已用 ${bytesText(locker.bytes)}` : "", locker.centerLabel].filter(Boolean).join("・")}
           </AppText>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={searching ? "關閉搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: searching }} onPress={() => (searching ? closeSearch() : setSearching(true))} style={[styles.round, { backgroundColor: searching ? c.accent : c.accentSoft }]}>
+          <Icon name={searching ? "close" : "search-outline"} size={24} color={searching ? c.textOnAccent : c.accentText} />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
           <Icon name="refresh-outline" size={24} color={c.accentText} />
         </Pressable>
@@ -150,6 +191,16 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           </Pressable>
         ) : null}
       </View>
+      {/* 搜尋列＋範圍（預設只搜這個儲存櫃；切換後記住）。 */}
+      {searching ? (
+        <View style={{ gap: space.sm }}>
+          <AlbumSearchBar q={sq} setQ={setSq} noTag placeholder="搜尋檔名、文字內容、日期（例：12/11）" />
+          <SegmentTabs options={(["own", "all"] as const).map((k) => ({ key: k, label: LOCKER_SEARCH_SCOPE_LABEL[k] }))} value={scope ?? "own"} onChange={pickScope} />
+          <AppText variant="caption" tone="muted">
+            {!sKey ? "輸入文字就會開始找；範圍會幫你記住，下次搜尋照這個範圍。" : hits === null ? "搜尋中…" : `找到 ${hits!.items.length} 個檔案${hits!.folders.length ? `、${hits!.folders.length} 個資料夾` : ""}${hits!.more ? "（只列最新的 200 個，請多打幾個字縮小範圍）" : ""}`}
+          </AppText>
+        </View>
+      ) : null}
       {/* 目前位置：在子資料夾裡才顯示，每一段都可以點回去。 */}
       {data.crumbs.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 2 }}>
@@ -166,7 +217,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {folders.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {folders.map((f) => (
-            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`資料夾 ${f.name}，${f.count} 個`} onPress={() => go(f.id)} style={({ pressed }) => [styles.folder, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}>
+            <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`資料夾 ${f.name}，${f.count} 個`} onPress={() => (searching && closeSearch(), go(f.id))} style={({ pressed }) => [styles.folder, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}>
               <Icon name="folder" size={26} color={c.accent} />
               <View style={{ flexShrink: 1 }}>
                 <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "700", maxWidth: 150 }}>
@@ -187,7 +238,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       ) : null}
       <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
-      {empty ? <EmptyState icon="file-tray-outline" title={qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
+      {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
           {media.map((it) => (
@@ -218,7 +269,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               titleLines={2}
               leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
               title={it.name}
-              meta={<MetaLine date={dateOnly(it.createdAt)} text={it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes)} />}
+              meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes)].filter(Boolean).join("・")} />}
               label={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
               onPress={() => open(it)}
               actions={
@@ -235,7 +286,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </Card>
       ) : null}
 
-      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
+      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
       {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
@@ -243,6 +294,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "vis" ? <VisibilitySheet locker={locker} onClose={() => setSheet(null)} onSaved={reload} /> : null}
       {sheet?.t === "members" ? <MembersSheet locker={locker} onClose={() => setSheet(null)} onChanged={reload} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
+      {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
       {sheet?.t === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/locker/links", { owner, folderId, url, name }), reload())} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "renameItem" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), reload())} /> : null}
@@ -258,7 +310,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           }}
         />
       ) : null}
-      {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
+      {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
       {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
       {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
     </View>
@@ -276,13 +328,14 @@ function Crumb({ label, current, onPress }: { label: string; current?: boolean; 
   );
 }
 
-function FolderMenu({ byCode, f, onClose, onRename, onDelete, onUrl }: { byCode?: boolean; f: LockerFolder; onClose: () => void; onRename: () => void; onDelete: () => void; onUrl?: () => void }) {
+function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onDelete, onUrl }: { byCode?: boolean; f: LockerFolder; onClose: () => void; onRename: () => void; onNewSub: () => void; onDelete: () => void; onUrl?: () => void }) {
   const { c } = useTheme();
   return (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline" numberOfLines={2}>
         資料夾「{f.name}」
       </AppText>
+      <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增子資料夾" subtitle="在這個資料夾裡面再分類（最多 6 層）" onPress={onNewSub} />
       <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="重新命名" onPress={onRename} />
       {/* 網址名稱：算不出網址時（Line儲存櫃相簿放在特殊位置）保持顯示、灰色。 */}
       <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={f.path ? decodeURI(lockerPathUrl(f.path, byCode)) : "目前沒有可以自訂的網址"} disabled={!onUrl} onPress={onUrl} />

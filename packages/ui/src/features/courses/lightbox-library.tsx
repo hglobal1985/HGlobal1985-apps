@@ -27,6 +27,7 @@ import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
 import { AppText, ErrorView, TopBarButton } from "@/ui";
 import { useHeaderSlot } from "@/ui/header-slot";
+import { LineLogo } from "@/ui/line-logo";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 
 const UI_ONLY = { uiOnly: true } as object;
@@ -145,6 +146,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const card = (f: AlbumFolder, w = cardW) => {
     const half = Math.floor((w - 6) / 2);
     const own = f.kind === "album";
+    // 「Line儲存櫃」相簿的縮圖一律是 LINE 標誌；會員的儲存櫃還沒有照片時也用它（杜杜龍 2026-12-12）。
+    const lineLogo = !f.locked && ((own && kidsOf(f.id).some((k) => k.kind === "locker")) || (f.kind === "locker" && !f.thumbs.length));
     return (
       <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`${own ? "相簿 " : ""}${folderName(f)}，${f.count} 張${f.locked ? "，沒有權限" : ""}`} onPress={() => void openFolder(f)} style={({ pressed }) => [{ width: w, borderRadius: 12, backgroundColor: ink.card, padding: 3, opacity: pressed ? 0.75 : 1 }]}>
         <View style={{ width: w - 6, height: w - 6, borderRadius: 9, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", gap: 2, backgroundColor: ink.tile }}>
@@ -153,7 +156,11 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               {f.thumbs[i] ? <Image source={{ uri: thumb(resolveUrl(f.thumbs[i]!), 200) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
             </View>
           ))}
-          {own && !f.thumbs.length ? (
+          {lineLogo ? (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <LineLogo size={w - 6} />
+            </View>
+          ) : own && !f.thumbs.length ? (
             <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="none">
               <Ionicons name="albums-outline" size={Math.round(w / 4)} color={ink.muted} {...UI_ONLY} />
             </View>

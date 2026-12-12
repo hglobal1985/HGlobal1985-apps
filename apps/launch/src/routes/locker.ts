@@ -1,11 +1,12 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
-import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
+import { LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
 import { folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodePath, ownersByCode } from "../core/locker-code.ts";
+import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -58,6 +59,27 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
 }
 
 export const lockerRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/locker\/search$/,
+    // 搜尋儲存櫃（檔名、網址、文字內容、日期）：scope 沒給＝用會員記住的範圍；q 空白＝只回目前的範圍。
+    async (ctx): Promise<LockerSearch> => {
+      const scope = str(ctx.url.searchParams.get("scope"), 10);
+      return searchLockers(ctx, { q: str(ctx.url.searchParams.get("q"), 80), owner: str(ctx.url.searchParams.get("owner"), 80), scope: scope === "own" || scope === "all" ? scope : "", linkToken: str(ctx.url.searchParams.get("k"), 60) });
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/search-scope$/,
+    // 會員記住自己的搜尋範圍（所有裝置同步）。
+    async (ctx) => {
+      const s = requireMember(ctx);
+      const scope = str((await readJson<{ scope?: unknown }>(ctx.req)).scope, 10);
+      if (scope !== "own" && scope !== "all") fail(400, "bad_scope", "搜尋範圍不正確");
+      await saveLockerScope(ctx, s.sub, scope as "own" | "all");
+      return { ok: true, scope };
+    },
+  ],
   // ---------- LINE 收訊 ----------
   [
     "POST",
