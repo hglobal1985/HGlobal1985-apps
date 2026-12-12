@@ -9,6 +9,8 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { flashText } from "@/ui/flash-notice";
+import { TopBarButton } from "@/ui/top-bar";
+import { isSuperAdmin } from "@/lib/roles";
 
 /**
  * 檢視身份（杜杜龍 2026-12-12，只有超級管理員）：「我」頁上方工具列的「檢視身份」。
@@ -27,6 +29,22 @@ export async function startViewAs(sub: string, reload: () => Promise<void>): Pro
     await reload();
     flashText((e as Error).message);
   }
+}
+
+/**
+ * 上方工具列的「檢視身份」按鈕（全站共用一顆，杜杜龍 2026-12-12：「我」頁、我的團隊頁都要有）：
+ * 只有超級管理員（或正在檢視別人的身份時）才出現；按了打開 `ViewAsSheet`。沒權限回 null。
+ */
+export function ViewAsButton() {
+  const { member } = useSession();
+  const [open, setOpen] = useState(false);
+  if (!isSuperAdmin(member) && !member?.viewAs) return null;
+  return (
+    <>
+      <TopBarButton label="檢視身份" iconName="eye-outline" accessibilityLabel="用其他會員的身份檢視畫面" onPress={() => setOpen(true)} />
+      {open ? <ViewAsSheet onClose={() => setOpen(false)} /> : null}
+    </>
+  );
 }
 
 export function ViewAsSheet({ onClose }: { onClose: () => void }) {
