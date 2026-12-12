@@ -1,5 +1,5 @@
 import { Linking, Platform } from "react-native";
-import { resolveUrl, type LockerItem, type LockerKind } from "@/api/client";
+import { isLockerAudio, resolveUrl, type LockerItem, type LockerKind } from "@/api/client";
 import { albumUrl } from "@/lib/album-open";
 import type { IconName } from "@/ui";
 
@@ -21,7 +21,7 @@ export const KIND_ICON: Record<LockerKind, IconName> = { image: "image-outline",
 export function fileIcon(it: { kind: LockerKind; name: string; mime: string }): IconName {
   if (it.kind !== "file") return KIND_ICON[it.kind];
   const ext = (/\.([a-z0-9]{2,5})$/i.exec(it.name)?.[1] ?? "").toLowerCase();
-  if (it.mime.startsWith("audio/") || ["mp3", "m4a", "wav", "aac"].includes(ext)) return "musical-notes-outline";
+  if (isLockerAudio(it)) return "musical-notes-outline";
   if (["pdf", "doc", "docx", "txt", "ppt", "pptx", "key", "pages"].includes(ext)) return "document-text-outline";
   if (["xls", "xlsx", "csv", "numbers"].includes(ext)) return "grid-outline";
   if (["zip", "rar", "7z"].includes(ext)) return "file-tray-full-outline";

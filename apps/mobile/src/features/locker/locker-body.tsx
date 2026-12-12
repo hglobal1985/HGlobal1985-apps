@@ -1,7 +1,7 @@
 import { sizeText } from "@/features/format";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { EdmLightbox, type LightboxItem } from "@/features/courses/edm-viewer";
@@ -30,7 +30,7 @@ import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-up
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { bytesText, dateOnly, durationText, fileIcon, itemHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
-type Tab = "all" | LockerKind;
+type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "vis" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder };
 
 /**
@@ -141,7 +141,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
   const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
   const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? data.items.filter((x) => hit(x.name)) : (hits?.items ?? []);
-  const items = pool.filter((x) => tab === "all" || x.kind === tab);
+  const items = pool.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
   const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "");
@@ -149,7 +149,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
   const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
-  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
+  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
@@ -165,7 +165,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       flashText((e as Error).message);
     }
   };
-  const tabs: { key: Tab; label: string }[] = [{ key: "all", label: "全部" }, ...LOCKER_KINDS.map((k) => ({ key: k as Tab, label: LOCKER_KIND_LABEL[k] }))];
+  const tabs: { key: Tab; label: string }[] = [{ key: "all", label: "全部" }, ...LOCKER_KINDS.flatMap((k) => [{ key: k as Tab, label: LOCKER_KIND_LABEL[k] }, ...(k === "video" ? [{ key: "audio" as Tab, label: LOCKER_AUDIO_LABEL }] : [])])];
   const empty = !items.length && !(tab === "all" && folders.length);
   return (
     <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
@@ -238,7 +238,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       ) : null}
       <SegmentTabs options={tabs.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={setTab} />
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
-      {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
+      {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
           {media.map((it) => (
@@ -275,7 +275,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
               title={it.name}
               meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes)].filter(Boolean).join("・")} />}
-              label={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
+              label={`${isLockerAudio(it) ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
               onPress={() => open(it)}
               actions={
                 <RowButtons>

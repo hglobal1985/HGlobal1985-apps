@@ -119,3 +119,9 @@
 - **排程與開關（杜杜龍要求「後台作一個開關讓我控制」）**：`ai-batch.ts` 的第四個工作 `locker poster`，開關 `aiOnLocker`、順序 `aiPrioLocker`（`search-settings.ts`，預設開、排第 4）；畫面就是「設定 › AI 文字辨識 › 辨識優先順序與開關」那一列（`ai-progress.tsx` 的 `ON_KEY`／`PRIO_KEY`），同頁多一張「Line儲存櫃的活動海報」進度卡（`GET /admin/ai/progress` 的 `locker`）。不另外做開關頁。
 - **畫面**：`LockerItem` 多 `eventDate`、`text`（最多 400 字）；海報縮圖左下角「📅 月/日」、⋯ 選單上方一行「AI 辨識：活動海報，活動日期…」、看大圖資訊有活動日期與圖上的文字；儲存櫃搜尋也比對 `ocr_text` 與 `event_date`。
 - **放到中心 EDM**（`POST /locker/items/:id/to-edm {center}`，照片 ⋯ 選單）：要看得到這個檔案＋有那個中心的 EDM 管理權限（`requireCenterArt`，和中心頁上傳 EDM 同一套）。**複製**一份到中心 EDM（`addCoverRow`），已辨識的文字與日期直接帶過去（不再花 AI），欄位整理背景做。超級管理員先選中心（`/centers`，中央清單）；其他人只能自己的中心；沒權限的人這一列保持顯示、灰色（「中心管理者才能使用」）。
+
+## 「音檔」分類標籤（杜杜龍 2026-12-12）
+- 分類標籤順序：全部｜照片｜影片｜**音檔**｜連結｜檔案（`locker-body.tsx` 的 `tabs`，音檔排在影片右邊）。
+- **哪些算音檔**（唯一一份：`contract/locker.ts` 的 `LOCKER_AUDIO_EXTS`／`isLockerAudio`）：類型是 `audio/` 開頭，或副檔名是 mp3、m4a、aac、wav、flac、ogg、oga、opus、wma、amr、aiff、aif、caf、weba、mid、midi。LINE 的語音訊息是 m4a。要增減格式只改這一份。
+- 資料庫裡音檔仍存成「檔案」（`kind = 'file'`，沒有改資料表）；畫面依上面的判斷分出來，「檔案」標籤不再列音檔。統計頁的「檔案」數量仍包含音檔。
+- 點音檔＝直接在播放器播放（和影片同一個 `VideoViewer`，畫面是黑底只有聲音與時間軸），不下載；⋯ 選單第一列是「播放音檔」，另有「下載」。wma、amr、aiff、caf、mid 等格式多數瀏覽器不能播，播不出來時請用「下載」。
