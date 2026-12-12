@@ -8,7 +8,7 @@ import { useLayout } from "@/theme/layout";
 import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
-import { AvatarSheet } from "@/features/avatar/avatar-part";
+import { AvatarManageSheet } from "@/features/avatar/avatar-manage";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { useApi } from "@/state/session";
 import { centerTitle } from "@/features/format";
@@ -98,7 +98,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       </View>
     );
   const avatar = canEdit ? (
-    <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel="更換大頭照" hitSlop={6} style={{ width: av, height: av }}>
+    <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel="管理我的大頭照" hitSlop={6} style={{ width: av, height: av }}>
       {face}
       {!member.avatarChanged ? (
         <View style={[styles.cam, { width: cam, height: cam, borderRadius: cam / 2, backgroundColor: c.accent, borderColor: c.surface }]}>
@@ -174,7 +174,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       </AppText>
     </View>
   ) : null;
-  const avatarSheet = sheet ? <AvatarSheet onClose={() => setSheet(false)} /> : null;
+  // 點大頭照＝大頭照管理（人物照也在這裡管理，杜杜龍 2026-12-12；共用模組 AvatarManageSheet）。
+  const avatarSheet = sheet ? <AvatarManageSheet onClose={() => setSheet(false)} /> : null;
   const label = `${shownName}${member.rankLabel ? `，${member.rankLabel}` : ""}${info ? `，${info}` : ""}${titleLine ? `，${titleLine}` : ""}`;
   if (stacked) {
     // 有獎章時（杜杜龍 2026-11-24）：姓名字體縮小一點，獎章放在右邊、高度與頭像一樣大。

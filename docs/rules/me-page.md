@@ -70,3 +70,11 @@
 - **「我的團隊」格子**（`MeTileKey` 的 `team`）：就是團隊學習看板（`features/team/team-learning.tsx` 的 `TeamLearningBody`）。設定頁原本的入口與 `/admin/team-learning` 頁已移除。能不能用＝`GET /assist/me` 的 `isHelper || isLeader`；不能用的原因文字＝`TEAM_LOCK_REASON`。
 - **4 個快捷按鈕的預設順序由後台設定**（設定 ›「我」頁按鈕順序，`app/admin/me-buttons.tsx`，已登記功能總表與 `PERM_PAGES`）：兩組——`app.meQuickAll` 所有人含訪客（預設：我的團隊、留言、我的清單、學習中）、`app.meQuickRank` 指定獎銜以上（預設：我的團隊、Line儲存櫃、我的清單、學習中），門檻獎銜 `app.meQuickRankCode`（預設 `Bronze`＝15%銅章，可在同一頁改）。哪一組由伺服器判斷（`GET /me/quick` 的 `defaults`，用 `eligibilityFor`）。
 - **會員仍可自訂（杜杜龍選「後台只是預設」）**：會員按「自訂快捷按鈕」改過就照自己的，常點的排左邊；沒自訂過的人完全照後台順序（不依點擊次數重排，全站一致）；「改回預設」＝清掉自訂。格子代碼與名稱唯一一份在 `me-grid.tsx` 的 `ME_TILE_NAMES`。
+
+## 人物照併入大頭照：共用模組 AvatarManageSheet（杜杜龍 2026-12-12，取代前面所有「我 › 上台的人物照區塊」規則）
+- **點大頭照＝大頭照管理**（`features/avatar/avatar-manage.tsx` 的 `AvatarManageSheet`，上拉面板）：一個地方管理所有大頭照。
+  - 本人、有上台者名字：面板裡是人物照管理（`SharerPhotoPanel`：新增多張、裁切、刪除；頁首大頭照就是這些照片輪播），下方另有「更換會員大頭照」（開原本的 `AvatarSheet`）。
+  - 本人、沒有上台者名字：直接就是原本的更換大頭照（拍照／相簿＋裁切）。
+  - 超級管理員在個人頁點別人的頭像：同一個模組帶 `name`，管理那位上台者的人物照（含封面庫）。
+- **「我 › 上台」那一格不再有人物照區塊**（`me-misc.tsx` 的 `StagePanel` 只剩上台的教材清單）。
+- 全站要「點大頭照管理照片」的地方一律用 `AvatarManageSheet`，不可另做；`MemberHeader editAvatar` 已接上。

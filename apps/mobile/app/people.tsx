@@ -20,7 +20,7 @@ import { useApi, useSession } from "@/state/session";
 import { api, LOCKER_NAME, resolveUrl, type AssistMemberDetail, type MemberCardView } from "@/api/client";
 import { AssistEditSheet, SharerDefaultsSheet } from "@/features/assist/assist-parts";
 import type { SharerDefaultsDetail } from "@/features/assist/sharer-defaults-edit";
-import { SharerPhotoPanel } from "@/features/admin/person-photo";
+import { AvatarManageSheet } from "@/features/avatar/avatar-manage";
 import { isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
 import { useTheme } from "@/theme/theme";
@@ -137,11 +137,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
       {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
-      {photoEdit ? (
-        <BottomSheet onClose={() => (setPhotoEdit(false), reload())}>
-          <SharerPhotoPanel name={data.name} />
-        </BottomSheet>
-      ) : null}
+      {photoEdit ? <AvatarManageSheet name={data.name} onClose={() => (setPhotoEdit(false), reload())} /> : null}
       {sharerEdit ? <SharerDefaultsSheet showStatus={superAdmin} detail={sharerEdit} avatarUrl={data.avatar ? resolveUrl(data.avatar) : null} onClose={() => setSharerEdit(null)} onSaved={() => (setSharerEdit(null), reload())} /> : null}
       {editing ? <AssistEditSheet member={editing} status={superAdmin ? (data.bound ? "bound" : "member") : undefined} rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), reload())} /> : null}
       {/* 職稱改放在資訊卡名字下一排、不顯示「職稱：」（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
