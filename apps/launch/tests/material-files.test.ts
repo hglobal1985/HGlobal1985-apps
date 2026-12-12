@@ -143,7 +143,7 @@ test("教材檔案下載：權限檢查＋一次性連結＋續傳＋每日上�
   assert.equal(st.data.fileSettings.dailyDownloads, 1);
 });
 
-test("從使用者自己的 Google 雲端硬碟匯入：轉存 R2、分段、Google 文件轉檔、擋影片與過大檔案、不保存權杖", async () => {
+test("從使用者自己的 Google 雲端硬碟匯入：轉存 R2、分段、Google 文件轉檔、影片也收、擋過大檔案、不保存權杖", async () => {
   const { db, r2, call, login } = harness({ GOOGLE_CLIENT_ID: "cid", GOOGLE_PICKER_API_KEY: "key", GOOGLE_PROJECT_NUMBER: "123" });
   const admin = await login("demo-admin");
   const student = await login("demo-student");
@@ -192,7 +192,7 @@ test("從使用者自己的 Google 雲端硬碟匯入：轉存 R2、分段、Goo
   assert.equal((await db.prepare("SELECT name, att_type FROM lesson_attachments WHERE lesson_id = ?").bind(doc.data.id).first<{ name: string; att_type: string }>())!.name, "我的文件.pdf");
 
   // 被擋的情況
-  assert.equal((await imp("video0001")).data.error.code, "video_not_allowed");
+  assert.equal((await imp("video0001")).status, 200, "影片也可以匯入（點了是下載）");
   assert.equal((await imp("folder001")).data.error.code, "google_folder");
   assert.equal((await imp("trash0001")).status, 404);
   assert.equal((await imp("nothere01")).status, 404);

@@ -35,6 +35,19 @@ export function classifyFile(name: string): FileKind | "video" | null {
   return t ? { type: t.type, ct: t.ct } : null;
 }
 
+const VIDEO_CT: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", avi: "video/x-msvideo", wmv: "video/x-ms-wmv", mpg: "video/mpeg", mpeg: "video/mpeg", "3gp": "video/3gpp" };
+/**
+ * 「上傳檔案」新增教材（杜杜龍 2026-12-12）：**所有檔案類型都可以上傳，包含影片**。認得的格式照原本分類（圖片會壓縮）；
+ * 影片與其他格式一律當「檔案」（type file）。這種教材點了一律是下載（一次性下載連結帶 content-disposition: attachment），影片不會在播放器裡播放。
+ */
+export function classifyAnyFile(name: string): FileKind {
+  const k = classifyFile(name);
+  if (k && k !== "video") return k;
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  if (ext === "zip") return { type: "zip", ct: "application/zip" };
+  return { type: "file", ct: VIDEO_CT[ext] ?? "application/octet-stream" };
+}
+
 /** 檔名整理成安全的 R2 鍵片段（保留副檔名）。 */
 export function safeFileName(name: string): string {
   const base = name.replace(/[\\/]/g, "_").replace(/[^\w.\-一-鿿]+/g, "_").replace(/^\.+/, "").slice(-80);

@@ -21,10 +21,11 @@ export const audioType = (name: string, given: string): string => {
 };
 export const COMPRESSIBLE = /\.(jpe?g|png|webp)$/i;
 
-/** 挑到的檔案有沒有問題；沒問題回 null。圖片壓縮前的大小不設限（壓縮後才算 30MB）。 */
-export function fileProblem(name: string, type: string, bytes: number, maxMb: number): string | null {
-  if (type.startsWith("video/") || VIDEO.test(name)) return FILE_NO_VIDEO;
-  if (!OK.test(name)) return FILE_BAD_TYPE;
+/** 挑到的檔案有沒有問題；沒問題回 null。圖片壓縮前的大小不設限（壓縮後才算 30MB）。
+ * anyType（杜杜龍 2026-12-12，「上傳檔案」新增教材）：所有檔案類型都收，包含影片（影片教材點了是下載、不在播放器播放），只檢查大小。 */
+export function fileProblem(name: string, type: string, bytes: number, maxMb: number, anyType = false): string | null {
+  if (!anyType && (type.startsWith("video/") || VIDEO.test(name))) return FILE_NO_VIDEO;
+  if (!anyType && !OK.test(name)) return FILE_BAD_TYPE;
   if (!COMPRESSIBLE.test(name) && !AUDIO_EXT.test(name) && bytes > maxMb * 1024 * 1024) return FILE_TOO_BIG(maxMb);
   return null;
 }

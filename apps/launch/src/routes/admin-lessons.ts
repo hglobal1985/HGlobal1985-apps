@@ -3,7 +3,7 @@ import { renameForType, shrinkImage, shrinkStored } from "../image-store.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
 import { fetchLinkTitle } from "../link-title.ts";
 import { ImportError, loadFileSettings, openUserDriveFile, streamToR2 } from "../material-files.ts";
-import { classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.ts";
+import { classifyAnyFile, classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.ts";
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
@@ -232,13 +232,11 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/admin\/courses\/([\w-]+)\/material-file$/,
     async (ctx, [courseId]) => {
-      // 上傳檔案當教材（杜杜龍 2026-11-18）：圖片、照片、文件；不能是影片；單檔 30MB 內（圖片在瀏覽器已先壓縮）。
+      // 上傳檔案當教材（杜杜龍 2026-11-18；2026-12-12 起所有檔案類型都可以，包含影片＝點了直接下載、不在播放器播放）；單檔上限照儲存空間設定（圖片在瀏覽器已先壓縮）。
       const admin = await requireCourseManager(ctx, courseId);
       const name = (ctx.url.searchParams.get("name") ?? "").trim().slice(0, 120);
       if (!name) return fail(400, "name_required", "找不到檔案名稱");
-      const kind = classifyFile(name);
-      if (kind === "video") return fail(400, "video_not_allowed", FILE_NO_VIDEO);
-      if (!kind) return fail(400, "file_type_not_allowed", "這種檔案格式不支援。可上傳圖片、PDF、Word、PowerPoint、Excel、文字檔；其他格式請上傳到雲端空間後貼連結");
+      const kind = classifyAnyFile(name);
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "檔案儲存空間尚未啟用");
       const maxMb = (await loadConfig(ctx.db)).app.fileMaxMb; // 單檔上限可在「儲存空間管理」調整（預設 30MB）
       const maxBytes = maxMb * 1024 * 1024;
@@ -286,9 +284,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const tooBig = () => fail(413, "file_too_large", fileTooBig(set.importMaxMb));
       try {
         const src = await openUserDriveFile(token, fileId);
-        const kind = classifyFile(src.name);
-        if (kind === "video") return fail(400, "video_not_allowed", FILE_NO_VIDEO);
-        if (!kind) return fail(400, "file_type_not_allowed", "這種檔案格式不支援。可匯入圖片、PDF、Word、PowerPoint、Excel、文字檔（Google 文件、試算表、簡報會自動轉成 PDF、Excel、PowerPoint）");
+        const kind = classifyAnyFile(src.name); // 和本機上傳同一套：所有檔案類型都可以（杜杜龍 2026-12-12）
         if (src.size !== null && src.size > maxBytes) return tooBig();
         const res = await src.open();
         if (res.status === 401) return fail(401, "google_token_invalid", "Google 授權已失效，請重新選擇檔案");
