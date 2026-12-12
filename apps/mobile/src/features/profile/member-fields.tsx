@@ -397,8 +397,15 @@ export function MemberFields({
   const [failed, setFailed] = useState(false);
   const isBad = (k: MemberKey) => bad.includes(k);
 
+  const nonAmwayBox = (
+        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, stack ? [styles.nonAmwayRow, { borderColor: c.border, backgroundColor: c.surface }] : null, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
+          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={22} color={amway?.nonAmway ? c.accentText : c.textMuted} />
+          {/* 文字分兩行「非 Amway／會員」置中，讓出姓名的寬度（杜杜龍 2026-12-11）。 */}
+          <Text numberOfLines={2} style={{ fontWeight: "800", fontSize: stack ? 15 : 13, lineHeight: stack ? 20 : 16, color: c.text, textAlign: "center" }}>{stack ? "非 Amway 會員" : "非 Amway\n會員"}</Text>
+        </Pressable>
+  );
   return (
-    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: 0.7 } : null]} accessibilityState={{ disabled: !!readOnly }}>
+    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 1 : 0.7 } : null]} accessibilityState={{ disabled: !!readOnly }}>
       <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>
         {avatarUrl && !failed ? (
           <Image source={{ uri: avatarUrl }} onError={() => setFailed(true)} style={[styles.av, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
@@ -429,13 +436,10 @@ export function MemberFields({
             </View>
           ) : null}
         </View>
-        {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；會員編號欄位已移除。 */}
-        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
-          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={22} color={amway?.nonAmway ? c.accentText : c.textMuted} />
-          {/* 文字分兩行「非 Amway／會員」置中，讓出姓名的寬度（杜杜龍 2026-12-11）。 */}
-          <Text numberOfLines={2} style={{ fontWeight: "800", fontSize: 13, lineHeight: 16, color: c.text, textAlign: "center" }}>{"非 Amway\n會員"}</Text>
-        </Pressable>
+        {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；一欄直排（至尊模式頁）時改到姓名下面獨立一列，姓名才不會被擠成一個字（杜杜龍 2026-12-12）。 */}
+        {stack ? null : nonAmwayBox}
       </View>
+      {stack ? nonAmwayBox : null}
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
       <FieldBox
         label="職稱"
@@ -472,7 +476,7 @@ export function MemberFields({
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
             <InCol.Provider value>
-              <View style={[styles.col, styles.colLeft, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colLeft, stack ? styles.colStack : null]}>
                 {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
                 <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
                 <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
@@ -504,7 +508,7 @@ export function MemberFields({
                   />
                 )}
               </View>
-              <View style={[styles.col, styles.colRight, stack ? { flex: 0, width: "100%" } : null]}>
+              <View style={[styles.col, styles.colRight, stack ? styles.colStack : null]}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
                 <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
@@ -592,6 +596,9 @@ const styles = StyleSheet.create({
   // 左欄（年份、獎銜、系統、中心）縮短、右欄（上手白金、上手鑽石、會後會）加寬：左 4 比右 5（杜杜龍 2026-12-10）。
   colLeft: { flex: 4 },
   colRight: { flex: 5 },
+  // 一欄直排（至尊模式頁）：高度照內容。不可以寫 flex: 0——網頁上會變成高度 0，左右兩組欄位疊在同一個位置（杜杜龍 2026-12-12 回報）。
+  colStack: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%" },
+  nonAmwayRow: { alignSelf: "stretch", justifyContent: "flex-start", gap: 8, minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   boxCol: { flexDirection: "column", alignItems: "stretch", justifyContent: "space-around" },
   inputCol: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 34 },
   nameTap: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
