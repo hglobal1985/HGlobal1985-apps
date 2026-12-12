@@ -85,7 +85,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
           placeholderTextColor={muted}
           accessibilityLabel="搜尋相簿照片"
           returnKeyType="search"
-          style={{ flex: 1, minWidth: 0, color: text, ...type.body }}
+          style={{ flex: 1, minWidth: 0, color: text, ...type.body, outlineStyle: "none" } as never}
         />
         {dark && q ? (
           <Pressable accessibilityLabel="清除搜尋" onPress={() => setQ("")} hitSlop={8}>

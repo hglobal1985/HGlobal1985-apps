@@ -66,6 +66,12 @@ export type LockerInfo = {
   linkToken?: string;
 };
 export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; /** true＝lockerPath 是會員編號網址（TW9475831/LINE，前面不加 /finder）。 */ byCode?: boolean; lockerSlug: string; rootPath: string | null };
+/** 儲存櫃搜尋（杜杜龍 2026-12-12）：own＝只搜目前這個儲存櫃（預設）；all＝全網站這個人看得到的儲存櫃。 */
+export type LockerSearchScope = "own" | "all";
+export const LOCKER_SEARCH_SCOPE_LABEL: Record<LockerSearchScope, string> = { own: "只搜這個儲存櫃", all: "全網站的儲存櫃" };
+/** 搜尋到的檔案：多帶是誰的儲存櫃、在哪個資料夾；文字檔內容符合時帶一小段內容。 */
+export type LockerSearchHit = LockerItem & { ownerName: string; folderName: string; snippet?: string };
+export type LockerSearch = { /** 這次實際用的範圍（沒指定＝會員記住的選擇）。 */ scope: LockerSearchScope; items: LockerSearchHit[]; /** 目前這個儲存櫃裡名稱符合的資料夾。 */ folders: LockerFolder[]; /** 結果超過 200 筆，只列最新的 200 筆。 */ more: boolean };
 /** 用會員編號網址找儲存櫃（/TW9475831/LINE）：owner＝找到的會員；夫妻共用編號時 choose 列出兩位（code＝TW9475831-1）。 */
 export type LockerByCode = { owner: string | null; folderId: string; choose: { code: string; name: string }[] };
 /** 單一檔案頁（/f/編號）。 */

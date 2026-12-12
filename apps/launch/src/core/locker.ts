@@ -295,6 +295,18 @@ async function processImage(env: Env, data: ArrayBuffer, mime: string, cfg: { fo
 
 export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
 
+export const LOCKER_BODY_MAX = 20000;
+/** 文字檔的內容（給搜尋用，最多 2 萬字）；不是文字檔或太大回空字串。 */
+export function lockerBodyOf(mime: string, name: string, data: ArrayBuffer | undefined | null): string {
+  if (!data || data.byteLength > 512 * 1024) return "";
+  if (!(mime.startsWith("text/") || /\.(txt|md|csv)$/i.test(name))) return "";
+  try {
+    return new TextDecoder("utf-8", { fatal: false }).decode(data).replace(/^﻿/, "").replace(/\u0000/g, "").slice(0, LOCKER_BODY_MAX);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * 存一個檔案進儲存櫃：照片→壓縮＋縮圖；影片→原檔存（標記待壓縮）；其他→原樣存。
  * 先檢查單檔上限與這位會員的空間上限；同一則 LINE 訊息（srcRef）已經存過就不再存。回傳新檔案的編號（已存過回 null）。
@@ -371,8 +383,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     if (thumbKey) bytes += thumb.byteLength;
   }
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash)
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "")
     .run();
   if (!res.meta?.changes) {
     // 同一則訊息剛好同時處理兩次：後到的把檔案清掉。
