@@ -25,22 +25,20 @@ test("組織圖：上手鑽石→上手白金→我；沒填上手的人是獨�
   assert.equal(lay.placed.find((p) => p.node.id === "me")!.parent!.node.name, "蔡明智&郭芝芸");
 });
 
-test("組織圖：沒有再往下的下線 5 位以上排成方陣，整張圖不會太寬；連線不穿過任何人", () => {
+test("組織圖：下線全部同一列、從上線拉直線放射到每一位（像太陽光）", () => {
   const rows = Array.from({ length: 30 }, (_, i) => row(`m${i}`, `夥伴${i}`, "杜建龍"));
   const f = buildTree(rows, { id: "me", name: "杜建龍", rank: "白金", uplinePlatinum: "", uplineDiamond: "" });
   const lay = layout(f, new Set());
-  assert.ok(lay.width < 8 * CELL_W, `30 位下線排成方陣（寬 ${lay.width}）`);
   assert.equal(lay.placed.length, 32, "安麗公司＋我＋30 位");
-  // 每一段線都是水平或垂直，而且不會穿過任何一格的頭像。
-  for (const [x1, y1, x2, y2] of lay.segs) {
-    assert.ok(x1 === x2 || y1 === y2, "直角線");
-    for (const p of lay.placed) {
-      const r = 32;
-      const hitX = Math.min(x1, x2) < p.x + r && Math.max(x1, x2) > p.x - r;
-      const hitY = Math.min(y1, y2) < p.y + r - 2 && Math.max(y1, y2) > p.y - r + 2;
-      assert.ok(!(hitX && hitY), `線 ${[x1, y1, x2, y2]} 穿過 ${p.node.name} 的頭像`);
-    }
+  assert.equal(lay.width, 30 * CELL_W, "30 位下線排成同一列（不換列、不排方陣）");
+  const me = lay.placed.find((p) => p.node.id === "me")!;
+  const kids = lay.placed.filter((p) => p.parent === me);
+  assert.equal(new Set(kids.map((k) => k.top)).size, 1, "下線都在同一層");
+  assert.ok(Math.abs(me.x - lay.width / 2) < 1, "上線在下線群的正中間");
+  for (const k of kids) {
+    assert.ok(lay.segs.some(([x1, , x2]) => x1 === me.x && x2 === k.x), `從我拉一條直線到 ${k.node.name}`);
   }
+  assert.equal(lay.segs.length, lay.placed.length - 1, "每位（除了最上面）剛好一條線，沒有折線");
   // 收起我：只剩安麗公司和我。
   assert.equal(layout(f, new Set(["me"])).placed.length, 2);
 });

@@ -116,19 +116,8 @@ export function TeamLearningBody() {
       }),
     [rows, member, prof.data], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // 排版：方陣的欄數試幾種，挑「整張圖最放得進這個畫面」的那一種（手機直拿＝窄長、平板橫放＝寬）；只看畫面長寬比，進出全螢幕不會整張重排。
-  const aspect = box.w && box.h ? Math.round((box.w / box.h) * 4) : 0;
-  const lay = useMemo(() => {
-    const ratio = aspect ? aspect / 4 : 0.6;
-    let best = layout(tree, collapsed);
-    let bestK = Math.min(ratio / best.width, 1 / best.height);
-    for (const cap of [2, 3, 4, 6]) {
-      const l = layout(tree, collapsed, cap);
-      const k = Math.min(ratio / l.width, 1 / l.height);
-      if (k > bestK + 1e-9) (best = l), (bestK = k);
-    }
-    return best;
-  }, [tree, collapsed, aspect]);
+  // 排版：一層一列、直線放射（杜杜龍 2026-12-12：不用直角線與方陣，看全圖／全螢幕也一樣）。
+  const lay = useMemo(() => layout(tree, collapsed), [tree, collapsed]);
   const meId = useMemo(() => lay.placed.find((p) => p.node.me)?.node.id ?? "", [lay]);
   /** 點我自己的頭像：用我的資料開同一張資料卡。 */
   const meRow = (): TeamLearningRow => ({ memberId: member?.sub ?? "", name: myName, avatarUrl: member?.avatarUrl ?? null, rankLabel: member?.rankLabel ?? "", rankBadge: member?.rankBadge ?? null, rankBadgeArt: member?.rankBadgeArt ?? null, roles: member?.titles ?? [], center: member?.center ?? "", uplinePlatinum: fv("upline_platinum"), uplineDiamond: fv("upline_diamond"), lessons: 0, courses: 0, recent: 0, last: null });
