@@ -5,6 +5,7 @@ import { extractUrls, isLockerAudio, lockerKindOf } from "../src/contract.ts";
 import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
+import { parseMemberNumber, setBindResolver } from "../src/core/chat-bind.ts";
 import { sameElsewhere } from "../src/core/locker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -340,17 +341,35 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(stats.rows[0]!.lineBound, true);
   assert.ok(stats.totalBytes > 0);
 
-  // 第二種綁定：行動大學產生 6 位數綁定碼，傳給 LINE 就綁定；錯的碼會回覆提示、用過就失效
-  const pc = (await call<{ code: string }>("POST", "/line/pair-code", { token: president })).data.code;
-  assert.match(pc, /^\d{6}$/);
-  await hook([msg("U9", "m20", { type: "text", text: pc === "000000" ? "111111" : "000000" })]);
-  assert.match(replies.at(-1)!, /不對/);
-  await hook([msg("U9", "m21", { type: "text", text: ` ${pc} ` })]);
-  assert.match(replies.at(-1)!, /綁定完成/);
-  assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 1);
-  assert.equal((await call<{ code: string }>("POST", "/line/pair-code", { token: president })).data.code, pc, "綁定碼永久固定");
-  await hook([msg("U8", "m22", { type: "text", text: pc })]);
-  assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 2, "同一組碼可以再綁第二個 LINE 帳號");
+  // 綁定改成傳會員編號＋在行動大學按「是我」（杜杜龍 2026-12-12）：傳編號只送出申請，別人知道編號也綁不上去
+  setBindResolver(async (_e, code) => (code === "TW9475831" ? ["demo-president"] : code === "TW1234567" ? ["demo-silver", "demo-desk"] : []));
+  await hook([msg("U9", "m20", { type: "text", text: "TW0000000" })]);
+  assert.match(replies.at(-1)!, /找不到這個會員編號/);
+  await hook([msg("U9", "m21", { type: "text", text: "1234567" })]);
+  assert.match(replies.at(-1)!, /夫妻共用.*-1 或 -2/, "夫妻共用編號要加 -1／-2");
+  await hook([msg("U9", "m22", { type: "text", text: " 9475831 " })]);
+  assert.match(replies.at(-1)!, /已收到綁定申請/, "沒打國碼也認得");
+  let me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("GET", "/locker/mine", { token: president })).data;
+  assert.equal(me.lines.length, 0, "還沒按「是我」不會綁定");
+  assert.equal(me.bindRequests.length, 1);
+  assert.equal(me.bindRequests[0]!.chat, "line");
+  assert.equal((await call("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: student, body: { accept: true } })).status, 404, "別人不能幫我按是我");
+  const ok1 = await call<Mine & { bindRequests: { id: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: true } });
+  assert.equal(ok1.status, 200, JSON.stringify(ok1.data));
+  me = ok1.data;
+  assert.equal(me.lines.length, 1, "按「是我」就綁定");
+  assert.equal(me.bindRequests.length, 0);
+  await hook([msg("U9", "m23", { type: "text", text: "TW9475831" })]);
+  assert.match(replies.at(-1)!, /已經綁定好了/);
+  await hook([msg("U8", "m24", { type: "text", text: "tw9475831" })]);
+  me = (await call<Mine & { bindRequests: { id: string }[] }>("GET", "/locker/mine", { token: president })).data;
+  me = (await call<Mine & { bindRequests: { id: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: false } })).data;
+  assert.equal(me.lines.length, 1, "按「不是我」不綁定");
+  assert.equal(me.bindRequests.length, 0, "申請刪掉");
+  await hook([msg("U8", "m25", { type: "text", text: "TW1234567-2" })]);
+  assert.match(replies.at(-1)!, /已收到綁定申請/);
+  assert.equal((await env.DB.prepare("SELECT member_sub FROM locker_bind_requests WHERE chat_user_id = 'U8'").first<{ member_sub: string }>())?.member_sub, "demo-silver", "-2＝排序後第二位（和網址的 -1／-2 一致）");
+  setBindResolver(null);
 
   // 解除綁定
   assert.equal((await call<Mine>("DELETE", "/line/bind", { token: student })).data.lines.length, 0);
@@ -528,4 +547,13 @@ test("Line儲存櫃容量：依獎銜分級、特殊指定優先；使用規則�
   assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.termsOk, false);
   assert.equal((await call("POST", "/locker/terms", { token: president })).status, 200);
   assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.termsOk, true);
+});
+
+test("會員編號綁定：哪些文字算會員編號", () => {
+  assert.deepEqual(parseMemberNumber("TW9475831"), { country: "TW", digits: "9475831", part: 0 });
+  assert.deepEqual(parseMemberNumber(" tw 9475831-1 "), { country: "TW", digits: "9475831", part: 1 });
+  assert.deepEqual(parseMemberNumber("９４７５８３１"), { country: "", digits: "9475831", part: 0 }, "全形數字也認");
+  assert.equal(parseMemberNumber("我的編號 9475831"), null);
+  assert.equal(parseMemberNumber("1234"), null, "太短不算");
+  assert.equal(parseMemberNumber("TW9475831-3"), null);
 });
