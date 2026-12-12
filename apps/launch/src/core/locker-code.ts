@@ -4,7 +4,7 @@
  * 「#」不能用：瀏覽器不會把 # 後面的字送到伺服器，LINE 裡的連結也會斷掉，所以改用連字號。
  * 編號與代碼一律即時向會員中心查（只放記憶體最多 10 分鐘），不寫進資料庫。
  */
-import { lookupDisplayName, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
+import { lookupLegalNames, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
 import { sharerPhotos } from "./sharers.ts";
 import { itemIdByShareKey } from "./locker-share-no.ts";
 import { foldersOf, publicFolderIds, rawUrl } from "./locker.ts";
@@ -70,7 +70,7 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();
   if (!row) return null;
   const [nick, links, profile] = await Promise.all([
-    lookupDisplayName(env.CENTRAL_SERVICE_SECRET, sub).catch(() => ""),
+    lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).then((m) => m.get(sub) ?? "").catch(() => ""), // 標題＝本名（杜杜龍 2026-12-12 不用暱稱）
     db.prepare("SELECT name_key FROM sharer_links WHERE member_sub = ?").bind(sub).all<{ name_key: string }>(),
     db.prepare("SELECT avatar, avatar_set_at FROM member_profiles WHERE sub = ?").bind(sub).first<{ avatar: string; avatar_set_at: string | null }>(),
   ]);
@@ -78,5 +78,5 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   const photos = keys.length ? await sharerPhotos(db, keys).catch(() => null) : null;
   const pool = [...new Set([...(profile?.avatar_set_at && profile.avatar ? [profile.avatar] : []), ...keys.flatMap((k) => photos?.get(k)?.urls ?? [])])];
   const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : "";
-  return { title: `${nick || row.owner_name} | 寰宇大學🎓`, image: fileImage || (pick ? (pick.startsWith("/") ? `${origin}${pick}` : /^https:\/\//.test(pick) ? pick : "") : "") };
+  return { title: `${nick || row.owner_name} | 寰宇大學🎓` /* nick＝本名 */, image: fileImage || (pick ? (pick.startsWith("/") ? `${origin}${pick}` : /^https:\/\//.test(pick) ? pick : "") : "") };
 }

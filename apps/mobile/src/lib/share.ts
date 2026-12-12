@@ -213,7 +213,7 @@ export async function shareImages(title: string, urls: string[]): Promise<"share
  */
 export function recipeShareText(o: { title: string; body: string; path: string; uploader?: string; center?: string }): string {
   // 最後一段（網址下面空一行）：「食譜上傳：暱稱 所屬中心」，範本 `recipeUploaderText`；沒有中心就只有暱稱（杜杜龍 2026-11-26）。
-  const by = o.uploader ? shareSettings.recipeUploaderText.replaceAll("{暱稱}", o.uploader).replaceAll("{中心}", o.center ?? "").replace(/[ \u3000]+$/, "").trim() : "";
+  const by = o.uploader ? shareSettings.recipeUploaderText.replaceAll("{姓名}", o.uploader).replaceAll("{暱稱}", o.uploader).replaceAll("{中心}", o.center ?? "").replace(/[ \u3000]+$/, "").trim() : "";
   return [o.title, o.body.trim(), shareSettings.recipeText.replaceAll("{網址}", absolute(o.path)), by].filter(Boolean).join("\n\n");
 }
 export const shareRecipeText = (o: { title: string; body: string; path: string; uploader?: string; center?: string }) => shareText(o.title, recipeShareText(o));

@@ -71,6 +71,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await backfillCourseUrls(env.DB).catch((e) => console.error("course urls", e instanceof Error ? e.message : "error")); // 舊羅馬拼音網址轉數字、補流水號（杜杜龍 2026-12-07）
         await backfillMatUrls(env.DB).catch((e) => console.error("mat urls", e instanceof Error ? e.message : "error")); // 清單卡自動補「卡片名稱縮寫」（杜杜龍 2026-12-07）
         await import("./core/sharers.ts").then((m) => m.fillLessonRanksOnce(env)).catch((e) => console.error("lesson ranks once", e instanceof Error ? e.message : "error")); // 舊教材沒填獎銜的：一次寫入分享者現在的獎銜當起點（杜杜龍 2026-12-11，做過就不再做）
+        await import("./core/base.ts").then((m) => m.refreshProfileNames(env)).catch((e) => console.error("profile names", e instanceof Error ? e.message : "error")); // 本站記的會員名稱＝會員中心的本名，每天核對一次（杜杜龍 2026-12-12 全站只用本名）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await payReminders(env).catch((e) => console.error("pay reminders", e instanceof Error ? e.message : "error")); // 未繳費／需補件提醒，頻率由超級管理員在 APP 數值設定調整（杜杜龍 2026-12-06）
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.cleanLineInbox(env.DB))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）

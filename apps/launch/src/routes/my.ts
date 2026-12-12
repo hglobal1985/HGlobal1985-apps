@@ -295,7 +295,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
             member.rankBadgeArt = badgeArtOf(info);
           }
         }
-        // 個人資訊卡顯示本名（杜杜龍 2026-12-09，不是暱稱）：即時向中央讀、只放記憶體不保存；讀不到就用暱稱。
+        // 個人資訊卡顯示本名（杜杜龍 2026-12-09）：即時向中央讀；member.name 也已是本名（2026-12-12 全站只用本名）。
         member.legalName = (await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [central.sub]).catch(() => new Map<string, string>())).get(central.sub) || null;
         // 會員中心資料有空白就提示（只傳「缺什麼」，不保存內容）。
         member.profileMissing = missing ?? [];
@@ -713,7 +713,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (s.kind !== "central") return { display: null, partner: null };
       const doc = await profileDoc(s.sub, s.token);
       const val = (k: string) => { const v = doc?.fields?.[k]?.value; return typeof v === "string" ? v.trim() : ""; };
-      const names = [...new Set([val("legal_name"), val("display_name")].filter(Boolean))];
+      const names = [...new Set([val("legal_name")].filter(Boolean))]; // 只用本名（杜杜龍 2026-12-12 不用暱稱）
       for (const n of names) {
         const display = await resolveCouple(ctx.env.CENTRAL_SERVICE_SECRET, n);
         if (display) return { display, partner: couplePartner(display, names) };

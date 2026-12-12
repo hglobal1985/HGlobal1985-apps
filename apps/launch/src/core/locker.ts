@@ -1,3 +1,4 @@
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 /**
  * Line儲存櫃的共用核心（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：
  * 誰可以看／編輯、存檔（照片收到就壓縮、影片與檔案邊讀邊存）、有期限的讀取網址、列出資料夾與檔案、掛進「檔案與相簿」。
@@ -38,15 +39,14 @@ const IMAGE_MEM_MAX = 40 * MB;
 // ---------- 會員的基本資料（真實姓名、中心、獎銜） ----------
 
 export type MemberFacts = { name: string; centerKey: string | null; centerLabel: string; rankCode: string | null };
-/** 用會員編號向會員中心查：真實姓名（沒填就用暱稱）、中心、獎銜代碼。示範會員直接用內建資料。只在記憶體用，獎銜不存資料庫。 */
+/** 用會員編號向會員中心查：真實姓名（只用本名，杜杜龍 2026-12-12；沒填顯示「（未填本名）」）、中心、獎銜代碼。示範會員直接用內建資料。只在記憶體用，獎銜不存資料庫。 */
 export async function memberFacts(env: Env, sub: string, nickname = ""): Promise<MemberFacts> {
   const demo = DEMO_MEMBERS.find((m) => m.sub === sub);
   if (demo) return { name: demo.name, centerKey: demo.center ? centerKey(demo.center) : null, centerLabel: demo.center ?? "", rankCode: demo.rankCode };
   const secret = env.CENTRAL_SERVICE_SECRET;
   const [legal, centers, rank] = await Promise.all([lookupLegalNames(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()), lookupSharerRank(secret, sub).catch(() => null)]);
-  const nick = nickname || (legal.get(sub) ? "" : await lookupDisplayName(secret, sub).catch(() => ""));
   const label = centers.get(sub) ?? "";
-  return { name: (legal.get(sub) || nick || "會員").trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null };
+  return { name: (legal.get(sub) || (nickname && nickname !== NO_LEGAL_NAME ? nickname : "") || NO_LEGAL_NAME).trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null };
 }
 
 /** 這位會員的獎銜能不能擁有儲存櫃（後台設定的門檻，預設白金）。有登入身分就用登入身分問；沒有（LINE 收訊時）用會員編號查獎銜。 */

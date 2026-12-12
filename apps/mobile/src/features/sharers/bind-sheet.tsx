@@ -55,9 +55,9 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
   return (
     <EditSheet title={`綁定會員：${name}`} onClose={onClose} hideSave>
       <AppText variant="callout" tone="muted">
-        先列「本名」相符的會員，再列暱稱相符的（本名只找得到用過行動大學的會員；暱稱 2 個字以上可找到所有會員）。確認本名與中心再點選，避免同名同姓綁錯人。
+        用本名搜尋會員。確認本名與中心再點選，避免同名同姓綁錯人。
       </AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名或暱稱" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
+      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
       {q.trim() && hits === null ? <AppText tone="muted">搜尋中…</AppText> : null}
       {hits && !hits.length ? <AppText tone="muted">找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (

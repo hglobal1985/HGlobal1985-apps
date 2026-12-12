@@ -121,7 +121,7 @@ export default function SharersScreen() {
       {isSuperAdmin(member) ? <PeopleMigrateCard /> : null}
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
-        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到暱稱或本名與分享者名字完全相同的會員）。</AppText> : null}
+        {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到本名與分享者名字完全相同的會員）。</AppText> : null}
         {unique.length ? <Button label={`一次確認「只有一位候選」的 ${unique.length} 位`} icon="checkmark-done-outline" loading={busy} disabled={busy} onPress={() => void confirmAll()} fullWidth /> : null}
         {shown.map((s) => (
           <Card key={s.key} style={{ gap: space.xs }}>
@@ -132,7 +132,7 @@ export default function SharersScreen() {
             </View>
             {s.candidates.map((m, i) => (
               <View key={m.sub} style={styles.head}>
-                <AppText style={{ flex: 1 }}>{`${m.name}${m.legalName ? `（本名 ${m.legalName}）` : ""}　${m.by === "legal" ? "本名相同" : "暱稱相同"}`}</AppText>
+                <AppText style={{ flex: 1 }}>{`${m.name}${m.legalName ? `（本名 ${m.legalName}）` : ""}　本名相同`}</AppText>
                 <Button variant="secondary" label="確認" onPress={() => void confirmOne(s, i)} />
               </View>
             ))}

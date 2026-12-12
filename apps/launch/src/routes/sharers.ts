@@ -108,7 +108,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const profile = sub ? await ctx.db.prepare("SELECT name, avatar, avatar_set_at, number_own FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string; avatar: string; avatar_set_at: string | null; number_own: number | null }>() : null;
       if (!name) name = links.find((l) => l.member_sub === sub)?.sharer_name ?? profile?.name ?? "";
       // 本站沒存過這位會員（沒登入過行動大學）：向中央讀顯示名稱，再不行用本名，避免頁首只顯示「會員」。
-      if (!name && sub) name = (await lookupDisplayName(ctx.env.CENTRAL_SERVICE_SECRET, sub)) || [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || "";
+      if (!name && sub) name = [...(await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).values()][0] || ""; // 只用本名（杜杜龍 2026-12-12）
       // 以下這些查詢互不相依，全部同時送出、用到的地方再等（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.68 秒）。
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       const quiet = <T,>(pr: Promise<T>): Promise<T> => (pr.catch(() => undefined), pr); // 先掛上錯誤處理，前面的步驟提早失敗時不會留下「沒人接的錯誤」
@@ -363,7 +363,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/admin\/sharers\/suggestions$/,
     async (ctx) => {
-      // 自動比對（方案四）：還沒綁定的分享者名字，優先和「用過行動大學的會員」的本名比對（本名沒有人相符才看暱稱），完全相同者列成建議，由超級管理員確認。
+      // 自動比對（方案四）：還沒綁定的分享者名字和會員的本名比對（杜杜龍 2026-12-12 起不比暱稱），完全相同者列成建議，由超級管理員確認。
       // 本名只在這一次比對時向會員中心讀（不存、不寫日誌）。
       requireSuperAdmin(ctx);
       const [shIdx, links, pool, ups] = await Promise.all([
@@ -386,8 +386,9 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const cands: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] = [];
         for (const p of pool.results) {
           const ln = legal.get(p.sub) ?? "";
-          const by = nameKey(ln) === k ? "legal" : nameKey(p.name) === k ? "nick" : null;
-          if (by) cands.push({ sub: p.sub, name: p.name, legalName: ln, avatar: p.avatar || null, by });
+          // 只比對本名（杜杜龍 2026-12-12 全站不用暱稱）；本站記的名稱也已經是本名。
+          const by = nameKey(ln || p.name) === k ? "legal" : null;
+          if (by) cands.push({ sub: p.sub, name: ln || p.name, legalName: ln || p.name, avatar: p.avatar || null, by });
         }
         // 優先核對「本名」（杜杜龍 2026-12-06）：有本名相符的會員就只列他們；完全沒有才退而求其次列暱稱相符的。
         const legalHits = cands.filter((x) => x.by === "legal");
@@ -405,7 +406,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           const part = await Promise.all(
             todo.slice(i, i + 10).map(async (k) => {
               const st = await staffSearch(token, idx.get(k)!.name).catch(() => null);
-              return (st?.members ?? []).filter((m) => nameKey(m.name) === k).map((m) => ({ key: k, m }));
+              return (st?.members ?? []).map((m) => ({ key: k, m }));
             }),
           );
           for (const h of part.flat()) hits.push(h);
@@ -413,8 +414,10 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const names = hits.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(hits.map((h) => h.m.memberId))].slice(0, 200)).catch(() => new Map<string, string>()) : new Map<string, string>();
         const by = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[]>();
         for (const h of hits) {
+          const ln = names.get(h.m.memberId) ?? "";
+          if (nameKey(ln) !== h.key) continue; // 本名完全相同才列（不用暱稱）
           const list = by.get(h.key) ?? [];
-          if (list.length < 5) list.push({ sub: h.m.memberId, name: h.m.name, legalName: names.get(h.m.memberId) ?? "", avatar: null, by: "nick" });
+          if (list.length < 5) list.push({ sub: h.m.memberId, name: ln, legalName: ln, avatar: null, by: "legal" });
           by.set(h.key, list);
         }
         for (const [k, cands] of by) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands });

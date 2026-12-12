@@ -673,6 +673,12 @@ export async function resolveCouple(secret: string | undefined, name: string): P
   }
 }
 
+/** lookupLegalNames 剛查過、會員中心有回答的本名（空字串＝會員中心說沒填）；沒問到（失敗、沒這個人）回 undefined。 */
+export function knownLegalName(id: string): string | undefined {
+  const h = memo.get(`lgl:${id}`);
+  return h && h.until > Date.now() ? (h.value as string) : undefined;
+}
+
 /** 從夫妻 display（例如「李宜錚&馬文修」）找出「另一位」：去掉和自己名字（暱稱或真實姓名）相同的那一半；分不出來回 null（畫面改顯示整個 display）。 */
 export function couplePartner(display: string, myNames: string[]): string | null {
   const norm = (x: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase();

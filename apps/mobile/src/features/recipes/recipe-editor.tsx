@@ -389,8 +389,8 @@ function AuthorSheet({ recipeId, current, onClose, onChanged }: { recipeId: stri
   };
   return (
     <RecipeSheet title="更換上傳者" onClose={onClose}>
-      <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{`目前上傳者：${current || "（沒有）"}。暱稱可以搜尋所有會員中心的會員（2 個字以上）；本名只找得到用過行動大學的會員。`}</AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入暱稱或本名" placeholderTextColor={ink.muted} accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: ink.field }} />
+      <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{`目前上傳者：${current || "（沒有）"}。用本名搜尋會員。`}</AppText>
+      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={ink.muted} accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: ink.field }} />
       {q.trim() && hits === null ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>搜尋中…</AppText> : null}
       {hits && !hits.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (
