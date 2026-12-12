@@ -5,7 +5,7 @@ import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBad
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
+import { autoSharerInfo, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
@@ -330,10 +330,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 所有出現過的分享者名字（含出現幾門課、幾堂）與綁定狀態；超級管理員專用。
       requireSuperAdmin(ctx);
-      const [idx, links, dates] = await Promise.all([
+      const [idx, links, dates, ups] = await Promise.all([
         sharerIndex(ctx.db),
         ctx.db.prepare("SELECT name_key, sharer_name, member_sub, member_name FROM sharer_links").all<Link>(),
         ctx.db.prepare("SELECT l.sharer, l.extra_sharers, COALESCE(l.event_date, c.event_start) AS d FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.sharer <> '' OR l.extra_sharers <> '[]'").all<{ sharer: string; extra_sharers: string; d: string | null }>(),
+        // 會員自己填的上手白金、上手鑽石名字也列進來（杜杜龍 2026-12-12），才能綁定會員；沒有上台教材的不會出現在課程「人物」。
+        uplineNameIndex(ctx.env, ctx.db).catch(() => new Map<string, { name: string; plat: number; diam: number }>()),
       ]);
       // 每位分享者最近一次出現的日期（教材日期，沒有就用課程開始日）。
       const lastDates = new Map<string, string>();
@@ -348,10 +350,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 已綁定、但教材還沒存這個名字（例如編輯中先按「綁定會員」）的也要列出，畫面才會立刻顯示「已綁定」（杜杜龍 2026-12-05 回報要儲存重進才顯示）。
       const rows = [...idx.entries()].map(([k, e]) => ({ k, name: e.name, courses: e.courses.size, lessons: e.lessons }));
       for (const l of links.results) if (!idx.has(l.name_key)) rows.push({ k: l.name_key, name: l.sharer_name, courses: 0, lessons: 0 });
+      for (const [k, u] of ups) if (!rows.some((r) => r.k === k)) rows.push({ k, name: u.name, courses: 0, lessons: 0 });
       const [codes, temps, photos] = await Promise.all([lookupPublicCodes(ctx.env.CENTRAL_SERVICE_SECRET, links.results.map((l) => l.member_sub)), tempCodes(ctx.db, rows.map((r) => r.k)), sharerPhotos(ctx.db)]);
       const { syllables } = await import("../phonetic-search.ts");
       const sharers = rows
-        .map(({ k, name, courses, lessons }) => ({ key: k, name, /* 名字與綁定會員暱稱的讀音（同音／錯字搜尋，杜杜龍 2026-12-10） */ sounds: [...new Set([name, linked.get(k)?.member_name ?? ""].filter(Boolean))].map((x) => syllables(x).join(" ")), courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, photo: photos.get(k) ?? null, link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
+        .map(({ k, name, courses, lessons }) => ({ key: k, name, /* 名字與綁定會員暱稱的讀音（同音／錯字搜尋，杜杜龍 2026-12-10） */ sounds: [...new Set([name, linked.get(k)?.member_name ?? ""].filter(Boolean))].map((x) => syllables(x).join(" ")), courses, lessons, lastDate: lastDates.get(k)?.slice(0, 10) ?? null, code: (linked.has(k) ? codes.get(linked.get(k)!.member_sub) : null) ?? temps.get(k) ?? null, tempCode: temps.get(k) ?? null, photo: photos.get(k) ?? null, ...(ups.has(k) ? { upline: { plat: ups.get(k)!.plat, diam: ups.get(k)!.diam } } : {}), link: linked.has(k) ? { memberSub: linked.get(k)!.member_sub, memberName: linked.get(k)!.member_name } : null }))
         .sort((a, b) => Number(!!a.link) - Number(!!b.link) || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
       return { sharers };
     },
@@ -363,11 +366,15 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 自動比對（方案四）：還沒綁定的分享者名字，優先和「用過行動大學的會員」的本名比對（本名沒有人相符才看暱稱），完全相同者列成建議，由超級管理員確認。
       // 本名只在這一次比對時向會員中心讀（不存、不寫日誌）。
       requireSuperAdmin(ctx);
-      const [idx, links, pool] = await Promise.all([
+      const [shIdx, links, pool, ups] = await Promise.all([
         sharerIndex(ctx.db),
         ctx.db.prepare("SELECT name_key FROM sharer_links").all<{ name_key: string }>(),
         ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string; name: string; avatar: string }>(),
+        uplineNameIndex(ctx.env, ctx.db).catch(() => new Map<string, { name: string; plat: number; diam: number }>()),
       ]);
+      // 比對名單＝分享者＋會員自己填的上手白金、上手鑽石名字（杜杜龍 2026-12-12；上手名字沒有教材，堂數算 0）。
+      const idx = new Map<string, { name: string; lessons: number }>([...ups].map(([k, u]) => [k, { name: u.name, lessons: 0 }]));
+      for (const [k, e] of shIdx) idx.set(k, { name: e.name, lessons: e.lessons });
       const done = new Set(links.results.map((l) => l.name_key));
       const wanted = new Set([...idx.keys()].filter((k) => !done.has(k)));
       const legal = new Map<string, string>();

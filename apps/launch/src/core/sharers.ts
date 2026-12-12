@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, lookupPeople, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -30,6 +30,55 @@ export async function sharerIndex(db: D1Database): Promise<Map<string, { name: s
       e.lessons++;
       out.set(k, e);
     }
+  }
+  return out;
+}
+
+/**
+ * 會員自己填的「上手白金」「上手鑽石」名字（杜杜龍 2026-12-12：也要列入「分享者與會員綁定」的自動比對）。
+ * 來源＝用過行動大學的會員（member_profiles，最近 2000 位）在會員中心填的上手欄位（members/lookup，只放記憶體、不存資料庫）。
+ * 一格可能寫了夫妻兩人或名字後面接獎銜（例：「王儷凱皇冠大使」），所以先依「、，,/&＋與 空白」拆開，再去掉結尾的獎銜名稱與「老師」。
+ * 回傳：名字鍵 → { 顯示名, 幾位會員填他當上手白金／上手鑽石 }。讀不到中央就是空的（綁定頁照常顯示分享者）。
+ */
+export async function uplineNameIndex(env: Env, db: D1Database): Promise<Map<string, { name: string; plat: number; diam: number }>> {
+  const out = new Map<string, { name: string; plat: number; diam: number }>();
+  const [subs, rk] = await Promise.all([
+    db.prepare("SELECT sub FROM member_profiles ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string }>(),
+    db.prepare("SELECT name FROM ranks").all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] })),
+  ]);
+  if (!subs.results.length) return out;
+  const ups = await lookupUplines(env.CENTRAL_SERVICE_SECRET, subs.results.map((r) => r.sub)).catch(() => undefined);
+  if (!ups) return out;
+  const suffixes = [...new Set([...rk.results.map((r) => r.name.trim()), "老師", "大使", "皇冠", "鑽石", "白金"].filter(Boolean))].sort((a, b) => b.length - a.length);
+  for (const u of ups.values()) {
+    for (const [raw, kind] of [[u.platinum, "plat"], [u.diamond, "diam"]] as const) {
+      for (const name of splitUplineNames(raw ?? "", suffixes)) {
+        const k = nameKey(name);
+        const e = out.get(k) ?? { name, plat: 0, diam: 0 };
+        e[kind]++;
+        out.set(k, e);
+      }
+    }
+  }
+  return out;
+}
+/** 一格上手欄位拆成名字（拆開、去掉結尾獎銜）；去掉後 2～5 個字才算名字。 */
+export function splitUplineNames(raw: string, suffixes: string[]): string[] {
+  const out: string[] = [];
+  for (let part of raw.split(/[、，,/／&＆+＋與\s]+/)) {
+    part = part.replace(/[()（）]/g, "").trim();
+    if (suffixes.includes(part)) continue; // 單獨一段就是獎銜（例：「陳泰榮 執行專才鑽石」的後半）
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const sf of suffixes) {
+        if (part.length > sf.length && part.endsWith(sf)) {
+          part = part.slice(0, -sf.length).trim();
+          changed = true;
+        }
+      }
+    }
+    const n = [...part].length;
+    if (n >= 2 && n <= 5 && !out.includes(part)) out.push(part);
   }
   return out;
 }
