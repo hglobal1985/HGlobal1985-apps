@@ -68,7 +68,13 @@ export function TeamLearningBody() {
     if (me.data?.isHelper || me.data?.isLeader) void load();
   }, [me.data?.isHelper, me.data?.isLeader]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tree = useMemo(() => buildTree(rows ?? [], { name: member?.legalName || member?.name || "我", rank: member?.rankLabel ?? "" }), [rows, member?.legalName, member?.name, member?.rankLabel]);
+  // 我自己的上手白金、上手鑽石（會員中心資料）：畫在我的圈圈上面（杜杜龍 2026-12-12）。
+  const prof = useApi<{ legalName?: string; fields?: Record<string, { value?: string } | undefined> }>(member && !member.demo ? "/me/central-profile" : null);
+  const fv = (k: string) => prof.data?.fields?.[k]?.value ?? "";
+  const tree = useMemo(
+    () => buildTree(rows ?? [], { id: member?.sub ?? "", name: member?.legalName || member?.name || "我", rank: member?.rankLabel ?? "", uplinePlatinum: fv("upline_platinum"), uplineDiamond: fv("upline_diamond"), names: [member?.name ?? "", prof.data?.legalName ?? ""] }),
+    [rows, member?.sub, member?.legalName, member?.name, member?.rankLabel, prof.data], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const lay = useMemo(() => layout(tree, collapsed), [tree, collapsed]);
 
   // 拖曳移動：手指（或滑鼠）按住空白處或圈圈拖動整張圖；位移存在動畫值裡，拖的時候圈圈不用重畫。
@@ -92,17 +98,22 @@ export function TeamLearningBody() {
   const moveTo = (x: number, y: number) => ((at.current = { x, y }), pan.setValue({ x, y }));
   // 一開始（與名單讀完後）把「我」放在畫面上方正中間。
   const centered = useRef("");
+  // 回到我的位置：我的圈圈放在畫面正中間的左右位置，上下從我這棵樹的最上面開始（上手白金、上手鑽石看得到）。
+  const goMe = () => {
+    const mine = lay.placed.find((p) => p.node.me);
+    moveTo(vw / 2 - (mine ? mine.x : lay.width / 2) * scale, 8);
+  };
   useEffect(() => {
-    const key = `${vw}:${rows?.length ?? -1}`;
+    const key = `${vw}:${rows?.length ?? -1}:${prof.data ? 1 : 0}`;
     if (!vw || !rows || centered.current === key) return;
     centered.current = key;
-    moveTo(vw / 2 - (lay.width * scale) / 2, 8);
-  }, [vw, rows, lay.width, scale]); // eslint-disable-line react-hooks/exhaustive-deps
+    goMe();
+  }, [vw, rows, lay.width, scale, prof.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (me.loading && !me.data) return <LoadingLadybug />;
   if (!me.data?.isHelper && !me.data?.isLeader) return <EmptyState icon="lock-closed-outline" title="你目前沒有可以查看的夥伴" body={TEAM_LOCK_REASON} />;
   const toggle = (id: string) => setCollapsed((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
-  const allIds = lay.placed.filter((p) => p.node.children.length && p.node.id !== "__me").map((p) => p.node.id);
+  const allIds = lay.placed.filter((p) => p.node.children.length && !p.node.me).map((p) => p.node.id);
   const round = (name: "add" | "remove" | "locate-outline", label: string, on: () => void) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={[styles.tool, { backgroundColor: c.surface, borderColor: c.border }]}>
       <Icon name={name} size={22} color={c.accentText} />
@@ -133,7 +144,7 @@ export function TeamLearningBody() {
         <View style={styles.tools}>
           {round("add", "放大", () => setScale((s) => Math.min(1.6, Math.round((s + 0.2) * 10) / 10)))}
           {round("remove", "縮小", () => setScale((s) => Math.max(0.4, Math.round((s - 0.2) * 10) / 10)))}
-          {round("locate-outline", "回到我的位置", () => moveTo(vw / 2 - (lay.width * scale) / 2, 8))}
+          {round("locate-outline", "回到我的位置", goMe)}
         </View>
       </View>
       {pick ? <TeamMemberSheet row={pick} onClose={() => setPick(null)} /> : null}
@@ -144,11 +155,13 @@ export function TeamLearningBody() {
 /** 一個圈圈：名字＋獎銜（收起時也一樣顯示）；有下線的人，圈圈下方有收起／展開的小按鈕（收起時顯示藏了幾位）。 */
 function Bubble({ p, onOpen, onToggle }: { p: Placed; onOpen: () => void; onToggle: () => void }) {
   const { c } = useTheme();
-  const meNode = !p.node.row;
+  const meNode = !!p.node.me;
+  // 只有名字的圈圈（會員資料裡填的上手，不在名單裡、或還不是行動大學會員）：虛線框、不能點。
+  const nameOnly = !p.node.row && !meNode;
   const kids = p.node.children.length;
   return (
     <View style={{ position: "absolute", left: p.x - R, top: p.y - R, width: R * 2, alignItems: "center" }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${p.node.name}${p.node.rank ? `，${p.node.rank}` : ""}${kids ? `，下線 ${count(p.node)} 位` : ""}`} onPress={onOpen} disabled={meNode} style={[styles.bubble, { backgroundColor: meNode ? c.accent : c.surface, borderColor: p.hidden ? c.warning : c.accent }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${p.node.name}${p.node.rank ? `，${p.node.rank}` : ""}${kids ? `，下線 ${count(p.node)} 位` : ""}`} onPress={onOpen} disabled={meNode || nameOnly} style={[styles.bubble, { backgroundColor: meNode ? c.accent : c.surface, borderColor: p.hidden ? c.warning : nameOnly ? c.textMuted : c.accent, borderStyle: nameOnly ? "dashed" : "solid" }]}>
         <AppText numberOfLines={2} style={{ fontSize: 13, lineHeight: 16, fontWeight: "800", textAlign: "center", color: meNode ? c.textOnAccent : c.text }}>{p.node.name}</AppText>
         {p.node.rank ? <AppText numberOfLines={1} style={{ fontSize: 10, lineHeight: 13, textAlign: "center", color: meNode ? c.textOnAccent : c.accentText }}>{p.node.rank}</AppText> : null}
       </Pressable>
