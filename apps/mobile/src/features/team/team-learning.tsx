@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { Animated, Easing, Image as RNImage, Modal, PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { router } from "expo-router";
 import Svg, { Circle, Path } from "react-native-svg";
-import { api, LOCKER_NAME, resolveUrl, viewAsSub, type AssistMe, type TeamLearning, type TeamLearningRow } from "@/api/client";
+import { api, LOCKER_NAME, resolveUrl, type AssistMe, type TeamLearning, type TeamLearningRow } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { useBackToClose } from "@/lib/back-close";
@@ -23,7 +23,6 @@ import { AV, AV_TOP, CELL_H, CELL_W, FOLD_H, FOLD_TOP, TEXT_TOP, buildTree, coun
  * 名單與「誰看得到誰」由會員中心判斷（協助窗口負責的會員＋白金以上自己的團隊）；名單只在這個畫面，不保存。
  */
 /** 沒有權限看團隊時的說明（「我」頁的格子與這裡共用）。 */
-export const TEAM_VIEW_AS_REASON = "團隊名單與組織圖由會員中心保管，只有會員本人登入時才拿得到（會員中心的保護規定），「檢視身份」用的不是他本人的登入，所以這裡看不到；這不代表他沒有團隊。要看他的組織圖，請他本人登入後開「我的團隊」。";
 export const TEAM_LOCK_REASON = "獎銜白金以上的領導人會自動看到自己的團隊（夥伴的上手白金、上手鑽石或會後會小組白金領導人填的是你）；中心審核員與被指定的協助窗口會看到自己負責的會員。你目前不在這些身分裡，所以還不能使用。";
 const MAX_S = 2.4;
 /**
@@ -362,8 +361,6 @@ export function TeamLearningBody() {
   const onToggle = useRef((id: string) => act.current.toggle(id)).current;
 
   if (me.loading && !me.data) return <LoadingLadybug />;
-  // 檢視身份（杜杜龍 2026-12-12 問「為什麼無法檢視組織圖」）：團隊名單中央只給「本人登入」才拿得到，檢視身份時拿不到，要講清楚，不要說他沒有資格。
-  if (viewAsSub()) return <EmptyState icon="eye-outline" title="檢視身份時看不到別人的團隊" body={TEAM_VIEW_AS_REASON} />;
   if (!me.data?.isHelper && !me.data?.isLeader) return <EmptyState icon="lock-closed-outline" title="你目前沒有可以查看的夥伴" body={TEAM_LOCK_REASON} />;
   // 全部收起＝除了「安麗公司 → … → 我」這一路，其他有下線的人都收起（我的第一層下線照樣看得到）；有任何人收起時按下去＝全部展開。
   const anyCollapsed = collapsed.size > 0;

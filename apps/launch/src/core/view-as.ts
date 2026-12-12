@@ -6,7 +6,8 @@ import { type Session, fail } from "./base.ts";
  * 檢視身份（杜杜龍 2026-12-12）：超級管理員指定一位會員，用「他的身份」看畫面，確認他看到什麼、哪些功能被鎖。
  * - 只有真正登入的人是中央的超級管理員才可以；請求帶 x-view-as：會員編號。**只能讀（GET）**，任何寫入一律擋下。
  * - 身份怎麼組：獎銜、中心、姓名用服務金鑰向會員中心查（只放記憶體）；職務用超級管理員的「有職務的人」名單。
- *   組出來的是「示範身份」（kind = demo、帶獎銜代碼），所以**需要會員本人 Token 才拿得到的東西看不到**（他的團隊名單、會員資料表單、他自己選的徽章樣式）。
+ *   組出來的是「示範身份」（kind = demo、帶獎銜代碼），所以**需要會員本人 Token 才拿得到的東西看不到**（會員資料表單、他自己選的徽章樣式）。
+ *   例外：他的團隊名單（team/me、team/members）用超級管理員本人的 Token 帶 as_member_id 代看（串接指令 2026-12-12.3，第 78 項），token 放在 viewAs.token。
  * - 不保存任何東西、不寫日誌；被檢視的會員不會收到通知，也不會留下任何紀錄（學習進度、點擊次數都不會變）。
  */
 export const VIEW_AS_HEADER = "x-view-as";
@@ -32,7 +33,7 @@ export async function viewAsSession(env: Env, real: Session, target: string): Pr
   if (!name && !rank && !center && !roles.length) return fail(404, "member_not_found", "找不到這位會員（他可能還沒有登入過行動大學）");
   return {
     kind: "demo",
-    viewAs: { by: real.sub },
+    viewAs: { by: real.sub, token: real.token },
     sub: target,
     name: name || "會員",
     rankCode: rank?.rankCode ?? "none",
