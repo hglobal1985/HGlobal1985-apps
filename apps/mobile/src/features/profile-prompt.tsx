@@ -211,7 +211,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       setEditing(false);
     }
   }, [savedComplete, data]);
-  const readOnly = inline && editing === false;
+  // 上拉面板也一樣（杜杜龍 2026-12-12）：資料全部填完、而且沒有等待審核的欄位（獎銜、中心都審核通過）→ 打開時淡色鎖住，按「編輯」才能改；沒填完或審核中照舊直接可改。
+  const reviewDone = !!data && (!data.enabled || (["rank", "education_center"] as const).every((k) => { const f = data.fields[k]; return !f || (f.pending === null && f.status !== "pending"); }));
+  const [sheetEdit, setSheetEdit] = useState(false);
+  const sheetLocked = !inline && !!data && savedComplete && reviewDone && !sheetEdit;
+  const readOnly = (inline && editing === false) || sheetLocked;
   const incomplete = inline && editing === true && !savedComplete;
   const guarded = inline && editing === true && (dirty || !savedComplete);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
@@ -375,6 +379,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
         loading={!data}
         onClose={tryClose}
         onSave={save}
+        onEdit={sheetLocked ? () => setSheetEdit(true) : undefined}
         dirty={changed.length > 0 || amwayChanged}
         busy={busy}
         error={error ?? (msg && !msg.ok ? msg.text : null)}

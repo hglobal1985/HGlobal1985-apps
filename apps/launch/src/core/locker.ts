@@ -4,6 +4,7 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * 誰可以看／編輯、存檔（照片收到就壓縮、影片與檔案邊讀邊存）、有期限的讀取網址、列出資料夾與檔案、掛進「檔案與相簿」。
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
+import { FOUNDER_ROLE } from "./founder.ts";
 import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIEW_ALL_RANK, lockerKindOf, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerVisibility } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
@@ -111,7 +112,8 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): P
     s ? ctx.db.prepare("SELECT owner_sub FROM locker_members WHERE member_sub = ?").bind(s.sub).all<{ owner_sub: string }>() : Promise.resolve({ results: [] as { owner_sub: string }[] }),
   ]);
   const collabOf = new Set(collab.results.map((r) => r.owner_sub));
-  const viewAll = elig.get(LOCKER_VIEW_ALL_RANK) === true;
+  // 創辦人（core/founder.ts）：所有人的儲存櫃都看得到（杜杜龍 2026-12-12）。
+  const viewAll = elig.get(LOCKER_VIEW_ALL_RANK) === true || !!s?.roles.includes(FOUNDER_ROLE);
   const myCenter = s?.center ? centerKey(s.center.label) : null;
   // 自己團隊的上線＋下線看得到整個儲存櫃（串接指令 2026-12-12.2）：白金以上本來就全看得到，不用問；其他人才問中央。
   const askTeam = s && s.kind === "central" && !viewAll && !superAdmin ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && !collabOf.has(o)) : [];

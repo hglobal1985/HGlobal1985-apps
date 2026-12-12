@@ -545,9 +545,9 @@ export function MemberStatusTag({ status }: { status: MemberStatus }) {
 }
 
 /** couple：要查夫妻綁定的人（只有超級管理員打開、有身分標示時才查；杜杜龍 2026-12-11：膠囊旁顯示「與誰綁定夫妻」，點了解除）。 */
-export function MemberEditSheet({ onClose, onSave, dirty, busy, error, loading, status, couple, selfCouple, after, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus; couple?: { name: string; legalName?: string | null; memberId?: string | null }; /** 會員自己的面板：顯示自己的夫妻膠囊（只能看）。 */ selfCouple?: boolean; /** 欄位下方另外加的內容（例如非會員上台者的「其他寫法」）。 */ after?: ReactNode }) {
+export function MemberEditSheet({ onClose, onSave, onEdit, dirty, busy, error, loading, status, couple, selfCouple, after, ...fields }: Parameters<typeof MemberFields>[0] & { onClose: () => void; onSave: () => void; /** 鎖住（淡色、不能改）時的「編輯」鈕；見 EditSheet。 */ onEdit?: () => void; dirty: boolean; busy?: boolean; error?: string | null; loading?: boolean; status?: MemberStatus; couple?: { name: string; legalName?: string | null; memberId?: string | null }; /** 會員自己的面板：顯示自己的夫妻膠囊（只能看）。 */ selfCouple?: boolean; /** 欄位下方另外加的內容（例如非會員上台者的「其他寫法」）。 */ after?: ReactNode }) {
   return (
-    <EditSheet title="" onClose={onClose} onSave={onSave} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
+    <EditSheet title="" onClose={onClose} onSave={onSave} onEdit={onEdit} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
       {status ? (
         <PillRow style={styles.statusRow}>
           <MemberStatusTag status={status} />

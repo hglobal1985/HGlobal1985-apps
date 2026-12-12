@@ -44,6 +44,7 @@ export function EditSheet({
   saveLabel = "儲存",
   hideSave = false,
   headRight,
+  onEdit,
   children,
 }: {
   title: string;
@@ -58,6 +59,8 @@ export function EditSheet({
   hideSave?: boolean;
   /** 標題列右邊自訂內容（例如「素材／課程」切換）；有的話取代「素材」標示。 */
   headRight?: ReactNode;
+  /** 鎖住狀態（杜杜龍 2026-12-12，比照至尊模式）：有傳＝右邊的「儲存」換成紅色填滿的「編輯」，按了由呼叫端解鎖。 */
+  onEdit?: () => void;
   children: ReactNode;
 }) {
   const { height } = useWindowDimensions();
@@ -123,7 +126,11 @@ export function EditSheet({
           <View style={{ flex: 1 }}>
             <Button variant="cancel" label={(hideSave && !hasSlot) || ((hasSlot || dirty !== undefined) && !isDirty) ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
           </View>
-          {!hideSave && onSave ? (
+          {onEdit ? (
+            <View style={{ flex: 1 }}>
+              <Button variant="dangerSolid" label="編輯" icon="create-outline" fullWidth onPress={onEdit} />
+            </View>
+          ) : !hideSave && onSave ? (
             <View style={{ flex: 1 }}>
               <Button label={saveLabel} icon="save-outline" fullWidth loading={busy} disabled={busy} onPress={onSave} />
             </View>

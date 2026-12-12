@@ -1,5 +1,6 @@
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 /** 行動大學 API 共用核心：基礎：型別、共用小工具、登入身分、資料讀取輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { FOUNDER_ROLE, isFounder } from "./founder.ts";
 import { DEMO_MEMBERS, ACHIEVEMENT_TYPES, ACH_UNITS, iconText, type AchievementType, type AdminAchievement, type ClientPlatform, type Member, type NoticeType, NOTICE_TYPES, type BrandCover, FEATURES, type Rank } from "../contract.ts";
 import { amwayMe, centerKey, forgetMember, profileSummary, isAdmin, looksLikeJwt, memberContext, rankEligibility, verifyAccessToken } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
@@ -204,11 +205,11 @@ export async function loadSession(env: Env, req: Request, warmAmway = false, lig
     if (light) return { kind: "central", sub, name: "", avatarUrl: null, role: "student", token: jwt, roles: [], hglobal: false, center: null };
     // 向會員中心的查詢同時送出（/me 還會順便預先查好 Amway 資料，後面直接用快取）。
     // 名稱頭像、Amway 預查只是顯示用：查詢本身出錯也不能讓整個請求失敗（2026-11-21）；權限（職務）不在這裡吞掉錯誤，避免管理員被誤判降級。
-    const [prof, superAdmin, mc] = await Promise.all([profileSummary(sub, jwt).catch(() => ({ name: "會員", avatarUrl: null })), isAdmin(sub, jwt, env.LEARN_ADMIN_SUBS), memberContext(sub, jwt), warmAmway ? amwayMe(sub, jwt).catch(() => undefined) : undefined]);
+    const [prof, superAdmin, mc, founder] = await Promise.all([profileSummary(sub, jwt).catch(() => ({ name: "會員", avatarUrl: null })), isAdmin(sub, jwt, env.LEARN_ADMIN_SUBS), memberContext(sub, jwt), isFounder(db, sub), warmAmway ? amwayMe(sub, jwt).catch(() => undefined) : undefined]);
     // 管理員（可管理課程、審核全部報名）＝超級管理員、總部秘書，或 LEARN_ADMIN_SUBS 指定的會員。
     const admin = superAdmin || mc.roles.includes("super_admin") || mc.roles.includes("secretary");
     await touchProfile(db, sub, prof.name, prof.avatarUrl);
-    return { kind: "central", sub, name: prof.name, avatarUrl: prof.avatarUrl, role: admin ? "admin" : "student", token: jwt, roles: mc.roles, hglobal: mc.hglobal, center: mc.center };
+    return { kind: "central", sub, name: prof.name, avatarUrl: prof.avatarUrl, role: admin ? "admin" : "student", token: jwt, roles: founder ? [FOUNDER_ROLE, ...mc.roles] : mc.roles, hglobal: mc.hglobal, center: mc.center };
   }
   if (!demoEnabled(env)) return null;
   const m = /^Bearer ([A-Za-z0-9_-]{20,})$/.exec(auth);
@@ -266,7 +267,7 @@ export async function ranks(db: D1Database): Promise<Map<string, Rank>> {
   return new Map(results.map((r) => [r.code, { code: r.code, name: r.name, order: r.sort_order }]));
 }
 
-export const ROLE_TITLES: Record<string, string> = { super_admin: "超級管理員", secretary: "總部秘書", president: "會長", sound: "音控", course: "課務", reviewer: "審核員" };
+export const ROLE_TITLES: Record<string, string> = { founder: "創辦人", super_admin: "超級管理員", secretary: "總部秘書", president: "會長", sound: "音控", course: "課務", reviewer: "審核員" };
 /** 對外顯示的獎銜：會員中心獎銜為「無」（或沒填）時顯示「安麗寶寶」；其餘用獎銜階梯的名稱。 */
 export function rankLabelOf(v: string | null, rankMap: Map<string, Rank>): string {
   if (!v || v === "none" || v === "無") return "安麗寶寶";
