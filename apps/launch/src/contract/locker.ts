@@ -114,8 +114,10 @@ export type LockerMine = {
   addFriendUrl: string | null;
   /** 會員編號確認過了沒（第一次使用要先確認或填寫；沒有自己的儲存櫃＝不用確認）。 */
   codeOk?: boolean;
-  /** 我的儲存櫃網址路徑（TW9475831/LINE；會員中心查不到編號＝null）。 */
+  /** 我的儲存櫃網址路徑（TW9475831/LINE；會員中心查不到編號＝null）。開頭那段就是要傳給 LINE／微信綁定的會員編號。 */
   codePath?: string | null;
+  /** 還沒處理的綁定申請（有人在 LINE／微信傳了我的會員編號；我按「是我」才綁定，杜杜龍 2026-12-12）。 */
+  bindRequests?: { id: string; chat: "line" | "wechat"; chatName: string; createdAt: string }[];
 };
 
 /** 後台：每位會員的空間統計。 */

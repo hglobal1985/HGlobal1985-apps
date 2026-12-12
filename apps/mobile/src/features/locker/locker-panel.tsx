@@ -17,7 +17,7 @@ import { openExternal } from "./locker-util";
 
 /**
  * 「我 › Line儲存櫃」（杜杜龍 2026-12-11）：
- * ①還沒綁定 LINE：兩個步驟（加官方帳號好友 → 在 LINE 裡點綁定連結）；已綁定：顯示綁定的 LINE 名稱與解除綁定。
+ * ①還沒綁定 LINE：三個步驟（加官方帳號好友 → 傳自己的會員編號 → 回到這裡按「是我」，杜杜龍 2026-12-12）；有人傳了我的編號就在最上面跳出確認卡。
  * ②自己的儲存櫃（白金以上自動有）；自己是共同協作者的儲存櫃可以切換來看，也可以指定 LINE 傳進來要放哪一個。
  * ③不符合資格、也不是任何人的協作者：說明怎麼才能用。
  * 目前看哪個儲存櫃、哪個資料夾記在網址（?lo=、?lf=），瀏覽器上一頁可以退回上一層。
@@ -27,41 +27,29 @@ export function LockerPanel() {
   const lay = useLayout();
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
   const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
-  const [, setBusy] = useState(false);
-  const [pair, setPair] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const linked = (data?.lines.length ?? 0) > 0;
-  useEffect(() => {
-    if (!pair || linked) return;
-    const t = setInterval(reload, 4000);
-    return () => clearInterval(t);
-  }, [pair, linked]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 還沒綁定：一打開就拿自己的綁定碼（每人永久固定一組）。
+  // 綁定用的會員編號（杜杜龍 2026-12-12，取代 6 位數綁定碼）＝儲存櫃網址的第一段（夫妻共用編號會帶 -1／-2）。
+  const code = data?.codePath ? data.codePath.split("/")[0]! : "";
+  const requests = data?.bindRequests ?? [];
+  // 還沒綁定：每 4 秒看一次有沒有新的綁定申請（傳完會員編號，這裡幾秒內就跳出「是我」確認）。
   useEffect(() => {
     if (!data || linked || !data.configured || !(data.eligible || data.collab.length)) return;
-    void makePair();
+    const t = setInterval(reload, 4000);
+    return () => clearInterval(t);
   }, [!!data, linked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const copyPair = async () => {
+  const copyCode = async () => {
     try {
-      await navigator.clipboard.writeText(pair ?? "");
-      flashText("已複製綁定碼");
+      await navigator.clipboard.writeText(code);
+      flashText("已複製會員編號");
     } catch {
-      flashText("複製失敗，請長按數字複製");
+      flashText("複製失敗，請長按編號複製");
     }
   };
-  // 傳送到 LINE：打開和官方帳號的聊天室，訊息框已經填好綁定碼，按送出就完成（不花官方帳號的訊息額度）。
-  const sendPair = () => {
+  // 傳送到 LINE：打開和官方帳號的聊天室，訊息框已經填好會員編號，按送出就好（不花官方帳號的訊息額度）。
+  const sendCode = () => {
     const id = (data?.addFriendUrl ?? "").split("/").pop() ?? "";
-    openExternal(`https://line.me/R/oaMessage/${id}/?${encodeURIComponent(pair ?? "")}`);
-  };
-  const makePair = async () => {
-    setBusy(true);
-    try {
-      setPair((await api<{ code: string }>("POST", "/line/pair-code")).code);
-    } catch (e) {
-      flashText((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    openExternal(`https://line.me/R/oaMessage/${id}/?${encodeURIComponent(code)}`);
   };
   if (error && !data) return <ErrorView compact message={error} onRetry={reload} />;
   if (!data || !member) return loading ? <LoadingLadybug /> : null;
@@ -101,6 +89,9 @@ export function LockerPanel() {
     );
   return (
     <View style={{ gap: space.md }}>
+      {requests.map((r) => (
+        <BindRequestCard key={r.id} chatName={r.chatName} app={r.chat === "wechat" ? "微信" : "LINE"} busy={busy} onDecide={(accept) => void act(() => api("POST", `/locker/bind-requests/${r.id}`, { accept }), accept ? "綁定完成" : "已拒絕這個申請")} />
+      ))}
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
       {!data.eligible && !data.collab.length ? (
         <NoticeBox text={`${LOCKER_NAME}目前開放給「${data.minRankName || "白金"}」以上的會員使用。還沒到這個獎銜的夥伴，可以請有儲存櫃的夥伴把你加為「共同協作者」，就能一起使用他的儲存櫃。`} />
@@ -122,9 +113,9 @@ export function LockerPanel() {
             </>
           ) : (
             <>
-              {/* 綁定三步驟（杜杜龍 2026-12-11）：①加好友 ②複製或直接傳送綁定碼 ③自動完成。綁定碼一打開就產生、過期自動換新，不用「重新產生」。 */}
+              {/* 綁定三步驟（杜杜龍 2026-12-12 改成會員編號）：①加好友 ②傳自己的會員編號 ③回到這裡按「是我」。 */}
               <AppText variant="headline">綁定 LINE（只要一次）</AppText>
-              <BindSteps step={pair ? 2 : 1} />
+              <BindSteps step={requests.length ? 3 : 2} />
               <AppText variant="callout" style={{ fontWeight: "700" }}>① 加官方帳號好友</AppText>
               {data.addFriendUrl ? (
                 <>
@@ -137,20 +128,26 @@ export function LockerPanel() {
                   <Button variant="secondary" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
                 </>
               ) : null}
-              <AppText variant="callout" style={{ fontWeight: "700" }}>② 把綁定碼傳給官方帳號</AppText>
-              <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>這是你專屬的綁定碼，永久不變</AppText>
-              <AppText selectable style={{ fontSize: 40, lineHeight: 48, fontWeight: "800", letterSpacing: 6, textAlign: "center" }}>
-                {pair ?? "······"}
-              </AppText>
-              <View style={{ flexDirection: "row", gap: space.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Button variant="secondary" label="複製" icon="copy-outline" disabled={!pair} onPress={() => void copyPair()} fullWidth />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button label="傳到 LINE" icon="send-outline" disabled={!pair || !data.configured} onPress={() => sendPair()} fullWidth />
-                </View>
-              </View>
-              <AppText variant="callout" style={{ fontWeight: "700" }}>③ 傳送後自動完成</AppText>
+              <AppText variant="callout" style={{ fontWeight: "700" }}>② 把你的會員編號傳給官方帳號</AppText>
+              {code ? (
+                <>
+                  <AppText selectable style={{ fontSize: 34, lineHeight: 44, fontWeight: "800", letterSpacing: 2, textAlign: "center" }}>
+                    {code}
+                  </AppText>
+                  <View style={{ flexDirection: "row", gap: space.sm }}>
+                    <View style={{ flex: 1 }}>
+                      <Button variant="secondary" label="複製" icon="copy-outline" onPress={() => void copyCode()} fullWidth />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button label="傳到 LINE" icon="send-outline" disabled={!data.configured || !data.addFriendUrl} onPress={() => sendCode()} fullWidth />
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <NoticeBox tone="warning" text="會員中心還沒有你的會員編號，請先到「我 › 會員資料」填寫會員編號，再回來綁定。" />
+              )}
+              <AppText variant="callout" style={{ fontWeight: "700" }}>③ 回到這裡按「是我」</AppText>
+              <AppText variant="caption" tone="muted">傳送後幾秒內，這裡會跳出確認；按「是我」就完成。別人知道你的會員編號也綁不上去。</AppText>
             </>
           )}
         </Card>
@@ -165,7 +162,7 @@ export function LockerPanel() {
 /** 綁定步驟進度條：三個圓圈＋連線，目前這一步亮綠色、之前的打勾。 */
 function BindSteps({ step }: { step: number }) {
   const { c } = useTheme();
-  const labels = ["加好友", "傳綁定碼", "完成"];
+  const labels = ["加好友", "傳會員編號", "按「是我」"];
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
       {labels.map((l, i) => {
@@ -186,5 +183,27 @@ function BindSteps({ step }: { step: number }) {
         );
       })}
     </View>
+  );
+}
+
+/** 綁定申請確認卡（杜杜龍 2026-12-12）：有人在 LINE／微信傳了我的會員編號，本人按「是我」才綁定。 */
+function BindRequestCard({ chatName, app, busy, onDecide }: { chatName: string; app: string; busy: boolean; onDecide: (accept: boolean) => void }) {
+  const { c } = useTheme();
+  return (
+    <Card style={{ gap: space.sm, borderWidth: 2, borderColor: c.accent }}>
+      <AppText variant="headline">收到 {app} 綁定申請</AppText>
+      <AppText>
+        {app} 帳號「{chatName || "（沒有名稱）"}」傳了你的會員編號，要綁定到你的儲存櫃。是你本人嗎？
+      </AppText>
+      <AppText variant="caption" tone="muted">不是你傳的，請按「不是我」，對方就綁不上去。</AppText>
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <Button variant="cancel" label="不是我" disabled={busy} onPress={() => onDecide(false)} fullWidth />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
+        </View>
+      </View>
+    </Card>
   );
 }

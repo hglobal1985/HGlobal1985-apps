@@ -12,6 +12,7 @@ import { lockerCodePath } from "./core/locker-code.ts";
 import { BOT_ONLY_REPLY, babyName, chatOrSave, politeReply } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
+import { bindRequestReply } from "./core/chat-bind.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -165,7 +166,6 @@ type LineEvent = { type?: string; replyToken?: string; source?: { type?: string;
  */
 export async function handleLineEvents(env: Env, db: D1Database, origin: string, events: LineEvent[]): Promise<Promise<unknown>[]> {
   const jobs: Promise<unknown>[] = [];
-  const kick = new Set<string>();
   for (const ev of events) {
     const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
     if (!userId) continue;
@@ -176,7 +176,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         else {
           const { code } = await bindCodeFor(env, db, userId);
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請先點下面的連結，登入行動大學完成綁定（只要一次）：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
+          await reply(env, ev.replyToken, `歡迎使用寰宇行動大學「${LOCKER_NAME}」！\n\n第一次使用請把你的會員編號（例如 TW9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}\n\n綁定後，把照片、影片、檔案或網址直接傳到這裡，就會自動存進你的儲存櫃。`);
         }
         continue;
       }
@@ -189,18 +189,13 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       let text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
-      // 綁定碼（第二種綁定方式）：會員在行動大學產生的 6 位數字，傳到這裡就綁定（已綁別人的 LINE 帳號＝換成這位會員）。
-      const pair = kind === "text" ? /^\s*(\d{6})\s*$/.exec(text)?.[1] : undefined;
-      if (pair) {
-        const hit = await db.prepare("SELECT member_sub FROM line_pair_codes WHERE code = ?").bind(pair).first<{ member_sub: string }>();
-        if (hit) {
-          await db.batch([
-            db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(userId, hit.member_sub, await lineDisplayName(env, userId)),
-          ]);
-          await reply(env, ev.replyToken, `綁定完成！之後把照片、影片、檔案或網址直接傳到這裡，就會自動存進「${LOCKER_NAME}」。`);
-          kick.add(userId);
-        } else await reply(env, ev.replyToken, "這組綁定碼不對，請到行動大學「我 › Line儲存櫃」確認你的綁定碼。");
-        continue;
+      // 綁定（杜杜龍 2026-12-12，取代 6 位數綁定碼）：傳會員編號＝送出綁定申請，會員在行動大學「我 › 儲存櫃」按「是我」才綁定。
+      if (kind === "text") {
+        const answer = await bindRequestReply(env, db, { chatUserId: userId, chatName: () => lineDisplayName(env, userId), text, app: "LINE", lockerName: LOCKER_NAME, openUrl: `${origin}/learning?tab=locker&openExternalBrowser=1` });
+        if (answer) {
+          await reply(env, ev.replyToken, answer);
+          continue;
+        }
       }
       const bind = await bindOf(db, userId);
       // 打字問問題、聊天（杜杜龍 2026-12-12）：沒有網址的文字先判斷是不是聊天（`chatOrSave`）；是聊天就回固定說明「這個LINE是機器人…」，
@@ -213,7 +208,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
             const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
             if (!recently(lastReplyAt)) {
               await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」：\n${bindLink(origin, code)}`;
+              extra = `\n\n這個 LINE 帳號還沒有綁定行動大學會員，綁定後可以把照片、影片、檔案或網址存進「${LOCKER_NAME}」。請把你的會員編號（例如 TW9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n也可以點連結登入綁定：\n${bindLink(origin, code)}`;
             }
           }
           await reply(env, ev.replyToken, BOT_ONLY_REPLY + extra);
@@ -228,7 +223,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
         if (!recently(lastReplyAt)) {
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請點下面的連結登入完成綁定（只要一次）：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
+          await reply(env, ev.replyToken, `這個 LINE 帳號還沒有綁定行動大學會員。\n\n請把你的會員編號（例如 TW9475831）傳到這裡，再到行動大學「我 › ${LOCKER_NAME}」按「是我」確認，就完成綁定（只要一次）。\n\n也可以點下面的連結登入綁定：\n${bindLink(origin, code)}${hasContent ? "\n\n剛剛傳的內容已經先幫你保留，綁定完成後會自動存進你的儲存櫃。" : ""}`);
         }
         continue;
       }
@@ -308,7 +303,6 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", ev.message?.id)}\n可長按複製給管理員`).catch(() => undefined);
     }
   }
-  for (const u of kick) jobs.push(processLineInbox(env, db, { userId: u, budgetSec: 25 }).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")));
   return jobs;
 }
 
@@ -458,21 +452,5 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
 
 /** 收件匣保留 30 天就清掉（已處理與失敗的紀錄）；沒人點的綁定代碼保留 90 天。每天的例行清理呼叫。 */
 export async function cleanLineInbox(db: D1Database): Promise<void> {
-  await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')")]);
-}
-
-/**
- * 會員的綁定碼（杜杜龍 2026-12-11 改成永久）：每位會員固定一組 6 位數字，永久有效、不會換、也不會給別人用；
- * 同一位會員要綁第二個 LINE 帳號、或重新綁定，都用同一組。
- */
-export async function newPairCode(db: D1Database, memberSub: string): Promise<{ code: string; expiresAt: string }> {
-  const cur = await db.prepare("SELECT code, expires_at FROM line_pair_codes WHERE member_sub = ?").bind(memberSub).first<{ code: string; expires_at: string }>();
-  if (cur) return { code: cur.code, expiresAt: cur.expires_at };
-  const expiresAt = "9999-12-31T00:00:00.000Z";
-  for (let i = 0; i < 20; i++) {
-    const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000));
-    const r = await db.prepare("INSERT OR IGNORE INTO line_pair_codes (code, member_sub, expires_at) VALUES (?, ?, ?)").bind(code, memberSub, expiresAt).run();
-    if (r.meta?.changes) return { code, expiresAt };
-  }
-  throw Error("暫時產生不了綁定碼，請再試一次");
+  await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')"), db.prepare("DELETE FROM locker_bind_requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days')")]);
 }

@@ -191,3 +191,11 @@
 - **刪除**：本人，或能編輯這個儲存櫃的人（主人、共同協作者、超級管理員）；刪主留言連回覆一起刪。
 - **資料**：`locker_comments`（migration 0235；檔案刪除時一起刪）；刪會員資料（`purgeMember`）也刪他的檔案留言。
 - **後端**：`routes/locker-comments.ts`：`GET/POST /locker/items/:id/comments`、`PATCH/DELETE /locker/comments/:id`、`POST /locker/comments/:id/like`。測試在 `tests/line-locker.test.ts`。
+
+## 綁定改成「傳會員編號＋按『是我』」（杜杜龍 2026-12-12，取代上面所有「6 位數綁定碼」的條目）
+- **綁定碼統一改成會員編號**（第一次使用儲存櫃時確認過的那組；畫面顯示的就是儲存櫃網址第一段，夫妻共用編號帶 `-1`／`-2`）。6 位數綁定碼停用（`/line/pair-code` 已移除，`line_pair_codes` 資料表留著不用）；已綁定的人不受影響。
+- **會員編號是公開的**（網址看得到），所以傳編號只會送出「綁定申請」（`locker_bind_requests`，migration 0236，只存 sub 不存編號，30 分鐘有效、每天清理）；**本人登入行動大學在「我 › 儲存櫃」按「是我」才綁定**（`POST /locker/bind-requests/:id {accept}`），按「不是我」刪掉申請。杜杜龍選這個做法（不選「傳編號直接綁定」）。
+- 程式：`core/chat-bind.ts`（`parseMemberNumber`、`bindRequestReply`、`pendingBindRequests`、`decideBindRequest`；LINE 與之後的微信共用，微信帳號用 `wx:openid`）。`/locker/mine` 回 `bindRequests`；`codePath` 改成不論有沒有自己的儲存櫃都算（協作者也要看到自己的編號）。
+- 認得的寫法：`TW9475831`、`tw 9475831`、只打數字 `9475831`（到 TW、CN、HK、MO、MY、SG 找；好幾國都有就請他加國碼）、全形數字、`TW9475831-1`。夫妻共用編號沒寫 -1／-2 會回覆請他加上（順序同網址：依會員代號排序）。已綁定同一人再傳＝回「已經綁定好了」。同一個聊天帳號只留最新一筆申請，同一位會員最多 5 筆。
+- 「我 › 儲存櫃」：還沒綁定時三步驟＝①加好友 ②傳會員編號（大字顯示＋「複製」「傳到 LINE」，LINE 訊息框預先填好編號）③回到這裡按「是我」；畫面每 4 秒檢查。有申請時最上面跳出綠框確認卡（「不是我」紅框在左、「是我」在右）。會員中心查不到編號＝提示先到會員資料填寫。
+- LINE 回覆：還沒綁定的人一律說明「傳會員編號→到行動大學按是我」，綁定連結保留成備用方式。只用免費回覆訊息。規則頁文字已同步（`locker-rules.ts`）。測試：`tests/line-locker.test.ts`。

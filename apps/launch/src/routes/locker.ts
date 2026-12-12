@@ -6,13 +6,14 @@ import { cleanSlug } from "../core/album-paths.ts";
 import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
+import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { addCoverRow, requireCenterArt } from "../core/media.ts";
 import { ocrEdmImage } from "../edm-vision.ts";
 import { structureEdm } from "../edm-structure.ts";
-import { bindLink, newPairCode, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
+import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）；舊版畫面送 true／false。 */
@@ -46,12 +47,13 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const codeP = lockerCodePath(ctx.env, s.sub).catch(() => null);
   const rowP = lockerRow(ctx.db, s.sub);
   const termsP = ctx.db.prepare("SELECT locker_terms AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: number }>().catch(() => null);
+  const reqP = pendingBindRequests(ctx.db, s.sub).catch(() => []);
   for (const pr of [linesP, collabP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
   let row = await rowP;
   if (eligible && !s.viewAs) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
-  const [lines, collab, locker, codePath] = await Promise.all([linesP, collabP, row ? lockerAccess(ctx, row).then((acc) => lockerInfo(ctx, row!, acc)) : null, row ? codeP : null]);
+  const [lines, collab, locker, codePath, bindRequests] = await Promise.all([linesP, collabP, row ? lockerAccess(ctx, row).then((acc) => lockerInfo(ctx, row!, acc)) : null, codeP, reqP]);
   return {
     configured: lineConfigured(ctx.env),
     eligible,
@@ -64,6 +66,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     addFriendUrl: lineAddFriendUrl(ctx.env),
     codeOk: !row || !!row.code_ok || !ctx.env.CENTRAL_SERVICE_SECRET, // 沒接會員中心的測試環境不問
     codePath,
+    bindRequests,
   };
 }
 
@@ -175,8 +178,23 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return out;
     },
   ],
-  // 第二種綁定方式：產生 6 位數綁定碼，會員把它傳給官方 LINE 帳號就完成（不用在 LINE 裡點連結、登入）。
-  ["POST", /^\/line\/pair-code$/, async (ctx) => newPairCode(ctx.db, requireMember(ctx).sub)],
+  // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE／微信傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
+  [
+    "POST",
+    /^\/locker\/bind-requests\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const accept = (await readJson<{ accept?: unknown }>(ctx.req)).accept === true;
+      const hit = await decideBindRequest(ctx.db, s.sub, id!, accept);
+      if (accept && !hit) fail(404, "not_found", "這個綁定申請已經過期（30 分鐘），請在 LINE 再傳一次會員編號");
+      if (hit) {
+        const job = processLineInbox(ctx.env, ctx.db, { userId: hit.chatUserId, budgetSec: 25 }).catch(() => undefined);
+        if (ctx.defer) ctx.defer(job);
+        else await job;
+      }
+      return mine(ctx);
+    },
+  ],
   [
     "DELETE",
     /^\/line\/bind$/,
