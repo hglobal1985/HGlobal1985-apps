@@ -48,7 +48,7 @@ export type LockerItem = {
   width: number;
   height: number;
   durationSec: number;
-  source: "line" | "upload" | "wechat";
+  source: "line" | "upload";
   by: string;
   createdAt: string;
   /** 已設成「公開給所有會員」（自己設的，或所在的資料夾是公開的）。 */
@@ -118,13 +118,7 @@ export type LockerMine = {
   codePath?: string | null;
   /** 還沒處理的綁定申請（有人在 LINE／微信傳了我的會員編號；我按「是我」才綁定，杜杜龍 2026-12-12）。 */
   bindRequests?: { id: string; chat: "line" | "wechat"; chatName: string; createdAt: string }[];
-  /** 微信（杜杜龍 2026-12-12）：只有微信收件名單上的人才有；有＝「我」頁名稱改成「LINE微信儲存櫃」、顯示微信綁定。 */
-  wechat?: { configured: boolean; binds: { name: string; boundAt: string }[]; qrUrl: string | null };
 };
-/** 「我」頁格子、儲存櫃標題：微信收件名單上的人看到的名稱（杜杜龍 2026-12-12：只有被授權的人改名）。 */
-export const LOCKER_NAME_WECHAT = "LINE微信儲存櫃";
-/** 後台：微信收件名單。 */
-export type LockerWechatAdmin = { configured: boolean; hasAppId: boolean; hasSecret: boolean; hasToken: boolean; webhookUrl: string; members: { sub: string; name: string; bound: boolean }[] };
 
 /** 後台：每位會員的空間統計。 */
 export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、default＝統一上限。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "default"; quotaNote?: string };

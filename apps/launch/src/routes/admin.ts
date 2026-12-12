@@ -325,7 +325,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         loadAiSettings(ctx.db),
         aiTodayUsed(ctx.db),
         ctx.db
-          .prepare("SELECT l.owner_name AS label, COUNT(*) AS total, SUM(i.ocr_status = 'done') AS done, SUM(i.ocr_status = 'failed') AS failed FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.source IN ('line', 'wechat') AND i.kind = 'image' GROUP BY i.owner_sub ORDER BY total DESC")
+          .prepare("SELECT l.owner_name AS label, COUNT(*) AS total, SUM(i.ocr_status = 'done') AS done, SUM(i.ocr_status = 'failed') AS failed FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.source = 'line' AND i.kind = 'image' GROUP BY i.owner_sub ORDER BY total DESC")
           .all<{ label: string; total: number; done: number; failed: number }>()
           .catch(() => ({ results: [] as { label: string; total: number; done: number; failed: number }[] })),
       ]);

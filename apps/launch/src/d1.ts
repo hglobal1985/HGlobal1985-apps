@@ -87,10 +87,6 @@ export interface Env {
   LINE_CHANNEL_ACCESS_TOKEN?: string;
   /** 官方帳號的 ID（例如 @113kwmli；不是機密，用來組「加好友」網址）。 */
   LINE_BOT_ID?: string;
-  /** 微信公眾號（LINE微信儲存櫃，杜杜龍 2026-12-12；第一階段是測試號）：appID（不是機密）、appsecret、自訂的暗號 Token。都由杜杜龍在 Cloudflare 後台設定。 */
-  WECHAT_APPID?: string;
-  WECHAT_SECRET?: string;
-  WECHAT_TOKEN?: string;
   /** Cloudflare Email Service 的寄信綁定（send_email）。沒綁定就不寄 Email。 */
   EMAIL?: import("./email.ts").Mailer;
   /** 寄件地址，例如 noreply@learn.hglobal1985.com。 */

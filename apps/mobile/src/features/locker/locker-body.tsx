@@ -39,7 +39,7 @@ type Sheet = null | { t: "menu" } | { t: "terms" } | { t: "members" } | { t: "ne
  * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的清單。
  * 上傳、新增連結、新增資料夾走右下角綠色＋（LockerAddFab，放在頁面最外層）。
  */
-export function LockerBody({ lines, onUnbind, wechats, onUnbindWechat, title, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 已綁定的微信名稱與解除綁定（微信收件名單上的人，杜杜龍 2026-12-12）。 */ wechats?: string[]; onUnbindWechat?: () => void; /** 自己的儲存櫃標題（微信收件名單上的人＝「我的LINE微信儲存櫃」）。 */ title?: string; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
+export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
   const { c } = useTheme();
   const { config } = useUiConfig();
   // 從網址直接開進來（/album/…/資料夾）：從那個資料夾開始，並帶著網址上的連結鑰匙。
@@ -180,7 +180,7 @@ export function LockerBody({ lines, onUnbind, wechats, onUnbindWechat, title, ow
         <View style={styles.head}>
           {/* 標題與下一行資訊各自強制一行、放不下自動縮小字（杜杜龍 2026-12-12）；自己的儲存櫃寫「我的LINE儲存櫃」，不顯示全名。 */}
           <Pressable accessibilityRole="button" accessibilityLabel="查看使用規則" onPress={() => setSheet({ t: "terms" })} style={styles.title}>
-            <FitLine text={owner === member?.sub ? (title ?? "我的LINE儲存櫃") : `${locker.ownerName}的${LOCKER_NAME}`} max={18} min={11} bold />
+            <FitLine text={owner === member?.sub ? "我的LINE儲存櫃" : `${locker.ownerName}的${LOCKER_NAME}`} max={18} min={11} bold />
             <Icon name="information-circle-outline" size={20} color={c.accentText} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" hitSlop={4} disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
@@ -300,7 +300,7 @@ export function LockerBody({ lines, onUnbind, wechats, onUnbindWechat, title, ow
 
       {menu ? <ItemMenuSheet item={menu} shareParts={shareParts(menu)} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
-      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} wechats={wechats} onUnbindWechat={onUnbindWechat} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
+      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
       {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
       {sheet?.t === "terms" ? <LockerTermsSheet onClose={() => setSheet(null)} /> : null}

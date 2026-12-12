@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, LOCKER_NAME, type LockerWechatAdmin, type Rank } from "@/api/client";
-import { MemberPicker } from "@/features/assist/member-picker";
-import { confirmSheet } from "@/features/confirm";
-import { flashText } from "@/ui/flash-notice";
+import { api, LOCKER_NAME, type Rank } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { AppText, Button, Card, Chips, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
+import { Button, Card, Chips, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
 import { Stepper } from "@/ui/stepper";
 
 const KEYS = ["lockerMinRank", "lockerImgFormat", "lockerImgQuality", "lockerImgMaxSide", "lockerVideoMaxHeight", "lockerVideoKbps", "lockerVideoFps", "lockerFileMaxMb", "lockerQuotaGb", "lockerTiers"] as const;
@@ -59,7 +56,6 @@ export default function LockerSettingsScreen() {
           <NoticeBox text="還沒到這個獎銜的會員，可以被有儲存櫃的會員加為「共同協作者」一起使用。白金以上的會員一律看得到所有人的儲存櫃。" />
         </Card>
       </Section>
-      <WechatSection />
       <Section title="照片（伺服器收到就壓縮）">
         <Card>
           <Chips title="存檔格式" value={v.lockerImgFormat} onChange={(k) => set({ lockerImgFormat: k })} options={[{ key: "avif", label: "AVIF（最省空間）" }, { key: "webp", label: "WebP" }, { key: "jpeg", label: "JPEG（相容性最好）" }]} />
@@ -88,52 +84,5 @@ export default function LockerSettingsScreen() {
         </Card>
       </Section>
     </Screen>
-  );
-}
-
-/**
- * 微信收件名單（杜杜龍 2026-12-12）：第一階段用微信測試號封測，只有名單上的會員可以用微信存檔，
- * 他們的「我」頁格子與儲存櫃標題改成「LINE微信儲存櫃」。加人、移除馬上生效（不用按下方儲存）。
- */
-function WechatSection() {
-  const { data, reload } = useApi<LockerWechatAdmin>("/admin/locker/wechat");
-  const [picking, setPicking] = useState(false);
-  const run = async (job: () => Promise<unknown>, ok: string) => {
-    try {
-      await job();
-      flashText(ok);
-      reload();
-    } catch (e) {
-      flashText((e as Error).message);
-    }
-  };
-  const copy = () => {
-    if (Platform.OS === "web" && typeof navigator !== "undefined" && data) void navigator.clipboard?.writeText(data.webhookUrl).then(() => flashText("已複製收件網址"), () => flashText("複製失敗，請手動選取"));
-  };
-  return (
-    <Section title="微信收件名單（測試號封測）">
-      <Card>
-        {data ? (
-          <>
-            <NoticeBox tone={data.configured ? "success" : "warning"} text={data.configured ? "微信的三組代碼都已設定好。" : `微信代碼還沒設定完整：${[!data.hasAppId && "WECHAT_APPID", !data.hasSecret && "WECHAT_SECRET", !data.hasToken && "WECHAT_TOKEN"].filter(Boolean).join("、")}（在 Cloudflare 後台設定）。`} />
-            <AppText variant="callout" style={{ fontWeight: "700" }}>收件網址（填到測試號頁面「介面配置資訊」的 URL）</AppText>
-            <AppText selectable variant="caption">{data.webhookUrl}</AppText>
-            <Button variant="secondary" label="複製收件網址" icon="copy-outline" onPress={copy} fullWidth />
-            <AppText variant="caption" tone="muted">Token 欄位填你設定在 Cloudflare 的 WECHAT_TOKEN（同一組暗號）。</AppText>
-            <AppText variant="callout" style={{ fontWeight: "700" }}>可以用微信存檔的會員（{data.members.length} 位）</AppText>
-            {data.members.map((m) => (
-              <View key={m.sub} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <AppText style={{ flex: 1 }} numberOfLines={1}>
-                  {m.name || m.sub}・{m.bound ? "已綁定微信" : "還沒綁定"}
-                </AppText>
-                <Button variant="cancel" label="移除" onPress={() => void (async () => { if (await confirmSheet({ title: `把「${m.name || m.sub}」移出微信名單？`, message: "移除後他用微信傳的東西不會再存；已經存好的檔案不受影響。", confirmLabel: "移除", danger: true })) await run(() => api("DELETE", `/admin/locker/wechat/members/${encodeURIComponent(m.sub)}`), "已移除"); })()} />
-              </View>
-            ))}
-            <Button label="＋ 加入會員" icon="person-add-outline" onPress={() => setPicking(true)} fullWidth />
-          </>
-        ) : null}
-      </Card>
-      {picking ? <MemberPicker title="加入微信收件名單" onClose={() => setPicking(false)} onPick={(p) => (setPicking(false), void run(() => api("POST", "/admin/locker/wechat/members", { sub: p.memberId, name: p.legalName || p.name }), `已加入「${p.name}」`))} /> : null}
-    </Section>
   );
 }
