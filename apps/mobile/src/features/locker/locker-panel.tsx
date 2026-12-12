@@ -8,7 +8,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
+import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
 import { LockerTermsText } from "./locker-sheets";
@@ -17,7 +17,7 @@ import { openExternal } from "./locker-util";
 
 /**
  * 「我 › Line儲存櫃」（杜杜龍 2026-12-11）：
- * ①還沒綁定 LINE：三個步驟（加官方帳號好友 → 傳自己的會員編號 → 回到這裡按「是我」，杜杜龍 2026-12-12）；有人傳了我的編號就在最上面跳出確認卡。
+ * ①還沒綁定 LINE：三個步驟一次只顯示一步（加官方帳號好友 → 傳自己的會員編號 → 按「是我」，杜杜龍 2026-12-12 選版本 2）；有人傳了我的編號就自動跳到第 3 步。
  * ②自己的儲存櫃（白金以上自動有）；自己是共同協作者的儲存櫃可以切換來看，也可以指定 LINE 傳進來要放哪一個。
  * ③不符合資格、也不是任何人的協作者：說明怎麼才能用。
  * 目前看哪個儲存櫃、哪個資料夾記在網址（?lo=、?lf=），瀏覽器上一頁可以退回上一層。
@@ -28,6 +28,7 @@ export function LockerPanel() {
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
   const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
   const [busy, setBusy] = useState(false);
+  const [wiz, setWiz] = useState(1);
   const linked = (data?.lines.length ?? 0) > 0;
   // 綁定用的會員編號（杜杜龍 2026-12-12，取代 6 位數綁定碼）＝儲存櫃網址的第一段（夫妻共用編號會帶 -1／-2）。
   // 只顯示數字、不加國碼（杜杜龍 2026-12-12「移除國碼，只要數字部分，LINE 也一樣」）；夫妻共用編號保留 -1／-2。傳過去後伺服器自動找國家。
@@ -90,7 +91,8 @@ export function LockerPanel() {
     );
   return (
     <View style={{ gap: space.md }}>
-      {requests.map((r) => (
+      {/* 已綁定後又收到別的 LINE 帳號申請：照舊在最上面跳出確認卡（還沒綁定時，申請直接出現在第 3 步）。 */}
+      {(bound ? requests : []).map((r) => (
         <BindRequestCard key={r.id} chatName={r.chatName} app={r.chat === "wechat" ? "微信" : "LINE"} busy={busy} onDecide={(accept) => void act(() => api("POST", `/locker/bind-requests/${r.id}`, { accept }), accept ? "綁定完成" : "已拒絕這個申請")} />
       ))}
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
@@ -114,41 +116,20 @@ export function LockerPanel() {
             </>
           ) : (
             <>
-              {/* 綁定三步驟（杜杜龍 2026-12-12 改成會員編號）：①加好友 ②傳自己的會員編號 ③回到這裡按「是我」。 */}
-              <AppText variant="headline">綁定 LINE（只要一次）</AppText>
-              <BindSteps step={requests.length ? 3 : 2} />
-              <AppText variant="callout" style={{ fontWeight: "700" }}>① 加官方帳號好友</AppText>
-              {data.addFriendUrl ? (
-                <>
-                  {Platform.OS === "web" && lay.size !== "compact" ? (
-                    <View style={{ alignItems: "center", gap: space.xs }}>
-                      <QrCode value={data.addFriendUrl} size={160} />
-                      <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
-                    </View>
-                  ) : null}
-                  <Button variant="register" label="1. 加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!data.configured} onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
-                </>
-              ) : null}
-              <AppText variant="callout" style={{ fontWeight: "700" }}>② 把你的會員編號傳給官方帳號</AppText>
-              {code ? (
-                <>
-                  <AppText selectable style={{ fontSize: 34, lineHeight: 44, fontWeight: "800", letterSpacing: 2, textAlign: "center" }}>
-                    {code}
-                  </AppText>
-                  <View style={{ flexDirection: "row", gap: space.sm }}>
-                    <View style={{ flex: 1 }}>
-                      <Button variant="secondary" label="複製" icon="copy-outline" onPress={() => void copyCode()} fullWidth />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Button variant="register" label="2. 傳到 LINE" icon="send-outline" disabled={!data.configured || !data.addFriendUrl} onPress={() => sendCode()} fullWidth />
-                    </View>
-                  </View>
-                </>
-              ) : (
-                <NoticeBox tone="warning" text="會員中心還沒有你的會員編號，請先到「我 › 會員資料」填寫會員編號，再回來綁定。" />
-              )}
-              <AppText variant="callout" style={{ fontWeight: "700" }}>③ 回到這裡按「是我」</AppText>
-              <AppText variant="caption" tone="muted">傳送後幾秒內，這裡會跳出確認；按「是我」就完成。別人知道你的會員編號也綁不上去。</AppText>
+              {/* 綁定三步驟，一次只顯示一步（杜杜龍 2026-12-12 選版本 2）：①加好友 ②傳自己的會員編號 ③按「是我」。收到申請自動跳到第 3 步。 */}
+              <BindWizard
+                step={requests.length ? 3 : wiz}
+                setStep={setWiz}
+                configured={data.configured}
+                addFriendUrl={data.addFriendUrl}
+                qr={Platform.OS === "web" && lay.size !== "compact"}
+                code={code}
+                onCopy={() => void copyCode()}
+                onSend={() => { sendCode(); setWiz(3); }}
+                request={requests[0] ? { chatName: requests[0].chatName, app: requests[0].chat === "wechat" ? "微信" : "LINE" } : null}
+                busy={busy}
+                onDecide={(accept) => requests[0] && void act(() => api("POST", `/locker/bind-requests/${requests[0]!.id}`, { accept }), accept ? "綁定完成" : "已拒絕這個申請")}
+              />
             </>
           )}
         </Card>
@@ -160,30 +141,82 @@ export function LockerPanel() {
   );
 }
 
-/** 三個綁定動作按鈕（加好友、傳到 LINE、是我）同一款紅色填滿、文字前面標 1. 2. 3.（杜杜龍 2026-12-12）。 */
-/** 綁定步驟進度條：三個圓圈＋連線，目前這一步亮綠色、之前的打勾。 */
-function BindSteps({ step }: { step: number }) {
+/**
+ * 綁定精靈（杜杜龍 2026-12-12 從五種排版選「版本 2：一次只顯示一步」）：上方「第 N 步，共 3 步」＋三段進度條，
+ * 中間只放這一步的說明和一顆大的紅色按鈕；下方「‹ 回上一步」／「已經做好了，下一步 ›」。按鈕文字不再加 1. 2. 3.。
+ */
+function BindWizard({ step, setStep, configured, addFriendUrl, qr, code, onCopy, onSend, request, busy, onDecide }: { step: number; setStep: (n: number) => void; configured: boolean; addFriendUrl: string | null | undefined; qr: boolean; code: string; onCopy: () => void; onSend: () => void; request: { chatName: string; app: string } | null; busy: boolean; onDecide: (accept: boolean) => void }) {
   const { c } = useTheme();
-  const labels = ["加好友", "傳會員編號", "按「是我」"];
+  const center = { textAlign: "center" as const };
+  const big = { fontSize: 20, lineHeight: 28, fontWeight: "800" as const, ...center };
+  const emoji = (e: string) => <AppText style={{ fontSize: 44, lineHeight: 54, ...center }}>{e}</AppText>;
+  const link = (label: string, onPress: () => void) => (
+    <AppText accessibilityRole="button" onPress={onPress} tone="muted" style={{ ...center, paddingVertical: space.sm, minHeight: 44 }}>
+      {label}
+    </AppText>
+  );
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
-      {labels.map((l, i) => {
-        const n = i + 1;
-        const done = n < step;
-        const on = n === step;
-        return (
-          <View key={l} style={{ flex: 1, alignItems: "center", gap: 4 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", width: "100%" }}>
-              <View style={{ flex: 1, height: 3, backgroundColor: i === 0 ? "transparent" : n <= step ? c.accent : c.border }} />
-              <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: done || on ? c.accent : c.surfaceMuted }}>
-                {done ? <Icon name="checkmark" size={18} color={c.textOnAccent} /> : <AppText style={{ fontWeight: "800", color: on ? c.textOnAccent : c.textMuted }}>{n}</AppText>}
-              </View>
-              <View style={{ flex: 1, height: 3, backgroundColor: i === 2 ? "transparent" : n < step ? c.accent : c.border }} />
+    <View style={{ gap: space.sm }}>
+      <AppText variant="headline">綁定 LINE（只要一次）</AppText>
+      <AppText variant="caption" tone="muted">第 {step} 步，共 3 步</AppText>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {[1, 2, 3].map((n) => (
+          <View key={n} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: n <= step ? c.accent : c.border }} />
+        ))}
+      </View>
+      {step === 1 ? (
+        <>
+          {emoji("👋")}
+          <AppText style={big}>加官方帳號好友</AppText>
+          {addFriendUrl && qr ? (
+            <View style={{ alignItems: "center", gap: space.xs }}>
+              <QrCode value={addFriendUrl} size={160} />
+              <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
             </View>
-            <AppText variant="caption" style={{ fontWeight: on ? "800" : "400", color: on ? c.accentText : c.textMuted }}>{l}</AppText>
+          ) : null}
+          <Button variant="register" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!configured || !addFriendUrl} onPress={() => { openExternal(addFriendUrl!); setStep(2); }} fullWidth />
+          {link("已經是好友了，下一步 ›", () => setStep(2))}
+        </>
+      ) : step === 2 ? (
+        <>
+          {emoji("📨")}
+          <AppText style={big}>把會員編號傳給官方帳號</AppText>
+          {code ? (
+            <>
+              <AppText selectable style={{ fontSize: 34, lineHeight: 44, fontWeight: "800", letterSpacing: 2, ...center }}>
+                {code}
+              </AppText>
+              <Button variant="register" label="傳到 LINE" icon="send-outline" disabled={!configured || !addFriendUrl} onPress={onSend} fullWidth />
+              <Button variant="secondary" label="複製編號" icon="copy-outline" onPress={onCopy} fullWidth />
+            </>
+          ) : (
+            <NoticeBox tone="warning" text="會員中心還沒有你的會員編號，請先到「我 › 會員資料」填寫會員編號，再回來綁定。" />
+          )}
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            {link("‹ 回上一步", () => setStep(1))}
+            {link("已經傳了，下一步 ›", () => setStep(3))}
           </View>
-        );
-      })}
+        </>
+      ) : request ? (
+        <>
+          {emoji("🙋")}
+          <AppText style={big}>是你本人嗎？</AppText>
+          <AppText style={center}>
+            {request.app}「{request.chatName || "（沒有名稱）"}」{"\n"}傳了你的會員編號
+          </AppText>
+          <Button variant="register" label="是我，完成綁定" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
+          <Button variant="cancel" label="不是我" disabled={busy} onPress={() => onDecide(false)} fullWidth />
+          <AppText variant="caption" tone="muted" style={center}>不是你傳的，請按「不是我」，對方就綁不上去。</AppText>
+        </>
+      ) : (
+        <>
+          {emoji("⏳")}
+          <AppText style={big}>等你在 LINE 按送出…</AppText>
+          <AppText tone="muted" style={center}>傳送後幾秒內，這裡會跳出「是我」確認。別人知道你的會員編號也綁不上去。</AppText>
+          <LoadingLadybug />
+          {link("‹ 回上一步", () => setStep(2))}
+        </>
+      )}
     </View>
   );
 }
@@ -203,7 +236,7 @@ function BindRequestCard({ chatName, app, busy, onDecide }: { chatName: string; 
           <Button variant="cancel" label="不是我" disabled={busy} onPress={() => onDecide(false)} fullWidth />
         </View>
         <View style={{ flex: 1 }}>
-          <Button variant="register" label="3. 是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
+          <Button variant="register" label="是我" icon="checkmark" disabled={busy} onPress={() => onDecide(true)} fullWidth />
         </View>
       </View>
     </Card>
