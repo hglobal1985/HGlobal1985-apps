@@ -127,6 +127,7 @@ export default function SharersScreen() {
           <Card key={s.key} style={{ gap: space.xs }}>
             <View style={styles.head}>
               <AppText variant="headline" style={{ flex: 1 }}>{s.name}</AppText>
+              {!s.lessons ? <Pill label="上手名單" tone="neutral" /> : null}
               <Pill label={s.candidates.length === 1 ? "一位候選" : `${s.candidates.length} 位同名，請確認`} tone={s.candidates.length === 1 ? "success" : "warning"} />
             </View>
             {s.candidates.map((m, i) => (
@@ -187,7 +188,10 @@ export default function SharersScreen() {
             ) : r.link ? <AppText variant="caption" tone="muted">短網址：此會員沒有公開編號</AppText> : null}
             {/* 綁定會員後顯示會員編號網址；原本的臨時網址永遠有效（改名、更換或解除綁定都照樣轉到這位分享者）。 */}
             {r.tempCode && r.code && r.tempCode !== r.code ? <AppText variant="caption" tone="muted">{`舊網址 learn.hglobal1985.com/${r.tempCode} 也永遠有效`}</AppText> : null}
-            <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText>
+            {r.lessons ? <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText> : null}
+            {/* 會員自己填的上手名字（杜杜龍 2026-12-12）：也可以綁定；沒有上台教材的不會出現在課程「人物」。 */}
+            {r.upline ? <AppText variant="caption" tone="muted">{[r.upline.plat ? `${r.upline.plat} 位會員填他當上手白金` : "", r.upline.diam ? `${r.upline.diam} 位會員填他當上手鑽石` : ""].filter(Boolean).join("、")}</AppText> : null}
+            {!r.lessons ? <AppText variant="caption" tone="muted">還沒有上台教材（不會出現在課程「人物」）</AppText> : null}
             <View style={[styles.head, { justifyContent: "flex-end" }]}>
               <Button variant="secondary" icon="eye-outline" label="個人頁" onPress={() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`)} />
               {r.link ? <Button variant="cancel" label="解除" onPress={() => void unlink(r)} /> : null}
