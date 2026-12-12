@@ -185,7 +185,6 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     width: r.width,
     height: r.height,
     durationSec: r.duration_sec,
-    ...(r.kind === "video" && r.compress === "pending" ? { needCompress: true } : {}),
     source: r.source === "upload" ? "upload" : "line",
     by: r.created_name,
     createdAt: r.created_at,

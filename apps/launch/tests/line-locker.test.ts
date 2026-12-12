@@ -125,7 +125,6 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
   assert.deepEqual(v.locker.counts, { image: 1, video: 1, link: 1, file: 1 }, "四種各一個，重送的不會存兩次");
   const video = v.items.find((x) => x.kind === "video")!;
-  assert.equal(video.needCompress, true);
   assert.ok(video.thumbUrl, "影片有 LINE 的預覽圖");
   assert.equal(v.items.find((x) => x.kind === "file")!.name, "講義.pdf");
   assert.equal(pushes.length, 0, "只用免費的回覆訊息，不用會扣額度的推播");
@@ -286,8 +285,6 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: silver })).status, 403);
   assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: student })).status, 200);
   assert.equal(bucket._keys().length, keysBefore - 1, "檔案從雲端儲存刪掉");
-  assert.equal((await call("PUT", `/locker/items/${video.id}/replace?skip=1`, { token: student })).status, 200);
-  assert.equal((await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.find((x) => x.id === video.id)!.needCompress, undefined);
 
   // 後台統計
   assert.equal((await call("GET", "/admin/locker/stats", { token: student })).status, 403);
