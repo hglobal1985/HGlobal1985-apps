@@ -262,3 +262,9 @@
   - 分享鈕（`SectionActions`）：有 `blockNo` 就用 `課程網址?b=數字`，還沒配號才退回 `?block=區塊id`。舊的 `?block=區塊id` 網址永遠有效。
   - 打開 `?b=數字`：`CourseDetailScreen` 等資料載入後找 `blockNo` 相同的區塊，照 `?block=` 的方式展開並捲過去。
 - **區塊分享網址打開時，上方播放器播這個區塊的第一支影片（杜杜龍 2026-12-12「播放片段不正確，不是我給的網址」）**：原本 `?b=數字`／`?block=區塊id` 只展開區塊，上方播放器仍是整門課第一支（例如表揚大會按台中場卻播高雄場錄影）。`CourseDetailScreen` 的 `blockLesson`：從區塊標題往下找第一個不是完整版、不是附件類的教材，設成目前播放；網址同時指定了教材（`?N`、`?lesson=`、`mark`）就照教材。
+
+## 附件的影片／音檔直接在上方封面處播放（杜杜龍 2026-12-12，全站統一模組）
+- **什麼算影音**：上傳的檔案格式是 `video/*`、`audio/*`，或副檔名是 mp4／m4v／mov／webm（影片）、mp3／m4a／aac／wav／ogg／opus／flac（音檔），判斷只在後端 `apps/launch/src/core/file-media.ts`；課程詳情的教材帶 `fileMedia`、教材附件帶 `media`。格式不明（例如檔名沒有副檔名、`application/octet-stream`）照舊算一般檔案、點了下載。
+- **列的長相**（教材列 `MaterialRow`、附件列 `ExtraRow` 共用 `features/file-play/row-parts.tsx`）：左側一律是播放三角形（影片）或音符（音檔），不放分享者大頭照、不放檔案 Logo；**點整列＝播放**；右側「加入我的清單」左邊多一顆下載鈕（`DownloadButton`，同樣先檢查權限、拿一次性下載連結）。播放中的那一列淡綠底。教材列下方的附件小圖示（`ExtraIcons`）點影音附件也是播放。
+- **在哪裡播**：課程頁（有上方封面舞台）用 `useFileStageHost()` 登記，舞台原地換成 `FileStagePlayer`（同一個 `StageFrame` 外框、影片維持原始比例、音檔畫面是課程封面模糊襯底、下方共用 `ControlsBar`、右上 ✕ 回到封面）；離開課程頁自動停止，改播課程影片時自動收起。沒有封面舞台的頁面（系列頁、中心頁…）由全站 `FilePlayHost`（`app/_layout.tsx`）改用全螢幕播放器 `VideoViewer`。開始播附件時，正在播的課程影片會先暫停。
+- **播放連結**：`POST /materials/:id/ticket` 帶 `{play:true}`：權限檢查和下載相同，但**不算每日下載次數與流量、不寫下載紀錄**；連結編號以 `pl-` 開頭、3 小時內可重複讀（播放器拖曳時間軸要一段一段讀），`/media/dl` 對它回 `inline`（畫面裡播放、不跳下載）。一般下載仍是一次性連結，規則不變。

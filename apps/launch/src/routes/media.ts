@@ -211,7 +211,10 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const ip = ctx.req.headers.get("cf-connecting-ip") ?? "";
       const now = iso();
       let first = false;
-      if (t.used_at) {
+      const play = id.startsWith("pl-"); // 直接播放的連結（杜杜龍 2026-12-12）：3 小時內可重複讀、畫面裡播放、不記下載紀錄
+      if (play) {
+        if (t.expires_at < now) return gone("播放連結已逾時。");
+      } else if (t.used_at) {
         const resume = !!ctx.req.headers.get("range") && !!ip && t.used_ip === ip && Date.parse(now) - Date.parse(t.used_at) < 30 * 60_000;
         if (!resume) return gone("下載連結已經使用過，無法再次開啟。");
       } else {
@@ -228,7 +231,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const head = bucket ? await bucket.head(att.r2_key) : null;
       if (!bucket || !head) return gone("檔案已經不存在。", 404);
       if (first) await ctx.db.prepare("INSERT INTO material_downloads (id, att_id, course_id, member_sub, member_name, name, size) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), att.id, att.course_id, t.member_sub, t.member_name, att.name, att.size).run();
-      const headers: Record<string, string> = { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(att.name)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "accept-ranges": "bytes", "content-type": att.content_type || head.httpMetadata?.contentType || "application/octet-stream" };
+      const headers: Record<string, string> = { "content-disposition": `${play ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(att.name)}`, "cache-control": play ? "private, max-age=10800" : "no-store", "x-content-type-options": "nosniff", "accept-ranges": "bytes", "content-type": att.content_type || head.httpMetadata?.contentType || "application/octet-stream" };
       // 斷線續傳：只放行從某個位置接著下載（bytes=N- 或 bytes=N-M）。
       const m = /^bytes=(\d+)-(\d*)$/.exec(ctx.req.headers.get("range") ?? "");
       if (m) {

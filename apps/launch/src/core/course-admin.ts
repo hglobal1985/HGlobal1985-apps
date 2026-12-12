@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
 import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
@@ -331,17 +332,17 @@ export const hostCenterOf = (hostUnit: string) => splitCats(hostUnit).find((x) =
 /** 教材的外部連結與上傳檔案（每個教材一條，依建立順序）。 */
 export function linkRowsOf(db: D1Database, courseIds: string[]) {
   return db
-    .prepare(`SELECT id, lesson_id, att_type, link_url, kind, size FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
+    .prepare(`SELECT id, lesson_id, att_type, link_url, kind, size, name, content_type FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
     .bind(...courseIds)
-    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string; size: number | null }>()
+    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string; size: number | null; name: string | null; content_type: string | null }>()
     .then((r) => r.results);
 }
 /** 教材附件（杜杜龍 2026-12-10，lesson_extras）：教材設定面板「新增附件」加的檔案／網址，一堂可以有好幾個，依順序。 */
 export function extraRowsOf(db: D1Database, courseIds: string[]) {
   return db
-    .prepare(`SELECT id, lesson_id, name, kind, att_type, size, link_url FROM lesson_extras WHERE course_id IN (${courseIds.map(() => "?").join(",")}) ORDER BY position, created_at`)
+    .prepare(`SELECT id, lesson_id, name, kind, att_type, size, link_url, content_type FROM lesson_extras WHERE course_id IN (${courseIds.map(() => "?").join(",")}) ORDER BY position, created_at`)
     .bind(...courseIds)
-    .all<{ id: string; lesson_id: string; name: string; kind: "file" | "link"; att_type: AttachmentType; size: number; link_url: string | null }>()
+    .all<{ id: string; lesson_id: string; name: string; kind: "file" | "link"; att_type: AttachmentType; size: number; link_url: string | null; content_type: string | null }>()
     .then((r) => r.results);
 }
 /** 連結區塊的來源：來源清單裡，那個區塊之後、下一個區塊之前的項目。 */
@@ -523,13 +524,13 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   ]);
   // 教材附件：檔案的網址一律是 dl://附件編號（按下載時先檢查權限再發一次性下載連結），網址附件給原網址；鎖住的教材不給網址（只給類型，畫面照樣顯示小圖示）。
   const extrasOf = new Map<string, Attachment[]>();
-  for (const r of extraRows) extrasOf.set(r.lesson_id, [...(extrasOf.get(r.lesson_id) ?? []), { id: r.id, name: r.name, kind: r.kind, type: r.att_type, size: r.kind === "file" ? Number(r.size) || 0 : 0, url: r.kind === "file" ? `dl://${r.id}` : (r.link_url ?? "") }]);
+  for (const r of extraRows) extrasOf.set(r.lesson_id, [...(extrasOf.get(r.lesson_id) ?? []), { id: r.id, name: r.name, kind: r.kind, type: r.att_type, size: r.kind === "file" ? Number(r.size) || 0 : 0, url: r.kind === "file" ? `dl://${r.id}` : (r.link_url ?? ""), ...(r.kind === "file" && fileMediaOf(r.name, r.content_type) ? { media: fileMediaOf(r.name, r.content_type) } : {}) }]);
   const linkRows = { results: sourceCourses.length ? [...ownLinks, ...moreLinks] : ownLinks };
-  const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number }>();
+  const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number; media?: FileMedia }>();
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
   // 有影音的教材（Mux、音檔、YouTube）：舊附件表裡不是同一支影片的項目不算教材本體（否則整列變成下載檔，杜杜龍 2026-12-11 回報；資料已由 0212 搬到新版附件）。
   const mediaLessons = new Set(lessonRows.filter((l) => l.kind !== "section" && l.media_ref && l.media_type !== "demo").map((l) => l.id));
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0 });
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
   // 同一支影片（同一個網址）給同一個編號：「縮圖」分頁的區塊總時間，同一支影片重疊的時間段只算一次（杜杜龍 2026-12-10）。只給編號，不給影片網址。
   const mediaKeyOf = new Map<string, number>();
   {
@@ -618,7 +619,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
       ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
-      ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}), // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
+      ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}),
+      ...(l.kind !== "section" && linkOf.get(l.id)?.media ? { fileMedia: linkOf.get(l.id)!.media } : {}), // 附件裡的影片／音檔（杜杜龍 2026-12-12）：點了在上方封面處直接播放 // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
       ...(l.kind !== "section" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
       // 影片來源只給管理員（編輯用）；學員一律透過 playback API 取得授權後的播放資訊。
       ...(admin ? { media: { type: l.media_type, ref: l.media_ref } } : {}),

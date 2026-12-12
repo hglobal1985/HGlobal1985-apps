@@ -386,6 +386,8 @@ export type Lesson = {
   iconType?: AttachmentType;
   /** 上傳檔案的大小（位元組；外部連結沒有）。畫面用 `sizeText` 統一顯示成 MB 小數一位（杜杜龍 2026-12-07）。 */
   fileBytes?: number;
+  /** 上傳的檔案是影片或音檔（杜杜龍 2026-12-12）：畫面左側換成播放三角形／音符，點了在上方封面處直接播放，右側另有下載鈕。 */
+  fileMedia?: "video" | "audio";
   linkUrl?: string;
   /** 只有管理員會拿到（編輯影片來源用）。 */
   media?: { type: MediaType; ref: string | null };

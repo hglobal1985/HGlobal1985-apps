@@ -225,7 +225,8 @@ export type AttachmentType =
  * 章節附件教材：上傳檔案（kind=file，url 為 1 小時內有效的簽名下載網址）或外部網址（kind=link，url 為原網址）。
  * name 是管理員自訂的顯示標題；url 只給已開通學員與管理員。
  */
-export type Attachment = { id: string; name: string; kind: "file" | "link"; type: AttachmentType; size: number; url?: string };
+/** media：上傳的檔案是影片或音檔（杜杜龍 2026-12-12，點了在上方封面處直接播放）。 */
+export type Attachment = { id: string; name: string; kind: "file" | "link"; type: AttachmentType; size: number; url?: string; media?: "video" | "audio" };
 
 /** 刪除課程前的影響統計（有報名紀錄時，畫面要求輸入 YES 才能刪除）。 */
 export type CourseDeleteImpact = { title: string; registrations: number; pending: number; opened: number; students: number; comments: number; paidTwd: number };
