@@ -354,7 +354,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(me.bindRequests.length, 1);
   assert.equal(me.bindRequests[0]!.chat, "line");
   assert.equal((await call("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: student, body: { accept: true } })).status, 404, "別人不能幫我按是我");
-  const ok1 = await call<Mine & { bindRequests: { id: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: true } });
+  const ok1 = await call<Mine & { bindRequests: { id: string; chat: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: true } });
   assert.equal(ok1.status, 200, JSON.stringify(ok1.data));
   me = ok1.data;
   assert.equal(me.lines.length, 1, "按「是我」就綁定");
@@ -362,8 +362,8 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   await hook([msg("U9", "m23", { type: "text", text: "TW9475831" })]);
   assert.match(replies.at(-1)!, /已經綁定好了/);
   await hook([msg("U8", "m24", { type: "text", text: "tw9475831" })]);
-  me = (await call<Mine & { bindRequests: { id: string }[] }>("GET", "/locker/mine", { token: president })).data;
-  me = (await call<Mine & { bindRequests: { id: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: false } })).data;
+  me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("GET", "/locker/mine", { token: president })).data;
+  me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: false } })).data;
   assert.equal(me.lines.length, 1, "按「不是我」不綁定");
   assert.equal(me.bindRequests.length, 0, "申請刪掉");
   await hook([msg("U8", "m25", { type: "text", text: "TW1234567-2" })]);
