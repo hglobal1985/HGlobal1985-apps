@@ -5,7 +5,7 @@
  * - **只用「回覆訊息」（reply）**：回覆訊息不算在官方帳號每月的訊息則數裡；絕不使用會扣額度的主動推播（push／multicast／broadcast）。
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
-import { extractUrls, LOCKER_NAME } from "./contract.ts";
+import { extractUrls, isLockerAudio, LOCKER_NAME } from "./contract.ts";
 import { addLockerFile, addLockerLink, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
@@ -70,7 +70,7 @@ async function bindCodeFor(env: Env, db: D1Database, userId: string): Promise<{ 
 export const bindLink = (origin: string, code: string) => `${origin}/line-bind?c=${code}&openExternalBrowser=1`;
 
 /** 一次傳很多張時只回一則：同一個人 60 秒內回過就不再回。 */
-const REPLY_GAP_MS = 60_000;
+const REPLY_GAP_MS = 10_000;
 const recently = (at: string | null) => !!at && Date.now() - Date.parse(at) < REPLY_GAP_MS;
 
 /** 會員的本名（會員中心的真實姓名；讀不到就用他自己儲存櫃的名稱，那也是本名）。 */
@@ -83,18 +83,53 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let batchQuietMs = 2500;
 export const setLineBatchQuiet = (ms: number) => void (batchQuietMs = ms);
 
-type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string };
-const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["檔案", "個"], file: ["檔案", "個"] };
+/**
+ * 背景處理的時間上限（杜杜龍 2026-12-12）：Cloudflare 回完 200 之後，背景工作大約只有 30 秒；回覆一定要在這之前送出。
+ * 先處理最多 WORK_WAIT_MS，整批最多等到收到後 REPLY_BY_MS 就回報（還沒存完的寫「處理中」，排程會接手）。
+ */
+const WORK_WAIT_MS = 12_000;
+const REPLY_BY_MS = 18_000;
+/** 超過這個大小的檔案不在收到當下處理（30 秒內存不完），直接交給每 10 分鐘的排程，先回覆「已收到、處理中」。 */
+const BIG_FILE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * 錯誤代碼（杜杜龍 2026-12-12：卡在哪裡要給代碼，讓用戶複製給管理員）。收件匣的 error 欄存成「E03|原因」，
+ * 回覆時顯示成 LK-E03-訊息編號後 6 碼（管理員用後 6 碼在 line_inbox 找得到那一則）。
+ */
+export const LINE_ERROR_CODES: Record<string, string> = {
+  E01: "沒有可以存放的儲存櫃（資格不符或協作權限已取消）",
+  E02: "LINE 已經不保留這個檔案",
+  E03: "檔案超過單檔上限",
+  E04: "儲存櫃空間已滿",
+  E05: "向 LINE 讀取檔案失敗或逾時（系統會自動再試）",
+  E06: "這種訊息不支援",
+  E08: "網址格式不正確",
+  E09: "存檔時發生錯誤",
+  E99: "沒有預期到的錯誤",
+};
+const coded = (code: string, msg: string) => `${code}|${msg}`;
+const splitCode = (error: string): { code: string; msg: string } => {
+  const m = /^(E\d\d)\|/.exec(error);
+  return m ? { code: m[1]!, msg: error.slice(4) } : { code: "", msg: error };
+};
+export const lineErrorTag = (code: string, messageId = "") => `LK-${code || "E99"}${messageId ? `-${messageId.slice(-6)}` : ""}`;
+
+type BatchRow = { kind: string; status: string; error: string; file_name: string; text: string; message_id?: string };
+const UNIT: Record<string, [string, string]> = { image: ["照片", "張"], video: ["影片", "支"], text: ["連結", "則"], audio: ["音檔", "個"], file: ["檔案", "個"] };
 /** 一批訊息的處理結果寫成一則回覆：只有一則時寫得具體；多則時依結果分行統計（存好／重複／失敗／還在處理）。 */
 export function batchReplyText(rows: BatchRow[], where: string, link: string): string {
-  const whatOf = (r: BatchRow) => (r.kind === "image" ? "照片" : r.kind === "video" ? "影片" : r.kind === "text" ? (extractUrls(r.text).length ? `${extractUrls(r.text).length} 個連結` : "文字") : r.file_name ? `檔案「${r.file_name.slice(0, 40)}」` : "檔案");
+  const whatOf = (r: BatchRow) => (r.kind === "image" ? "照片" : r.kind === "video" ? "影片" : r.kind === "text" ? (extractUrls(r.text).length ? `${extractUrls(r.text).length} 個連結` : "文字") : r.file_name ? `${isLockerAudio({ kind: "file", mime: "", name: r.file_name }) ? "音檔" : "檔案"}「${r.file_name.slice(0, 40)}」` : r.kind === "audio" ? "音檔" : "檔案");
   if (rows.length === 1) {
     const r = rows[0]!;
     const what = whatOf(r);
     if (r.status === "done") return `✅ ${what}已存進${where}。${r.error ? `\n${r.error}` : ""}\n${link}`;
     if (r.status === "skip" && r.error.startsWith("dup:")) return `ℹ️ ${r.error.slice(4)}`;
-    if (r.status === "skip" || r.status === "fail") return `⚠️ ${what}沒有存成功：${r.error || "請再傳一次"}`;
-    return `⏳ 已收到${what}，檔案比較大，正在存進${where}，請稍後到儲存櫃查看。\n${link}`;
+    if (r.status === "skip" || r.status === "fail") {
+      const e = splitCode(r.error);
+      return `⚠️ ${what}沒有存成功：${e.msg || "請再傳一次"}\n錯誤代碼：${lineErrorTag(e.code, r.message_id)}（可複製給管理員）`;
+    }
+    const e = splitCode(r.error);
+    return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再試" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成，請稍後到儲存櫃查看。${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}（一直沒出現時可複製給管理員）` : ""}\n${link}`;
   }
   const count = (list: BatchRow[]) => {
     const n = new Map<string, number>();
@@ -112,8 +147,11 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
   if (done.length) lines.push(`✅ ${count(done)}已存進${where}。`);
   for (const n of [...new Set(done.map((r) => r.error).filter((e) => e.startsWith("提醒：")))].slice(0, 4)) lines.push(n);
   if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
-  if (bad.length) lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => r.error || "請再傳一次"))].slice(0, 3).join("；")}`);
-  if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，稍後會自動存好。`);
+  if (bad.length) {
+    lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => splitCode(r.error).msg || "請再傳一次"))].slice(0, 3).join("；")}`);
+    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}（可複製給管理員）`);
+  }
+  if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，大約 10 分鐘內會自動存好。`);
   if (done.length || wait.length) lines.push(link);
   return lines.join("\n");
 }
@@ -144,7 +182,11 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       if (ev.type !== "message" || !ev.message?.id) continue;
       const m = ev.message;
       const kind = m.type ?? "";
-      if (!["image", "video", "audio", "file", "text"].includes(kind)) continue; // 貼圖、位置等不收
+      if (!["image", "video", "audio", "file", "text"].includes(kind)) {
+        // 貼圖、位置等不收；但一定要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
+        await reply(env, ev.replyToken, `這種訊息（${kind === "sticker" ? "貼圖" : kind === "location" ? "位置" : kind || "未知類型"}）不會存進「${LOCKER_NAME}」。可以存的有：照片、影片、音檔、檔案、網址、文字。\n代碼：${lineErrorTag("E06", m.id)}`);
+        continue;
+      }
       const text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
       // 綁定碼（第二種綁定方式）：會員在行動大學產生的 6 位數字，傳到這裡就綁定（已綁別人的 LINE 帳號＝換成這位會員）。
       const pair = kind === "text" ? /^\s*(\d{6})\s*$/.exec(text)?.[1] : undefined;
@@ -189,8 +231,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       }
       const dest = await destinationOf(env, db, bind);
       if (!dest.owner) {
-        await db.prepare("UPDATE line_inbox SET status = 'skip', replied = 1, error = ? WHERE message_id = ?").bind(dest.reason, m.id).run();
-        await say(dest.reason);
+        await db.prepare("UPDATE line_inbox SET status = 'skip', replied = 1, error = ? WHERE message_id = ?").bind(coded("E01", dest.reason), m.id).run();
+        await say(`${dest.reason}\n代碼：${lineErrorTag("E01", m.id)}（可複製給管理員）`);
         continue;
       }
       // 先處理這一則、再回覆結果（杜杜龍 2026-12-11：重複的檔案要告知不存）。
@@ -204,17 +246,20 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       const started = Date.now();
       jobs.push(
         (async () => {
-          const work = processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 120 });
+          // 大檔（已知大小超過 25MB）不在這裡處理：背景只有約 30 秒存不完，交給排程，這裡先回「已收到、處理中」。
+          const big = (Number(m.fileSize) || 0) > BIG_FILE_BYTES;
+          const work = big ? Promise.resolve({ done: 0, failed: 0 }) : processLineInbox(env, db, { userId, messageId: msgId, budgetSec: 20 });
           let timer: ReturnType<typeof setTimeout> | undefined;
-          await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 40_000)))]);
+          await Promise.race([work.then(() => true, () => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), WORK_WAIT_MS)))]);
           clearTimeout(timer);
           await sleep(batchQuietMs);
           const later = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ?1 AND replied = 0 AND rowid > (SELECT rowid FROM line_inbox WHERE message_id = ?2) LIMIT 1").bind(userId, msgId).first();
           if (!later) {
             // 我是這一批的最後一則：等其他則處理完（最多等到收到後 45 秒），再一次回報。很久以前留下來的（超過 10 分鐘）不算這一批。
             await db.prepare("UPDATE line_inbox SET replied = 1 WHERE line_user_id = ? AND replied = 0 AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").bind(userId).run();
-            while (Date.now() - started < 45_000) {
-              const busy = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ? AND replied = 0 AND status IN ('pending', 'work') LIMIT 1").bind(userId).first();
+            while (Date.now() - started < REPLY_BY_MS) {
+              // 只等「正在存」的；還沒開始的大檔（交給排程）不用等。
+              const busy = await db.prepare("SELECT 1 AS x FROM line_inbox WHERE line_user_id = ? AND replied = 0 AND (status = 'work' OR (status = 'pending' AND tries = 0 AND file_size <= ?)) LIMIT 1").bind(userId, BIG_FILE_BYTES).first();
               if (!busy) break;
               await sleep(Math.max(batchQuietMs / 2, 50));
             }
@@ -228,11 +273,13 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
-          await reply(env, ev.replyToken, "⚠️ 處理時發生錯誤，請稍後再傳一次。").catch(() => undefined);
+          await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", msgId)}（可複製給管理員）`).catch(() => undefined);
         }),
       );
     } catch (e) {
+      // 連這裡都出錯也要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
       console.error("line event", e instanceof Error ? e.message : "error");
+      await reply(env, ev.replyToken, `⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：${lineErrorTag("E99", ev.message?.id)}（可複製給管理員）`).catch(() => undefined);
     }
   }
   for (const u of kick) jobs.push(processLineInbox(env, db, { userId: u, budgetSec: 25 }).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")));
@@ -281,7 +328,7 @@ const doneWith = (note: string) => (note ? `done:${note}` : "done");
 /** 把收件匣裡一則訊息存進儲存櫃。成功回 "done"；暫時拿不到（LINE 還在轉檔、連線失敗）丟出例外讓排程重試；確定不能存回 "skip:原因"。 */
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
-  if (!dest.owner) return `skip:${dest.reason}`;
+  if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
@@ -310,7 +357,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   }
   const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
   if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
-  if (res.status === 404 || res.status === 410) return "skip:LINE 已經不保留這個檔案了，請重新傳一次";
+  if (res.status === 404 || res.status === 410) return `skip:${coded("E02", "LINE 已經不保留這個檔案了，請重新傳一次")}`;
   if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
   const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
   const size = Number(res.headers.get("content-length")) || row.file_size || 0;
@@ -344,7 +391,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   const until = Date.now() + (opts.budgetSec ?? 120) * 1000;
   let done = 0;
   let failed = 0;
-  await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-15 minutes')").run();
+  await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
   while (Date.now() < until) {
     const row = await db
       .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
@@ -373,8 +420,8 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
       const msg = e instanceof Error ? e.message : "error";
       // 空間滿了、檔案太大：再試也一樣，直接標成失敗；其他（連線、LINE 還在轉檔）留給排程再試。
       if (e instanceof LockerError && e.code === "duplicate") await mark("skip", `dup:${msg}`);
-      else if (e instanceof LockerError) await mark("fail", msg);
-      else await mark(row.tries + 1 >= 6 ? "fail" : "pending", msg);
+      else if (e instanceof LockerError) await mark("fail", coded(e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09", msg));
+      else await mark(row.tries + 1 >= 6 ? "fail" : "pending", coded("E05", msg));
       failed++;
       if (!(e instanceof LockerError)) console.error("line store", msg);
       if (opts.userId && !(e instanceof LockerError)) break; // 背景這一輪先停，交給排程

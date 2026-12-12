@@ -100,11 +100,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return fail(400, "invalid_request", "內容格式不正確");
       }
       const events = Array.isArray(body.events) ? (body.events as Parameters<typeof handleLineEvents>[3]) : [];
-      const jobs = await handleLineEvents(ctx.env, ctx.db, ctx.url.origin, events.slice(0, 100));
-      for (const j of jobs) {
-        if (ctx.defer) ctx.defer(j);
-        else await j;
-      }
+      // 一定要「立刻」回 200，所有處理都放到背景（杜杜龍 2026-12-12 回報傳音檔已讀不回）：
+      // 原本先查會員資料再回 200，超過一秒多 LINE 就斷線，整個處理被取消，結果沒存也沒回覆。
+      const all = handleLineEvents(ctx.env, ctx.db, ctx.url.origin, events.slice(0, 100)).then((jobs) => Promise.all(jobs));
+      if (ctx.defer) ctx.defer(all.catch((e) => console.error("line webhook", e instanceof Error ? e.message : "error")));
+      else await all;
       return { ok: true };
     },
   ],
