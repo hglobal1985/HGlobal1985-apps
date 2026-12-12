@@ -267,7 +267,7 @@ export async function ranks(db: D1Database): Promise<Map<string, Rank>> {
   return new Map(results.map((r) => [r.code, { code: r.code, name: r.name, order: r.sort_order }]));
 }
 
-export const ROLE_TITLES: Record<string, string> = { founder: "創辦人", super_admin: "超級管理員", secretary: "總部秘書", president: "會長", sound: "音控", course: "課務", reviewer: "審核員" };
+export const ROLE_TITLES: Record<string, string> = { founder: "寰宇創辦人", super_admin: "超級管理員", secretary: "總部秘書", president: "會長", sound: "音控", course: "課務", reviewer: "審核員" };
 /** 對外顯示的獎銜：會員中心獎銜為「無」（或沒填）時顯示「安麗寶寶」；其餘用獎銜階梯的名稱。 */
 export function rankLabelOf(v: string | null, rankMap: Map<string, Rank>): string {
   if (!v || v === "none" || v === "無") return "安麗寶寶";

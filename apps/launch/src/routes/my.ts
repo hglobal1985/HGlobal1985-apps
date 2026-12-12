@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：我的：會員資料、我的清單、我的書櫃、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+import { withFounderTitle } from "../core/founder.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
@@ -175,7 +176,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     const [found, card, viewer, jobTitle] = await Promise.all([lookupSharerRank(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null), s ? lookupMemberCard(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => null) : null, s?.kind === "central" ? viewerBadgeLookup(s.token, s.sub).catch(() => null) : null, lookupSharerTitles(ctx.env.CENTRAL_SERVICE_SECRET, view.ownerSub).catch(() => "")]);
     const r = restyleRank(found, viewer);
     const sharer = r ? { rankLabel: r.rankLabel, rankBadge: r.rankBadge, rankBadgeArt: r.rankBadgeArt } : null; // 獎銜代碼只在伺服器內對照用，不回給畫面
-    return { ...view, sharer, card, jobTitle, ...(sharer || !ctx.session?.roles.includes("super_admin") ? {} : { sharerError: lastSharerError }) };
+    return { ...view, sharer, card, jobTitle: await withFounderTitle(ctx.db, view.ownerSub, jobTitle), ...(sharer || !ctx.session?.roles.includes("super_admin") ? {} : { sharerError: lastSharerError }) };
   })],
   // 把別人的清單複製成自己的新清單（額度不夠會提示要完成哪個成就）。
   ["POST", /^\/my-lists\/view\/([\w-]{2,40})\/([\w-]{3,30})\/copy$/, (ctx, [number, slug]) => listGuard(async () => {

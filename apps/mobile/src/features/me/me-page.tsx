@@ -101,7 +101,8 @@ export function MePage() {
       <View style={styles.head}>
         <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
         <View style={styles.pills}>
-          {member.titles.length ? member.titles.map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
+          {/* 「寰宇創辦人」放在資訊卡的職稱行（和別人看到的位置一樣），這裡不重複顯示。 */}
+          {member.titles.some((t) => t !== "寰宇創辦人") ? member.titles.filter((t) => t !== "寰宇創辦人").map((t) => <Pill key={t} label={t} />) : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
           {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
