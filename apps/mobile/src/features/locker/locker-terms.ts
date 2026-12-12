@@ -28,7 +28,7 @@ export function lockerTerms(x: LockerTermsCtx): LockerTerm[] {
     },
     {
       icon: "🔗",
-      title: "加入「我的清單」＝對外公開",
+      title: "加入清單＝對外公開",
       points: ["拿到清單連結的人都看得到", "訪客不必登入也看得到", "加入前請確認適合分享"],
     },
     {

@@ -34,7 +34,7 @@ const origin = () => (Platform.OS === "web" && typeof window !== "undefined" ? w
 
 /** 單一檔案的選單：開啟、分享連結、加入清單、下載；有編輯權的人另外有重新命名、搬資料夾、刪除。 */
 /** 使用規則的內容（第一次使用的卡片、驚嘆號面板共用）：條文跟著後台目前的門檻與容量分級。 */
-export function LockerTermsText() {
+export function LockerTermsText({ compact = false }: { /** 第一次使用的規則卡：標題列縮緊，五條一頁看完。 */ compact?: boolean } = {}) {
   const { c } = useTheme();
   const { config } = useUiConfig();
   const ranks = useApi<Rank[]>("/ranks");
@@ -44,14 +44,14 @@ export function LockerTermsText() {
   const [open, setOpen] = useState<string | null>(null);
   // 只顯示標題（圖示＋標題），點一下展開條列內文，同時只展開一條（杜杜龍 2026-12-12）。
   return (
-    <View style={{ gap: space.sm }}>
+    <View style={{ gap: compact ? 6 : space.sm }}>
       {lockerTerms({ minRank: nameOf(config.app.lockerMinRank), tiers }).map((t) => {
         const on = open === t.title;
         return (
           <View key={t.title} style={{ borderWidth: 1, borderColor: on ? c.accent : c.border, borderRadius: 12, overflow: "hidden" }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : t.title)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, paddingHorizontal: space.md, backgroundColor: on ? c.accentSoft : c.surface }}>
-              <AppText style={{ fontSize: 22 }}>{t.icon}</AppText>
-              <AppText variant="callout" style={{ flex: 1, fontWeight: "800" }}>{t.title}</AppText>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : t.title)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: compact ? 44 : 52, paddingHorizontal: space.md, backgroundColor: on ? c.accentSoft : c.surface }}>
+              <AppText style={{ fontSize: compact ? 18 : 22 }}>{t.icon}</AppText>
+              <AppText variant="callout" numberOfLines={1} style={{ flex: 1, fontWeight: "800" }}>{t.title}</AppText>
               <Icon name={on ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
             </Pressable>
             {on ? (
