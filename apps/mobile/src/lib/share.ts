@@ -84,13 +84,12 @@ export async function shareLink(title: string, url: string, parts?: ShareParts):
 export const courseShareParts = (course: { series?: string | null; title: string }): ShareParts => [shareSeries(course.series), course.title];
 
 type ShareLesson = { id: string; position: number; section?: boolean; title: string };
-/** 教材所在的區塊名稱：往前找最近的一個區塊（section，名稱空白就沒有）。 */
+/** 教材所在的區塊名稱：照清單排列往前找最近的一個區塊（section；名稱空白就沒有）。
+ *  不能用 position 比大小：區塊的 position 在課程資料裡是 0（杜杜龍 2026-12-12 回報台中場的教材被寫成台北場2）。 */
 export function blockTitleOf(lessons: ShareLesson[], lessonId: string): string {
-  const me = lessons.find((l) => l.id === lessonId);
-  if (!me) return "";
-  let title = "";
-  for (const l of lessons) if (l.section && l.position < me.position) title = l.title;
-  return title;
+  const i = lessons.findIndex((l) => l.id === lessonId);
+  for (let j = i - 1; j >= 0; j--) if (lessons[j]!.section) return lessons[j]!.title;
+  return "";
 }
 
 /** 教材分享的名稱段落：系列 - 課程 - 區塊 - 教材。 */
