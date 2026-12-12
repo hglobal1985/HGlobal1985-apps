@@ -155,6 +155,11 @@ export async function hasCentralSession(): Promise<boolean> {
   return !!(access || (await storage.get(REFRESH_KEY)));
 }
 
+/** 會員中心明確拒絕憑證（不是連線或伺服器問題）。 */
+function isAuthRejection(e: unknown): boolean {
+  return e instanceof CentralError && (e.status === 400 || e.status === 401 || e.status === 403);
+}
+
 export async function refresh(): Promise<boolean> {
   if (inflight) return inflight;
   const stale = access;
@@ -172,8 +177,10 @@ export async function refresh(): Promise<boolean> {
       await remember(await central<TokenPair>("/v1/auth/refresh", "POST", { refresh_token: rt }));
       return true;
     } catch (e) {
-      // 網路問題時保留登入；其他錯誤（含 refresh_reused、過期）清除，下次開頁面會向會員中心做共用登入檢查，會員中心還登入著就自動登回來。
-      if (!(e instanceof CentralError && e.status === 0)) {
+      // 只有會員中心「明確拒絕」這張長期憑證（400／401／403：作廢、過期、被盜用偵測）才清除登入；網路問題、會員中心忙碌或更新中
+      // （408、429、5xx）一律保留登入，下次再換（杜杜龍 2026-12-12 永久指示：登入後不論任何情況都維持登入，除非手動登出）。
+      // 清除後下次開頁面會向會員中心做共用登入檢查，會員中心還登入著就自動登回來。
+      if (isAuthRejection(e)) {
         await clearCentral();
         forgetSsoCheck();
       }

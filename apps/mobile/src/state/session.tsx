@@ -102,6 +102,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let first = demo || hasCentral ? await fetchMember() : null;
       // 保存的短期憑證被伺服器拒絕（伺服器回「未登入」而不是錯誤）：用長期憑證換一張新的再問一次，不要讓使用者看起來被登出（2026-11-21）。
       if (hasCentral && first === null && (await refreshCentral())) first = await fetchMember();
+      // 換不到新憑證、但長期憑證還保留著（會員中心忙碌、剛部署更新，不是被拒絕）：當成連不上，先維持上次的會員畫面（杜杜龍 2026-12-12 永久指示）。
+      if (hasCentral && first === null && (await hasCentralSession())) first = "offline";
       // 只有伺服器明確回覆「未登入」才清除；連線失敗時保留登入，下次再試。
       if (demo && first === null) await saveToken(null);
       // 連不上伺服器（不是「未登入」）：先維持上次的會員畫面，不要讓人看起來被登出。
@@ -130,7 +132,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const lastFetch = useRef(Date.now());
   const reloadMember = useCallback(async () => {
     lastFetch.current = Date.now();
-    setMember(known(await fetchMember()));
+    const m = await fetchMember();
+    // 連不上伺服器（更新中、網路不穩）：保留目前的登入畫面，不要讓人看起來被登出（杜杜龍 2026-12-12 永久指示）。
+    if (m === "offline") return invalidate();
+    setMember(m);
     invalidate();
   }, [invalidate]);
   const memberSub = member?.sub;

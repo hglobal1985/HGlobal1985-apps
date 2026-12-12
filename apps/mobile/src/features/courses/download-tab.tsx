@@ -12,7 +12,7 @@ import { ExtraRow } from "./extra-icons";
  * 「附件」分類標籤【共用模組】（原名「下載」→2026-12-08「檔案」→2026-12-10「附件」，杜杜龍全站改名；2026-11-26 全站設定）：課程卡、清單卡、系列頁展開內容、至尊模式課程頁都用這一份。
  * 規則：只要這張卡有「影片以外」的教材——上傳的檔案或外部連結（PDF、PPT、Word、Excel、圖片、Google 雲端硬碟／文件／簡報、Canva、Notion、一般網頁…）——
  * 或有任何教材帶了附件（編輯教材的「附件」欄，杜杜龍 2026-12-10），就多一個「附件」標籤，把這些同步列在裡面；一個都沒有就不出現。YouTube／Vimeo 連結算影片，不算。
- * 這些教材在「列表」「縮圖」照樣原地顯示（杜杜龍 2026-12-10 取消原本「只放在附件分頁」的隱藏）。
+ * 這些教材**只顯示在「附件」分頁**，「列表」「縮圖」不再出現（杜杜龍 2026-12-12 恢復：附件只會顯示在附件的分類頁；用 `withoutDownloads`，管理者編輯模式照常看到全部）。
  * 要改「什麼算附件」只改 `isDownloadItem`／`hasExtras`；要改標籤名稱只改 `VIEW_TAB_LABEL`。
  */
 /**
@@ -36,6 +36,11 @@ export function hasAmwayTab(course: CourseDetail): boolean {
 export const isFileItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && (!!l.openNew || (!!l.linkType && l.linkType !== "youtube" && l.linkType !== "vimeo"));
 /** 勾了「開新視窗下載」的教材（杜杜龍 2026-12-06；以前是「影片以外的連結或檔案」，沒設定過的舊教材照舊規則自動勾選）：不是區塊標題、不是「完整版影片」。 */
 export const isDownloadItem = (l: Lesson): boolean => !!l.material && !l.section && !l.full && !!l.openNew && l.linkType !== "amway_learn"; // 勾了「開新視窗下載」的教材（沒設定過的，影片以外的檔案／連結由伺服器視為已勾選）
+
+/** 「列表」「縮圖」等其他檢視用：拿掉「附件」分頁裡的教材（杜杜龍 2026-12-12：附件只會顯示在附件的分類頁）。 */
+export function withoutDownloads(course: CourseDetail): CourseDetail {
+  return course.lessons.some(isDownloadItem) ? { ...course, lessons: course.lessons.filter((l) => !isDownloadItem(l)) } : course;
+}
 
 /** 帶了附件的教材（杜杜龍 2026-12-10，lesson_extras）：附件同步列在「附件」分類，教材本身仍在原位。 */
 export const hasExtras = (l: Lesson): boolean => !l.section && !!l.extras?.length;

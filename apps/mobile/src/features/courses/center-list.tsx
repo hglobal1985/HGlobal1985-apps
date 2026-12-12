@@ -115,7 +115,7 @@ export function withAmwayTab<K extends string>(opts: { key: K; label: string }[]
  * 中心頁、系列頁的「列表」與「附件」分頁【共用模組】（杜杜龍 2026-11-21 更正；2026-12-08 加「檔案」；2026-12-10 改名「附件」）：
  * 列出這批卡片裡的「每一個教材」（章節與其他教材，不只是課程本身），列的樣子用全站清單列模組（`CompactRow`）：
  * 類型圖示、第一行教材名稱、第二行「日期 分享者 獎銜」。每組上方是「區塊名稱（沒有區塊就用卡片名稱）＋數量」。
- * - only="list"（預設）：全部教材（非影片教材也原地顯示，杜杜龍 2026-12-10）；點一列進該課程（章節直接開始播放）。
+ * - only="list"（預設）：教材但不含附件教材（附件只在「附件」分頁，杜杜龍 2026-12-12）；點一列進該課程（章節直接開始播放）。
  * - only="files"：只列勾了「開新視窗下載」的檔案／連結，以及帶了附件的教材；點一列進該卡片並標出那一列（和列表點檔案同一套 share-mark）。
  */
 export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: string[]; /** amway＝只列安麗行動大學的連結（杜杜龍 2026-12-11）。 */ only?: "list" | "files" | "amway" }) {
@@ -124,7 +124,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
   if (loading && !data) return <LoadingLadybug />;
   const amway = only === "amway";
   const files = only === "files" || amway; // 安麗行動大學分頁的排法與點按方式和「附件」相同
-  const items = (data?.items ?? []).filter((m) => (amway ? !!m.amway : !files || isFileEntry(m)));
+  const items = (data?.items ?? []).filter((m) => (amway ? !!m.amway : files ? isFileEntry(m) : !m.download));
   if (!items.length) return null;
   // 依「區塊名稱（沒有區塊就用課程名稱）」分組，每組上方一條標題列＋教材數；組與組之間依該組最新的日期由新到舊。
   const groups = new Map<string, { title: string; courseId: string; blockId: string | null; items: CenterMaterial[]; latest: string }>();

@@ -32,7 +32,7 @@ import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
-import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasExtras, hasFileTab, isAmwayItem, isFileItem, VIEW_TAB_LABEL } from "@/features/courses/download-tab";
+import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasExtras, hasFileTab, isAmwayItem, isDownloadItem, isFileItem, VIEW_TAB_LABEL, withoutDownloads } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
 import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
@@ -263,6 +263,22 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
     }
   }, [playerTrack]);
   useEffect(() => () => setStayMini(false), []);
+  // 分享網址標的是附件教材（mark）：附件只在「附件」分頁，一進來就切到那裡才標得到、捲得到（杜杜龍 2026-12-12）。
+  const markOpened = useRef(false);
+  useEffect(() => {
+    if (markOpened.current || !course || !mark || editing) return;
+    markOpened.current = true;
+    const t = course.lessons.find((l) => l.id === mark);
+    if (t && isDownloadItem(t)) setListLayout("download");
+  }, [course, mark, editing]);
+  // 整張卡的教材全是附件（列表、縮圖會是空的）：一進來直接開「附件」分頁（杜杜龍 2026-12-12）。
+  const allFilesOpened = useRef(false);
+  useEffect(() => {
+    if (allFilesOpened.current || !course || editing || album) return;
+    allFilesOpened.current = true;
+    const mats = course.lessons.filter((l) => l.material && !l.section);
+    if (mats.length && mats.every(isDownloadItem) && !course.lessons.some((l) => !l.material)) setListLayout((v) => (v === "detail" ? "download" : v));
+  }, [course, editing, album]);
   // 留言板：正在播放（或暫停）的這一堂，留言時自動附上（杜杜龍 2026-12-10）。
   const nowLesson = nowPlayingId ? course?.lessons.find((l) => l.id === nowPlayingId) : undefined;
   // 留言附上的影片按「前往」：切回「列表」（相簿、附件分頁沒有那一列）、展開它所在的區塊，重畫教材清單讓展開狀態照新的來，再捲過去高光。
@@ -278,7 +294,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
       foldTrack.current = { ...foldTrack.current, [b]: true };
       if (foldInit.current) foldInit.current = { ...foldInit.current, [b]: true };
     }
-    if (listLayout === "album" || listLayout === "download" || listLayout === "amway") pickLayout("detail");
+    // 附件教材只在「附件」分頁（杜杜龍 2026-12-12）：要前往的是附件就切到「附件」，其他切回「列表」。
+    const toFile = !editing && isDownloadItem(target);
+    if (toFile) listLayout !== "download" && pickLayout("download");
+    else if (listLayout === "album" || listLayout === "download" || listLayout === "amway") pickLayout("detail");
     setJump((j) => ({ id: lid, block: b, n: (j?.n ?? 0) + 1 }));
   };
   // 課程介紹頁需登入：未登入導向登入，完成後回到這一頁。「完全公開」的課程例外，訪客直接看得到。
@@ -381,8 +400,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const mergeFull = showChapters && fullLessons.length > 0;
   const matView: CourseDetail = mergeFull ? { ...blockView, lessons: blockView.lessons.filter((l) => !l.full) } : blockView;
   const materialItems = matView.lessons.filter((l) => l.material && !l.section);
-  // 非影片教材在「列表」「縮圖」照樣原地顯示，同時同步列在「附件」分類（杜杜龍 2026-12-10 取消原本的隱藏）。
-  const listView = matView;
+  // 附件只會顯示在「附件」分類頁（杜杜龍 2026-12-12，取消 12-10 的原地顯示）：瀏覽時「列表」「縮圖」拿掉附件教材；編輯模式照常全部顯示。
+  const listView = editing ? matView : withoutDownloads(matView);
   // 「附件」分頁的範圍：區塊裡的教材，加上套裝課程第一個區塊前面的章節（章節的附件也要列進來）。
   const fileView: CourseDetail = pkgBlocks && lessons.length ? { ...blockView, lessons: [...lessons, ...blockView.lessons] } : blockView;
   const hasDownload = hasFileTab(fileView); // 有影片以外的檔案／連結，或有教材帶了附件，才顯示「附件」標籤
@@ -398,7 +417,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
   const viewTabs = [{ key: "detail" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasDownload || editing ? [DOWNLOAD_TAB] : []), ...(hasAmway ? [AMWAY_TAB] : []), ...(albumTotal(course) ? [{ key: "album" as const, label: "相簿" }] : [])];
   // 有章節的課程切到「縮圖」：章節（含併進來的完整版影片）也改成縮圖列，和教材同一套（ChapterList 只負責列表樣式）。
   const chapterThumb = showTabs && showChapters && curLayout === "thumb";
-  const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...blockView.lessons.filter((l) => l.material)] };
+  const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...(editing ? blockView : withoutDownloads(blockView)).lessons.filter((l) => l.material)] };
   // 切換瀏覽／編輯／預覽（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts），瀏覽時展開的區塊到編輯模式照樣展開（反過來也一樣）。
   const switchMode = (next: Mode) => {
     if (next === mode) return;
@@ -825,7 +844,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
           </View>
         )}
         {/* 列表／縮圖沒有東西可顯示就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
-        {showTabs && (chapterThumb || curLayout === "download" || curLayout === "amway" || curLayout === "album" || listView.lessons.some((l) => l.material)) ? (
+        {showTabs && (chapterThumb || curLayout === "download" || curLayout === "amway" || curLayout === "album" || hasDownload || listView.lessons.some((l) => l.material)) ? (
           <Section title="">
             <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
               {curLayout === "amway" && hasAmway ? (

@@ -19,8 +19,15 @@ export const looksLikeJwt = (token: string) => /^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+\
 
 /**
  * 建立一個 Access Token 驗證器（每個 App 一個）。getFetch 每次呼叫時才取，方便測試替換網路請求。
- * 回傳 verify（成功回 sub，失敗回 null；遇到不認得的 kid 會重新抓 JWKS）與 reset（清掉公鑰快取）。
+ * 回傳 verify（成功回 sub，憑證無效回 null；遇到不認得的 kid 會重新抓 JWKS；公鑰暫時抓不到時用舊公鑰，連舊的都沒有就丟出 KeysUnavailable）與 reset（清掉公鑰快取）。
  */
+/** 會員中心公鑰暫時抓不到（不是憑證無效）：verify 會丟出這個錯誤，呼叫端不可把它當成「未登入」。 */
+export class KeysUnavailable extends Error {
+  constructor() {
+    super("jwks_unavailable");
+  }
+}
+
 export function createTokenVerifier(central: string, appId: string, getFetch: () => Fetch) {
   const keys = new Map<string, { key: CryptoKey; until: number }>();
   let loading: Promise<void> | null = null;
@@ -66,8 +73,17 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
       if (header.alg !== "RS256" || header.typ !== "at+jwt" || !header.kid) return null;
       let entry = keys.get(header.kid);
       if (!entry || entry.until <= Date.now()) {
-        await loadKeys();
-        entry = keys.get(header.kid);
+        const stale = entry;
+        try {
+          await loadKeys();
+          entry = keys.get(header.kid);
+        } catch {
+          // 會員中心的公鑰暫時抓不到（剛部署更新、會員中心忙碌或斷線）：絕不能把已登入的人當成「沒登入」（杜杜龍 2026-12-12 永久指示：
+          // 登入後不論任何情況都維持登入，除非手動登出）。有舊公鑰就繼續用舊的驗證；連舊的都沒有就丟出「暫時無法驗證」，
+          // 讓請求變成伺服器錯誤（前台當成連不上、保留登入），而不是回「未登入」。
+          if (stale) entry = stale;
+          else throw new KeysUnavailable();
+        }
       }
       if (!entry) return null;
       const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", entry.key, b64urlBytes(s), new TextEncoder().encode(`${h}.${p}`));
@@ -78,7 +94,8 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
       if (typeof c.sub !== "string" || !c.sub || c.sub.length > 128) return null;
       if (typeof c.exp !== "number" || c.exp <= now || (c.nbf && c.nbf > now)) return null;
       return c.sub;
-    } catch {
+    } catch (e) {
+      if (e instanceof KeysUnavailable) throw e;
       return null;
     }
   }
