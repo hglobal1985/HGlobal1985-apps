@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { View } from "react-native";
 import { type Attachment, type Lesson } from "@/api/client";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { BrandIcon } from "@/ui/brand-icon";
@@ -27,10 +28,18 @@ export const LEAD_FACE = Math.round(42 * UI_SCALE) + 12;
  * 分享者有大頭照（`lesson.sharerFace`）就顯示圓形大頭照；沒有就是原本的播放三角形（音檔＝音符）。
  * 鎖住不再換成鎖頭圖示（杜杜龍 2026-12-09：改用右下角綠色鎖頭徽章，見 `LeadMarks` 的 locked）。
  */
-export function LeadIcon({ lesson, color, size = 28, faceSize = FACE }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer">; color: string; size?: number; /** 大頭照直徑（至尊模式用較大的 44）。 */ faceSize?: number }) {
+export function LeadIcon({ lesson, color, size = 28, faceSize = FACE, matchFace }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer">; color: string; size?: number; /** 大頭照直徑（至尊模式用較大的 44）。 */ faceSize?: number; /** 播放三角形畫成「跟大頭照一模一樣大的圓」（右下角徽章位置才會一致）。 */ matchFace?: boolean }) {
   const face = SHARER_FACE_LEAD ? lesson.sharerFace : undefined;
   // 大頭照＝課程頁「人物」同一個模組 PersonAvatar（杜杜龍 2026-12-09）：這個人有多張人物照就照「APP 數值設定」的秒數自動輪播。
   if (face) return <PersonAvatar url={face} urls={lesson.sharerFaceUrls} size={faceSize} name={lesson.sharer || "分享者"} />;
+  // 沒有頭像的播放圓圈（杜杜龍 2026-12-12）：圖示字型的圓只佔外框 416/512，所以放大字型、外框固定成大頭照大小，
+  // 看到的圓＝大頭照的圓，右下角徽章與底下分鐘數的位置就跟有頭像的一模一樣。
+  if (matchFace)
+    return (
+      <View style={{ width: faceSize, height: faceSize, alignItems: "center", justifyContent: "center" }}>
+        <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={Math.round((faceSize * 512) / 416)} color={color} />
+      </View>
+    );
   return <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={size} color={color} />;
 }
 
@@ -46,7 +55,7 @@ export function LeadIcon({ lesson, color, size = 28, faceSize = FACE }: { lesson
 export function LessonLead({ lesson, marks = [], done, locked, caption, soon, logoSize = 30, faceSize = LEAD_FACE }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer"> & { iconType?: Attachment["type"] }; marks?: ThumbMarkKind[]; done?: boolean; locked?: boolean; caption?: string; /** 準備中：沙漏、不加徽章。 */ soon?: boolean; logoSize?: number; /** 大頭照與播放三角形的直徑（兩者一樣大，杜杜龍 2026-12-10）。 */ faceSize?: number }) {
   const { c } = useTheme();
   const logo = lesson.iconType && lesson.iconType !== "youtube" ? lesson.iconType : undefined;
-  const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : logo ? <BrandIcon type={logo} fallback={TYPE_INFO[logo].icon as never} size={logoSize} /> : <LeadIcon lesson={lesson} color={c.textMuted} size={faceSize} faceSize={faceSize} />;
+  const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : logo ? <BrandIcon type={logo} fallback={TYPE_INFO[logo].icon as never} size={logoSize} /> : <LeadIcon lesson={lesson} color={c.textMuted} faceSize={faceSize} matchFace />;
   return (
     <>
       <LeadWithMarks main={main} kinds={soon ? [] : marks} color={c.accent} done={!soon && done} locked={!soon && locked} />
