@@ -146,3 +146,4 @@
 - **加入「我的清單」＝對外公開**：`GET /locker/item/:id` 對「被放進任何一份我的清單」的檔案，不論身分（含訪客）都給看；從清單拿掉就恢復原本規則。
 - **容量依獎銜分級**（`core/locker-quota.ts` 的 `quotaFor`）：特殊指定（`locker_quota_overrides`，`PUT /admin/locker/quota`，在「會員空間統計」點「容量」）＞依獎銜分級（`app.lockerTiers`，取達到的最高一級；預設 15% 以上 2GB、白金 10GB、鑽石 20GB、皇冠大使 0＝不限；在「Line儲存櫃設定」調整）＞`app.lockerQuotaGb`（沒有對應獎銜時，預設 2GB）。門檻 `app.lockerMinRank` 預設改成 `Percent_15`（15%）。
 - **使用規則**：文字唯一一份在 `features/locker/locker-terms.ts`（自動帶入門檻與容量分級）；第一次使用先顯示、按「我已了解」（`POST /locker/terms`，`member_prefs.locker_terms` 記版本）；標題旁驚嘆號與設定裡「誰可以看」隨時可看。**規則有變：改文字＋把 `contract/locker.ts` 的 `LOCKER_TERMS_VERSION` 加 1**，並同步 `locker-rules.ts` 與這份文件。
+- **使用規則改成摺疊條列（杜杜龍 2026-12-12）**：只顯示五個標題（圖示＋標題），點一下展開條列內文、同時只展開一條；文字精簡成短句（`locker-terms.ts` 的 `LockerTerm { icon, title, points }`，畫面在 `LockerTermsText`）。內容沒改，所以不升 `LOCKER_TERMS_VERSION`。
