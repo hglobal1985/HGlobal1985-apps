@@ -62,14 +62,17 @@ test("素材清單：建立時沒有章節、公開免費；YouTube 教材在 Ap
   assert.equal(n.data.lessons.find((l) => l.title === "影片連結")!.media?.ref, "dQw4w9WgXcQ");
 });
 
-test("分享文字：素材清單與清單影片各有自己的範本（和課程分開設定），空白退回預設", async () => {
-  const { shareMessage, DEFAULT_SHARE_SETTINGS: d } = await import("../src/contract.ts");
+test("分享文字統一格式（杜杜龍 2026-12-12）：系列 - 卡片 - 區塊 - 教材（寰宇行動大學），空白略過、重複只寫一次", async () => {
+  const { shareMessage, shareTitleLine, shareSeries, DEFAULT_SHARE_SETTINGS: d } = await import("../src/contract.ts");
   const { normalizeShare } = await import("../src/ui-config.ts");
-  const url = "https://learn.test/course/c1";
-  assert.equal(shareMessage(d, url, undefined, undefined, undefined, { title: "美力之星" }), `推薦你看「美力之星」，裡面有好多精彩影片，一起來看吧！\n\n${d.linkLead}\n${url}`);
-  assert.match(shareMessage(d, `${url}?2`, undefined, undefined, undefined, { title: "美力之星", item: "首爾學習之旅回顧" }), /^我剛看完這段精彩影片「首爾學習之旅回顧」（美力之星）/);
-  const s = normalizeShare({ listText: "清單：{清單名稱}", listItemText: " " });
-  assert.equal(s.listText, "清單：{清單名稱}");
-  assert.equal(s.listItemText, d.listItemText, "空白退回預設");
-  assert.equal(shareMessage(s, url, { teacher: "王", title: "課" }), shareMessage(d, url, { teacher: "王", title: "課" }), "課程範本不受清單設定影響");
+  const url = "https://learn.test/course/48?3";
+  assert.equal(shareMessage(d, url, ["安麗表揚大會", "2026年安麗傑出創業者表揚大會", "高雄場", "新科創辦人鑽石"]), `安麗表揚大會 - 2026年安麗傑出創業者表揚大會 - 高雄場 - 新科創辦人鑽石（寰宇行動大學）\n\n按此開啟網址 👉\n${url}`);
+  assert.equal(shareTitleLine(d, ["王老師小線對焦", "王老師小線對焦", "", null, "2026年12月7日"]), "王老師小線對焦 - 2026年12月7日（寰宇行動大學）", "系列與卡片同名只寫一次、空白略過");
+  assert.equal(shareTitleLine(d, []), "寰宇行動大學", "沒有任何名稱＝emptyLine");
+  assert.equal(shareSeries("未分類"), "", "未分類不列");
+  const s = normalizeShare({ shareLine: "【寰宇】", nameSeparator: "｜", emptyLine: " " });
+  assert.equal(s.shareLine, "{名稱}【寰宇】", "沒寫 {名稱} 自動補在最前面");
+  assert.equal(shareTitleLine(s, ["A", "B"]), "A｜B【寰宇】");
+  assert.equal(s.emptyLine, d.emptyLine, "空白退回預設");
+  assert.equal("courseText" in normalizeShare({ courseText: "舊範本" }), false, "舊範本欄位不再保存");
 });

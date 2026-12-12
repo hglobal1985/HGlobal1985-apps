@@ -155,7 +155,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
-  const share = (it: LockerItem) => shareLink(it.name, itemHref(it.id));
+  // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
+  const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
+  const share = (it: LockerItem) => shareLink(it.name, itemHref(it.id), shareParts(it));
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
     if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;
@@ -296,7 +298,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </Card>
       ) : null}
 
-      {menu ? <ItemMenuSheet item={menu} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
+      {menu ? <ItemMenuSheet item={menu} shareParts={shareParts(menu)} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
       {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}

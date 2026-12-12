@@ -124,7 +124,6 @@ export default function MyListScreen() {
       <PageHeader
         title={d.title}
         path={d.url}
-        list={{ title: d.title }}
         beforeInvite={numberGate.check}
         extra={editMode ? <TopBarButton label="完成" accessibilityLabel="完成編輯" iconName="checkmark" onPress={() => void done()} /> : <TopBarButton label="編輯" accessibilityLabel="編輯這份清單" iconName="create-outline" onPress={() => setEditMode(true)} />}
       />

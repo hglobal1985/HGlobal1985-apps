@@ -33,7 +33,7 @@ export function PersonLessonRow({ l }: { l: PersonLesson }) {
       actions={
         <RowButtons>
           <RowAddToList target={{ kind: "lesson", ref: l.id, ref2: l.courseId }} title={l.title} />
-          <RowShare label={`分享：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${lessonHref(l.courseId, l.id)}`)} />
+          <RowShare label={`分享：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${lessonHref(l.courseId, l.id)}`, [l.courseTitle, l.title])} />
         </RowButtons>
       }
       onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} // 和「我的上台」同一組：展開區塊、捲到那一列、金色高光
@@ -83,7 +83,7 @@ export function PersonListRow({ l }: { l: PersonList }) {
       title={l.title}
       titleLines={2}
       meta={<MetaLine text={`${l.count} 項`} />}
-      actions={<RowButtons><RowShare label={`分享清單：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${l.url}`, undefined, undefined, undefined, { title: l.title })} /></RowButtons>}
+      actions={<RowButtons><RowShare label={`分享清單：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${l.url}`)} /></RowButtons>}
       onPress={() => router.push(l.url as never)}
     />
   );

@@ -5,9 +5,9 @@ import { router } from "expo-router";
 import { courseInvitePath } from "@/lib/course-path";
 import { StyleSheet, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
-import { resolveUrl, type CourseSummary } from "@/api/client";
+import { resolveUrl, shareSeries, type CourseSummary } from "@/api/client";
 import { eventDays } from "@/features/format";
-import { shareLink } from "@/lib/share";
+import { courseShareParts, shareLink } from "@/lib/share";
 import { useThumb } from "@/lib/thumb";
 import { space } from "@/theme/tokens";
 import { BrandCover, Card, LoadingLadybug, ThumbFallback } from "@/ui";
@@ -42,7 +42,7 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
   const img = course.coverUrl || course.edmUrl;
   const date = course.eventStart && !course.isList ? eventDays(course.eventStart, course.eventEnd) : undefined;
   const who = [course.speaker, course.speakerRankName].filter(Boolean).join(" ");
-  const share = () => shareLink(course.title, courseInvitePath(course), course.isList ? undefined : { teacher: course.speaker, teacherTitle: course.speakerTitle, title: course.title }, undefined, undefined, course.isList ? { title: course.title } : undefined);
+  const share = () => shareLink(course.title, courseInvitePath(course), courseShareParts(course));
   return (
     <CompactRow
       faded={course.materialCount === 0}
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
 });
 
 /** 中心頁「列表」「附件」分頁裡的一筆教材（後端 GET /center-materials）。 */
-type CenterMaterial = { /** 安麗行動大學的連結（杜杜龍 2026-12-11「安麗行動大學」分類）。 */ amway?: boolean; id: string; courseId: string; courseTitle: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; /** 有影音來源：點了直接播放。 */ playable?: boolean; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：同步列在「附件」分頁（杜杜龍 2026-12-08；2026-12-10 起「列表」也照樣顯示）。 */ download?: boolean; /** 這個教材帶了幾個附件（杜杜龍 2026-12-10）。 */ extras?: number };
+type CenterMaterial = { /** 安麗行動大學的連結（杜杜龍 2026-12-11「安麗行動大學」分類）。 */ amway?: boolean; id: string; courseId: string; courseTitle: string; /** 所屬系列（分享文字用）。 */ series?: string; /** 所屬區塊名稱與編號（沒有區塊＝null）。 */ block: string | null; blockId: string | null; title: string; kind: string; /** 有影音來源：點了直接播放。 */ playable?: boolean; sharer: string; sharerRankName: string; sharerTitle?: string; extraSharers?: { name: string; rankName: string; title: string }[]; showLessonDates?: boolean; eventDate: string | null; iconType?: Attachment["type"]; /** 分享者大頭照（有的話當播放圖示，杜杜龍 2026-12-09）。 */ sharerFace?: string; sharerFaceUrls?: string[]; /** 影音長度（分鐘）。 */ minutes?: number; /** 勾了「開新視窗下載」的檔案／連結教材：同步列在「附件」分頁（杜杜龍 2026-12-08；2026-12-10 起「列表」也照樣顯示）。 */ download?: boolean; /** 這個教材帶了幾個附件（杜杜龍 2026-12-10）。 */ extras?: number };
 
 /** 這批卡片裡的所有教材（同一批只向伺服器要一次，「列表」「附件」兩個分頁共用）。 */
 function useCenterMaterials(courseIds: string[]) {
@@ -153,7 +153,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
     <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
       {ordered.map((g, gi) => (
         <Card key={gi} style={LIST_CARD}>
-          <ListSection title={g.title} count={g.items.length} open={fold.isOpen(`${g.courseId}|${g.blockId ?? ""}`)} onToggle={() => fold.toggle(`${g.courseId}|${g.blockId ?? ""}`)} actions={<SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} />} />
+          <ListSection title={g.title} count={g.items.length} open={fold.isOpen(`${g.courseId}|${g.blockId ?? ""}`)} onToggle={() => fold.toggle(`${g.courseId}|${g.blockId ?? ""}`)} actions={<SectionActions courseId={g.courseId} blockId={g.blockId} title={g.title} parts={[shareSeries(g.items[0]?.series), g.items[0]?.courseTitle, g.blockId ? g.title : ""]} />} />
           {fold.isOpen(`${g.courseId}|${g.blockId ?? ""}`) && g.items.map((m) => {
             return (
               <CompactRow
@@ -171,7 +171,7 @@ export function CenterMaterialsCard({ courseIds, only = "list" }: { courseIds: s
                 actions={
                   <RowButtons>
                     <RowAddToList target={{ kind: "lesson", ref: m.id, ref2: m.courseId }} title={m.title} />
-                    <RowShare label={`分享：${m.title}`} onShare={() => shareLink(m.title, `/course/${m.courseId}`, undefined, { title: m.title })} />
+                    <RowShare label={`分享：${m.title}`} onShare={() => shareLink(m.title, `/course/${m.courseId}`, [shareSeries(m.series), m.courseTitle, m.block, m.title])} />
                   </RowButtons>
                 }
               />

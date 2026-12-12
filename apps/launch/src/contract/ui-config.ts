@@ -98,7 +98,7 @@ export type UiConfig = {
 
 /**
  * 分享預設值（杜杜龍 2026-11-16）：
- * - 分享選單送出的文字：一般（中心、分類、系列…）用 inviteText；單堂課程用 courseText（可用 {主講人}、{課程名稱}）；最後接 linkLead 與網址。
+ * - 分享選單送出的文字：統一格式（shareLine／nameSeparator／emptyLine，杜杜龍 2026-12-12），最後接 linkLead 與網址。
  * - LINE 等分享預覽卡片：標題＝「名稱＋titleSeparator＋siteName」；備註＝「addressIcon 地址」換行再接一句隨機學習金句（可各自關閉）。
  *   單堂課程的預覽卡片與它主辦的中心一致（標題、備註都用該中心的）；總部主辦的課程用 hqName，沒有地址。
  */
@@ -123,8 +123,15 @@ export type ReviewDesk = {
 };
 
 export type ShareSettings = {
-  inviteText: string;
-  courseText: string;
+  /**
+   * 分享文字統一格式（杜杜龍 2026-12-12，取代以前依課程／章節／教材／清單分開的範本）：
+   * 第一行＝shareLine（{名稱}＝「系列 - 卡片 - 區塊 - 教材」，沒有的段落略過、重複的只寫一次），空一行，linkLead，網址。
+   */
+  shareLine: string;
+  /** 名稱各段之間的分隔符號（前後空白會保留）。 */
+  nameSeparator: string;
+  /** 完全沒有名稱時（例如首頁的邀請）第一行的文字。 */
+  emptyLine: string;
   linkLead: string;
   siteName: string;
   titleSeparator: string;
@@ -137,14 +144,6 @@ export type ShareSettings = {
   hqName: string;
   /** 沒有地址也沒有金句時，備註顯示的文字（空白＝用 siteName）。 */
   fallbackDescription: string;
-  /** 分享「其他教材」（外部連結）的文字範本，可用 {教材名稱}、{課程名稱}、{主講人}、{職稱}；後面接 linkLead 與外部連結網址。 */
-  materialText: string;
-  /** 分享單一章節的文字範本（課程有兩堂以上章節時，章節清單每列右側的分享鈕）。{主講人}、{職稱}、{章節名稱} 一律取「這一堂章節」自己的設定（分享者、分享者職稱、章節名稱），不用課程的；{課程名稱} 是所屬課程。 */
-  chapterText: string;
-  /** 分享「清單卡」（杜杜龍 2026-11-16：教材與課程分開設定）：清單頁右上角與課程列的分享，可用 {清單名稱}。 */
-  listText: string;
-  /** 分享清單卡裡的單一影片（每列右側的分享鈕，點開直接播放這一段）：可用 {影片名稱}、{清單名稱}。 */
-  listItemText: string;
   /** 邀請特定會員擔任課程審核人員（24 小時有效的邀請網址）：可用 {課程名稱}；後面接 linkLead 與邀請網址。 */
   reviewerInviteText: string;
   /** 食譜短網址的路徑前綴（杜杜龍 2026-11-26）：網址＝/前綴/流水號（例：/icook/001）。只能小寫英文與連字號、不可含數字（含數字的開頭是會員編號的清單網址）。 */
@@ -157,8 +156,9 @@ export type ShareSettings = {
   recipeUploaderText: string;
 };
 export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
-  inviteText: "分享給我的好朋友，這裡有好多精彩的免費講座與課程唷 ❤️",
-  courseText: "我剛聽完這場 {主講人}{職稱}的這場精彩演講 {課程名稱} 我就立刻想到要分享給你！",
+  shareLine: "{名稱}（寰宇行動大學）",
+  nameSeparator: " - ",
+  emptyLine: "寰宇行動大學",
   linkLead: "按此開啟網址 👉",
   siteName: "寰宇行動大學",
   titleSeparator: " | ",
@@ -168,10 +168,6 @@ export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
   showQuote: true,
   hqName: "寰宇總部",
   fallbackDescription: "",
-  materialText: "我推薦你看這份教材：{教材名稱}（{課程名稱}）",
-  chapterText: "我剛聽完這場 {主講人}{職稱}的這場精彩演講 {章節名稱} 我就立刻想到要分享給你！",
-  listText: "推薦你看「{清單名稱}」，裡面有好多精彩影片，一起來看吧！",
-  listItemText: "我剛看完這段精彩影片「{影片名稱}」（{清單名稱}），立刻想到要分享給你！",
   recipePrefix: "icook",
   recipeAliases: [],
   recipeText: "更多食譜按這裡 👉 {網址}",
@@ -187,29 +183,24 @@ export function reviewerInviteMessage(s: ShareSettings, url: string, courseTitle
   return `${s.reviewerInviteText.replaceAll("{課程名稱}", courseTitle)}\n\n${s.linkLead}\n${url}`;
 }
 
-/**
- * 組出分享選單的文字：一般分享＝邀請文字；單堂課程傳 course 用課程範本；其他教材傳 material；單一章節傳 chapter（姓名、職稱、章節名稱取章節自己的設定，課程只提供課程名稱）；
- * 清單卡傳 list（item＝清單裡某一段影片的名稱；沒有 item＝分享整個清單）。
- */
-export function shareMessage(s: ShareSettings, url: string, course?: { teacher: string; teacherTitle?: string; title: string }, material?: { title: string }, chapter?: { sharer: string; sharerTitle?: string; title: string }, list?: { title: string; item?: string }): string {
-  if (list && !material) {
-    const lead = list.item ? s.listItemText.replaceAll("{影片名稱}", list.item).replaceAll("{清單名稱}", list.title) : s.listText.replaceAll("{清單名稱}", list.title);
-    return `${lead}\n\n${s.linkLead}\n${url}`;
+/** 分享文字的名稱段落：依序「系列、卡片、區塊、教材」，空白的略過、重複的只留第一個。 */
+export type ShareParts = (string | null | undefined)[];
+/** 系列名稱不列入分享文字的情況：沒有系列、或是「未分類」。 */
+export const shareSeries = (series: string | null | undefined): string => (series && series !== "未分類" ? series : "");
+/** 組出第一行：名稱段落用分隔符號接起來套進 shareLine；沒有任何名稱就用 emptyLine。 */
+export function shareTitleLine(s: ShareSettings, parts: ShareParts = []): string {
+  const names: string[] = [];
+  for (const p of parts) {
+    const t = (p ?? "").trim();
+    if (t && !names.includes(t)) names.push(t);
   }
-  // {職稱}：有職稱就在前面補一個空白再接職稱（「王小明 區域經理」），沒填就整個省略（不留多餘空白）。
-  const title = (course?.teacherTitle ?? "").trim();
-  const fill = (t: string) => t.replaceAll("{主講人}", (course?.teacher ?? "").trim() || "老師").replaceAll("{職稱}", title ? ` ${title}` : "").replaceAll("{課程名稱}", course?.title ?? "");
-  // 章節分享：姓名、職稱、主題都以這一堂章節的設定為準（不是課程的）。
-  const cTitle = (chapter?.sharerTitle ?? "").trim();
-  const chapterLead = chapter
-    ? s.chapterText
-        .replaceAll("{主講人}", chapter.sharer.trim() || "老師")
-        .replaceAll("{職稱}", cTitle ? ` ${cTitle}` : "")
-        .replaceAll("{章節名稱}", chapter.title)
-        .replaceAll("{課程名稱}", course?.title ?? "")
-    : null;
-  const lead = chapterLead ?? (material ? fill(s.materialText).replaceAll("{教材名稱}", material.title) : course ? fill(s.courseText) : s.inviteText);
-  return `${lead}\n\n${s.linkLead}\n${url}`;
+  return names.length ? s.shareLine.replaceAll("{名稱}", names.join(s.nameSeparator)) : s.emptyLine;
+}
+/**
+ * 組出分享選單的文字（杜杜龍 2026-12-12 統一成一種）：第一行（系列 - 卡片 - 區塊 - 教材（寰宇行動大學））、空一行、引導文字、網址。
+ */
+export function shareMessage(s: ShareSettings, url: string, parts: ShareParts = []): string {
+  return `${shareTitleLine(s, parts)}\n\n${s.linkLead}\n${url}`;
 }
 
 /** 首頁「推薦課程」的規則。 */

@@ -38,7 +38,7 @@ export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: st
     );
   if (!data) return <Screen>{head}{loading ? <LoadingView /> : null}</Screen>;
   const it = data.item;
-  const share = () => void shareLink(it.name, itemHref(it.id)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
+  const share = () => void shareLink(it.name, itemHref(it.id), [`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
   const ratio = it.width && it.height ? Math.min(1.6, Math.max(0.5, it.height / it.width)) : 0.66;
   return (
     <Screen>

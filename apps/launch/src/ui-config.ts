@@ -35,8 +35,6 @@ export function normalizeConfig(raw: unknown): UiConfig {
   return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], centerTabs: normalizeCenterTabs(r.centerTabs), ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
 }
 
-/** 2026-11-16 以前的單堂課程預設範本（沒有 {職稱}）。 */
-const OLD_COURSE_TEXT = "我剛聽完這場 {主講人}的這場精彩演講 {課程名稱} 我就立刻想到要分享給你！";
 
 /** 整理分享預設值：文字去頭尾空白（保留中間換行）、限制長度，空白或不合法的欄位退回預設（備註退回文字與兩個開關例外，可以是空白）。 */
 export function normalizeShare(raw: unknown): ShareSettings {
@@ -48,12 +46,13 @@ export function normalizeShare(raw: unknown): ShareSettings {
     return t || allowEmpty ? t : def;
   };
   return {
-    inviteText: str(r.inviteText, d.inviteText, 200),
-    // 舊預設範本（沒有 {職稱}，代表杜杜龍沒自己改過）自動升級成新預設；杜杜龍自己改過的文字不動。
-    courseText: (() => {
-      const t = str(r.courseText, d.courseText, 300);
-      return t === OLD_COURSE_TEXT ? d.courseText : t;
+    shareLine: (() => {
+      const t = str(r.shareLine, d.shareLine, 100);
+      return t.includes("{名稱}") ? t : `{名稱}${t}`;
     })(),
+    // 分隔符號前後的空白要保留，所以不 trim。
+    nameSeparator: typeof r.nameSeparator === "string" && r.nameSeparator.length <= 10 && r.nameSeparator.trim() ? r.nameSeparator : d.nameSeparator,
+    emptyLine: str(r.emptyLine, d.emptyLine, 100),
     linkLead: str(r.linkLead, d.linkLead, 60),
     siteName: str(r.siteName, d.siteName, 30),
     // 分隔符號前後的空白要保留（例如「 | 」），所以不 trim。
@@ -64,10 +63,6 @@ export function normalizeShare(raw: unknown): ShareSettings {
     showQuote: typeof r.showQuote === "boolean" ? r.showQuote : d.showQuote,
     hqName: str(r.hqName, d.hqName, 30),
     fallbackDescription: str(r.fallbackDescription, d.fallbackDescription, 100, true),
-    materialText: str(r.materialText, d.materialText, 300),
-    chapterText: str(r.chapterText, d.chapterText, 300),
-    listText: str(r.listText, d.listText, 300),
-    listItemText: str(r.listItemText, d.listItemText, 300),
     reviewerInviteText: str(r.reviewerInviteText, d.reviewerInviteText, 300),
     recipePrefix: typeof r.recipePrefix === "string" && RECIPE_PREFIX_RE.test(r.recipePrefix.trim().toLowerCase()) ? r.recipePrefix.trim().toLowerCase() : d.recipePrefix,
     recipeAliases: Array.isArray(r.recipeAliases) ? [...new Set((r.recipeAliases as unknown[]).filter((x): x is string => typeof x === "string" && RECIPE_PREFIX_RE.test(x)))].slice(0, 20) : d.recipeAliases,

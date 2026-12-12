@@ -14,7 +14,7 @@ type Share = UiConfig["share"];
 
 /**
  * 設定 > 分享預設值（只有超級管理員）：把所有「分享」相關的文字集中在這一頁——
- * ① 一般分享 ② 課程（單堂課程、章節）③ 清單（整個清單、清單裡的影片、外部連結）的分享文字；④ LINE 等分享預覽卡片的標題與備註格式（中心、單堂課程、系列、分類都用同一組）。
+ * ① 分享文字（杜杜龍 2026-12-12 統一成一種格式：系列 - 卡片 - 區塊 - 教材（寰宇行動大學））② 邀請審核人員 ③ LINE 等分享預覽卡片的標題與備註格式 ④ 食譜。
  * 下方有即時預覽。存檔後：分享選單文字重新開啟 APP 套用；預覽卡片立刻套用（LINE 會快取舊的預覽，已分享過的網址要換新網址或等它過期）。
  * 新增任何分享相關的文字，一律放在這一頁（contract.ts ShareSettings）。
  */
@@ -99,30 +99,25 @@ export default function ShareDefaultsScreen() {
       </AppText>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
 
-      <Section fold title="① 一般分享">
+      <Section fold title="① 分享文字（全站統一一種格式）">
         <Card>
-          {input("一般分享的文字", "分享中心、分類、系列等頁面時，放在網址前面的文字", s.inviteText, (v) => set("inviteText", v), { multiline: true })}
-          {input("網址前的引導文字", "自成一行，放在文字與網址中間（所有分享都用）", s.linkLead, (v) => set("linkLead", v))}
+          <AppText variant="caption" tone="muted">
+            {"所有分享鈕（課程、區塊、教材、清單、中心、系列、儲存櫃、名片…）都用同一個格式：\n第一行＝「系列 - 卡片 - 區塊 - 教材（寰宇行動大學）」，沒有的段落自動略過、重複的名稱只寫一次\n空一行\n引導文字\n網址"}
+          </AppText>
+          {input("第一行的格式", "{名稱} 會換成「系列 - 卡片 - 區塊 - 教材」；後面的「（寰宇行動大學）」可以改成別的文字", s.shareLine, (v) => set("shareLine", v), { placeholder: "{名稱}（寰宇行動大學）" })}
+          {input("名稱之間的分隔符號", "例如「 - 」（前後空白也會保留）", s.nameSeparator, (v) => set("nameSeparator", v))}
+          {input("沒有任何名稱時的第一行", "例如首頁的邀請，沒有卡片、區塊、教材名稱時用這一行", s.emptyLine, (v) => set("emptyLine", v))}
+          {input("網址前的引導文字", "自成一行，放在第一行（空一行後）與網址中間", s.linkLead, (v) => set("linkLead", v))}
         </Card>
       </Section>
 
-      <Section fold title="② 課程的分享">
+      <Section fold title="② 邀請審核人員的文字">
         <Card>
-          {input("單堂課程分享的文字", "課程頁右上角與課程列的分享：可用 {主講人}、{職稱}、{課程名稱}，送出時會換成實際的內容（沒填職稱的課程，{職稱} 會自動省略；有職稱時姓名與職稱中間自動空一格）", s.courseText, (v) => set("courseText", v), { multiline: true })}
-          {input("邀請審核人員的文字", "課程「費用與審核 > 審核窗口」的「產生邀請網址並分享」：可用 {課程名稱}；後面接引導文字與 24 小時有效的邀請網址", s.reviewerInviteText, (v) => set("reviewerInviteText", v), { multiline: true })}
-          {input("章節分享的文字", "課程有兩堂以上章節時，每一堂右側的分享鈕：可用 {主講人}、{職稱}、{章節名稱}、{課程名稱}。主講人、職稱、章節名稱一律取「這一堂章節」自己的設定（上台者、上台者職稱、章節名稱），不是課程的", s.chapterText, (v) => set("chapterText", v), { multiline: true })}
+          {input("邀請審核人員的文字", "課程「費用與審核 > 審核窗口」的「產生邀請網址並分享」：可用 {課程名稱}；後面接引導文字與 24 小時有效的邀請網址（這是邀請函，不套用 ① 的格式）", s.reviewerInviteText, (v) => set("reviewerInviteText", v), { multiline: true })}
         </Card>
       </Section>
 
-      <Section fold title="③ 清單（影片／檔案）的分享">
-        <Card>
-          {input("純教材卡分享的文字", "「新增清單（影片／檔案）」建立的清單：清單頁右上角與清單列的分享，可用 {清單名稱}", s.listText, (v) => set("listText", v), { multiline: true })}
-          {input("清單裡單一影片分享的文字", "清單每段影片右側的分享鈕（點開直接播放這一段）：可用 {影片名稱}、{清單名稱}", s.listItemText, (v) => set("listItemText", v), { multiline: true })}
-          {input("外部連結教材分享的文字", "課程與清單裡「外部連結」（簡報、PDF、雲端檔案…）右側的分享鈕：可用 {教材名稱}、{課程名稱}、{主講人}、{職稱}；分享出去的網址是外部連結本身", s.materialText, (v) => set("materialText", v), { multiline: true })}
-        </Card>
-      </Section>
-
-      <Section fold title="④ LINE 預覽卡片（標題與備註）">
+      <Section fold title="③ LINE 預覽卡片（標題與備註）">
         <Card>
           {input("站名", "標題最後面固定的名稱，例如「寰宇行動大學」", s.siteName, (v) => set("siteName", v))}
           {input("站名後面的小圖示", "預設 🎓；清空＝不加圖示。圖示的樣子由每個人的手機系統決定", s.titleBadge, (v) => set("titleBadge", v))}
@@ -143,7 +138,7 @@ export default function ShareDefaultsScreen() {
         </Card>
       </Section>
 
-      <Section fold title="⑤ 食譜的分享與短網址">
+      <Section fold title="④ 食譜的分享與短網址">
         <Card>
           {input("食譜短網址的路徑", "食譜分享出去的網址＝網域／這個路徑／流水號（例：learn.hglobal1985.com/icook/001，編號 3 位數，不夠再加位數）。只能用小寫英文字母與連字號（-），不可含數字。改了以後，舊路徑的網址仍然打得開", s.recipePrefix, (v) => set("recipePrefix", v.toLowerCase().replace(/[^a-z-]/g, "")), { placeholder: "icook" })}
           <AppText variant="caption" tone="muted">{`預覽：learn.hglobal1985.com/${s.recipePrefix || "icook"}/001`}</AppText>
@@ -153,7 +148,7 @@ export default function ShareDefaultsScreen() {
             <AppText variant="caption" tone="muted">{`以前用過、仍然有效的路徑：${s.recipeAliases.join("、")}`}</AppText>
           ) : null}
           <AppText variant="caption" tone="muted">
-            分享食譜時一次只傳文字：食譜名稱、整篇食譜（含 YouTube 連結）、再加上面這段說明與短網址，不傳照片檔案（LINE 收到照片加文字會把文字丟掉）。照片由 LINE 預覽卡的縮圖呈現：預覽卡格式同 ④（標題＝食譜名稱＋站名，縮圖＝食譜封面照片，也就是第一張照片）。
+            分享食譜時一次只傳文字：食譜名稱、整篇食譜（含 YouTube 連結）、再加上面這段說明與短網址，不傳照片檔案（LINE 收到照片加文字會把文字丟掉）。照片由 LINE 預覽卡的縮圖呈現：預覽卡格式同 ③（標題＝食譜名稱＋站名，縮圖＝食譜封面照片，也就是第一張照片）。
           </AppText>
         </Card>
       </Section>
@@ -178,47 +173,26 @@ export default function ShareDefaultsScreen() {
               {hq.desc}
             </AppText>
           </View>
-          <AppText variant="callout" tone="muted">
-            單堂課程的分享文字（主講人「王小明」、職稱「區域經理」、課程「翡翠達標班」）
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, sampleUrl, { teacher: "王小明", teacherTitle: "區域經理", title: "翡翠達標班" })}</AppText>
-          </View>
-          <AppText variant="callout" tone="muted">
-            章節的分享文字（章節「第 2 堂 溝通技巧」、上台者「李華」、上台者職稱「白金經理」）
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, "https://learn.hglobal1985.com/136/wang-xiaoming-001?lesson=c1", { teacher: "王小明", title: "翡翠達標班" }, undefined, { sharer: "李華", sharerTitle: "白金經理", title: "第 2 堂 溝通技巧" })}</AppText>
-          </View>
-          <AppText variant="callout" tone="muted">
-            純教材卡的分享文字（例如「美力之星精彩回顧」）
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, "https://learn.hglobal1985.com/course/ctp7xt2y", undefined, undefined, undefined, { title: "美力之星精彩回顧" })}</AppText>
-          </View>
-          <AppText variant="callout" tone="muted">
-            清單裡單一影片的分享文字（影片「百人走秀 改造前後」）
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, "https://learn.hglobal1985.com/course/ctp7xt2y?4", undefined, undefined, undefined, { title: "美力之星精彩回顧", item: "百人走秀 改造前後" })}</AppText>
-          </View>
-          <AppText variant="callout" tone="muted">
-            外部連結教材的分享文字（教材「簡報講義」、課程「翡翠達標班」）
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, "https://www.canva.com/design/abc/view", { teacher: "王小明", teacherTitle: "區域經理", title: "翡翠達標班" }, { title: "簡報講義" })}</AppText>
-          </View>
+          {(
+            [
+              ["課程裡某個區塊的教材", ["安麗表揚大會", "2026年安麗傑出創業者表揚大會", "高雄場", "新科創辦人鑽石"], "https://learn.hglobal1985.com/course/48?3"],
+              ["系列卡整張", ["王老師小線對焦"], "https://learn.hglobal1985.com/TracyWang"],
+              ["清單卡裡的影片", ["寰宇文化", "寰宇文化", "寰宇大會花絮回顧", "完整五天回顧（寰宇海上全球菁英會）2024/10/27"], "https://learn.hglobal1985.com/Culture?2"],
+              ["沒有任何名稱（首頁邀請）", [], "https://learn.hglobal1985.com/"],
+            ] as [string, string[], string][]
+          ).map(([label, parts, url]) => (
+            <View key={label} style={{ gap: 4 }}>
+              <AppText variant="callout" tone="muted">{`分享文字：${label}`}</AppText>
+              <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+                <AppText variant="body">{shareMessage(s, url, parts)}</AppText>
+              </View>
+            </View>
+          ))}
           <AppText variant="callout" tone="muted">
             邀請審核人員的文字（課程「翡翠達標班」）
           </AppText>
           <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
             <AppText variant="body">{reviewerInviteMessage(s, "https://learn.hglobal1985.com/review-invite/3f9a…", "翡翠達標班")}</AppText>
-          </View>
-          <AppText variant="callout" tone="muted">
-            一般分享的文字
-          </AppText>
-          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{shareMessage(s, "https://learn.hglobal1985.com/136")}</AppText>
           </View>
         </Card>
       </Section>

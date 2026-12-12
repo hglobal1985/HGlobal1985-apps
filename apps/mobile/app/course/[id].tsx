@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurredContain, StageFrame } from "@/ui/stage-frame";
 import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
+import { courseShareParts } from "@/lib/share";
 import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
@@ -657,8 +658,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
           title={course.title}
           path={courseInvitePath(course)}
           permPath={course.no ? `/course/${course.no}` : undefined}
-          course={course.isList ? undefined : { teacher: course.speaker ?? "", teacherTitle: course.speakerTitle ?? "", title: course.title }}
-          list={course.isList ? { title: course.title } : undefined}
+          shareParts={courseShareParts(course)}
           // 沒有上一頁時返回的「上一層」：清單卡回卡片清單；課程一律回寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁）。
           backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         />
@@ -724,8 +724,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block, mark: mar
         addToList={{ kind: "course", ref: course.id }}
         path={courseInvitePath(course)}
         permPath={course.no ? `/course/${course.no}` : undefined}
-        course={course.isList ? undefined : { teacher: course.speaker ?? "", teacherTitle: course.speakerTitle ?? "", title: course.title }}
-        list={course.isList ? { title: course.title } : undefined}
+        shareParts={courseShareParts(course)}
         // 直接從分享網址進來時，返回鍵回到「上一層」：課程一律＝寰宇大學（杜杜龍 2026-12-05：不再回主辦中心頁，原 2026-11-17 規則作廢）。
         backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
