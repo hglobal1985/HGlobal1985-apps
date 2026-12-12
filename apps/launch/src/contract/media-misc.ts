@@ -98,7 +98,7 @@ export type AssistMembersAll = { members: AssistMember[]; next: string | null; r
 /** 團隊學習看板（杜杜龍 2026-12-12）：「最近有學習」＝這麼多天內有完成教材。 */
 export const TEAM_RECENT_DAYS = 30;
 /** 看板上的一位夥伴：lessons＝完成的教材堂數；courses＝上過幾門課；recent＝最近 30 天完成幾堂；last＝最近一次完成教材的時間（沒學過＝null）。 */
-export type TeamLearningRow = { memberId: string; name: string; rankLabel: string; center: string; uplinePlatinum: string; lessons: number; courses: number; recent: number; last: string | null };
+export type TeamLearningRow = { memberId: string; name: string; /** 顯示名稱（暱稱）；組織圖比對上手欄位時，本名和暱稱都算。 */ nick?: string; avatarUrl?: string | null; system?: string; uplineDiamond?: string; afterMeetingGroup?: string; joinDate?: string; jobTitle?: string[]; rankLabel: string; center: string; uplinePlatinum: string; lessons: number; courses: number; recent: number; last: string | null };
 export type TeamLearning = { members: TeamLearningRow[]; next: string | null; recentDays: number };
 export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; label: string }[] };
 export type AssistGroup = { name: string; aliases: string[]; memberCount: number };

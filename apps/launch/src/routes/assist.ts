@@ -122,7 +122,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       return {
         members: r.members.map((m) => {
           const st = stat.get(m.memberId);
-          return { memberId: m.memberId, name: m.legalName || m.name, rankLabel: m.rankLabel, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
+          return { memberId: m.memberId, name: m.legalName || m.name, nick: m.name, avatarUrl: m.avatarUrl, system: m.system, uplineDiamond: m.uplineDiamond, afterMeetingGroup: m.afterMeetingGroup, joinDate: m.joinDate, jobTitle: m.jobTitle, rankLabel: m.rankLabel, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
         }),
         next: r.next,
         recentDays: TEAM_RECENT_DAYS,
