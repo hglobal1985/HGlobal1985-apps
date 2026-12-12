@@ -359,7 +359,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {!lesson ? (
-        <FormBlock collapsible title="上傳檔案" hint="圖片、照片、文件（PDF、Word、PowerPoint、Excel、文字檔）；不可上傳影片。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
+        <FormBlock collapsible title="上傳檔案" hint="所有檔案類型都可以上傳（圖片、文件、壓縮檔、影片…）；用這裡上傳的影片，學員點了會直接下載儲存，不會在播放器裡播放（要線上播放請用 YouTube 或 Mux 影片）。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
           <FileUploadModule courseId={course.id} onUploaded={onFiles} onBusyChange={setBusy} />
         </FormBlock>
       ) : null}

@@ -4,7 +4,7 @@ import { useApi } from "@/state/session";
 import { cropCompress, loadImage } from "@/features/admin/image-tools";
 import { AppText, Button, NoticeBox } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
-import { AUDIO_EXT, COMPRESSIBLE, FILE_ACCEPT, FILE_TOO_BIG, audioType, fileProblem } from "@/features/uploads/file-rules";
+import { AUDIO_EXT, COMPRESSIBLE, FILE_TOO_BIG, audioType, fileProblem } from "@/features/uploads/file-rules";
 import { uploadPickedAudio } from "@/features/admin/audio-upload";
 import { pickFromMyDrive, preloadGooglePicker } from "./google-picker.web";
 import { UploadProgress } from "@/features/uploads/upload-progress";
@@ -14,7 +14,7 @@ type DriveCfg = { ready: boolean; clientId: string; apiKey: string; appId: strin
 /**
  * 「上傳檔案」模組（杜杜龍 2026-11-18，教材新增／清單新增教材／區塊新增教材共用，要改只改這一個檔案）：
  * 檔案一律存在行動大學的儲存空間（R2），下載一律經過權限檢查與一次性連結。兩種資料來源：
- * ① 從這支裝置（手機、平板、電腦）選圖片、照片、文件（不可影片，單檔大小有上限）；圖片自動壓縮（長邊與畫質同封面），選好立刻上傳並建立教材。
+ * ① 從這支裝置（手機、平板、電腦）選任何檔案（2026-12-12 起包含影片：影片教材點了是下載、不在播放器播放；單檔大小有上限）；圖片自動壓縮（長邊與畫質同封面），選好立刻上傳並建立教材。
  * ② 從使用者「自己的」Google 雲端硬碟選擇（Google Picker；使用者授權一次性權杖，伺服器讀取後轉存到 R2，權杖不保存；Google 文件、試算表、簡報自動轉成 PDF、Excel、PowerPoint）。
  * 一次可選多個檔案；任何一個有問題就顯示原因並略過，其他照常處理。超過上限提示改貼雲端連結。
  */
@@ -46,7 +46,7 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
       files = [...files].sort((a, b) => b.name.localeCompare(a.name, "zh-Hant", { numeric: true }));
       for (let i = 0; i < files.length; i++) {
         const f = files[i]!;
-        const problem = fileProblem(f.name, f.type, f.size, fileMaxMb);
+        const problem = fileProblem(f.name, f.type, f.size, fileMaxMb, true); // 所有檔案類型都收（杜杜龍 2026-12-12）
         if (problem) {
           bad.push(`「${f.name}」：${problem}`);
           continue;
@@ -141,7 +141,6 @@ export function FileUploadModule({ courseId, onUploaded, onBusyChange }: { cours
         ref={input}
         type="file"
         multiple
-        accept={FILE_ACCEPT}
         style={{ display: "none" }}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
