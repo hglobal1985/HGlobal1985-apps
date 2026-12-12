@@ -6,7 +6,7 @@ import { cleanSlug } from "../core/album-paths.ts";
 import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
-import { ensureShareNos, normalizeShareKey } from "../core/locker-share-no.ts";
+import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { addCoverRow, requireCenterArt } from "../core/media.ts";
@@ -239,11 +239,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx): Promise<{ id: string }> => {
       // 檔案的會員編號網址 /TW9475831/2026-k7m4x（杜杜龍 2026-12-12；舊的流水號 2026a001 也認）→ 檔案編號，
       // 畫面再照 /f/編號 的方式開（能不能看由 /locker/item 判斷）。
-      const key = normalizeShareKey(str(ctx.url.searchParams.get("no"), 20)) ?? fail(404, "not_found", "找不到這個檔案");
+      const no = str(ctx.url.searchParams.get("no"), 20);
+      if (!normalizeShareKey(no)) fail(404, "not_found", "找不到這個檔案");
       const hit = await ownersByCode(ctx.env, str(ctx.url.searchParams.get("code"), 30));
       for (const sub of hit.sub ? [hit.sub] : hit.subs) {
-        const r = await ctx.db.prepare(`SELECT id FROM locker_items WHERE owner_sub = ? AND ${key.col} = ?`).bind(sub, key.value).first<{ id: string }>();
-        if (r) return { id: r.id };
+        const id = await itemIdByShareKey(ctx.db, sub, no);
+        if (id) return { id };
       }
       return fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
     },
