@@ -204,7 +204,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
 
   // 「完整版影片」勾選（杜杜龍 2026-12-06，只有新增）：網址自動帶入同區塊（沒有區塊就整份）任一個影片教材的相同來源；名稱固定「完整版影片」，不裁切（整支播放）。
   const toggleFull = (on: boolean) => {
-    if (!on) return setInfo({ ...infoRef.current, isFull: false });
+    if (!on) return setInfo({ ...infoRef.current, isFull: false, fullMark: false });
     const src = peersOf(course, undefined, afterBlock)
       .map((l) => (l.media?.type === "youtube" && l.media.ref ? `https://www.youtube.com/watch?v=${l.media.ref}` : l.linkType === "youtube" ? (l.linkUrl ?? "") : ""))
       .find((u) => !!u);
@@ -213,7 +213,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     setAppPlayer(true);
     setTrim({ start: toHms(null), end: toHms(null) });
     setToEnd(false);
-    setInfo({ ...infoRef.current, isFull: true, isSpeaker: false, isSummary: false, title: "" });
+    setInfo({ ...infoRef.current, isFull: true, fullMark: true, isSpeaker: false, isSummary: false, title: "" });
   };
   const copyLink = async () => {
     if (!parsed) return;

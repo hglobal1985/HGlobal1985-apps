@@ -284,7 +284,7 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
     .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; fullMark?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
@@ -342,6 +342,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     sets.push(["is_summary", body.isSummary === true ? 1 : 0]);
   }
   if (typeof body.openNew === "boolean") sets.push(["open_new", body.openNew ? 1 : 0]);
+  if (typeof body.fullMark === "boolean") sets.push(["full_mark", body.fullMark ? 1 : 0]); // 教材的「完整版影片」標記（杜杜龍 2026-12-13）
   const title = text(body.title, 120);
   if (title !== undefined) {
     if (!title && cur.kind !== "section") fail(400, "title_required", "請輸入標題"); // 區塊名稱可以空白＝不顯示標題（杜杜龍 2026-12-11）

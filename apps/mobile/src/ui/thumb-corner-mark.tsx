@@ -25,12 +25,12 @@ const ION: Record<Exclude<ThumbMarkKind, "company">, { name: "cube" | "school" |
 
 /** 教材要顯示哪些標記（順序固定：安麗、完整版、主題、總結、短片、檔案、音檔）。course＝所屬教材卡（判斷主辦單位是不是安麗公司）。 */
 export const lessonMarks = (
-  l: { full?: boolean | null; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isShort?: boolean; isFile?: boolean; isAudio?: boolean },
+  l: { full?: boolean | null; fullMark?: boolean; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isShort?: boolean; isFile?: boolean; isAudio?: boolean },
   course?: { hostUnit?: string | null },
 ): ThumbMarkKind[] => {
   const out: ThumbMarkKind[] = [];
   if (isCompanyHost(course?.hostUnit)) out.push("company");
-  if (l.full) out.push("full");
+  if (l.full || l.fullMark) out.push("full"); // fullMark＝教材勾了「完整版影片」（杜杜龍 2026-12-13）
   if (l.isSpeaker) out.push("speaker");
   if (l.isSummary) out.push("summary");
   if (l.isShorts || l.isShort) out.push("shorts");
