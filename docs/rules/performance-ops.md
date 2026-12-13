@@ -138,3 +138,4 @@
   - 確定全面開放、不會再反悔後：把判斷拿掉、從 `FEATURE_FLAGS` 刪除（資料表 `feature_flags`（migration 0239）的那一列留著無害）。
   - 網址：`GET /feature-flags`（任何人，回自己開著的功能）、`GET /admin/feature-flags`、`PUT /admin/feature-flags/:key {mode}`（只有超級管理員，稽核 `feature.flag`）、`GET /admin/preview-info`。
 - **什麼時候用哪一個**（見 CLAUDE.md「預覽版優先」）：畫面與功能設計的修改 → 先上預覽版給杜杜龍看；杜杜龍說可以 → 合併、正式部署。改動大、想上線後先自己用幾天 → 正式上線但用功能開關先「只有我」。
+- 預覽版修改紀錄太長（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡捲動（`preview-banner.tsx`）。

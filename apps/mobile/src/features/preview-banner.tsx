@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
@@ -10,12 +10,14 @@ import { AppText, Icon } from "@/ui";
  * 預覽版橫條（杜杜龍 2026-12-13，原理見 apps/launch/src/preview.ts）：
  * 正在看預覽版時，全站最上方一條橘色橫條「預覽版：這次要看什麼」＋「離開」；正式版完全不出現。
  * 修改紀錄（杜杜龍 2026-12-13）：橫條寫「預覽版：N 項修改」，點一下往下展開每一條修改的標題（＝這個預覽分支比正式版多的提交標題，舊的在前），再點一下收起。
+ * 修改紀錄很多時（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡上下捲動（滑鼠滾輪、手指都可）。
  * 只在網頁版有預覽版（同一個網址、靠 cookie 切換）；離開＝打開 /preview/off。
  */
 export function PreviewBanner() {
   const { c } = useTheme();
   const [info, setInfo] = useState<{ branch: string; note: string; changes?: string[] } | null>(null);
   const [open, setOpen] = useState(false);
+  const { height } = useWindowDimensions();
   useEffect(() => {
     if (Platform.OS !== "web") return;
     api<{ preview?: { branch: string; note: string; changes?: string[] } | null }>("GET", "/version")
@@ -44,14 +46,14 @@ export function PreviewBanner() {
         </Pressable>
       </View>
       {open ? (
-        <View style={styles.list}>
+        <ScrollView style={{ maxHeight: Math.max(160, Math.round(height * 0.6)) }} contentContainerStyle={styles.list}>
           {changes.map((t, i) => (
             <View key={i} style={styles.row}>
               <AppText style={{ fontWeight: "800", color: c.warning, minWidth: 22 }}>{`${i + 1}.`}</AppText>
               <AppText style={{ flex: 1 }}>{t}</AppText>
             </View>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );

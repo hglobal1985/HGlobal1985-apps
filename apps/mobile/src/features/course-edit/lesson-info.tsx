@@ -167,6 +167,38 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
   const latest = link?.latestRank ? shortRank(link.latestRank) : "";
   const latestKey = latest ? (rankOptions.find((o) => o.key && o.label === latest)?.key ?? "") : "";
   const canTitle = isSuper && !!nm;
+  // 同步更新獎銜（杜杜龍 2026-12-13）：重新向會員資料／人名簿讀一次最新獎銜，把這堂的獎銜改成它（只改這堂、按儲存才存）。
+  const [syncMsg, setSyncMsg] = useState("");
+  const syncRank = async () => {
+    setSyncMsg("正在讀取最新獎銜…");
+    try {
+      const r = await api<{ latestRank?: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(nm)}`);
+      forgetSharerLink(nm);
+      setTick((t) => t + 1);
+      const lab = r.latestRank ? shortRank(r.latestRank) : "";
+      const key = lab ? rankOptions.find((o) => o.key && o.label === lab)?.key : "";
+      if (!key) return setSyncMsg(lab ? `最新獎銜「${lab}」不在獎銜選單裡，請自己選。` : "資料上沒有獎銜，沒有變更。");
+      onChange({ rank: key });
+      setSyncMsg(key === rank ? `已經是最新獎銜：${lab}` : `已更新成最新獎銜：${lab}（按儲存才會存）`);
+    } catch {
+      setSyncMsg("讀不到最新獎銜，請稍後再試。");
+    }
+  };
+  const syncBtn = nm ? (
+    <View style={{ gap: 2 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="同步更新獎銜" onPress={() => void syncRank()} style={[styles.syncBtn, { borderColor: c.accent }]}>
+        <Icon name="refresh" size={16} color={c.accentText} />
+        <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>
+          同步更新獎銜
+        </AppText>
+      </Pressable>
+      {syncMsg ? (
+        <AppText variant="caption" tone="muted">
+          {syncMsg}
+        </AppText>
+      ) : null}
+    </View>
+  ) : null;
   return (
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
       <View style={styles.dateHead}>
@@ -227,8 +259,9 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
             <>
               <Select label="" value={rank} options={rankOptions.filter((o) => o.key)} onChange={(v) => onChange({ rank: v })} />
               <AppText variant="caption" tone="muted">
-                這堂固定顯示你選的獎銜（當時的獎銜），會員升階也不會變。
+                這堂固定顯示你選的獎銜（當時的獎銜），會員升階也不會變；按「同步更新獎銜」改成他目前最新的獎銜。
               </AppText>
+              {syncBtn}
             </>
           )}
         </View>
@@ -240,6 +273,7 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
               {`人名簿上目前最新的獎銜：${latest}`}
             </AppText>
           ) : null}
+          {syncBtn}
         </View>
       )}
       <JobTitleField value={shownTitle} onChange={onProfileTitle} disabled={!canTitle} note={!nm ? "先填姓名，才能填職稱。" : !isSuper ? "職稱是這個人的資料，只有超級管理員可以修改。" : "職稱存在這個人的資料，改了全站他上台的教材一起變。"} />
@@ -491,6 +525,7 @@ const styles = StyleSheet.create({
   face: { width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   faceCam: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff" },
   rankHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  syncBtn: { alignSelf: "flex-start", minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.md, borderWidth: 1.5, borderRadius: radius.pill },
   lockBox: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   autoRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
