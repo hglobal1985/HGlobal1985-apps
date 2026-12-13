@@ -339,15 +339,21 @@ function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => 
       ) : (
         <AppText variant="callout" tone="muted">{skipped.length ? `其他 ${skipped.length} 對已略過，重新打開這一頁會再出現。` : "目前沒有新的建議。"}</AppText>
       )}
-      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對（${page.rejected.length}）`} disabled={!page.rejected.length} onPress={() => setShowRejected(true)} />
+      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對（${page.rejected.reduce((n, r) => n + r.singles.length, 0)}）`} disabled={!page.rejected.length} onPress={() => setShowRejected(true)} />
       {showRejected ? (
         <BottomSheet onClose={() => setShowRejected(false)}>
           <AppText variant="headline">已排除的配對</AppText>
-          <AppText variant="caption" tone="muted">只列落單的人：其中一位已經確認綁定成夫妻的，不再顯示他的名字。按「恢復」會重新列入建議。</AppText>
+          <AppText variant="caption" tone="muted">一人一列；已經確認綁定成夫妻的人不再列出。按「恢復」會把他和那一位重新列入配對建議。</AppText>
           <SheetScroll>
-            {page.rejected.map((r) => (
-              <SheetRow key={r.key} title={r.singles.join("・")} subtitle={`${r.singles.length < 2 ? `單人上台（${r.a === r.singles[0] ? r.b : r.a} 已綁定夫妻）・` : ""}排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${r.singles.join("、")} 的排除`} />
-            ))}
+            {/* 一人一列（杜杜龍 2026-12-13：被排除的都分開顯示單人）；按「恢復」恢復他被排除的那一對。 */}
+            {page.rejected.flatMap((r) =>
+              r.singles.map((n) => {
+                const other = n === r.a ? r.b : r.a;
+                return (
+                  <SheetRow key={`${r.key}|${n}`} title={n} subtitle={`和 ${other} 不是夫妻・排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${n} 和 ${other} 的配對建議`} />
+                );
+              }),
+            )}
           </SheetScroll>
         </BottomSheet>
       ) : null}
