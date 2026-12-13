@@ -141,9 +141,6 @@ const styles = StyleSheet.create({
  * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
-/** 夫妻愛心的紅色（杜杜龍 2026-12-13 B 款）。 */
-const COUPLE_RED = "#d2556b";
-
 function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string; partner?: { name: string; shown?: string } } }) {
   const { c } = useTheme();
   const ask = useAskChip();
@@ -168,7 +165,7 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
       <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
       {x.partner ? (
         <>
-          <Text accessibilityLabel="夫妻" style={{ color: COUPLE_RED, fontWeight: "800" }}>{" ♥ "}</Text>
+          <Text accessibilityLabel="夫妻" style={{ color: c.textMuted, fontWeight: "400" }}>♥</Text>
           <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.text }}>{x.partner.shown || x.partner.name}</Text>
         </>
       ) : null}

@@ -648,13 +648,17 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
  * 結果在記憶體快取 10 分鐘（中央允許的上限）；讀不到不快取。給行動大學自己存的舊上手名字（上台者預設資料）換成夫妻 display。
  */
 export async function resolveCouple(secret: string | undefined, name: string): Promise<string | null> {
+  return (await resolveCoupleKnown(secret, name)) ?? null;
+}
+/** 同 resolveCouple，但分得出「確定不是夫妻」（null）和「這次讀不到」（undefined，不要快取）。 */
+export async function resolveCoupleKnown(secret: string | undefined, name: string): Promise<string | null | undefined> {
   const n = name.trim();
   if (!n || !secret || n === "無" || n === "不固定" || n === "同上") return null;
   const key = `couple:${n}`;
   const hit = memo.get(key);
   if (hit && hit.until > Date.now()) return hit.value as string | null;
   const token = await serviceToken(secret);
-  if (!token) return null;
+  if (!token) return undefined;
   try {
     const t0 = Date.now();
     const res = await centralFetch(`${CENTRAL}/v1/couples/resolve?name=${encodeURIComponent(n.slice(0, 60))}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000) });
@@ -663,13 +667,13 @@ export async function resolveCouple(secret: string | undefined, name: string): P
       memo.set(key, { value: null, until: Date.now() + 600_000 });
       return null;
     }
-    if (!res.ok) return null;
+    if (!res.ok) return undefined;
     const b = (await res.json().catch(() => null)) as { display?: unknown } | null;
     const d = typeof b?.display === "string" && b.display.trim() ? b.display.trim() : null;
     memo.set(key, { value: d, until: Date.now() + 600_000 });
     return d;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

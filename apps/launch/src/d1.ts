@@ -89,7 +89,7 @@ export interface Env {
   /** R2 bucket「learn」：章節音檔。 */
   MEDIA?: R2Bucket;
   /** 兩個 App 共用的設定（Cloudflare KV「hg-shared-settings」；杜杜龍 2026-11-26：上傳壓縮設定與寰宇繳作業系統同一份）。 */
-  SHARED?: { get(key: string): Promise<string | null>; put(key: string, value: string): Promise<void> };
+  SHARED?: { get(key: string): Promise<string | null>; put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> };
   /** 音檔簽名網址用的 HMAC 金鑰（Secret）。 */
   MEDIA_URL_SECRET?: string;
   /** LINE 官方帳號（Line儲存櫃，杜杜龍 2026-12-11）：Channel secret 用來驗證 LINE 傳來的訊息、Channel access token 用來下載檔案與回覆。都由杜杜龍在 Cloudflare 後台設定，程式庫裡不放。 */

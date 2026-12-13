@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCouple, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -456,9 +456,19 @@ export async function lessonCouples(env: Env, lists: { name: string; shown?: str
   for (const l of lists) if (l.filter((x) => x.name.trim()).length >= 2) for (const x of l) for (const n of [x.name, x.shown ?? ""]) if (n.trim()) want.add(n.trim());
   if (!want.size || !env.CENTRAL_SERVICE_SECRET) return out;
   const disp = new Map<string, string>();
+  // 查過的名字放共用 KV 10 分鐘（中央允許的快取上限；空字串＝不是夫妻），各台伺服器共用，避免每次都問中央（每分鐘上限 120 次）。
+  const kv = env.SHARED;
   const job = Promise.all([...want].slice(0, 120).map(async (n) => {
-    const d = await resolveCouple(env.CENTRAL_SERVICE_SECRET, n).catch(() => null);
+    const key = `couple:${norm(n)}`;
+    const hit = await kv?.get(key).catch(() => null);
+    if (hit != null) {
+      if (hit) disp.set(norm(n), hit);
+      return;
+    }
+    const d = await resolveCoupleKnown(env.CENTRAL_SERVICE_SECRET, n).catch(() => undefined);
+    if (d === undefined) return; // 這次讀不到（逾時、429）：不記，下次再問
     if (d) disp.set(norm(n), d);
+    await kv?.put(key, d ?? "", { expirationTtl: 600 }).catch(() => undefined); // 不是夫妻也記 10 分鐘；新綁的夫妻最晚 10 分鐘後出現
   }));
   await Promise.race([job, new Promise((r) => setTimeout(r, 2500))]);
   lists.forEach((l, li) => {
