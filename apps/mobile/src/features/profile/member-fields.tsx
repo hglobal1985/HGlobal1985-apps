@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
 import { useApi } from "@/state/session";
+import { useDesktopHScroll } from "@/lib/desktop-hscroll";
 import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
@@ -241,6 +242,12 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
   const [x, setX] = useState(0);
   const pages = vw && cw > vw + 4 ? Math.ceil(cw / vw) : 1;
   const page = pages > 1 ? Math.min(pages - 1, Math.round((x / Math.max(1, cw - vw)) * (pages - 1))) : 0;
+  // 電腦版也能左右滑（杜杜龍 2026-12-13）：滑鼠拖曳、滾輪（共用 useDesktopHScroll）＋左右箭頭、點頁碼圓點跳頁。
+  const sv = useRef<ElementRef<typeof ScrollView>>(null);
+  useDesktopHScroll(sv, [pages > 1]);
+  const goPage = (i: number) => sv.current?.scrollTo({ x: Math.max(0, Math.min(cw - vw, i * vw)), animated: true });
+  // 點箭頭、圓點時不讓輸入框失焦（失焦會收起建議列）。
+  const keep = Platform.OS === "web" ? ({ onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } as object) : {};
   // 建議列一出現就自動捲到看得見（杜杜龍 2026-12-13：原本被鍵盤／面板下緣擋住，要手動往下滑才看得到）。
   // 網頁版用 scrollIntoView（只捲到剛好看得見，不跳太多）；等鍵盤升起、版面排好再捲。
   const box = useRef<HostInstance>(null);
@@ -251,13 +258,28 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
     const t2 = setTimeout(go, 450);
     return () => (clearTimeout(t1), clearTimeout(t2));
   }, []);
+  const arrow = (d: -1 | 1) => {
+    const on = d < 0 ? page > 0 : page < pages - 1;
+    return (
+      <Pressable {...keep} disabled={!on} onPress={() => goPage(page + d)} hitSlop={6} accessibilityRole="button" accessibilityLabel={d < 0 ? "上一頁建議" : "下一頁建議"} style={[styles.sugArrow, { borderColor: on ? c.accent : c.border, opacity: on ? 1 : 0.4 }]}>
+        <Icon name={d < 0 ? "chevron-back" : "chevron-forward"} size={16} color={on ? c.accentText : c.textMuted} />
+      </Pressable>
+    );
+  };
   return (
     <View ref={box} style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 2 }}>
         <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>{title}</Text>
-        {pages > 1 ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text> : null}
+        {pages > 1 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {arrow(-1)}
+            <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text>
+            {arrow(1)}
+          </View>
+        ) : null}
       </View>
       <ScrollView
+        ref={sv}
         horizontal
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
@@ -275,9 +297,11 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
         ))}
       </ScrollView>
       {pages > 1 ? (
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 5, paddingTop: 2 }} accessibilityLabel={`第 ${page + 1} 頁，共 ${pages} 頁，可左右滑動`}>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 2, paddingTop: 2 }} accessibilityLabel={`第 ${page + 1} 頁，共 ${pages} 頁，可左右滑動`}>
           {Array.from({ length: pages }, (_, i) => (
-            <View key={i} style={{ height: 7, width: i === page ? 18 : 7, borderRadius: 4, backgroundColor: i === page ? c.accent : c.border }} />
+            <Pressable key={i} {...keep} onPress={() => goPage(i)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`建議第 ${i + 1} 頁`} style={{ paddingHorizontal: 1.5, paddingVertical: 3 }}>
+              <View style={{ height: 7, width: i === page ? 18 : 7, borderRadius: 4, backgroundColor: i === page ? c.accent : c.border }} />
+            </Pressable>
           ))}
         </View>
       ) : null}
@@ -719,6 +743,7 @@ const styles = StyleSheet.create({
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
   jtSugRow: { gap: 8, paddingVertical: 2 },
+  sugArrow: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   jtSug: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingLeft: 8, paddingRight: 12 },
   jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },
 });
