@@ -1,11 +1,12 @@
 /**
  * 預覽版（杜杜龍 2026-12-13 同意：固定網址、資料共用正式站）。
  * 做法：同一個 Worker 多放一個「預覽版本」在部署裡、流量 0%（一般人永遠用不到）；
- * 帶 cookie `hg_preview=<版本編號>` 的請求，由 Cloudflare 的請求標頭規則（hglobal1985.com 區域 → http_request_late_transform，
- * ref `learn_preview_version`）加上 `Cloudflare-Workers-Version-Overrides`，改由預覽版本處理。
+ * 帶 cookie `hg_preview`（值固定 1，舊的版本編號也算）的請求，由 Cloudflare 的請求標頭規則（hglobal1985.com 區域 → http_request_late_transform，
+ * ref `learn_preview_version`）加上 `Cloudflare-Workers-Version-Overrides: learn="<目前預覽版編號>"`，改由預覽版本處理；
+ * 版本編號寫死在規則裡，每次預覽部署由 scripts/build-steps.mjs 的 setPreviewRule 更新（幾秒內全球生效）。
  * 因為網址一樣（learn.hglobal1985.com），登入、會員中心、資料都和正式站共用，不用動中央。
  * - 固定入口 https://learn.hglobal1985.com/preview ：設定 cookie（＝進入預覽模式）並回首頁；/preview/off：離開。
- * - 進入預覽模式後，之後換了新的預覽版也會自動跟上（正式版看到 cookie 和目前的預覽版編號不同，就換 cookie 重新導向）。
+ * - 進入預覽模式後，之後換了新的預覽版自動跟上（規則指向新版本）；正式部署後規則裡的舊版本不在部署裡，Cloudflare 會忽略、照常看正式版。
  * - 目前的預覽版記在 KV（SHARED）`learn:preview`，由 `npm run preview -w @learn/launch`（scripts/preview-deploy.mjs）寫入；正式部署時清空。
  */
 import type { Env } from "./d1.ts";
@@ -27,13 +28,6 @@ export async function currentPreview(env: Env): Promise<PreviewRecord | null> {
   }
 }
 
-function cookieOf(req: Request, name: string): string | null {
-  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
-    const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
-  }
-  return null;
-}
 
 const setCookie = (id: string) => `${PREVIEW_COOKIE}=${id}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
 const clearCookie = `${PREVIEW_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`;
@@ -52,22 +46,17 @@ export async function handlePreview(req: Request, env: Env, url: URL): Promise<R
   if (req.method !== "GET") return null;
   if (url.pathname === "/preview/off") return go("/", clearCookie);
   if (url.pathname === "/preview") {
+    // cookie 只是「我在預覽模式」的記號（值固定 1）；交給哪個版本由 Cloudflare 分流規則決定（預覽部署時寫入目前的版本編號，
+    // scripts/build-steps.mjs setPreviewRule；杜杜龍 2026-12-13「按進入預覽版沒反應」：以前 cookie 存 KV 讀到的版本編號，KV 舊資料會寫進已失效的編號）。
     const cur = await currentPreview(env);
-    if (cur) return go("/", setCookie(cur.id));
+    if (cur) return go(`/?preview=${Date.now()}`, setCookie("1"));
     // 沒有預覽版：仍記下「我在預覽模式」（之後有新的預覽版就自動進去），先看正式版。
     return new Response(page("目前沒有預覽版", "<p>現在看到的就是正式版。之後有新的預覽版時，這支手機會自動切換過去（畫面最上面會出現橘色「預覽版」橫條）。</p>").body, {
       status: 200,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": setCookie("00000000-0000-0000-0000-000000000000") },
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": setCookie("1") },
     });
   }
-  // 自動跟上：只有正式版做（預覽版本身不用）、只在打開網頁時（不是 API、不是程式檔）。
-  if (env.PREVIEW === "1") return null;
-  const mine = cookieOf(req, PREVIEW_COOKIE);
-  if (!mine || url.pathname.startsWith("/api/") || url.pathname.startsWith("/_expo/") || url.pathname.startsWith("/assets/")) return null;
-  if (!(req.headers.get("accept") ?? "").includes("text/html")) return null;
-  const cur = await currentPreview(env);
-  if (!cur || cur.id === mine) return null;
-  return go(`${url.pathname}${url.search}`, setCookie(cur.id));
+  return null;
 }
 
 /** GET /api/v2/version 的預覽資訊（預覽版才有）。 */
