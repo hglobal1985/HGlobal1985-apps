@@ -97,7 +97,9 @@ export function TimeRangePicker({
   const vsC = full ? 0 : Math.min(Math.max(0, total - span), Math.max(0, vs));
   const geo = useRef({ pos: 0, pps, total, w, left: 0, full, vs: 0, sSec: null as number | null, eSec: null as number | null });
   geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC, sSec, eSec };
-  const clamp = (v: number) => Math.min(total, Math.max(0, v));
+  // 一律讀 geo.current.total（杜杜龍 2026-12-13「時間軸卡在 3:00:00 拖不過去」）：拖曳處理（PanResponder）只在第一次畫面時建立，
+  // 那時影片長度還沒讀到、total 是預設的 3 小時；直接用 total 會一直被舊的 3 小時擋住。
+  const clamp = (v: number) => Math.min(geo.current.total, Math.max(0, v));
   // 紅線不自動吸附「始」「終」旗子（杜杜龍 2026-12-08 移除 2026-12-04 的自動吸附：手指放到哪一秒就是哪一秒）。
   const move = (v: number) => setPos(clamp(Math.round(v * 1000) / 1000)); // 紅線精準到毫秒：逐格微調後設開始、結束、封面都停在那一格（杜杜龍 2026-12-13）
   const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));

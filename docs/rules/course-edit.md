@@ -316,3 +316,7 @@
 - **起因**：前端一改職稱就先把這則教材上手動填的職稱清空，存檔時再請後端把職稱寫進這個人的資料。2026-12-13 14:49 預覽版剛換版，那幾秒預覽模式的存檔被送到正式版（舊程式看不懂 `sharerProfiles`），結果「教材上的職稱被清掉、人的資料也沒寫」，職稱整個不見。
 - **現在**：前端**不再先清**（`lesson-info.tsx` 的 `onProfileTitle` 只記下 `profileTitles`）；後端 `updateLesson`（`core/keywords.ts`）確定 `setSharerProfileTitle` 寫成功之後，才把這些名字在這則教材上的職稱清空（其他教材由 `setSharerProfileTitle` 清）。沒寫成＝教材上的職稱原樣保留。
 - **預覽版換版空檔**：`worker.ts` 在 API 入口檢查：帶預覽 cookie、卻由正式版處理、而且目前有預覽版（KV `learn:preview`）的寫入請求（非 GET）一律回 503「網站正在升級中」，不讓正式版吃掉預覽版的新欄位。
+
+## 時間軸超過 3 小時的影片拖不過 3:00:00（杜杜龍 2026-12-13 修正）
+- 原因：`time-range-picker.tsx` 的拖曳處理只在第一次畫面時建立，那時影片長度還沒讀到（預設 3 小時），拖曳一直被舊的 3 小時上限擋住。
+- 現在 `clamp` 一律讀 `geo.current.total`（每次畫面都更新的最新長度）。之後在 PanResponder 裡用到任何會變的值，一律從 `geo.current` 讀，不可直接用外層變數。
