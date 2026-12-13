@@ -102,9 +102,10 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
 /** 一般文字輸入框（框內欄名）：會員自己的「會員編號」用。 */
 export function TextBox({ label, value, onChange, placeholder, bad, numeric, disabled }: { label: string; value: string; onChange?: (v: string) => void; placeholder?: string; bad?: boolean; numeric?: boolean; disabled?: boolean }) {
   const { c } = useTheme();
+  const filled = useFilledStyle();
   return (
     <FieldBox label={label} bad={bad}>
-      <TextInput value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "（未填）"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { color: c.accentText, outlineStyle: "none" } as never]} />
+      <TextInput value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "（未填）"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { ...(value ? filled : null), outlineStyle: "none" } as never]} />
     </FieldBox>
   );
 }
@@ -126,23 +127,30 @@ function TermCheck({ text, on, onToggle, disabled }: { text: string; on: boolean
  * 字級已含平板／至尊倍數，所以標 noScale，不讓全站放大重複乘。
  */
 const FIT_NO_SCALE = { dataSet: { noScale: "" } } as object;
-function FitPickText({ text, color }: { text: string; color: string }) {
+function FitPickText({ text, color, bold }: { text: string; color: string; bold?: boolean }) {
   const [w, setW] = useState(0);
   const max = Math.round(type.body.fontSize * UI_SCALE * elderTextScale());
   const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
   const size = w ? Math.max(9, Math.min(max, Math.floor((w - 2) / units))) : max;
   return (
     <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      <Text numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={[type.body, { fontSize: size, lineHeight: Math.round(size * 1.5), color }]}>
+      <Text numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={[type.body, { fontSize: size, lineHeight: Math.round(size * 1.5), color }, bold ? { fontWeight: "800" } : null]}>
         {text}
       </Text>
     </View>
   );
 }
 
+/** 已填資料的字色：比主色更亮的綠＋粗體（杜杜龍 2026-12-13「避免混淆」）。 */
+function useFilledStyle() {
+  const { scheme } = useTheme();
+  return { color: scheme === "dark" ? "#6FD39A" : "#12924F", fontWeight: "800" as const };
+}
+
 /** 下拉選擇（點框開上拉清單）；框內右邊可有「無」勾選。已填的值用綠色、未填灰色（杜杜龍 2026-12-13，避免混淆）。 */
 function PickBox({ label, tag, value, options, onChange, none, shown, disabled, bad }: { label: string; tag?: string; value: string; options: Opt[]; onChange: (v: string) => void; none?: { on: boolean; onToggle: () => void; disabled?: boolean }; shown?: string; disabled?: boolean; bad?: boolean }) {
   const { c } = useTheme();
+  const fs = useFilledStyle();
   const [open, setOpen] = useState(false);
   const cur = options.find((o) => o.key === value);
   const text = shown ?? (cur && value ? cur.label : "（未填）");
@@ -150,7 +158,7 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
   return (
     <>
       <FieldBox label={label} tag={tag} bad={bad} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
-        <FitPickText text={text} color={disabled || !filled ? c.textMuted : cur?.danger ? c.danger : c.accentText} />
+        <FitPickText text={text} color={disabled || !filled ? c.textMuted : cur?.danger ? c.danger : fs.color} bold={!disabled && filled && !cur?.danger} />
         {disabled ? null : <Icon name="chevron-down" size={18} color={c.textMuted} />}
         {none ? <TermCheck text="無" on={none.on} onToggle={none.onToggle} disabled={none.disabled} /> : null}
       </FieldBox>
@@ -188,8 +196,8 @@ function DisabledText({ text }: { text: string }) {
   );
 }
 
-function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
-  const { c } = useTheme();
+function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up = true, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
+  const filled = useFilledStyle();
   return (
     <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
       {disabled ? (
@@ -203,7 +211,7 @@ function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFoc
         onFocusChange={onFocusChange}
         accessibilityLabel={label}
         placeholder={disabled ? "" : placeholder}
-        inputStyle={[styles.input, { color: c.accentText, borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
+        inputStyle={[styles.input, value ? filled : null, { borderWidth: 0, minHeight: 0, paddingHorizontal: 0, backgroundColor: "transparent" }, height ? styles.inputCol : null]}
       />
       )}
       {right}
@@ -276,6 +284,7 @@ export function MemberFields({
   onLift?: (on: boolean) => void;
 }) {
   const { c } = useTheme();
+  const filledStyle = useFilledStyle();
   const set = (k: MemberKey) => (x: string) => onChange({ [k]: x });
   const centers = useApi<string[]>("/centers");
   const sysTerms = useApi<string[]>("/me/vocab?pool=education_system&q=");
@@ -435,7 +444,7 @@ export function MemberFields({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* 真實姓名一開始就是可以直接打字的欄位（杜杜龍 2026-12-12：和上手白金一樣，不用先按修改圖示）。 */}
           <AppText variant="caption" tone="muted">真實姓名</AppText>
-          <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, { color: c.accentText }]} />
+          <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
         </View>
         {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；一欄直排（至尊模式頁）時改到姓名下面獨立一列，姓名才不會被擠成一個字（杜杜龍 2026-12-12）。 */}
         {stack ? null : nonAmwayBox}
@@ -469,7 +478,7 @@ export function MemberFields({
             accessibilityLabel="新增職稱"
             autoCorrect={false}
             returnKeyType="done"
-            style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, color: c.accentText, outlineStyle: "none" } as never]}
+            style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, ...(jtDraft ? filledStyle : null), outlineStyle: "none" } as never]}
           />
         </View>
       </FieldBox>
