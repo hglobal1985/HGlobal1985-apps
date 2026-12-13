@@ -29,6 +29,9 @@ export async function currentPreview(env: Env): Promise<PreviewRecord | null> {
 }
 
 
+/** 這個請求帶著「我在預覽模式」的 cookie（值非空）。 */
+export const previewCookieOn = (req: Request) => new RegExp(`(?:^|;\\s*)${PREVIEW_COOKIE}=[^;\\s]`).test(req.headers.get("cookie") ?? "");
+
 const setCookie = (id: string) => `${PREVIEW_COOKIE}=${id}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
 const clearCookie = `${PREVIEW_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`;
 const go = (to: string, cookie: string) => new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie, "cache-control": "no-store" } });
