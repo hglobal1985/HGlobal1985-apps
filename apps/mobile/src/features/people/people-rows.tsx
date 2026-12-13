@@ -112,7 +112,8 @@ function SeriesCrumb({ series, course }: { series: string; course: string }) {
     <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, marginBottom: 1 }}>
       {series}
       {" › "}
-      <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>{course}</AppText>
+      {/* 課程名稱拿掉和前面重複的系列名稱（「海外旅遊特攻營 › 第4屆」，杜杜龍 2026-12-13）；拿光就保留原名。 */}
+      <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>{course.split(series).join("").trim() || course}</AppText>
     </AppText>
   );
 }

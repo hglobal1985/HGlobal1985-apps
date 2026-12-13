@@ -27,17 +27,17 @@ import { minutesText } from "@/features/format";
  * 第一行課程標題、第二行「日期 主講人 獎銜」；左側封面縮圖（左右留邊）、右側分享鈕；點一列進該卡片。
  * （杜杜龍 2026-11-21：卡片上方的「中心名稱＋教材數量」標題已刪除，所以 title 參數不再顯示。）
  */
-export function CenterListCard({ courses, trailing }: { title?: string; courses: CourseSummary[]; /** 有給就取代右側分享鈕（系列頁編輯模式放排序／隱藏鈕）。 */ trailing?: (course: CourseSummary, index: number) => ReactNode }) {
+export function CenterListCard({ courses, trailing, titleOf }: { title?: string; courses: CourseSummary[]; /** 有給就取代右側分享鈕（系列頁編輯模式放排序／隱藏鈕）。 */ trailing?: (course: CourseSummary, index: number) => ReactNode; /** 列上顯示的名稱（系列頁拿掉和系列名稱重複的字，杜杜龍 2026-12-13）；沒給＝課程名稱。 */ titleOf?: (course: CourseSummary) => string }) {
   return (
     <Card style={LIST_CARD}>
       {courses.map((course, i) => (
-        <CenterListRow key={course.id} course={course} trailing={trailing?.(course, i)} />
+        <CenterListRow key={course.id} course={course} trailing={trailing?.(course, i)} shown={titleOf?.(course)} />
       ))}
     </Card>
   );
 }
 
-function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?: ReactNode }) {
+function CenterListRow({ course, trailing, shown }: { course: CourseSummary; trailing?: ReactNode; shown?: string }) {
   const thumb = useThumb();
   const img = course.coverUrl || course.edmUrl;
   const date = course.eventStart && !course.isList ? eventDays(course.eventStart, course.eventEnd) : undefined;
@@ -53,7 +53,7 @@ function CenterListRow({ course, trailing }: { course: CourseSummary; trailing?:
           {course.brand ? <BrandCover brand={course.brand} fill /> : img ? <Image source={{ uri: thumb(resolveUrl(img), 160) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <ThumbFallback />}
         </View>
       }
-      title={course.title}
+      title={shown || course.title}
       meta={<MetaLine date={date} text={who} />}
       actions={
         trailing ?? (
