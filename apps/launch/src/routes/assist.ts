@@ -12,6 +12,8 @@ import { lookupPeople, personKey, type Person } from "../central.ts";
 import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
+import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases } from "../core/name-merge.ts";
+import type { NameMergePage } from "../contract.ts";
 
 /** 中央的非 200 回應 → 行動大學的錯誤（訊息用中文）。 */
 function deny(r: AssistResult, forbidden = "你沒有權限使用協助窗口功能"): never {
@@ -269,6 +271,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       const body = { type: b.type, action: b.action, from: (b.from as string[]).map((x) => x.trim()), ...(typeof b.to === "string" && b.to.trim() ? { to: b.to.trim() } : {}) };
       const r = await assistCall(s.token, "assist/groups/alias", { method: "PUT", body: JSON.stringify(body) });
       if (r.status !== 200) return deny(r, "只有超級管理員可以管理協助窗口");
+      // 審核人員規則的寫法對照跟著更新（杜杜龍 2026-12-13 選 C）
+      await noteAliasChange(ctx.db, body.type, body.action as "merge" | "split", body.from, "to" in body ? body.to : undefined).catch(() => undefined);
       return { ok: true, changed: typeof r.body?.changed === "number" ? r.body.changed : 0 };
     },
   ],
@@ -445,6 +449,60 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     },
   ],
   // ---------- 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award（系列「安麗表揚大會」）的上台者名單，相鄰 1+2、3+4 列入可能配對，一對一審核 ----------
+  [
+    "GET",
+    /^\/assist\/name-suggestions$/,
+    async (ctx): Promise<NameMergePage> => {
+      // 可能是同一個人（杜杜龍 2026-12-13 選 C）：讀會員中心這個種類的全部群組（含已合併的寫法），找出只差一個字／空白／全形半形的兩組。
+      // 讀到的群組順便整份更新寫法對照（審核人員規則用）。只有超級管理員。
+      const s = central(ctx);
+      requireSuperAdmin(ctx);
+      const type = ctx.url.searchParams.get("type") ?? "";
+      if (!isMergeType(type)) return fail(400, "invalid_type", "群組種類不正確");
+      const groups: { name: string; aliases: string[]; memberCount: number }[] = [];
+      let cursor = "";
+      for (let i = 0; i < 20; i++) {
+        const qs = new URLSearchParams({ type, limit: "50" });
+        if (cursor) qs.set("cursor", cursor);
+        const r = await assistCall(s.token, `assist/groups?${qs}`);
+        if (r.status !== 200 || !r.body) return deny(r, "只有超級管理員可以使用");
+        for (const g of Array.isArray(r.body.groups) ? (r.body.groups as Record<string, unknown>[]) : []) {
+          if (typeof g.name === "string" && g.name) groups.push({ name: g.name, aliases: Array.isArray(g.aliases) ? g.aliases.filter((x): x is string => typeof x === "string") : [], memberCount: typeof g.member_count === "number" ? g.member_count : 0 });
+        }
+        cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+        if (!cursor) break;
+      }
+      await syncAliases(ctx.db, type, groups).catch(() => undefined);
+      const rej = (await ctx.db.prepare("SELECT pair_key, a_name, b_name, created_at FROM name_merge_rejects WHERE type = ? ORDER BY created_at DESC").bind(type).all<{ pair_key: string; a_name: string; b_name: string; created_at: string }>()).results;
+      return { items: findMergePairs(type, groups, new Set(rej.map((r) => r.pair_key))), rejected: rej.map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at })) };
+    },
+  ],
+  [
+    "POST",
+    /^\/assist\/name-suggestions\/reject$/,
+    async (ctx) => {
+      // 「不是同一人」：記下這兩個寫法，之後不再建議。
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ type?: unknown; a?: unknown; b?: unknown }>(ctx.req);
+      if (!isMergeType(b.type)) return fail(422, "invalid_type", "群組種類不正確");
+      const a = String(b.a ?? "").trim().slice(0, 50);
+      const bb = String(b.b ?? "").trim().slice(0, 50);
+      if (!a || !bb) return fail(400, "invalid_input", "兩個寫法都要有");
+      await ctx.db.prepare("INSERT OR REPLACE INTO name_merge_rejects (pair_key, type, a_name, b_name, created_by) VALUES (?, ?, ?, ?, ?)").bind(mergePairKey(b.type, a, bb), b.type, a, bb, s.sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/assist\/name-suggestions\/reject$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const key = clip(ctx.url.searchParams.get("key"), 200);
+      if (!key) return fail(400, "invalid_input", "缺少要恢復的建議");
+      await ctx.db.prepare("DELETE FROM name_merge_rejects WHERE pair_key = ?").bind(key).run();
+      return { ok: true };
+    },
+  ],
   [
     "GET",
     /^\/assist\/couple-suggestions$/,

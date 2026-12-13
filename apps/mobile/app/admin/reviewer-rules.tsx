@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { api, type ReviewerRuleKind, type ReviewerRules } from "@/api/client";
 import { MemberPicker, type PickedPerson } from "@/features/assist/member-picker";
+import { NameMergeReview } from "@/features/assist/name-merge-review";
 import { SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -25,7 +26,8 @@ const KINDS: { key: ReviewerRuleKind; label: string; short: string; what: string
  * 設定 › 審核人員（杜杜龍 2026-12-13：取代「審核群組」，把類似功能整合成簡單的操作）。
  * 四個分頁＝四種組別：學員的中心、會後會小組白金領導人、上手白金、上手鑽石和某一組一樣，他的報名就由那一組的審核人員審核（可以多位）。
  * 每一組一張卡片：上面是組名（中心名稱或領導人名字），下面是審核人員，按「＋加審核人員」選人、按人名旁的 ✕ 移除；每個動作按下就儲存。
- * 學員的上手、會後會資料不存在行動大學，每次即時向會員中心讀；名字比對不分大小寫、全半形與空白。
+ * 學員的上手、會後會資料不存在行動大學，每次即時向會員中心讀；名字比對不分大小寫、全半形與空白，合併過的寫法也算同一人。
+ * 上手／會後會分頁上方「可能是同一個人」（杜杜龍 2026-12-13 選 C）：系統自動找錯字、一對一確認合併。
  */
 export default function ReviewerRulesScreen() {
   const { c } = useTheme();
@@ -66,7 +68,8 @@ export default function ReviewerRulesScreen() {
     <Screen header={false}>
       <SegmentTabs options={KINDS.map((k) => ({ key: k.key, label: k.short }))} value={kind} onChange={setKind} />
       <NoticeBox text={`學員的${meta.what}和下面某一組一樣，他報名「有原價」或「指定邀請制」的課程時，就由那一組的審核人員審核並收到通知。一組可以有多位審核人員；總部（超級管理員、秘書）一律可以審核。`} />
-      {kind !== "center" ? <Button variant="secondary" label="整理同一個人的不同寫法" sub="到「協助窗口 › 群組」勾選合併" icon="git-merge-outline" onPress={() => router.push("/admin/assist?tab=groups")} fullWidth /> : null}
+      {kind !== "center" ? <NameMergeReview type={kind} label={meta.what} /> : null}
+      {kind !== "center" ? <Button variant="secondary" label="自己找、手動合併" sub="到「協助窗口 › 群組」勾選合併" icon="git-merge-outline" onPress={() => router.push("/admin/assist?tab=groups")} fullWidth /> : null}
       <Button label={`＋新增一組（${meta.label}）`} icon="add-circle-outline" onPress={() => setCreating(true)} disabled={busy} fullWidth />
       {groups.length ? null : <EmptyState icon="people-outline" title={`還沒有設定「${meta.label}」的審核人員`} body="按上面的按鈕新增一組。" />}
       {groups.map((g) => (

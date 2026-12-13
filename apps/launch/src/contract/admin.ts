@@ -120,3 +120,8 @@ export type RegStats = {
 /** 審核人員規則（杜杜龍 2026-12-13，GET/POST /admin/reviewer-rules）。 */
 export type ReviewerRuleKind = "center" | "after_meeting_group" | "upline_platinum" | "upline_diamond";
 export type ReviewerRules = { kinds: { kind: ReviewerRuleKind; label: string }[]; groups: { kind: ReviewerRuleKind; value: string; reviewers: { sub: string; name: string }[] }[] };
+
+/** 名字不同寫法的合併建議（杜杜龍 2026-12-13 選 C）：keep＝建議保留的（人數多的），drop＝要併進去的。 */
+export type NameMergeSide = { name: string; count: number; aliases: string[] };
+export type NameMergeSuggestion = { key: string; keep: NameMergeSide; drop: NameMergeSide };
+export type NameMergePage = { items: NameMergeSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };

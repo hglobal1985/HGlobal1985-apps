@@ -60,3 +60,21 @@ test("你是指 X 嗎：只差一個字才算", async () => {
   assert.equal(editWithin1(nearNorm("李大華"), nearNorm("王小明")), false);
   assert.equal(editWithin1(nearNorm("ＡＢＣ"), nearNorm("abc")), true);
 });
+
+test("可能是同一個人：只差一個字才列、人數多的保留、排除過的不列", async () => {
+  const { findMergePairs, mergePairKey } = await import("../src/core/name-merge.ts");
+  const groups = [
+    { name: "王小明", aliases: [], memberCount: 42 },
+    { name: "王小名", aliases: [], memberCount: 3 },
+    { name: "李大華", aliases: [], memberCount: 10 },
+    { name: "陳 怡君", aliases: [], memberCount: 2 },
+    { name: "陳怡君", aliases: [], memberCount: 8 },
+  ];
+  const out = findMergePairs("upline_platinum", groups, new Set());
+  assert.equal(out.length, 2);
+  const w = out.find((x) => x.keep.name === "王小明")!;
+  assert.equal(w.drop.name, "王小名");
+  assert.equal(out.find((x) => x.keep.name === "陳怡君")!.drop.name, "陳 怡君");
+  const again = findMergePairs("upline_platinum", groups, new Set([mergePairKey("upline_platinum", "王小名", "王小明")]));
+  assert.equal(again.length, 1);
+});
