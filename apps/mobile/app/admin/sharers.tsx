@@ -14,6 +14,7 @@ import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { SheetRow } from "@/ui/sheet-row";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -36,6 +37,7 @@ export default function SharersScreen() {
   const sug = useApi<{ suggestions: Suggestion[] }>(isSuper ? "/admin/sharers/suggestions" : null);
   const [bind, setBind] = useState<string | null>(null);
   const [photoOf, setPhotoOf] = useState<string | null>(null);
+  const [mergeOf, setMergeOf] = useState<SharerRow | null>(null); // 正在手動合併的分享者
   const [renameOf, setRenameOf] = useState<SharerRow | null>(null); // 正在改名字的分享者 // 正在改人物封面照的分享者（名字鍵）
   const [busy, setBusy] = useState(false);
   const { c } = useTheme();
@@ -111,6 +113,13 @@ export default function SharersScreen() {
   // 文字符合的在前，讀音符合（同音字、錯一個字）的接在後面。
   const rows = nq && qSyl.length ? [...exact, ...base.filter((r) => !exact.includes(r) && soundsHit(r.sounds, qSyl))] : exact;
   const sugg = nq && qFocus ? [...new Set(byLessons.flatMap(wordsOf).filter((w) => norm(w).includes(nq) && w !== q))].slice(0, 50) : [];
+  // 手動合併鈕（杜杜龍 2026-12-13）：放在短網址那一列、分享鈕左邊，手機上動作列不會擠成兩行。
+  const mergeBtn = (r: SharerRow) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`把 ${r.name} 和另一位分享者合併`} onPress={() => setMergeOf(r)} style={({ pressed }) => [styles.mergeBtn, { borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
+      <Ionicons name="git-merge-outline" size={18} color={c.accent} />
+      <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>合併</AppText>
+    </Pressable>
+  );
   const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
   return (
@@ -180,12 +189,18 @@ export default function SharersScreen() {
             {/* 短網址＋分享鈕（杜杜龍 2026-12-07：拿掉「點一下分享／複製」文字，改用分享圖示按鈕）。 */}
             {r.code ? (
               <View style={styles.urlRow}>
-                <AppText variant="caption" tone="muted" style={{ flex: 1 }}>{`短網址 learn.hglobal1985.com/${r.code}`}</AppText>
+                <AppText variant="caption" tone="muted" style={{ flex: 1, minWidth: 0 }}>{`短網址 learn.hglobal1985.com/${r.code}`}</AppText>
+                {mergeBtn(r)}
                 <Pressable accessibilityRole="button" accessibilityLabel={`分享 ${r.name} 的短網址`} hitSlop={8} onPress={() => void shareLink(r.name, urlOf(r.code!))} style={({ pressed }) => [styles.shareBtn, { borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
                   <ShareIcon size={22} color={c.accent} />
                 </Pressable>
               </View>
-            ) : r.link ? <AppText variant="caption" tone="muted">短網址：此會員沒有公開編號</AppText> : null}
+            ) : (
+              <View style={styles.urlRow}>
+                <AppText variant="caption" tone="muted" style={{ flex: 1 }}>{r.link ? "短網址：此會員沒有公開編號" : ""}</AppText>
+                {mergeBtn(r)}
+              </View>
+            )}
             {/* 綁定會員後顯示會員編號網址；原本的臨時網址永遠有效（改名、更換或解除綁定都照樣轉到這位分享者）。 */}
             {r.tempCode && r.code && r.tempCode !== r.code ? <AppText variant="caption" tone="muted">{`舊網址 learn.hglobal1985.com/${r.tempCode} 也永遠有效`}</AppText> : null}
             {r.lessons ? <AppText variant="caption" tone="muted">{`出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}`}</AppText> : null}
@@ -200,6 +215,7 @@ export default function SharersScreen() {
           </Card>
         ))}
       </Section>
+      {mergeOf ? <SharerMergeSheet row={mergeOf} all={list.data?.sharers ?? []} onClose={() => setMergeOf(null)} onDone={reload} /> : null}
       {renameOf ? <SharerRenameSheet row={renameOf} all={list.data?.sharers ?? []} onClose={() => setRenameOf(null)} onDone={reload} /> : null}
       {flow.sheet}
       {bind ? <SharerBindSheet name={bind} onClose={() => setBind(null)} onDone={reload} /> : null}
@@ -256,10 +272,76 @@ function SharerRenameSheet({ row, all, onClose, onDone }: { row: SharerRow; all:
   );
 }
 
+/**
+ * 手動合併（杜杜龍 2026-12-13「讓我可以手動合併，例如賴忠廷、賴宗廷」）：①挑另一位分享者（預設列出名字有兩個字以上相同的，也可搜尋全部）；
+ * ②選要保留哪一個名字；③打字 ok 確認。合併＝把另一個名字改成保留的名字（同一支 /admin/sharers/rename），所有教材、人物照、綁定、短網址都歸到保留的名字，舊短網址照樣有效。
+ * 兩邊綁定不同會員時不能合併（灰色、說明先解除其中一邊）。
+ */
+function SharerMergeSheet({ row, all, onClose, onDone }: { row: SharerRow; all: SharerRow[]; onClose: () => void; onDone: () => void }) {
+  const [q, setQ] = useState("");
+  const [other, setOther] = useState<SharerRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const norm = (v: string) => v.toLowerCase().replace(/\s+/g, "");
+  const same = (a: string, b: string) => [...new Set(norm(a))].filter((ch) => norm(b).includes(ch)).length;
+  const nq = norm(q);
+  const others = all.filter((x) => x.key !== row.key);
+  const list = (nq ? others.filter((x) => norm(x.name).includes(nq) || norm(x.link?.memberName ?? "").includes(nq)) : others.filter((x) => same(row.name, x.name) >= 2))
+    .sort((a, b) => same(row.name, b.name) - same(row.name, a.name) || b.lessons - a.lessons)
+    .slice(0, 40);
+  const conflict = !!(other && row.link && other.link && row.link.memberSub !== other.link.memberSub);
+  const desc = (x: SharerRow) => [x.link ? `已綁定 ${x.link.memberName || "會員"}` : "未綁定", `${x.lessons} 堂`].join("・");
+  const keep = async (kept: SharerRow, dropped: SharerRow) => {
+    if (!(await confirmDanger("合併成同一人？", `「${dropped.name}」（${dropped.lessons} 堂）會併進「${kept.name}」：所有教材、人物照、綁定與短網址都歸到「${kept.name}」，「${dropped.name}」從清單消失（舊短網址照樣有效）。合併後無法自動拆回。`, "合併"))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ lessons: number; note?: string }>("POST", "/admin/sharers/rename", { from: dropped.name, to: kept.name });
+      flashText(`已合併成「${kept.name}」，${r.lessons} 堂教材一起更新${r.note ? `（${r.note}）` : ""}`);
+      onDone();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline">{other ? "要保留哪一個名字？" : `把誰和「${row.name}」合併？`}</AppText>
+      {error ? <AppText tone="danger">{error}</AppText> : null}
+      {!other ? (
+        <>
+          <Field label="搜尋分享者" value={q} onChange={setQ} placeholder="輸入名字（不輸入＝列出名字相近的）" />
+          <SheetScroll gap={0}>
+            {list.length ? (
+              list.map((x) => <SheetRow key={x.key} leading={<PersonAvatar url={x.photo?.url ?? null} urls={x.photo?.urls} size={40} name={x.name} />} title={x.name} subtitle={desc(x)} onPress={() => setOther(x)} />)
+            ) : (
+              <AppText variant="caption" tone="muted" style={{ paddingVertical: space.sm }}>{nq ? `找不到「${q.trim()}」` : "沒有名字相近的分享者，請輸入名字搜尋。"}</AppText>
+            )}
+          </SheetScroll>
+          <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
+        </>
+      ) : (
+        <>
+          <AppText variant="caption" tone="muted">點要保留的名字；另一個名字的教材、人物照、綁定、短網址都會歸到它。</AppText>
+          {[row, other].map((kept) => {
+            const dropped = kept === row ? other : row;
+            return <SheetRow key={kept.key} disabled={busy || conflict} leading={<PersonAvatar url={kept.photo?.url ?? null} urls={kept.photo?.urls} size={40} name={kept.name} />} title={`保留「${kept.name}」`} subtitle={desc(kept)} onPress={() => void keep(kept, dropped)} />;
+          })}
+          {conflict ? <AppText variant="caption" tone="danger">兩位綁定了不同的會員，不能合併；請先「解除」其中一邊的綁定。</AppText> : null}
+          <Button variant="cancel" label="上一步" onPress={() => setOther(null)} fullWidth />
+        </>
+      )}
+    </BottomSheet>
+  );
+}
+
 const styles = StyleSheet.create({
   nameBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   urlRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  shareBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  mergeBtn: { flexShrink: 0, height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.md, borderRadius: 22, borderWidth: 1 },
+  shareBtn: { flexShrink: 0, width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   camBadge: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
 });
