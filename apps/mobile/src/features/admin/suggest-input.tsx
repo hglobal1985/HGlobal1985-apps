@@ -30,7 +30,7 @@ function Highlight({ text, q, color }: { text: string; q: string; color: string 
  * 關連詞查詢：有輸入（≥1 個字）且游標在欄位內才查，延遲 200ms，回傳最多 50 筆。
  * openOnFocus（上手白金、上手鑽石、會後會小組，串接指令 2026-12-08.1）：游標一進欄位、還沒打字也查（中央回達門檻的會員名字＋關聯詞，最多 100 筆）。
  */
-export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system", active: boolean, openOnFocus = false): string[] {
+export function useSuggestions(value: string, pool: "job_title" | "sharer_name" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system", active: boolean, openOnFocus = false, /** 額外查詢參數（例：plat=…、center=…，杜杜龍 2026-12-13 聰明關聯詞）。 */ extra = ""): string[] {
   const [list, setList] = useState<string[]>([]);
   const seq = useRef(0);
   const q = value.trim();
@@ -42,12 +42,12 @@ export function useSuggestions(value: string, pool: "job_title" | "sharer_name" 
     const id = ++seq.current;
     const t = setTimeout(() => {
       // 職稱＝中央詞庫；分享者姓名＝行動大學裡已經用過的名字（日後改由講師名單提供）。
-      api<string[]>("GET", pool === "sharer_name" ? `/admin/sharer-names?q=${encodeURIComponent(q)}` : `/me/vocab?pool=${pool}&q=${encodeURIComponent(q)}`)
+      api<string[]>("GET", pool === "sharer_name" ? `/admin/sharer-names?q=${encodeURIComponent(q)}` : `/me/vocab?pool=${pool}&q=${encodeURIComponent(q)}${extra ? `&${extra}` : ""}`)
         .then((r) => id === seq.current && setList(r.filter((x) => x !== value).slice(0, q ? 50 : 100)))
         .catch(() => id === seq.current && setList([]));
     }, q ? 200 : 0);
     return () => clearTimeout(t);
-  }, [value, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value, active, extra, openOnFocus]); // eslint-disable-line react-hooks/exhaustive-deps
   return list;
 }
 

@@ -285,11 +285,19 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
   );
 }
 
-/** 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。 */
-function NameSug({ value, pool, label, onPick }: { value: string; pool: Pool; label: string; onPick: (v: string) => void }) {
-  const list = useSuggestions(value, pool, true, true).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
-  if (!value.trim() || !list.length) return null; // 還沒打字不跳出建議（杜杜龍 2026-12-13）
-  return <SugChipRow title={`建議${label}（點一下填入）`} items={list} onPick={onPick} />;
+/**
+ * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
+ * 何時跳出（杜杜龍 2026-12-13）：上手白金＝要先打字；上手鑽石＝還沒打字時只建議「所選上手白金那位會員自己填的上手鑽石」（不是會員就不跳），打字後照一般關聯詞；
+ * 會後會小組＝一點就跳，同中心的白金排最前面；系統＝一點就跳。
+ */
+function NameSug({ value, pool, label, onPick, plat = "", center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
+  const typed = !!value.trim();
+  const open = pool === "after_meeting_group" || pool === "education_system" || (pool === "upline_diamond" && !!plat.trim());
+  const extra = pool === "upline_diamond" && !typed && plat.trim() ? `plat=${encodeURIComponent(plat.trim())}` : pool === "after_meeting_group" && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
+  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
+  if ((!typed && !open) || !list.length) return null;
+  const title = pool === "upline_diamond" && !typed ? `${plat.trim()}的上手鑽石（點一下填入）` : `建議${label}（點一下填入）`;
+  return <SugChipRow title={title} items={list} onPick={onPick} />;
 }
 
 export function MemberFields({
@@ -469,7 +477,7 @@ export function MemberFields({
   const sugRow = (keys: SK[]) => {
     const k = focusKey && keys.includes(focusKey) ? focusKey : null;
     if (!k || (k === "amg" && amgTerm) || (k === "diam" && diamSame)) return null;
-    return <NameSug key={k} value={v[k]} pool={POOL[k]} label={SUG_LABEL[k]} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />;
+    return <NameSug key={k} value={v[k]} pool={POOL[k]} label={SUG_LABEL[k]} plat={k === "diam" ? v.plat : ""} center={k === "amg" && systemHg && !centerNone ? v.center : ""} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />;
   };
   const lift = !!focusKey || jtFocus;
   useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -538,7 +546,7 @@ export function MemberFields({
       </FieldBox>
       {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
           看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
-      {jtFocus && jtDraft.trim() && jtSug.length ? <SugChipRow title="建議職稱（點一下加入）" items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+      {jtFocus && jtSug.length ? <SugChipRow title={jtDraft.trim() ? "建議職稱（點一下加入）" : "熱門職稱（點一下加入）"} items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
       {showAmway ? (
         <>
           {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}
