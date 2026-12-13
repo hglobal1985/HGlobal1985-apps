@@ -1,7 +1,7 @@
 import { Pill } from "@/ui";
 import { splitTitles } from "@/lib/rotate";
 import { useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { NO_LEGAL_NAME, type Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -38,6 +38,25 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
   return y >= 1 ? `${y}年` : "未滿1年";
 }
 
+/**
+ * 等級泡泡（杜杜龍 2026-12-13 從十款選 E 款，不要頭像外圈）：頭像右下角的數字＝加入安麗的整數年資；
+ * 沒填加入年份或未滿 1 年顯示 0（杜杜龍 2026-12-13「顯示0」）。人物清單、全站會員資訊卡（首頁、「我」、「認識他」、至尊模式）共用這一個。
+ * 顏色依段位：未滿 10 青銅、10 起白銀、20 起黃金、30 起白金、40 起鑽石。scale＝跟著頭像放大的倍數。
+ */
+const LEVEL_TIERS: [number, string][] = [[40, "#1B6FA8"], [30, "#5F7D8C"], [20, "#B8860B"], [10, "#7D7D7D"], [0, "#8D5A35"]];
+export function LevelBubble({ level, scale = 1, style }: { level: number; scale?: number; style?: object }) {
+  const bg = LEVEL_TIERS.find(([min]) => level >= min)![1];
+  const r = (n: number) => Math.round(n * scale);
+  return (
+    <View
+      accessibilityLabel={`等級 ${level}`}
+      style={[{ position: "absolute", right: r(-4), bottom: r(-2), minWidth: r(22), height: r(20), paddingHorizontal: r(5), borderRadius: r(10), borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: bg }, style]}
+    >
+      <Text style={{ color: "#fff", fontSize: r(12), fontWeight: "900", lineHeight: r(14) }}>{level}</Text>
+    </View>
+  );
+}
+
 /** 第二行的分隔點：半形「･」、前後不留空（杜杜龍 2026-12-07）。 */
 const DOT = "\uFF65";
 /**
@@ -48,8 +67,8 @@ export function memberInfoLine(m: { joinDate?: string | null; center?: string | 
   const center = (m.center ?? "").trim() ? centerTitle((m.center ?? "").trim()) : "";
   const sys = (m.system ?? "").trim();
   const where = `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
-  const y = seniorityText(m.joinDate);
-  return [where, y ? `年資${y}` : ""].filter((x) => x && x.trim()).join(DOT);
+  // 年資改成頭像右下角的等級泡泡（杜杜龍 2026-12-13），第二行不再寫「年資X年」。
+  return where;
 }
 /** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
 const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F\u2026]/.test(ch) ? 1 : ch === DOT ? 0.5 : 0.58), 0);
@@ -107,7 +126,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
         </AppText>
       </View>
     );
-  const avatar = canEdit ? (
+  const avatarCore = canEdit ? (
     <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel="管理我的大頭照" hitSlop={6} style={{ width: av, height: av }}>
       {face}
       {!member.avatarChanged ? (
@@ -122,6 +141,18 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     </Pressable>
   ) : (
     face
+  );
+  // 頭像右下角的等級泡泡（杜杜龍 2026-12-13：「我」頁、「認識他」頁也要；沒填年份＝0）。
+  // 本人還沒換過大頭照時右下角是相機小圖示，泡泡就改放左下角，兩個不重疊。
+  const camShown = canEdit && !member.avatarChanged;
+  const lvScale = av / 54;
+  const avatar = (
+    <View style={{ width: av, height: av }}>
+      {avatarCore}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} style={camShown ? { right: undefined, left: Math.round(-4 * lvScale) } : undefined} />
+      </View>
+    </View>
   );
   // 姓名顯示本名（杜杜龍 2026-12-09：不是暱稱；中央沒填本名才用暱稱）、粗體、一定完整顯示不出現「…」。
   // 名字字級固定 25（杜杜龍 2026-12-10 指定；之前是「字高＝橘色獎銜框一行時的高度」約 29）。

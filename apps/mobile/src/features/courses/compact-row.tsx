@@ -17,7 +17,7 @@ import { fadedStyle } from "@/ui/fade-style";
  * - `ListSection`＝區塊標題列（區塊名稱＋教材數量），內容是 0 就淡化。
  * 用在：中心頁「清單」、系列頁「清單」（`CenterListCard`）、教材卡頁「清單」（`MaterialRow`、`FullVersionList`）。要改清單的樣子只改這個檔案。
  */
-export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, highlight, faded, label, anchor }: { /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
+export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, highlight, faded, label, anchor, kicker }: { /** 標題上方的第一行小字（例如「系列 › 課程」，杜杜龍 2026-12-13 選 G 款）。 */ kicker?: ReactNode; /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
   const { c } = useTheme();
   return (
     <View nativeID={anchor} style={faded ? fadedStyle : undefined}>
@@ -30,6 +30,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
       >
         {leading}
         <View style={{ flex: 1, minWidth: 0 }}>
+          {kicker}
           {/* 加入清單、分享鈕靠右上，和標題同一列；下面的上台者等資料可以一路寬到最右邊（杜杜龍 2026-12-10，以「高雄場」為模板）。 */}
           <View style={styles.titleRow}>
             <AppText variant="headline" numberOfLines={titleLines} style={[styles.tight, { flex: 1, minWidth: 0 }]}>

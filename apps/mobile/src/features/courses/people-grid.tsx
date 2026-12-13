@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
-import { seniorityYears } from "@/features/member-header";
+import { LevelBubble, seniorityYears } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { shortRank } from "@/features/rank-short";
@@ -119,20 +119,20 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
       {pg.shown.map((p, i) => {
         // 第二行＝中心；年資改成頭像右下角的「等級」數字泡泡（杜杜龍 2026-12-13 選 E 款、不要外圈）；職稱放第三行、多個職稱 1 秒輪播（杜杜龍 2026-12-10）。
-        const level = seniorityYears(p.joinDate);
+        const level = seniorityYears(p.joinDate) ?? 0; // 沒填加入年份或未滿 1 年＝0（杜杜龍 2026-12-13「顯示0」）
         const line2 = p.center ? centerTitle(p.center) : "";
         const line3 = p.title; // 職稱照原文，不套用獎銜英文簡稱（杜杜龍 2026-12-13：「寰宇系統創辦人」被改成「寰宇系統F.」）
         return (
           <Pressable
             key={p.key}
             accessibilityRole="button"
-            accessibilityLabel={`${p.legal || p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}${level ? `，等級 ${level}` : ""}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
+            accessibilityLabel={`${p.legal || p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}，等級 ${level}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
             <View>
               <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
-              {level ? <LevelBubble level={level} /> : null}
+              <LevelBubble level={level} />
             </View>
             <View style={[styles.mid, { justifyContent: "center", gap: 0 }]}>
               <AppText variant="callout" numberOfLines={1} style={BIG.name}>
@@ -157,24 +157,6 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       })}
       </View>
       <ListPager {...pg} />
-    </View>
-  );
-}
-
-/**
- * 等級泡泡（杜杜龍 2026-12-13 從十款選 E 款，不要頭像外圈）：頭像右下角的數字＝加入安麗的整數年資；
- * 顏色依段位：未滿 10 青銅、10 起白銀、20 起黃金、30 起白金、40 起鑽石。未滿 1 年或沒填年份不顯示。
- */
-const LEVEL_TIERS: [number, string][] = [[40, "#1B6FA8"], [30, "#5F7D8C"], [20, "#B8860B"], [10, "#7D7D7D"], [0, "#8D5A35"]];
-const lv = StyleSheet.create({
-  bubble: { position: "absolute", right: -4, bottom: -2, minWidth: 22, height: 20, paddingHorizontal: 5, borderRadius: 10, borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
-  text: { color: "#fff", fontSize: 12, fontWeight: "900", lineHeight: 14 },
-});
-function LevelBubble({ level }: { level: number }) {
-  const bg = LEVEL_TIERS.find(([min]) => level >= min)![1];
-  return (
-    <View style={[lv.bubble, { backgroundColor: bg }]}>
-      <Text style={lv.text}>{level}</Text>
     </View>
   );
 }
