@@ -3,7 +3,7 @@ import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG 
 import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, prefetchMemberFields, centerMembers, centralDecide, forgetUpdated, centralReviews, staffAssign, staffSearch, mayManageStaff, mayReview, centerKey, rankOptions } from "../central.ts";
 import { callCentral } from "../central-base.ts";
 import type { D1PreparedStatement } from "../d1.ts";
-import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, requireGroupManager, requireMember, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
+import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, addOrderEvent, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, requireGroupManager, requireMember, requireSuperAdmin, requireAdmin, regStats, listRules, isRuleKind, RULE_LABEL, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 
 
@@ -261,6 +261,35 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/admin\/orders\.csv$/, async (ctx) => reviewCsv(ctx)],
   ["POST", /^\/admin\/orders\/([\w-]+)\/review$/, async (ctx, [id]) => reviewOrder(ctx, id, await readJson(ctx.req))],
   // 對帳（杜杜龍 2026-12-06 第 4 題 B）：依收款人、收款方式小計，批次標記已對帳，匯出 Excel。
+  ["GET", /^\/admin\/reg-stats$/, async (ctx) => (requireAdmin(ctx), regStats(ctx))],
+  // ---------- 審核人員（杜杜龍 2026-12-13，取代審核群組；core/reviewer-rules.ts） ----------
+  ["GET", /^\/admin\/reviewer-rules$/, async (ctx) => (requireSuperAdmin(ctx), listRules(ctx.db))],
+  [
+    "POST",
+    /^\/admin\/reviewer-rules$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ kind?: unknown; value?: unknown; memberSub?: unknown; memberName?: unknown; remove?: unknown }>(ctx.req);
+      const kind = isRuleKind(body.kind) ? body.kind : fail(400, "invalid_kind", "請選擇組別");
+      const value = text(body.value, 100) ?? fail(400, "invalid_value", kind === "center" ? "請選擇中心" : "請輸入名字");
+      const sub = typeof body.memberSub === "string" && /^[\w:.@|-]{3,128}$/.test(body.memberSub.trim()) ? body.memberSub.trim() : fail(400, "invalid_member", "請選擇審核人員");
+      if (body.remove === true) {
+        await ctx.db.batch([
+          ctx.db.prepare("DELETE FROM reviewer_rules WHERE kind = ? AND value = ? AND member_sub = ?").bind(kind, value, sub),
+          audit(ctx.db, s.sub, "reviewer_rule.remove", "reviewer_rule", `${kind}:${value}`, sub),
+        ]);
+        return listRules(ctx.db);
+      }
+      if (kind === "center") await assertCentralCenters(ctx, [value]); // 中心只以中央清單為準
+      const name = text(body.memberName, 60) ?? "";
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT OR IGNORE INTO reviewer_rules (kind, value, member_sub, member_name, created_by_sub) VALUES (?, ?, ?, ?, ?)").bind(kind, value, sub, name, s.sub),
+        audit(ctx.db, s.sub, "reviewer_rule.add", "reviewer_rule", `${kind}:${value}`, sub),
+        notify(ctx.db, { sub }, "role", "你已被指派為課程報名審核人員", `${RULE_LABEL[kind]}：${value}`, "/admin/orders"),
+      ]);
+      return listRules(ctx.db);
+    },
+  ],
   ["GET", /^\/admin\/review-groups$/, async (ctx) => listGroups(ctx)],
   [
     "POST",

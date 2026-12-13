@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { reviewDeskLine } from "./reviewer-rules.ts";
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
@@ -571,8 +572,11 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const rankLocked = !admin && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !summaryNow.eligible;
   const lockedAll = !state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
   const lockOf = (l: { id: string; src?: string }): LockState | undefined => srcLock.get(l.src ?? sourceCourseOf.get(l.id) ?? "");
+  // 灰色遮罩上的「審核窗口：…的審核人員是…」（杜杜龍 2026-12-13）：要審核的課（有原價或指定邀請制）、還沒開通的登入會員才查。
+  const reviewDesk = lockedAll && s && (row.price_twd > 0 || row.invite_only === 1) ? await reviewDeskLine(ctx, s.sub, s.center?.key ?? null, s.center?.label ?? null).catch(() => "") : "";
   return {
     ...summaryNow,
+    ...(reviewDesk ? { reviewDesk } : {}),
     canRoster,
     ...(manages ? { can } : {}),
     description: row.description ?? "",

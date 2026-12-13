@@ -7,6 +7,8 @@ export * from "./core/courses.ts";
 export * from "./core/course-admin.ts";
 export * from "./core/share-nos.ts";
 export * from "./core/orders.ts";
+export * from "./core/reviewer-rules.ts";
+export * from "./core/reg-stats.ts";
 export * from "./core/series.ts";
 export * from "./core/media.ts";
 export * from "./core/library.ts";

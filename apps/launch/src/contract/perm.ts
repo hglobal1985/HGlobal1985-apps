@@ -63,8 +63,8 @@ const STAFF_BASE: PermRole[] = ["secretary", "president", "sound"];
 export const PERM_PAGES: PermPage[] = [
   // 報名與帳務：資料範圍跟著審核身分走
   { route: "admin/orders/index", title: "報名審核", kind: "scoped", children: ["admin/orders/[id]"], base: REVIEW_BASE, api: ["/admin/orders*"] },
-  { route: "admin/reconcile", title: "對帳", kind: "scoped", base: REVIEW_BASE, api: ["/admin/reconcile*"] },
-  { route: "admin/report", title: "報名與營收報表", kind: "scoped", base: REVIEW_BASE, api: ["/admin/reports/*"] },
+  { route: "admin/reg-stats", title: "報名人數統計", kind: "open", base: ["secretary"], api: ["/admin/reg-stats*"] },
+  { route: "admin/reviewer-rules", title: "審核人員", kind: "open", base: [], api: ["/admin/reviewer-rules*"] },
   // 統計
   { route: "admin/stats", title: "統計分析", kind: "open", base: ["secretary"], statsBase: true, api: ["/admin/stats/*"] },
   // 「本人裝置」登記（/admin/usage/devices）是杜杜龍本人專用，不跟著這一頁開放。

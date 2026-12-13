@@ -398,6 +398,8 @@ export type Lesson = {
 };
 export type CourseDetail = CourseSummary & {
   description: string;
+  /** 灰色遮罩上的審核窗口（杜杜龍 2026-12-13）：「審核窗口：XX中心的審核人員是王小明、李大華」；沒有審核人員規則就沒有。 */
+  reviewDesk?: string;
   lessons: Lesson[];
   /** 只有管理員會拿到。 */
   admin?: {

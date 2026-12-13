@@ -236,11 +236,11 @@ export async function createOrders(ctx: Ctx, body: { courseIds?: unknown; items?
       statements.push(
         ctx.db.prepare("INSERT INTO enrollments (member_sub, course_id, source_order_id) VALUES (?, ?, ?)").bind(s.sub, c.id, id),
         // 管理員（課程的審核窗口、會長、總部）收到「有人使用邀請碼加入」（杜杜龍 2026-11-20）。
-        ...(viaInvite ? await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id }, "有人使用邀請碼加入課程", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}`, "enroll") : []),
+        ...(viaInvite ? await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id, memberSub: s.sub }, "有人使用邀請碼加入課程", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}`, "enroll") : []),
       );
     } else {
       statements.push(
-        ...(await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id }, "有新的報名待審核", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}｜${joinMethod === "invite_request" ? "指定邀請制申請" : "報名申請"}`)),
+        ...(await reviewerNotices(ctx, { id, centerKey: s.center?.key ?? null, hglobal: s.hglobal, groupId: c.review_group_id, courseId: c.id, memberSub: s.sub }, "有新的報名待審核", `${s.name}${s.center ? `（${s.center.label}）` : ""}｜${title}｜${joinMethod === "invite_request" ? "指定邀請制申請" : "報名申請"}`)),
       );
     }
   }

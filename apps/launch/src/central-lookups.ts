@@ -703,3 +703,51 @@ export function couplePartner(display: string, myNames: string[]): string | null
   return rest.length === 1 ? rest[0]! : null;
 }
 
+
+/**
+ * 審核人員規則用（杜杜龍 2026-12-13）：學員的「會後會小組白金領導人」（after_meeting_group）。
+ * 做法同 lookupUplines：服務 Token 呼叫 members/lookup，不寫資料庫、不寫日誌，只放記憶體 10 分鐘；失敗＝當作沒有資料、不快取。
+ * 和上手分開查：中央「平台設定」沒開這個欄位時（403）只影響這一項，不會連累上手顯示。
+ */
+export async function lookupAfterMeeting(secret: string | undefined, subs: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  const need: string[] = [];
+  const now = Date.now();
+  for (const id of [...new Set(subs)].slice(0, 5000)) {
+    const hit = memo.get(`amg:${id}`);
+    if (hit && hit.until > now) out.set(id, hit.value as string | null);
+    else need.push(id);
+  }
+  if (!need.length || !secret) return out;
+  const token = await serviceToken(secret);
+  if (!token) return out;
+  for (let i = 0; i < need.length; i += 100) {
+    const chunk = need.slice(i, i + 100);
+    try {
+      const t0 = Date.now();
+      const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ member_ids: chunk, fields: ["after_meeting_group"], use: "display" }),
+        signal: AbortSignal.timeout(8000),
+      });
+      logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+      if (res.status === 401) svc.forget();
+      if (!res.ok) break;
+      const b = (await res.json().catch(() => null)) as { members?: unknown[]; not_found?: unknown[] } | null;
+      for (const raw of b?.members ?? []) {
+        const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; after_meeting_group?: unknown };
+        const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+        if (!id) continue;
+        const v = m.fields?.after_meeting_group ?? m.after_meeting_group;
+        const val = typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null;
+        out.set(id, val);
+        memo.set(`amg:${id}`, { value: val, until: Date.now() + 600_000 });
+      }
+      for (const id of (b?.not_found ?? []).filter((x): x is string => typeof x === "string")) out.set(id, null);
+    } catch {
+      break;
+    }
+  }
+  return out;
+}

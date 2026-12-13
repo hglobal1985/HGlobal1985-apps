@@ -100,3 +100,23 @@ export const SYNC_DAY_OPTIONS = [
 /** 不在選項裡的一律當成每週。 */
 export const asSyncDays = (v: unknown): number => (SYNC_DAY_OPTIONS.some((o) => o.days === v) ? (v as number) : 7);
 export const syncDaysLabel = (days: number): string => SYNC_DAY_OPTIONS.find((o) => o.days === days)?.label ?? `每 ${days} 天`;
+
+/** 報名人數統計（杜杜龍 2026-12-13，取代報名與營收報表；GET /admin/reg-stats）。只有人數、沒有金額。 */
+export type RegStats = {
+  totals: { orders: number; members: number; opened: number; pending: number; rejected: number; reviewed: number };
+  /** 最近 12 個月（台灣時間），每月報名數與其中已開通數。 */
+  months: { month: string; n: number; opened: number }[];
+  status: { label: string; n: number }[];
+  /** 報名方式：免費自動通過、原價要審核、邀請碼、指定邀請制申請。 */
+  kinds: { label: string; n: number }[];
+  centers: { label: string; n: number; members: number }[];
+  courses: { id: string; title: string; series: string; n: number; opened: number; pending: number }[];
+  series: { label: string; n: number }[];
+  /** 0＝星期日。 */
+  weekdays: { day: number; n: number }[];
+  hours: { hour: number; n: number }[];
+};
+
+/** 審核人員規則（杜杜龍 2026-12-13，GET/POST /admin/reviewer-rules）。 */
+export type ReviewerRuleKind = "center" | "after_meeting_group" | "upline_platinum" | "upline_diamond";
+export type ReviewerRules = { kinds: { kind: ReviewerRuleKind; label: string }[]; groups: { kind: ReviewerRuleKind; value: string; reviewers: { sub: string; name: string }[] }[] };

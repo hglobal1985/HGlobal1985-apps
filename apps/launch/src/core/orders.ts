@@ -5,6 +5,7 @@ import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetc
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
+import { ruleReviewerSubs, ruleScope } from "./reviewer-rules.ts";
 import { csvCell, dutyOf } from "./series.ts";
 
 // ---------- 報名與審核 ----------
@@ -78,9 +79,10 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
  * 這位登入者的審核範圍：all＝全站（超級管理員、秘書）；center＝會長的中心；groups＝所屬審核群組與負責的中心（''＝全部中心）；
  * courses＝課程「費用與審核」直接指定的審核人員，或指定身份（主辦中心的會長／音控／小編）取得的課程（centerKey 非空＝只限該中心學員的報名）。
  */
-export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[] };
+export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[]; /** 審核人員規則（杜杜龍 2026-12-13，reviewer-rules.ts）：負責的中心、比對到的報名、是否有規則。 */ ruleCenters?: string[]; ruleOrders?: string[]; ruled?: boolean };
 export async function reviewScope(ctx: Ctx, s: Session): Promise<ReviewScope> {
   if (s.role === "admin") return { all: true, center: null, groups: [], courses: [] };
+  const rule = await ruleScope(ctx, s.sub).catch(() => ({ ruled: false, centers: [] as string[], orderIds: [] as string[] }));
   const [g, direct, eds, rc] = await ctx.db.batch([
     ctx.db.prepare("SELECT DISTINCT group_id, center_key FROM review_group_members WHERE member_sub = ?").bind(s.sub),
     ctx.db.prepare("SELECT course_id FROM course_reviewers WHERE member_sub = ?").bind(s.sub),
@@ -99,9 +101,9 @@ export async function reviewScope(ctx: Ctx, s: Session): Promise<ReviewScope> {
       }
     }
   }
-  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses };
+  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses, ruleCenters: rule.centers, ruleOrders: rule.orderIds, ruled: rule.ruled };
 }
-export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0;
+export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0 || !!sc.ruled;
 
 /** 審核範圍的 SQL 條件（套用在 orders o）。 */
 export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
@@ -121,6 +123,14 @@ export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
   for (const c of sc.courses) {
     parts.push(`EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.course_id = ?)${c.centerKey ? " AND o.center_key = ?" : ""}`);
     args.push(c.courseId, ...(c.centerKey ? [c.centerKey] : []));
+  }
+  if (sc.ruleCenters?.length) {
+    parts.push(`o.center_key IN (${sc.ruleCenters.map(() => "?").join(",")})`);
+    args.push(...sc.ruleCenters);
+  }
+  if (sc.ruleOrders?.length) {
+    parts.push(`o.id IN (${sc.ruleOrders.map(() => "?").join(",")})`);
+    args.push(...sc.ruleOrders);
   }
   return { sql: parts.length ? `(${parts.map((p) => `(${p})`).join(" OR ")})` : "1 = 0", args };
 }
@@ -148,15 +158,15 @@ export function event(db: D1Database, orderId: string, actor: { sub: string; nam
  * 報名相關要通知審核人員（杜杜龍 2026-12-06 通知重新規劃：每人各一則）：課程直接指定的審核人員、審核群組裡負責這個中心的成員、該中心會長；
  * 非寰宇、沒有中心或沒有窗口時改通知總部。type 預設 task（＝有新待辦，只推播／寄信，不進通知清單；待辦頁直接看報名現況）。
  */
-export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
-  return notifyEach(ctx.db, await reviewerSubs(ctx.db, o), type, title, body, `/admin/orders/${o.id}`);
+export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null; memberSub?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
+  return notifyEach(ctx.db, await reviewerSubs(ctx.db, o, undefined, ctx.env.CENTRAL_SERVICE_SECRET), type, title, body, `/admin/orders/${o.id}`);
 }
 
 /**
  * 負責審核這筆報名的人（通知對象；每日待辦摘要也用這份名單）。
  * memo：一次算很多筆報名時傳同一個 Map，相同的查詢只查一次（每日摘要用，避免排程查詢次數太多）。
  */
-export async function reviewerSubs(db: D1Database, o: { centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, memo?: Map<string, Promise<string[]>>): Promise<Set<string>> {
+export async function reviewerSubs(db: D1Database, o: { centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null; memberSub?: string | null }, memo?: Map<string, Promise<string[]>>, secret?: string): Promise<Set<string>> {
   const once = (key: string, load: () => Promise<string[]>): Promise<string[]> => {
     if (!memo) return load();
     if (!memo.has(key)) memo.set(key, load());
@@ -172,6 +182,8 @@ export async function reviewerSubs(db: D1Database, o: { centerKey: string | null
       )),
     );
   }
+  // 審核人員規則（杜杜龍 2026-12-13）：依學員的中心／會後會小組／上手白金／上手鑽石指定的審核人員。
+  desk.push(...(await ruleReviewerSubs(db, secret, o, memo as Map<string, Promise<unknown>> | undefined).catch(() => [])));
   const to = new Set(desk);
   if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
   if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);

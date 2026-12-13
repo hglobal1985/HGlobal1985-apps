@@ -80,7 +80,7 @@ const countsText = (c: Counts) =>
  * 每日待辦摘要（一天一次）：算出每個人的待辦（報名審核依通知對象 reviewerSubs，不含自己的報名；總部另加被檢舉留言與待審食譜），
  * 有待辦的人各發一則 task「今天有 N 件待辦」（taskDigest＝推播；「新的待辦」設成每日摘要＝也放進摘要信）。回傳發了幾則。
  */
-export async function taskDigest(db: D1Database, now: number, app: AppSettings, day: string): Promise<number> {
+export async function taskDigest(db: D1Database, now: number, app: AppSettings, day: string, secret?: string): Promise<number> {
   const mail = app.emailModes.task === "digest";
   if (!app.taskDigest && !mail) return 0;
   const claim = await db.prepare("INSERT OR IGNORE INTO daily_jobs (name, day) VALUES ('task_digest', ?)").bind(day).run();
@@ -98,7 +98,7 @@ export async function taskDigest(db: D1Database, now: number, app: AppSettings, 
   const of = (sub: string) => per.get(sub) ?? (per.set(sub, { orders: 0, reported: 0, comments: 0, recipes: 0 }), per.get(sub)!);
   const memo = new Map<string, Promise<string[]>>();
   for (const o of orders) {
-    for (const sub of await reviewerSubs(db, { centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id }, memo)) {
+    for (const sub of await reviewerSubs(db, { centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id, memberSub: o.member_sub }, memo, secret)) {
       if (sub === o.member_sub) continue;
       const c = of(sub);
       c.orders++;
@@ -199,7 +199,7 @@ export async function dailyDigest(env: Env, now = Date.now()): Promise<{ tasks: 
   const { day, at } = digestMoment(now, app.digestHour);
   const twHour = new Date(now + TW).getUTCHours();
   if (now < at || twHour >= 21) return { tasks: 0, mailed: 0 };
-  const tasks = await taskDigest(env.DB, now, app, day);
+  const tasks = await taskDigest(env.DB, now, app, day, env.CENTRAL_SERVICE_SECRET);
   const mailed = await digestEmails(env, now, app, day, at);
   return { tasks, mailed };
 }
