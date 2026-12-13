@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { saveAlbumPos, setAlbumDirect } from "@/lib/album-memory";
 
 import { showUrlAlias } from "@/lib/url-alias";
 
@@ -51,6 +52,8 @@ type Person = {
   /** 點頭像彈出的小視窗（杜杜龍 2026-12-08）：會員頭像＋所有已裁切的人物照；albumFolder＝相簿裡他的資料夾。 */
   avatarPhotos?: string[];
   albumFolder?: string | null;
+  /** 人物照網址 → 相簿裡那張原始照片的編號（點頭像直接看原始大圖）。 */
+  albumPhotoOf?: Record<string, string>;
   /** 寰宇創辦人（金黃色膠囊）。 */
   founder?: boolean;
   /** 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）；讀不到的項目是 null。 */
@@ -82,6 +85,15 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
   const [editing, setEditing] = useState<AssistMemberDetail | null>(null);
   // 超級管理員點頭像＝變更、編輯、新增這個人的人物照（杜杜龍 2026-12-10；和本人在「我」頁點頭像同一個規則）。
   const [photoEdit, setPhotoEdit] = useState(false);
+  // 一般會員點頁首頭像（杜杜龍 2026-12-13）：直接到相簿「人物封面照」打開正在顯示的那張原始大圖，按 ✕ 回到這一頁；
+  // 找不到對應的原始照片（例如會員頭像）時，照舊彈出所有大頭照的小視窗。
+  const openOriginal = (photo?: string) => {
+    const id = photo ? data?.albumPhotoOf?.[photo] : undefined;
+    if (!id || !data?.albumFolder) return setAvOpen(true);
+    saveAlbumPos({ group: "person", folder: data.albumFolder, photo: id, mode: "photo" });
+    setAlbumDirect(`photo:${id}`);
+    router.push("/finder");
+  };
   const superAdmin = isSuperAdmin(member);
   const openEdit = (sub: string) =>
     void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(sub)}`)
@@ -137,7 +149,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <PageHeader title={data.legalName || data.name || "會員"} path={pagePath} addToList={data.code ? { kind: "person", ref: data.code, ref2: (data.name || "").slice(0, 40) } : undefined} shareTitle={data.legalName || data.name || "會員"} backTo="/courses" />
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
-      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.avatar && data.photos?.length ? [data.avatar, ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length ? () => setAvOpen(true) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
+      {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.photos?.length ? [...(data.avatar ? [data.avatar] : []), ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length || data.photos?.length ? (photo) => openOriginal(photo) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
       {data.founder ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}><FounderPill /></View> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
       {photoEdit ? <AvatarManageSheet name={data.name} onClose={() => (setPhotoEdit(false), reload())} /> : null}

@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
@@ -118,6 +118,35 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
   const input = [styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }];
   const parsed = value.url.trim() ? parseHttpsUrl(value.url.trim()) : null;
   const linkType = parsed ? classifyLink(parsed) : undefined;
+  // 貼上／輸入網址後（停 0.6 秒）立刻讀網頁標題，直接填進「名稱」（杜杜龍 2026-12-13）；自己改過名稱就不蓋掉。
+  const [titleState, setTitleState] = useState<"idle" | "loading" | "none">("idle");
+  const lastAuto = useRef("");
+  const nameRef = useRef(value.name);
+  nameRef.current = value.name;
+  const href = !value.id && parsed ? parsed.toString() : "";
+  useEffect(() => {
+    if (!href) return setTitleState("idle");
+    let alive = true;
+    setTitleState("loading");
+    const t = setTimeout(() => {
+      api<{ title: string | null; defaultTitle: string }>("GET", `/admin/link-title?url=${encodeURIComponent(href)}`)
+        .then((r) => {
+          if (!alive) return;
+          const name = (r.title ?? r.defaultTitle ?? "").trim().slice(0, 80);
+          const cur = nameRef.current;
+          if (name && (!cur.trim() || cur === lastAuto.current)) {
+            lastAuto.current = name;
+            onChange({ name });
+          }
+          setTitleState(r.title ? "idle" : "none");
+        })
+        .catch(() => alive && setTitleState("none"));
+    }, 600);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [href]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const paste = async () => {
     setErr(null);
@@ -211,12 +240,21 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
         <TextInput
           value={value.name}
           onChangeText={(v) => onChange({ name: v })}
-          placeholder={value.id ? "附件名稱" : value.file ? "空白＝用檔名" : "空白＝自動抓網頁標題"}
+          placeholder={value.id ? "附件名稱" : value.file ? "空白＝用檔名" : "貼上網址後自動填入網頁標題"}
           placeholderTextColor={c.textMuted}
           accessibilityLabel={`附件 ${n} 名稱`}
           maxLength={80}
           style={[...input, { minWidth: 0 }]}
         />
+        {titleState === "loading" ? (
+          <AppText variant="caption" tone="muted">
+            正在讀取網頁標題…
+          </AppText>
+        ) : titleState === "none" && !value.name.trim() ? (
+          <AppText variant="caption" tone="muted">
+            讀不到這個網頁的標題，請自己填名稱（空白會用網址）。
+          </AppText>
+        ) : null}
       </View>
     </View>
   );

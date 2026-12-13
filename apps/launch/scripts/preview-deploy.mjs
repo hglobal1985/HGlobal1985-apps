@@ -10,10 +10,23 @@ import { buildAll, PREVIEW_KEY, SHARED_KV, setPreviewRule } from "./build-steps.
 
 if (!/^[0-9a-f]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) die("沒有設定環境變數 CLOUDFLARE_ACCOUNT_ID（寰宇 Cloudflare 帳號編號）。");
 if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，預覽版才對得上是哪一份程式。");
+run("git fetch -q origin main");
 const head = sh("git rev-parse HEAD");
 const branch = sh("git rev-parse --abbrev-ref HEAD");
 const ni = process.argv.indexOf("--note");
 const note = (ni > 0 ? process.argv[ni + 1] : sh("git log -1 --format=%s")).replace(/[\r\n]+/g, " ").slice(0, 80);
+
+// 這個預覽版的修改紀錄（杜杜龍 2026-12-13：橘色橫條要看得到每一條修改的標題）＝這個分支比 main 多的提交標題，舊的在前；
+// 用全形「｜」串成一個變數（PREVIEW_CHANGES），預覽版的 /version 拆回清單。
+// 已經單獨直接上線的修正（同一個提交挑去 main、合併成「標題 (#PR編號)」）不重複列出。
+const live = new Set(sh("git log origin/main -n 300 --format=%s").split("\n").map((x) => x.replace(/\s*\(#\d+\)$/, "").trim()));
+const changes = sh("git log origin/main..HEAD --no-merges --reverse --format=%s")
+  .split("\n")
+  .map((x) => x.trim())
+  .filter((x, i, a) => x && !live.has(x) && a.indexOf(x) === i) // 同標題只列一次
+  .map((x) => x.replace(/｜/g, "|").slice(0, 80))
+  .slice(-30)
+  .join("｜");
 
 const wrangler = (args) => execFileSync("npx", ["--yes", "wrangler@4", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
@@ -25,7 +38,7 @@ const status = JSON.parse(wrangler(["deployments", "status", "--json"]));
 const prod = [...(status.versions ?? [])].sort((a, b) => b.percentage - a.percentage)[0]?.version_id;
 if (!prod) die("讀不到目前正式版的版本編號。");
 
-const up = wrangler(["versions", "upload", "--tag", "preview", "--message", `預覽版：${note}`.slice(0, 100), "--var", `GIT_SHA:${head}`, "--var", "PREVIEW:1", "--var", `PREVIEW_BRANCH:${branch}`, "--var", `PREVIEW_NOTE:${note || "-"}`]);
+const up = wrangler(["versions", "upload", "--tag", "preview", "--message", `預覽版：${note}`.slice(0, 100), "--var", `GIT_SHA:${head}`, "--var", "PREVIEW:1", "--var", `PREVIEW_BRANCH:${branch}`, "--var", `PREVIEW_NOTE:${note || "-"}`, "--var", `PREVIEW_CHANGES:${changes || "-"}`]);
 const id = /Worker Version ID:\s*([0-9a-f-]{36})/.exec(up)?.[1];
 if (!id) die("上傳預覽版失敗（找不到版本編號）。");
 

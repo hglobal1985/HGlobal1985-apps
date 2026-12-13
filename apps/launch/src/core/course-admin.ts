@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { reviewDeskLine } from "./reviewer-rules.ts";
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
@@ -12,7 +13,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
-import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
+import { autoSharerInfo, lessonCouples, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -482,7 +483,12 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), materialLike(row) ? Promise.resolve(!!s && (manages || s.role === "admin")) : canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
   // 播放清單左側的分享者大頭照（杜杜龍 2026-12-09）：每位分享者一張（人物照或已綁定會員的頭像）。
   const facesP = sharerFaces(ctx.db, lessons.results.flatMap((l) => [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, SharerFace>());
-  const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations], faces] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP, facesP]);
+  // 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款）：教材 id → 夫妻在上台者名單（第 1 位＋其他上台者）裡的位置。
+  const coupleRows = lessons.results.filter((l) => l.sharer && l.extra_sharers && l.extra_sharers !== "[]");
+  const couplesP = lessonCouples(ctx.env, coupleRows.map((l) => [{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers).map((x) => ({ name: x.name }))]))
+    .then((m) => new Map([...m].map(([i, v]) => [coupleRows[i]!.id, v] as const)))
+    .catch(() => new Map<string, [number, number][]>());
+  const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations], faces, couplesOf] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP, facesP, couplesP]);
   if (sharerPhotoMap) {
     for (const n of needSharers) {
       const p = sharerPhotoMap.get(sharerKey(n.trim()));
@@ -566,13 +572,17 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const rankLocked = !admin && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !summaryNow.eligible;
   const lockedAll = !state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
   const lockOf = (l: { id: string; src?: string }): LockState | undefined => srcLock.get(l.src ?? sourceCourseOf.get(l.id) ?? "");
+  // 灰色遮罩上的「審核窗口：…的審核人員是…」（杜杜龍 2026-12-13）：要審核的課（有原價或指定邀請制）、還沒開通的登入會員才查。
+  const reviewDesk = lockedAll && s && (row.price_twd > 0 || row.invite_only === 1) ? await reviewDeskLine(ctx, s.sub, s.center?.key ?? null, s.center?.label ?? null).catch(() => "") : "";
   return {
     ...summaryNow,
+    ...(reviewDesk ? { reviewDesk } : {}),
     canRoster,
     ...(manages ? { can } : {}),
     description: row.description ?? "",
     lessons: [...lessonRows.map((l) => ({
       id: l.id,
+      ...(couplesOf.get(l.id) ? { couples: couplesOf.get(l.id) } : {}),
       ...(l.src ? { courseId: l.src } : {}),
       // 顯示用序號：教材從 1 開始編號（資料庫裡的 position 是整門課共用、不重複的排序）。
       position: groupPos.get(l.id)!,
@@ -607,7 +617,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       ...(allSharerFaces([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 迷你播放器小圓圖：所有分享者的全部照片輪播（杜杜龍 2026-12-11）
       isLead: l.is_lead === 1,
       ...(l.sharer && autoInfo.has(sharerKey(l.sharer.trim())) ? { autoRankName: l.sharer_rank ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.rankName, autoTitle: l.sharer_title && !autoInfo.get(sharerKey(l.sharer.trim()))!.linked ? "" : autoInfo.get(sharerKey(l.sharer.trim()))!.title } : {}),
-      extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ((a) => ({ ...x, title: a?.linked ? a.title : x.title || a?.title || "", ...(a?.legal ? { shown: a.legal } : {}), rankName: rankMap.get(x.rank)?.name ?? "" }))(autoInfo.get(sharerKey(x.name.trim())))), // 已綁定會員的職稱以會員資料為準（杜杜龍 2026-12-10）
+      extraSharers: parseExtraSharers(l.extra_sharers).map((x) => ((a) => ({ ...x, title: a?.linked ? a.title : x.title || a?.title || "", ...(a?.legal ? { shown: a.legal } : {}), rankName: rankMap.get(x.rank)?.name || (!x.rank && a?.rankName) || "" }))(autoInfo.get(sharerKey(x.name.trim())))), // 已綁定會員的職稱以會員資料為準（杜杜龍 2026-12-10）
       // 章節／教材封面：手動上傳的優先；沒有＝固定縮圖（你指定的那一格，或自動抓的「開始時間＋20 秒」，lesson-frames.ts，杜杜龍 2026-12-10 三個順位）；再沒有且是 YouTube 影片＝用 YouTube 縮圖（coverAuto＝不是上傳的，編輯畫面不當成已上傳）；其餘 null＝用課程封面（Mux 由畫面另外補縮圖）。
       coverUrl: linkCover.has(l.id) ? linkCover.get(l.id)! : l.media_type === "audio" && !l.cover_key && sharerCover.has(l.sharer) ? pickOne(sharerCover.get(l.sharer)!) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : ytThumbOf(l.media_type, l.media_ref),
       ...(!linkCover.has(l.id) && ((!l.cover_key && (l.frame_key || ytThumbOf(l.media_type, l.media_ref))) || (l.media_type === "audio" && !l.cover_key && sharerCover.has(l.sharer))) ? { coverAuto: true } : {}),

@@ -1,17 +1,19 @@
 import { shortRank } from "@/features/rank-short";
-import { nameKeyOf, SharerBindRow } from "@/features/sharers/bind-row";
-import { useEffect, useState, type ReactNode } from "react";
+import { nameKeyOf } from "@/features/sharers/bind-row";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type CourseDetail, type Lesson } from "@/api/client";
-import { RankTitleRow, useRankOptions } from "@/features/admin/person-extra";
+import { useRankOptions } from "@/features/admin/person-extra";
 import type { SelectOption } from "@/ui";
-import { SharerMemberHints } from "@/features/sharers/member-hints";
-import { useBindFlow } from "@/features/sharers/bind-compare";
-import { forgetSharerLink, LinkedTitleHelp, useSharerLink } from "@/features/sharers/linked-title";
+import { forgetSharerLink, useSharerLink } from "@/features/sharers/linked-title";
+import { JobTitleField } from "@/features/profile/member-fields";
+import { RotatingPhoto } from "@/features/sharers/rotating-photo";
+import { AvatarManageSheet } from "@/features/avatar/avatar-manage";
+import { useSession } from "@/state/session";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, SettingsBlocks, todayStr } from "@/ui";
+import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, Pill, Select, SettingsBlocks, todayStr } from "@/ui";
 import { ExtrasEditor, type ExtraDraft } from "./lesson-extras";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
@@ -26,7 +28,7 @@ import { effListType, forcedHint, RedHint } from "./list-type";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean };
+export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -51,6 +53,8 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
     openNew: lesson ? !!lesson.openNew : true,
     isShort: !!lesson?.isShort,
     shortManual: !!lesson?.shortManual,
+    profileTitles: {},
+    rankSync: {},
   };
 }
 
@@ -59,12 +63,29 @@ export const infoTitle = (v: LessonInfo) => (v.isFull ? FULL_TITLE : v.title.tri
 /** 實際要存的日期（同課程＝null）。 */
 export const infoDate = (v: LessonInfo) => (v.follow ? null : v.eventDate || null);
 
+/** 上台者框裡改過、而且這則教材還有這位上台者的職稱修改。 */
+const profileEdits = (v: LessonInfo) => {
+  const names = new Set([v.sharer, ...v.extras.map((x) => x.name)].map((x) => nameKeyOf(x.trim())).filter(Boolean));
+  return Object.entries(v.profileTitles).filter(([k, x]) => names.has(k) && x.name.trim()).map(([, x]) => ({ name: x.name.trim(), title: x.title }));
+};
+/** 勾了同步更新獎銜、這則教材還有這位、而且有選獎銜的上台者：名字＋這堂選的獎銜。 */
+const rankSyncs = (v: LessonInfo) => {
+  const all = [{ name: v.sharer, rank: v.sharerRank }, ...v.extras];
+  return Object.keys(v.rankSync).flatMap((k) => {
+    const x = all.find((y) => nameKeyOf(y.name.trim()) === k);
+    return x && x.rank ? [{ name: x.name.trim(), rank: x.rank }] : [];
+  });
+};
+/** 兩組職稱合併（「、」接起來、不重複）。 */
+const mergeTitleText = (...xs: string[]) => [...new Set(xs.flatMap((x) => x.split(/[,，、]/)).map((t) => t.trim()).filter(Boolean))].join("、");
+
 /** 其他分享者的比對用字串（沒填姓名的整組不算）。 */
 const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.name.trim()).map((x) => [x.name.trim(), x.rank, x.title.trim()]));
 
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
+  if (profileEdits(v).length || rankSyncs(v).length) return true;
   if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isLead || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
   return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
 }
@@ -76,6 +97,10 @@ export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Le
 export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Lesson, skip: ("title" | "eventDate")[] = [], withOpenNew = false): Record<string, unknown> {
   const b = lessonInfoOf(course, lesson);
   const out: Record<string, unknown> = {};
+  const prof = profileEdits(v);
+  if (prof.length) out.sharerProfiles = prof;
+  const rs = rankSyncs(v);
+  if (rs.length) out.sharerRanks = rs;
   const changed = (k: keyof LessonInfo) => (lesson ? v[k] !== b[k] : !!v[k]);
   if (!skip.includes("title") && (v.isFull ? true : changed("title") || (v.isSummary && !b.isSummary)) && infoTitle(v)) out.title = infoTitle(v);
   if (changed("sharer")) out.sharer = v.sharer.trim();
@@ -121,35 +146,48 @@ export function blockPeers(course: CourseDetail, lesson?: Lesson, block?: string
   return mine === undefined ? [] : (groups.get(mine) ?? []);
 }
 
-/** 一位上台者的框框（展開編輯）：姓名（輸入一個字出現關連詞）、獎銜、職稱（關連詞）。
- * 點選關連詞的姓名＝自動帶入獎銜、職稱（`/admin/sharer-profile`，杜杜龍 2026-12-10），帶入後仍可手動改。 */
-function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n: number; name: string; rank: string; title: string; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onDone?: () => void }) {
-  const flow = useBindFlow(); // 選會員自動綁定前先比對兩邊資料（杜杜龍 2026-12-10）；比對面板放這裡，建議清單收起也不會被關掉。
+/** 一位上台者的框框（展開編輯）：頭像＋狀態、姓名（輸入一個字出現關連詞）、獎銜（＋他目前最新的獎銜）、職稱（會員資料同一個模組）。
+ * 點選關連詞的姓名＝自動帶入獎銜（`/admin/sharer-profile`，杜杜龍 2026-12-10），帶入後仍可手動改。
+ * 2026-12-13 杜杜龍：移除綁定相關功能（綁定會員鈕、選會員自動綁定、出現幾堂）；只顯示「已綁定會員／非會員」狀態；
+ * 頭像點了＝大頭照管理（共用 AvatarManageSheet）；職稱＝這個人的資料（會員寫會員中心、非會員寫人名簿），存檔時一起寫，只有超級管理員能改。 */
+function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, onChange, onProfileTitle, onDone }: { n: number; name: string; rank: string; title: string; /** 這次改過還沒存的職稱（沒改＝undefined）。 */ ptitle?: string; /** 勾了「同步更新獎銜」。 */ sync: boolean; onSync: (on: boolean) => void; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onProfileTitle: (t: string) => void; onDone?: () => void }) {
   const { c } = useTheme();
+  const { member } = useSession();
+  const isSuper = !!member?.titles.includes("超級管理員");
   const [focus, setFocus] = useState(false);
-  const [bound, setBound] = useState<{ key: string; memberName: string } | null>(null);
   const hints = useSuggestions(name, "sharer_name", focus);
-  // 已綁定會員：職稱鎖住、顯示會員資料的職稱，點了彈出修改說明（杜杜龍 2026-12-10，features/sharers/linked-title.tsx）。
-  const [linkTick, setLinkTick] = useState(0);
-  const link = useSharerLink(name, linkTick);
-  const [help, setHelp] = useState(false);
-  // 鎖住時教材自己的職稱不再使用：手動填過、和會員資料不一樣的清空（存檔後就只顯示會員資料的職稱）。
-  useEffect(() => {
-    if (link?.linked && title && title !== link.title) onChange({ title: "" });
-  }, [link?.linked, link?.title]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 自動帶入：查到才填（查不到不清掉已填的）；獎銜用代碼，沒有代碼就用中央名稱對回下拉選項。已綁定會員的職稱不帶進教材（鎖住、看會員資料）。
+  const [tick, setTick] = useState(0);
+  const link = useSharerLink(name, tick);
+  const [photos, setPhotos] = useState(false);
+  // 自動帶入獎銜：查到才填（查不到不清掉已填的）；獎銜用代碼，沒有代碼就用中央名稱對回下拉選項。
   const fill = async (who: string) => {
     forgetSharerLink(who);
-    setLinkTick((t) => t + 1);
+    setTick((t) => t + 1);
     try {
-      const p = await api<{ rank: string; rankLabel: string; title: string; linked?: boolean }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      const p = await api<{ rank: string; rankLabel: string; linked?: boolean }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      if (p.linked) return; // 已綁定會員：獎銜預設「跟著會員最新獎銜」（空白），不帶入
       const r = p.rank || rankOptions.find((o) => o.key && o.label === shortRank(p.rankLabel ?? ""))?.key || "";
-      const t = p.linked ? "" : p.title;
-      if (r || t) onChange({ name: who, ...(r ? { rank: r } : {}), ...(t ? { title: t } : {}) });
+      if (r) onChange({ name: who, rank: r });
     } catch {
       /* 帶不到就讓使用者自己填 */
     }
   };
+  const nm = name.trim();
+  const shownTitle = ptitle ?? (link ? mergeTitleText(link.profileTitle, link.linked ? "" : title) : title);
+  const rankLabel = rank ? (rankOptions.find((o) => o.key === rank)?.label ?? "") : "";
+  const latest = link?.latestRank ? shortRank(link.latestRank) : "";
+  const latestKey = latest ? (rankOptions.find((o) => o.key && o.label === latest)?.key ?? "") : "";
+  const canTitle = isSuper && !!nm;
+  // 同步更新獎銜（杜杜龍 2026-12-13 改成打勾）：勾了＝存檔時把這堂選的獎銜寫進這個人的資料（會員中心／人名簿）；
+  // 比他資料上目前的獎銜低就不寫、整個存檔擋下並說明原因（後端檢查）。只有超級管理員能勾。
+  const syncBox = nm ? (
+    <View style={{ gap: 2 }}>
+      <Check label="同步更新獎銜（把這個獎銜寫進他的資料）" value={sync && !!rank} disabled={!isSuper || !rank} onChange={onSync} />
+      <AppText variant="caption" tone="muted">
+        {!isSuper ? "只有超級管理員可以寫入他的資料。" : !rank ? "先選獎銜才能同步。" : sync ? `按儲存後，他資料上的獎銜會改成「${rankLabel}」${latest ? `（目前：${latest}）` : ""}；比目前的低就不寫入。` : latest ? `他資料上目前的獎銜：${latest}` : "他資料上目前沒有獎銜。"}
+      </AppText>
+    </View>
+  ) : null;
   return (
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
       <View style={styles.dateHead}>
@@ -165,29 +203,85 @@ function SharerBox({ n, name, rank, title, rankOptions, onChange, onDone }: { n:
           </Pressable>
         ) : null}
       </View>
-      <View style={{ gap: space.xs }}>
-        <AppText variant="callout" tone="muted">
-          姓名
-        </AppText>
-        <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`上台者 ${n} 姓名`} maxLength={60} />
-        {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
-        {focus ? <SharerMemberHints bind={flow.bind} q={name} active={focus} onPick={(x, m) => (onChange({ name: x }), setBound({ key: nameKeyOf(x), memberName: m.name }), setFocus(false))} onLinked={(x) => void fill(x)} /> : null}
-        <SharerBindRow name={name} bound={bound} />
-        {flow.sheet}
+      <View style={styles.faceRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isSuper && nm ? `管理「${nm}」的大頭照` : `${nm || "上台者"}的大頭照`}
+          disabled={!(isSuper && nm)}
+          onPress={() => setPhotos(true)}
+          style={[styles.face, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          {link?.avatars.length ? <RotatingPhoto uris={link.avatars} size={FACE} label={`${nm}的大頭照`} /> : <Icon name="person" size={34} color={c.textMuted} />}
+          {isSuper && nm ? (
+            <View style={[styles.faceCam, { backgroundColor: c.accent }]}>
+              <Icon name="camera" size={12} color="#fff" />
+            </View>
+          ) : null}
+        </Pressable>
+        <View style={{ flex: 1, gap: space.xs }}>
+          <AppText variant="callout" tone="muted">
+            姓名
+          </AppText>
+          <SuggestField value={name} onChange={(v) => onChange({ name: v })} onFocusChange={setFocus} placeholder="輸入一個字出現建議" accessibilityLabel={`上台者 ${n} 姓名`} maxLength={60} />
+        </View>
       </View>
-      <RankTitleRow rank={rank} title={title} onRank={(v) => onChange({ rank: v })} onTitle={(v) => onChange({ title: v })} rankOptions={rankOptions} who={`上台者 ${n}`} lockedTitle={link?.linked ? { text: link.title, onPress: () => setHelp(true) } : undefined} />
-      {help ? <LinkedTitleHelp name={name} onClose={() => setHelp(false)} /> : null}
+      {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
+      {/* 真實姓名（杜杜龍 2026-12-13「真實名字的資料庫是共用同一個欄位」）：前台顯示這個人資料上的真實姓名，編輯頁也標出來，兩邊一致。 */}
+      {nm && link?.shown && link.shown !== nm ? (
+        <AppText variant="caption" tone="muted">{`前台顯示他的真實姓名「${link.shown}」（這個人的資料，要改請到他的個人頁編輯「真實姓名」）`}</AppText>
+      ) : null}
+      {nm && link ? <View style={{ flexDirection: "row" }}>{link.linked ? <Pill label="✓ 已綁定會員" tone="success" /> : <Pill label="非會員" tone="warning" />}</View> : null}
+      {link?.linked ? (
+        // 已綁定會員的獎銜（杜杜龍 2026-12-13 選 A 款）：勾「跟著會員最新獎銜」（預設、存空白）＝鎖住顯示會員最新獎銜、會員升階這堂跟著變；
+        // 取消勾選＝打開下拉，自己選這堂當時的獎銜。
+        <View style={{ gap: space.xs }}>
+          <View style={styles.rankHead}>
+            <AppText variant="callout" tone="muted" style={{ flex: 1 }}>
+              獎銜
+            </AppText>
+            <Check label="跟著會員最新獎銜" value={!rank} onChange={(on) => onChange({ rank: on ? "" : latestKey || rankOptions.find((o) => o.key)?.key || "" })} />
+          </View>
+          {!rank ? (
+            <View accessibilityLabel={`獎銜：${latest || "會員資料沒有獎銜"}（跟著會員最新獎銜，鎖住）`} style={[styles.lockBox, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+              <Icon name="lock-closed" size={16} color={c.textMuted} />
+              <AppText variant="body" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                {latest ? `${latest}（會員最新）` : "（會員資料沒有獎銜）"}
+              </AppText>
+            </View>
+          ) : (
+            <>
+              <Select label="" value={rank} options={rankOptions.filter((o) => o.key)} onChange={(v) => onChange({ rank: v })} />
+              <AppText variant="caption" tone="muted">
+                這堂固定顯示你選的獎銜（當時的獎銜），會員升階也不會變。
+              </AppText>
+              {syncBox}
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={{ gap: 2 }}>
+          <Select label="獎銜" value={rank} options={rankOptions} onChange={(v) => onChange({ rank: v })} />
+          {nm && latest && latest !== rankLabel ? (
+            <AppText variant="caption" tone="muted">
+              {`人名簿上目前最新的獎銜：${latest}`}
+            </AppText>
+          ) : null}
+          {syncBox}
+        </View>
+      )}
+      <JobTitleField value={shownTitle} onChange={onProfileTitle} disabled={!canTitle} note={!nm ? "先填姓名，才能填職稱。" : !isSuper ? "職稱是這個人的資料，只有超級管理員可以修改。" : "職稱存在這個人的資料，改了全站他上台的教材一起變。"} />
+      {photos ? <AvatarManageSheet name={nm} onClose={() => (setPhotos(false), forgetSharerLink(nm), setTick((t) => t + 1))} /> : null}
     </View>
   );
 }
 
-/** 收起時的一列文字：姓名・獎銜・職稱；已綁定會員的職稱顯示會員資料的。 */
-function SharerSummary({ name, rank, title }: { name: string; rank: string; title: string }) {
+/** 收起時的一列文字：姓名・獎銜・職稱；職稱以這個人的資料為準（有改過還沒存的用改過的）。 */
+function SharerSummary({ name, rank, title, ptitle }: { name: string; rank: string; title: string; ptitle?: string }) {
   const link = useSharerLink(name);
-  const t = link?.linked ? link.title : title.trim();
+  const t = ptitle ?? (link?.linked ? link.title : title.trim() || link?.profileTitle || "");
   return (
     <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
-      {name.trim() ? [name.trim(), rank, t].filter(Boolean).join("・") : "（還沒填姓名）"}
+      {name.trim() ? [link?.shown || name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
     </AppText>
   );
 }
@@ -196,7 +290,7 @@ function SharerSummary({ name, rank, title }: { name: string; rank: string; titl
  * 上台者清單（杜杜龍 2026-12-10）：「新增上台者」在最上面；填好的人收成一列（只能看：序號、姓名・獎銜・職稱），
  * 要改再按「編輯」；每列可以上下移動改順序（第 1 位＝主要上台者）、刪除。一次只展開一位，按新增時其他人自動收起。
  */
-function SharerList({ list, onChange, rankOptions }: { list: ExtraSharerInfo[]; onChange: (v: ExtraSharerInfo[]) => void; rankOptions: SelectOption[] }) {
+function SharerList({ list, onChange, rankOptions, ptitles, onProfileTitle, syncs, onSync }: { list: ExtraSharerInfo[]; onChange: (v: ExtraSharerInfo[]) => void; rankOptions: SelectOption[]; ptitles: LessonInfo["profileTitles"]; onProfileTitle: (name: string, title: string) => void; syncs: LessonInfo["rankSync"]; onSync: (name: string, on: boolean) => void }) {
   const { c } = useTheme();
   // 一開始：還沒填任何人＝第 1 位直接展開；已經有人＝全部收起。
   const [open, setOpen] = useState<number | null>(() => (list.some((x) => x.name.trim()) ? null : 0));
@@ -227,13 +321,13 @@ function SharerList({ list, onChange, rankOptions }: { list: ExtraSharerInfo[]; 
       <Button variant="secondary" icon="add" label={`新增上台者（目前 ${rows.filter((x) => x.name.trim()).length} 位）`} onPress={add} fullWidth />
       {rows.map((x, i) =>
         open === i ? (
-          <SharerBox key={i} n={i + 1} name={x.name} rank={x.rank} title={x.title} rankOptions={rankOptions} onChange={(p) => put(i, p)} onDone={() => setOpen(null)} />
+          <SharerBox key={i} n={i + 1} name={x.name} rank={x.rank} title={x.title} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} sync={!!syncs[nameKeyOf(x.name.trim())]} onSync={(on) => onSync(x.name, on)} rankOptions={rankOptions} onChange={(p) => put(i, p)} onProfileTitle={(t) => onProfileTitle(x.name, t)} onDone={() => setOpen(null)} />
         ) : (
           <View key={i} style={[styles.sharerRow, { borderColor: c.border, backgroundColor: c.surface }]}>
             <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
               {i + 1}
             </AppText>
-            <SharerSummary name={x.name} rank={rankName(x.rank)} title={x.title} />
+            <SharerSummary name={x.name} rank={rankName(x.rank)} title={x.title} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} />
             <IconButton icon="arrow-up" label={`上台者 ${i + 1} 往上移`} onPress={i > 0 ? () => move(i, -1) : undefined} />
             <IconButton icon="arrow-down" label={`上台者 ${i + 1} 往下移`} onPress={i < rows.length - 1 ? () => move(i, 1) : undefined} />
             <IconButton icon="create-outline" label={`編輯上台者 ${i + 1}`} onPress={() => setOpen(i)} />
@@ -378,6 +472,20 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           rankOptions={rankOptions}
           list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle }, ...value.extras]}
           onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", extras: l.slice(1) })}
+          ptitles={value.profileTitles}
+          syncs={value.rankSync}
+          onSync={(who, on) => {
+            const k = nameKeyOf(who.trim());
+            const next = { ...value.rankSync };
+            if (on && k) next[k] = who.trim();
+            else delete next[k];
+            set({ rankSync: next });
+          }}
+          // 改職稱＝改這個人的資料：記下來存檔時寫；這則教材上手動填的職稱同時清空（前台一律顯示他資料上的職稱）。
+          onProfileTitle={(who, t) => {
+            const k = nameKeyOf(who.trim());
+            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } }, sharerTitle: nameKeyOf(value.sharer.trim()) === k ? "" : value.sharerTitle, extras: value.extras.map((x) => (nameKeyOf(x.name.trim()) === k ? { ...x, title: "" } : x)) });
+          }}
         />
           </>
         )}
@@ -412,7 +520,13 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
   );
 }
 
+const FACE = 56;
 const styles = StyleSheet.create({
+  faceRow: { flexDirection: "row", alignItems: "flex-end", gap: space.md },
+  face: { width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  faceCam: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff" },
+  rankHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  lockBox: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   autoRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   autoBtn: { minHeight: 32, justifyContent: "center" },

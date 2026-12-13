@@ -1,9 +1,9 @@
 import { shortRank } from "@/features/rank-short";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage } from "@/api/client";
+import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage, type CoupleSuggestion, type CoupleSuggestionsPage } from "@/api/client";
 import { CoupleNameField, type CoupleSide } from "@/features/couples/couple-name-field";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -30,6 +30,9 @@ export default function CouplesAdminScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState<Couple | "new" | null>(null);
+  // 夫妻自動配對建議（杜杜龍 2026-12-13）：確認時帶進編輯面板的兩人。
+  const [seed, setSeed] = useState<CoupleSuggestion | null>(null);
+  const [sugKey, setSugKey] = useState(0);
   const seq = useRef(0);
 
   const load = async (more = false) => {
@@ -83,7 +86,16 @@ export default function CouplesAdminScreen() {
     <Screen header={false}>
       <AppText variant="callout" tone="muted">會員的「上手白金」「上手鑽石」選到夫妻其中一人時，會自動顯示成夫妻二人（例如「王大明&amp;林小美」）；「會後會白金」可以只選單人。名單存在會員中心。</AppText>
       <Field label="搜尋名字" value={q} onChange={setQ} placeholder="輸入夫妻其中一人的名字" />
-      <Button label="綁定一對夫妻" icon="add" onPress={() => setEdit("new")} />
+      <Button label="綁定一對夫妻" icon="add" onPress={() => (setSeed(null), setEdit("new"))} />
+      {q ? null : (
+        <CoupleSuggestions
+          key={sugKey}
+          onConfirm={(x) => {
+            setSeed(x);
+            setEdit("new");
+          }}
+        />
+      )}
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {items.length === 0 && !busy ? <EmptyState icon="people-outline" title={q ? "找不到符合的夫妻" : "還沒有綁定任何夫妻"} /> : null}
       {items.map((c) => (
@@ -93,10 +105,13 @@ export default function CouplesAdminScreen() {
       {edit ? (
         <CoupleSheet
           couple={edit === "new" ? null : edit}
+          seed={edit === "new" && seed ? { a: seed.a, b: seed.b } : null}
           ranks={ranks}
           onClose={() => setEdit(null)}
           onSaved={(c) => {
             setEdit(null);
+            if (seed) setSugKey((k) => k + 1); // 確認完重新算建議（這兩位已經是夫妻，名單往後接著配）
+            setSeed(null);
             setItems((old) => (old?.some((x) => x.id === c.id) ? old.map((x) => (x.id === c.id ? c : x)) : [c, ...(old ?? [])]));
             flashText("已儲存");
           }}
@@ -115,7 +130,7 @@ function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onU
       <Pressable onPress={onEdit} style={styles.main} accessibilityRole="button" accessibilityLabel={`修改 ${c.label}`}>
         <AppText variant="headline">{c.label}</AppText>
         <AppText variant="caption" tone="muted">{`${who(c.a)}・${who(c.b)}`}</AppText>
-        <AppText variant="caption">{c.rankMode === "separate" ? "各自維持獎銜" : c.rankLabel ? `共同獎銜：${c.rankLabel}` : "共用獎銜（還沒設定）"}</AppText>
+        <AppText variant="caption">{c.rankMode === "separate" ? "各自維持獎銜" : c.rankLabel ? `共同獎銜：${c.rankLabel}` : "共用獎銜：自動用兩人中較高的"}</AppText>
       </Pressable>
       <Pressable onPress={onUnbind} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={`解除 ${c.label}`}>
         <Icon name="unlink-outline" size={22} color={col.danger} />
@@ -125,17 +140,19 @@ function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onU
 }
 
 type Mode = "shared" | "separate";
-function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
+function CoupleSheet({ couple, seed, ranks, onClose, onSaved }: { couple: Couple | null; seed?: { a: CoupleSide; b: CoupleSide } | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
   // 兩個名字欄一律用中央的名字關聯詞（串接指令 2026-12-11.4）：選會員就帶 member_id，手動改字就取消連結。
-  const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null, personId: couple?.[k].personId ?? null });
+  // 從自動配對建議按「確認是夫妻」打開時，兩個名字欄先帶好建議的兩人（seed）。
+  const init = (k: "a" | "b"): CoupleSide => (couple ? { name: couple[k].name, memberId: couple[k].memberId, personId: couple[k].personId ?? null } : seed ? { ...seed[k] } : { name: "", memberId: null, personId: null });
   const [a, setA] = useState<CoupleSide>(init("a"));
   const [b, setB] = useState<CoupleSide>(init("b"));
   // 兩人各自的顯示名稱（2026-12-11.5，可不填＝用名字）。
   const [short, setShort] = useState({ a: couple?.a.short ?? "", b: couple?.b.short ?? "" });
   const [first, setFirst] = useState<"a" | "b">(couple?.first ?? "a");
-  // 獎銜「共用」或「各自維持」（2026-12-11.6）：新增時一定要選，不預設。
-  const [mode, setMode] = useState<Mode | null>(couple?.rankMode ?? null);
-  const [award, setAward] = useState(couple?.rank ?? "");
+  // 獎銜「共用」或「各自維持」（2026-12-11.6）：預設「共用」、共同獎銜預設「自動用兩人中較高的」（杜杜龍 2026-12-13），可手動改成各自維持或指定獎銜。
+  const [mode, setMode] = useState<Mode | null>(couple?.rankMode ?? "shared");
+  const award0 = couple?.rank || HIGHER;
+  const [award, setAward] = useState(award0);
   const [rank, setRank] = useState({ a: couple?.a.rank ?? "", b: couple?.b.rank ?? "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +161,7 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
   const changed = (k: "a" | "b", v: CoupleSide) => v.name !== (couple?.[k].name ?? "") || v.memberId !== (couple?.[k].memberId ?? null) || (v.personId ?? null) !== (couple?.[k].personId ?? null);
   const shortChanged = (k: "a" | "b") => short[k].trim() !== (couple?.[k].short ?? "");
   const rankChanged = (k: "a" | "b") => rank[k] !== (couple?.[k].rank ?? "");
-  const awardChanged = award !== (couple?.rank ?? "");
+  const awardChanged = award !== award0 || (!couple && award === HIGHER);
   const dirty = changed("a", a) || changed("b", b) || shortChanged("a") || shortChanged("b") || first !== (couple?.first ?? "a") || mode !== (couple?.rankMode ?? null) || (mode === "shared" && awardChanged) || (mode === "separate" && (rankChanged("a") || rankChanged("b")));
   const rankName = (v: string) => ranks.find((o) => o.value === v)?.label ?? "";
   // 預覽：照中央的規則在畫面上先組一次（實際以儲存後中央回傳的 label 為準）：顯示名稱用 & 相連；各自維持時名字後面括弧獎銜。
@@ -169,7 +186,8 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
     setBusy(true);
     setError(null);
     setMismatch(null);
-    const sendAward = pickedAward ?? (mode === "shared" && award && awardChanged ? award : undefined);
+    // 共用＋自動較高：新增、從各自改成共用、或指定改回自動時送 award: "higher"（中央自動取較高的）。
+    const sendAward = pickedAward ?? (mode === "shared" && award && (awardChanged || (couple?.rankMode !== "shared" && award === HIGHER)) ? award : undefined);
     try {
       const r = couple
         ? await api<CoupleSaveResult>("PATCH", `/assist/couples/${encodeURIComponent(couple.id)}`, {
@@ -225,7 +243,7 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
       })}
       <AppText variant="headline">誰的名字在前面</AppText>
       <SegmentTabs value={first} onChange={setFirst} options={[{ key: "a", label: short.a.trim() || a.name.trim() || "第一位" }, { key: "b", label: short.b.trim() || b.name.trim() || "第二位" }]} />
-      <AppText variant="headline">夫妻的獎銜{couple ? "" : "（一定要選）"}</AppText>
+      <AppText variant="headline">夫妻的獎銜</AppText>
       <SegmentTabs<Mode | "">
         value={mode ?? ""}
         onChange={(x) => x && setMode(x)}
@@ -237,14 +255,115 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
       <AppText variant="caption" tone="muted">
         {mode === "shared" ? "共用：兩人的獎銜永遠一樣，其中一人改了另一人也一起改。" : mode === "separate" ? "各自維持：兩人各有自己的獎銜，互不影響（已註冊的會員也會直接改他本人的獎銜）。" : "請選一種。"}
       </AppText>
-      {mode === "shared" ? <Select label="共同獎銜" value={award} options={ranks.map((o) => ({ key: o.value, label: o.label }))} onChange={setAward} placeholder="（不設定，由會員中心依兩人目前的獎銜決定）" /> : null}
+      {mode === "shared" ? <Select label="共同獎銜" value={award} options={[{ key: HIGHER, label: "自動：用兩人中較高的獎銜（預設）" }, ...ranks.map((o) => ({ key: o.value, label: o.label }))]} onChange={setAward} /> : null}
       <AppText variant="caption" tone="muted">預覽：{preview || "—"}（實際以會員中心儲存後的為準）</AppText>
       {mismatch ? <AwardPick m={mismatch} onClose={() => setMismatch(null)} onPick={(x) => void save(x)} /> : null}
     </EditSheet>
   );
 }
 
+/** 共同獎銜「自動用兩人中較高的」（中央 award: "higher"）。 */
+const HIGHER = "higher";
+
+/**
+ * 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award（安麗表揚大會）的上台者名單，同一則教材相鄰的第 1+2、3+4 位列入可能配對。
+ * 一次只看一對（一對一審核）：確認是夫妻＝打開綁定面板（已帶好兩人）；不是夫妻＝記下排除，跳過前一位往後繼續配對；略過＝先看下一對。
+ * 最下面「看已排除的配對」可以恢復。
+ */
+function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => void }) {
+  const { c: col } = useTheme();
+  const [page, setPage] = useState<CoupleSuggestionsPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [showRejected, setShowRejected] = useState(false);
+  const load = async () => {
+    try {
+      setPage(await api<CoupleSuggestionsPage>("GET", "/assist/couple-suggestions"));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  if (error) return <NoticeBox tone="danger" text={`可能是夫妻的建議讀不到：${error}`} />;
+  if (!page) return <LoadingLadybug />;
+  const left = page.items.filter((x) => !skipped.includes(x.key));
+  const cur = left[0] ?? null;
+  const who = (p: CoupleSuggestion["a"]) => `${p.name}${p.memberId ? "（會員）" : p.personId ? "（人名簿）" : ""}`;
+  const reject = async (x: CoupleSuggestion) => {
+    setBusy(true);
+    try {
+      await api("POST", "/assist/couple-suggestions/reject", { a: x.a.name, b: x.b.name });
+      flashText("已排除，接著配下一對");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restore = async (key: string) => {
+    setBusy(true);
+    try {
+      await api("DELETE", `/assist/couple-suggestions/reject?key=${encodeURIComponent(key)}`);
+      flashText("已恢復");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={[styles.sug, { borderColor: col.accent, backgroundColor: col.surface }]}>
+      <AppText variant="headline">{`可能是夫妻（${left.length}）`}</AppText>
+      <AppText variant="caption" tone="muted">{`從「${page.series}」的上台者名單自動找：同一則教材相鄰的第 1、2 位，第 3、4 位…`}</AppText>
+      {cur ? (
+        <>
+          <AppText variant="title">{`${cur.a.name}♥${cur.b.name}`}</AppText>
+          <AppText variant="caption">{`${who(cur.a)}・${who(cur.b)}`}</AppText>
+          <AppText variant="caption" tone="muted">{`${cur.lessons} 則教材相鄰上台，例如「${cur.courseTitle}」›「${cur.lessonTitle}」`}</AppText>
+          <Button label="確認是夫妻" icon="heart" disabled={busy} onPress={() => onConfirm(cur)} />
+          <View style={styles.sugRow}>
+            <View style={{ flex: 1 }}>
+              <Button variant="cancel" label="不是夫妻" disabled={busy} onPress={() => void reject(cur)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" label={left.length > 1 ? "略過，看下一對" : "略過"} disabled={busy} onPress={() => setSkipped((s) => [...s, cur.key])} />
+            </View>
+          </View>
+        </>
+      ) : (
+        <AppText variant="callout" tone="muted">{skipped.length ? `其他 ${skipped.length} 對已略過，重新打開這一頁會再出現。` : "目前沒有新的建議。"}</AppText>
+      )}
+      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對（${page.rejected.reduce((n, r) => n + r.singles.length, 0)}）`} disabled={!page.rejected.length} onPress={() => setShowRejected(true)} />
+      {showRejected ? (
+        <BottomSheet onClose={() => setShowRejected(false)}>
+          <AppText variant="headline">已排除的配對</AppText>
+          <AppText variant="caption" tone="muted">一人一列；已經確認綁定成夫妻的人不再列出。按「恢復」會把他和那一位重新列入配對建議。</AppText>
+          <SheetScroll>
+            {/* 一人一列（杜杜龍 2026-12-13：被排除的都分開顯示單人）；按「恢復」恢復他被排除的那一對。 */}
+            {page.rejected.flatMap((r) =>
+              r.singles.map((n) => {
+                const other = n === r.a ? r.b : r.a;
+                return (
+                  <SheetRow key={`${r.key}|${n}`} title={n} subtitle={`和 ${other} 不是夫妻・排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${n} 和 ${other} 的配對建議`} />
+                );
+              }),
+            )}
+          </SheetScroll>
+        </BottomSheet>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  sug: { borderWidth: 2, borderRadius: radius.md, padding: space.md, gap: space.sm },
+  sugRow: { flexDirection: "row", gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingLeft: space.md },
   main: { flex: 1, paddingVertical: space.sm, gap: 2, minHeight: minTouch, justifyContent: "center" },
   iconBtn: { width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center" },

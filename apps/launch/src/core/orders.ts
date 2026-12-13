@@ -5,8 +5,8 @@ import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetc
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
-import { csvCell, dutyOf, orderDetail } from "./series.ts";
-import { text } from "./library.ts";
+import { ruleReviewerSubs, ruleScope } from "./reviewer-rules.ts";
+import { csvCell, dutyOf } from "./series.ts";
 
 // ---------- 報名與審核 ----------
 
@@ -31,8 +31,9 @@ export type OrderRow = {
   revoked_at: string | null;
   collector_name: string;
   reconciled_at: string | null;
+  needs_review?: number;
 };
-export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at, o.collector_name, o.reconciled_at FROM orders o";
+export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at, o.collector_name, o.reconciled_at, o.needs_review FROM orders o";
 
 export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<Order[]> {
   if (!rows.length) return [];
@@ -78,9 +79,10 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
  * 這位登入者的審核範圍：all＝全站（超級管理員、秘書）；center＝會長的中心；groups＝所屬審核群組與負責的中心（''＝全部中心）；
  * courses＝課程「費用與審核」直接指定的審核人員，或指定身份（主辦中心的會長／音控／小編）取得的課程（centerKey 非空＝只限該中心學員的報名）。
  */
-export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[] };
+export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[]; /** 審核人員規則（杜杜龍 2026-12-13，reviewer-rules.ts）：負責的中心、比對到的報名、是否有規則。 */ ruleCenters?: string[]; ruleOrders?: string[]; ruled?: boolean };
 export async function reviewScope(ctx: Ctx, s: Session): Promise<ReviewScope> {
   if (s.role === "admin") return { all: true, center: null, groups: [], courses: [] };
+  const rule = await ruleScope(ctx, s.sub).catch(() => ({ ruled: false, centers: [] as string[], orderIds: [] as string[] }));
   const [g, direct, eds, rc] = await ctx.db.batch([
     ctx.db.prepare("SELECT DISTINCT group_id, center_key FROM review_group_members WHERE member_sub = ?").bind(s.sub),
     ctx.db.prepare("SELECT course_id FROM course_reviewers WHERE member_sub = ?").bind(s.sub),
@@ -99,9 +101,9 @@ export async function reviewScope(ctx: Ctx, s: Session): Promise<ReviewScope> {
       }
     }
   }
-  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses };
+  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses, ruleCenters: rule.centers, ruleOrders: rule.orderIds, ruled: rule.ruled };
 }
-export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0;
+export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0 || !!sc.ruled;
 
 /** 審核範圍的 SQL 條件（套用在 orders o）。 */
 export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
@@ -121,6 +123,14 @@ export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
   for (const c of sc.courses) {
     parts.push(`EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.course_id = ?)${c.centerKey ? " AND o.center_key = ?" : ""}`);
     args.push(c.courseId, ...(c.centerKey ? [c.centerKey] : []));
+  }
+  if (sc.ruleCenters?.length) {
+    parts.push(`o.center_key IN (${sc.ruleCenters.map(() => "?").join(",")})`);
+    args.push(...sc.ruleCenters);
+  }
+  if (sc.ruleOrders?.length) {
+    parts.push(`o.id IN (${sc.ruleOrders.map(() => "?").join(",")})`);
+    args.push(...sc.ruleOrders);
   }
   return { sql: parts.length ? `(${parts.map((p) => `(${p})`).join(" OR ")})` : "1 = 0", args };
 }
@@ -148,15 +158,15 @@ export function event(db: D1Database, orderId: string, actor: { sub: string; nam
  * 報名相關要通知審核人員（杜杜龍 2026-12-06 通知重新規劃：每人各一則）：課程直接指定的審核人員、審核群組裡負責這個中心的成員、該中心會長；
  * 非寰宇、沒有中心或沒有窗口時改通知總部。type 預設 task（＝有新待辦，只推播／寄信，不進通知清單；待辦頁直接看報名現況）。
  */
-export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
-  return notifyEach(ctx.db, await reviewerSubs(ctx.db, o), type, title, body, `/admin/orders/${o.id}`);
+export async function reviewerNotices(ctx: Ctx, o: { id: string; centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null; memberSub?: string | null }, title: string, body: string, type: NoticeType = "task"): Promise<D1PreparedStatement[]> {
+  return notifyEach(ctx.db, await reviewerSubs(ctx.db, o, undefined, ctx.env.CENTRAL_SERVICE_SECRET), type, title, body, `/admin/orders/${o.id}`);
 }
 
 /**
  * 負責審核這筆報名的人（通知對象；每日待辦摘要也用這份名單）。
  * memo：一次算很多筆報名時傳同一個 Map，相同的查詢只查一次（每日摘要用，避免排程查詢次數太多）。
  */
-export async function reviewerSubs(db: D1Database, o: { centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null }, memo?: Map<string, Promise<string[]>>): Promise<Set<string>> {
+export async function reviewerSubs(db: D1Database, o: { centerKey: string | null; hglobal: boolean; groupId: string | null; courseId?: string | null; memberSub?: string | null }, memo?: Map<string, Promise<string[]>>, secret?: string): Promise<Set<string>> {
   const once = (key: string, load: () => Promise<string[]>): Promise<string[]> => {
     if (!memo) return load();
     if (!memo.has(key)) memo.set(key, load());
@@ -172,6 +182,8 @@ export async function reviewerSubs(db: D1Database, o: { centerKey: string | null
       )),
     );
   }
+  // 審核人員規則（杜杜龍 2026-12-13）：依學員的中心／會後會小組／上手白金／上手鑽石指定的審核人員。
+  desk.push(...(await ruleReviewerSubs(db, secret, o, memo as Map<string, Promise<unknown>> | undefined).catch(() => [])));
   const to = new Set(desk);
   if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
   if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);
@@ -215,48 +227,6 @@ export const paymentOf = (p: PaymentRow): PaymentReport => ({ id: p.id, method: 
 export const paymentText = (p: PaymentReport | undefined): string =>
   p ? [METHOD_LABEL[p.method], p.amountTwd != null ? `NT$${p.amountTwd.toLocaleString("en-US")}` : "", p.last5 ? `末五碼 ${p.last5}` : "", p.friendName ? `朋友 ${p.friendName}` : ""].filter(Boolean).join("｜") : "";
 
-/** 學員回報繳費方式（現金／LINE Pay／網銀轉帳／託朋友代付），可送出多次；通知審核人員核對。 */
-export async function reportPayment(ctx: Ctx, orderId: string, body: Record<string, unknown>): Promise<Order> {
-  const s = requireMember(ctx);
-  const o = await ctx.db
-    .prepare("SELECT o.id, o.member_sub, o.status, o.center_key, o.hglobal, o.total_twd, (SELECT c.review_group_id FROM order_items i JOIN courses c ON c.id = i.course_id WHERE i.order_id = o.id LIMIT 1) AS group_id, (SELECT i.course_id FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS course_id, (SELECT i.title_snapshot FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS title FROM orders o WHERE o.id = ?")
-    .bind(orderId)
-    .first<{ id: string; member_sub: string; status: string; center_key: string | null; hglobal: number; total_twd: number; group_id: string | null; course_id: string | null; title: string | null }>();
-  if (!o || o.member_sub !== s.sub) return fail(404, "not_found", "找不到這筆報名");
-  if (o.status !== "pending") fail(409, "not_pending", "這筆報名不在待審核狀態，不需要回報繳費");
-  const method = (["cash", "linepay", "transfer", "friend"] as const).find((m) => m === body.method) ?? fail(400, "invalid_method", "請選擇繳費方式");
-  const iso8601 = (v: unknown, label: string): string => {
-    const t = typeof v === "string" ? Date.parse(v) : NaN;
-    return Number.isNaN(t) ? fail(400, "invalid_time", `請填寫${label}`) : new Date(t).toISOString();
-  };
-  let last5: string | null = null;
-  let friendName: string | null = null;
-  let paidAt: string | null = null;
-  if (method === "transfer") {
-    last5 = typeof body.last5 === "string" && /^\d{5}$/.test(body.last5.trim()) ? body.last5.trim() : fail(400, "invalid_last5", "請填寫轉出帳號末五碼（5 位數字）");
-    paidAt = iso8601(body.paidAt, "轉出日期時間");
-  } else if (method === "friend") {
-    friendName = text(body.friendName, 30) || fail(400, "invalid_friend", "請填寫朋友的名字");
-  } else if (method === "linepay") {
-    paidAt = iso8601(body.paidAt, "LINE Pay 的日期時間");
-  }
-  // 金額（2026-12-06 起；畫面預設帶應繳金額）。沒帶＝舊版畫面，不擋。
-  let amount: number | null = null;
-  if (body.amountTwd !== undefined && body.amountTwd !== null && body.amountTwd !== "") {
-    amount = Number(body.amountTwd);
-    if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) fail(400, "invalid_amount", "請填寫正確的繳費金額");
-  }
-  const count = await ctx.db.prepare("SELECT COUNT(*) AS n FROM order_payments WHERE order_id = ?").bind(orderId).first<{ n: number }>();
-  if ((count?.n ?? 0) >= 10) fail(429, "too_many", "回報次數太多了，請聯絡報名窗口");
-  const id = crypto.randomUUID();
-  const detail = [METHOD_LABEL[method], amount != null ? `NT$${amount.toLocaleString("en-US")}` : "", last5 ? `末五碼 ${last5}` : "", friendName ? `朋友 ${friendName}` : "", paidAt ? `時間 ${paidAt.slice(0, 16).replace("T", " ")}（UTC）` : ""].filter(Boolean).join("｜");
-  await ctx.db.batch([
-    ctx.db.prepare("INSERT INTO order_payments (id, order_id, method, last5, friend_name, paid_at, amount_twd) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, orderId, method, last5, friendName, paidAt, amount),
-    audit(ctx.db, s.sub, "order.payment_report", "order", orderId, detail),
-    ...(await reviewerNotices(ctx, { id: orderId, centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id }, "學員回報了繳費方式", `${o.title ?? ""}｜${detail}`)),
-  ]);
-  return orderDetail(ctx, orderId);
-}
 
 export type RegItem = { courseId: string };
 /** 會員自己取消報名：審核中的報名、或免費自動開通的報名都可以反悔取消；已繳費（含 VIP 免繳費）開通的要聯絡窗口。 */
@@ -291,8 +261,8 @@ export async function rosterAccess(ctx: Ctx, courseId: string): Promise<RosterAc
 }
 /** 每位學員只列最新的一筆報名。 */
 export const ROSTER_LATEST = "o.id = (SELECT o2.id FROM orders o2 JOIN order_items i2 ON i2.order_id = o2.id WHERE i2.course_id = i.course_id AND o2.member_sub = o.member_sub ORDER BY o2.created_at DESC, o2.rowid DESC LIMIT 1)";
-export type RosterDb = { id: string; member_sub: string; member_name_snapshot: string; center_label: string; status: "opened" | "pending" | "rejected"; total_twd: number; join_method: string; created_at: string; revoked_at: string | null };
-export const rosterMethod = (r: RosterDb): RosterRow["method"] => (r.join_method === "batch" ? "batch" : r.join_method === "invite" ? "invite" : r.join_method === "invite_request" ? "invite_request" : r.total_twd > 0 ? "paid" : "free");
+export type RosterDb = { id: string; member_sub: string; member_name_snapshot: string; center_label: string; status: "opened" | "pending" | "rejected"; total_twd: number; join_method: string; created_at: string; revoked_at: string | null; needs_review?: number };
+export const rosterMethod = (r: RosterDb): RosterRow["method"] => (r.join_method === "batch" ? "batch" : r.join_method === "invite" ? "invite" : r.join_method === "invite_request" ? "invite_request" : r.needs_review === 1 || r.total_twd > 0 ? "paid" : "free");
 
 export async function rosterRows(ctx: Ctx, courseId: string, a: RosterAccess, opts: { filter: string; q: string; limit: number; offset: number }): Promise<{ rows: (RosterDb)[]; total: number; counts: Roster["counts"] }> {
   const base = `FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.course_id = ? AND ${ROSTER_LATEST} AND ${a.w.sql}`;
@@ -302,7 +272,7 @@ export async function rosterRows(ctx: Ctx, courseId: string, a: RosterAccess, op
   const qArgs = q ? [`%${q.replace(/[%_\\]/g, "\\$&")}%`, `%${q.replace(/[%_\\]/g, "\\$&")}%`] : [];
   const f = opts.filter === "pending" ? " AND o.status = 'pending'" : opts.filter === "invite" ? " AND o.join_method = 'invite'" : opts.filter === "opened" ? " AND o.status = 'opened'" : "";
   const [list, cnt] = await ctx.db.batch([
-    ctx.db.prepare(`SELECT o.id, o.member_sub, o.member_name_snapshot, o.center_label, o.status, o.total_twd, o.join_method, o.created_at, o.revoked_at ${base}${qSql}${f} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ? OFFSET ?`).bind(...baseArgs, ...qArgs, opts.limit, opts.offset),
+    ctx.db.prepare(`SELECT o.id, o.member_sub, o.member_name_snapshot, o.center_label, o.status, o.total_twd, o.join_method, o.created_at, o.revoked_at, o.needs_review ${base}${qSql}${f} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ? OFFSET ?`).bind(...baseArgs, ...qArgs, opts.limit, opts.offset),
     ctx.db.prepare(`SELECT COUNT(*) AS n_all, COALESCE(SUM(o.status = 'pending'), 0) AS n_pending, COALESCE(SUM(o.join_method = 'invite'), 0) AS n_invite, COALESCE(SUM(o.status = 'opened'), 0) AS n_opened ${base}${qSql}`).bind(...baseArgs, ...qArgs),
   ]);
   const c = (cnt.results[0] ?? {}) as { n_all: number; n_pending: number; n_invite: number; n_opened: number };

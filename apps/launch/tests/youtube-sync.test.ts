@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Env } from "../src/d1.ts";
-import { sortMaterialsByDate, defaultSyncFormat, playlistIdOf, renameYoutubeSync, runYoutubeSync, syncTitle } from "../src/imports.ts";
+import { placeIntoYearBlocks, sortMaterialsByDate, defaultSyncFormat, playlistIdOf, renameYoutubeSync, runYoutubeSync, syncTitle } from "../src/imports.ts";
 import { handleApi } from "../src/api.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -278,4 +278,25 @@ test("migration 0130：U40創業學院的 YouTube 外部連結教材改存成影
 test("命名規則 {上傳日期}：用影片上傳日期，不看標題", () => {
   assert.equal(syncTitle("{上傳日期}", "2025年3月 某某會議", "2026-11-16T10:00:00Z"), "2026年11月16日");
   assert.equal(syncTitle("{上傳日期}", "任意標題", null), "");
+});
+
+test("依年份分區塊的卡：新影片放進自己年份的區塊、依日期插入，沒有那一年就自動新增區塊（杜杜龍 2026-12-13）", async () => {
+  const db = createTestDb();
+  const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
+  await run("INSERT INTO courses (id, title, status) VALUES ('c1', 'A', 'published'), ('c2', 'B', 'published')");
+  const add = (c: string, id: string, pos: number, date: string | null, kind = "material", title = id) =>
+    run("INSERT INTO lessons (id, course_id, position, title, duration_minutes, kind, event_date) VALUES (?, ?, ?, ?, 0, ?, ?)", id, c, pos, title, kind, date);
+  await add("c1", "y26", 1, null, "section", "2026年");
+  await add("c1", "a", 2, "2026-12-03");
+  await add("c1", "b", 3, "2026-06-01");
+  await add("c1", "y24", 4, null, "section", "2024年");
+  await add("c1", "c", 5, "2024-05-01");
+  await add("c1", "other", 6, null, "section", "台中培訓");
+  await add("c1", "d", 7, null);
+  for (const [i, [id, d]] of ([["n26", "2026-08-01"], ["n27", "2027-01-05"], ["n25", "2025-03-01"]] as const).entries()) await add("c1", id, 100 + i, d);
+  assert.equal(await placeIntoYearBlocks(db, "c1", [{ id: "n26", date: "2026-08-01" }, { id: "n27", date: "2027-01-05" }, { id: "n25", date: "2025-03-01" }]), true);
+  const rows = (await db.prepare("SELECT id, title, kind FROM lessons WHERE course_id = 'c1' ORDER BY position").all<{ id: string; title: string; kind: string }>()).results;
+  assert.deepEqual(rows.map((r) => (r.kind === "section" ? r.title : r.id)), ["2027年", "n27", "2026年", "a", "n26", "b", "2025年", "n25", "2024年", "c", "台中培訓", "d"]);
+  await add("c2", "s", 1, null, "section", "台北場");
+  assert.equal(await placeIntoYearBlocks(db, "c2", []), false); // 不是年份區塊的卡照原規則
 });

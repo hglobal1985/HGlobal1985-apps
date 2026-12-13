@@ -269,7 +269,7 @@ export function ElderCourse({
   const blocks = splitBlocks(blockCourse, (l) => l.ready || !!l.linkUrl);
   const ordered = [...(next ? [next] : []), ...rest.filter((l) => !l.completed), ...rest.filter((l) => l.completed)];
   const word = items.some((l) => !l.material) ? "課" : "部";
-  const fee = course.isList ? null : course.priceTba ? "費用尚未公布" : course.free || course.freeNow || course.watchFree ? "免費" : course.priceTwd != null ? `NT$ ${course.priceTwd.toLocaleString()}` : "付費課程";
+  const fee = course.isList ? null : course.priceTba ? "費用尚未公布" : course.free || course.freeNow || course.watchFree ? "免費" : course.priceTwd ? `免費報名（原價 ${course.priceTwd.toLocaleString()} 元，要審核）` : "免費報名（要審核）";
   const date = course.eventStart ? (course.eventEnd && course.eventEnd !== course.eventStart ? `${course.eventStart} ～ ${course.eventEnd}` : course.eventStart) : null;
   const teacher = [course.speakerTitle, course.speaker].filter(Boolean).join(" "); // 第一個有填主講人的教材（課程卡已沒有自己的主講人欄位）
   return (

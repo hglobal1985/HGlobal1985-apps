@@ -18,7 +18,8 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { Dropdown } from "@/ui/dropdown";
 import { SHEET_TITLE_MODES, sheetTitleMode, type SheetTitleMode } from "./naming-modes";
-import { AppText, Button, Card, Check, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs, SpecialRulesBanner } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, LoginPrompt, NoticeBox, Screen, SegmentTabs, SpecialRulesBanner } from "@/ui";
+import { CollapseToggle } from "@/ui/collapse-toggle";
 import { seriesSpecialRules } from "@/features/special-rules";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
@@ -40,8 +41,8 @@ const GAP = space.md;
 /**
  * 系列單頁（杜杜龍 2026-11-19 改版）：照片區（封面圖＋訂閱鈕＋點閱次數）→ 切換「清單／縮圖」→
  * 系列裡的「課程卡」與「清單卡」（兩種都有就分兩區）；內容是自動收集的，這裡不能手動新增教材或區塊，點卡片直接進該卡的詳細頁。
- * 超級管理員右上角「編輯」＝編輯模式：系列標題（只改顯示）、是否顯示在「所有系列」、封面圖（直式＋橫式）、
- * 每張卡的 ◀ ▶ 排序與隱藏（隱藏只是不在這個系列頁顯示）。
+ * 超級管理員右上角「編輯」＝編輯模式（杜杜龍 2026-12-13 展示頁和編輯頁同一套版面，取代 2026-12-11「編輯只顯示設定」）：
+ * 卡片和分頁照常顯示、位置不變，每張卡多「往前、往後（手動排序時才能按）、隱藏」鈕；上方多一個預設收起的「設定」。
  */
 export function SeriesPage({ series, path }: { series: string; path: string }) {
   const { c } = useTheme();
@@ -70,6 +71,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const [stripDraft, setStripDraft] = useState<string | null>(null);
   const [hostDraft, setHostDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false); // 編輯模式的「設定」預設收起（和課程頁同一套）
   useEffect(() => {
     trackFeature("series_page");
   }, [series]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,11 +94,15 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   useEffect(() => setOrderOver(null), [data]);
   const withOrder = (items: CourseSummary[]) => (orderOver ? items.map((x) => ({ ...x, seriesOrder: orderOver.indexOf(x.id) + 1 })) : items);
   const manualList = seriesOrdered(withOrder(withHidden), sheetOpt.order);
-  const moveCard = (i: number, d: -1 | 1) => {
+  /** 在畫面上同一組卡片（課程卡或清單卡）裡，和旁邊那張交換位置。 */
+  const moveCard = (group: CourseSummary[], i: number, d: -1 | 1) => {
+    const other = group[i + d];
+    if (!other) return;
     const ids = manualList.map((x) => x.id);
-    const j = i + d;
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    const a = ids.indexOf(group[i]!.id);
+    const b = ids.indexOf(other.id);
+    if (a < 0 || b < 0) return;
+    [ids[a], ids[b]] = [ids[b]!, ids[a]!];
     setOrderOver(ids);
     api("POST", "/admin/series-order", { series, ids }).then(() => reload(), (e: Error) => (setOrderOver(null), flashText(e.message)));
   };
@@ -145,7 +151,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const art = artList.data?.find((x) => x.series === series);
   const pick = (v: View_) => setView(v);
   // 「檔案」分類標籤（杜杜龍 2026-12-08，全站同一套）：這個系列的卡片裡有檔案／連結教材才顯示，沒有內容就隱藏。
-  const fileCardIds = useMemo(() => (adminEdit ? [] : shown.map((x) => x.id)), [adminEdit, shown]);
+  const fileCardIds = useMemo(() => shown.map((x) => x.id), [shown]);
   const hasFiles = useHasFiles(fileCardIds, shown);
   const hasAmway = useHasAmway(fileCardIds); // 「安麗行動大學」分類（杜杜龍 2026-12-11）：有這個網域的連結才出現
   const colsOf = (n: number) => Math.max(1, n);
@@ -154,15 +160,24 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const tileW = (cols: number) => (boxW ? Math.floor((boxW - GAP * (cols - 1)) / cols) : 0);
   const hiddenFromMember = series === UNCATEGORIZED && !admin; // 「未分類」只有超級管理員看得到
   const section = (_title: string, _n: number) => null; // 杜杜龍 2026-11-20：只剩「教材卡」一種，不再分「課程卡／清單卡」兩區標題（版型仍依內容自動排）
-  const ctrl = (x: CourseSummary) => (
-    <View style={styles.arrows}>
-      <Pressable accessibilityRole="button" accessibilityLabel={x.seriesHidden ? `顯示 ${x.title}` : `隱藏 ${x.title}`} onPress={() => toggleHide(x)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface }]}>
+  const manual = sheetOpt.order === "manual";
+  const ctrl = (x: CourseSummary, group: CourseSummary[], i: number) => (
+    <View style={styles.orderRow}>
+      {(["up", "down"] as const).map((d) => {
+        const off = !manual || (d === "up" ? i === 0 : i === group.length - 1);
+        return (
+          <Pressable key={d} accessibilityRole="button" accessibilityLabel={`${x.title} ${d === "up" ? "往上移" : "往下移"}`} disabled={off} onPress={() => moveCard(group, i, d === "up" ? -1 : 1)} style={[styles.mini, { borderColor: c.border, backgroundColor: c.surface, opacity: off ? 0.35 : 1 }]}>
+            <Ionicons name={d === "up" ? "chevron-up" : "chevron-down"} size={20} color={c.accentText} />
+          </Pressable>
+        );
+      })}
+      <Pressable accessibilityRole="button" accessibilityLabel={x.seriesHidden ? `顯示 ${x.title}` : `隱藏 ${x.title}`} onPress={() => toggleHide(x)} style={[styles.mini, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Ionicons name={x.seriesHidden ? "eye-off-outline" : "eye-outline"} size={20} color={c.accentText} />
       </Pressable>
     </View>
   );
   // 「清單」＝與中心頁「清單」同一個模組 CenterListCard（杜杜龍 2026-11-21）；編輯模式右側換成排序／隱藏鈕。
-  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={adminEdit ? (x) => ctrl(x) : undefined} /> : null);
+  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={adminEdit ? (x, i) => ctrl(x, items, i) : undefined} /> : null);
   const gridBlock = (title: string, items: CourseSummary[], cols: number) =>
     items.length ? (
       <View style={{ gap: space.sm }}>
@@ -170,7 +185,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {/* 點一張卡＝直接進該課程的詳細頁（和清單點標題一樣，杜杜龍 2026-12-05；不再原地展開教材）；編輯模式多排序／隱藏鈕 */}
         <View style={styles.grid}>
           {tileW(cols)
-            ? items.map((x) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing={adminEdit} canBack={false} canForward={false} onToggleHide={() => toggleHide(x)} />)
+            ? items.map((x, i) => <SeriesCardTile key={x.id} course={x} width={tileW(cols)} editing={adminEdit} canBack={manual && i > 0} canForward={manual && i < items.length - 1} onMove={(d) => moveCard(items, i, d)} onToggleHide={() => toggleHide(x)} />)
             : null}
         </View>
       </View>
@@ -182,6 +197,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         addToList={{ kind: "series", ref: series }}
         path={sharePath}
         permPath={path} // 永久網址（備用）：短網址改了也永遠有效（杜杜龍 2026-12-09 共用邀請做法）
+        editing={editing}
         extra={canAdd ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
       />
       <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={adminEdit && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>
@@ -191,10 +207,18 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {(loading && !data) || soloCard ? <LoadingView /> : null}
         {hiddenFromMember ? <EmptyState icon="library-outline" title="找不到這個系列" /> : null}
         {admin && editing ? (
-          <Card style={{ gap: space.md }}>
-            <AppText variant="headline">編輯系列卡</AppText>
-            {/* 第一行：本卡特殊規則（杜杜龍 2026-12-09，有特殊才顯示、只能看） */}
+          // 編輯模式的「設定」預設收起，按右側「展開」才看到（和課程頁同一套，杜杜龍 2026-12-13）；下方卡片照常顯示。
+          <View style={{ gap: space.sm }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+                設定
+              </AppText>
+              <CollapseToggle open={settingsOpen} onPress={() => setSettingsOpen((v) => !v)} label="設定" />
+            </View>
+            {/* 第一行：本卡特殊規則（杜杜龍 2026-12-09，有特殊才顯示、只能看；設定收起時也看得到） */}
             <SpecialRulesBanner rules={seriesSpecialRules({ guidanceUnit: settings.guidanceOf(series), hostUnit: settings.hostOf(series) })} />
+            {settingsOpen ? (
+          <Card style={{ gap: space.md }}>
             {series === UNCATEGORIZED ? (
               <NoticeBox tone="info" text="「未分類」放的是還沒指定系列的教材卡，只有超級管理員看得到。把課程的「系列」改成其他系列，它就會移到那個系列。" />
             ) : (
@@ -258,45 +282,25 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             )}
             <Button variant="secondary" icon="images-outline" label={cm.items.length ? `封面（輪播相簿 ${cm.items.length}）` : "封面"} onPress={() => setCoverOpen(true)} fullWidth />
             {series !== UNCATEGORIZED ? <Button variant="secondary" icon="copy-outline" label="套用設定到全系列課程" onPress={() => setApplyOpen(true)} fullWidth /> : null}
-            {/* 編輯模式只顯示設定，不再列出下方的清單／縮圖（杜杜龍 2026-12-11）；原本卡片上的眼睛鈕改成這裡的勾選。 */}
-            {withHidden.length ? (
-              <View style={{ gap: space.xs }}>
-                <AppText variant="callout">在系列頁顯示的卡</AppText>
-                {/* 手動排序（杜杜龍 2026-12-11）：每張卡右邊 ▲▼ 移動，立刻生效、背景存檔；其他排序方式時箭頭保持顯示、灰色。 */}
-                {manualList.map((x, i) => (
-                  <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Check label={x.title} value={!x.seriesHidden} onChange={() => toggleHide(x)} />
-                    </View>
-                    {(["up", "down"] as const).map((d) => {
-                      const off = sheetOpt.order !== "manual" || (d === "up" ? i === 0 : i === manualList.length - 1);
-                      return (
-                        <Pressable key={d} accessibilityRole="button" accessibilityLabel={`${x.title} ${d === "up" ? "往上移" : "往下移"}`} disabled={off} onPress={() => moveCard(i, d === "up" ? -1 : 1)} style={[styles.arrow, { borderColor: c.border, backgroundColor: c.surface, opacity: off ? 0.35 : 1 }]}>
-                          <Ionicons name={d === "up" ? "chevron-up" : "chevron-down"} size={20} color={c.accentText} />
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ))}
-                {sheetOpt.order !== "manual" ? <AppText variant="caption" tone="muted">上面「梯次排序」選「手動排序」，才能用上下箭頭排順序。</AppText> : null}
-                <AppText variant="caption" tone="muted">取消勾選＝只是不在這個系列頁顯示。系列裡的卡是自動收集的，不能在這裡新增。</AppText>
-              </View>
-            ) : null}
+            <AppText variant="caption" tone="muted">每張卡的排序與隱藏：在下方卡片上直接按（「梯次排序」選「手動排序」才能移動）。隱藏＝只是不在這個系列頁顯示。</AppText>
           </Card>
+            ) : null}
+          </View>
         ) : null}
         {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
-        {!hiddenFromMember && !adminEdit && shown.length ? (
+        {!hiddenFromMember && shown.length ? (
           <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), ...(hasAmway ? [{ key: "amway" as const, label: VIEW_TAB_LABEL.amway }] : [])]} value={(view === "files" && !hasFiles) || (view === "amway" && !hasAmway) ? "thumb" : view} onChange={pick} />
         ) : null}
-        {!hiddenFromMember && !adminEdit && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
-        {!hiddenFromMember && !adminEdit && view === "amway" && hasAmway ? <CenterMaterialsCard courseIds={fileCardIds} only="amway" /> : null}
-        {!hiddenFromMember && !adminEdit && view === "list" ? (
+        {adminEdit && shown.length && !manual ? <AppText variant="caption" tone="muted">要調整卡片順序：設定 › 梯次排序選「手動排序」。</AppText> : null}
+        {!hiddenFromMember && view === "files" && hasFiles ? <CenterMaterialsCard courseIds={fileCardIds} only="files" /> : null}
+        {!hiddenFromMember && view === "amway" && hasAmway ? <CenterMaterialsCard courseIds={fileCardIds} only="amway" /> : null}
+        {!hiddenFromMember && view === "list" ? (
           <View style={{ gap: space.md }}>
             {listBlock("課程卡", courseCards)}
             {listBlock("清單卡", listCards)}
           </View>
         ) : null}
-        {!hiddenFromMember && !adminEdit && (view === "thumb" || (view === "files" && !hasFiles)) ? (
+        {!hiddenFromMember && (view === "thumb" || (view === "files" && !hasFiles)) ? (
           <View style={{ gap: space.lg }} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
             {gridBlock("課程卡", courseCards, courseCols)}
             {gridBlock("清單卡", listCards, listCols)}
@@ -330,6 +334,8 @@ const styles = StyleSheet.create({
   orderRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
   arrows: { gap: 4 },
   arrow: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  // 列表右側的編輯鈕：和瀏覽時「加入清單、分享」差不多大，列高不變（杜杜龍 2026-12-13 展示頁和編輯頁同一套版面）
+  mini: { width: 32, height: 30, borderRadius: radius.sm, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   tbtn: { width: 48, height: "100%", alignItems: "center", justifyContent: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, rowGap: space.lg },
   switchRow: { flexDirection: "row", alignItems: "center", gap: space.md },

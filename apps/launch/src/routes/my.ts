@@ -9,7 +9,7 @@ import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerErro
 import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { diamondHintsFor, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { diamondHintsFor, editWithin1, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
@@ -873,6 +873,27 @@ export const myRoutes: [string, RegExp, Handler][] = [
         .run();
       if (s.name) await refreshOwner(ctx.db, s.sub, s.name, r.url).catch(() => undefined);
       return { ok: true, avatarUrl: r.url || null };
+    },
+  ],
+  [
+    "GET",
+    /^\/me\/vocab\/near$/,
+    async (ctx) => {
+      // 「你是指 X 嗎？」（杜杜龍 2026-12-13）：上手白金／上手鑽石／會後會小組輸入時，找出只差一個字（或只差空白、全形半形）的既有寫法。
+      // 用打的字每兩個字一段去問中央詞庫（最多 3 段），再挑「幾乎一樣但不完全一樣」的；不存任何資料。
+      const s = requireMember(ctx);
+      if (s.kind !== "central") return [];
+      const pool = ctx.url.searchParams.get("pool");
+      if (pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group") return fail(400, "invalid_pool", "不支援這個詞庫");
+      const raw = (ctx.url.searchParams.get("q") ?? "").slice(0, 30);
+      const q = nearNorm(raw);
+      const chars = [...q];
+      if (chars.length < 2) return [];
+      const parts = [...new Set(chars.slice(0, -1).map((_, i) => chars[i] + chars[i + 1]))].slice(0, 3);
+      const lists = await Promise.all(parts.map((p) => centralSuggest(s.token, pool, p).catch(() => [] as string[])));
+      const all = [...new Set(lists.flat())];
+      if (all.some((x) => x === raw.trim())) return [];
+      return all.filter((x) => editWithin1(nearNorm(x), q) && x !== raw.trim()).slice(0, 3);
     },
   ],
   [

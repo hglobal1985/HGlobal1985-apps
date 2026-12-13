@@ -4,9 +4,11 @@
  */
 import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope, TeamLearning } from "../contract.ts";
 import { TEAM_RECENT_DAYS, UPGRADING_MSG } from "../contract.ts";
-import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult } from "../contract.ts";
+import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult, CoupleSuggestionSide, CoupleSuggestionsPage } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, viewerBadgeLookup, badgeArtOf, type AssistResult } from "../central.ts";
-import { fail, readJson, requireMember } from "../api-core.ts";
+import { fail, nameKey, readJson, requireMember, requireSuperAdmin } from "../api-core.ts";
+import { parseExtraSharers } from "../core/library.ts";
+import { lookupPeople, personKey, type Person } from "../central.ts";
 import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
@@ -207,8 +209,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         const list = v === null ? [] : typeof v === "string" ? [v] : Array.isArray(v) ? v : null;
         if (!list || list.length > 20 || list.some((x) => typeof x !== "string" || x.length > 100)) return fail(422, "invalid_field", "職稱格式不正確");
         const clean = [...new Set((list as string[]).map((x) => x.trim()).filter(Boolean))];
-        // 防呆（杜杜龍 2026-12-13：「劉愛梅」的職稱變成「劉、愛、梅」）：兩個以上、每一個都只有一個字＝輸入框出錯，不寫。
-        if (clean.length >= 2 && clean.every((t) => [...t].length === 1)) return fail(422, "invalid_field", "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入");
+        if (choppedTitles(clean)) return fail(422, "invalid_field", "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入");
         out.job_title = clean.length ? clean : null;
       }
       if ("join_date" in body) {
@@ -443,7 +444,123 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       return { ok: true, unbound: r.body?.unbound === true };
     },
   ],
+  // ---------- 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award（系列「安麗表揚大會」）的上台者名單，相鄰 1+2、3+4 列入可能配對，一對一審核 ----------
+  [
+    "GET",
+    /^\/assist\/couple-suggestions$/,
+    async (ctx): Promise<CoupleSuggestionsPage> => {
+      const s = central(ctx);
+      requireSuperAdmin(ctx);
+      return coupleSuggestions(ctx, s.token);
+    },
+  ],
+  [
+    "POST",
+    /^\/assist\/couple-suggestions\/reject$/,
+    async (ctx) => {
+      // 「不是夫妻」：記下這一對，之後跳過前一位、往後繼續配對。
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ a?: unknown; b?: unknown }>(ctx.req);
+      const a = String(b.a ?? "").trim().slice(0, 40);
+      const bb = String(b.b ?? "").trim().slice(0, 40);
+      if (!a || !bb || nameKey(a) === nameKey(bb)) fail(400, "invalid_input", "兩位的名字都要有");
+      await ctx.db.prepare("INSERT OR REPLACE INTO couple_rejects (pair_key, a_name, b_name, created_by) VALUES (?, ?, ?, ?)").bind(pairKeyOf(a, bb), a, bb, s.sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/assist\/couple-suggestions\/reject$/,
+    async (ctx) => {
+      // 恢復被排除的配對（「看已排除的配對」）。
+      requireSuperAdmin(ctx);
+      const key = clip(ctx.url.searchParams.get("key"), 100);
+      if (!key) fail(400, "invalid_input", "缺少要恢復的配對");
+      await ctx.db.prepare("DELETE FROM couple_rejects WHERE pair_key = ?").bind(key).run();
+      return { ok: true };
+    },
+  ],
 ];
+
+/**
+ * 職稱被拆成單字的防呆（杜杜龍 2026-12-13：「劉愛梅」的職稱變成「劉、愛、梅」）：兩個以上、而且每一個都只有一個字＝輸入框出錯，不寫進會員中心。
+ */
+export const choppedTitles = (list: string[]) => list.length >= 2 && list.every((t) => [...t.trim()].length === 1);
+
+/** 一對名字的鍵：兩人名字鍵排序後用「|」相連（A+B 與 B+A 同一對）。 */
+export const pairKeyOf = (a: string, b: string) => [nameKey(a), nameKey(b)].sort().join("|");
+
+/**
+ * 相鄰配對規則（杜杜龍 2026-12-13）：上台者名單（第 1 位＋其他上台者）依序看第 i、i+1 位：
+ * 任一位已經在夫妻名單裡、或這一對被按過「不是夫妻」→ 第 i 位當單身跳過，從 i+1 繼續；否則列入可能配對，跳到 i+2。
+ */
+export function adjacentPairs(names: string[], inCouple: (n: string) => boolean, rejected: (a: string, b: string) => boolean): [string, string][] {
+  const seen = new Set<string>();
+  const list = names.map((n) => n.trim()).filter((n) => n && !seen.has(nameKey(n)) && (seen.add(nameKey(n)), true));
+  const out: [string, string][] = [];
+  for (let i = 0; i + 1 < list.length; ) {
+    const a = list[i]!;
+    const b = list[i + 1]!;
+    if (inCouple(a) || inCouple(b) || rejected(a, b)) i++;
+    else {
+      out.push([a, b]);
+      i += 2;
+    }
+  }
+  return out;
+}
+
+async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggestionsPage> {
+  // /Award 短網址指到哪個系列（讀不到就用預設的「安麗表揚大會」）。
+  const link = await ctx.db.prepare("SELECT value FROM short_links WHERE slug = 'Award' AND kind = 'series'").first<{ value: string }>().catch(() => null);
+  const series = link?.value || "安麗表揚大會";
+  const [lessons, rejects, links] = await Promise.all([
+    ctx.db
+      .prepare("SELECT l.id, l.title, l.sharer, l.extra_sharers, c.id AS course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.series = ? AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY c.series_order, c.id, l.position")
+      .bind(series)
+      .all<{ id: string; title: string; sharer: string; extra_sharers: string; course_id: string; course_title: string }>(),
+    ctx.db.prepare("SELECT pair_key, a_name, b_name, created_at FROM couple_rejects ORDER BY created_at DESC").all<{ pair_key: string; a_name: string; b_name: string; created_at: string }>(),
+    ctx.db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>(),
+  ]);
+  // 已經在夫妻名單裡的人（中央；一頁 50 對，最多讀 20 頁）。
+  const coupled = new Set<string>();
+  let cursor = "";
+  for (let p = 0; p < 20; p++) {
+    const r = await assistCall(token, `assist/couples?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    if (r.status !== 200 || !r.body) return coupleDeny(r);
+    for (const row of Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : []) {
+      const c = toCouple(row);
+      if (c) for (const x of [c.a.name, c.a.short, c.b.name, c.b.short]) if (x) coupled.add(nameKey(x));
+    }
+    cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+    if (!cursor) break;
+  }
+  const rejected = new Set(rejects.results.map((r) => r.pair_key));
+  const found = new Map<string, { a: string; b: string; lessons: number; courseId: string; courseTitle: string; lessonTitle: string }>();
+  for (const l of lessons.results) {
+    const names = [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)];
+    for (const [a, b] of adjacentPairs(names, (n) => coupled.has(nameKey(n)), (x, y) => rejected.has(pairKeyOf(x, y)))) {
+      const k = pairKeyOf(a, b);
+      const e = found.get(k);
+      if (e) e.lessons++;
+      else found.set(k, { a, b, lessons: 1, courseId: l.course_id, courseTitle: l.course_title, lessonTitle: l.title });
+    }
+  }
+  // 誰已經綁定會員（帶 member_id）、誰在人名簿（帶 person_id），確認時直接帶進編輯面板。
+  const memberOf = new Map(links.results.map((r) => [r.name_key, r.member_sub]));
+  const items = [...found.entries()];
+  const unbound = [...new Set(items.flatMap(([, x]) => [x.a, x.b]).filter((n) => !memberOf.has(nameKey(n))))];
+  const people = unbound.length ? await lookupPeople(ctx.env.CENTRAL_SERVICE_SECRET, unbound.slice(0, 200)).catch(() => new Map<string, Person>()) : new Map<string, Person>();
+  const side = (n: string): CoupleSuggestionSide => ({ name: n, memberId: memberOf.get(nameKey(n)) ?? null, personId: memberOf.has(nameKey(n)) ? null : people.get(personKey(n))?.personId ?? null });
+  return {
+    series,
+    items: items.map(([key, x]) => ({ key, a: side(x.a), b: side(x.b), lessons: x.lessons, courseId: x.courseId, courseTitle: x.courseTitle, lessonTitle: x.lessonTitle })),
+    // 已排除的配對只列「落單的人」（杜杜龍 2026-12-13）：其中一位後來已經確認綁定成別對夫妻，就不顯示他的名字；兩位都已經是夫妻的那一筆整筆不列。
+    rejected: rejects.results
+      .map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at, singles: [r.a_name, r.b_name].filter((n) => !coupled.has(nameKey(n))) }))
+      .filter((r) => r.singles.length),
+  };
+}
 
 /** 中央夫妻資料 → 前端格式（缺必要欄位回 null）。 */
 function toCouple(x: Record<string, unknown>): Couple | null {

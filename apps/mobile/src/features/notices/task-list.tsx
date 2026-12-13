@@ -1,8 +1,8 @@
 import { router, type Href } from "expo-router";
 import { PersonLine } from "@/features/people/person-line";
 import { View } from "react-native";
-import { PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
-import { ntd, noticeTarget } from "@/features/format";
+import type { CentralReviews, MyTasks, Order } from "@/api/client";
+import { noticeTarget } from "@/features/format";
 import { CentralReviewList, pendingCentral } from "@/features/notices/central-reviews";
 import { QuickReview } from "@/features/orders/quick-review";
 import { useApi, useSession } from "@/state/session";
@@ -11,7 +11,7 @@ import { AppText, Button, Card, Pill, type PillTone } from "@/ui";
 
 /**
  * 「待辦」分頁（杜杜龍 2026-12-06 通知重新規劃）：要你動手的事，直接看資料現況；不管誰處理完，所有人這裡都會自動消失。
- * 學員：自己的報名（待繳費、窗口核對中、需補件）。審核人員：待審的報名（學員已回報繳費的排前面）、中央申請（獎銜／中心／系統）。
+ * 學員：自己的報名（等待審核、需補件；2026-12-13 全站取消繳費）。審核人員：待審的報名、中央申請（獎銜／中心／系統）。
  * 總部：被檢舉的留言、待審核的食譜投稿。
  */
 export function useMyTasks() {
@@ -19,8 +19,8 @@ export function useMyTasks() {
   return useApi<MyTasks>(member ? "/my/tasks" : null);
 }
 
-/** 需要學員自己動手的報名：還沒回報繳費，或被要求補件（延後再審）。窗口核對中的只顯示、不算待辦數。 */
-export const mineNeedsAction = (o: Order) => o.deferred || !(o.payments?.length ?? 0);
+/** 需要學員自己動手的報名：被要求補件（延後再審）。等待審核中的只顯示、不算待辦數（2026-12-13 全站取消繳費）。 */
+export const mineNeedsAction = (o: Order) => !!o.deferred;
 
 /** 待辦件數（通知分頁上的紅色數字、底部選單的數字都用這個）。 */
 export function taskCount(t: MyTasks | null | undefined, central: CentralReviews | null | undefined): number {
@@ -32,29 +32,19 @@ const md = (iso: string) => {
   const d = new Date(iso);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
-const methodLabel = (k: string) => PAYMENT_METHODS.find((m) => m.key === k)?.label ?? k;
-/** 學員最新一次回報繳費的摘要：「轉帳・NT$1,200・後五碼 54321・12/05 14:30」。 */
-function paymentLine(o: Order): string | null {
-  const p = o.payments?.at(-1);
-  if (!p) return null;
-  return [methodLabel(p.method), p.amountTwd != null ? ntd(p.amountTwd) : "", p.last5 ? `後五碼 ${p.last5}` : "", p.friendName ? `代付：${p.friendName}` : "", p.paidAt ? md(p.paidAt) : ""].filter(Boolean).join("・");
-}
 const titleOf = (o: Order) => o.items.map((i) => i.title).join("、");
 
 /** 審核人員看到的報名卡片狀態。 */
 function reviewTag(o: Order): { label: string; tone: PillTone } {
   if (o.deferred) return { label: "延後再審", tone: "neutral" };
   if (o.joinMethod === "invite_request") return { label: "邀請制申請", tone: "accent" };
-  if (o.payments?.length) return { label: "學員已回報繳費", tone: "success" };
   const d = days(o.createdAt);
-  return { label: d ? `尚未回報繳費・${d} 天` : "尚未回報繳費", tone: "warning" };
+  return { label: d ? `等待審核・${d} 天` : "等待審核", tone: "warning" };
 }
 /** 學員自己的報名卡片狀態。 */
 function mineTag(o: Order): { label: string; tone: PillTone } {
   if (o.deferred) return { label: "需補件", tone: "danger" };
-  if (o.joinMethod === "invite_request") return { label: "等待審核", tone: "neutral" };
-  if (o.payments?.length) return { label: "窗口核對中", tone: "neutral" };
-  return { label: "待繳費", tone: "warning" };
+  return { label: "等待審核", tone: "neutral" };
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -80,7 +70,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
       <Card style={{ alignItems: "center", gap: space.xs, paddingVertical: space.lg }}>
         <AppText variant="headline">目前沒有待辦</AppText>
         <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
-          需要你處理的事（例如繳費、審核報名）會出現在這裡，處理完會自動消失。
+          需要你處理的事（例如審核報名、補件）會出現在這裡，處理完會自動消失。
         </AppText>
       </Card>
     );
@@ -90,7 +80,6 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
         <Section title={`我的報名（${mine.length}）`}>
           {mine.map((o) => {
             const tag = mineTag(o);
-            const pay = paymentLine(o);
             return (
               <Card key={o.id} style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row" }}>
@@ -98,11 +87,10 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
                 </View>
                 <AppText variant="headline">{titleOf(o)}</AppText>
                 <AppText variant="callout" tone="muted">
-                  {o.totalTwd ? `應繳 ${ntd(o.totalTwd)}` : "免費"}
-                  {pay ? `｜已回報：${pay}` : ""}
+                  免費報名
                 </AppText>
                 {o.deferred && o.rejectReason ? <AppText tone="danger">原因：{o.rejectReason}</AppText> : null}
-                <Button label={o.payments?.length || !o.totalTwd ? "查看報名進度" : "查看繳費方式・回報繳費"} onPress={() => router.push(noticeTarget(`/orders/${o.id}`) as Href)} fullWidth />
+                <Button label="查看報名進度" onPress={() => router.push(noticeTarget(`/orders/${o.id}`) as Href)} fullWidth />
               </Card>
             );
           })}
@@ -112,7 +100,6 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
         <Section title={`報名審核（${reviews.length}）`}>
           {reviews.map((o) => {
             const tag = reviewTag(o);
-            const pay = paymentLine(o);
             return (
               <Card key={o.id} style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
@@ -125,14 +112,8 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
                 </View>
                 <AppText variant="headline">{titleOf(o)}</AppText>
                 <AppText variant="callout" tone="muted">
-                  {o.totalTwd ? `應繳 ${ntd(o.totalTwd)}` : "免費"}｜報名 {md(o.createdAt)}
+                  免費報名｜報名 {md(o.createdAt)}
                 </AppText>
-                {pay ? <AppText variant="callout">學員回報：{pay}</AppText> : null}
-                {o.payments?.at(-1)?.amountTwd != null && o.payments.at(-1)!.amountTwd !== o.totalTwd ? (
-                  <AppText variant="callout" tone="warning" style={{ fontWeight: "700" }}>
-                    ⚠ 回報金額與應繳 {ntd(o.totalTwd)} 不同，請核對
-                  </AppText>
-                ) : null}
                 <QuickReview order={o} onDone={onChanged} />
               </Card>
             );

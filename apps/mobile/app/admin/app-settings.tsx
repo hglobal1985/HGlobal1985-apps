@@ -15,7 +15,7 @@ type App = UiConfig["app"];
 
 /**
  * 設定 > APP 數值設定（只有超級管理員）：把整個 APP 會用到的數值與規則集中在這一頁調整——
- * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊與公告跑馬燈的自動輪播秒數 ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）⑤ 未繳費提醒（頻率、次數上限）。
+ * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊與公告跑馬燈的自動輪播秒數 ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）。
  * 存檔後所有人重新開啟 APP 就會套用；新增任何新的全站數值，也一律放在這一頁（contract.ts AppSettings）。
  */
 export default function AppSettingsScreen() {
@@ -114,8 +114,6 @@ export default function AppSettingsScreen() {
           {stepper("手指滑過後暫停", "使用者自己滑動或點圓點後，暫停自動輪播幾秒", app.homePauseSec, 0, 120, (v) => set("homePauseSec", v))}
           {stepper("公告跑馬燈換下一則", "首頁上方公告每隔幾秒換一則", app.tickerSec, 2, 60, (v) => set("tickerSec", v))}
           {stepper("公告手指滑過後暫停", "使用者滑動公告後，暫停自動換幾秒", app.tickerPauseSec, 0, 120, (v) => set("tickerPauseSec", v))}
-          {stepper("人物封面照最短停留", "分享者有多張人物封面照時，圓形大頭照每張停留「最短～最長」之間的隨機秒數再換下一張（課程頁「人物」、認識他、分享者綁定頁）", app.personPhotoMinSec ?? 1.5, 0.5, Math.max(0.5, app.personPhotoMaxSec ?? 3), (v) => set("personPhotoMinSec", v), " 秒", undefined, 0.5)}
-          {stepper("人物封面照最長停留", "最短和最長設成一樣＝固定秒數；0＝不輪播", app.personPhotoMaxSec ?? 3, 0, 30, (v) => setApp((a) => ({ ...a, personPhotoMaxSec: v, personPhotoMinSec: Math.min(v, Math.max(v > 0 ? 0.5 : 0, a.personPhotoMinSec ?? 1.5)) })), " 秒", "關閉", 0.5)}
         </Card>
       </Section>
 
@@ -137,15 +135,6 @@ export default function AppSettingsScreen() {
         </Card>
       </Section>
 
-      <Section fold title="⑤ 未繳費提醒">
-        <Card>
-          {stepper("每幾天提醒一次", "付費報名還沒回報繳費、或被要求補件時，自動提醒學員（台灣時間 10:00～21:00 之間發送）；0＝不提醒", app.payRemindDays, 0, 30, (v) => set("payRemindDays", v), " 天", "不提醒")}
-          {stepper("每筆最多提醒幾次", "同一筆報名提醒到這個次數就停；0＝不限（到課程活動日為止）", app.payRemindMax, 0, 60, (v) => set("payRemindMax", v), " 次", "不限")}
-          <AppText variant="caption" tone="muted">
-            全站統一，不分課程（杜杜龍 2026-12-06）。學員回報繳費後就不再提醒；課程活動日過了也不再提醒；不會自動取消報名。每筆報名在通知頁只留一則提醒，每次提醒會更新它。
-          </AppText>
-        </Card>
-      </Section>
 
       <AppText variant="caption" tone="muted">
         按「全部改回出廠預設」只會改畫面上的數字，要再按下方「儲存」才生效。

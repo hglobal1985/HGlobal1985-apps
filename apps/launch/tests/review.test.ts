@@ -81,8 +81,8 @@ test("審核群組：依中心通知窗口與會長；只能審核自己中心�
   assert.equal((await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data.events!.some((e) => e.action === "note"), false);
   assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taichung, body: { message: "x" } })).status, 404);
   // 開通
-  const paid = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "paid", paidTwd: 680, payMethod: "cash" } })).data;
-  assert.deepEqual([paid.status, paid.deferred, paid.paidTwd, paid.payMethod], ["opened", false, 680, "cash"]);
+  const paid = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "vip" } })).data;
+  assert.deepEqual([paid.status, paid.deferred, paid.paidTwd, paid.payMethod], ["opened", false, 0, "free"]);
   assert.equal((await call("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "revoke", reasonCode: "unpaid" } })).status, 403);
 
   // 指導單位為寰宇總部 → 不能改用中心自辦群組
@@ -103,67 +103,6 @@ test("自己的報名：審核人員可以自己審核", async () => {
   assert.equal((await call("POST", `/admin/orders/${a.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0, payMethod: "cash" } })).status, 200);
   const [p] = (await call<Order[]>("POST", "/orders", { token: pres, body: { courseIds: ["share"] } })).data;
   assert.equal((await call("POST", `/admin/orders/${p.id}/review`, { token: pres, body: { action: "paid", paidTwd: p.totalTwd, payMethod: "cash" } })).status, 200, "審核人員可以審核自己");
-});
-
-test("對帳報表 CSV：依權限範圍匯出，含實收與審核人員", async () => {
-  const { call, raw, login } = setup();
-  const [admin, pres, taipei, taichung] = await Promise.all(["demo-admin", "demo-president", "demo-student", "demo-silver"].map(login));
-  const [a] = (await call<Order[]>("POST", "/orders", { token: taipei, body: { courseIds: ["share"] } })).data;
-  await call<Order[]>("POST", "/orders", { token: taichung, body: { courseIds: ["share"] } });
-  await call("POST", `/admin/orders/${a.id}/review`, { token: pres, body: { action: "paid", payMethod: "transfer", paidTwd: a.totalTwd } });
-  const res = await raw("GET", "/admin/orders.csv", { token: admin });
-  assert.match(res.headers.get("content-type")!, /text\/csv/);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "含 BOM，Excel 才會正確顯示中文");
-  const csv = new TextDecoder().decode(bytes);
-  assert.ok(csv.startsWith("報名編號,"));
-  assert.equal(csv.trim().split("\r\n").length, 3);
-  assert.match(csv, new RegExp(`${a.id},.*,台北中心,是,已開通,680,680,轉帳,測試會長,,會長 測試會長`), "多了收款人（沒有收費窗口＝確認的人自己）與學員回報欄");
-  const mineOnly = await (await raw("GET", "/admin/orders.csv", { token: pres })).text();
-  assert.equal(mineOnly.trim().split("\r\n").length, 2, "會長只匯出自己中心");
-  assert.equal((await raw("GET", "/admin/orders.csv", { token: taipei })).status, 403);
-});
-
-test("限時免費：期間內付費課程免費且自動開通；過期恢復原價", async () => {
-  const { call, login } = setup();
-  const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
-  // 限時免費：期間內付費課程免費且自動開通；過期恢復原價
-  await call("PATCH", "/admin/courses/lead", { token: admin, body: { freeFrom: "2000-01-01T00:00:00Z", freeUntil: "2999-01-01T00:00:00Z" } });
-  const lead = (await call<CourseDetail>("GET", "/courses/lead", { token: student })).data;
-  assert.deepEqual([lead.free, lead.freeNow, lead.priceTwd, lead.originalPriceTwd], [true, true, 0, 1280]);
-  assert.equal((await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).data[0].status, "opened");
-  await call("PATCH", "/admin/courses/lead", { token: admin, body: { freeUntil: "2001-01-01T00:00:00Z" } });
-  assert.equal((await call<CourseDetail>("GET", "/courses/lead", { token: admin })).data.priceTwd, 1280);
-});
-
-test("鑽石免費：鑽石以上免費自動開通，其他獎銜照原價待審核", async () => {
-  const { call, login } = setup();
-  const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
-  await call("PATCH", "/admin/courses/lead", { token: admin, body: { diamondFree: true } });
-  const asDiamond = (await call<CourseDetail>("GET", "/courses/lead", { token: admin })).data;
-  assert.equal(asDiamond.diamondFree, true);
-  assert.deepEqual([asDiamond.diamondFreeNow, asDiamond.priceTwd, asDiamond.free], [true, 0, true]);
-  const asPlatinum = (await call<CourseDetail>("GET", "/courses/lead", { token: student })).data;
-  assert.deepEqual([asPlatinum.diamondFree, asPlatinum.diamondFreeNow, asPlatinum.priceTwd], [true, false, 1280]);
-  assert.equal((await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).data[0].status, "pending");
-  assert.equal((await call<Order[]>("POST", "/orders", { token: admin, body: { courseIds: ["lead"] } })).data[0].status, "opened");
-});
-
-test("早鳥優惠：期間內用早鳥價，過期恢復原價；早鳥價要低於原價", async () => {
-  const { call, login } = setup();
-  const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
-  assert.equal((await call("PATCH", "/admin/courses/lead", { token: admin, body: { earlyBird: true, earlyPriceTwd: 1280, earlyUntil: "2999-12-31" } })).status, 200, "沒帶原價時只檢查格式");
-  assert.equal((await call("PATCH", "/admin/courses/lead", { token: admin, body: { priceTwd: 1000, earlyBird: true, earlyPriceTwd: 1000, earlyUntil: "2999-12-31" } })).status, 400, "早鳥價不可不低於原價");
-  assert.equal((await call("PATCH", "/admin/courses/lead", { token: admin, body: { priceTwd: 1280, earlyBird: true, earlyPriceTwd: 900, earlyUntil: "2999-12-31" } })).status, 200);
-  const on = (await call<CourseDetail>("GET", "/courses/lead", { token: student })).data;
-  assert.deepEqual([on.priceTwd, on.originalPriceTwd, on.earlyBird?.active, on.earlyBird?.until], [900, 1280, true, "2999-12-31"]);
-  const order = (await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).data[0];
-  assert.equal(order.totalTwd, 900);
-  await call("PATCH", "/admin/courses/lead", { token: admin, body: { earlyBird: true, earlyPriceTwd: 900, earlyUntil: "2000-01-01" } });
-  const off = (await call<CourseDetail>("GET", "/courses/lead", { token: admin })).data;
-  assert.deepEqual([off.priceTwd, off.earlyBird?.active], [1280, false]);
-  await call("PATCH", "/admin/courses/lead", { token: admin, body: { earlyBird: false } });
-  assert.equal((await call<CourseDetail>("GET", "/courses/lead", { token: admin })).data.earlyBird, null);
 });
 
 test("系列：存系列名稱、列出系列；複製這門課建立下一梯（草稿、不帶日期與音檔）", async () => {
@@ -299,39 +238,6 @@ test("完整版影片：手動勾選新增一列（自動帶入章節共用影�
   // 取消勾選＝刪除那一列
   assert.equal((await call("DELETE", `/admin/lessons/${fullId}`, { token: admin })).status, 200);
   assert.equal((await call<CourseDetail>("GET", `/courses/${c.id}`, { token: admin })).data.lessons.some((l) => l.full), false);
-});
-
-test("回報繳費方式：四種方式各自的必填欄位、只有本人能回報、紀錄留在明細、通知審核人員", async () => {
-  const { call, login } = setup();
-  const [admin, student, other] = await Promise.all(["demo-admin", "demo-student", "demo-silver"].map(login));
-  const [o] = (await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).data;
-  const pay = (token: string, body: Record<string, unknown>) => call<Order>("POST", `/orders/${o.id}/payments`, { token, body });
-  assert.equal((await pay(other, { method: "cash" })).status, 404, "不是本人");
-  assert.equal((await pay(student, { method: "bitcoin" })).status, 400);
-  assert.equal((await pay(student, { method: "transfer", last5: "123", paidAt: "2026-11-14T05:00:00Z" })).status, 400, "末五碼要 5 位數字");
-  assert.equal((await pay(student, { method: "transfer", last5: "12345" })).status, 400, "要填轉出時間");
-  assert.equal((await pay(student, { method: "friend", friendName: " " })).status, 400);
-  assert.equal((await pay(student, { method: "linepay" })).status, 400);
-  assert.equal((await pay(student, { method: "cash" })).status, 200);
-  assert.equal((await pay(student, { method: "transfer", last5: "12345", paidAt: "2026-11-14T05:00:00Z" })).status, 200);
-  assert.equal((await pay(student, { method: "friend", friendName: "王小明" })).status, 200);
-  const last = await pay(student, { method: "linepay", paidAt: "2026-11-14T06:30:00Z" });
-  const list = last.data.payments!;
-  assert.deepEqual(list.map((p) => p.method), ["cash", "transfer", "friend", "linepay"]);
-  assert.deepEqual([list[1]!.last5, list[2]!.friendName, list[3]!.paidAt?.slice(0, 16)], ["12345", "王小明", "2026-11-14T06:30"]);
-  // 審核人員（管理員）看得到；待辦卡片帶著回報紀錄（杜杜龍 2026-12-06）
-  assert.equal((await call<Order>("GET", `/orders/${o.id}`, { token: admin })).data.payments!.length, 4);
-  const task = (await call<{ reviews: Order[] }>("GET", "/my/tasks", { token: admin })).data.reviews.find((r) => r.id === o.id);
-  assert.equal(task?.payments?.length, 4);
-  // 刪除回報：只有本人、待審核時
-  const gone = list[0]!.id;
-  assert.equal((await call("DELETE", `/orders/${o.id}/payments/${gone}`, { token: other })).status, 404);
-  const after = (await call<Order>("DELETE", `/orders/${o.id}/payments/${gone}`, { token: student })).data;
-  assert.deepEqual(after.payments!.map((p) => p.method), ["transfer", "friend", "linepay"]);
-  assert.equal((await call("DELETE", `/orders/${o.id}/payments/${gone}`, { token: student })).status, 404, "已刪掉");
-  // 取消報名後不能再回報
-  await call("POST", `/orders/${o.id}/cancel`, { token: student });
-  assert.equal((await pay(student, { method: "cash" })).status, 404);
 });
 
 test("線上課程與報名明細的課程資訊：地點顯示、勾線上課程顯示「線上課程」", async () => {

@@ -1,7 +1,7 @@
 import { Pill } from "@/ui";
 import { splitTitles } from "@/lib/rotate";
-import { useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { NO_LEGAL_NAME, type Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -20,6 +20,14 @@ const BADGE_STACK_SCALE = 1.8;
 const AVATAR = 56; // 大頭照尺寸（杜杜龍 2026-12-07 預覽圖：48→56）；徽章在版面上只佔這個高度
 
 /** 年資（杜杜龍 2026-12-07）：用加入日期（"YYYY-MM-DD"）推算到今天（台灣時間）滿幾年；未滿 1 年顯示「未滿1年」，沒填或格式不對回空字串。 */
+/** 年資的整數年（未滿 1 年＝0；沒有或格式不對＝null）。人物清單的「等級」泡泡用（杜杜龍 2026-12-13）。 */
+export function seniorityYears(joinDate: string | null | undefined, now = Date.now()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(joinDate ?? "");
+  if (!m) return null;
+  const today = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+  const y = Number(today.slice(0, 4)) - Number(m[1]) - (today.slice(5) < `${m[2]}-${m[3]}` ? 1 : 0);
+  return y < 0 ? null : y;
+}
 export function seniorityText(joinDate: string | null | undefined, now = Date.now()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(joinDate ?? "");
   if (!m) return "";
@@ -28,6 +36,25 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
   const y = ty - Number(m[1]) - (tmd < `${m[2]}-${m[3]}` ? 1 : 0);
   if (y < 0) return "";
   return y >= 1 ? `${y}年` : "未滿1年";
+}
+
+/**
+ * 等級泡泡（杜杜龍 2026-12-13 從十款選 E 款，不要頭像外圈）：頭像右下角的數字＝加入安麗的整數年資；
+ * 沒填加入年份或未滿 1 年顯示 0（杜杜龍 2026-12-13「顯示0」）。人物清單、全站會員資訊卡（首頁、「我」、「認識他」、至尊模式）共用這一個。
+ * 顏色依段位：未滿 10 青銅、10 起白銀、20 起黃金、30 起白金、40 起鑽石。scale＝跟著頭像放大的倍數。
+ */
+const LEVEL_TIERS: [number, string][] = [[40, "#1B6FA8"], [30, "#5F7D8C"], [20, "#B8860B"], [10, "#7D7D7D"], [0, "#8D5A35"]];
+export function LevelBubble({ level, scale = 1, style }: { level: number; scale?: number; style?: object }) {
+  const bg = LEVEL_TIERS.find(([min]) => level >= min)![1];
+  const r = (n: number) => Math.round(n * scale);
+  return (
+    <View
+      accessibilityLabel={`等級 ${level}`}
+      style={[{ position: "absolute", right: r(-4), bottom: r(-2), minWidth: r(22), height: r(20), paddingHorizontal: r(5), borderRadius: r(10), borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: bg }, style]}
+    >
+      <Text style={{ color: "#fff", fontSize: r(12), fontWeight: "900", lineHeight: r(14) }}>{level}</Text>
+    </View>
+  );
 }
 
 /** 第二行的分隔點：半形「･」、前後不留空（杜杜龍 2026-12-07）。 */
@@ -40,8 +67,8 @@ export function memberInfoLine(m: { joinDate?: string | null; center?: string | 
   const center = (m.center ?? "").trim() ? centerTitle((m.center ?? "").trim()) : "";
   const sys = (m.system ?? "").trim();
   const where = `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
-  const y = seniorityText(m.joinDate);
-  return [where, y ? `年資${y}` : ""].filter((x) => x && x.trim()).join(DOT);
+  // 年資改成頭像右下角的等級泡泡（杜杜龍 2026-12-13），第二行不再寫「年資X年」。
+  return where;
 }
 /** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
 const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F\u2026]/.test(ch) ? 1 : ch === DOT ? 0.5 : 0.58), 0);
@@ -51,7 +78,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
  * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
  */
-export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle }: { /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事（彈出他所有大頭照的小視窗）。 */ onAvatarPress?: () => void }) {
+export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle }: { /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
   const { c, scheme } = useTheme();
   // 換了新大頭照（網址變了）要重新嘗試載入，所以「載入失敗」記的是哪一個網址。
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -82,13 +109,14 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const info = memberInfoLine(member);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
-  // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
+  // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就輪播（杜杜龍 2026-12-10；2026-12-13 起一秒一張、隨機順序）。
   // 輪播不放 Google 帳號預設的大頭照（可能不是本人照片）；自己在行動大學換過的大頭照才一起輪播。
   const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && !member.demo && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
   const selfList = mine.length ? [...new Set([...(member.avatarChanged && member.avatarUrl ? [member.avatarUrl] : []), ...mine])] : [];
   const rotate = photos?.length ? photos : selfList;
+  const shownAt = useRef(0); // 輪播目前顯示第幾張（點頭像打開那張的原始大圖，杜杜龍 2026-12-13）
   const face = rotate.length ? (
-    <PersonAvatar url={rotate[0]!} urls={rotate} size={av} name={member.name} />
+    <PersonAvatar url={rotate[0]!} urls={rotate} size={av} name={member.name} onShow={(i) => (shownAt.current = i)} />
   ) : member.avatarUrl && !failed ? (
       <Image source={{ uri: member.avatarUrl }} onError={setFailed} style={[styles.avatar, { width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
     ) : (
@@ -98,7 +126,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
         </AppText>
       </View>
     );
-  const avatar = canEdit ? (
+  const avatarCore = canEdit ? (
     <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel="管理我的大頭照" hitSlop={6} style={{ width: av, height: av }}>
       {face}
       {!member.avatarChanged ? (
@@ -108,11 +136,23 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
       ) : null}
     </Pressable>
   ) : onAvatarPress ? (
-    <Pressable onPress={onAvatarPress} accessibilityRole="button" accessibilityLabel={avatarA11y ?? `看${member.name}的所有大頭照`} hitSlop={6} style={{ width: av, height: av }}>
+    <Pressable onPress={() => onAvatarPress([...new Set(rotate)][shownAt.current] ?? rotate[0])} accessibilityRole="button" accessibilityLabel={avatarA11y ?? `看${member.name}的所有大頭照`} hitSlop={6} style={{ width: av, height: av }}>
       {face}
     </Pressable>
   ) : (
     face
+  );
+  // 頭像右下角的等級泡泡（杜杜龍 2026-12-13：「我」頁、「認識他」頁也要；沒填年份＝0）。
+  // 本人還沒換過大頭照時右下角是相機小圖示，泡泡就改放左下角，兩個不重疊。
+  const camShown = canEdit && !member.avatarChanged;
+  const lvScale = av / 54;
+  const avatar = (
+    <View style={{ width: av, height: av }}>
+      {avatarCore}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} style={camShown ? { right: undefined, left: Math.round(-4 * lvScale) } : undefined} />
+      </View>
+    </View>
   );
   // 姓名顯示本名（杜杜龍 2026-12-09：不是暱稱；中央沒填本名才用暱稱）、粗體、一定完整顯示不出現「…」。
   // 名字字級固定 25（杜杜龍 2026-12-10 指定；之前是「字高＝橘色獎銜框一行時的高度」約 29）。

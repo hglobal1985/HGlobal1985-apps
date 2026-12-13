@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
 import { useApi } from "@/state/session";
+import { useDesktopHScroll } from "@/lib/desktop-hscroll";
 import { elderTextScale } from "@/lib/elder-mode";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
@@ -241,6 +242,12 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
   const [x, setX] = useState(0);
   const pages = vw && cw > vw + 4 ? Math.ceil(cw / vw) : 1;
   const page = pages > 1 ? Math.min(pages - 1, Math.round((x / Math.max(1, cw - vw)) * (pages - 1))) : 0;
+  // 電腦版也能左右滑（杜杜龍 2026-12-13）：滑鼠拖曳、滾輪（共用 useDesktopHScroll）＋左右箭頭、點頁碼圓點跳頁。
+  const sv = useRef<ElementRef<typeof ScrollView>>(null);
+  useDesktopHScroll(sv, [pages > 1]);
+  const goPage = (i: number) => sv.current?.scrollTo({ x: Math.max(0, Math.min(cw - vw, i * vw)), animated: true });
+  // 點箭頭、圓點時不讓輸入框失焦（失焦會收起建議列）。
+  const keep = Platform.OS === "web" ? ({ onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } as object) : {};
   // 建議列一出現就自動捲到看得見（杜杜龍 2026-12-13：原本被鍵盤／面板下緣擋住，要手動往下滑才看得到）。
   // 網頁版用 scrollIntoView（只捲到剛好看得見，不跳太多）；等鍵盤升起、版面排好再捲。
   const box = useRef<HostInstance>(null);
@@ -251,13 +258,28 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
     const t2 = setTimeout(go, 450);
     return () => (clearTimeout(t1), clearTimeout(t2));
   }, []);
+  const arrow = (d: -1 | 1) => {
+    const on = d < 0 ? page > 0 : page < pages - 1;
+    return (
+      <Pressable {...keep} disabled={!on} onPress={() => goPage(page + d)} hitSlop={6} accessibilityRole="button" accessibilityLabel={d < 0 ? "上一頁建議" : "下一頁建議"} style={[styles.sugArrow, { borderColor: on ? c.accent : c.border, opacity: on ? 1 : 0.4 }]}>
+        <Icon name={d < 0 ? "chevron-back" : "chevron-forward"} size={16} color={on ? c.accentText : c.textMuted} />
+      </Pressable>
+    );
+  };
   return (
     <View ref={box} style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 2 }}>
         <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>{title}</Text>
-        {pages > 1 ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text> : null}
+        {pages > 1 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {arrow(-1)}
+            <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text>
+            {arrow(1)}
+          </View>
+        ) : null}
       </View>
       <ScrollView
+        ref={sv}
         horizontal
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
@@ -275,9 +297,11 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
         ))}
       </ScrollView>
       {pages > 1 ? (
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 5, paddingTop: 2 }} accessibilityLabel={`第 ${page + 1} 頁，共 ${pages} 頁，可左右滑動`}>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 2, paddingTop: 2 }} accessibilityLabel={`第 ${page + 1} 頁，共 ${pages} 頁，可左右滑動`}>
           {Array.from({ length: pages }, (_, i) => (
-            <View key={i} style={{ height: 7, width: i === page ? 18 : 7, borderRadius: 4, backgroundColor: i === page ? c.accent : c.border }} />
+            <Pressable key={i} {...keep} onPress={() => goPage(i)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`建議第 ${i + 1} 頁`} style={{ paddingHorizontal: 1.5, paddingVertical: 3 }}>
+              <View style={{ height: 7, width: i === page ? 18 : 7, borderRadius: 4, backgroundColor: i === page ? c.accent : c.border }} />
+            </Pressable>
           ))}
         </View>
       ) : null}
@@ -286,18 +310,110 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
 }
 
 /**
- * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
- * 何時跳出（杜杜龍 2026-12-13）：上手白金＝要先打字；上手鑽石＝還沒打字時只建議「所選上手白金那位會員自己填的上手鑽石」（不是會員就不跳），打字後照一般關聯詞；
- * 會後會小組＝還沒打字時只列和所選中心相同中心的白金（沒選中心或沒有同中心的就不跳），打字後同中心的排最前面；系統＝一點就跳。
+ * 職稱欄位（共用模組，杜杜龍 2026-12-13：會員基本資料與教材「上台者」框一律用這一個，不可另做）：
+ * 一個框內多個職稱膠囊（✕ 移除），打字或點建議加入；建議是框正下方一列可左右滑的「＋ 建議」膠囊（D 款），
+ * 點進空白欄位先列「熱門職稱」。value／onChange 是用「、」接起來的字串。disabled＝灰色不能改（可附說明 note）。
  */
-function NameSug({ value, pool, label, onPick, plat = "", center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
+export function JobTitleField({ value, onChange, onFocusChange, disabled, note }: { value: string; onChange: (v: string) => void; onFocusChange?: (on: boolean) => void; disabled?: boolean; note?: string }) {
+  const { c } = useTheme();
+  const filledStyle = useFilledStyle();
+  // 職稱標籤（杜杜龍 2026-12-13 回報「劉愛梅」的職稱變成「劉、愛、梅」）：以前標籤是從上層的 value 倒推（最後一個等於草稿就當草稿），
+  // 上層 value 晚一拍更新（中文輸入法組字時連續觸發）就會把組字中的單一個字誤判成標籤，一個名字被拆成一個字一個標籤。
+  // 改成標籤自己記在這裡、只在使用者按完成／打分隔符號／點建議時才變成標籤；上層 value 被外部改掉（不是這裡送出的）才重新讀入。
+  const [jtDraft, setJtDraft] = useState("");
+  const [jtFocus, setJtFocusRaw] = useState(false);
+  const setJtFocus = (on: boolean) => (setJtFocusRaw(on), onFocusChange?.(on));
+  const splitJt = (v: string) => [...new Set(v.split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
+  const [jtChips, setJtChips] = useState<string[]>(() => splitJt(value));
+  const sent = useRef(value); // 這裡最後一次送出去的 value
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    setJtChips(splitJt(value));
+    setJtDraft("");
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setJt = (chips: string[], draft: string) => {
+    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtChips(list);
+    setJtDraft(draft);
+    const out = [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、");
+    sent.current = out;
+    onChange(out);
+  };
+  const typeJt = (t: string) => {
+    // 只有打了分隔符號（逗號、頓號、分號）才把前面的字變成標籤；空白不算（中文輸入法組字會出現空白）。
+    const parts = t.split(/[,，、;；]+/);
+    const rest = parts.pop() ?? "";
+    setJt([...jtChips, ...parts], rest.slice(0, 50));
+  };
+  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus && !disabled, true).filter((x) => !jtChips.includes(x));
+  return (
+    <>
+      <View style={disabled ? { opacity: 0.55 } : null} pointerEvents={disabled ? "none" : "auto"}>
+        <FieldBox label="職稱" grow focused={jtFocus}>
+          <View style={styles.chips}>
+            {jtChips.map((t) => (
+              <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
+                <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</Text>
+                {disabled ? null : (
+                  <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
+                    <Icon name="close" size={14} color={c.accentText} />
+                  </Pressable>
+                )}
+              </View>
+            ))}
+            <TextInput
+              value={jtDraft}
+              editable={!disabled}
+              onChangeText={typeJt}
+              onFocus={() => setJtFocus(true)}
+              onBlur={() => setTimeout(() => setJtFocus(false), 250)}
+              onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
+              blurOnSubmit={false}
+              placeholder={jtChips.length ? "" : disabled ? "（未填）" : "輸入或點選"}
+              placeholderTextColor={c.textMuted}
+              accessibilityLabel="新增職稱"
+              autoCorrect={false}
+              returnKeyType="done"
+              style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, ...(jtDraft ? filledStyle : null), outlineStyle: "none" } as never]}
+            />
+          </View>
+        </FieldBox>
+      </View>
+      {note ? <AppText variant="caption" tone="muted">{note}</AppText> : null}
+      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款＋D 款）：框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。 */}
+      {jtFocus && !disabled && jtSug.length ? <SugChipRow title={jtDraft.trim() ? "建議職稱（點一下加入）" : "熱門職稱（點一下加入）"} items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+    </>
+  );
+}
+
+/**
+ * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
+ * 何時跳出（杜杜龍 2026-12-13 晚上，取代「上手鑽石／會後會一點就先列建議」）：上手白金、上手鑽石、會後會小組白金領導人一律要先打字才跳出，
+ * 而且只列「名字裡有打的字」的建議（不列沒有關聯的名字）；會後會打字後同中心的仍排最前面。系統＝一點就跳。
+ */
+const sugNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+function NameSug({ value, pool, label, onPick, center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
   const typed = !!value.trim();
-  const open = (pool === "after_meeting_group" && !!center.trim()) || pool === "education_system" || (pool === "upline_diamond" && !!plat.trim());
-  const extra = pool === "upline_diamond" && !typed && plat.trim() ? `plat=${encodeURIComponent(plat.trim())}` : pool === "after_meeting_group" && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
-  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
-  if ((!typed && !open) || !list.length) return null;
-  const title = pool === "after_meeting_group" && !typed ? `同中心的白金（點一下填入）` : pool === "upline_diamond" && !typed ? `${plat.trim()}的上手鑽石（點一下填入）` : `建議${label}（點一下填入）`;
-  return <SugChipRow title={title} items={list} onPick={onPick} />;
+  const open = pool === "education_system";
+  const extra = pool === "after_meeting_group" && typed && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
+  const q = sugNorm(value);
+  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim() && (open || sugNorm(x).includes(q)));
+  // 「你是指 X 嗎？」（杜杜龍 2026-12-13）：停手 0.6 秒後問一次，只差一個字（或空白、全形半形）的既有寫法另起一列提醒。
+  const [slow, setSlow] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(open ? "" : value.trim()), 600);
+    return () => clearTimeout(t);
+  }, [value, open]);
+  const near = (useApi<string[]>([...sugNorm(slow)].length >= 2 && !AMG_TERMS.includes(slow) ? `/me/vocab/near?pool=${pool}&q=${encodeURIComponent(slow)}` : null).data ?? []).filter((x) => x !== value.trim() && slow === value.trim());
+  const rest = list.filter((x) => !near.includes(x));
+  if (!typed && !open) return null;
+  return (
+    <>
+      {near.length ? <SugChipRow title={`你是指這位${label}嗎？（點一下改用，避免同一個人有兩種寫法）`} items={near} onPick={onPick} /> : null}
+      {rest.length ? <SugChipRow title={`建議${label}（點一下填入）`} items={rest} onPick={onPick} /> : null}
+    </>
+  );
 }
 
 export function MemberFields({
@@ -400,33 +516,8 @@ export function MemberFields({
     } else onChange({ [k]: noneVal });
   };
 
-  // 職稱標籤（杜杜龍 2026-12-13 回報「劉愛梅」的職稱變成「劉、愛、梅」）：以前標籤是從 v.title 倒推（最後一個等於草稿就當草稿），
-  // 中文輸入法組字時上層晚一拍更新，就把組字中的單字誤當成標籤。改成標籤自己記在這裡；只有打逗號／頓號／分號、按完成或點建議才變標籤（空白不算）。
-  const [jtDraft, setJtDraft] = useState("");
+  // 職稱標籤（共用模組 JobTitleField；這裡只記「正在打字」讓表單往上挪）
   const [jtFocus, setJtFocus] = useState(false);
-  const splitJt = (x: string) => [...new Set(x.split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
-  const [jtChips, setJtChips] = useState<string[]>(() => splitJt(v.title));
-  const jtSent = useRef(v.title);
-  useEffect(() => {
-    if (v.title === jtSent.current) return;
-    jtSent.current = v.title;
-    setJtChips(splitJt(v.title));
-    setJtDraft("");
-  }, [v.title]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setJt = (chips: string[], draft: string) => {
-    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
-    setJtChips(list);
-    setJtDraft(draft);
-    const out = [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、");
-    jtSent.current = out;
-    onChange({ title: out });
-  };
-  const typeJt = (t: string) => {
-    const parts = t.split(/[,，、;；]+/);
-    const rest = parts.pop() ?? "";
-    setJt([...jtChips, ...parts], rest.slice(0, 50));
-  };
-  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus, true).filter((x) => !jtChips.includes(x));
 
   // 會後會跟著上手白金
   const amgTerm = AMG_TERMS.includes(v.amg.trim()) ? v.amg.trim() : null;
@@ -525,39 +616,7 @@ export function MemberFields({
       </View>
       {stack ? nonAmwayBox : null}
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
-      <FieldBox
-        label="職稱"
-        grow
-        focused={jtFocus}
-      >
-        <View style={styles.chips}>
-          {jtChips.map((t) => (
-            <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
-              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</Text>
-              <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
-                <Icon name="close" size={14} color={c.accentText} />
-              </Pressable>
-            </View>
-          ))}
-          <TextInput
-            value={jtDraft}
-            onChangeText={typeJt}
-            onFocus={() => setJtFocus(true)}
-            onBlur={() => setTimeout(() => setJtFocus(false), 250)}
-            onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
-            blurOnSubmit={false}
-            placeholder={jtChips.length ? "" : "輸入或點選"}
-            placeholderTextColor={c.textMuted}
-            accessibilityLabel="新增職稱"
-            autoCorrect={false}
-            returnKeyType="done"
-            style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, ...(jtDraft ? filledStyle : null), outlineStyle: "none" } as never]}
-          />
-        </View>
-      </FieldBox>
-      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
-          看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
-      {jtFocus && jtSug.length ? <SugChipRow title={jtDraft.trim() ? "建議職稱（點一下加入）" : "熱門職稱（點一下加入）"} items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+      <JobTitleField value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
       {showAmway ? (
         <>
           {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}
@@ -712,6 +771,7 @@ const styles = StyleSheet.create({
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
   jtSugRow: { gap: 8, paddingVertical: 2 },
+  sugArrow: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   jtSug: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingLeft: 8, paddingRight: 12 },
   jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },
 });

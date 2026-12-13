@@ -10,7 +10,7 @@ import { buildAll, PREVIEW_KEY, SHARED_KV } from "./build-steps.mjs";
 buildAll();
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 // PREVIEW:0＝明確標成正式版（keep_vars 會沿用上一個版本的變數，預覽版的 PREVIEW:1 不可以帶進正式版）。
-run(`npx --yes wrangler@4 deploy --var GIT_SHA:${head} --var PREVIEW:0 --var PREVIEW_BRANCH:- --var PREVIEW_NOTE:-`);
+run(`npx --yes wrangler@4 deploy --var GIT_SHA:${head} --var PREVIEW:0 --var PREVIEW_BRANCH:- --var PREVIEW_NOTE:- --var PREVIEW_CHANGES:-`);
 // 正式部署後部署裡只剩正式版，預覽版自動消失；清掉「目前的預覽版」紀錄（預覽模式的手機會自動回到正式版）。
 try {
   run(`npx --yes wrangler@4 kv key put ${PREVIEW_KEY} "{}" --namespace-id ${SHARED_KV} --remote`);

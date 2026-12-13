@@ -43,7 +43,7 @@ export function dayLabel(iso: string): string {
 }
 /**
  * 審核即時反應（杜杜龍 2026-12-13 回報「按通過要等一秒」「已通過的有些卡住不消失，再按跳出已被處理過」）：
- * 確認後卡片立刻消失、立刻顯示「已通過」，向中央送出在背景進行；失敗才把卡片放回來並顯示原因。
+ * 確認後卡片立刻消失（不跳成功提示框，杜杜龍 2026-12-13），向中央送出在背景進行；失敗才把卡片放回來並顯示原因。
  * 中央回「已被處理過」（not_pending）＝其實已經處理好了，不放回、不跳錯誤。
  * 記住本次已處理的編號（整個 App 共用），伺服器清單快取還沒更新前（各台伺服器各自快取最多 60 秒）也不會再冒出來。
  */
@@ -68,7 +68,7 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
     handled.add(r.id); // 立刻消失＋立刻回饋，不等中央
     rerender();
     onChanged();
-    flashText(value !== undefined ? "已修改後通過" : decision === "approve" ? "已通過" : "已不通過");
+    // 成功不再跳出畫面中間的提示框（杜杜龍 2026-12-13）：卡片立刻消失、出現在下方「已處理」就是回饋；只有失敗才提示。
     try {
       await api("POST", `/central-reviews/${r.id}/decision`, { decision, ...(value !== undefined ? { value } : {}), item: { display_name: r.display_name, field_key: r.field_key, field_label: r.field_label, current_value: r.current_value, requested_value: r.requested_value } });
     } catch (e) {

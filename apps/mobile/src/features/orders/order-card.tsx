@@ -1,13 +1,13 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { applicantLabel, type Order } from "@/api/client";
-import { dateTime, ntd, orderStatus, payMethodLabel } from "@/features/format";
+import { dateTime, orderStatus } from "@/features/format";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Card, Pill } from "@/ui";
 
 /**
- * 報名紀錄卡。plain＝簡潔版（「我」頁的報名紀錄清單，杜杜龍 2026-12-07）：不顯示報名編號與付款代碼、只留日期；
- * 點進去的報名摘要與明細頁照常顯示編號與付款代碼（匯款時要用）。
+ * 報名紀錄卡。plain＝簡潔版（「我」頁的報名紀錄清單，杜杜龍 2026-12-07）：不顯示報名編號、只留日期；
+ * 點進去的報名摘要與明細頁照常顯示報名編號（2026-12-13 全站取消繳費，不再顯示付款代碼）。
  * plain 也是「相粘的清單列」（杜杜龍 2026-12-10：參考學習中，不要一張一張分開）：外層由呼叫端包一張 `Card style={LIST_CARD}`，每列只有下框線。
  */
 export function OrderCard({ order, onPress, showMember, plain }: { order: Order; onPress?: () => void; showMember?: boolean; plain?: boolean }) {
@@ -28,7 +28,7 @@ export function OrderCard({ order, onPress, showMember, plain }: { order: Order;
     <Wrap>
       <View style={styles.head}>
         <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-          {plain ? dateTime(order.createdAt) : `${order.id}${order.payRef ? `·付款代碼 ${order.payRef}` : ""}·${dateTime(order.createdAt)}`}
+          {plain ? dateTime(order.createdAt) : `${order.id}·${dateTime(order.createdAt)}`}
         </AppText>
         <Pill label={s.label} tone={s.tone} />
       </View>
@@ -40,15 +40,10 @@ export function OrderCard({ order, onPress, showMember, plain }: { order: Order;
           {!order.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
         </View>
       ) : null}
-      {!showMember && !plain && order.payRef && order.status === "pending" ? (
-        <AppText variant="callout" tone="warning">
-          匯款時請在備註填寫付款代碼：{order.payRef}（窗口用代碼核對款項）
-        </AppText>
-      ) : null}
       {order.items.map((i) => (
         <View key={i.courseId} style={styles.head}>
           <AppText style={{ flex: 1 }}>{i.title}</AppText>
-          <AppText tone="muted">{i.priceTwd ? ntd(i.priceTwd) : "免費"}</AppText>
+          <AppText tone="muted">免費報名</AppText>
         </View>
       ))}
       {order.joinMethod === "invite" ? (
@@ -58,10 +53,6 @@ export function OrderCard({ order, onPress, showMember, plain }: { order: Order;
       ) : order.joinMethod === "invite_request" && order.status === "pending" ? (
         <AppText variant="callout" tone="muted">
           報名方式：指定邀請制申請（無邀請碼，人工審核中）
-        </AppText>
-      ) : order.payMethod && order.payMethod !== "free" ? (
-        <AppText variant="callout" tone="muted">
-          實收 {ntd(order.paidTwd ?? 0)}（{payMethodLabel[order.payMethod]}）{order.collectorName ? `・收款人 ${order.collectorName}` : ""}{order.reconciledAt ? "・已對帳" : ""}
         </AppText>
       ) : null}
       {order.rejectReason && order.status !== "opened" ? <AppText tone={order.status === "rejected" ? "danger" : "muted"}>原因：{order.rejectReason}</AppText> : null}

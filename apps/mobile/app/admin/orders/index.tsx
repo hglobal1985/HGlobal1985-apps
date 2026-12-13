@@ -17,7 +17,7 @@ const statuses: { key: Status; label: string }[] = [
   { key: "all", label: "全部" },
 ];
 
-/** 報名審核清單：只列出自己有權限的報名；可依狀態、課程、中心、姓名篩選並匯出對帳報表。 */
+/** 報名審核清單：只列出自己有權限的報名；可依狀態、課程、中心、姓名篩選並匯出報名名單。 */
 function ReviewList() {
   const { member } = useSession();
   const [status, setStatus] = useState<Status>("pending");
@@ -44,7 +44,7 @@ function ReviewList() {
     setBusy(true);
     setMsg(null);
     try {
-      await download(`/admin/orders.csv${qs ? `?${qs}` : ""}`, `報名對帳-${new Date().toISOString().slice(0, 10)}.csv`);
+      await download(`/admin/orders.csv${qs ? `?${qs}` : ""}`, `報名名單-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -63,7 +63,7 @@ function ReviewList() {
       <Field label="搜尋姓名或報名編號" value={q} onChange={setQ} />
       <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
         {member?.role === "admin" ? <Button variant={outsiders ? "primary" : "secondary"} label="只看非寰宇系統" onPress={() => setOutsiders(!outsiders)} /> : null}
-        <Button variant="secondary" label="匯出對帳報表（CSV）" icon="download-outline" loading={busy} onPress={exportCsv} />
+        <Button variant="secondary" label="匯出報名名單（CSV）" icon="download-outline" loading={busy} onPress={exportCsv} />
       </View>
       {msg ? <NoticeBox tone="danger" text={msg} /> : null}
       {orders.data ? (

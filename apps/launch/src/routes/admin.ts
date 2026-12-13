@@ -8,7 +8,7 @@ import { collectCfStats } from "../cf-stats.ts";
 import { collectAppStats } from "../app-stats.ts";
 import { FP_RE, netHash, ownerDevices, registerOwnerDevice, saveOwnerDevices, parseUsageQuery, usageTable } from "../usage.ts";
 import { collectMuxStats } from "../mux-stats.ts";
-import { achievementBody, aiModelsView, audit, canViewStats, cleanAnnouncement, fail, keywordChoices, listAchievements, randomId, readJson, registrationReport, registrationReportCsv, permConfigBody, requireCourseStaff, requireMember, requireSuperAdmin } from "../api-core.ts";
+import { achievementBody, aiModelsView, audit, canViewStats, cleanAnnouncement, fail, keywordChoices, listAchievements, randomId, readJson, permConfigBody, requireCourseStaff, requireMember, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { SHORT_DEFAULT_MINUTES, applyShortRule, listTypeOf, previewShortRule, readShortRule } from "../core/short-rules.ts";
 import { backupList, backupPlan, backupRestore } from "../backup-admin.ts";
@@ -249,8 +249,6 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       return { ok: true };
     },
   ],
-  ["GET", /^\/admin\/reports\/registrations$/, async (ctx) => registrationReport(ctx)],
-  ["GET", /^\/admin\/reports\/registrations\.csv$/, async (ctx) => registrationReportCsv(ctx)],
   [
     "GET",
     /^\/admin\/quotes$/,

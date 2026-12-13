@@ -1,12 +1,12 @@
 import { lockerCodePath } from "../core/locker-code.ts";
-import { isFounder } from "../core/founder.ts";
+import { founderSubs, isFounder } from "../core/founder.ts";
 import { cardView } from "../core/member-card.ts";
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, cachedEducationSystem, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
+import { autoSharerInfo, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/library.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
@@ -136,11 +136,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const pubUrl = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v ?? 0}` : null);
       const rows = (
         await ctx.db
-          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, l.duration_minutes AS minutes, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer, ${lessonMarkColsSql("l", "c")} FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND ${stageLessonSql("l")} AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
+          .prepare(`SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, c.series AS series, l.title, l.position, (SELECT s.id FROM lessons s WHERE s.course_id = l.course_id AND s.kind = 'section' AND s.position < l.position ORDER BY s.position DESC LIMIT 1) AS blockId, l.sharer, l.extra_sharers AS extra, l.duration_minutes AS minutes, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer, ${lessonMarkColsSql("l", "c")} FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.status = 'published' AND ${scopeSql} AND ${stageLessonSql("l")} AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY eventDate DESC, l.course_id, l.position`)
           .bind(...scopeArgs)
-          .all<{ id: string; courseId: string; courseTitle: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null; minutes: number | null; coverKey: string | null; coverVer: number | null } & LessonMarkRow>()
+          .all<{ id: string; courseId: string; courseTitle: string; series: string; title: string; position: number; blockId: string | null; sharer: string; extra: string; eventDate: string | null; minutes: number | null; coverKey: string | null; coverVer: number | null } & LessonMarkRow>()
       ).results.filter((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)].some((n) => keys.has(nameKey(n))));
-      const sharer = rows.length ? { lessons: rows.map((r) => ({ coverUrl: pubUrl(r.coverKey, r.coverVer), block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, title: r.title, minutes: r.minutes ?? 0, eventDate: r.eventDate?.slice(0, 10) ?? null, ...lessonMarkFlags(r) /* 縮圖右上角小圖示（全站同一份判斷，杜杜龍 2026-12-08） */ })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
+      const sharer = rows.length ? { lessons: rows.map((r) => ({ coverUrl: pubUrl(r.coverKey, r.coverVer), block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, series: r.series ?? "", title: r.title, minutes: r.minutes ?? 0, eventDate: r.eventDate?.slice(0, 10) ?? null, ...lessonMarkFlags(r) /* 縮圖右上角小圖示（全站同一份判斷，杜杜龍 2026-12-08） */ })), courses: new Set(rows.map((r) => r.courseId)).size } : null;
       let learner: unknown = null;
       if (sub) {
         const lessonCnt = `(SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND ${learnLessonSql("l")})`;
@@ -191,6 +191,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const folderKey = all ? [...keys].find((k) => all.get(k)?.urls?.length) : undefined;
       const avatarPhotos = [...new Set([...(avatar ? [avatar] : []), ...cropped])];
       const albumFolder = folderKey ? `person:${folderKey}` : null;
+      // 每張人物照對應相簿裡的原始照片（點頭像直接打開那張原始大圖，杜杜龍 2026-12-13）。
+      const albumPhotoOf = albumFolder ? await personPhotoAlbumIds(ctx.db, new Set(keys)).catch(() => ({})) : {};
       const viewer = await viewerP;
       const rank = restyleRank(found, viewer);
       // 沒綁定會員的分享者（杜杜龍 2026-12-07：從課程頁「人物」名片點進來也要看到獎銜、職稱）：用教材上最近一筆手動填的獎銜與職稱。
@@ -213,7 +215,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", /* 寰宇創辦人（金黃色膠囊，杜杜龍 2026-12-12） */ founder: await isFounder(ctx.db, sub), name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, lockerPath, sharer, learner, nameCard: card0 };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", /* 寰宇創辦人（金黃色膠囊，杜杜龍 2026-12-12） */ founder: await isFounder(ctx.db, sub), name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, albumPhotoOf, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, lockerPath, sharer, learner, nameCard: card0 };
     },
   ],
   [
@@ -283,9 +285,12 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
       // 年資（杜杜龍 2026-12-07：人物清單第二行「職稱 中心 年資」）：已綁定會員的加入日期，一次整批查，只放記憶體。
-      await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date"]).catch(() => undefined);
+      // 教育系統一起整批讀（杜杜龍 2026-12-13：「人物」自動列表只列寰宇系統的人）。
+      await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date", "education_system"]).catch(() => undefined);
       const joins = new Map(await Promise.all(subs.slice(0, 100).map(async (x) => [x, await lookupJoinDate(secret, x).catch(() => "")] as const)));
       const badges = await badgeOf;
+      // 寰宇創辦人（杜杜龍 2026-12-13）：人物清單每次都要排在第一頁、不用往下滑就看得到（位置隨機）。
+      const founders = await founderSubs(ctx.db);
       // 人名同音／錯字搜尋（杜杜龍 2026-12-10：打「洪引淳」要找得到「洪穎淳」）：每人附上名字與暱稱的讀音（近音正規化的拼音），前端拿查詢的讀音比對。
       const { syllables } = await import("../phonetic-search.ts");
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
@@ -295,6 +300,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         return {
           key: k,
           name: e.name,
+          ...(sub && founders.has(sub) ? { founder: true } : {}),
           ...(sub && nickOf.get(sub) && nickOf.get(sub) !== e.name ? { nick: nickOf.get(sub) } : {}),
           ...(!sub && defs.get(k)?.legal.trim() && defs.get(k)!.legal.trim() !== e.name ? { legal: defs.get(k)!.legal.trim() } : {}),
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
@@ -305,6 +311,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           title: auto?.title || e.title,
           center: sub ? (centers.get(sub) ?? "") : defs.get(k)?.center && defs.get(k)?.center !== "無" ? defs.get(k)!.center : "",
           joinDate: sub ? (joins.get(sub) ?? "") : (defs.get(k)?.join ?? ""),
+          system: sub ? (cachedEducationSystem(sub) ?? "") : defs.get(k)?.system && defs.get(k)?.system !== "無" ? defs.get(k)!.system : "",
           lessons: e.lessons,
           courses: e.courses.size,
           bound: !!sub,

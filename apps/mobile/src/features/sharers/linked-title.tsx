@@ -11,7 +11,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
  *  點擊堅持要修改，則彈出視窗，顯示簡易說明要如何修改的規則和正確管道。」
  * 是否綁定與會員職稱來自 `/admin/sharer-profile?name=`（linked、title＝會員的全部職稱）；同一個名字只查一次（記在記憶體）。
  */
-export type SharerLink = { linked: boolean; title: string };
+export type SharerLink = { linked: boolean; title: string; /** 前台顯示的名字＝真實姓名（人名簿與會員資料共用同一個欄位，杜杜龍 2026-12-13）；沒有＝空白。 */ shown: string; /** 他資料上目前最新的獎銜（杜杜龍 2026-12-13）。 */ latestRank: string; /** 他資料上的全部職稱（「、」接起來）。 */ profileTitle: string; /** 人物照網址（兩張以上輪播）；沒有人物照用會員大頭照。 */ avatars: string[] };
 const cache = new Map<string, SharerLink>();
 const keyOf = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
@@ -24,9 +24,9 @@ export function useSharerLink(name: string, refresh = 0): SharerLink | null {
     if (refresh === 0 && cache.has(k)) return setV(cache.get(k)!);
     let live = true;
     const t = setTimeout(() => {
-      api<{ linked?: boolean; title?: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(name.trim())}`)
+      api<{ linked?: boolean; title?: string; shown?: string; latestRank?: string; profileTitle?: string; avatars?: string[] }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(name.trim())}`)
         .then((p) => {
-          const r = { linked: !!p.linked, title: p.linked ? (p.title ?? "") : "" };
+          const r = { linked: !!p.linked, title: p.linked ? (p.title ?? "") : "", shown: p.shown ?? "", latestRank: p.latestRank ?? "", profileTitle: p.profileTitle ?? "", avatars: p.avatars ?? [] };
           cache.set(k, r);
           if (live) setV(r);
         })

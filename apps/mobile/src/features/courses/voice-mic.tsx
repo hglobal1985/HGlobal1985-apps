@@ -11,7 +11,7 @@ import { flashText } from "@/ui/flash-notice";
  */
 export function VoiceMic({ onText, onUnsupported }: { onText: (t: string) => void; onUnsupported?: () => void }) {
   const { c } = useTheme();
-  const voice = useVoice((text) => text && onText(text));
+  const voice = useVoice((text) => text && onText(text), { silenceMs: 1500, endOnFinal: true });
   const press = () => {
     if (voice.listening) return voice.stop();
     if (!voice.start()) {

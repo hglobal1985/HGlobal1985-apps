@@ -5,6 +5,9 @@ import { space } from "@/theme/tokens";
 import { AppText, BlockOrderProvider, ReorderButton, ReorderHostCtx, Button, NoticeBox, SettingsBlocks } from "@/ui";
 import { useBlockOrder } from "@/lib/block-order";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { KeyboardDismissButton } from "@/ui/keyboard-bar";
+import { useKeyboardOwner, type KeyboardActions } from "@/lib/keyboard";
+import { useModeProfile } from "@/lib/app-mode";
 
 /**
  * 面板裡的內容（封面上傳、名稱、地址…）自己有「儲存」時，登記到面板下方那一列（杜杜龍 2026-11-17：儲存與關閉永遠同一列）。
@@ -99,8 +102,21 @@ export function EditSheet({
     if (isDirty && !(await confirmSheet({ title: "還沒儲存", message: "剛才的修改還沒儲存，要放棄修改嗎？", cancelLabel: "繼續編輯", confirmLabel: "放棄", danger: true }))) return;
     onClose();
   };
+  // 鍵盤收起（杜杜龍 2026-12-13 第5款＋第3款，docs/rules/ui-modules.md「鍵盤收起」）：打字時「取消｜⌄ 收鍵盤｜儲存」貼在鍵盤正上方。
+  // 一般模式面板本來就貼在鍵盤上方，直接在下方按鈕列中間加「⌄」；至尊模式是整頁面板，交給全站的 KeyboardBarHost 浮在鍵盤上方畫同一列。
+  // 打字中還沒改任何字（dirty 明確是 false）時儲存先灰掉，避免想收鍵盤卻誤按儲存。
+  const asPage = useModeProfile().sheets === "page";
+  const cancelLabel = (hideSave && !hasSlot) || ((hasSlot || dirty !== undefined) && !isDirty) ? "關閉" : "取消";
+  const kbSave: KeyboardActions["save"] = onEdit
+    ? { label: "編輯", onPress: onEdit }
+    : !hideSave && onSave
+      ? { label: saveLabel, onPress: onSave, disabled: busy || dirty === false, loading: busy }
+      : hasSlot
+        ? { label: "儲存", onPress: () => void saveAll(), disabled: isBusy || runnable.length === 0, loading: isBusy && (running || list.some((x) => x.busy)) }
+        : undefined;
+  const kbMine = useKeyboardOwner({ inline: !asPage, actions: { cancel: { label: cancelLabel, onPress: () => void close(), disabled: isBusy }, save: kbSave } });
   return (
-    <BottomSheet onClose={close}>
+    <BottomSheet onClose={close} ownKeyboard>
       <SaveSlot.Provider value={setSlot}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {/* title 給空字串＝不顯示大標題（內容第一欄就是標題輸入框時，避免同一個名字出現兩次；杜杜龍 2026-12-04） */}
@@ -124,15 +140,16 @@ export function EditSheet({
         {error ? <NoticeBox tone="danger" text={error} /> : null}
         <View style={styles.buttons}>
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label={(hideSave && !hasSlot) || ((hasSlot || dirty !== undefined) && !isDirty) ? "關閉" : "取消"} fullWidth disabled={isBusy} onPress={close} />
+            <Button variant="cancel" label={cancelLabel} fullWidth disabled={isBusy} onPress={close} />
           </View>
+          {kbMine ? <KeyboardDismissButton /> : null}
           {onEdit ? (
             <View style={{ flex: 1 }}>
               <Button variant="dangerSolid" label="編輯" icon="create-outline" fullWidth onPress={onEdit} />
             </View>
           ) : !hideSave && onSave ? (
             <View style={{ flex: 1 }}>
-              <Button label={saveLabel} icon="save-outline" fullWidth loading={busy} disabled={busy} onPress={onSave} />
+              <Button label={saveLabel} icon="save-outline" fullWidth loading={busy} disabled={busy || (kbMine && dirty === false)} onPress={onSave} />
             </View>
           ) : hasSlot ? (
             <View style={{ flex: 1 }}>
@@ -150,5 +167,5 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   matTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "#FFD43B" },
   body: { gap: space.md, paddingVertical: space.md },
-  buttons: { flexDirection: "row", gap: space.sm, paddingTop: space.sm },
+  buttons: { flexDirection: "row", alignItems: "stretch", gap: space.sm, paddingTop: space.sm },
 });

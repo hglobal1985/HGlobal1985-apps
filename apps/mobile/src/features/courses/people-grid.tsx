@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
-import { seniorityText } from "@/features/member-header";
+import { LevelBubble, seniorityYears } from "@/features/member-header";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { shortRank } from "@/features/rank-short";
@@ -43,20 +43,28 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
   const pool = list.data.people.filter((p) => passFilter(p, filter));
   if (!pool.length) return <EmptyState icon="people-outline" title="沒有符合篩選的人物" body="換一個分類、品牌、獎銜或職稱試試。" />;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
-  const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : pool;
+  // 自動隨機列表只列寰宇系統的上台者（杜杜龍 2026-12-13）；有打字搜尋或用分類面板篩選時照舊全部都找得到。
+  // 讀不到任何人的系統資料（會員中心暫時沒回應）時不擋，照舊全部列出，避免清單變空。
+  const browse = !words.length && !filter;
+  const anySystem = pool.some((p) => p.system);
+  const base = browse && anySystem ? pool.filter((p) => p.founder || isHglobalSystem(p.system)) : pool;
+  const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName, p.system ?? ""].join(" ").toLowerCase();
+  const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : base;
   const near = words.length && qSyl.length ? pool.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
   if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、職稱、中心、獎銜。" />;
   return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${(filter.picks ?? []).join(",")}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
 
+/** 寰宇系統的人（教育系統文字含「寰宇」）。 */
+const isHglobalSystem = (s: string | undefined) => !!s && s.includes("寰宇");
+
 /** 人物清單字級（杜杜龍 2026-12-12「人物列表的字體全部再放大」）：名字＋獎銜 19、中心年資與職稱 16（原本 14／12）；至尊模式與手機字體放大照樣疊加（global-scale）。 */
 // 行高緊密（杜杜龍 2026-12-12「講師同列的行高要緊密」）：名字、中心、職稱三行貼近，行與行之間不留空隙。
 const BIG = { name: { fontSize: 19, lineHeight: 23 }, sub: { fontSize: 16, lineHeight: 19 } } as const;
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
-function shuffled<T>(xs: T[]): T[] {
+function shuffledRaw<T>(xs: T[]): T[] {
   const a = [...xs];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -64,10 +72,27 @@ function shuffled<T>(xs: T[]): T[] {
   }
   return a;
 }
+/**
+ * 寰宇創辦人一定在第一個畫面（杜杜龍 2026-12-13）：每次洗牌後，把創辦人（PersonCard.founder，目前是王儷凱）
+ * 移到前 FIRST_SCREEN 位裡的隨機位置——手機一個畫面約看得到 7 位，所以不用往下滑就看得到，但位置每次不一樣。
+ */
+const FIRST_SCREEN = 6;
+function shuffledWithFounder(keys: string[], founders: Set<string>): string[] {
+  const a = shuffledRaw(keys);
+  for (const f of founders) {
+    const i = a.indexOf(f);
+    if (i < 0) continue;
+    a.splice(i, 1);
+    a.splice(Math.floor(Math.random() * Math.min(FIRST_SCREEN, a.length + 1)), 0, f);
+  }
+  return a;
+}
 
 function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number }) {
   const { c } = useTheme();
   // 每次點「人物」（畫面重新掛上）或回到課程頁（重新取得焦點）都重新洗牌；同一次瀏覽中換頁、重新讀取資料不會一直跳動。
+  const founders = useMemo(() => new Set(raw.filter((p) => p.founder).map((p) => p.key)), [raw]);
+  const shuffled = (ks: string[]) => shuffledWithFounder(ks, founders);
   const [order, setOrder] = useState(() => shuffled(raw.map((p) => p.key)));
   const keys = raw.map((p) => p.key).join("|");
   useFocusEffect(useCallback(() => setOrder(shuffled(keys.split("|"))), [])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,18 +118,22 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       <View nativeID="people-list-top" />
       <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
       {pg.shown.map((p, i) => {
-        // 第二行＝中心＋年資（同一列）；職稱放第三行、多個職稱 1 秒輪播（杜杜龍 2026-12-10）。
-        const line2 = [p.center ? centerTitle(p.center) : "", seniorityText(p.joinDate)].filter(Boolean).join(" ");
+        // 第二行＝中心；年資改成頭像右下角的「等級」數字泡泡（杜杜龍 2026-12-13 選 E 款、不要外圈）；職稱放第三行、多個職稱 1 秒輪播（杜杜龍 2026-12-10）。
+        const level = seniorityYears(p.joinDate) ?? 0; // 沒填加入年份或未滿 1 年＝0（杜杜龍 2026-12-13「顯示0」）
+        const line2 = p.center ? centerTitle(p.center) : "";
         const line3 = p.title; // 職稱照原文，不套用獎銜英文簡稱（杜杜龍 2026-12-13：「寰宇系統創辦人」被改成「寰宇系統F.」）
         return (
           <Pressable
             key={p.key}
             accessibilityRole="button"
-            accessibilityLabel={`${p.legal || p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
+            accessibilityLabel={`${p.legal || p.name}${p.rankName ? ` ${p.rankName}` : ""}${line2 ? `，${line2}` : ""}，等級 ${level}${line3 ? `，${line3}` : ""}，教材 ${p.lessons} 堂，點一下認識他`}
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
-            <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
+            <View>
+              <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
+              <LevelBubble level={level} />
+            </View>
             <View style={[styles.mid, { justifyContent: "center", gap: 0 }]}>
               <AppText variant="callout" numberOfLines={1} style={BIG.name}>
                 <AppText variant="callout" style={[BIG.name, { fontWeight: "800" }]}>{p.legal || p.name}</AppText>

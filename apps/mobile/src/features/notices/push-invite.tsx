@@ -70,7 +70,7 @@ export function PushInvite() {
         </AppText>
       </View>
       <AppText variant="callout">
-        {state === "ios-needs-install" ? PUSH_TEXT["ios-needs-install"] : `報名結果、繳費提醒、要審核的報名，第一時間跳出提醒，不用一直打開 App 查看。${quiet}`}
+        {state === "ios-needs-install" ? PUSH_TEXT["ios-needs-install"] : `報名結果、要審核的報名，第一時間跳出提醒，不用一直打開 App 查看。${quiet}`}
       </AppText>
       {err ? (
         <AppText variant="caption" tone="danger">

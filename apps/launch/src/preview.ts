@@ -60,6 +60,8 @@ export async function handlePreview(req: Request, env: Env, url: URL): Promise<R
 }
 
 /** GET /api/v2/version 的預覽資訊（預覽版才有）。 */
-export function previewMeta(env: Env): { branch: string; note: string } | null {
-  return env.PREVIEW === "1" ? { branch: env.PREVIEW_BRANCH ?? "", note: env.PREVIEW_NOTE ?? "" } : null;
+export function previewMeta(env: Env): { branch: string; note: string; changes: string[] } | null {
+  if (env.PREVIEW !== "1") return null;
+  const changes = (env.PREVIEW_CHANGES ?? "").split("｜").map((x) => x.trim()).filter((x) => x && x !== "-");
+  return { branch: env.PREVIEW_BRANCH ?? "", note: env.PREVIEW_NOTE ?? "", changes };
 }

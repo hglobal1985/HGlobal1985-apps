@@ -17,7 +17,7 @@ import { fadedStyle } from "@/ui/fade-style";
  * - `ListSection`＝區塊標題列（區塊名稱＋教材數量），內容是 0 就淡化。
  * 用在：中心頁「清單」、系列頁「清單」（`CenterListCard`）、教材卡頁「清單」（`MaterialRow`、`FullVersionList`）。要改清單的樣子只改這個檔案。
  */
-export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, highlight, faded, label, anchor }: { /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
+export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, highlight, faded, label, anchor, kicker }: { /** 標題上方的第一行小字（例如「系列 › 課程」，杜杜龍 2026-12-13 選 G 款）。 */ kicker?: ReactNode; /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
   const { c } = useTheme();
   return (
     <View nativeID={anchor} style={faded ? fadedStyle : undefined}>
@@ -30,6 +30,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
       >
         {leading}
         <View style={{ flex: 1, minWidth: 0 }}>
+          {kicker}
           {/* 加入清單、分享鈕靠右上，和標題同一列；下面的上台者等資料可以一路寬到最右邊（杜杜龍 2026-12-10，以「高雄場」為模板）。 */}
           <View style={styles.titleRow}>
             <AppText variant="headline" numberOfLines={titleLines} style={[styles.tight, { flex: 1, minWidth: 0 }]}>
@@ -49,7 +50,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
  * 第二行：日期膠囊＋文字（沒有日期也沒有文字就不顯示）。
  * 用橫排 View（不是同一段文字裡塞小字膠囊）：混用不同字級的行內文字會讓整行基線上下偏移，造成標題上方的行距比下方大（杜杜龍 2026-11-21 回報）。
  */
-export function MetaLine({ date, text, lead, sharers }: { date?: string; text?: string; /** 文字前面的小圖示（例如附件來源的迴紋針）。 */ lead?: ReactNode; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; shown?: string; rank: string; title: string; detail: string }[] }) {
+export function MetaLine({ date, text, lead, sharers }: { date?: string; text?: string; /** 文字前面的小圖示（例如附件來源的迴紋針）。 */ lead?: ReactNode; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; shown?: string; rank: string; title: string; detail: string; partner?: { name: string; shown?: string } }[] }) {
   const { c } = useTheme();
   if (!date && !text && !sharers?.length) return null;
   return (
@@ -141,9 +142,16 @@ const styles = StyleSheet.create({
  * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
-function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string } }) {
+function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string; partner?: { name: string; shown?: string } } }) {
   const { c } = useTheme();
   const ask = useAskChip();
+  // 夫妻同一行（杜杜龍 2026-12-13 B 款）：點哪一位的名字，「認識他」就去哪一位。
+  const [who, setWho] = useState<{ name: string; shown?: string }>(x);
+  const tap = (p: { name: string; shown?: string }) => () => {
+    if (ask.open && who.name !== p.name) return setWho(p);
+    setWho(p);
+    ask.toggle();
+  };
   // 姓名、獎銜、職稱強制一列（杜杜龍 2026-12-10）：放不下時只縮小「職稱」的字（姓名、獎銜不縮），縮到剛好塞進這一列；最小 9，再不夠才「…」。
   const [rowW, setRowW] = useState(0); // 整列寬度
   const [usedW, setUsedW] = useState(0); // 「·」＋姓名、獎銜已佔的寬度
@@ -154,7 +162,15 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
   // 多個職稱自動輪播，1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）；字級依「目前這一個」職稱的寬度算。
   const title = useRotating(splitTitles(x.title));
   const head = x.name ? (
-    <Text accessibilityRole="button" suppressHighlighting onPress={ask.toggle} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+    <Text>
+      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+      {x.partner ? (
+        <>
+          <Text accessibilityLabel="夫妻" style={{ color: c.textMuted, fontWeight: "400" }}>♥</Text>
+          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.text }}>{x.partner.shown || x.partner.name}</Text>
+        </>
+      ) : null}
+    </Text>
   ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
@@ -171,7 +187,7 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
           {/* 「認識他」直接蓋在名字右邊的文字上（杜杜龍 2026-12-11：不要把獎銜、職稱往右推），不佔排版位置。 */}
           {ask.open ? (
             <View style={styles.askOver}>
-              <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.shown || x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+              <AskChip icon="eye-outline" label="認識他" a11y={`認識${who.shown || who.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who.name)}`); }} />
             </View>
           ) : null}
         </View>

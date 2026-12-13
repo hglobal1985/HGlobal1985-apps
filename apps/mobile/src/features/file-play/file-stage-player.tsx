@@ -1,12 +1,11 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
-import { registerFileToggle, reportFileState, stopFile, type FilePlayItem } from "./store";
+import { registerFileToggle, reportFileState, type FilePlayItem } from "./store";
 
 /** 附件影音在課程頁「上方封面處」原地播放（iOS／Android App 版，expo-video；網頁版見 file-stage-player.web.tsx，規則相同）。 */
 export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: string }) {
@@ -30,9 +29,6 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
       <StageFrame>
         {item.media === "audio" && cover ? <BlurredContain uri={cover} label="音檔封面" /> : null}
         <VideoView ref={view} player={player} style={item.media === "audio" ? { width: 1, height: 1, opacity: 0, position: "absolute" } : StyleSheet.absoluteFill} nativeControls={false} contentFit={STAGE_VIDEO_FIT} />
-        <Pressable accessibilityRole="button" accessibilityLabel="停止播放，回到封面" onPress={stopFile} hitSlop={6} style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}>
-          <Ionicons name="close" size={22} color="#fff" />
-        </Pressable>
       </StageFrame>
       <ControlsBar
         maxWidth={max}
@@ -51,6 +47,3 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
   );
 }
 
-const styles = StyleSheet.create({
-  close: { position: "absolute", top: 8, right: 8, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
-});

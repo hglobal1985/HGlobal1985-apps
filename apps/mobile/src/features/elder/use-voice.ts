@@ -44,7 +44,7 @@ const canMeter = () => Platform.OS === "web" && typeof navigator !== "undefined"
  * 說話時 levels＝每條音波的高度（0～1），跟著麥克風的聲音大小即時跳動（杜杜龍 2026-11-24：偵測到聲音要有音波高低動態）。
  * 不支援的瀏覽器（或 App）回傳 supported=false，畫面改成提示「按鍵盤上的麥克風說話」。
  */
-export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean; deferMs?: number; silenceMs?: number; onFail?: () => void }) {
+export function useVoice(onText: (text: string, final: boolean) => void, opts?: { noMeter?: boolean; deferMs?: number; silenceMs?: number; onFail?: () => void; /** 一句話定稿（isFinal）後 0.8 秒沒有新字就結束（搜尋用，杜杜龍 2026-12-13：念完要自己關，不必手動按停止）。 */ endOnFinal?: boolean }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<number[]>(QUIET);
@@ -152,10 +152,11 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
       if (idle.current) clearTimeout(idle.current);
       rec.current?.stop();
     };
-    const arm = () => {
+    const arm = (ms?: number) => {
       if (idle.current) clearTimeout(idle.current);
-      idle.current = setTimeout(finish, spoke ? (opts?.silenceMs ?? SILENCE_MS) : Math.max(NO_SPEECH_MS, opts?.silenceMs ?? 0));
+      idle.current = setTimeout(finish, ms ?? (spoke ? (opts?.silenceMs ?? SILENCE_MS) : Math.max(NO_SPEECH_MS, opts?.silenceMs ?? 0)));
     };
+    let gotText = false; // 已經辨識出字：之後只有「新的字」才延長，背景雜音（onsoundstart）不再延長
     const launch = (): boolean => {
       const r = new R();
       const startedAt = Date.now();
@@ -178,12 +179,14 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
         }
         lastText.current = interim; // 沒定稿的在斷線重連時也要保留
         const all = (heard.current + finals.current + interim).replace(/[。．.！!？?，,]+$/g, "").trim();
-        if (all) spoke = true;
-        arm(); // 每聽到新的字就重新計時
+        if (all) spoke = gotText = true;
+        // 每聽到新的字就重新計時；搜尋（endOnFinal）在這句定稿、後面沒有還在辨識的字時，0.8 秒內沒新字就自動結束。
+        arm(opts?.endOnFinal && anyFinal && !interim ? 800 : undefined);
         cb.current(all, anyFinal && !running.current);
       };
       r.onsoundstart = () => {
         sound.current = true;
+        if (gotText) return; // 已經有字了：雜音不延長，靠「新的字」計時，念完才會自己停
         spoke = true;
         arm();
       };
@@ -250,7 +253,7 @@ export function useVoice(onText: (text: string, final: boolean) => void, opts?: 
       return true;
     }
     return go();
-  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter, opts?.deferMs, opts?.silenceMs, opts?.onFail]);
+  }, [startRealMeter, startFakeMeter, stopMeter, opts?.noMeter, opts?.deferMs, opts?.silenceMs, opts?.onFail, opts?.endOnFinal]);
   const stop = useCallback(() => {
     running.current = false;
     if (idle.current) clearTimeout(idle.current);

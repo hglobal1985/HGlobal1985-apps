@@ -3,11 +3,12 @@ import { useAutoFold } from "./auto-fold";
 import type { CourseDetail, Lesson } from "@/api/client";
 import { courseShareParts } from "@/lib/share";
 import { space } from "@/theme/tokens";
-import { Card } from "@/ui";
+import { AppText, Card } from "@/ui";
 import { LIST_CARD, ListSection } from "./compact-row";
 import { MaterialRow, SectionActions } from "./material-rows";
 import { markRow } from "./share-mark";
 import { ExtraRow } from "./extra-icons";
+import type { GridEdit } from "./lesson-list";
 
 /**
  * 「附件」分類標籤【共用模組】（原名「下載」→2026-12-08「檔案」→2026-12-10「附件」，杜杜龍全站改名；2026-11-26 全站設定）：課程卡、清單卡、系列頁展開內容、至尊模式課程頁都用這一份。
@@ -66,13 +67,13 @@ export function downloadItems(course: CourseDetail): Lesson[] {
  * 沒歸在任何區塊的檔案放最前面那張卡）。區塊照課程原本的順序；區塊裡的檔案日期新到舊、同日維持原順序、沒有日期的放最後。
  * 教材的附件（杜杜龍 2026-12-10）跟在它所屬的教材後面（同一個區塊、同一個日期排序），一個附件一列。
  */
-export function DownloadList({ course, onBlockedPress, markLesson, foldInit, foldTrack, amway }: { course: CourseDetail; /** 改列「安麗行動大學」分類（杜杜龍 2026-12-11）：只列安麗行動大學的連結，不列附件。 */ amway?: boolean; onBlockedPress?: () => void; /** 列表「附件」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 同一個區塊在「列表」「縮圖」「附件」的展開／收起同步（杜杜龍 2026-12-11）：進來時照這份展開。 */ foldInit?: Record<string, boolean>; /** 這裡展開／收起後寫回去（只改這裡有的區塊，其他區塊的狀態保留）。 */ foldTrack?: { current: Record<string, boolean> } }) {
-  const edit = !!course.can?.edit;
-  const keep = new Set((amway ? course.lessons.filter((l) => isAmwayItem(l) && (l.ready || edit || !!l.linkUrl)) : downloadItems(course)).map((l) => l.id));
+export function DownloadList({ course, onBlockedPress, markLesson, foldInit, foldTrack, amway, edit }: { course: CourseDetail; /** 課程頁編輯模式（杜杜龍 2026-12-13 展示頁和編輯頁同一套版面）：右側換成編輯鈕（依日期排序，不能上下移）、每個區塊都列出來（才能新增）、區塊最下面多「新增教材」。 */ edit?: GridEdit; /** 改列「安麗行動大學」分類（杜杜龍 2026-12-11）：只列安麗行動大學的連結，不列附件。 */ amway?: boolean; onBlockedPress?: () => void; /** 列表「附件」點進來：標成金色的那一列（share-mark.tsx，捲動由課程頁的 useScrollToMark 處理）。 */ markLesson?: string; /** 同一個區塊在「列表」「縮圖」「附件」的展開／收起同步（杜杜龍 2026-12-11）：進來時照這份展開。 */ foldInit?: Record<string, boolean>; /** 這裡展開／收起後寫回去（只改這裡有的區塊，其他區塊的狀態保留）。 */ foldTrack?: { current: Record<string, boolean> } }) {
+  const canEdit = !!course.can?.edit;
+  const keep = new Set((amway ? course.lessons.filter((l) => isAmwayItem(l) && (l.ready || canEdit || !!l.linkUrl)) : downloadItems(course)).map((l) => l.id));
   const any = keep.size > 0 || (!amway && course.lessons.some(hasExtras));
   // 綠色標題列：一頁放得下全部展開、放不下全部收起；要標金色那一列所在的區塊一定展開（杜杜龍 2026-12-09，見 auto-fold.ts）。
   const fold = useAutoFold((id) => !!markLesson && course.lessons.some((l, i) => l.id === markLesson && course.lessons.slice(0, i).reverse().find((x) => x.material && x.section)?.id === id), foldInit);
-  if (!any) return null;
+  if (!any && !edit) return null;
   // 每一項＝一個教材，或某個教材的一個附件（x）；i＝原本的順序（附件緊跟在它的教材後面）。
   type Entry = { l: Lesson; x?: NonNullable<Lesson["extras"]>[number]; i: number };
   const lead: Entry[] = [];
@@ -88,20 +89,29 @@ export function DownloadList({ course, onBlockedPress, markLesson, foldInit, fol
     for (const x of !amway && hasExtras(l) ? l.extras! : []) into.push({ l, x, i: n++ });
   }
   const byDate = (items: Entry[]) => [...items].sort((a, b) => (b.l.eventDate ?? "").localeCompare(a.l.eventDate ?? "") || a.i - b.i);
-  const row = (e: Entry) => (e.x ? <ExtraRow key={`x-${e.x.id}`} course={course} lesson={e.l} extra={e.x} /> : markRow(e.l.id, markLesson, <MaterialRow key={e.l.id} course={course} lesson={e.l} listStyle hideExtras onBlockedPress={onBlockedPress} />));
+  const row = (e: Entry) => (e.x ? <ExtraRow key={`x-${e.x.id}`} course={course} lesson={e.l} extra={e.x} /> : markRow(e.l.id, markLesson, <MaterialRow key={e.l.id} course={course} lesson={e.l} listStyle hideExtras onBlockedPress={onBlockedPress} edit={edit ? { side: true, onPress: () => edit.onRowPress(e.l), tools: edit.rowTools(e.l, true, true) } : undefined} />));
   if (foldTrack) for (const b of blocks) foldTrack.current[b.head.id] = fold.isOpen(b.head.id);
   return (
     <View ref={fold.ref} onLayout={fold.onLayout} style={[{ gap: space.sm }, fold.style]}>
-      {lead.length ? <Card style={LIST_CARD}>{byDate(lead).map(row)}</Card> : null}
+      {lead.length ? <Card style={LIST_CARD}>{byDate(lead).map(row)}{edit ? edit.panelFoot(null, true) : null}</Card> : null}
       {blocks
-        .filter((b) => b.items.length)
-        .map((b) => (
+        .filter((b) => b.items.length || edit)
+        .map((b) => {
+          const named = !!b.head.title.trim() || !!edit?.headTools;
+          return (
           <Card key={b.head.id} style={LIST_CARD}>
-            {/* 區塊名稱空白＝不顯示標題列、一直展開（杜杜龍 2026-12-11）。 */}
-            {b.head.title.trim() ? <ListSection title={b.head.title} count={b.items.length} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={<SectionActions courseId={course.id} blockId={b.head.id} blockNo={b.head.blockNo} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} /> : null}
-            {!b.head.title.trim() || fold.isOpen(b.head.id) ? byDate(b.items).map(row) : null}
+            {/* 區塊名稱空白＝不顯示標題列、一直展開（杜杜龍 2026-12-11）；編輯模式一律有標題列（才能移動、編輯）。 */}
+            {named ? <ListSection title={b.head.title.trim() || "（無標題，前台不顯示）"} count={b.items.length} open={fold.isOpen(b.head.id)} onToggle={() => fold.toggle(b.head.id)} actions={edit?.headTools ? edit.headTools(b.head) : <SectionActions courseId={course.id} blockId={b.head.id} blockNo={b.head.blockNo} title={b.head.title} path={course.pagePath} parts={[...courseShareParts(course), b.head.title]} />} /> : null}
+            {!named || fold.isOpen(b.head.id) ? (
+              <>
+                {b.items.length ? byDate(b.items).map(row) : <AppText variant="callout" tone="muted" style={{ padding: space.md }}>{amway ? "這個區塊沒有安麗行動大學的連結" : "這個區塊沒有附件"}</AppText>}
+                {edit ? edit.panelFoot(b.head, true) : null}
+              </>
+            ) : null}
           </Card>
-        ))}
+          );
+        })}
+      {edit?.after}
     </View>
   );
 }

@@ -63,8 +63,8 @@ const STAFF_BASE: PermRole[] = ["secretary", "president", "sound"];
 export const PERM_PAGES: PermPage[] = [
   // 報名與帳務：資料範圍跟著審核身分走
   { route: "admin/orders/index", title: "報名審核", kind: "scoped", children: ["admin/orders/[id]"], base: REVIEW_BASE, api: ["/admin/orders*"] },
-  { route: "admin/reconcile", title: "對帳", kind: "scoped", base: REVIEW_BASE, api: ["/admin/reconcile*"] },
-  { route: "admin/report", title: "報名與營收報表", kind: "scoped", base: REVIEW_BASE, api: ["/admin/reports/*"] },
+  { route: "admin/reg-stats", title: "報名人數統計", kind: "open", base: ["secretary"], api: ["/admin/reg-stats*"] },
+  { route: "admin/reviewer-rules", title: "審核人員", kind: "open", base: [], api: ["/admin/reviewer-rules*"] },
   // 統計
   { route: "admin/stats", title: "統計分析", kind: "open", base: ["secretary"], statsBase: true, api: ["/admin/stats/*"] },
   // 「本人裝置」登記（/admin/usage/devices）是杜杜龍本人專用，不跟著這一頁開放。
@@ -90,7 +90,6 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/staff-roles", title: "會員職務指派", kind: "locked", base: [], api: [], why: "誰可以指派職務是由會員中心決定的，行動大學不另外分配。" },
   { route: "admin/editors", title: "小編管理", kind: "scoped", base: STAFF_BASE, api: ["/admin/editors*"] },
   // 課程的「審核窗口」面板也會讀審核群組清單，所以只把「修改」算成這一頁專用。
-  { route: "admin/review-groups", title: "審核群組", kind: "scoped", base: STAFF_BASE, api: ["WRITE /admin/review-groups*"], shared: ["GET /admin/review-groups"] },
   { route: "admin/feature-flags", title: "預覽版與功能開關", kind: "locked", base: [], api: [], why: "新功能開給誰、看預覽版，固定只有超級管理員可以決定。" },
   { route: "admin/perms", title: "功能權限設定", kind: "locked", base: [], api: [], why: "權限設定本身固定只有超級管理員可以改，避免有人替自己加權限。" },
   // 分享者與會員綁定（人物照片在課程頁也能改，不算這一頁專用）

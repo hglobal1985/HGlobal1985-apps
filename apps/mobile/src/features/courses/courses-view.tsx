@@ -370,7 +370,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         .filter((name) => !HIDDEN_FROM_CENTER_LIST.has(normCenter(name))) // 杜杜龍 2026-11-17：「安麗公司」不顯示在中心清單（仍可當主辦單位）
         .map((name) => {
           const n = centerNums.data?.[centerKeyOf(name)];
-          if (centerNums.data) return { name, materials: n ? n.lessons + n.edm : 0 }; // materials＝中心卡與專區標題列的數字（課表不算，杜杜龍 2026-12-13）
+          if (centerNums.data) return { name, materials: n ? n.edm : 0 }; // materials＝中心卡與專區標題列的數字：唯一只算 EDM 張數（綁定課程的＋單純上傳的 EDM 圖；列表單元、課表都不算，杜杜龍 2026-12-13）
           const mine = courses.filter((x) => x.centerCourse && x.hasMaterial && normCenter(x.hostCenter) === normCenter(name) && isCenterOwnCard(x)); // 有勾指導單位的卡不算中心的課（杜杜龍 2026-12-08）
           return { name, materials: mine.reduce((m, x) => m + x.materialCount, 0) };
         })

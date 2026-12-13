@@ -87,6 +87,8 @@
 - **疊在圖片上的白字／白色圖示一律同一份描邊陰影（杜杜龍 2026-12-08）**：正本 `packages/ui/src/ui/thumb-fx.ts` 的 `THUMB_TEXT_FX`（原本在 `thumb-duration.tsx`，仍從那裡轉出）。已套用：影片長度、鎖頭下方的字、縮圖右上角小圖示、已完成勾勾、**縮圖鎖頭 `ThumbLock`、大鎖頭遮罩 `LockMask`（鎖頭與文字）、相簿資料夾的鎖頭與原因文字**。新增任何疊在圖片上的白字或白色圖示一律套用，不可只寫 `color: "#fff"`。
 - **設定面板的區塊一律「標題＋展開／收起」、預設收起（杜杜龍 2026-12-09 永久，全站一致）**：唯一模組＝`packages/ui/src/ui/form-block.tsx` 的 `SettingsBlocks`＋`FormBlock`（比照課程卡「基本資料」編輯模式的系列卡／分類／品牌）。設定面板的內容包在 `<SettingsBlocks>` 裡，裡面每個 `FormBlock` 自動變成預設收起、標題右邊有「展開／收起」鈕；要一直展開的寫 `collapsible={false}`。已套用：中心頁「編輯 › 設定」（基本資料、分類標籤、中心封面、縮圖符號、廣播公告、課表管理）、系列封面面板、課程「EDM 與封面」面板（EDM 主功能維持展開）。**新增任何設定面板一律這樣做，不要自己做收合。**
 - **上傳一律走右下角綠色＋（杜杜龍 2026-12-09 永久，取代所有「長條上傳按鈕」）**：全站有上傳權限的地方，上傳都從右下角綠色＋展開的選單進去，不再在頁面或相簿資料夾裡放長條上傳鈕。共用模組＝`apps/mobile/src/features/uploads/add-fab.tsx`：①`CenterAddFab`：中心的＋（新增教材卡、上傳EDM、活動相片、上傳課表、新增公告；依權限 `useCenterAddKinds`），**中心頁與相簿頁的中心 EDM／活動相片／課表資料夾用同一個**，所以不論在哪一頁，選項都一樣；②`AlbumAddFab`：相簿頁依目前開著的資料夾（`lib/album-memory.ts` 的 `setAlbumCurrent`，由 `lightbox-library.tsx` 回報）顯示——中心／課表資料夾→`CenterAddFab`；系列／課程／區塊資料夾→新增教材卡＋「上傳照片或影片」（區塊有子資料夾時上傳到目前子資料夾）；③`UploadSheet`：所有「上傳…」選項共用的上傳面板。系列頁、教材卡頁的「封面輪播相簿」面板不再放上傳鈕，改成＋裡的「上傳封面照片」。上傳完 `bumpAlbum()`，所有用 `useCoverMedia` 的畫面與相簿資料夾自動重新讀取。選項清單（文字、圖示）唯一一份在 `add-material-fab.tsx` 的 `OPTIONS`。例外（在編輯面板裡、沒有＋可用的地方）：區塊相簿面板、食譜編輯、中心「編輯 › 封面輪播照片」仍用面板內的上傳鈕。
+- **編輯模式的上方工具列（杜杜龍 2026-12-13 永久，全站統一）**：任何頁面進入編輯模式，上方工具列**一律不顯示「清單」（加入我的清單）與「邀請」鈕**，只留編輯用的按鈕（完成、設定、名單…）。用 `PageHeader` 的頁面傳 `editing`（課程頁、系列頁、我的清單已套用）；中心頁自己的工具列原本就是這樣。之後新增有編輯模式的頁面也要照做。
+- **報名名單／訂閱名單＝工具列按鈕（杜杜龍 2026-12-13）**：課程頁不再在頁面裡放「報名名單／訂閱名單」卡，設定清單也拿掉那一列；改成上方工具列按鈕（`TopBarButton`，名稱依 `rosterKind`），**能編輯的人只在編輯模式出現**；不能編輯、但有名單權限的審核者（`canRoster`）沒有編輯模式，瀏覽時照樣在工具列看得到。
 - **卡片詳細頁（教材卡、系列卡、中心卡）的＋預設隱藏，按上方「編輯」才出現（杜杜龍 2026-12-10）**：細節見 course-edit.md 同名條目。這時「回到頁首」鈕自動放在＋原本的位置，進入編輯模式＋出現後自動移到＋上方。
 - **相簿首頁也有＋（杜杜龍 2026-12-09）**：`AlbumAddFab` 在相簿首頁／類別層（`lightbox-library.tsx` 回報 `kind: "home"`）顯示：新增教材卡（`canCreateCourse`）、新增食譜（登入會員）、自己中心的上傳EDM／活動相片／上傳課表（`canEditCenterArt`）；食譜類別（`kind: "recipe"`）只有「新增食譜」。食譜區原本的「＋新增食譜」長膠囊改用這個＋（至尊模式沒有＋才保留原鈕）；在首頁按「新增食譜」＝`requestNewRecipe()`，相簿切到食譜區並直接打開新增畫面。
 - **「本卡特殊規則」亮色橫幅（杜杜龍 2026-12-09 永久，全站唯一模組）**：編輯／設定的**第一行**放 `SpecialRulesBanner`（`packages/ui/src/ui/special-rules-banner.tsx`，亮橘色 warning／warningSoft、★、「本卡特殊規則（N 條）」，點標題或右邊「展開／收起」看內容，預設收起，**只能看、沒有任何修改功能**）。**只有這張卡真的有特殊要求才顯示**（沒有規則＝不顯示）。內容唯一一份在 `apps/mobile/src/features/special-rules.ts`：`centerSpecialRules`（中心卡，目前寰宇總部）、`courseSpecialRules`（課程卡、清單卡：成交百寶箱、安麗品牌館品牌卡、主辦安麗公司、指導單位寰宇總部）、`seriesSpecialRules`（系列卡：整個系列的指導單位／主辦單位）。位置：中心頁「編輯 › 設定」面板第一個（`center-edit-sheet.tsx`）、課程頁編輯模式「設定」標題下方（設定收起時也看得到，`app/course/[id].tsx`）、系列頁「編輯系列卡」標題下方（`series-page.tsx`）。**之後任何卡片有特殊要求、和別張卡不一樣、只屬於這張卡這一頁的規則，一律加進 `special-rules.ts`**，用白話一條寫一件事。
@@ -106,7 +108,9 @@
 
 ## 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10）
 - 所有頁面往下捲超過 320 點，右下角出現白色圓鈕（綠色向上箭頭，`ui/scroll-top.tsx` 的 `ScrollTopButton`），按一下平滑捲回最上面（封面）。
-- **有「＋」的頁面：疊在＋的正上方，＋的位置完全不動；沒有權限看到＋：直接放在＋原本的位置。** ＋展開選單時，它在暗色背景底下，不會擋到選單。
+- ~~有「＋」的頁面：疊在＋的正上方，＋的位置完全不動~~（2026-12-13 取代）。
+- **上下箭頭固定在右下角、＋往上移（杜杜龍 2026-12-13 永久，全站一致）**：「回到頁首／往下」鈕組（含上方的「留言」跳轉鈕）永遠在右下角（原本＋的位置，中線對齊）；這一頁有＋時，＋自動移到這組鈕的正上方；這一頁沒有上下鈕（整頁一個畫面放得下）時，＋回到右下角。做法：`ScrollTopButton` 用 `useRegisterFloat` 登記外框與顆數（`lib/fab-registry.ts`），`AddMaterialFab` 讀 `visibleFloat()` 決定自己的位置；各頁不用自己處理。＋展開選單時，上下鈕在暗色背景底下，不會擋到選單。
+- **2 秒不用就完全隱藏（杜杜龍 2026-12-13，取代 2026-12-10 的半透明 15%）**：2 秒沒有滑動也沒有按，整組（含「留言」鈕）完全看不見、也點不到（`pointerEvents none`），不會擋到下面的按鈕；一滑動就立刻出現。隱藏時＋不跟著移動（位置不跳來跳去）。
 - 判斷「這一頁有沒有＋」用 `lib/fab-registry.ts`：`AddMaterialFab` 用 `useRegisterFab(ref)` 登記自己，按鈕用 `visibleFab()` 找「目前看得到的那顆」（網頁版被藏起來的上一頁不算）。之後若有新的右下角浮動鈕，也要登記，回到頁首鈕才會自動讓位。
 - **用 `Screen` 的頁面自動有，不用自己加**；自己做捲動、不用 `Screen` 的頁面（目前只有「我的書櫃」`library-view.tsx`）用 `useScrollTop()` 接上同一套（`scrollRef`、`onScroll` 接到 ScrollView，`button` 放在包住 ScrollView 的那一層）。首頁、獎章樣式頁是一個畫面不捲動，不需要。
 
@@ -167,3 +171,16 @@
 
 ## 上拉面板內容多時一律包 `SheetScroll`（杜杜龍 2026-12-11 回報「分享者與會員綁定」人物封面照面板電腦版捲不動）
 - `BottomSheet` 本身不會捲動：內容（照片格、清單、長說明）可能超過畫面高度時，一律放進共用 `SheetScroll`（`ui/bottom-sheet.tsx`，最高為視窗高 62%），底部的「關閉／儲存」按鈕放在 `SheetScroll` 外面固定顯示。已修：`app/admin/sharers.tsx` 的人物封面照面板。
+
+## 鍵盤收起（杜杜龍 2026-12-13 選「第5款＋第3款」，全站統一）
+- **第5款**：手機鍵盤打開時，「取消｜⌄ 收鍵盤｜儲存」整列貼在鍵盤正上方；中間淡綠底深綠框的「⌄」收鍵盤（寬 76、和儲存之間留空隙，避免誤按儲存）。不用先收鍵盤也能直接按儲存。打字中還沒改任何字（`dirty` 明確是 false）時儲存先灰掉。
+  - 編輯面板 `EditSheet`：一般模式面板本來就貼在鍵盤上方，直接在下方按鈕列中間加「⌄」；至尊模式（整頁面板）交給全站的 `KeyboardBarHost` 浮在鍵盤上方畫同一列。
+  - 設定頁儲存列 `SettingsFooter`：打字時被鍵盤擋住，由 `KeyboardBarHost` 在鍵盤上方畫「還原｜⌄｜儲存」。
+  - 其他上拉面板 `BottomSheet`（沒有取消／儲存的）：打字時面板最下面多一條靠右的「⌄ 收起鍵盤」（`KeyboardDismissStrip`）。
+  - 留言框（`comment-board.tsx` 的 `Composer`）：在框裡打字時，框的右邊出現小的「⌄」（送出鈕在左邊），不另外浮一條。
+  - 其他地方（搜尋框、登入欄位、稱呼…）：`KeyboardBarHost` 在鍵盤正上方浮一條靠右的「⌄ 收起鍵盤」。
+- **第3款**：鍵盤開著時按瀏覽器「上一頁」／安卓返回手勢，**第一次只收鍵盤**（不離開、不詢問），收起後再按才照原本的規則（面板關閉或問儲存／放棄）；點畫面空白處（不是欄位、按鈕、選項）也收鍵盤（用 click，手指滑動捲畫面不會收）。
+- 做法（不要另寫）：判斷與登記都在 `packages/ui/src/lib/keyboard.ts`（`useKeyboardOpen`、`dismissKeyboard`、`useKeyboardOwner`）；畫面元件在 `packages/ui/src/ui/keyboard-bar.tsx`（`KeyboardDismissButton`、`KeyboardActionRow`、`KeyboardDismissStrip`、`KeyboardBarHost`，App 最外層放一個 `KeyboardBarHost`）。「誰負責畫這一列」＝最後打開的那一個用 `useKeyboardOwner({ inline, actions })` 登記：inline＝自己畫，否則交給 `KeyboardBarHost`；沒人登記＝只有「⌄ 收起鍵盤」。新增自己有取消／儲存、又會跳鍵盤的表單時，登記自己的 actions。
+  - 網頁判斷鍵盤：欄位在打字狀態，而且看得到的範圍（visualViewport）比平常矮 120 點以上；電腦版沒有螢幕鍵盤所以不會出現。上一頁的攔截在 `keyboard.ts` 載入時最早登記（`_layout.tsx` 第二行 import），攔下後用 `history.forward()` 把紀錄補回。
+  - 寰宇繳作業系統共用 `BottomSheet`，面板內的「⌄ 收起鍵盤」與上一頁先收鍵盤自動有；它的最外層還沒放 `KeyboardBarHost`（要時再加）。
+- **上拉選單打開時自動定位到已選的那一列（杜杜龍 2026-12-13）**：共用 `SheetScroll`（`packages/ui/src/ui/bottom-sheet.tsx`）打開時，會找清單裡標了 `accessibilityState={{ selected: true }}` 的那一列，把它捲到清單中間（只在打開時做一次）。`Select` 原本就會定位。之後新增任何「可選一個」的上拉清單，選中的列一定要標 `accessibilityState={{ selected: on }}`，就會自動定位。

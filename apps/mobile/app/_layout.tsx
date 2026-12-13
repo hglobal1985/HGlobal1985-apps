@@ -1,4 +1,5 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
+import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
@@ -18,6 +19,7 @@ import { ConfirmSheetHost } from "@/features/confirm";
 import { FilePlayHost } from "@/features/file-play/file-play-host";
 import { TitleSyncDaily } from "@/features/title-sync-daily";
 import { FlashHost } from "@/ui/flash-notice";
+import { KeyboardBarHost } from "@/ui/keyboard-bar";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
 import { installNarrowZoom } from "@/lib/narrow-zoom";
@@ -117,9 +119,9 @@ function AppStack() {
             <Stack.Screen name="admin/short-rules" options={{ title: "教材自動分類規則" }} />
             <Stack.Screen name="admin/backups" options={{ title: "備份還原" }} />
             <Stack.Screen name="admin/stats" options={{ title: "統計分析" }} />
+            <Stack.Screen name="admin/reg-stats" options={{ title: "報名人數統計" }} />
+            <Stack.Screen name="admin/reviewer-rules" options={{ title: "審核人員" }} />
             <Stack.Screen name="admin/usage" options={{ title: "使用統計" }} />
-            <Stack.Screen name="admin/report" options={{ title: "報名與營收報表" }} />
-            <Stack.Screen name="admin/reconcile" options={{ title: "對帳" }} />
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
             <Stack.Screen name="admin/sharers" options={{ title: "分享者與會員綁定" }} />
@@ -166,7 +168,6 @@ function AppStack() {
             <Stack.Screen name="settings/badge-set" options={{ title: "我的獎章樣式" }} />
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />
-            <Stack.Screen name="admin/review-groups" options={{ title: "審核群組" }} />
             <Stack.Screen name="admin/comments" options={{ title: "留言檢舉" }} />
             <Stack.Screen name="admin/mux-picker" options={{ title: "從 Mux 選擇影片" }} />
             <Stack.Screen name="auth/done" options={{ headerShown: false }} />
@@ -252,6 +253,7 @@ export default function RootLayout() {
           <FilePlayHost />
           <TitleSyncDaily />
           <FlashHost />
+          <KeyboardBarHost />
           <StatusBarCover />
           </View>
         </ThemeProvider>

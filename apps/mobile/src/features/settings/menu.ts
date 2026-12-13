@@ -33,12 +33,11 @@ const item = (route: string, title: string, short: string, icon: IconName, subti
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "pay",
-    title: "報名與帳務",
+    title: "報名與審核",
     icon: "receipt-outline",
     items: [
-      item("admin/orders/index", "報名審核", "報名審核", "receipt-outline", "確認收款後開通、看全部報名紀錄", reviewer, "繳費 收款 開通 審核"),
-      item("admin/reconcile", "對帳", "對帳", "calculator-outline", "依收款人小計已收款的報名、勾選標記已對帳、匯出 Excel", reviewer, "收款 帳 匯出"),
-      item("admin/report", "報名與營收報表", "營收報表", "bar-chart-outline", "依中心、課程、月份統計報名與繳費金額，可匯出 Excel", reviewer, "報表 金額 統計 匯出"),
+      item("admin/orders/index", "報名審核", "報名審核", "receipt-outline", "審核報名後開通、看全部報名紀錄", reviewer, "開通 審核 報名"),
+      item("admin/reg-stats", "報名人數統計", "報名統計", "bar-chart-outline", "所有課程的報名人數總覽：每月趨勢、各中心、各課程、報名方式、時段，用圖表一眼看懂", (x) => x.member.role === "admin", "報表 統計 人數 圖表 報名"),
     ],
   },
   {
@@ -64,7 +63,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯"),
       item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員"),
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯"),
-      item("admin/review-groups", "審核群組", "審核群組", "people-outline", "指定各中心的報名窗口、收費窗口、審核員", (x) => x.isWeb && (x.member.role === "admin" || x.member.titles.includes("會長") || x.member.titles.includes("音控")), "窗口 收費 審核員"),
+      item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心"),
     ],
   },
   { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },

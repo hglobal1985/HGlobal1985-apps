@@ -283,6 +283,8 @@ export type CourseSummary = {
 export type MediaType = "demo" | "youtube" | "mux" | "audio";
 export type Lesson = {
   id: string;
+  /** 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款合成同一行）：在上台者名單（第 1 位＋其他上台者）裡的位置 [i, j]。 */
+  couples?: [number, number][];
   position: number;
   /** 分享網址的永久編號（課程網址?數字；排序改變不會變，刪除後號碼不再使用；杜杜龍 2026-12-11）。 */
   shareNo?: number;
@@ -396,6 +398,8 @@ export type Lesson = {
 };
 export type CourseDetail = CourseSummary & {
   description: string;
+  /** 灰色遮罩上的審核窗口（杜杜龍 2026-12-13）：「審核窗口：XX中心的審核人員是王小明、李大華」；沒有審核人員規則就沒有。 */
+  reviewDesk?: string;
   lessons: Lesson[];
   /** 只有管理員會拿到。 */
   admin?: {
@@ -534,7 +538,7 @@ export type Order = {
  * photoUrl＝人物封面照（正式人物照 → 最近一堂音檔封面 → 已綁定會員的頭像；都沒有是 null）；rankName／title＝獎銜與職稱（已綁定用會員中心目前的資料）；
  * center＝中心（只有已綁定會員有）；lessons／courses＝你看得到的教材數與課程數；點名片前往「認識他」（/people?name=）。
  */
-export type PersonCard = { key: string; name: string; /** 已綁定會員在行動大學的暱稱（顯示名稱；搜尋用，杜杜龍 2026-12-10）。 */ nick?: string; /** 非會員上台者在預設基本資料填的真實姓名（和 name 不同才有；畫面顯示它，點進去仍用 name，杜杜龍 2026-12-10）。 */ legal?: string; photoUrl: string | null; /** 這個人所有的人物封面照（一人可以多張，杜杜龍 2026-12-07）：畫面每次洗牌時從裡面隨機挑一張；沒有多張時就是 [photoUrl]。 */ photoUrls: string[]; rankName: string; /** 獎銜的獎章圖網址（中央提供；沒有就 null，杜杜龍 2026-12-08）。 */ rankBadge?: string | null; /** 獎章圖尺寸（串接指令 2026-12-09.12：同版本同比例縮放）。 */ rankBadgeArt?: RankBadgeArt | null; title: string; center: string; /** 加入日期 YYYY-MM-DD（已綁定會員、中央有勾 join_date 才有；畫面算年資）。 */ joinDate: string; lessons: number; courses: number; bound: boolean; /** 名字（與暱稱）的讀音：近音正規化的拼音音節、空白隔開（人名同音／錯字搜尋用，杜杜龍 2026-12-10）。 */ sounds?: string[] };
+export type PersonCard = { key: string; name: string; /** 寰宇創辦人（杜杜龍 2026-12-13：人物清單一定排在第一頁、不用往下滑就看得到，位置隨機）。 */ founder?: boolean; /** 已綁定會員在行動大學的暱稱（顯示名稱；搜尋用，杜杜龍 2026-12-10）。 */ nick?: string; /** 非會員上台者在預設基本資料填的真實姓名（和 name 不同才有；畫面顯示它，點進去仍用 name，杜杜龍 2026-12-10）。 */ legal?: string; photoUrl: string | null; /** 這個人所有的人物封面照（一人可以多張，杜杜龍 2026-12-07）：畫面每次洗牌時從裡面隨機挑一張；沒有多張時就是 [photoUrl]。 */ photoUrls: string[]; rankName: string; /** 獎銜的獎章圖網址（中央提供；沒有就 null，杜杜龍 2026-12-08）。 */ rankBadge?: string | null; /** 獎章圖尺寸（串接指令 2026-12-09.12：同版本同比例縮放）。 */ rankBadgeArt?: RankBadgeArt | null; title: string; center: string; /** 加入日期 YYYY-MM-DD（已綁定會員、中央有勾 join_date 才有；畫面算年資）。 */ joinDate: string; /** 教育系統（會員＝中央 education_system，非會員＝預設基本資料；杜杜龍 2026-12-13：自動列表只列寰宇系統）。 */ system?: string; lessons: number; courses: number; bound: boolean; /** 名字（與暱稱）的讀音：近音正規化的拼音音節、空白隔開（人名同音／錯字搜尋用，杜杜龍 2026-12-10）。 */ sounds?: string[] };
 /** 分享者的人物封面照（「分享者與會員綁定」頁）：url＝裁切後的封面；photoUrl／photoCrop＝原始照片與裁切範圍；official＝在設定頁設定的正式人物照（否則是最近一堂音檔的封面）。 */
 export type SharerPhotoItem = { /** 正式人物照的編號（音檔封面退回時是 null）。 */ id: string | null; url: string; photoUrl: string | null; photoCrop: { x: number; y: number; w: number; h: number } | null; official: boolean };
 /** 一人可以有多張正式人物照（杜杜龍 2026-12-07）：url 等欄位＝這次隨機挑到的一張（每次讀取都重新挑）；urls＝全部封面（隨機挑選用）；items＝全部正式人物照（設定頁管理用；沒有正式照時是空的）。 */

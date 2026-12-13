@@ -1,5 +1,5 @@
 import { classifyLink } from "./links.ts";
-import type { D1Database, Env } from "./d1.ts";
+import type { D1Database, D1PreparedStatement, Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
 import { shrinkImage } from "./image-store.ts";
 import { youtubeId } from "./api.ts";
@@ -134,6 +134,51 @@ async function placeByDate(db: D1Database, courseId: string, fresh: { id: string
   }
   const order = [...list.map((e) => e.id), ...tail];
   await db.batch([db.prepare("UPDATE lessons SET position = -position WHERE course_id = ?").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
+}
+
+/** 年份區塊的名稱（例如「2026年」）。 */
+const YEAR_BLOCK = /^(\d{4})年$/;
+/**
+ * 依年份分區塊的卡（杜杜龍 2026-12-13：王老師小線對焦、會長翡翠鑽石會議用「2026年」這種區塊分類）：
+ * 有任何一個區塊名稱是「YYYY年」就算。新影片放進自己年份的區塊、依日期新到舊插入；還沒有那一年的區塊就自動新增
+ * （新的年份排在比它舊的年份區塊前面）。沒有日期的影片放在最新年份區塊的最後。回傳 false＝不是年份區塊的卡（照原規則）。
+ */
+export async function placeIntoYearBlocks(db: D1Database, courseId: string, fresh: { id: string; date: string | null }[]): Promise<boolean> {
+  const { results } = await db.prepare("SELECT id, kind, is_full, title, event_date FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number; title: string; event_date: string | null }>();
+  if (!results.some((r) => r.kind === "section" && YEAR_BLOCK.test(r.title.trim()))) return false;
+  if (!fresh.length) return true;
+  const ids = new Set(fresh.map((f) => f.id));
+  type Row = { id: string; section: boolean; year: string | null; date: string };
+  const list: Row[] = results.filter((r) => !ids.has(r.id) && r.is_full !== 1).map((r) => ({ id: r.id, section: r.kind === "section", year: r.kind === "section" ? YEAR_BLOCK.exec(r.title.trim())?.[1] ?? null : null, date: r.event_date || "" }));
+  const tail = results.filter((r) => r.is_full === 1).map((r) => r.id);
+  const inserts: D1PreparedStatement[] = [];
+  for (const f of [...fresh].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))) {
+    const d = f.date ?? "";
+    const years = list.filter((e) => e.year).map((e) => e.year!);
+    const y = /^\d{4}/.test(d) ? d.slice(0, 4) : years[0] ?? "";
+    let head = list.findIndex((e) => e.year === y);
+    if (head < 0) {
+      // 還沒有這一年的區塊：新增在第一個「比它舊」的年份區塊前面（都比它新就放在最後一個年份區塊的內容之後）。
+      const older = list.findIndex((e) => e.year && e.year < y);
+      let at = older;
+      if (at < 0) {
+        const lastYear = list.map((e) => !!e.year).lastIndexOf(true);
+        at = lastYear + 1;
+        while (at < list.length && !list[at]!.section) at++;
+      }
+      const sid = `${courseId}-${short()}`;
+      inserts.push(db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, kind, in_sheet) VALUES (?, ?, ?, ?, 0, 'demo', 'section', 1)").bind(sid, courseId, -900000 - inserts.length, `${y}年`));
+      list.splice(at, 0, { id: sid, section: true, year: y, date: "" });
+      head = at;
+    }
+    // 區塊內：第一個日期比它舊的教材前面；都比它新就放在區塊最後。
+    let at = head + 1;
+    while (at < list.length && !list[at]!.section && (!d || list[at]!.date >= d)) at++;
+    list.splice(at, 0, { id: f.id, section: false, year: null, date: d });
+  }
+  const order = [...list.map((e) => e.id), ...tail];
+  await db.batch([...inserts, db.prepare("UPDATE lessons SET position = -position WHERE course_id = ? AND position > 0").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
+  return true;
 }
 
 /** 新影片放在這張卡教材的最後面（「完整版影片」仍在最後）；其餘順序不動。 */
@@ -446,10 +491,12 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
   // 新影片的位置：依排序規則。依日期（預設）：沒鎖定＝finish 時整張重排；已手動排序鎖定＝只把新影片依日期插入、不動其餘。
   // 「放最上面」「放最後面」是使用者明確選的規則，照選的放，其餘順序一律不動。
   const mode = asSortMode(sync.sort_mode);
+  const fresh = items.map((it, i) => ({ id: ids[i]!, date: it.date }));
+  if (mode === "date_desc" && (await placeIntoYearBlocks(db, sync.course_id, fresh))) return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) }); // 依年份分區塊的卡（杜杜龍 2026-12-13）
   if (mode === "bottom") await placeAtEnd(db, sync.course_id, ids);
   else if (mode === "top") await placeOnTop(db, sync.course_id, ids);
   else if (mode === "num_asc") await placeAtEnd(db, sync.course_id, ids); // 馬上會在 finish 依數字整張重排（鎖定時就放最後面）
-  else if (sync.sort_locked) await placeByDate(db, sync.course_id, items.map((it, i) => ({ id: ids[i]!, date: it.date })));
+  else if (sync.sort_locked) await placeByDate(db, sync.course_id, fresh);
   else await placeOnTop(db, sync.course_id, ids); // 馬上會在 finish 依日期整張重排
   return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) });
 }

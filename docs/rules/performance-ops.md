@@ -123,7 +123,7 @@
 ## 預覽版與功能開關（杜杜龍 2026-12-13 同意第 1、2 層：固定網址、資料共用正式站）
 - **為什麼**：杜杜龍頻繁調整功能設計、常常反悔；以前每改一次就直接上線，正在用的人容易被打斷。現在「試做」先放預覽版，滿意才正式上線；已上線的新功能可以用開關先關著，反悔不用重新部署。
 - **預覽版（第 1 層）**：
-  - 固定網址 **https://learn.hglobal1985.com/preview**（打開＝這支手機進入預覽模式並回首頁；`/preview/off`＝回到正式版）。進入後畫面最上方一條橘色「預覽版：說明」橫條＋「離開」（`features/preview-banner.tsx`）。之後換了新的預覽版，這支手機會自動跟上（不用再開一次網址）。
+  - 固定網址 **https://learn.hglobal1985.com/preview**（打開＝這支手機進入預覽模式並回首頁；`/preview/off`＝回到正式版）。進入後畫面最上方一條橘色「預覽版：說明」橫條＋「離開」（`features/preview-banner.tsx`）。**修改紀錄（杜杜龍 2026-12-13）**：橫條寫「預覽版：N 項修改」，點一下展開每一條修改的標題＝預覽分支比 main 多的提交標題（`preview-deploy.mjs` 用 `git log origin/main..HEAD --no-merges` 算出、存成變數 `PREVIEW_CHANGES`，`/version` 的 `preview.changes`）。所以**累積在預覽版的每一項修改都要各自一個提交、標題寫成杜杜龍看得懂的中文**。之後換了新的預覽版，這支手機會自動跟上（不用再開一次網址）。
   - 原理（`apps/launch/src/preview.ts`）：同一個 Worker 的部署裡多放一個「預覽版本」、流量 0%（一般人永遠用不到、排程也不會跑到它）；帶 cookie `hg_preview=<版本編號>` 的請求，由 Cloudflare 區域 hglobal1985.com 的請求標頭規則（`http_request_late_transform`，ref `learn_preview_version`）加上 `Cloudflare-Workers-Version-Overrides`，改由預覽版本處理。**網址一樣，所以登入、會員中心、資料庫、圖片全部和正式站共用，不用動中央**（中央只允許 learn.hglobal1985.com 這個網域，另開網域會登不進去）。
   - 指令：在自己的分支提交後 `CLOUDFLARE_API_TOKEN=dummy npm run preview -w @learn/launch -- --note "這次要給杜杜龍看什麼"`（`scripts/preview-deploy.mjs`）：打包 → 套用 migration → 上傳新版本（不上線）→ 部署成「正式版 100%＋預覽版 0%」→ 把預覽版記進 KV `learn:preview`。不檢查是不是 main（預覽本來就是還沒合併的東西），但要先提交。
   - **同一時間只有一個預覽版**，後上傳的蓋掉前一個。正式部署（`npm run deploy`）會讓預覽版自動消失並清空紀錄（預覽模式的手機自動回到正式版）；正式部署一律帶 `PREVIEW:0`（`keep_vars` 會沿用上一版的變數，預覽版的 `PREVIEW:1` 不可以帶進正式版）。
@@ -138,3 +138,4 @@
   - 確定全面開放、不會再反悔後：把判斷拿掉、從 `FEATURE_FLAGS` 刪除（資料表 `feature_flags`（migration 0239）的那一列留著無害）。
   - 網址：`GET /feature-flags`（任何人，回自己開著的功能）、`GET /admin/feature-flags`、`PUT /admin/feature-flags/:key {mode}`（只有超級管理員，稽核 `feature.flag`）、`GET /admin/preview-info`。
 - **什麼時候用哪一個**（見 CLAUDE.md「預覽版優先」）：畫面與功能設計的修改 → 先上預覽版給杜杜龍看；杜杜龍說可以 → 合併、正式部署。改動大、想上線後先自己用幾天 → 正式上線但用功能開關先「只有我」。
+- 預覽版修改紀錄太長（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡捲動（`preview-banner.tsx`）。

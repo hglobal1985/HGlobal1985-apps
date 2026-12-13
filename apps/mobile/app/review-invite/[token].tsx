@@ -53,7 +53,7 @@ export default function ReviewInviteScreen() {
         </AppText>
         <AppText variant="title">{d.courseTitle}</AppText>
         <AppText variant="callout" tone="muted">
-          接受後，你可以審核這門課的付費報名（核對繳費、開通或退回）。
+          接受後，你可以審核這門課的報名（通過開通或退回）。
         </AppText>
       </Card>
       {error ? <NoticeBox tone="danger" text={error} /> : null}

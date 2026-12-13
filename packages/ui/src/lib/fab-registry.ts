@@ -112,3 +112,48 @@ export function useFloatJump(): FloatJump | null {
   );
   return jumps[jumps.length - 1] ?? null;
 }
+
+/**
+ * 「回到頁首／往下」浮動鈕組的登記處（杜杜龍 2026-12-13 永久：上下箭頭固定在右下角，＋往上移到它的正上方，全站一致）。
+ * ScrollTopButton 掛上時登記自己的外框與按鈕顆數；＋按鈕（AddMaterialFab）看到這一頁有浮動鈕組就往上移，沒有就留在右下角。
+ */
+const floats = new Map<RefObject<FabNode | null>, number>();
+let floatVer = 0;
+const floatListeners = new Set<() => void>();
+const floatBump = () => {
+  floatVer++;
+  floatListeners.forEach((l) => l());
+};
+/** 浮動鈕組呼叫：登記外框與目前顯示幾顆（例如上下鈕＋留言鈕＝2）；顆數變了會重新登記。 */
+export function useRegisterFloat(ref: RefObject<FabNode | null>, count: number): void {
+  useEffect(() => {
+    floats.set(ref, count);
+    floatBump();
+    return () => {
+      floats.delete(ref);
+      floatBump();
+    };
+  }, [ref, count]);
+}
+/** 浮動鈕組有掛上、拿掉或顆數改變時會變的數字。 */
+export function useFloatVersion(): number {
+  return useSyncExternalStore(
+    (l) => {
+      floatListeners.add(l);
+      return () => floatListeners.delete(l);
+    },
+    () => floatVer,
+    () => floatVer,
+  );
+}
+/** 目前畫面上看得到的浮動鈕組外框（網頁）；App 沒有外框可以量，回傳顆數；沒有就回 null。 */
+export function visibleFloat(): DOMRect | number | null {
+  if (Platform.OS !== "web") return floats.size ? Math.max(...floats.values()) : null;
+  for (const r of floats.keys()) {
+    const el = r.current as unknown as HTMLElement | null;
+    if (!el || typeof el.getBoundingClientRect !== "function" || !el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width && box.height) return box;
+  }
+  return null;
+}

@@ -7,7 +7,7 @@
  *   只有中央的超級管理員本人能寫，而且要等一次性搬家做完（搬家時已經把教材上的職稱一起帶過去）；其他人存教材時先跳過，等超級管理員下次整批同步。
  *   不再寫本地 sharer_defaults。
  */
-import type { Ctx } from "./base.ts";
+import { ranks, type Ctx } from "./base.ts";
 import { parseExtraSharers } from "./library.ts";
 import { nameKey, rememberPerson, sharerDefaultsOf } from "./sharers.ts";
 import { peopleMigration, personBody } from "./people-registry.ts";
@@ -124,4 +124,110 @@ export async function syncSharerTitles(ctx: Ctx, names?: string[]): Promise<Titl
     }
   }
   return res;
+}
+
+/**
+ * 教材「上台者」框直接改這個人的職稱（杜杜龍 2026-12-13：職稱存到這個人的資料，改一次全站他上台的教材一起變）。
+ * - 「取代」不是合併：畫面上就是他的完整職稱清單（可刪）。只有中央的超級管理員能寫（用他自己的登入）。
+ * - 已綁定會員：寫中央 job_title（自己走 /v1/me/profile、別人走協助窗口）；非會員：寫中央人名簿（還沒有就新增）。
+ * - 寫成功後，把全站教材上這個名字手動填的職稱清空（第 1 位與其他上台者都清），讓前台一律顯示他資料上的職稱，
+ *   也避免每日彙整（只加不刪）把剛刪掉的職稱又補回去。
+ */
+export async function setSharerProfileTitle(ctx: Ctx, name: string, raw: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const n = name.trim().slice(0, 60);
+  const s = ctx.session;
+  const writer = s && s.kind === "central" && s.roles.includes("super_admin") ? s : null;
+  if (!n) return { ok: false, status: 400, message: "請先填上台者姓名" };
+  if (!writer) return { ok: false, status: 403, message: "只有超級管理員可以修改上台者的職稱" };
+  const list = [...new Set(splitTitles(raw).map((t) => t.slice(0, 50)))].slice(0, MAX_TITLES);
+  if (list.length >= 2 && list.every((t) => [...t].length === 1)) return { ok: false, status: 422, message: "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入" };
+  const k = nameKey(n);
+  const link = await ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>();
+  try {
+    if (link?.member_sub) {
+      const sub = link.member_sub;
+      if (sub === writer.sub) {
+        const w = await centralWriteField(writer.token, "job_title", list.join("、"));
+        if (!w.ok) return { ok: false, status: 502, message: w.message };
+      } else {
+        const w = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`, { method: "PUT", body: JSON.stringify({ job_title: list }) });
+        if (w.status !== 200) return { ok: false, status: w.status === 403 ? 403 : 502, message: `會員中心不接受這次修改（${w.status}）` };
+      }
+      forgetMember(sub);
+    } else {
+      if (!(await peopleMigration(ctx))) return { ok: false, status: 409, message: "非會員人名簿還沒搬家完成，暫時不能修改" };
+      const d = (await sharerDefaultsOf(ctx.db, ctx.env, [n], true)).get(k);
+      const r = d?.personId
+        ? await peopleCall(writer.token, `/${encodeURIComponent(d.personId)}`, { method: "PUT", body: JSON.stringify({ job_title: list }) })
+        : await peopleCall(writer.token, "", { method: "POST", body: JSON.stringify(personBody(n, d, { titles: list })) });
+      if (r.status < 200 || r.status >= 300) return { ok: false, status: 502, message: `會員中心不接受這次修改（${r.status}）` };
+      const id = d?.personId ?? (typeof r.body?.person_id === "string" ? r.body.person_id : typeof (r.body?.person as { person_id?: unknown } | undefined)?.person_id === "string" ? (r.body!.person as { person_id: string }).person_id : null);
+      if (id) await rememberPerson(ctx.db, n, id).run();
+    }
+  } catch (e) {
+    return { ok: false, status: 502, message: (e as Error).message || "會員中心暫時連不上" };
+  }
+  // 清掉全站教材上這個名字手動填的職稱。
+  const stmts = [ctx.db.prepare("UPDATE lessons SET sharer_title = '' WHERE sharer_title <> '' AND lower(replace(sharer, ' ', '')) = ?").bind(k)];
+  const rows = (await ctx.db.prepare("SELECT id, extra_sharers FROM lessons WHERE extra_sharers NOT IN ('', '[]') AND instr(extra_sharers, ?) > 0").bind(n).all<{ id: string; extra_sharers: string }>()).results;
+  for (const r of rows) {
+    const xs = parseExtraSharers(r.extra_sharers);
+    if (!xs.some((x) => nameKey(x.name) === k && x.title)) continue;
+    stmts.push(ctx.db.prepare("UPDATE lessons SET extra_sharers = ? WHERE id = ?").bind(JSON.stringify(xs.map((x) => (nameKey(x.name) === k ? { ...x, title: "" } : x))), r.id));
+  }
+  for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
+  return { ok: true };
+}
+
+/**
+ * 上台者框勾「同步更新獎銜」（杜杜龍 2026-12-13）：把這堂選的獎銜寫進這個人的資料，當作他最新的獎銜。
+ * - 已綁定會員：寫會員中心 rank（協助窗口代改；不能改自己的）；非會員：寫人名簿 rank（還沒有就新增）。
+ * - 比他資料上目前的獎銜低＝不寫入、回 409 說明原因（獎銜只能往上改）。一樣就不用寫。只有超級管理員。
+ */
+export async function setSharerProfileRank(ctx: Ctx, name: string, code: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const n = name.trim().slice(0, 60);
+  const s = ctx.session;
+  const writer = s && s.kind === "central" && s.roles.includes("super_admin") ? s : null;
+  if (!n) return { ok: false, status: 400, message: "請先填上台者姓名" };
+  if (!writer) return { ok: false, status: 403, message: "只有超級管理員可以更新上台者的獎銜" };
+  const rankMap = await ranks(ctx.db);
+  const next = rankMap.get(code);
+  if (!next || code === "none") return { ok: false, status: 422, message: "請選一個獎銜" };
+  const orderOf = (c: string, label = "") => rankMap.get(c)?.order ?? [...rankMap.values()].find((r) => label && (r.name === label || r.code === label))?.order ?? null;
+  const tooLow = (curCode: string, curLabel: string) => {
+    const cur = orderOf(curCode, curLabel);
+    return cur != null && next.order < cur ? `「${n}」資料上目前的獎銜是「${rankMap.get(curCode)?.name || curLabel || curCode}」，比你選的「${next.name}」高，獎銜不能往下改，所以沒有寫入` : null;
+  };
+  const k = nameKey(n);
+  const link = await ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>();
+  try {
+    if (link?.member_sub) {
+      const sub = link.member_sub;
+      if (sub === writer.sub) return { ok: false, status: 403, message: "不能在這裡改自己的獎銜，請到會員中心申請" };
+      const r = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`);
+      if (r.status !== 200 || !r.body) return { ok: false, status: r.status === 403 ? 403 : 502, message: `讀不到「${n}」的會員資料（${r.status}）` };
+      const m = toAssistMember(r.body);
+      if (m?.rank === code) return { ok: true };
+      const low = tooLow(m?.rank ?? "", m?.rankLabel ?? "");
+      if (low) return { ok: false, status: 409, message: low };
+      const w = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`, { method: "PUT", body: JSON.stringify({ rank: code }) });
+      if (w.status !== 200) return { ok: false, status: w.status === 403 ? 403 : 502, message: `會員中心不接受這次修改（${w.status}）` };
+      forgetMember(sub);
+    } else {
+      if (!(await peopleMigration(ctx))) return { ok: false, status: 409, message: "非會員人名簿還沒搬家完成，暫時不能修改" };
+      const d = (await sharerDefaultsOf(ctx.db, ctx.env, [n], true)).get(k);
+      if (d?.rank === code) return { ok: true };
+      const low = tooLow(d?.rank ?? "", d?.rankLabel ?? "");
+      if (low) return { ok: false, status: 409, message: low };
+      const r = d?.personId
+        ? await peopleCall(writer.token, `/${encodeURIComponent(d.personId)}`, { method: "PUT", body: JSON.stringify({ rank: code }) })
+        : await peopleCall(writer.token, "", { method: "POST", body: JSON.stringify(personBody(n, { ...d, rank: code })) });
+      if (r.status < 200 || r.status >= 300) return { ok: false, status: 502, message: `會員中心不接受這次修改（${r.status}）` };
+      const id = d?.personId ?? (typeof r.body?.person_id === "string" ? r.body.person_id : typeof (r.body?.person as { person_id?: unknown } | undefined)?.person_id === "string" ? (r.body!.person as { person_id: string }).person_id : null);
+      if (id) await rememberPerson(ctx.db, n, id).run();
+    }
+  } catch (e) {
+    return { ok: false, status: 502, message: (e as Error).message || "會員中心暫時連不上" };
+  }
+  return { ok: true };
 }

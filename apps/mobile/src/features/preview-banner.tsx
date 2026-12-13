@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useTheme } from "@/theme/theme";
@@ -9,14 +9,18 @@ import { AppText, Icon } from "@/ui";
 /**
  * 預覽版橫條（杜杜龍 2026-12-13，原理見 apps/launch/src/preview.ts）：
  * 正在看預覽版時，全站最上方一條橘色橫條「預覽版：這次要看什麼」＋「離開」；正式版完全不出現。
+ * 修改紀錄（杜杜龍 2026-12-13）：橫條寫「預覽版：N 項修改」，點一下往下展開每一條修改的標題（＝這個預覽分支比正式版多的提交標題，舊的在前），再點一下收起。
+ * 修改紀錄很多時（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡上下捲動（滑鼠滾輪、手指都可）。
  * 只在網頁版有預覽版（同一個網址、靠 cookie 切換）；離開＝打開 /preview/off。
  */
 export function PreviewBanner() {
   const { c } = useTheme();
-  const [info, setInfo] = useState<{ branch: string; note: string } | null>(null);
+  const [info, setInfo] = useState<{ branch: string; note: string; changes?: string[] } | null>(null);
+  const [open, setOpen] = useState(false);
+  const { height } = useWindowDimensions();
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    api<{ preview?: { branch: string; note: string } | null }>("GET", "/version")
+    api<{ preview?: { branch: string; note: string; changes?: string[] } | null }>("GET", "/version")
       .then((r) => setInfo(r.preview ?? null))
       .catch(() => undefined);
   }, []);
@@ -25,20 +29,41 @@ export function PreviewBanner() {
     if (await confirmSheet({ title: "離開預覽版", message: "回到正式版（一般使用者看到的畫面）。之後要再看預覽版，打開 learn.hglobal1985.com/preview 即可。", confirmLabel: "回到正式版" }))
       globalThis.location?.assign("/preview/off");
   };
+  const changes = info.changes ?? [];
+  const title = changes.length ? `預覽版：${changes.length} 項修改` : `預覽版${info.note && info.note !== "-" ? `：${info.note}` : ""}`;
   return (
-    <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: c.warningSoft, borderBottomColor: c.warning }]}>
-      <Icon name="flask-outline" size={20} color={c.warning} />
-      <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>
-        預覽版{info.note && info.note !== "-" ? `：${info.note}` : ""}
-      </AppText>
-      <Pressable accessibilityRole="button" accessibilityLabel="離開預覽版" onPress={() => void leave()} style={[styles.endBtn, { backgroundColor: c.warning }]}>
-        <AppText style={{ color: "#fff", fontWeight: "800" }}>離開</AppText>
-      </Pressable>
+    <View style={[styles.wrap, { backgroundColor: c.warningSoft, borderBottomColor: c.warning }]}>
+      <View accessibilityRole="alert" style={styles.banner}>
+        <Pressable accessibilityRole="button" accessibilityLabel={open ? "收起修改紀錄" : "看修改紀錄"} accessibilityState={{ expanded: open }} disabled={!changes.length} onPress={() => setOpen((v) => !v)} style={styles.head}>
+          <Icon name="flask-outline" size={20} color={c.warning} />
+          <AppText style={{ flexShrink: 1, fontWeight: "700" }} numberOfLines={1}>
+            {title}
+          </AppText>
+          {changes.length ? <Icon name={open ? "chevron-up" : "chevron-down"} size={20} color={c.warning} /> : null}
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="離開預覽版" onPress={() => void leave()} style={[styles.endBtn, { backgroundColor: c.warning }]}>
+          <AppText style={{ color: "#fff", fontWeight: "800" }}>離開</AppText>
+        </Pressable>
+      </View>
+      {open ? (
+        <ScrollView style={{ maxHeight: Math.max(160, Math.round(height * 0.6)) }} contentContainerStyle={styles.list}>
+          {changes.map((t, i) => (
+            <View key={i} style={styles.row}>
+              <AppText style={{ fontWeight: "800", color: c.warning, minWidth: 22 }}>{`${i + 1}.`}</AppText>
+              <AppText style={{ flex: 1 }}>{t}</AppText>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: 2 },
+  wrap: { borderBottomWidth: 2 },
+  banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  head: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm },
+  list: { paddingHorizontal: space.md, paddingBottom: space.sm, gap: 6 },
+  row: { flexDirection: "row", gap: 6 },
   endBtn: { minHeight: 40, paddingHorizontal: space.md, borderRadius: 20, justifyContent: "center" },
 });

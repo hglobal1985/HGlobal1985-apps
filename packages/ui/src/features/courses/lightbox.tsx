@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, resolveUrl, type CoverMediaItem } from "@/api/client";
 import { downloadImage, shareImage } from "@/lib/share";
 import { LightboxGrid } from "./lightbox-grid";
-import { loadAlbumPos, saveAlbumPos } from "@/lib/album-memory";
+import { albumDirect, loadAlbumPos, saveAlbumPos } from "@/lib/album-memory";
 import { space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
 import { confirmDanger } from "@/features/confirm";
@@ -89,6 +89,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   // 相簿專區入口：記住上次位置（杜杜龍 2026-11-25）。上次停在單張看圖＝直接開回那張照片；停在資料夾檢視＝開到那個資料夾。
   const [restore] = useState(() => (library ? loadAlbumPos() : null));
   const photoRestore = !!restore && restore.mode === "photo" && !!restore.folder && !!restore.photo;
+  // 從別的頁面直接打開某一張（杜杜龍 2026-12-13：「認識他」頁點頭像看那張的原始大圖）：按 ✕／返回＝回到原本那一頁，不是退回資料夾。
+  const [directPhoto] = useState(() => photoRestore && albumDirect() === `photo:${restore!.photo}`);
   const [libOpen, setLibOpen] = useState(library && !photoRestore && !!LightboxLibrary); // 「相簿」資料夾檢視（杜杜龍 2026-11-25）
   const [over, setOver] = useState<{ title: string; items: LightboxItem[]; folder: LibraryPick["folder"] } | null>(null); // 從相簿選了資料夾：整個看圖換成這個資料夾的照片
   const photoSaved = useRef(!photoRestore); // 單張位置還原完成前不記，免得蓋掉上次的位置
@@ -110,7 +112,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       alive = false;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  closeNow.current = () => (grid ? setGrid(false) : over && !libOpen ? setLibOpen(true) : onClose());
+  closeNow.current = () => (grid ? setGrid(false) : over && !libOpen && !directPhoto ? setLibOpen(true) : onClose());
   // 全螢幕被系統收起（例如管理員按「上傳照片」開檔案選擇視窗）：下一次點一下畫面就自動再進全螢幕，停留在相簿裡操作（杜杜龍 2026-11-25）。
   useEffect(() => {
     if (inline || Platform.OS !== "web" || typeof document === "undefined") return;

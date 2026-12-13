@@ -19,7 +19,7 @@ import { EditSheet } from "./edit-sheet";
  */
 const METHOD: Record<RosterRow["method"], { label: string; tone: "neutral" | "accent" | "warning" }> = {
   free: { label: "免費報名", tone: "neutral" },
-  paid: { label: "付費報名", tone: "neutral" },
+  paid: { label: "審核報名", tone: "neutral" },
   invite: { label: "邀請碼", tone: "accent" },
   invite_request: { label: "無邀請碼申請", tone: "warning" },
   batch: { label: "系列批次加入", tone: "accent" },
@@ -54,10 +54,9 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
     }
   };
   const remove = async (r: RosterRow) => {
-    const paid = r.method === "paid" && r.status === "opened";
     const ok = await confirmSheet({
       title: "移除報名資格",
-      message: `要移除「${r.name}」的報名資格嗎？對方會收到通知，課程章節會重新鎖住。${paid ? "這位已繳費，移除後金額不會自動退款，請另外與對方聯絡。" : ""}`,
+      message: `要移除「${r.name}」的報名資格嗎？對方會收到通知，課程章節會重新鎖住。`,
       confirmLabel: "確定移除",
       cancelLabel: "先不要",
       danger: true, typeOk: true,
@@ -125,7 +124,7 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
           </AppText>
           {r.status !== "rejected" ? (
             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm, flexWrap: "wrap" }}>
-              {/* 待審核的直接在名單裡審核（杜杜龍 2026-12-06）：開啟這筆報名的審核畫面（確認繳費、VIP、退回、暫緩） */}
+              {/* 待審核的直接在名單裡審核（杜杜龍 2026-12-06）：開啟這筆報名的審核畫面（通過、退回、暫緩） */}
               {r.status === "pending" ? <Button label="審核" icon="checkmark-circle" onPress={() => (onClose(), afterSheetClose(() => router.push(`/admin/orders/${r.orderId}` as never)))} /> : null}
               <Button variant="cancel" label="移除資格" icon="person-remove-outline" onPress={() => remove(r)} />
             </View>

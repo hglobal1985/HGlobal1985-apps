@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type AssistGroup, type AssistGroupsPage, type AssistGroupType, type AssistHelper, type AssistScope, type AssistScopeType } from "@/api/client";
 import { SCOPE_LABEL, scopeText } from "@/features/assist/assist-parts";
@@ -27,7 +28,9 @@ const groupName = (t: AssistScopeType, v: string) => (t === "center" ? centerTit
  */
 export default function AssistAdminScreen() {
   const { member } = useSession();
-  const [tab, setTab] = useState<"helpers" | "groups">("helpers");
+  // ?tab=groups：從「設定 › 審核人員」的「整理不同寫法」直接打開群組分頁（杜杜龍 2026-12-13）。
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<"helpers" | "groups">(params.tab === "groups" ? "groups" : "helpers");
   const [helpers, setHelpers] = useState<AssistHelper[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ person: Person; scopes: AssistScope[] } | null>(null);

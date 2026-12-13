@@ -57,14 +57,8 @@ test("即時縮圖設定：壞資料退回預設、數值夾在合法範圍、�
   assert.equal(t.rotate, 0);
 });
 
-test("人物封面照輪播秒數（杜杜龍 2026-12-08）：預設隨機 1.5～3 秒、0.5 秒一格、最長 0＝不輪播、最短不超過最長；大頭照小縮圖固定 160 正方形、以人臉為中心", async () => {
-  const range = (raw: unknown) => { const a = normalizeApp(raw); return [a.personPhotoMinSec, a.personPhotoMaxSec]; };
-  assert.deepEqual(range(undefined), [1.5, 3]);
-  assert.deepEqual(range({ personPhotoMinSec: 2.26, personPhotoMaxSec: 4.7 }), [2.5, 4.5], "0.5 秒一格");
-  assert.deepEqual(range({ personPhotoMinSec: 5, personPhotoMaxSec: 2 }), [2, 2], "最短不超過最長");
-  assert.deepEqual(range({ personPhotoMinSec: 0, personPhotoMaxSec: 99 }), [0.5, 30], "有輪播時最短至少 0.5 秒");
-  assert.deepEqual(range({ personPhotoMinSec: 1, personPhotoMaxSec: 0 }), [0, 0], "最長 0＝不輪播");
-  assert.deepEqual(range({ personPhotoMinSec: "x", personPhotoMaxSec: null }), [1.5, 3]);
+test("人物封面照輪播固定 1 秒（杜杜龍 2026-12-13，取消秒數設定）；大頭照小縮圖固定 160 正方形、以人臉為中心", async () => {
+  assert.equal("personPhotoMinSec" in normalizeApp({ personPhotoMinSec: 2, personPhotoMaxSec: 4 }), false, "2026-12-13 起固定 1 秒，舊的秒數設定不再保留");
   const { avatarTransform, thumbTransform } = await import("../src/api-core.ts");
   const { THUMB_AVATAR_WIDTH } = await import("../src/contract.ts");
   const t = { ...DEFAULT_APP_SETTINGS.thumb, height: 0.56, fit: "scale-down" as const };

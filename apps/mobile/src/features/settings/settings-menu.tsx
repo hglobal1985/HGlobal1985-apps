@@ -32,7 +32,7 @@ export function SettingsMenu({ groups }: { groups: SettingsGroup[] }) {
           <View pointerEvents="none" style={styles.searchIcon}>
             <Icon name="search" size={20} color={c.textMuted} />
           </View>
-          <SuggestField value={q} onChange={setQ} onFocusChange={() => undefined} accessibilityLabel="找功能" placeholder="找功能，例如：縮圖、對帳" inputStyle={{ paddingLeft: 42, paddingRight: 44, borderColor: c.accent, borderWidth: 2 }} />
+          <SuggestField value={q} onChange={setQ} onFocusChange={() => undefined} accessibilityLabel="找功能" placeholder="找功能，例如：縮圖、審核" inputStyle={{ paddingLeft: 42, paddingRight: 44, borderColor: c.accent, borderWidth: 2 }} />
           {searching ? (
             <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋文字" hitSlop={8} onPress={() => setQ("")} style={styles.clear}>
               <Icon name="close-circle" size={22} color={c.textMuted} />
@@ -49,7 +49,7 @@ export function SettingsMenu({ groups }: { groups: SettingsGroup[] }) {
               ))}
             </Card>
           ) : (
-            <AppText tone="muted">換個說法試試，例如「縮圖」「對帳」「徽章」。</AppText>
+            <AppText tone="muted">換個說法試試，例如「縮圖」「審核」「徽章」。</AppText>
           )}
         </Section>
       ) : (

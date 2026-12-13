@@ -1,34 +1,37 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useLayoutEffect, useRef, useState, type ElementRef, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
-import { useFabVersion, useFloatJumps, visibleFab, type FloatJump } from "@/lib/fab-registry";
+import { useFloatJumps, useRegisterFloat, type FloatJump } from "@/lib/fab-registry";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 
 const SIZE = 48;
 /** 沒有滑動多久後變半透明（杜杜龍 2026-12-10：2 秒），以及半透明的程度。 */
 const IDLE_MS = 2000;
-const IDLE_OPACITY = 0.15; // 杜杜龍 2026-12-10 由 35% 改 15%
+const IDLE_OPACITY = 0; // 杜杜龍 2026-12-13：完全隱藏（取代 2026-12-10 的 15% 半透明），隱藏時也按不到，不擋下面的按鈕
 /** 頁面滑動時通知浮動鈕「醒來」（useScrollTop 的 onScroll 呼叫；不經過 React 重畫，滑動不會變慢）。 */
 const wakers = new Set<() => void>();
 function wakeFloats() {
   wakers.forEach((w) => w());
 }
-/** 右下角＋按鈕的大小與位置（features/course-edit/add-material-fab.tsx：直徑 60、離右下各 space.lg）。 */
+/** 右下角＋按鈕的大小與位置（features/course-edit/add-material-fab.tsx：直徑 60、離右下各 space.lg）；這組鈕和＋對齊同一條中線、放在＋原本的位置。 */
 const FAB = 60;
 const ALONE = space.lg + (FAB - SIZE) / 2;
+/** 浮動鈕的大小、鈕與鈕的間距（＋往上移時用來算高度）。 */
+export const FLOAT_SIZE = SIZE;
+export const FLOAT_GAP = space.md;
+export const FLOAT_INSET = ALONE;
 
 /**
  * 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10）：頁面往下捲一段後出現在右下角，按一下捲回最上面（封面）。
- * 有＋按鈕＝疊在＋的正上方（＋的位置不動）；沒有＋（沒有權限看到）＝放在＋原本的位置。
- * 2 秒沒有滑動、也沒有按，整組（含「留言」鈕）變半透明，滑動或按到就立刻恢復（杜杜龍 2026-12-10）。
+ * 位置固定在右下角（杜杜龍 2026-12-13 永久，取代 2026-12-10「疊在＋上方」）：有＋按鈕時，＋自己往上移到這組鈕的正上方
+ * （features/course-edit/add-material-fab.tsx 讀 lib/fab-registry 的 visibleFloat），全站一致。
+ * 2 秒沒有滑動、也沒有按，整組（含「留言」鈕）完全隱藏、點不到（杜杜龍 2026-12-13，取代半透明），一滑動就立刻出現。
  * 由 Screen（ui/screen.tsx）自動放，每一頁不用自己加；不用 Screen、自己做捲動的頁面用下面的 useScrollTop()。
  */
 export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; /** 杜杜龍 2026-12-10：同一顆鈕，捲到上面時自動變成「往下」（到頁尾），往下捲後變回「回到頁首」。 */ dir?: "up" | "down" }) {
   const { c } = useTheme();
   const ref = useRef<ElementRef<typeof View>>(null);
-  const fabs = useFabVersion();
-  const [pos, setPos] = useState({ right: ALONE, bottom: ALONE });
   const fade = useRef(new Animated.Value(0)).current;
   const jumps = useFloatJumps();
   const [jump, setJump] = useState<FloatJump | null>(null);
@@ -41,22 +44,25 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
   useEffect(() => {
     Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
   }, [fade]);
-  // 杜杜龍 2026-12-10：2 秒沒滑動也沒按就變半透明（不擋內容），一滑動或按下立刻恢復。
+  // 杜杜龍 2026-12-13：2 秒沒滑動也沒按就完全隱藏（點不到，不擋內容），一滑動立刻出現。
   const idle = useRef(new Animated.Value(1)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dimmed = useRef(false);
+  const [hidden, setHidden] = useState(false);
   useEffect(() => {
     const native = Platform.OS !== "web";
     const arm = () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         dimmed.current = true;
+        setHidden(true);
         Animated.timing(idle, { toValue: IDLE_OPACITY, duration: 300, useNativeDriver: native }).start();
       }, IDLE_MS);
     };
     const wake = () => {
       if (dimmed.current) {
         dimmed.current = false;
+        setHidden(false);
         Animated.timing(idle, { toValue: 1, duration: 120, useNativeDriver: native }).start();
       }
       arm();
@@ -68,25 +74,10 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
       if (timer.current) clearTimeout(timer.current);
     };
   }, [idle]);
-  useLayoutEffect(() => {
-    const place = () => {
-      const fab = visibleFab();
-      if (!fab) return setPos({ right: ALONE, bottom: ALONE });
-      if (fab === "some") return setPos({ right: ALONE, bottom: space.lg + FAB + space.md });
-      // 網頁：量＋按鈕實際的位置，對齊它的中線、放在它上方（＋展開選單時外框會變高，所以用底邊往上 60 當＋的頂端）。
-      const box = (ref.current as unknown as HTMLElement | null)?.parentElement?.getBoundingClientRect();
-      if (!box) return;
-      const fabTop = fab.bottom - FAB;
-      const fabMid = fab.right - FAB / 2;
-      setPos({ right: Math.round(box.right - fabMid - SIZE / 2), bottom: Math.round(box.bottom - fabTop + space.md) });
-    };
-    place();
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [fabs]);
+  // 登記自己（lib/fab-registry）：＋按鈕看到這組鈕就往上移到它的正上方（杜杜龍 2026-12-13）。
+  useRegisterFloat(ref, jump ? 2 : 1);
   return (
-    <View ref={ref} pointerEvents="box-none" style={[styles.wrap, pos]}>
+    <View ref={ref} pointerEvents={hidden ? "none" : "box-none"} style={styles.wrap}>
       <Animated.View style={{ opacity: Animated.multiply(fade, idle), gap: space.md }} onTouchStart={wakeFloats} {...(Platform.OS === "web" ? { onPointerEnter: wakeFloats } : {})}>
         {/* 同一組的跳轉鈕（例如「留言」，杜杜龍 2026-12-10）：放在上下鈕的正上方，樣式完全一樣。 */}
         {jump ? (
@@ -116,7 +107,7 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
 
 const styles = StyleSheet.create({
   // zIndex 19：在＋展開時的暗色背景（20）底下，＋選單打開時不會擋到。
-  wrap: { position: "absolute", zIndex: 19 },
+  wrap: { position: "absolute", right: ALONE, bottom: ALONE, zIndex: 19 },
   btn: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: 1, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 5 },
 });
 

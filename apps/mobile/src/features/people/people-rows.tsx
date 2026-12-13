@@ -1,5 +1,7 @@
 import { router } from "expo-router";
 import { View } from "react-native";
+import { useTheme } from "@/theme/theme";
+import { AppText } from "@/ui";
 import { CompactRow, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { successHref } from "@/features/courses/share-mark";
 import { eventDays } from "@/features/format";
@@ -22,14 +24,15 @@ import type { CourseSummary } from "@/api/client";
 const ORIGIN = "https://learn.hglobal1985.com";
 
 /** 縮圖右上角小圖示的旗標（後端 short-rules.ts 的 lessonMarkFlags，全站同一份）。 */
-export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; title: string; eventDate: string | null; minutes?: number; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isFile?: boolean; isAudio?: boolean; hostUnit?: string };
+export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; /** 課程所屬系列名稱（沒有＝空字串）。 */ series?: string; title: string; eventDate: string | null; minutes?: number; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isFile?: boolean; isAudio?: boolean; hostUnit?: string };
 export function PersonLessonRow({ l }: { l: PersonLesson }) {
   return (
     <CompactRow
+      kicker={l.series ? <SeriesCrumb series={l.series} course={l.courseTitle} /> : null}
       leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={lessonMarks(l, { hostUnit: l.hostUnit })} />}
       title={l.title}
       titleLines={2}
-      meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.courseTitle} />}
+      meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.series ? undefined : l.courseTitle} />}
       actions={
         <RowButtons>
           <RowAddToList target={{ kind: "lesson", ref: l.id, ref2: l.courseId }} title={l.title} />
@@ -86,5 +89,20 @@ export function PersonListRow({ l }: { l: PersonList }) {
       actions={<RowButtons><RowShare label={`分享清單：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${l.url}`)} /></RowButtons>}
       onPress={() => router.push(l.url as never)}
     />
+  );
+}
+
+/**
+ * 教材列第一行的「系列 › 課程」（杜杜龍 2026-12-13 從十款選 G 款）：系列名稱淡灰、課程名稱綠色粗體，強制一行；
+ * 課程名稱移到這一行後，下排只留日期。沒有系列的課程不顯示這一行，課程名稱照舊寫在日期旁邊。
+ */
+function SeriesCrumb({ series, course }: { series: string; course: string }) {
+  const { c } = useTheme();
+  return (
+    <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, marginBottom: 1 }}>
+      {series}
+      {" › "}
+      <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>{course}</AppText>
+    </AppText>
   );
 }
