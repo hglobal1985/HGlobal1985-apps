@@ -18,7 +18,7 @@ const note = (ni > 0 ? process.argv[ni + 1] : sh("git log -1 --format=%s")).repl
 
 // 這個預覽版的修改紀錄（杜杜龍 2026-12-13：橘色橫條要看得到每一條修改的標題）＝這個分支比 main 多的提交標題，舊的在前；
 // 用全形「｜」串成一個變數（PREVIEW_CHANGES），預覽版的 /version 拆回清單。
-const changes = sh("git log origin/main..HEAD --no-merges --reverse --format=%s")
+const changes = sh("git log --cherry-pick --right-only origin/main...HEAD --no-merges --reverse --format=%s")
   .split("\n")
   .map((x) => x.trim().replace(/｜/g, "|").slice(0, 80))
   .filter(Boolean)
