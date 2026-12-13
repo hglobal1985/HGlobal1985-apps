@@ -288,15 +288,15 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
 /**
  * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
  * 何時跳出（杜杜龍 2026-12-13）：上手白金＝要先打字；上手鑽石＝還沒打字時只建議「所選上手白金那位會員自己填的上手鑽石」（不是會員就不跳），打字後照一般關聯詞；
- * 會後會小組＝一點就跳，同中心的白金排最前面；系統＝一點就跳。
+ * 會後會小組＝還沒打字時只列和所選中心相同中心的白金（沒選中心或沒有同中心的就不跳），打字後同中心的排最前面；系統＝一點就跳。
  */
 function NameSug({ value, pool, label, onPick, plat = "", center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
   const typed = !!value.trim();
-  const open = pool === "after_meeting_group" || pool === "education_system" || (pool === "upline_diamond" && !!plat.trim());
+  const open = (pool === "after_meeting_group" && !!center.trim()) || pool === "education_system" || (pool === "upline_diamond" && !!plat.trim());
   const extra = pool === "upline_diamond" && !typed && plat.trim() ? `plat=${encodeURIComponent(plat.trim())}` : pool === "after_meeting_group" && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
   const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
   if ((!typed && !open) || !list.length) return null;
-  const title = pool === "upline_diamond" && !typed ? `${plat.trim()}的上手鑽石（點一下填入）` : `建議${label}（點一下填入）`;
+  const title = pool === "after_meeting_group" && !typed ? `同中心的白金（點一下填入）` : pool === "upline_diamond" && !typed ? `${plat.trim()}的上手鑽石（點一下填入）` : `建議${label}（點一下填入）`;
   return <SugChipRow title={title} items={list} onPick={onPick} />;
 }
 
