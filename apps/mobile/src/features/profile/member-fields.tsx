@@ -286,6 +286,70 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
 }
 
 /**
+ * 職稱欄位（共用模組，杜杜龍 2026-12-13：會員基本資料與教材「上台者」框一律用這一個，不可另做）：
+ * 一個框內多個職稱膠囊（✕ 移除），打字或點建議加入；建議是框正下方一列可左右滑的「＋ 建議」膠囊（D 款），
+ * 點進空白欄位先列「熱門職稱」。value／onChange 是用「、」接起來的字串。disabled＝灰色不能改（可附說明 note）。
+ */
+export function JobTitleField({ value, onChange, onFocusChange, disabled, note }: { value: string; onChange: (v: string) => void; onFocusChange?: (on: boolean) => void; disabled?: boolean; note?: string }) {
+  const { c } = useTheme();
+  const filledStyle = useFilledStyle();
+  const [jtDraft, setJtDraft] = useState("");
+  const [jtFocus, setJtFocusRaw] = useState(false);
+  const setJtFocus = (on: boolean) => (setJtFocusRaw(on), onFocusChange?.(on));
+  const jtAll = value.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
+  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
+  const setJt = (chips: string[], draft: string) => {
+    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtDraft(draft);
+    onChange([...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、"));
+  };
+  const typeJt = (t: string) => {
+    const parts = t.split(/[,，、;；\s]+/);
+    const rest = parts.pop() ?? "";
+    setJt([...jtChips, ...parts], rest.slice(0, 50));
+  };
+  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus && !disabled, true).filter((x) => !jtChips.includes(x));
+  return (
+    <>
+      <View style={disabled ? { opacity: 0.55 } : null} pointerEvents={disabled ? "none" : "auto"}>
+        <FieldBox label="職稱" grow focused={jtFocus}>
+          <View style={styles.chips}>
+            {jtChips.map((t) => (
+              <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
+                <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</Text>
+                {disabled ? null : (
+                  <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
+                    <Icon name="close" size={14} color={c.accentText} />
+                  </Pressable>
+                )}
+              </View>
+            ))}
+            <TextInput
+              value={jtDraft}
+              editable={!disabled}
+              onChangeText={typeJt}
+              onFocus={() => setJtFocus(true)}
+              onBlur={() => setTimeout(() => setJtFocus(false), 250)}
+              onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
+              blurOnSubmit={false}
+              placeholder={jtChips.length ? "" : disabled ? "（未填）" : "輸入或點選"}
+              placeholderTextColor={c.textMuted}
+              accessibilityLabel="新增職稱"
+              autoCorrect={false}
+              returnKeyType="done"
+              style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, ...(jtDraft ? filledStyle : null), outlineStyle: "none" } as never]}
+            />
+          </View>
+        </FieldBox>
+      </View>
+      {note ? <AppText variant="caption" tone="muted">{note}</AppText> : null}
+      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款＋D 款）：框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。 */}
+      {jtFocus && !disabled && jtSug.length ? <SugChipRow title={jtDraft.trim() ? "建議職稱（點一下加入）" : "熱門職稱（點一下加入）"} items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+    </>
+  );
+}
+
+/**
  * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
  * 何時跳出（杜杜龍 2026-12-13）：上手白金＝要先打字；上手鑽石＝還沒打字時只建議「所選上手白金那位會員自己填的上手鑽石」（不是會員就不跳），打字後照一般關聯詞；
  * 會後會小組＝還沒打字時只列和所選中心相同中心的白金（沒選中心或沒有同中心的就不跳），打字後同中心的排最前面；系統＝一點就跳。
@@ -400,22 +464,8 @@ export function MemberFields({
     } else onChange({ [k]: noneVal });
   };
 
-  // 職稱標籤
-  const [jtDraft, setJtDraft] = useState("");
+  // 職稱標籤（共用模組 JobTitleField；這裡只記「正在打字」讓表單往上挪）
   const [jtFocus, setJtFocus] = useState(false);
-  const jtAll = v.title.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
-  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
-  const setJt = (chips: string[], draft: string) => {
-    const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
-    setJtDraft(draft);
-    onChange({ title: [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、") });
-  };
-  const typeJt = (t: string) => {
-    const parts = t.split(/[,，、;；\s]+/);
-    const rest = parts.pop() ?? "";
-    setJt([...jtChips, ...parts], rest.slice(0, 50));
-  };
-  const jtSug = useSuggestions(jtDraft, "job_title", jtFocus, true).filter((x) => !jtChips.includes(x));
 
   // 會後會跟著上手白金
   const amgTerm = AMG_TERMS.includes(v.amg.trim()) ? v.amg.trim() : null;
@@ -514,39 +564,7 @@ export function MemberFields({
       </View>
       {stack ? nonAmwayBox : null}
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
-      <FieldBox
-        label="職稱"
-        grow
-        focused={jtFocus}
-      >
-        <View style={styles.chips}>
-          {jtChips.map((t) => (
-            <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
-              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "700", flexShrink: 1 }}>{t}</Text>
-              <Pressable onPress={() => setJt(jtChips.filter((x) => x !== t), jtDraft)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除職稱 ${t}`}>
-                <Icon name="close" size={14} color={c.accentText} />
-              </Pressable>
-            </View>
-          ))}
-          <TextInput
-            value={jtDraft}
-            onChangeText={typeJt}
-            onFocus={() => setJtFocus(true)}
-            onBlur={() => setTimeout(() => setJtFocus(false), 250)}
-            onSubmitEditing={() => setJt([...jtChips, jtDraft], "")}
-            blurOnSubmit={false}
-            placeholder={jtChips.length ? "" : "輸入或點選"}
-            placeholderTextColor={c.textMuted}
-            accessibilityLabel="新增職稱"
-            autoCorrect={false}
-            returnKeyType="done"
-            style={[type.body, { flexGrow: 1, flexBasis: 80, minWidth: 80, height: 26, paddingVertical: 0, ...(jtDraft ? filledStyle : null), outlineStyle: "none" } as never]}
-          />
-        </View>
-      </FieldBox>
-      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
-          看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
-      {jtFocus && jtSug.length ? <SugChipRow title={jtDraft.trim() ? "建議職稱（點一下加入）" : "熱門職稱（點一下加入）"} items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+      <JobTitleField value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
       {showAmway ? (
         <>
           {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}

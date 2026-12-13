@@ -18,6 +18,10 @@ test("點選上台者關連詞自動帶入獎銜職稱：用最近填過的（�
   const q = async (n: string) => (await call<{ rank: string; title: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(n)}`, token)).data;
   assert.equal((await q("王大明")).title, "資深講師");
   assert.equal((await q("林小華")).title, "主持人", "其他上台者也查得到");
-  assert.deepEqual(await q("沒這個人"), { rank: "", rankLabel: "", title: "", linked: false });
+  assert.deepEqual(await q("沒這個人"), { rank: "", rankLabel: "", title: "", linked: false, latestRank: "", profileTitle: "", avatar: null, avatars: [] });
+  // 上台者框改職稱＝改這個人的資料（杜杜龍 2026-12-13）：只有會員中心的超級管理員能改；不是就整個不存。
+  const bad = await call<{ error?: { message?: string } }>("PATCH", `/admin/lessons/${l1}`, token, { sharerProfiles: [{ name: "王大明", title: "講師" }], sharerTitle: "" });
+  assert.equal(bad.status, 403);
+  assert.equal((await q("王大明")).title, "資深講師", "沒存成功，教材上的職稱不動");
   assert.equal((await call("GET", "/admin/sharer-profile?name=x")).status, 401, "沒登入不能查");
 });

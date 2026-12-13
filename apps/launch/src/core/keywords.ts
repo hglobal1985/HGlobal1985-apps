@@ -284,13 +284,22 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
     .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; sharerProfiles?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
     .bind(id)
     .first<{ course_id: string; kind: string; is_speaker: number; is_summary: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; sharer: string; extra_sharers: string }>();
   if (!cur) return fail(404, "not_found", "找不到這個章節");
+  // 上台者框裡改的職稱＝直接改這個人的資料（杜杜龍 2026-12-13，core/title-sync.ts setSharerProfileTitle）；先寫，失敗就整個不存。
+  if (Array.isArray(body.sharerProfiles)) {
+    const { setSharerProfileTitle } = await import("./title-sync.ts");
+    for (const x of (body.sharerProfiles as { name?: unknown; title?: unknown }[]).slice(0, 20)) {
+      if (typeof x?.name !== "string" || typeof x?.title !== "string") continue;
+      const r = await setSharerProfileTitle(ctx, x.name, x.title);
+      if (!r.ok) return fail(r.status, "sharer_title_failed", `「${x.name.trim()}」的職稱沒有存成功：${r.message}`);
+    }
+  }
   const sets: [string, unknown][] = [];
   // 主講人：同一門課只能有一堂；勾新的這堂時，原本那堂自動取消（轉移）。教材不能當主講人。
   const clearSpeaker: D1PreparedStatement[] = [];

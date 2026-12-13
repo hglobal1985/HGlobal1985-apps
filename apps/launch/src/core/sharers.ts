@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -164,11 +164,18 @@ async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sou
  * 沒填過、但名字已綁定會員的，改用中央會員資料的獎銜與頭銜（只回傳給畫面，這裡不寫資料庫；要不要存由管理者按儲存決定）。
  * rank＝已填過的獎銜代碼；rankLabel＝中央的獎銜名稱（畫面用名稱對回下拉選項）。都沒有＝空字串。
  */
-export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string; /** 已綁定會員：職稱欄鎖住、title＝會員資料的全部職稱（杜杜龍 2026-12-10）。 */ linked: boolean }> {
+export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string; /** 已綁定會員：職稱欄鎖住、title＝會員資料的全部職稱（杜杜龍 2026-12-10）。 */ linked: boolean; /** 他資料上目前最新的獎銜名稱（會員＝中央、非會員＝人名簿；杜杜龍 2026-12-13：教材獎銜和它不同時旁邊顯示）。 */ latestRank: string; /** 他資料上的全部職稱（「、」接起來；上台者框的職稱欄直接改它）。 */ profileTitle: string; /** 頭像：人物照，沒有才用會員大頭照。 */ avatar: string | null; /** 全部人物照（兩張以上輪播）。 */ avatars: string[] }> {
   const n = name.trim();
-  if (!n) return { rank: "", rankLabel: "", title: "", linked: false };
-  const member = (await autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>())).get(nameKey(n));
+  if (!n) return { rank: "", rankLabel: "", title: "", linked: false, latestRank: "", profileTitle: "", avatar: null, avatars: [] };
+  const k = nameKey(n);
+  const [member, photo, link] = await Promise.all([
+    autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>()).then((m) => m.get(k)),
+    sharerPhotos(db, [k]).then((m) => m.get(k) ?? null).catch(() => null),
+    db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>().catch(() => null),
+  ]);
   const linked = !!member?.linked;
+  const memberAvatar = !photo && link?.member_sub ? await lookupAvatar(env.CENTRAL_SERVICE_SECRET, link.member_sub).catch(() => "") : "";
+  const extra = { latestRank: member?.rankName ?? "", profileTitle: member?.title ?? "", avatar: photo?.url ?? (memberAvatar || null), avatars: photo?.urls ?? (memberAvatar ? [memberAvatar] : []) };
   const used = await db
     .prepare(
       `SELECT rank, title FROM (
@@ -179,9 +186,9 @@ export async function sharerProfile(db: D1Database, env: Env, name: string): Pro
     )
     .bind(n)
     .first<{ rank: string; title: string }>();
-  if (linked) return { rank: used?.rank ?? "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked };
-  if (used) return { rank: used.rank ?? "", rankLabel: "", title: used.title ?? "", linked };
-  return { rank: "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked };
+  if (linked) return { rank: used?.rank ?? "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked, ...extra };
+  if (used) return { rank: used.rank ?? "", rankLabel: "", title: used.title ?? "", linked, ...extra };
+  return { rank: "", rankLabel: member?.rankName ?? "", title: member?.title ?? "", linked, ...extra };
 }
 
 /**

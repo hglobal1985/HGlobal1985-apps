@@ -125,3 +125,55 @@ export async function syncSharerTitles(ctx: Ctx, names?: string[]): Promise<Titl
   }
   return res;
 }
+
+/**
+ * 教材「上台者」框直接改這個人的職稱（杜杜龍 2026-12-13：職稱存到這個人的資料，改一次全站他上台的教材一起變）。
+ * - 「取代」不是合併：畫面上就是他的完整職稱清單（可刪）。只有中央的超級管理員能寫（用他自己的登入）。
+ * - 已綁定會員：寫中央 job_title（自己走 /v1/me/profile、別人走協助窗口）；非會員：寫中央人名簿（還沒有就新增）。
+ * - 寫成功後，把全站教材上這個名字手動填的職稱清空（第 1 位與其他上台者都清），讓前台一律顯示他資料上的職稱，
+ *   也避免每日彙整（只加不刪）把剛刪掉的職稱又補回去。
+ */
+export async function setSharerProfileTitle(ctx: Ctx, name: string, raw: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const n = name.trim().slice(0, 60);
+  const s = ctx.session;
+  const writer = s && s.kind === "central" && s.roles.includes("super_admin") ? s : null;
+  if (!n) return { ok: false, status: 400, message: "請先填上台者姓名" };
+  if (!writer) return { ok: false, status: 403, message: "只有超級管理員可以修改上台者的職稱" };
+  const list = [...new Set(splitTitles(raw).map((t) => t.slice(0, 50)))].slice(0, MAX_TITLES);
+  const k = nameKey(n);
+  const link = await ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>();
+  try {
+    if (link?.member_sub) {
+      const sub = link.member_sub;
+      if (sub === writer.sub) {
+        const w = await centralWriteField(writer.token, "job_title", list.join("、"));
+        if (!w.ok) return { ok: false, status: 502, message: w.message };
+      } else {
+        const w = await assistCall(writer.token, `members/${encodeURIComponent(sub)}/profile`, { method: "PUT", body: JSON.stringify({ job_title: list }) });
+        if (w.status !== 200) return { ok: false, status: w.status === 403 ? 403 : 502, message: `會員中心不接受這次修改（${w.status}）` };
+      }
+      forgetMember(sub);
+    } else {
+      if (!(await peopleMigration(ctx))) return { ok: false, status: 409, message: "非會員人名簿還沒搬家完成，暫時不能修改" };
+      const d = (await sharerDefaultsOf(ctx.db, ctx.env, [n], true)).get(k);
+      const r = d?.personId
+        ? await peopleCall(writer.token, `/${encodeURIComponent(d.personId)}`, { method: "PUT", body: JSON.stringify({ job_title: list }) })
+        : await peopleCall(writer.token, "", { method: "POST", body: JSON.stringify(personBody(n, d, { titles: list })) });
+      if (r.status < 200 || r.status >= 300) return { ok: false, status: 502, message: `會員中心不接受這次修改（${r.status}）` };
+      const id = d?.personId ?? (typeof r.body?.person_id === "string" ? r.body.person_id : typeof (r.body?.person as { person_id?: unknown } | undefined)?.person_id === "string" ? (r.body!.person as { person_id: string }).person_id : null);
+      if (id) await rememberPerson(ctx.db, n, id).run();
+    }
+  } catch (e) {
+    return { ok: false, status: 502, message: (e as Error).message || "會員中心暫時連不上" };
+  }
+  // 清掉全站教材上這個名字手動填的職稱。
+  const stmts = [ctx.db.prepare("UPDATE lessons SET sharer_title = '' WHERE sharer_title <> '' AND lower(replace(sharer, ' ', '')) = ?").bind(k)];
+  const rows = (await ctx.db.prepare("SELECT id, extra_sharers FROM lessons WHERE extra_sharers NOT IN ('', '[]') AND instr(extra_sharers, ?) > 0").bind(n).all<{ id: string; extra_sharers: string }>()).results;
+  for (const r of rows) {
+    const xs = parseExtraSharers(r.extra_sharers);
+    if (!xs.some((x) => nameKey(x.name) === k && x.title)) continue;
+    stmts.push(ctx.db.prepare("UPDATE lessons SET extra_sharers = ? WHERE id = ?").bind(JSON.stringify(xs.map((x) => (nameKey(x.name) === k ? { ...x, title: "" } : x))), r.id));
+  }
+  for (let i = 0; i < stmts.length; i += 80) await ctx.db.batch(stmts.slice(i, i + 80));
+  return { ok: true };
+}
