@@ -6,6 +6,7 @@ import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYP
 import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -72,10 +73,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
   // ----- 加入我的清單 -----
   ["GET", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);
-    if (s.name) await refreshOwner(ctx.db, s.sub, s.name, s.kind === "central" ? s.avatarUrl : null);
+    // 更新清單上的擁有者名字頭像、讀清單、讀可建數量：三件事同時做（杜杜龍 2026-12-13 優化讀取速度：原本一件接一件要 5 趟）。
     const q = ctx.url.searchParams;
     const it = q.get("kind") && q.get("ref") ? readItem({ kind: q.get("kind"), ref: q.get("ref") }) : undefined;
-    return { lists: await ownLists(ctx.db, s.sub, it), quota: await listQuota(ctx, s.sub) };
+    const [, lists, quota] = await Promise.all([s.name ? refreshOwner(ctx.db, s.sub, s.name, s.kind === "central" ? s.avatarUrl : null) : null, ownLists(ctx.db, s.sub, it), listQuota(ctx, s.sub)]);
+    return { lists, quota };
   })],
   ["POST", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);
@@ -248,6 +250,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         rightsOf(ctx),
         central ? centralCardInfo(central.sub, central.token).catch(() => undefined) : undefined,
         ctx.db.prepare("SELECT avatar_set_at AS at FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ at: string | null }>().catch(() => null),
+        loadPermRules(ctx.db).catch(() => undefined), // 先讀好（有 10 秒記憶），下面 memberPermOf 就不用再多一趟（杜杜龍 2026-12-13 優化讀取速度）
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
       // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只回給本人、不保存；換過大頭照就不再顯示相機小圖示。
@@ -665,8 +668,26 @@ export const myRoutes: [string, RegExp, Handler][] = [
     },
   ],
   // 「繳作業」分頁（杜杜龍 2026-11-28）：即時向繳作業系統讀、不存副本；要放在 /notifications/<id>/read 之前，避免 check 被當成通知編號。
-  ["GET", /^\/homework\/total$/, async (ctx) => ({ total: await homeworkTotal(ctx.env) })], // 公開：只有一個全站數字
-  ["GET", /^\/homework\/total$/, async (ctx) => ({ total: await homeworkTotal(ctx.env) })], // 公開：只有一個全站數字（繳作業作業總數）
+  [
+    "GET",
+    /^\/homework\/total$/,
+    async (ctx) => {
+      // 公開：只有一個全站數字（繳作業作業總數）。放在機房快取 5 分鐘（杜杜龍 2026-12-13 優化讀取速度：原本每次都要問繳作業系統，約 0.4 秒）。
+      const key = new Request(`${ctx.url.origin}/__homework_total`);
+      let cache: Cache | null = null;
+      try {
+        cache = (caches as unknown as { default: Cache }).default;
+        const hit = await cache.match(key);
+        if (hit) return new Response(hit.body, hit);
+      } catch {
+        cache = null;
+      }
+      const total = await homeworkTotal(ctx.env);
+      const res = new Response(JSON.stringify({ total }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" } });
+      if (cache && total !== null) await cache.put(key, res.clone()).catch(() => undefined);
+      return res;
+    },
+  ],
   ["GET", /^\/notifications\/homework$/, async (ctx) => loadHomeworkNotices(ctx.env, requireMember(ctx).sub)],
   [
     "POST",

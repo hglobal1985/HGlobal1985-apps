@@ -359,6 +359,24 @@ export function webSsoCheckDue(): boolean {
   return Date.now() - Number(ss()?.getItem(SSO_CHECKED) ?? 0) >= SSO_INTERVAL;
 }
 
+/**
+ * 訪客第一次開網站要做共用登入檢查時，一載入程式就先向會員中心要 nonce（杜杜龍 2026-12-13 優化讀取速度）：
+ * 原本要等畫面框架、讀本機儲存都做完才開始要，要到之後才整頁跳去會員中心，多等約半秒。拿不到就照原本的流程再要一次。
+ */
+let earlyNonce: Promise<{ nonce: string } | null> | null = null;
+function takeEarlyNonce(): Promise<{ nonce: string } | null> {
+  const p = earlyNonce ?? Promise.resolve(null);
+  earlyNonce = null; // 只用一次
+  return p;
+}
+setTimeout(() => {
+  try {
+    if (webSsoCheckDue()) earlyNonce = central<{ nonce: string }>("/v1/auth/nonce", "POST", { app_id: APP_ID }).catch(() => null);
+  } catch {
+    earlyNonce = null;
+  }
+}, 0);
+
 /** 登入失效時呼叫：下次開頁面立刻向會員中心做共用登入檢查（不等 5 分鐘）。 */
 function forgetSsoCheck() {
   try {
@@ -377,7 +395,7 @@ export async function webSsoCheck(): Promise<boolean> {
   if (Date.now() - last < SSO_INTERVAL) return false;
   ss()?.setItem(SSO_CHECKED, String(Date.now()));
   try {
-    const { nonce } = await central<{ nonce: string }>("/v1/auth/nonce", "POST", { app_id: APP_ID });
+    const { nonce } = (await takeEarlyNonce()) ?? (await central<{ nonce: string }>("/v1/auth/nonce", "POST", { app_id: APP_ID }));
     const pending: SsoPending = { nonce, state: randomHex(), created: Date.now() };
     putTemp(SSO_PENDING, JSON.stringify(pending));
     putTemp(SSO_NEXT, here());

@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
+import type { R2ObjectBody, R2Range } from "../d1.ts";
 import { LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_VIS, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView, type LockerVisibility } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
@@ -659,9 +660,21 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const key = await verifyRawUrl(ctx.env, ctx.url);
       const bucket = ctx.env.MEDIA;
       if (!key || !bucket) return new Response("Not found", { status: 404 });
-      const head = await bucket.head(key);
-      if (!head) return new Response("Not found", { status: 404 });
-      const stored = head.httpMetadata?.contentType ?? "";
+      // 只讀一次雲端儲存（杜杜龍 2026-12-13 優化讀取速度：原本先問檔案資訊再讀內容，每張圖兩趟）：有分段就直接讀那一段，檔案資訊跟著內容回來。
+      const m = /^bytes=(\d*)-(\d*)$/.exec(ctx.req.headers.get("range") ?? "");
+      const ranged = !!m && !!(m[1] || m[2]);
+      const want: R2Range | undefined = !ranged ? undefined : m![1] ? (m![2] ? { offset: Number(m![1]), length: Math.max(1, Number(m![2]) - Number(m![1]) + 1) } : { offset: Number(m![1]) }) : { suffix: Number(m![2]) };
+      let obj: R2ObjectBody | null;
+      try {
+        obj = await bucket.get(key, want ? { range: want } : undefined);
+      } catch {
+        // 分段超出檔案大小（雲端儲存會拒絕）：回 416。
+        const head = await bucket.head(key);
+        if (!head) return new Response("Not found", { status: 404 });
+        return new Response(null, { status: 416, headers: { "accept-ranges": "bytes", "content-range": `bytes */${head.size}` } });
+      }
+      if (!obj) return new Response("Not found", { status: 404 });
+      const stored = obj.httpMetadata?.contentType ?? "";
       // 只有照片、影片、聲音可以直接在頁面上顯示；其他類型（含 HTML、SVG）一律當成下載，不讓瀏覽器執行，避免有人上傳帶程式碼的檔案。
       const inline = /^(image\/(jpeg|png|webp|avif|gif)|video\/(mp4|webm|quicktime)|audio\/(mp4|mpeg|aac|x-m4a|ogg|wav))$/.test(stored);
       const dl = ctx.url.searchParams.get("dl") === "1" || !inline;
@@ -674,18 +687,15 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         "content-security-policy": "default-src 'none'; sandbox",
         ...(dl ? { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } : {}),
       };
-      const size = head.size;
-      const m = /^bytes=(\d*)-(\d*)$/.exec(ctx.req.headers.get("range") ?? "");
-      if (m && (m[1] || m[2])) {
-        const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
-        const end = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
+      const size = obj.size;
+      if (ranged) {
+        const r = (obj.range ?? want) as { offset?: number; length?: number; suffix?: number } | undefined; // 雲端儲存回報實際讀到的範圍（沒回報就用要求的範圍）
+        const start = r?.suffix !== undefined ? Math.max(0, size - r.suffix) : (r?.offset ?? 0);
+        const len = r?.suffix !== undefined ? size - start : (r?.length ?? size - start);
+        const end = Math.min(size - 1, start + len - 1);
         if (!(start <= end) || start >= size) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
-        const part = await bucket.get(key, { range: { offset: start, length: end - start + 1 } });
-        if (!part) return new Response("Not found", { status: 404 });
-        return new Response(part.body, { status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
+        return new Response(obj.body, { status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
       }
-      const obj = await bucket.get(key);
-      if (!obj) return new Response("Not found", { status: 404 });
       return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
     },
   ],

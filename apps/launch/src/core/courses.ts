@@ -159,6 +159,8 @@ export const COURSE_SELECT = `SELECT c.view_scope, c.id, c.title, c.subtitle, (S
 export async function memberCourseState(db: D1Database, sub: string | undefined) {
   const empty = { sharer: new Set<string>(), lastLearned: new Map<string, string>(), partialMinutes: new Map<string, number>(), partialLessons: new Map<string, number>(), started: new Set<string>(), startedHidden: new Set<string>(), played: new Set<string>(), hidden: new Set<string>(), enrolled: new Set<string>(), pending: new Set<string>(), pendingOrder: new Map<string, string>(), done: new Map<string, number>(), doneMinutes: new Map<string, number>() };
   if (!sub) return empty;
+  // 本人分享過的課程（sharerCourseIds）和下面的批次查詢同時送出（杜杜龍 2026-12-13 優化讀取速度：原本查完批次才查它，多一趟）。
+  const sharerP = sharerCourseIds(db, sub); // 本人分享過的課程：免報名審核直接看（杜杜龍 2026-12-06）
   const [e, p, d, st, w, last, pl] = await db.batch([
     db.prepare("SELECT course_id, hidden FROM enrollments WHERE member_sub = ?").bind(sub),
     db.prepare("SELECT i.course_id, i.order_id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.member_sub = ? AND o.status = 'pending' ORDER BY o.created_at").bind(sub),
@@ -172,7 +174,7 @@ export async function memberCourseState(db: D1Database, sub: string | undefined)
     db.prepare("SELECT DISTINCT course_id FROM lesson_watch WHERE member_sub = ?").bind(sub),
   ]);
   const keys = (rows: unknown[]) => new Set((rows as { course_id: string }[]).map((r) => r.course_id));
-  const sharer = await sharerCourseIds(db, sub); // 本人分享過的課程：免報名審核直接看（杜杜龍 2026-12-06）
+  const sharer = await sharerP;
   const pendingOrder = new Map<string, string>();
   for (const r of p.results as { course_id: string; order_id: string }[]) pendingOrder.set(r.course_id, r.order_id);
   const hidden = new Set((e.results as { course_id: string; hidden: number }[]).filter((r) => r.hidden === 1).map((r) => r.course_id));

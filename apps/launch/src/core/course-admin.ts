@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
-import { blockShareNos, lessonShareNos } from "./share-nos.ts";
+import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
 import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
@@ -408,6 +408,11 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   // 這一頁需要的資料全部同時查（2026-11-21 載入速度優化：以前一個查完才查下一個，課程頁要等 12 趟資料庫來回）。
   // 權限、可見範圍的判斷仍在查完之後才做，查到的資料不會外流。
   const brandsP = loadBrands(ctx.db); // 品牌只查一次：loadBlocks 也要用（2026-12-08 深度健康檢查，原本各查一次）
+  // 這幾項只靠課程編號就能查：一開始就送出，用到時再等（杜杜龍 2026-12-13 優化讀取速度：原本排在最後，會員開課程頁多 2～3 趟）。
+  const lessonNosP = readShareNos(ctx.db, "lesson", id);
+  const blockNosP = readShareNos(ctx.db, "block", id);
+  const ownExtrasP = extraRowsOf(ctx.db, [id]);
+  ownExtrasP.catch(() => undefined);
   const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks, singleSeries] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(id).first<CourseRow>(),
     s ? rightsOf(ctx) : Promise.resolve(null),
@@ -520,7 +525,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       srcRows.forEach((r, i) => lock.set(r.id, states[i]!));
       return lock;
     })(),
-    extraRowsOf(ctx.db, [id, ...srcIds.filter((x) => x !== id)]),
+    Promise.all([ownExtrasP, srcIds.some((x) => x !== id) ? extraRowsOf(ctx.db, srcIds.filter((x) => x !== id)) : Promise.resolve([])]).then(([a, b]) => [...a, ...b]),
   ]);
   // 教材附件：檔案的網址一律是 dl://附件編號（按下載時先檢查權限再發一次性下載連結），網址附件給原網址；鎖住的教材不給網址（只給類型，畫面照樣顯示小圖示）。
   const extrasOf = new Map<string, Attachment[]>();
@@ -547,8 +552,8 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   for (const l of lessonRows) if (l.kind === "section") blockPos.set(l.id, blockPos.size + 1);
   // 區塊也有永久編號（網址 ?b=數字；杜杜龍 2026-12-12）。
   const [shareNoOf, blockNoOf] = await Promise.all([
-    lessonShareNos(ctx.db, id, lessonRows.filter((l) => l.kind !== "section").map((l) => l.id), groupPos).catch(() => new Map<string, number>()),
-    blockShareNos(ctx.db, id, [...blockPos.keys()], blockPos).catch(() => new Map<string, number>()),
+    lessonShareNos(ctx.db, id, lessonRows.filter((l) => l.kind !== "section").map((l) => l.id), groupPos, lessonNosP).catch(() => new Map<string, number>()),
+    blockShareNos(ctx.db, id, [...blockPos.keys()], blockPos, blockNosP).catch(() => new Map<string, number>()),
   ]);
   // 區塊照片（杜杜龍 2026-11-24）：開放的課程，每個區塊帶出自己的照片（cover_media，owner_key＝區塊編號；連結區塊用來源區塊）。
   if (row.block_photos === 1 && ctx.defer) kickFilePhotos(ctx.env, ctx.defer);

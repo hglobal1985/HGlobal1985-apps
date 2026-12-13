@@ -17,10 +17,14 @@ export interface D1Database {
 export interface R2Object {
   size: number;
   httpMetadata?: { contentType?: string };
+  /** 有分段讀取時：實際讀到的範圍。 */
+  range?: R2Range;
 }
+export type R2Range = { offset: number; length?: number } | { offset?: number; length: number } | { suffix: number };
+export type R2ObjectBody = R2Object & { body: ReadableStream };
 export interface R2Bucket {
   head(key: string): Promise<R2Object | null>;
-  get(key: string, opts?: { range?: { offset: number; length: number } }): Promise<(R2Object & { body: ReadableStream }) | null>;
+  get(key: string, opts?: { range?: R2Range }): Promise<R2ObjectBody | null>;
   delete(key: string): Promise<void>;
   list(opts?: { cursor?: string; limit?: number; prefix?: string }): Promise<{ objects: { key: string; size: number; uploaded?: Date }[]; truncated: boolean; cursor?: string }>;
   put(key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
