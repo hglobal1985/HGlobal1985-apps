@@ -38,6 +38,7 @@ export default function SharersScreen() {
   const [bind, setBind] = useState<string | null>(null);
   const [photoOf, setPhotoOf] = useState<string | null>(null);
   const [mergeOf, setMergeOf] = useState<SharerRow | null>(null); // 正在手動合併的分享者
+  const [menuOf, setMenuOf] = useState<SharerRow | null>(null); // 「⋯」選單打開的分享者（C 款，杜杜龍 2026-12-13）
   const [renameOf, setRenameOf] = useState<SharerRow | null>(null); // 正在改名字的分享者 // 正在改人物封面照的分享者（名字鍵）
   const [busy, setBusy] = useState(false);
   const { c } = useTheme();
@@ -113,13 +114,6 @@ export default function SharersScreen() {
   // 文字符合的在前，讀音符合（同音字、錯一個字）的接在後面。
   const rows = nq && qSyl.length ? [...exact, ...base.filter((r) => !exact.includes(r) && soundsHit(r.sounds, qSyl))] : exact;
   const sugg = nq && qFocus ? [...new Set(byLessons.flatMap(wordsOf).filter((w) => norm(w).includes(nq) && w !== q))].slice(0, 50) : [];
-  // 手動合併鈕（杜杜龍 2026-12-13）：放在短網址那一列、分享鈕左邊，手機上動作列不會擠成兩行。
-  const mergeBtn = (r: SharerRow) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`把 ${r.name} 和另一位分享者合併`} onPress={() => setMergeOf(r)} style={({ pressed }) => [styles.mergeBtn, { borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
-      <Ionicons name="git-merge-outline" size={18} color={c.accent} />
-      <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700" }}>合併</AppText>
-    </Pressable>
-  );
   const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
   return (
@@ -169,43 +163,63 @@ export default function SharersScreen() {
         {list.loading && !list.data ? <LoadingView /> : null}
         {list.error ? <AppText tone="danger">{list.error}</AppText> : null}
         {list.data && !rows.length ? <EmptyState icon="people-outline" title={nq ? `找不到「${q.trim()}」` : filter === "bound" ? "還沒有綁定會員的分享者" : filter === "unbound" ? "全部都綁定好了" : "還沒有任何分享者"} /> : null}
-        {rows.map((r) => (
-          <Card key={r.key} style={{ gap: space.xs }}>
-            <View style={styles.head}>
-              {/* 人物封面照（杜杜龍 2026-12-07：在這頁直接修改）：點照片打開上傳／挑選／裁切。 */}
-              <Pressable accessibilityRole="button" accessibilityLabel={`修改 ${r.name} 的人物封面照`} onPress={() => setPhotoOf(r.key)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <PersonAvatar url={r.photo?.url ?? null} urls={r.photo?.urls} size={52} name={r.name} />
-                <View style={[styles.camBadge, { backgroundColor: c.accent, borderColor: c.surface }]}>
-                  <Ionicons name="camera" size={13} color="#fff" />
+        {/* 緊密清單＋「⋯」選單（杜杜龍 2026-12-13 從五款選 C）：一人一列像課程「人物」頁；所有動作收進右邊「⋯」上拉選單。
+            點照片＝改人物封面照；點其他地方或「⋯」＝打開選單。 */}
+        {rows.length ? (
+          <View style={[styles.list, { borderColor: c.border, backgroundColor: c.surface }]}>
+            {rows.map((r, i) => (
+              <Pressable key={r.key} accessibilityRole="button" accessibilityLabel={`${r.name}，${r.link ? `已綁定 ${r.link.memberName}` : "未綁定"}，打開功能選單`} onPress={() => setMenuOf(r)} style={({ pressed }) => [styles.lrow, { borderTopColor: c.border, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, opacity: pressed ? 0.7 : 1 }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`修改 ${r.name} 的人物封面照`} onPress={() => setPhotoOf(r.key)} hitSlop={4}>
+                  <PersonAvatar url={r.photo?.url ?? null} urls={r.photo?.urls} size={52} name={r.name} />
+                  <View style={[styles.camBadge, { backgroundColor: c.accent, borderColor: c.surface }]}>
+                    <Ionicons name="camera" size={13} color="#fff" />
+                  </View>
+                </Pressable>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <AppText variant="headline" numberOfLines={1}>{r.name}</AppText>
+                  <AppText variant="caption" tone="muted" numberOfLines={2}>{r.lessons ? `出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}` : "還沒有上台教材（不會出現在課程「人物」）"}</AppText>
+                  {r.upline ? <AppText variant="caption" tone="muted" numberOfLines={2}>{[r.upline.plat ? `${r.upline.plat} 位會員填他當上手白金` : "", r.upline.diam ? `${r.upline.diam} 位會員填他當上手鑽石` : ""].filter(Boolean).join("、")}</AppText> : null}
+                </View>
+                <View style={{ maxWidth: 110, flexShrink: 1 }}>
+                  {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
+                </View>
+                <View style={styles.more}>
+                  <Ionicons name="ellipsis-horizontal" size={26} color={c.accent} />
                 </View>
               </Pressable>
-              {/* 直接改名字（杜杜龍 2026-12-08）：點名字或鉛筆開改名面板；所有教材、相簿人物名稱、綁定、臨時網址一起改。 */}
-              <Pressable accessibilityRole="button" accessibilityLabel={`修改分享者 ${r.name} 的名字`} onPress={() => setRenameOf(r)} style={({ pressed }) => [styles.nameBtn, { opacity: pressed ? 0.6 : 1 }]}>
-                <AppText variant="headline" style={{ flexShrink: 1 }}>{r.name}</AppText>
-                <Ionicons name="create-outline" size={20} color={c.accent} />
-              </Pressable>
-              {r.link ? <Pill label={`✓ ${r.link.memberName || "已綁定"}`} tone="success" /> : <Pill label="未綁定" tone="warning" />}
-            </View>
-            {/* 不顯示短網址與舊網址文字（杜杜龍 2026-12-13）；分享鈕仍分享短網址。左邊放上台次數，右邊合併、分享。 */}
-            <View style={styles.urlRow}>
-              <AppText variant="caption" tone="muted" style={{ flex: 1, minWidth: 0 }}>{r.lessons ? `出現在 ${r.courses} 門課、${r.lessons} 堂${r.lastDate ? `·最近 ${r.lastDate}` : ""}` : "還沒有上台教材（不會出現在課程「人物」）"}</AppText>
-              {mergeBtn(r)}
-              {r.code ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`分享 ${r.name} 的短網址`} hitSlop={8} onPress={() => void shareLink(r.name, urlOf(r.code!))} style={({ pressed }) => [styles.shareBtn, { borderColor: c.border, opacity: pressed ? 0.6 : 1 }]}>
-                  <ShareIcon size={22} color={c.accent} />
-                </Pressable>
-              ) : null}
-            </View>
-            {/* 會員自己填的上手名字（杜杜龍 2026-12-12）：也可以綁定；沒有上台教材的不會出現在課程「人物」。 */}
-            {r.upline ? <AppText variant="caption" tone="muted">{[r.upline.plat ? `${r.upline.plat} 位會員填他當上手白金` : "", r.upline.diam ? `${r.upline.diam} 位會員填他當上手鑽石` : ""].filter(Boolean).join("、")}</AppText> : null}
-            <View style={[styles.head, { justifyContent: "flex-end" }]}>
-              <Button variant="secondary" icon="eye-outline" label="個人頁" onPress={() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`)} />
-              {r.link ? <Button variant="cancel" label="解除" onPress={() => void unlink(r)} /> : null}
-              <Button variant="secondary" icon="link-outline" label={r.link ? "更換" : "綁定會員"} onPress={() => setBind(r.name)} />
-            </View>
-          </Card>
-        ))}
+            ))}
+          </View>
+        ) : null}
       </Section>
+      {menuOf ? (
+        <BottomSheet onClose={() => setMenuOf(null)}>
+          <AppText variant="headline">{menuOf.name}</AppText>
+          <AppText variant="caption" tone="muted">{menuOf.link ? `已綁定會員：${menuOf.link.memberName || "（沒有名字）"}` : "還沒綁定會員"}</AppText>
+          <SheetScroll>
+            {(() => {
+              const r = menuOf;
+              const go = (f: () => void) => () => {
+                setMenuOf(null);
+                f();
+              };
+              const ic = (name: React.ComponentProps<typeof Ionicons>["name"], color = c.accent) => <Ionicons name={name} size={24} color={color} />;
+              return (
+                <>
+                  <SheetRow leading={ic("eye-outline")} title="個人頁" chevron={false} onPress={go(() => router.push(r.link ? `/people?sub=${encodeURIComponent(r.link.memberSub)}` : `/people?name=${encodeURIComponent(r.name)}`))} />
+                  <SheetRow leading={ic("link-outline")} title={r.link ? "更換會員" : "綁定會員"} chevron={false} onPress={go(() => setBind(r.name))} />
+                  <SheetRow leading={ic("create-outline")} title="改名字" subtitle="所有教材、人物、綁定、短網址一起改" chevron={false} onPress={go(() => setRenameOf(r))} />
+                  <SheetRow leading={ic("camera-outline")} title="人物封面照" chevron={false} onPress={go(() => setPhotoOf(r.key))} />
+                  <SheetRow leading={ic("git-merge-outline")} title="合併" subtitle="和另一位寫法不同的同一人合併" chevron={false} onPress={go(() => setMergeOf(r))} />
+                  {/* 不能用的功能保持顯示、灰色（杜杜龍 2026-12-11）。 */}
+                  <SheetRow leading={<ShareIcon size={24} color={c.accent} />} title="分享短網址" subtitle={r.code ? undefined : "還沒有短網址"} chevron={false} disabled={!r.code} onPress={go(() => void shareLink(r.name, urlOf(r.code!)))} />
+                  <SheetRow leading={ic("close-circle-outline", c.danger)} title="解除綁定" subtitle={r.link ? undefined : "還沒綁定會員"} chevron={false} disabled={!r.link} onPress={go(() => void unlink(r))} />
+                </>
+              );
+            })()}
+          </SheetScroll>
+          <Button variant="cancel" label="關閉" onPress={() => setMenuOf(null)} fullWidth />
+        </BottomSheet>
+      ) : null}
       {mergeOf ? <SharerMergeSheet row={mergeOf} all={list.data?.sharers ?? []} onClose={() => setMergeOf(null)} onDone={reload} /> : null}
       {renameOf ? <SharerRenameSheet row={renameOf} all={list.data?.sharers ?? []} onClose={() => setRenameOf(null)} onDone={reload} /> : null}
       {flow.sheet}
@@ -329,10 +343,9 @@ function SharerMergeSheet({ row, all, onClose, onDone }: { row: SharerRow; all: 
 }
 
 const styles = StyleSheet.create({
-  nameBtn: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   head: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  urlRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  mergeBtn: { flexShrink: 0, height: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.md, borderRadius: 22, borderWidth: 1 },
-  shareBtn: { flexShrink: 0, width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  list: { borderWidth: 1, borderRadius: 14, overflow: "hidden" },
+  lrow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.sm, paddingVertical: 10, minHeight: 72 },
+  more: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
   camBadge: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
 });
