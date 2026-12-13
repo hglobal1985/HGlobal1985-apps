@@ -233,8 +233,8 @@ function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFoc
   );
 }
 
-/** 職稱建議膠囊列（D 款）：上方提示＋頁數、中間可左右滑的膠囊、下方頁碼圓點；只有一頁時不顯示頁數與圓點。 */
-function JobSugRow({ items, onPick }: { items: string[]; onPick: (v: string) => void }) {
+/** 建議膠囊列（D 款）：上方提示＋頁數、中間可左右滑的膠囊、下方頁碼圓點；只有一頁時不顯示頁數與圓點。職稱與上手白金等名字欄共用。 */
+function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: string) => void; title: string }) {
   const { c } = useTheme();
   const [vw, setVw] = useState(0);
   const [cw, setCw] = useState(0);
@@ -244,7 +244,7 @@ function JobSugRow({ items, onPick }: { items: string[]; onPick: (v: string) => 
   return (
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 }}>
-        <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>建議職稱（點一下加入）</Text>
+        <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>{title}</Text>
         {pages > 1 ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text> : null}
       </View>
       <ScrollView
@@ -258,7 +258,7 @@ function JobSugRow({ items, onPick }: { items: string[]; onPick: (v: string) => 
         scrollEventThrottle={32}
       >
         {items.map((t) => (
-          <Pressable key={t} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`新增職稱 ${t}`} style={[styles.jtSug, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
+          <Pressable key={t} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`${title} ${t}`} style={[styles.jtSug, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
             <Icon name="add" size={16} color={c.accentText} />
             <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, color: c.accentText, fontWeight: "700" }}>{t}</Text>
           </Pressable>
@@ -275,25 +275,11 @@ function JobSugRow({ items, onPick }: { items: string[]; onPick: (v: string) => 
   );
 }
 
-/** 名字建議清單（只在打字的那格有焦點時出現，浮在上層）。 */
-function SugPanel({ value, pool, onPick }: { value: string; pool: Pool; onPick: (v: string) => void }) {
-  const { c } = useTheme();
-  const list = useSuggestions(value, pool, true, true).filter((x) => !AMG_TERMS.includes(x.trim()));
+/** 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。 */
+function NameSug({ value, pool, label, onPick }: { value: string; pool: Pool; label: string; onPick: (v: string) => void }) {
+  const list = useSuggestions(value, pool, true, true).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
   if (!list.length) return null;
-  return <SugList items={list} onPick={onPick} label="選用" c={c} />;
-}
-function SugList({ items, onPick, label, c }: { items: string[]; onPick: (v: string) => void; label: string; c: ReturnType<typeof useTheme>["c"] }) {
-  return (
-    <View style={[styles.sug, { borderColor: c.accentText, backgroundColor: c.surface }]}>
-      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 136 }}>
-        {items.map((x) => (
-          <Pressable key={x} onPress={() => onPick(x)} accessibilityRole="button" accessibilityLabel={`${label} ${x}`} style={styles.opt}>
-            <AppText numberOfLines={1} style={{ fontSize: 15, lineHeight: 20 }}>{x}</AppText>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </View>
-  );
+  return <SugChipRow title={`建議${label}（點一下填入）`} items={list} onPick={onPick} />;
 }
 
 export function MemberFields({
@@ -468,10 +454,13 @@ export function MemberFields({
   const [focusKey, setFocusKey] = useState<SK | null>(null);
   const focusOn = (k: SK) => (f: boolean) => setFocusKey((cur) => (f ? k : cur === k ? null : cur));
   const POOL: Record<SK, Pool> = { plat: "upline_platinum", diam: "upline_diamond", amg: "after_meeting_group", system: "education_system" };
-  const sugFor = (k: SK) =>
-    focusKey !== k || (k === "amg" && amgTerm) ? null : (
-      <SugPanel value={v[k]} pool={POOL[k]} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />
-    );
+  const SUG_LABEL: Record<SK, string> = { plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", system: "系統" };
+  /** 這一排兩格裡有一格正在打字，就在這一排正下方放它的建議膠囊列（整列寬）。 */
+  const sugRow = (keys: SK[]) => {
+    const k = focusKey && keys.includes(focusKey) ? focusKey : null;
+    if (!k || (k === "amg" && amgTerm) || (k === "diam" && diamSame)) return null;
+    return <NameSug key={k} value={v[k]} pool={POOL[k]} label={SUG_LABEL[k]} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />;
+  };
   const lift = !!focusKey || jtFocus;
   useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -539,15 +528,32 @@ export function MemberFields({
       </FieldBox>
       {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
           看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
-      {jtFocus && jtSug.length ? <JobSugRow items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+      {jtFocus && jtSug.length ? <SugChipRow title="建議職稱（點一下加入）" items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
       {showAmway ? (
         <>
-          <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
-            <InCol.Provider value>
+          {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}
+          <InCol.Provider value>
+            <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
               <View style={[styles.col, styles.colLeft, stack ? styles.colStack : null]}>
                 {/* 加入年份放在獎銜上面（杜杜龍 2026-12-10）。 */}
                 <PickBox label="加入安麗年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
+              </View>
+              <View style={[styles.col, styles.colRight, stack ? styles.colStack : null]}>
+                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
+              </View>
+            </View>
+            {sugRow(["plat"])}
+            <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
+              <View style={[styles.col, styles.colLeft, stack ? styles.colStack : null]}>
                 <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
+              </View>
+              <View style={[styles.col, styles.colRight, stack ? styles.colStack : null]}>
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
+              </View>
+            </View>
+            {sugRow(["diam"])}
+            <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
+              <View style={[styles.col, styles.colLeft, stack ? styles.colStack : null]}>
                 <PickBox
                   label="系統"
                   tag={tags.system}
@@ -561,7 +567,7 @@ export function MemberFields({
                 />
                 {sysOther ? (
                   // 系統選「其他」：中心那格換成自訂系統輸入。
-                  <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" sug={sugFor("system")} up />
+                  <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" />
                 ) : (
                   <PickBox
                     label="中心"
@@ -577,8 +583,6 @@ export function MemberFields({
                 )}
               </View>
               <View style={[styles.col, styles.colRight, stack ? styles.colStack : null]}>
-                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
-                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
                   label={amgLabel}
                   bad={isBad("amg")}
@@ -589,8 +593,6 @@ export function MemberFields({
                   disabled={!!amgTerm}
                   placeholder="預設同上手白金"
                   onFocusChange={focusOn("amg")}
-                  sug={sugFor("amg")}
-                  up
                   right={
                     <View style={{ flexDirection: "row", gap: space.md }}>
                       {AMG_TERMS.map((t) => (
@@ -600,8 +602,9 @@ export function MemberFields({
                   }
                 />
               </View>
-            </InCol.Provider>
-          </View>
+            </View>
+            {sugRow(["amg", "system"])}
+          </InCol.Provider>
           {sysOther && sysWarn ? (
             <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
               {sysWarn}
