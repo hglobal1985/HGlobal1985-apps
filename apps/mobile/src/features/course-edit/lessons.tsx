@@ -8,13 +8,10 @@ import { detectYoutubeSeconds } from "@/features/admin/youtube-duration";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, FormBlock, Icon, NoticeBox, SettingsBlocks, SheetRow, type IconName } from "@/ui";
+import { AppText, Button, FormBlock, Icon, NoticeBox, SettingsBlocks, SheetRow, type IconName } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { Check } from "@/ui/check";
 import { BrandField, CategoryField } from "./field-groups";
-import { ListSection, RowButtons } from "@/features/courses/compact-row";
-import { MaterialRow } from "@/features/courses/material-rows";
-import { blockPhotoCount } from "@/features/courses/block-photos";
 import { EditSheet } from "./edit-sheet";
 import { EditMaterialSheet } from "./material-sheet";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
@@ -133,78 +130,6 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
   );
 }
 
-/**
- * 清單編輯模式（杜杜龍 2026-11-18）：每個區塊一張卡（區塊標題列＋底下的教材＋「新增教材到這個區塊」），「新增區塊」獨立放在最下面。
- * 區塊的上下移動＝整個區塊（連同底下的教材）一起移；教材的上下移動只在區塊內。
- */
-export function BlockEditList({ course, only, extraMovable, items, onEdit, onMoveItem, onMoveBlock, onCopy, onDelete, onDeleteGroup, onAddMaterial, onAddBlock, onMoveTo, onPickMove, onAddPhotos, busy, initialOpen, onOpenChange }: { /** 教材列用瀏覽時的同一個元件，需要整門課的資料（杜杜龍 2026-12-11）。 */ course: CourseDetail; /** 只列出符合的教材（編輯模式「附件」分頁＝非影片教材，杜杜龍 2026-12-10）；區塊照樣全部列出、整塊移動仍以完整內容移動。 */ only?: (l: Lesson) => boolean; /** 一進編輯模式就展開的區塊（＝瀏覽時展開的那些）。 */ initialOpen?: string[]; /** 展開的區塊改變時通知（回到瀏覽時同一個區塊照樣展開）。 */ onOpenChange?: (ids: string[]) => void; /** 未歸區塊整組刪除。 */ onDeleteGroup?: (items: Lesson[]) => void; /** 區塊「新增照片」（杜杜龍 2026-11-24，只有開放的課程；區塊要有 photoKey 才出現）。 */ onAddPhotos?: (head: Lesson) => void; /** 區塊外還有可以拉進區塊的項目（套裝課程的課程章節）。 */ extraMovable?: boolean; onMoveTo: (l: Lesson) => void; onPickMove: (blockId: string) => void; items: Lesson[]; onEdit: (l: Lesson) => void; onMoveItem: (group: Lesson[], from: number, to: number) => void; onMoveBlock: (groups: Lesson[][], from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; onAddMaterial: (blockId?: string) => void; onAddBlock: () => void; busy: boolean }) {
-  // 編輯模式不強制收起區塊（杜杜龍 2026-12-07，取代 2026-11-18 的「預設全部收起、只展開一個」）：
-  // 一進編輯模式，瀏覽時展開著的區塊照樣展開；可以同時展開多個，各自按「展開／收起」。
-  const [open, setOpen] = useState<Set<string>>(() => new Set(initialOpen ?? []));
-  const isOpen = (id: string) => open.has(id);
-  const toggle = (id: string) => {
-    const next = new Set(open);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setOpen(next);
-    onOpenChange?.([...next]);
-  };
-  const rows = items.filter((l) => !l.full);
-  // 切成區塊：每組 = [區塊標題, 底下的教材…]；最前面還沒歸區塊的教材自成一組（沒有標題）。
-  const groups: Lesson[][] = [];
-  for (const l of rows) {
-    if (l.section || !groups.length) groups.push([l]);
-    else groups[groups.length - 1]!.push(l);
-  }
-  const full = only ? [] : items.filter((l) => l.full);
-  return (
-    <View style={{ gap: space.sm }}>
-      {groups.map((g, gi) => {
-        const head = g[0]!.section ? g[0]! : null;
-        const body = (head ? g.slice(1) : g).filter((l) => !only || only(l));
-        if (!head && !body.length) return null; // 「檔案」分頁：未歸區塊的教材裡沒有非影片教材就不顯示這一組
-        const blockCount = groups.filter((x) => x[0]!.section).length;
-        const realIdx = groups.filter((x) => x[0]!.section).indexOf(g); // 只算有標題的區塊，沒標題的那組不能移動
-        return (
-          <Card key={g[0]!.id} style={{ paddingVertical: 0, paddingHorizontal: 0, overflow: "hidden" }}>
-            {/* 區塊標題列和瀏覽時一模一樣（杜杜龍 2026-12-10）：同一個綠色標題列 ListSection（數量圓圈、名稱、箭頭、高度、位置都相同）；
-                瀏覽時右側的「加入清單、分享」在編輯模式換成上移、下移、鉛筆（編輯區塊）、刪除，直接放在標題列上（杜杜龍 2026-12-10 不要收進「⋯」）。 */}
-            {head ? (
-              <View nativeID={`blk-${head.id}`} style={{ paddingHorizontal: space.sm }}>
-                <ListSection
-                  title={head.title.trim() || "（無標題，前台不顯示）"}
-                  count={body.length + (only ? 0 : blockPhotoCount(head))}
-                  open={isOpen(head.id)}
-                  onToggle={() => toggle(head.id)}
-                  actions={
-                    <RowButtons>
-                      <HeadButton icon="arrow-up" label={`區塊上移 ${head.title}`} onPress={() => onMoveBlock(groups, gi, gi - 1)} disabled={busy || realIdx <= 0} />
-                      <HeadButton icon="arrow-down" label={`區塊下移 ${head.title}`} onPress={() => onMoveBlock(groups, gi, gi + 1)} disabled={busy || realIdx >= blockCount - 1} />
-                      <BlockMenu head={head} onEdit={onEdit} onDelete={onDelete} busy={busy} />
-                    </RowButtons>
-                  }
-                />
-              </View>
-            ) : null /* 未歸區塊和檢視時一樣不顯示標題列、一直展開（杜杜龍 2026-12-11）；整組刪除鈕移到卡片下方 */}
-            {head && !isOpen(head.id) ? null : body.length ? (
-              <EditLessonRows course={course} group={body} word="教材" onEdit={onEdit} onMove={(i, j) => onMoveItem(body, i, j)} onCopy={onCopy} onDelete={onDelete} busy={busy} bare onMoveTo={blockCount > 1 || (!head && blockCount >= 1) ? onMoveTo : undefined} />
-            ) : (
-              <AppText variant="callout" tone="muted" style={{ padding: space.md }}>
-                {only ? "這個區塊沒有附件類的教材" : "這個區塊還沒有教材"}
-              </AppText>
-            )}
-            {head && !isOpen(head.id) ? null : <BlockFootButtons head={head} onAddMaterial={onAddMaterial} onAddPhotos={onAddPhotos} onPickMove={head && (extraMovable || rows.some((l) => !l.section)) ? onPickMove : undefined} onDeleteAll={!head && onDeleteGroup && body.length ? () => onDeleteGroup(body) : undefined} />}
-          </Card>
-        );
-      })}
-      {!groups.length ? <Button variant="secondary" label="新增教材" icon="add" onPress={() => onAddMaterial()} fullWidth /> : null}
-      {full.length ? <EditLessonRows course={course} group={full} word="教材" onEdit={onEdit} onMove={() => undefined} onCopy={onCopy} onDelete={onDelete} busy={busy} /> : null}
-      {/* 區塊是獨立的區域：新增區塊不跟教材清單混在一起（杜杜龍 2026-11-18）。 */}
-      <Button variant="secondary" label="新增區塊" icon="folder-open-outline" onPress={onAddBlock} fullWidth />
-    </View>
-  );
-}
-
 /** 區塊標題列右側的小鈕：和瀏覽時的「加入清單、分享」同一個大小（30×28、圖示 22），標題列高度不變。縮圖分頁的編輯鈕也用它。 */
 function HeadButton({ icon, label, onPress, disabled, danger }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
   const { c } = useTheme();
@@ -270,11 +195,11 @@ export function BlockFootButtons({ head, onAddMaterial, onAddPhotos, onPickMove,
  * 縮圖分頁編輯狀態（杜杜龍 2026-12-10「縮圖模式的編輯狀態也要保留原本展示的樣子」）：區塊格子名稱下方的一排編輯鈕。
  * 格子是左右排列，所以用「往前、往後」（＝列表的上移、下移）。
  */
-export function ThumbBlockTools({ head, canBack, canForward, onBack, onForward, onEdit, onDelete, busy }: { head: Lesson; canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
+export function ThumbBlockTools({ head, canBack, canForward, onBack, onForward, onEdit, onDelete, busy, upDown }: { /** 列表的綠色標題列右側（上移、下移；杜杜龍 2026-12-13 展示頁和編輯頁同一套版面）；不傳＝縮圖格子名稱下方（往前、往後）。 */ upDown?: boolean; head: Lesson; canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 }}>
-      <HeadButton icon="arrow-back" label={`區塊往前移 ${head.title}`} onPress={onBack} disabled={busy || !canBack} />
-      <HeadButton icon="arrow-forward" label={`區塊往後移 ${head.title}`} onPress={onForward} disabled={busy || !canForward} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: upDown ? 0 : 2 }}>
+      <HeadButton icon={upDown ? "arrow-up" : "arrow-back"} label={`區塊${upDown ? "上移" : "往前移"} ${head.title}`} onPress={onBack} disabled={busy || !canBack} />
+      <HeadButton icon={upDown ? "arrow-down" : "arrow-forward"} label={`區塊${upDown ? "下移" : "往後移"} ${head.title}`} onPress={onForward} disabled={busy || !canForward} />
       <BlockMenu head={head} onEdit={onEdit} onDelete={onDelete} busy={busy} />
     </View>
   );
@@ -454,23 +379,6 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       </FormBlock>
       {!isNew && msg?.tone === "success" ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
     </EditSheet>
-  );
-}
-
-/**
- * 課程頁編輯模式的教材清單（杜杜龍 2026-12-11：長相和瀏覽時完全一樣）：每列＝瀏覽用的同一個 `MaterialRow`
- * （頭像／圖示、標題不加編號、上台者那一行、附件小圖示），只有右上角的「加入清單、分享」換成「上移、下移、⋯」（`ThumbRowTools side`）。
- */
-export function EditLessonRows({ course, group, onEdit, onMove, onCopy, onDelete, busy, bare, onMoveTo }: { course: CourseDetail; /** 放在區塊卡片裡時不再自己畫外框。 */ bare?: boolean; /** 有傳＝「⋯」裡多一項「移到其他區塊」。 */ onMoveTo?: (l: Lesson) => void; group: Lesson[]; word?: string; onEdit: (l: Lesson) => void; onMove: (from: number, to: number) => void; onCopy: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
-  // 「完整版影片」永遠在最後一列：不能上下移、不能複製；其他列的上下移只在它們之間進行。
-  const movable = group.filter((l) => !l.full).length;
-  const Wrap = bare ? View : Card;
-  return (
-    <Wrap style={bare ? { paddingHorizontal: space.sm } : { paddingVertical: 0, paddingHorizontal: space.sm }}>
-      {group.map((lesson, i) => (
-        <MaterialRow key={lesson.id} course={course} lesson={lesson} edit={{ side: true, onPress: () => onEdit(lesson), tools: <ThumbRowTools side lesson={lesson} index={lesson.full ? -1 : i} count={movable} busy={busy} onMove={onMove} onCopy={onCopy} onEdit={onEdit} onDelete={onDelete} onMoveTo={onMoveTo} /> }} />
-      ))}
-    </Wrap>
   );
 }
 
