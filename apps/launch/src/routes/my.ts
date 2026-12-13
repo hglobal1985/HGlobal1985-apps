@@ -892,9 +892,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const [pop, voc] = await Promise.all([popularJobTitles(ctx.db, ctx.env).catch(() => [] as string[]), centralSuggest(s.token, pool, "")]);
         return [...new Set([...pop, ...voc])].slice(0, 50);
       }
-      const list = await centralSuggest(s.token, pool, q);
-      // 會後會小組＋center＝同中心的白金排最前面。
+      // 會後會小組：還沒打字＝只回和 center 同中心的白金（沒有就空的，杜杜龍 2026-12-13）；打字後同中心的排最前面。
       const center = ctx.url.searchParams.get("center") ?? "";
+      if (pool === "after_meeting_group" && !q.trim()) {
+        if (!center.trim()) return [];
+        return rankBySameCenter(ctx.db, ctx.env, await centralSuggest(s.token, pool, ""), center.slice(0, 60), true).catch(() => [] as string[]);
+      }
+      const list = await centralSuggest(s.token, pool, q);
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;
     },

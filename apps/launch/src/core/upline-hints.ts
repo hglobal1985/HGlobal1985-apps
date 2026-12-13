@@ -56,9 +56,9 @@ export async function diamondHintsFor(db: D1Database, env: Env, plat: string): P
 }
 
 /** 把關聯詞裡「和 center 同中心」的名字排到最前面（其餘順序不變）。center 空白就原樣回傳。 */
-export async function rankBySameCenter(db: D1Database, env: Env, list: string[], center: string): Promise<string[]> {
+export async function rankBySameCenter(db: D1Database, env: Env, list: string[], center: string, onlySame = false): Promise<string[]> {
   const ctr = center.trim();
-  if (!ctr || SKIP.has(ctr) || !list.length) return list;
+  if (!ctr || SKIP.has(ctr) || !list.length) return onlySame ? [] : list;
   const names = [...new Set(list.flatMap(parts))];
   const map = await subsByNames(db, names);
   const subs = [...new Set([...map.values()].flat())].slice(0, 100);
@@ -73,6 +73,7 @@ export async function rankBySameCenter(db: D1Database, env: Env, list: string[],
   }
   const same = (n: string) => (map.get(nameKey(n)) ?? []).some((s) => (labels.get(s) ?? "").trim() === ctr) || peopleCenter.get(nameKey(n))?.trim() === ctr;
   const first = list.filter((x) => parts(x).some(same));
+  if (onlySame) return first; // 還沒打字：只給同中心的（杜杜龍 2026-12-13：沒有同中心就不跳）
   return [...first, ...list.filter((x) => !first.includes(x))];
 }
 
