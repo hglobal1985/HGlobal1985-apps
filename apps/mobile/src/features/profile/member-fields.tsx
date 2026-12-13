@@ -400,18 +400,29 @@ export function MemberFields({
     } else onChange({ [k]: noneVal });
   };
 
-  // 職稱標籤
+  // 職稱標籤（杜杜龍 2026-12-13 回報「劉愛梅」的職稱變成「劉、愛、梅」）：以前標籤是從 v.title 倒推（最後一個等於草稿就當草稿），
+  // 中文輸入法組字時上層晚一拍更新，就把組字中的單字誤當成標籤。改成標籤自己記在這裡；只有打逗號／頓號／分號、按完成或點建議才變標籤（空白不算）。
   const [jtDraft, setJtDraft] = useState("");
   const [jtFocus, setJtFocus] = useState(false);
-  const jtAll = v.title.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
-  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
+  const splitJt = (x: string) => [...new Set(x.split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
+  const [jtChips, setJtChips] = useState<string[]>(() => splitJt(v.title));
+  const jtSent = useRef(v.title);
+  useEffect(() => {
+    if (v.title === jtSent.current) return;
+    jtSent.current = v.title;
+    setJtChips(splitJt(v.title));
+    setJtDraft("");
+  }, [v.title]); // eslint-disable-line react-hooks/exhaustive-deps
   const setJt = (chips: string[], draft: string) => {
     const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtChips(list);
     setJtDraft(draft);
-    onChange({ title: [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、") });
+    const out = [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、");
+    jtSent.current = out;
+    onChange({ title: out });
   };
   const typeJt = (t: string) => {
-    const parts = t.split(/[,，、;；\s]+/);
+    const parts = t.split(/[,，、;；]+/);
     const rest = parts.pop() ?? "";
     setJt([...jtChips, ...parts], rest.slice(0, 50));
   };

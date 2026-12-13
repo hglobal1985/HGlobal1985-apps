@@ -207,6 +207,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         const list = v === null ? [] : typeof v === "string" ? [v] : Array.isArray(v) ? v : null;
         if (!list || list.length > 20 || list.some((x) => typeof x !== "string" || x.length > 100)) return fail(422, "invalid_field", "職稱格式不正確");
         const clean = [...new Set((list as string[]).map((x) => x.trim()).filter(Boolean))];
+        // 防呆（杜杜龍 2026-12-13：「劉愛梅」的職稱變成「劉、愛、梅」）：兩個以上、每一個都只有一個字＝輸入框出錯，不寫。
+        if (clean.length >= 2 && clean.every((t) => [...t].length === 1)) return fail(422, "invalid_field", "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入");
         out.job_title = clean.length ? clean : null;
       }
       if ("join_date" in body) {

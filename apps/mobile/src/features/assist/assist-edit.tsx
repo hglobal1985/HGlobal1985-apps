@@ -51,7 +51,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
       if (k === "amg") body.after_meeting_group = x || null;
       if (k === "join") body.join_date = x || null;
       if (k === "legal") body.legal_name = x || null;
-      if (k === "title") body.job_title = x.split(/[,，、\s]+/).map((t) => t.trim()).filter(Boolean);
+      if (k === "title") body.job_title = x.split(/[,，、]+/).map((t) => t.trim()).filter(Boolean);
     }
     setBusy(true);
     setError(null);
