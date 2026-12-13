@@ -305,10 +305,23 @@ function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => 
       setBusy(false);
     }
   };
-  const restore = async (key: string) => {
+  // 「單身」（杜杜龍 2026-12-13）：這個人以後不再列入配對；只有超級管理員看得到，不寫入中央。
+  const markSingle = async (name: string) => {
     setBusy(true);
     try {
-      await api("DELETE", `/assist/couple-suggestions/reject?key=${encodeURIComponent(key)}`);
+      await api("POST", "/assist/couple-suggestions/single", { name });
+      flashText(`已把 ${name} 設成單身，以後不會再問`);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restore = async (key: string, single = false) => {
+    setBusy(true);
+    try {
+      await api("DELETE", `/assist/couple-suggestions/${single ? "single" : "reject"}?key=${encodeURIComponent(key)}`);
       flashText("已恢復");
       await load();
     } catch (e) {
@@ -335,16 +348,27 @@ function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => 
               <Button variant="secondary" label={left.length > 1 ? "略過，看下一對" : "略過"} disabled={busy} onPress={() => setSkipped((s) => [...s, cur.key])} />
             </View>
           </View>
+          <View style={styles.sugRow}>
+            {[cur.a.name, cur.b.name].map((n) => (
+              <View key={n} style={{ flex: 1 }}>
+                <Button variant="secondary" icon="person-outline" label={`${n} 是單身`} disabled={busy} onPress={() => void markSingle(n)} />
+              </View>
+            ))}
+          </View>
+          <AppText variant="caption" tone="muted">單身＝這個人以後不再列入配對建議；只有超級管理員看得到，不會公開、不寫入會員中心。</AppText>
         </>
       ) : (
         <AppText variant="callout" tone="muted">{skipped.length ? `其他 ${skipped.length} 對已略過，重新打開這一頁會再出現。` : "目前沒有新的建議。"}</AppText>
       )}
-      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對（${page.rejected.reduce((n, r) => n + r.singles.length, 0)}）`} disabled={!page.rejected.length} onPress={() => setShowRejected(true)} />
+      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對與單身（${page.rejected.reduce((n, r) => n + r.singles.length, 0) + page.singleList.length}）`} disabled={!page.rejected.length && !page.singleList.length} onPress={() => setShowRejected(true)} />
       {showRejected ? (
         <BottomSheet onClose={() => setShowRejected(false)}>
-          <AppText variant="headline">已排除的配對</AppText>
-          <AppText variant="caption" tone="muted">一人一列；已經確認綁定成夫妻的人不再列出。按「恢復」會把他和那一位重新列入配對建議。</AppText>
+          <AppText variant="headline">已排除的配對與單身</AppText>
+          <AppText variant="caption" tone="muted">一人一列；已經確認綁定成夫妻的人不再列出。按「恢復」會把他重新列入配對建議。單身只有超級管理員看得到。</AppText>
           <SheetScroll>
+            {page.singleList.map((x) => (
+              <SheetRow key={`single|${x.key}`} title={x.name} subtitle={`單身・設定於 ${x.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(x.key, true)} accessibilityLabel={`取消 ${x.name} 的單身設定`} />
+            ))}
             {/* 一人一列（杜杜龍 2026-12-13：被排除的都分開顯示單人）；按「恢復」恢復他被排除的那一對。 */}
             {page.rejected.flatMap((r) =>
               r.singles.map((n) => {

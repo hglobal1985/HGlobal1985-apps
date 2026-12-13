@@ -86,7 +86,7 @@ export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false
 /** 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award 系列的上台者名單，相鄰兩位列入可能配對。 */
 export type CoupleSuggestionSide = { name: string; memberId: string | null; personId: string | null };
 export type CoupleSuggestion = { key: string; a: CoupleSuggestionSide; b: CoupleSuggestionSide; /** 幾則教材相鄰出現。 */ lessons: number; courseId: string; courseTitle: string; lessonTitle: string };
-export type CoupleSuggestionsPage = { series: string; items: CoupleSuggestion[]; rejected: { key: string; a: string; b: string; at: string; /** 還沒綁定成夫妻的人（落單的；畫面只顯示他們）。 */ singles: string[] }[] };
+export type CoupleSuggestionsPage = { series: string; items: CoupleSuggestion[]; rejected: { key: string; a: string; b: string; at: string; /** 還沒綁定成夫妻的人（落單的；畫面只顯示他們）。 */ singles: string[] }[]; /** 標成「單身」的人（不再列入配對；只有超級管理員看得到、不寫入中央）。 */ singleList: { key: string; name: string; at: string }[] };
 export type CouplesPage = { items: Couple[]; next: string | null; /** 獎銜下拉的選項（中央 field-definitions 的 rank.options）。 */ rankOptions: { value: string; label: string }[] };
 
 /** YouTube 同步清單的自動同步週期（杜杜龍 2026-12-11）：每張清單自己選；天數＝距離上次同步幾天後自動再同步。 */
@@ -120,3 +120,8 @@ export type RegStats = {
 /** 審核人員規則（杜杜龍 2026-12-13，GET/POST /admin/reviewer-rules）。 */
 export type ReviewerRuleKind = "center" | "after_meeting_group" | "upline_platinum" | "upline_diamond";
 export type ReviewerRules = { kinds: { kind: ReviewerRuleKind; label: string }[]; groups: { kind: ReviewerRuleKind; value: string; reviewers: { sub: string; name: string }[] }[] };
+
+/** 名字不同寫法的合併建議（杜杜龍 2026-12-13 選 C）：keep＝建議保留的（人數多的），drop＝要併進去的。 */
+export type NameMergeSide = { name: string; count: number; aliases: string[] };
+export type NameMergeSuggestion = { key: string; keep: NameMergeSide; drop: NameMergeSide };
+export type NameMergePage = { items: NameMergeSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };

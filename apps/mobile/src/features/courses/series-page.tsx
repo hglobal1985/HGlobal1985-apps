@@ -27,6 +27,7 @@ import { CenterHero } from "./center-hero";
 import { UploadSheet } from "@/features/uploads/add-fab";
 import { useCoverMedia } from "./cover-media";
 import { CenterListCard, CenterMaterialsCard, useHasAmway, useHasFiles } from "./center-list";
+import { stripText } from "./series-sheet";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { SeriesCardTile } from "./series-card-tile";
 import { useSeriesSettings } from "./series-settings";
@@ -177,7 +178,10 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     </View>
   );
   // 「清單」＝與中心頁「清單」同一個模組 CenterListCard（杜杜龍 2026-11-21）；編輯模式右側換成排序／隱藏鈕。
-  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} trailing={adminEdit ? (x, i) => ctrl(x, items, i) : undefined} /> : null);
+  // 列表上的課程名稱拿掉和系列重複的字（杜杜龍 2026-12-13：「第4屆海外旅遊特攻營」→「第4屆」、「銅章會議2026年11月」→「2026年11月」）：
+  // 系列名稱、系列顯示標題，加上編輯系列卡「上拉選單要移除的文字」；全部被拿光就保留原名。只改這裡的顯示，課程本身名稱不動。
+  const listStrip = [series, shownTitle, sheetOpt.strip].filter(Boolean).join("、");
+  const listBlock = (_title: string, items: CourseSummary[]) => (items.length ? <CenterListCard courses={items} titleOf={(x) => stripText(x.title, listStrip)} trailing={adminEdit ? (x, i) => ctrl(x, items, i) : undefined} /> : null);
   const gridBlock = (title: string, items: CourseSummary[], cols: number) =>
     items.length ? (
       <View style={{ gap: space.sm }}>

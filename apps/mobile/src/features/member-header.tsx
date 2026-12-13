@@ -41,18 +41,18 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
 /**
  * 等級泡泡（杜杜龍 2026-12-13 從十款選 E 款，不要頭像外圈）：頭像右下角的數字＝加入安麗的整數年資；
  * 沒填加入年份或未滿 1 年顯示 0（杜杜龍 2026-12-13「顯示0」）。人物清單、全站會員資訊卡（首頁、「我」、「認識他」、至尊模式）共用這一個。
- * 顏色依段位：未滿 10 青銅、10 起白銀、20 起黃金、30 起白金、40 起鑽石。scale＝跟著頭像放大的倍數。
+ * scale＝跟著頭像放大的倍數。
  */
-const LEVEL_TIERS: [number, string][] = [[40, "#1B6FA8"], [30, "#5F7D8C"], [20, "#B8860B"], [10, "#7D7D7D"], [0, "#8D5A35"]];
+/** 等級泡泡統一灰色、縮小（杜杜龍 2026-12-13 晚上，取代依段位五種顏色）。 */
+const LEVEL_BG = "#7A807C";
 export function LevelBubble({ level, scale = 1, style, left }: { level: number; scale?: number; style?: object; /** 放左下角（右下角有相機圖示時）。 */ left?: boolean }) {
-  const bg = LEVEL_TIERS.find(([min]) => level >= min)![1];
   const r = (n: number) => Math.round(n * scale);
   return (
     <View
       accessibilityLabel={`等級 ${level}`}
-      style={[{ position: "absolute", ...(left ? { left: r(-4) } : { right: r(-4) }), bottom: r(-2), minWidth: r(22), height: r(20), paddingHorizontal: r(5), borderRadius: r(10), borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: bg }, style]}
+      style={[{ position: "absolute", ...(left ? { left: r(-3) } : { right: r(-3) }), bottom: r(-1), minWidth: r(17), height: r(15), paddingHorizontal: r(4), borderRadius: r(8), borderWidth: 1.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: LEVEL_BG }, style]}
     >
-      <Text style={{ color: "#fff", fontSize: r(12), fontWeight: "900", lineHeight: r(14) }}>{level}</Text>
+      <Text style={{ color: "#fff", fontSize: r(10), fontWeight: "800", lineHeight: r(12) }}>{level}</Text>
     </View>
   );
 }

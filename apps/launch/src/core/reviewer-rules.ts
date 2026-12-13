@@ -2,11 +2,12 @@
  * 審核人員規則（杜杜龍 2026-12-13）：取代舊的「審核群組」，改用四種組別指定誰審核哪些學員的報名，每組可以多位審核人員：
  * 相同中心（center）、相同會後會小組白金領導人（after_meeting_group）、相同上手白金（upline_platinum）、相同上手鑽石（upline_diamond）。
  * 資料表 reviewer_rules（migration 0241）只存規則本身；學員的上手、會後會小組不存，每次即時向會員中心讀（只放記憶體 10 分鐘）。
- * 名字比對不分大小寫、全半形、空白（normName）。
+ * 名字比對不分大小寫、全半形、空白（normName）；在「審核人員 › 可能是同一個人」或協助窗口合併過的寫法也算同一人（name_aliases，杜杜龍 2026-12-13 選 C）。
  */
 import { centerKey, lookupAfterMeeting, lookupUplines } from "../central.ts";
 import type { D1Database } from "../d1.ts";
 import type { Ctx } from "./base.ts";
+import { aliasMap } from "./name-merge.ts";
 
 export const RULE_KINDS = ["center", "after_meeting_group", "upline_platinum", "upline_diamond"] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
@@ -35,9 +36,14 @@ async function attrsOf(secret: string | undefined, subs: string[], kinds: Set<Ru
   return out;
 }
 
-const ruleMatches = (r: { kind: RuleKind; value: string }, a: Attrs) => {
+/** 名字換成合併後保留的寫法（沒合併過就照原樣）。 */
+type Canon = Map<string, string>;
+const canon = (al: Canon | undefined, kind: RuleKind, v: string) => al?.get(`${kind}|${v}`) ?? v;
+const ruleMatches = (r: { kind: RuleKind; value: string }, a: Attrs, al?: Canon) => {
   const v = a[r.kind];
-  return !!v && v === (r.kind === "center" ? centerKey(r.value) : normName(r.value));
+  if (!v) return false;
+  if (r.kind === "center") return v === centerKey(r.value);
+  return canon(al, r.kind, v) === canon(al, r.kind, normName(r.value));
 };
 
 /**
@@ -57,10 +63,10 @@ export async function ruleScope(ctx: Ctx, sub: string): Promise<{ ruled: boolean
       .bind(since)
       .all<{ id: string; member_sub: string }>()
   ).results;
-  const attrs = await attrsOf(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(orders.map((o) => o.member_sub))], new Set(named.map((r) => r.kind)));
+  const [attrs, al] = await Promise.all([attrsOf(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(orders.map((o) => o.member_sub))], new Set(named.map((r) => r.kind))), aliasMap(ctx.db)]);
   const orderIds = orders.filter((o) => {
     const a = attrs.get(o.member_sub);
-    return !!a && named.some((r) => ruleMatches(r, { center: null, ...a }));
+    return !!a && named.some((r) => ruleMatches(r, { center: null, ...a }, al));
   }).map((o) => o.id);
   return { ruled: true, centers, orderIds };
 }
@@ -74,7 +80,8 @@ export async function ruleReviewerSubs(db: D1Database, secret: string | undefine
   const kinds = new Set(all.filter((r) => r.kind !== "center").map((r) => r.kind));
   const a = o.memberSub && kinds.size ? (await attrsOf(secret, [o.memberSub], kinds)).get(o.memberSub) : undefined;
   const attrs: Attrs = { center: o.centerKey, after_meeting_group: a?.after_meeting_group ?? null, upline_platinum: a?.upline_platinum ?? null, upline_diamond: a?.upline_diamond ?? null };
-  return [...new Set(all.filter((r) => ruleMatches(r, attrs)).map((r) => r.member_sub))];
+  const al = kinds.size ? await (memo ? ((memo.get("rr:alias") ?? memo.set("rr:alias", aliasMap(db)).get("rr:alias")!) as Promise<Canon>) : aliasMap(db)) : undefined;
+  return [...new Set(all.filter((r) => ruleMatches(r, attrs, al)).map((r) => r.member_sub))];
 }
 
 /** 設定頁用：全部規則，依組別、值分組。 */
@@ -96,9 +103,9 @@ export async function reviewDeskLine(ctx: Ctx, memberSub: string | null, centerK
   const all = (await ctx.db.prepare("SELECT kind, value, member_sub, member_name FROM reviewer_rules").all<RuleRow>()).results;
   if (!all.length) return "";
   const kinds = new Set(all.filter((r) => r.kind !== "center").map((r) => r.kind));
-  const a = kinds.size ? (await attrsOf(ctx.env.CENTRAL_SERVICE_SECRET, [memberSub], kinds)).get(memberSub) : undefined;
+  const [a, al] = kinds.size ? await Promise.all([attrsOf(ctx.env.CENTRAL_SERVICE_SECRET, [memberSub], kinds).then((m) => m.get(memberSub)), aliasMap(ctx.db)]) : [undefined, undefined];
   const attrs: Attrs = { center: centerKeyOf, after_meeting_group: a?.after_meeting_group ?? null, upline_platinum: a?.upline_platinum ?? null, upline_diamond: a?.upline_diamond ?? null };
-  const hit = all.filter((r) => ruleMatches(r, attrs));
+  const hit = all.filter((r) => ruleMatches(r, attrs, al));
   if (!hit.length) return "";
   const first = hit[0]!;
   const who = [...new Set(hit.map((r) => r.member_name).filter(Boolean))].slice(0, 3).join("、");

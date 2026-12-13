@@ -16,3 +16,4 @@ export * from "./core/keywords.ts";
 export * from "./core/sharers.ts";
 export * from "./core/short-rules.ts";
 export * from "./core/perm.ts";
+export * from "./core/name-merge.ts";
