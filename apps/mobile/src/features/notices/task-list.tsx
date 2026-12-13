@@ -3,7 +3,7 @@ import { PersonLine } from "@/features/people/person-line";
 import { View } from "react-native";
 import { PAYMENT_METHODS, type CentralReviews, type MyTasks, type Order } from "@/api/client";
 import { ntd, noticeTarget } from "@/features/format";
-import { CentralReviewList } from "@/features/notices/central-reviews";
+import { CentralReviewList, pendingCentral } from "@/features/notices/central-reviews";
 import { QuickReview } from "@/features/orders/quick-review";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -24,7 +24,7 @@ export const mineNeedsAction = (o: Order) => o.deferred || !(o.payments?.length 
 
 /** 待辦件數（通知分頁上的紅色數字、底部選單的數字都用這個）。 */
 export function taskCount(t: MyTasks | null | undefined, central: CentralReviews | null | undefined): number {
-  return (t ? t.reviews.length + t.mine.filter(mineNeedsAction).length + t.comments + t.recipes.length : 0) + (central?.available ? central.reviews.length : 0);
+  return (t ? t.reviews.length + t.mine.filter(mineNeedsAction).length + t.comments + t.recipes.length : 0) + (central?.available ? pendingCentral(central).length : 0);
 }
 
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
@@ -73,7 +73,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
   const reviews = tasks?.reviews ?? [];
   const recipes = tasks?.recipes ?? [];
   const comments = tasks?.comments ?? 0;
-  const centralOn = !!central?.available && central.reviews.length > 0;
+  const centralOn = !!central?.available && pendingCentral(central).length > 0;
   const empty = !mine.length && !reviews.length && !recipes.length && !comments && !centralOn;
   if (tasks && empty)
     return (
@@ -140,7 +140,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
         </Section>
       ) : null}
       {centralOn ? (
-        <Section title={`中央申請（${central!.reviews.length}）`}>
+        <Section title={`中央申請（${pendingCentral(central).length}）`}>
           <CentralReviewList data={central!} onChanged={onCentralChanged} />
         </Section>
       ) : null}

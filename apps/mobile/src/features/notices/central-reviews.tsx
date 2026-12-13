@@ -41,10 +41,21 @@ export function dayLabel(iso: string): string {
   const d = new Date(iso);
   return key(d) === key(now) ? "今天" : key(d) === key(new Date(now.getTime() - 86400000)) ? "昨天" : `${d.getMonth() + 1}/${d.getDate()}`;
 }
+/**
+ * 審核即時反應（杜杜龍 2026-12-13 回報「按通過要等一秒」「已通過的有些卡住不消失，再按跳出已被處理過」）：
+ * 確認後卡片立刻消失、立刻顯示「已通過」，向中央送出在背景進行；失敗才把卡片放回來並顯示原因。
+ * 中央回「已被處理過」（not_pending）＝其實已經處理好了，不放回、不跳錯誤。
+ * 記住本次已處理的編號（整個 App 共用），伺服器清單快取還沒更新前（各台伺服器各自快取最多 60 秒）也不會再冒出來。
+ */
+const handled = new Set<string>();
+/** 扣掉本次已處理的申請（標題列數字、是否顯示區塊都用這個）。 */
+export const pendingCentral = (data: CentralReviews | null | undefined): CentralReview[] => (data?.reviews ?? []).filter((r) => !handled.has(r.id));
+
 export function CentralReviewList({ data, onChanged }: { data: CentralReviews; onChanged: () => void }) {
   const { c } = useTheme();
   const ranks = useApi<Rank[]>("/ranks");
-  const [busy, setBusy] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+  const rerender = () => setTick((n) => n + 1);
   const [editing, setEditing] = useState<CentralReview | null>(null);
   const history = useApi<HistoryRow[]>(data.available ? "/central-reviews/history" : null);
   if (!data.available) return null;
@@ -53,19 +64,25 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
   const decide = async (r: CentralReview, decision: "approve" | "reject", value?: unknown, valueLabel?: string) => {
     const who = applicantLabel(r.legal_name, r.display_name) || "這位會員";
     const ok = await confirmAsk(value !== undefined ? "修改後通過" : decision === "approve" ? "通過申請" : "不通過申請", value !== undefined ? `${who}申請「${r.field_label}」：${show(r, r.requested_value)}。\n你要改成「${valueLabel}」後通過，系統會通知申請人「經審核者修改後通過」。確定嗎？` : `${who}申請「${r.field_label}」：${show(r, r.current_value)} → ${show(r, r.requested_value)}。${decision === "approve" ? "通過後會員中心會立刻更新並通知對方。" : "不通過會通知對方，原本的資料不變。"}`, decision === "approve" ? "通過" : "不通過");
-    if (!ok) return;
-    setBusy(r.id);
+    if (!ok || handled.has(r.id)) return;
+    handled.add(r.id); // 立刻消失＋立刻回饋，不等中央
+    rerender();
+    onChanged();
+    flashText(value !== undefined ? "已修改後通過" : decision === "approve" ? "已通過" : "已不通過");
     try {
       await api("POST", `/central-reviews/${r.id}/decision`, { decision, ...(value !== undefined ? { value } : {}), item: { display_name: r.display_name, field_key: r.field_key, field_label: r.field_label, current_value: r.current_value, requested_value: r.requested_value } });
-      history.reload();
-      flashText(value !== undefined ? "已修改後通過" : decision === "approve" ? "已通過" : "已不通過");
     } catch (e) {
-      flashText((e as Error).message);
+      if ((e as { code?: string }).code !== "not_pending") {
+        handled.delete(r.id); // 真的失敗：放回來
+        rerender();
+        flashText((e as Error).message);
+      }
     } finally {
-      setBusy(null);
+      history.reload();
       onChanged();
     }
   };
+  const list = pendingCentral(data);
   return (
     <View style={{ gap: space.sm }}>
       <View style={styles.head}>
@@ -77,8 +94,8 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
           {data.scope === "all" ? "全部中心" : "你的中心"}
         </AppText>
       </View>
-      {data.reviews.length ? (
-        data.reviews.map((r) => (
+      {list.length ? (
+        list.map((r) => (
           <Card key={r.id} style={{ gap: space.xs }}>
             <AppText variant="headline">
               {applicantLabel(r.legal_name, r.display_name) || "會員"}　申請{r.field_label}
@@ -96,19 +113,19 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
               </AppText>
             ) : null}
             <View style={styles.actions}>
-              <Pressable accessibilityRole="button" accessibilityLabel="不通過" disabled={busy === r.id} onPress={() => void decide(r, "reject")} style={({ pressed }) => [styles.btn, { borderColor: c.border, backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="不通過" onPress={() => void decide(r, "reject")} style={({ pressed }) => [styles.btn, { borderColor: c.border, backgroundColor: c.surface }, pressed && { opacity: 0.7 }]}>
                 <AppText variant="callout" style={{ fontWeight: "800" }}>
                   不通過
                 </AppText>
               </Pressable>
               {r.field_key === "rank" || r.field_key === "education_center" || r.field_key === "education_system" ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="修改後通過" disabled={busy === r.id} onPress={() => setEditing(r)} style={({ pressed }) => [styles.btn, { borderColor: c.accent, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="修改後通過" onPress={() => setEditing(r)} style={({ pressed }) => [styles.btn, { borderColor: c.accent, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 }]}>
                   <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
                     修改後通過
                   </AppText>
                 </Pressable>
               ) : null}
-              <Pressable accessibilityRole="button" accessibilityLabel="通過" disabled={busy === r.id} onPress={() => void decide(r, "approve")} style={({ pressed }) => [styles.btn, { backgroundColor: c.accent, borderColor: c.accent }, pressed && { opacity: 0.85 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="通過" onPress={() => void decide(r, "approve")} style={({ pressed }) => [styles.btn, { backgroundColor: c.accent, borderColor: c.accent }, pressed && { opacity: 0.85 }]}>
                 <AppText variant="callout" style={{ fontWeight: "800", color: c.textOnAccent }}>
                   通過
                 </AppText>
