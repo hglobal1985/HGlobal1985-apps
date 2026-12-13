@@ -288,7 +288,7 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
 /** 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。 */
 function NameSug({ value, pool, label, onPick }: { value: string; pool: Pool; label: string; onPick: (v: string) => void }) {
   const list = useSuggestions(value, pool, true, true).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
-  if (!list.length) return null;
+  if (!value.trim() || !list.length) return null; // 還沒打字不跳出建議（杜杜龍 2026-12-13）
   return <SugChipRow title={`建議${label}（點一下填入）`} items={list} onPick={onPick} />;
 }
 
@@ -538,7 +538,7 @@ export function MemberFields({
       </FieldBox>
       {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
           看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
-      {jtFocus && jtSug.length ? <SugChipRow title="建議職稱（點一下加入）" items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
+      {jtFocus && jtDraft.trim() && jtSug.length ? <SugChipRow title="建議職稱（點一下加入）" items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
       {showAmway ? (
         <>
           {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}
