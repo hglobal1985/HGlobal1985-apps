@@ -234,10 +234,10 @@ function SugPanel({ value, pool, onPick }: { value: string; pool: Pool; onPick: 
 function SugList({ items, onPick, label, c }: { items: string[]; onPick: (v: string) => void; label: string; c: ReturnType<typeof useTheme>["c"] }) {
   return (
     <View style={[styles.sug, { borderColor: c.accentText, backgroundColor: c.surface }]}>
-      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 180 }}>
+      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 136 }}>
         {items.map((x) => (
           <Pressable key={x} onPress={() => onPick(x)} accessibilityRole="button" accessibilityLabel={`${label} ${x}`} style={styles.opt}>
-            <AppText numberOfLines={1}>{x}</AppText>
+            <AppText numberOfLines={1} style={{ fontSize: 15, lineHeight: 20 }}>{x}</AppText>
           </Pressable>
         ))}
       </ScrollView>
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
   item: { minHeight: 48, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
   sug: { borderWidth: 2, borderRadius: radius.md, overflow: "hidden", ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
   float: { position: "absolute", left: -1, right: -1 },
-  opt: { minHeight: 44, paddingHorizontal: space.md, justifyContent: "center" },
+  opt: { minHeight: 32, paddingVertical: 4, paddingHorizontal: space.md, justifyContent: "center" },
   nonAmway: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 44, alignSelf: "flex-start", flexShrink: 0 },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
