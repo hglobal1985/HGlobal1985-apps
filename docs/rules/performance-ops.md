@@ -128,6 +128,7 @@
   - 指令：在自己的分支提交後 `CLOUDFLARE_API_TOKEN=dummy npm run preview -w @learn/launch -- --note "這次要給杜杜龍看什麼"`（`scripts/preview-deploy.mjs`）：打包 → 套用 migration → 上傳新版本（不上線）→ 部署成「正式版 100%＋預覽版 0%」→ 把預覽版記進 KV `learn:preview`。不檢查是不是 main（預覽本來就是還沒合併的東西），但要先提交。
   - **同一時間只有一個預覽版**，後上傳的蓋掉前一個。正式部署（`npm run deploy`）會讓預覽版自動消失並清空紀錄（預覽模式的手機自動回到正式版）；正式部署一律帶 `PREVIEW:0`（`keep_vars` 會沿用上一版的變數，預覽版的 `PREVIEW:1` 不可以帶進正式版）。
   - **資料共用正式站**：在預覽版改的資料就是真的改了。所以預覽版裡的 migration 會直接套用到正式資料庫，**migration 一定只能「新增」（加表、加欄位），舊版正式站也要能照常運作**；不可以改名、刪除欄位。預覽版丟掉時，新增的表／欄位留著無害。
+  - **分流改成「規則寫死版本編號」（杜杜龍 2026-12-13 回報「按進入預覽版沒反應」）**：原因是 cookie 存的是正式版從 KV 讀到的預覽版編號，KV 在各地機房最多舊 60 秒，剛換預覽版時把已經不在部署裡的舊編號寫進 cookie，Cloudflare 忽略這個編號，看到的還是正式版。現在 cookie `hg_preview` 只是記號（值 1；舊的編號也算），請求標頭規則 `learn_preview_version` 的條件是「有這個 cookie」、加上的標頭直接寫死目前預覽版編號；每次 `npm run preview` 最後由 `scripts/build-steps.mjs` 的 `setPreviewRule` 用 Cloudflare API 更新規則（幾秒內全球生效）。正式版不再做「cookie 和目前編號不同就重新導向」。進入後導到 `/?preview=時間`（避開瀏覽器快取）。
   - 打包步驟（套件齊全檢查、至尊／超派模式同步檢查、網頁打包、嵌入）兩個指令共用 `scripts/build-steps.mjs`。
   - 誰拿到網址都能進預覽模式（看到的只是還沒上線的畫面，權限與資料規則和正式版完全一樣）。
 - **功能開關（第 2 層）**：
