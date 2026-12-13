@@ -440,7 +440,7 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress, hideExtra
         // 有分享者大頭照（杜杜龍 2026-12-09：至尊模式也套同一個頭像模組 LeadIcon／PersonAvatar，多張自動輪播）：右下角小徽章＝看完綠勾勾、完整版小箱子。
         <View style={{ width: circle, height: circle, alignItems: "center", justifyContent: "center" }}>
           <LeadIcon lesson={l} color={c.accent} faceSize={circle} />
-          <LeadMarks kinds={l.full ? ["full"] : []} color={c.accent} done={!!l.completed && !l.locked} />
+          <LeadMarks kinds={l.full || l.fullMark ? ["full"] : []} color={c.accent} done={!!l.completed && !l.locked} />
         </View>
       ) : (
       <View style={[styles.num, { width: circle, height: circle, backgroundColor: on ? c.textOnAccent : c.accentSoft }]}>

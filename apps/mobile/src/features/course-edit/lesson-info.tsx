@@ -28,7 +28,7 @@ import { effListType, forcedHint, RedHint } from "./list-type";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
+export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 「完整版影片」標記（杜杜龍 2026-12-13）：新增與編輯都能勾，封面右下角出現小箱子。 */ fullMark: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -49,6 +49,7 @@ export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo 
     isSpeaker: !!lesson?.isSpeaker,
     isSummary: !!lesson?.isSummary,
     isFull: false,
+    fullMark: !!lesson?.fullMark,
     noSharer: false,
     openNew: lesson ? !!lesson.openNew : true,
     isShort: !!lesson?.isShort,
@@ -86,8 +87,8 @@ const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.nam
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
   const b = lessonInfoOf(course, lesson);
   if (profileEdits(v).length || rankSyncs(v).length) return true;
-  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isLead || v.isSpeaker || v.isSummary || v.isFull || !v.follow;
-  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
+  if (!lesson) return !!v.title.trim() || !!v.sharer.trim() || !!v.sharerRank || !!v.sharerTitle.trim() || extrasKey(v) !== "[]" || v.isLead || v.isSpeaker || v.isSummary || v.isFull || v.fullMark || !v.follow;
+  return v.title !== b.title || v.sharer !== b.sharer || v.sharerRank !== b.sharerRank || v.sharerTitle !== b.sharerTitle || extrasKey(v) !== extrasKey(b) || v.isLead !== b.isLead || v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) || v.isSpeaker !== b.isSpeaker || v.isSummary !== b.isSummary || v.fullMark !== b.fullMark || v.openNew !== b.openNew || v.isShort !== b.isShort || v.shortManual !== b.shortManual;
 }
 
 /**
@@ -111,6 +112,7 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
   if (lesson ? v.isSummary !== b.isSummary : v.isSummary) out.isSummary = v.isSummary;
+  if (lesson ? v.fullMark !== b.fullMark : v.fullMark || v.isFull) out.fullMark = v.fullMark || v.isFull;
   if (withOpenNew && (lesson ? v.openNew !== b.openNew : true)) out.openNew = v.openNew;
   // 短片：手動勾／取消＝送 true／false（伺服器記成手動）；改回自動判斷＝送 null。
   if (lesson?.isShort !== undefined) {
@@ -414,10 +416,10 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
               <Check label="主講" value={value.isLead} onChange={(v) => set({ isLead: v })} />
             </View>
             <View style={{ flex: 1 }}>
-              <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false } : {}) })} />
+              <Check label="主題" value={forcedTheme || value.isSpeaker} disabled={forcedTheme} onChange={(v) => set({ isSpeaker: v, ...(v ? { isSummary: false, isFull: false, fullMark: false } : {}) })} />
             </View>
             <View style={{ flex: 1 }}>
-              <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
+              <Check label="總結" value={value.isSummary} onChange={(v) => set({ isSummary: v, ...(v ? { isSpeaker: false, isFull: false, fullMark: false, ...(value.title.trim() ? {} : { title: SUMMARY_TITLE }) } : {}) })} />
             </View>
             {/* 不能用的功能保持顯示、灰色不能勾（杜杜龍 2026-12-11，畫面一致）：不是影片的教材「短片」也照樣顯示。 */}
             <View style={{ flex: 1 }}>
@@ -449,7 +451,16 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             </AppText>
           ) : null}
         </View>
-        {onToggleFull ? <Check label="完整版影片" value={value.isFull} onChange={(v) => onToggleFull(v)} /> : null}
+        {/* 「完整版影片」（杜杜龍 2026-12-13：新增與編輯都要能勾）：勾了＝播放清單封面右下角出現小箱子；與主題、總結互斥。
+            新增連結教材時另外自動帶入同區塊影片的網址、名稱固定「完整版影片」（onToggleFull）；編輯時只改標記、名稱不動。 */}
+        <Check
+          label="完整版影片"
+          value={value.isFull || value.fullMark}
+          onChange={(v) => {
+            if (onToggleFull) onToggleFull(v);
+            else set({ fullMark: v, ...(v ? { isSpeaker: false, isSummary: false } : {}) });
+          }}
+        />
         {/* 「安麗行動大學」分類（杜杜龍 2026-12-11）：一律顯示、灰色不能手動改；連結來自 tw.click.amway.com 就自動打勾。 */}
         <View>
           <Check label="安麗行動大學" value={amwayLink} disabled onChange={() => undefined} />
