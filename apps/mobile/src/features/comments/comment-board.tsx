@@ -1,4 +1,6 @@
 import { useFeature } from "@/lib/app-mode";
+import { useKeyboardOwner } from "@/lib/keyboard";
+import { KeyboardDismissButton } from "@/ui/keyboard-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -550,9 +552,13 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
     onChange(value.replace(/[@＠][^\s@＠]{0,20}$/, `@${name} `));
   };
   const can = !busy && !!value.trim();
+  // 鍵盤收起（杜杜龍 2026-12-13 第5款＋第3款）：在這個框打字時，框的左邊出現「⌄」收鍵盤，和右邊的送出同一列（不另外浮一條）。
+  const [focused, setFocused] = useState(false);
+  const kbMine = useKeyboardOwner(focused ? { inline: true } : null);
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.composer}>
+        {kbMine ? <KeyboardDismissButton compact /> : null}
         <View style={{ flex: 1, minWidth: 0 }}>
           {overlay ? (
             // 網頁：輸入框的字設成透明（游標照常），底下疊一層一模一樣排版的文字，把已確認的「@名字」上綠色；輸入框捲動時跟著捲。
@@ -578,6 +584,8 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
             accessibilityLabel={placeholder}
             multiline
             autoFocus={autoFocus}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             maxLength={500}
             onScroll={(e) => setScrollY(e.nativeEvent.contentOffset?.y ?? 0)}
             onContentSizeChange={(e) => {

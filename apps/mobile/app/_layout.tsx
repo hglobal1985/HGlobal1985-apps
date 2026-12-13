@@ -1,4 +1,5 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
+import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
@@ -18,6 +19,7 @@ import { ConfirmSheetHost } from "@/features/confirm";
 import { FilePlayHost } from "@/features/file-play/file-play-host";
 import { TitleSyncDaily } from "@/features/title-sync-daily";
 import { FlashHost } from "@/ui/flash-notice";
+import { KeyboardBarHost } from "@/ui/keyboard-bar";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
 import { installNarrowZoom } from "@/lib/narrow-zoom";
@@ -252,6 +254,7 @@ export default function RootLayout() {
           <FilePlayHost />
           <TitleSyncDaily />
           <FlashHost />
+          <KeyboardBarHost />
           <StatusBarCover />
           </View>
         </ThemeProvider>

@@ -8,6 +8,8 @@ import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
 import { radius, space } from "@/theme/tokens";
 import { dimStyle, useDimLayer } from "./dim-backdrop";
+import { useKeyboardOwner } from "@/lib/keyboard";
+import { KeyboardDismissStrip } from "./keyboard-bar";
 import { AppText } from "./text";
 
 /** 網頁：手指按的位置在「已經往下捲過的清單」裡時，不攔截手勢（讓清單自己捲動，不會誤收起面板）。 */
@@ -57,10 +59,13 @@ function useVisibleArea(): { top: number; height: number } | null {
  * 就直接進入右上角那個按鈕對應的內頁（呼叫 onExpand）；沒拉夠就彈回。expandLabel＝上拉時顯示的提示文字。右上角按鈕請用 SheetAction。
  * 新增任何上拉式選單都必須用這個元件，不要自己用 Modal 重做。
  */
-export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand, expandLabel }: { onClose: () => void; children: ReactNode; swipeUpClose?: boolean; onExpand?: () => void; expandLabel?: string }) {
+export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand, expandLabel, ownKeyboard = false }: { onClose: () => void; children: ReactNode; swipeUpClose?: boolean; onExpand?: () => void; expandLabel?: string; /** 裡面的內容自己負責鍵盤上方那一列（EditSheet：「取消｜⌄｜儲存」），面板就不再加「⌄ 收起鍵盤」。 */ ownKeyboard?: boolean }) {
   const { c } = useTheme();
   const asPage = useModeProfile().sheets === "page";
   useDimLayer();
+  // 鍵盤收起（杜杜龍 2026-12-13 第5款＋第3款）：面板本來就貼在鍵盤正上方，打字時在面板最下面加一條「⌄ 收起鍵盤」；
+  // 至尊模式是整頁面板，交給全站的 KeyboardBarHost 浮在鍵盤上方畫。
+  const kbMine = useKeyboardOwner(ownKeyboard ? null : { inline: !asPage });
   const insets = useSafeAreaInsets();
   // 網頁（加到主畫面的 App）：面板下方若露出底部選單的綠色底色，改成面板同色，看起來是面板蓋到最底（杜杜龍 2026-11-24）。
   useEffect(() => {
@@ -180,6 +185,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
             <View style={[styles.handle, { backgroundColor: c.border }]} />
           </View>
           {children}
+          {kbMine && !asPage ? <KeyboardDismissStrip /> : null}
         </Animated.View>
       </View>
     </Modal>
