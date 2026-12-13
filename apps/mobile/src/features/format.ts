@@ -111,7 +111,7 @@ export { shortRank };
 export function sharerList(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[]; couples?: [number, number][] }): { name: string; shown: string; rank: string; title: string; detail: string; partner?: { name: string; shown: string } }[] {
   const one = (n: string, s: string | undefined, r: string, t: string) => {
     const rank = shortRank(r.trim());
-    const title = shortRank(t.trim());
+    const title = t.trim(); // 職稱不套用英文簡稱（杜杜龍 2026-12-13：「寰宇系統創辦人」被改成「寰宇系統F.」；簡稱只給獎銜）
     return { name: n.trim(), shown: (s ?? "").trim() || n.trim(), rank, title, detail: [rank, title].filter(Boolean).join("·") };
   };
   const all: { name: string; shown: string; rank: string; title: string; detail: string; partner?: { name: string; shown: string } }[] = [one(l.sharer, l.sharerShown, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.shown, x.rankName, x.title))];
@@ -130,7 +130,7 @@ export function sharerList(l: { sharer: string; sharerShown?: string; sharerRank
 }
 
 export function sharerLine(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[] }): string {
-  const one = (a: string, b: string, c: string) => [a, shortRank(b), shortRank(c)].map((x) => x.trim()).filter(Boolean).join("﹒"); // 獎銜／職稱簡稱同教材列（shortRank）
+  const one = (a: string, b: string, c: string) => [a, shortRank(b), c].map((x) => x.trim()).filter(Boolean).join("﹒"); // 只有獎銜用簡稱；職稱照原文（杜杜龍 2026-12-13）
   // 多位分享者（最多 5 位）：每位「姓名﹒獎銜﹒職稱」，位與位之間用「、」。
   return [one(l.sharerShown || l.sharer, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.shown || x.name, x.rankName, x.title))].filter(Boolean).join("、");
 }
