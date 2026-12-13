@@ -483,10 +483,11 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             else delete next[k];
             set({ rankSync: next });
           }}
-          // 改職稱＝改這個人的資料：記下來存檔時寫；這則教材上手動填的職稱同時清空（前台一律顯示他資料上的職稱）。
+          // 改職稱＝改這個人的資料：記下來存檔時寫。這則教材上手動填的職稱不在這裡清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
+          // 前端先清、後端沒寫成就整個不見）；由後端確定寫進這個人的資料後才清（core/keywords.ts updateLesson）。
           onProfileTitle={(who, t) => {
             const k = nameKeyOf(who.trim());
-            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } }, sharerTitle: nameKeyOf(value.sharer.trim()) === k ? "" : value.sharerTitle, extras: value.extras.map((x) => (nameKeyOf(x.name.trim()) === k ? { ...x, title: "" } : x)) });
+            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } } });
           }}
         />
           </>
