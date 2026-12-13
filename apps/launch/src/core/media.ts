@@ -23,7 +23,8 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
-  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds, customRows] = await Promise.all([
+  // 彼此不相依的查詢全部同時送出（杜杜龍 2026-12-13 優化讀取速度：權限、獎銜、儲存櫃、網址路徑原本一個接一個，會員開相簿要 6 趟）。
+  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds, customRows, rights, rankList, lockerFolders, slugMap] = await Promise.all([
     ctx.db
       .prepare("SELECT cm.owner_kind AS ok, cm.scope AS scope, cm.center_key AS ck, cm.owner_key AS k, COUNT(*) AS n, (SELECT GROUP_CONCAT(r2_key, '|') FROM (SELECT x.r2_key FROM cover_media x WHERE x.kind = 'image' AND x.owner_kind = cm.owner_kind AND x.scope = cm.scope AND COALESCE(x.center_key, '') = COALESCE(cm.center_key, '') AND x.owner_key = cm.owner_key ORDER BY x.position LIMIT 4)) AS thumbs FROM cover_media cm GROUP BY cm.owner_kind, cm.scope, cm.center_key, cm.owner_key")
       .all<G>(),
@@ -38,8 +39,11 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     ctx.db.prepare("SELECT center_key AS ck, MAX(center_label) AS label, COUNT(*) AS n, (SELECT GROUP_CONCAT(image_key || '#' || version, '|') FROM (SELECT x.image_key, x.version FROM center_schedules x WHERE x.center_key = s.center_key ORDER BY x.ym DESC LIMIT 4)) AS thumbs FROM center_schedules s GROUP BY center_key").all<{ ck: string; label: string; n: number; thumbs: string | null }>(),
     // 自建相簿（杜杜龍 2026-12-09）
     ctx.db.prepare("SELECT id, parent, name, center_key, created_at FROM custom_albums").all<CustomAlbumRow>(),
+    ctx.session ? rightsOf(ctx) : Promise.resolve(null),
+    ctx.session ? ranks(ctx.db) : Promise.resolve(null),
+    lockerAlbumFolders(ctx).catch(() => [] as AlbumFolder[]),
+    albumSlugMap(ctx.db),
   ]);
-  const rights = ctx.session ? await rightsOf(ctx) : null;
   const label = new Map(arts.results.map((a) => [a.center_key, a.center_label]));
   const courseTitle = new Map(courses.results.map((c) => [c.id, c.title]));
   const block = new Map(blocks.results.map((b) => [b.id, b]));
@@ -85,7 +89,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   // 獎銜達標的人可以上傳（相簿齒輪的「上傳權限」；資料夾自己的設定優先於類別）。
   if (ctx.session && perms.size) {
     const codes = [...new Set([...perms.values()].filter(Boolean))];
-    const elig = await eligibilityFor(ctx.session, await ranks(ctx.db), codes);
+    const elig = await eligibilityFor(ctx.session, rankList ?? (await ranks(ctx.db)), codes);
     for (const list of Object.values(groups))
       for (const f of list) {
         const eff = perms.get(f.id) ?? perms.get(`group:${f.groupId}`);
@@ -104,7 +108,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     return { id: `album:${a.id}`, kind: "album", key: CUSTOM_ALBUM_PREFIX + a.id, title: a.name, groupId: "album", parent: customParentId(a), count: st?.count ?? 0, thumb: st?.thumb ?? null, thumbs: st?.thumbs ?? [], locked: false, canEdit: m, ...(m ? { canAddAlbum: true } : {}) };
   });
   // Line儲存櫃（杜杜龍 2026-12-11）：每位會員的儲存櫃是「Line儲存櫃」相簿底下的一個資料夾（名稱＝真實姓名；內容與權限在 core/locker.ts）。
-  customs.push(...(await lockerAlbumFolders(ctx).catch(() => [] as AlbumFolder[])));
+  customs.push(...lockerFolders);
   const customById = new Map(customs.map((c) => [c.id, c]));
   for (const c of customs) {
     // 往上找到第一個不是自建相簿的位置：上層資料夾鎖住＝這裡也鎖；上層資料夾已經不在（例如照片都刪光）＝改放到它的類別裡，不會找不到。
@@ -131,7 +135,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   const orderAll = [...out.map((g) => g.id), "recipe"].sort((a, b) => pos(a) - pos(b)); // 食譜專區不是照片資料夾，但和其他類別一起排順序
   const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + c.count, 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
   // 每個類別、資料夾、相簿、會員儲存櫃的網址路徑（杜杜龍 2026-12-11，core/album-paths.ts）。
-  withPaths(res, await albumSlugMap(ctx.db));
+  withPaths(res, slugMap);
   return res;
 }
 /** 全站 AI 辨識（文字 OCR、場景）還沒處理的張數與預估完成時間（圖片資訊「藍字」區給所有人看；杜杜龍 2026-11-26）。速度取最近 3 小時實際完成的張數。 */

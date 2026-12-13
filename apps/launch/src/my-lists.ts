@@ -66,7 +66,7 @@ const pub = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?
 
 /** 我的清單（可帶「這個內容有沒有在裡面」）。封面＝自選的項目，沒選就用第一個有封面的項目。 */
 export async function ownLists(db: D1Database, sub: string, item?: { kind: ListItemKind; ref: string }): Promise<OwnList[]> {
-  const { results } = await db
+  const [{ results }, bgs] = await Promise.all([db
     .prepare(
       `SELECT l.id, l.title, l.slug, l.number, l.clicks, l.cover_item_id AS coverItemId, l.cover_mode AS coverMode, l.cover_key AS coverKey, l.cover_bg_id AS coverBgId, l.cover_ver AS coverVer, l.cover_text AS coverText, l.cover_text_on AS coverTextOn, l.cover_color AS coverColor,
         (SELECT COUNT(*) FROM my_list_items i WHERE i.list_id = l.id) AS count,
@@ -75,8 +75,7 @@ export async function ownLists(db: D1Database, sub: string, item?: { kind: ListI
        FROM my_lists l WHERE l.owner_sub = ? ORDER BY l.position, l.created_at`,
     )
     .bind(...(item ? [item.kind, item.ref] : []), sub)
-    .all<{ id: string; title: string; slug: string; number: string; clicks: number; coverItemId: string | null; coverMode: string; coverKey: string | null; coverBgId: string | null; coverVer: number; coverText: string | null; coverTextOn: number; coverColor: string | null; count: number; people: number; has: number }>();
-  const bgs = await coverBgMap(db);
+    .all<{ id: string; title: string; slug: string; number: string; clicks: number; coverItemId: string | null; coverMode: string; coverKey: string | null; coverBgId: string | null; coverVer: number; coverText: string | null; coverTextOn: number; coverColor: string | null; count: number; people: number; has: number }>(), coverBgMap(db)]); // 底圖表和清單同時查（杜杜龍 2026-12-13 優化讀取速度）
   const covers = await Promise.all(results.map((r) => (r.coverMode === "item" && r.count ? listCover(db, r.id, r.coverItemId) : Promise.resolve(null))));
   return results.map((r, i) => ({ id: r.id, title: r.title, slug: r.slug, clicks: r.clicks, people: r.people, count: r.count, url: urlOf(r), coverItemId: r.coverItemId, ...coverOut({ cover_mode: r.coverMode, cover_bg_id: r.coverBgId, cover_text: r.coverText, cover_text_on: r.coverTextOn, cover_color: r.coverColor, title: r.title }, covers[i]!, bgs), ...(item ? { has: !!r.has } : {}) }));
 }

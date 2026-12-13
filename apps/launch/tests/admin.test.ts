@@ -18,8 +18,13 @@ function fakeR2(): R2Bucket & { objects: Map<string, { data: Uint8Array; type?: 
     async get(key, opts) {
       const o = objects.get(key);
       if (!o) return null;
-      const r = opts?.range ? o.data.slice(opts.range.offset, opts.range.offset + opts.range.length) : o.data;
-      return { size: o.data.byteLength, httpMetadata: { contentType: o.type }, body: new Response(r as Uint8Array<ArrayBuffer>).body! };
+      const g = opts?.range as { offset?: number; length?: number; suffix?: number } | undefined;
+      const n = o.data.byteLength;
+      const start = g ? (g.suffix !== undefined ? Math.max(0, n - g.suffix) : (g.offset ?? 0)) : 0;
+      const len = g ? (g.suffix !== undefined ? n - start : (g.length ?? n - start)) : n;
+      if (g && start >= n) throw new Error("range not satisfiable");
+      const r = o.data.slice(start, start + len);
+      return { size: n, httpMetadata: { contentType: o.type }, ...(g ? { range: { offset: start, length: r.byteLength } } : {}), body: new Response(r as Uint8Array<ArrayBuffer>).body! };
     },
     async delete(key) {
       objects.delete(key);

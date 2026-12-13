@@ -110,3 +110,12 @@
 - **程式整理**：沒用到的匯入與變數 23 個 → 2 個（剩播放核心 `engine.web.ts` 的兩個旗標，維持 12/8 的決定不動）。
 - **共用程式檔 `__common`**：1.10MB（壓縮後 354KB），四天多了約 120KB，主要是 Line儲存櫃（畫面＋面板約 40KB）等新功能。逐檔看過，沒有像 12/8 那種「整套圖示庫被誤包」的大洞。可再省的（Line儲存櫃改成用到才下載約 40KB、`member-fields` 19KB、相簿管理 17KB，合計壓縮後約 22KB）效益小、而且儲存櫃是預設的快捷按鈕（改成用到才下載，每次進去會先閃一下讀取），這次不動。
 - **程式檔部署時預先壓縮（第二批，2026-12-12）**：`apps/launch/scripts/embed-static.mjs` 打包靜態檔時，替程式檔、字型等文字類大檔（≥4KB、`index.html` 除外）多存一份最高等級 Brotli 壓好的內容（`br`）；`src/site.ts` 的 `serveStatic` 在瀏覽器收 Brotli 時直接送這一份（`content-encoding: br`＋`encodeBody: "manual"`，告訴執行環境不要再壓一次）。以前交給 Cloudflare 邊送邊壓只用低等級：共用程式檔 338KB、主程式 291KB；預先壓好是 258KB、230KB，**每次改版後使用者第一次開啟少下載約 22%**。注意：①判斷瀏覽器收不收 Brotli 要看 `request.cf.clientAcceptEncoding`（Cloudflare 會改寫 `accept-encoding`）；②分段讀取（Range）一律送原始內容；③`index.html` 每次請求都要套分享預覽，不可預先壓；④打包進伺服器的檔案因此變大（原始碼 8.4MB → 9.7MB），上傳上限是壓縮後 10MB，部署時看 `Total Upload … gzip` 的數字，接近上限就要改放到別處。測試 `tests/site.test.ts`。
+- **讀取速度優化（杜杜龍 2026-12-13「優化讀取速度」）**：量測正式站 2 天的伺服器紀錄（台灣使用者，每支網址中位數）＋本機往返趟數工具 `tests/_rounds.prof.ts`，把「彼此不相依卻一個接一個查」的地方改成同時送出：
+  ① 課程頁 `courseDetail`：分享永久編號（`readShareNos`，share-nos.ts 可傳入先讀好的結果）與本課附件（`extraRowsOf`）一開始就送出；會員狀態 `memberCourseState` 的「本人分享過的課」和批次查詢同時送出（影響課程列表、課程頁等）。會員開課程頁 6 趟 → 3 趟。
+  ② 相簿總覽 `albumsIndex`：權限、獎銜、Line儲存櫃資料夾、網址路徑併進第一個 `Promise.all`，6 趟 → 2 趟。
+  ③ 我的清單 `GET /my-lists`：更新擁有者名字頭像、讀清單（含底圖表）、讀可建數量同時做，5 趟 → 2 趟。
+  ④ `/me`：權限規則（`loadPermRules`，有 10 秒記憶）和其他查詢一起先讀，4 趟 → 3 趟。
+  ⑤ Line儲存櫃原檔 `/locker/raw`：只讀一次雲端儲存（分段讀取直接讀那一段，檔案資訊跟著回來；超出範圍才再問一次大小回 416），每張圖少一趟。
+  ⑥ 繳作業總數 `/homework/total`：放機房快取 5 分鐘（原本每次都問繳作業系統）。
+  ⑦ 網頁版訪客第一次開站要做共用登入檢查時，程式一載入就先向會員中心要 nonce（`central.ts` 的 `earlyNonce`），不等畫面框架與本機儲存讀完。
+  新增查詢時照舊：先加進現有的 `Promise.all`，用 `_rounds.prof.ts` 確認趟數沒有變多。
