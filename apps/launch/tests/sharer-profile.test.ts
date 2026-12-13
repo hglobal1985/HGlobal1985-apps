@@ -23,5 +23,9 @@ test("點選上台者關連詞自動帶入獎銜職稱：用最近填過的（�
   const bad = await call<{ error?: { message?: string } }>("PATCH", `/admin/lessons/${l1}`, token, { sharerProfiles: [{ name: "王大明", title: "講師" }], sharerTitle: "" });
   assert.equal(bad.status, 403);
   assert.equal((await q("王大明")).title, "資深講師", "沒存成功，教材上的職稱不動");
+  // 勾「同步更新獎銜」也一樣：只有超級管理員，不是就整個不存（杜杜龍 2026-12-13）。
+  const bad2 = await call("PATCH", `/admin/lessons/${l1}`, token, { sharerRanks: [{ name: "王大明", rank: "Diamond" }], sharerTitle: "" });
+  assert.equal(bad2.status, 403);
+  assert.equal((await q("王大明")).title, "資深講師");
   assert.equal((await call("GET", "/admin/sharer-profile?name=x")).status, 401, "沒登入不能查");
 });

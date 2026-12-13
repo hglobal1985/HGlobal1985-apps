@@ -284,7 +284,7 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
     .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; sharerProfiles?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
@@ -298,6 +298,15 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
       if (typeof x?.name !== "string" || typeof x?.title !== "string") continue;
       const r = await setSharerProfileTitle(ctx, x.name, x.title);
       if (!r.ok) return fail(r.status, "sharer_title_failed", `「${x.name.trim()}」的職稱沒有存成功：${r.message}`);
+    }
+  }
+  // 勾「同步更新獎銜」的上台者：把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）；比他目前的低就擋下、整個不存。
+  if (Array.isArray(body.sharerRanks)) {
+    const { setSharerProfileRank } = await import("./title-sync.ts");
+    for (const x of (body.sharerRanks as { name?: unknown; rank?: unknown }[]).slice(0, 20)) {
+      if (typeof x?.name !== "string" || typeof x?.rank !== "string" || !x.rank) continue;
+      const r = await setSharerProfileRank(ctx, x.name, x.rank);
+      if (!r.ok) return fail(r.status, "sharer_rank_failed", `「${x.name.trim()}」的獎銜沒有同步：${r.message}`);
     }
   }
   const sets: [string, unknown][] = [];
