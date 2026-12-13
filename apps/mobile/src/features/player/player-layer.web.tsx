@@ -338,7 +338,7 @@ export function PlayerLayer() {
     if (ytShown.current === null) ytShown.current = ytKeyNow; // 第一次：iframe 自己用網址載入
     else if (ytShown.current !== ytKeyNow) {
       ytShown.current = ytKeyNow;
-      engine.loadYoutube(ytNow.videoId, Math.floor(ytNow.resumeAt ?? ytNow.start ?? 0), ytNow.end || undefined);
+      engine.loadYoutube(ytNow.videoId, ytNow.resumeAt ?? ytNow.start ?? 0, ytNow.end || undefined); // YouTube 播放介面接受小數秒，開始可以精準到「格」
     }
   }, [ytKeyNow, ytNow?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   // YouTube 自己的介面（標題、頻道頭像、大播放鈕、YouTube 標誌、連結鈕、更多影片）一律不讓它露出來（杜杜龍 2026-12-10）：
@@ -382,7 +382,7 @@ export function PlayerLayer() {
   const videoBg = t?.frame && t.mode !== "audio" ? t.frame : yt ? `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg` : muxBg && muxBg.key === bgKey ? muxBg.url : t && t.mode !== "audio" ? (s.artworkUrl ?? null) : null;
   // 起點：有續播記憶（resumeAt）就從那一秒接著播，否則從這一堂的起點（YouTube 只接受整數秒）。
   const ytBegin = yt ? Math.floor(yt.resumeAt ?? yt.start ?? 0) : 0;
-  const range = yt ? `${ytBegin ? `&start=${ytBegin}` : ""}${yt.end ? `&end=${yt.end}` : ""}` : "";
+  const range = yt ? `${ytBegin ? `&start=${ytBegin}` : ""}${yt.end ? `&end=${Math.ceil(yt.end)}` : ""}` : "";
   if (!yt) ytSrc.current = null;
   else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
