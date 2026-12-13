@@ -45,7 +45,7 @@ test("免費課程立即開通，重複領取被拒絕；自己操作的不另�
   assert.equal(notices.data.length, 0);
 });
 
-test("一次報名多門：免費立即開通、付費待審；沒有窗口時進總部的待辦；審核通過後開通並通知學員；審核可在 App 裡做", async () => {
+test("一次報名多門：免費立即開通、有原價的待審（金額一律 0）；沒有窗口時進總部的待辦；審核通過後開通並通知學員；審核可在 App 裡做", async () => {
   const { call, login } = setup();
   const student = await login("demo-student");
   const admin = await login("demo-admin");
@@ -53,7 +53,7 @@ test("一次報名多門：免費立即開通、付費待審；沒有窗口時�
   assert.equal(r.status, 200);
   assert.equal(r.data.length, 2, "每門課各一筆報名");
   const paid = r.data.find((o) => o.status === "pending")!;
-  assert.equal(paid.totalTwd, 1280);
+  assert.equal(paid.totalTwd, 0, "全站取消收費（杜杜龍 2026-12-13）");
   assert.equal(paid.centerLabel, "台北中心");
   assert.equal(r.data.find((o) => o.status === "opened")!.items[0].courseId, "start");
   assert.equal((await call("POST", "/orders", { token: student, body: { courseIds: ["lead"] } })).status, 409, "待審報名不可重複送出");
@@ -62,17 +62,13 @@ test("一次報名多門：免費立即開通、付費待審；沒有窗口時�
   assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: admin })).data.reviews.map((o) => o.id), [paid.id]);
   assert.deepEqual((await call<MyTasks>("GET", "/my/tasks", { token: student })).data.mine.map((o) => o.id), [paid.id], "學員自己的待辦：待繳費");
   assert.equal((await call("POST", `/admin/orders/${paid.id}/review`, { token: student, body: { action: "paid" } })).status, 404, "學員看不到審核功能");
-  // 杜杜龍 2026-12-06 第 5 題 C：學員沒回報繳費就開通，窗口一定要填實收金額與收款方式。
-  const missing = await call<{ error: { code: string } }>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer" } });
-  assert.deepEqual([missing.status, missing.data.error.code], [400, "collect_required"]);
-  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid", payMethod: "transfer", paidTwd: 1280 }, platform: "android" });
+  const ok = await call<Order>("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "vip" }, platform: "android" });
   assert.equal(ok.data.status, "opened");
-  assert.equal(ok.data.paidTwd, 1280);
-  assert.equal(ok.data.payMethod, "transfer");
+  assert.equal(ok.data.paidTwd, 0);
   assert.equal((await call("POST", `/admin/orders/${paid.id}/review`, { token: admin, body: { action: "paid" } })).status, 409);
   assert.equal((await call<CourseDetail>("GET", "/courses/lead", { token: student })).data.enrollment, "opened");
   const notes = await call<Notice[]>("GET", "/notifications", { token: student });
-  assert.equal(notes.data[0].title, "繳費確認完成，課程已開通");
+  assert.equal(notes.data[0].title, "報名審核通過，課程已開通");
   assert.equal(notes.data[0].type, "order");
   assert.equal(notes.data[0].group, "order");
   assert.equal((await call<MyTasks>("GET", "/my/tasks", { token: admin })).data.reviews.length, 0, "處理完待辦自動消失");
@@ -109,14 +105,15 @@ test("獎銜不足、下架課程不能領；管理員可調整獎銜限制", as
   assert.equal((await call("PATCH", "/admin/courses/talk", { token: admin, body: { minRankCode: "nope" } })).status, 400);
 });
 
-test("App（iOS/Android）不回傳價格，也不能建立付費訂單", async () => {
+test("App（iOS/Android）不回傳價格；全站取消收費後 App 也能報名有原價的課（要審核）", async () => {
   const { call, login } = setup();
   const token = await login("demo-student");
   const native = await call<CourseSummary[]>("GET", "/courses", { token, platform: "ios" });
   assert.ok(native.data.every((c) => c.priceTwd === null));
   const web = await call<CourseSummary[]>("GET", "/courses", { token });
   assert.equal(web.data.find((c) => c.id === "lead")!.priceTwd, 1280);
-  assert.equal((await call("POST", "/orders", { token, body: { courseIds: ["lead"] }, platform: "android" })).status, 403);
+  const app = await call<Order[]>("POST", "/orders", { token, body: { courseIds: ["lead"] }, platform: "android" });
+  assert.deepEqual([app.status, app.data[0]!.status, app.data[0]!.totalTwd], [200, "pending", 0]);
 });
 
 test("播放與進度：付費課程需先開通；設定免費且符合資格的課程直接看（第一次播放自動完成免費報名）", async () => {

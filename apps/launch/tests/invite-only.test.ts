@@ -78,7 +78,7 @@ test("指定邀請制：先按「無邀請碼」待審核，之後拿到邀請�
   await call("PATCH", `/admin/courses/${c.id}`, { token: admin, body: { inviteOnly: true, inviteCode: "vip1" } });
   const [req] = (await call<Order[]>("POST", "/orders", { token: a, body: { courseIds: [c.id] } })).data;
   assert.equal(req.status, "pending");
-  assert.equal(req.totalTwd, 3000, "沒有邀請碼走原本付費審核");
+  assert.equal(req.totalTwd, 0, "沒有邀請碼走審核（全站取消收費，金額一律 0）");
   const second = await call<Order[]>("POST", "/orders", { token: a, body: { courseIds: [c.id], inviteCode: "VIP1" } });
   assert.equal(second.status, 200, JSON.stringify(second.data));
   const [joined] = second.data;

@@ -5,8 +5,7 @@ import { lastUplineError, lookupAvatar, lookupLegalNames, lookupUplines, prefetc
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, adminSubs, audit, fail, iso, notify, notifyEach, presidentSubs, requireMember } from "./base.ts";
 import { courseCan, rightsOf } from "./course-admin.ts";
-import { csvCell, dutyOf, orderDetail } from "./series.ts";
-import { text } from "./library.ts";
+import { csvCell, dutyOf } from "./series.ts";
 
 // ---------- 報名與審核 ----------
 
@@ -31,8 +30,9 @@ export type OrderRow = {
   revoked_at: string | null;
   collector_name: string;
   reconciled_at: string | null;
+  needs_review?: number;
 };
-export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at, o.collector_name, o.reconciled_at FROM orders o";
+export const ORDER_SELECT = "SELECT o.id, o.member_sub, o.status, o.total_twd, o.reject_reason, o.created_at, o.reviewed_at, o.member_name_snapshot, o.legal_name, o.pay_ref, o.center_key, o.center_label, o.hglobal, o.deferred, o.paid_twd, o.pay_method, o.join_method, o.revoked_at, o.collector_name, o.reconciled_at, o.needs_review FROM orders o";
 
 export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<Order[]> {
   if (!rows.length) return [];
@@ -215,48 +215,6 @@ export const paymentOf = (p: PaymentRow): PaymentReport => ({ id: p.id, method: 
 export const paymentText = (p: PaymentReport | undefined): string =>
   p ? [METHOD_LABEL[p.method], p.amountTwd != null ? `NT$${p.amountTwd.toLocaleString("en-US")}` : "", p.last5 ? `末五碼 ${p.last5}` : "", p.friendName ? `朋友 ${p.friendName}` : ""].filter(Boolean).join("｜") : "";
 
-/** 學員回報繳費方式（現金／LINE Pay／網銀轉帳／託朋友代付），可送出多次；通知審核人員核對。 */
-export async function reportPayment(ctx: Ctx, orderId: string, body: Record<string, unknown>): Promise<Order> {
-  const s = requireMember(ctx);
-  const o = await ctx.db
-    .prepare("SELECT o.id, o.member_sub, o.status, o.center_key, o.hglobal, o.total_twd, (SELECT c.review_group_id FROM order_items i JOIN courses c ON c.id = i.course_id WHERE i.order_id = o.id LIMIT 1) AS group_id, (SELECT i.course_id FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS course_id, (SELECT i.title_snapshot FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS title FROM orders o WHERE o.id = ?")
-    .bind(orderId)
-    .first<{ id: string; member_sub: string; status: string; center_key: string | null; hglobal: number; total_twd: number; group_id: string | null; course_id: string | null; title: string | null }>();
-  if (!o || o.member_sub !== s.sub) return fail(404, "not_found", "找不到這筆報名");
-  if (o.status !== "pending") fail(409, "not_pending", "這筆報名不在待審核狀態，不需要回報繳費");
-  const method = (["cash", "linepay", "transfer", "friend"] as const).find((m) => m === body.method) ?? fail(400, "invalid_method", "請選擇繳費方式");
-  const iso8601 = (v: unknown, label: string): string => {
-    const t = typeof v === "string" ? Date.parse(v) : NaN;
-    return Number.isNaN(t) ? fail(400, "invalid_time", `請填寫${label}`) : new Date(t).toISOString();
-  };
-  let last5: string | null = null;
-  let friendName: string | null = null;
-  let paidAt: string | null = null;
-  if (method === "transfer") {
-    last5 = typeof body.last5 === "string" && /^\d{5}$/.test(body.last5.trim()) ? body.last5.trim() : fail(400, "invalid_last5", "請填寫轉出帳號末五碼（5 位數字）");
-    paidAt = iso8601(body.paidAt, "轉出日期時間");
-  } else if (method === "friend") {
-    friendName = text(body.friendName, 30) || fail(400, "invalid_friend", "請填寫朋友的名字");
-  } else if (method === "linepay") {
-    paidAt = iso8601(body.paidAt, "LINE Pay 的日期時間");
-  }
-  // 金額（2026-12-06 起；畫面預設帶應繳金額）。沒帶＝舊版畫面，不擋。
-  let amount: number | null = null;
-  if (body.amountTwd !== undefined && body.amountTwd !== null && body.amountTwd !== "") {
-    amount = Number(body.amountTwd);
-    if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) fail(400, "invalid_amount", "請填寫正確的繳費金額");
-  }
-  const count = await ctx.db.prepare("SELECT COUNT(*) AS n FROM order_payments WHERE order_id = ?").bind(orderId).first<{ n: number }>();
-  if ((count?.n ?? 0) >= 10) fail(429, "too_many", "回報次數太多了，請聯絡報名窗口");
-  const id = crypto.randomUUID();
-  const detail = [METHOD_LABEL[method], amount != null ? `NT$${amount.toLocaleString("en-US")}` : "", last5 ? `末五碼 ${last5}` : "", friendName ? `朋友 ${friendName}` : "", paidAt ? `時間 ${paidAt.slice(0, 16).replace("T", " ")}（UTC）` : ""].filter(Boolean).join("｜");
-  await ctx.db.batch([
-    ctx.db.prepare("INSERT INTO order_payments (id, order_id, method, last5, friend_name, paid_at, amount_twd) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, orderId, method, last5, friendName, paidAt, amount),
-    audit(ctx.db, s.sub, "order.payment_report", "order", orderId, detail),
-    ...(await reviewerNotices(ctx, { id: orderId, centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id }, "學員回報了繳費方式", `${o.title ?? ""}｜${detail}`)),
-  ]);
-  return orderDetail(ctx, orderId);
-}
 
 export type RegItem = { courseId: string };
 /** 會員自己取消報名：審核中的報名、或免費自動開通的報名都可以反悔取消；已繳費（含 VIP 免繳費）開通的要聯絡窗口。 */
@@ -291,8 +249,8 @@ export async function rosterAccess(ctx: Ctx, courseId: string): Promise<RosterAc
 }
 /** 每位學員只列最新的一筆報名。 */
 export const ROSTER_LATEST = "o.id = (SELECT o2.id FROM orders o2 JOIN order_items i2 ON i2.order_id = o2.id WHERE i2.course_id = i.course_id AND o2.member_sub = o.member_sub ORDER BY o2.created_at DESC, o2.rowid DESC LIMIT 1)";
-export type RosterDb = { id: string; member_sub: string; member_name_snapshot: string; center_label: string; status: "opened" | "pending" | "rejected"; total_twd: number; join_method: string; created_at: string; revoked_at: string | null };
-export const rosterMethod = (r: RosterDb): RosterRow["method"] => (r.join_method === "batch" ? "batch" : r.join_method === "invite" ? "invite" : r.join_method === "invite_request" ? "invite_request" : r.total_twd > 0 ? "paid" : "free");
+export type RosterDb = { id: string; member_sub: string; member_name_snapshot: string; center_label: string; status: "opened" | "pending" | "rejected"; total_twd: number; join_method: string; created_at: string; revoked_at: string | null; needs_review?: number };
+export const rosterMethod = (r: RosterDb): RosterRow["method"] => (r.join_method === "batch" ? "batch" : r.join_method === "invite" ? "invite" : r.join_method === "invite_request" ? "invite_request" : r.needs_review === 1 || r.total_twd > 0 ? "paid" : "free");
 
 export async function rosterRows(ctx: Ctx, courseId: string, a: RosterAccess, opts: { filter: string; q: string; limit: number; offset: number }): Promise<{ rows: (RosterDb)[]; total: number; counts: Roster["counts"] }> {
   const base = `FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.course_id = ? AND ${ROSTER_LATEST} AND ${a.w.sql}`;
@@ -302,7 +260,7 @@ export async function rosterRows(ctx: Ctx, courseId: string, a: RosterAccess, op
   const qArgs = q ? [`%${q.replace(/[%_\\]/g, "\\$&")}%`, `%${q.replace(/[%_\\]/g, "\\$&")}%`] : [];
   const f = opts.filter === "pending" ? " AND o.status = 'pending'" : opts.filter === "invite" ? " AND o.join_method = 'invite'" : opts.filter === "opened" ? " AND o.status = 'opened'" : "";
   const [list, cnt] = await ctx.db.batch([
-    ctx.db.prepare(`SELECT o.id, o.member_sub, o.member_name_snapshot, o.center_label, o.status, o.total_twd, o.join_method, o.created_at, o.revoked_at ${base}${qSql}${f} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ? OFFSET ?`).bind(...baseArgs, ...qArgs, opts.limit, opts.offset),
+    ctx.db.prepare(`SELECT o.id, o.member_sub, o.member_name_snapshot, o.center_label, o.status, o.total_twd, o.join_method, o.created_at, o.revoked_at, o.needs_review ${base}${qSql}${f} ORDER BY o.created_at DESC, o.rowid DESC LIMIT ? OFFSET ?`).bind(...baseArgs, ...qArgs, opts.limit, opts.offset),
     ctx.db.prepare(`SELECT COUNT(*) AS n_all, COALESCE(SUM(o.status = 'pending'), 0) AS n_pending, COALESCE(SUM(o.join_method = 'invite'), 0) AS n_invite, COALESCE(SUM(o.status = 'opened'), 0) AS n_opened ${base}${qSql}`).bind(...baseArgs, ...qArgs),
   ]);
   const c = (cnt.results[0] ?? {}) as { n_all: number; n_pending: number; n_invite: number; n_opened: number };

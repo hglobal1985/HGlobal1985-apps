@@ -22,20 +22,20 @@ function setup() {
   return { call, login };
 }
 
-test("費用尚未公布：不能報名、不能設為完全公開、畫面旗標正確", async () => {
+test("費用尚未公布：不能設為完全公開、畫面旗標正確；全站取消收費後仍可報名（要審核）", async () => {
   const { call, login } = setup();
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   const made = await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "費用待定", priceTba: true, status: "published" } });
   assert.equal(made.data.priceTba, true);
   assert.equal(made.data.free, false, "尚未公布不算免費");
-  assert.equal((await call("POST", "/orders", { token: student, body: { courseIds: [made.data.id] } })).data.error !== undefined, true);
+  assert.equal((await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: [made.data.id] } })).status, 200, "全站取消收費（杜杜龍 2026-12-13）：費用待定也能報名");
   assert.equal((await call("PATCH", `/admin/courses/${made.data.id}`, { token: admin, body: { isPublic: true } })).status, 400);
   await call("PATCH", `/admin/courses/${made.data.id}`, { token: admin, body: { priceTba: false } });
   const list = (await call<CourseSummary[]>("GET", "/courses", { token: student })).data.find((c) => c.id === made.data.id)!;
   assert.equal(list.priceTba, false);
 });
 
-test("取消報名：審核中與免費開通可以取消，已繳費開通不行；別人的報名動不了", async () => {
+test("取消報名：審核中、免費開通、審核通過都可以取消；別人的報名動不了", async () => {
   const { call, login } = setup();
   const [admin, student, other] = await Promise.all(["demo-admin", "demo-student", "demo-silver"].map(login));
   // 免費課程：報名立即開通 → 可取消
@@ -51,8 +51,8 @@ test("取消報名：審核中與免費開通可以取消，已繳費開通不�
   assert.equal(o1!.status, "pending");
   assert.equal((await call("POST", `/courses/${paid.data.id}/cancel-registration`, { token: student, body: {} })).status, 200);
   const [o2] = (await call<Order[]>("POST", "/orders", { token: student, body: { courseIds: [paid.data.id] } })).data;
-  await call("POST", `/admin/orders/${o2!.id}/review`, { token: admin, body: { action: "paid", paidTwd: 500, payMethod: "cash" } });
-  assert.equal((await call("POST", `/orders/${o2!.id}/cancel`, { token: student })).status, 409, "已繳費開通不能自行取消");
+  await call("POST", `/admin/orders/${o2!.id}/review`, { token: admin, body: { action: "vip" } });
+  assert.equal((await call("POST", `/orders/${o2!.id}/cancel`, { token: student })).status, 200, "全站取消收費後，審核通過的也可以自行取消");
 });
 
 test("學習成就：超級管理員設定條件、會員完成課程後自動取得並通知；一般人不能設定", async () => {

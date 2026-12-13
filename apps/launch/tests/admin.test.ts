@@ -203,11 +203,11 @@ test("有人報名的課程只能「下架封存」（學員照常上課、可�
   await call("PATCH", `/admin/courses/${b}`, { token: admin, body: { status: "published", minRank: "none" } });
   const [o1] = (await call<{ id: string }[]>("POST", "/orders", { token: s1, body: { courseIds: [a] } })).data;
   await call<{ id: string }[]>("POST", "/orders", { token: s2, body: { courseIds: [a] } });
-  await call("POST", `/admin/orders/${o1!.id}/review`, { token: admin, body: { action: "paid", paidTwd: 100, payMethod: "cash" } });
+  await call("POST", `/admin/orders/${o1!.id}/review`, { token: admin, body: { action: "vip" } });
 
   type Impact = { registrations: number; pending: number; opened: number; students: number; paidTwd: number; title: string };
   const impact = (await call<Impact>("GET", `/admin/courses/${a}/delete-impact`, { token: admin })).data;
-  assert.deepEqual([impact.title, impact.registrations, impact.pending, impact.opened, impact.students, impact.paidTwd], ["要封存的課", 2, 1, 1, 1, 100]);
+  assert.deepEqual([impact.title, impact.registrations, impact.pending, impact.opened, impact.students, impact.paidTwd], ["要封存的課", 2, 1, 1, 1, 0]);
   assert.equal((await call("GET", `/admin/courses/${a}/delete-impact`, { token: s1 })).status, 403);
   const detail = (await call<CourseDetail>("GET", `/courses/${a}`, { token: admin })).data;
   assert.equal(detail.admin?.registrations, 2, "已開通＋待審核");
