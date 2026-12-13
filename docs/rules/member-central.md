@@ -528,4 +528,5 @@
   - 只掃 `/Award` 短網址指到的系列（`short_links` slug=Award，目前是「安麗表揚大會」）裡每則教材的上台者名單（第 1 位＋其他上台者，依順序）。
   - 規則（`adjacentPairs`，`routes/assist.ts`）：看第 i、i+1 位，任一位已經在中央夫妻名單裡、或這一對被按過「不是夫妻」→ 第 i 位當單身跳過、從 i+1 繼續；否則列入建議、跳到 i+2。同一則教材出現一次就算；多則重複只列一次並記幾則。
   - 一次只審一對：「確認是夫妻」打開原本的綁定面板（兩人已帶好，綁定會員的帶 member_id、人名簿上的帶 person_id；獎銜預設共用＋自動較高）；「不是夫妻」寫進 `couple_rejects`（migration 0240）；「略過」只在這次畫面先跳過。
-  - 下方「看已排除的配對」可恢復。網址：`GET /assist/couple-suggestions`、`POST`／`DELETE /assist/couple-suggestions/reject`（只限超級管理員；夫妻頁在權限總表是 locked）。測試：`apps/launch/tests/couple-suggestions.test.ts`。
+  - 下方「看已排除的配對」可恢復；只列落單的人（其中一位後來已確認綁定成夫妻就不顯示他，兩位都是夫妻的整筆不列，杜杜龍 2026-12-13）。網址：`GET /assist/couple-suggestions`、`POST`／`DELETE /assist/couple-suggestions/reject`（只限超級管理員；夫妻頁在權限總表是 locked）。測試：`apps/launch/tests/couple-suggestions.test.ts`。
+- **分享者與會員綁定頁不顯示短網址文字（杜杜龍 2026-12-13）**：卡片不再顯示「短網址 learn.hglobal1985.com/…」與「舊網址…也永遠有效」，分享鈕照樣分享短網址；左邊改放「出現在幾門課、幾堂」。卡片版面另出五款設計等杜杜龍挑選。

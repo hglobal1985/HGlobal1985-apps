@@ -437,6 +437,11 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
   return out;
 }
 
+/** 整批預讀（prefetchMemberFields 的 education_system）後的教育系統文字；沒預讀到回 undefined。 */
+export function cachedEducationSystem(sub: string): string | undefined {
+  const hit = memo.get(`es:${sub}`);
+  return hit && hit.until > Date.now() ? (hit.value as string) : undefined;
+}
 /** 單一會員的「教育系統」文字（職務指派頁詳細資料用；即時讀、不快取不保存；沒勾欄位或失敗回空字串）。 */
 export async function lookupEducationSystem(secret: string | undefined, sub: string): Promise<string> {
   if (!secret) return "";
@@ -601,11 +606,11 @@ export function logCentralTiming(path: string, totalMs: number, serverTiming: st
  * 整批預先讀（2026-12-09.5）：清單畫面要查很多位會員的獎銜、頭銜、頭像時，先呼叫這個一次查完放進記憶體快取（10 分鐘），
  * 之後照舊呼叫 lookupSharerRank／lookupSharerTitle／lookupAvatar 就會直接用快取，不再一位打一次。已在快取裡的不重查。
  */
-export async function prefetchMemberFields(secret: string | undefined, subs: string[], fields: ("rank" | "job_title" | "avatar" | "join_date")[]): Promise<void> {
+export async function prefetchMemberFields(secret: string | undefined, subs: string[], fields: ("rank" | "job_title" | "avatar" | "join_date" | "education_system")[]): Promise<void> {
   if (!secret) return;
   const ids = [...new Set(subs.filter(Boolean))];
   const now = Date.now();
-  const spec = { rank: "shr", job_title: "jt", avatar: "av", join_date: "jd" } as const;
+  const spec = { rank: "shr", job_title: "jt", avatar: "av", join_date: "jd", education_system: "es" } as const;
   const needOf = new Map(fields.map((f) => [f, ids.filter((id) => !((memo.get(`${spec[f]}:${id}`)?.until ?? 0) > now))] as const));
   const want = fields.filter((f) => needOf.get(f)!.length);
   if (!want.length) return;
@@ -619,7 +624,12 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
         memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
         memo.set(`jtall:${id}`, { value: parseJobTitles(m?.fields?.job_title), until });
       }
-      else if (f === "join_date") {
+      else if (f === "education_system") {
+        // 教育系統（杜杜龍 2026-12-13：課程頁「人物」自動列表只列寰宇系統）：中央回字串或 {label,value}。
+        const v = m?.fields?.education_system;
+        const t = typeof v === "string" ? v : v && typeof v === "object" ? String((v as Record<string, unknown>).label ?? (v as Record<string, unknown>).value ?? "") : "";
+        memo.set(`es:${id}`, { value: t.trim().slice(0, 60), until });
+      } else if (f === "join_date") {
         const v = m?.fields?.join_date;
         memo.set(`jd:${id}`, { value: typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "", until });
       } else memo.set(`av:${id}`, { value: parseAvatar(m), until });

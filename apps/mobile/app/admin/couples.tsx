@@ -343,10 +343,10 @@ function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => 
       {showRejected ? (
         <BottomSheet onClose={() => setShowRejected(false)}>
           <AppText variant="headline">已排除的配對</AppText>
-          <AppText variant="caption" tone="muted">按「恢復」這一對會重新列入建議。</AppText>
+          <AppText variant="caption" tone="muted">只列落單的人：其中一位已經確認綁定成夫妻的，不再顯示他的名字。按「恢復」會重新列入建議。</AppText>
           <SheetScroll>
             {page.rejected.map((r) => (
-              <SheetRow key={r.key} title={`${r.a}・${r.b}`} subtitle={`排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${r.a} 和 ${r.b} 的配對`} />
+              <SheetRow key={r.key} title={r.singles.join("・")} subtitle={`${r.singles.length < 2 ? `單人上台（${r.a === r.singles[0] ? r.b : r.a} 已綁定夫妻）・` : ""}排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${r.singles.join("、")} 的排除`} />
             ))}
           </SheetScroll>
         </BottomSheet>

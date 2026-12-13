@@ -297,6 +297,24 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
 }
 
 /**
+ * 人物照（裁切後的網址）→ 相簿「人物封面照」裡那張原始照片的編號（杜杜龍 2026-12-13：一般會員點「認識他」頁首的頭像，
+ * 直接到相簿打開那張的原始大圖）。編號和 personAlbum 一致：person-<sharer_photos.id>、lesson-<教材 id>；沒有原始照片的不列。
+ */
+export async function personPhotoAlbumIds(db: D1Database, keys: Set<string>): Promise<Record<string, string>> {
+  const [own, audio] = await db.batch([
+    db.prepare("SELECT id, name_key, cover_key, art_version FROM sharer_photos WHERE photo_key IS NOT NULL AND cover_key IS NOT NULL"),
+    db.prepare("SELECT l.id, l.sharer, l.cover_key, l.art_version FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.photo_key IS NOT NULL AND l.cover_key IS NOT NULL AND l.sharer <> '' AND c.status <> 'archived'"),
+  ]);
+  const out: Record<string, string> = {};
+  for (const r of own!.results as { id: string; name_key: string; cover_key: string; art_version: number }[]) if (keys.has(r.name_key)) out[pubUrl(r.cover_key, r.art_version)] = `person-${r.id}`;
+  for (const r of audio!.results as { id: string; sharer: string; cover_key: string; art_version: number }[]) {
+    const u = pubUrl(r.cover_key, r.art_version);
+    if (keys.has(nameKey(r.sharer.trim())) && !out[u]) out[u] = `lesson-${r.id}`;
+  }
+  return out;
+}
+
+/**
  * 分享者的大頭照（杜杜龍 2026-12-09：播放清單的播放圖示改成分享者大頭照）：和「人物」清單同一個來源——
  * 人物照（照片池隨機一張，`sharerPhotos`）；沒有人物照、但已綁定會員的，用本站存過的會員頭像（不另外向會員中心查，維持速度）。
  * 回傳：名字鍵 → 圖片網址；沒有照片的人不在結果裡（畫面維持原本的播放三角形）。

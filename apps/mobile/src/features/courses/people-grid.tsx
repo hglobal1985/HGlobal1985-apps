@@ -43,13 +43,21 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
   const pool = list.data.people.filter((p) => passFilter(p, filter));
   if (!pool.length) return <EmptyState icon="people-outline" title="沒有符合篩選的人物" body="換一個分類、品牌、獎銜或職稱試試。" />;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName].join(" ").toLowerCase();
-  const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : pool;
+  // 自動隨機列表只列寰宇系統的上台者（杜杜龍 2026-12-13）；有打字搜尋或用分類面板篩選時照舊全部都找得到。
+  // 讀不到任何人的系統資料（會員中心暫時沒回應）時不擋，照舊全部列出，避免清單變空。
+  const browse = !words.length && !filter;
+  const anySystem = pool.some((p) => p.system);
+  const base = browse && anySystem ? pool.filter((p) => p.founder || isHglobalSystem(p.system)) : pool;
+  const hay = (p: PersonCard) => [p.name, p.legal ?? "", p.nick ?? "", p.title, p.center, p.center ? centerTitle(p.center) : "", p.rankName, p.system ?? ""].join(" ").toLowerCase();
+  const exact = words.length ? pool.filter((p) => words.every((w) => hay(p).includes(w))) : base;
   const near = words.length && qSyl.length ? pool.filter((p) => !exact.includes(p) && soundsHit(p.sounds, qSyl)) : [];
   const shown = [...exact, ...near];
   if (!shown.length) return <EmptyState icon="people-outline" title="找不到符合的人物" body="可以搜尋名字、職稱、中心、獎銜。" />;
   return <PeopleRows key={(words.length ? "q" : "all") + (filter ? `|${(filter.picks ?? []).join(",")}|${filter.names?.size ?? ""}` : "")} people={shown} seed={seed} />;
 }
+
+/** 寰宇系統的人（教育系統文字含「寰宇」）。 */
+const isHglobalSystem = (s: string | undefined) => !!s && s.includes("寰宇");
 
 /** 人物清單字級（杜杜龍 2026-12-12「人物列表的字體全部再放大」）：名字＋獎銜 19、中心年資與職稱 16（原本 14／12）；至尊模式與手機字體放大照樣疊加（global-scale）。 */
 // 行高緊密（杜杜龍 2026-12-12「講師同列的行高要緊密」）：名字、中心、職稱三行貼近，行與行之間不留空隙。

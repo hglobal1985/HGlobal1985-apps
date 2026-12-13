@@ -64,7 +64,7 @@ function nextFromBag(bag: number[], n: number, cur: number): number {
  * ③手機開「減少動態效果」就不輪播。
  * uris＝已經處理好的完整網址（第一張＝一開始顯示的那張）；只有一張時就是一張普通的圖。
  */
-export function RotatingPhoto({ uris, size, label }: { uris: string[]; size: number; label: string }) {
+export function RotatingPhoto({ uris, size, label, onShow }: { uris: string[]; size: number; label: string; /** 目前顯示第幾張（點頭像打開那張的原始大圖用，杜杜龍 2026-12-13）。 */ onShow?: (index: number) => void }) {
   const { c } = useTheme();
   const box = useRef<ElementRef<typeof View>>(null);
   const reduce = useReduceMotion();
@@ -99,6 +99,7 @@ export function RotatingPhoto({ uris, size, label }: { uris: string[]; size: num
         .then((ok) => {
           if (dead || !ok) return;
           at.current.idx = next;
+          onShow?.(next);
           const up = (1 - at.current.top) as 0 | 1;
           at.current.top = up;
           fade[up]!.setValue(0);

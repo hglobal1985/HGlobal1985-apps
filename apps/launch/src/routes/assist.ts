@@ -549,7 +549,10 @@ async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggest
   return {
     series,
     items: items.map(([key, x]) => ({ key, a: side(x.a), b: side(x.b), lessons: x.lessons, courseId: x.courseId, courseTitle: x.courseTitle, lessonTitle: x.lessonTitle })),
-    rejected: rejects.results.map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at })),
+    // 已排除的配對只列「落單的人」（杜杜龍 2026-12-13）：其中一位後來已經確認綁定成別對夫妻，就不顯示他的名字；兩位都已經是夫妻的那一筆整筆不列。
+    rejected: rejects.results
+      .map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at, singles: [r.a_name, r.b_name].filter((n) => !coupled.has(nameKey(n))) }))
+      .filter((r) => r.singles.length),
   };
 }
 

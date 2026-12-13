@@ -86,7 +86,7 @@ export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false
 /** 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award 系列的上台者名單，相鄰兩位列入可能配對。 */
 export type CoupleSuggestionSide = { name: string; memberId: string | null; personId: string | null };
 export type CoupleSuggestion = { key: string; a: CoupleSuggestionSide; b: CoupleSuggestionSide; /** 幾則教材相鄰出現。 */ lessons: number; courseId: string; courseTitle: string; lessonTitle: string };
-export type CoupleSuggestionsPage = { series: string; items: CoupleSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };
+export type CoupleSuggestionsPage = { series: string; items: CoupleSuggestion[]; rejected: { key: string; a: string; b: string; at: string; /** 還沒綁定成夫妻的人（落單的；畫面只顯示他們）。 */ singles: string[] }[] };
 export type CouplesPage = { items: Couple[]; next: string | null; /** 獎銜下拉的選項（中央 field-definitions 的 rank.options）。 */ rankOptions: { value: string; label: string }[] };
 
 /** YouTube 同步清單的自動同步週期（杜杜龍 2026-12-11）：每張清單自己選；天數＝距離上次同步幾天後自動再同步。 */
