@@ -399,8 +399,21 @@ function NameSug({ value, pool, label, onPick, center = "" }: { value: string; p
   const extra = pool === "after_meeting_group" && typed && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
   const q = sugNorm(value);
   const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim() && (open || sugNorm(x).includes(q)));
-  if ((!typed && !open) || !list.length) return null;
-  return <SugChipRow title={`建議${label}（點一下填入）`} items={list} onPick={onPick} />;
+  // 「你是指 X 嗎？」（杜杜龍 2026-12-13）：停手 0.6 秒後問一次，只差一個字（或空白、全形半形）的既有寫法另起一列提醒。
+  const [slow, setSlow] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(open ? "" : value.trim()), 600);
+    return () => clearTimeout(t);
+  }, [value, open]);
+  const near = (useApi<string[]>([...sugNorm(slow)].length >= 2 && !AMG_TERMS.includes(slow) ? `/me/vocab/near?pool=${pool}&q=${encodeURIComponent(slow)}` : null).data ?? []).filter((x) => x !== value.trim() && slow === value.trim());
+  const rest = list.filter((x) => !near.includes(x));
+  if (!typed && !open) return null;
+  return (
+    <>
+      {near.length ? <SugChipRow title={`你是指這位${label}嗎？（點一下改用，避免同一個人有兩種寫法）`} items={near} onPick={onPick} /> : null}
+      {rest.length ? <SugChipRow title={`建議${label}（點一下填入）`} items={rest} onPick={onPick} /> : null}
+    </>
+  );
 }
 
 export function MemberFields({

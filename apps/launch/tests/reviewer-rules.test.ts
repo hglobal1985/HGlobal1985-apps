@@ -51,3 +51,12 @@ test("報名人數統計：只有人數、沒有金額", async () => {
   assert.equal(s.data.hours.length, 24);
   assert.ok(!JSON.stringify(s.data).includes("twd"));
 });
+
+test("你是指 X 嗎：只差一個字才算", async () => {
+  const { editWithin1, nearNorm } = await import("../src/core/upline-hints.ts");
+  assert.equal(editWithin1(nearNorm("王小名"), nearNorm("王小明")), true);
+  assert.equal(editWithin1(nearNorm("王 小明"), nearNorm("王小明")), true);
+  assert.equal(editWithin1(nearNorm("王明"), nearNorm("王小明")), true);
+  assert.equal(editWithin1(nearNorm("李大華"), nearNorm("王小明")), false);
+  assert.equal(editWithin1(nearNorm("ＡＢＣ"), nearNorm("abc")), true);
+});

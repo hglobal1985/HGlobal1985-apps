@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -65,6 +66,7 @@ export default function ReviewerRulesScreen() {
     <Screen header={false}>
       <SegmentTabs options={KINDS.map((k) => ({ key: k.key, label: k.short }))} value={kind} onChange={setKind} />
       <NoticeBox text={`學員的${meta.what}和下面某一組一樣，他報名「有原價」或「指定邀請制」的課程時，就由那一組的審核人員審核並收到通知。一組可以有多位審核人員；總部（超級管理員、秘書）一律可以審核。`} />
+      {kind !== "center" ? <Button variant="secondary" label="整理同一個人的不同寫法" sub="到「協助窗口 › 群組」勾選合併" icon="git-merge-outline" onPress={() => router.push("/admin/assist?tab=groups")} fullWidth /> : null}
       <Button label={`＋新增一組（${meta.label}）`} icon="add-circle-outline" onPress={() => setCreating(true)} disabled={busy} fullWidth />
       {groups.length ? null : <EmptyState icon="people-outline" title={`還沒有設定「${meta.label}」的審核人員`} body="按上面的按鈕新增一組。" />}
       {groups.map((g) => (

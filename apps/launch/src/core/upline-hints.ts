@@ -104,3 +104,17 @@ export async function popularJobTitles(db: D1Database, env: Env): Promise<string
     return [...count.values()].sort((a, b) => b.n - a.n).map((x) => x.name).slice(0, 30);
   });
 }
+
+/** 「你是指 X 嗎？」比對用的正規化：全形半形統一、去空白、小寫（杜杜龍 2026-12-13）。 */
+export const nearNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+/** 兩個字串是否只差一個字（換一個、多一個或少一個；以字元算，中文一字一格）；完全一樣也算。 */
+export function editWithin1(a: string, b: string): boolean {
+  const x = [...a];
+  const y = [...b];
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  if (x.length === y.length) return x.slice(i + 1).join("") === y.slice(i + 1).join("");
+  return x.length > y.length ? x.slice(i + 1).join("") === y.slice(i).join("") : x.slice(i).join("") === y.slice(i + 1).join("");
+}
