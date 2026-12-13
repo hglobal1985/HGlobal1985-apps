@@ -160,10 +160,12 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
   const cur = options.find((o) => o.key === value);
   const text = shown ?? (cur && value ? cur.label : "（未填）");
   const filled = shown !== undefined ? shown !== "（未填）" : !!(cur && value);
+  // 勾「無」帶出的「無」也算已填，一樣亮綠粗體（杜杜龍 2026-12-13）；只有「（未填）」「先選系統」這類提示字是灰色。
+  const real = filled && text !== "先選系統";
   return (
     <>
       <FieldBox label={label} tag={tag} bad={bad} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
-        <FitPickText text={text} color={disabled || !filled ? c.textMuted : cur?.danger ? c.danger : fs.color} bold={!disabled && filled && !cur?.danger} />
+        <FitPickText text={text} color={!real ? c.textMuted : cur?.danger ? c.danger : fs.color} bold={real && !cur?.danger} />
         {disabled ? null : <Icon name="chevron-down" size={18} color={c.textMuted} />}
         {none ? <TermCheck text="無" on={none.on} onToggle={none.onToggle} disabled={none.disabled} /> : null}
       </FieldBox>
@@ -576,7 +578,7 @@ export function MemberFields({
               </View>
               <View style={[styles.col, styles.colRight, stack ? styles.colStack : null]}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} sug={sugFor("plat")} />
-                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} sug={diamSame ? null : sugFor("diam")} right={<TermCheck text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
                 <NameBox
                   label={amgLabel}
                   bad={isBad("amg")}
