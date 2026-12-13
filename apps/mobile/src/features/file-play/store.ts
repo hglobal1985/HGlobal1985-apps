@@ -8,7 +8,7 @@ import { trackFeature } from "@/lib/feature-track";
  * 【附件影音直接播放：唯一模組】（杜杜龍 2026-12-12「附件的影片、音檔點了直接在上方封面處播放；統一模組元件」）
  * - 哪些檔案算影音：伺服器判斷（launch `core/file-media.ts`），教材帶 `fileMedia`、附件帶 `media`。
  * - 點了 `playFile()`：先向伺服器要「播放連結」（`POST /materials/:id/ticket` body `{play:true}`，同樣檢查權限，但不算下載次數、3 小時內可重複讀），
- *   正在播的課程影片先暫停。
+ *   正在播的課程影片直接關掉（杜杜龍 2026-12-13 回報「影片播放器有二個」：原本只暫停，舞台被附件占走後課程影片縮成右下角迷你視窗，畫面同時出現兩個播放器；全站同一時間只能有一個播放器）。
  * - 顯示在哪：頁面上方有封面舞台的（課程頁）用 `useFileStageHost()` 登記，舞台原地換成 `FileStagePlayer`；
  *   沒有舞台的頁面由全站的 `FilePlayHost` 改用全螢幕播放器（VideoViewer）。離開課程頁自動停止。
  * 列的長相（左側播放三角形／音符、右側下載鈕）在 `row-parts.tsx`。要改行為只改這個資料夾。
@@ -73,7 +73,7 @@ export async function playFile(x: { key: string; url: string; title: string; med
   loadingKey = x.key;
   try {
     const { url } = await api<{ url: string }>("POST", `/materials/${encodeURIComponent(x.url.slice("dl://".length))}/ticket`, { play: true });
-    engine.pause();
+    engine.close(); // 只暫停的話課程影片會縮成迷你視窗，變成兩個播放器（杜杜龍 2026-12-13）
     trackFeature("open_material");
     cur = { key: x.key, title: x.title, media: x.media, uri: resolveUrl(url) };
     fstate = { playing: false, loading: true };
