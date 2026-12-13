@@ -91,8 +91,8 @@ export function MePage() {
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
   const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : router.setParams({ tab: k }));
-  const restOpen = more ?? q.rest.some((t) => t.key === cur);
-  // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；正在看的那一格不在快捷裡時自動展開。
+  const restOpen = more ?? false; // 每次進入一律收起（杜杜龍 2026-12-13）
+  // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；每次進入一律收起，不因正在看的格子在裡面就自動展開（杜杜龍 2026-12-13）。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
   return (
     <View style={{ flex: 1 }}>
