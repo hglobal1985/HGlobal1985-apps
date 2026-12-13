@@ -6,7 +6,7 @@
 // 同一時間只有一個預覽版：後上傳的蓋掉前一個。正式部署（npm run deploy）會自動結束預覽版。
 import { execFileSync } from "node:child_process";
 import { die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
-import { buildAll, PREVIEW_KEY, SHARED_KV } from "./build-steps.mjs";
+import { buildAll, PREVIEW_KEY, SHARED_KV, setPreviewRule } from "./build-steps.mjs";
 
 if (!/^[0-9a-f]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) die("沒有設定環境變數 CLOUDFLARE_ACCOUNT_ID（寰宇 Cloudflare 帳號編號）。");
 if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，預覽版才對得上是哪一份程式。");
@@ -45,4 +45,5 @@ if (!id) die("上傳預覽版失敗（找不到版本編號）。");
 wrangler(["versions", "deploy", `${prod}@100%`, `${id}@0%`, "--yes", "--message", `正式版 100%＋預覽版 0%（${branch}）`]);
 const rec = JSON.stringify({ id, sha: head, branch, note, at: new Date().toISOString() });
 wrangler(["kv", "key", "put", PREVIEW_KEY, rec, "--namespace-id", SHARED_KV, "--remote"]);
+setPreviewRule(id);
 console.log(`\n👀 預覽版已更新（${head.slice(0, 7)}，${branch}）：https://learn.hglobal1985.com/preview`);
