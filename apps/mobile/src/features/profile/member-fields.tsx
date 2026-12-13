@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
-import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
@@ -241,8 +241,18 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
   const [x, setX] = useState(0);
   const pages = vw && cw > vw + 4 ? Math.ceil(cw / vw) : 1;
   const page = pages > 1 ? Math.min(pages - 1, Math.round((x / Math.max(1, cw - vw)) * (pages - 1))) : 0;
+  // 建議列一出現就自動捲到看得見（杜杜龍 2026-12-13：原本被鍵盤／面板下緣擋住，要手動往下滑才看得到）。
+  // 網頁版用 scrollIntoView（只捲到剛好看得見，不跳太多）；等鍵盤升起、版面排好再捲。
+  const box = useRef<HostInstance>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const go = () => (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    const t1 = setTimeout(go, 80);
+    const t2 = setTimeout(go, 450);
+    return () => (clearTimeout(t1), clearTimeout(t2));
+  }, []);
   return (
-    <View style={{ gap: 4 }}>
+    <View ref={box} style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 }}>
         <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>{title}</Text>
         {pages > 1 ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text> : null}
