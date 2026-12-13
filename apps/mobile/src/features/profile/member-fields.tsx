@@ -224,6 +224,48 @@ function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFoc
   );
 }
 
+/** 職稱建議膠囊列（D 款）：上方提示＋頁數、中間可左右滑的膠囊、下方頁碼圓點；只有一頁時不顯示頁數與圓點。 */
+function JobSugRow({ items, onPick }: { items: string[]; onPick: (v: string) => void }) {
+  const { c } = useTheme();
+  const [vw, setVw] = useState(0);
+  const [cw, setCw] = useState(0);
+  const [x, setX] = useState(0);
+  const pages = vw && cw > vw + 4 ? Math.ceil(cw / vw) : 1;
+  const page = pages > 1 ? Math.min(pages - 1, Math.round((x / Math.max(1, cw - vw)) * (pages - 1))) : 0;
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2 }}>
+        <Text style={{ fontSize: 13, lineHeight: 18, color: c.accentText, fontWeight: "800" }}>建議職稱（點一下加入）</Text>
+        {pages > 1 ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.textMuted, fontWeight: "700" }}>{`${page + 1} / ${pages}`}</Text> : null}
+      </View>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.jtSugRow}
+        onLayout={(e) => setVw(Math.round(e.nativeEvent.layout.width))}
+        onContentSizeChange={(w) => setCw(Math.round(w))}
+        onScroll={(e) => setX(e.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32}
+      >
+        {items.map((t) => (
+          <Pressable key={t} onPress={() => onPick(t)} accessibilityRole="button" accessibilityLabel={`新增職稱 ${t}`} style={[styles.jtSug, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
+            <Icon name="add" size={16} color={c.accentText} />
+            <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, color: c.accentText, fontWeight: "700" }}>{t}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      {pages > 1 ? (
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 5, paddingTop: 2 }} accessibilityLabel={`第 ${page + 1} 頁，共 ${pages} 頁，可左右滑動`}>
+          {Array.from({ length: pages }, (_, i) => (
+            <View key={i} style={{ height: 7, width: i === page ? 18 : 7, borderRadius: 4, backgroundColor: i === page ? c.accent : c.border }} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** 名字建議清單（只在打字的那格有焦點時出現，浮在上層）。 */
 function SugPanel({ value, pool, onPick }: { value: string; pool: Pool; onPick: (v: string) => void }) {
   const { c } = useTheme();
@@ -486,17 +528,9 @@ export function MemberFields({
           />
         </View>
       </FieldBox>
-      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。 */}
-      {jtFocus && jtSug.length ? (
-        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jtSugRow}>
-          {jtSug.map((x) => (
-            <Pressable key={x} onPress={() => setJt([...jtChips, x], "")} accessibilityRole="button" accessibilityLabel={`新增職稱 ${x}`} style={[styles.jtSug, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
-              <Icon name="add" size={16} color={c.accentText} />
-              <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, color: c.accentText, fontWeight: "700" }}>{x}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : null}
+      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。
+          看得出可以滑（杜杜龍 2026-12-13 選 D 款）：上方提示「建議職稱（點一下加入）」＋「目前頁／總頁」，下方頁碼圓點。 */}
+      {jtFocus && jtSug.length ? <JobSugRow items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} /> : null}
       {showAmway ? (
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
