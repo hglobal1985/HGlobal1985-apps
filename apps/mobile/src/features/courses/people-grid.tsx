@@ -56,7 +56,7 @@ export function PeopleGrid({ seed = 0, query = "", filter }: { seed?: number; qu
 const BIG = { name: { fontSize: 19, lineHeight: 23 }, sub: { fontSize: 16, lineHeight: 19 } } as const;
 
 /** 洗牌（每次進入「人物」重新排一次）。 */
-function shuffled<T>(xs: T[]): T[] {
+function shuffledRaw<T>(xs: T[]): T[] {
   const a = [...xs];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -64,10 +64,27 @@ function shuffled<T>(xs: T[]): T[] {
   }
   return a;
 }
+/**
+ * 寰宇創辦人一定在第一個畫面（杜杜龍 2026-12-13）：每次洗牌後，把創辦人（PersonCard.founder，目前是王儷凱）
+ * 移到前 FIRST_SCREEN 位裡的隨機位置——手機一個畫面約看得到 7 位，所以不用往下滑就看得到，但位置每次不一樣。
+ */
+const FIRST_SCREEN = 6;
+function shuffledWithFounder(keys: string[], founders: Set<string>): string[] {
+  const a = shuffledRaw(keys);
+  for (const f of founders) {
+    const i = a.indexOf(f);
+    if (i < 0) continue;
+    a.splice(i, 1);
+    a.splice(Math.floor(Math.random() * Math.min(FIRST_SCREEN, a.length + 1)), 0, f);
+  }
+  return a;
+}
 
 function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number }) {
   const { c } = useTheme();
   // 每次點「人物」（畫面重新掛上）或回到課程頁（重新取得焦點）都重新洗牌；同一次瀏覽中換頁、重新讀取資料不會一直跳動。
+  const founders = useMemo(() => new Set(raw.filter((p) => p.founder).map((p) => p.key)), [raw]);
+  const shuffled = (ks: string[]) => shuffledWithFounder(ks, founders);
   const [order, setOrder] = useState(() => shuffled(raw.map((p) => p.key)));
   const keys = raw.map((p) => p.key).join("|");
   useFocusEffect(useCallback(() => setOrder(shuffled(keys.split("|"))), [])); // eslint-disable-line react-hooks/exhaustive-deps

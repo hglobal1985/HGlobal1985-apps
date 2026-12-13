@@ -1,5 +1,5 @@
 import { lockerCodePath } from "../core/locker-code.ts";
-import { isFounder } from "../core/founder.ts";
+import { founderSubs, isFounder } from "../core/founder.ts";
 import { cardView } from "../core/member-card.ts";
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
 import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
@@ -286,6 +286,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date"]).catch(() => undefined);
       const joins = new Map(await Promise.all(subs.slice(0, 100).map(async (x) => [x, await lookupJoinDate(secret, x).catch(() => "")] as const)));
       const badges = await badgeOf;
+      // 寰宇創辦人（杜杜龍 2026-12-13）：人物清單每次都要排在第一頁、不用往下滑就看得到（位置隨機）。
+      const founders = await founderSubs(ctx.db);
       // 人名同音／錯字搜尋（杜杜龍 2026-12-10：打「洪引淳」要找得到「洪穎淳」）：每人附上名字與暱稱的讀音（近音正規化的拼音），前端拿查詢的讀音比對。
       const { syllables } = await import("../phonetic-search.ts");
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
@@ -295,6 +297,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         return {
           key: k,
           name: e.name,
+          ...(sub && founders.has(sub) ? { founder: true } : {}),
           ...(sub && nickOf.get(sub) && nickOf.get(sub) !== e.name ? { nick: nickOf.get(sub) } : {}),
           ...(!sub && defs.get(k)?.legal.trim() && defs.get(k)!.legal.trim() !== e.name ? { legal: defs.get(k)!.legal.trim() } : {}),
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
