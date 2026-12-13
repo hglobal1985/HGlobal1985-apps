@@ -171,3 +171,15 @@
 
 ## 上拉面板內容多時一律包 `SheetScroll`（杜杜龍 2026-12-11 回報「分享者與會員綁定」人物封面照面板電腦版捲不動）
 - `BottomSheet` 本身不會捲動：內容（照片格、清單、長說明）可能超過畫面高度時，一律放進共用 `SheetScroll`（`ui/bottom-sheet.tsx`，最高為視窗高 62%），底部的「關閉／儲存」按鈕放在 `SheetScroll` 外面固定顯示。已修：`app/admin/sharers.tsx` 的人物封面照面板。
+
+## 鍵盤收起（杜杜龍 2026-12-13 選「第5款＋第3款」，全站統一）
+- **第5款**：手機鍵盤打開時，「取消｜⌄ 收鍵盤｜儲存」整列貼在鍵盤正上方；中間淡綠底深綠框的「⌄」收鍵盤（寬 76、和儲存之間留空隙，避免誤按儲存）。不用先收鍵盤也能直接按儲存。打字中還沒改任何字（`dirty` 明確是 false）時儲存先灰掉。
+  - 編輯面板 `EditSheet`：一般模式面板本來就貼在鍵盤上方，直接在下方按鈕列中間加「⌄」；至尊模式（整頁面板）交給全站的 `KeyboardBarHost` 浮在鍵盤上方畫同一列。
+  - 設定頁儲存列 `SettingsFooter`：打字時被鍵盤擋住，由 `KeyboardBarHost` 在鍵盤上方畫「還原｜⌄｜儲存」。
+  - 其他上拉面板 `BottomSheet`（沒有取消／儲存的）：打字時面板最下面多一條靠右的「⌄ 收起鍵盤」（`KeyboardDismissStrip`）。
+  - 留言框（`comment-board.tsx` 的 `Composer`）：在框裡打字時，框的右邊出現小的「⌄」（送出鈕在左邊），不另外浮一條。
+  - 其他地方（搜尋框、登入欄位、稱呼…）：`KeyboardBarHost` 在鍵盤正上方浮一條靠右的「⌄ 收起鍵盤」。
+- **第3款**：鍵盤開著時按瀏覽器「上一頁」／安卓返回手勢，**第一次只收鍵盤**（不離開、不詢問），收起後再按才照原本的規則（面板關閉或問儲存／放棄）；點畫面空白處（不是欄位、按鈕、選項）也收鍵盤（用 click，手指滑動捲畫面不會收）。
+- 做法（不要另寫）：判斷與登記都在 `packages/ui/src/lib/keyboard.ts`（`useKeyboardOpen`、`dismissKeyboard`、`useKeyboardOwner`）；畫面元件在 `packages/ui/src/ui/keyboard-bar.tsx`（`KeyboardDismissButton`、`KeyboardActionRow`、`KeyboardDismissStrip`、`KeyboardBarHost`，App 最外層放一個 `KeyboardBarHost`）。「誰負責畫這一列」＝最後打開的那一個用 `useKeyboardOwner({ inline, actions })` 登記：inline＝自己畫，否則交給 `KeyboardBarHost`；沒人登記＝只有「⌄ 收起鍵盤」。新增自己有取消／儲存、又會跳鍵盤的表單時，登記自己的 actions。
+  - 網頁判斷鍵盤：欄位在打字狀態，而且看得到的範圍（visualViewport）比平常矮 120 點以上；電腦版沒有螢幕鍵盤所以不會出現。上一頁的攔截在 `keyboard.ts` 載入時最早登記（`_layout.tsx` 第二行 import），攔下後用 `history.forward()` 把紀錄補回。
+  - 寰宇繳作業系統共用 `BottomSheet`，面板內的「⌄ 收起鍵盤」與上一頁先收鍵盤自動有；它的最外層還沒放 `KeyboardBarHost`（要時再加）。
