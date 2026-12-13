@@ -43,7 +43,6 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
     ["POST", "/admin/schedule-reminder/send", "admin/schedule-progress"],
     ["PATCH", "/admin/editors/e1", "admin/editors"],
     ["GET", "/admin/editors/candidates", "admin/editors"],
-    ["POST", "/admin/review-groups/g1/members", "admin/review-groups"],
     ["POST", "/admin/sharers/rename", "admin/sharers"],
     ["GET", "/admin/sharers/suggestions", "admin/sharers"],
     ["GET", "/admin/search-settings/test", "admin/search-settings"],
@@ -71,8 +70,6 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
   ];
   for (const [m, p, route] of samples) assert.deepEqual(own(m, p), [route], `${m} ${p}`);
   // 共用網址（只會放行，不會擋）
-  assert.deepEqual(own("GET", "/admin/review-groups"), [], "課程的審核窗口面板也會讀，不能擋");
-  assert.deepEqual(shared("GET", "/admin/review-groups"), ["admin/review-groups"]);
   assert.deepEqual(shared("GET", "/admin/courses").sort(), ["admin/drive-syncs", "admin/keywords", "admin/page-syncs", "admin/series-cards", "admin/youtube-syncs"]);
   assert.deepEqual(shared("POST", "/admin/courses"), [], "新增課程不跟著任何設定頁開放");
   assert.deepEqual(shared("PUT", "/admin/sharers/photo"), ["admin/sharers"]);

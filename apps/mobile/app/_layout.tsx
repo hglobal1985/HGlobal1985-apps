@@ -119,9 +119,9 @@ function AppStack() {
             <Stack.Screen name="admin/short-rules" options={{ title: "教材自動分類規則" }} />
             <Stack.Screen name="admin/backups" options={{ title: "備份還原" }} />
             <Stack.Screen name="admin/stats" options={{ title: "統計分析" }} />
+            <Stack.Screen name="admin/reg-stats" options={{ title: "報名人數統計" }} />
+            <Stack.Screen name="admin/reviewer-rules" options={{ title: "審核人員" }} />
             <Stack.Screen name="admin/usage" options={{ title: "使用統計" }} />
-            <Stack.Screen name="admin/report" options={{ title: "報名與營收報表" }} />
-            <Stack.Screen name="admin/reconcile" options={{ title: "對帳" }} />
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
             <Stack.Screen name="admin/sharers" options={{ title: "分享者與會員綁定" }} />
@@ -168,7 +168,6 @@ function AppStack() {
             <Stack.Screen name="settings/badge-set" options={{ title: "我的獎章樣式" }} />
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />
-            <Stack.Screen name="admin/review-groups" options={{ title: "審核群組" }} />
             <Stack.Screen name="admin/comments" options={{ title: "留言檢舉" }} />
             <Stack.Screen name="admin/mux-picker" options={{ title: "從 Mux 選擇影片" }} />
             <Stack.Screen name="auth/done" options={{ headerShown: false }} />

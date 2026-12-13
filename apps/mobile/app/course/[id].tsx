@@ -50,7 +50,6 @@ import { courseSpecialRules } from "@/features/special-rules";
 
 type Mode = "view" | "edit";
 
-const isWeb = Platform.OS === "web";
 
 /**
  * 課程介紹頁：上方只有 EDM（可上下拖曳、點一下放大），下面不再放任何課程說明文字，
@@ -347,7 +346,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       invalidate();
       reload();
       // 留在這一頁：按鈕會變成「審核中」（付費）或課程直接開通（免費），不跳到別的頁面。
-      setMessage(order.status === "opened" ? { tone: "success", text: order.joinMethod === "invite" ? "邀請碼正確，已加入課程！請從下方章節開始上課。" : "報名成功！課程已開通，請從下方章節開始上課。" } : { tone: "success", text: "報名已送出，等待審核。繳費與審核進度可以點下方「付款審核中」查看。" });
+      setMessage(order.status === "opened" ? { tone: "success", text: order.joinMethod === "invite" ? "邀請碼正確，已加入課程！請從下方章節開始上課。" : "報名成功！課程已開通，請從下方章節開始上課。" } : { tone: "success", text: "報名已送出，等待審核人員通過。審核進度可以點下方「報名審核中」查看。" });
     } catch (e) {
       setMessage({ tone: "danger", text: (e as Error).message });
     } finally {
@@ -373,29 +372,28 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
 
   // 報名鈕（杜杜龍 2026-12-12）：全部紅色系（variant="register"）；免費課程寫「免費報名」；費用與報名資格直接寫在按鈕第二行。
   const isFree = course.free || course.diamondFreeNow;
-  const feeText = isFree ? "免費" : course.earlyBird?.active && course.earlyBird.priceTwd ? `早鳥 NT$${course.earlyBird.priceTwd.toLocaleString()}` : course.priceTwd ? `費用 NT$${course.priceTwd.toLocaleString()}` : "付費課程";
+  // 全站取消收費（杜杜龍 2026-12-13）：有填金額的課程一律「免費報名」，按鈕第二行寫「原價 xxx 元」，報名後要等審核人員通過。
+  const feeText = isFree ? "免費" : course.priceTwd ? `原價 ${course.priceTwd.toLocaleString()} 元` : "審核後開通";
   const rankText = course.inviteOnly ? "邀請制" : course.minRank.code !== "none" ? `限${course.minRank.name}以上${course.allowPresident ? "或會長" : ""}` : "所有會員可報名";
   const regSub = `${feeText}・${rankText}`;
   const registerButton = (free: boolean, key: string) => {
     if (course.priceTba) return <NoticeBox tone="warning" text="這門課程的費用尚未公布，公布後才開放報名。" />;
-    if (!member) return <Button variant="register" label={free ? "登入後免費報名" : "登入後報名"} sub={regSub} icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } })} fullWidth />;
+    if (!member) return <Button variant="register" label="登入後免費報名" sub={regSub} icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } })} fullWidth />;
     if (!course.eligible) return <NoticeBox tone="warning" text={`這門課程限 ${course.minRank.name} 以上獎銜${course.allowPresident ? "或會長" : ""}報名。`} />;
     // 指定邀請制：按下去原地變成輸入邀請碼（有「無邀請碼」改走人工審核）；不看獎銜。
-    if (course.inviteOnly) return <InviteJoin label={free ? "免費報名" : "報名課程"} sub={regSub} hasCode={course.inviteHasCode} busy={busy === key} error={message?.tone === "danger" ? message.text : null} onSubmit={(code) => void register(code)} />;
+    if (course.inviteOnly) return <InviteJoin label="免費報名" sub={regSub} hasCode={course.inviteHasCode} busy={busy === key} error={message?.tone === "danger" ? message.text : null} onSubmit={(code) => void register(code)} />;
     if (free) return <Button variant="register" label="免費報名" sub={`${regSub}・有更新會通知你`} icon="gift-outline" loading={busy === key} disabled={!!busy} onPress={() => register()} fullWidth />;
-    // iOS/Android：依商店規範不顯示付費報名方式，只說明尚未開通。
-    if (!isWeb) return <NoticeBox text="這門課程尚未為你開通。開通後即可在這裡觀看。" />;
-    return <Button variant="register" label="報名課程＋審核繳費" sub={regSub} icon="create-outline" loading={busy === key} disabled={!!busy} onPress={() => register()} fullWidth />;
+    return <Button variant="register" label="免費報名" sub={`${regSub}・審核通過後開通`} icon="create-outline" loading={busy === key} disabled={!!busy} onPress={() => register()} fullWidth />;
   };
 
-  /** 審核中：同一列兩顆按鈕——「付款審核中（點擊查看）」與「取消」。 */
+  /** 審核中：同一列兩顆按鈕——「報名審核中（點擊查看）」與「取消」。 */
   const pendingRow = () => {
     const orderId = course.pendingOrderId;
     return (
     <View style={styles.pending}>
       <View style={{ flex: 1 }}>
         {/* 審核中＝紅色細框；「（點擊查看）」放第二行小字，按鈕高度不變；右邊「取消報名」用一般按鈕（杜杜龍 2026-12-12）。 */}
-        <Button variant="alertOutline" label={course.inviteOnly && course.free ? "報名審核中" : "付款審核中"} sub="（點擊查看）" icon="time-outline" onPress={() => router.push((orderId ? `/orders/${orderId}` : { pathname: "/learning", params: { tab: "orders" } }) as never)} fullWidth />
+        <Button variant="alertOutline" label="報名審核中" sub="（點擊查看）" icon="time-outline" onPress={() => router.push((orderId ? `/orders/${orderId}` : { pathname: "/learning", params: { tab: "orders" } }) as never)} fullWidth />
       </View>
       <Button variant="secondary" label="取消報名" loading={busy === "cancel-course"} disabled={!!busy} onPress={() => cancel()} />
     </View>
@@ -840,7 +838,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           <View>
           <ChapterList course={chapterView} edit={listEdit} style={allLocked && !editing ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked && !editing ? (
-            <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
+            <LockMask lines={[lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])]} />
           ) : null}
           </View>
         )}
@@ -857,7 +855,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
-                <LockMask lines={[lockedText, ...(needRank ? [needRank] : [])]} />
+                <LockMask lines={[lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])]} />
               ) : null}
             </View>
           </Section>

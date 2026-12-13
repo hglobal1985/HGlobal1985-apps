@@ -1,31 +1,26 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { api, DUTY_LABELS, HQ_UNIT, REVIEW_ROLE_LABEL, REVIEW_ROLES, type CourseDetail, type ReviewDesk, type ReviewGroup, type ReviewRole } from "@/api/client";
+import { api, REVIEW_ROLE_LABEL, REVIEW_ROLES, type CourseDetail, type ReviewDesk, type ReviewRole } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { shareReviewerInvite } from "@/lib/share";
-import { useApi, useSession } from "@/state/session";
+import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, Chips, Field, NoticeBox } from "@/ui";
-import { EditSheet } from "./edit-sheet";
+import { AppText, Button, NoticeBox } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { Check } from "@/ui/check";
 
 /**
  * 「費用與審核」面板裡的「審核窗口」（杜杜龍 2026-11-16）：誰可以審核這門課的付費報名。每一項按下就立刻儲存（不必按面板的「儲存」）。
- * ① 審核群組（設定 > 審核群組 建好的名單）② 指定身份（主辦中心的會長／音控／小編）③ 指定會員：產生 24 小時有效、只能一人使用的邀請網址，
+ * ① 審核群組（設定 > 審核群組 建好的名單）① 指定身份（主辦中心的會長／音控／小編）② 指定會員：產生 24 小時有效、只能一人使用的邀請網址，
  * 用系統分享選單傳給對方（文字範本在「設定 > 分享預設值」），對方登入後打開、按「接受」就有審核權；下方列出已加入的人，可刪除。
  */
 export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
   const { c } = useTheme();
-  const { member, invalidate } = useSession();
-  const isHq = member?.role === "admin";
   const desk = useApi<ReviewDesk>(`/admin/courses/${course.id}/review-desk`);
-  const groups = useApi<ReviewGroup[]>("/admin/review-groups");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [noteOpen, setNoteOpen] = useState(false);
   const d = desk.data;
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
@@ -41,11 +36,6 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
       setBusy(null);
     }
   };
-  const setGroup = (id: string) =>
-    run("group", async () => {
-      await api("PATCH", `/admin/courses/${course.id}`, { reviewGroupId: id || null });
-      invalidate();
-    }, "已更新審核群組");
   const toggleRole = (r: ReviewRole, on: boolean) => {
     const next = REVIEW_ROLES.filter((x) => (x === r ? on : d?.roles.includes(x)));
     return run(`role:${r}`, () => api("PUT", `/admin/courses/${course.id}/review-roles`, { roles: next }), "已更新");
@@ -61,37 +51,17 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
     await run(`del:${sub}`, () => api("DELETE", `/admin/courses/${course.id}/reviewers/${encodeURIComponent(sub)}`), "已刪除");
   };
 
-  const groupOptions = (groups.data ?? []).filter((g) => (isHq ? course.guidanceUnit !== HQ_UNIT || g.ownerCenter === null : g.ownerCenter !== null)).map((g) => ({ key: g.id, label: g.name }));
   const box = [styles.box, { borderColor: c.border, backgroundColor: c.surface }];
   return (
     <View style={styles.wrap} accessibilityLabel="審核窗口">
       <View style={[styles.rule, { backgroundColor: c.border }]} />
       <AppText variant="title">審核窗口</AppText>
       <AppText variant="caption" tone="muted">
-        誰可以審核這門課的付費報名。下面每一項按下就立刻儲存。總部（超級管理員、秘書）一律可以審核；學員所屬中心的會長也可以審核自己中心學員的報名。
+        有填「原價」的課程，報名後要等審核人員通過才開通。全站的審核人員在「設定 › 審核人員」依中心、會後會小組、上手白金、上手鑽石設定；這裡只加這門課額外的審核人員，每一項按下就立刻儲存。總部（超級管理員、秘書）一律可以審核。
       </AppText>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
 
-      <AppText variant="headline">① 審核群組</AppText>
-      <AppText variant="caption" tone="muted">
-        {"從「設定 > 審核群組」已建立的名單選一個。"}
-      </AppText>
-      <Chips options={[{ key: "", label: "不使用審核群組" }, ...groupOptions]} value={d?.groupId ?? ""} onChange={setGroup} label="審核群組" />
-      {d?.groupId && d.groupMembers.length ? (
-        <View style={box}>
-          {d.groupMembers.map((m, i) => (
-            <AppText key={i} variant="callout">
-              {m.name || "（未命名）"}・{m.center || "全部中心"}・{DUTY_LABELS[m.duty as keyof typeof DUTY_LABELS] ?? m.duty}
-            </AppText>
-          ))}
-        </View>
-      ) : d?.groupId ? (
-        <AppText variant="caption" tone="muted">
-          {"這個群組目前沒有成員，請到「設定 > 審核群組」加入。"}
-        </AppText>
-      ) : null}
-
-      <AppText variant="headline">② 指定身份</AppText>
+      <AppText variant="headline">① 指定身份</AppText>
       <AppText variant="caption" tone="muted">
         勾選後，主辦中心的這些身份也能審核這門課的所有報名；總部主辦的課，各中心的這些身份審核自己中心學員的報名。
       </AppText>
@@ -99,7 +69,7 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
         <Check key={r} label={`主辦中心的${REVIEW_ROLE_LABEL[r]}`} value={!!d?.roles.includes(r)} onChange={(v) => void toggleRole(r, v)} disabled={!d || !!busy} />
       ))}
 
-      <AppText variant="headline">③ 指定會員</AppText>
+      <AppText variant="headline">② 指定會員</AppText>
       <AppText variant="caption" tone="muted">
         按下面的按鈕會產生一個邀請網址，並叫出手機的分享選單傳給對方。網址 24 小時內有效、只能一個人使用；對方登入後打開、按「接受」就有審核權。
       </AppText>
@@ -127,46 +97,10 @@ export function ReviewDeskBlock({ course }: { course: CourseDetail }) {
         </AppText>
       ) : null}
 
-      <View style={[styles.rule, { backgroundColor: c.border }]} />
-      <AppText variant="headline">繳費備註（選填）</AppText>
-      <AppText variant="caption" tone="muted">
-        {"學員在報名紀錄的「繳費方式」下方看到（帳號在「設定 > 審核群組」設定，依中心各一份）。例如：轉帳請在備註寫姓名。"}
-      </AppText>
-      <View style={box}>
-        <AppText variant="callout" tone={d?.payNote ? undefined : "muted"}>
-          {d?.payNote || "（沒有備註）"}
-        </AppText>
-      </View>
-      <Button variant="secondary" icon="create-outline" label="修改繳費備註" disabled={!d || !!busy} onPress={() => setNoteOpen(true)} fullWidth />
-      {noteOpen && d ? <PayNoteSheet courseId={course.id} start={d.payNote} onClose={() => setNoteOpen(false)} onSaved={() => (desk.reload(), flashText("已儲存繳費備註"))} /> : null}
     </View>
   );
 }
 
-/** 課程的繳費備註（杜杜龍 2026-12-06 第 3 題）：獨立的小面板，有修改沒存時關閉會詢問。 */
-function PayNoteSheet({ courseId, start, onClose, onSaved }: { courseId: string; start: string; onClose: () => void; onSaved: () => void }) {
-  const [note, setNote] = useState(start);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api("PUT", `/admin/courses/${courseId}/pay-note`, { payNote: note });
-      onSaved();
-      onClose();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <EditSheet title="繳費備註" onClose={onClose} onSave={save} busy={busy} error={err} dirty={note !== start}>
-      <Field label="學員會看到的備註（最多 300 字）" value={note} onChange={(v) => setNote(v.slice(0, 300))} multiline />
-    </EditSheet>
-  );
-}
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },

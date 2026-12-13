@@ -28,3 +28,10 @@
   2. **所有人的 Line儲存櫃都看得到**（只能看，不能改）：`accessMany` 的 `viewAll`。
   3. **自己的 Line儲存櫃容量不限**：`quotaFor` 回傳 0（＝不限），優先於特殊指定與獎銜分級。
 - 要增減創辦人：直接改 `ui_settings.founders`（最多等 60 秒生效）。
+
+## 全站取消繳費、審核人員規則、報名人數統計（杜杜龍 2026-12-13）
+- **所有課程一律「免費報名」**：不再有繳費、付款代碼、收款、對帳、未繳費提醒、營收報表。課程的費用欄位只當「原價」顯示（課程頁寫「原價 N 元」、按鈕小字「…・審核通過後開通」）；**有原價或指定邀請制的課程，報名後要審核才開通**，沒原價的報名當下自動開通。舊的繳費紀錄已刪除、金額歸零（migration 0241）。
+- 已刪除的畫面：繳費表單（`payment-form.tsx`）、對帳（`admin/reconcile`）、報名與營收報表（`admin/report`）、審核群組（`admin/review-groups`）、課程「審核窗口」裡的審核群組與繳費說明、設定頁「⑤ 未繳費提醒」。報名進度只剩三步：已報名 → 等待審核（或需補件）→ 已開通。審核只有一個主按鈕「通過審核，開通課程」。報名紀錄卡不再顯示付款代碼。匯出改名「報名名單（CSV）」，沒有金額欄。
+- **審核人員規則（取代審核群組）**：設定 › 審核人員（`app/admin/reviewer-rules.tsx`，只有超級管理員）。四種：中心、會後會小組、上手白金、上手鑽石；每一組可指定多位審核人員（`MemberPicker`）。資料表 `reviewer_rules(kind, value, member_sub, member_name, …)`；API `GET/POST /admin/reviewer-rules`（中心值一律 `assertCentralCenters`）。比對在 `core/reviewer-rules.ts`：中心比 `centerKey`；名字比 `normName`（全形半形統一、去空白、小寫）；報名人的上手白金／鑽石、會後會小組**每次即時向中央查（只放記憶體 10 分鐘，不存）**。審核範圍 `reviewScope` 多了 `ruleCenters`／`ruleOrders`；通知審核人員（`reviewerSubs`）也會加上符合規則的人。
+- **遮罩顯示審核窗口**：課程鎖住而且要審核時，遮罩多一行「審核窗口：{中心或上手}的審核人員是{名字}」（`reviewDeskLine`，`CourseDetail.reviewDesk`）。
+- **報名人數統計**：設定 › 報名人數統計（`app/admin/reg-stats.tsx`，`GET /admin/reg-stats`，`core/reg-stats.ts`；管理者與秘書）：總數方塊、近 12 個月（含已開通）、星期、時段（台灣時間）、狀態、報名方式、中心前 30、課程前 30、系列前 15；只算人數，不算金額。測試 `tests/reviewer-rules.test.ts`。

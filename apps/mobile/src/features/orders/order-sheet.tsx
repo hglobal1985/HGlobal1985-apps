@@ -10,7 +10,7 @@ import { afterSheetClose } from "@/lib/sheet-back";
 
 /**
  * 報名紀錄「先看摘要、再看全部」：點一筆先從下方彈出摘要（編號、狀態、課程與金額），
- * 右上角「完整明細」膠囊進入報名明細頁（繳費、審核進度）；按住面板往上拉到最高處也會進入。
+ * 右上角「完整明細」膠囊進入報名明細頁（審核進度）；按住面板往上拉到最高處也會進入。
  */
 export function OrderSheet({ order, onClose }: { order: Order; onClose: () => void }) {
   const go = () => {

@@ -90,7 +90,6 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/staff-roles", title: "會員職務指派", kind: "locked", base: [], api: [], why: "誰可以指派職務是由會員中心決定的，行動大學不另外分配。" },
   { route: "admin/editors", title: "小編管理", kind: "scoped", base: STAFF_BASE, api: ["/admin/editors*"] },
   // 課程的「審核窗口」面板也會讀審核群組清單，所以只把「修改」算成這一頁專用。
-  { route: "admin/review-groups", title: "審核群組", kind: "scoped", base: STAFF_BASE, api: ["WRITE /admin/review-groups*"], shared: ["GET /admin/review-groups"] },
   { route: "admin/feature-flags", title: "預覽版與功能開關", kind: "locked", base: [], api: [], why: "新功能開給誰、看預覽版，固定只有超級管理員可以決定。" },
   { route: "admin/perms", title: "功能權限設定", kind: "locked", base: [], api: [], why: "權限設定本身固定只有超級管理員可以改，避免有人替自己加權限。" },
   // 分享者與會員綁定（人物照片在課程頁也能改，不算這一頁專用）

@@ -260,7 +260,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/admin\/orders$/, async (ctx) => withLegalNames(ctx, await hydrateOrders(ctx.db, (await reviewList(ctx)).rows.slice(0, 300)))],
   ["GET", /^\/admin\/orders\.csv$/, async (ctx) => reviewCsv(ctx)],
   ["POST", /^\/admin\/orders\/([\w-]+)\/review$/, async (ctx, [id]) => reviewOrder(ctx, id, await readJson(ctx.req))],
-  // 對帳（杜杜龍 2026-12-06 第 4 題 B）：依收款人、收款方式小計，批次標記已對帳，匯出 Excel。
+  // 報名人數統計（杜杜龍 2026-12-13，取代報名與營收報表）。
   ["GET", /^\/admin\/reg-stats$/, async (ctx) => (requireAdmin(ctx), regStats(ctx))],
   // ---------- 審核人員（杜杜龍 2026-12-13，取代審核群組；core/reviewer-rules.ts） ----------
   ["GET", /^\/admin\/reviewer-rules$/, async (ctx) => (requireSuperAdmin(ctx), listRules(ctx.db))],

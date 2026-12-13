@@ -116,7 +116,7 @@ export default function AdminPerms() {
           </Card>
         ) : null}
         <AppText variant="callout" tone="muted">
-          只列「靠這個身分」能進的頁面；個別指定的會員另外算。報名審核、對帳這類頁面，看得到的資料範圍仍然跟著身分走。
+          只列「靠這個身分」能進的頁面；個別指定的會員另外算。報名審核這類頁面，看得到的資料範圍仍然跟著身分走。
         </AppText>
       </Section>
       {any ? <Button variant="danger" icon="trash-outline" label="清除全部權限設定" onPress={() => void resetAll()} fullWidth /> : null}

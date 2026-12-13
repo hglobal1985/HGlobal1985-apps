@@ -5,7 +5,7 @@ import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, memberCourseState, scopeAllows } from "./courses.ts";
 import { type EditorFlags, type Rights, rightsOf } from "./course-admin.ts";
-import { ORDER_SELECT, PAID_METHOD_LABEL, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, paymentText, reviewScope, reviewerNotices, scopeSql, titleOf, withLegalNames, withPayments } from "./orders.ts";
+import { ORDER_SELECT, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, reviewScope, reviewerNotices, scopeSql, titleOf, withLegalNames } from "./orders.ts";
 import { assertCentralCenters, joinCats, splitCats, text } from "./library.ts";
 import { updateCourseWith } from "./keywords.ts";
 
@@ -453,7 +453,7 @@ export const csvCell = (v: unknown) => {
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
-/** 對帳報表（CSV，Excel 可直接開啟）：範圍與審核清單相同。 */
+/** 報名名單（CSV，Excel 可直接開啟）：範圍與審核清單相同；2026-12-13 全站取消繳費，不再有金額欄位。 */
 export async function reviewCsv(ctx: Ctx): Promise<Response> {
   const { rows } = await reviewList(ctx);
   const orders = await withLegalNames(ctx, await hydrateOrders(ctx.db, rows));
@@ -465,10 +465,9 @@ export async function reviewCsv(ctx: Ctx): Promise<Response> {
     for (const r of results) reviewers.set(r.order_id, `${r.actor_title} ${r.actor_name}`.trim());
   }
   const statusLabel = (o: Order) => (o.revoked ? "已撤銷" : o.status === "opened" ? "已開通" : o.status === "rejected" ? "已退回" : o.deferred ? "延後再審" : "待審核");
-  const withPay = await withPayments(ctx.db, orders);
   const lines = [
-    ["報名編號", "付款代碼", "會員 ID", "報名時間", "課程", "姓名", "真實姓名（對帳）", "中心", "寰宇系統", "狀態", "應繳", "實收", "繳費方式", "收款人", "學員回報", "審核人員", "審核時間", "已對帳", "原因"],
-    ...withPay.map((o) => [o.id, o.payRef ?? "", o.memberSub ?? "", o.createdAt, o.items.map((i) => i.title).join("、"), o.memberName, o.legalName ?? "", o.centerLabel, o.hglobal ? "是" : "否", statusLabel(o), o.totalTwd, o.paidTwd ?? "", o.payMethod ? (PAID_METHOD_LABEL[o.payMethod] ?? o.payMethod) : "", o.collectorName ?? "", paymentText(o.payments?.at(-1)), reviewers.get(o.id) ?? "", o.reviewedAt ?? "", o.reconciledAt ?? "", o.rejectReason ?? ""]),
+    ["報名編號", "會員 ID", "報名時間", "課程", "姓名", "真實姓名", "中心", "寰宇系統", "狀態", "審核人員", "審核時間", "原因"],
+    ...orders.map((o) => [o.id, o.memberSub ?? "", o.createdAt, o.items.map((i) => i.title).join("、"), o.memberName, o.legalName ?? "", o.centerLabel, o.hglobal ? "是" : "否", statusLabel(o), reviewers.get(o.id) ?? "", o.reviewedAt ?? "", o.rejectReason ?? ""]),
   ];
   await audit(ctx.db, ctx.session!.sub, "order.export", "report", "csv", String(orders.length)).run();
   return new Response("﻿" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n"), {
