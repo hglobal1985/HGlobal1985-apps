@@ -83,6 +83,10 @@ export type CoupleAwardMismatch = { members: { memberId: string; rank: string | 
 /** 夫妻名字關聯詞的一列（中央 GET /v1/eligibility/assist/couples/people，串接指令 2026-12-11.4）：member＝已註冊會員；guest＝未註冊（夫妻名單上的或各 App 的上台者）。couple 有值＝已經在某對夫妻裡（顯示文字）。 */
 export type CouplePeopleItem = { name: string; memberId: string | null; /** 人名簿上的人（source_label「人名簿」，2026-12-11.7）：選了就帶 person_id（不和 member_id 一起送）。 */ personId: string | null; kind: "member" | "guest"; source: string; sourceLabel: string; rankLabel: string; center: string; avatarUrl: string | null; note: string; couple: string | null };
 export type CoupleSaveResult = { ok: true; couple: Couple | null } | { ok: false; awardMismatch: CoupleAwardMismatch };
+/** 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award 系列的上台者名單，相鄰兩位列入可能配對。 */
+export type CoupleSuggestionSide = { name: string; memberId: string | null; personId: string | null };
+export type CoupleSuggestion = { key: string; a: CoupleSuggestionSide; b: CoupleSuggestionSide; /** 幾則教材相鄰出現。 */ lessons: number; courseId: string; courseTitle: string; lessonTitle: string };
+export type CoupleSuggestionsPage = { series: string; items: CoupleSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };
 export type CouplesPage = { items: Couple[]; next: string | null; /** 獎銜下拉的選項（中央 field-definitions 的 rank.options）。 */ rankOptions: { value: string; label: string }[] };
 
 /** YouTube 同步清單的自動同步週期（杜杜龍 2026-12-11）：每張清單自己選；天數＝距離上次同步幾天後自動再同步。 */

@@ -1,9 +1,9 @@
 import { shortRank } from "@/features/rank-short";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage } from "@/api/client";
+import { api, type Couple, type CoupleAwardMismatch, type CoupleSaveResult, type CouplesPage, type CoupleSuggestion, type CoupleSuggestionsPage } from "@/api/client";
 import { CoupleNameField, type CoupleSide } from "@/features/couples/couple-name-field";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -30,6 +30,9 @@ export default function CouplesAdminScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState<Couple | "new" | null>(null);
+  // 夫妻自動配對建議（杜杜龍 2026-12-13）：確認時帶進編輯面板的兩人。
+  const [seed, setSeed] = useState<CoupleSuggestion | null>(null);
+  const [sugKey, setSugKey] = useState(0);
   const seq = useRef(0);
 
   const load = async (more = false) => {
@@ -83,7 +86,16 @@ export default function CouplesAdminScreen() {
     <Screen header={false}>
       <AppText variant="callout" tone="muted">會員的「上手白金」「上手鑽石」選到夫妻其中一人時，會自動顯示成夫妻二人（例如「王大明&amp;林小美」）；「會後會白金」可以只選單人。名單存在會員中心。</AppText>
       <Field label="搜尋名字" value={q} onChange={setQ} placeholder="輸入夫妻其中一人的名字" />
-      <Button label="綁定一對夫妻" icon="add" onPress={() => setEdit("new")} />
+      <Button label="綁定一對夫妻" icon="add" onPress={() => (setSeed(null), setEdit("new"))} />
+      {q ? null : (
+        <CoupleSuggestions
+          key={sugKey}
+          onConfirm={(x) => {
+            setSeed(x);
+            setEdit("new");
+          }}
+        />
+      )}
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {items.length === 0 && !busy ? <EmptyState icon="people-outline" title={q ? "找不到符合的夫妻" : "還沒有綁定任何夫妻"} /> : null}
       {items.map((c) => (
@@ -93,10 +105,13 @@ export default function CouplesAdminScreen() {
       {edit ? (
         <CoupleSheet
           couple={edit === "new" ? null : edit}
+          seed={edit === "new" && seed ? { a: seed.a, b: seed.b } : null}
           ranks={ranks}
           onClose={() => setEdit(null)}
           onSaved={(c) => {
             setEdit(null);
+            if (seed) setSugKey((k) => k + 1); // 確認完重新算建議（這兩位已經是夫妻，名單往後接著配）
+            setSeed(null);
             setItems((old) => (old?.some((x) => x.id === c.id) ? old.map((x) => (x.id === c.id ? c : x)) : [c, ...(old ?? [])]));
             flashText("已儲存");
           }}
@@ -125,9 +140,10 @@ function CoupleRow({ c, onEdit, onUnbind }: { c: Couple; onEdit: () => void; onU
 }
 
 type Mode = "shared" | "separate";
-function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
+function CoupleSheet({ couple, seed, ranks, onClose, onSaved }: { couple: Couple | null; seed?: { a: CoupleSide; b: CoupleSide } | null; ranks: { value: string; label: string }[]; onClose: () => void; onSaved: (c: Couple) => void }) {
   // 兩個名字欄一律用中央的名字關聯詞（串接指令 2026-12-11.4）：選會員就帶 member_id，手動改字就取消連結。
-  const init = (k: "a" | "b"): CoupleSide => ({ name: couple?.[k].name ?? "", memberId: couple?.[k].memberId ?? null, personId: couple?.[k].personId ?? null });
+  // 從自動配對建議按「確認是夫妻」打開時，兩個名字欄先帶好建議的兩人（seed）。
+  const init = (k: "a" | "b"): CoupleSide => (couple ? { name: couple[k].name, memberId: couple[k].memberId, personId: couple[k].personId ?? null } : seed ? { ...seed[k] } : { name: "", memberId: null, personId: null });
   const [a, setA] = useState<CoupleSide>(init("a"));
   const [b, setB] = useState<CoupleSide>(init("b"));
   // 兩人各自的顯示名稱（2026-12-11.5，可不填＝用名字）。
@@ -249,7 +265,99 @@ function CoupleSheet({ couple, ranks, onClose, onSaved }: { couple: Couple | nul
 /** 共同獎銜「自動用兩人中較高的」（中央 award: "higher"）。 */
 const HIGHER = "higher";
 
+/**
+ * 夫妻自動配對建議（杜杜龍 2026-12-13）：只掃 /Award（安麗表揚大會）的上台者名單，同一則教材相鄰的第 1+2、3+4 位列入可能配對。
+ * 一次只看一對（一對一審核）：確認是夫妻＝打開綁定面板（已帶好兩人）；不是夫妻＝記下排除，跳過前一位往後繼續配對；略過＝先看下一對。
+ * 最下面「看已排除的配對」可以恢復。
+ */
+function CoupleSuggestions({ onConfirm }: { onConfirm: (x: CoupleSuggestion) => void }) {
+  const { c: col } = useTheme();
+  const [page, setPage] = useState<CoupleSuggestionsPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [showRejected, setShowRejected] = useState(false);
+  const load = async () => {
+    try {
+      setPage(await api<CoupleSuggestionsPage>("GET", "/assist/couple-suggestions"));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  if (error) return <NoticeBox tone="danger" text={`可能是夫妻的建議讀不到：${error}`} />;
+  if (!page) return <LoadingLadybug />;
+  const left = page.items.filter((x) => !skipped.includes(x.key));
+  const cur = left[0] ?? null;
+  const who = (p: CoupleSuggestion["a"]) => `${p.name}${p.memberId ? "（會員）" : p.personId ? "（人名簿）" : ""}`;
+  const reject = async (x: CoupleSuggestion) => {
+    setBusy(true);
+    try {
+      await api("POST", "/assist/couple-suggestions/reject", { a: x.a.name, b: x.b.name });
+      flashText("已排除，接著配下一對");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restore = async (key: string) => {
+    setBusy(true);
+    try {
+      await api("DELETE", `/assist/couple-suggestions/reject?key=${encodeURIComponent(key)}`);
+      flashText("已恢復");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={[styles.sug, { borderColor: col.accent, backgroundColor: col.surface }]}>
+      <AppText variant="headline">{`可能是夫妻（${left.length}）`}</AppText>
+      <AppText variant="caption" tone="muted">{`從「${page.series}」的上台者名單自動找：同一則教材相鄰的第 1、2 位，第 3、4 位…`}</AppText>
+      {cur ? (
+        <>
+          <AppText variant="title">{`${cur.a.name}♥${cur.b.name}`}</AppText>
+          <AppText variant="caption">{`${who(cur.a)}・${who(cur.b)}`}</AppText>
+          <AppText variant="caption" tone="muted">{`${cur.lessons} 則教材相鄰上台，例如「${cur.courseTitle}」›「${cur.lessonTitle}」`}</AppText>
+          <Button label="確認是夫妻" icon="heart" disabled={busy} onPress={() => onConfirm(cur)} />
+          <View style={styles.sugRow}>
+            <View style={{ flex: 1 }}>
+              <Button variant="cancel" label="不是夫妻" disabled={busy} onPress={() => void reject(cur)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" label={left.length > 1 ? "略過，看下一對" : "略過"} disabled={busy} onPress={() => setSkipped((s) => [...s, cur.key])} />
+            </View>
+          </View>
+        </>
+      ) : (
+        <AppText variant="callout" tone="muted">{skipped.length ? `其他 ${skipped.length} 對已略過，重新打開這一頁會再出現。` : "目前沒有新的建議。"}</AppText>
+      )}
+      <Button variant="secondary" icon="eye-off-outline" label={`看已排除的配對（${page.rejected.length}）`} disabled={!page.rejected.length} onPress={() => setShowRejected(true)} />
+      {showRejected ? (
+        <BottomSheet onClose={() => setShowRejected(false)}>
+          <AppText variant="headline">已排除的配對</AppText>
+          <AppText variant="caption" tone="muted">按「恢復」這一對會重新列入建議。</AppText>
+          <SheetScroll>
+            {page.rejected.map((r) => (
+              <SheetRow key={r.key} title={`${r.a}・${r.b}`} subtitle={`排除於 ${r.at.slice(0, 10)}`} chevron={false} disabled={busy} right={<AppText variant="callout" style={{ color: col.accentText, fontWeight: "700" }}>恢復</AppText>} onPress={() => void restore(r.key)} accessibilityLabel={`恢復 ${r.a} 和 ${r.b} 的配對`} />
+            ))}
+          </SheetScroll>
+        </BottomSheet>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  sug: { borderWidth: 2, borderRadius: radius.md, padding: space.md, gap: space.sm },
+  sugRow: { flexDirection: "row", gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingLeft: space.md },
   main: { flex: 1, paddingVertical: space.sm, gap: 2, minHeight: minTouch, justifyContent: "center" },
   iconBtn: { width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center" },
