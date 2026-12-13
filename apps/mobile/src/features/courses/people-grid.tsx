@@ -1,7 +1,7 @@
 import { personKey, splitTitles, useRotating } from "@/lib/rotate";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import type { PersonCard } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { LevelBubble, seniorityYears } from "@/features/member-header";
