@@ -1,16 +1,15 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { unstable_createElement } from "react-native-web";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
-import { registerFileToggle, reportFileState, stopFile, type FilePlayItem } from "./store";
+import { registerFileToggle, reportFileState, type FilePlayItem } from "./store";
 
 /**
  * 附件影音在課程頁「上方封面處」原地播放（網頁版；App 版見 file-stage-player.tsx）。
  * 外框＝課程頁同一個舞台 StageFrame（高度不變）；影片維持原始比例（STAGE_VIDEO_FIT）；音檔畫面放課程封面（模糊襯底）。
- * 下方是全站共用的播放控制列 ControlsBar；右上 ✕＝停止並回到封面。
+ * 下方是全站共用的播放控制列 ControlsBar；不放右上角 ✕（杜杜龍 2026-12-13：所有影片播放器一律同一個樣子，課程影片沒有 ✕，附件影片也不放）；要停止就點別的影片或離開頁面，點同一列＝播放／暫停。
  */
 export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
@@ -42,9 +41,6 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
           onClick: () => (v()?.paused ? v()?.play() : v()?.pause()),
           style: item.media === "audio" ? { position: "absolute", width: 1, height: 1, opacity: 0 } : { width: "100%", height: "100%", objectFit: STAGE_VIDEO_FIT, backgroundColor: "#000" },
         })}
-        <Pressable accessibilityRole="button" accessibilityLabel="停止播放，回到封面" onPress={stopFile} hitSlop={6} style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}>
-          <Ionicons name="close" size={22} color="#fff" />
-        </Pressable>
       </StageFrame>
       <ControlsBar
         maxWidth={max}
@@ -72,6 +68,3 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
   );
 }
 
-const styles = StyleSheet.create({
-  close: { position: "absolute", top: 8, right: 8, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
-});
