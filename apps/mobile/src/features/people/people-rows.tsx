@@ -4,7 +4,7 @@ import { useTheme } from "@/theme/theme";
 import { AppText } from "@/ui";
 import { CompactRow, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { successHref } from "@/features/courses/share-mark";
-import { eventDays } from "@/features/format";
+import { centerTitle, eventDays } from "@/features/format";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { ListCover } from "@/features/my-lists/list-cover";
 import { lessonHref } from "@/lib/lesson-href";
@@ -14,7 +14,7 @@ import { RowThumb } from "@/ui/row-thumb";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { RowShare } from "@/features/courses/material-rows";
 import { TileCover } from "@/features/courses/series-tile";
-import type { CourseSummary } from "@/api/client";
+import { UNCATEGORIZED, type CourseSummary } from "@/api/client";
 
 /**
  * 會員個人頁的列表模組（杜杜龍 2026-12-06）：分享者教材、學習中／已完成課程、播放清單三種列，
@@ -28,11 +28,11 @@ export type PersonLesson = { coverUrl?: string | null; block: string | null; id:
 export function PersonLessonRow({ l }: { l: PersonLesson }) {
   return (
     <CompactRow
-      kicker={l.series ? <SeriesCrumb series={l.series} course={l.courseTitle} /> : null}
+      kicker={crumbOf(l) ? <SeriesCrumb series={crumbOf(l)} course={l.courseTitle} /> : null}
       leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={lessonMarks(l, { hostUnit: l.hostUnit })} />}
       title={l.title}
       titleLines={2}
-      meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={l.series ? undefined : l.courseTitle} />}
+      meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={crumbOf(l) ? undefined : l.courseTitle} />}
       actions={
         <RowButtons>
           <RowAddToList target={{ kind: "lesson", ref: l.id, ref2: l.courseId }} title={l.title} />
@@ -92,6 +92,16 @@ export function PersonListRow({ l }: { l: PersonList }) {
   );
 }
 
+/**
+ * 第一行最前面要寫什麼（杜杜龍 2026-12-13）：有系列＝系列名稱；沒有系列（空白或「未分類」）＝主辦中心（複選時取第一個，用 centerTitle 的中心名稱）；
+ * 兩個都沒有＝不顯示這一行。
+ */
+function crumbOf(l: PersonLesson): string {
+  const s = (l.series ?? "").trim();
+  if (s && s !== UNCATEGORIZED) return s;
+  const host = (l.hostUnit ?? "").split(/[,，、]/).map((x) => x.trim()).find(Boolean);
+  return host ? centerTitle(host) : "";
+}
 /**
  * 教材列第一行的「系列 › 課程」（杜杜龍 2026-12-13 從十款選 G 款）：系列名稱淡灰、課程名稱綠色粗體，強制一行；
  * 課程名稱移到這一行後，下排只留日期。沒有系列的課程不顯示這一行，課程名稱照舊寫在日期旁邊。
