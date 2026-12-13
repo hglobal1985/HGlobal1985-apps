@@ -182,6 +182,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         addToList={{ kind: "series", ref: series }}
         path={sharePath}
         permPath={path} // 永久網址（備用）：短網址改了也永遠有效（杜杜龍 2026-12-09 共用邀請做法）
+        editing={editing}
         extra={canAdd ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
       />
       <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={adminEdit && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>

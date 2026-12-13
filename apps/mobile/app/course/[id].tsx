@@ -759,14 +759,21 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
         backTo={course.isList ? (course.series ? `/series/${encodeURIComponent(course.series)}` : `/courses?focus=${encodeURIComponent(`c:${course.id}`)}`) : "/courses"}
         // 返回＝真正的「上一頁」（杜杜龍 2026-12-05：不再強制跳去固定頁，否則會跑到別的中心頁）；沒有上一頁（直接開網址）才用 backTo：清單卡＝所屬系列頁。
         // 「編輯」按了不消失，原地變成「✓ 完成」（杜杜龍 2026-12-10，和中心頁、系列頁的編輯鈕同一種做法）。
+        // 編輯模式（杜杜龍 2026-12-13 全站統一）：不顯示「清單」「邀請」；報名名單／訂閱名單改成工具列按鈕，只在編輯模式出現（不能編輯、但有名單權限的審核者照舊在瀏覽時看得到這顆鈕）。
+        editing={editing}
         extra={
-          manages ? (
+          <>
+          {course.canRoster && (editing || !manages) ? (
+            <TopBarButton label={course.rosterKind === "subscribe" ? "訂閱名單" : "報名名單"} accessibilityLabel={course.rosterKind === "subscribe" ? "查看訂閱名單" : "查看報名名單"} iconName={course.rosterKind === "subscribe" ? "notifications-outline" : "list-outline"} onPress={() => setSheet("roster")} />
+          ) : null}
+          {manages ? (
             mode === "view" ? (
               <TopBarButton label="編輯" accessibilityLabel="編輯這門課程" iconName="create-outline" onPress={() => switchMode("edit")} />
             ) : (
               <TopBarButton label="完成" accessibilityLabel="完成編輯" iconName="checkmark-circle-outline" onPress={() => switchMode("view")} />
             )
-          ) : null
+          ) : null}
+          </>
         }
       />
       {manages && mode !== "view" ? (
@@ -804,17 +811,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
         ) : null}
         {!editing ? stickyNotice : null}
         {/* 作業入口（杜杜龍 2026-11-25）：已開通的學員與老師才看得到 */}
-        {/* 有審核權限的人（不是編輯模式）也能看報名名單（杜杜龍 2026-11-20）。 */}
-        {!editing && course.canRoster ? (
-          <Card style={{ paddingVertical: 0 }}>
-            {/* 不需要報名的課程（清單卡、免費教材）改成「訂閱名單」（杜杜龍 2026-12-08）。 */}
-            {course.rosterKind === "subscribe" ? (
-              <ListRow icon="notifications-outline" title="訂閱名單" subtitle="查看訂閱這門課的會員、匯出 CSV" onPress={() => setSheet("roster")} />
-            ) : (
-              <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => setSheet("roster")} />
-            )}
-          </Card>
-        ) : null}
+        {/* 報名名單／訂閱名單改到上方工具列（杜杜龍 2026-12-13），頁面裡不再放這張卡。 */}
         {manages && mode === "view" && course.status !== "published" ? <NoticeBox tone="warning" text={course.status === "archived" ? "這門課已下架封存：學員在全部課程看不到，已報名的人照常上課。" : "這門課尚未上架：只有管理者看得到。按右上「編輯」可以上架。"} /> : null}
         {editing ? (
           // 編輯模式的「設定」預設收起，按右側「展開」才看到（杜杜龍 2026-11-18，全站一致）。

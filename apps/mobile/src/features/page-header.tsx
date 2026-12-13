@@ -15,7 +15,7 @@ import type { ShareParts } from "@/api/client";
 /** shareParts＝分享文字的名稱段落（系列、卡片；杜杜龍 2026-12-12 統一格式）；不傳＝只用標題。 */
 /** backTo＝直接從分享網址進來（沒有上一頁）時，返回鍵要去的上一層頁面（例如課程 → 主辦中心專屬頁）。 */
 /** addToList＝這一頁可以「加入我的清單」的內容（課程卡、教材卡、系列卡…），工具列會多一顆清單圖示（杜杜龍 2026-11-21）。 */
-export function PageHeader({ title, path, shareTitle, extra, shareParts, backTo, backAlways, addToList, permPath, beforeInvite }: { /** 打開邀請面板前的檢查（回 false 不打開）。 */ beforeInvite?: () => Promise<boolean>; /** 永久網址（/course/流水號）：邀請面板裡收起的備用選項（杜杜龍 2026-12-08）。 */ permPath?: string; addToList?: ListRef; backAlways?: boolean; title: string; path: string; shareTitle?: string; extra?: ReactNode; shareParts?: ShareParts; backTo?: string }) {
+export function PageHeader({ title, path, shareTitle, extra, shareParts, backTo, backAlways, addToList, permPath, beforeInvite, editing }: { /** 編輯模式中（杜杜龍 2026-12-13 全站統一）：不顯示「清單」與「邀請」兩顆鈕，只留 extra（編輯／完成等）。 */ editing?: boolean; /** 打開邀請面板前的檢查（回 false 不打開）。 */ beforeInvite?: () => Promise<boolean>; /** 永久網址（/course/流水號）：邀請面板裡收起的備用選項（杜杜龍 2026-12-08）。 */ permPath?: string; addToList?: ListRef; backAlways?: boolean; title: string; path: string; shareTitle?: string; extra?: ReactNode; shareParts?: ShareParts; backTo?: string }) {
   return (
     <Stack.Screen
       options={{
@@ -24,8 +24,8 @@ export function PageHeader({ title, path, shareTitle, extra, shareParts, backTo,
         headerRight: () => (
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             {extra}
-            {addToList ? <HeaderAddToList target={addToList} title={shareTitle ?? title} /> : null}
-            <HeaderInvite title={shareTitle ?? title} path={path} parts={shareParts} permPath={permPath} beforeOpen={beforeInvite} />
+            {addToList && !editing ? <HeaderAddToList target={addToList} title={shareTitle ?? title} /> : null}
+            {editing ? null : <HeaderInvite title={shareTitle ?? title} path={path} parts={shareParts} permPath={permPath} beforeOpen={beforeInvite} />}
           </View>
         ),
       }}

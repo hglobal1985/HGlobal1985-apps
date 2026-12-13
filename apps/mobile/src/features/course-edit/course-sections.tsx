@@ -525,12 +525,7 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
       <ListRow icon="people-outline" title="報名資格條件" subtitle={`${course.minRank.name}以上${course.allowPresident ? "（會長也可）" : ""}・${VIEW_SCOPE_LABEL[course.viewScope]}`} onPress={() => onOpen("enroll")} />
       <ListRow icon="options-outline" title="進階設定" subtitle={`主辦：${course.hostUnit || "未設定"}${course.guidanceUnit === HQ_UNIT ? `・指導：${HQ_UNIT}` : ""}${course.admin?.editedAt ? `・最後修改 ${course.admin.editedByName}` : ""}`} onPress={() => onOpen("advanced")} />
       <ListRow icon="eye-outline" title="上架與刪除" subtitle={statusText} onPress={() => onOpen("status")} />
-      {/* 不需要報名的課程（清單卡、免費教材）改成「訂閱名單」（杜杜龍 2026-12-08）。 */}
-      {course.rosterKind === "subscribe" ? (
-        <ListRow icon="notifications-outline" title="訂閱名單" subtitle="查看訂閱這門課的會員、匯出 CSV" onPress={() => onOpen("roster")} />
-      ) : (
-        <ListRow icon="list-outline" title="報名名單" subtitle="查看報名學員、匯出 CSV、移除資格" onPress={() => onOpen("roster")} />
-      )}
+      {/* 報名名單／訂閱名單改成上方工具列按鈕（杜杜龍 2026-12-13），設定清單不再重複一列。 */}
       <ListRow icon="logo-youtube" title="YouTube 播放清單" subtitle="匯入播放清單、同步新影片" onPress={() => onOpen("youtube")} />
     </Card>
   );
