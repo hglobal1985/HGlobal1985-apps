@@ -122,7 +122,7 @@ function TermCheck({ text, on, onToggle, disabled }: { text: string; on: boolean
 }
 
 /**
- * 下拉欄位裡的文字完整顯示、不出現「…」（杜杜龍 2026-12-13）：量出可用寬度，放不下就依字數自動縮小字級（最小 9）。
+ * 下拉欄位裡的文字完整顯示、不出現「…」（杜杜龍 2026-12-13）：量出可用寬度，放不下先換成兩行、再不行才依字數縮小字級（最小 9）。
  * 網頁不支援 adjustsFontSizeToFit，所以自己算；App 另加 adjustsFontSizeToFit 保底。
  * 字級已含平板／至尊倍數，所以標 noScale，不讓全站放大重複乘。
  */
@@ -131,10 +131,14 @@ function FitPickText({ text, color, bold }: { text: string; color: string; bold?
   const [w, setW] = useState(0);
   const max = Math.round(type.body.fontSize * UI_SCALE * elderTextScale());
   const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
-  const size = w ? Math.max(9, Math.min(max, Math.floor((w - 2) / units))) : max;
+  // 一行放得下用原字級；放不下就換成兩行（杜杜龍 2026-12-13「最多兩行」），兩行仍放不下才縮小字級（留一成給換行時的空白）。
+  const one = w ? Math.floor((w - 2) / units) : max;
+  const two = w ? Math.floor(((w - 2) * 2 * 0.9) / units) : max;
+  const lines = one >= max ? 1 : 2;
+  const size = Math.max(9, Math.min(max, lines === 1 ? one : two));
   return (
     <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      <Text numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={[type.body, { fontSize: size, lineHeight: Math.round(size * 1.5), color }, bold ? { fontWeight: "800" } : null]}>
+      <Text numberOfLines={lines} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={[type.body, { fontSize: size, lineHeight: Math.round(size * (lines === 2 ? 1.25 : 1.5)), color }, bold ? { fontWeight: "800" } : null]}>
         {text}
       </Text>
     </View>
