@@ -225,8 +225,9 @@ export const seconds = (v: unknown): number | null | undefined => {
   if (v === undefined) return undefined;
   if (v === null || v === "") return null;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 0 || n > 24 * 3600) fail(400, "invalid_time", "時間格式不正確");
-  return n;
+  // 可以定位到「格」（杜杜龍 2026-12-13）：接受小數秒，存到毫秒（欄位是 INTEGER 親和性，SQLite 照樣存小數）。
+  if (!Number.isFinite(n) || n < 0 || n > 24 * 3600) fail(400, "invalid_time", "時間格式不正確");
+  return Math.round(n * 1000) / 1000;
 };
 
 /** 修改章節：名稱、影片來源（示範／YouTube／Mux）、時間軸區間。音檔由上傳流程設定。 */
