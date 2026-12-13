@@ -56,6 +56,8 @@ export interface Env {
   PREVIEW?: string;
   PREVIEW_BRANCH?: string;
   PREVIEW_NOTE?: string;
+  /** 預覽版的修改紀錄（提交標題，用全形「｜」串起來；scripts/preview-deploy.mjs 寫入）。 */
+  PREVIEW_CHANGES?: string;
   /** YouTube Data API 金鑰（Secret，由杜杜龍在 Cloudflare 後台設定）：補教材的影片長度與發布日期。沒設定就不補。 */
   YOUTUBE_API_KEY?: string;
   /** Google Drive API 金鑰（同步雲端資料夾用，杜杜龍在 Cloudflare 後台設定 Secret）。 */
