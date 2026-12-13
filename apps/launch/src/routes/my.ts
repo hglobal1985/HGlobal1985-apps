@@ -9,6 +9,7 @@ import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerErro
 import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
+import { diamondHintsFor, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
@@ -882,7 +883,20 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (s.kind !== "central") return [];
       const pool = ctx.url.searchParams.get("pool");
       if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group") return fail(400, "invalid_pool", "不支援這個詞庫");
-      return centralSuggest(s.token, pool, ctx.url.searchParams.get("q") ?? "");
+      const q = ctx.url.searchParams.get("q") ?? "";
+      // 聰明關聯詞（杜杜龍 2026-12-13，core/upline-hints.ts）：
+      // 上手鑽石＋plat、還沒打字＝只回「那位上手白金會員自己填的上手鑽石」（不是會員就空的）；
+      if (pool === "upline_diamond" && ctx.url.searchParams.has("plat") && !q.trim()) return diamondHintsFor(ctx.db, ctx.env, ctx.url.searchParams.get("plat") ?? "");
+      // 職稱還沒打字＝最熱門的排前面，再接中央詞庫；
+      if (pool === "job_title" && !q.trim()) {
+        const [pop, voc] = await Promise.all([popularJobTitles(ctx.db, ctx.env).catch(() => [] as string[]), centralSuggest(s.token, pool, "")]);
+        return [...new Set([...pop, ...voc])].slice(0, 50);
+      }
+      const list = await centralSuggest(s.token, pool, q);
+      // 會後會小組＋center＝同中心的白金排最前面。
+      const center = ctx.url.searchParams.get("center") ?? "";
+      if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
+      return list;
     },
   ],
   [
