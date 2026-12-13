@@ -130,7 +130,9 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
             onPress={() => router.push(`/people?name=${encodeURIComponent(p.name)}`)}
             style={({ pressed }) => [styles.row, { borderColor: c.border, opacity: pressed ? 0.7 : 1 }, i === pg.shown.length - 1 && styles.last]}
           >
-            <View>
+            {/* 外框固定跟頭像一樣大（杜杜龍 2026-12-13「同樣是等級 0 位置不一致」）：以前外框會跟著三行字的列高被撐高，泡泡就掉到照片下方；
+                現在一律疊一半在照片右下角。 */}
+            <View style={{ width: 54, height: 54, alignSelf: "center" }}>
               <PersonAvatar url={photoOf.get(p.key) ?? p.photoUrl} urls={p.photoUrls} size={54} name={p.name} />
               <LevelBubble level={level} />
             </View>
