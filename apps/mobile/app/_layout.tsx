@@ -1,5 +1,6 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
 import { ViewAsBanner } from "@/features/view-as/view-as";
+import { PreviewBanner } from "@/features/preview-banner";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
@@ -131,6 +132,8 @@ function AppStack() {
             <Stack.Screen name="admin/couples" options={{ title: "夫妻管理" }} />
             <Stack.Screen name="admin/assist-members" options={{ title: "我負責的會員" }} />
             <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
+            <Stack.Screen name="admin/feature-flags" options={{ title: "預覽版與功能開關" }} />
+            <Stack.Screen name="admin/line-replies" options={{ title: "LINE 自動回覆" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
@@ -235,6 +238,8 @@ export default function RootLayout() {
           <InAppBrowserBanner />
           {/* 檢視身份（超級管理員用別人的身份看畫面）時，全站最上方的橘色提示＋結束檢視。 */}
           <ViewAsBanner />
+          {/* 預覽版：全站最上方橘色橫條＋離開（杜杜龍 2026-12-13）。 */}
+          <PreviewBanner />
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />

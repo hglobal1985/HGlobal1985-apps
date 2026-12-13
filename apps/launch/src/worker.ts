@@ -22,6 +22,7 @@ import { courseReminders, flushPushes } from "./push.ts";
 import { payReminders } from "./pay-reminders.ts";
 import { dailyDigest } from "./notice-delivery.ts";
 import { setSharedKv } from "./ui-config.ts";
+import { handlePreview } from "./preview.ts";
 import { runLaunchBackup } from "./weekly-backup.ts";
 
 /**
@@ -35,6 +36,9 @@ export function createWorker(staticFiles: StaticFiles) {
       const url = new URL(req.url);
       if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) return handleApi(req, env, exec);
       if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+      // 預覽版入口／出口與自動跟上最新預覽版（preview.ts，杜杜龍 2026-12-13）。
+      const pv = await handlePreview(req, env, url).catch(() => null);
+      if (pv) return pv;
       // 網址結尾多了「/」（例如 /TW9475831/）：轉到沒有斜線的同一頁，不要顯示 Not found（杜杜龍 2026-12-12）。
       if (req.method === "GET" && url.pathname.length > 1 && url.pathname.endsWith("/")) return new Response(null, { status: 308, headers: { location: `${url.pathname.replace(/\/+$/, "") || "/"}${url.search}` } });
       // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/bookcase）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。

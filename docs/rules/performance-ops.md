@@ -119,3 +119,20 @@
   ⑥ 繳作業總數 `/homework/total`：放機房快取 5 分鐘（原本每次都問繳作業系統）。
   ⑦ 網頁版訪客第一次開站要做共用登入檢查時，程式一載入就先向會員中心要 nonce（`central.ts` 的 `earlyNonce`），不等畫面框架與本機儲存讀完。
   新增查詢時照舊：先加進現有的 `Promise.all`，用 `_rounds.prof.ts` 確認趟數沒有變多。
+
+## 預覽版與功能開關（杜杜龍 2026-12-13 同意第 1、2 層：固定網址、資料共用正式站）
+- **為什麼**：杜杜龍頻繁調整功能設計、常常反悔；以前每改一次就直接上線，正在用的人容易被打斷。現在「試做」先放預覽版，滿意才正式上線；已上線的新功能可以用開關先關著，反悔不用重新部署。
+- **預覽版（第 1 層）**：
+  - 固定網址 **https://learn.hglobal1985.com/preview**（打開＝這支手機進入預覽模式並回首頁；`/preview/off`＝回到正式版）。進入後畫面最上方一條橘色「預覽版：說明」橫條＋「離開」（`features/preview-banner.tsx`）。之後換了新的預覽版，這支手機會自動跟上（不用再開一次網址）。
+  - 原理（`apps/launch/src/preview.ts`）：同一個 Worker 的部署裡多放一個「預覽版本」、流量 0%（一般人永遠用不到、排程也不會跑到它）；帶 cookie `hg_preview=<版本編號>` 的請求，由 Cloudflare 區域 hglobal1985.com 的請求標頭規則（`http_request_late_transform`，ref `learn_preview_version`）加上 `Cloudflare-Workers-Version-Overrides`，改由預覽版本處理。**網址一樣，所以登入、會員中心、資料庫、圖片全部和正式站共用，不用動中央**（中央只允許 learn.hglobal1985.com 這個網域，另開網域會登不進去）。
+  - 指令：在自己的分支提交後 `CLOUDFLARE_API_TOKEN=dummy npm run preview -w @learn/launch -- --note "這次要給杜杜龍看什麼"`（`scripts/preview-deploy.mjs`）：打包 → 套用 migration → 上傳新版本（不上線）→ 部署成「正式版 100%＋預覽版 0%」→ 把預覽版記進 KV `learn:preview`。不檢查是不是 main（預覽本來就是還沒合併的東西），但要先提交。
+  - **同一時間只有一個預覽版**，後上傳的蓋掉前一個。正式部署（`npm run deploy`）會讓預覽版自動消失並清空紀錄（預覽模式的手機自動回到正式版）；正式部署一律帶 `PREVIEW:0`（`keep_vars` 會沿用上一版的變數，預覽版的 `PREVIEW:1` 不可以帶進正式版）。
+  - **資料共用正式站**：在預覽版改的資料就是真的改了。所以預覽版裡的 migration 會直接套用到正式資料庫，**migration 一定只能「新增」（加表、加欄位），舊版正式站也要能照常運作**；不可以改名、刪除欄位。預覽版丟掉時，新增的表／欄位留著無害。
+  - 打包步驟（套件齊全檢查、至尊／超派模式同步檢查、網頁打包、嵌入）兩個指令共用 `scripts/build-steps.mjs`。
+  - 誰拿到網址都能進預覽模式（看到的只是還沒上線的畫面，權限與資料規則和正式版完全一樣）。
+- **功能開關（第 2 層）**：
+  - 設定 › 人員與權限 › **預覽版與功能開關**（`app/admin/feature-flags.tsx`，只有超級管理員，權限總表 `locked`）：上半部顯示目前的預覽版與固定網址、「進入預覽版／回到正式版」；下半部每個試用中的功能一列，三段切換「關閉／只有我（超級管理員）／全部人」，改了立刻生效、不用部署。
+  - 新功能要先關著上線時：在 `contract/ui-config.ts` 的 `FEATURE_FLAGS` 登記 `{ key, label, desc }`（key 英文小寫＋底線、上線後不可改），畫面用 `useFeature("key")`（`features/flags/use-feature.ts`，還沒讀到一律 false＝舊畫面），後端用 `featureOn(ctx, "key")`（`core/feature-flags.ts`）。預設關閉。
+  - 確定全面開放、不會再反悔後：把判斷拿掉、從 `FEATURE_FLAGS` 刪除（資料表 `feature_flags`（migration 0239）的那一列留著無害）。
+  - 網址：`GET /feature-flags`（任何人，回自己開著的功能）、`GET /admin/feature-flags`、`PUT /admin/feature-flags/:key {mode}`（只有超級管理員，稽核 `feature.flag`）、`GET /admin/preview-info`。
+- **什麼時候用哪一個**（見 CLAUDE.md「預覽版優先」）：畫面與功能設計的修改 → 先上預覽版給杜杜龍看；杜杜龍說可以 → 合併、正式部署。改動大、想上線後先自己用幾天 → 正式上線但用功能開關先「只有我」。
