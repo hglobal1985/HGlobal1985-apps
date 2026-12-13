@@ -23,7 +23,7 @@ const live = new Set(sh("git log origin/main -n 300 --format=%s").split("\n").ma
 const changes = sh("git log origin/main..HEAD --no-merges --reverse --format=%s")
   .split("\n")
   .map((x) => x.trim())
-  .filter((x) => x && !live.has(x))
+  .filter((x, i, a) => x && !live.has(x) && a.indexOf(x) === i) // 同標題只列一次
   .map((x) => x.replace(/｜/g, "|").slice(0, 80))
   .slice(-30)
   .join("｜");
