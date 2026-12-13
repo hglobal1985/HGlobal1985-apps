@@ -165,7 +165,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
           // 已綁定會員的分享者：沒手動填獎銜／職稱就自動用中央會員資料（手動優先）。
           sharerRankName: rankMap.get(r.sharerRank)?.name || auto.get(nameKey(r.sharer.trim()))?.rankName || "",
           sharerTitle: ((a) => (a?.linked ? a.title : r.sharerTitle || a?.title || ""))(auto.get(nameKey(r.sharer.trim()))), // 已綁定會員一律顯示會員資料的職稱（杜杜龍 2026-12-10）
-          extraSharers: extraSharersView(r.extra, rankMap).map((x) => ((lg) => (lg ? { ...x, shown: lg } : x))(auto.get(nameKey(x.name.trim()))?.legal)),
+          extraSharers: extraSharersView(r.extra, rankMap).map((x) => ((a) => ({ ...x, title: a?.linked ? a.title : x.title || a?.title || "", ...(a?.legal ? { shown: a.legal } : {}) }))(auto.get(nameKey(x.name.trim())))), // 職稱：已綁定＝會員資料；否則教材上的、空白用人名簿的（杜杜龍 2026-12-13）
           showLessonDates: r.showDates === 1,
           eventDate: r.eventDate,
           // 縮圖右上角小圖示的旗標：主題、總結、短片、檔案（沒有影音、只有附加檔案；列表「檔案」眼睛鈕也看它）、音檔——全站同一份（short-rules.ts 的 lessonMarkFlags，杜杜龍 2026-12-08）。
