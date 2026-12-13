@@ -82,7 +82,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const info = memberInfoLine(member);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
-  // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就隨機秒數輪播（杜杜龍 2026-12-10）。
+  // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就輪播（杜杜龍 2026-12-10；2026-12-13 起一秒一張、隨機順序）。
   // 輪播不放 Google 帳號預設的大頭照（可能不是本人照片）；自己在行動大學換過的大頭照才一起輪播。
   const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && !member.demo && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
   const selfList = mine.length ? [...new Set([...(member.avatarChanged && member.avatarUrl ? [member.avatarUrl] : []), ...mine])] : [];

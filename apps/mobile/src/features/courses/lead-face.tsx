@@ -30,7 +30,7 @@ export const LEAD_FACE = Math.round(42 * UI_SCALE) + 12;
  */
 export function LeadIcon({ lesson, color, size = 28, faceSize = FACE, matchFace }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer">; color: string; size?: number; /** 大頭照直徑（至尊模式用較大的 44）。 */ faceSize?: number; /** 播放三角形畫成「跟大頭照一模一樣大的圓」（右下角徽章位置才會一致）。 */ matchFace?: boolean }) {
   const face = SHARER_FACE_LEAD ? lesson.sharerFace : undefined;
-  // 大頭照＝課程頁「人物」同一個模組 PersonAvatar（杜杜龍 2026-12-09）：這個人有多張人物照就照「APP 數值設定」的秒數自動輪播。
+  // 大頭照＝課程頁「人物」同一個模組 PersonAvatar（杜杜龍 2026-12-09）：這個人有多張人物照就自動輪播（一秒一張、隨機順序）。
   if (face) return <PersonAvatar url={face} urls={lesson.sharerFaceUrls} size={faceSize} name={lesson.sharer || "分享者"} />;
   // 沒有頭像的播放圓圈（杜杜龍 2026-12-12）：圖示字型的圓只佔外框 416/512，所以放大字型、外框固定成大頭照大小，
   // 看到的圓＝大頭照的圓，右下角徽章與底下分鐘數的位置就跟有頭像的一模一樣。

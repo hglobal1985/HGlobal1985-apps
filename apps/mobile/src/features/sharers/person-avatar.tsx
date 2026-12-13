@@ -9,7 +9,7 @@ import { RotatingPhoto } from "./rotating-photo";
 /**
  * 分享者的圓形人物封面照（杜杜龍 2026-12-07）：課程頁「人物」名片、「分享者與會員綁定」設定頁、「認識他」頁首共用。
  * 本站圖片自動用大頭照專用的小縮圖（useAvatarThumb，160×160）；沒有照片顯示淡綠底＋人形圖示。
- * urls＝這個人全部的人物封面照（杜杜龍 2026-12-08）：有兩張以上就自動輪播（RotatingPhoto，秒數在「APP 數值設定」），從 url 那一張開始。
+ * urls＝這個人全部的人物封面照（杜杜龍 2026-12-08）：有兩張以上就自動輪播（RotatingPhoto，固定一秒一張、順序隨機，杜杜龍 2026-12-13），從 url 那一張開始。
  */
 export function PersonAvatar({ url, urls, size, name }: { url: string | null; urls?: string[] | null; size: number; name: string }) {
   const thumb = useAvatarThumb();

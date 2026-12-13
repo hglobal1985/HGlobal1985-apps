@@ -114,8 +114,6 @@ export default function AppSettingsScreen() {
           {stepper("手指滑過後暫停", "使用者自己滑動或點圓點後，暫停自動輪播幾秒", app.homePauseSec, 0, 120, (v) => set("homePauseSec", v))}
           {stepper("公告跑馬燈換下一則", "首頁上方公告每隔幾秒換一則", app.tickerSec, 2, 60, (v) => set("tickerSec", v))}
           {stepper("公告手指滑過後暫停", "使用者滑動公告後，暫停自動換幾秒", app.tickerPauseSec, 0, 120, (v) => set("tickerPauseSec", v))}
-          {stepper("人物封面照最短停留", "分享者有多張人物封面照時，圓形大頭照每張停留「最短～最長」之間的隨機秒數再換下一張（課程頁「人物」、認識他、分享者綁定頁）", app.personPhotoMinSec ?? 1.5, 0.5, Math.max(0.5, app.personPhotoMaxSec ?? 3), (v) => set("personPhotoMinSec", v), " 秒", undefined, 0.5)}
-          {stepper("人物封面照最長停留", "最短和最長設成一樣＝固定秒數；0＝不輪播", app.personPhotoMaxSec ?? 3, 0, 30, (v) => setApp((a) => ({ ...a, personPhotoMaxSec: v, personPhotoMinSec: Math.min(v, Math.max(v > 0 ? 0.5 : 0, a.personPhotoMinSec ?? 1.5)) })), " 秒", "關閉", 0.5)}
         </Card>
       </Section>
 
