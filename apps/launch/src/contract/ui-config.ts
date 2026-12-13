@@ -441,3 +441,19 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
   app: DEFAULT_APP_SETTINGS,
   share: DEFAULT_SHARE_SETTINGS,
 };
+
+/** 功能開關的三種狀態（杜杜龍 2026-12-13）：off 關閉、super 只開給超級管理員（杜杜龍自己先試）、all 全部人。 */
+export type FeatureFlagMode = "off" | "super" | "all";
+export const FEATURE_FLAG_MODES: { value: FeatureFlagMode; label: string }[] = [
+  { value: "off", label: "關閉" },
+  { value: "super", label: "只有我" },
+  { value: "all", label: "全部人" },
+];
+export type FeatureFlagDef = { key: string; label: string; desc: string };
+/**
+ * 試用中的功能（功能開關，杜杜龍 2026-12-13；規則見 docs/rules/performance-ops.md「預覽版與功能開關」）。
+ * 新功能先登記在這裡（key 用英文小寫與底線、上線後不可改），程式裡用前端 `useFeature("key")`／後端 `featureOn(ctx, "key")` 判斷；預設關閉。
+ * 確定全面開放、不會再反悔後，把判斷拿掉、從這裡刪除（資料表裡的那一列可以留著）。
+ */
+export const FEATURE_FLAGS: FeatureFlagDef[] = [];
+export type FeatureFlagRow = FeatureFlagDef & { mode: FeatureFlagMode; updatedAt: string | null };

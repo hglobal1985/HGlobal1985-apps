@@ -52,6 +52,10 @@ export interface Env {
   BROWSER?: { fetch: typeof fetch };
   /** 這次部署的程式版本（git 提交編號，由 scripts/safe-deploy.mjs 部署時寫入）；GET /api/v2/version 回報，部署前用來確認不會蓋掉別人較新的版本。 */
   GIT_SHA?: string;
+  /** 預覽版（preview.ts）："1"＝這個版本是預覽版；正式部署一律帶 "0"。 */
+  PREVIEW?: string;
+  PREVIEW_BRANCH?: string;
+  PREVIEW_NOTE?: string;
   /** YouTube Data API 金鑰（Secret，由杜杜龍在 Cloudflare 後台設定）：補教材的影片長度與發布日期。沒設定就不補。 */
   YOUTUBE_API_KEY?: string;
   /** Google Drive API 金鑰（同步雲端資料夾用，杜杜龍在 Cloudflare 後台設定 Secret）。 */
