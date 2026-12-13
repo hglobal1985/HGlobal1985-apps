@@ -527,6 +527,30 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "POST",
+    /^\/assist\/couple-suggestions\/single$/,
+    async (ctx) => {
+      // 「單身」（杜杜龍 2026-12-13）：這個人以後不再列入配對建議。只存在行動大學、只有超級管理員看得到，不寫入中央。
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ name?: unknown }>(ctx.req);
+      const n = String(b.name ?? "").trim().slice(0, 40);
+      if (!n) fail(400, "invalid_input", "缺少名字");
+      await ctx.db.prepare("INSERT OR REPLACE INTO couple_singles (name_key, name, created_by) VALUES (?, ?, ?)").bind(nameKey(n), n, s.sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/assist\/couple-suggestions\/single$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const key = clip(ctx.url.searchParams.get("key"), 100);
+      if (!key) fail(400, "invalid_input", "缺少要恢復的人");
+      await ctx.db.prepare("DELETE FROM couple_singles WHERE name_key = ?").bind(key).run();
+      return { ok: true };
+    },
+  ],
+  [
     "DELETE",
     /^\/assist\/couple-suggestions\/reject$/,
     async (ctx) => {
@@ -572,14 +596,16 @@ async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggest
   // /Award 短網址指到哪個系列（讀不到就用預設的「安麗表揚大會」）。
   const link = await ctx.db.prepare("SELECT value FROM short_links WHERE slug = 'Award' AND kind = 'series'").first<{ value: string }>().catch(() => null);
   const series = link?.value || "安麗表揚大會";
-  const [lessons, rejects, links] = await Promise.all([
+  const [lessons, rejects, links, singleRows] = await Promise.all([
     ctx.db
       .prepare("SELECT l.id, l.title, l.sharer, l.extra_sharers, c.id AS course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.series = ? AND (l.sharer <> '' OR l.extra_sharers <> '[]') ORDER BY c.series_order, c.id, l.position")
       .bind(series)
       .all<{ id: string; title: string; sharer: string; extra_sharers: string; course_id: string; course_title: string }>(),
     ctx.db.prepare("SELECT pair_key, a_name, b_name, created_at FROM couple_rejects ORDER BY created_at DESC").all<{ pair_key: string; a_name: string; b_name: string; created_at: string }>(),
     ctx.db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>(),
+    ctx.db.prepare("SELECT name_key, name, created_at FROM couple_singles ORDER BY created_at DESC").all<{ name_key: string; name: string; created_at: string }>(),
   ]);
+  const single = new Set(singleRows.results.map((r) => r.name_key));
   // 已經在夫妻名單裡的人（中央；一頁 50 對，最多讀 20 頁）。
   const coupled = new Set<string>();
   let cursor = "";
@@ -597,7 +623,8 @@ async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggest
   const found = new Map<string, { a: string; b: string; lessons: number; courseId: string; courseTitle: string; lessonTitle: string }>();
   for (const l of lessons.results) {
     const names = [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)];
-    for (const [a, b] of adjacentPairs(names, (n) => coupled.has(nameKey(n)), (x, y) => rejected.has(pairKeyOf(x, y)))) {
+    // 單身的人和已經是夫妻的人一樣：跳過他，往後繼續配對。
+    for (const [a, b] of adjacentPairs(names, (n) => coupled.has(nameKey(n)) || single.has(nameKey(n)), (x, y) => rejected.has(pairKeyOf(x, y)))) {
       const k = pairKeyOf(a, b);
       const e = found.get(k);
       if (e) e.lessons++;
@@ -615,8 +642,10 @@ async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggest
     items: items.map(([key, x]) => ({ key, a: side(x.a), b: side(x.b), lessons: x.lessons, courseId: x.courseId, courseTitle: x.courseTitle, lessonTitle: x.lessonTitle })),
     // 已排除的配對只列「落單的人」（杜杜龍 2026-12-13）：其中一位後來已經確認綁定成別對夫妻，就不顯示他的名字；兩位都已經是夫妻的那一筆整筆不列。
     rejected: rejects.results
-      .map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at, singles: [r.a_name, r.b_name].filter((n) => !coupled.has(nameKey(n))) }))
+      .map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at, singles: [r.a_name, r.b_name].filter((n) => !coupled.has(nameKey(n)) && !single.has(nameKey(n))) }))
       .filter((r) => r.singles.length),
+    // 標成單身的人（只有超級管理員看得到）。
+    singleList: singleRows.results.map((r) => ({ key: r.name_key, name: r.name, at: r.created_at })),
   };
 }
 
