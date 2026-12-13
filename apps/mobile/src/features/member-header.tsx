@@ -44,13 +44,13 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
  * 顏色依段位：未滿 10 青銅、10 起白銀、20 起黃金、30 起白金、40 起鑽石。scale＝跟著頭像放大的倍數。
  */
 const LEVEL_TIERS: [number, string][] = [[40, "#1B6FA8"], [30, "#5F7D8C"], [20, "#B8860B"], [10, "#7D7D7D"], [0, "#8D5A35"]];
-export function LevelBubble({ level, scale = 1, style }: { level: number; scale?: number; style?: object }) {
+export function LevelBubble({ level, scale = 1, style, left }: { level: number; scale?: number; style?: object; /** 放左下角（右下角有相機圖示時）。 */ left?: boolean }) {
   const bg = LEVEL_TIERS.find(([min]) => level >= min)![1];
   const r = (n: number) => Math.round(n * scale);
   return (
     <View
       accessibilityLabel={`等級 ${level}`}
-      style={[{ position: "absolute", right: r(-4), bottom: r(-2), minWidth: r(22), height: r(20), paddingHorizontal: r(5), borderRadius: r(10), borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: bg }, style]}
+      style={[{ position: "absolute", ...(left ? { left: r(-4) } : { right: r(-4) }), bottom: r(-2), minWidth: r(22), height: r(20), paddingHorizontal: r(5), borderRadius: r(10), borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: bg }, style]}
     >
       <Text style={{ color: "#fff", fontSize: r(12), fontWeight: "900", lineHeight: r(14) }}>{level}</Text>
     </View>
@@ -67,7 +67,7 @@ export function memberInfoLine(m: { joinDate?: string | null; center?: string | 
   const center = (m.center ?? "").trim() ? centerTitle((m.center ?? "").trim()) : "";
   const sys = (m.system ?? "").trim();
   const where = `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
-  // 年資改成頭像右下角的等級泡泡（杜杜龍 2026-12-13），第二行不再寫「年資X年」。
+  // 年資改成頭像右下角的等級泡泡（右下角有相機圖示時放左下；以前用 right: undefined 覆蓋，網頁版左右都生效、泡泡被拉成整條，2026-12-13 修正）（杜杜龍 2026-12-13），第二行不再寫「年資X年」。
   return where;
 }
 /** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
@@ -150,7 +150,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     <View style={{ width: av, height: av }}>
       {avatarCore}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} style={camShown ? { right: undefined, left: Math.round(-4 * lvScale) } : undefined} />
+        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} left={camShown} />
       </View>
     </View>
   );
