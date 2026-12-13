@@ -398,7 +398,7 @@ function ProfileEditSheet({ person, detail, onClose, onSaved }: { person: Person
   const save = async () => {
     const body: Record<string, unknown> = {};
     if (rank !== rankStart) body.rank = rank || null;
-    if (title !== detail.title) body.job_title = title.split(/[,，、\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (title !== detail.title) body.job_title = title.split(/[,，、]+/).map((x) => x.trim()).filter(Boolean);
     if (system !== detail.system) body.education_system = system.trim() || null;
     if (center !== detail.center) body.education_center = center || null;
     setBusy(true);
