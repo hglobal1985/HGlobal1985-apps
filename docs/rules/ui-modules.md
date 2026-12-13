@@ -183,3 +183,4 @@
 - 做法（不要另寫）：判斷與登記都在 `packages/ui/src/lib/keyboard.ts`（`useKeyboardOpen`、`dismissKeyboard`、`useKeyboardOwner`）；畫面元件在 `packages/ui/src/ui/keyboard-bar.tsx`（`KeyboardDismissButton`、`KeyboardActionRow`、`KeyboardDismissStrip`、`KeyboardBarHost`，App 最外層放一個 `KeyboardBarHost`）。「誰負責畫這一列」＝最後打開的那一個用 `useKeyboardOwner({ inline, actions })` 登記：inline＝自己畫，否則交給 `KeyboardBarHost`；沒人登記＝只有「⌄ 收起鍵盤」。新增自己有取消／儲存、又會跳鍵盤的表單時，登記自己的 actions。
   - 網頁判斷鍵盤：欄位在打字狀態，而且看得到的範圍（visualViewport）比平常矮 120 點以上；電腦版沒有螢幕鍵盤所以不會出現。上一頁的攔截在 `keyboard.ts` 載入時最早登記（`_layout.tsx` 第二行 import），攔下後用 `history.forward()` 把紀錄補回。
   - 寰宇繳作業系統共用 `BottomSheet`，面板內的「⌄ 收起鍵盤」與上一頁先收鍵盤自動有；它的最外層還沒放 `KeyboardBarHost`（要時再加）。
+- **上拉選單打開時自動定位到已選的那一列（杜杜龍 2026-12-13）**：共用 `SheetScroll`（`packages/ui/src/ui/bottom-sheet.tsx`）打開時，會找清單裡標了 `accessibilityState={{ selected: true }}` 的那一列，把它捲到清單中間（只在打開時做一次）。`Select` 原本就會定位。之後新增任何「可選一個」的上拉清單，選中的列一定要標 `accessibilityState={{ selected: on }}`，就會自動定位。

@@ -1,7 +1,7 @@
 import { useSheetBack } from "@/lib/sheet-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useModeProfile } from "@/lib/app-mode";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/theme";
@@ -212,8 +212,22 @@ const styles = StyleSheet.create({
  */
 export function SheetScroll({ children, gap = 0 }: { children: ReactNode; gap?: number }) {
   const { height } = useWindowDimensions();
+  const ref = useRef<ElementRef<typeof ScrollView>>(null);
+  // 打開上拉選單自動定位到目前選的那一列（杜杜龍 2026-12-13：「每次重新進入不要從頭，要定位在已選的那一列」）：
+  // 選單列有標 accessibilityState={{ selected: true }}（網頁＝aria-selected）就把它捲到清單中間；只在打開時做一次，不跟著點選跳動。
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const t = setTimeout(() => {
+      const node = (ref.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.();
+      const el = node?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!node || !el) return;
+      const top = el.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+      node.scrollTop = Math.max(0, top - (node.clientHeight - el.offsetHeight) / 2);
+    }, 30);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <ScrollView style={{ maxHeight: Math.round(height * 0.62), flexGrow: 0 }} contentContainerStyle={{ gap }}>
+    <ScrollView ref={ref} style={{ maxHeight: Math.round(height * 0.62), flexGrow: 0 }} contentContainerStyle={{ gap }}>
       {children}
     </ScrollView>
   );
