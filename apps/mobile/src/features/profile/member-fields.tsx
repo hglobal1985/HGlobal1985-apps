@@ -460,7 +460,6 @@ export function MemberFields({
         label="職稱"
         grow
         focused={jtFocus}
-        float={jtFocus && jtSug.length ? <View style={[styles.float, { top: "100%", marginTop: 4 }]}><SugList items={jtSug} onPick={(x) => setJt([...jtChips, x], "")} label="新增職稱" c={c} /></View> : null}
       >
         <View style={styles.chips}>
           {jtChips.map((t) => (
@@ -487,6 +486,17 @@ export function MemberFields({
           />
         </View>
       </FieldBox>
+      {/* 職稱關聯詞（杜杜龍 2026-12-13 選 A 款）：不用下拉，改在職稱框正下方一列可左右滑的「＋ 建議」膠囊，點一下就加入；不蓋住任何欄位。 */}
+      {jtFocus && jtSug.length ? (
+        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jtSugRow}>
+          {jtSug.map((x) => (
+            <Pressable key={x} onPress={() => setJt([...jtChips, x], "")} accessibilityRole="button" accessibilityLabel={`新增職稱 ${x}`} style={[styles.jtSug, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
+              <Icon name="add" size={16} color={c.accentText} />
+              <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, color: c.accentText, fontWeight: "700" }}>{x}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
       {showAmway ? (
         <>
           <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
@@ -626,5 +636,7 @@ const styles = StyleSheet.create({
   nonAmway: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 44, alignSelf: "flex-start", flexShrink: 0 },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
+  jtSugRow: { gap: 8, paddingVertical: 2 },
+  jtSug: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingLeft: 8, paddingRight: 12 },
   jtChip: { flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 999, paddingLeft: 8, paddingRight: 4, paddingVertical: 1, maxWidth: "100%" },
 });
