@@ -1,8 +1,9 @@
 import { useFeature } from "@/lib/app-mode";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, useState, type ElementRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ElementRef } from "react";
 import { Animated, Platform, Pressable, StyleSheet, View } from "react-native";
-import { useRegisterFab } from "@/lib/fab-registry";
+import { useFloatVersion, useRegisterFab, visibleFloat } from "@/lib/fab-registry";
+import { FLOAT_GAP, FLOAT_INSET, FLOAT_SIZE } from "@/ui/scroll-top";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
@@ -53,6 +54,25 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
   // 登記自己（lib/fab-registry）：全站「回到頁首」鈕看到有＋就疊在它上面（杜杜龍 2026-12-10）。
   const wrapRef = useRef<ElementRef<typeof View>>(null);
   useRegisterFab(wrapRef);
+  // 杜杜龍 2026-12-13 永久：「回到頁首／往下」鈕組固定在右下角，＋往上移到它的正上方（同一條中線）；這一頁沒有那組鈕＝＋留在右下角。全站一致。
+  const floatsVer = useFloatVersion();
+  const [pos, setPos] = useState<{ right: number; bottom: number }>({ right: space.lg, bottom: space.lg });
+  useLayoutEffect(() => {
+    const place = () => {
+      const f = visibleFloat();
+      if (f == null) return setPos({ right: space.lg, bottom: space.lg });
+      if (typeof f === "number") return setPos({ right: space.lg, bottom: FLOAT_INSET + f * FLOAT_SIZE + (f - 1) * FLOAT_GAP + FLOAT_GAP });
+      // 網頁：量浮動鈕組實際的位置，＋放在它正上方、中線對齊。
+      const box = (wrapRef.current as unknown as HTMLElement | null)?.parentElement?.getBoundingClientRect();
+      if (!box) return;
+      const mid = (f.left + f.right) / 2;
+      setPos({ right: Math.round(box.right - mid - 30), bottom: Math.round(box.bottom - f.top + FLOAT_GAP) });
+    };
+    place();
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [floatsVer]);
   useEffect(() => {
     Animated.timing(anim, { toValue: open ? 1 : 0, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
   }, [open, anim]);
@@ -63,7 +83,7 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
   return (
     <>
       {open ? <Pressable accessibilityRole="button" accessibilityLabel="收起新增選單" onPress={() => setOpen(false)} style={[StyleSheet.absoluteFill, styles.scrim]} /> : null}
-      <View ref={wrapRef} pointerEvents="box-none" style={styles.wrap}>
+      <View ref={wrapRef} pointerEvents="box-none" style={[styles.wrap, pos]}>
         {open ? (
           <Animated.View style={[styles.menu, { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}>
             {OPTIONS.filter((o) => kinds.includes(o.key)).map((o) => (
