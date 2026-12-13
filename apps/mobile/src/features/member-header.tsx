@@ -2,7 +2,7 @@ import { Pill } from "@/ui";
 import { splitTitles } from "@/lib/rotate";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
-import type { Member } from "@/api/client";
+import { NO_LEGAL_NAME, type Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
@@ -116,7 +116,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   );
   // 姓名顯示本名（杜杜龍 2026-12-09：不是暱稱；中央沒填本名才用暱稱）、粗體、一定完整顯示不出現「…」。
   // 名字字級固定 25（杜杜龍 2026-12-10 指定；之前是「字高＝橘色獎銜框一行時的高度」約 29）。
-  const shownName = (member.legalName ?? "").trim() || member.name;
+  const rawName = (member.legalName ?? "").trim() || member.name;
+  // 自己的資訊卡（可點開資料編輯）沒填本名時，改寫「按這裡填資料」引導去填（杜杜龍 2026-12-13）；看別人的仍顯示「（未填本名）」。
+  const shownName = onPress && (!rawName.trim() || rawName === NO_LEGAL_NAME) ? "按這裡填資料" : rawName;
   const RANK_BOX_H = Math.round(fs(14) * 1.4) + fs(2) * 2 + 2; // 獎銜框一行時的高度：字行高＋上下內距＋框線
   const NAME_FS = fs(25); // 本名字級＝25（杜杜龍 2026-12-10 指定；原本由獎銜框高度推算＝29）
   // 名字太長時，獎銜框改成最多 3 行並自動縮小字體：先算文字欄可用寬度（整列寬 − 頭像 − 獎章 − 間距），扣掉名字寬，剩下的給獎銜框。

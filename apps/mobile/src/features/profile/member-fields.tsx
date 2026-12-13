@@ -120,6 +120,26 @@ function TermCheck({ text, on, onToggle, disabled }: { text: string; on: boolean
   );
 }
 
+/**
+ * 下拉欄位裡的文字完整顯示、不出現「…」（杜杜龍 2026-12-13）：量出可用寬度，放不下就依字數自動縮小字級（最小 9）。
+ * 網頁不支援 adjustsFontSizeToFit，所以自己算；App 另加 adjustsFontSizeToFit 保底。
+ * 字級已含平板／至尊倍數，所以標 noScale，不讓全站放大重複乘。
+ */
+const FIT_NO_SCALE = { dataSet: { noScale: "" } } as object;
+function FitPickText({ text, color }: { text: string; color: string }) {
+  const [w, setW] = useState(0);
+  const max = Math.round(type.body.fontSize * UI_SCALE * elderTextScale());
+  const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
+  const size = w ? Math.max(9, Math.min(max, Math.floor((w - 2) / units))) : max;
+  return (
+    <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
+      <Text numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={[type.body, { fontSize: size, lineHeight: Math.round(size * 1.5), color }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /** 下拉選擇（點框開上拉清單）；框內右邊可有「無」勾選。 */
 function PickBox({ label, tag, value, options, onChange, none, shown, disabled, bad }: { label: string; tag?: string; value: string; options: Opt[]; onChange: (v: string) => void; none?: { on: boolean; onToggle: () => void; disabled?: boolean }; shown?: string; disabled?: boolean; bad?: boolean }) {
   const { c } = useTheme();
@@ -130,9 +150,7 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
   return (
     <>
       <FieldBox label={label} tag={tag} bad={bad} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
-        <Text numberOfLines={1} style={[type.body, { flex: 1, color: disabled || !filled ? c.textMuted : cur?.danger ? c.danger : c.text }]}>
-          {text}
-        </Text>
+        <FitPickText text={text} color={disabled || !filled ? c.textMuted : cur?.danger ? c.danger : c.text} />
         {disabled ? null : <Icon name="chevron-down" size={18} color={c.textMuted} />}
         {none ? <TermCheck text="無" on={none.on} onToggle={none.onToggle} disabled={none.disabled} /> : null}
       </FieldBox>
