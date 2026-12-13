@@ -206,8 +206,15 @@ function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFoc
   return (
     <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
       {disabled ? (
-        // 鎖住（上手鑽石「同上」、會後會「無／不固定」）：只顯示灰色文字，不是輸入框，點不進去、也不會出現外框（杜杜龍 2026-12-10）。
-        <DisabledText text={shownDisabled ? value : ""} />
+        // 鎖住（上手鑽石「同上」、會後會「無／不固定」）：只顯示文字，不是輸入框，點不進去、也不會出現外框（杜杜龍 2026-12-10）。
+        // 有內容＝已填寫，改成和其他已填欄位一樣的亮綠粗體，放不下自動縮小／換兩行（杜杜龍 2026-12-13）。
+        shownDisabled && value ? (
+          <View style={[styles.input, { flexDirection: "row", alignItems: "center" }]} accessibilityState={{ disabled: true }}>
+            <FitPickText text={value} color={filled.color} bold />
+          </View>
+        ) : (
+          <DisabledText text="" />
+        )
       ) : (
       <SuggestField
         value={value}
