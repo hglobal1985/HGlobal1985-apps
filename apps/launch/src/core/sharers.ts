@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCouple, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -164,18 +164,18 @@ async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sou
  * 沒填過、但名字已綁定會員的，改用中央會員資料的獎銜與頭銜（只回傳給畫面，這裡不寫資料庫；要不要存由管理者按儲存決定）。
  * rank＝已填過的獎銜代碼；rankLabel＝中央的獎銜名稱（畫面用名稱對回下拉選項）。都沒有＝空字串。
  */
-export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string; /** 已綁定會員：職稱欄鎖住、title＝會員資料的全部職稱（杜杜龍 2026-12-10）。 */ linked: boolean; /** 他資料上目前最新的獎銜名稱（會員＝中央、非會員＝人名簿；杜杜龍 2026-12-13：教材獎銜和它不同時旁邊顯示）。 */ latestRank: string; /** 他資料上的全部職稱（「、」接起來；上台者框的職稱欄直接改它）。 */ profileTitle: string; /** 頭像：人物照，沒有才用會員大頭照。 */ avatar: string | null; /** 全部人物照（兩張以上輪播）。 */ avatars: string[] }> {
+export async function sharerProfile(db: D1Database, env: Env, name: string): Promise<{ rank: string; rankLabel: string; title: string; /** 已綁定會員：職稱欄鎖住、title＝會員資料的全部職稱（杜杜龍 2026-12-10）。 */ linked: boolean; /** 真實姓名（人名簿；前台顯示它）。 */ shown: string; /** 他資料上目前最新的獎銜名稱（會員＝中央、非會員＝人名簿；杜杜龍 2026-12-13：教材獎銜和它不同時旁邊顯示）。 */ latestRank: string; /** 他資料上的全部職稱（「、」接起來；上台者框的職稱欄直接改它）。 */ profileTitle: string; /** 頭像：人物照，沒有才用會員大頭照。 */ avatar: string | null; /** 全部人物照（兩張以上輪播）。 */ avatars: string[] }> {
   const n = name.trim();
-  if (!n) return { rank: "", rankLabel: "", title: "", linked: false, latestRank: "", profileTitle: "", avatar: null, avatars: [] };
+  if (!n) return { rank: "", rankLabel: "", title: "", linked: false, shown: "", latestRank: "", profileTitle: "", avatar: null, avatars: [] };
   const k = nameKey(n);
   const [member, photo, link] = await Promise.all([
-    autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean }>()).then((m) => m.get(k)),
+    autoSharerInfo(db, env, [n], 1).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean; legal?: string }>()).then((m) => m.get(k)),
     sharerPhotos(db, [k]).then((m) => m.get(k) ?? null).catch(() => null),
     db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>().catch(() => null),
   ]);
   const linked = !!member?.linked;
   const memberAvatar = !photo && link?.member_sub ? await lookupAvatar(env.CENTRAL_SERVICE_SECRET, link.member_sub).catch(() => "") : "";
-  const extra = { latestRank: member?.rankName ?? "", profileTitle: member?.title ?? "", avatar: photo?.url ?? (memberAvatar || null), avatars: photo?.urls ?? (memberAvatar ? [memberAvatar] : []) };
+  const extra = { shown: (member as { legal?: string } | undefined)?.legal ?? "", latestRank: member?.rankName ?? "", profileTitle: member?.title ?? "", avatar: photo?.url ?? (memberAvatar || null), avatars: photo?.urls ?? (memberAvatar ? [memberAvatar] : []) };
   const used = await db
     .prepare(
       `SELECT rank, title FROM (
@@ -442,4 +442,45 @@ export async function fillLessonRanksOnce(env: Env): Promise<number> {
   const n = await fillLessonRanks(env.DB, env);
   await env.DB.prepare("INSERT OR IGNORE INTO ui_settings (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ filled: n, at: new Date().toISOString() })).run();
   return n;
+}
+
+/**
+ * 同一則教材裡的夫妻（杜杜龍 2026-12-13 選 B 款「合成同一行」）：每則教材給上台者名單（第 1 位＋其他上台者，可附真實姓名），
+ * 用中央夫妻資料（resolveCouple，記憶體快取 10 分鐘）找出同時出現的兩位，回「教材索引 → 夫妻在名單裡的位置 [i, j]」。
+ * 只查有 2 位以上上台者的教材；最多等 2.5 秒，查不到就不合併（照原本一人一行）。
+ */
+export async function lessonCouples(env: Env, lists: { name: string; shown?: string }[][]): Promise<Map<number, [number, number][]>> {
+  const out = new Map<number, [number, number][]>();
+  const norm = (x: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const want = new Set<string>();
+  for (const l of lists) if (l.filter((x) => x.name.trim()).length >= 2) for (const x of l) for (const n of [x.name, x.shown ?? ""]) if (n.trim()) want.add(n.trim());
+  if (!want.size || !env.CENTRAL_SERVICE_SECRET) return out;
+  const disp = new Map<string, string>();
+  const job = Promise.all([...want].slice(0, 120).map(async (n) => {
+    const d = await resolveCouple(env.CENTRAL_SERVICE_SECRET, n).catch(() => null);
+    if (d) disp.set(norm(n), d);
+  }));
+  await Promise.race([job, new Promise((r) => setTimeout(r, 2500))]);
+  lists.forEach((l, li) => {
+    if (l.filter((x) => x.name.trim()).length < 2) return;
+    const keysOf = (x: { name: string; shown?: string }) => [x.name, x.shown ?? ""].map(norm).filter(Boolean);
+    const used = new Set<number>();
+    const pairs: [number, number][] = [];
+    l.forEach((x, i) => {
+      if (used.has(i)) return;
+      const d = keysOf(x).map((k) => disp.get(k)).find(Boolean);
+      if (!d) return;
+      const halves = d.split("&").map(norm).filter(Boolean);
+      if (halves.length !== 2) return;
+      const mine = keysOf(x);
+      const other = halves.find((h) => !mine.includes(h));
+      if (!other) return;
+      const j = l.findIndex((y, k) => k !== i && !used.has(k) && keysOf(y).includes(other));
+      if (j < 0) return;
+      used.add(i).add(j);
+      pairs.push(i < j ? [i, j] : [j, i]);
+    });
+    if (pairs.length) out.set(li, pairs);
+  });
+  return out;
 }

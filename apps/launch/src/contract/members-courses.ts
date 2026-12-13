@@ -283,6 +283,8 @@ export type CourseSummary = {
 export type MediaType = "demo" | "youtube" | "mux" | "audio";
 export type Lesson = {
   id: string;
+  /** 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款合成同一行）：在上台者名單（第 1 位＋其他上台者）裡的位置 [i, j]。 */
+  couples?: [number, number][];
   position: number;
   /** 分享網址的永久編號（課程網址?數字；排序改變不會變，刪除後號碼不再使用；杜杜龍 2026-12-11）。 */
   shareNo?: number;

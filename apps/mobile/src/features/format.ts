@@ -108,13 +108,25 @@ import { shortRank } from "./rank-short";
 export { shortRank };
 
 /** shown＝畫面顯示的名字（非會員上台者填了真實姓名就用它，杜杜龍 2026-12-10）；name＝教材上填的名字（連結「認識他」用）。 */
-export function sharerList(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[] }): { name: string; shown: string; rank: string; title: string; detail: string }[] {
+export function sharerList(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[]; couples?: [number, number][] }): { name: string; shown: string; rank: string; title: string; detail: string; partner?: { name: string; shown: string } }[] {
   const one = (n: string, s: string | undefined, r: string, t: string) => {
     const rank = shortRank(r.trim());
     const title = shortRank(t.trim());
     return { name: n.trim(), shown: (s ?? "").trim() || n.trim(), rank, title, detail: [rank, title].filter(Boolean).join("·") };
   };
-  return [one(l.sharer, l.sharerShown, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.shown, x.rankName, x.title))].filter((x) => x.name || x.detail);
+  const all: { name: string; shown: string; rank: string; title: string; detail: string; partner?: { name: string; shown: string } }[] = [one(l.sharer, l.sharerShown, l.sharerRankName, l.sharerTitle), ...(l.extraSharers ?? []).map((x) => one(x.name, x.shown, x.rankName, x.title))];
+  // 夫妻合成同一行（杜杜龍 2026-12-13 選 B 款）：「先出現的 ♥ 另一位·獎銜·職稱」；獎銜相同只寫一次（不同就「甲／乙」），職稱兩人的合在一起輪播。
+  const drop = new Set<number>();
+  for (const [i, j] of l.couples ?? []) {
+    const a = all[i];
+    const b = all[j];
+    if (!a || !b || !a.name || !b.name || drop.has(i) || drop.has(j)) continue;
+    const rank = a.rank === b.rank || !b.rank ? a.rank : !a.rank ? b.rank : `${a.rank}／${b.rank}`;
+    const title = [...new Set([a.title, b.title].flatMap((t) => t.split(/[,，、]/)).map((t) => t.trim()).filter(Boolean))].join("、");
+    all[i] = { ...a, rank, title, detail: [rank, title].filter(Boolean).join("·"), partner: { name: b.name, shown: b.shown } };
+    drop.add(j);
+  }
+  return all.filter((x, i) => !drop.has(i) && (x.name || x.detail));
 }
 
 export function sharerLine(l: { sharer: string; sharerShown?: string; sharerRankName: string; sharerTitle: string; extraSharers?: { name: string; shown?: string; rankName: string; title: string }[] }): string {

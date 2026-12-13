@@ -49,7 +49,7 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
  * 第二行：日期膠囊＋文字（沒有日期也沒有文字就不顯示）。
  * 用橫排 View（不是同一段文字裡塞小字膠囊）：混用不同字級的行內文字會讓整行基線上下偏移，造成標題上方的行距比下方大（杜杜龍 2026-11-21 回報）。
  */
-export function MetaLine({ date, text, lead, sharers }: { date?: string; text?: string; /** 文字前面的小圖示（例如附件來源的迴紋針）。 */ lead?: ReactNode; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; shown?: string; rank: string; title: string; detail: string }[] }) {
+export function MetaLine({ date, text, lead, sharers }: { date?: string; text?: string; /** 文字前面的小圖示（例如附件來源的迴紋針）。 */ lead?: ReactNode; /** 分享者：每位一行（姓名粗體＋獎銜·職稱），不截斷。 */ sharers?: { name: string; shown?: string; rank: string; title: string; detail: string; partner?: { name: string; shown?: string } }[] }) {
   const { c } = useTheme();
   if (!date && !text && !sharers?.length) return null;
   return (
@@ -141,9 +141,19 @@ const styles = StyleSheet.create({
  * 分享者姓名一行：點姓名（字小，點擊範圍已放大）旁邊才冒出「認識他」小膠囊，再點膠囊才進個人頁（杜杜龍 2026-12-06）；
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
-function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string } }) {
+/** 夫妻愛心的紅色（杜杜龍 2026-12-13 B 款）。 */
+const COUPLE_RED = "#d2556b";
+
+function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string; partner?: { name: string; shown?: string } } }) {
   const { c } = useTheme();
   const ask = useAskChip();
+  // 夫妻同一行（杜杜龍 2026-12-13 B 款）：點哪一位的名字，「認識他」就去哪一位。
+  const [who, setWho] = useState<{ name: string; shown?: string }>(x);
+  const tap = (p: { name: string; shown?: string }) => () => {
+    if (ask.open && who.name !== p.name) return setWho(p);
+    setWho(p);
+    ask.toggle();
+  };
   // 姓名、獎銜、職稱強制一列（杜杜龍 2026-12-10）：放不下時只縮小「職稱」的字（姓名、獎銜不縮），縮到剛好塞進這一列；最小 9，再不夠才「…」。
   const [rowW, setRowW] = useState(0); // 整列寬度
   const [usedW, setUsedW] = useState(0); // 「·」＋姓名、獎銜已佔的寬度
@@ -154,7 +164,15 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
   // 多個職稱自動輪播，1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）；字級依「目前這一個」職稱的寬度算。
   const title = useRotating(splitTitles(x.title));
   const head = x.name ? (
-    <Text accessibilityRole="button" suppressHighlighting onPress={ask.toggle} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+    <Text>
+      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+      {x.partner ? (
+        <>
+          <Text accessibilityLabel="夫妻" style={{ color: COUPLE_RED, fontWeight: "800" }}>{" ♥ "}</Text>
+          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.text }}>{x.partner.shown || x.partner.name}</Text>
+        </>
+      ) : null}
+    </Text>
   ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
@@ -171,7 +189,7 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
           {/* 「認識他」直接蓋在名字右邊的文字上（杜杜龍 2026-12-11：不要把獎銜、職稱往右推），不佔排版位置。 */}
           {ask.open ? (
             <View style={styles.askOver}>
-              <AskChip icon="eye-outline" label="認識他" a11y={`認識${x.shown || x.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(x.name)}`); }} />
+              <AskChip icon="eye-outline" label="認識他" a11y={`認識${who.shown || who.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who.name)}`); }} />
             </View>
           ) : null}
         </View>

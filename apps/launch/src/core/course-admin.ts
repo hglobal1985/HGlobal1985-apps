@@ -12,7 +12,7 @@ import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./library.ts";
-import { autoSharerInfo, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
+import { autoSharerInfo, lessonCouples, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------
 
@@ -482,7 +482,12 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const eligP = Promise.all([eligibilityFor(s, rankMap, [row.min_rank_code, DIAMOND]), materialLike(row) ? Promise.resolve(!!s && (manages || s.role === "admin")) : canSeeRoster(ctx, s, row, manages), manages ? registrationCount(ctx.db, id) : Promise.resolve(0)]);
   // 播放清單左側的分享者大頭照（杜杜龍 2026-12-09）：每位分享者一張（人物照或已綁定會員的頭像）。
   const facesP = sharerFaces(ctx.db, lessons.results.flatMap((l) => [l.sharer, ...parseExtraSharers(l.extra_sharers).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, SharerFace>());
-  const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations], faces] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP, facesP]);
+  // 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款）：教材 id → 夫妻在上台者名單（第 1 位＋其他上台者）裡的位置。
+  const coupleRows = lessons.results.filter((l) => l.sharer && l.extra_sharers && l.extra_sharers !== "[]");
+  const couplesP = lessonCouples(ctx.env, coupleRows.map((l) => [{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers).map((x) => ({ name: x.name }))]))
+    .then((m) => new Map([...m].map(([i, v]) => [coupleRows[i]!.id, v] as const)))
+    .catch(() => new Map<string, [number, number][]>());
+  const [autoInfo, sharerPhotoMap, linked, [eligibility, canRoster, registrations], faces, couplesOf] = await Promise.all([autoP, sharerPhotosP, linkedP, eligP, facesP, couplesP]);
   if (sharerPhotoMap) {
     for (const n of needSharers) {
       const p = sharerPhotoMap.get(sharerKey(n.trim()));
@@ -573,6 +578,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     description: row.description ?? "",
     lessons: [...lessonRows.map((l) => ({
       id: l.id,
+      ...(couplesOf.get(l.id) ? { couples: couplesOf.get(l.id) } : {}),
       ...(l.src ? { courseId: l.src } : {}),
       // 顯示用序號：教材從 1 開始編號（資料庫裡的 position 是整門課共用、不重複的排序）。
       position: groupPos.get(l.id)!,

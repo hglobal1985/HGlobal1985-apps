@@ -226,6 +226,10 @@ function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, on
         </View>
       </View>
       {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
+      {/* 真實姓名（杜杜龍 2026-12-13「真實名字的資料庫是共用同一個欄位」）：前台顯示這個人資料上的真實姓名，編輯頁也標出來，兩邊一致。 */}
+      {nm && link?.shown && link.shown !== nm ? (
+        <AppText variant="caption" tone="muted">{`前台顯示他的真實姓名「${link.shown}」（這個人的資料，要改請到他的個人頁編輯「真實姓名」）`}</AppText>
+      ) : null}
       {nm && link ? <View style={{ flexDirection: "row" }}>{link.linked ? <Pill label="✓ 已綁定會員" tone="success" /> : <Pill label="非會員" tone="warning" />}</View> : null}
       {link?.linked ? (
         // 已綁定會員的獎銜（杜杜龍 2026-12-13 選 A 款）：勾「跟著會員最新獎銜」（預設、存空白）＝鎖住顯示會員最新獎銜、會員升階這堂跟著變；
@@ -277,7 +281,7 @@ function SharerSummary({ name, rank, title, ptitle }: { name: string; rank: stri
   const t = ptitle ?? (link?.linked ? link.title : title.trim() || link?.profileTitle || "");
   return (
     <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
-      {name.trim() ? [name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
+      {name.trim() ? [link?.shown || name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
     </AppText>
   );
 }
