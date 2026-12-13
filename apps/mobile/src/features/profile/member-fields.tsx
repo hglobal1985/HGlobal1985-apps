@@ -317,18 +317,32 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
 export function JobTitleField({ value, onChange, onFocusChange, disabled, note }: { value: string; onChange: (v: string) => void; onFocusChange?: (on: boolean) => void; disabled?: boolean; note?: string }) {
   const { c } = useTheme();
   const filledStyle = useFilledStyle();
+  // 職稱標籤（杜杜龍 2026-12-13 回報「劉愛梅」的職稱變成「劉、愛、梅」）：以前標籤是從上層的 value 倒推（最後一個等於草稿就當草稿），
+  // 上層 value 晚一拍更新（中文輸入法組字時連續觸發）就會把組字中的單一個字誤判成標籤，一個名字被拆成一個字一個標籤。
+  // 改成標籤自己記在這裡、只在使用者按完成／打分隔符號／點建議時才變成標籤；上層 value 被外部改掉（不是這裡送出的）才重新讀入。
   const [jtDraft, setJtDraft] = useState("");
   const [jtFocus, setJtFocusRaw] = useState(false);
   const setJtFocus = (on: boolean) => (setJtFocusRaw(on), onFocusChange?.(on));
-  const jtAll = value.split(/[,，、]/).map((t) => t.trim()).filter(Boolean);
-  const jtChips = jtDraft.trim() && jtAll[jtAll.length - 1] === jtDraft.trim() ? jtAll.slice(0, -1) : jtAll;
+  const splitJt = (v: string) => [...new Set(v.split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
+  const [jtChips, setJtChips] = useState<string[]>(() => splitJt(value));
+  const sent = useRef(value); // 這裡最後一次送出去的 value
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    setJtChips(splitJt(value));
+    setJtDraft("");
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const setJt = (chips: string[], draft: string) => {
     const list = [...new Set(chips.map((t) => t.trim().slice(0, 50)).filter(Boolean))].slice(0, 10);
+    setJtChips(list);
     setJtDraft(draft);
-    onChange([...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、"));
+    const out = [...list, ...(draft.trim() && !list.includes(draft.trim()) ? [draft.trim()] : [])].join("、");
+    sent.current = out;
+    onChange(out);
   };
   const typeJt = (t: string) => {
-    const parts = t.split(/[,，、;；\s]+/);
+    // 只有打了分隔符號（逗號、頓號、分號）才把前面的字變成標籤；空白不算（中文輸入法組字會出現空白）。
+    const parts = t.split(/[,，、;；]+/);
     const rest = parts.pop() ?? "";
     setJt([...jtChips, ...parts], rest.slice(0, 50));
   };

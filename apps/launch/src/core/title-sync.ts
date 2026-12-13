@@ -140,6 +140,7 @@ export async function setSharerProfileTitle(ctx: Ctx, name: string, raw: string)
   if (!n) return { ok: false, status: 400, message: "請先填上台者姓名" };
   if (!writer) return { ok: false, status: 403, message: "只有超級管理員可以修改上台者的職稱" };
   const list = [...new Set(splitTitles(raw).map((t) => t.slice(0, 50)))].slice(0, MAX_TITLES);
+  if (list.length >= 2 && list.every((t) => [...t].length === 1)) return { ok: false, status: 422, message: "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入" };
   const k = nameKey(n);
   const link = await ctx.db.prepare("SELECT member_sub FROM sharer_links WHERE name_key = ?").bind(k).first<{ member_sub: string }>();
   try {

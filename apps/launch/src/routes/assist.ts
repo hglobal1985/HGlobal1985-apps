@@ -209,6 +209,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         const list = v === null ? [] : typeof v === "string" ? [v] : Array.isArray(v) ? v : null;
         if (!list || list.length > 20 || list.some((x) => typeof x !== "string" || x.length > 100)) return fail(422, "invalid_field", "職稱格式不正確");
         const clean = [...new Set((list as string[]).map((x) => x.trim()).filter(Boolean))];
+        if (choppedTitles(clean)) return fail(422, "invalid_field", "職稱看起來被拆成一個字一個（例如「劉、愛、梅」），請重新輸入");
         out.job_title = clean.length ? clean : null;
       }
       if ("join_date" in body) {
@@ -480,6 +481,11 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/**
+ * 職稱被拆成單字的防呆（杜杜龍 2026-12-13：「劉愛梅」的職稱變成「劉、愛、梅」）：兩個以上、而且每一個都只有一個字＝輸入框出錯，不寫進會員中心。
+ */
+export const choppedTitles = (list: string[]) => list.length >= 2 && list.every((t) => [...t.trim()].length === 1);
 
 /** 一對名字的鍵：兩人名字鍵排序後用「|」相連（A+B 與 B+A 同一對）。 */
 export const pairKeyOf = (a: string, b: string) => [nameKey(a), nameKey(b)].sort().join("|");

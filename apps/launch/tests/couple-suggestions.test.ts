@@ -17,3 +17,10 @@ test("同一則重複的名字只算一次、順序不分", () => {
   assert.equal(pairKeyOf("乙 ", "甲"), pairKeyOf("甲", "乙"));
   assert.deepEqual(adjacentPairs(["甲", "甲", "乙"], () => false, () => false), [["甲", "乙"]]);
 });
+
+test("職稱被拆成單字的防呆", async () => {
+  const { choppedTitles } = await import("../src/routes/assist.ts");
+  assert.equal(choppedTitles(["劉", "愛", "梅"]), true);
+  assert.equal(choppedTitles(["老大"]), false);
+  assert.equal(choppedTitles(["師", "營養師"]), false);
+});
