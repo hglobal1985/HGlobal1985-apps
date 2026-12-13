@@ -193,8 +193,9 @@ export function TimeRangePicker({
     if (!playing) playedOnce.current = true;
     setPlaying((v) => !v);
   };
-  const setStart = () => onChange({ start: toHms(at), ...(eSec != null && eSec <= at ? { end: toHms(null) } : {}) });
-  const setEnd = () => onChange({ end: toHms(at), toEnd: false });
+  // 開始／結束一律用整數秒（封面圖才用精準的那一格；杜杜龍 2026-12-13 回報小數秒存不了）。
+  const setStart = () => onChange({ start: toHms(Math.floor(at)), ...(eSec != null && eSec <= Math.floor(at) ? { end: toHms(null) } : {}) });
+  const setEnd = () => onChange({ end: toHms(Math.floor(at)), toEnd: false });
   const fine = (d: number) => (touch(), move(pos + d));
   const btn = (label: string, onPress: () => void, tone: "plain" | "start" | "end" | "cover" = "plain") => (
     <Pressable
