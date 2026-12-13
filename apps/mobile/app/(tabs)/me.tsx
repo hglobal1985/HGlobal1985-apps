@@ -7,6 +7,7 @@ import { openAccountCenter } from "@/features/account-link";
 import type { AppConfig, Member } from "@/api/client";
 import { visibleGroups } from "@/features/settings/menu";
 import { SettingsMenu } from "@/features/settings/settings-menu";
+import { PreviewEntry } from "@/features/preview-entry";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -122,6 +123,8 @@ export default function MeScreen() {
       ) : null}
 
 
+      {/* 預覽版入口（杜杜龍 2026-12-13）：設定頁最上面第一個，只有超級管理員、網頁版看得到。 */}
+      {features.manageSection ? <PreviewEntry member={member} /> : null}
       <SettingsMenu groups={groups} />
 
       {member ? (

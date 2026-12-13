@@ -131,6 +131,7 @@
   - 打包步驟（套件齊全檢查、至尊／超派模式同步檢查、網頁打包、嵌入）兩個指令共用 `scripts/build-steps.mjs`。
   - 誰拿到網址都能進預覽模式（看到的只是還沒上線的畫面，權限與資料規則和正式版完全一樣）。
 - **功能開關（第 2 層）**：
+  - **設定頁最上面的預覽版入口（杜杜龍 2026-12-13：只有杜杜龍看得到）**：`features/preview-entry.tsx` 的 `PreviewEntry`，放在設定頁（`app/(tabs)/me.tsx`）管理功能清單的最上面。只給超級管理員（權限同 `admin/feature-flags`，鎖住不能分配）、只在網頁版、至尊模式不顯示。看正式版時是「進入預覽版」（目前沒有預覽版就灰色不能按、小字「目前沒有預覽版」）；看預覽版時是「回到正式版」並寫出 N 項修改。
   - 設定 › 人員與權限 › **預覽版與功能開關**（`app/admin/feature-flags.tsx`，只有超級管理員，權限總表 `locked`）：上半部顯示目前的預覽版與固定網址、「進入預覽版／回到正式版」；下半部每個試用中的功能一列，三段切換「關閉／只有我（超級管理員）／全部人」，改了立刻生效、不用部署。
   - 新功能要先關著上線時：在 `contract/ui-config.ts` 的 `FEATURE_FLAGS` 登記 `{ key, label, desc }`（key 英文小寫＋底線、上線後不可改），畫面用 `useFeature("key")`（`features/flags/use-feature.ts`，還沒讀到一律 false＝舊畫面），後端用 `featureOn(ctx, "key")`（`core/feature-flags.ts`）。預設關閉。
   - 確定全面開放、不會再反悔後：把判斷拿掉、從 `FEATURE_FLAGS` 刪除（資料表 `feature_flags`（migration 0239）的那一列留著無害）。
