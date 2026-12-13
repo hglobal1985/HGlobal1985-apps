@@ -292,12 +292,16 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     .first<{ course_id: string; kind: string; is_speaker: number; is_summary: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; sharer: string; extra_sharers: string }>();
   if (!cur) return fail(404, "not_found", "找不到這個章節");
   // 上台者框裡改的職稱＝直接改這個人的資料（杜杜龍 2026-12-13，core/title-sync.ts setSharerProfileTitle）；先寫，失敗就整個不存。
+  // 寫成功的名字：這則教材上這些人手動填的職稱一律清空（前台改看他資料上的職稱）。前端不再先清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
+  // 前端先清、後端沒寫成，職稱就不見了）；改成這裡確定寫進中央之後才清，沒寫成就原樣保留。
+  const profiled = new Set<string>();
   if (Array.isArray(body.sharerProfiles)) {
     const { setSharerProfileTitle } = await import("./title-sync.ts");
     for (const x of (body.sharerProfiles as { name?: unknown; title?: unknown }[]).slice(0, 20)) {
       if (typeof x?.name !== "string" || typeof x?.title !== "string") continue;
       const r = await setSharerProfileTitle(ctx, x.name, x.title);
       if (!r.ok) return fail(r.status, "sharer_title_failed", `「${x.name.trim()}」的職稱沒有存成功：${r.message}`);
+      profiled.add(sharerKey(x.name));
     }
   }
   // 勾「同步更新獎銜」的上台者：把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）；比他目前的低就擋下、整個不存。
@@ -351,7 +355,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   }
   const sharer = text(body.sharer, 60);
   if (sharer !== undefined) sets.push(["sharer", sharer]);
-  const sharerTitle = text(body.sharerTitle, 50);
+  const sharerTitle = ((t) => (t !== undefined && profiled.has(sharerKey(text(body.sharer, 60) ?? cur.sharer)) ? "" : t))(text(body.sharerTitle, 50));
   if (sharerTitle !== undefined) sets.push(["sharer_title", sharerTitle]);
   if (sharerTitle) await noteJobTitle(ctx, sharerTitle);
   const sharerRank = ((r) => (r === undefined ? r : currentRankCode(r)))(text(body.sharerRank, 40)); // 舊代碼自動換成新代碼（2026-12-09.11）
@@ -367,7 +371,7 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
       const name = text(x?.name, 60) ?? "";
       if (!name) continue;
       const rank = currentRankCode(text(x?.rank, 40) ?? "");
-      const title = text(x?.title, 50) ?? "";
+      const title = profiled.has(sharerKey(name)) ? "" : (text(x?.title, 50) ?? "");
       await assertCentralRank(ctx, rank);
       if (title) await noteJobTitle(ctx, title);
       out.push({ name, rank, title });

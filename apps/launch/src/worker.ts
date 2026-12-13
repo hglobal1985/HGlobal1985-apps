@@ -21,7 +21,8 @@ import { serveStatic, type StaticFiles } from "./site.ts";
 import { courseReminders, flushPushes } from "./push.ts";
 import { dailyDigest } from "./notice-delivery.ts";
 import { setSharedKv } from "./ui-config.ts";
-import { handlePreview } from "./preview.ts";
+import { currentPreview, handlePreview, previewCookieOn } from "./preview.ts";
+import { UPGRADING_MSG } from "./contract.ts";
 import { runLaunchBackup } from "./weekly-backup.ts";
 
 /**
@@ -33,7 +34,14 @@ export function createWorker(staticFiles: StaticFiles) {
     async fetch(req: Request, env: Env, exec?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
       setSharedKv(env.SHARED); // 兩個 App 共用的設定（上傳壓縮；ui-config.ts）
       const url = new URL(req.url);
-      if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) return handleApi(req, env, exec);
+      if (url.pathname === "/api/v2" || url.pathname.startsWith("/api/v2/")) {
+        // 預覽版換版的空檔（杜杜龍 2026-12-13 陳禎芬職稱遺失）：預覽版剛部署、分流規則還沒指到新版本的幾秒內，
+        // 預覽模式的請求會掉到正式版；正式版看不懂預覽版新加的欄位，存檔會漏掉資料。這時寫入一律擋下、請他稍後再試。
+        if (req.method !== "GET" && req.method !== "HEAD" && env.PREVIEW !== "1" && previewCookieOn(req) && (await currentPreview(env))) {
+          return new Response(JSON.stringify({ error: { code: "preview_switching", message: UPGRADING_MSG } }), { status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+        }
+        return handleApi(req, env, exec);
+      }
       if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       // 預覽版入口／出口與自動跟上最新預覽版（preview.ts，杜杜龍 2026-12-13）。
       const pv = await handlePreview(req, env, url).catch(() => null);
