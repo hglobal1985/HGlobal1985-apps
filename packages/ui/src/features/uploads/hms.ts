@@ -1,22 +1,28 @@
 /** 時間軸區間用的「時：分：秒」輸入（影音上傳模組專用）。 */
 export type Hms = { h: string; m: string; s: string };
 
-/** 時間軸一律存整數秒（杜杜龍 2026-12-13 回報：紅線停在小數秒按「設為開始／結束」出現 58.4989 秒，被判格式錯誤不能存）：顯示時先去掉小數。 */
+/**
+ * 開始／結束可以定位到「格」（杜杜龍 2026-12-13：秒數要能精準到逐格微調的那一格，1 格＝1/30 秒）：
+ * 秒數一律存到小數點後 3 位（毫秒）；秒欄位可以填小數（例如 58.433），時、分仍必須是整數。
+ */
+export const roundMs = (sec: number) => Math.round(sec * 1000) / 1000;
+
 export const toHms = (sec: number | null): Hms => {
   if (sec == null) return { h: "", m: "", s: "" };
-  const t = Math.max(0, Math.floor(sec));
-  return { h: String(Math.floor(t / 3600)), m: String(Math.floor((t % 3600) / 60)), s: String(t % 60) };
+  const t = roundMs(Math.max(0, sec));
+  const whole = Math.floor(t);
+  return { h: String(Math.floor(whole / 3600)), m: String(Math.floor((whole % 3600) / 60)), s: String(roundMs(t - Math.floor(whole / 60) * 60)) };
 };
 
-/** 秒欄位有小數（例如舊畫面填進來的 58.4989）也接受，直接捨去成整數秒；時、分仍必須是整數。 */
 export const fromHms = ({ h, m, s }: Hms): number | null | "invalid" => {
   if (!h.trim() && !m.trim() && !s.trim()) return null;
   const [a, b, c] = [h, m, s].map((x) => (x.trim() ? Number(x) : 0));
   if (![a, b].every((n) => Number.isInteger(n) && n >= 0) || !(Number.isFinite(c) && c >= 0) || b > 59 || c >= 60) return "invalid";
-  return a * 3600 + b * 60 + Math.floor(c);
+  return roundMs(a * 3600 + b * 60 + c);
 };
 
-export const formatDuration = (sec: number) => {
+export const formatDuration = (raw: number) => {
+  const sec = Math.floor(raw); // 長度說明只寫到整秒
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;

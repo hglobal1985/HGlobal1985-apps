@@ -99,7 +99,7 @@ export function TimeRangePicker({
   geo.current = { pos, pps, total, w, left: geo.current.left, full, vs: vsC, sSec, eSec };
   const clamp = (v: number) => Math.min(total, Math.max(0, v));
   // 紅線不自動吸附「始」「終」旗子（杜杜龍 2026-12-08 移除 2026-12-04 的自動吸附：手指放到哪一秒就是哪一秒）。
-  const move = (v: number) => setPos(clamp(onUseCover ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10)); // 選封面圖時紅線可以精準到毫秒（逐格微調）
+  const move = (v: number) => setPos(clamp(Math.round(v * 1000) / 1000)); // 紅線精準到毫秒：逐格微調後設開始、結束、封面都停在那一格（杜杜龍 2026-12-13）
   const clampVs = (v: number) => Math.min(Math.max(0, geo.current.total - geo.current.w / geo.current.pps), Math.max(0, v));
   const drag = useRef({ mode: "pan" as "pan" | "scrub", baseVs: 0, px: 0, timer: null as ReturnType<typeof setInterval> | null });
   const stopTimer = () => {
@@ -174,7 +174,7 @@ export function TimeRangePicker({
   useEffect(() => {
     if (!full) setVs(clampVs(pos - span / 2)); // 縮放時以紅線為中心
   }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const at = onUseCover ? pos : Math.floor(pos); // 選封面圖時預覽停在精準的那一格，不取整數秒
+  const at = Math.round(pos * 1000) / 1000; // 開始、結束、封面圖都用紅線精準的那一格（杜杜龍 2026-12-13：秒數要定位到「格」）
   const x = (t: number) => (t - vsC) * pps;
   const redX = (pos - vsC) * pps;
   const step = STEPS.find((v) => v * pps >= 52) ?? 3600;
@@ -193,9 +193,8 @@ export function TimeRangePicker({
     if (!playing) playedOnce.current = true;
     setPlaying((v) => !v);
   };
-  // 開始／結束一律用整數秒（封面圖才用精準的那一格；杜杜龍 2026-12-13 回報小數秒存不了）。
-  const setStart = () => onChange({ start: toHms(Math.floor(at)), ...(eSec != null && eSec <= Math.floor(at) ? { end: toHms(null) } : {}) });
-  const setEnd = () => onChange({ end: toHms(Math.floor(at)), toEnd: false });
+  const setStart = () => onChange({ start: toHms(at), ...(eSec != null && eSec <= at ? { end: toHms(null) } : {}) });
+  const setEnd = () => onChange({ end: toHms(at), toEnd: false });
   const fine = (d: number) => (touch(), move(pos + d));
   const btn = (label: string, onPress: () => void, tone: "plain" | "start" | "end" | "cover" = "plain") => (
     <Pressable

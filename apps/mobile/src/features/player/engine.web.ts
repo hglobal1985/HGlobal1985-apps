@@ -591,6 +591,12 @@ if (typeof window !== "undefined") {
     if (d.event === "infoDelivery" && typeof d.info === "object") {
       ytLiveEdge(d.info);
       if (typeof d.info.currentTime === "number") emit({ position: d.info.currentTime });
+      // 結束時間可以精準到「格」（杜杜龍 2026-12-13）：網址的 end 只能是整數秒，所以播到小數的結束點就自己停。
+      const segEnd = snap.track ? segmentOf(snap.track).end : null;
+      if (segEnd != null && typeof d.info.currentTime === "number" && d.info.currentTime >= segEnd - 0.02 && snap.playing && !snap.segmentEnded) {
+        ytCommand("pauseVideo");
+        emit({ playing: false, position: segEnd, segmentEnded: true });
+      }
       if (typeof d.info.duration === "number" && d.info.duration > 0 && d.info.duration !== snap.duration) emit({ duration: d.info.duration });
     }
     if (state === 1 && !captionsOff) {
