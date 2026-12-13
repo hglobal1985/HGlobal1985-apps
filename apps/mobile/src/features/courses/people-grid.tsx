@@ -95,7 +95,7 @@ function PeopleRows({ people: raw, seed }: { people: PersonCard[]; seed: number 
       {pg.shown.map((p, i) => {
         // 第二行＝中心＋年資（同一列）；職稱放第三行、多個職稱 1 秒輪播（杜杜龍 2026-12-10）。
         const line2 = [p.center ? centerTitle(p.center) : "", seniorityText(p.joinDate)].filter(Boolean).join(" ");
-        const line3 = shortRank(p.title); // 職稱也套用英文簡稱（同教材列）
+        const line3 = p.title; // 職稱照原文，不套用獎銜英文簡稱（杜杜龍 2026-12-13：「寰宇系統創辦人」被改成「寰宇系統F.」）
         return (
           <Pressable
             key={p.key}
