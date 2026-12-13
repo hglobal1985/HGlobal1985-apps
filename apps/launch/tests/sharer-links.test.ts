@@ -33,6 +33,10 @@ test("分享者姓名關聯詞：其他分享者、已綁定的名字都要出�
   assert.equal(hints[0], "關聯丙"); // 只有綁定紀錄（教材還沒存）也要出現，且已綁定排最前
   assert.ok(hints.includes("關聯甲"));
   assert.ok(hints.includes("關聯乙")); // 其他分享者
+  // 英文不分大小寫（杜杜龍 2026-12-13：打 renee 要找到「謝婉如Renee」）
+  await db.prepare("UPDATE lessons SET sharer = '謝婉如Renee' WHERE id = ?").bind(l[0]!.id).run();
+  assert.ok((await sharerNameHints(db, {} as never, "renee")).includes("謝婉如Renee"));
+  assert.ok((await sharerNameHints(db, {} as never, "RENEE")).includes("謝婉如Renee"));
 });
 
 test("挑會員排序：本名完全相同 → 本名包含 → 暱稱完全相同 → 暱稱包含（杜杜龍 2026-12-05）", async () => {

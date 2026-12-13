@@ -153,7 +153,8 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
     forgetSharerLink(who);
     setTick((t) => t + 1);
     try {
-      const p = await api<{ rank: string; rankLabel: string }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      const p = await api<{ rank: string; rankLabel: string; linked?: boolean }>("GET", `/admin/sharer-profile?name=${encodeURIComponent(who)}`);
+      if (p.linked) return; // 已綁定會員：獎銜預設「跟著會員最新獎銜」（空白），不帶入
       const r = p.rank || rankOptions.find((o) => o.key && o.label === shortRank(p.rankLabel ?? ""))?.key || "";
       if (r) onChange({ name: who, rank: r });
     } catch {
@@ -164,6 +165,7 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
   const shownTitle = ptitle ?? (link ? mergeTitleText(link.profileTitle, link.linked ? "" : title) : title);
   const rankLabel = rank ? (rankOptions.find((o) => o.key === rank)?.label ?? "") : "";
   const latest = link?.latestRank ? shortRank(link.latestRank) : "";
+  const latestKey = latest ? (rankOptions.find((o) => o.key && o.label === latest)?.key ?? "") : "";
   const canTitle = isSuper && !!nm;
   return (
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
@@ -204,23 +206,42 @@ function SharerBox({ n, name, rank, title, ptitle, rankOptions, onChange, onProf
       </View>
       {focus ? <SuggestList list={hints} q={name} onPick={(x) => (onChange({ name: x }), setFocus(false), void fill(x))} /> : null}
       {nm && link ? <View style={{ flexDirection: "row" }}>{link.linked ? <Pill label="✓ 已綁定會員" tone="success" /> : <Pill label="非會員" tone="warning" />}</View> : null}
-      <View style={{ gap: 2 }}>
-        <View style={styles.rankRow}>
-          <View style={{ flex: 1 }}>
-            <Select label="獎銜" value={rank} options={rankOptions} onChange={(v) => onChange({ rank: v })} />
+      {link?.linked ? (
+        // 已綁定會員的獎銜（杜杜龍 2026-12-13 選 A 款）：勾「跟著會員最新獎銜」（預設、存空白）＝鎖住顯示會員最新獎銜、會員升階這堂跟著變；
+        // 取消勾選＝打開下拉，自己選這堂當時的獎銜。
+        <View style={{ gap: space.xs }}>
+          <View style={styles.rankHead}>
+            <AppText variant="callout" tone="muted" style={{ flex: 1 }}>
+              獎銜
+            </AppText>
+            <Check label="跟著會員最新獎銜" value={!rank} onChange={(on) => onChange({ rank: on ? "" : latestKey || rankOptions.find((o) => o.key)?.key || "" })} />
           </View>
-          {latest && latest !== rankLabel ? (
-            <View style={[styles.latest, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
-              <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>
-                目前最新
-              </AppText>
-              <AppText variant="callout" numberOfLines={1} style={{ color: c.accentText, fontWeight: "800" }}>
-                {latest}
+          {!rank ? (
+            <View accessibilityLabel={`獎銜：${latest || "會員資料沒有獎銜"}（跟著會員最新獎銜，鎖住）`} style={[styles.lockBox, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+              <Icon name="lock-closed" size={16} color={c.textMuted} />
+              <AppText variant="body" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                {latest ? `${latest}（會員最新）` : "（會員資料沒有獎銜）"}
               </AppText>
             </View>
+          ) : (
+            <>
+              <Select label="" value={rank} options={rankOptions.filter((o) => o.key)} onChange={(v) => onChange({ rank: v })} />
+              <AppText variant="caption" tone="muted">
+                這堂固定顯示你選的獎銜（當時的獎銜），會員升階也不會變。
+              </AppText>
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={{ gap: 2 }}>
+          <Select label="獎銜" value={rank} options={rankOptions} onChange={(v) => onChange({ rank: v })} />
+          {nm && latest && latest !== rankLabel ? (
+            <AppText variant="caption" tone="muted">
+              {`人名簿上目前最新的獎銜：${latest}`}
+            </AppText>
           ) : null}
         </View>
-      </View>
+      )}
       <JobTitleField value={shownTitle} onChange={onProfileTitle} disabled={!canTitle} note={!nm ? "先填姓名，才能填職稱。" : !isSuper ? "職稱是這個人的資料，只有超級管理員可以修改。" : "職稱存在這個人的資料，改了全站他上台的教材一起變。"} />
       {photos ? <AvatarManageSheet name={nm} onClose={() => (setPhotos(false), forgetSharerLink(nm), setTick((t) => t + 1))} /> : null}
     </View>
@@ -233,7 +254,7 @@ function SharerSummary({ name, rank, title, ptitle }: { name: string; rank: stri
   const t = ptitle ?? (link?.linked ? link.title : title.trim() || link?.profileTitle || "");
   return (
     <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
-      {name.trim() ? [name.trim(), rank, t].filter(Boolean).join("・") : "（還沒填姓名）"}
+      {name.trim() ? [name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
     </AppText>
   );
 }
@@ -469,8 +490,8 @@ const styles = StyleSheet.create({
   faceRow: { flexDirection: "row", alignItems: "flex-end", gap: space.md },
   face: { width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   faceCam: { position: "absolute", right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff" },
-  rankRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
-  latest: { borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 4, maxWidth: "45%", alignItems: "center", marginBottom: 2 },
+  rankHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  lockBox: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   autoRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   autoBtn: { minHeight: 32, justifyContent: "center" },

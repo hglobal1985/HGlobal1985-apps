@@ -108,9 +108,9 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
          SELECT trim(sharer) AS name, 1 AS n, 0 AS b FROM lessons WHERE kind <> 'section' AND sharer <> ''
          UNION ALL SELECT trim(json_extract(j.value, '$.name')), 1, 0 FROM lessons, json_each(CASE WHEN json_valid(lessons.extra_sharers) THEN lessons.extra_sharers ELSE '[]' END) j WHERE lessons.extra_sharers NOT IN ('', '[]')
          UNION ALL SELECT trim(sharer_name), 0, 1 FROM sharer_links
-       ) WHERE name IS NOT NULL AND name <> '' AND instr(name, ?) > 0 GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 20`,
+       ) WHERE name IS NOT NULL AND name <> '' AND instr(lower(replace(name, ' ', '')), ?) > 0 GROUP BY name ORDER BY b DESC, n DESC, name LIMIT 20`,
     )
-    .bind(q)
+    .bind(q.replace(/\s+/g, "").toLowerCase()) // 英文不分大小寫、不管空白（杜杜龍 2026-12-13：打 renee 要找到「謝婉如Renee」）
     .all<{ name: string }>();
   const out = results.map((r) => r.name);
   // 讀音比對（杜杜龍 2026-12-10）：同音字、錯一個字也找得到，排在文字符合的後面。
@@ -420,7 +420,8 @@ export async function fillLessonRanks(db: D1Database, env: Env, ids?: string[]):
   const codeOf = new Map<string, string>();
   for (const r of rankMap.values()) if (!codeOf.has(r.name)) codeOf.set(r.name, r.code);
   for (const r of rankMap.values()) { const base = r.name.replace(/（[^）]*）$/, ""); if (!codeOf.has(base)) codeOf.set(base, r.code); }
-  const rankFor = (name: string) => { const label = info.get(nameKey(name.trim()))?.rankName ?? ""; return label ? (codeOf.get(label) ?? "") : ""; };
+  // 已綁定會員：獎銜空白＝「跟著會員最新獎銜」（杜杜龍 2026-12-13 選 A），不再凍結成當下的獎銜；只補非會員的。
+  const rankFor = (name: string) => { if (info.get(nameKey(name.trim()))?.linked) return ""; const label = info.get(nameKey(name.trim()))?.rankName ?? ""; return label ? (codeOf.get(label) ?? "") : ""; };
   const stmts: D1PreparedStatement[] = [];
   for (const r of results) {
     const main = !r.sharer_rank && r.sharer.trim() ? rankFor(r.sharer) : "";
