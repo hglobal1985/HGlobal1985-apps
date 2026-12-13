@@ -20,6 +20,14 @@ const BADGE_STACK_SCALE = 1.8;
 const AVATAR = 56; // 大頭照尺寸（杜杜龍 2026-12-07 預覽圖：48→56）；徽章在版面上只佔這個高度
 
 /** 年資（杜杜龍 2026-12-07）：用加入日期（"YYYY-MM-DD"）推算到今天（台灣時間）滿幾年；未滿 1 年顯示「未滿1年」，沒填或格式不對回空字串。 */
+/** 年資的整數年（未滿 1 年＝0；沒有或格式不對＝null）。人物清單的「等級」泡泡用（杜杜龍 2026-12-13）。 */
+export function seniorityYears(joinDate: string | null | undefined, now = Date.now()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(joinDate ?? "");
+  if (!m) return null;
+  const today = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+  const y = Number(today.slice(0, 4)) - Number(m[1]) - (today.slice(5) < `${m[2]}-${m[3]}` ? 1 : 0);
+  return y < 0 ? null : y;
+}
 export function seniorityText(joinDate: string | null | undefined, now = Date.now()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(joinDate ?? "");
   if (!m) return "";
