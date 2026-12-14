@@ -462,6 +462,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           .prepare("INSERT INTO sharer_links (name_key, sharer_name, member_sub, member_name, created_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(name_key) DO UPDATE SET member_sub = ?3, member_name = ?4, created_by = ?5, created_at = datetime('now')")
           .bind(k, name, sub, mname, s.sub),
         audit(ctx.db, s.sub, person?.personId ? "sharer.merge" : "sharer.link", "sharer", k, person?.personId ? `${person.personId} → ${sub}` : sub),
+        // 人名簿的人已經併進會員：名字對照改指向會員編號（2026-12-14：陳秋玲合併後對照還留著舊的人名簿編號）。
+        ...(person?.personId ? [ctx.db.prepare("UPDATE sharer_people SET person_id = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE name_key = ?2").bind(sub, k)] : []),
       ]);
       return { ok: true, merged: !!person?.personId };
     },
