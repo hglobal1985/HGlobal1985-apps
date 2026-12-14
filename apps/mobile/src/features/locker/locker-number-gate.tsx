@@ -89,7 +89,7 @@ export function LockerNumberGate({ onDone }: { onDone: () => void }) {
           <View style={{ gap: space.md }}>
             <TextBox label={`會員編號（必填${country ? `，國碼 ${country} 會自動加上` : ""}）`} value={value} onChange={(t) => setValue(t.replace(/\D/g, ""))} placeholder="只填數字，不含國碼" numeric bad={!!err} />
             <AppText variant="caption" tone="muted">
-              國碼依你在會員中心的國家自動帶入，不用自己打。儲存後會同步更新會員中心的基本資料，你的清單與書櫃網址也會跟著用新的編號。
+              國碼依你在會員中心的國家自動帶入，不用自己打。儲存後會同步更新會員中心的基本資料，你的清單網址也會跟著用新的編號。
             </AppText>
           </View>
         </EditSheet>

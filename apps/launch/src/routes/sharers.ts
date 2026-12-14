@@ -8,7 +8,7 @@ import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
-import { parseExtraSharers } from "../core/library.ts";
+import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
@@ -115,7 +115,6 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const quiet = <T,>(pr: Promise<T>): Promise<T> => (pr.catch(() => undefined), pr); // 先掛上錯誤處理，前面的步驟提早失敗時不會留下「沒人接的錯誤」
       const pubP = quiet(sub ? lookupPublicCodes(secret, [sub]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()));
       const listsP = quiet(sub ? ownLists(ctx.db, sub) : Promise.resolve([] as Awaited<ReturnType<typeof ownLists>>));
-      const bookcaseP = quiet(sub ? ctx.db.prepare("SELECT number FROM libraries WHERE member_sub = ?").bind(sub).first<{ number: string }>() : Promise.resolve(null));
       const lockerRow0P = quiet(sub ? ctx.db.prepare("SELECT visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ visibility: string }>().catch(() => null) : Promise.resolve(null));
       const lockerCodeP = quiet(sub ? lockerCodePath(ctx.env, sub).catch(() => null) : Promise.resolve(null));
       const infoP = quiet(sub && name ? autoSharerInfo(ctx.db, ctx.env, [name]).catch(() => new Map<string, { rankName: string; title: string }>()) : Promise.resolve(null));
@@ -165,7 +164,6 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const lists = await listsP;
       // 個人名片（杜杜龍 2026-12-12）：會員自己編排的自我介紹、聯絡連結、主推清單與課程；沒寫過＝null。
       const card0 = sub ? await cardView(ctx.db, sub, lists, scopeSql, scopeArgs).catch(() => null) : null;
-      const bookcase = (await bookcaseP)?.number ?? null;
       // Line儲存櫃入口（杜杜龍 2026-12-12）：這位會員有儲存櫃、而且不是「只有自己看」才給網址路徑（TW9475831/LINE）；進去後能不能看仍由儲存櫃的瀏覽權限決定。
       const lockerRow0 = await lockerRow0P;
       const lockerPath = sub && lockerRow0 && me ? ((await lockerCodeP) ?? `locker/${sub}`) : null; // 登入會員才有入口（杜杜龍 2026-12-12：訪客看不到儲存櫃）；進去後看得到多少由固定規則決定
@@ -215,7 +213,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 手動填的獎銜也顯示對應的獎章圖（杜杜龍 2026-12-09，和人物清單一致），用看的人自己選的那一套。
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
-      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", /* 寰宇創辦人（金黃色膠囊，杜杜龍 2026-12-12） */ founder: await isFounder(ctx.db, sub), name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, albumPhotoOf, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, bookcase, lockerPath, sharer, learner, nameCard: card0 };
+      return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", /* 寰宇創辦人（金黃色膠囊，杜杜龍 2026-12-12） */ founder: await isFounder(ctx.db, sub), name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, albumPhotoOf, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, lockerPath, sharer, learner, nameCard: card0 };
     },
   ],
   [

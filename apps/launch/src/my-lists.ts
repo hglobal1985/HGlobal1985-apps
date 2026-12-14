@@ -33,7 +33,6 @@ const rid = (n: number) => {
 export function checkSlug(raw: unknown): string {
   const s = typeof raw === "string" ? raw.normalize("NFKC").trim().toLowerCase() : "";
   if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(s)) return fail(400, "invalid_slug", "網址名稱要 3 到 30 個字，只能用英文、數字與連字號（-）");
-  if (s === "bookcase") return fail(400, "invalid_slug", "「bookcase」是書櫃專用的網址名稱，請換一個");
   if (s === "line") return fail(400, "invalid_slug", "「line」是Line儲存櫃專用的網址名稱，請換一個");
   return s;
 }
@@ -263,18 +262,16 @@ const findPublic = async (db: D1Database, number: string, slug: string) => {
   return mv ? findPublicAt(db, mv.new_number, slug) : null;
 };
 /**
- * 會員填了新的會員編號：這位會員所有清單與書櫃的網址編號換成新的，舊編號記進 my_list_number_moves（舊網址照樣能開）。
- * 新編號已被別人的書櫃用掉（例如配偶共用同一個編號）時，書櫃維持原編號。
+ * 會員填了新的會員編號：這位會員所有清單的網址編號換成新的，舊編號記進 my_list_number_moves（舊網址照樣能開）。
  */
 export async function moveOwnerNumber(db: D1Database, sub: string, number: string): Promise<void> {
-  const olds = (await db.prepare("SELECT DISTINCT number FROM my_lists WHERE owner_sub = ?1 AND number <> ?2 UNION SELECT number FROM libraries WHERE member_sub = ?1 AND number <> ?2").bind(sub, number).all<{ number: string }>()).results.map((r) => r.number);
+  const olds = (await db.prepare("SELECT DISTINCT number FROM my_lists WHERE owner_sub = ?1 AND number <> ?2").bind(sub, number).all<{ number: string }>()).results.map((r) => r.number);
   if (!olds.length) return;
   await db.batch([
     ...olds.map((o) => db.prepare("INSERT INTO my_list_number_moves (old_number, new_number, owner_sub) VALUES (?1, ?2, ?3) ON CONFLICT(old_number) DO UPDATE SET new_number = ?2, owner_sub = ?3, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(o, number, sub)),
     db.prepare("UPDATE my_list_number_moves SET new_number = ?1 WHERE owner_sub = ?2").bind(number, sub),
     db.prepare("UPDATE my_lists SET number = ?1 WHERE owner_sub = ?2").bind(number, sub),
   ]);
-  await db.prepare("UPDATE libraries SET number = ?1 WHERE member_sub = ?2 AND NOT EXISTS (SELECT 1 FROM libraries x WHERE x.number = ?1 AND x.member_sub <> ?2)").bind(number, sub).run().catch(() => undefined);
 }
 
 /** 公開檢視（所有清單都公開）：點擊＝每次進入 +1；人數以匿名代碼不重複計算；清單主人自己看不算。 */

@@ -40,7 +40,7 @@ test("每週備份：列出的資料表與欄位都真的存在，而且沒有�
       assert.ok(!SENSITIVE.test(c), `${table}.${c} 看起來是敏感欄位`);
     }
   }
-  for (const t of ["sessions", "drive_link", "libraries", "push_subscriptions", "member_contacts", "member_profiles", "download_tickets"]) assert.ok(!(t in LAUNCH_BACKUP_TABLES), `${t} 不可備份`);
+  for (const t of ["sessions", "drive_link", "push_subscriptions", "member_contacts", "member_profiles", "download_tickets"]) assert.ok(!(t in LAUNCH_BACKUP_TABLES), `${t} 不可備份`);
 });
 
 test("每週備份：設定解析、時間窗與舊份清理", () => {

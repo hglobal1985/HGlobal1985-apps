@@ -6,17 +6,14 @@ import { DEFAULT_EMAIL_MODES, type EmailMode, type NoticeType } from "./notices.
 export const RIBBON_PALETTE = ["green", "greenDark", "olive", "orange", "warn", "yellow", "salmon", "danger", "ok", "muted"] as const;
 export type RibbonColor = (typeof RIBBON_PALETTE)[number];
 
-/** 課程卡片的緞帶狀態。left＝左上角（資格或狀態）、right＝右上角（日期倒數）。 */
-export const RIBBON_KEYS = ["public_free", "learning", "completed", "pending", "can_register", "ineligible", "price_tba", "countdown", "in_progress", "ended"] as const;
+/**
+ * 課程卡片的緞帶狀態。left＝左上角、right＝右上角（日期倒數）。
+ * 左上角只保留「已聽完」（杜杜龍 2026-12-15：免費公開、學習中、報名審核中、可以報名、獎銜不符、費用尚未公布全部刪除）。
+ */
+export const RIBBON_KEYS = ["completed", "countdown", "in_progress", "ended"] as const;
 export type RibbonKey = (typeof RIBBON_KEYS)[number];
 export const RIBBON_INFO: Record<RibbonKey, { title: string; side: "left" | "right"; hint: string }> = {
-  public_free: { title: "免費公開", side: "left", hint: "訪客看到完全公開的課程" },
-  learning: { title: "學習中", side: "left", hint: "已報名開通、還沒學完" },
   completed: { title: "已聽完", side: "left", hint: "已報名開通、全部章節都完成" },
-  pending: { title: "報名審核中", side: "left", hint: "已送出報名、等待窗口審核" },
-  can_register: { title: "可以報名", side: "left", hint: "符合資格、尚未報名、開放報名" },
-  ineligible: { title: "獎銜不符", side: "left", hint: "登入會員但獎銜不符合報名資格" },
-  price_tba: { title: "費用尚未公布", side: "left", hint: "勾選「尚未公布」的課程" },
   countdown: { title: "倒數天數", side: "right", hint: "活動還沒開始；文字裡的 {n} 會換成天數" },
   in_progress: { title: "活動進行中", side: "right", hint: "今天正在活動日期範圍內" },
   ended: { title: "活動已結束", side: "right", hint: "活動日期已過" },
@@ -283,8 +280,6 @@ export type AppSettings = {
   learnDonePct: number;
   /** 學習紀錄：播放進度每次回報的最短間隔（秒）。 */
   watchReportSec: number;
-  /** 集滿幾枚徽章自動解鎖「我的書櫃」鑰匙（杜杜龍 2026-11-18 起可在後台「徽章任務設定」調整）。 */
-  libraryKeyBadges: number;
   /** 「我的清單」（杜杜龍 2026-11-21）：每位會員一開始能建立幾份清單，以及完成指定學習成就後各多解鎖幾份（設定頁「清單解鎖設定」）。 */
   listBaseQuota: number;
   listUnlocks: { achievementId: string; extra: number }[];
@@ -367,7 +362,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   learnStartPct: 1,
   learnDonePct: 95,
   watchReportSec: 10,
-  libraryKeyBadges: 100,
   listBaseQuota: 2,
   listUnlocks: [],
   fileMaxMb: 95,
@@ -421,14 +415,8 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
   albumOrder: [],
   centerTabs: DEFAULT_CENTER_TABS,
   ribbons: {
-    public_free: { label: "免費公開", color: "ok", enabled: true },
-    learning: { label: "學習中", color: "green", enabled: true },
-    completed: { label: "已聽完", color: "olive", enabled: true },
-    pending: { label: "報名審核中", color: "orange", enabled: true },
-    can_register: { label: "可以報名", color: "yellow", enabled: true },
-    ineligible: { label: "獎銜不符", color: "danger", enabled: true },
-    price_tba: { label: "費用尚未公布", color: "warn", enabled: true },
-    countdown: { label: "倒數 {n} 天", color: "salmon", enabled: true },
+        completed: { label: "已聽完", color: "olive", enabled: true },
+            countdown: { label: "倒數 {n} 天", color: "salmon", enabled: true },
     in_progress: { label: "進行中", color: "greenDark", enabled: true },
     ended: { label: "已結束", color: "muted", enabled: true },
   },

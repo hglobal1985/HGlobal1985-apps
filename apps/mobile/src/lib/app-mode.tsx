@@ -21,8 +21,6 @@ export type FeatureKey =
   | "achievements"
   /** 設定頁的「我的清單」入口。 */
   | "myLists"
-  /** 設定頁的「我的書櫃」入口。 */
-  | "library"
   /** 設定頁的「管理」區。 */
   | "manageSection"
   /** 課程頁管理員的「編輯」模式。 */
@@ -83,7 +81,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: true,
     sheets: "page",
     modeKey: "page",
-    features: { addToList: false, comments: false, achievements: false, myLists: false, library: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
+    features: { addToList: false, comments: false, achievements: false, myLists: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
   },
   // 超派模式：原本的完整版。
   super: {
@@ -100,7 +98,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: false,
     sheets: "sheet",
     modeKey: "switch",
-    features: { addToList: true, comments: true, achievements: true, myLists: true, library: true, manageSection: true, adminEdit: true, addButton: true, seriesFilter: true, meFinished: true, deleteAccount: true },
+    features: { addToList: true, comments: true, achievements: true, myLists: true, manageSection: true, adminEdit: true, addButton: true, seriesFilter: true, meFinished: true, deleteAccount: true },
   },
 };
 

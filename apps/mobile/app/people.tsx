@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { recallPerson, rememberPerson } from "@/features/people/people-codes";
 import { PersonCourseRow, PersonLessonRow, PersonListRow } from "@/features/people/people-rows";
 import { LIST_CARD } from "@/features/courses/compact-row";
-import { FounderPill, MemberHeader } from "@/features/member-header";
+import { MemberHeader } from "@/features/member-header";
 import { AvatarPopover } from "@/features/people/avatar-popover";
 import { NameCardView } from "@/features/card/name-card";
 import { PageHeader } from "@/features/page-header";
@@ -38,7 +38,6 @@ type Person = {
   title?: string;
   rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
   lists?: { title: string; url: string; count: number; coverMode: never; coverUrl: string | null; coverBgUrl: string | null; coverColor?: string | null; coverText?: string | null }[];
-  bookcase?: string | null;
   /** 這位會員的 Line儲存櫃網址路徑（TW9475831/LINE；沒有或不公開＝null）。 */
   lockerPath?: string | null;
   /** 個人名片（會員自己編排；沒寫過＝null）。 */
@@ -118,7 +117,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
 
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
-  // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、書櫃、報名紀錄合併成唯一的窗口）。
+  // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、報名紀錄合併成唯一的窗口）。
   if (data.self && !data.choices && !p.preview) return <Redirect href={(data.sharer ? { pathname: "/learning", params: { tab: "stage" } } : "/learning") as never} />;
   // 夫妻共用同一個編號：兩位都列出來讓使用者選。
   if (data.choices)
@@ -150,7 +149,6 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
     <Screen wide header={false}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07：從「人物」名片點進來要看到一樣的個人資訊）。 */}
       {data.sub || data.sharer ? <MemberHeader member={{ sub: data.sub ?? "", name: data.name || "會員", legalName: data.legalName ?? null, role: "student", demo: false, rank: null, titles: [], reviewer: false, avatarUrl: data.avatar ? resolveUrl(data.avatar) : null, rankLabel: data.rank?.rankLabel ?? null, rankBadge: data.rank?.rankBadge ?? null, rankBadgeArt: data.rank?.rankBadgeArt ?? null, joinDate: data.card?.joinDate ?? null, memberNo: data.card?.memberNo ?? null, center: data.card?.center ?? null, system: data.card?.system ?? null } as never} scale={lay.large ? 1.15 : 1} photos={data.photos?.length ? [...(data.avatar ? [data.avatar] : []), ...data.photos] : undefined} onAvatarPress={superAdmin && data.name ? () => setPhotoEdit(true) : data.avatarPhotos?.length || data.photos?.length ? (photo) => openOriginal(photo) : undefined} onPress={superAdmin && data.sub ? () => openEdit(data.sub!) : superAdmin && data.name ? () => openSharerEdit(data.name) : undefined} jobTitle={data.title} /> : null}
-      {data.founder ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}><FounderPill /></View> : null}
       {avOpen && data.avatarPhotos?.length ? <AvatarPopover name={data.name} photos={data.avatarPhotos} albumFolder={data.albumFolder ?? null} onClose={() => setAvOpen(false)} /> : null}
       {photoEdit ? <AvatarManageSheet name={data.name} onClose={() => (setPhotoEdit(false), reload())} /> : null}
       {sharerEdit ? <SharerDefaultsSheet showStatus={superAdmin} detail={sharerEdit} avatarUrl={data.avatar ? resolveUrl(data.avatar) : null} onClose={() => setSharerEdit(null)} onSaved={() => (setSharerEdit(null), reload())} /> : null}
@@ -159,19 +157,12 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {/* 個人名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程；會員沒寫就不顯示。 */}
       {data.nameCard ? <NameCardView card={data.nameCard} lists={(data.lists ?? []) as never} /> : null}
-      {/* 儲存櫃與書櫃的入口放同一列、各佔一半（杜杜龍 2026-12-12 健康檢查：原本兩個各佔一整列，把下面的內容往下推）；只有一個時佔滿整列。 */}
-      {data.lockerPath || data.bookcase ? (
+      {/* Line儲存櫃入口（原本和「我的書櫃」同一列，書櫃已於 2026-12-15 永久移除）。 */}
+      {data.lockerPath ? (
         <View style={{ flexDirection: "row", gap: space.sm }}>
-          {data.lockerPath ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`他的${LOCKER_NAME}`} onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
-              <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText>
-            </Pressable>
-          ) : null}
-          {data.bookcase ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="他的書櫃" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
-              <AppText numberOfLines={1} style={{ fontWeight: "800" }}>📚 他的書櫃</AppText>
-            </Pressable>
-          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={`他的${LOCKER_NAME}`} onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
+            <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText>
+          </Pressable>
         </View>
       ) : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}

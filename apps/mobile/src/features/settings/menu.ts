@@ -129,9 +129,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "會員獎勵",
     icon: "trophy-outline",
     items: [
-      item("admin/achievements", "徽章任務設定", "徽章任務", "trophy-outline", "依分類新增、修改所有徽章任務，並設定書櫃鑰匙門檻", sup, "徽章 成就 任務"),
+      item("admin/achievements", "徽章任務設定", "徽章任務", "trophy-outline", "依分類新增、修改所有徽章任務", sup, "徽章 成就 任務"),
       item("admin/list-unlocks", "清單解鎖設定", "清單解鎖", "list-outline", "每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份", sup, "清單 解鎖"),
-      item("admin/libraries", "書櫃管理", "書櫃管理", "library-outline", "產生「我的書櫃」邀請網址、查看與移除書櫃", sup, "書櫃 邀請"),
     ],
   },
   {

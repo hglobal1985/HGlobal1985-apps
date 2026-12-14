@@ -123,9 +123,8 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/short-rules", title: "教材自動分類規則", kind: "open", base: [], api: ["/admin/short-rule*"] },
   { route: "admin/list-rules", title: "課程排序與條件", kind: "open", base: [], api: [], config: ["seriesOrder", "ribbons"] },
   // 會員獎勵
-  { route: "admin/achievements", title: "徽章任務設定", kind: "open", base: [], api: ["/admin/achievements*", "/admin/achievement-targets"], config: ["app.libraryKeyBadges"] },
+  { route: "admin/achievements", title: "徽章任務設定", kind: "open", base: [], api: ["/admin/achievements*", "/admin/achievement-targets"] },
   { route: "admin/list-unlocks", title: "清單解鎖設定", kind: "open", base: [], api: [], shared: ["GET /admin/achievements"], config: ["app.listBaseQuota", "app.listUnlocks"] },
-  { route: "admin/libraries", title: "書櫃管理", kind: "open", base: [], api: ["/admin/libraries*", "/admin/library-invites"] },
   // 全站設定
   { route: "admin/app-settings", title: "APP 數值設定", kind: "open", base: [], api: [], config: ["app.*"] },
   { route: "admin/quotes", title: "編輯學習金句", kind: "open", base: [], api: ["/admin/quotes*"] },

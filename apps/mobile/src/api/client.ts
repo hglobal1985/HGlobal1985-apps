@@ -135,12 +135,8 @@ export type {
   TeamLearningRow,
   AssistScope,
   AssistScopeType,
-  LibraryItem,
-  LibraryMine,
   BrandCover,
   BrandLogo,
-  LibraryView,
-  LibraryUnlock,
   NotificationSettings,
   Order,
   OrderStatus,
@@ -329,7 +325,7 @@ export function cachedGet<T>(path: string, maxAgeMs = 0): Promise<T> {
 }
 /** 開啟網站時先把首頁、寰宇大學會用到的公開資料抓起來（跟登入檢查同時進行，不必等登入完成才開始）。 */
 export function prefetchCommon(pathname: string) {
-  if (/^\/(course|admin|library|auth|learn|series|orders|settings)(\/|$)/.test(pathname)) return;
+  if (/^\/(course|admin|auth|learn|series|orders|settings)(\/|$)/.test(pathname)) return;
   for (const p of ["/courses", "/center-art", "/series-art", "/centers"]) cachedGet(p).catch(() => undefined);
 }
 
