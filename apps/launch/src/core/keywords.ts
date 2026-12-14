@@ -528,12 +528,14 @@ export async function requireCourseForComments(ctx: Ctx, courseId: string): Prom
 }
 
 export async function listComments(ctx: Ctx, courseId: string): Promise<CourseComment[]> {
-  await requireCourseForComments(ctx, courseId);
+  // 課程檢查與留言查詢同時送出（2026-12-14 健康檢查：少一趟資料庫）；課程不能看時照樣丟錯，查到的留言不會回傳。
+  const gate = requireCourseForComments(ctx, courseId);
   const s = ctx.session;
   const me = viewerSub(ctx); // 會員或訪客編號（判斷「我的留言」）
   // 一般會員看不到被隱藏的留言與自己封鎖的人；管理員看得到全部。
   // 頭像＝本站記的最新頭像（member_profiles）；獎銜、中心向中央讀（只放記憶體）；刪除權限＝本人、這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）。
-  const [{ results }, moderator] = await Promise.all([
+  const [, { results }, moderator] = await Promise.all([
+    gate,
     ctx.db
       .prepare(
         `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar, c.lesson_id, l.title AS lesson_title,

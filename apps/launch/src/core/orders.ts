@@ -80,15 +80,17 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
  * courses＝課程「費用與審核」直接指定的審核人員，或指定身份（主辦中心的會長／音控／小編）取得的課程（centerKey 非空＝只限該中心學員的報名）。
  */
 export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[]; /** 審核人員規則（杜杜龍 2026-12-13，reviewer-rules.ts）：負責的中心、比對到的報名、是否有規則。 */ ruleCenters?: string[]; ruleOrders?: string[]; ruled?: boolean };
-export async function reviewScope(ctx: Ctx, s: Session): Promise<ReviewScope> {
+export async function reviewScope(ctx: Ctx, s: Session, opts: { noRules?: boolean } = {}): Promise<ReviewScope> {
   if (s.role === "admin") return { all: true, center: null, groups: [], courses: [] };
-  const rule = await ruleScope(ctx, s.sub).catch(() => ({ ruled: false, centers: [] as string[], orderIds: [] as string[] }));
-  const [g, direct, eds, rc] = await ctx.db.batch([
+  // 審核人員規則與下面的批次查詢互不相依：同時送出（2026-12-14 健康檢查：原本先等規則再查，多一趟）。
+  // noRules＝只需要「審核群組／指定課程」（例如課程頁判斷能不能看報名名單），不必為了規則去中央查上千位會員的資料。
+  const ruleP = opts.noRules ? Promise.resolve({ ruled: false, centers: [] as string[], orderIds: [] as string[] }) : ruleScope(ctx, s.sub).catch(() => ({ ruled: false, centers: [] as string[], orderIds: [] as string[] }));
+  const [[g, direct, eds, rc], rule] = await Promise.all([ctx.db.batch([
     ctx.db.prepare("SELECT DISTINCT group_id, center_key FROM review_group_members WHERE member_sub = ?").bind(s.sub),
     ctx.db.prepare("SELECT course_id FROM course_reviewers WHERE member_sub = ?").bind(s.sub),
     ctx.db.prepare("SELECT center_key FROM course_editors WHERE member_sub = ?").bind(s.sub),
     ctx.db.prepare("SELECT id, host_center_key, review_roles FROM courses WHERE review_roles <> ''"),
-  ]);
+  ]), ruleP]);
   const courses = (direct.results as { course_id: string }[]).map((r) => ({ courseId: r.course_id, centerKey: "" }));
   const editorCenters = (eds.results as { center_key: string }[]).map((r) => r.center_key);
   for (const c of rc.results as { id: string; host_center_key: string | null; review_roles: string }[]) {
@@ -381,7 +383,7 @@ export async function subscribersCsv(ctx: Ctx, courseId: string): Promise<Respon
 export async function canSeeRoster(ctx: Ctx, s: Session | null, row: { id: string; review_group_id: string | null }, manages: boolean): Promise<boolean> {
   if (!s) return false;
   if (manages || s.role === "admin") return true;
-  const sc = await reviewScope(ctx, s);
+  const sc = await reviewScope(ctx, s, { noRules: true });
   return sc.groups.some((g) => g.groupId === row.review_group_id) || sc.courses.some((c) => c.courseId === row.id);
 }
 
