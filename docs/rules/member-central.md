@@ -590,3 +590,9 @@
 ### 補充說明三種身份都選填、鎖住時整個表單不能動（杜杜龍 2026-12-14 晚）
 - 「如何得知本App？」選了朋友介紹／Line群組後的填寫欄（哪一位朋友介紹？、哪一個line群組看到？）**三種身份都改成選填**，欄位標題後面加「（選填）」；前端 `memberMissing` 不再回 `refDetail`、伺服器 `profileGaps` 只檢查有沒有選選項。**原則：所有選填的欄位標題都要寫出「（選填）」**。
 - 會員資料審核通過後預設的淡色鎖住狀態（要按「編輯」才能改）：以前只用 `pointerEvents="none"`，網頁上裡面設了 `auto` 的元件（職稱膠囊的✕、方塊列）仍點得到。現在 `MemberFields` 在 `readOnly` 時蓋一層透明擋板（`StyleSheet.absoluteFill`、`zIndex: 100`），整個表單點、刪、拖都不會穿過去；「如何得知本App？」方塊外框改 `box-none`。
+
+## 上方浮動「安裝」橫幅＋安裝後第一次開啟請開通知（杜杜龍 2026-12-15）
+- 照 Chrome 安裝網頁 App 的橫幅做（`packages/ui/src/ui/install-banner.tsx` 的 `InstallBanner`，只掛在 `apps/mobile/app/_layout.tsx` 一處）：App 圖示（`/icon-192.png`）＋「安裝 寰宇行動大學」＋網址＋右邊「安裝」，整條都可以按。
+- 手機、平板網頁還沒安裝時，**每換一個頁面就從上方滑下來**，停 10 秒自動收起（`SHOW_MS`），換頁再出現，直到安裝為止；已安裝、App 內建瀏覽器（另有紅色警示條）、電腦都不顯示。浮在畫面上、不推擠內容。
+- 按「安裝」：Android 一鍵跳出系統安裝視窗；iPhone／iPad 或等不到系統視窗時，顯示「加入主畫面」教學（與首頁安裝邀請卡共用 `install-card.tsx` 的 `InstallSteps`、`tryInstall`）。
+- 安裝後第一次從主畫面圖示開啟（`isStandalone()`）、已登入、這台還沒開通知：自動彈出「開啟手機通知」面板（`features/notices/first-open-push.tsx`），按「開啟通知」才向手機要權限（手機規定要使用者按一下才能問）。每台裝置只自動問一次（`first-open-push:asked`）；訪客要等登入後第一次才問（推播要綁會員）。
