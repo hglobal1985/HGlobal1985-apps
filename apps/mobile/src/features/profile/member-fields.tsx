@@ -904,10 +904,11 @@ export function MemberFields({
                     options={centerOpts}
                     onChange={set("center")}
                     disabled={centerUnk || !systemHg}
-                    shown={!systemHg ? (sysVal ? "無" : "先選系統") : centerUnk ? UNK : centerNone ? "無" : v.center ? centerTitle(v.center) : PICK_PH}
+                    shown={centerUnk ? UNK : !systemHg ? (sysVal ? "無" : "先選系統") : centerNone ? "無" : v.center ? centerTitle(v.center) : PICK_PH}
                     height={stack ? undefined : NC_H}
-                    corner={stack ? unkCheck("center", !systemHg) : undefined}
-                    foot={stack ? undefined : unkFoot("center", !systemHg)}
+                    // 中心的「不知道」不用先選系統，直接就能勾（杜杜龍 2026-12-14）。
+                    corner={stack ? unkCheck("center") : undefined}
+                    foot={stack ? undefined : unkFoot("center")}
                   />
                 )}
               </View>
