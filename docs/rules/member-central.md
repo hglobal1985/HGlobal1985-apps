@@ -598,3 +598,12 @@
 - 對方之後註冊、第一次填會員資料：若「如何得知本App？」還是空的，`GET /me/invite-referrer` 依裝置 cookie（或本機存的邀請碼）找出邀請人，自動選「朋友介紹」並在名字欄填上**邀請人的真實本名**（`lookupLegalNames`，查不到用行動大學的名字），欄位下方小字「由 X 的邀請連結自動帶入」。**名字可以改**。
 - 存檔成功且仍是朋友介紹、名字沒改 → `POST /me/invite-claim`，寫 `invite_claims`（每位會員只認領一次，自己邀自己不算），並通知邀請人（通知類型 `invite`「邀請成功」：「你邀請的朋友加入了」）。
 - 程式：後端 `core/invite.ts`、`routes/my.ts` 最後四個網址、migration 0249；前端 `lib/invite-link.ts`、`features/invite-code-sync.tsx`、`profile-prompt.tsx`；測試 `tests/invite-referrer.test.ts`。
+
+### 「我」頁「邀請註冊」（杜杜龍 2026-12-15，取代上面認領的做法）
+- 「我」頁宮格新增「邀請註冊」（`me-grid.tsx` 的 `invite`）→ 整頁 `/invite`（`features/invite/invite-page.tsx`）：大大的「分享我的專屬註冊連結」按鈕（系統分享選單）、QR Code、複製網址；四個數字：點擊次數（含最近 30 天）、打開的裝置、註冊人數、填好基本資料；下面是透過連結註冊的名單（頭像、名字、日期、「已填好資料／資料未填完」）。後端 `GET /me/invites`。
+- **專屬註冊連結固定不變**：`/join/邀請碼`（`app/join/[code].tsx` 歡迎頁：「X 邀請你加入寰宇行動大學」＋免費註冊／登入＋先逛逛；`GET /invite/info?code=` 只回名字與頭像）。每次打開都記一筆點擊（`invite_clicks`，migration 0250）。
+- **永久網址不帶邀請碼**（杜杜龍 2026-12-15「永久網址不需要邀請碼」）：「＋邀請」面板裡的永久網址不加 `?r=`；一般分享網址照舊加。
+- 新會員第一次填基本資料：`POST /me/invite-start` 找邀請人並記一筆註冊（立刻通知邀請人「你邀請的朋友註冊了」，點了到 `/invite`），回傳邀請人的系統、中心、上手白金、上手鑽石；畫面把空的欄位預先填上（**都可以改**），「如何得知本App？」自動選朋友介紹＋邀請人本名。三種身份照舊讓會員自己選。
+- 存檔帶 `invite: true`：畫面沒送到的這四欄（例如選了非安麗會員、欄位被藏起來）由伺服器補寫進中央（中央是空的才寫）。存好後 `invite_claims.done_at` 記完成，之後不再預填。
+- **中心「和邀請人相同就免審核」還做不到**：中心審核在中央，App 不能自己核准；已寫好給中央的指令 `docs/central-request-invite-center-auto-approve.md`，中央做好後再照串接指令接上。目前中心一律照原流程審核。
+- 程式：後端 `core/invite.ts`（`inviteStats`、`inviterFields`）、`routes/my.ts`；前端 `features/invite/invite-page.tsx`、`app/invite.tsx`、`app/join/[code].tsx`、`lib/invite-link.ts`（`rememberInvite`）、`profile-prompt.tsx`。

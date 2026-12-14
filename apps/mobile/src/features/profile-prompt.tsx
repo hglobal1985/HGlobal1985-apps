@@ -220,21 +220,27 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     else load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   // 邀請連結自動帶入介紹人（杜杜龍 2026-12-15，lib/invite-link.ts、launch core/invite.ts）：
-  // 還沒填過「如何得知本App？」的新會員，這台裝置是用某位會員的邀請連結打開的 → 自動選「朋友介紹」、朋友名字＝邀請人的真實本名（可以改）。
+  // 還沒填完基本資料的新會員，這台裝置是用某位會員的邀請連結打開的 → 伺服器記一筆註冊並通知邀請人；
+  // 「如何得知本App？」自動選「朋友介紹」、朋友名字＝邀請人的真實本名；系統、中心、上手白金、上手鑽石預先填邀請人的（都可以改）。
+  // 存檔時帶 invite:true：畫面沒送到的這四欄（例如身份不是安麗事業經營者時被隱藏的欄位）由伺服器補寫。
   const [invite, setInvite] = useState<{ code: string; name: string } | null>(null);
   const inviteAsked = useRef(false);
   const friendOpt = data?.appReferral?.detailWhen.find((d) => d.suggest === "app_referral_friend")?.option ?? null;
   useEffect(() => {
-    if (!data?.appReferral || !friendOpt || inviteAsked.current) return;
+    if (!data || inviteAsked.current) return;
     inviteAsked.current = true;
-    if (data.appReferral.value || data.appReferral.detail || formComplete(data)) return;
+    if (formComplete(data)) return;
     const code = storedInviteCode();
-    void api<{ referrer: { code: string; name: string } | null }>("GET", `/me/invite-referrer${code ? `?code=${encodeURIComponent(code)}` : ""}`)
+    void api<{ referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string } } | null }>("POST", "/me/invite-start", { code })
       .then((r) => {
         const ref = r.referrer;
         if (!ref) return;
-        setInvite(ref);
-        setVals((st) => (st.app_referral || st.app_referral_detail ? st : { ...st, app_referral: friendOpt, app_referral_detail: ref.name }));
+        setInvite({ code: ref.code, name: ref.name });
+        setVals((st) => {
+          const fill = (cur: string, v: string) => (cur ? cur : v);
+          const next = { ...st, education_system: fill(st.education_system, ref.fields.system), education_center: fill(st.education_center, ref.fields.center), upline_platinum: fill(st.upline_platinum, ref.fields.plat), upline_diamond: fill(st.upline_diamond, ref.fields.diam) };
+          return friendOpt && !st.app_referral && !st.app_referral_detail ? { ...next, app_referral: friendOpt, app_referral_detail: ref.name } : next;
+        });
       })
       .catch(() => undefined);
   }, [data, friendOpt]);
@@ -380,14 +386,12 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}), ...(invite ? { invite: true } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
       if (!r.errors.length && !r.systemNotice) justSaved.current = true; // 儲存成功且資料都填完 → 回到檢視狀態
       if (!r.errors.length && !r.systemNotice) trackFeature("profile_edit");
-      // 朋友名字就是自動帶入的邀請人（沒被改掉）：通知邀請人「你邀請的朋友加入了」（每位會員只一次）。
-      if (!r.errors.length && !r.systemNotice && invite && inviteKept) void api("POST", "/me/invite-claim", { code: invite.code }).catch(() => undefined);
       setShowBad(false);
       setMsg(r.systemNotice && !r.errors.length ? { ok: false, text: "「系統」需要修改，請看下方紅字提醒" } : r.errors.length ? { ok: false, text: r.errors[0] } : { ok: true, text: r.pending ? "已儲存，部分欄位等待審核" : "已儲存到會員中心" });
       invalidate();

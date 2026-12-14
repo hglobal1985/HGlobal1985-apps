@@ -21,19 +21,23 @@ export function storedInviteCode(): string | null {
   }
 }
 
+/** 記住邀請碼（第一個算數）並請伺服器記下這台裝置是誰邀請的；網址 ?r= 與專屬註冊連結 /join/邀請碼 共用。 */
+export function rememberInvite(raw: string): void {
+  const code = raw.trim().toUpperCase();
+  if (!CODE_RE.test(code)) return;
+  try {
+    if (typeof localStorage !== "undefined" && !localStorage.getItem(KEY)) localStorage.setItem(KEY, code);
+  } catch {
+    /* 無痕模式存不了：伺服器那份仍會記 */
+  }
+  setTimeout(() => void api("POST", "/invite/visit", { code }).catch(() => undefined), 0);
+}
+
 if (Platform.OS === "web" && typeof window !== "undefined") {
   try {
     const raw = new URL(window.location.href).searchParams.get(INVITE_PARAM)?.trim() ?? "";
     if (raw) {
-      if (CODE_RE.test(raw)) {
-        const code = raw.toUpperCase();
-        try {
-          if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, code);
-        } catch {
-          /* 無痕模式存不了：伺服器那份仍會記 */
-        }
-        setTimeout(() => void api("POST", "/invite/visit", { code }).catch(() => undefined), 0);
-      }
+      rememberInvite(raw);
       const strip = () => {
         const v = new URL(window.location.href);
         if (!v.searchParams.has(INVITE_PARAM)) return;

@@ -78,7 +78,9 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose }
   // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
   const path = perm && permPath ? permPath : mainPath;
-  const url = shareUrl(path);
+  const permanent = perm && !!permPath;
+  // 永久網址（印在海報、QR Code）不帶邀請碼（杜杜龍 2026-12-15）：一般網址才帶 ?r=。
+  const url = shareUrl(path, !permanent);
   const copy = async () => {
     try {
       await navigator.clipboard?.writeText(url);
@@ -88,7 +90,7 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose }
     }
   };
   const share = async () => {
-    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, parts); // 統一格式：系列 - 卡片（寰宇行動大學）
+    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, parts, !permanent); // 統一格式：系列 - 卡片（寰宇行動大學）
     if (r === "copied") flashText("已複製連結");
   };
   return (
