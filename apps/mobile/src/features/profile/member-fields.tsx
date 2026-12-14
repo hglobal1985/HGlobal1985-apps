@@ -35,11 +35,13 @@ export type MemberKey = keyof MemberVals;
  * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
-export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string } | null }): MissKey[] {
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string; /** 「如何得知此 App？」本身必填（杜杜龍 2026-12-14：三種身份都必填）＋目前的選項。 */ required?: boolean; value?: string } | null }): MissKey[] {
   const out: MissKey[] = [];
   if (!v.legal.trim()) out.push("legal");
   // 補充說明（哪一位朋友／哪一個群組）：選了要補充的選項就必填，三種狀態都一樣（杜杜龍 2026-12-14）。
   if (opts.refDetail?.needed && !opts.refDetail.detail.trim()) out.push("refDetail");
+  const refMiss = !!opts.refDetail?.required && !(opts.refDetail.value ?? "").trim();
+  if (refMiss) out.push("ref");
   if (!opts.amway) return out;
   const sys = v.system.trim();
   const nc = opts.newcomer;
@@ -49,9 +51,13 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   for (const k of (nc ? ["join", "system", "plat", "diam"] : ["join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
   if (hg && !v.center.trim()) out.push("center");
   // 「如何得知此 App？」本身只有安麗新朋友必填（中央 newcomer.fields）；其他狀態和職稱一樣可不填。
-  if (nc && !nc.referral.trim()) out.push("ref");
+  if (nc && !nc.referral.trim() && !refMiss) out.push("ref");
   return out;
 }
+/** 會員身份（杜杜龍 2026-12-14 三選一）。 */
+export type Identity = "amway" | "newcomer" | "non";
+const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "安麗新朋友", non: "非安麗會員" };
+const ID_HINT: Record<Identity, string> = { amway: "已經是安麗直銷商", newcomer: "剛認識安麗，不清楚的欄位可以選「不知道」", non: "沒有加入安麗，只要填姓名、職稱" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
 export type MissKey = MemberKey | "ref" | "refDetail";
 
@@ -211,7 +217,7 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 「如何得知此 App？」的選項圖示（代碼固定，名稱以中央 label 為準；沒見過的代碼用圓點）。 */
 const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: "people-outline", line_group: "chatbubbles-outline", hglobal_site: "globe-outline", app_store: "logo-apple", play_store: "logo-google-playstore" };
-export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void };
+export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string };
 
 /** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
 function SecTitle({ text }: { text: string }) {
@@ -528,6 +534,7 @@ export function MemberFields({
   onLift,
   nonAmwayLabel = "非安麗會員",
   newcomer,
+  identity,
 }: {
   vals: MemberVals;
   /** 原本（已儲存）的值：判斷會後會是否跟著上手白金、取消「無」時的還原。 */
@@ -561,6 +568,11 @@ export function MemberFields({
    * 上手白金、上手鑽石、系統、中心改有「不知道」勾選（unknown），藏起「無／同上」。
    */
   newcomer?: { on: boolean; onToggle?: () => void; unknown?: string; referral?: ReferralProps };
+  /**
+   * 選身份（杜杜龍 2026-12-14）：給了就不顯示姓名列右邊的兩個勾勾，改成「目前身份＋重選身份」按鈕；
+   * ask＝一打開先顯示三選一（安麗會員／安麗新朋友／非安麗會員），選了才出現對應的欄位；nonLocked＝「非安麗會員」灰色不能選（代填時）。
+   */
+  identity?: { ask: boolean; onPick: (id: Identity) => void; nonLocked?: boolean };
 }) {
   const { c } = useTheme();
   const filledStyle = useFilledStyle();
@@ -736,6 +748,49 @@ export function MemberFields({
       {checkBox(nonAmwayLabel, !!amway?.nonAmway, amway?.onToggle)}
     </View>
   );
+  // 身份（杜杜龍 2026-12-14）：目前是哪一種、是否正在三選一。
+  const cur: Identity = amway?.nonAmway ? "non" : newcomer?.on ? "newcomer" : "amway";
+  const idLabel = (id: Identity) => (id === "non" ? nonAmwayLabel : ID_LABEL[id]);
+  const [choosing, setChoosing] = useState(!!identity?.ask && !readOnly);
+  if (identity && choosing && !readOnly) {
+    const ids: Identity[] = newcomer ? ["amway", "newcomer", "non"] : ["amway", "non"];
+    return (
+      <View style={{ gap: space.sm }}>
+        <SecTitle text="請先選擇你的身份" />
+        {ids.map((id) => {
+          const locked = id === "non" && identity.nonLocked;
+          const on = !identity.ask && cur === id;
+          return (
+            <Pressable
+              key={id}
+              disabled={locked}
+              onPress={() => (identity.onPick(id), setChoosing(false))}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on, disabled: locked }}
+              accessibilityLabel={idLabel(id)}
+              style={[styles.idRow, { borderColor: on ? c.accent : c.border, borderWidth: on ? 2 : 1, backgroundColor: on ? c.accentSoft : c.surface, opacity: locked ? 0.45 : 1 }]}
+            >
+              <Icon name={on ? "checkbox" : "square-outline"} size={26} color={on ? c.accentText : c.textMuted} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 17, lineHeight: 22, fontWeight: "800", color: c.text }}>{idLabel(id)}</Text>
+                <AppText variant="caption" tone="muted">{locked ? "代填時不能改成這個身份" : ID_HINT[id]}</AppText>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
+  const idBox = identity ? (
+    <View style={stack ? { flexDirection: "row", alignItems: "center", gap: space.sm } : { alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+      <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: stack ? 15 : 13, lineHeight: 18, color: c.accentText }}>{idLabel(cur)}</Text>
+      <Pressable onPress={() => (Keyboard.dismiss(), setFocusKey(null), setChoosing(true))} hitSlop={6} accessibilityRole="button" accessibilityLabel="重選身份" style={[styles.reselect, { borderColor: c.accent, backgroundColor: c.surface }]}>
+        <Icon name="swap-horizontal" size={16} color={c.accentText} />
+        <Text style={{ fontWeight: "800", fontSize: 13, lineHeight: 16, color: c.accentText }}>重選身份</Text>
+      </Pressable>
+    </View>
+  ) : null;
+  const rightBox = idBox ?? nonAmwayBox;
   return (
     <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.35 } : null]} accessibilityState={{ disabled: !!readOnly }}>
       <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>
@@ -752,9 +807,9 @@ export function MemberFields({
           <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
         </View>
         {/* 「非 Amway 會員」勾勾放在姓名同一列的右上角（杜杜龍 2026-12-10）；一欄直排（至尊模式頁）時改到姓名下面獨立一列，姓名才不會被擠成一個字（杜杜龍 2026-12-12）。 */}
-        {stack ? null : nonAmwayBox}
+        {stack ? null : rightBox}
       </View>
-      {stack ? nonAmwayBox : null}
+      {stack ? rightBox : null}
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
       {nc ? null : <JobTitleField value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />}
       {nc ? (
@@ -903,7 +958,10 @@ export function MemberFields({
       {newcomer?.referral ? (
         <>
           <SecTitle text="我怎麼找到這個 App？（單選）" />
-          <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
+          <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={newcomer.referral.locked ? { opacity: 0.45 } : null}>
+            <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
+          </View>
+          {newcomer.referral.locked ? <AppText variant="caption" tone="muted">{newcomer.referral.locked}</AppText> : null}
         </>
       ) : null}
     </View>
@@ -979,6 +1037,8 @@ const styles = StyleSheet.create({
   secBar: { width: 4, height: 16, borderRadius: 2 },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   tile: { width: "100%", overflow: "hidden", height: BOX_H, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 1, paddingHorizontal: 4 },
+  idRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
+  reselect: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10 },
   refInput: { flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
