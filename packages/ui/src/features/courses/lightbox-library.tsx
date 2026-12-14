@@ -136,8 +136,13 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const gap = 10;
   // 大螢幕開側邊欄時，主畫面變窄（相簿往右推）：資料夾卡片的欄數與寬度隨主畫面寬度算（杜杜龍 2026-11-25）。
   const mainW = win.width - insets.left - insets.right - 16 * 2;
-  const cols = mainW >= 900 ? 5 : mainW >= 640 ? 4 : mainW >= 420 ? 3 : 2;
+  const colsFor = (w: number) => (w >= 900 ? 5 : w >= 640 ? 4 : w >= 420 ? 3 : 2); // 手機直式 2 個；手機橫式、平板、電腦自動增加（杜杜龍 2026-12-15）
+  const cols = colsFor(mainW);
   const cardW = Math.floor((mainW - gap * (cols - 1)) / cols);
+  // 資料夾裡的下一層（例如 Line儲存櫃）：用實際量到的寬度算一列幾個，不靠視窗寬度（放在照片格裡時寬度和視窗不一樣）。
+  const [stripW, setStripW] = useState(0);
+  const stripCols = colsFor(stripW || mainW);
+  const stripCardW = Math.floor(((stripW || mainW) - gap * (stripCols - 1)) / stripCols);
   const thirdW = Math.floor((mainW - 4 * (cols * 2 - 1)) / (cols * 2));
   const catCustoms = cur ? kidsOf(`group:${cur.id}`) : [];
   const folders = [...catCustoms, ...(cur?.folders ?? [])].filter((f) => !key || `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)); // 類別裡：自建相簿排在前面
@@ -286,7 +291,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   // 這個相簿自己沒有照片、只有下一層（例如 Line儲存櫃）：下一層用整頁的格子排（好找）；有照片時才是照片格上方的一排橫向卡片。
   const kidStrip = viewKids.length ? (
     view && !view.items.length ? (
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{viewKids.map((f) => card(f))}</View>
+      <View onLayout={(e) => setStripW(Math.floor(e.nativeEvent.layout.width))} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{viewKids.map((f) => card(f, stripCardW))}</View>
     ) : (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {viewKids.map((f) => card(f, Math.min(cardW, 132)))}
