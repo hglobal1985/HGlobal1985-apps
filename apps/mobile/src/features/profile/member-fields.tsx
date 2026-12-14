@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ElementRef, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
@@ -35,21 +35,29 @@ export type MemberKey = keyof MemberVals;
  * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
-export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[] }): MemberKey[] {
-  const out: MemberKey[] = [];
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null }): MissKey[] {
+  const out: MissKey[] = [];
   if (!v.legal.trim()) out.push("legal");
   if (!opts.amway) return out;
   const sys = v.system.trim();
-  const hg = !opts.hglobalSystems.length || (!!sys && sys !== NONE && opts.hglobalSystems.some((h) => nrm(h) === nrm(sys)));
-  for (const k of ["join", "rank", "system", "plat", "diam", "amg"] as MemberKey[]) if (!v[k].trim()) out.push(k);
+  const nc = opts.newcomer;
+  // 中心只有系統是寰宇或「不知道」時要填（其他系統自動「無」）。
+  const hg = !opts.hglobalSystems.length || (!!sys && sys !== NONE && (sys === (nc?.unknown ?? UNKNOWN) || opts.hglobalSystems.some((h) => nrm(h) === nrm(sys))));
+  // 安麗新朋友：只剩加入年份、系統、中心、上手白金、上手鑽石、如何得知此 App 必填（獎銜、職稱、會後會不必填）。
+  for (const k of (nc ? ["join", "system", "plat", "diam"] : ["join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
   if (hg && !v.center.trim()) out.push("center");
+  if (nc && !nc.referral.trim()) out.push("ref");
   return out;
 }
+/** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
+export type MissKey = MemberKey | "ref";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MemberKey, string> = { legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
+/** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
+const UNKNOWN = "不知道";
 const OTHER = "__other__";
 const AMG_TERMS = ["無", "不固定"];
 const BOX_H = 54;
@@ -62,7 +70,7 @@ const InCol = createContext(false);
 type Opt = { key: string; label: string; danger?: boolean };
 
 /** 框內左上角的小欄名（可帶橘色小標籤：通過／審核中／變更需再重新審核）＋內容。bad＝必填沒填，橘框淡橘底。 */
-export function FieldBox({ label, tag, children, onPress, accessibilityLabel, flex = 1, height, column, float, grow, focused, bad }: { label: string; tag?: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean; float?: ReactNode; grow?: boolean; focused?: boolean; bad?: boolean }) {
+export function FieldBox({ label, tag, children, onPress, accessibilityLabel, flex = 1, height, column, float, grow, focused, bad, corner }: { label: string; tag?: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean; float?: ReactNode; grow?: boolean; focused?: boolean; bad?: boolean; /** 欄名同一列最右邊的小勾選（「不知道」，C 款）。 */ corner?: ReactNode }) {
   const { c } = useTheme();
   const inCol = useContext(InCol);
   const body = (
@@ -76,6 +84,7 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
             <Text numberOfLines={1} style={{ color: c.warning, fontSize: 11, fontWeight: "800", lineHeight: 13 }}>{tag}</Text>
           </View>
         ) : null}
+        {corner ? <View style={{ marginLeft: "auto" }}>{corner}</View> : null}
       </View>
       <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>{children}</View>
       {float}
@@ -112,12 +121,12 @@ export function TextBox({ label, value, onChange, placeholder, bad, numeric, dis
 }
 
 /** 小勾選（無／不固定）。 */
-function TermCheck({ text, on, onToggle, disabled }: { text: string; on: boolean; onToggle: () => void; disabled?: boolean }) {
+function TermCheck({ text, on, onToggle, disabled, small }: { text: string; on: boolean; onToggle: () => void; disabled?: boolean; /** 放在欄名那一列（「不知道」）：小一號、不撐高框。 */ small?: boolean }) {
   const { c } = useTheme();
   return (
-    <Pressable onPress={onToggle} disabled={disabled} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={text} style={[styles.check, { opacity: disabled ? 0.45 : 1 }]}>
-      <Icon name={on ? "checkbox" : "square-outline"} size={22} color={on ? c.accentText : c.textMuted} />
-      <Text style={{ fontWeight: "700", fontSize: 15, color: c.text }}>{text}</Text>
+    <Pressable onPress={onToggle} disabled={disabled} hitSlop={small ? { top: 10, bottom: 12, left: 10, right: 8 } : 6} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={text} style={[styles.check, small ? { minHeight: 18, gap: 2 } : null, { opacity: disabled ? 0.45 : 1 }]}>
+      <Icon name={on ? "checkbox" : "square-outline"} size={small ? 17 : 22} color={on ? c.accentText : c.textMuted} />
+      <Text style={{ fontWeight: "700", fontSize: small ? 12 : 15, lineHeight: small ? 16 : undefined, color: on ? c.accentText : c.text }}>{text}</Text>
     </Pressable>
   );
 }
@@ -154,7 +163,7 @@ function useFilledStyle() {
 }
 
 /** 下拉選擇（點框開上拉清單）；框內右邊可有「無」勾選。已填的值用綠色、未填灰色（杜杜龍 2026-12-13，避免混淆）。 */
-function PickBox({ label, tag, value, options, onChange, none, shown, disabled, bad }: { label: string; tag?: string; value: string; options: Opt[]; onChange: (v: string) => void; none?: { on: boolean; onToggle: () => void; disabled?: boolean }; shown?: string; disabled?: boolean; bad?: boolean }) {
+function PickBox({ label, tag, value, options, onChange, none, shown, disabled, bad, corner }: { label: string; tag?: string; value: string; options: Opt[]; onChange: (v: string) => void; none?: { on: boolean; onToggle: () => void; disabled?: boolean }; shown?: string; disabled?: boolean; bad?: boolean; corner?: ReactNode }) {
   const { c } = useTheme();
   const fs = useFilledStyle();
   const [open, setOpen] = useState(false);
@@ -165,12 +174,12 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
   const real = filled && text !== "先選系統";
   return (
     <>
-      <FieldBox label={label} tag={tag} bad={bad} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
+      <FieldBox label={label} tag={tag} bad={bad} corner={corner} onPress={disabled ? undefined : () => setOpen(true)} accessibilityLabel={`${label}：${text}`}>
         <FitPickText text={text} color={!real ? c.textMuted : cur?.danger ? c.danger : fs.color} bold={real && !cur?.danger} />
         {disabled ? null : <Icon name="chevron-down" size={18} color={c.textMuted} />}
         {none ? <TermCheck text="無" on={none.on} onToggle={none.onToggle} disabled={none.disabled} /> : null}
       </FieldBox>
-      {open ? (
+      {open && !disabled ? (
         <BottomSheet onClose={() => setOpen(false)}>
           <AppText variant="headline">{label}</AppText>
           <SheetScroll>
@@ -192,6 +201,80 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 }
 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
+/** 「如何得知此 App？」的選項圖示（代碼固定，名稱以中央 label 為準；沒見過的代碼用圓點）。 */
+const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: "people-outline", line_group: "chatbubbles-outline", hglobal_site: "globe-outline", app_store: "logo-apple", play_store: "logo-google-playstore" };
+export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void };
+
+/** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
+function SecTitle({ text }: { text: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.sec}>
+      <View style={[styles.secBar, { backgroundColor: c.accent }]} />
+      <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: "800", color: c.accentText }}>{text}</Text>
+    </View>
+  );
+}
+
+/**
+ * 「我怎麼找到這個 App？」（單選，杜杜龍 2026-12-14 C 款）：一排三格的方塊；選了一個，其他變超淡（還是可以按，按了就換選、補充說明清掉）。
+ * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：輸入框浮在上層、直接蓋住第二排方塊（不把畫面往下推），
+ * 建議膠囊列接在輸入框正下方；建議做法同上手白金（朋友＝先列已註冊會員的名字）。
+ */
+function ReferralPick({ r, bad, onFocusChange }: { r: ReferralProps; bad?: boolean; onFocusChange: (on: boolean) => void }) {
+  const { c } = useTheme();
+  const [focus, setFocusRaw] = useState(false);
+  const setFocus = (on: boolean) => (setFocusRaw(on), onFocusChange(on));
+  const dw = r.detailWhen.find((d) => d.option === r.value);
+  const pool = (dw?.suggest ?? "app_referral_friend") as "app_referral_friend";
+  const q = sugNorm(r.detail);
+  const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || sugNorm(x).includes(q)));
+  const rows: (ReferralProps["options"][number] | null)[][] = [];
+  for (let i = 0; i < r.options.length; i += 3) rows.push([0, 1, 2].map((j) => r.options[i + j] ?? null));
+  const over = !!dw && rows.length >= 2;
+  const input = dw ? (
+    <InCol.Provider value>
+      <View style={over ? [styles.refOver, { top: BOX_H + space.sm }] : null}>
+        <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} placeholder="請輸入（可不填）" />
+      </View>
+    </InCol.Provider>
+  ) : null;
+  return (
+    <>
+      <View style={{ gap: space.sm, zIndex: over ? 20 : undefined }}>
+        {rows.map((row, i) => (
+          <View key={i} style={styles.row}>
+            {row.map((o, j) => {
+              if (!o) return <View key={`e${j}`} style={styles.slot} />;
+              const on = o.value === r.value;
+              const faint = !!r.value && !on;
+              // 外面多包一層等寬的格子：選中的方塊框比較粗，不包的話寬度會跟著框粗細變（杜杜龍 2026-12-14 截圖檢查）。
+              return (
+                <View key={o.value} style={styles.slot}>
+                <Pressable
+                  onPress={() => (Keyboard.dismiss(), on ? undefined : r.onChange({ referral: o.value, detail: "" }))}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={o.label}
+                  style={[styles.tile, { borderColor: on ? c.accent : bad && !r.value ? c.warning : c.border, borderWidth: on || (bad && !r.value) ? 2 : 1, backgroundColor: on ? c.accentSoft : bad && !r.value ? c.warningSoft : c.surface, opacity: faint ? 0.28 : 1 }]}
+                >
+                  <Icon name={REF_ICON[o.value] ?? "ellipse-outline"} size={19} color={on ? c.accentText : c.textMuted} />
+                  <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, fontWeight: on ? "800" : "700", color: on ? c.accentText : c.text, maxWidth: "100%" }}>
+                    {o.label}
+                  </Text>
+                </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+        {over ? input : null}
+      </View>
+      {over ? null : input}
+      {focus && dw && sug.length ? <SugChipRow title={`建議（點一下填入）`} items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
+    </>
+  );
+}
 /** 可自由輸入＋中央名字建議的框。 */
 function DisabledText({ text }: { text: string }) {
   const { c } = useTheme();
@@ -204,10 +287,10 @@ function DisabledText({ text }: { text: string }) {
   );
 }
 
-function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up = true, bad }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean }) {
+function NameBox({ label, value, onChange, disabled, shownDisabled, right, onFocusChange, height, placeholder = "（未填）", sug, up = true, bad, corner, focused }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; /** 鎖住時仍顯示內容（變淡），例如上手鑽石「同上」。 */ shownDisabled?: boolean; right?: ReactNode; onFocusChange: (f: boolean) => void; height?: number; placeholder?: string; sug?: ReactNode; up?: boolean; bad?: boolean; corner?: ReactNode; focused?: boolean }) {
   const filled = useFilledStyle();
   return (
-    <FieldBox label={label} bad={bad} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
+    <FieldBox label={label} bad={bad} corner={corner} focused={focused} height={height} column={!!height} float={sug ? <View style={[styles.float, up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }]}>{sug}</View> : null}>
       {disabled ? (
         // 鎖住（上手鑽石「同上」、會後會「無／不固定」）：只顯示文字，不是輸入框，點不進去、也不會出現外框（杜杜龍 2026-12-10）。
         // 有內容＝已填寫，改成和其他已填欄位一樣的亮綠粗體，放不下自動縮小／換兩行（杜杜龍 2026-12-13）。
@@ -433,6 +516,8 @@ export function MemberFields({
   readOnly,
   stack,
   onLift,
+  nonAmwayLabel = "非安麗會員",
+  newcomer,
 }: {
   vals: MemberVals;
   /** 原本（已儲存）的值：判斷會後會是否跟著上手白金、取消「無」時的還原。 */
@@ -449,7 +534,7 @@ export function MemberFields({
   showAmway?: boolean;
   /** 「非 Amway 會員」勾勾（放在姓名那一列右上角，兩邊都顯示；沒給 onToggle＝鎖住不能改，例如代填時中央還沒開放）。 */
   amway?: { nonAmway: boolean; onToggle?: () => void };
-  bad?: MemberKey[];
+  bad?: MissKey[];
   tags?: Partial<Record<MemberKey, string>>;
   /** 自訂系統含寰宇中心名稱時的提醒（只在選「其他」時顯示）。 */
   sysWarn?: string | null;
@@ -458,6 +543,14 @@ export function MemberFields({
   stack?: boolean;
   /** 有建議清單浮出來時通知外層（外層要把自己提到最上層）。 */
   onLift?: (on: boolean) => void;
+  /** 「非安麗會員」勾勾的文字（中央 non_amway_label，串接指令 2026-12-14.1 改名；不寫死）。 */
+  nonAmwayLabel?: string;
+  /**
+   * 安麗新朋友（串接指令 2026-12-14.1，杜杜龍 2026-12-14 C 款）：給了才顯示勾勾（勾了「非安麗會員」時隱藏）。
+   * on＝勾了：欄位改成三段（基本資料／帶我認識安麗的人／我怎麼找到這個 App？），獎銜、職稱、會後會隱藏；
+   * 上手白金、上手鑽石、系統、中心改有「不知道」勾選（unknown），藏起「無／同上」。
+   */
+  newcomer?: { on: boolean; onToggle?: () => void; unknown?: string; referral?: ReferralProps };
 }) {
   const { c } = useTheme();
   const filledStyle = useFilledStyle();
@@ -467,6 +560,11 @@ export function MemberFields({
   const prof = useApi<{ hglobalSystems: string[] }>(hglobalSystems ? null : "/me/central-profile");
   const hgList = hglobalSystems ?? prof.data?.hglobalSystems ?? [];
   const isHg = (x: string) => !hgList.length || (!!x.trim() && x.trim() !== NONE && hgList.some((h) => nrm(h) === nrm(x)));
+  // 安麗新朋友模式（串接指令 2026-12-14.1）；「不知道」以中央給的字為準。
+  const nc = !!newcomer?.on && showAmway;
+  const UNK = newcomer?.unknown || UNKNOWN;
+  /** 中心可以選：系統是寰宇，或系統是「不知道」（中心可選中央清單或「不知道」）。 */
+  const centerOpen = (x: string) => x.trim() === UNK || isHg(x);
 
   // 勾「無」之前的內容：取消勾選時還原（杜杜龍 2026-12-10）。沒有記錄就用原本儲存的值（不是「無」的話）。
   const memo = useRef<Partial<MemberVals>>({});
@@ -484,17 +582,19 @@ export function MemberFields({
   const sysList = sysTerms.data ?? [];
   const sysVal = v.system.trim();
   const sysNone = sysVal === NONE;
-  const systemHg = isHg(sysVal);
+  const systemHg = centerOpen(sysVal);
+  const sysUnk = sysVal === UNK;
+  const centerUnk = v.center.trim() === UNK;
   const centerNone = v.center.trim() === NONE;
   const centerOpts: Opt[] = [{ key: "", label: "（未填）" }, ...[...new Set([...(centers.data ?? []), ...(v.center && !centerNone ? [v.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
   const [sysOtherPick, setSysOtherPick] = useState<boolean | null>(null);
-  const sysOther = !sysNone && (sysOtherPick ?? (!!sysVal && !!sysList.length && !sysList.includes(sysVal)));
+  const sysOther = !sysNone && !sysUnk && (sysOtherPick ?? (!!sysVal && !!sysList.length && !sysList.includes(sysVal)));
   const sysOpts: Opt[] = [{ key: "", label: "（未填）" }, ...sysList.map((x) => ({ key: x, label: x })), { key: OTHER, label: "其他" }];
   /** 換系統時中心連動：非寰宇（含「無」）中心自動「無」（先記住原本的中心）；回到寰宇時還原原本的中心。 */
   const setSystem = (x: string) => {
     const t = x.trim();
     if (!hgList.length) return onChange({ system: x });
-    if (isHg(t)) return onChange({ system: x, center: v.center.trim() === NONE ? before("center", NONE) : v.center });
+    if (centerOpen(t)) return onChange({ system: x, center: v.center.trim() === NONE ? before("center", NONE) : v.center });
     if (v.center.trim() && v.center.trim() !== NONE) memo.current.center = v.center;
     onChange({ system: x, center: t ? NONE : "" });
   };
@@ -516,6 +616,27 @@ export function MemberFields({
     } else onChange({ [k]: noneVal });
   };
 
+  /** 「不知道」勾選（安麗新朋友）：勾了＝存「不知道」、框鎖住；取消＝還原勾之前的內容（同「無」）。 */
+  const toggleUnknown = (k: "plat" | "diam" | "system" | "center") => {
+    Keyboard.dismiss();
+    if (v[k].trim() === UNK) {
+      const back = before(k, UNK);
+      if (k === "system") {
+        setSysOtherPick(null);
+        setSystem(back);
+      } else onChange({ [k]: back });
+      return;
+    }
+    if (v[k].trim()) memo.current[k] = v[k];
+    setFocusKey(null);
+    if (k === "system") {
+      setSysOtherPick(false);
+      setSystem(UNK);
+    } else onChange({ [k]: UNK });
+  };
+  const unkCheck = (k: "plat" | "diam" | "system" | "center", disabled?: boolean) => <TermCheck small text={UNK} on={v[k].trim() === UNK} disabled={disabled} onToggle={() => toggleUnknown(k)} />;
+  const [refFocus, setRefFocus] = useState(false);
+
   // 職稱標籤（共用模組 JobTitleField；這裡只記「正在打字」讓表單往上挪）
   const [jtFocus, setJtFocus] = useState(false);
 
@@ -524,7 +645,8 @@ export function MemberFields({
   const [amgFollow, setAmgFollow] = useState(!start.amg.trim() || start.amg.trim() === start.plat.trim());
   // 上手鑽石「同上」（杜杜龍 2026-12-10）：勾了＝上手鑽石存成和上手白金一樣的內容、輸入框鎖住，改上手白金會一起變；取消勾選還原勾之前的內容。
   const [diamSame, setDiamSame] = useState(!!start.diam.trim() && start.diam.trim() === start.plat.trim());
-  const setPlat = (x: string) => onChange({ plat: x, ...(amgFollow ? { amg: x } : {}), ...(diamSame ? { diam: x } : {}) });
+  // 安麗新朋友模式不連動會後會與「同上」（那兩個勾選在這個模式隱藏）。
+  const setPlat = (x: string) => onChange({ plat: x, ...(amgFollow && !nc ? { amg: x } : {}), ...(diamSame && !nc ? { diam: x } : {}) });
   const toggleDiamSame = () => {
     Keyboard.dismiss();
     if (diamSame) {
@@ -578,23 +700,31 @@ export function MemberFields({
   /** 這一排兩格裡有一格正在打字，就在這一排正下方放它的建議膠囊列（整列寬）。 */
   const sugRow = (keys: SK[]) => {
     const k = focusKey && keys.includes(focusKey) ? focusKey : null;
-    if (!k || (k === "amg" && amgTerm) || (k === "diam" && diamSame)) return null;
+    if (!k || (k === "amg" && amgTerm) || (k === "diam" && diamSame && !nc) || v[k].trim() === UNK) return null;
     return <NameSug key={k} value={v[k]} pool={POOL[k]} label={SUG_LABEL[k]} plat={k === "diam" ? v.plat : ""} center={k === "amg" && systemHg && !centerNone ? v.center : ""} onPick={(x) => (k === "plat" ? setPlat(x) : k === "amg" ? setAmgText(x) : k === "system" ? setSystem(x) : set(k)(x), setFocusKey(null))} />;
   };
-  const lift = !!focusKey || jtFocus;
+  const lift = !!focusKey || jtFocus || refFocus;
   useEffect(() => onLift?.(lift), [lift]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 姓名
   // 只顯示本名（杜杜龍 2026-12-12：暱稱只在背景建檔到會員中心，本站畫面永久不顯示）；沒填就顯示「請填寫真實姓名」。
   const [failed, setFailed] = useState(false);
-  const isBad = (k: MemberKey) => bad.includes(k);
+  const isBad = (k: MissKey) => bad.includes(k);
 
+  /** 姓名列右邊的勾勾（「非安麗會員」、上面再加「安麗新朋友」，杜杜龍 2026-12-14 C 款）；文字一律讀中央。 */
+  const checkBox = (text: string, on: boolean, onToggle: (() => void) | undefined) => (
+    <Pressable key={text} onPress={onToggle} disabled={!onToggle} hitSlop={4} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !onToggle }} accessibilityLabel={text} style={[styles.nonAmway, stack ? [styles.nonAmwayRow, { borderColor: c.border, backgroundColor: c.surface }] : newcomer ? { minHeight: 34 } : null, { opacity: onToggle ? 1 : 0.45 }]}>
+      <Icon name={on ? "checkbox" : "square-outline"} size={22} color={on ? c.accentText : c.textMuted} />
+      <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: stack ? 15 : 13, lineHeight: stack ? 20 : 16, color: on ? c.accentText : c.text }}>{text}</Text>
+    </Pressable>
+  );
+  // 勾了「非安麗會員」時「安麗新朋友」隱藏（中央會自動存成 false）。
+  const showNc = !!newcomer && !amway?.nonAmway;
   const nonAmwayBox = (
-        <Pressable onPress={amway?.onToggle} disabled={!amway?.onToggle} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: !!amway?.nonAmway, disabled: !amway?.onToggle }} accessibilityLabel="非 Amway 會員" style={[styles.nonAmway, stack ? [styles.nonAmwayRow, { borderColor: c.border, backgroundColor: c.surface }] : null, { opacity: amway?.onToggle ? 1 : 0.45 }]}>
-          <Icon name={amway?.nonAmway ? "checkbox" : "square-outline"} size={22} color={amway?.nonAmway ? c.accentText : c.textMuted} />
-          {/* 文字分兩行「非 Amway／會員」置中，讓出姓名的寬度（杜杜龍 2026-12-11）。 */}
-          <Text numberOfLines={2} style={{ fontWeight: "800", fontSize: stack ? 15 : 13, lineHeight: stack ? 20 : 16, color: c.text, textAlign: "center" }}>{stack ? "非 Amway 會員" : "非 Amway\n會員"}</Text>
-        </Pressable>
+    <View style={stack ? { gap: space.sm } : { gap: 0, alignSelf: "center" }}>
+      {showNc ? checkBox("安麗新朋友", !!newcomer?.on, newcomer?.onToggle) : null}
+      {checkBox(nonAmwayLabel, !!amway?.nonAmway, amway?.onToggle)}
+    </View>
   );
   return (
     <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.35 } : null]} accessibilityState={{ disabled: !!readOnly }}>
@@ -616,8 +746,70 @@ export function MemberFields({
       </View>
       {stack ? nonAmwayBox : null}
       {/* 職稱：獨立一整列，放在姓名下方第一列（杜杜龍 2026-12-10）。 */}
-      <JobTitleField value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
-      {showAmway ? (
+      {nc ? null : <JobTitleField value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />}
+      {nc ? (
+        // 安麗新朋友（C 款）：三段綠色分段標題；只放六個必填欄位，「不知道」勾選在每格欄名右邊。
+        <>
+          <SecTitle text="基本資料" />
+          <InCol.Provider value>
+            <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
+              <View style={[styles.col, stack ? styles.colStack : null]}>
+                <PickBox label="加入安麗年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : "（未填）"} />
+              </View>
+              <View style={[styles.col, stack ? styles.colStack : null]}>
+                <PickBox
+                  label="系統"
+                  tag={tags.system}
+                  bad={isBad("system")}
+                  value={sysUnk ? "" : sysOther ? OTHER : v.system}
+                  options={sysOpts}
+                  onChange={(k) => (setSysOtherPick(k === OTHER), setSystem(k === OTHER ? "" : k))}
+                  disabled={sysUnk}
+                  shown={sysUnk ? UNK : sysNone ? "無" : sysOther ? "其他" : v.system || "（未填）"}
+                  corner={unkCheck("system")}
+                />
+              </View>
+            </View>
+            {sysOther ? (
+              <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" />
+            ) : (
+              <PickBox
+                label="中心"
+                tag={tags.center}
+                bad={isBad("center")}
+                value={centerUnk || centerNone || !systemHg ? "" : v.center}
+                options={centerOpts}
+                onChange={set("center")}
+                disabled={centerUnk || !systemHg}
+                shown={!systemHg ? (sysVal ? "無" : "先選系統") : centerUnk ? UNK : centerNone ? "無" : v.center ? centerTitle(v.center) : "（未填）"}
+                corner={unkCheck("center", !systemHg)}
+              />
+            )}
+            {sugRow(["system"])}
+            <SecTitle text="帶我認識安麗的人" />
+            <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
+              <View style={[styles.col, stack ? styles.colStack : null]}>
+                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} disabled={v.plat.trim() === UNK} shownDisabled onChange={setPlat} onFocusChange={focusOn("plat")} corner={unkCheck("plat")} />
+              </View>
+              <View style={[styles.col, stack ? styles.colStack : null]}>
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={v.diam} disabled={v.diam.trim() === UNK} shownDisabled onChange={set("diam")} onFocusChange={focusOn("diam")} corner={unkCheck("diam")} />
+              </View>
+            </View>
+            {sugRow(["plat", "diam"])}
+          </InCol.Provider>
+          {newcomer?.referral ? (
+            <>
+              <SecTitle text="我怎麼找到這個 App？（單選）" />
+              <ReferralPick r={newcomer.referral} bad={isBad("ref")} onFocusChange={setRefFocus} />
+            </>
+          ) : null}
+          {sysOther && sysWarn ? (
+            <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
+              {sysWarn}
+            </AppText>
+          ) : null}
+        </>
+      ) : showAmway ? (
         <>
           {/* 一排兩格；哪一格在打字，建議膠囊列就排在那一排正下方整列寬（杜杜龍 2026-12-13 選第 1 款）。 */}
           <InCol.Provider value>
@@ -768,6 +960,11 @@ const styles = StyleSheet.create({
   float: { position: "absolute", left: -1, right: -1 },
   opt: { minHeight: 32, paddingVertical: 4, paddingHorizontal: space.md, justifyContent: "center" },
   nonAmway: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 44, alignSelf: "flex-start", flexShrink: 0 },
+  sec: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  secBar: { width: 4, height: 16, borderRadius: 2 },
+  slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+  tile: { width: "100%", overflow: "hidden", height: BOX_H, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 1, paddingHorizontal: 4 },
+  refOver: { position: "absolute", left: 0, right: 0, zIndex: 30, borderRadius: radius.md, ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
   jtSugRow: { gap: 8, paddingVertical: 2 },

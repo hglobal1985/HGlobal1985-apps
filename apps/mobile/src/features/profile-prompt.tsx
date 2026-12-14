@@ -15,7 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
-import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals } from "@/features/profile/member-fields";
+import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals, type MissKey } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
 type View_ = {
@@ -40,16 +40,22 @@ type View_ = {
   hglobalCenterMessage?: string;
   /** 職稱（中央 job_title，「、」隔開；杜杜龍 2026-12-10 加進面板）。 */
   jobTitle?: string;
+  /** 安麗新朋友、「非安麗會員」文字、如何得知此 App？（串接指令 2026-12-14.1；中央還沒有時沒有這些欄位，畫面照舊）。 */
+  nonAmwayLabel?: string;
+  newcomer?: { on: boolean; fields: string[]; unknown: string; unknownFields: string[] };
+  appReferral?: { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] };
 };
 
-type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date";
+type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "app_referral" | "app_referral_detail";
+/** 安麗新朋友模式會送出的欄位（其他欄位隱藏、已存的值保留，不送）。 */
+const NEWCOMER_KEYS: Key[] = ["legal_name", "display_name", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
 
 const FIELD_H = 40;
 const NONE_TERM = "無";
 /** 會後會小組白金領導人的兩個專用勾選（杜杜龍 2026-12-08）：存的就是這兩個字。 */
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
-const formVals = (d: View_): Record<Key, string> => ({ job_title: d.jobTitle ?? "", member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }) });
+const formVals = (d: View_): Record<Key, string> => ({ job_title: d.jobTitle ?? "", member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }), app_referral: d.appReferral?.value ?? "", app_referral_detail: d.appReferral?.detail ?? "" });
 const norm = (s: string) => s.trim().toLowerCase();
 /** 共用欄位模組的欄位代號 ↔ 中央欄位代號。 */
 const KEY_OF: Record<MemberKey, Key> = { legal: "legal_name", title: "job_title", rank: "rank", system: "education_system", center: "education_center", plat: "upline_platinum", diam: "upline_diamond", amg: "after_meeting_group", join: "join_date" };
@@ -104,7 +110,11 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems }).length;
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? "") }).length;
+}
+/** 必填規則的安麗新朋友參數：中央有定義而且勾了才有。 */
+function ncOpts(d: View_ | null, on: boolean, referral: string): { unknown: string; referral: string } | null {
+  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x" } : null;
 }
 
 /** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
@@ -149,7 +159,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const { invalidate, refreshMember, member } = useSession();
   const [data, setData] = useState<View_ | null>(first ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<Key, string>>({ job_title: "", member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", after_meeting_group: "", join_date: "" });
+  const [vals, setVals] = useState<Record<Key, string>>({ job_title: "", member_number: "", legal_name: "", display_name: "", contact_email: "", education_system: "", education_center: "", rank: "", upline_platinum: "", upline_diamond: "", after_meeting_group: "", join_date: "", app_referral: "", app_referral_detail: "" });
   const [sysNotice, setSysNotice] = useState<string | null>(null); // 中央擋下自訂系統時的原文提醒（顯示在自訂系統輸入框下方）
   // 欄位模組有建議清單浮出來時，外框要提到最上層。
   const [lift, setLift] = useState(false);
@@ -157,6 +167,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [ver, setVer] = useState(0);
   // 「我是 Amway 會員」勾選（杜杜龍 2026-12-03）：預設打勾（新會員還沒填過本名、或已經是會員），可手動取消；取消＝非會員，Amway 欄位隱藏且不用填。已經取消並存過的人不會又被預設打勾。
   const [tick, setTick] = useState(true);
+  // 「安麗新朋友」勾選（串接指令 2026-12-14.1）：以中央 amway_newcomer 為準；按儲存才寫回。
+  const [ncTick, setNcTick] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -178,6 +190,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setVals(follow && d.fields.after_meeting_group ? { ...v, after_meeting_group: v.upline_platinum } : v);
     setVer((n) => n + 1);
     setTick(d.enabled || !d.legalName.trim());
+    setNcTick(!!d.newcomer?.on);
     setError(null);
   }, [member?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(() => {
@@ -191,12 +204,15 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     else load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   const amway = tick;
+  const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (amway || k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? k !== "app_referral" && k !== "app_referral_detail" : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
-  const dirty = inline && (changed.length > 0 || amwayChanged);
+  // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
+  const ncChanged = !!data?.newcomer && amway && ncTick !== data.newcomer.on;
+  const dirty = inline && (changed.length > 0 || amwayChanged || ncChanged);
   // 檢視／編輯狀態（杜杜龍 2026-11-25，只有至尊頁）：資料沒填完＝每次進頁都是編輯狀態，離開前一定先問「資料未完成是否放棄？」；
   // 資料全部填完並儲存之後，再進頁是檢視狀態（欄位不能點），要按「編輯」才能改。
   const savedComplete = formComplete(data);
@@ -257,7 +273,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
   // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
-  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems }).map((k) => KEY_OF[k]) : [];
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral) }).map((k) => (k === "ref" ? "app_referral" : KEY_OF[k])) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -313,7 +329,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (missing.length) {
       setShowBad(true);
       // 紅字寫出是哪幾個欄位沒填（杜杜龍 2026-12-12）。
-      const names = missing.map((k) => (MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
+      const names = missing.map((k) => (k === "app_referral" ? MEMBER_KEY_LABEL.ref : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
       setMsg({ ok: false, text: `還沒填：${names.join("、")}` });
       return;
     }
@@ -321,7 +337,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
@@ -357,7 +373,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     hglobalSystems: data?.hglobalSystems ?? [],
     amgLabel: data?.amgLabel ?? "會後會小組白金領導人",
     showAmway: amway,
-    bad: showBad ? (missing.map((k) => MV_OF[k]).filter(Boolean) as MemberKey[]) : [],
+    bad: showBad ? (missing.map((k) => (k === "app_referral" ? "ref" : MV_OF[k])).filter(Boolean) as MissKey[]) : [],
     tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)) ?? (data?.awardSyncedWith ? "與配偶同步" : undefined), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
     sysWarn: sysWords,
     readOnly,
@@ -368,6 +384,24 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       nonAmway: !amway,
       onToggle: readOnly ? undefined : () => { setTick((v) => !v); setShowBad(false); setMsg(null); },
     },
+    nonAmwayLabel: data?.nonAmwayLabel,
+    // 安麗新朋友（串接指令 2026-12-14.1，C 款）：中央有定義才顯示。
+    newcomer: data?.newcomer
+      ? {
+          on: newcomerOn,
+          onToggle: readOnly ? undefined : () => { setNcTick((v) => !v); setShowBad(false); setMsg(null); },
+          unknown: data.newcomer.unknown,
+          referral: data.appReferral
+            ? {
+                value: vals.app_referral,
+                detail: vals.app_referral_detail,
+                options: data.appReferral.options,
+                detailWhen: data.appReferral.detailWhen,
+                onChange: (p) => setVals((st) => ({ ...st, ...(p.referral !== undefined ? { app_referral: p.referral } : {}), ...(p.detail !== undefined ? { app_referral_detail: p.detail } : {}) })),
+              }
+            : undefined,
+        }
+      : undefined,
   };
   // 上拉面板（新會員自動彈出、「我」頁點名字）：和代填面板同一個 MemberEditSheet，只有欄位、取消、儲存（杜杜龍 2026-12-10 移除訊息通知與完整版會員中心）。
   if (!inline)
@@ -380,7 +414,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
         onClose={tryClose}
         onSave={save}
         onEdit={sheetLocked ? () => setSheetEdit(true) : undefined}
-        dirty={changed.length > 0 || amwayChanged}
+        dirty={changed.length > 0 || amwayChanged || ncChanged}
         busy={busy}
         error={error ?? (msg && !msg.ok ? msg.text : null)}
       />
@@ -452,7 +486,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Button label="儲存" icon="save-outline" onPress={save} disabled={busy || readOnly || (!changed.length && !amwayChanged)} loading={busy} fullWidth />
+          <Button label="儲存" icon="save-outline" onPress={save} disabled={busy || readOnly || (!changed.length && !amwayChanged && !ncChanged)} loading={busy} fullWidth />
         </View>
       </View>
     </Wrap>

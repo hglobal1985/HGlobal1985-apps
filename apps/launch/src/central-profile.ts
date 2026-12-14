@@ -94,7 +94,15 @@ export async function centralSetBadgeSet(sub: string, token: string, set: string
 }
 
 export type AmwayFieldView = { value: string; pending: string | null; status: string };
-export type CentralProfileView = { /** 夫妻獎銜同步（2026-12-11.3）：配偶 id 或名字，沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 會員編號的國碼（ISO 二碼，中央依會員註冊國家帶入；杜杜龍 2026-12-12 儲存櫃網址要顯示）。 */ memberCountry?: string; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
+/**
+ * 安麗新朋友（串接指令 2026-12-14.1 第 25 項，杜杜龍 2026-12-14）：全部讀中央，不寫死。
+ * on＝fields.amway_newcomer.value；fields＝勾了之後必填的欄位（field-definitions 的 newcomer.fields）；
+ * unknown＝專用值「不知道」（newcomer.unknown_value）；unknownFields＝可以用「不知道」的欄位。中央還沒有這些定義時整個沒有。
+ */
+export type NewcomerView = { on: boolean; fields: string[]; unknown: string; unknownFields: string[] };
+/** 如何得知此 App？（app_referral，單選）＋補充說明（app_referral_detail）；選項、問句、建議詞庫都讀 field-definitions。 */
+export type AppReferralView = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] };
+export type CentralProfileView = { /** 夫妻獎銜同步（2026-12-11.3）：配偶 id 或名字，沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 會員編號的國碼（ISO 二碼，中央依會員註冊國家帶入；杜杜龍 2026-12-12 儲存櫃網址要顯示）。 */ memberCountry?: string; /** 「非安麗會員」勾勾的文字（中央 non_amway_label，不寫死）。 */ nonAmwayLabel?: string; newcomer?: NewcomerView; appReferral?: AppReferralView; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
 /** 加入日期（串接指令 2026-12-07.3，type "date"）：值是 "YYYY-MM-DD"；格式不對（或中央以後換成沒見過的格式）一律當空白，不讓畫面壞掉。 */
 const isoDate = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 function dateField(x: { value?: unknown; pending_value?: unknown; status?: string } | undefined): AmwayFieldView {
@@ -117,6 +125,32 @@ function memberNumberList(v: unknown): { country: string; number: string }[] {
 function displayNumber(e: { country: string; number: string } | null): string {
   if (!e) return "";
   return e.number.startsWith(e.country) ? e.number.slice(e.country.length) : e.number;
+}
+
+/** field-definitions 裡某個欄位的整份定義；讀不到回 undefined。 */
+function fieldDefOf(b: unknown, key: string): Record<string, unknown> | undefined {
+  const list: unknown[] = Array.isArray(b) ? b : b && typeof b === "object" ? Object.values((b as { fields?: unknown }).fields ?? b) : [];
+  return list.find((x) => x && typeof x === "object" && (x as { key?: unknown }).key === key) as Record<string, unknown> | undefined;
+}
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+
+/** 安麗新朋友與「如何得知此 App？」（串接指令 2026-12-14.1）：中央的定義＋這位會員目前的值。中央還沒有定義時回空物件（畫面照舊）。 */
+export function newcomerParts(defs: unknown, fields: Record<string, { value?: unknown }> | undefined): { nonAmwayLabel?: string; newcomer?: NewcomerView; appReferral?: AppReferralView } {
+  const top = (defs && typeof defs === "object" && !Array.isArray(defs) ? defs : {}) as { non_amway_label?: unknown; newcomer?: { fields?: unknown; unknown_value?: unknown; unknown_fields?: unknown } };
+  const out: { nonAmwayLabel?: string; newcomer?: NewcomerView; appReferral?: AppReferralView } = {};
+  if (typeof top.non_amway_label === "string" && top.non_amway_label.trim()) out.nonAmwayLabel = top.non_amway_label.trim().slice(0, 20);
+  const nc = top.newcomer;
+  if (nc && typeof nc === "object" && Array.isArray(nc.fields)) {
+    out.newcomer = { on: fields?.amway_newcomer?.value === true, fields: strList(nc.fields), unknown: typeof nc.unknown_value === "string" && nc.unknown_value.trim() ? nc.unknown_value.trim() : "不知道", unknownFields: strList(nc.unknown_fields) };
+  }
+  const rf = fieldDefOf(defs, "app_referral");
+  if (rf && Array.isArray(rf.options)) {
+    const options = (rf.options as { value?: unknown; label?: unknown }[]).flatMap((o) => (typeof o?.value === "string" && typeof o.label === "string" ? [{ value: o.value, label: o.label.slice(0, 30) }] : []));
+    const dw = fieldDefOf(defs, "app_referral_detail")?.detail_when;
+    const detailWhen = Array.isArray(dw) ? (dw as { option?: unknown; label?: unknown; suggest?: unknown }[]).flatMap((d) => (typeof d?.option === "string" && typeof d.label === "string" && typeof d.suggest === "string" && /^[a-z_]{2,40}$/.test(d.suggest) ? [{ option: d.option, label: d.label.slice(0, 40), suggest: d.suggest }] : [])) : [];
+    out.appReferral = { value: textOf(fields?.app_referral?.value), detail: textOf(fields?.app_referral_detail?.value), options, detailWhen };
+  }
+  return out;
 }
 
 /** field-definitions 裡某個欄位的名稱（label）；讀不到回 undefined。 */
@@ -161,7 +195,7 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { awardSyncedWith: typeof a.award_synced_with === "string" && a.award_synced_with ? a.award_synced_with : null, ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), memberCountry: firstMemberNumber(p.fields?.member_number?.value)?.country ?? "", jobTitle: jobTitleText(p.fields?.job_title?.value), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { awardSyncedWith: typeof a.award_synced_with === "string" && a.award_synced_with ? a.award_synced_with : null, ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), memberCountry: firstMemberNumber(p.fields?.member_number?.value)?.country ?? "", jobTitle: jobTitleText(p.fields?.job_title?.value), ...newcomerParts(defs, a.fields), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /**
@@ -212,10 +246,10 @@ export function forgetUpdated(v: unknown): string[] {
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
-export async function centralWriteField(token: string, key: "job_title" | "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", value: string | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
+export async function centralWriteField(token: string, key: "job_title" | "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "amway_newcomer" | "app_referral" | "app_referral_detail", value: string | boolean | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
   const path = key === "legal_name" || key === "display_name" || key === "job_title" ? `/v1/me/profile/fields/${key}` : `/v1/me/amway/fields/${key}`;
   // 職稱是多項標籤（中央 job_title 為文字陣列）：面板的一個字串拆成陣列再送；空白＝清空（空陣列）。
-  const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value: key === "job_title" ? jobTitleList(value) : value }) });
+  const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value: key === "job_title" ? jobTitleList(typeof value === "string" ? value : null) : value }) });
   if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
   const b = (await res.json().catch(() => null)) as { status?: string; updated_members?: unknown; error?: { message?: string; details?: { reason?: string } } } | null;
   if (!res.ok) return { ok: false, status: res.status === 403 ? 403 : res.status === 422 ? 422 : 502, message: b?.error?.message ?? "會員中心拒絕了這次修改", reason: b?.error?.details?.reason };
@@ -257,7 +291,7 @@ export async function centralWriteMemberNumber(token: string, sub: string, numbe
 }
 
 /** 關聯詞建議（培訓系統、地區教育中心、職稱；上手白金、上手鑽石、會後會小組：中央會先列出達門檻的已註冊會員名字，q 空也回名單，串接指令 2026-12-08.1）。職稱不強迫選，只是建議，會員可自己輸入。 */
-export async function centralSuggest(token: string, pool: "education_system" | "education_center" | "job_title" | "upline_platinum" | "upline_diamond" | "after_meeting_group", q: string): Promise<string[]> {
+export async function centralSuggest(token: string, pool: "education_system" | "education_center" | "job_title" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "app_referral_friend" | "app_referral_line_group", q: string): Promise<string[]> {
   // Amway 欄位的建議一律照 field-definitions 的 suggest 呼叫（串接指令 2026-12-09.8：會後會小組白金領導人不再有自己的詞庫，suggest＝upline_platinum）；讀不到定義就用欄位名稱。
   const defs = AMWAY_SUGGEST_FIELDS.has(pool) ? await fieldDefinitions(token).catch(() => undefined) : undefined;
   const real = AMWAY_SUGGEST_FIELDS.has(pool) ? suggestPoolOf(defs, pool) : pool;
@@ -265,8 +299,10 @@ export async function centralSuggest(token: string, pool: "education_system" | "
   const couple = AMWAY_SUGGEST_FIELDS.has(pool) ? coupleModeOf(defs, pool) : "";
   const res = await callCentral(token, `/v1/vocab/suggestions?pool=${encodeURIComponent(real)}&q=${encodeURIComponent(q.slice(0, 30))}${couple ? `&couple=${couple}` : ""}`);
   if (!res?.ok) return [];
-  const b = (await res.json().catch(() => null)) as { suggestions?: unknown[] } | null;
-  return (b?.suggestions ?? []).filter((x): x is string => typeof x === "string").slice(0, q.trim() ? 50 : 100);
+  const b = (await res.json().catch(() => null)) as { suggestions?: unknown[]; member_suggestions?: unknown[] } | null;
+  // 「哪一位朋友介紹？」（app_referral_friend，串接指令 2026-12-14.1）：中央另外回 member_suggestions（已註冊會員的名字），排在關聯詞前面。
+  const names = (b?.member_suggestions ?? []).map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? (x as { name?: unknown; display?: unknown; value?: unknown }).display ?? (x as { name?: unknown }).name ?? (x as { value?: unknown }).value : null));
+  return [...new Set([...names, ...(b?.suggestions ?? [])].filter((x): x is string => typeof x === "string" && !!x.trim()))].slice(0, q.trim() ? 50 : 100);
 }
 
 /**
