@@ -63,8 +63,6 @@ test("頁面總表：每個登記的網址都對得到那一頁；不可分配�
     ["POST", "/admin/short-rule/apply", "admin/short-rules"],
     ["POST", "/admin/achievements/draw-videos", "admin/achievements"],
     ["GET", "/admin/achievement-targets", "admin/achievements"],
-    ["POST", "/admin/library-invites", "admin/libraries"],
-    ["DELETE", "/admin/libraries/lib1", "admin/libraries"],
     ["PATCH", "/admin/quotes/q1", "admin/quotes"],
     ["PATCH", "/admin/comments/c1", "admin/comments"],
   ];

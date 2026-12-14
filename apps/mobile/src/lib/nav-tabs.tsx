@@ -2,7 +2,6 @@ import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { getCoursesHome, onCoursesHome, requestCoursesReset } from "@/lib/courses-reset";
 import { requestHomeReset } from "@/lib/home-reset";
-import { LIB, useLibraryMode } from "@/lib/library-mode";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { currentModeKey } from "@/lib/elder-mode";
 import { switchToElder } from "@/features/elder/mode-actions";
@@ -85,9 +84,9 @@ export function useNavBadges(): Partial<Record<string, number>> {
   return { notices: useUnreadCount() };
 }
 
-/** 書櫃頁面自成咖啡色系（lib/library-mode.ts）：選單變咖啡色、不亮任何分頁、不顯示模式鍵。 */
+/** 特殊配色：原本給「我的書櫃」用（2026-12-15 已移除），行動大學目前沒有特殊配色。 */
 export function useNavSkin(): { bg: string; fg: string } | null {
-  return useLibraryMode() ? { bg: LIB.card, fg: LIB.muted } : null;
+  return null;
 }
 
 /** 模式鍵：超派模式＝直接切到至尊模式；至尊模式＝打開模式頁（字體大小、報名紀錄、帳號、換回超派模式）。 */

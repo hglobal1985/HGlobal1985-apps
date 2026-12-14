@@ -31,8 +31,7 @@ export const NewCourseSheet = lazyPart(bundle, "NewCourseSheet");
 export const CenterEditSheet = lazyPart(bundle, "CenterEditSheet");
 export const CenterScheduleSheet = lazyPart(bundle, "CenterScheduleSheet");
 
-// 書櫃（features/library/library-manage.tsx）、關鍵字管理（app/admin/keywords.tsx）
-export const TimeRangePicker = lazyPart(bundle, "TimeRangePicker");
+// 關鍵字管理（app/admin/keywords.tsx）
 export const SeriesEdm = lazyPart(bundle, "SeriesEdm");
 
 // 系列頁（features/courses/series-page.tsx）

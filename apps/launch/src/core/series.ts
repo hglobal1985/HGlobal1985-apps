@@ -6,7 +6,7 @@ import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, no
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, memberCourseState, scopeAllows } from "./courses.ts";
 import { type EditorFlags, type Rights, rightsOf } from "./course-admin.ts";
 import { ORDER_SELECT, PAYMENT_COLS, type OrderRow, type PaymentRow, type RegItem, type ReviewScope, canReviewOrder, event, hasScope, hydrateOrders, orderCollectors, paymentOf, reviewScope, reviewerNotices, scopeSql, titleOf, withLegalNames } from "./orders.ts";
-import { assertCentralCenters, joinCats, splitCats, text } from "./library.ts";
+import { assertCentralCenters, joinCats, splitCats, text } from "./course-fields.ts";
 import { updateCourseWith } from "./keywords.ts";
 
 // ---------- 系列「套用到全系列課程」（杜杜龍 2026-11-20）：系列只是設定範本，沒有報名鈕；只有超級管理員 ----------

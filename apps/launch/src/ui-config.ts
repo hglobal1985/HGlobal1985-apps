@@ -176,7 +176,6 @@ export function normalizeApp(raw: unknown): AppSettings {
     blurStrength: num(r.blurStrength, d.blurStrength, 4, 40),
     ...learnPct(r, d),
     watchReportSec: num(r.watchReportSec, d.watchReportSec, 5, 120),
-    libraryKeyBadges: num(r.libraryKeyBadges, d.libraryKeyBadges, 1, 1000),
     listBaseQuota: num(r.listBaseQuota, d.listBaseQuota, 0, 50),
     listUnlocks: normalizeListUnlocks(r.listUnlocks),
     fileMaxMb: 95, // 教材檔案單檔上限固定最高 95MB、不可調（杜杜龍 2026-11-25；舊設定存的值一律忽略）
@@ -234,7 +233,7 @@ export const setSharedKv = (kv: SharedKv | undefined) => void (sharedKv = kv);
  * 同一個伺服器執行個體 10 秒內共用；儲存設定時立刻清掉（其他執行個體最多 10 秒後跟上）。
  * 只存「已經讀完的結果」，不存讀取中的 Promise（杜杜龍 2026-12-08 健康檢查）：Workers 的 Promise 只能在建立它的那個請求裡完成，
  * 把讀取中的 Promise 留給下一個請求等，原請求一結束（例如瀏覽器切頁取消）它就永遠不會完成，所有搭便車的請求一起 500
- * （正式站 12/7 兩次：ui-config、albums、library/mine、my-lists 同一秒一起失敗）。同時多個請求各自讀一次沒關係，資料庫很快。
+ * （正式站 12/7 兩次：ui-config、albums、my-lists 同一秒一起失敗）。同時多個請求各自讀一次沒關係，資料庫很快。
  */
 let configMemo: { at: number; v: UiConfig; db: D1Database } | null = null;
 export async function loadConfig(db: D1Database): Promise<UiConfig> {

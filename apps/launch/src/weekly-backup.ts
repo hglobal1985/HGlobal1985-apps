@@ -2,7 +2,7 @@
  * 行動大學每週備份（生態系統功能 4 weekly_backup，杜杜龍 2026-11-27；共用模組 packages/server-shared/src/weekly-backup.ts）。
  * 排程（每 10 分鐘）呼叫；中央設定的星期、台北 03:00 把永久資料匯出到 R2（bucket `learn`）的 backups/<日期>/，同一天只做一次。
  * 資料表與欄位明確列在 LAUNCH_BACKUP_TABLES；新資料表預設不備份，要備份就加進來並更新測試（tests/weekly-backup.test.ts 會檢查欄位真的存在、沒有敏感欄位）。
- * 不含：登入與暫存（sessions、各種 ticket、驗證用資料）、Google 雲端授權（drive_link）、書櫃密碼雜湊、課程邀請碼、推播訂閱、
+ * 不含：登入與暫存（sessions、各種 ticket、驗證用資料）、Google 雲端授權（drive_link）、課程邀請碼、推播訂閱、
  *   中央快取（member_profiles、member_contacts、central_snapshots）、統計與用量、搜尋向量與逐字稿、Amway 資料；圖檔與附件本體本來就在 R2。
  * 失敗時寫日誌並發站內通知給每位總部管理員（notifications，type = system；推播照既有流程）。
  */

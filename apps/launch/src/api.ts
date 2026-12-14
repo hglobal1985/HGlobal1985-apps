@@ -98,7 +98,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
 }
 
 /** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補寄 Email／補推播）。新增「會發通知」的功能不要放進來。 */
-const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|(my-lists|library)\/view\/.*|cover-media\/[^/]+\/view)$/;
+const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|my-lists\/view\/.*|cover-media\/[^/]+\/view)$/;
 
 /** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（首頁的公告、金句、設定每次都會打）。 */
 // 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定、公告…）完全不看登入身分，

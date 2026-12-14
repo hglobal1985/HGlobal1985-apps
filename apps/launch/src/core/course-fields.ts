@@ -1,102 +1,13 @@
-/** 行動大學 API 共用核心：我的書櫃（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+/** 行動大學 API 共用核心：課程欄位驗證、建立課程、中心／獎銜檢查、分類與其他分享者（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；原檔名 library.ts，2026-12-15 移除「我的書櫃」後改名；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { currentRankCode } from "../rank-codes.ts";
-import { HQ_UNIT, UNCATEGORIZED, type AttachmentType, type LibraryItem, type LibraryMine, LIBRARY_KEY_BADGES, VIEW_SCOPES, ZONES, UPGRADING_MSG } from "../contract.ts";
-import { checkPasswordInput, expiresAt, hashPassword, libraryNumber, pwActive } from "../library.ts";
-import { memberNumberOf, centralAddJobTitle, centerKey, centerList, rankOptionList, centralSuggest } from "../central.ts";
-import type { D1Database } from "../d1.ts";
-import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
-import { fetchLinkTitle } from "../link-title.ts";
-import { loadConfig } from "../ui-config.ts";
-import { type Ctx, type Session, audit, fail, grantAchievements, iso, ranks, readJson, requireMember } from "./base.ts";
-import { cleanTitle, courseDetail, ensureCourseUrl, notifyNewCourse } from "./course-admin.ts";
+import { HQ_UNIT, UNCATEGORIZED, VIEW_SCOPES, ZONES, UPGRADING_MSG } from "../contract.ts";
+import { centralAddJobTitle, centerKey, centerList, rankOptionList, centralSuggest } from "../central.ts";
+import { type Ctx, type Session, audit, fail, iso, ranks, readJson } from "./base.ts";
+import { courseDetail, ensureCourseUrl, notifyNewCourse } from "./course-admin.ts";
 import { forceSeriesHost, withSeriesDefaults } from "./series.ts";
 import { THEMES, randomId } from "./media.ts";
 import { brandIdsFrom, brandSets, isoOrNull } from "./keywords.ts";
 import { listTypeOf } from "./short-rules.ts";
-
-// ---------- 我的書櫃（杜杜龍 2026-11-17） ----------
-export type LibRow = { member_sub: string; number: string; owner_name: string; title: string; pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null; views: number };
-export type LibItemRow = { id: string; kind: "shelf" | "book"; title: string; url: string | null; att_type: AttachmentType | null; event_date: string | null; start_seconds: number | null; end_seconds: number | null; pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null; position: number };
-export const libOf = (db: D1Database, sub: string) => db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE member_sub = ?").bind(sub).first<LibRow>();
-const libAt = (db: D1Database, number: string) => db.prepare("SELECT member_sub, number, owner_name, title, pw_hash, pw_salt, pw_expires_at, views FROM libraries WHERE number = ?").bind(number).first<LibRow>();
-/** 書櫃（/會員編號）；找不到時看看是不是換過會員編號的舊網址（my_list_number_moves，杜杜龍 2026-12-10）。 */
-export const libOf2 = async (db: D1Database, number: string) => {
-  const l = await libAt(db, number);
-  if (l) return l;
-  const mv = await db.prepare("SELECT new_number FROM my_list_number_moves WHERE old_number = ?").bind(number).first<{ new_number: string }>().catch(() => null);
-  return mv ? libAt(db, mv.new_number) : null;
-};
-export const libItems = async (db: D1Database, sub: string): Promise<LibItemRow[]> =>
-  (await db.prepare("SELECT id, kind, title, url, att_type, event_date, start_seconds, end_seconds, pw_hash, pw_salt, pw_expires_at, position FROM library_items WHERE library_sub = ? ORDER BY position").bind(sub).all<LibItemRow>()).results;
-export const libItemOut = (r: LibItemRow, owner: boolean, unlocked: boolean): LibraryItem => {
-  const locked = !owner && !!r.pw_hash && !unlocked;
-  return {
-    id: r.id, kind: r.kind, title: r.title, url: locked ? null : r.url, type: r.att_type, eventDate: r.event_date,
-    start: locked ? null : r.start_seconds, end: locked ? null : r.end_seconds, locked,
-    ...(owner ? { pwSet: !!r.pw_hash, pwExpiresAt: r.pw_expires_at, pwExpired: !!r.pw_hash && !pwActive(r.pw_expires_at) } : {}),
-  };
-};
-/** 建立書櫃（邀請接受、集滿徽章自動解鎖共用）：需要中央會員編號；失敗回傳白話原因。 */
-export async function createLibrary(ctx: Ctx, s: Session): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
-  if (s.kind !== "central") return { ok: false, code: "central_only", message: "請用會員中心帳號登入" };
-  const number = libraryNumber(await memberNumberOf(s.sub, s.token));
-  if (!number) return { ok: false, code: "no_member_number", message: "請先到會員中心填寫你的安麗會員編號，再回來" };
-  if (await ctx.db.prepare("SELECT 1 AS ok FROM libraries WHERE number = ?").bind(number).first()) return { ok: false, code: "number_taken", message: "這個會員編號的書櫃已經存在（例如配偶共用同一個編號），請洽管理員" };
-  await ctx.db.batch([ctx.db.prepare("INSERT INTO libraries (member_sub, number, owner_name, title) VALUES (?, ?, ?, ?)").bind(s.sub, number, s.name, `${s.name}的書櫃`), audit(ctx.db, s.sub, "library.create", "library", s.sub, number)]);
-  return { ok: true };
-}
-export async function libraryMine(ctx: Ctx, sub: string): Promise<LibraryMine> {
-  let lib = await libOf(ctx.db, sub);
-  let keys: LibraryMine["keys"];
-  if (!lib && ctx.session?.kind === "central") {
-    // 獲得任意 100 枚徽章就自動解鎖書櫃鑰匙（杜杜龍 2026-11-17）；會員編號等問題留在 blocked 讓畫面提示。
-    const have = (await grantAchievements(ctx, sub)).filter((a) => a.earned).length;
-    const need = (await loadConfig(ctx.db)).app.libraryKeyBadges ?? LIBRARY_KEY_BADGES;
-    keys = { have, need };
-    if (have >= need) {
-      const r = await createLibrary(ctx, ctx.session);
-      if (r.ok) lib = await libOf(ctx.db, sub);
-      else keys.blocked = r.message;
-    }
-  }
-  if (!lib) return { library: null, items: [], keys };
-  return { library: { number: lib.number, title: lib.title, ownerName: lib.owner_name, views: lib.views, pwSet: !!lib.pw_hash, pwExpiresAt: lib.pw_expires_at, pwExpired: !!lib.pw_hash && !pwActive(lib.pw_expires_at) }, items: (await libItems(ctx.db, sub)).map((r) => libItemOut(r, true, true)) };
-}
-/** 書櫃密碼欄位：password 字串＝設定（可帶 passwordDays）、null＝關閉密碼、沒傳＝不動。 */
-export async function libPwSets(body: { password?: unknown; passwordDays?: unknown }): Promise<[string, unknown][]> {
-  if (body.password === undefined) return [];
-  if (body.password === null || body.password === "") return [["pw_hash", null], ["pw_salt", null], ["pw_expires_at", null]];
-  const chk = checkPasswordInput(body.password, body.passwordDays);
-  if (!chk.ok) return fail(400, "invalid_password", chk.message);
-  const h = await hashPassword(chk.password);
-  return [["pw_hash", h.hash], ["pw_salt", h.salt], ["pw_expires_at", expiresAt(chk.days)]];
-}
-export async function myLibrary(ctx: Ctx): Promise<{ s: Session; lib: LibRow }> {
-  const s = requireMember(ctx);
-  const lib = await libOf(ctx.db, s.sub);
-  if (!lib) return fail(403, "no_library", "你還沒有「我的書櫃」");
-  return { s, lib };
-}
-export async function libItemBody(ctx: Ctx, body: Record<string, unknown>, kind: "shelf" | "book"): Promise<[string, unknown][]> {
-  const sets: [string, unknown][] = [];
-  const title = cleanTitle(body.title);
-  if (body.title !== undefined) {
-    if (!title && kind === "shelf") return fail(400, "title_required", "請輸入書架名稱");
-    if (title) sets.push(["title", title]);
-  }
-  if (kind === "book" && body.url !== undefined) {
-    const u = parseHttpsUrl(body.url);
-    if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
-    sets.push(["url", u.toString()], ["att_type", classifyLink(u)]);
-    if (!title && body.title === undefined) sets.push(["title", cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)]]);
-  }
-  if (kind === "book") {
-    if (body.eventDate !== undefined) sets.push(["event_date", dayOrNull(body.eventDate)]);
-    for (const [k, col] of [["startSeconds", "start_seconds"], ["endSeconds", "end_seconds"]] as const) if (body[k] !== undefined) sets.push([col, body[k] === null ? null : Math.max(0, Math.floor(Number(body[k])) || 0)]);
-    sets.push(...(await libPwSets(body as { password?: unknown; passwordDays?: unknown })));
-  }
-  return sets;
-}
 
 export const dayOrNull = (v: unknown): string | null =>
   v === null || v === "" ? null : typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : fail(400, "invalid_date", "活動日期格式請用 2026-12-01");

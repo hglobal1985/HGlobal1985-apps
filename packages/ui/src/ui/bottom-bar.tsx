@@ -23,7 +23,7 @@ import type { NavHint, NavIconName } from "./nav-types";
 /**
  * 底部主選單（共用元件：寰宇行動大學與寰宇繳作業系統同一個；杜杜龍 2026-11-26）。
  * 外觀、動畫、至尊／超派模式鍵都在這裡；每個 App 只在自己的 src/lib/nav-tabs.tsx 提供：
- * NAV_TABS（分頁清單）、useNavBadges（未讀數）、useNavHidden（目前要藏起來的分頁）、useNavSkin（特殊配色，例如行動大學的書櫃）、useNavTrack（記住分頁位置）、onModeKey（按模式鍵）、MODE_PAGE（模式頁網址）。
+ * NAV_TABS（分頁清單）、useNavBadges（未讀數）、useNavHidden（目前要藏起來的分頁）、useNavSkin（特殊配色；目前兩個 App 都沒有用到，回傳 null）、useNavTrack（記住分頁位置）、onModeKey（按模式鍵）、MODE_PAGE（模式頁網址）。
  * 要顯示哪些分頁、選單要不要放大，看各 App 的模式設定檔（lib/app-mode.tsx 的 tabs、bigNav、modeKey）。
  */
 
@@ -119,7 +119,7 @@ export function BottomBar() {
         })() : null}
         {shown.map((t) => {
           const on = !skin && t.match(pathname);
-          // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色（書櫃）維持自己的樣式。
+          // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色維持自己的樣式。
           const color = skin ? skin.fg : on ? c.navPillText : "#FFFFFF";
           const badge = badges[t.key] ?? 0;
           return (
@@ -149,7 +149,7 @@ export function BottomBar() {
             </Pressable>
           );
         })}
-        {/* 模式鍵（杜杜龍 2026-11-24）：放在最右邊，樣式跟其他分頁一樣；文字與圖示顯示「目前的模式」。特殊配色（書櫃）時不顯示。 */}
+        {/* 模式鍵（杜杜龍 2026-11-24）：放在最右邊，樣式跟其他分頁一樣；文字與圖示顯示「目前的模式」。特殊配色時不顯示。 */}
         {skin || !SHOW_MODE_KEY ? null : (
           <Pressable
             style={tabStyle}
