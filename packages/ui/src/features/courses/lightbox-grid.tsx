@@ -84,6 +84,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const single = cols === 1;
   const fitView = single && areaW >= 600;
   const [viewH, setViewH] = useState(0);
+  const [extraH, setExtraH] = useState(0);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const ratioOf = (it: LightboxItem) => ratios[it.uri] ?? ratioMemory.get(it.uri) ?? 1; // 還沒載入的先當正方形，載入後馬上換成真正比例
   const boxOf = (it: LightboxItem) => {
@@ -109,13 +110,13 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const scroller = useRef<ScrollViewInstance | null>(null);
   const focused = useRef(false);
   useEffect(() => {
-    if (focused.current || current < 0 || !list.length || cell <= 0 || (embedded && !boxW)) return;
+    if (focused.current || current < 0 || !list.length || cell <= 0 || (embedded && !boxW) || (extra && !sel && !extraH)) return;
     focused.current = true;
     // 一列一張時每張高度不同：把前面每張的高度加起來。
     const y = single ? list.slice(0, current).reduce((t, it) => t + boxOf(it).h + gap, 0) : Math.max(0, Math.floor(current / cols) * (cell + gap) - Math.round(cell * 0.6));
-    const t = setTimeout(() => scroller.current?.scrollTo({ y, animated: false }), 30);
+    const t = setTimeout(() => scroller.current?.scrollTo({ y: y + (extra && !sel ? extraH : 0), animated: false }), 30);
     return () => clearTimeout(t);
-  }, [current, list.length, cols, cell, boxW]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, list.length, cols, cell, boxW, extraH]); // eslint-disable-line react-hooks/exhaustive-deps
   const picked = sel ? [...sel].sort((a, b) => a - b) : [];
   const toggle = (i: number) =>
     setSel((s) => {
@@ -168,8 +169,9 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
           btn("回到單張檢視", onClose, <Ionicons name="close" size={26} color={ink.icon} {...UI_ONLY} />)
         )}
       </View>
-      {extra && !sel ? <View style={{ paddingHorizontal: embedded ? 0 : 16, paddingBottom: 8 }}>{extra}</View> : null}
       <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
+        {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。 */}
+        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: "100%", paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           const box = single ? boxOf(it) : { w: cell, h: cell };
