@@ -73,21 +73,26 @@ type Opt = { key: string; label: string; danger?: boolean };
 export function FieldBox({ label, tag, children, onPress, accessibilityLabel, flex = 1, height, column, float, grow, focused, bad, corner }: { label: string; tag?: string; children: ReactNode; onPress?: () => void; accessibilityLabel?: string; flex?: number; height?: number; column?: boolean; float?: ReactNode; grow?: boolean; focused?: boolean; bad?: boolean; /** 欄名同一列最右邊的小勾選（「不知道」，C 款）。 */ corner?: ReactNode }) {
   const { c } = useTheme();
   const inCol = useContext(InCol);
+  const tagPill = tag ? (
+    <View style={[styles.tag, { backgroundColor: c.warningSoft, borderColor: c.warning }]}>
+      <Text numberOfLines={1} style={{ color: c.warning, fontSize: 11, fontWeight: "800", lineHeight: 13 }}>{tag}</Text>
+    </View>
+  ) : null;
   const body = (
     <>
       <View style={styles.lblRow}>
         <Text numberOfLines={1} style={[styles.lbl, { color: c.textMuted, flexShrink: 1 }]}>
           {label}
         </Text>
-        {tag ? (
-          <View style={[styles.tag, { backgroundColor: c.warningSoft, borderColor: c.warning }]}>
-            <Text numberOfLines={1} style={{ color: c.warning, fontSize: 11, fontWeight: "800", lineHeight: 13 }}>{tag}</Text>
-          </View>
-        ) : null}
+        {tag && !corner ? tagPill : null}
         {corner ? <View style={{ marginLeft: "auto" }}>{corner}</View> : null}
       </View>
-      <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>{children}</View>
+      <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>
+        {children}
+      </View>
       {float}
+      {/* 欄名那一列有「不知道」勾選時（一列三格很窄），審核標籤（通過／審核中）改成貼在外框上緣右邊的小膠囊，不擠內容。 */}
+      {tag && corner ? <View pointerEvents="none" style={[styles.tagOnEdge, { backgroundColor: c.surface }]}>{tagPill}</View> : null}
     </>
   );
   const st = [
@@ -218,8 +223,9 @@ function SecTitle({ text }: { text: string }) {
 
 /**
  * 「我怎麼找到這個 App？」（單選，杜杜龍 2026-12-14 C 款）：一排三格的方塊；選了一個，其他變超淡（還是可以按，按了就換選、補充說明清掉）。
- * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：輸入框浮在上層、直接蓋住第二排方塊（不把畫面往下推），
- * 建議膠囊列接在輸入框正下方；建議做法同上手白金（朋友＝先列已註冊會員的名字）。
+ * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：被選的方塊移到第一排最左邊，輸入框直接放在它右邊同一列
+ * （杜杜龍 2026-12-14 回報：原本蓋在第二排的輸入框在手機上被擋在下半段看不見），建議膠囊列接在這一列下面，其他方塊排在最後。
+ * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
  */
 function ReferralPick({ r, bad, onFocusChange }: { r: ReferralProps; bad?: boolean; onFocusChange: (on: boolean) => void }) {
   const { c } = useTheme();
@@ -229,49 +235,50 @@ function ReferralPick({ r, bad, onFocusChange }: { r: ReferralProps; bad?: boole
   const pool = (dw?.suggest ?? "app_referral_friend") as "app_referral_friend";
   const q = sugNorm(r.detail);
   const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || sugNorm(x).includes(q)));
+  const picked = dw ? r.options.find((o) => o.value === r.value) : undefined;
+  const rest = picked ? r.options.filter((o) => o !== picked) : r.options;
   const rows: (ReferralProps["options"][number] | null)[][] = [];
-  for (let i = 0; i < r.options.length; i += 3) rows.push([0, 1, 2].map((j) => r.options[i + j] ?? null));
-  const over = !!dw && rows.length >= 2;
-  const input = dw ? (
-    <InCol.Provider value>
-      <View style={over ? [styles.refOver, { top: BOX_H + space.sm }] : null}>
-        <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} placeholder="請輸入（可不填）" />
+  for (let i = 0; i < rest.length; i += 3) rows.push([0, 1, 2].map((j) => rest[i + j] ?? null));
+  const warn = bad && !r.value;
+  // 外面包等寬的格子（styles.slot）：選中的方塊框比較粗，不包的話寬度會跟著框粗細變。
+  const tile = (o: ReferralProps["options"][number]) => {
+    const on = o.value === r.value;
+    const faint = !!r.value && !on;
+    return (
+      <View key={o.value} style={styles.slot}>
+        <Pressable
+          onPress={() => (Keyboard.dismiss(), on ? undefined : r.onChange({ referral: o.value, detail: "" }))}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: on }}
+          accessibilityLabel={o.label}
+          style={[styles.tile, { borderColor: on ? c.accent : warn ? c.warning : c.border, borderWidth: on || warn ? 2 : 1, backgroundColor: on ? c.accentSoft : warn ? c.warningSoft : c.surface, opacity: faint ? 0.28 : 1 }]}
+        >
+          <Icon name={REF_ICON[o.value] ?? "ellipse-outline"} size={19} color={on ? c.accentText : c.textMuted} />
+          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, fontWeight: on ? "800" : "700", color: on ? c.accentText : c.text, maxWidth: "100%" }}>
+            {o.label}
+          </Text>
+        </Pressable>
       </View>
-    </InCol.Provider>
-  ) : null;
+    );
+  };
   return (
     <>
-      <View style={{ gap: space.sm, zIndex: over ? 20 : undefined }}>
-        {rows.map((row, i) => (
-          <View key={i} style={styles.row}>
-            {row.map((o, j) => {
-              if (!o) return <View key={`e${j}`} style={styles.slot} />;
-              const on = o.value === r.value;
-              const faint = !!r.value && !on;
-              // 外面多包一層等寬的格子：選中的方塊框比較粗，不包的話寬度會跟著框粗細變（杜杜龍 2026-12-14 截圖檢查）。
-              return (
-                <View key={o.value} style={styles.slot}>
-                <Pressable
-                  onPress={() => (Keyboard.dismiss(), on ? undefined : r.onChange({ referral: o.value, detail: "" }))}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={o.label}
-                  style={[styles.tile, { borderColor: on ? c.accent : bad && !r.value ? c.warning : c.border, borderWidth: on || (bad && !r.value) ? 2 : 1, backgroundColor: on ? c.accentSoft : bad && !r.value ? c.warningSoft : c.surface, opacity: faint ? 0.28 : 1 }]}
-                >
-                  <Icon name={REF_ICON[o.value] ?? "ellipse-outline"} size={19} color={on ? c.accentText : c.textMuted} />
-                  <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, fontWeight: on ? "800" : "700", color: on ? c.accentText : c.text, maxWidth: "100%" }}>
-                    {o.label}
-                  </Text>
-                </Pressable>
-                </View>
-              );
-            })}
+      {picked && dw ? (
+        <View style={styles.row}>
+          {tile(picked)}
+          <View style={styles.refInput}>
+            <InCol.Provider value>
+              <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} placeholder="請輸入（可不填）" />
+            </InCol.Provider>
           </View>
-        ))}
-        {over ? input : null}
-      </View>
-      {over ? null : input}
-      {focus && dw && sug.length ? <SugChipRow title={`建議（點一下填入）`} items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
+        </View>
+      ) : null}
+      {focus && dw && sug.length ? <SugChipRow title="建議（點一下填入）" items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
+      {rows.map((row, i) => (
+        <View key={i} style={styles.row}>
+          {row.map((o, j) => (o ? tile(o) : <View key={`e${j}`} style={styles.slot} />))}
+        </View>
+      ))}
     </>
   );
 }
@@ -769,9 +776,10 @@ export function MemberFields({
                   corner={unkCheck("system")}
                 />
               </View>
-            </View>
+              {/* 加入年份、系統、中心強制同一列（杜杜龍 2026-12-14）；系統選「其他」時第三格換成自訂系統。 */}
+              <View style={[styles.col, stack ? styles.colStack : null]}>
             {sysOther ? (
-              <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" />
+              <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入" />
             ) : (
               <PickBox
                 label="中心"
@@ -785,6 +793,8 @@ export function MemberFields({
                 corner={unkCheck("center", !systemHg)}
               />
             )}
+              </View>
+            </View>
             {sugRow(["system"])}
             <SecTitle text="帶我認識安麗的人" />
             <View style={[styles.row, stack ? { flexDirection: "column" } : null]}>
@@ -950,6 +960,7 @@ const styles = StyleSheet.create({
   box: { height: BOX_H, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 10, paddingTop: 5 },
   lblRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 15, flexShrink: 0 },
   lbl: { fontSize: 12, lineHeight: 15 },
+  tagOnEdge: { position: "absolute", top: -9, right: 8, borderRadius: 999 },
   tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, flexShrink: 0 },
   boxBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
   input: { flex: 1, minWidth: 0, paddingVertical: 0, height: 30 },
@@ -964,7 +975,7 @@ const styles = StyleSheet.create({
   secBar: { width: 4, height: 16, borderRadius: 2 },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   tile: { width: "100%", overflow: "hidden", height: BOX_H, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 1, paddingHorizontal: 4 },
-  refOver: { position: "absolute", left: 0, right: 0, zIndex: 30, borderRadius: radius.md, ...({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) },
+  refInput: { flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   check: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 40 },
   chips: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 },
   jtSugRow: { gap: 8, paddingVertical: 2 },
