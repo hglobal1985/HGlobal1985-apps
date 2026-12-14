@@ -13,7 +13,7 @@ import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { type Ctx, type Session, audit, eligibilityFor, fail, ranks, requireMember, requireSuperAdmin } from "./base.ts";
 import { lockStateOfKey, lockStatesOf, pubUrl, requireCourseArt, rightsOf } from "./course-admin.ts";
-import { assertCentralCenters } from "./library.ts";
+import { assertCentralCenters } from "./course-fields.ts";
 import { personAlbum } from "./sharers.ts";
 
 // ---------- 封面輪播與相簿的共用函式 ----------

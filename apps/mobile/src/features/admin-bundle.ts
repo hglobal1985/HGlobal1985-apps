@@ -9,7 +9,6 @@ export { NewMaterialSheet } from "@/features/course-edit/material-sheet";
 export { BlockFootButtons, ThumbBlockTools, ThumbRowTools, LessonSheet, MoveToBlockSheet, DeleteBlockSheet, NewLessonSheet, PickMaterialsSheet, SectionTitleSheet, YoutubeLengthFix } from "@/features/course-edit/lessons";
 export { NewCourseSheet } from "@/features/course-edit/new-course";
 export { CenterEditSheet, CenterScheduleSheet } from "@/features/admin/center-edit-sheet";
-export { TimeRangePicker } from "@/features/uploads/time-range-picker";
 export { SeriesEdm } from "@/features/admin/series-edm";
 export { CoverSheet } from "@/features/admin/cover-sheet";
 export { BlockPhotosSheet } from "@/features/course-edit/block-photos-sheet";

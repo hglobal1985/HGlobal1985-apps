@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import type { CourseSummary, LibraryMine, Order } from "@/api/client";
+import type { CourseSummary, Order } from "@/api/client";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import { OrderCard } from "@/features/orders/order-card";
 import { OrderSheet } from "@/features/orders/order-sheet";
@@ -11,8 +11,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, ErrorView, LoadingView } from "@/ui";
-import { BookcaseKeyCard } from "./me-achievements";
+import { AppText, Card, EmptyState, ErrorView, LoadingView } from "@/ui";
 
 /** 自己的個人頁資料（/people?sub=自己）：「我」頁的上台、留言兩格讀這一份。 */
 export type MyPeople = {
@@ -86,21 +85,6 @@ export function CommentsPanel({ p }: { p: { data?: MyPeople; error: string | nul
       ))}
     </Card>
   );
-}
-
-/** 我的書櫃格：已解鎖＝進入書櫃；還沒解鎖＝顯示鑰匙進度（獲得指定數量的徽章）。 */
-export function BookcasePanel({ lib, earned }: { lib: { data?: LibraryMine; error: string | null; loading: boolean; reload: () => void }; earned: number }) {
-  if (lib.error && !lib.data) return <ErrorView message={lib.error} onRetry={lib.reload} />;
-  if (lib.loading && !lib.data) return <LoadingView />;
-  if (lib.data?.library)
-    return (
-      <Card style={{ gap: space.sm }}>
-        <AppText variant="headline">{lib.data.library.title || "我的書櫃"}</AppText>
-        <AppText variant="callout" tone="muted">個人專屬頁面：書架、影片、簡報、連結，可設密碼。{`已被瀏覽 ${lib.data.library.views} 次`}</AppText>
-        <Button label="打開我的書櫃" icon="library-outline" onPress={() => router.push("/library")} fullWidth />
-      </Card>
-    );
-  return <BookcaseKeyCard earned={earned} />;
 }
 
 const styles = StyleSheet.create({

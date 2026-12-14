@@ -91,8 +91,8 @@
 
 ## 開發與流程
 - 後端：`apps/launch`（Cloudflare Worker `learn` + D1 `learn-v2`），測試 `npm test -w @learn/launch`。
-- **後端 API 已依功能拆檔（杜杜龍 2026-11-27）**：共用函式與型別在 `apps/launch/src/core/*.ts`（base 基礎、courses 課程、course-admin 課程管理與教材、orders 報名、series 系列與小編、media 封面相簿、library 書櫃、keywords 關鍵字審核群組留言板；`api-core.ts` 只是全部轉出的總入口）；各功能的網址在 `apps/launch/src/routes/*.ts`（system、my、courses、orders、centers、media、recipes、sync、admin-courses、admin）；`api.ts` 只組合總路由表與處理請求。大檔已再拆小（2026-12-04：`media-albums`、`admin-lessons`、`admin-brands-series`、`admin-keywords-roster` 在原陣列裡原位展開；中央串接分成 `central-*.ts`，入口仍是 `central.ts`），見 `docs/rules/performance-ops.md`。新增網址加進對應的 routes 檔（同一檔內順序會影響比對）；共用函式放進對應的 core 檔並 export。不要再把功能程式寫回 api.ts 或 api-core.ts。
-- **前後端共用的資料格式已拆檔（杜杜龍 2026-11-27）**：`apps/launch/src/contract/*.ts`（members-courses 會員與課程、orders-central 報名與中央審核、media-misc 相簿縮圖播放通知、achievements 學習成就、ui-config 畫面設定、admin 統計關鍵字書櫃）；`contract.ts` 只是全部轉出的總入口，舊的 import 不用改。新增型別或常數放進對應的檔並 export。
+- **後端 API 已依功能拆檔（杜杜龍 2026-11-27）**：共用函式與型別在 `apps/launch/src/core/*.ts`（base 基礎、courses 課程、course-admin 課程管理與教材、orders 報名、series 系列與小編、media 封面相簿、course-fields 課程欄位與建立課程（原 library.ts，書櫃已移除）、keywords 關鍵字審核群組留言板；`api-core.ts` 只是全部轉出的總入口）；各功能的網址在 `apps/launch/src/routes/*.ts`（system、my、courses、orders、centers、media、recipes、sync、admin-courses、admin）；`api.ts` 只組合總路由表與處理請求。大檔已再拆小（2026-12-04：`media-albums`、`admin-lessons`、`admin-brands-series`、`admin-keywords-roster` 在原陣列裡原位展開；中央串接分成 `central-*.ts`，入口仍是 `central.ts`），見 `docs/rules/performance-ops.md`。新增網址加進對應的 routes 檔（同一檔內順序會影響比對）；共用函式放進對應的 core 檔並 export。不要再把功能程式寫回 api.ts 或 api-core.ts。
+- **前後端共用的資料格式已拆檔（杜杜龍 2026-11-27）**：`apps/launch/src/contract/*.ts`（members-courses 會員與課程、orders-central 報名與中央審核、media-misc 相簿縮圖播放通知、achievements 學習成就、ui-config 畫面設定、admin 統計關鍵字）；`contract.ts` 只是全部轉出的總入口，舊的 import 不用改。新增型別或常數放進對應的檔並 export。
 - App：`apps/mobile`（Expo），型別檢查 `npm run typecheck -w @learn/mobile`。
 - **共用元件在 `packages/ui/src/`**（杜杜龍 2026-11-26：行動大學與寰宇繳作業系統共用同一套，改一次兩邊一起變；`@/` 先找 App 自己的 `src/` 再找這裡）。改共用元件時兩個 App 的型別檢查都要過。規則見 `docs/rules/shared-ui.md`。
 - **寰宇繳作業系統**：`apps/homework-api`（Worker `homework`）、`apps/homework-app`（Expo）；規則見 `docs/rules/homework-app.md`；部署和行動大學一樣全自動（`npm run deploy -w @homework/api`，不必先問；杜杜龍 2026-11-27 同意）。上架 App 商店才要先問杜杜龍。
@@ -111,10 +111,10 @@
 - `docs/rules/cards-zones.md`：寰宇大學首頁、專區、系列、卡片與清單頁（27 條）
 - `docs/rules/registration-access.md`：報名、誰能瀏覽、費用與權限（6 條）
 - `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播（39 條）
-- `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的清單／書櫃／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
+- `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的清單／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
 - `docs/rules/notices.md`：**通知頁、待辦、推播與 Email**（2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
 - `docs/rules/comments.md`：**課程留言板**（@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
-- `docs/rules/my-lists-library.md`：我的清單、我的書櫃（19 條）
+- `docs/rules/my-lists-library.md`：我的清單（我的書櫃已於 2026-12-15 永久移除）
 - `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入（13 條）
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運、**預覽版與功能開關**
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）

@@ -13,7 +13,7 @@ type SaveResult = { ok: boolean; errors?: string[] };
  * 我的清單「第一次分享」先填會員編號（杜杜龍 2026-12-10）：
  * 按「邀請」時先看會員中心有沒有自己填過的會員編號（系統自動產生的隨機編號不算）；沒有就先彈出這個面板，必填、只能輸入數字（不含國碼）。
  * 儲存＝寫回中央會員資料的「會員編號」（PUT /me/central-profile 的 member_number，和基本資料面板同一條路），
- * 後端同時把這位會員所有清單與書櫃的網址編號換成新的（舊網址仍可開）；存好才打開邀請面板。按取消就不分享。
+ * 後端同時把這位會員所有清單的網址編號換成新的（舊網址仍可開）；存好才打開邀請面板。按取消就不分享。
  * 用法：const gate = useMemberNumberGate(); 邀請鈕的 beforeOpen={gate.check}，畫面放 {gate.sheet}。
  */
 export function useMemberNumberGate(onSaved?: () => Promise<unknown> | void): { check: () => Promise<boolean>; sheet: ReactNode } {

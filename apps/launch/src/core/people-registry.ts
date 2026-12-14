@@ -8,7 +8,7 @@
  */
 import { fail, type Ctx, type Session } from "./base.ts";
 import { nameKey, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, type SharerDefaults } from "./sharers.ts";
-import { parseExtraSharers } from "./library.ts";
+import { parseExtraSharers } from "./course-fields.ts";
 import { APP_ID, PEOPLE_FIELD, peopleCall, peopleError, toPerson, FIELD_OF_PEOPLE } from "../central.ts";
 import { exportBackup } from "../../../../packages/server-shared/src/weekly-backup.ts";
 

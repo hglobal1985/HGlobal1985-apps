@@ -88,7 +88,6 @@ for (const [who, tok] of [["訪客", undefined], ["會員", student], ["管理�
   await probe(who, "/people", tok);
   if (!tok) continue;
   await probe(who, "/me", tok);
-  await probe(who, "/library/mine", tok);
   await probe(who, "/me/achievements", tok);
   await probe(who, "/my/success-path", tok);
   await probe(who, "/my/tasks", tok);

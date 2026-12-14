@@ -8,7 +8,7 @@
  *   不再寫本地 sharer_defaults。
  */
 import { ranks, type Ctx } from "./base.ts";
-import { parseExtraSharers } from "./library.ts";
+import { parseExtraSharers } from "./course-fields.ts";
 import { nameKey, rememberPerson, sharerDefaultsOf } from "./sharers.ts";
 import { peopleMigration, personBody } from "./people-registry.ts";
 import { peopleCall } from "../central.ts";

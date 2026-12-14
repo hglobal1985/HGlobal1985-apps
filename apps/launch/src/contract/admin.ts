@@ -1,5 +1,4 @@
-/** 前後端共用的資料格式：統計分析、關鍵字管理、我的書櫃（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
-import type { AttachmentType } from "./media-misc.ts";
+/** 前後端共用的資料格式：統計分析、關鍵字管理、我的清單封面色（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
 
 // ---------- 統計分析（Mux）----------
 export type StatBlock = {
@@ -26,31 +25,6 @@ export const KEYWORD_INFO: Record<KeywordKind, { title: string; hint: string }> 
   series: { title: "系列", hint: "同系列的課，全部課程清單只顯示最近的一場" },
   location: { title: "場地", hint: "課程的上課地點" },
 };
-
-// ---------- 我的書櫃（杜杜龍 2026-11-17） ----------
-export type LibraryItemType = "shelf" | "book";
-/** 書櫃裡的一格：shelf＝書架（分類標題，可收合）、book＝一本書（影片、簡報、PDF、連結）。locked＝這本書有密碼且尚未解鎖（沒有 url）。 */
-export type LibraryItem = {
-  id: string;
-  kind: LibraryItemType;
-  title: string;
-  url: string | null;
-  type: AttachmentType | null;
-  eventDate: string | null;
-  start: number | null;
-  end: number | null;
-  locked: boolean;
-  /** 只有擁有者看得到：這本書有沒有設密碼、幾時失效。 */
-  pwSet?: boolean;
-  pwExpiresAt?: string | null;
-  pwExpired?: boolean;
-};
-/** 集滿這麼多枚徽章就自動解鎖書櫃鑰匙（杜杜龍 2026-11-17）。 */
-export const LIBRARY_KEY_BADGES = 100;
-export type LibraryMine = { keys?: { have: number; need: number; blocked?: string }; library: null | { number: string; title: string; ownerName: string; views: number; pwSet: boolean; pwExpiresAt: string | null; pwExpired: boolean }; items: LibraryItem[] };
-/** 公開檢視：locked＝整座書櫃要先輸入密碼（items 是空的）；owner＝正在看自己的書櫃。 */
-export type LibraryView = { number: string; title: string; ownerName: string; locked: boolean; lockExpired: boolean; owner: boolean; items: LibraryItem[] };
-export type LibraryUnlock = { token: string; until: number };
 
 /**
  * 我的清單封面的漸層底色（杜杜龍 2026-11-22：會員不能上傳封面圖，只能選管理員的底圖或下面這些漸層）。

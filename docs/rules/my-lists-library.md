@@ -1,10 +1,8 @@
-# 杜杜龍規則：我的清單、我的書櫃
+# 杜杜龍規則：我的清單（我的書櫃已移除）
 
 > 從 CLAUDE.md 原文搬來，內容一字未改（2026-11-22 瘦身）。動到這個領域的功能前請先讀；規則依時間順序，後面的條目常會「取代」前面的。
 
-- **我的書櫃（杜杜龍 2026-11-17 已做，版面＝方案 1 木質書架）**：會員個人專屬頁面。① 網址＝`/會員編號`（杜杜龍決定直接用安麗會員編號，**明知可被猜到、需要保存編號**，杜杜龍 2026-11-17 特准破例；編號取自會員中心個人資料第一組，轉小寫，`libraries.number`）；`ShortLinkScreen` 對含數字且 ≥3 字的網址先當書櫃處理、找不到才當短網址；不出現在任何清單、搜尋、推薦。② **只有超級管理員用邀請網址指定**（設定 › 書櫃管理，24 小時一次有效，`/library-invite/代碼`，對方登入按接受，需先在會員中心填好會員編號）。③ 所有登入會員都看得到設定最上方的「我的書櫃」（杜杜龍 2026-11-17），**點進去先看到木質書架主畫面**（`features/library/library-home.tsx`：有鑰匙＝自己的書櫃，沒鑰匙＝空書架預覽「你尚未解鎖書櫃鑰匙」），****書櫃頁面自成咖啡色系**：進入時（`useLibraryChrome`，`lib/library-mode.ts`，色票 `LIB` 也在這）底部主選單變咖啡色且不亮任何分頁（它不屬於「全部課程」；日後要搬進主選單再改 `bottom-bar.tsx`）、瀏覽器主色（theme-color）變咖啡色，離開還原；自己的書櫃從設定進來時，網址列自動換成專屬網址 `/會員編號`；所有設定功能（名稱、密碼、書架與書管理）集中在主畫面右上角齒輪**（`/library-settings`）；沒鑰匙的人按齒輪只跳出「尚未解鎖書櫃鑰匙」提示；擁有者從設定 › 我的書櫃（`app/library.tsx`、`features/library/library-manage.tsx`）管理：名稱、進入密碼、書架（分類標題，點一下收合）與書（影片、簡報、PDF、連結，沿用素材的類型圖示、日期、YouTube 時間軸）、順序、刪除。④ **密碼**：整座書櫃或單獨一本書都可設（4～40 字，可設 1～365 天後失效；失效後沒有人能用該密碼，要重設或關閉）；PBKDF2 雜湊，解鎖憑證最長 12 小時、用密碼雜湊簽名（換密碼立刻失效），存在訪客瀏覽器；有密碼的書訪客只看得到書名。⑤ 公開檢視 `features/library/library-view.tsx`（深色木質底、黃銅名牌、書脊，自成一套配色，不用標準上方工具列）；**不計學習進度**；影片、簡報等一律開外部連結（YouTube 帶開始秒數，不在 App 內播放）。API：`/library/*`、`/admin/library*`、`/library-invites/*`（`api.ts`、`library.ts`）；資料表 `libraries`、`library_items`、`library_invites`（migration 0069）。
-- **書櫃鑰匙解鎖條件（杜杜龍 2026-11-17）**：獲得**任意 100 枚徽章**就自動解鎖書櫃鑰匙（`contract.ts` 的 `LIBRARY_KEY_BADGES`；`GET /library/mine` 沒有書櫃時就即時算徽章，滿 20 且中央有會員編號就自動建立，沒填編號等情況寫在 `keys.blocked` 提示）；超級管理員的邀請網址仍可使用。沒解鎖的人畫面顯示目前枚數。
-- **學習成就頁也列出書櫃鑰匙條件（杜杜龍 2026-11-17）**：`app/achievements.tsx` 徽章清單上方有「🔑 解鎖「我的書櫃」鑰匙」卡片（進度 N / 100，滿了顯示已解鎖、點一下進書櫃）；它不算在「已取得 N / M 枚」裡。改門檻時同步改 `LIBRARY_KEY_BADGES` 與這頁的 `KEY_BADGES`。
+- **我的書櫃已於 2026-12-15 依杜杜龍指示永久移除（程式與資料表都刪除）**：網址 `/會員編號/bookcase`、`/library*`、設定 › 書櫃管理、「我」頁的「我的書櫃」格、書櫃鑰匙門檻都已刪除；資料表 `libraries`、`library_items`、`library_invites` 由 migration `0251_drop_library.sql` 刪除。不要再加回。
 - **清單項目列（杜杜龍 2026-11-18）**：標題最多 2 行（超過「…」）；日期用膠囊接在標題最前面、跟標題一起排版，整列最多 2 行（`ListRow` 的 `titleLines`／`dateChip`；清單類別不顯示副標題）。
 - **加入我的清單（杜杜龍 2026-11-21）**：會員自己建立的清單（不是「收藏」）。**課程卡、單一教材、系列卡、中心卡**都能加入，**同一個內容可同時加入多份清單**。邏輯與資料：`apps/launch/src/my-lists.ts`（`my_lists`、`my_list_items`、`my_list_visitors`、`my_list_hits`，migration 0103；成就 0104）、API 在 `api.ts` 的 `/my-lists*`（`GET /my-lists?kind&ref` 帶「有沒有在裡面」、`POST` 建立並可同時加入、`PATCH` 改名稱／網址名稱／封面、`DELETE`、`PUT /:id/item` 加入或移除、`PATCH /:id/items/:itemId` 備註、`GET /:id`＋`/stats`、`GET /my-lists/marks` 全站按鈕共用的標記、`POST /my-lists/view/:編號/:名稱` 公開檢視＋點擊、`…/copy` 複製別人的清單）。
   ① **按鈕位置（杜杜龍選定）**：整張卡片＝上方工具列的清單圖示（`HeaderAddToList`，放在邀請、分享旁；`PageHeader` 的 `addToList` 參數會自動放，已用在課程頁、系列頁、中心頁；已加入變黃色＋數字）；**單一教材＝教材列右側、分享鈕旁的圓鈕**（`RowAddToList`，`material-rows.tsx` 的 `RowActions`，課程列與中心清單列也有）。按下去先彈 `AddToListSheet`（`features/my-lists/add-to-list.tsx`）：勾選＝加入、取消勾選＝移除（立刻生效，畫面先換）、可直接「新增清單」並加入。標記狀態集中在 `features/my-lists/store.ts`（一次查詢、全站共用），新增任何加入清單的入口一律用這兩個元件，不可另做；圖示 `ui/list-icon.tsx`。
@@ -44,6 +42,6 @@
 
 ## 清單第一次分享要先填會員編號（杜杜龍 2026-12-10）
 - 清單頁上方「邀請」按下去前先檢查（`features/my-lists/member-number-gate.tsx` 的 `useMemberNumberGate`，接在 `PageHeader` 的 `beforeInvite`／`HeaderInvite` 的 `beforeOpen`）：會員中心沒有**自己填過**的會員編號（中央自動產生的隨機編號不算，`memberNumber` 為空）就先彈出「分享前先填會員編號」面板，**必填、只能填數字（不含國碼）**；按取消就不分享。
-- 儲存＝寫回中央會員資料的會員編號（`PUT /me/central-profile` 的 `member_number`，和基本資料面板同一條路）。後端寫成功後 `moveOwnerNumber`：這位會員所有清單與書櫃的網址編號換成新編號，舊編號記進 `my_list_number_moves`（migration 0206），**舊的分享網址照樣打得開**（`findPublic`、`libOf2` 找不到時查這張表）。
+- 儲存＝寫回中央會員資料的會員編號（`PUT /me/central-profile` 的 `member_number`，和基本資料面板同一條路）。後端寫成功後 `moveOwnerNumber`：這位會員所有清單的網址編號換成新編號，舊編號記進 `my_list_number_moves`（migration 0206），**舊的分享網址照樣打得開**（`findPublic` 找不到時查這張表）。
 - 存好後清單頁重新讀資料，邀請面板直接顯示新編號的網址。測試：`apps/launch/tests/list-number-move.test.ts`。
 - **清單可以放 Line儲存櫃的檔案（杜杜龍 2026-12-11）**：項目類型多一種 `locker`（migration 0218，`ref`＝檔案編號），點了開 `/f/編號`；規則見 `docs/rules/line-locker.md`。

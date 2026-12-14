@@ -9,12 +9,10 @@ import { PublicListScreen } from "@/features/my-lists/public-list";
 import { RecipePage } from "@/features/recipes/recipe-page";
 import { chapterFromParams, CourseDetailScreen } from "../course/[id]";
 
-/** 會員書櫃（/會員編號/bookcase）：只有打開書櫃網址才下載。 */
 /** 會員的 Line儲存櫃（/國碼＋會員編號/LINE，杜杜龍 2026-12-12）：只有打開這種網址才下載。 */
 const LockerCodeScreen = lazyPart(() => import("@/features/locker/locker-code-page"), "LockerCodeScreen", <LoadingView />);
 /** Line儲存櫃單一檔案的會員編號網址（/TW9475831/2026a001，杜杜龍 2026-12-12）：只有打開這種網址才下載。 */
 const LockerNoScreen = lazyPart(() => import("@/features/locker/locker-no-page"), "LockerNoScreen", <LoadingView />);
-const LibraryScreen = lazyPart(() => import("@/features/library/library-view"), "LibraryScreen", <LoadingView />);
 
 /**
  * 已知是課程（不是會員清單）的網址（杜杜龍 2026-12-04 健康檢查）：縮寫含數字的課程網址（例如 /136/…）以前每次進來都先查一次清單、
@@ -42,7 +40,6 @@ function rememberCourseUrl(key: string) {
 /** 課程專屬網址：learn.hglobal1985.com/中心縮寫/編號（網址列維持不變，內容就是課程介紹頁）。 */
 export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
-  if ((name ?? "").toLowerCase() === "bookcase" && /\d/.test(slug ?? "")) return <LibraryScreen number={(slug ?? "").toLowerCase()} />;
   if ((name ?? "").toLowerCase() === "line" && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerCodeScreen code={slug!} />;
   if (/^\d{4}(-[0-9a-z]{3,8}|[a-z]{1,3}\d{3})$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
   return <CourseOrList />;

@@ -136,7 +136,6 @@ export const FEATURES = {
   orders_view: { label: "查看報名紀錄", hint: "「我」> 報名紀錄" },
   achievements_view: { label: "查看學習成就", hint: "「我」> 成就" },
   sapling_tap: { label: "點小樹苗", hint: "「我」> 學習中，點小樹苗看累計幾棵" },
-  bookshelf_view: { label: "打開我的書櫃", hint: "「我」> 我的書櫃" },
   center_page: { label: "逛中心專屬頁", hint: "在寰宇大學選一個中心" },
   series_page: { label: "逛系列頁", hint: "在寰宇大學進入一個系列" },
   subscribe: { label: "訂閱中心或系列", hint: "在中心頁或系列頁按訂閱鈴鐺" },
