@@ -41,8 +41,7 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   // 非安麗會員：全部選填（杜杜龍 2026-12-14），什麼都不必填。
   if (!opts.amway) return out;
   if (!v.legal.trim()) out.push("legal");
-  // 補充說明（哪一位朋友／哪一個群組）：選了要補充的選項就必填，三種狀態都一樣（杜杜龍 2026-12-14）。
-  if (opts.refDetail?.needed && !opts.refDetail.detail.trim()) out.push("refDetail");
+  // 補充說明（哪一位朋友／哪一個群組）：三種身份都選填（杜杜龍 2026-12-14 晚，取代同日稍早的必填）。
   const refMiss = !!opts.refDetail?.required && !(opts.refDetail.value ?? "").trim();
   if (refMiss) out.push("ref");
   const sys = v.system.trim();
@@ -331,7 +330,7 @@ function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: Referra
       <View style={[styles.row, { gap: 6 }]}>{r.options.map(tile)}</View>
       {dw ? (
         <InCol.Provider value>
-          <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
+          <NameBox label={`${dw.label}（選填）`} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
         </InCol.Provider>
       ) : null}
       {focus && dw && sug.length ? <SugChipRow title="建議（點一下填入）" items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
@@ -851,14 +850,16 @@ export function MemberFields({
     <>
       {/* 標題改成「如何得知本App？」（杜杜龍 2026-12-14 晚），「準備中，敬請期待」膠囊放在同一列右邊、只寫這一句（杜杜龍 2026-12-14）。 */}
       <SecTitle text={identity && cur === "non" ? "如何得知本App？（選填）" : "如何得知本App？"} right={refSoon ? <SoonPill /> : null} />
-      <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
+      <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "box-none"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
         <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} onSoon={setRefSoon} />
       </View>
       {newcomer.referral.locked ? <AppText variant="caption" tone="muted">{newcomer.referral.locked}</AppText> : null}
     </>
   ) : null;
   return (
-    <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.35 } : null]} accessibilityState={{ disabled: !!readOnly }}>
+    <View style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.35 } : null]} accessibilityState={{ disabled: !!readOnly }}>
+      {/* 鎖住（淡色、要按「編輯」才能改）：整個表單蓋一層透明擋板，網頁上點、拖、刪除都不會穿過去（杜杜龍 2026-12-14 回報反灰時還能刪職稱）。 */}
+      {readOnly ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { zIndex: 100 }]} /> : null}
       {/* 身份列永遠置頂（杜杜龍 2026-12-14）：往下滑也黏在面板最上面；外層白底蓋住底下捲過去的欄位。 */}
       {idBar ? <View style={[{ backgroundColor: c.surface, zIndex: 5, paddingBottom: 2 }, Platform.OS === "web" ? ({ position: "sticky", top: 0 } as unknown as ViewStyle) : null]}>{idBar}</View> : null}
       <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>

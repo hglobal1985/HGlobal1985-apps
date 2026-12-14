@@ -467,7 +467,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           {data ? (
             <FadedForm.Provider value={readOnly}>
             <CompactForm.Provider value={!stack}>
-            <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.xs }, readOnly ? { opacity: 0.5 } : null]} accessibilityState={{ disabled: readOnly }}>
+            <View style={[{ gap: space.xs }, readOnly ? { opacity: 0.5 } : null]} accessibilityState={{ disabled: readOnly }}>
               {/* 欄位一律用共用模組 MemberFields（杜杜龍 2026-12-10：和「代填會員資料」面板同一份畫面與規則）。 */}
               <MemberFields key={ver} {...fieldProps} />
             </View>

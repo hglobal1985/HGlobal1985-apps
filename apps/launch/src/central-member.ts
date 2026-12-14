@@ -102,9 +102,8 @@ export async function profileGaps(sub: string, token: string, email: string | nu
             return typeof v === "string" ? v.trim() : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option.trim() : "";
           };
           const ref = txt("app_referral");
-          const dw = def("app_referral_detail")?.detail_when;
-          const needDetail = !!ref && Array.isArray(dw) && dw.some((d) => d && typeof d === "object" && (d as { option?: unknown }).option === ref);
-          if (!ref || (needDetail && !txt("app_referral_detail"))) gaps.push("如何得知此 App");
+          // 補充說明（哪一位朋友、哪一個 Line 群組）三種身份都選填（杜杜龍 2026-12-14 晚），只檢查有沒有選。
+          if (!ref) gaps.push("如何得知此 App");
         }
       }
     }
