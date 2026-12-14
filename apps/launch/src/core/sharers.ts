@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, cachedEducationSystem, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -303,19 +303,36 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
  * - 沒綁定的上台者：人名簿基本資料勾「非安麗會員」或中心是「無」＝非寰宇。
  * - 中心空白、「不知道」或讀不到＝還不能確定，照常列在人物封面照（不藏起來）。
  */
+const HG_SYSTEMS_KEY = "hglobal_systems";
+/** 記下中央標為寰宇的系統清單（會員打開自己的基本資料時順便更新；中央只在會員本人的資料裡給這份清單）。 */
+export async function rememberHglobalSystems(db: D1Database, list: string[]): Promise<void> {
+  const v = JSON.stringify([...new Set(list.map((x) => x.trim()).filter(Boolean))].sort());
+  await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE ui_settings.value <> excluded.value").bind(HG_SYSTEMS_KEY, v).run();
+}
 export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
   const out = new Set<string>();
   if (!people.size) return out;
+  const hgRaw = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(HG_SYSTEMS_KEY).first<{ value: string }>().catch(() => null);
+  let hgSystems: string[] = [];
+  try {
+    hgSystems = (JSON.parse(hgRaw?.value ?? "[]") as unknown[]).filter((x): x is string => typeof x === "string");
+  } catch {
+    hgSystems = [];
+  }
+  // 系統有填、而且不是中央標為寰宇的系統＝非寰宇（寰宇系統清單還沒記到時不用這條，只看中心）。
+  const otherSystem = (v: string) => !!hgSystems.length && !!v.trim() && !hgSystems.includes(v.trim());
   const isNone = (v: string) => v.trim() === "無" || v.trim().toLowerCase() === "none";
   const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>().catch(() => ({ results: [] as { name_key: string; member_sub: string }[] }))).results.filter((r) => people.has(r.name_key));
   const linked = new Map(links.map((r) => [r.name_key, r.member_sub] as const));
   const unlinked = [...people].filter(([k]) => !linked.has(k)).map(([, p]) => p.name);
+  const subs = [...new Set(linked.values())];
   const [centers, defs] = await Promise.all([
-    linked.size ? lookupCenterLabels(env.CENTRAL_SERVICE_SECRET, [...linked.values()]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    subs.length ? lookupCenterLabels(env.CENTRAL_SERVICE_SECRET, subs).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
     unlinked.length ? sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : Promise.resolve(new Map<string, SharerPerson>()),
+    subs.length && hgSystems.length ? prefetchMemberFields(env.CENTRAL_SERVICE_SECRET, subs, ["education_system"]).catch(() => undefined) : Promise.resolve(undefined),
   ]);
-  for (const [k, sub] of linked) if (isNone(centers.get(sub) ?? "")) out.add(k);
-  for (const [k, d] of defs) if (d.nonAmway || isNone(d.center)) out.add(k);
+  for (const [k, sub] of linked) if (isNone(centers.get(sub) ?? "") || otherSystem(cachedEducationSystem(sub) ?? "")) out.add(k);
+  for (const [k, d] of defs) if (d.nonAmway || isNone(d.center) || otherSystem(d.system)) out.add(k);
   return out;
 }
 
