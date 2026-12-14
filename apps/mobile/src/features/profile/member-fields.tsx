@@ -57,12 +57,12 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
 /** 會員身份（杜杜龍 2026-12-14 三選一）。 */
 export type Identity = "amway" | "newcomer" | "non";
 const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "安麗新朋友", non: "非安麗會員" };
-const ID_HINT: Record<Identity, string> = { amway: "已經是安麗直銷商", newcomer: "剛認識安麗，不清楚的欄位可以選「不知道」", non: "沒有加入安麗，只要填姓名、職稱" };
+const ID_HINT: Record<Identity, string> = { amway: "已經是安麗直銷商", newcomer: "剛認識安麗，不清楚的欄位可以選「不知道」", non: "沒有加入安麗，只要填姓名、職業/職稱" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
 export type MissKey = MemberKey | "ref" | "refDetail";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 /** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
@@ -870,11 +870,11 @@ export function MemberFields({
       {nc ? (
         // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、職稱、會後會隱藏。
         <>
-          <SecTitle text="基本資料" />
+          <SecTitle text="安麗基本資料" />
           <InCol.Provider value>
             <View style={row}>
               <View style={col}>
-                <PickBox label="加入安麗年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} height={stack ? undefined : NC_H} foot={stack ? undefined : <View style={{ height: 21 }} />} />
+                <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} height={stack ? undefined : NC_H} foot={stack ? undefined : <View style={{ height: 21 }} />} />
               </View>
               <View style={col}>
                 <PickBox
@@ -934,12 +934,12 @@ export function MemberFields({
       ) : showAmway ? (
         <>
           {identity ? <SecTitle text="安麗資料" /> : null}
-          <JobTitleField label={identity ? "職稱（可不填）" : "職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
+          <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
           {/* 一排兩格、左右一樣寬（杜杜龍 2026-12-14 模擬圖）；「無／同上」勾選在欄名那一行右邊。哪一格在打字，建議膠囊列就排在那一排正下方。 */}
           <InCol.Provider value>
             <View style={row}>
               <View style={col}>
-                <PickBox label="加入安麗年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} />
+                <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} />
               </View>
               <View style={col}>
                 <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
@@ -1018,7 +1018,7 @@ export function MemberFields({
       ) : (
         <>
           {identity ? <SecTitle text="其他資料" /> : null}
-          <JobTitleField label={identity ? "職稱（可不填）" : "職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
+          <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
         </>
       )}
     </View>
