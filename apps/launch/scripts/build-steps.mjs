@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 // 套件齊全檢查（杜杜龍 2026-11-21：邀請按鈕壞掉，因為雲端環境沒裝到新加的 qrcode-generator，打包照樣成功、到使用者手機才當掉）。
 // package.json 列的每個套件都要真的裝在 node_modules；缺了就先自動 npm install，還缺就停下來，不可以帶著缺的套件部署。
 // 正式部署（safe-deploy.mjs）與預覽版（preview-deploy.mjs）共用。
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { die, run } from "../../../packages/server-shared/deploy/guard.mjs";
 const missingDeps = () => {
   const out = [];
@@ -27,7 +27,17 @@ export function ensureDeps() {
 }
 
 /** 打包：至尊／超派模式同步檢查（杜杜龍 2026-11-24）→ 網頁打包 → 嵌入 Worker。 */
+// 套件資料夾不可以是「捷徑」（杜杜龍 2026-12-15：從另開的工作區部署時把 node_modules 做成捷徑指回原本的資料夾，
+// 網頁打包照樣成功，但頁面清單找不到，整站變成空白頁「No routes found」約 25 分鐘）。是捷徑就停下來不打包。
+const noLinkedModules = () => {
+  for (const rel of ["../../../node_modules", "../../mobile/node_modules"]) {
+    const p = new URL(rel, import.meta.url).pathname;
+    if (existsSync(p) && lstatSync(p).isSymbolicLink()) die(`${p} 是捷徑（symlink）。打包會找不到頁面、整站空白。請在這個資料夾直接 npm install（或用 cp -al 複製），不要用捷徑。`);
+  }
+};
+
 export function buildAll() {
+  noLinkedModules();
   ensureDeps();
   run(`node ${new URL("../../mobile/scripts/check-mode-parity.mjs", import.meta.url).pathname}`);
   run("npm run build:web -w @learn/mobile");

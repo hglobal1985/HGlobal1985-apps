@@ -117,7 +117,7 @@ const FAR = 320;
 const MORE = 80;
 
 /**
- * 「回到頁首／往下」的捲動接線（Screen 與自己做捲動的頁面共用，例如我的書櫃）：
+ * 「回到頁首／往下」的捲動接線（Screen 與自己做捲動的頁面共用）：
  * 把 scrollRef、onScroll、onContentSizeChange、onLayout 接到 ScrollView（記得 scrollEventThrottle），button 放在包住 ScrollView 的那一層（position 相對它）。
  * 杜杜龍 2026-12-10：同一顆鈕兩種功能——往下捲超過 320＝向上箭頭（回到頁首）；在上面、但下面還有內容＝向下箭頭（捲到頁尾）；整頁一個畫面放得下＝不顯示。
  */

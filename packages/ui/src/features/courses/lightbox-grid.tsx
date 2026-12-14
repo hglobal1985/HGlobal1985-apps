@@ -85,6 +85,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const fitView = single && areaW >= 600;
   const [viewH, setViewH] = useState(0);
   const [extraH, setExtraH] = useState(0);
+  const [scrollW, setScrollW] = useState(0);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const ratioOf = (it: LightboxItem) => ratios[it.uri] ?? ratioMemory.get(it.uri) ?? 1; // 還沒載入的先當正方形，載入後馬上換成真正比例
   const boxOf = (it: LightboxItem) => {
@@ -169,9 +170,10 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
           btn("回到單張檢視", onClose, <Ionicons name="close" size={26} color={ink.icon} {...UI_ONLY} />)
         )}
       </View>
-      <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
-        {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。 */}
-        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: "100%", paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
+      <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => (setViewH(Math.floor(e.nativeEvent.layout.height)), setScrollW(Math.floor(e.nativeEvent.layout.width)))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
+        {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。
+            內嵌時寬度要和捲動區一樣寬、抵掉格子的左右留白，否則一列兩張會被擠成一列一張（杜杜龍 2026-12-15 回報）。 */}
+        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: embedded && scrollW ? scrollW : "100%", marginLeft: embedded ? -gap : 0, paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           const box = single ? boxOf(it) : { w: cell, h: cell };

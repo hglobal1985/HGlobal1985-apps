@@ -1,7 +1,6 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { currentRankCode } from "../rank-codes.ts";
 import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
-import { libraryNumber } from "../library.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
 import { memberNumberOf, centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
@@ -13,7 +12,7 @@ import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCent
 import { type MediaType, forceSeriesHost, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
-import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./library.ts";
+import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./course-fields.ts";
 import { nameKey as sharerKey } from "./sharers.ts";
 import { type AuthorInfo, authorInfo, canModerateCourse, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "./comments.ts";
 
@@ -559,10 +558,16 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
 
 
 // ---------- 加入我的清單（杜杜龍 2026-11-21；邏輯在 my-lists.ts） ----------
+/** 清單網址編號：會員編號轉小寫，只留英數與短橫線；太短（少於 3 字）不能用（原本在已移除的「我的書櫃」library.ts，2026-12-15 搬來）。 */
+export const memberUrlNumber = (raw: unknown): string | null => {
+  if (typeof raw !== "string") return null;
+  const n = raw.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "");
+  return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(n) ? n : null;
+};
 /** 清單網址前綴＝安麗會員編號（取自會員中心）；模擬會員用代號。沒有編號就請會員先到會員中心填寫。 */
 export async function listNumber(s: Session): Promise<string> {
   const raw = s.kind === "central" ? await memberNumberOf(s.sub, s.token) : `demo9${s.sub.replace(/[^a-z0-9]/gi, "")}`;
-  return libraryNumber(raw) ?? fail(409, "no_member_number", "要先在會員中心填寫安麗會員編號，清單的分享網址才會建立");
+  return memberUrlNumber(raw) ?? fail(409, "no_member_number", "要先在會員中心填寫安麗會員編號，清單的分享網址才會建立");
 }
 export const listQuota = async (ctx: Ctx, sub: string) => {
   const app = (await loadConfig(ctx.db)).app;

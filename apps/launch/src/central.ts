@@ -99,7 +99,7 @@ export async function rankEligibility(sub: string, token: string, minRanks: stri
   return out;
 }
 
-/** 會員在會員中心的第一組會員編號（安麗會員編號，用來當「我的書櫃」網址）；查不到回 null。只在建立書櫃那一刻讀一次。 */
+/** 會員在會員中心的第一組會員編號（安麗會員編號，用來當「我的清單」網址前綴）；查不到回 null。 */
 export async function memberNumberOf(sub: string, token: string): Promise<string | null> {
   const doc = await profileDoc(sub, token);
   const v = doc?.fields?.member_number?.value;

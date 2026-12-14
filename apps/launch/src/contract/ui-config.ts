@@ -280,8 +280,6 @@ export type AppSettings = {
   learnDonePct: number;
   /** 學習紀錄：播放進度每次回報的最短間隔（秒）。 */
   watchReportSec: number;
-  /** 集滿幾枚徽章自動解鎖「我的書櫃」鑰匙（杜杜龍 2026-11-18 起可在後台「徽章任務設定」調整）。 */
-  libraryKeyBadges: number;
   /** 「我的清單」（杜杜龍 2026-11-21）：每位會員一開始能建立幾份清單，以及完成指定學習成就後各多解鎖幾份（設定頁「清單解鎖設定」）。 */
   listBaseQuota: number;
   listUnlocks: { achievementId: string; extra: number }[];
@@ -364,7 +362,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   learnStartPct: 1,
   learnDonePct: 95,
   watchReportSec: 10,
-  libraryKeyBadges: 100,
   listBaseQuota: 2,
   listUnlocks: [],
   fileMaxMb: 95,

@@ -1,7 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, cachedEducationSystem, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
-import { parseExtraSharers } from "./library.ts";
+import { parseExtraSharers } from "./course-fields.ts";
 import { ranks } from "./base.ts";
 import { isFounder } from "./founder.ts";
 import { parseCrop, pubUrl } from "./course-admin.ts";

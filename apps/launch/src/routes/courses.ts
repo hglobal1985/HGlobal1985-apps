@@ -5,7 +5,7 @@ import { autoSharerInfo, nameKey, pickSharerFace, sharerFaces, sharerNameHints, 
 import { canModerateCourse, commentNotices, commenter, findMentions, parseMentions } from "../core/comments.ts";
 import { netHash } from "../usage.ts";
 import { audit } from "../core/base.ts";
-import { parseExtraSharers } from "../core/library.ts";
+import { parseExtraSharers } from "../core/course-fields.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";

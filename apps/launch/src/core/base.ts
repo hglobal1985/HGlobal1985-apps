@@ -7,7 +7,7 @@ import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { evaluateAchievements } from "../achievements.ts";
 import { loadConfig } from "../ui-config.ts";
 import { pubUrl } from "./course-admin.ts";
-import { text } from "./library.ts";
+import { text } from "./course-fields.ts";
 
 export const SESSION_DAYS = 30;
 

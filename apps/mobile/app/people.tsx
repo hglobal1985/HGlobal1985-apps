@@ -38,7 +38,6 @@ type Person = {
   title?: string;
   rank?: { rankLabel: string; rankBadge: string | null; rankBadgeArt: { width: number; height: number; top: number; bottom: number } | null } | null;
   lists?: { title: string; url: string; count: number; coverMode: never; coverUrl: string | null; coverBgUrl: string | null; coverColor?: string | null; coverText?: string | null }[];
-  bookcase?: string | null;
   /** 這位會員的 Line儲存櫃網址路徑（TW9475831/LINE；沒有或不公開＝null）。 */
   lockerPath?: string | null;
   /** 個人名片（會員自己編排；沒寫過＝null）。 */
@@ -118,7 +117,7 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
 
   if (error && !data) return <Screen><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data || loading) return <Screen><LoadingView /></Screen>;
-  // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、書櫃、報名紀錄合併成唯一的窗口）。
+  // 自己的個人頁＝底部選單「我」（杜杜龍 2026-12-07：個人資訊卡、學習中、清單、報名紀錄合併成唯一的窗口）。
   if (data.self && !data.choices && !p.preview) return <Redirect href={(data.sharer ? { pathname: "/learning", params: { tab: "stage" } } : "/learning") as never} />;
   // 夫妻共用同一個編號：兩位都列出來讓使用者選。
   if (data.choices)
@@ -158,19 +157,12 @@ export default function PeopleScreen({ code }: { code?: string } = {}) {
       {data.title && !(data.sub || data.sharer) ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {/* 個人名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程；會員沒寫就不顯示。 */}
       {data.nameCard ? <NameCardView card={data.nameCard} lists={(data.lists ?? []) as never} /> : null}
-      {/* 儲存櫃與書櫃的入口放同一列、各佔一半（杜杜龍 2026-12-12 健康檢查：原本兩個各佔一整列，把下面的內容往下推）；只有一個時佔滿整列。 */}
-      {data.lockerPath || data.bookcase ? (
+      {/* Line儲存櫃入口（原本和「我的書櫃」同一列，書櫃已於 2026-12-15 永久移除）。 */}
+      {data.lockerPath ? (
         <View style={{ flexDirection: "row", gap: space.sm }}>
-          {data.lockerPath ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`他的${LOCKER_NAME}`} onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
-              <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText>
-            </Pressable>
-          ) : null}
-          {data.bookcase ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="他的書櫃" onPress={() => router.push(`/${data.bookcase}/bookcase` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
-              <AppText numberOfLines={1} style={{ fontWeight: "800" }}>📚 他的書櫃</AppText>
-            </Pressable>
-          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={`他的${LOCKER_NAME}`} onPress={() => router.push(`/${data.lockerPath}` as never)} style={[styles.row, styles.entry, { borderColor: c.accent }]}>
+            <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontWeight: "800" }}>🗂️ 他的{LOCKER_NAME}</AppText>
+          </Pressable>
         </View>
       ) : null}
       {tabs.length > 1 ? <SegmentTabs value={cur!} onChange={setTab} options={tabs} /> : null}

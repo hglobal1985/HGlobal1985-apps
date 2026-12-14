@@ -11,7 +11,7 @@ export * from "./core/reviewer-rules.ts";
 export * from "./core/reg-stats.ts";
 export * from "./core/series.ts";
 export * from "./core/media.ts";
-export * from "./core/library.ts";
+export * from "./core/course-fields.ts";
 export * from "./core/keywords.ts";
 export * from "./core/sharers.ts";
 export * from "./core/short-rules.ts";

@@ -4,7 +4,7 @@ import type { D1Database } from "../d1.ts";
 import { sharerCourseIds } from "./sharers.ts";
 import { type Ctx, type Session, brandFor, eligibilityFor, splitBrandIds, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
 import { type Rights, centerSlugMap, courseCan, hostCenterOf, pubUrl, rightsOf, seriesSlugMap } from "./course-admin.ts";
-import { parseCoverRect } from "./library.ts";
+import { parseCoverRect } from "./course-fields.ts";
 import { listTypeOf } from "./short-rules.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
 
