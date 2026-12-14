@@ -222,13 +222,14 @@ const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: 
 export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string };
 
 /** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
-function SecTitle({ text, note }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string }) {
+function SecTitle({ text, note, right }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string; /** 靠右、強制同一列的東西（例如「準備中，敬請期待」膠囊）。 */ right?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={styles.sec}>
       <View style={[styles.secBar, { backgroundColor: c.accent }]} />
-      <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: "800", color: c.accentText }}>{text}</Text>
+      <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, fontWeight: "800", color: c.accentText, flexShrink: 1 }}>{text}</Text>
       {note ? <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning }}>{note}</Text> : null}
+      {right ? <View style={{ marginLeft: "auto", flexShrink: 1, minWidth: 0 }}>{right}</View> : null}
     </View>
   );
 }
@@ -263,6 +264,18 @@ function TileText({ text, color, bold }: { text: string; color: string; bold?: b
     </View>
   );
 }
+/** 「準備中，敬請期待」黃色小膠囊（只寫這一句，杜杜龍 2026-12-14）；強制一行，放不下就縮小。 */
+function SoonPill() {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.soonNote, { backgroundColor: c.warningSoft, borderColor: c.warning }]} accessibilityLiveRegion="polite">
+      <Icon name="time-outline" size={13} color={c.warning} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} {...FIT_NO_SCALE} style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning, flexShrink: 1 }}>
+        {REF_SOON_NOTE}
+      </Text>
+    </View>
+  );
+}
 function splitTwo(t: string): string {
   const x = t.trim();
   const sp = x.indexOf(" ");
@@ -280,10 +293,10 @@ function splitTwo(t: string): string {
  * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：輸入框放在這一列正下方整列寬，建議膠囊列接在輸入框下面。
  * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
  */
-function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void }) {
+function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void; /** 按了還沒開放的選項＝true（「準備中」膠囊放在標題列右邊，由外層顯示）。 */ onSoon: (on: boolean) => void }) {
   const { c } = useTheme();
   const [focus, setFocusRaw] = useState(false);
-  const [soon, setSoon] = useState<string | null>(null);
+  const setSoon = (x: string | null) => onSoon(!!x);
   const setFocus = (on: boolean) => (setFocusRaw(on), onFocusChange(on));
   const dw = r.detailWhen.find((d) => d.option === r.value);
   const pool = (dw?.suggest ?? "app_referral_friend") as "app_referral_friend";
@@ -313,13 +326,6 @@ function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; 
   return (
     <>
       <View style={[styles.row, { gap: 6 }]}>{r.options.map(tile)}</View>
-      {/* 「準備中」提示：靠右、黃色系小膠囊（杜杜龍 2026-12-14）。 */}
-      {soon ? (
-        <View style={[styles.soonNote, { backgroundColor: c.warningSoft, borderColor: c.warning }]} accessibilityLiveRegion="polite">
-          <Icon name="time-outline" size={14} color={c.warning} />
-          <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning }}>{soon}：{REF_SOON_NOTE}</Text>
-        </View>
-      ) : null}
       {dw ? (
         <InCol.Provider value>
           <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
@@ -602,7 +608,7 @@ export function MemberFields({
   nonAmwayLabel?: string;
   /**
    * 安麗新朋友（串接指令 2026-12-14.1，杜杜龍 2026-12-14 C 款）：給了才顯示勾勾（勾了「非安麗會員」時隱藏）。
-   * on＝勾了：欄位改成三段（基本資料／帶我認識安麗的人／我怎麼找到這個 App？），獎銜、職稱、會後會隱藏；
+   * on＝勾了：欄位改成三段（基本資料／帶我認識安麗的人／我怎麼找到這個 App？），獎銜、會後會隱藏（職業/職稱放最下面「其他資料」，2026-12-14）；
    * 上手白金、上手鑽石、系統、中心改有「不知道」勾選（unknown），藏起「無／同上」。
    */
   newcomer?: { on: boolean; onToggle?: () => void; unknown?: string; referral?: ReferralProps };
@@ -699,6 +705,7 @@ export function MemberFields({
   };
   const unkCheck = (k: "plat" | "diam" | "system" | "center", disabled?: boolean) => <TermCheck small text={UNK} on={v[k].trim() === UNK} disabled={disabled} onToggle={() => toggleUnknown(k)} />;
   const [refFocus, setRefFocus] = useState(false);
+  const [refSoon, setRefSoon] = useState(false);
 
   // 職稱標籤（共用模組 JobTitleField；這裡只記「正在打字」讓表單往上挪）
   const [jtFocus, setJtFocus] = useState(false);
@@ -839,9 +846,10 @@ export function MemberFields({
   // 「我怎麼找到這個 App？」（杜杜龍 2026-12-14 模擬圖）：三種身份都放在姓名下面同一個位置（杜杜龍 2026-12-14 拿掉標題旁「必填・單選」）；以前放最下面，手機上常被擋住看不到。
   const referral = newcomer?.referral ? (
     <>
-      <SecTitle text="我怎麼找到這個 App？" />
+      {/* 標題精簡成「怎麼找到 App？」，「準備中，敬請期待」膠囊放在同一列右邊、只寫這一句（杜杜龍 2026-12-14）。 */}
+      <SecTitle text="怎麼找到 App？" right={refSoon ? <SoonPill /> : null} />
       <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
-        <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
+        <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} onSoon={setRefSoon} />
       </View>
       {newcomer.referral.locked ? <AppText variant="caption" tone="muted">{newcomer.referral.locked}</AppText> : null}
     </>
@@ -871,7 +879,7 @@ export function MemberFields({
       {!identity && stack ? nonAmwayBox : null}
       {referral}
       {nc ? (
-        // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、職稱、會後會隱藏。
+        // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、會後會隱藏；職業/職稱在最下面。
         <>
           <SecTitle text="安麗基本資料" />
           <InCol.Provider value>
@@ -928,6 +936,9 @@ export function MemberFields({
             </View>
             {sugRow(["plat", "diam"])}
           </InCol.Provider>
+          {/* 安麗新朋友也要有職業/職稱（杜杜龍 2026-12-14），和非安麗會員一樣放在最下面「其他資料」。 */}
+          {identity ? <SecTitle text="其他資料" /> : null}
+          <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
           {sysOther && sysWarn ? (
             <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
               {sysWarn}
@@ -1099,7 +1110,7 @@ const styles = StyleSheet.create({
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   tile: { width: "100%", overflow: "hidden", height: 62, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 3 },
   idRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  soonNote: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  soonNote: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, minWidth: 0 },
   idBar: { flexDirection: "row", alignItems: "center", gap: space.sm, borderRadius: radius.md, paddingVertical: 6, paddingLeft: space.md, paddingRight: 6 },
   reselect: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10 },
   refInput: { flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },

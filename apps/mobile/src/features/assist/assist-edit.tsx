@@ -28,7 +28,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
   // 安麗新朋友、如何得知此 App？（串接指令 2026-12-14.1：協助窗口也可以代改）。
   const [nc, setNc] = useState(!!member.amwayNewcomer);
   const [ref, setRef] = useState({ referral: member.appReferral ?? "", detail: member.appReferralDetail ?? "" });
-  const ncKeys = ["legal", "join", "plat", "diam", "system", "center"] as (keyof MemberVals)[];
+  const ncKeys = ["legal", "title", "join", "plat", "diam", "system", "center"] as (keyof MemberVals)[];
   const keys = (Object.keys(start) as (keyof MemberVals)[]).filter((k) => (!nc || ncKeys.includes(k)) && v[k].trim() !== start[k].trim());
   const ncChanged = nc !== !!member.amwayNewcomer;
   // 「如何得知此 App？」三種狀態都顯示、都可以改（杜杜龍 2026-12-14）。

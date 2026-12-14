@@ -48,7 +48,7 @@ type View_ = {
 
 type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "app_referral" | "app_referral_detail";
 /** 安麗新朋友模式會送出的欄位（其他欄位隱藏、已存的值保留，不送）。 */
-const NEWCOMER_KEYS: Key[] = ["legal_name", "display_name", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
+const NEWCOMER_KEYS: Key[] = ["legal_name", "display_name", "job_title", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
 
 const FIELD_H = 40;
 const NONE_TERM = "無";
