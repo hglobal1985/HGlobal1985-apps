@@ -21,7 +21,7 @@ const COLS: { key: SortKey; head: string; units: number }[] = [
   { key: "name", head: "姓名", units: W3 },
   { key: "center", head: "中心", units: W3 },
   { key: "rank", head: "獎銜", units: W3 },
-  { key: "years", head: "年資", units: 2.6 },
+  { key: "years", head: "等級", units: 2.6 }, // 全站「年資」改稱「等級」（杜杜龍 2026-12-14），數字同頭像等級泡泡
   { key: "plat", head: "白金", units: W3 },
   { key: "diam", head: "鑽石", units: W3 },
   { key: "amg", head: "會後會", units: W3 },
@@ -51,7 +51,7 @@ export function yearsOf(joinDate: string): number | null {
 }
 export const yearsText = (joinDate: string) => {
   const y = yearsOf(joinDate);
-  return y === null ? "" : y < 1 ? "<1年" : `${Math.floor(y)}年`;
+  return y === null ? "" : String(Math.floor(y)); // 等級＝滿幾年（未滿 1 年＝0），和等級泡泡一致
 };
 
 /** 每格顯示的文字。 */
