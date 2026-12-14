@@ -590,3 +590,11 @@
 ### 補充說明三種身份都選填、鎖住時整個表單不能動（杜杜龍 2026-12-14 晚）
 - 「如何得知本App？」選了朋友介紹／Line群組後的填寫欄（哪一位朋友介紹？、哪一個line群組看到？）**三種身份都改成選填**，欄位標題後面加「（選填）」；前端 `memberMissing` 不再回 `refDetail`、伺服器 `profileGaps` 只檢查有沒有選選項。**原則：所有選填的欄位標題都要寫出「（選填）」**。
 - 會員資料審核通過後預設的淡色鎖住狀態（要按「編輯」才能改）：以前只用 `pointerEvents="none"`，網頁上裡面設了 `auto` 的元件（職稱膠囊的✕、方塊列）仍點得到。現在 `MemberFields` 在 `readOnly` 時蓋一層透明擋板（`StyleSheet.absoluteFill`、`zIndex: 100`），整個表單點、刪、拖都不會穿過去；「如何得知本App？」方塊外框改 `box-none`。
+
+## 邀請連結自動綁定介紹人（杜杜龍 2026-12-15）
+- **邀請碼＝發送者的安麗會員編號，前兩碼是國碼**（例 `TW9475831`，夫妻 `TW9475831-1`／`-2`，和 LINE 儲存櫃同一套 `lockerCodeOf`）。已登入會員按任何分享（`shareUrl`）產生的本站網址，自動加上 `?r=邀請碼`（`lib/invite-link.ts` 的 `withInvite`；外站網址不動）。
+- 安麗會員**還沒有會員編號**：按「＋邀請」時先跳「先填會員編號」面板（`useMemberNumberGate` 的 `INVITE_GATE_TEXT`，寫回中央），填好才分享。非安麗會員沒有邀請碼，分享一般網址。
+- 對方打開帶 `?r=` 的網址（還沒登入）：前端存 `hg:invite:ref`（只記第一個），並呼叫 `POST /invite/visit`，伺服器發一個 400 天的 HttpOnly 裝置 cookie `hg_ivd`，在 `invite_devices` 記「這台裝置→第一位邀請人」。**第一個邀請人為準**，之後別人的連結不覆蓋。網址上的 `r` 會立刻拿掉。
+- 對方之後註冊、第一次填會員資料：若「如何得知本App？」還是空的，`GET /me/invite-referrer` 依裝置 cookie（或本機存的邀請碼）找出邀請人，自動選「朋友介紹」並在名字欄填上**邀請人的真實本名**（`lookupLegalNames`，查不到用行動大學的名字），欄位下方小字「由 X 的邀請連結自動帶入」。**名字可以改**。
+- 存檔成功且仍是朋友介紹、名字沒改 → `POST /me/invite-claim`，寫 `invite_claims`（每位會員只認領一次，自己邀自己不算），並通知邀請人（通知類型 `invite`「邀請成功」：「你邀請的朋友加入了」）。
+- 程式：後端 `core/invite.ts`、`routes/my.ts` 最後四個網址、migration 0249；前端 `lib/invite-link.ts`、`features/invite-code-sync.tsx`、`profile-prompt.tsx`；測試 `tests/invite-referrer.test.ts`。
