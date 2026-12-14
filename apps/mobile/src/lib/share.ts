@@ -1,5 +1,6 @@
 import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
+import { withInvite } from "@/lib/invite-link";
 import { Platform, Share } from "react-native";
 import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type UiConfig } from "@/api/client";
 
@@ -58,7 +59,8 @@ export const MODE_PARAM = "m=XL";
 export const breakAtSlash = (url: string): string => url.replace(/\//g, "/\u200B");
 export const URL_WRAP_STYLE = { wordBreak: "normal", overflowWrap: "break-word" } as object;
 export function shareUrl(path: string): string {
-  const u = absolute(path);
+  // 已登入的安麗會員：網址帶自己的邀請碼 ?r=TW9475831（杜杜龍 2026-12-15，lib/invite-link.ts）。
+  const u = withInvite(absolute(path));
   if (currentModeKey() !== "elder" || (typeof location !== "undefined" && !u.startsWith(location.origin))) return u; // 只加在自己網站的網址
   const [base = "", hash = ""] = u.split(/(?=#)/);
   return `${base}${base.includes("?") ? "&" : "?"}${MODE_PARAM}${hash}`;

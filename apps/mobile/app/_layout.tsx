@@ -4,6 +4,7 @@ import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
+import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（杜杜龍 2026-12-15），要早於導覽套件讀網址
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
 import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 import { Stack } from "expo-router/stack";
@@ -35,6 +36,7 @@ import { useElderVersion } from "@/lib/elder-mode";
 import { restoreScroll, trackScroll } from "@/lib/keep-scroll";
 import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
+import { InviteCodeSync } from "@/features/invite-code-sync";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
 import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
@@ -254,6 +256,7 @@ export default function RootLayout() {
           <FlashHost />
           <KeyboardBarHost />
           <StatusBarCover />
+          <InviteCodeSync />
           </View>
         </ThemeProvider>
         </CenterNamesProvider>

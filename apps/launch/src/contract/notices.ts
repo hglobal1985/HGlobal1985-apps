@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "invite" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -54,6 +54,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   comment: { label: "留言回覆與標記", desc: "有人回覆你的留言，或在留言中用 @ 標記你", group: "course", push: true, mail: "digest", bridge: "comment" },
   // Line儲存櫃檔案留言（杜杜龍 2026-12-12）：有人在你的儲存櫃檔案頁留言（每一則都通知上傳者）。
   locker_comment: { label: "儲存櫃檔案留言", desc: "有人在你的 Line儲存櫃檔案頁留言（每一則都通知儲存櫃主人與傳檔的人）", group: "other", push: true, mail: "digest", bridge: "comment" },
+  // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
+  invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, mail: "digest", bridge: "other" },
   system: { label: "系統", desc: "其他系統通知", group: "other", push: true, mail: "digest", bridge: "other" },
   task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, mail: "now", bridge: "review" },
 };

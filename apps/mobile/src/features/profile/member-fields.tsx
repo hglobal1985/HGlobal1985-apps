@@ -220,7 +220,7 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 「如何得知此 App？」的選項圖示（代碼固定，名稱以中央 label 為準；沒見過的代碼用圓點）。 */
 const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: "people-outline", line_group: "chatbubbles-outline", hglobal_site: "globe-outline", app_store: "logo-apple", play_store: "logo-google-playstore" };
-export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string };
+export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string; /** 朋友名字是邀請連結自動帶入的（杜杜龍 2026-12-15）：欄位下方小字說明，名字被改掉就不顯示。 */ inviteNote?: string };
 
 /** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
 function SecTitle({ text, note, right }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string; /** 靠右、強制同一列的東西（例如「準備中，敬請期待」膠囊）。 */ right?: ReactNode }) {
@@ -333,6 +333,7 @@ function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: Referra
           <NameBox label={`${dw.label}（選填）`} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
         </InCol.Provider>
       ) : null}
+      {dw && r.inviteNote ? <Text style={[type.caption, { color: c.accentText }]}>{r.inviteNote}</Text> : null}
       {focus && dw && sug.length ? <SugChipRow title="建議（點一下填入）" items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
     </>
   );

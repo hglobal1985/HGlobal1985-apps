@@ -16,7 +16,11 @@ type SaveResult = { ok: boolean; errors?: string[] };
  * 後端同時把這位會員所有清單與書櫃的網址編號換成新的（舊網址仍可開）；存好才打開邀請面板。按取消就不分享。
  * 用法：const gate = useMemberNumberGate(); 邀請鈕的 beforeOpen={gate.check}，畫面放 {gate.sheet}。
  */
-export function useMemberNumberGate(onSaved?: () => Promise<unknown> | void): { check: () => Promise<boolean>; sheet: ReactNode } {
+/** 面板文字：預設是「我的清單第一次分享」；邀請連結（杜杜龍 2026-12-15）用 INVITE_GATE_TEXT。 */
+export type GateText = { title: string; body: string };
+const LIST_GATE_TEXT: GateText = { title: "分享前先填會員編號", body: "第一次分享清單，要先填你的安麗會員編號：分享網址會用它（例如 learn.hglobal1985.com/你的編號/清單名稱），也會同步存到會員中心的基本資料。" };
+export const INVITE_GATE_TEXT: GateText = { title: "分享前先填會員編號", body: "你分享出去的網址會帶上你的邀請碼（國碼＋安麗會員編號，例如 TW9475831）：朋友用這個連結註冊時，「如何得知本App？」會自動填好「朋友介紹：你的名字」。會員編號也會同步存到會員中心的基本資料。" };
+export function useMemberNumberGate(onSaved?: () => Promise<unknown> | void, text: GateText = LIST_GATE_TEXT): { check: () => Promise<boolean>; sheet: ReactNode } {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,9 +60,9 @@ export function useMemberNumberGate(onSaved?: () => Promise<unknown> | void): { 
     }
   };
   const sheet = open ? (
-    <EditSheet title="分享前先填會員編號" onClose={() => finish(false)} onSave={() => void save()} dirty={!!value.trim()} busy={busy} error={error} saveLabel="儲存並分享">
+    <EditSheet title={text.title} onClose={() => finish(false)} onSave={() => void save()} dirty={!!value.trim()} busy={busy} error={error} saveLabel="儲存並分享">
       <View style={{ gap: space.md }}>
-        <AppText variant="callout">第一次分享清單，要先填你的安麗會員編號：分享網址會用它（例如 learn.hglobal1985.com/你的編號/清單名稱），也會同步存到會員中心的基本資料。</AppText>
+        <AppText variant="callout">{text.body}</AppText>
         <TextBox label="會員編號（必填）" value={value} onChange={(t) => setValue(t.replace(/\D/g, ""))} placeholder="只填數字，不含國碼" numeric bad={!!error} />
       </View>
     </EditSheet>

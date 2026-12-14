@@ -11,6 +11,8 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { useQrBright } from "@/lib/qr-bright";
 import { flashText } from "@/ui/flash-notice";
 import { useApi } from "@/state/session";
+import { myInvite, refreshMyInvite } from "@/lib/invite-link";
+import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/member-number-gate";
 
 /**
  * 上方工具列「＋邀請」（杜杜龍 2026-11-20；在分享鈕的左邊，全站可分享的內容頁都放）：
@@ -23,14 +25,18 @@ type ShareRecipe = { body: string; uploader?: string; center?: string };
 export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen }: { title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  // 安麗會員還沒填會員編號：先請他填（網址要帶邀請碼，杜杜龍 2026-12-15）；按取消就不分享。非安麗會員照常分享一般網址。
+  const numberGate = useMemberNumberGate(refreshMyInvite, INVITE_GATE_TEXT);
   const press = async () => {
     if (beforeOpen && !(await beforeOpen())) return;
+    if (myInvite().needNumber && !(await numberGate.check())) return;
     setOpen(true);
   };
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
       {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
+      {numberGate.sheet}
     </>
   );
 }

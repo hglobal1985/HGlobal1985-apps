@@ -7,7 +7,8 @@ import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from ".
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
-import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { claimInvite, deviceCookie, deviceIdOf, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
+import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, json, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -1018,4 +1019,41 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return { devices, ok: devices };
     },
   ],
+  // 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，core/invite.ts）。
+  // 我的邀請碼：安麗會員填過自己的會員編號才有（TW9475831）；安麗會員還沒填 → needNumber（按邀請時先請他填）；非安麗會員分享一般網址。
+  ["GET", /^\/me\/invite-code$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return { code: null, amway: false, needNumber: false };
+    const view = await centralProfileView(s.sub, s.token).catch(() => null);
+    const amway = view?.enabled === true;
+    const has = !!view?.memberNumber;
+    return { code: amway && has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: amway && !has };
+  }],
+  // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
+  ["POST", /^\/invite\/visit$/, async (ctx) => {
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    if (ctx.session || !validInviteCode(body.code)) return { ok: false };
+    const had = deviceIdOf(ctx.req);
+    const id = had ?? crypto.randomUUID();
+    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim()).catch(() => false);
+    const res = json({ ok });
+    if (!had) res.headers.append("set-cookie", deviceCookie(id));
+    return res;
+  }],
+  // 填會員資料時查「是誰邀請我的」：裝置 cookie 優先，沒有就用瀏覽器記住的邀請碼（?code=）。
+  ["GET", /^\/me\/invite-referrer$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const claimed = await ctx.db.prepare("SELECT 1 FROM invite_claims WHERE member_sub = ?").bind(s.sub).first().catch(() => null);
+    if (claimed) return { referrer: null };
+    const r = await referrerFor(ctx.db, ctx.env, s.sub, deviceIdOf(ctx.req), ctx.url.searchParams.get("code"));
+    return { referrer: r ? { code: r.code, name: r.name } : null };
+  }],
+  // 會員資料存好、朋友名字就是自動帶入的邀請人：記一筆並通知邀請人（每位會員只一次）。
+  ["POST", /^\/me\/invite-claim$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    if (!validInviteCode(body.code)) return { ok: false };
+    const inviter = await inviterOf(ctx.env, body.code.trim());
+    return { ok: inviter ? await claimInvite(ctx.db, ctx.env, s.sub, s.name ?? "", inviter).catch(() => false) : false };
+  }],
 ];
