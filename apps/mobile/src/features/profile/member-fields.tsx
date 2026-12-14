@@ -647,6 +647,7 @@ export function MemberFields({
   const sysUnk = sysVal === UNK;
   const centerUnk = v.center.trim() === UNK;
   const centerNone = v.center.trim() === NONE;
+  const centerNoneByUser = useRef(false);
   const centerOpts: Opt[] = [{ key: "", label: "（未填）" }, ...[...new Set([...(centers.data ?? []), ...(v.center && !centerNone ? [v.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
   const [sysOtherPick, setSysOtherPick] = useState<boolean | null>(null);
   const sysOther = !sysNone && !sysUnk && (sysOtherPick ?? (!!sysVal && !!sysList.length && !sysList.includes(sysVal)));
@@ -655,11 +656,13 @@ export function MemberFields({
   const setSystem = (x: string) => {
     const t = x.trim();
     if (!hgList.length) return onChange({ system: x });
-    if (centerOpen(t)) return onChange({ system: x, center: v.center.trim() === NONE ? before("center", NONE) : v.center });
+    // 會員自己先勾的中心「無」（還沒選系統時直接勾，杜杜龍 2026-12-14）換系統時保留，不自動還原。
+    if (centerOpen(t)) return onChange({ system: x, center: v.center.trim() === NONE && !centerNoneByUser.current ? before("center", NONE) : v.center });
     if (v.center.trim() && v.center.trim() !== NONE) memo.current.center = v.center;
-    onChange({ system: x, center: t ? NONE : "" });
+    onChange({ system: x, center: t || centerNoneByUser.current ? NONE : "" });
   };
   const toggleNone = (k: "rank" | "system" | "center") => {
+    if (k === "center") centerNoneByUser.current = v.center.trim() !== NONE;
     const noneVal = k === "rank" ? "none" : NONE;
     const on = v[k].trim() === noneVal;
     if (on) {
@@ -982,8 +985,9 @@ export function MemberFields({
                     options={centerOpts}
                     onChange={set("center")}
                     disabled={centerNone || !systemHg}
-                    shown={!systemHg ? (sysVal ? "無" : "先選系統") : centerNone ? "無" : v.center ? centerTitle(v.center) : PICK_PH}
-                    none={{ on: !systemHg ? !!sysVal : centerNone, disabled: !systemHg, onToggle: () => toggleNone("center") }}
+                    shown={centerNone ? "無" : !systemHg ? (sysVal ? "無" : "先選系統") : v.center ? centerTitle(v.center) : PICK_PH}
+                    // 還沒選系統時「無」也能直接勾（杜杜龍 2026-12-14）；只有選了非寰宇系統（中心自動「無」）才鎖住。
+                    none={{ on: !systemHg && sysVal ? true : centerNone, disabled: !systemHg && !!sysVal, onToggle: () => toggleNone("center") }}
                   />
                 )}
               </View>
