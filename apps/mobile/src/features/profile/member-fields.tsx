@@ -35,9 +35,11 @@ export type MemberKey = keyof MemberVals;
  * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
-export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string; /** 選的選項要補充說明（朋友介紹、Line群組）時的內容；杜杜龍 2026-12-14 改必填。 */ detail?: string; detailNeeded?: boolean } | null }): MissKey[] {
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string } | null }): MissKey[] {
   const out: MissKey[] = [];
   if (!v.legal.trim()) out.push("legal");
+  // 補充說明（哪一位朋友／哪一個群組）：選了要補充的選項就必填，三種狀態都一樣（杜杜龍 2026-12-14）。
+  if (opts.refDetail?.needed && !opts.refDetail.detail.trim()) out.push("refDetail");
   if (!opts.amway) return out;
   const sys = v.system.trim();
   const nc = opts.newcomer;
@@ -46,8 +48,8 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   // 安麗新朋友：只剩加入年份、系統、中心、上手白金、上手鑽石、如何得知此 App 必填（獎銜、職稱、會後會不必填）。
   for (const k of (nc ? ["join", "system", "plat", "diam"] : ["join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
   if (hg && !v.center.trim()) out.push("center");
+  // 「如何得知此 App？」本身只有安麗新朋友必填（中央 newcomer.fields）；其他狀態和職稱一樣可不填。
   if (nc && !nc.referral.trim()) out.push("ref");
-  else if (nc?.detailNeeded && !(nc.detail ?? "").trim()) out.push("refDetail");
   return out;
 }
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
@@ -808,12 +810,6 @@ export function MemberFields({
             </View>
             {sugRow(["plat", "diam"])}
           </InCol.Provider>
-          {newcomer?.referral ? (
-            <>
-              <SecTitle text="我怎麼找到這個 App？（單選）" />
-              <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
-            </>
-          ) : null}
           {sysOther && sysWarn ? (
             <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
               {sysWarn}
@@ -901,6 +897,13 @@ export function MemberFields({
               {sysWarn}
             </AppText>
           ) : null}
+        </>
+      ) : null}
+      {/* 「我怎麼找到這個 App？」跟職稱一樣是固定欄位（杜杜龍 2026-12-14）：安麗會員、非安麗會員、安麗新朋友三種狀態都顯示在最下面。 */}
+      {newcomer?.referral ? (
+        <>
+          <SecTitle text="我怎麼找到這個 App？（單選）" />
+          <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
         </>
       ) : null}
     </View>

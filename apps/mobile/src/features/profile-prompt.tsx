@@ -110,11 +110,15 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? ""), refDetail: refDetailOpts(d, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
 }
 /** 必填規則的安麗新朋友參數：中央有定義而且勾了才有。 */
-function ncOpts(d: View_ | null, on: boolean, referral: string, detail = ""): { unknown: string; referral: string; detail: string; detailNeeded: boolean } | null {
-  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x", detail, detailNeeded: !!d.appReferral?.detailWhen.some((w) => w.option === referral) } : null;
+function ncOpts(d: View_ | null, on: boolean, referral: string): { unknown: string; referral: string } | null {
+  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x" } : null;
+}
+/** 補充說明必填（選了朋友介紹／Line群組，三種狀態都一樣）。 */
+function refDetailOpts(d: View_ | null, referral: string, detail: string): { needed: boolean; detail: string } {
+  return { needed: !!d?.appReferral?.detailWhen.some((w) => w.option === referral), detail };
 }
 
 /** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
@@ -207,7 +211,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? k !== "app_referral" && k !== "app_referral_detail" : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? true : k === "legal_name" || k === "display_name" || k === "job_title" || k === "app_referral" || k === "app_referral_detail") && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
@@ -273,7 +277,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
   // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
-  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral), refDetail: refDetailOpts(data, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
