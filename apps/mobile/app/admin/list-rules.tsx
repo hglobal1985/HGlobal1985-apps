@@ -149,7 +149,7 @@ export default function ListRulesScreen() {
         </AppText>
       </Section>
 
-      <Section fold title="② 左上角緞帶（資格或狀態）">{RIBBON_KEYS.filter((k) => RIBBON_INFO[k].side === "left").map(ribbonCard)}</Section>
+      <Section fold title="② 左上角緞帶（已聽完）">{RIBBON_KEYS.filter((k) => RIBBON_INFO[k].side === "left").map(ribbonCard)}</Section>
       <Section fold title="③ 右上角緞帶（日期）">{RIBBON_KEYS.filter((k) => RIBBON_INFO[k].side === "right").map(ribbonCard)}</Section>
 
     </Screen>

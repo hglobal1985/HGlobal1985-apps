@@ -34,15 +34,15 @@ test("畫面設定：公開讀取、只有超級管理員能改；顏色只能�
   const so = await call<UiConfig>("PUT", "/admin/ui-config", { token: admin, body: { seriesOrder: ["s:B系列", "c:abc", "s:B系列", "bad", 5, "s:"] } });
   assert.deepEqual(so.data.seriesOrder, ["s:B系列", "c:abc"], "去重、只收 s:／c: 開頭的有效代碼");
   assert.deepEqual((await call<UiConfig>("PUT", "/admin/ui-config", { token: admin, body: { statsRoles: [] } })).data.seriesOrder, ["s:B系列", "c:abc"], "沒傳就保留");
-  const put = await call<UiConfig>("PUT", "/admin/ui-config", { token: admin, body: { sortGroups: ["enrolled", "pending"], ribbons: { learning: { label: "上課中", color: "olive", enabled: true }, pending: { label: "x", color: "not-a-color", enabled: false } }, statsRoles: ["president", "hacker"] } });
+  const put = await call<UiConfig>("PUT", "/admin/ui-config", { token: admin, body: { sortGroups: ["enrolled", "pending"], ribbons: { completed: { label: "聽完了", color: "olive", enabled: true }, ended: { label: "x", color: "not-a-color", enabled: false } }, statsRoles: ["president", "hacker"] } });
   assert.equal(put.status, 200);
   assert.deepEqual(put.data.sortGroups.slice(0, 2), ["enrolled", "pending"]);
   assert.equal(put.data.sortGroups.length, DEFAULT_UI_CONFIG.sortGroups.length, "缺的分組自動補上");
-  assert.deepEqual([put.data.ribbons.learning.label, put.data.ribbons.learning.color], ["上課中", "olive"]);
-  assert.equal(put.data.ribbons.pending.color, DEFAULT_UI_CONFIG.ribbons.pending.color, "不在色表的顏色退回預設");
-  assert.equal(put.data.ribbons.pending.enabled, false);
+  assert.deepEqual([put.data.ribbons.completed.label, put.data.ribbons.completed.color], ["聽完了", "olive"]);
+  assert.equal(put.data.ribbons.ended.color, DEFAULT_UI_CONFIG.ribbons.ended.color, "不在色表的顏色退回預設");
+  assert.equal(put.data.ribbons.ended.enabled, false);
   assert.deepEqual(put.data.statsRoles, ["president"]);
-  assert.equal((await call<UiConfig>("GET", "/ui-config")).data.ribbons.learning.label, "上課中", "已存起來");
+  assert.equal((await call<UiConfig>("GET", "/ui-config")).data.ribbons.completed.label, "聽完了", "已存起來");
 });
 
 test("統計分析：超級管理員／秘書可看，其他職務要被指定；Mux 某一區讀不到不影響其他區；最常用的排前面", async () => {
