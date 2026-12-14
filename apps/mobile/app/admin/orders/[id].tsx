@@ -34,7 +34,7 @@ function Review() {
       await api<Order>("POST", `/admin/orders/${data.id}/review`, {
         action,
         reasonCode: reason,
-        message,
+        message: reason === "other" ? message : "",
         note,
       });
       setResult({ tone: "success", text: done[action] });
@@ -90,7 +90,8 @@ function Review() {
       ) : null}
       {pending || mode === "revoke" ? (
         <Card>
-          <Field label={reason === "other" ? "原因說明（必填，學員看得到）" : "給學員的留言（選填）"} value={message} onChange={setMessage} multiline />
+          {/* 「給學員的留言（選填）」已拿掉（杜杜龍 2026-12-14：報名不再有留言功能）；只有原因選「其他」時要寫原因說明。 */}
+          {reason === "other" ? <Field label="原因說明（必填，學員看得到）" value={message} onChange={setMessage} multiline /> : null}
           <Field label="私人備註（選填，只有審核人員看得到）" value={note} onChange={setNote} multiline />
           {mode ? (
             <Button
