@@ -800,15 +800,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const errors: string[] = [];
       let systemNotice: string | null = null; // 中央擋下「自訂系統含寰宇中心名稱」(use_hglobal_center)：原文回給畫面顯示在系統欄下方，不當一般錯誤
       let pending = false;
-      // 勾選「我是 Amway 會員」（杜杜龍 2026-11-19：資料視窗內直接勾）：先開啟，後面的系統、中心、獎銜才寫得進去。
-      if (setAmway !== null) {
-        const msg = await centralSetAmway(s.token, setAmway);
-        if (msg) errors.push(msg);
-      }
-      if (setNewcomer !== null && !errors.length) {
-        const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);
-        if (!r.ok) errors.push(r.message);
-      }
       const pendingKeys: Change[] = [];
       const write = async (c: Change) => {
         if (c.key === "contact_email") {
@@ -836,12 +827,25 @@ export const myRoutes: [string, RegExp, Handler][] = [
           pendingKeys.push(c);
         }
       };
+      // 選「非安麗會員」時（杜杜龍 2026-12-14：「如何得知此 App？」三種身份都必填）：這兩個是 Amway 欄位，關掉 Amway 後中央會擋（403 amway_disabled），所以先存好再關。
+      const refFirst = setAmway === false ? changes.filter((c) => c.key === "app_referral" || c.key === "app_referral_detail") : [];
+      for (const c of refFirst) if (!errors.length) await write(c);
+      // 勾選「我是 Amway 會員」（杜杜龍 2026-11-19：資料視窗內直接勾）：先開啟，後面的系統、中心、獎銜才寫得進去。
+      if (setAmway !== null) {
+        const msg = await centralSetAmway(s.token, setAmway);
+        if (msg) errors.push(msg);
+      }
+      if (setNewcomer !== null && !errors.length) {
+        const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);
+        if (!r.ok) errors.push(r.message);
+      }
+      const rest = changes.filter((c) => !refFirst.includes(c));
       if (!errors.length) {
         // 補充說明（app_referral_detail）要等「如何得知此 App？」存好才送（中央規則：先存 app_referral）。
-        await Promise.all(changes.filter((c) => c.key !== "rank" && c.key !== "app_referral_detail").map(write));
-        const detail = changes.find((c) => c.key === "app_referral_detail");
+        await Promise.all(rest.filter((c) => c.key !== "rank" && c.key !== "app_referral_detail").map(write));
+        const detail = rest.find((c) => c.key === "app_referral_detail");
         if (detail) await write(detail);
-        const rank = changes.find((c) => c.key === "rank");
+        const rank = rest.find((c) => c.key === "rank");
         if (rank) await write(rank);
       }
       // 送出申請的紀錄（杜杜龍 2026-11-19）：每個需要審核的欄位留一筆。申請人自己不再收到「已送出」通知（杜杜龍 2026-12-06 第 2 題），有結果才通知。

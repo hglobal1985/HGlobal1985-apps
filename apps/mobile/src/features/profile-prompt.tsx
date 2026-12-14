@@ -110,11 +110,23 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? ""), refDetail: refDetailOpts(d, d.enabled, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
 }
 /** 必填規則的安麗新朋友參數：中央有定義而且勾了才有。 */
-function ncOpts(d: View_ | null, on: boolean, referral: string, detail = ""): { unknown: string; referral: string; detail: string; detailNeeded: boolean } | null {
-  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x", detail, detailNeeded: !!d.appReferral?.detailWhen.some((w) => w.option === referral) } : null;
+function ncOpts(d: View_ | null, on: boolean, referral: string): { unknown: string; referral: string } | null {
+  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x" } : null;
+}
+/** 「如何得知此 App？」必填（杜杜龍 2026-12-14：三種身份都必填）與補充說明必填（選了朋友介紹／Line群組）。 */
+function refDetailOpts(d: View_ | null, amway: boolean, referral: string, detail: string): { needed: boolean; detail: string; required: boolean; value: string } {
+  const open = refOpen(d, amway);
+  return { needed: open && !!d?.appReferral?.detailWhen.some((w) => w.option === referral), detail, required: open, value: referral };
+}
+/**
+ * 這次能不能存「如何得知此 App？」：它是中央的 Amway 欄位，會員中心已經關掉 Amway（非安麗會員）時會擋。
+ * 還沒關（安麗會員、新朋友、或這次才選非安麗會員）＝可以（伺服器先存它再關）；已經是非安麗會員＝等中央開放。
+ */
+function refOpen(d: View_ | null, amway: boolean): boolean {
+  return !!d?.appReferral && (amway || d.enabled);
 }
 
 /** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
@@ -207,7 +219,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? k !== "app_referral" && k !== "app_referral_detail" : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (k === "app_referral" || k === "app_referral_detail" ? refOpen(data, amway) : newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? true : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
@@ -273,7 +285,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
   // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
-  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral), refDetail: refDetailOpts(data, amway, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -331,6 +343,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       // 紅字寫出是哪幾個欄位沒填（杜杜龍 2026-12-12）。
       const names = missing.map((k) => (k === "app_referral" ? MEMBER_KEY_LABEL.ref : k === "app_referral_detail" ? MEMBER_KEY_LABEL.refDetail : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
       setMsg({ ok: false, text: `還沒填：${names.join("、")}` });
+      // 「如何得知此 App？」在面板最下面，手機上常被擋住看不到（杜杜龍 2026-12-14）：沒填就自動捲到它。
+      if (Platform.OS === "web" && typeof document !== "undefined" && missing.some((k) => k === "app_referral" || k === "app_referral_detail")) setTimeout(() => document.getElementById("mf-ref")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
       return;
     }
     setBusy(true);
@@ -385,6 +399,13 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       onToggle: readOnly ? undefined : () => { setTick((v) => !v); setShowBad(false); setMsg(null); },
     },
     nonAmwayLabel: data?.nonAmwayLabel,
+    // 身份三選一（杜杜龍 2026-12-14）：還沒存過真實姓名的新會員一打開先選身份；之後用姓名列右邊的「重選身份」改。
+    identity: data
+      ? {
+          ask: !data.legalName.trim() && !data.newcomer?.on,
+          onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setShowBad(false); setMsg(null); },
+        }
+      : undefined,
     // 安麗新朋友（串接指令 2026-12-14.1，C 款）：中央有定義才顯示。
     newcomer: data?.newcomer
       ? {
@@ -398,6 +419,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 options: data.appReferral.options,
                 detailWhen: data.appReferral.detailWhen,
                 onChange: (p) => setVals((st) => ({ ...st, ...(p.referral !== undefined ? { app_referral: p.referral } : {}), ...(p.detail !== undefined ? { app_referral_detail: p.detail } : {}) })),
+                locked: refOpen(data, amway) ? undefined : "已經是非安麗會員：會員中心開放後才能填這一題",
               }
             : undefined,
         }

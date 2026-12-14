@@ -31,14 +31,15 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
   const ncKeys = ["legal", "join", "plat", "diam", "system", "center"] as (keyof MemberVals)[];
   const keys = (Object.keys(start) as (keyof MemberVals)[]).filter((k) => (!nc || ncKeys.includes(k)) && v[k].trim() !== start[k].trim());
   const ncChanged = nc !== !!member.amwayNewcomer;
-  const refChanged = nc && ref.referral !== (member.appReferral ?? "");
-  const detailChanged = nc && ref.detail.trim() !== (member.appReferralDetail ?? "").trim();
+  // 「如何得知此 App？」三種狀態都顯示、都可以改（杜杜龍 2026-12-14）。
+  const refChanged = ref.referral !== (member.appReferral ?? "");
+  const detailChanged = ref.detail.trim() !== (member.appReferralDetail ?? "").trim();
   // 原本清單沒有的獎銜（例如舊代碼）也要能顯示名稱。
   const ranks = member.rank && member.rank !== "none" && !rankOptions.some((o) => o.value === member.rank) ? [...rankOptions, { value: member.rank, label: member.rankLabel }] : rankOptions;
 
   // 必填（杜杜龍 2026-12-10，和會員自己的面板同一套 memberMissing）：除了職稱全部要填。
   const hg = useApi<{ hglobalSystems: string[]; newcomer?: { unknown: string }; appReferral?: { options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] }; nonAmwayLabel?: string }>("/me/central-profile");
-  const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [], newcomer: nc && hg.data?.newcomer ? { unknown: hg.data.newcomer.unknown, referral: hg.data.appReferral ? ref.referral : "x", detail: ref.detail, detailNeeded: !!hg.data.appReferral?.detailWhen.some((w) => w.option === ref.referral) } : null });
+  const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [], newcomer: nc && hg.data?.newcomer ? { unknown: hg.data.newcomer.unknown, referral: hg.data.appReferral ? ref.referral : "x" } : null, refDetail: { needed: !!hg.data?.appReferral?.detailWhen.some((w) => w.option === ref.referral), detail: ref.detail, required: !!hg.data?.appReferral, value: ref.referral } });
   const [showBad, setShowBad] = useState(false);
   // 超級管理員代替編輯：必填沒填也能儲存（杜杜龍 2026-12-10）；其他協助窗口照舊要填完。
   const superAdmin = isSuperAdmin(useSession().member);
@@ -92,6 +93,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
       avatarUrl={member.avatarUrl}
       rankOptions={ranks}
       amway={{ nonAmway: false }}
+      identity={{ ask: false, nonLocked: true, onPick: (id) => setNc(id === "newcomer") }}
       nonAmwayLabel={hg.data?.nonAmwayLabel}
       newcomer={
         hg.data?.newcomer
