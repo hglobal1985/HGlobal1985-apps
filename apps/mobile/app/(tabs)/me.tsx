@@ -50,7 +50,7 @@ export default function MeScreen() {
   const demo = useApi<Member[]>(!member && config.data?.demoLogin ? "/demo-members" : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
-  // 至尊模式（杜杜龍 2026-11-24）：這頁只從模式面板的「帳號」進來；不顯示我的清單、我的書櫃與管理功能。
+  // 至尊模式（杜杜龍 2026-11-24）：這頁只從模式面板的「帳號」進來；不顯示我的清單與管理功能。
   const { features } = useModeProfile();
   const isWeb = Platform.OS === "web";
 
@@ -88,7 +88,7 @@ export default function MeScreen() {
       {gate.element}
       {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
       {!ready ? <LoadingView /> : null}
-      {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的清單、我的書櫃、報名紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}
+      {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的清單、報名紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}
       {!member && ready ? (
         <Section title="">
           <GuestGate

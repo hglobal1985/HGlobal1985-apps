@@ -1,4 +1,4 @@
-/** 行動大學 API 路由：管理：統計、名言、AI、徽章、書櫃、設定、檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+/** 行動大學 API 路由：管理：統計、名言、AI、徽章、設定、檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { syncTreasureFromSeriesOrder } from "../treasure-box.ts";
 import { HQ_SLUG, RESERVED_SLUGS } from "../short-links.ts";
 import { drawZoneVideoBadges } from "../zone-video-badges.ts";
@@ -217,36 +217,6 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       const [, , res] = await ctx.db.batch([ctx.db.prepare("DELETE FROM member_achievements WHERE achievement_id = ?").bind(id), audit(ctx.db, s.sub, "achievement.delete", "achievement", id), ctx.db.prepare("DELETE FROM achievements WHERE id = ?").bind(id)]);
       if (res.meta?.changes === 0) return fail(404, "not_found", "找不到這個徽章");
       return listAchievements(ctx);
-    },
-  ],
-  // ---------- 我的書櫃 ----------
-  [
-    "POST",
-    /^\/admin\/library-invites$/,
-    async (ctx) => {
-      // 超級管理員產生「指定書櫃擁有者」的邀請網址：24 小時、一次有效；對方登入後按接受，書櫃網址用他在會員中心的會員編號。
-      const s = requireSuperAdmin(ctx);
-      const code = randomId(14);
-      await ctx.db.prepare("INSERT INTO library_invites (code, created_by, expires_at) VALUES (?, ?, ?)").bind(code, s.sub, new Date(Date.now() + 24 * 3600_000).toISOString()).run();
-      return { code };
-    },
-  ],
-  [
-    "GET",
-    /^\/admin\/libraries$/,
-    async (ctx) => {
-      requireSuperAdmin(ctx);
-      const { results } = await ctx.db.prepare("SELECT l.member_sub AS sub, l.number, l.title, l.owner_name AS owner, l.views, l.created_at AS createdAt, (SELECT COUNT(*) FROM library_items i WHERE i.library_sub = l.member_sub AND i.kind = 'book') AS books FROM libraries l ORDER BY l.created_at").all<{ sub: string; number: string; title: string; owner: string; views: number; createdAt: string; books: number }>();
-      return results;
-    },
-  ],
-  [
-    "DELETE",
-    /^\/admin\/libraries\/([\w-]{1,80})$/,
-    async (ctx, [sub]) => {
-      const s = requireSuperAdmin(ctx);
-      await ctx.db.batch([ctx.db.prepare("DELETE FROM library_items WHERE library_sub = ?").bind(sub), ctx.db.prepare("DELETE FROM libraries WHERE member_sub = ?").bind(sub), audit(ctx.db, s.sub, "library.remove", "library", sub)]);
-      return { ok: true };
     },
   ],
   [

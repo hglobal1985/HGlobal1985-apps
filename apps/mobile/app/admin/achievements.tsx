@@ -4,15 +4,13 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
 import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_TYPES, ACH_ICON_POOL, ACH_TIMES, ACH_UNITS, ACH_VERBS, FEATURES, achDefaultIcon, achRecipeOf, achTypeOf, api, type AchTime, type AchievementCategory, type AchievementType, type AdminAchievement } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
-import { useUnsavedPrompt } from "@/lib/settings-page";
 import { BadgeIcon } from "@/features/achievements/badge-icon";
 import { achPhrase, conditionText } from "@/features/achievements/text";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useApi, useSession } from "@/state/session";
-import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typo } from "@/theme/tokens";
-import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen, Section, Fold, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen, Section } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 type Diff = 1 | 2 | 3;
@@ -40,12 +38,11 @@ const randomIcon = (not: string) => {
 
 /**
  * 設定 › 徽章任務設定（杜杜龍 2026-11-18）：超級管理員自由調整所有徽章任務。
- * ① 上方總覽＋書櫃鑰匙門檻 ② 依「任務分類」篩選／分組列出所有任務（點一下修改）③ 新增任務：先選分類、再選任務種類（每種都有白話說明）、設定達成數量與名稱、圖示。
+ * ① 上方總覽 ② 依「任務分類」篩選／分組列出所有任務（點一下修改）③ 新增任務：先選分類、再選任務種類（每種都有白話說明）、設定達成數量與名稱、圖示。
  */
 export default function AdminAchievementsScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const { config, reload: reloadConfig } = useUiConfig();
   const isSuper = canUseSuperPage(member, "admin/achievements"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const list = useApi<AdminAchievement[]>(isSuper ? "/admin/achievements" : null);
   const [filter, setFilter] = useState<"all" | AchievementCategory>("all");
@@ -54,12 +51,6 @@ export default function AdminAchievementsScreen() {
   const [over, setOver] = useState<Record<string, Diff>>({});
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
-  // 書櫃鑰匙門檻（杜杜龍 2026-11-26：設定值一律草稿＋唯一的「儲存」；徽章任務本身是逐筆資料，維持各自編輯）
-  const [needDraft, setNeedDraft] = useState<number | null>(null);
-  const savedNeed = config.app.libraryKeyBadges ?? 100;
-  const needDirty = needDraft !== null && needDraft !== savedNeed;
-  const needSaveRef = useRef<() => Promise<boolean>>(async () => true);
-  useUnsavedPrompt({ dirty: needDirty, save: () => needSaveRef.current(), discard: () => setNeedDraft(null) });
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const rows = (list.data ?? []).map((a) => (over[a.id] ? { ...a, difficulty: over[a.id]! } : a));
@@ -76,7 +67,6 @@ export default function AdminAchievementsScreen() {
   if (!list.data) return <Screen header={false}>{list.error ? <ErrorView message={list.error} onRetry={list.reload} /> : <LoadingView />}</Screen>;
 
   const active = rows.filter((a) => a.active).length;
-  const need = needDraft ?? savedNeed;
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
     setError(null);
@@ -169,39 +159,15 @@ export default function AdminAchievementsScreen() {
       setBusy(false);
     }
   };
-  const saveNeed = (v: number) => setNeedDraft(v);
-  const commitNeed = async (): Promise<boolean> => {
-    const ok = await run(() => api("PUT", "/admin/ui-config", { app: { ...config.app, libraryKeyBadges: need } }).then(() => reloadConfig()), "已更新書櫃鑰匙門檻");
-    if (ok) setNeedDraft(null);
-    return !!ok;
-  };
-  needSaveRef.current = commitNeed;
 
   return (
-    <Screen header={false} footer={<SettingsFooter dirty={needDirty} saving={busy} onSave={() => void commitNeed()} onDiscard={() => setNeedDraft(null)} />}>
+    <Screen header={false}>
       <Card>
         <View style={styles.stats}>
           <Stat n={rows.length} label="全部任務" />
           <Stat n={active} label="啟用中" />
           <Stat n={rows.reduce((s, a) => s + a.earnedCount, 0)} label="已取得人次" />
         </View>
-        <Fold card={false} title="🔑 書櫃鑰匙門檻">
-          <AppText variant="caption" tone="muted">
-            會員集滿這麼多枚徽章，就自動解鎖「我的書櫃」。
-          </AppText>
-          <View style={styles.stepper}>
-            {[-10, -1].map((d) => (
-              <Step key={d} label={`${d}`} disabled={busy || need + d < 1} onPress={() => saveNeed(Math.max(1, need + d))} />
-            ))}
-            <AppText variant="title" style={{ flex: 1, textAlign: "center" }}>
-              {need}
-            </AppText>
-            {[1, 10].map((d) => (
-              <Step key={d} label={`+${d}`} disabled={busy || need + d > 1000} onPress={() => saveNeed(Math.min(1000, need + d))} />
-            ))}
-          </View>
-          {active < need ? <NoticeBox tone="warning" text={`啟用中的徽章只有 ${active} 枚，少於門檻 ${need}，沒有人能解鎖書櫃。請新增任務或調低門檻。`} /> : null}
-        </Fold>
       </Card>
 
       <Button label="新增任務" icon="add-circle-outline" onPress={() => open(blank())} fullWidth />

@@ -7,7 +7,7 @@ import { TEAM_RECENT_DAYS, UPGRADING_MSG } from "../contract.ts";
 import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult, CoupleSuggestionSide, CoupleSuggestionsPage } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, viewerBadgeLookup, badgeArtOf, type AssistResult } from "../central.ts";
 import { fail, nameKey, readJson, requireMember, requireSuperAdmin } from "../api-core.ts";
-import { parseExtraSharers } from "../core/library.ts";
+import { parseExtraSharers } from "../core/course-fields.ts";
 import { lookupPeople, personKey, type Person } from "../central.ts";
 import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";

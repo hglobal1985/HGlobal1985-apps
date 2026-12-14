@@ -26,9 +26,9 @@ test("舊代碼：中央回 moved:true 時網頁永久轉址（308）到目前�
   });
   const worker = createWorker({ "/index.html": { type: "text/html; charset=utf-8", data: btoa("<html><head></head><body></body></html>") } });
   const env: Env = { DB: createTestDb(), CENTRAL_SERVICE_SECRET: "s" };
-  const moved = await worker.fetch(new Request("https://learn.test/tw1111111/bookcase?x=1"), env);
+  const moved = await worker.fetch(new Request("https://learn.test/tw1111111/line?x=1"), env);
   assert.equal(moved.status, 308);
-  assert.equal(moved.headers.get("location"), "/TW2222222/bookcase?x=1");
+  assert.equal(moved.headers.get("location"), "/TW2222222/line?x=1");
   const same = await worker.fetch(new Request("https://learn.test/TW3333333"), env);
   assert.notEqual(same.status, 308);
   const unknown = await worker.fetch(new Request("https://learn.test/TW9999999"), env);

@@ -12,7 +12,7 @@ import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberS
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
 import { coverItem, randomId, requireCenterArt } from "./media.ts";
-import { parseExtraSharers, splitCats } from "./library.ts";
+import { parseExtraSharers, splitCats } from "./course-fields.ts";
 import { autoSharerInfo, lessonCouples, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
 
 // ---------- 課程管理權限：總部、該中心的會長與音控、小編 ----------

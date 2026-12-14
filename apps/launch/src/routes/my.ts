@@ -1,14 +1,13 @@
-/** 行動大學 API 路由：我的：會員資料、我的清單、我的書櫃、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+/** 行動大學 API 路由：我的：會員資料、我的清單、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
-import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, type LibraryView, type LibraryUnlock, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
-import { checkPassword, checkToken, libraryNumber, makeToken, pwActive } from "../library.ts";
+import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
-import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, json, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -549,130 +548,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
     },
   ],
 
-  [
-    "POST",
-    /^\/library-invites\/([\w-]{6,40})\/accept$/,
-    async (ctx, [code]) => {
-      const s = requireMember(ctx);
-      if (s.kind !== "central") return fail(403, "central_only", "請用會員中心帳號登入後再接受邀請");
-      if (await libOf(ctx.db, s.sub)) return fail(409, "already_has_library", "你已經有「我的書櫃」了");
-      const inv = await ctx.db.prepare("SELECT code, expires_at, used_by FROM library_invites WHERE code = ?").bind(code).first<{ code: string; expires_at: string; used_by: string | null }>();
-      if (!inv || inv.used_by || Date.parse(inv.expires_at) < Date.now()) return fail(404, "invite_invalid", "這個邀請網址已失效或已被使用");
-      const made = await createLibrary(ctx, s);
-      if (!made.ok) return fail(made.code === "number_taken" ? 409 : 400, made.code, made.message);
-      await ctx.db.prepare("UPDATE library_invites SET used_by = ? WHERE code = ? AND used_by IS NULL").bind(s.sub, code).run();
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  ["GET", /^\/library\/mine$/, async (ctx) => libraryMine(ctx, requireMember(ctx).sub)],
-  [
-    "PUT",
-    /^\/library\/mine$/,
-    async (ctx) => {
-      const { s } = await myLibrary(ctx);
-      const body = await readJson<{ title?: unknown; password?: unknown; passwordDays?: unknown }>(ctx.req);
-      const sets: [string, unknown][] = [];
-      if (body.title !== undefined) {
-        const t = cleanTitle(body.title);
-        if (!t) return fail(400, "title_required", "請輸入書櫃名稱");
-        sets.push(["title", t]);
-      }
-      sets.push(...(await libPwSets(body)));
-      if (sets.length) await ctx.db.prepare(`UPDATE libraries SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE member_sub = ?`).bind(...sets.map(([, v]) => v), s.sub).run();
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  [
-    "POST",
-    /^\/library\/mine\/items$/,
-    async (ctx) => {
-      const { s } = await myLibrary(ctx);
-      const body = await readJson<Record<string, unknown>>(ctx.req);
-      const kind = body.kind === "shelf" ? "shelf" : "book";
-      if (kind === "book" && body.url === undefined) return fail(400, "invalid_url", "請貼上外部連結");
-      const sets = await libItemBody(ctx, body, kind);
-      const pos = ((await ctx.db.prepare("SELECT COALESCE(MAX(position), 0) AS p FROM library_items WHERE library_sub = ?").bind(s.sub).first<{ p: number }>())?.p ?? 0) + 1;
-      const cols = ["id", "library_sub", "position", "kind", ...sets.map(([c]) => c)];
-      const id = `b${randomId(8)}`;
-      await ctx.db.prepare(`INSERT INTO library_items (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).bind(id, s.sub, pos, kind, ...sets.map(([, v]) => v)).run();
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  [
-    "PATCH",
-    /^\/library\/mine\/items\/([\w-]{1,40})$/,
-    async (ctx, [id]) => {
-      const { s } = await myLibrary(ctx);
-      const cur = await ctx.db.prepare("SELECT kind FROM library_items WHERE id = ? AND library_sub = ?").bind(id, s.sub).first<{ kind: "shelf" | "book" }>();
-      if (!cur) return fail(404, "not_found", "找不到這一格");
-      const sets = await libItemBody(ctx, await readJson<Record<string, unknown>>(ctx.req), cur.kind);
-      if (sets.length) await ctx.db.prepare(`UPDATE library_items SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ? AND library_sub = ?`).bind(...sets.map(([, v]) => v), id, s.sub).run();
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  [
-    "DELETE",
-    /^\/library\/mine\/items\/([\w-]{1,40})$/,
-    async (ctx, [id]) => {
-      const { s } = await myLibrary(ctx);
-      await ctx.db.prepare("DELETE FROM library_items WHERE id = ? AND library_sub = ?").bind(id, s.sub).run();
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  [
-    "POST",
-    /^\/library\/mine\/items\/order$/,
-    async (ctx) => {
-      const { s } = await myLibrary(ctx);
-      const body = await readJson<{ ids?: unknown }>(ctx.req);
-      const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
-      const cur = (await libItems(ctx.db, s.sub)).map((r) => r.id);
-      if (ids.length !== cur.length || new Set(ids).size !== ids.length || ids.some((i) => !cur.includes(i))) return fail(400, "invalid_order", "順序不正確，請重新整理後再試");
-      await ctx.db.batch(ids.map((i, k) => ctx.db.prepare("UPDATE library_items SET position = ? WHERE id = ? AND library_sub = ?").bind(k + 1, i, s.sub)));
-      return libraryMine(ctx, s.sub);
-    },
-  ],
-  [
-    "POST",
-    /^\/library\/view\/([\w-]{3,40})$/,
-    async (ctx, [raw]): Promise<LibraryView> => {
-      // 公開檢視（不用登入）：網址是 /會員編號。整座書櫃有密碼就要先解鎖（憑證 tokens.lib）；有密碼的書要各自解鎖（tokens.items[id]）。擁有者本人永遠看得到全部。
-      const number = libraryNumber(raw);
-      const lib = number ? await libOf2(ctx.db, number) : null; // 換過會員編號的舊網址也找得到（杜杜龍 2026-12-10）
-      if (!lib) return fail(404, "not_found", "找不到這個書櫃");
-      const body = await readJson<{ tokens?: { lib?: unknown; items?: Record<string, unknown> } }>(ctx.req).catch(() => ({}) as { tokens?: { lib?: unknown; items?: Record<string, unknown> } });
-      const owner = ctx.session?.sub === lib.member_sub;
-      const base = { number: lib.number, title: lib.title, ownerName: lib.owner_name, owner };
-      if (!owner && lib.pw_hash) {
-        const open = pwActive(lib.pw_expires_at) && (await checkToken(body.tokens?.lib, lib.pw_hash, "lib"));
-        if (!open) return { ...base, locked: true, lockExpired: !pwActive(lib.pw_expires_at), items: [] };
-      }
-      if (!owner) await ctx.db.prepare("UPDATE libraries SET views = views + 1 WHERE member_sub = ?").bind(lib.member_sub).run();
-      const items = await Promise.all((await libItems(ctx.db, lib.member_sub)).map(async (r) => libItemOut(r, owner, !!r.pw_hash && pwActive(r.pw_expires_at) && (await checkToken(body.tokens?.items?.[r.id], r.pw_hash, r.id)))));
-      return { ...base, locked: false, lockExpired: false, items };
-    },
-  ],
-  [
-    "POST",
-    /^\/library\/view\/([\w-]{3,40})\/unlock$/,
-    async (ctx, [raw]): Promise<LibraryUnlock> => {
-      const number = libraryNumber(raw);
-      const lib = number ? await libOf2(ctx.db, number) : null;
-      if (!lib) return fail(404, "not_found", "找不到這個書櫃");
-      const body = await readJson<{ password?: unknown; itemId?: unknown }>(ctx.req);
-      const pw = typeof body.password === "string" ? body.password : "";
-      let hash = lib.pw_hash, salt = lib.pw_salt, exp = lib.pw_expires_at, scope = "lib";
-      if (typeof body.itemId === "string") {
-        const it = await ctx.db.prepare("SELECT pw_hash, pw_salt, pw_expires_at FROM library_items WHERE id = ? AND library_sub = ?").bind(body.itemId, lib.member_sub).first<{ pw_hash: string | null; pw_salt: string | null; pw_expires_at: string | null }>();
-        if (!it) return fail(404, "not_found", "找不到這本書");
-        hash = it.pw_hash; salt = it.pw_salt; exp = it.pw_expires_at; scope = body.itemId;
-      }
-      if (!hash || !salt) return fail(400, "no_password", "這裡沒有設定密碼");
-      if (!pwActive(exp)) return fail(403, "password_expired", "這個密碼已經失效，請向書櫃主人索取新的密碼");
-      if (!(await checkPassword(pw, hash, salt))) return fail(403, "wrong_password", "密碼不正確");
-      return makeToken(hash, scope, exp);
-    },
-  ],
   // 「繳作業」分頁（杜杜龍 2026-11-28）：即時向繳作業系統讀、不存副本；要放在 /notifications/<id>/read 之前，避免 check 被當成通知編號。
   [
     "GET",
@@ -818,9 +693,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
           if (!c.value) return void errors.push("會員編號不能空白");
           const mr = await centralWriteMemberNumber(s.token, s.sub, c.value, (ctx.req.headers.get("cf-ipcountry") ?? "").toUpperCase());
           if (!mr.ok) return void errors.push(mr.message);
-          // 清單與書櫃的網址編號跟著換成新編號（舊網址仍可開；杜杜龍 2026-12-10：清單第一次分享要先填會員編號）。
+          // 清單的網址編號跟著換成新編號（舊網址仍可開；杜杜龍 2026-12-10：清單第一次分享要先填會員編號）。
           forgetMember(s.sub);
-          const num = libraryNumber(await memberNumberOf(s.sub, s.token).catch(() => null));
+          const num = memberUrlNumber(await memberNumberOf(s.sub, s.token).catch(() => null));
           if (num) await moveOwnerNumber(ctx.db, s.sub, num).catch(() => undefined);
           return;
         }

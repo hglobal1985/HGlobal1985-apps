@@ -48,8 +48,8 @@ export function createWorker(staticFiles: StaticFiles) {
       if (pv) return pv;
       // 網址結尾多了「/」（例如 /TW9475831/）：轉到沒有斜線的同一頁，不要顯示 Not found（杜杜龍 2026-12-12）。
       if (req.method === "GET" && url.pathname.length > 1 && url.pathname.endsWith("/")) return new Response(null, { status: 308, headers: { location: `${url.pathname.replace(/\/+$/, "") || "/"}${url.search}` } });
-      // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/bookcase）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。
-      const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/bookcase|\/line(?:\/[^?]*)?)?\/?$/i.exec(url.pathname) : null; // /LINE＝Line儲存櫃（夫妻的 -1／-2 網址不轉）
+      // 會員改過國碼或會員編號：舊的公開網址代碼（/TW1234567、/TW1234567/line）永久轉到新代碼（串接指令 2026-12-09.5，檢查清單 57）。
+      const old = req.method === "GET" ? /^\/([A-Za-z]{2}\d{3,15})(\/line(?:\/[^?]*)?)?\/?$/i.exec(url.pathname) : null; // /LINE＝Line儲存櫃（夫妻的 -1／-2 網址不轉）
       if (old) {
         const to = await movedCodeTarget(env.CENTRAL_SERVICE_SECRET, old[1]!).catch(() => null);
         if (to) return new Response(null, { status: 308, headers: { location: `/${to}${old[2] ?? ""}${url.search}`, "cache-control": "no-store" } });
