@@ -7,7 +7,7 @@
 export type ProfileKey = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "app_referral" | "app_referral_detail";
 
 /** 安麗會員消費者（舊稱安麗新朋友）畫面上有的欄位。 */
-export const NEWCOMER_KEYS: readonly ProfileKey[] = ["legal_name", "display_name", "job_title", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
+export const NEWCOMER_KEYS: readonly ProfileKey[] = ["legal_name", "display_name", "job_title", "join_date", "upline_platinum", "upline_diamond", "app_referral", "app_referral_detail"]; // 系統、中心在消費者畫面上隱藏（杜杜龍 2026-12-14），不送
 /** 非安麗會員畫面上有的欄位（推薦來源另外看 refOpen）。 */
 export const NON_AMWAY_KEYS: readonly ProfileKey[] = ["legal_name", "display_name", "job_title"];
 

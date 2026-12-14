@@ -9,7 +9,7 @@ import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerErro
 import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { diamondHintsFor, editWithin1, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
@@ -942,6 +942,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (!center.trim()) return [];
         return rankBySameCenter(ctx.db, ctx.env, await centralSuggest(s.token, pool, ""), center.slice(0, 60), true).catch(() => [] as string[]);
       }
+      // 哪一位朋友介紹：本 App 所有人名（會員、上台者人名簿、上手白金／鑽石／會後會…），杜杜龍 2026-12-14。
+      if (pool === "app_referral_friend") return friendHints(ctx.db, ctx.env, s.token, q, centralSuggest);
       const list = await centralSuggest(s.token, pool, q);
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;

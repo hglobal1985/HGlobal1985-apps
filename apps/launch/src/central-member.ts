@@ -64,8 +64,9 @@ export async function profileGaps(sub: string, token: string, email: string | nu
     {
       const [b, doc] = await Promise.all([amwayMe(sub, token), profileDoc(sub, token)]);
       if (!b) return undefined;
-      // 本名必填（杜杜龍 2026-11-23）：沒填也要提醒（暫時讀不到個人資料時不誤報）。
-      if (doc) {
+      // 非安麗會員全部選填（杜杜龍 2026-12-14）：Amway 沒開就什麼都不提醒（本名也不必填）。
+      // 本名必填（杜杜龍 2026-11-23）只限安麗事業經營者、安麗會員消費者；暫時讀不到個人資料時不誤報。
+      if (doc && b.enabled === true) {
         const ln = doc.fields?.legal_name?.value;
         if (typeof ln !== "string" || !ln.trim()) gaps.push("本名");
       }
@@ -80,9 +81,16 @@ export async function profileGaps(sub: string, token: string, email: string | nu
         // 安麗新朋友＝加入年份、系統、中心、上手白金、上手鑽石（獎銜、會後會畫面上沒有，不提醒，否則會一直彈出卻填不到）；
         // 安麗會員＝再加獎銜、會後會小組白金領導人（中央有這個欄位才檢查，可填「無」「不固定」）。加入年份中央有才檢查。
         const newcomer = b.fields?.amway_newcomer?.value === true;
-        const core = ["education_system", "education_center", "upline_platinum", "upline_diamond", ...(newcomer ? [] : ["rank", ...(has("after_meeting_group") ? ["after_meeting_group"] : [])]), ...(has("join_date") ? ["join_date"] : [])];
+        // 安麗會員消費者的系統、中心已隱藏（杜杜龍 2026-12-14），不提醒。
+        const core = ["upline_platinum", "upline_diamond", ...(newcomer ? [] : ["education_system", "education_center", "rank", ...(has("after_meeting_group") ? ["after_meeting_group"] : [])]), ...(has("join_date") ? ["join_date"] : [])];
         // 會員編號欄位已從基本資料面板移除（杜杜龍 2026-12-10），不再因為編號沒填而提醒。
         if (core.some(blank)) gaps.push("Amway 會員資料");
+        // 安麗事業經營者的職業/職稱也必填（杜杜龍 2026-12-14）；暫時讀不到個人資料時不誤報。
+        if (!newcomer && doc) {
+          const jt = doc.fields?.job_title?.value;
+          const filled = Array.isArray(jt) ? jt.some((x) => typeof x === "string" && x.trim()) : typeof jt === "string" && !!jt.trim();
+          if (!filled) gaps.push("職業/職稱");
+        }
         // 「如何得知此 App？」（三種身份都必填，杜杜龍 2026-12-14）：中央有定義才檢查；選了要補充的選項（朋友介紹、Line群組）補充說明也要填。
         // 已經是非安麗會員的人中央不讓寫這個欄位（403 amway_disabled），所以只在 Amway 開著時提醒。
         const defs = await fieldDefinitions(token).catch(() => undefined);

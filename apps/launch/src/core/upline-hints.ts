@@ -118,3 +118,44 @@ export function editWithin1(a: string, b: string): boolean {
   if (x.length === y.length) return x.slice(i + 1).join("") === y.slice(i + 1).join("");
   return x.length > y.length ? x.slice(i + 1).join("") === y.slice(i).join("") : x.slice(i).join("") === y.slice(i + 1).join("");
 }
+
+/**
+ * 「哪一位朋友介紹？」的關聯詞（杜杜龍 2026-12-14）：本 App 裡出現過的所有人名，打字才查（q 空白回空陣列）：
+ * ① 已註冊會員（中央 member_suggestions）＋別人填過的介紹朋友（中央詞庫）；② 上台者（教材上台者、其他分享者、已綁定名字、非會員人名簿的本名，含讀音比對）；
+ * ③ 會員自己填的上手白金、上手鑽石、會後會小組白金領導人（中央詞庫，夫妻「甲&乙」拆成各自的名字）；④ 用過行動大學的會員暱稱（member_profiles.name）。
+ * 只回名字，不寫資料庫、不記搜尋字。
+ */
+export async function friendHints(db: D1Database, env: Env, token: string, q: string, central: (token: string, pool: "app_referral_friend" | "upline_platinum" | "upline_diamond" | "after_meeting_group", q: string) => Promise<string[]>): Promise<string[]> {
+  const raw = q.trim().slice(0, 30);
+  if (!raw) return [];
+  const { sharerNameHints } = await import("./sharers.ts");
+  const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+  const nq = norm(raw);
+  const none = () => [] as string[];
+  const [friends, sharers, plat, diam, amg, profs] = await Promise.all([
+    central(token, "app_referral_friend", raw).catch(none),
+    sharerNameHints(db, env, raw).catch(none),
+    central(token, "upline_platinum", raw).catch(none),
+    central(token, "upline_diamond", raw).catch(none),
+    central(token, "after_meeting_group", raw).catch(none),
+    db.prepare("SELECT DISTINCT trim(name) AS name FROM member_profiles WHERE name <> '' AND instr(lower(replace(name, ' ', '')), ?) > 0 LIMIT 20").bind(nq).all<{ name: string }>().then((r) => r.results.map((x) => x.name), none),
+  ]);
+  // 上手名單是「人」：夫妻拆開，只留有打到字的那一位（讀音比對來的照留）。
+  const ups = [...plat, ...diam, ...amg].flatMap((x) => {
+    const ps = parts(x);
+    const hit = ps.filter((p) => norm(p).includes(nq));
+    return hit.length ? hit : ps;
+  });
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const n of [...friends, ...sharers, ...ups, ...profs]) {
+    const name = n.trim();
+    if (!name || SKIP.has(name) || name.length > 50) continue;
+    const k = nameKey(name);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(name);
+  }
+  // 名字裡有打到的字排前面（讀音、錯字比對來的排後面）。
+  return [...out.filter((x) => norm(x).includes(nq)), ...out.filter((x) => !norm(x).includes(nq))].slice(0, 50);
+}
