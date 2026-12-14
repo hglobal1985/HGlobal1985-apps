@@ -73,7 +73,7 @@ test("Email 通知：依設定寄給學員與總部，關閉者不寄；沒綁�
   // 關閉 Email → 不再寄
   await call("PUT", "/me/notification-settings", { token: outsider, body: { notifyEmail: false } });
   const n = sent.length;
-  await call("POST", `/orders/${o.id}/events`, { token: admin, body: { message: "測試留言" } });
+  await call("POST", `/orders/${o.id}/events`, { token: admin, body: { note: "測試備註" } });
   assert.equal(sent.length, n);
 });
 
@@ -100,6 +100,6 @@ test("信箱不保存：寄信時才向中央查；沒有服務金鑰或中央�
   // 中央金鑰錯誤 → 不寄
   const n = sent.length;
   env.CENTRAL_SERVICE_SECRET = "wrong";
-  await call("POST", `/orders/x/events`, { token: admin, body: { message: "x" } });
+  await call("POST", `/orders/x/events`, { token: admin, body: { note: "x" } });
   assert.equal(sent.length, n);
 });

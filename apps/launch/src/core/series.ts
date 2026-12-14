@@ -365,6 +365,8 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   const now = iso();
   const actor = { sub: s.sub, name: s.name, title: titleOf(s, await dutyOf(ctx, s)) };
   const by = `${actor.title ? `${actor.title} ` : ""}${actor.name}`;
+  // 通知點了直接到課程頁（報名明細頁已永久移除，杜杜龍 2026-12-14）。
+  const courseLink = `/course/${(await ctx.db.prepare("SELECT course_id FROM order_items WHERE order_id = ? LIMIT 1").bind(id).first<{ course_id: string }>())?.course_id ?? ""}`;
   const statements: D1PreparedStatement[] = [];
   const guard = action === "revoke" ? "status = 'opened'" : "status = 'pending'";
   if (action === "paid" || action === "vip") {
@@ -379,7 +381,7 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
       ctx.db
         .prepare("INSERT OR IGNORE INTO enrollments (member_sub, course_id, source_order_id) SELECT o.member_sub, i.course_id, o.id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = ? AND o.status = 'opened'")
         .bind(id),
-      notify(ctx.db, { sub: order.member_sub }, "order", "報名審核通過，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", "報名審核通過，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, courseLink),
     );
   } else if (action === "reject" || action === "revoke") {
     statements.push(
@@ -387,12 +389,12 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
         .prepare(`UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ?${action === "revoke" ? ", revoked_at = ?" : ""} WHERE id = ? AND ${guard}`)
         .bind(reasonText, s.sub, now, ...(action === "revoke" ? [now] : []), id),
       ...(action === "revoke" ? [ctx.db.prepare("DELETE FROM enrollments WHERE source_order_id = ?").bind(id)] : []),
-      notify(ctx.db, { sub: order.member_sub }, "order", action === "revoke" ? "課程開通已撤銷" : "報名已退回", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", action === "revoke" ? "課程開通已撤銷" : "報名已退回", `原因：${reasonText}\n審核人員：${by}`, courseLink),
     );
   } else {
     statements.push(
       ctx.db.prepare(`UPDATE orders SET deferred = 1, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ? WHERE id = ? AND ${guard}`).bind(reasonText, s.sub, now, id),
-      notify(ctx.db, { sub: order.member_sub }, "order", "報名延後審核", `原因：${reasonText}\n審核人員：${by}`, `/orders/${id}`),
+      notify(ctx.db, { sub: order.member_sub }, "order", "報名延後審核", `原因：${reasonText}\n審核人員：${by}`, courseLink),
     );
   }
   statements.push(event(ctx.db, id, actor, action, { reason: code, message, note }), audit(ctx.db, s.sub, `order.${action}`, "order", id, code ?? ""));
@@ -401,23 +403,18 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   return orderDetail(ctx, id);
 }
 
-/** 留言（雙方可見，通知對方）或私人備註（只有審核人員可見）。 */
+/** 私人備註（只有審核人員可見）；留言功能已永久移除（杜杜龍 2026-12-14）。 */
 export async function addOrderEvent(ctx: Ctx, id: string, body: Record<string, unknown>): Promise<Order> {
   const s = requireMember(ctx);
   const order = await ctx.db.prepare("SELECT member_sub FROM orders WHERE id = ?").bind(id).first<{ member_sub: string }>();
   const reviewer = !!order && order.member_sub !== s.sub && (await canReviewOrder(ctx, s, id));
   if (!order || (order.member_sub !== s.sub && !reviewer)) return fail(404, "not_found", "找不到這筆報名");
-  const message = text(body.message, 500) ?? "";
-  const note = reviewer ? (text(body.note, 500) ?? "") : "";
-  if (!message && !note) fail(400, "empty", "請輸入內容");
-  const actor = { sub: s.sub, name: s.name, title: reviewer ? titleOf(s, await dutyOf(ctx, s)) : "學員" };
-  const statements = [event(ctx.db, id, actor, message ? "message" : "note", { message, note })];
-  if (message && reviewer) statements.push(notify(ctx.db, { sub: order.member_sub }, "order_msg", "報名有新留言", `${actor.title} ${actor.name}：${message}`, `/orders/${id}`));
-  if (message && !reviewer) {
-    // 學員留言：通知處理過這筆報名的審核人員；還沒有人處理時，審核人員會在審核清單看到。
-    const { results } = await ctx.db.prepare("SELECT DISTINCT actor_sub FROM order_events WHERE order_id = ? AND actor_sub <> ? AND action <> 'submit'").bind(id, s.sub).all<{ actor_sub: string }>();
-    for (const r of results) statements.push(notify(ctx.db, { sub: r.actor_sub }, "order_msg", "學員在報名紀錄留言", `${s.name}：${message}`, `/admin/orders/${id}`));
-  }
+  // 報名留言功能已永久移除（杜杜龍 2026-12-14）：只收審核人員的私人備註，不再收留言、不再發「報名有新留言」通知。
+  if (!reviewer) fail(403, "forbidden", "報名留言功能已關閉");
+  const note = text(body.note, 500) ?? "";
+  if (!note) fail(400, "empty", "請輸入私人備註");
+  const actor = { sub: s.sub, name: s.name, title: titleOf(s, await dutyOf(ctx, s)) };
+  const statements = [event(ctx.db, id, actor, "note", { message: "", note })];
   await ctx.db.batch(statements);
   return orderDetail(ctx, id);
 }

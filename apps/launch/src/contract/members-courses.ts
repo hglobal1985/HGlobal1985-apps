@@ -198,7 +198,7 @@ export type CourseSummary = {
   isPublic: boolean;
   /** 誰可以瀏覽（杜杜龍 2026-11-17）。 */
   viewScope: ViewScope;
-  /** 這位會員審核中的報名編號（沒有為 null）；點「付款審核中」直接進完整的報名明細與訊息頁。 */
+  /** 這位會員審核中的報名編號（沒有為 null）；點「報名審核中」彈出上拉選單（課程原價、審核窗口人員；報名明細頁已永久移除，杜杜龍 2026-12-14）。 */
   pendingOrderId: string | null;
   /** 費用尚未公布：顯示「費用尚未公布」、暫不開放報名。 */
   priceTba: boolean;

@@ -7,11 +7,10 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Card, NoticeBox, Section } from "@/ui";
 
-/** 操作紀錄（誰、何時、做了什麼）與留言。reviewer＝審核人員視角（可寫私人備註）。 */
+/** 操作紀錄（誰、何時、做了什麼）。報名留言功能已永久移除（杜杜龍 2026-12-14）：審核人員只能寫私人備註；舊的留言照樣列出。 */
 export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: boolean }) {
   const { c } = useTheme();
   const { invalidate } = useSession();
-  const [message, setMessage] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,8 +18,7 @@ export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: bo
     setBusy(true);
     setError(null);
     try {
-      await api("POST", `/orders/${order.id}/events`, { message, note });
-      setMessage("");
+      await api("POST", `/orders/${order.id}/events`, { note });
       setNote("");
       invalidate();
     } catch (e) {
@@ -44,7 +42,7 @@ export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: bo
     />
   );
   return (
-    <Section title="處理紀錄與留言">
+    <Section title="處理紀錄">
       <Card>
         {items.map((it) =>
           (
@@ -74,14 +72,15 @@ export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: bo
           ),
         )}
       </Card>
+      {reviewer ? (
       <Card>
-        {input(message, setMessage, reviewer ? "留言給學員（對方會收到通知）" : "留言給審核人員")}
-        {reviewer ? input(note, setNote, "私人備註（只有審核人員看得到）") : null}
+        {input(note, setNote, "私人備註（只有審核人員看得到）")}
         {error ? <NoticeBox tone="danger" text={error} /> : null}
         <View style={{ flexDirection: "row" }}>
-          <Button label="送出" icon="send-outline" loading={busy} disabled={!message.trim() && !note.trim()} onPress={send} />
+          <Button label="送出" icon="send-outline" loading={busy} disabled={!note.trim()} onPress={send} />
         </View>
       </Card>
+      ) : null}
     </Section>
   );
 }

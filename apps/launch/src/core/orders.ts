@@ -334,7 +334,7 @@ export async function rosterRemove(ctx: Ctx, courseId: string, orderId: string):
     ctx.db.prepare("UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = '審核人員移除報名資格', reviewed_by_sub = ?, reviewed_at = ?, revoked_at = ? WHERE id = ?").bind(a.s.sub, now, now, orderId),
     ctx.db.prepare("DELETE FROM enrollments WHERE source_order_id = ?").bind(orderId),
     event(ctx.db, orderId, { sub: a.s.sub, name: a.s.name, title: titleOf(a.s, await dutyOf(ctx, a.s)) }, "revoke", { reason: null, message: "由報名名單移除資格", note: "" }),
-    notify(ctx.db, { sub: row.member_sub }, "order", "報名資格已被移除", `課程：${title}`, `/orders/${orderId}`),
+    notify(ctx.db, { sub: row.member_sub }, "order", "報名資格已被移除", `課程：${title}`, `/course/${courseId}`),
     audit(ctx.db, a.s.sub, "roster.remove", "order", orderId, courseId),
   ]);
   return { ok: true };
