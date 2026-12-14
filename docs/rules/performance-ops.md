@@ -151,3 +151,8 @@
   - 網址：`GET /feature-flags`（任何人，回自己開著的功能）、`GET /admin/feature-flags`、`PUT /admin/feature-flags/:key {mode}`（只有超級管理員，稽核 `feature.flag`）、`GET /admin/preview-info`。
 - **什麼時候用哪一個**（見 CLAUDE.md「預覽版優先」）：畫面與功能設計的修改 → 先上預覽版給杜杜龍看；杜杜龍說可以 → 合併、正式部署。改動大、想上線後先自己用幾天 → 正式上線但用功能開關先「只有我」。
 - 預覽版修改紀錄太長（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡捲動（`preview-banner.tsx`）。
+
+## 不可用「捷徑」的套件資料夾部署（杜杜龍 2026-12-15）
+- 2026-12-15 從另開的工作區（git worktree）部署時，`node_modules` 用捷徑指回原本的資料夾：網頁打包照樣成功，但頁面清單是空的，正式站整站空白（「No routes found」）約 25 分鐘，重新從真正的套件資料夾部署後恢復。
+- 現在 `apps/launch/scripts/build-steps.mjs` 打包前會檢查根目錄與 `apps/mobile` 的 `node_modules`，是捷徑就停下不部署（正式與預覽版共用）。另開工作區要部署時，直接 `npm install` 或用 `cp -al` 複製套件資料夾。
+- 部署完一定要用手機寬度的瀏覽器打開首頁確認畫面有出來（不能只看版本網址）。
