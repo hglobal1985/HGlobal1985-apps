@@ -56,7 +56,8 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
 }
 /** 會員身份（杜杜龍 2026-12-14 三選一）。 */
 export type Identity = "amway" | "newcomer" | "non";
-const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "安麗新朋友", non: "非安麗會員" };
+// 身份名稱（杜杜龍 2026-12-14 改名：安麗會員→安麗事業經營者、安麗新朋友→安麗會員消費者；程式代號 amway／newcomer 不變）。
+const ID_LABEL: Record<Identity, string> = { amway: "安麗事業經營者", newcomer: "安麗會員消費者", non: "非安麗會員" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
 export type MissKey = MemberKey | "ref" | "refDetail";
 
@@ -792,7 +793,7 @@ export function MemberFields({
   const showNc = !!newcomer && !amway?.nonAmway;
   const nonAmwayBox = (
     <View style={stack ? { gap: space.sm } : { gap: 0, alignSelf: "center" }}>
-      {showNc ? checkBox("安麗新朋友", !!newcomer?.on, newcomer?.onToggle) : null}
+      {showNc ? checkBox(ID_LABEL.newcomer, !!newcomer?.on, newcomer?.onToggle) : null}
       {checkBox(nonAmwayLabel, !!amway?.nonAmway, amway?.onToggle)}
     </View>
   );
