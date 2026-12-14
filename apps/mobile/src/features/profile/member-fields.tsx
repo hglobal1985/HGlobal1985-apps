@@ -750,8 +750,9 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  // 加入年份選單（杜杜龍 2026-12-12 取消 2026-12-10「不列最近 12 年」）：從今年開始往前到 1900 年，今年也可以選（新加入的會員）。
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, j) => ({ key: String(thisYear - j), label: j ? `${thisYear - j}年（等級${j}）` : `${thisYear}年（今年）` }))];
+  // 加入年份選單（杜杜龍 2026-12-12 取消 2026-12-10「不列最近 12 年」）：從今年開始往前到 1959 年（安麗創立那一年，杜杜龍 2026-12-14），今年也可以選（新加入的會員）。
+  const AMWAY_FOUNDED = 1959;
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - AMWAY_FOUNDED + 1 }, (_, j) => ({ key: String(thisYear - j), label: j ? `${thisYear - j}年（等級${j}）` : `${thisYear}年（今年）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
