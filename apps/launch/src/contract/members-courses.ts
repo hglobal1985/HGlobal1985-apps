@@ -32,6 +32,8 @@ export type Member = {
   legalName?: string | null;
   /** 會員中心資料還有哪些空白（例如「Email」「Amway 會員資料」）；空陣列表示完整。 */
   profileMissing?: string[];
+  /** 選過身份三選一了沒（杜杜龍 2026-12-14：所有會員都要重選一次；false＝打開面板先選身份）。 */
+  identityConfirmed?: boolean;
   /** 資料不完整時一併帶回的「完善資料」視窗內容（即時取自會員中心，不保存）。 */
   profileForm?: ProfileForm;
   /** 職務名稱（中央職務＋本 App 的窗口身分），顯示用。 */

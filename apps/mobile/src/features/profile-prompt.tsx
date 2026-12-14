@@ -181,6 +181,9 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [tick, setTick] = useState(true);
   // 「安麗新朋友」勾選（串接指令 2026-12-14.1）：以中央 amway_newcomer 為準；按儲存才寫回。
   const [ncTick, setNcTick] = useState(false);
+  // 身份三選一必選（杜杜龍 2026-12-14）：伺服器說這位會員還沒選過（大改版前的舊會員也是）→ 打開先選身份，選了才能儲存；已填過的欄位照常帶入。
+  const needIdentity = member?.identityConfirmed === false;
+  const [picked, setPicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -329,6 +332,10 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 不填寫也可以直接關閉（杜杜龍 2026-12-03 改：取消「有勾選就關不掉」；沒填完下次進來仍會自動彈出提醒）。
   const tryClose = onClose;
   const save = async () => {
+    if (needIdentity && !picked) {
+      setMsg({ ok: false, text: "請先選擇你的身份" });
+      return;
+    }
     if (amway && datePartial(vals.join_date)) {
       setShowBad(true);
       setMsg({ ok: false, text: "加入日期的年、月、日要選齊（不想填就三個都不選）" });
@@ -352,7 +359,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
@@ -403,8 +410,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     // 身份三選一（杜杜龍 2026-12-14）：還沒存過真實姓名的新會員一打開先選身份；之後用姓名列右邊的「重選身份」改。
     identity: data
       ? {
-          ask: !data.legalName.trim() && !data.newcomer?.on,
-          onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setShowBad(false); setMsg(null); },
+          ask: needIdentity ? !picked : !data.legalName.trim() && !data.newcomer?.on,
+          onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setPicked(true); setShowBad(false); setMsg(null); },
         }
       : undefined,
     // 安麗新朋友（串接指令 2026-12-14.1，C 款）：中央有定義才顯示。

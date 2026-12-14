@@ -95,7 +95,6 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
         <Text numberOfLines={1} style={[styles.lbl, { color: c.textMuted, flexShrink: 1 }]}>
           {label}
         </Text>
-        {tag && !corner ? tagPill : null}
         {corner ? <View style={{ marginLeft: "auto" }}>{corner}</View> : null}
       </View>
       <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>
@@ -103,8 +102,8 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
       </View>
       {foot}
       {float}
-      {/* 欄名那一列有「不知道」勾選時（一列三格很窄），審核標籤（通過／審核中）改成貼在外框上緣右邊的小膠囊，不擠內容。 */}
-      {tag && corner ? <View pointerEvents="none" style={[styles.tagOnEdge, { backgroundColor: c.surface }]}>{tagPill}</View> : null}
+      {/* 審核標籤（通過／審核中）一律貼在外框上緣、欄名的正上方（杜杜龍 2026-12-14），不擠欄名那一列。 */}
+      {tag ? <View pointerEvents="none" style={[styles.tagOnEdge, { backgroundColor: c.surface }]}>{tagPill}</View> : null}
     </>
   );
   const st = [
@@ -1095,7 +1094,7 @@ const styles = StyleSheet.create({
   box: { height: BOX_H, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 10, paddingTop: 5 },
   lblRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 15, flexShrink: 0 },
   lbl: { fontSize: 12, lineHeight: 15 },
-  tagOnEdge: { position: "absolute", top: -9, right: 8, borderRadius: 999 },
+  tagOnEdge: { position: "absolute", top: -9, left: 7, borderRadius: 999 },
   tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, flexShrink: 0 },
   boxBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
   input: { flex: 1, minWidth: 0, paddingVertical: 0, height: 30 },

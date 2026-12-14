@@ -41,6 +41,11 @@ test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會�
   amwayDown = true;
   assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
   amwayDown = false;
+  // 身份三選一（杜杜龍 2026-12-14）：還沒選過身份的會員（舊會員也一樣）一定提醒；選過（identity_at 有值）才不提醒。
+  assert.deepEqual((await me()).profileMissing ?? [], ["身份"]);
+  assert.equal((await me()).identityConfirmed, false);
+  await env.DB.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now')) ON CONFLICT(sub) DO UPDATE SET identity_at = datetime('now')").bind("m_new").run();
+  assert.equal((await me()).identityConfirmed, true);
   // ② 恢復後（不用等快取過期）：沒勾 Amway ＝非會員，本名有填就不提醒（杜杜龍 2026-12-03）；勾了但欄位沒填完才提醒
   assert.deepEqual((await me()).profileMissing ?? [], []);
   amway = { enabled: true, fields: { education_system: { value: "寰宇" } } };
@@ -108,6 +113,7 @@ test("會員編號：customized 為 false 時畫面留空；編號欄已移除�
     return Promise.resolve(new Response("{}", { status: 404 }));
   });
   const env: Env = { DB: createTestDb() };
+  await env.DB.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now'))").bind("m_n").run(); // 已選過身份
   const auth = { headers: { authorization: `Bearer ${token("m_n")}` } };
   const me = async (qs = "") => ((await (await handleApi(new Request(`https://learn.test/api/v2/me${qs}`, auth), env)).json()) as { member: Member }).member;
   const view = async () => (await (await handleApi(new Request("https://learn.test/api/v2/me/central-profile", auth), env)).json()) as { memberNumber: string };
