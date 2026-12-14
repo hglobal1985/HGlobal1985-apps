@@ -74,9 +74,8 @@ test("審核群組：依中心通知窗口與會長；只能審核自己中心�
   const last = mine.events!.at(-1)!;
   assert.deepEqual([last.actorName, last.actorTitle, last.reason, last.message, last.note], ["測試窗口", "收費窗口", "款項金額不正確", "請補差額", undefined]);
   assert.deepEqual((await call<Order[]>("GET", "/admin/orders?status=deferred", { token: desk })).data.map((o) => o.id), [o1.id]);
-  // 留言：學員 → 通知處理過的窗口；窗口私人備註不通知學員、學員看不到
-  await call("POST", `/orders/${o1.id}/events`, { token: taipei, body: { message: "已補繳" } });
-  assert.ok(titles((await call<Notice[]>("GET", "/notifications", { token: desk })).data).includes("學員在報名紀錄留言"));
+  // 報名留言功能已永久移除（杜杜龍 2026-12-14）：學員不能留言；窗口私人備註不通知學員、學員看不到
+  assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taipei, body: { message: "已補繳" } })).status, 403);
   await call("POST", `/orders/${o1.id}/events`, { token: desk, body: { note: "已收現金" } });
   assert.equal((await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data.events!.some((e) => e.action === "note"), false);
   assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taichung, body: { message: "x" } })).status, 404);

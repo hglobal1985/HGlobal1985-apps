@@ -161,7 +161,6 @@ function AppStack() {
             <Stack.Screen name="admin/me-buttons" options={{ title: "「我」頁按鈕順序" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
-            <Stack.Screen name="orders/[id]" options={{ title: "報名明細" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />
             <Stack.Screen name="settings/notifications" options={{ title: "通知設定" }} />

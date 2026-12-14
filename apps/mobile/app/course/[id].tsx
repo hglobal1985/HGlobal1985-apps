@@ -1,5 +1,6 @@
 import { UploadSheet } from "@/features/uploads/add-fab";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { PendingSheet } from "@/features/orders/pending-sheet";
 import { showUrlAlias } from "@/lib/url-alias";
 import { blockOfLesson, useScrollToMark } from "@/features/courses/share-mark";
 import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
@@ -164,6 +165,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     if (!pendingOps.current) setOpt(null);
   }, [data]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingOpen, setPendingOpen] = useState(false); // 「報名審核中」上拉選單（杜杜龍 2026-12-14 取代報名明細頁）
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   // 原地編輯：有權限的人在工具列按「編輯」進入（杜杜龍 2026-12-13 移除「預覽」模式：展示頁和編輯頁同一套版面，編輯只多功能按鈕）。
   const manages = profile.features.adminEdit && !!(course?.can?.edit || course?.can?.remove || course?.can?.restore);
@@ -393,9 +395,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     <View style={styles.pending}>
       <View style={{ flex: 1 }}>
         {/* 審核中＝紅色細框；「（點擊查看）」放第二行小字，按鈕高度不變；右邊「取消報名」用一般按鈕（杜杜龍 2026-12-12）。 */}
-        <Button variant="alertOutline" label="報名審核中" sub="（點擊查看）" icon="time-outline" onPress={() => router.push((orderId ? `/orders/${orderId}` : { pathname: "/learning", params: { tab: "orders" } }) as never)} fullWidth />
+        <Button variant="alertOutline" label="報名審核中" sub="（點擊查看）" icon="time-outline" onPress={() => setPendingOpen(true)} fullWidth />
       </View>
       <Button variant="secondary" label="取消報名" loading={busy === "cancel-course"} disabled={!!busy} onPress={() => cancel()} />
+      {pendingOpen ? <PendingSheet orderId={orderId ?? null} priceTwd={course.priceTwd ?? 0} reviewDesk={course.reviewDesk} onClose={() => setPendingOpen(false)} /> : null}
     </View>
     );
   };

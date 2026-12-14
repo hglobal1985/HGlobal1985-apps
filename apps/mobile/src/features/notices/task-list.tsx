@@ -90,7 +90,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
                   免費報名
                 </AppText>
                 {o.deferred && o.rejectReason ? <AppText tone="danger">原因：{o.rejectReason}</AppText> : null}
-                <Button label="查看報名進度" onPress={() => router.push(noticeTarget(`/orders/${o.id}`) as Href)} fullWidth />
+                <Button label="查看課程" onPress={() => router.push(noticeTarget(`/course/${o.items[0]?.courseId ?? ""}`) as Href)} fullWidth />{/* 報名明細頁已永久移除（杜杜龍 2026-12-14），改到課程頁看審核狀態 */}
               </Card>
             );
           })}
