@@ -50,16 +50,8 @@ export function ribbonsFor(course: CourseSummary, member: Member | null, cfg: Ui
   let left: RibbonSpec | null = null;
   // 素材（清單類別）完全不使用緞帶：沒有「限時免費」、學習中、已完成、日期倒數等任何緞帶（杜杜龍 2026-11-17）。
   if (course.isList) return { left: null, right: null };
-  if (!member) left = course.isPublic ? spec(cfg, "public_free") : null;
-  else if (course.enrollment === "opened") left = spec(cfg, completed ? "completed" : "learning");
-  else if (course.enrollment === "pending") left = spec(cfg, "pending");
-  else if (!course.eligible) left = spec(cfg, "ineligible");
-  // 公開免費的課程（登入後也一樣）顯示「公開免費」緞帶（杜杜龍 2026-11-17：改名「限時免費」後登入的人什麼緞帶都看不到，才發現登入後被省略了）；
-  // 設定免費且符合資格（watchFree）的課程不用報名，不顯示。
-  else if (course.isPublic) left = spec(cfg, "public_free");
-  else if (course.watchFree) left = null;
-  else if (course.priceTba) left = spec(cfg, "price_tba");
-  else left = spec(cfg, "can_register");
+  // 左上角只剩「已聽完」（杜杜龍 2026-12-15：其餘免費公開、學習中、報名審核中、可以報名、獎銜不符、費用尚未公布全部刪除）。
+  if (member && course.enrollment === "opened" && completed) left = spec(cfg, "completed");
   const ds = dateState(course);
   const n = daysUntil(course);
   const right = ds === "upcoming" && n != null ? spec(cfg, "countdown", n) : ds === "running" ? spec(cfg, "in_progress") : ds === "ended" ? spec(cfg, "ended") : null;
