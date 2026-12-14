@@ -43,6 +43,10 @@ export function toAssistMember(o: Record<string, unknown>): AssistMember | null 
     jobTitle: Array.isArray(jt) ? jt.filter((x): x is string => typeof x === "string" && !!x) : typeof jt === "string" && jt ? [jt] : [],
     roles: roleLabels(o.roles),
     awardSyncedWith: str(o.award_synced_with) || null,
+    // 安麗新朋友、如何得知此 App？（串接指令 2026-12-14.1）：中央還沒回這些欄位時是 false／空白。
+    amwayNewcomer: o.amway_newcomer === true,
+    appReferral: str(o.app_referral),
+    appReferralDetail: str(o.app_referral_detail),
   };
 }
 

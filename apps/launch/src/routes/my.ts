@@ -775,13 +775,15 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown }>(ctx.req);
-      type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date"; value: string | null };
-      const keys = ["job_title", "legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date"] as const;
+      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown }>(ctx.req);
+      type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date" | "app_referral" | "app_referral_detail"; value: string | null };
+      const keys = ["job_title", "legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date", "app_referral", "app_referral_detail"] as const;
+      // 安麗新朋友勾勾（串接指令 2026-12-14.1）：setNewcomer true／false，寫中央 amway_newcomer（布林）。
+      const setNewcomer = typeof body.setNewcomer === "boolean" ? body.setNewcomer : null;
       // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
       const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
-      const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null ? [] : [{ key: body.key, value: body.value }];
-      if ((!raw.length && setAmway === null) || raw.length > 10) return fail(400, "invalid_request", "沒有要儲存的內容");
+      const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null || setNewcomer !== null ? [] : [{ key: body.key, value: body.value }];
+      if ((!raw.length && setAmway === null && setNewcomer === null) || raw.length > 14) return fail(400, "invalid_request", "沒有要儲存的內容");
       const changes: Change[] = [];
       for (const r of raw as { key?: unknown; value?: unknown }[]) {
         const key = keys.find((k) => k === r?.key);
@@ -791,6 +793,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (key === "contact_email" && v && !validEmail(v.toLowerCase())) return fail(400, "invalid_email", "Email 格式不正確");
         // 加入日期（串接指令 2026-12-07.3）：年、月、日要選齊（"YYYY-MM-DD"），全空＝清空；是不是未來、存不存在的日期由中央把關（422 原文回畫面）。
         if (key === "join_date" && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return fail(400, "invalid_date", "加入日期的年、月、日要選齊");
+        if (key === "app_referral" && v && !/^[a-z_]{1,30}$/.test(v)) return fail(400, "invalid_value", "「如何得知此 App？」的選項不正確");
         changes.push({ key, value: v === "" ? null : key === "contact_email" ? v!.toLowerCase() : v });
       }
       // 資料正本在會員中心：直接寫過去（不保存、不寫日誌）。獎銜以外的欄位同時送出，最後再送獎銜（中央 2026-11-23.1 起獎銜不再被系統、中心卡住，順序只是習慣）。
@@ -801,6 +804,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (setAmway !== null) {
         const msg = await centralSetAmway(s.token, setAmway);
         if (msg) errors.push(msg);
+      }
+      if (setNewcomer !== null && !errors.length) {
+        const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);
+        if (!r.ok) errors.push(r.message);
       }
       const pendingKeys: Change[] = [];
       const write = async (c: Change) => {
@@ -830,7 +837,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
         }
       };
       if (!errors.length) {
-        await Promise.all(changes.filter((c) => c.key !== "rank").map(write));
+        // 補充說明（app_referral_detail）要等「如何得知此 App？」存好才送（中央規則：先存 app_referral）。
+        await Promise.all(changes.filter((c) => c.key !== "rank" && c.key !== "app_referral_detail").map(write));
+        const detail = changes.find((c) => c.key === "app_referral_detail");
+        if (detail) await write(detail);
         const rank = changes.find((c) => c.key === "rank");
         if (rank) await write(rank);
       }
@@ -903,7 +913,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return [];
       const pool = ctx.url.searchParams.get("pool");
-      if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group") return fail(400, "invalid_pool", "不支援這個詞庫");
+      if (pool !== "education_system" && pool !== "education_center" && pool !== "job_title" && pool !== "upline_platinum" && pool !== "upline_diamond" && pool !== "after_meeting_group" && pool !== "app_referral_friend" && pool !== "app_referral_line_group") return fail(400, "invalid_pool", "不支援這個詞庫");
       const q = ctx.url.searchParams.get("q") ?? "";
       // 聰明關聯詞（杜杜龍 2026-12-13，core/upline-hints.ts）：
       // 上手鑽石＋plat、還沒打字＝只回「那位上手白金會員自己填的上手鑽石」（不是會員就空的）；

@@ -199,13 +199,19 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       const s = central(ctx);
       const body = await readJson<Record<string, unknown>>(ctx.req);
       const out: Record<string, unknown> = {};
-      for (const k of ["rank", "education_system", "education_center", "upline_platinum", "upline_diamond", "after_meeting_group"]) {
+      for (const k of ["rank", "education_system", "education_center", "upline_platinum", "upline_diamond", "after_meeting_group", "app_referral", "app_referral_detail"]) {
         if (!(k in body)) continue;
         const v = body[k];
         if (v !== null && typeof v !== "string") return fail(422, "invalid_field", "欄位格式不正確");
         if (typeof v === "string" && [...v.trim()].length > 50) return fail(422, "invalid_field", "內容最多 50 個字");
         out[k] = v === null || !(v as string).trim() ? null : (v as string).trim();
       }
+      // 安麗新朋友（布林，串接指令 2026-12-14.1）；app_referral 是選項代碼。
+      if ("amway_newcomer" in body) {
+        if (typeof body.amway_newcomer !== "boolean") return fail(422, "invalid_field", "欄位格式不正確");
+        out.amway_newcomer = body.amway_newcomer;
+      }
+      if (typeof out.app_referral === "string" && !/^[a-z_]{1,30}$/.test(out.app_referral)) return fail(422, "invalid_field", "「如何得知此 App？」的選項不正確");
       if ("job_title" in body) {
         const v = body.job_title;
         const list = v === null ? [] : typeof v === "string" ? [v] : Array.isArray(v) ? v : null;
