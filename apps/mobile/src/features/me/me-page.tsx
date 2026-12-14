@@ -1,4 +1,4 @@
-import { FOUNDER_TITLE, FounderPill } from "@/features/member-header";
+import { FOUNDER_TITLE } from "@/features/member-header";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { ViewAsButton } from "@/features/view-as/view-as";
 import { isSuperAdmin } from "@/lib/roles";
@@ -102,8 +102,7 @@ export function MePage() {
       <View style={styles.head}>
         <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
         <View style={styles.pills}>
-          {/* 「寰宇創辦人」：金黃色膠囊排最前面（杜杜龍 2026-12-12）。 */}
-          {member.titles.includes(FOUNDER_TITLE) ? <FounderPill /> : null}
+          {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
           {member.titles.some((t) => t !== FOUNDER_TITLE) ? member.titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : member.titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
           {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
           {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
