@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCoupleKnown, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./library.ts";
 import { ranks } from "./base.ts";
@@ -293,6 +293,29 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
   };
   for (const r of own!.results as { id: string; name_key: string; sharer_name: string; photo_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.id}`, key: r.photo_key, v: r.art_version, at: r.updated_at });
   for (const r of audio!.results as { id: string; sharer: string; photo_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.photo_key, v: r.art_version, at: r.at });
+  return out;
+}
+
+/**
+ * 相簿「人物封面照」的寰宇／非寰宇分類（杜杜龍 2026-12-15）：回傳「確定不是寰宇」的人（名字鍵）。
+ * 規則（中心只有寰宇系統才能選，非寰宇的中心一律是「無」）：
+ * - 已綁定會員：會員中心的教育中心是「無」＝非寰宇。
+ * - 沒綁定的上台者：人名簿基本資料勾「非安麗會員」或中心是「無」＝非寰宇。
+ * - 中心空白、「不知道」或讀不到＝還不能確定，照常列在人物封面照（不藏起來）。
+ */
+export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!people.size) return out;
+  const isNone = (v: string) => v.trim() === "無" || v.trim().toLowerCase() === "none";
+  const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>().catch(() => ({ results: [] as { name_key: string; member_sub: string }[] }))).results.filter((r) => people.has(r.name_key));
+  const linked = new Map(links.map((r) => [r.name_key, r.member_sub] as const));
+  const unlinked = [...people].filter(([k]) => !linked.has(k)).map(([, p]) => p.name);
+  const [centers, defs] = await Promise.all([
+    linked.size ? lookupCenterLabels(env.CENTRAL_SERVICE_SECRET, [...linked.values()]).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    unlinked.length ? sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : Promise.resolve(new Map<string, SharerPerson>()),
+  ]);
+  for (const [k, sub] of linked) if (isNone(centers.get(sub) ?? "")) out.add(k);
+  for (const [k, d] of defs) if (d.nonAmway || isNone(d.center)) out.add(k);
   return out;
 }
 

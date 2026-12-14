@@ -209,3 +209,11 @@
 - **「上傳檔案」新增教材：所有檔案類型都可以，包含影片（杜杜龍 2026-12-12，取代 2026-11-18「不可上傳影片、只收圖片與文件」）**：新增教材面板的「上傳檔案」（`file-upload-module.web.tsx`，選檔視窗不再限制格式）與「從我的 Google 雲端硬碟選擇」都收任何格式。後端 `files.ts` 的 `classifyAnyFile`：認得的照原分類（圖片照樣壓縮、音檔照樣走線上播放的音檔教材），影片與其他格式當「檔案」（type `file`、影片存正確的 video/* 類型，zip＝`zip`）。**用這裡上傳的影片，學員點了是跳出下載儲存（一次性下載連結帶 `content-disposition: attachment`），不會在播放器裡播放**；要線上播放仍用 YouTube／Mux。單檔大小上限照「儲存空間管理」的設定（`fileMaxMb`），超過提示改貼雲端連結。教材「附件」的上傳（`extras-file`）沒有改，仍不收影片。
 - **一般會員點「認識他」頁首頭像＝直接看那張原始大圖（杜杜龍 2026-12-13）**：`MemberHeader` 的 `onAvatarPress(photo)` 會帶點下那一刻輪播顯示的那張（`RotatingPhoto`／`PersonAvatar` 的 `onShow`）；`GET /people` 回 `albumPhotoOf`（人物照網址 → 相簿「人物封面照」原始照片編號，`personPhotoAlbumIds`）。`people.tsx` 記下相簿位置（mode photo）並 `setAlbumDirect("photo:編號")` 後開 `/finder`；看圖按 ✕／返回＝回到原本的「認識他」頁（`lightbox.tsx` 的 `directPhoto`），不會退到資料夾。對不到原始照片（例如會員頭像）照舊彈出大頭照小視窗。超級管理員點頭像仍是大頭照管理面板。
 - **縮圖上的檔案大小不可出現「…」，MB 一定完整（杜杜龍 2026-12-13）**：`ThumbDuration`（`apps/mobile/src/ui/thumb-duration.tsx`）用較保守的字寬估算算字級；檔案大小（`sizeText`，例如「23.4MB」）在可用寬度下字級會小於 10 時，自動改成整數「23MB」（最小 1MB），單位 MB 永遠完整顯示。影片長度照舊。
+
+## 人物封面照只列寰宇的人、「非寰宇」子資料夾（杜杜龍 2026-12-15）
+- 相簿「人物封面照」只列寰宇的上台者與會員；**確定不是寰宇**的人放進子資料夾「**非寰宇**」，**只有超級管理員看得到**（其他人在清單、網址、打開資料夾都找不到）。資料夾卡片左上角有紅底白字的鎖頭標籤「超級管理員專屬」（`AlbumFolder.superOnly`，`lightbox-library.tsx` 的 `card`），數字是裡面的人數。
+- 判斷（`core/sharers.ts` 的 `nonHglobalPeople`）：中心只有寰宇系統才能選，非寰宇一律是「無」，所以——已綁定會員＝會員中心的教育中心是「無」；沒綁定的上台者＝人名簿基本資料勾「非安麗會員」或中心是「無」。**中心空白、「不知道」、讀不到＝還不能確定，照常列出**（不會因為會員中心暫時連不上就把人藏起來）。
+- 程式：`core/media.ts` 的 `albumsIndex`（`NON_HG_FOLDER_ID = "person-nonhg"`，放在 customs、parent `group:person`，本身沒有照片）。
+
+## 上台者的基本資料面板和會員一樣（杜杜龍 2026-12-15）
+- 超級管理員在人物頁打開非會員上台者的基本資料（`features/assist/sharer-defaults-edit.tsx`）：和會員面板同一個版面，最上面有「身份」列＋「重選身份」（安麗事業經營者／非安麗會員；人名簿沒有「安麗會員消費者」欄位，所以只有兩種）。**所有上台者預設身份＝安麗事業經營者**（沒勾非安麗會員就是它）。

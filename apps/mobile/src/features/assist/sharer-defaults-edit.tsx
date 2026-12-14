@@ -63,6 +63,8 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showS
       rankOptions={detail.rankOptions}
       showAmway={!nonAmway}
       amway={{ nonAmway, onToggle: () => setNonAmway((x) => !x) }}
+      // 上台者和會員一樣的基本資料版面（杜杜龍 2026-12-15）：最上面身份列＋重選身份；沒勾非安麗會員＝預設「安麗事業經營者」。
+      identity={{ ask: false, onPick: (id) => setNonAmway(id === "non") }}
       bad={bad && (MEMBER_KEYS as string[]).includes(bad) ? [bad as MemberKey] : []}
       after={<AliasesBox value={aliases} onChange={setAliases} bad={bad === "aliases"} />}
     />

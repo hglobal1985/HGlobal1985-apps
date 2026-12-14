@@ -14,13 +14,15 @@ import { imageSize } from "../image-size.ts";
 import { type Ctx, type Session, audit, eligibilityFor, fail, ranks, requireMember, requireSuperAdmin } from "./base.ts";
 import { lockStateOfKey, lockStatesOf, pubUrl, requireCourseArt, rightsOf } from "./course-admin.ts";
 import { assertCentralCenters } from "./library.ts";
-import { personAlbum } from "./sharers.ts";
+import { nonHglobalPeople, personAlbum } from "./sharers.ts";
 
 // ---------- 封面輪播與相簿的共用函式 ----------
 export type CoverRow = { owner_kind: string; center_key: string | null; owner_key: string; scope?: string; kind?: string; poster_key?: string | null };
 export const coverKindOf = (v: string | null): CoverMediaKind => (v === "series" || v === "course" ? v : "center");
 export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(Number(v) || 0)));
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
+/** 人物封面照裡「非寰宇」子資料夾的編號（不是真的自建相簿，裡面沒有照片，只放人物資料夾）。 */
+export const NON_HG_FOLDER_ID = "person-nonhg";
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
   // 彼此不相依的查詢全部同時送出（杜杜龍 2026-12-13 優化讀取速度：權限、獎銜、儲存櫃、網址路徑原本一個接一個，會員開相簿要 6 趟）。
@@ -76,9 +78,14 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     }
   }
   // 人物封面照（杜杜龍 2026-12-07）：每位分享者一個資料夾（正式人物照＋音檔教材封面）；只能看，不能在相簿上傳（請到「分享者與會員綁定」或教材的音檔封面修改）。
+  // 只列寰宇的上台者與會員（杜杜龍 2026-12-15）：確定不是寰宇的人放進「非寰宇」子資料夾，只有超級管理員看得到（其他人完全不列、也打不開）。
+  const nonHg = await nonHglobalPeople(ctx.db, ctx.env, people).catch(() => new Set<string>());
+  const nonHgFolders: AlbumFolder[] = [];
   for (const [k, p] of people) {
     const thumbs = p.photos.slice(0, 4).map((x) => pubUrl(x.key, x.v));
-    groups.person!.push({ id: `person:${k}`, kind: "person", key: k, title: p.name, groupId: "person", count: p.photos.length, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false });
+    const f: AlbumFolder = { id: `person:${k}`, kind: "person", key: k, title: p.name, groupId: "person", count: p.photos.length, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false };
+    if (nonHg.has(k)) nonHgFolders.push({ ...f, parent: NON_HG_FOLDER_ID });
+    else groups.person!.push(f);
   }
   // 中心課表：一個中心一個資料夾，只能看（課表的上傳／更換在中心頁「課表」與「設定 › 課表上傳進度」）。
   for (const r of scheds.results) {
@@ -109,6 +116,11 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   });
   // Line儲存櫃（杜杜龍 2026-12-11）：每位會員的儲存櫃是「Line儲存櫃」相簿底下的一個資料夾（名稱＝真實姓名；內容與權限在 core/locker.ts）。
   customs.push(...lockerFolders);
+  if (superAdmin && nonHgFolders.length) {
+    nonHgFolders.sort((a, b) => b.count - a.count);
+    const thumbs = nonHgFolders.flatMap((f) => f.thumbs.slice(0, 1)).slice(0, 4);
+    customs.push({ id: NON_HG_FOLDER_ID, kind: "album", key: NON_HG_FOLDER_ID, title: "非寰宇", groupId: "album", parent: "group:person", count: 0, thumb: thumbs[0] ?? null, thumbs, locked: false, canEdit: false, superOnly: true }, ...nonHgFolders);
+  }
   const customById = new Map(customs.map((c) => [c.id, c]));
   for (const c of customs) {
     // 往上找到第一個不是自建相簿的位置：上層資料夾鎖住＝這裡也鎖；上層資料夾已經不在（例如照片都刪光）＝改放到它的類別裡，不會找不到。
