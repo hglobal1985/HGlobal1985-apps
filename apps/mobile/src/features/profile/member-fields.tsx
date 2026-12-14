@@ -240,58 +240,79 @@ function SecTitle({ text, note }: { text: string; /** 標題右邊的橘色小�
  * （杜杜龍 2026-12-14 回報：原本蓋在第二排的輸入框在手機上被擋在下半段看不見），建議膠囊列接在這一列下面，其他方塊排在最後。
  * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
  */
+/** 還沒開放選的選項（杜杜龍 2026-12-14）：灰色不能選，按了顯示備註。 */
+const REF_SOON = new Set(["app_store", "play_store"]);
+const REF_SOON_NOTE = "準備中，敬請期待";
+/** 方塊裡的字：最多兩行，放不下自動縮小（最小 9）；量出寬度自己算（網頁不支援 adjustsFontSizeToFit）。 */
+function TileText({ text, color, bold }: { text: string; color: string; bold?: boolean }) {
+  const [w, setW] = useState(0);
+  const max = 13;
+  const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
+  const one = w ? Math.floor((w - 2) / units) : max;
+  const lines = one >= 11 ? 1 : 2;
+  const words = text.split(/\s+/);
+  const longest = words.length > 1 ? Math.max(...words.map((x) => [...x].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0))) : Math.ceil(units / 2 + 0.01);
+  const two = w ? Math.floor((w - 2) / Math.max(longest, Math.ceil(units / 2 + 0.01))) : max;
+  const size = Math.max(9, Math.min(max, lines === 1 ? one : two));
+  return (
+    <View style={{ alignSelf: "stretch", minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
+      <Text numberOfLines={lines} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={{ fontSize: size, lineHeight: Math.round(size * 1.2), fontWeight: bold ? "800" : "700", color, textAlign: "center" }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * 「我怎麼找到這個 App？」（單選）：五個方塊強制同一列（杜杜龍 2026-12-14），圖示在上、字最多兩行、放不下自動縮小。
+ * 選了一個，其他變超淡（還是可以按，按了就換選、補充說明清掉）。App Store、Play 商店先灰色不能選，按了顯示「準備中，敬請期待」。
+ * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：輸入框放在這一列正下方整列寬，建議膠囊列接在輸入框下面。
+ * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
+ */
 function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void }) {
   const { c } = useTheme();
   const [focus, setFocusRaw] = useState(false);
+  const [soon, setSoon] = useState<string | null>(null);
   const setFocus = (on: boolean) => (setFocusRaw(on), onFocusChange(on));
   const dw = r.detailWhen.find((d) => d.option === r.value);
   const pool = (dw?.suggest ?? "app_referral_friend") as "app_referral_friend";
   const q = sugNorm(r.detail);
   const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || sugNorm(x).includes(q)));
-  const picked = dw ? r.options.find((o) => o.value === r.value) : undefined;
-  const rest = picked ? r.options.filter((o) => o !== picked) : r.options;
-  const rows: (ReferralProps["options"][number] | null)[][] = [];
-  for (let i = 0; i < rest.length; i += 3) rows.push([0, 1, 2].map((j) => rest[i + j] ?? null));
   const warn = bad && !r.value;
   // 外面包等寬的格子（styles.slot）：選中的方塊框比較粗，不包的話寬度會跟著框粗細變。
   const tile = (o: ReferralProps["options"][number]) => {
     const on = o.value === r.value;
-    const faint = !!r.value && !on;
+    const off = REF_SOON.has(o.value) && !on;
+    const faint = off || (!!r.value && !on);
     return (
       <View key={o.value} style={styles.slot}>
         <Pressable
-          onPress={() => (Keyboard.dismiss(), on ? undefined : r.onChange({ referral: o.value, detail: "" }))}
+          onPress={() => (Keyboard.dismiss(), off ? setSoon(o.label) : (setSoon(null), on ? undefined : r.onChange({ referral: o.value, detail: "" })))}
           accessibilityRole="radio"
-          accessibilityState={{ checked: on }}
-          accessibilityLabel={o.label}
-          style={[styles.tile, { borderColor: on ? c.accent : warn ? c.warning : c.border, borderWidth: on || warn ? 2 : 1, backgroundColor: on ? c.accentSoft : warn ? c.warningSoft : c.surface, opacity: faint ? 0.28 : 1 }]}
+          accessibilityState={{ checked: on }} // 不能標 disabled：網頁版會整個不能按，就跳不出「準備中」提示
+          accessibilityLabel={off ? `${o.label}（${REF_SOON_NOTE}）` : o.label}
+          style={[styles.tile, { borderColor: on ? c.accent : warn && !off ? c.warning : c.border, borderWidth: on || (warn && !off) ? 2 : 1, backgroundColor: off ? c.surfaceMuted : on ? c.accentSoft : warn ? c.warningSoft : c.surface, opacity: off ? 0.45 : faint ? 0.28 : 1 }]}
         >
-          <Icon name={REF_ICON[o.value] ?? "ellipse-outline"} size={17} color={on ? c.accentText : c.textMuted} />
-          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 17, fontWeight: on ? "800" : "700", color: on ? c.accentText : c.text, flexShrink: 1 }}>
-            {o.label}
-          </Text>
+          <Icon name={REF_ICON[o.value] ?? "ellipse-outline"} size={18} color={on ? c.accentText : c.textMuted} />
+          <TileText text={o.label} color={on ? c.accentText : c.text} bold={on} />
         </Pressable>
       </View>
     );
   };
   return (
     <>
-      {picked && dw ? (
-        <View style={styles.row}>
-          {tile(picked)}
-          <View style={styles.refInput}>
-            <InCol.Provider value>
-              <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
-            </InCol.Provider>
-          </View>
-        </View>
+      <View style={[styles.row, { gap: 6 }]}>{r.options.map(tile)}</View>
+      {soon ? (
+        <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
+          {soon}：{REF_SOON_NOTE}
+        </AppText>
+      ) : null}
+      {dw ? (
+        <InCol.Provider value>
+          <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
+        </InCol.Provider>
       ) : null}
       {focus && dw && sug.length ? <SugChipRow title="建議（點一下填入）" items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
-      {rows.map((row, i) => (
-        <View key={i} style={styles.row}>
-          {row.map((o, j) => (o ? tile(o) : <View key={`e${j}`} style={styles.slot} />))}
-        </View>
-      ))}
     </>
   );
 }
@@ -1057,7 +1078,7 @@ const styles = StyleSheet.create({
   sec: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   secBar: { width: 4, height: 16, borderRadius: 2 },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-  tile: { width: "100%", overflow: "hidden", height: BOX_H, borderRadius: radius.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 },
+  tile: { width: "100%", overflow: "hidden", height: 62, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 3 },
   idRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
   idBar: { flexDirection: "row", alignItems: "center", gap: space.sm, borderRadius: radius.md, paddingVertical: 6, paddingLeft: space.md, paddingRight: 6 },
   reselect: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10 },
