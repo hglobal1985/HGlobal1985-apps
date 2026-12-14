@@ -64,21 +64,48 @@ export async function profileGaps(sub: string, token: string, email: string | nu
     {
       const [b, doc] = await Promise.all([amwayMe(sub, token), profileDoc(sub, token)]);
       if (!b) return undefined;
-      // 本名必填（杜杜龍 2026-11-23）：沒填也要提醒（暫時讀不到個人資料時不誤報）。
-      if (doc) {
+      // 非安麗會員全部選填（杜杜龍 2026-12-14）：Amway 沒開就什麼都不提醒（本名也不必填）。
+      // 本名必填（杜杜龍 2026-11-23）只限安麗事業經營者、安麗會員消費者；暫時讀不到個人資料時不誤報。
+      if (doc && b.enabled === true) {
         const ln = doc.fields?.legal_name?.value;
         if (typeof ln !== "string" || !ln.trim()) gaps.push("本名");
       }
       // 沒勾「我是 Amway 會員」＝非會員（杜杜龍 2026-12-03）：Amway 欄位不用填，不提醒；勾了才檢查獎銜、系統、中心與上手白金、上手鑽石，會員編號一定有值。
       if (b.enabled === true) {
-        // 會後會小組白金領導人必填（杜杜龍 2026-12-08）：中央有這個欄位才檢查（可填「無」「不固定」）。
-        const core = ["education_system", "education_center", "rank", "upline_platinum", "upline_diamond", ...(b.fields && "after_meeting_group" in b.fields ? ["after_meeting_group"] : []), ...(b.fields && "join_date" in b.fields ? ["join_date"] : [])]; // 加入年份也必填（杜杜龍 2026-12-10：除了職稱全部必填）
-        const empty = core.some((k) => {
+        const has = (k: string) => !!b.fields && k in b.fields;
+        const blank = (k: string) => {
           const f = b.fields?.[k];
           return !f || ((f.value == null || f.value === "") && (f.pending_value == null || f.pending_value === ""));
-        });
+        };
+        // 和畫面的必填規則（member-fields.tsx 的 memberMissing）一致，杜杜龍 2026-12-14「除了職稱，其餘空白都要彈出提醒」：
+        // 安麗新朋友＝加入年份、系統、中心、上手白金、上手鑽石（獎銜、會後會畫面上沒有，不提醒，否則會一直彈出卻填不到）；
+        // 安麗會員＝再加獎銜、會後會小組白金領導人（中央有這個欄位才檢查，可填「無」「不固定」）。加入年份中央有才檢查。
+        const newcomer = b.fields?.amway_newcomer?.value === true;
+        // 安麗會員消費者的系統、中心已隱藏（杜杜龍 2026-12-14），不提醒。
+        const core = ["upline_platinum", "upline_diamond", ...(newcomer ? [] : ["education_system", "education_center", "rank", ...(has("after_meeting_group") ? ["after_meeting_group"] : [])]), ...(has("join_date") ? ["join_date"] : [])];
         // 會員編號欄位已從基本資料面板移除（杜杜龍 2026-12-10），不再因為編號沒填而提醒。
-        if (empty) gaps.push("Amway 會員資料");
+        if (core.some(blank)) gaps.push("Amway 會員資料");
+        // 安麗事業經營者的職業/職稱也必填（杜杜龍 2026-12-14）；暫時讀不到個人資料時不誤報。
+        if (!newcomer && doc) {
+          const jt = doc.fields?.job_title?.value;
+          const filled = Array.isArray(jt) ? jt.some((x) => typeof x === "string" && x.trim()) : typeof jt === "string" && !!jt.trim();
+          if (!filled) gaps.push("職業/職稱");
+        }
+        // 「如何得知此 App？」（三種身份都必填，杜杜龍 2026-12-14）：中央有定義才檢查；選了要補充的選項（朋友介紹、Line群組）補充說明也要填。
+        // 已經是非安麗會員的人中央不讓寫這個欄位（403 amway_disabled），所以只在 Amway 開著時提醒。
+        const defs = await fieldDefinitions(token).catch(() => undefined);
+        const list: unknown[] = Array.isArray(defs) ? defs : defs && typeof defs === "object" ? Object.values((defs as { fields?: unknown }).fields ?? defs) : [];
+        const def = (key: string) => list.find((x) => x && typeof x === "object" && (x as { key?: unknown }).key === key) as Record<string, unknown> | undefined;
+        if (def("app_referral")) {
+          const txt = (k: string) => {
+            const v = b.fields?.[k]?.value ?? b.fields?.[k]?.pending_value;
+            return typeof v === "string" ? v.trim() : v && typeof v === "object" && typeof (v as { option?: unknown }).option === "string" ? (v as { option: string }).option.trim() : "";
+          };
+          const ref = txt("app_referral");
+          const dw = def("app_referral_detail")?.detail_when;
+          const needDetail = !!ref && Array.isArray(dw) && dw.some((d) => d && typeof d === "object" && (d as { option?: unknown }).option === ref);
+          if (!ref || (needDetail && !txt("app_referral_detail"))) gaps.push("如何得知此 App");
+        }
       }
     }
     return gaps;

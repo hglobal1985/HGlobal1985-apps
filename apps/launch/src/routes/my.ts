@@ -9,7 +9,7 @@ import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerErro
 import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, cleanTitle, contactSettings, courseSubKey, createLibrary, fail, grantAchievements, iso, libItemBody, libItemOut, libItems, libOf, libOf2, libPwSets, libraryMine, listGuard, memberPermOf, listNumber, listQuota, lockStatesOf, memberOf, myLibrary, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, randomId, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { diamondHintsFor, editWithin1, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
@@ -250,7 +250,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         canViewStats(ctx, s).catch(() => false),
         rightsOf(ctx),
         central ? centralCardInfo(central.sub, central.token).catch(() => undefined) : undefined,
-        ctx.db.prepare("SELECT avatar_set_at AS at FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ at: string | null }>().catch(() => null),
+        ctx.db.prepare("SELECT avatar_set_at AS at, identity_at AS idAt FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ at: string | null; idAt: string | null }>().catch(() => null),
         loadPermRules(ctx.db).catch(() => undefined), // 先讀好（有 10 秒記憶），下面 memberPermOf 就不用再多一趟（杜杜龍 2026-12-13 優化讀取速度）
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
@@ -304,6 +304,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
         member.legalName = (await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [central.sub]).catch(() => new Map<string, string>())).get(central.sub) || null;
         // 會員中心資料有空白就提示（只傳「缺什麼」，不保存內容）。
         member.profileMissing = missing ?? [];
+        // 身份三選一（杜杜龍 2026-12-14）：所有會員都要選過一次（大改版前的舊會員也要重選），還沒選＝列入缺漏、自動彈出選身份。
+        // 讀不到資料庫（avatarSet 是 null）時不誤報；會員中心查不到（missing 是 undefined）時也不提醒。
+        member.identityConfirmed = !!avatarSet?.idAt;
+        if (missing && avatarSet !== null && !avatarSet?.idAt) member.profileMissing = [...member.profileMissing, "身份"];
         // 資料不完整時，把視窗要用的資料一起帶回去（來源都已在快取，不用再問會員中心，視窗才能立刻顯示）。
         if (member.profileMissing.length) member.profileForm = (await centralProfileView(central.sub, central.token).catch(() => null)) ?? undefined;
       }
@@ -775,15 +779,17 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown }>(ctx.req);
+      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown; identityConfirmed?: unknown }>(ctx.req);
+      // 會員在面板上選過身份（杜杜龍 2026-12-14：所有會員都要重選一次）：儲存成功後記下時間，之後不再要求重選。
+      const identityConfirmed = body.identityConfirmed === true;
       type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date" | "app_referral" | "app_referral_detail"; value: string | null };
       const keys = ["job_title", "legal_name", "display_name", "contact_email", "education_system", "education_center", "rank", "upline_platinum", "upline_diamond", "after_meeting_group", "member_number", "join_date", "app_referral", "app_referral_detail"] as const;
       // 安麗新朋友勾勾（串接指令 2026-12-14.1）：setNewcomer true／false，寫中央 amway_newcomer（布林）。
       const setNewcomer = typeof body.setNewcomer === "boolean" ? body.setNewcomer : null;
       // 打勾／取消「我是 Amway 會員」（杜杜龍 2026-12-03：取消也能在這裡做）：setAmway true／false；舊的 enableAmway:true 仍當作打勾。
       const setAmway = typeof body.setAmway === "boolean" ? body.setAmway : body.enableAmway === true ? true : null;
-      const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null || setNewcomer !== null ? [] : [{ key: body.key, value: body.value }];
-      if ((!raw.length && setAmway === null && setNewcomer === null) || raw.length > 14) return fail(400, "invalid_request", "沒有要儲存的內容");
+      const raw = Array.isArray(body.changes) ? body.changes : setAmway !== null || setNewcomer !== null || identityConfirmed ? [] : [{ key: body.key, value: body.value }];
+      if ((!raw.length && setAmway === null && setNewcomer === null && !identityConfirmed) || raw.length > 14) return fail(400, "invalid_request", "沒有要儲存的內容");
       const changes: Change[] = [];
       for (const r of raw as { key?: unknown; value?: unknown }[]) {
         const key = keys.find((k) => k === r?.key);
@@ -853,6 +859,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const label = REVIEW_FIELD_LABEL[c.key];
         if (!label || !c.value) continue;
         await ctx.db.prepare("INSERT INTO review_log (id, field_key, field_label, applicant_sub, applicant_name) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), c.key, label, s.sub, s.name).run().catch(() => undefined);
+      }
+      if (identityConfirmed && !errors.length && !systemNotice) {
+        await ctx.db.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now')) ON CONFLICT(sub) DO UPDATE SET identity_at = datetime('now')").bind(s.sub).run().catch(() => undefined);
       }
       forgetMember(s.sub);
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
@@ -933,6 +942,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (!center.trim()) return [];
         return rankBySameCenter(ctx.db, ctx.env, await centralSuggest(s.token, pool, ""), center.slice(0, 60), true).catch(() => [] as string[]);
       }
+      // 哪一位朋友介紹：本 App 所有人名（會員、上台者人名簿、上手白金／鑽石／會後會…），杜杜龍 2026-12-14。
+      if (pool === "app_referral_friend") return friendHints(ctx.db, ctx.env, s.token, q, centralSuggest);
       const list = await centralSuggest(s.token, pool, q);
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ElementRef, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
-import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance } from "react-native";
+import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance, type ViewStyle } from "react-native";
 import { SuggestField, useSuggestions } from "@/features/admin/suggest-input";
 import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
@@ -32,36 +32,39 @@ export type MemberVals = { legal: string; title: string; rank: string; system: s
 export type MemberKey = keyof MemberVals;
 
 /**
- * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
+ * 必填規則（模組唯一一份；杜杜龍 2026-12-14 最新）：安麗事業經營者全部必填（含職業/職稱）；安麗會員消費者只要真實姓名、加入年份、上手白金、上手鑽石、如何得知此 App；非安麗會員全部選填。
+ * 後端 central-member.ts 的 profileGaps（自動彈出提醒）要跟這裡一致。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
 export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string; /** 「如何得知此 App？」本身必填（杜杜龍 2026-12-14：三種身份都必填）＋目前的選項。 */ required?: boolean; value?: string } | null }): MissKey[] {
   const out: MissKey[] = [];
+  // 非安麗會員：全部選填（杜杜龍 2026-12-14），什麼都不必填。
+  if (!opts.amway) return out;
   if (!v.legal.trim()) out.push("legal");
   // 補充說明（哪一位朋友／哪一個群組）：選了要補充的選項就必填，三種狀態都一樣（杜杜龍 2026-12-14）。
   if (opts.refDetail?.needed && !opts.refDetail.detail.trim()) out.push("refDetail");
   const refMiss = !!opts.refDetail?.required && !(opts.refDetail.value ?? "").trim();
   if (refMiss) out.push("ref");
-  if (!opts.amway) return out;
   const sys = v.system.trim();
   const nc = opts.newcomer;
   // 中心只有系統是寰宇或「不知道」時要填（其他系統自動「無」）。
   const hg = !opts.hglobalSystems.length || (!!sys && sys !== NONE && (sys === (nc?.unknown ?? UNKNOWN) || opts.hglobalSystems.some((h) => nrm(h) === nrm(sys))));
-  // 安麗新朋友：只剩加入年份、系統、中心、上手白金、上手鑽石、如何得知此 App 必填（獎銜、職稱、會後會不必填）。
-  for (const k of (nc ? ["join", "system", "plat", "diam"] : ["join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
-  if (hg && !v.center.trim()) out.push("center");
+  // 安麗會員消費者：加入年份、上手白金、上手鑽石（系統、中心已隱藏，杜杜龍 2026-12-14）；安麗事業經營者：全部必填，職業/職稱也是。
+  for (const k of (nc ? ["join", "plat", "diam"] : ["title", "join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
+  if (!nc && hg && !v.center.trim()) out.push("center");
   // 「如何得知此 App？」本身只有安麗新朋友必填（中央 newcomer.fields）；其他狀態和職稱一樣可不填。
   if (nc && !nc.referral.trim() && !refMiss) out.push("ref");
   return out;
 }
 /** 會員身份（杜杜龍 2026-12-14 三選一）。 */
 export type Identity = "amway" | "newcomer" | "non";
-const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "安麗新朋友", non: "非安麗會員" };
+// 身份名稱（杜杜龍 2026-12-14 改名：安麗會員→安麗事業經營者、安麗新朋友→安麗會員消費者；程式代號 amway／newcomer 不變）。
+const ID_LABEL: Record<Identity, string> = { amway: "安麗事業經營者", newcomer: "安麗會員消費者", non: "非安麗會員" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
 export type MissKey = MemberKey | "ref" | "refDetail";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "我的獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 /** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
@@ -94,7 +97,6 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
         <Text numberOfLines={1} style={[styles.lbl, { color: c.textMuted, flexShrink: 1 }]}>
           {label}
         </Text>
-        {tag && !corner ? tagPill : null}
         {corner ? <View style={{ marginLeft: "auto" }}>{corner}</View> : null}
       </View>
       <View style={[styles.boxBody, column && styles.boxCol, grow ? { flex: 0, flexGrow: 1, flexShrink: 0, paddingTop: 2, alignItems: "flex-start" as const } : null]}>
@@ -102,8 +104,8 @@ export function FieldBox({ label, tag, children, onPress, accessibilityLabel, fl
       </View>
       {foot}
       {float}
-      {/* 欄名那一列有「不知道」勾選時（一列三格很窄），審核標籤（通過／審核中）改成貼在外框上緣右邊的小膠囊，不擠內容。 */}
-      {tag && corner ? <View pointerEvents="none" style={[styles.tagOnEdge, { backgroundColor: c.surface }]}>{tagPill}</View> : null}
+      {/* 審核標籤（通過／審核中）一律貼在外框上緣、欄名的正上方（杜杜龍 2026-12-14），不擠欄名那一列。 */}
+      {tag ? <View pointerEvents="none" style={[styles.tagOnEdge, { backgroundColor: c.surface }]}>{tagPill}</View> : null}
     </>
   );
   const st = [
@@ -222,13 +224,14 @@ const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: 
 export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string };
 
 /** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
-function SecTitle({ text, note }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string }) {
+function SecTitle({ text, note, right }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string; /** 靠右、強制同一列的東西（例如「準備中，敬請期待」膠囊）。 */ right?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={styles.sec}>
       <View style={[styles.secBar, { backgroundColor: c.accent }]} />
-      <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: "800", color: c.accentText }}>{text}</Text>
+      <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, fontWeight: "800", color: c.accentText, flexShrink: 1 }}>{text}</Text>
       {note ? <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning }}>{note}</Text> : null}
+      {right ? <View style={{ marginLeft: "auto", flexShrink: 1, minWidth: 0 }}>{right}</View> : null}
     </View>
   );
 }
@@ -263,6 +266,18 @@ function TileText({ text, color, bold }: { text: string; color: string; bold?: b
     </View>
   );
 }
+/** 「準備中，敬請期待」黃色小膠囊（只寫這一句，杜杜龍 2026-12-14）；強制一行，放不下就縮小。 */
+function SoonPill() {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.soonNote, { backgroundColor: c.warningSoft, borderColor: c.warning }]} accessibilityLiveRegion="polite">
+      <Icon name="time-outline" size={13} color={c.warning} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} {...FIT_NO_SCALE} style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning, flexShrink: 1 }}>
+        {REF_SOON_NOTE}
+      </Text>
+    </View>
+  );
+}
 function splitTwo(t: string): string {
   const x = t.trim();
   const sp = x.indexOf(" ");
@@ -280,15 +295,15 @@ function splitTwo(t: string): string {
  * 選到需要補充的（朋友介紹、Line群組，依中央 detail_when）：輸入框放在這一列正下方整列寬，建議膠囊列接在輸入框下面。
  * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
  */
-function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void }) {
+function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void; /** 按了還沒開放的選項＝true（「準備中」膠囊放在標題列右邊，由外層顯示）。 */ onSoon: (on: boolean) => void }) {
   const { c } = useTheme();
   const [focus, setFocusRaw] = useState(false);
-  const [soon, setSoon] = useState<string | null>(null);
+  const setSoon = (x: string | null) => onSoon(!!x);
   const setFocus = (on: boolean) => (setFocusRaw(on), onFocusChange(on));
   const dw = r.detailWhen.find((d) => d.option === r.value);
   const pool = (dw?.suggest ?? "app_referral_friend") as "app_referral_friend";
   const q = sugNorm(r.detail);
-  const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || sugNorm(x).includes(q)));
+  const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || pool === "app_referral_friend" || sugNorm(x).includes(q))); // 朋友名單含讀音比對（同音字），不再用字面過濾
   const warn = bad && !r.value;
   // 外面包等寬的格子（styles.slot）：選中的方塊框比較粗，不包的話寬度會跟著框粗細變。
   const tile = (o: ReferralProps["options"][number]) => {
@@ -313,13 +328,6 @@ function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; 
   return (
     <>
       <View style={[styles.row, { gap: 6 }]}>{r.options.map(tile)}</View>
-      {/* 「準備中」提示：靠右、黃色系小膠囊（杜杜龍 2026-12-14）。 */}
-      {soon ? (
-        <View style={[styles.soonNote, { backgroundColor: c.warningSoft, borderColor: c.warning }]} accessibilityLiveRegion="polite">
-          <Icon name="time-outline" size={14} color={c.warning} />
-          <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning }}>{soon}：{REF_SOON_NOTE}</Text>
-        </View>
-      ) : null}
       {dw ? (
         <InCol.Provider value>
           <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
@@ -451,7 +459,7 @@ function SugChipRow({ items, onPick, title }: { items: string[]; onPick: (v: str
  * 一個框內多個職稱膠囊（✕ 移除），打字或點建議加入；建議是框正下方一列可左右滑的「＋ 建議」膠囊（D 款），
  * 點進空白欄位先列「熱門職稱」。value／onChange 是用「、」接起來的字串。disabled＝灰色不能改（可附說明 note）。
  */
-export function JobTitleField({ value, onChange, onFocusChange, disabled, note, label = "職稱" }: { value: string; onChange: (v: string) => void; onFocusChange?: (on: boolean) => void; disabled?: boolean; note?: string; label?: string }) {
+export function JobTitleField({ value, onChange, onFocusChange, disabled, note, label = "職稱", bad }: { value: string; onChange: (v: string) => void; onFocusChange?: (on: boolean) => void; disabled?: boolean; note?: string; label?: string; /** 必填沒填（橘框）。 */ bad?: boolean }) {
   const { c } = useTheme();
   const filledStyle = useFilledStyle();
   // 職稱標籤（杜杜龍 2026-12-13 回報「劉愛梅」的職稱變成「劉、愛、梅」）：以前標籤是從上層的 value 倒推（最後一個等於草稿就當草稿），
@@ -487,7 +495,7 @@ export function JobTitleField({ value, onChange, onFocusChange, disabled, note, 
   return (
     <>
       <View style={disabled ? { opacity: 0.55 } : null} pointerEvents={disabled ? "none" : "auto"}>
-        <FieldBox label={label} grow focused={jtFocus}>
+        <FieldBox label={label} grow focused={jtFocus} bad={bad}>
           <View style={styles.chips}>
             {jtChips.map((t) => (
               <View key={t} style={[styles.jtChip, { backgroundColor: c.accentSoft }]}>
@@ -602,7 +610,7 @@ export function MemberFields({
   nonAmwayLabel?: string;
   /**
    * 安麗新朋友（串接指令 2026-12-14.1，杜杜龍 2026-12-14 C 款）：給了才顯示勾勾（勾了「非安麗會員」時隱藏）。
-   * on＝勾了：欄位改成三段（基本資料／帶我認識安麗的人／我怎麼找到這個 App？），獎銜、職稱、會後會隱藏；
+   * on＝勾了：欄位改成三段（基本資料／帶我認識安麗的人／我怎麼找到這個 App？），獎銜、會後會隱藏（職業/職稱放最下面「其他資料」，2026-12-14）；
    * 上手白金、上手鑽石、系統、中心改有「不知道」勾選（unknown），藏起「無／同上」。
    */
   newcomer?: { on: boolean; onToggle?: () => void; unknown?: string; referral?: ReferralProps };
@@ -644,7 +652,6 @@ export function MemberFields({
   const sysNone = sysVal === NONE;
   const systemHg = centerOpen(sysVal);
   const sysUnk = sysVal === UNK;
-  const centerUnk = v.center.trim() === UNK;
   const centerNone = v.center.trim() === NONE;
   const centerNoneByUser = useRef(false);
   const centerOpts: Opt[] = [{ key: "", label: "（未填）" }, ...[...new Set([...(centers.data ?? []), ...(v.center && !centerNone ? [v.center] : [])])].map((x) => ({ key: x, label: centerTitle(x) }))];
@@ -699,6 +706,7 @@ export function MemberFields({
   };
   const unkCheck = (k: "plat" | "diam" | "system" | "center", disabled?: boolean) => <TermCheck small text={UNK} on={v[k].trim() === UNK} disabled={disabled} onToggle={() => toggleUnknown(k)} />;
   const [refFocus, setRefFocus] = useState(false);
+  const [refSoon, setRefSoon] = useState(false);
 
   // 職稱標籤（共用模組 JobTitleField；這裡只記「正在打字」讓表單往上挪）
   const [jtFocus, setJtFocus] = useState(false);
@@ -742,8 +750,9 @@ export function MemberFields({
   const jm = /^\d{4}-(\d{2})-(\d{2})$/.exec(v.join);
   const jy = v.join.slice(0, 4);
   const thisYear = new Date().getFullYear();
-  // 加入年份選單（杜杜龍 2026-12-12 取消 2026-12-10「不列最近 12 年」）：從今年開始往前到 1900 年，今年也可以選（新加入的會員）。
-  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - 1900 + 1 }, (_, j) => ({ key: String(thisYear - j), label: j ? `${thisYear - j}年（年資${j}年）` : `${thisYear}年（今年）` }))];
+  // 加入年份選單（杜杜龍 2026-12-12 取消 2026-12-10「不列最近 12 年」）：從今年開始往前到 1959 年（安麗創立那一年，杜杜龍 2026-12-14），今年也可以選（新加入的會員）。
+  const AMWAY_FOUNDED = 1959;
+  const yearOpts: Opt[] = [{ key: "", label: "（不填）" }, ...Array.from({ length: thisYear - AMWAY_FOUNDED + 1 }, (_, j) => ({ key: String(thisYear - j), label: j ? `${thisYear - j}年（等級${j}）` : `${thisYear}年（今年）` }))];
   const setYear = (y: string) => {
     if (!y) return onChange({ join: "" });
     const m = jm ? Number(jm[1]) : 1;
@@ -785,7 +794,7 @@ export function MemberFields({
   const showNc = !!newcomer && !amway?.nonAmway;
   const nonAmwayBox = (
     <View style={stack ? { gap: space.sm } : { gap: 0, alignSelf: "center" }}>
-      {showNc ? checkBox("安麗新朋友", !!newcomer?.on, newcomer?.onToggle) : null}
+      {showNc ? checkBox(ID_LABEL.newcomer, !!newcomer?.on, newcomer?.onToggle) : null}
       {checkBox(nonAmwayLabel, !!amway?.nonAmway, amway?.onToggle)}
     </View>
   );
@@ -839,19 +848,18 @@ export function MemberFields({
   // 「我怎麼找到這個 App？」（杜杜龍 2026-12-14 模擬圖）：三種身份都放在姓名下面同一個位置（杜杜龍 2026-12-14 拿掉標題旁「必填・單選」）；以前放最下面，手機上常被擋住看不到。
   const referral = newcomer?.referral ? (
     <>
-      <SecTitle text="我怎麼找到這個 App？" />
+      {/* 標題精簡成「怎麼找到 App？」，「準備中，敬請期待」膠囊放在同一列右邊、只寫這一句（杜杜龍 2026-12-14）。 */}
+      <SecTitle text={identity && cur === "non" ? "怎麼找到 App？（選填）" : "怎麼找到 App？"} right={refSoon ? <SoonPill /> : null} />
       <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
-        <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
+        <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} onSoon={setRefSoon} />
       </View>
       {newcomer.referral.locked ? <AppText variant="caption" tone="muted">{newcomer.referral.locked}</AppText> : null}
     </>
   ) : null;
-  // 一列三格太窄（安麗新朋友的基本資料）：「不知道」放在格子最下面一行，欄名才能完整顯示（杜杜龍 2026-12-14 模擬圖）。
-  const NC_H = BOX_H + 22;
-  const unkFoot = (k: "system" | "center", disabled?: boolean) => <View style={{ flexDirection: "row", paddingBottom: 3 }}>{unkCheck(k, disabled)}</View>;
   return (
     <View pointerEvents={readOnly ? "none" : "auto"} style={[{ gap: space.sm }, readOnly ? { opacity: stack ? 0.55 : 0.35 } : null]} accessibilityState={{ disabled: !!readOnly }}>
-      {idBar}
+      {/* 身份列永遠置頂（杜杜龍 2026-12-14）：往下滑也黏在面板最上面；外層白底蓋住底下捲過去的欄位。 */}
+      {idBar ? <View style={[{ backgroundColor: c.surface, zIndex: 5, paddingBottom: 2 }, Platform.OS === "web" ? ({ position: "sticky", top: 0 } as unknown as ViewStyle) : null]}>{idBar}</View> : null}
       <View style={[styles.card, { borderColor: isBad("legal") ? c.warning : c.border, borderWidth: isBad("legal") ? 2 : 1, backgroundColor: isBad("legal") ? c.warningSoft : c.surface }]}>
         {avatarUrl && !failed ? (
           <Image source={{ uri: avatarUrl }} onError={() => setFailed(true)} style={[styles.av, { backgroundColor: c.surfaceMuted }]} accessibilityIgnoresInvertColors />
@@ -862,7 +870,7 @@ export function MemberFields({
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* 真實姓名一開始就是可以直接打字的欄位（杜杜龍 2026-12-12：和上手白金一樣，不用先按修改圖示）。 */}
-          <AppText variant="caption" tone="muted">真實姓名</AppText>
+          <AppText variant="caption" tone="muted">{identity && cur === "non" ? "真實姓名（選填）" : "真實姓名"}</AppText>
           <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
         </View>
         {/* 沒有身份列時（舊用法）：「非安麗會員」勾勾放在姓名同一列右邊；一欄直排（至尊模式頁）時改到姓名下面。 */}
@@ -871,52 +879,12 @@ export function MemberFields({
       {!identity && stack ? nonAmwayBox : null}
       {referral}
       {nc ? (
-        // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、職稱、會後會隱藏。
+        // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、會後會隱藏；職業/職稱在最下面。
         <>
+          {/* 安麗會員消費者隱藏「系統、中心」（杜杜龍 2026-12-14）：已存的值保留、不送出（identity-keys.ts），切回安麗事業經營者會自動帶回。 */}
           <SecTitle text="安麗基本資料" />
           <InCol.Provider value>
-            <View style={row}>
-              <View style={col}>
-                <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} height={stack ? undefined : NC_H} foot={stack ? undefined : <View style={{ height: 21 }} />} />
-              </View>
-              <View style={col}>
-                <PickBox
-                  label="系統"
-                  tag={tags.system}
-                  bad={isBad("system")}
-                  value={sysUnk ? "" : sysOther ? OTHER : v.system}
-                  options={sysOpts}
-                  onChange={(k) => (setSysOtherPick(k === OTHER), setSystem(k === OTHER ? "" : k))}
-                  disabled={sysUnk}
-                  shown={sysUnk ? UNK : sysNone ? "無" : sysOther ? "其他" : v.system || PICK_PH}
-                  height={stack ? undefined : NC_H}
-                  corner={stack ? unkCheck("system") : undefined}
-                  foot={stack ? undefined : unkFoot("system")}
-                />
-              </View>
-              {/* 系統選「其他」時第三格換成自訂系統。 */}
-              <View style={col}>
-                {sysOther ? (
-                  <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入" />
-                ) : (
-                  <PickBox
-                    label="中心"
-                    tag={tags.center}
-                    bad={isBad("center")}
-                    value={centerUnk || centerNone || !systemHg ? "" : v.center}
-                    options={centerOpts}
-                    onChange={set("center")}
-                    disabled={centerUnk || !systemHg}
-                    shown={centerUnk ? UNK : !systemHg ? (sysVal ? "無" : "先選系統") : centerNone ? "無" : v.center ? centerTitle(v.center) : PICK_PH}
-                    height={stack ? undefined : NC_H}
-                    // 中心的「不知道」不用先選系統，直接就能勾（杜杜龍 2026-12-14）。
-                    corner={stack ? unkCheck("center") : undefined}
-                    foot={stack ? undefined : unkFoot("center")}
-                  />
-                )}
-              </View>
-            </View>
-            {sugRow(["system"])}
+            <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} />
             <SecTitle text="帶我認識安麗的人" />
             <View style={row}>
               <View style={col}>
@@ -928,6 +896,9 @@ export function MemberFields({
             </View>
             {sugRow(["plat", "diam"])}
           </InCol.Provider>
+          {/* 安麗新朋友也要有職業/職稱（杜杜龍 2026-12-14），和非安麗會員一樣放在最下面「其他資料」。 */}
+          {identity ? <SecTitle text="其他資料" /> : null}
+          <JobTitleField label={identity ? "職業/職稱（選填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
           {sysOther && sysWarn ? (
             <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }} accessibilityLiveRegion="polite">
               {sysWarn}
@@ -937,27 +908,19 @@ export function MemberFields({
       ) : showAmway ? (
         <>
           {identity ? <SecTitle text="安麗資料" /> : null}
-          <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
+          {/* 安麗事業經營者：全部必填，職業/職稱也要填（杜杜龍 2026-12-14）。 */}
+          <JobTitleField bad={isBad("title")} label="職業/職稱" value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
           {/* 一排兩格、左右一樣寬（杜杜龍 2026-12-14 模擬圖）；「無／同上」勾選在欄名那一行右邊。哪一格在打字，建議膠囊列就排在那一排正下方。 */}
           <InCol.Provider value>
+            {/* 左欄由上而下：加入年份、系統、中心；右欄：我的獎銜、上手白金、上手鑽石（杜杜龍 2026-12-14）。 */}
             <View style={row}>
               <View style={col}>
                 <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} />
               </View>
               <View style={col}>
-                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
+                <PickBox label="我的獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
               </View>
             </View>
-            {sugRow(["plat"])}
-            <View style={row}>
-              <View style={col}>
-                <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
-              </View>
-              <View style={col}>
-                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} corner={<TermCheck small text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
-              </View>
-            </View>
-            {sugRow(["diam"])}
             <View style={row}>
               <View style={col}>
                 <PickBox
@@ -973,8 +936,14 @@ export function MemberFields({
                 />
               </View>
               <View style={col}>
+                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
+              </View>
+            </View>
+            {sugRow(["plat"])}
+            <View style={row}>
+              <View style={col}>
                 {sysOther ? (
-                  // 系統選「其他」：中心那格換成自訂系統輸入。
+                  // 系統選「其他」：中心那格（左欄最下）換成自訂系統輸入。
                   <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" />
                 ) : (
                   <PickBox
@@ -991,8 +960,11 @@ export function MemberFields({
                   />
                 )}
               </View>
+              <View style={col}>
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} corner={<TermCheck small text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
+              </View>
             </View>
-            {sugRow(["system"])}
+            {sugRow(["system", "diam"])}
             {/* 會後會小組白金領導人：獨立一整列，「無／不固定」放在欄名那一行右邊（杜杜龍 2026-12-14 模擬圖）。 */}
             <NameBox
               label={amgLabel}
@@ -1022,7 +994,7 @@ export function MemberFields({
       ) : (
         <>
           {identity ? <SecTitle text="其他資料" /> : null}
-          <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
+          <JobTitleField label={identity ? "職業/職稱（選填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
         </>
       )}
     </View>
@@ -1083,7 +1055,7 @@ const styles = StyleSheet.create({
   box: { height: BOX_H, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 10, paddingTop: 5 },
   lblRow: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 15, flexShrink: 0 },
   lbl: { fontSize: 12, lineHeight: 15 },
-  tagOnEdge: { position: "absolute", top: -9, right: 8, borderRadius: 999 },
+  tagOnEdge: { position: "absolute", top: -9, left: 7, borderRadius: 999 },
   tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, flexShrink: 0 },
   boxBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
   input: { flex: 1, minWidth: 0, paddingVertical: 0, height: 30 },
@@ -1099,7 +1071,7 @@ const styles = StyleSheet.create({
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   tile: { width: "100%", overflow: "hidden", height: 62, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 3 },
   idRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  soonNote: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  soonNote: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, minWidth: 0 },
   idBar: { flexDirection: "row", alignItems: "center", gap: space.sm, borderRadius: radius.md, paddingVertical: 6, paddingLeft: space.md, paddingRight: 6 },
   reselect: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10 },
   refInput: { flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },

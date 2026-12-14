@@ -15,6 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { sendableKey, type ProfileKey } from "@/features/profile/identity-keys";
 import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals, type MissKey } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
@@ -46,9 +47,8 @@ type View_ = {
   appReferral?: { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] };
 };
 
-type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "app_referral" | "app_referral_detail";
+type Key = ProfileKey; // 欄位代號唯一一份在 identity-keys.ts
 /** 安麗新朋友模式會送出的欄位（其他欄位隱藏、已存的值保留，不送）。 */
-const NEWCOMER_KEYS: Key[] = ["legal_name", "display_name", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
 
 const FIELD_H = 40;
 const NONE_TERM = "無";
@@ -181,6 +181,9 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const [tick, setTick] = useState(true);
   // 「安麗新朋友」勾選（串接指令 2026-12-14.1）：以中央 amway_newcomer 為準；按儲存才寫回。
   const [ncTick, setNcTick] = useState(false);
+  // 身份三選一必選（杜杜龍 2026-12-14）：伺服器說這位會員還沒選過（大改版前的舊會員也是）→ 打開先選身份，選了才能儲存；已填過的欄位照常帶入。
+  const needIdentity = member?.identityConfirmed === false;
+  const [picked, setPicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showBad, setShowBad] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -219,7 +222,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (k === "app_referral" || k === "app_referral_detail" ? refOpen(data, amway) : newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? true : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
+  // 切換身份不清掉資料（杜杜龍 2026-12-14 永久）：只送目前身份畫面上有的欄位，被隱藏的一律不送＝會員中心保留原值，切回來自動復原（規則在 identity-keys.ts）。
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => sendableKey(k, { amway, newcomer: newcomerOn, refOpen: refOpen(data, amway) }) && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
@@ -328,6 +332,10 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 不填寫也可以直接關閉（杜杜龍 2026-12-03 改：取消「有勾選就關不掉」；沒填完下次進來仍會自動彈出提醒）。
   const tryClose = onClose;
   const save = async () => {
+    if (needIdentity && !picked) {
+      setMsg({ ok: false, text: "請先選擇你的身份" });
+      return;
+    }
     if (amway && datePartial(vals.join_date)) {
       setShowBad(true);
       setMsg({ ok: false, text: "加入日期的年、月、日要選齊（不想填就三個都不選）" });
@@ -351,7 +359,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
@@ -402,8 +410,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     // 身份三選一（杜杜龍 2026-12-14）：還沒存過真實姓名的新會員一打開先選身份；之後用姓名列右邊的「重選身份」改。
     identity: data
       ? {
-          ask: !data.legalName.trim() && !data.newcomer?.on,
-          onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setShowBad(false); setMsg(null); },
+          ask: needIdentity ? !picked : !data.legalName.trim() && !data.newcomer?.on,
+          onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setPicked(true); setShowBad(false); setMsg(null); },
         }
       : undefined,
     // 安麗新朋友（串接指令 2026-12-14.1，C 款）：中央有定義才顯示。
