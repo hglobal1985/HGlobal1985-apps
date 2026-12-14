@@ -250,17 +250,29 @@ function TileText({ text, color, bold }: { text: string; color: string; bold?: b
   const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
   const one = w ? Math.floor((w - 2) / units) : max;
   const lines = one >= 11 ? 1 : 2;
-  const words = text.split(/\s+/);
-  const longest = words.length > 1 ? Math.max(...words.map((x) => [...x].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0))) : Math.ceil(units / 2 + 0.01);
-  const two = w ? Math.floor((w - 2) / Math.max(longest, Math.ceil(units / 2 + 0.01))) : max;
+  const u = (x: string) => [...x].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0);
+  const longest = Math.max(...splitTwo(text).split("\n").map(u));
+  const two = w ? Math.floor((w - 2) / Math.max(longest, 1)) : max;
   const size = Math.max(9, Math.min(max, lines === 1 ? one : two));
+  // 換兩行時自己決定在哪裡斷（杜杜龍 2026-12-14 截圖「朋友介／紹」很難看）：有空白斷在空白，英文接中文斷在交界，否則從中間平分。
+  const shown = lines === 1 ? text : splitTwo(text);
   return (
     <View style={{ alignSelf: "stretch", minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
       <Text numberOfLines={lines} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...FIT_NO_SCALE} style={{ fontSize: size, lineHeight: Math.round(size * 1.2), fontWeight: bold ? "800" : "700", color, textAlign: "center" }}>
-        {text}
+        {shown}
       </Text>
     </View>
   );
+}
+function splitTwo(t: string): string {
+  const x = t.trim();
+  const sp = x.indexOf(" ");
+  if (sp > 0) return `${x.slice(0, sp)}\n${x.slice(sp + 1).trim()}`;
+  const m = /^([A-Za-z0-9]+)([^A-Za-z0-9].*)$/.exec(x) ?? /^([^A-Za-z0-9]+)([A-Za-z0-9].*)$/.exec(x);
+  if (m) return `${m[1]}\n${m[2]}`;
+  const ch = [...x];
+  const h = Math.ceil(ch.length / 2);
+  return `${ch.slice(0, h).join("")}\n${ch.slice(h).join("")}`;
 }
 
 /**
@@ -302,10 +314,12 @@ function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; 
   return (
     <>
       <View style={[styles.row, { gap: 6 }]}>{r.options.map(tile)}</View>
+      {/* 「準備中」提示：靠右、黃色系小膠囊（杜杜龍 2026-12-14）。 */}
       {soon ? (
-        <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
-          {soon}：{REF_SOON_NOTE}
-        </AppText>
+        <View style={[styles.soonNote, { backgroundColor: c.warningSoft, borderColor: c.warning }]} accessibilityLiveRegion="polite">
+          <Icon name="time-outline" size={14} color={c.warning} />
+          <Text style={{ fontSize: 12, lineHeight: 16, fontWeight: "700", color: c.warning }}>{soon}：{REF_SOON_NOTE}</Text>
+        </View>
       ) : null}
       {dw ? (
         <InCol.Provider value>
@@ -819,10 +833,10 @@ export function MemberFields({
   ) : null;
   const row = [styles.row, stack ? { flexDirection: "column" as const } : null];
   const col = [styles.col, stack ? styles.colStack : null];
-  // 「我怎麼找到這個 App？」（杜杜龍 2026-12-14 模擬圖）：三種身份都放在姓名下面同一個位置，標題旁「必填・單選」；以前放最下面，手機上常被擋住看不到。
+  // 「我怎麼找到這個 App？」（杜杜龍 2026-12-14 模擬圖）：三種身份都放在姓名下面同一個位置（杜杜龍 2026-12-14 拿掉標題旁「必填・單選」）；以前放最下面，手機上常被擋住看不到。
   const referral = newcomer?.referral ? (
     <>
-      <SecTitle text="我怎麼找到這個 App？" note={newcomer.referral.locked ? undefined : "必填・單選"} />
+      <SecTitle text="我怎麼找到這個 App？" />
       <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
         <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
       </View>
@@ -1080,6 +1094,7 @@ const styles = StyleSheet.create({
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
   tile: { width: "100%", overflow: "hidden", height: 62, borderRadius: radius.md, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 3 },
   idRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 64, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
+  soonNote: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   idBar: { flexDirection: "row", alignItems: "center", gap: space.sm, borderRadius: radius.md, paddingVertical: 6, paddingLeft: space.md, paddingRight: 6 },
   reselect: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 36, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10 },
   refInput: { flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },
