@@ -61,7 +61,7 @@ const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "�
 export type MissKey = MemberKey | "ref" | "refDetail";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "我的獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 /** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
@@ -940,24 +940,15 @@ export function MemberFields({
           <JobTitleField label={identity ? "職業/職稱（可不填）" : "職業/職稱"} value={v.title} onChange={(t) => onChange({ title: t })} onFocusChange={setJtFocus} />
           {/* 一排兩格、左右一樣寬（杜杜龍 2026-12-14 模擬圖）；「無／同上」勾選在欄名那一行右邊。哪一格在打字，建議膠囊列就排在那一排正下方。 */}
           <InCol.Provider value>
+            {/* 左欄由上而下：加入年份、系統、中心；右欄：我的獎銜、上手白金、上手鑽石（杜杜龍 2026-12-14）。 */}
             <View style={row}>
               <View style={col}>
                 <PickBox label="加入年份" tag={tags.join} bad={isBad("join")} value={jy} options={yearOpts} onChange={setYear} shown={jy ? `${jy}年` : PICK_PH} />
               </View>
               <View style={col}>
-                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
+                <PickBox label="我的獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
               </View>
             </View>
-            {sugRow(["plat"])}
-            <View style={row}>
-              <View style={col}>
-                <PickBox label="獎銜" tag={tags.rank} bad={isBad("rank")} value={rankNone ? "" : v.rank} options={rankOpts} onChange={set("rank")} disabled={rankNone} shown={rankShown} none={{ on: rankNone, onToggle: () => toggleNone("rank") }} />
-              </View>
-              <View style={col}>
-                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} corner={<TermCheck small text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
-              </View>
-            </View>
-            {sugRow(["diam"])}
             <View style={row}>
               <View style={col}>
                 <PickBox
@@ -973,8 +964,14 @@ export function MemberFields({
                 />
               </View>
               <View style={col}>
+                <NameBox label="上手白金" bad={isBad("plat")} value={v.plat} onChange={setPlat} onFocusChange={focusOn("plat")} />
+              </View>
+            </View>
+            {sugRow(["plat"])}
+            <View style={row}>
+              <View style={col}>
                 {sysOther ? (
-                  // 系統選「其他」：中心那格換成自訂系統輸入。
+                  // 系統選「其他」：中心那格（左欄最下）換成自訂系統輸入。
                   <NameBox label="自訂系統" bad={isBad("system")} value={v.system} onChange={setSystem} onFocusChange={focusOn("system")} placeholder="請輸入系統名稱" />
                 ) : (
                   <PickBox
@@ -991,8 +988,11 @@ export function MemberFields({
                   />
                 )}
               </View>
+              <View style={col}>
+                <NameBox label="上手鑽石" bad={isBad("diam")} value={diamSame ? v.plat.trim() || "無" : v.diam} disabled={diamSame} shownDisabled={diamSame} onChange={set("diam")} onFocusChange={focusOn("diam")} corner={<TermCheck small text="同上" on={diamSame} onToggle={toggleDiamSame} />} />
+              </View>
             </View>
-            {sugRow(["system"])}
+            {sugRow(["system", "diam"])}
             {/* 會後會小組白金領導人：獨立一整列，「無／不固定」放在欄名那一行右邊（杜杜龍 2026-12-14 模擬圖）。 */}
             <NameBox
               label={amgLabel}
