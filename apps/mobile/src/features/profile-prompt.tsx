@@ -15,6 +15,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { sendableKey, type ProfileKey } from "@/features/profile/identity-keys";
 import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals, type MissKey } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
@@ -46,9 +47,8 @@ type View_ = {
   appReferral?: { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] };
 };
 
-type Key = "job_title" | "legal_name" | "display_name" | "contact_email" | "member_number" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "app_referral" | "app_referral_detail";
+type Key = ProfileKey; // 欄位代號唯一一份在 identity-keys.ts
 /** 安麗新朋友模式會送出的欄位（其他欄位隱藏、已存的值保留，不送）。 */
-const NEWCOMER_KEYS: Key[] = ["legal_name", "display_name", "job_title", "join_date", "upline_platinum", "upline_diamond", "education_system", "education_center", "app_referral", "app_referral_detail"];
 
 const FIELD_H = 40;
 const NONE_TERM = "無";
@@ -219,7 +219,8 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
   const initial = data ? { ...formVals(data), contact_email: data.email } : null;
-  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => (k === "app_referral" || k === "app_referral_detail" ? refOpen(data, amway) : newcomerOn ? NEWCOMER_KEYS.includes(k) : amway ? true : k === "legal_name" || k === "display_name" || k === "job_title") && vals[k].trim() !== initial[k].trim()) : [];
+  // 切換身份不清掉資料（杜杜龍 2026-12-14 永久）：只送目前身份畫面上有的欄位，被隱藏的一律不送＝會員中心保留原值，切回來自動復原（規則在 identity-keys.ts）。
+  const changed = initial ? (Object.keys(vals) as Key[]).filter((k) => sendableKey(k, { amway, newcomer: newcomerOn, refOpen: refOpen(data, amway) }) && vals[k].trim() !== initial[k].trim()) : [];
   // 尚未儲存的離開攔截（杜杜龍 2026-11-24，只有至尊模式頁的表單）：有改動還沒儲存時，離開畫面前把畫面捲到儲存鈕、顯示「尚未儲存」與「放棄」。
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
