@@ -57,7 +57,6 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
 /** 會員身份（杜杜龍 2026-12-14 三選一）。 */
 export type Identity = "amway" | "newcomer" | "non";
 const ID_LABEL: Record<Identity, string> = { amway: "安麗會員", newcomer: "安麗新朋友", non: "非安麗會員" };
-const ID_HINT: Record<Identity, string> = { amway: "已經是安麗直銷商", newcomer: "剛認識安麗，不清楚的欄位可以選「不知道」", non: "沒有加入安麗，只要填姓名、職業/職稱" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
 export type MissKey = MemberKey | "ref" | "refDetail";
 
@@ -815,7 +814,8 @@ export function MemberFields({
               <Icon name={on ? "checkbox" : "square-outline"} size={26} color={on ? c.accentText : c.textMuted} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontSize: 17, lineHeight: 22, fontWeight: "800", color: c.text }}>{idLabel(id)}</Text>
-                <AppText variant="caption" tone="muted">{locked ? "代填時不能改成這個身份" : ID_HINT[id]}</AppText>
+                {/* 身份說明小字已移除（杜杜龍 2026-12-14）；只有灰色不能選時才說明原因。 */}
+                {locked ? <AppText variant="caption" tone="muted">代填時不能改成這個身份</AppText> : null}
               </View>
             </Pressable>
           );
