@@ -35,7 +35,7 @@ export type MemberKey = keyof MemberVals;
  * 必填規則（杜杜龍 2026-12-10，模組唯一一份）：除了「職稱」以外全部必填；勾了「非 Amway 會員」只剩真實姓名必填。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
-export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null }): MissKey[] {
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string; /** 選的選項要補充說明（朋友介紹、Line群組）時的內容；杜杜龍 2026-12-14 改必填。 */ detail?: string; detailNeeded?: boolean } | null }): MissKey[] {
   const out: MissKey[] = [];
   if (!v.legal.trim()) out.push("legal");
   if (!opts.amway) return out;
@@ -47,13 +47,14 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   for (const k of (nc ? ["join", "system", "plat", "diam"] : ["join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
   if (hg && !v.center.trim()) out.push("center");
   if (nc && !nc.referral.trim()) out.push("ref");
+  else if (nc?.detailNeeded && !(nc.detail ?? "").trim()) out.push("refDetail");
   return out;
 }
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
-export type MissKey = MemberKey | "ref";
+export type MissKey = MemberKey | "ref" | "refDetail";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職稱", rank: "獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 /** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
@@ -227,7 +228,7 @@ function SecTitle({ text }: { text: string }) {
  * （杜杜龍 2026-12-14 回報：原本蓋在第二排的輸入框在手機上被擋在下半段看不見），建議膠囊列接在這一列下面，其他方塊排在最後。
  * 建議做法同上手白金（朋友＝先列已註冊會員的名字）。
  */
-function ReferralPick({ r, bad, onFocusChange }: { r: ReferralProps; bad?: boolean; onFocusChange: (on: boolean) => void }) {
+function ReferralPick({ r, bad, badDetail, onFocusChange }: { r: ReferralProps; bad?: boolean; badDetail?: boolean; onFocusChange: (on: boolean) => void }) {
   const { c } = useTheme();
   const [focus, setFocusRaw] = useState(false);
   const setFocus = (on: boolean) => (setFocusRaw(on), onFocusChange(on));
@@ -268,7 +269,7 @@ function ReferralPick({ r, bad, onFocusChange }: { r: ReferralProps; bad?: boole
           {tile(picked)}
           <View style={styles.refInput}>
             <InCol.Provider value>
-              <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} placeholder="請輸入（可不填）" />
+              <NameBox label={dw.label} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
             </InCol.Provider>
           </View>
         </View>
@@ -810,7 +811,7 @@ export function MemberFields({
           {newcomer?.referral ? (
             <>
               <SecTitle text="我怎麼找到這個 App？（單選）" />
-              <ReferralPick r={newcomer.referral} bad={isBad("ref")} onFocusChange={setRefFocus} />
+              <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} />
             </>
           ) : null}
           {sysOther && sysWarn ? (

@@ -38,7 +38,7 @@ export function AssistEditSheet({ member, rankOptions, onClose, onSaved, status 
 
   // 必填（杜杜龍 2026-12-10，和會員自己的面板同一套 memberMissing）：除了職稱全部要填。
   const hg = useApi<{ hglobalSystems: string[]; newcomer?: { unknown: string }; appReferral?: { options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] }; nonAmwayLabel?: string }>("/me/central-profile");
-  const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [], newcomer: nc && hg.data?.newcomer ? { unknown: hg.data.newcomer.unknown, referral: hg.data.appReferral ? ref.referral : "x" } : null });
+  const missing = memberMissing(v, { amway: true, hglobalSystems: hg.data?.hglobalSystems ?? [], newcomer: nc && hg.data?.newcomer ? { unknown: hg.data.newcomer.unknown, referral: hg.data.appReferral ? ref.referral : "x", detail: ref.detail, detailNeeded: !!hg.data.appReferral?.detailWhen.some((w) => w.option === ref.referral) } : null });
   const [showBad, setShowBad] = useState(false);
   // 超級管理員代替編輯：必填沒填也能儲存（杜杜龍 2026-12-10）；其他協助窗口照舊要填完。
   const superAdmin = isSuperAdmin(useSession().member);

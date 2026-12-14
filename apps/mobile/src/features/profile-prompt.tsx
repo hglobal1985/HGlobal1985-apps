@@ -110,11 +110,11 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? "") }).length;
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
 }
 /** 必填規則的安麗新朋友參數：中央有定義而且勾了才有。 */
-function ncOpts(d: View_ | null, on: boolean, referral: string): { unknown: string; referral: string } | null {
-  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x" } : null;
+function ncOpts(d: View_ | null, on: boolean, referral: string, detail = ""): { unknown: string; referral: string; detail: string; detailNeeded: boolean } | null {
+  return d?.newcomer && on ? { unknown: d.newcomer.unknown, referral: d.appReferral ? referral : "x", detail, detailNeeded: !!d.appReferral?.detailWhen.some((w) => w.option === referral) } : null;
 }
 
 /** 正在打字（鍵盤開著）：網頁看有沒有輸入框取得焦點，手機看系統鍵盤事件；切換輸入框的瞬間不閃爍（杜杜龍 2026-12-03）。 */
@@ -273,7 +273,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
   // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
-  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral) }).map((k) => (k === "ref" ? "app_referral" : KEY_OF[k])) : [];
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -329,7 +329,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (missing.length) {
       setShowBad(true);
       // 紅字寫出是哪幾個欄位沒填（杜杜龍 2026-12-12）。
-      const names = missing.map((k) => (k === "app_referral" ? MEMBER_KEY_LABEL.ref : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
+      const names = missing.map((k) => (k === "app_referral" ? MEMBER_KEY_LABEL.ref : k === "app_referral_detail" ? MEMBER_KEY_LABEL.refDetail : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
       setMsg({ ok: false, text: `還沒填：${names.join("、")}` });
       return;
     }
@@ -373,7 +373,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     hglobalSystems: data?.hglobalSystems ?? [],
     amgLabel: data?.amgLabel ?? "會後會小組白金領導人",
     showAmway: amway,
-    bad: showBad ? (missing.map((k) => (k === "app_referral" ? "ref" : MV_OF[k])).filter(Boolean) as MissKey[]) : [],
+    bad: showBad ? (missing.map((k) => (k === "app_referral" ? "ref" : k === "app_referral_detail" ? "refDetail" : MV_OF[k])).filter(Boolean) as MissKey[]) : [],
     tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)) ?? (data?.awardSyncedWith ? "與配偶同步" : undefined), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
     sysWarn: sysWords,
     readOnly,
