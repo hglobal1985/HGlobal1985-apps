@@ -305,6 +305,7 @@ function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: Referra
   const q = sugNorm(r.detail);
   const sug = useSuggestions(r.detail, pool, focus && !!dw, pool !== "app_referral_friend").filter((x) => x !== r.detail.trim() && (!q || pool === "app_referral_friend" || sugNorm(x).includes(q))); // 朋友名單含讀音比對（同音字），不再用字面過濾
   const warn = bad && !r.value;
+  // 原地再點一次已選的方塊＝取消選取（杜杜龍 2026-12-14）。
   // 外面包等寬的格子（styles.slot）：選中的方塊框比較粗，不包的話寬度會跟著框粗細變。
   const tile = (o: ReferralProps["options"][number]) => {
     const on = o.value === r.value;
@@ -313,7 +314,7 @@ function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: Referra
     return (
       <View key={o.value} style={styles.slot}>
         <Pressable
-          onPress={() => (Keyboard.dismiss(), off ? setSoon(o.label) : (setSoon(null), on ? undefined : r.onChange({ referral: o.value, detail: "" })))}
+          onPress={() => (Keyboard.dismiss(), off ? setSoon(o.label) : (setSoon(null), r.onChange(on ? { referral: "", detail: "" } : { referral: o.value, detail: "" })))}
           accessibilityRole="radio"
           accessibilityState={{ checked: on }} // 不能標 disabled：網頁版會整個不能按，就跳不出「準備中」提示
           accessibilityLabel={off ? `${o.label}（${REF_SOON_NOTE}）` : o.label}
@@ -848,8 +849,8 @@ export function MemberFields({
   // 「我怎麼找到這個 App？」（杜杜龍 2026-12-14 模擬圖）：三種身份都放在姓名下面同一個位置（杜杜龍 2026-12-14 拿掉標題旁「必填・單選」）；以前放最下面，手機上常被擋住看不到。
   const referral = newcomer?.referral ? (
     <>
-      {/* 標題精簡成「怎麼找到 App？」，「準備中，敬請期待」膠囊放在同一列右邊、只寫這一句（杜杜龍 2026-12-14）。 */}
-      <SecTitle text={identity && cur === "non" ? "怎麼找到 App？（選填）" : "怎麼找到 App？"} right={refSoon ? <SoonPill /> : null} />
+      {/* 標題改成「如何得知本App？」（杜杜龍 2026-12-14 晚），「準備中，敬請期待」膠囊放在同一列右邊、只寫這一句（杜杜龍 2026-12-14）。 */}
+      <SecTitle text={identity && cur === "non" ? "如何得知本App？（選填）" : "如何得知本App？"} right={refSoon ? <SoonPill /> : null} />
       <View nativeID="mf-ref" pointerEvents={newcomer.referral.locked ? "none" : "auto"} style={[{ gap: space.sm }, newcomer.referral.locked ? { opacity: 0.45 } : null]}>
         <ReferralPick r={newcomer.referral} bad={isBad("ref")} badDetail={isBad("refDetail")} onFocusChange={setRefFocus} onSoon={setRefSoon} />
       </View>
