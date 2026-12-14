@@ -32,18 +32,18 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
   assert.equal(visibleGroups(who({})).length, 0);
   const rv = visibleGroups(who({ reviewer: true }));
   assert.deepEqual(rv.map((g) => g.key), ["pay"]);
-  assert.deepEqual(rv[0]!.items.map((i) => i.title), ["報名審核", "對帳", "報名與營收報表"]);
+  assert.deepEqual(rv[0]!.items.map((i) => i.title), ["報名審核"]); // 2026-12-14 全站取消繳費：對帳、報名與營收報表已移除
   const sup = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true, courseRights: { manageEditors: true } }, { isHelper: true, staff: true }));
   assert.equal(sup.length, 14); // 2026-12-11 新增「Line儲存櫃」一組
-  assert.equal(sup.flatMap((g) => g.items).length, 47, "（2026-12-13 新增：LINE 自動回覆、預覽版與功能開關，共 47 個；2026-12-12 新增：團隊學習看板，共 45 個；同日新增：Line儲存櫃規則，共 44 個；2026-12-11 再新增：Line儲存櫃的會員空間統計、Line儲存櫃設定，共 43 個）原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則、系列卡，共 42 個）");
+  assert.equal(sup.flatMap((g) => g.items).length, 46, "（2026-12-14 取消繳費：移除對帳、報名與營收報表，新增報名人數統計，審核群組改成審核人員，共 46 個；2026-12-13 新增：LINE 自動回覆、預覽版與功能開關，共 47 個；2026-12-12 新增：團隊學習看板，共 45 個；同日新增：Line儲存櫃規則，共 44 個；2026-12-11 再新增：Line儲存櫃的會員空間統計、Line儲存櫃設定，共 43 個）原本設定頁的 34 個管理功能一個都不能少（2026-12-08 新增：課表上傳進度、同步網頁檔案；2026-12-10 新增：功能權限設定、附件圖示、影片封面規則；2026-12-11 新增：夫妻管理、小圓圖規則、系列卡，共 42 個）");
   // 課表上傳進度：超級管理員與總部秘書看得到，會長看不到（杜杜龍 2026-12-08）
   const titlesOf = (m: Record<string, unknown>) => visibleGroups(who(m)).flatMap((g) => g.items).map((i) => i.title);
   assert.ok(titlesOf({ titles: ["總部秘書"] }).includes("課表上傳進度"));
   assert.ok(!titlesOf({ titles: ["總部秘書"] }).includes("同步網頁檔案"), "同步網頁檔案只有超級管理員");
   assert.ok(!titlesOf({ titles: ["會長"] }).includes("課表上傳進度"));
-  // 會長：小編管理＋審核群組（網頁）；App 版沒有審核群組
+  // 會長：只有小編管理（2026-12-14 審核群組改成「審核人員」，只有超級管理員設定）
   const pres = (isWeb: boolean) => visibleGroups(who({ titles: ["會長"], courseRights: { manageEditors: true } }, { isWeb })).flatMap((g) => g.items).map((i) => i.title);
-  assert.deepEqual(pres(true), ["小編管理", "審核群組"]);
+  assert.deepEqual(pres(true), ["小編管理"]);
   assert.deepEqual(pres(false), ["小編管理"]);
   // 統計權限只開統計分析、使用統計（儲存空間仍限超級管理員）
   assert.deepEqual(visibleGroups(who({ canViewStats: true })).flatMap((g) => g.items).map((i) => i.title), ["統計分析", "使用統計"]);
@@ -52,7 +52,7 @@ test("誰看得到照舊：一般會員看不到、審核員只有報名與帳�
 test("找功能：名稱有中的排前面，也比對其他說法；只找得到自己看得到的", () => {
   const all = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true }, { staff: true, isHelper: true }));
   assert.deepEqual(searchSettings(all, "縮圖").slice(0, 1).map((h) => h.item.short), ["即時縮圖"]);
-  assert.equal(searchSettings(all, " 對帳 ")[0]!.item.title, "對帳");
+  assert.equal(searchSettings(all, " 審核人員 ")[0]!.item.title, "審核人員");
   assert.ok(searchSettings(all, "youtube").some((h) => h.item.title === "同步 YouTube 清單"), "不分大小寫");
   assert.ok(searchSettings(all, "徽章").some((h) => h.item.title === "徽章任務設定"));
   assert.equal(searchSettings(all, "").length, 0);
@@ -94,10 +94,10 @@ test("功能權限：分配的權限疊在內建規則上——開放型可以�
   assert.equal(canUsePage(m({ "admin/orders/index": "none" }, { reviewer: true }), "admin/orders/index", true), false);
   // 子頁（報名詳情）跟著母頁
   assert.equal(canUsePage(m({ "admin/orders/index": "none" }, { reviewer: true }), "admin/orders/[id]", true), false);
-  // 設定頁清單：課務被開放關鍵字管理 → 只多這一項；審核員被關掉對帳 → 少那一項
+  // 設定頁清單：課務被開放關鍵字管理 → 只多這一項；審核員被關掉報名審核 → 什麼都沒有
   const ctx = (member: unknown): SettingsCtx => ({ member: member as never, isWeb: true, isHelper: false, staff: false });
   assert.deepEqual(visibleGroups(ctx(m({ "admin/keywords": "edit" }))).flatMap((g) => g.items).map((i) => i.title), ["關鍵字管理"]);
-  assert.deepEqual(visibleGroups(ctx(m({ "admin/reconcile": "none" }, { reviewer: true }))).flatMap((g) => g.items).map((i) => i.title), ["報名審核", "報名與營收報表"]);
+  assert.deepEqual(visibleGroups(ctx(m({ "admin/orders/index": "none" }, { reviewer: true }))).flatMap((g) => g.items).map((i) => i.title), []);
   // 統計兩頁各自判斷：只開放統計分析，使用統計的入口不會跟著出現
   assert.deepEqual(visibleGroups(ctx(m({ "admin/stats": "view" }))).flatMap((g) => g.items).map((i) => i.title), ["統計分析"]);
   assert.equal(canSeeItem(items.find((i) => i.route === "admin/perms")!, ctx(m({ "admin/perms": "edit" }))), false, "鎖住的頁面永遠照內建（只有超級管理員）");
