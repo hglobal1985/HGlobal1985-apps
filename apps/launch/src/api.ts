@@ -71,7 +71,9 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
   } catch (e) {
     if (e instanceof HttpError) res = json({ error: { code: e.code, message: e.message } }, e.status);
     else {
-      console.error("api error", e);
+      // 錯誤訊息要寫成文字放第一行（2026-12-14 健康檢查：資料庫錯誤只記到呼叫堆疊、看不到原因，例如教材排序失敗查不出是哪個限制）。
+      const why = e instanceof Error ? `${e.name}: ${e.message}${e.cause ? ` (cause: ${String((e.cause as Error)?.message ?? e.cause)})` : ""}` : String(e);
+      console.error(`api error ${req.method} ${path} ${why}`, e);
       res = json({ error: { code: "internal", message: UPGRADING_MSG } }, 500);
     }
   }
