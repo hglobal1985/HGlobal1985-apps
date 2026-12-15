@@ -8,7 +8,7 @@ import { AppText, Button, Card, Section } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 type Part = { total: number; changed: number; already: number; failed: string[] };
-type Result = { at: string; system: string; members: Part; people: Part };
+type Result = { at: string; retriedAt?: string; system: string; members: Part; people: Part };
 const when = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 
 /**
@@ -20,8 +20,11 @@ export function HgSystemOnceCard() {
   const [busy, setBusy] = useState(false);
   if (!st.data) return null;
   const r = st.data.result;
+  const failed = r ? r.members.failed.length + r.people.failed.length : 0;
   const run = async () => {
-    if (!(await confirmDanger("全部設成系統「寰宇」", "把全部已註冊會員、全部人名簿上台者的「系統」都改成寰宇（原本就是的跳過）。只做這一次；會員中心會通知被改到的會員。改之前會先記下每個人原本的系統。", "開始"))) return;
+    if (failed) {
+      if (!(await confirmDanger("補做沒改成功的人", `上次有 ${failed} 位因為會員中心太忙沒改成功。再試一次，只會改到還不是寰宇的人，已經改好的不會重複改。`, "補做"))) return;
+    } else if (!(await confirmDanger("全部設成系統「寰宇」", "把全部已註冊會員、全部人名簿上台者的「系統」都改成寰宇（原本就是的跳過）。只做這一次；會員中心會通知被改到的會員。改之前會先記下每個人原本的系統。", "開始"))) return;
     setBusy(true);
     try {
       const x = await api<{ result: Result }>("POST", "/admin/sharers/hg-system-once");
@@ -46,9 +49,15 @@ export function HgSystemOnceCard() {
         <View style={{ gap: space.sm }}>
           {r ? (
             <>
-              <AppText variant="caption" tone="muted">{`已在 ${when(r.at)} 做過（只能做一次）`}</AppText>
+              <AppText variant="caption" tone="muted">{`已在 ${when(r.at)} 做過（只能做一次）${r.retriedAt ? `；${when(r.retriedAt)} 補做過` : ""}`}</AppText>
               {part("已註冊會員", r.members)}
               {part("人名簿上台者", r.people)}
+              {failed ? (
+                <>
+                  <AppText variant="caption" tone="muted">沒改成功的原因：429＝會員中心一次收到太多修改、暫時擋下，不是資料有問題。按下面的鈕會放慢速度再試一次。</AppText>
+                  <Button label={`補做沒改成功的 ${failed} 位`} loading={busy} disabled={busy} onPress={() => void run()} />
+                </>
+              ) : null}
             </>
           ) : (
             <>
