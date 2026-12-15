@@ -1,14 +1,16 @@
 // 預覽版部署（杜杜龍 2026-12-13 同意：固定網址、資料共用正式站；原理見 src/preview.ts）。
 // 用法：在自己的分支提交後執行 npm run preview -w @learn/launch（可加 -- --note "這次要給杜杜龍看什麼"）。
 // 做的事：打包 → 套用資料庫 migration（共用正式資料庫，所以 migration 一定要「舊版正式站也能照常運作」）→
-// 上傳一個新版本（不直接上線）→ 把正式版原封不動再上傳一次（prod-copy.mjs，讓最新版本永遠是正式版）→
-// 部署成「正式版 100%＋預覽版 0%」→ 把預覽版編號記進 KV。
+// 上傳一個新版本（不直接上線）→ 部署成「正式版 100%＋預覽版 0%」→ 把預覽版編號記進 KV → 檢查正式站沒有被換掉。
+// ⚠️ 預覽版存在期間，不要在 Cloudflare 後台改金鑰或變數（Cloudflare 會拿「最後一次上傳的版本」＝預覽版重新上線 100%）；
+//    要改請先做一次正式部署（npm run deploy -w @learn/launch）結束預覽版。
+// （2026-12-13 的「正式版複本」prod-copy.mjs 已於 2026-12-15 撤掉：Cloudflare 下載程式的 API 不認版本編號、永遠回最新上傳的版本，
+//   結果「複本」其實是預覽版的程式，正式站一直在跑預覽版。）
 // 杜杜龍打開 https://learn.hglobal1985.com/preview 就進入預覽模式；一般使用者完全不受影響。
 // 同一時間只有一個預覽版：後上傳的蓋掉前一個。正式部署（npm run deploy）會自動結束預覽版。
 import { execFileSync } from "node:child_process";
 import { die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
 import { buildAll, PREVIEW_KEY, SHARED_KV, setPreviewRule } from "./build-steps.mjs";
-import { reuploadVersion } from "./prod-copy.mjs";
 
 if (!/^[0-9a-f]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) die("沒有設定環境變數 CLOUDFLARE_ACCOUNT_ID（寰宇 Cloudflare 帳號編號）。");
 if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，預覽版才對得上是哪一份程式。");
@@ -32,6 +34,16 @@ const changes = sh("git log origin/main..HEAD --no-merges --reverse --format=%s"
 
 const wrangler = (args) => execFileSync("npx", ["--yes", "wrangler@4", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
+// 正式站（沒有預覽記號）首頁載入的程式檔名：預覽版部署前後必須一模一樣，不一樣＝正式站被換成別的版本。
+const prodEntry = () => {
+  try {
+    return (/entry-[0-9a-f]+\.js/.exec(execFileSync("curl", ["-sS", "-m", "20", `https://learn.hglobal1985.com/?t=${Date.now()}`], { encoding: "utf8", maxBuffer: 16 << 20 })) ?? [""])[0];
+  } catch {
+    return "";
+  }
+};
+const before = prodEntry();
+
 buildAll();
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 
@@ -44,17 +56,12 @@ const up = wrangler(["versions", "upload", "--tag", "preview", "--message", `預
 const id = /Worker Version ID:\s*([0-9a-f-]{36})/.exec(up)?.[1];
 if (!id) die("上傳預覽版失敗（找不到版本編號）。");
 
-// 把正式版原封不動再上傳一次，讓「最後一次上傳的版本」是正式版（杜杜龍 2026-12-13，原因見 prod-copy.mjs）。
-// 失敗不擋預覽版，但要大聲提醒：這段期間不要在 Cloudflare 後台改金鑰或變數。
-let main = prod;
-try {
-  main = reuploadVersion(prod, `正式版複本（預覽版 ${branch} 上傳後放回最新）`);
-  console.log(`✓ 正式版已放回最新（${main}）`);
-} catch (e) {
-  console.warn(`⚠️ 正式版放回最新失敗：${e.message}\n   在下次正式部署前，不要在 Cloudflare 後台改金鑰或變數，否則正式站會變成預覽版！`);
-}
+const main = prod;
 wrangler(["versions", "deploy", `${main}@100%`, `${id}@0%`, "--yes", "--message", `正式版 100%＋預覽版 0%（${branch}）`]);
 const rec = JSON.stringify({ id, sha: head, branch, note, at: new Date().toISOString() });
 wrangler(["kv", "key", "put", PREVIEW_KEY, rec, "--namespace-id", SHARED_KV, "--remote"]);
 setPreviewRule(id);
+const after = prodEntry();
+if (before && after && before !== after) die(`正式站的程式在這次預覽版部署後變了（${before} → ${after}）！一般使用者可能正在看到預覽版。請立刻從最新的 main 做一次正式部署（npm run deploy -w @learn/launch）恢復。`);
+console.log(before && after ? "✓ 正式站沒有被動到（首頁程式檔相同）" : "⚠️ 沒辦法確認正式站有沒有被動到（讀不到首頁），請手動確認。");
 console.log(`\n👀 預覽版已更新（${head.slice(0, 7)}，${branch}）：https://learn.hglobal1985.com/preview`);
