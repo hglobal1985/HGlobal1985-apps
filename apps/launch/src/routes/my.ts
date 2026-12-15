@@ -692,6 +692,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const errors: string[] = [];
       let systemNotice: string | null = null; // 中央擋下「自訂系統含寰宇中心名稱」(use_hglobal_center)：原文回給畫面顯示在系統欄下方，不當一般錯誤
       let pending = false;
+      let centerReferrer: string | undefined;
       const pendingKeys: Change[] = [];
       const write = async (c: Change) => {
         if (c.key === "contact_email") {
@@ -709,7 +710,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
           if (num) await moveOwnerNumber(ctx.db, s.sub, num).catch(() => undefined);
           return;
         }
-        const r = await centralWriteField(s.token, c.key, c.value);
+        const r = await centralWriteField(s.token, c.key, c.value, c.key === "education_center" ? centerReferrer : undefined);
         if (!r.ok) {
           if (c.key === "join_date" && r.status === 422) errors.push("加入日期不正確：不能是未來的日期、1900 年以前或不存在的日期");
           else if (c.key === "education_system" && r.reason === "use_hglobal_center") systemNotice = r.message;
@@ -721,7 +722,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
       };
       // 邀請連結註冊的新會員（杜杜龍 2026-12-15）：不論選哪一種身份，邀請人的「系統、中心、上手白金、上手鑽石」都寫進新會員的基本資料
       // （畫面上看得到的欄位已預先填好、會員可以改；這裡補上畫面沒送的欄位，只補會員中心還空著的）。系統先寫、再寫中心。失敗不擋這次儲存。
-      const claim = body.invite === true ? await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null) : null;
+      const claimRow = await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null);
+      const claim = body.invite === true ? claimRow : null;
+      // 邀請註冊的中心免審核（串接指令 2026-12-15.3，三、27）：新會員第一次存中心時帶上邀請人的中央會員代號（伺服器依邀請紀錄查，不相信前端），
+      // 中心和邀請人相同就由中央直接通過；通不通過一律看中央回的 status，這裡不自己判斷。資料填完（done_at）之後就不再帶。
+      centerReferrer = claimRow && !claimRow.done_at ? claimRow.inviter_sub : undefined;
       const inviteExtras: { key: "education_system" | "education_center" | "upline_platinum" | "upline_diamond"; value: string }[] = [];
       if (claim && !claim.done_at) {
         const [f, cur] = await Promise.all([inviterFields(ctx.env, claim.inviter_sub), centralProfileView(s.sub, s.token).catch(() => null)]);
@@ -732,7 +737,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       }
       const writeInviteExtras = async () => {
         for (const c of inviteExtras) {
-          const r = await centralWriteField(s.token, c.key, c.value).catch(() => null);
+          const r = await centralWriteField(s.token, c.key, c.value, c.key === "education_center" ? centerReferrer : undefined).catch(() => null);
           if (r?.ok && r.status === "pending") {
             pending = true;
             pendingKeys.push(c);
