@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import type { Playback } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { AppText, LoadingLadybug } from "@/ui";
@@ -47,7 +47,8 @@ export function LessonStage({
         ) : (
           <>
             <PlayerSlot trackKey={stage.key} />
-            <PlayerControls />
+            {/* 網頁版控制列疊在影片下緣（player-layer.web.tsx，杜杜龍 2026-12-16 YouTube 樣式）；App 版仍放在影片下方 */}
+            {Platform.OS === "web" ? null : <PlayerControls />}
           </>
         )}
       </View>
