@@ -4,7 +4,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { SyncAutoCard, SyncScheduleFields } from "@/features/sync-auto";
+import { SyncAutoCard, SyncCardTitle, SyncScheduleFields } from "@/features/sync-auto";
 import { syncDaysLabel } from "@/api/client";
 import { AppPlayerCheck, SyncNamingFields } from "@/features/admin-parts";
 import { TITLE_ONLY } from "@/features/course-edit/youtube-format";
@@ -86,9 +86,9 @@ export default function YoutubeSyncsScreen() {
       <SyncAutoCard />
       <Button label="新增同步清單" icon="add-circle-outline" onPress={() => setAdding(true)} fullWidth />
       {list.data.syncs.length ? (
-        list.data.syncs.map((s) => (
+        list.data.syncs.map((s, i, all) => (
           <Card key={s.id} style={{ gap: space.sm }}>
-            <AppText variant="headline">{s.label || s.courseTitle}</AppText>
+            <SyncCardTitle title={s.label || s.courseTitle} kind="youtube" ids={all.map((x) => x.id)} index={i} onMoved={list.reload} />
             <AppText variant="caption" tone="muted">{s.splitMonthly ? `依月份分課：每支新影片放進當月那門課（沒有就照「${s.courseTitle}」的設定新建一門）` : `放進：${s.courseTitle}`}</AppText>
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
             <AppText variant="caption">{s.splitMonthly ? "命名規則：課程名稱＝系列名稱＋X年X月（依影片上傳月份）" : `命名規則：${s.titleFormat}`}</AppText>

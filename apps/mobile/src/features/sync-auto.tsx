@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { SYNC_DAY_OPTIONS, api } from "@/api/client";
 import { useApi } from "@/state/session";
 import { AppText, Card, Check, Chips } from "@/ui";
+import { IconButton } from "@/ui/icon-button";
 import { space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
 
@@ -56,6 +57,32 @@ export function SyncScheduleFields({ auto, setAuto, days, setDays }: { auto: boo
         <Chips title="多久自動同步一次" label="多久自動同步一次" options={SYNC_DAY_OPTIONS.map((o) => ({ key: String(o.days), label: o.label }))} value={String(days)} onChange={(k) => setDays(Number(k))} />
       </View>
       <AppText variant="caption" tone="muted">{auto ? "距離上次同步超過這個時間，系統會自動同步一次（設定頁的自動同步總開關也要開著）。" : "已關閉：這份清單只在你按「同步」時才更新。"}</AppText>
+    </View>
+  );
+}
+
+/**
+ * 同步清單卡片的標題列＋上移／下移（杜杜龍 2026-12-15「讓我可以移動每個區塊的清單上下」）：
+ * YouTube 清單、雲端資料夾、網頁檔案三頁共用；按了把整份新順序存到 `PUT /admin/{kind}-syncs-order`，再重新讀取。最上面不能上移、最下面不能下移（灰色）。
+ */
+export function SyncCardTitle({ title, kind, ids, index, onMoved }: { title: string; kind: "youtube" | "drive" | "page"; ids: string[]; index: number; onMoved: () => void }) {
+  const move = async (d: -1 | 1) => {
+    const j = index + d;
+    if (j < 0 || j >= ids.length) return;
+    const next = [...ids];
+    [next[index], next[j]] = [next[j]!, next[index]!];
+    try {
+      await api("PUT", `/admin/${kind}-syncs-order`, { ids: next });
+      onMoved();
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+      <AppText variant="headline" style={{ flex: 1, minWidth: 0 }}>{title}</AppText>
+      <IconButton icon="arrow-up" label="上移" disabled={index === 0} onPress={() => void move(-1)} />
+      <IconButton icon="arrow-down" label="下移" disabled={index === ids.length - 1} onPress={() => void move(1)} />
     </View>
   );
 }

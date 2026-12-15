@@ -6,12 +6,25 @@ import { asSyncDays } from "../contract/admin.ts";
 
 export const syncRoutes: [string, RegExp, Handler][] = [
   [
+    "PUT",
+    /^\/admin\/(youtube|drive|page)-syncs-order$/,
+    async (ctx, [kind]) => {
+      // 同步清單上下移動（杜杜龍 2026-12-15）：畫面送來整份新順序（編號陣列），依序寫 1、2、3…。只有超級管理員。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ ids?: unknown }>(ctx.req);
+      const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).filter((x): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x)))].slice(0, 500);
+      const table = `${kind}_syncs`;
+      await ctx.db.batch([...ids.map((id, i) => ctx.db.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`).bind(i + 1, id)), audit(ctx.db, s.sub, "sync.reorder", table, kind!, String(ids.length))]);
+      return { ok: true };
+    },
+  ],
+  [
     "GET",
     /^\/admin\/youtube-syncs$/,
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote, y.split_monthly AS splitMonthly FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.created_at")
+        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote, y.split_monthly AS splitMonthly FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.sort_order, y.created_at")
         .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; autoSync: number; syncDays: number; arabicNum: number; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; splitMonthly: number }>();
       const { defaultSyncFormat, SYNC_FORMAT_HELP, SYNC_SORT_LABEL } = await import("../imports.ts");
       return { syncs: results.map((r) => ({ ...r, titleFormat: r.titleFormat || defaultSyncFormat(r.titlePrefix) })), keyReady: !!ctx.env.YOUTUBE_API_KEY, formatHelp: SYNC_FORMAT_HELP, sortLabels: SYNC_SORT_LABEL };
@@ -170,7 +183,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       // 設定 › 同步雲端資料夾（杜杜龍 2026-11-26，超級管理員）：列出所有同步設定與每份「已同步幾項」。
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT d.id, d.label, d.url, d.course_id AS courseId, c.title AS courseTitle, d.block_id AS blockId, COALESCE(b.title, '') AS blockTitle, d.title_format AS titleFormat, d.last_synced_at AS lastSyncedAt, d.last_imported AS lastImported, d.last_total AS lastTotal, d.last_note AS lastNote FROM drive_syncs d JOIN courses c ON c.id = d.course_id LEFT JOIN lessons b ON b.id = d.block_id ORDER BY d.created_at")
+        .prepare("SELECT d.id, d.label, d.url, d.course_id AS courseId, c.title AS courseTitle, d.block_id AS blockId, COALESCE(b.title, '') AS blockTitle, d.title_format AS titleFormat, d.last_synced_at AS lastSyncedAt, d.last_imported AS lastImported, d.last_total AS lastTotal, d.last_note AS lastNote FROM drive_syncs d JOIN courses c ON c.id = d.course_id LEFT JOIN lessons b ON b.id = d.block_id ORDER BY d.sort_order, d.created_at")
         .all<{ id: string }>();
       const { DRIVE_FORMAT_HELP, PLATINUM_FORMAT, getAutoSync } = await import("../drive-sync.ts");
       return { syncs: results, keyReady: !!ctx.env.GOOGLE_DRIVE_API_KEY, formatHelp: DRIVE_FORMAT_HELP, platinumFormat: PLATINUM_FORMAT, weekly: (await getAutoSync(ctx.db)).weekly };
@@ -271,7 +284,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT d.id, d.label, d.url, d.course_id AS courseId, c.title AS courseTitle, d.block_id AS blockId, COALESCE(b.title, '') AS blockTitle, d.last_synced_at AS lastSyncedAt, d.last_imported AS lastImported, d.last_total AS lastTotal, d.last_note AS lastNote FROM page_syncs d JOIN courses c ON c.id = d.course_id LEFT JOIN lessons b ON b.id = d.block_id ORDER BY d.created_at")
+        .prepare("SELECT d.id, d.label, d.url, d.course_id AS courseId, c.title AS courseTitle, d.block_id AS blockId, COALESCE(b.title, '') AS blockTitle, d.last_synced_at AS lastSyncedAt, d.last_imported AS lastImported, d.last_total AS lastTotal, d.last_note AS lastNote FROM page_syncs d JOIN courses c ON c.id = d.course_id LEFT JOIN lessons b ON b.id = d.block_id ORDER BY d.sort_order, d.created_at")
         .all<{ id: string }>();
       const { getAutoSync } = await import("../drive-sync.ts");
       return { syncs: results, weekly: (await getAutoSync(ctx.db)).weekly };

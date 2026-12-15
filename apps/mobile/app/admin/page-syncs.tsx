@@ -4,7 +4,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { BlockPick, SyncAutoCard } from "@/features/sync-auto";
+import { BlockPick, SyncAutoCard, SyncCardTitle } from "@/features/sync-auto";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, Screen } from "@/ui";
@@ -59,9 +59,9 @@ export default function PageSyncsScreen() {
       <SyncAutoCard />
       <Button label="新增同步網頁" icon="add-circle-outline" onPress={() => setAdding(true)} fullWidth />
       {list.data.syncs.length ? (
-        list.data.syncs.map((s) => (
+        list.data.syncs.map((s, i, all) => (
           <Card key={s.id} style={{ gap: space.sm }}>
-            <AppText variant="headline">{s.label || s.courseTitle}</AppText>
+            <SyncCardTitle title={s.label || s.courseTitle} kind="page" ids={all.map((x) => x.id)} index={i} onMoved={list.reload} />
             <AppText variant="caption" tone="muted">{`放進：${s.courseTitle}${s.blockTitle ? `　›　${s.blockTitle}` : ""}`}</AppText>
             <AppText variant="caption" tone="muted" numberOfLines={2}>{s.url}</AppText>
             <AppText variant="callout" style={{ fontWeight: "700" }}>{s.lastSyncedAt ? `網頁上共 ${s.lastTotal} 個檔案，上次新增 ${s.lastImported} 個` : "還沒同步過"}</AppText>
