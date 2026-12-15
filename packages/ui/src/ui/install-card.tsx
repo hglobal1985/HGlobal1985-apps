@@ -35,13 +35,9 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
   if (!suggest || hidden) return null;
   const go = async () => {
     // 先試一鍵安裝（Android 會等安裝許可最多 3 秒）；真的不行（iPhone、或使用者剛取消）才顯示手動教學。
-    if (!native && !isIos()) flashText("準備安裝中…");
-    const ok = await installNative();
-    if (ok === null) setSteps(true);
-    else if (ok) flashText("已加入主畫面");
+    if (!(await tryInstall(native))) setSteps(true);
   };
   const dismiss = () => setHidden(true);
-  const ios = isIos();
   return (
     <>
       <View style={[styles.card, { backgroundColor: c.dangerSoft, borderColor: RED, borderWidth: bw }]}>
@@ -59,35 +55,50 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
           </Pressable>
         ) : null}
       </View>
-      {steps ? (
-        <BottomSheet onClose={() => setSteps(false)}>
-          <View style={{ gap: space.sm }}>
-            <AppText variant="headline">加入主畫面</AppText>
-            {!ios && likelyInstalledAndroid() ? (
-              <AppText style={{ fontWeight: "800", color: RED }}>{`這支手機可能已經安裝過了（例如從超派模式裝過）：請直接從手機桌面點「${APP_NAME}」圖示開啟，就是 App 版。若桌面找不到，再照下面步驟安裝。`}</AppText>
-            ) : null}
-            {ios ? (
-              <>
-                <AppText>1. 用 Safari 開啟本網站（不是在 LINE 或其他 App 裡）。</AppText>
-                <AppText>{isIpad() ? "2. 點網址列右邊的「分享」圖示（方框加向上箭頭）。" : "2. 點下方的「分享」圖示（方框加向上箭頭）。"}</AppText>
-                <AppText>3. 往下找到「加入主畫面」，按右上角「加入」。</AppText>
-                <AppText variant="caption" tone="muted">
-                  {`之後從主畫面的「${APP_NAME}」圖示開啟，才能收到手機推播（iOS 16.4 以上）。`}
-                </AppText>
-              </>
-            ) : (
-              <>
-                <AppText>1. 點瀏覽器右上角的「⋮」選單。</AppText>
-                <AppText>2. 選「加入主畫面」或「安裝應用程式」。</AppText>
-                <AppText>{`3. 按「安裝」或「新增」，主畫面就會出現「${APP_NAME}」圖示。`}</AppText>
-              </>
-            )}
-            <Button label="我知道了" onPress={() => setSteps(false)} fullWidth />
-          </View>
-        </BottomSheet>
-      ) : null}
+      {steps ? <InstallSteps onClose={() => setSteps(false)} /> : null}
     </>
   );
+}
+
+/** 「加入主畫面」手動教學面板（iPhone、iPad、或 Android 等不到一鍵安裝時）：邀請卡與上方安裝橫幅共用（杜杜龍 2026-12-15）。 */
+export function InstallSteps({ onClose }: { onClose: () => void }) {
+  const ios = isIos();
+  return (
+    <BottomSheet onClose={onClose}>
+      <View style={{ gap: space.sm }}>
+        <AppText variant="headline">加入主畫面</AppText>
+        {!ios && likelyInstalledAndroid() ? (
+          <AppText style={{ fontWeight: "800", color: RED }}>{`這支手機可能已經安裝過了（例如從超派模式裝過）：請直接從手機桌面點「${APP_NAME}」圖示開啟，就是 App 版。若桌面找不到，再照下面步驟安裝。`}</AppText>
+        ) : null}
+        {ios ? (
+          <>
+            <AppText>1. 用 Safari 開啟本網站（不是在 LINE 或其他 App 裡）。</AppText>
+            <AppText>{isIpad() ? "2. 點網址列右邊的「分享」圖示（方框加向上箭頭）。" : "2. 點下方的「分享」圖示（方框加向上箭頭）。"}</AppText>
+            <AppText>3. 往下找到「加入主畫面」，按右上角「加入」。</AppText>
+            <AppText variant="caption" tone="muted">
+              {`之後從主畫面的「${APP_NAME}」圖示開啟，才能收到手機推播（iOS 16.4 以上）。`}
+            </AppText>
+          </>
+        ) : (
+          <>
+            <AppText>1. 點瀏覽器右上角的「⋮」選單。</AppText>
+            <AppText>2. 選「加入主畫面」或「安裝應用程式」。</AppText>
+            <AppText>{`3. 按「安裝」或「新增」，主畫面就會出現「${APP_NAME}」圖示。`}</AppText>
+          </>
+        )}
+        <Button label="我知道了" onPress={onClose} fullWidth />
+      </View>
+    </BottomSheet>
+  );
+}
+
+/** 按「安裝」：先試一鍵安裝（Android 等最多 3 秒）；不行（iPhone、或剛取消）回 false，呼叫端顯示 InstallSteps。 */
+export async function tryInstall(native: boolean): Promise<boolean> {
+  if (!native && !isIos()) flashText("準備安裝中…");
+  const ok = await installNative();
+  if (ok === null) return false;
+  if (ok) flashText("已加入主畫面");
+  return true;
 }
 
 /** 手機輪廓＋桌面上排好的 App 小點點（杜杜龍 2026-11-18）：示意「裝到手機主畫面」。 */

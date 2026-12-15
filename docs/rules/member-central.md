@@ -607,3 +607,8 @@
 - 存檔帶 `invite: true`：畫面沒送到的這四欄（例如選了非安麗會員、欄位被藏起來）由伺服器補寫進中央（中央是空的才寫）。存好後 `invite_claims.done_at` 記完成，之後不再預填。
 - **中心「和邀請人相同就免審核」還做不到**：中心審核在中央，App 不能自己核准；已寫好給中央的指令 `docs/central-request-invite-center-auto-approve.md`，中央做好後再照串接指令接上。目前中心一律照原流程審核。
 - 程式：後端 `core/invite.ts`（`inviteStats`、`inviterFields`）、`routes/my.ts`；前端 `features/invite/invite-page.tsx`、`app/invite.tsx`、`app/join/[code].tsx`、`lib/invite-link.ts`（`rememberInvite`）、`profile-prompt.tsx`。
+## 上方浮動「安裝」橫幅＋安裝後第一次開啟請開通知（杜杜龍 2026-12-15）
+- 照 Chrome 安裝網頁 App 的橫幅做（`packages/ui/src/ui/install-banner.tsx` 的 `InstallBanner`，只掛在 `apps/mobile/app/_layout.tsx` 一處）：App 圖示（`/icon-192.png`）＋「安裝 寰宇行動大學」＋網址＋右邊「安裝」，整條都可以按。
+- 手機、平板網頁還沒安裝時，**每換一個頁面就從上方滑下來**，停 10 秒自動收起（`SHOW_MS`），也可以手動往上、往左或往右滑掉（杜杜龍 2026-12-15；只收起這一頁），換頁再出現，直到安裝為止；已安裝、App 內建瀏覽器（另有紅色警示條）、電腦都不顯示。浮在畫面上、不推擠內容。
+- 按「安裝」：Android 一鍵跳出系統安裝視窗；iPhone／iPad 或等不到系統視窗時，顯示「加入主畫面」教學（與首頁安裝邀請卡共用 `install-card.tsx` 的 `InstallSteps`、`tryInstall`）。
+- 安裝後第一次從主畫面圖示開啟（`isStandalone()`）、已登入、這台還沒開通知：自動彈出「開啟手機通知」面板（`features/notices/first-open-push.tsx`），按「開啟通知」才向手機要權限（手機規定要使用者按一下才能問）。每台裝置只自動問一次（`first-open-push:asked`）；訪客要等登入後第一次才問（推播要綁會員）。

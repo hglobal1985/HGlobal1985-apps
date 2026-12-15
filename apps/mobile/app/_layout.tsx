@@ -37,6 +37,8 @@ import { restoreScroll, trackScroll } from "@/lib/keep-scroll";
 import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
 import { InviteCodeSync } from "@/features/invite-code-sync";
+import { InstallBanner } from "@/ui/install-banner";
+import { FirstOpenPush } from "@/features/notices/first-open-push";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
 import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
@@ -253,6 +255,9 @@ export default function RootLayout() {
           <KeyboardBarHost />
           <StatusBarCover />
           <InviteCodeSync />
+          {/* 上方浮動「安裝」橫幅（每換一頁滑下來，直到安裝）＋安裝後第一次開啟請開手機通知（杜杜龍 2026-12-15）。 */}
+          <InstallBanner />
+          <FirstOpenPush />
           </View>
         </ThemeProvider>
         </CenterNamesProvider>
