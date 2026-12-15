@@ -596,3 +596,4 @@
 - 手機、平板網頁還沒安裝時，**每換一個頁面就從上方滑下來**，停 10 秒自動收起（`SHOW_MS`），也可以手動往上、往左或往右滑掉（杜杜龍 2026-12-15；只收起這一頁），換頁再出現，直到安裝為止；已安裝、App 內建瀏覽器（另有紅色警示條）、電腦都不顯示。浮在畫面上、不推擠內容。
 - 按「安裝」：Android 一鍵跳出系統安裝視窗；iPhone／iPad 或等不到系統視窗時，顯示「加入主畫面」教學（與首頁安裝邀請卡共用 `install-card.tsx` 的 `InstallSteps`、`tryInstall`）。
 - 安裝後第一次從主畫面圖示開啟（`isStandalone()`）、已登入、這台還沒開通知：自動彈出「開啟手機通知」面板（`features/notices/first-open-push.tsx`），按「開啟通知」才向手機要權限（手機規定要使用者按一下才能問）。每台裝置只自動問一次（`first-open-push:asked`）；訪客要等登入後第一次才問（推播要綁會員）。
+- **一次性：全部設成系統「寰宇」（杜杜龍 2026-12-15「只有這一次才這麼做，之後註冊的會員就照規則判斷」）**：上台者管理頁最上面 `HgSystemOnceCard`（只有超級管理員本人），按「開始」打字輸入 ok → `POST /admin/sharers/hg-system-once`（`core/hg-system-once.ts`）：用超級管理員本人的 Token，全部已註冊會員（`assist/members` 全部頁＋本人）用代改把 `education_system` 改成 `ui_settings.hglobal_systems` 的第一個（寰宇），全部人名簿上台者用 `PUT /v1/people/{id}` 改；原本就是的跳過。改之前每個人原值存在 `ui_settings.hg_system_once_backup`；結果存在 `hg_system_once`，做過就不能再做（卡片只顯示結果）。會員「身份」（安麗／非安麗）不在這次範圍，仍只有本人能改。

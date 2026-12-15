@@ -10,6 +10,7 @@ import { autoSharerInfo, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaul
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
+import { hgOnceStatus, runHgSystemOnce } from "../core/hg-system-once.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
@@ -665,6 +666,29 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([...(personId ? [rememberPerson(ctx.db, name, personId)] : []), audit(ctx.db, s.sub, "sharer.defaults", "sharer", k, personId ?? "")]);
       soundCacheReset();
       return { ok: true, vals: p ? sharerPersonOf(p) : v, personId, aliases: p?.aliases ?? [] }; // 中央存好的值（上手可能已換成夫妻 display），畫面用它更新
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharers\/hg-system-once$/,
+    async (ctx) => {
+      // 一次性「全部設成系統寰宇」的結果（超級管理員）；還沒做＝null（杜杜龍 2026-12-15）。
+      requireSuperAdmin(ctx);
+      return { result: await hgOnceStatus(ctx) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/hg-system-once$/,
+    async (ctx) => {
+      // 一次性：全部已註冊會員＋全部人名簿上台者的系統設成寰宇；只能做一次（做過就回上次結果）。
+      const s = requirePeopleWriter(requireSuperAdmin(ctx));
+      const done = await hgOnceStatus(ctx);
+      if (done) return { result: done };
+      const r = await runHgSystemOnce(ctx, s);
+      await audit(ctx.db, s.sub, "sharer.hg_system_once", "member", "*", `${r.members.changed}/${r.people.changed}`).run();
+      soundCacheReset();
+      return { result: r };
     },
   ],
   [
