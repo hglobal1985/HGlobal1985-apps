@@ -1,0 +1,137 @@
+import { Image, StyleSheet, View } from "react-native";
+import { QrCode } from "@/features/invite-button";
+import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/member-number-gate";
+import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
+import { useApi } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { radius, space } from "@/theme/tokens";
+import { AppText, Button, Card, ErrorView, Icon, LoadingView, Screen } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
+
+/** GET /me/invites 的回應（launch core/invite.ts 的 inviteStats＋專屬連結）。 */
+type InviteData = {
+  code: string | null;
+  amway: boolean;
+  needNumber: boolean;
+  url: string | null;
+  clicks: number;
+  clicks30: number;
+  devices: number;
+  joined: number;
+  done: number;
+  people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[];
+};
+
+const day = (iso: string) => {
+  const d = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+};
+
+/**
+ * 「邀請註冊」頁內容（杜杜龍 2026-12-15）：
+ * ① 最上面大大的「分享我的專屬註冊連結」按鈕（系統分享選單，可以傳到 LINE、Messenger…）＋網址＋複製＋QR Code。
+ *    專屬連結固定不變：/join/邀請碼（國碼＋安麗會員編號）。用它註冊的人，基本資料自動帶入你的系統、中心、上手白金、上手鑽石。
+ * ② 成果：點擊次數（最近 30 天）、打開過的裝置數、註冊人數、已填好基本資料人數。
+ * ③ 名單：誰透過你的連結註冊、哪一天、有沒有填好基本資料。
+ * 安麗會員還沒填會員編號：先填（寫回會員中心）才有連結；非安麗會員沒有專屬連結。
+ */
+export function InviteStatsBody() {
+  const { c } = useTheme();
+  const { data, error, reload } = useApi<InviteData>("/me/invites");
+  const gate = useMemberNumberGate(() => reload(), INVITE_GATE_TEXT);
+  if (error && !data) return <ErrorView message={error} onRetry={reload} />;
+  if (!data) return <LoadingView />;
+  const url = data.url;
+  const share = async () => {
+    if (!url) return;
+    const r = await shareLink("加入寰宇行動大學", url, ["邀請你加入寰宇行動大學", "用這個連結註冊，基本資料會自動幫你填好"], false);
+    if (r === "copied") flashText("已複製連結");
+  };
+  const copy = async () => {
+    if (!url) return;
+    try {
+      await navigator.clipboard?.writeText(url);
+      flashText("已複製連結");
+    } catch {
+      flashText("無法複製，請長按網址自行複製");
+    }
+  };
+  const stat = (label: string, value: number, note?: string) => (
+    <View style={[styles.stat, { backgroundColor: c.surface, borderColor: c.border }]} accessibilityLabel={`${label} ${value}`}>
+      <AppText style={{ fontSize: 28, lineHeight: 34, fontWeight: "800", color: c.accentText }}>{value}</AppText>
+      <AppText variant="callout" style={{ fontWeight: "700" }}>{label}</AppText>
+      {note ? <AppText variant="caption" tone="muted">{note}</AppText> : null}
+    </View>
+  );
+  return (
+    <Screen wide header={false}>
+      {gate.sheet}
+      <Card>
+        <View style={{ gap: space.md }}>
+          <AppText variant="headline">我的專屬註冊連結</AppText>
+          {url ? (
+            <>
+              <Button label="分享我的專屬註冊連結" icon="share-social-outline" onPress={() => void share()} fullWidth />
+              <View style={{ alignItems: "center" }}>
+                <QrCode value={url} size={200} />
+              </View>
+              <AppText selectable style={[{ textAlign: "center" }, URL_WRAP_STYLE]}>{breakAtSlash(url)}</AppText>
+              <Button variant="secondary" label="複製網址" icon="copy-outline" onPress={() => void copy()} fullWidth />
+              <AppText variant="caption" tone="muted">
+                這個連結固定不變，可以印在海報上。朋友用它註冊時，「如何得知本App？」自動填好「朋友介紹：你的名字」，基本資料的系統、中心、上手白金、上手鑽石也會複製你的資料（朋友可以自己改）。
+              </AppText>
+            </>
+          ) : data.needNumber ? (
+            <>
+              <AppText tone="muted">先填你的安麗會員編號，才會有專屬註冊連結（邀請碼＝國碼＋會員編號）。</AppText>
+              <Button label="填寫會員編號" icon="create-outline" onPress={() => void gate.check()} fullWidth />
+            </>
+          ) : (
+            <AppText tone="muted">專屬註冊連結只提供給安麗事業經營者與安麗會員（要有安麗會員編號）。</AppText>
+          )}
+        </View>
+      </Card>
+      <View style={{ gap: space.sm }}>
+        <AppText variant="headline">邀請成果</AppText>
+        <View style={styles.grid}>
+          {stat("點擊次數", data.clicks, `最近 30 天 ${data.clicks30} 次`)}
+          {stat("打開的裝置", data.devices)}
+          {stat("註冊人數", data.joined)}
+          {stat("填好基本資料", data.done)}
+        </View>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <AppText variant="headline">註冊名單（{data.people.length} 位）</AppText>
+        {data.people.length ? (
+          data.people.map((p, i) => (
+            <View key={`${p.name}-${i}`} style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}>
+              {p.avatar ? <Image source={{ uri: p.avatar }} style={styles.av} accessibilityIgnoresInvertColors /> : (
+                <View style={[styles.av, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}>
+                  <AppText style={{ color: c.accentText, fontWeight: "800" }}>{p.name.slice(0, 1)}</AppText>
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText numberOfLines={1} style={{ fontWeight: "700" }}>{p.name}</AppText>
+                <AppText variant="caption" tone="muted">{day(p.joinedAt)} 註冊</AppText>
+              </View>
+              <View style={[styles.tag, { backgroundColor: p.doneAt ? c.accentSoft : c.warningSoft }]}>
+                <Icon name={p.doneAt ? "checkmark-circle" : "time-outline"} size={14} color={p.doneAt ? c.accentText : c.warning} />
+                <AppText variant="caption" style={{ fontWeight: "700", color: p.doneAt ? c.accentText : c.warning }}>{p.doneAt ? "已填好資料" : "資料未填完"}</AppText>
+              </View>
+            </View>
+          ))
+        ) : (
+          <AppText tone="muted">還沒有人透過你的連結註冊。按上面的按鈕分享給朋友吧！</AppText>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  stat: { flexGrow: 1, flexBasis: "45%", minWidth: 140, borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md },
+  av: { width: 40, height: 40, borderRadius: 20 },
+  tag: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+});

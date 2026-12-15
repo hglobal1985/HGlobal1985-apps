@@ -82,13 +82,15 @@ export function MePage() {
     { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : locker.data.collab.length ? "協作中" : "未開通") : "" },
     // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
+    // 邀請註冊（杜杜龍 2026-12-15）：專屬註冊連結、點擊次數、註冊名單；按了另開一頁（/invite）。
+    { key: "invite", label: "邀請註冊", icon: "person-add-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
   const q = splitQuick(tiles, picked, clickCount, quickDefaults);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
-  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : router.setParams({ tab: k }));
+  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : k === "invite" && member ? router.push("/invite") : router.setParams({ tab: k }));
   const restOpen = more ?? false; // 每次進入一律收起（杜杜龍 2026-12-13）
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；每次進入一律收起，不因正在看的格子在裡面就自動展開（杜杜龍 2026-12-13）。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -149,6 +151,7 @@ export function MePage() {
       {cur === "locker" ? <LockerPanel /> : null}
       {cur === "card" ? <CardPanel /> : null}
       {cur === "team" ? <TeamRedirect /> : null}
+      {cur === "invite" && member ? <InviteRedirect /> : null}
         </>
       )}
     </Screen>
@@ -168,6 +171,10 @@ const styles = StyleSheet.create({
 });
 
 /** 舊網址 ?tab=team：換成我的團隊整頁（/team）。 */
+function InviteRedirect() {
+  useEffect(() => void router.replace("/invite"), []);
+  return null;
+}
 function TeamRedirect() {
   useEffect(() => void router.replace("/team"), []);
   return null;

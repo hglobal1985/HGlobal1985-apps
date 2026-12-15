@@ -7,7 +7,8 @@ import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYP
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
-import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
+import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -658,7 +659,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown; identityConfirmed?: unknown }>(ctx.req);
+      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown; identityConfirmed?: unknown; invite?: unknown }>(ctx.req);
       // 會員在面板上選過身份（杜杜龍 2026-12-14：所有會員都要重選一次）：儲存成功後記下時間，之後不再要求重選。
       const identityConfirmed = body.identityConfirmed === true;
       type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date" | "app_referral" | "app_referral_detail"; value: string | null };
@@ -712,6 +713,27 @@ export const myRoutes: [string, RegExp, Handler][] = [
           pendingKeys.push(c);
         }
       };
+      // 邀請連結註冊的新會員（杜杜龍 2026-12-15）：不論選哪一種身份，邀請人的「系統、中心、上手白金、上手鑽石」都寫進新會員的基本資料
+      // （畫面上看得到的欄位已預先填好、會員可以改；這裡補上畫面沒送的欄位，只補會員中心還空著的）。系統先寫、再寫中心。失敗不擋這次儲存。
+      const claim = body.invite === true ? await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null) : null;
+      const inviteExtras: { key: "education_system" | "education_center" | "upline_platinum" | "upline_diamond"; value: string }[] = [];
+      if (claim && !claim.done_at) {
+        const [f, cur] = await Promise.all([inviterFields(ctx.env, claim.inviter_sub), centralProfileView(s.sub, s.token).catch(() => null)]);
+        const empty = (k: "education_system" | "education_center" | "upline_platinum" | "upline_diamond") => !cur || (!cur.fields[k].value && !cur.fields[k].pending);
+        const pairs = [["education_system", f.system], ["education_center", f.center], ["upline_platinum", f.plat], ["upline_diamond", f.diam]] as const;
+        const willBeAmway = setAmway !== null ? true : cur?.enabled === true; // 這次要關 Amway 的，先寫再關
+        if (willBeAmway) for (const [k, v] of pairs) if (v && !changes.some((c) => c.key === k) && empty(k)) inviteExtras.push({ key: k, value: v });
+      }
+      const writeInviteExtras = async () => {
+        for (const c of inviteExtras) {
+          const r = await centralWriteField(s.token, c.key, c.value).catch(() => null);
+          if (r?.ok && r.status === "pending") {
+            pending = true;
+            pendingKeys.push(c);
+          }
+        }
+      };
+      if (setAmway === false) await writeInviteExtras();
       // 選「非安麗會員」時（杜杜龍 2026-12-14：「如何得知此 App？」三種身份都必填）：這兩個是 Amway 欄位，關掉 Amway 後中央會擋（403 amway_disabled），所以先存好再關。
       const refFirst = setAmway === false ? changes.filter((c) => c.key === "app_referral" || c.key === "app_referral_detail") : [];
       for (const c of refFirst) if (!errors.length) await write(c);
@@ -725,6 +747,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);
         if (!r.ok) errors.push(r.message);
       }
+      if (setAmway !== false && !errors.length) await writeInviteExtras();
       const rest = changes.filter((c) => !refFirst.includes(c));
       if (!errors.length) {
         // 補充說明（app_referral_detail）要等「如何得知此 App？」存好才送（中央規則：先存 app_referral）。
@@ -743,6 +766,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (identityConfirmed && !errors.length && !systemNotice) {
         await ctx.db.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now')) ON CONFLICT(sub) DO UPDATE SET identity_at = datetime('now')").bind(s.sub).run().catch(() => undefined);
       }
+      if (claim && !claim.done_at && !errors.length) await ctx.db.prepare("UPDATE invite_claims SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE member_sub = ? AND done_at IS NULL").bind(s.sub).run().catch(() => undefined);
       forgetMember(s.sub);
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
       const form = await centralProfileView(s.sub, s.token).catch(() => null);
@@ -898,4 +922,63 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return { devices, ok: devices };
     },
   ],
+  // 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，core/invite.ts）。
+  // 我的邀請碼：安麗會員填過自己的會員編號才有（TW9475831）；安麗會員還沒填 → needNumber（按邀請時先請他填）；非安麗會員分享一般網址。
+  ["GET", /^\/me\/invite-code$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return { code: null, amway: false, needNumber: false };
+    const view = await centralProfileView(s.sub, s.token).catch(() => null);
+    const amway = view?.enabled === true;
+    const has = !!view?.memberNumber;
+    return { code: amway && has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: amway && !has };
+  }],
+  // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
+  ["POST", /^\/invite\/visit$/, async (ctx) => {
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    if (ctx.session || !validInviteCode(body.code)) return { ok: false };
+    const had = deviceIdOf(ctx.req);
+    const id = had ?? crypto.randomUUID();
+    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim()).catch(() => false);
+    const res = json({ ok });
+    if (!had) res.headers.append("set-cookie", deviceCookie(id));
+    return res;
+  }],
+  // 新會員第一次打開基本資料時查「是誰邀請我的」：裝置 cookie 優先，沒有就用瀏覽器記住的邀請碼（code）。
+  // 找到＝記一筆註冊並通知邀請人（只一次），並回傳邀請人的系統、中心、上手白金、上手鑽石（畫面預先填好，會員可以改）。
+  ["POST", /^\/me\/invite-start$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    const claim = await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null);
+    if (claim?.done_at) return { referrer: null };
+    let inviter = claim?.inviter_sub ?? null;
+    let code = "";
+    if (!inviter) {
+      const r = await referrerFor(ctx.db, ctx.env, s.sub, deviceIdOf(ctx.req), validInviteCode(body.code) ? body.code.trim() : null);
+      if (!r) return { referrer: null };
+      inviter = r.sub;
+      code = r.code;
+      await claimInvite(ctx.db, ctx.env, s.sub, s.name ?? "", inviter).catch(() => false);
+    }
+    const [name, fields] = await Promise.all([inviteNameOf(ctx.db, ctx.env, inviter), inviterFields(ctx.env, inviter)]);
+    return { referrer: name ? { code, name, fields } : null };
+  }],
+  // 我的「邀請註冊」頁：專屬連結（固定不變）＋點擊次數、註冊人數、名單。
+  ["GET", /^\/me\/invites$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return { code: null, amway: false, needNumber: false, url: null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
+    const view = await centralProfileView(s.sub, s.token).catch(() => null);
+    const amway = view?.enabled === true;
+    const has = !!view?.memberNumber;
+    const code = amway && has ? await myInviteCode(ctx.env, s.sub) : null;
+    return { code, amway, needNumber: amway && !has, url: code ? `${ctx.url.origin}/join/${encodeURIComponent(code)}` : null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
+  }],
+  // 專屬註冊連結的歡迎頁（不用登入）：顯示是誰邀請的。
+  ["GET", /^\/invite\/info$/, async (ctx) => {
+    const code = (ctx.url.searchParams.get("code") ?? "").trim();
+    if (!validInviteCode(code)) return { name: null };
+    const sub = await inviterOf(ctx.env, code);
+    if (!sub) return { name: null };
+    const [name, prof] = await Promise.all([inviteNameOf(ctx.db, ctx.env, sub), ctx.db.prepare("SELECT avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ avatar: string }>().catch(() => null)]);
+    return { name: name || null, avatar: prof?.avatar || null };
+  }],
 ];
