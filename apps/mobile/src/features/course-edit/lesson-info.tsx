@@ -157,9 +157,8 @@ function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, on
   const { member } = useSession();
   const isSuper = !!member?.titles.includes("超級管理員");
   const [focus, setFocus] = useState(false);
-  // 只列「名字裡有打的字」的關聯詞（全形半形、空白、大小寫不分）；一個都沒有就不顯示關聯詞視窗（杜杜龍 2026-12-13：打「陳怡傑」不要跳出陳宜觀、曾采婕這類讀音相近但不相關的名字）。
-  const hq = name.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-  const hints = useSuggestions(name, "sharer_name", focus).filter((x) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "").includes(hq));
+  // 關聯詞＝名字裡有打的字的，加上同音字／錯字（讀音全同、或 3 字以上只錯 1 字；杜杜龍 2026-12-15 方案 A）；伺服器已篩好，讀音相近但不相關的名字（打「陳怡傑」跳出陳宜觀、曾采婕）不會出現（2026-12-13）。
+  const hints = useSuggestions(name, "sharer_name", focus);
   const [tick, setTick] = useState(0);
   const link = useSharerLink(name, tick);
   const [photos, setPhotos] = useState(false);

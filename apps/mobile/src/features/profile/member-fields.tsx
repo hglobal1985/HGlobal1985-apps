@@ -535,15 +535,15 @@ export function JobTitleField({ value, onChange, onFocusChange, disabled, note, 
 /**
  * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
  * 何時跳出（杜杜龍 2026-12-13 晚上，取代「上手鑽石／會後會一點就先列建議」）：上手白金、上手鑽石、會後會小組白金領導人一律要先打字才跳出，
- * 而且只列「名字裡有打的字」的建議（不列沒有關聯的名字）；會後會打字後同中心的仍排最前面。系統＝一點就跳。
+ * 而且只列「名字裡有打的字」的建議，再補同音字／錯字的寫法（2026-12-15 方案 A，伺服器篩）；會後會打字後同中心的仍排最前面。系統＝一點就跳。
  */
 const sugNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 function NameSug({ value, pool, label, onPick, center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
   const typed = !!value.trim();
   const open = pool === "education_system";
   const extra = pool === "after_meeting_group" && typed && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
-  const q = sugNorm(value);
-  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim() && (open || sugNorm(x).includes(q)));
+  // 伺服器已只回「名字裡有打的字」的，再補同音字／錯字的寫法（杜杜龍 2026-12-15 方案 A，例：陳太榮→陳泰榮），這裡不再用字面過濾。
+  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
   // 「你是指 X 嗎？」（杜杜龍 2026-12-13）：停手 0.6 秒後問一次，只差一個字（或空白、全形半形）的既有寫法另起一列提醒。
   const [slow, setSlow] = useState("");
   useEffect(() => {

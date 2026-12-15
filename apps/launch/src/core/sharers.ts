@@ -113,29 +113,26 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
     .bind(q.replace(/\s+/g, "").toLowerCase()) // 英文不分大小寫、不管空白（杜杜龍 2026-12-13：打 renee 要找到「謝婉如Renee」）
     .all<{ name: string }>();
   const out = results.map((r) => r.name);
-  // 讀音比對（杜杜龍 2026-12-10）：同音字、錯一個字也找得到，排在文字符合的後面。
+  // 同音字／錯字（杜杜龍 2026-12-15 方案 A，取代 2026-12-10 的「讀音差一個音節」）：讀音全同、或 3 個字以上只錯 1 個字，排在文字符合的後面。
+  // 比對名字與人名簿本名；讀音相近但不相關的名字不列（2026-12-13：打「陳怡傑」不可跳出陳宜觀、曾采婕）。
   if (out.length < 20) {
-    const { soundQuery, nameSoundMatch } = await import("../phonetic-search.ts");
-    const qs = soundQuery(q);
-    if (qs.length) {
-      for (const n of await soundNames(db, env)) {
-        if (out.length >= 20) break;
-        if (!out.includes(n.name) && n.sounds.some((s) => nameSoundMatch(s, qs))) out.push(n.name);
-      }
+    const { nameTypoMatch } = await import("../phonetic-search.ts");
+    for (const n of await soundNames(db, env)) {
+      if (out.length >= 20) break;
+      if (!out.includes(n.name) && n.alts.some((a) => nameTypoMatch(q, a))) out.push(n.name);
     }
   }
   return out;
 }
 
 /** 所有上台者名字與讀音（含非會員的真實姓名：人名簿的本名，串接指令 2026-12-11.7），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */
-let soundCache: { at: number; rows: { name: string; sounds: string[][] }[] } | null = null;
+let soundCache: { at: number; rows: { name: string; alts: string[] }[] } | null = null;
 /** 人名簿或上台者名字改了：下次讀音搜尋重新整理。 */
 export function soundCacheReset(): void {
   soundCache = null;
 }
-async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sounds: string[][] }[]> {
+async function soundNames(db: D1Database, env: Env): Promise<{ name: string; alts: string[] }[]> {
   if (soundCache && Date.now() - soundCache.at < 300_000) return soundCache.rows;
-  const { syllables } = await import("../phonetic-search.ts");
   const [{ results }, people, local] = await Promise.all([
     db
       .prepare(
@@ -153,7 +150,7 @@ async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sou
   const legalOf = new Map<string, string>();
   for (const p of people ?? []) if (p.legal) for (const n of [p.displayName, ...p.aliases]) legalOf.set(personKey(n), p.legal);
   for (const [k, d] of local) if (d.legal.trim() && !legalOf.has(k)) legalOf.set(k, d.legal.trim());
-  const rows = results.map((r) => ({ name: r.name, sounds: [r.name, legalOf.get(personKey(r.name)) ?? legalOf.get(nameKey(r.name)) ?? ""].filter(Boolean).map((x) => syllables(x)) }));
+  const rows = results.map((r) => ({ name: r.name, alts: [r.name, legalOf.get(personKey(r.name)) ?? legalOf.get(nameKey(r.name)) ?? ""].filter(Boolean) }));
   // 人名簿讀不到時只快取 1 分鐘，很快再試。
   soundCache = { at: people ? Date.now() : Date.now() - 240_000, rows };
   return rows;
