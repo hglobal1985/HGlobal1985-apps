@@ -25,7 +25,6 @@ export function ControlsBar({
   onSkip,
   pip,
   onFullscreen,
-  overlay = false,
   maxWidth,
 }: {
   playing: boolean;
@@ -42,13 +41,11 @@ export function ControlsBar({
   onSkip?: (deltaSec: number) => void;
   pip?: { active: boolean; onPress: () => void };
   onFullscreen?: () => void;
-  /** 全螢幕疊在影片上（杜杜龍 2026-11-24）：底色再透明一點，看得到後面的影片。 */
-  overlay?: boolean;
   maxWidth?: number;
 }) {
   const at = Math.min(total, Math.max(0, position));
   return (
-    <View style={[styles.outer, { backgroundColor: overlay ? "rgba(0,0,0,0.55)" : "rgba(15,15,15,0.88)" }]}>
+    <View style={styles.outer}>
       <View style={[styles.box, maxWidth ? { maxWidth } : null]}>
         <SeekBar youtube value={at} max={total || 1} onSeek={onSeek} />
         <View style={styles.row}>
@@ -135,7 +132,8 @@ function SkipIcon({ back = false }: { back?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  outer: { alignItems: "center" },
+  // 只有一款：黑色半透明、疊在影片／封面下緣（杜杜龍 2026-12-16 永久：播放前後同一個外觀，舊的不透明款已移除）。
+  outer: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)" },
   box: { width: "100%", paddingHorizontal: 12, paddingBottom: 2 },
   row: { flexDirection: "row", alignItems: "center", minHeight: minTouch },
   btn: { minWidth: 40, height: minTouch, alignItems: "center", justifyContent: "center" },

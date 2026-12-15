@@ -238,3 +238,7 @@
 - **相簿捲軸位置統一（杜杜龍 2026-12-15）**：相簿每一種畫面（首頁、類別、資料夾、子資料夾、Line儲存櫃）的捲動區一律撐滿到畫面右緣，左右留白 `ALBUM_PAD_X`（`lightbox-grid.tsx`）放在捲動區裡面；`LightboxGrid`／`SubfolderHome` 用 `padX` 帶入。新增相簿畫面時不可在捲動區外面再包一層有左右留白的 View（捲軸會內縮、位置跟別頁不同）。
 
 - **設定頁（杜杜龍 2026-12-16：重大更動要放進設定頁）**：設定 › Cloudflare即時縮圖 的「AVIF 照片縮圖（伺服器自己轉）」區塊：開關「AVIF 照片也做縮圖」（`ThumbSettings.avif`，沒有這個欄位＝開著；不算進縮圖簽章 `thumbSig`，切換不會讓已存的縮圖失效；關掉＝新的 AVIF 一律回原圖、已存的照常用）、白話說明、Line儲存櫃舊照片補縮圖進度條（`GET /admin/thumb/status` 的 `locker.total／pending`）。
+
+### 課程頁時間軸只有一款（杜杜龍 2026-12-16 永久）
+- 播放前（待機）與播放中的時間軸是**同一條**共用 `ControlsBar`（黑色半透明、YouTube 樣式），疊在封面／影片下緣；舊的白底待機時間軸、不透明款已永久移除（`ControlsBar` 不再有 `overlay` 參數）。
+- 進入課程頁時：網址有指定教材（`?lesson=`、`?N` 章節編號、我的上台 `mark`）才在封面下緣顯示待機時間軸（對準那一堂，按任何鈕＝開始播放）；**沒指定教材、只有靜態封面＝不顯示時間軸**。程式在 `features/player/lesson-stage.tsx`（`idleBar`）與 `app/course/[id].tsx`（`idleTarget`）。

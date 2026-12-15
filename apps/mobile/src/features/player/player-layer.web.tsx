@@ -416,7 +416,7 @@ export function PlayerLayer() {
         // 控制列一律疊在影片下緣（杜杜龍 2026-12-16：和 YouTube 一樣半透明疊在影片上，不再放在影片外面下方，播放區高度回到原本設定的舞台高度）。
         // 全螢幕裡看不到頁面下方的播放控制列，所以在播放框內放同一個控制列（時間軸、播放／暫停、倍速…；杜杜龍 2026-11-24 回報時間軸不見了）
         <div ref={barRef} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 6, paddingBottom: "env(safe-area-inset-bottom, 0px)", opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s" }}>
-          <PlayerControls overlay />
+          <PlayerControls />
         </div>
       ) : null}
       <div style={{ position: "absolute", inset: "var(--pad, 0px)", borderRadius: "inherit", overflow: "hidden", background: "#000", ...(circleLive ? { animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" } : {}) }}>
