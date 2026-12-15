@@ -7,6 +7,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, EmptyState, ErrorView, Fold, LoadingView, NoticeBox, Screen, SettingsFooter } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Draft = Partial<Record<LineReplyKey, string>>;
 
@@ -71,7 +72,7 @@ export default function LineRepliesScreen() {
           return (
             <Fold key={d.key} title={d.title} subtitle={d.when}>
               <View style={{ gap: space.sm }}>
-                <TextInput
+                <TextInput {...NO_AUTOFILL}
                   value={v}
                   onChangeText={(t) => setDraft({ ...draft, [d.key]: t })}
                   multiline

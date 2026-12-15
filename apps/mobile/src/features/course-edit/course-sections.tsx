@@ -23,6 +23,7 @@ import { YoutubeSyncSheet } from "./youtube-import";
 import { ShortLinkSheet } from "./short-link-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { bumpAlbum } from "@/lib/album-memory";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 編輯面板的種類（每一區各自一個底部面板、各自儲存）。 */
 export type SectionKey = "basics" | "when" | "price" | "enroll" | "advanced" | "status" | "roster" | "youtube" | "shortlink";
@@ -234,7 +235,7 @@ function PriceSheet({ course, onClose, onSaved }: SheetProps) {
   return (
     <EditSheet title="費用與審核" onClose={onClose} onSave={submit} dirty={!same(init, f)} busy={busy} error={error}>
       <Label>報名費用（新台幣，0＝免費）</Label>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={f.priceTwd}
         onChangeText={(v) => setF((x) => ({ ...x, priceTwd: v.replace(/\D/g, "") }))}
         editable={!f.priceTba}

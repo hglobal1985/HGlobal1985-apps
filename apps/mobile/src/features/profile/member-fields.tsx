@@ -13,6 +13,7 @@ import { radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, OutlinePill, PillRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
@@ -132,7 +133,7 @@ export function TextBox({ label, value, onChange, placeholder, bad, numeric, dis
   const filled = useFilledStyle();
   return (
     <FieldBox label={label} bad={bad}>
-      <TextInput value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "請輸入"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { ...(value ? filled : null), outlineStyle: "none" } as never]} />
+      <TextInput {...NO_AUTOFILL} value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "請輸入"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { ...(value ? filled : null), outlineStyle: "none" } as never]} />
     </FieldBox>
   );
 }
@@ -508,7 +509,7 @@ export function JobTitleField({ value, onChange, onFocusChange, disabled, note, 
                 )}
               </View>
             ))}
-            <TextInput
+            <TextInput {...NO_AUTOFILL}
               value={jtDraft}
               editable={!disabled}
               onChangeText={typeJt}
@@ -874,7 +875,7 @@ export function MemberFields({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* 真實姓名一開始就是可以直接打字的欄位（杜杜龍 2026-12-12：和上手白金一樣，不用先按修改圖示）。 */}
           <AppText variant="caption" tone="muted">{identity && cur === "non" ? "真實姓名（選填）" : "真實姓名"}</AppText>
-          <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
+          <TextInput {...NO_AUTOFILL} value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
         </View>
         {/* 沒有身份列時（舊用法）：「非安麗會員」勾勾放在姓名同一列右邊；一欄直排（至尊模式頁）時改到姓名下面。 */}
         {identity || stack ? null : nonAmwayBox}

@@ -44,3 +44,5 @@
 ## 上拉面板貼在鍵盤正上方（杜杜龍 2026-12-11 回報：點職稱打字，取消／儲存下面多出一大段空白）
 - 原因：Android Chrome 預設鍵盤只縮小「可視範圍」（visualViewport），整頁版面高度不變，面板貼在整頁最下面就和鍵盤錯開（下面多一段空白或按鈕被蓋住）。
 - 做法：`packages/ui/src/ui/bottom-sheet.tsx` 的 `useVisibleArea()`：網頁上可視範圍下方被蓋住超過 80 點（或可視範圍被捲動）時，面板的背景層改成剛好等於可視範圍（top＝offsetTop、height＝可視高度），面板一定貼在鍵盤正上方；鍵盤沒開或瀏覽器自己縮整頁時照原本排版。所有上拉面板（含 `EditSheet`）都經過這裡，行動大學與繳作業系統一起生效，不要在個別面板另做鍵盤處理。
+
+- **所有輸入框不要自動填入（杜杜龍 2026-12-15，安卓、iOS、網頁都要）**：手機鍵盤上方不要跳出鑰匙（密碼）、卡片（信用卡）、定位（地址）的自動填入列。共用模組 `packages/ui/src/lib/no-autofill.ts`：①每個 `<TextInput>` 一律寫 `{...NO_AUTOFILL}`（安卓 `autoComplete="off"`＋`importantForAutofill="no"`、iOS `textContentType="none"`、網頁 `autocomplete="off"`），行動大學與繳作業系統全部 72 個輸入框都已加上，**新增輸入框一定要加**；②網頁版另由 `installNoAutofill()`（兩個 App 的 `_layout.tsx` 呼叫）把畫面上所有 input／textarea 補上 `autocomplete="off"`（保險）。個別欄位真的需要自動填入時加 `data-autofill="keep"`。最後顯示與否由瀏覽器／手機系統決定，不保證 100% 消失；會員也可在 Chrome 設定關掉自動填入。

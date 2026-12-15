@@ -18,6 +18,7 @@ import { ExtrasEditor, type ExtraDraft } from "./lesson-extras";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
 import { effListType, forcedHint, RedHint } from "./list-type";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 【教材基本資料模組】（杜杜龍 2026-12-04：新增、編輯任何教材一律同一種格式，不再有舊的章節格式）
@@ -385,7 +386,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
         <AppText variant="callout" tone="muted">
           標題
         </AppText>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={value.isFull ? FULL_TITLE : value.title}
           onChangeText={(v) => set({ title: v })}
           editable={!value.isFull}

@@ -11,6 +11,7 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { flashText } from "@/ui/flash-notice";
 import { TopBarButton } from "@/ui/top-bar";
 import { isSuperAdmin } from "@/lib/roles";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 檢視身份（杜杜龍 2026-12-12，只有超級管理員）：「我」頁上方工具列的「檢視身份」。
@@ -101,13 +102,13 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
       <AppText variant="headline">檢視身份</AppText>
       <AppText variant="caption" tone="muted">選一位會員，用他的身份看整個 App（只能看、不能改）。</AppText>
       <View style={styles.row}>
-        <TextInput value={typed} onChangeText={setTyped} placeholder="直接輸入會員編號" autoCapitalize="none" placeholderTextColor={c.textMuted} style={[styles.input, { flex: 1, borderColor: c.border, color: c.text, backgroundColor: c.surface }]} accessibilityLabel="會員編號" />
+        <TextInput {...NO_AUTOFILL} value={typed} onChangeText={setTyped} placeholder="直接輸入會員編號" autoCapitalize="none" placeholderTextColor={c.textMuted} style={[styles.input, { flex: 1, borderColor: c.border, color: c.text, backgroundColor: c.surface }]} accessibilityLabel="會員編號" />
         <Button label="檢視" onPress={() => void go(typed)} disabled={!typed.trim() || busy} loading={busy} />
       </View>
       <SegmentTabs options={[{ key: "roles", label: "有職務的人" }, { key: "all", label: "全部會員" }]} value={scope} onChange={(k) => (setScope(k as "roles" | "all"), setRole("*"), setRank("*"))} />
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={18} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="搜尋姓名" placeholderTextColor={c.textMuted} style={[styles.input, { flex: 1, borderWidth: 0, color: c.text, paddingHorizontal: 0 }]} accessibilityLabel="搜尋姓名" />
+        <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder="搜尋姓名" placeholderTextColor={c.textMuted} style={[styles.input, { flex: 1, borderWidth: 0, color: c.text, paddingHorizontal: 0 }]} accessibilityLabel="搜尋姓名" />
       </View>
       {roleOpts.length ? <Chips title="職務" options={[{ key: "*", label: "全部" }, ...roleOpts.map((o) => ({ key: o.value, label: o.label })), { key: "-", label: "沒有職務" }]} value={role} onChange={setRole} /> : null}
       {rankOpts.length ? <Chips title="獎銜" options={[{ key: "*", label: "全部" }, ...rankOpts]} value={rank} onChange={setRank} /> : null}

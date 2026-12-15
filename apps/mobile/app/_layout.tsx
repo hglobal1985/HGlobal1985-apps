@@ -23,6 +23,7 @@ import { FlashHost } from "@/ui/flash-notice";
 import { KeyboardBarHost } from "@/ui/keyboard-bar";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
+import { installNoAutofill } from "@/lib/no-autofill";
 import { installNarrowZoom } from "@/lib/narrow-zoom";
 installNarrowZoom(); // 要在第一次畫面之前（接管視窗大小），電腦版整頁等比例放大
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
@@ -209,6 +210,7 @@ export default function RootLayout() {
   const { scheme, c } = useTheme();
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
+  useEffect(() => installNoAutofill(), []); // 鍵盤上方不跳密碼／信用卡／地址自動填入（杜杜龍 2026-12-15）
   useEffect(() => installBottomGap(), []);
   useEffect(() => installWebPullRefresh(), []);
   useEffect(() => installStableScrollbar(), []);

@@ -6,6 +6,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Card, NoticeBox, Section } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 操作紀錄（誰、何時、做了什麼）。報名留言功能已永久移除（杜杜龍 2026-12-14）：審核人員只能寫私人備註；舊的留言照樣列出。 */
 export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: boolean }) {
@@ -30,7 +31,7 @@ export function OrderTimeline({ order, reviewer }: { order: Order; reviewer?: bo
   // 操作紀錄與留言依日期時間排序（舊的在上、新的在下）；2026-12-13 全站取消繳費，不再有繳費回報。
   const items = [...(order.events ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((e) => ({ kind: "event" as const, e }));
   const input = (value: string, set: (v: string) => void, label: string) => (
-    <TextInput
+    <TextInput {...NO_AUTOFILL}
       value={value}
       onChangeText={set}
       placeholder={label}

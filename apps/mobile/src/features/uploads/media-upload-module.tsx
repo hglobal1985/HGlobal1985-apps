@@ -13,6 +13,7 @@ import { AppText, Button, Icon, NoticeBox } from "@/ui";
 import { formatDuration, fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { TimeRangePicker } from "./time-range-picker";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 【影音上傳模組】全站「設定影音來源＋時間軸區間」的唯一畫面與邏輯（章節編輯、其他教材新增／編輯都用它）。
@@ -358,7 +359,7 @@ function YoutubeInput({ draft, set, lesson }: ChannelCtx) {
   const id = youtubeIdOf(draft.ref);
   return (
     <View style={styles.row}>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={draft.ref}
         onChangeText={(t) => set({ ref: t })}
         placeholder="貼上 YouTube 影片網址（建議設為「不公開」）"
@@ -427,7 +428,7 @@ function TimeInput({ label, value, onChange, disabled }: { label: string; value:
   const { c } = useTheme();
   const box = (k: keyof Hms, unit: string) => (
     <View style={styles.timeCell}>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={value[k]}
         onChangeText={(t) => onChange({ ...value, [k]: t.replace(/\D/g, "").slice(0, 2) })}
         keyboardType="number-pad"

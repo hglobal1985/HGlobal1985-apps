@@ -10,6 +10,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter, EmptyState } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Status = { binding: boolean; lastError: { at: string; key: string; w: number; message: string } | null; samples: string[]; totalCovers: number };
 type Probe = { w: number; kb: number | null; header: string };
@@ -177,10 +178,10 @@ function ThumbnailsScreenInner() {
           <Stepper label="伽瑪 gamma" hint="100%＝不變" value={pctVal(t.gamma)} min={10} max={400} step={5} unit="%" onChange={(v) => set("gamma", v / 100)} />
           <Stepper label="飽和度 saturation" hint="100%＝不變，0＝黑白" value={pctVal(t.saturation)} min={0} max={400} step={5} unit="%" onChange={(v) => set("saturation", v / 100)} />
           <AppText variant="body">補邊／透明背景底色（#RRGGBB，空白＝不指定）</AppText>
-          <TextInput value={t.background} onChangeText={(v) => set("background", v.trim())} placeholder="#FFFFFF" autoCapitalize="characters" style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
+          <TextInput {...NO_AUTOFILL} value={t.background} onChangeText={(v) => set("background", v.trim())} placeholder="#FFFFFF" autoCapitalize="characters" style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
           <Stepper label="邊框粗細" hint="0＝沒有邊框" value={t.borderWidth} min={0} max={50} step={1} unit="px" onChange={(v) => set("borderWidth", v)} />
           <AppText variant="body">邊框顏色（#RRGGBB）</AppText>
-          <TextInput value={t.borderColor} onChangeText={(v) => set("borderColor", v.trim())} placeholder="#FFFFFF" autoCapitalize="characters" style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
+          <TextInput {...NO_AUTOFILL} value={t.borderColor} onChangeText={(v) => set("borderColor", v.trim())} placeholder="#FFFFFF" autoCapitalize="characters" style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
         </Card>
       </Section>
 

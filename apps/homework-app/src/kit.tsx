@@ -31,6 +31,7 @@ import { Stepper as SharedStepper } from "@/ui/stepper";
 import { AppText } from "@/ui/text";
 import { TopBar as SharedTopBar } from "@/ui/top-bar";
 import { BloomLoader } from "@/farm/bloom-loader";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 顏色：一律來自共用設計規範 2.0（theme/tokens.ts）。 */
 export function useColors() {
@@ -197,7 +198,7 @@ export function Field(props: TextInputProps & { label?: string }) {
   return (
     <View style={{ gap: space.xs }}>
       {label ? <AppText variant="callout" tone="muted">{label}</AppText> : null}
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         placeholderTextColor={c.textMuted}
         accessibilityLabel={label ?? rest.placeholder}
         {...rest}

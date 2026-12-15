@@ -8,6 +8,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, EmptyState } from "@/ui";
 import { ListItemRow, type ListItem } from "./item-row";
 import { ListCover, type ListCoverMode } from "./list-cover";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 export type ListPageCover = { coverMode: ListCoverMode; coverUrl: string | null; coverBgUrl: string | null; coverColor: string | null; coverText: string | null };
 
@@ -76,7 +77,7 @@ function InlineText({ value, draft, onDraft, onSave, maxLength, variant, placeho
     );
   return (
     <View style={[styles.tap, { borderColor: c.accent, borderStyle: "solid", backgroundColor: c.surface }]}>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         autoFocus
         value={draft}
         onChangeText={(v) => onDraft(v.slice(0, maxLength))}

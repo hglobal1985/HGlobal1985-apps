@@ -25,6 +25,7 @@ import {
   LoadingView,
 } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 「我」頁的「我的最愛」格（原設定 › 我的最愛頁，杜杜龍 2026-12-07 併入「我」、舊頁永久移除）：自己建立的所有清單（點進去編輯、看點擊）、
@@ -69,7 +70,7 @@ export function MyListsPanel() {
       {/* 新增清單放在清單最上面（杜杜龍 2026-12-10）。 */}
       {creating && !full ? (
         <Card style={{ gap: space.sm }}>
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={name}
             onChangeText={setName}
             placeholder="清單名稱，例如：新夥伴必看"
