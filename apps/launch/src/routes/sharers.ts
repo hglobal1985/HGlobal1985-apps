@@ -10,7 +10,7 @@ import { autoSharerInfo, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaul
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
-import { hgOnceStatus, runHgSystemOnce } from "../core/hg-system-once.ts";
+import { hgOnceHasFailed, hgOnceStatus, runHgSystemOnce } from "../core/hg-system-once.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
@@ -682,10 +682,11 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/sharers\/hg-system-once$/,
     async (ctx) => {
       // 一次性：全部已註冊會員＋全部人名簿上台者的系統設成寰宇；只能做一次（做過就回上次結果）。
+      // 例外：上次有人沒改成功（例如中央回 429 太忙），可以再按「補做」，只會改到還不是寰宇的人（杜杜龍 2026-12-16）。
       const s = requirePeopleWriter(requireSuperAdmin(ctx));
       const done = await hgOnceStatus(ctx);
-      if (done) return { result: done };
-      const r = await runHgSystemOnce(ctx, s);
+      if (done && !hgOnceHasFailed(done)) return { result: done };
+      const r = await runHgSystemOnce(ctx, s, done);
       await audit(ctx.db, s.sub, "sharer.hg_system_once", "member", "*", `${r.members.changed}/${r.people.changed}`).run();
       soundCacheReset();
       return { result: r };

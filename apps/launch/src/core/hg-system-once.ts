@@ -4,7 +4,7 @@
  * 人名簿走 PUT /v1/people/{person_id}。已經是寰宇的跳過。改之前先把每個人原本的值存進 ui_settings 的 hg_system_once_backup（要還原時用）。
  * 結果存在 ui_settings 的 hg_system_once；做過一次後上台者管理頁的卡片就不再出現。
  */
-import { allPeople, assistCall, forgetMember, peopleCall } from "../central.ts";
+import { allPeople, assistCall, forgetMember, forgetPeople, peopleCall } from "../central.ts";
 import type { Ctx } from "./base.ts";
 
 export const HG_ONCE_KEY = "hg_system_once";
@@ -12,6 +12,8 @@ const BACKUP_KEY = "hg_system_once_backup";
 
 export type HgOnceResult = {
   at: string;
+  /** 補做沒成功的那幾位的時間（第一次全部成功就沒有）。 */
+  retriedAt?: string;
   system: string;
   members: { total: number; changed: number; already: number; failed: string[] };
   people: { total: number; changed: number; already: number; failed: string[] };
@@ -38,7 +40,23 @@ async function hgSystemName(s: { token: string; sub: string }): Promise<string> 
   return first.trim();
 }
 
-export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string }): Promise<HgOnceResult> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * 寫一筆到中央；中央說「太快了」（429）或一時連不上就等一下再試，最多 5 次（杜杜龍 2026-12-16：第一次跑有 14 位被 429 擋下）。
+ * 每筆之間也稍微停一下，不要一口氣連打中央。
+ */
+async function writeSlow(fn: () => Promise<{ status: number }>): Promise<number> {
+  let st = 0;
+  for (let i = 0; i < 5; i++) {
+    st = (await fn()).status;
+    if (st !== 429 && st !== 0 && st < 500) break;
+    await sleep(1500 * 2 ** i);
+  }
+  await sleep(250);
+  return st;
+}
+
+export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string }, prev: HgOnceResult | null = null): Promise<HgOnceResult> {
   const system = await hgSystemName(s);
   const same = (v: unknown) => typeof v === "string" && v.trim() === system;
   const res: HgOnceResult = { at: new Date().toISOString(), system, members: { total: 0, changed: 0, already: 0, failed: [] }, people: { total: 0, changed: 0, already: 0, failed: [] } };
@@ -61,13 +79,28 @@ export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string 
     if (me.status === 200 && me.body) members.push({ id: s.sub, name: typeof me.body.display_name === "string" ? me.body.display_name : "你自己", system: me.body.education_system });
   }
   // ② 人名簿（只含還沒綁定會員的人）。
+  forgetPeople(); // 一定讀中央最新的（補做時不可以拿到改之前暫存的名單）
   const people = await allPeople(ctx.env.CENTRAL_SERVICE_SECRET);
   if (!people) throw new Error("讀不到人名簿，沒有修改任何資料");
 
   // 先存備份，再改。
   for (const m of members) if (!same(m.system)) backup.push({ kind: "member", id: m.id, name: m.name, old: typeof m.system === "string" ? m.system : "" });
   for (const p of people) if (!same(p.system)) backup.push({ kind: "person", id: p.personId, name: p.displayName, old: p.system });
-  await ctx.db.prepare("INSERT INTO ui_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(BACKUP_KEY, JSON.stringify({ at: res.at, system, rows: backup })).run();
+  // 補做時保留第一次的備份（那時候記下的才是真正的原值），只補上新出現的人。
+  const oldBak = await ctx.db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(BACKUP_KEY).first<{ value: string }>().catch(() => null);
+  let rows = backup;
+  let bakAt = res.at;
+  try {
+    const o = oldBak?.value ? (JSON.parse(oldBak.value) as { at: string; rows: typeof backup }) : null;
+    if (o?.rows) {
+      const seen = new Set(o.rows.map((x) => `${x.kind}:${x.id}`));
+      rows = [...o.rows, ...backup.filter((x) => !seen.has(`${x.kind}:${x.id}`))];
+      bakAt = o.at || bakAt;
+    }
+  } catch {
+    /* 舊備份壞了就用這次的 */
+  }
+  await ctx.db.prepare("INSERT INTO ui_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(BACKUP_KEY, JSON.stringify({ at: bakAt, system, rows })).run();
 
   res.members.total = members.length;
   for (const m of members) {
@@ -75,7 +108,7 @@ export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string 
       res.members.already++;
       continue;
     }
-    const w = await assistCall(s.token, `members/${encodeURIComponent(m.id)}/profile`, { method: "PUT", body: JSON.stringify({ education_system: system }) });
+    const w = { status: await writeSlow(() => assistCall(s.token, `members/${encodeURIComponent(m.id)}/profile`, { method: "PUT", body: JSON.stringify({ education_system: system }) })) };
     if (w.status === 200) {
       forgetMember(m.id);
       res.members.changed++;
@@ -87,10 +120,23 @@ export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string 
       res.people.already++;
       continue;
     }
-    const w = await peopleCall(s.token, `/${encodeURIComponent(p.personId)}`, { method: "PUT", body: JSON.stringify({ education_system: system }) });
+    const w = { status: await writeSlow(() => peopleCall(s.token, `/${encodeURIComponent(p.personId)}`, { method: "PUT", body: JSON.stringify({ education_system: system }) })) };
     if (w.status === 200) res.people.changed++;
     else res.people.failed.push(`${p.displayName}（${w.status}）`);
   }
-  await ctx.db.prepare("INSERT INTO ui_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(HG_ONCE_KEY, JSON.stringify(res)).run();
-  return res;
+  const out = prev ? mergeRetry(prev, res) : res;
+  await ctx.db.prepare("INSERT INTO ui_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(HG_ONCE_KEY, JSON.stringify(out)).run();
+  return out;
 }
+
+/** 補做的結果併回第一次的：改成寰宇的數量累加，失敗名單只留這次還沒成功的。 */
+function mergeRetry(prev: HgOnceResult, now: HgOnceResult): HgOnceResult {
+  const part = (a: HgOnceResult["members"], b: HgOnceResult["members"]) => {
+    const changed = a.changed + b.changed;
+    return { total: b.total, changed, already: Math.max(0, b.total - changed - b.failed.length), failed: b.failed };
+  };
+  return { at: prev.at, retriedAt: now.at, system: now.system, members: part(prev.members, now.members), people: part(prev.people, now.people) };
+}
+
+/** 有沒有還沒改成功的人（有才允許按「補做」）。 */
+export const hgOnceHasFailed = (r: HgOnceResult | null) => !!r && r.members.failed.length + r.people.failed.length > 0;
