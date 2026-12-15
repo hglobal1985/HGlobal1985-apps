@@ -1,3 +1,4 @@
+import type React from "react";
 import { router } from "expo-router";
 import { View } from "react-native";
 import { useTheme } from "@/theme/theme";
@@ -25,14 +26,15 @@ const ORIGIN = "https://learn.hglobal1985.com";
 
 /** 縮圖右上角小圖示的旗標（後端 short-rules.ts 的 lessonMarkFlags，全站同一份）。 */
 export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; /** 課程所屬系列名稱（沒有＝空字串）。 */ series?: string; title: string; eventDate: string | null; minutes?: number; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isFile?: boolean; isAudio?: boolean; hostUnit?: string };
-export function PersonLessonRow({ l }: { l: PersonLesson }) {
+/** meta：換掉標題下方的小字（例如「我」頁播放紀錄的播放時間與進度，杜杜龍 2026-12-15）；沒給＝活動日期。 */
+export function PersonLessonRow({ l, meta }: { l: PersonLesson; meta?: React.ReactNode }) {
   return (
     <CompactRow
       kicker={crumbOf(l) ? <SeriesCrumb series={crumbOf(l)} course={l.courseTitle} /> : null}
       leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={lessonMarks(l, { hostUnit: l.hostUnit })} />}
       title={l.title}
       titleLines={2}
-      meta={<MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={crumbOf(l) ? undefined : l.courseTitle} />}
+      meta={meta ?? <MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={crumbOf(l) ? undefined : l.courseTitle} />}
       actions={
         <RowButtons>
           <RowAddToList target={{ kind: "lesson", ref: l.id, ref2: l.courseId }} title={l.title} />

@@ -7,7 +7,9 @@ import { ChapterList, type ChapterItem } from "@/features/courses/chapter-list";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import type { SearchLesson } from "@/features/courses/course-search";
 import { canWatchCourse } from "@/features/courses/lock-reason";
-import { PersonCourseRow } from "@/features/people/people-rows";
+import { PersonCourseRow, PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
+import { MetaLine } from "@/features/courses/compact-row";
+import { eventDays } from "@/features/format";
 import { loadLastLesson, type LastLesson } from "@/lib/last-lesson";
 import { lessonHref } from "@/lib/lesson-href";
 import { useApi, useSession } from "@/state/session";
@@ -89,20 +91,40 @@ function CourseRows({ list }: { list: CourseSummary[] }) {
   );
 }
 
-/** 學習中格：學習中的課程清單；還在等待審核的課程另外提示一行。 */
+type HistoryLesson = PersonLesson & { percent: number; watchedAt: string };
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * 學習中格（杜杜龍 2026-12-15 改版）：下方是「播放紀錄」——一列一堂教材（不是整張課程卡），最近播放的在最上面。
+ * 和個人頁「上台」同一個教材列模組（PersonLessonRow：系列 › 課程麵包屑、縮圖、加入最愛、分享），
+ * 小字換成最近一次播放的日期時間與看到幾 %；點了進課程頁、捲到那一列並高光。還在等待審核的課程另外提示一行。
+ */
 export function LearningPanel({ l }: { l: MyLearning }) {
+  const { member } = useSession();
+  const hist = useApi<HistoryLesson[]>(member ? "/my/history" : null);
   if (l.error && !l.data) return <ErrorView message={l.error} onRetry={l.reload} />;
-  if (l.loading && !l.data) return <LoadingView />;
-  const any = l.enrolled.some((c) => !c.isList && c.enrollment !== "pending") || l.counts.learning + l.finished.length > 0;
+  if (hist.error && !hist.data) return <ErrorView message={hist.error} onRetry={hist.reload} />;
+  if ((l.loading && !l.data) || (hist.loading && !hist.data)) return <LoadingView />;
+  const rows = hist.data ?? [];
   return (
     <View style={{ gap: space.md }}>
       {l.pending.length ? <NoticeBox tone="warning" text={`${l.pending.length} 堂課程等待管理員確認，開通後會通知你。`} /> : null}
-      {!any ? (
-        <EmptyState icon="play-circle-outline" title="還沒有開通的課程" body="到課程頁挑一門免費課程，報名後立刻就能開始。" action={<Button label="去找課程" onPress={() => router.navigate("/courses")} />} />
-      ) : l.inProgress.length ? (
-        <CourseRows list={l.inProgress} />
+      {rows.length ? (
+        <Card style={LIST_CARD}>
+          {rows.map((h) => {
+            const d = new Date(h.watchedAt);
+            const ok = !Number.isNaN(d.getTime());
+            return (
+              <PersonLessonRow
+                key={h.id}
+                l={h}
+                meta={<MetaLine date={ok ? eventDays(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, null) : undefined} text={`${ok ? `${two(d.getHours())}:${two(d.getMinutes())} 播放・` : ""}進度 ${h.percent}%`} />}
+              />
+            );
+          })}
+        </Card>
       ) : (
-        <EmptyState icon="library-outline" title="沒有學習中的課程" />
+        <EmptyState icon="play-circle-outline" title="還沒有播放紀錄" body="到課程頁挑一堂教材開始看，播放過的教材會依時間列在這裡。" action={<Button label="去找課程" onPress={() => router.navigate("/courses")} />} />
       )}
     </View>
   );

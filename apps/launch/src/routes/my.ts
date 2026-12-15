@@ -12,9 +12,28 @@ import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats,
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
+import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
 import type { Handler } from "../api-core.ts";
 
 export const myRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/my\/history$/,
+    async (ctx) => {
+      // 播放紀錄（杜杜龍 2026-12-15）：「我」頁學習中下方的清單改成「單一教材列」，最近播放的在最上面，
+      // 每列有系列 › 課程麵包屑、最近一次播放的日期時間、看到幾 %（lesson_watch 的 ratio）；點了進課程頁、捲到那一列並高光（同「我的上台」）。
+      const s = requireMember(ctx);
+      const rows = (
+        await ctx.db
+          .prepare(
+            `SELECT l.id, l.course_id AS courseId, c.title AS courseTitle, c.series AS series, l.title, (SELECT b.id FROM lessons b WHERE b.course_id = l.course_id AND b.kind = 'section' AND b.position < l.position ORDER BY b.position DESC LIMIT 1) AS blockId, l.duration_minutes AS minutes, COALESCE(l.event_date, c.event_start) AS eventDate, COALESCE(l.cover_key, c.cover_key, c.edm_key) AS coverKey, COALESCE(CASE WHEN l.cover_key IS NOT NULL THEN l.art_version END, c.art_version) AS coverVer, w.ratio AS ratio, w.updated_at AS watchedAt, ${lessonMarkColsSql("l", "c")} FROM lesson_watch w JOIN lessons l ON l.id = w.lesson_id JOIN courses c ON c.id = l.course_id WHERE w.member_sub = ? AND c.status = 'published' AND l.kind <> 'section' ORDER BY w.updated_at DESC LIMIT 100`,
+          )
+          .bind(s.sub)
+          .all<{ id: string; courseId: string; courseTitle: string; series: string | null; title: string; blockId: string | null; minutes: number | null; eventDate: string | null; coverKey: string | null; coverVer: number | null; ratio: number; watchedAt: string } & LessonMarkRow>()
+      ).results;
+      return rows.map((r) => ({ coverUrl: r.coverKey ? pubUrl(r.coverKey, r.coverVer ?? 0) : null, block: r.blockId, id: r.id, courseId: r.courseId, courseTitle: r.courseTitle, series: r.series ?? "", title: r.title, minutes: r.minutes ?? 0, eventDate: r.eventDate?.slice(0, 10) ?? null, ...lessonMarkFlags(r), percent: Math.max(0, Math.min(100, Math.round((r.ratio ?? 0) * 100))), watchedAt: r.watchedAt }));
+    },
+  ],
   // 個人名片（杜杜龍 2026-12-12）：「我 › 我的名片」讀目前內容與可選項目、存檔。
   ["GET", /^\/me\/card$/, async (ctx) => {
     const s = requireMember(ctx);
