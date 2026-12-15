@@ -263,3 +263,6 @@ export type ProfileForm = {
 
 /** 設定 › 短網址「清單卡網址」（杜杜龍 2026-12-07：從教材卡基本資料移過來，只有超級管理員）。完整網址＝網域/seriesSlug/matUrl。 */
 export type ListUrlItem = { id: string; title: string; series: string; seriesSlug: string | null; matUrl: string | null };
+
+/** 首頁「推薦課程」的一張中心 EDM（杜杜龍 2026-12-15）：courseId＝綁定的課程（點了進課程；沒有＝只有圖片，點了進那個中心的頁面）；eventDate＝活動日期（課程的結束日或海報辨識出的日期）。 */
+export type HomeEdm = { id: string; url: string; width: number; height: number; centerKey: string; courseId: string | null; eventDate: string | null };

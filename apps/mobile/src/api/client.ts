@@ -100,6 +100,7 @@ export type {
   CentralReviews,
   StaffMember,
   CoverMediaItem,
+  HomeEdm,
   AlbumFolder,
   AlbumGroup,
   AlbumsResponse,
