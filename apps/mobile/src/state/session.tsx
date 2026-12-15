@@ -6,7 +6,7 @@ import { AppState, Platform } from "react-native";
 import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
-import { clearCentral, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, webSsoLogout } from "@/api/central";
+import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, webSsoLogout } from "@/api/central";
 import { api, cachedGet, clearApiCache, loadToken, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
 /**
@@ -89,6 +89,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (async () => {
       const raw = await AsyncStorage.getItem(CART_KEY).catch(() => null);
       if (raw) setCartState(JSON.parse(raw) as string[]);
+      // 主畫面 App 第一次打開：網址帶著一次性通行證（?t=…，加入主畫面時 manifest 帶進來的）就先兌換成登入（串接指令 2026-12-15.4，檢查清單 83）。
+      if (Platform.OS === "web") await redeemTransferFromUrl().catch(() => false);
       const demo = await loadToken();
       const hasCentral = !demo && (await hasCentralSession());
       let optimistic: Member | null = null;
@@ -209,7 +211,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [invalidate, setCart]);
   const signInDemo = useCallback(
     async (sub: string) => {
-      await clearCentral();
+      await clearCentral("signout"); // 改用測試身分＝本人登出
       const r = await api<{ token: string; member: Member }>("POST", "/auth/demo", { sub });
       await saveToken(r.token);
       setMember(r.member);
@@ -246,7 +248,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const deleteCentralAccount = useCallback(
     async () => {
       await api("POST", "/me/delete-account", {}); // 伺服器：中央刪除成功才清本 App 資料；失敗會丟出中央的白話原因
-      await clearCentral();
+      await clearCentral("signout"); // 本人刪除帳號＝本人登出
       await saveToken(null);
       setMember(null);
       setCart([]);

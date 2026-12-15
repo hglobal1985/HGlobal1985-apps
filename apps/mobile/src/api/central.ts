@@ -126,8 +126,6 @@ if (web && typeof globalThis.addEventListener === "function") {
     }
   });
 }
-/** 跨分頁加鎖：同一時間只有一個分頁在換發（瀏覽器不支援就只在這個分頁內排隊）。 */
-const withRefreshLock = vault.withLock;
 
 export async function appStatus(): Promise<AppStatus> {
   return central<AppStatus>(`/v1/apps/${APP_ID}/config`);
@@ -145,7 +143,13 @@ async function remember(pair: TokenPair) {
   await storage.set(ACCESS_KEY, access);
 }
 
-export async function clearCentral(): Promise<void> {
+/**
+ * 清除這部裝置的登入（串接指令 2026-12-15.4，三、28，檢查清單 83）：**全站只有兩種情況可以呼叫**——
+ * "signout"＝會員自己按登出（含刪除帳號、改用測試身分）；"invalid_refresh"＝會員中心明確回 401 invalid_refresh。
+ * 部署前的自動檢查（apps/mobile/scripts/check-login-clear.mjs）會列出所有呼叫點，多出別的原因就不准部署。
+ */
+export async function clearCentral(reason: "signout" | "invalid_refresh"): Promise<void> {
+  void reason;
   access = null;
   expiry = 0;
   await Promise.all([storage.set(REFRESH_KEY, null), storage.set(ACCESS_KEY, null), storage.set(ACCESS_EXP_KEY, null)]);
@@ -155,38 +159,30 @@ export async function hasCentralSession(): Promise<boolean> {
   return !!(access || (await storage.get(REFRESH_KEY)));
 }
 
-/** 會員中心明確拒絕憑證（不是連線或伺服器問題）。 */
-function isAuthRejection(e: unknown): boolean {
-  return e instanceof CentralError && (e.status === 400 || e.status === 401 || e.status === 403);
+/** 會員中心明確說「這張長期憑證無效」（只有 401 invalid_refresh 才算；其他任何錯誤都保持登入，串接指令 2026-12-15.4）。 */
+function isInvalidRefresh(e: unknown): boolean {
+  return e instanceof CentralError && e.status === 401 && e.code === "invalid_refresh";
 }
 
 export async function refresh(): Promise<boolean> {
+  // 同一個分頁裡同時要換發時共用一次；多個分頁不再排隊上鎖（會員中心 2026-12-15.4 起長期憑證不再輪替，重複使用不會被作廢）。
   if (inflight) return inflight;
-  const stale = access;
-  inflight = withRefreshLock(async () => {
-    // 排隊等鎖的期間，別的分頁可能已經換好了：直接用它換來的（不要再拿舊的 refresh token 去換）。
-    const [savedAccess, savedExp] = await Promise.all([storage.get(ACCESS_KEY), storage.get(ACCESS_EXP_KEY)]);
-    if (savedAccess && savedAccess !== stale && Number(savedExp) > Date.now()) {
-      access = savedAccess;
-      expiry = Number(savedExp);
-      return true;
-    }
+  inflight = (async () => {
     const rt = await storage.get(REFRESH_KEY);
     if (!rt) return false;
     try {
       await remember(await central<TokenPair>("/v1/auth/refresh", "POST", { refresh_token: rt }));
       return true;
     } catch (e) {
-      // 只有會員中心「明確拒絕」這張長期憑證（400／401／403：作廢、過期、被盜用偵測）才清除登入；網路問題、會員中心忙碌或更新中
-      // （408、429、5xx）一律保留登入，下次再換（杜杜龍 2026-12-12 永久指示：登入後不論任何情況都維持登入，除非手動登出）。
-      // 清除後下次開頁面會向會員中心做共用登入檢查，會員中心還登入著就自動登回來。
-      if (isAuthRejection(e)) {
-        await clearCentral();
+      // 只有會員中心明確回 401 invalid_refresh 才清除登入；網路錯誤、逾時、429、5xx、其他任何錯誤一律保持已登入，稍後再試
+      // （杜杜龍 2026-12-12、2026-12-15 永久指示：登入後不論任何情況都維持登入，除非自己按登出）。
+      if (isInvalidRefresh(e)) {
+        await clearCentral("invalid_refresh");
         forgetSsoCheck();
       }
       return false;
     }
-  });
+  })();
   try {
     return await inflight;
   } finally {
@@ -242,10 +238,7 @@ async function finish(params: URLSearchParams, pending: Pending): Promise<void> 
   const idToken = params.get("id_token");
   if (!idToken) throw new CentralError(400, "no_token", "沒有取得登入資料，請重新登入");
   const data = await central<SignIn>("/v1/auth/google", "POST", { app_id: APP_ID, id_token: idToken, nonce: pending.nonce });
-  if (data.user.status !== "active") {
-    await clearCentral();
-    throw new CentralError(403, "inactive", "此帳號尚未啟用");
-  }
+  if (data.user.status !== "active") throw new CentralError(403, "inactive", "此帳號尚未啟用"); // 不存這次的登入（原本的登入照舊保留）
   await remember(data);
 }
 
@@ -281,7 +274,7 @@ export async function signOutCentral(all = false): Promise<void> {
     if (sso && all) await central("/v1/auth/sso/logout", "POST", { sso_token: sso }).catch(() => undefined);
     await writeNativeSso(null);
   }
-  await clearCentral();
+  await clearCentral("signout");
 }
 
 // ---------- 共用登入（手機 App，iPhone 共用 Keychain；中央串接指令 三、2；杜杜龍 2026-11-27 補上）----------
@@ -321,19 +314,10 @@ export async function nativeSsoCheck(): Promise<boolean> {
       await exchange();
       return true;
     }
-    const s = await central<{ active: boolean; member_id: string }>("/v1/auth/sso/status", "POST", { sso_token: sso });
-    if (s.active && s.member_id === currentSub) return false;
-    await clearCentral();
-    if (s.active) await exchange();
-    return true;
+    // 已經登入：維持這個 App 自己的登入，不因為共用登入的狀態改變就登出（串接指令 2026-12-15.4：只有本人登出或 401 invalid_refresh 才清除）。
+    return false;
   } catch (e) {
-    if (e instanceof CentralError && e.code === "invalid_sso") {
-      await writeNativeSso(null);
-      if (currentSub) {
-        await clearCentral();
-        return true;
-      }
-    }
+    if (e instanceof CentralError && e.code === "invalid_sso") await writeNativeSso(null);
     return false;
   }
 }
@@ -424,13 +408,8 @@ export async function handleWebSsoReturn(currentMember: string | null): Promise<
   const pending = raw ? (JSON.parse(raw) as SsoPending) : null;
   if (params.get("sso_adopted")) return { next, changed: false };
   if (!pending || params.get("state") !== pending.state ) return { next, changed: false };
-  if (params.get("sso_none")) {
-    if (currentMember) {
-      await clearCentral();
-      return { next, changed: true };
-    }
-    return { next, changed: false };
-  }
+  // 會員中心說這個瀏覽器沒登入：本機已登入的照舊保留（不清除，串接指令 2026-12-15.4）。
+  if (params.get("sso_none")) return { next, changed: false };
   const code = params.get("sso_code");
   const member = params.get("sso_member");
   if (!code || (member && member === currentMember)) return { next, changed: false };
@@ -493,4 +472,184 @@ export function webSsoLogout(next = "/me"): void {
   url.searchParams.set("app_id", APP_ID);
   url.searchParams.set("return", SSO_RETURN);
   globalThis.location.replace(url.toString());
+}
+
+// ---------- 同一部裝置只登入一次（串接指令 2026-12-15.4，三、28，檢查清單 83）----------
+// (2) 一次性登入通行證：加到主畫面的 App 第一次打開就是已登入；(3) 通行金鑰（Face ID／指紋）快速登入。
+
+const deviceLabelWeb = () => {
+  const ua = globalThis.navigator?.userAgent ?? "";
+  const standalone = isStandalone();
+  const os = /iPhone|iPad|iPod/i.test(ua) ? "iPhone" : /Android/i.test(ua) ? "Android" : "電腦";
+  return standalone ? `${os} 主畫面 App` : `${os} 瀏覽器`;
+};
+/** 是不是從主畫面打開的 App（加入主畫面的網頁 App）。 */
+export function isStandalone(): boolean {
+  if (!web || typeof globalThis.matchMedia !== "function") return false;
+  return (globalThis.navigator as unknown as { standalone?: boolean }).standalone === true || globalThis.matchMedia("(display-mode: standalone)").matches;
+}
+
+/** 已登入的網頁：要一張「加入主畫面」用的一次性通行證（24 小時內有效）。沒登入或失敗回 null。通行證不可以寫進日誌。 */
+export async function createInstallTransfer(): Promise<string | null> {
+  if (!web) return null;
+  try {
+    const token = await centralToken();
+    if (!token) return null;
+    const r = await central<{ transfer_code: string }>("/v1/auth/transfer", "POST", { purpose: "install" }, token);
+    return typeof r.transfer_code === "string" && r.transfer_code ? r.transfer_code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 網址上的通行證（?t=…）：主畫面 App 第一次打開時兌換成登入（自己還沒登入才兌換）；不論成功與否都把 t 從網址拿掉。
+ * 回傳 true＝這次因此登入了。通行證失效（401 invalid_transfer）就照常顯示登入畫面，不顯示錯誤。
+ */
+// 開啟當下網址上的通行證：模組一載入就先記下來（之後畫面路由可能改寫網址，不能等到兌換時才讀）。只能兌換一次。
+// 只認首頁「/?t=」（manifest 的 start_url）；其他頁面的 t 是別的用途（例如 /locker-join?t=協作邀請鑰匙），不可以動。
+let startTransfer: string | null = (() => {
+  try {
+    if (!web || !globalThis.location || globalThis.location.pathname !== "/") return null;
+    return new URL(globalThis.location.href).searchParams.get("t");
+  } catch {
+    return null;
+  }
+})();
+
+export async function redeemTransferFromUrl(): Promise<boolean> {
+  const code = startTransfer;
+  startTransfer = null;
+  if (!code) return false;
+  stripTransferFromUrl();
+  if (!/^[\w.-]{8,200}$/.test(code) || (await hasCentralSession())) return false;
+  try {
+    const data = await central<SignIn>("/v1/auth/transfer/redeem", "POST", { app_id: APP_ID, transfer_code: code, device_label: deviceLabelWeb() });
+    if (data.user.status !== "active") return false;
+    await remember(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 把網址上的 t（通行證）拿掉，不留在網址列、分享連結或瀏覽紀錄裡。畫面路由載入後也會再呼叫一次（路由會把 t 寫回去）。 */
+export function stripTransferFromUrl(): void {
+  if (!web || !globalThis.location) return;
+  try {
+    const url = new URL(globalThis.location.href);
+    if (url.pathname !== "/" || !url.searchParams.has("t")) return; // 只拿首頁的通行證（其他頁的 t 是別的用途）
+    url.searchParams.delete("t");
+    globalThis.history.replaceState(globalThis.history.state, "", url.pathname + url.search + url.hash);
+  } catch {
+    /* 拿不掉也沒關係 */
+  }
+}
+
+// base64url ↔ 位元組（通行金鑰的資料都用 base64url 傳）。
+const b64uToBytes = (s: string): Uint8Array => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+  return Uint8Array.from(b, (ch) => ch.charCodeAt(0));
+};
+const bytesToB64u = (buf: ArrayBuffer | Uint8Array | null | undefined): string => {
+  if (!buf) return "";
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+/** 這個瀏覽器能不能用通行金鑰（有 PublicKeyCredential，而且裝置有 Face ID／指紋／螢幕鎖）。 */
+export async function passkeySupported(): Promise<boolean> {
+  if (!web) return false;
+  const PKC = (globalThis as unknown as { PublicKeyCredential?: { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> } }).PublicKeyCredential;
+  if (!PKC?.isUserVerifyingPlatformAuthenticatorAvailable) return false;
+  try {
+    return await PKC.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/** 這位會員有沒有建立過通行金鑰。讀不到（沒登入、連不上）回 null＝不要打擾他。 */
+export async function hasPasskey(): Promise<boolean | null> {
+  try {
+    const token = await centralToken();
+    if (!token) return null;
+    const r = await central<{ has_passkey: boolean }>("/v1/me/passkeys", "GET", undefined, token);
+    return r.has_passkey === true;
+  } catch {
+    return null;
+  }
+}
+
+/** 建立失敗時給會員看的白話原因。 */
+export function passkeyErrorText(e: unknown): string {
+  const name = (e as { name?: string } | null)?.name ?? "";
+  if (name === "NotAllowedError") return "剛剛取消了，或手機沒有設定 Face ID／指紋／螢幕鎖。請再試一次。";
+  if (name === "InvalidStateError") return "這支手機已經建立過快速登入了。";
+  if (name === "SecurityError") return "這個瀏覽器不允許建立快速登入，請改用 Safari 或 Chrome 打開。";
+  if (name === "NotSupportedError") return "這個瀏覽器不支援快速登入，請改用 Safari 或 Chrome 打開。";
+  if (e instanceof CentralError && e.code === "network") return "網路不穩，請再試一次。";
+  return "建立沒有成功，請再試一次。iPhone 請確認已開啟 iCloud 鑰匙圈。";
+}
+
+/** 建立通行金鑰（一定要在使用者按按鈕的那一下直接呼叫）。成功（含已經有了）回 true；失敗丟出錯誤（用 passkeyErrorText 顯示）。 */
+export async function registerPasskey(): Promise<true> {
+  const token = await centralToken();
+  if (!token) throw new CentralError(401, "no_login", "請先登入");
+  type Opt = { challenge: string; rp: { id?: string; name: string }; user: { id: string; name: string; displayName: string }; excludeCredentials?: { id: string; type: string; transports?: string[] }[] } & Record<string, unknown>;
+  const raw = await central<Opt | { publicKey: Opt }>("/v1/me/passkeys/register/options", "POST", {}, token);
+  const o = ("publicKey" in raw ? raw.publicKey : raw) as Opt;
+  const publicKey = {
+    ...o,
+    challenge: b64uToBytes(o.challenge),
+    user: { ...o.user, id: b64uToBytes(o.user.id) },
+    excludeCredentials: (o.excludeCredentials ?? []).map((c) => ({ ...c, id: b64uToBytes(c.id) })),
+  } as unknown as PublicKeyCredentialCreationOptions;
+  const cred = (await globalThis.navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+  if (!cred) throw Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
+  const res = cred.response as AuthenticatorAttestationResponse;
+  try {
+    await central(
+      "/v1/me/passkeys/register/verify",
+      "POST",
+      {
+        credential_id: bytesToB64u(cred.rawId),
+        client_data_json: bytesToB64u(res.clientDataJSON),
+        authenticator_data: bytesToB64u(res.getAuthenticatorData?.()),
+        public_key: bytesToB64u(res.getPublicKey?.()),
+        alg: res.getPublicKeyAlgorithm?.(),
+        name: deviceLabelWeb(),
+      },
+      token,
+    );
+  } catch (e) {
+    if (e instanceof CentralError && (e.status === 409 || e.code === "passkey_exists")) return true; // 已經有了＝成功
+    throw e;
+  }
+  return true;
+}
+
+/** 用通行金鑰登入（還沒登入時，登入畫面最上面那顆鈕）。成功回 true；取消或失敗回 false（留在登入畫面）。 */
+export async function signInWithPasskey(): Promise<boolean> {
+  try {
+    const o = await central<{ challenge: string; rpId: string; userVerification?: UserVerificationRequirement; timeout?: number }>("/v1/auth/passkey/options", "POST", { app_id: APP_ID });
+    const cred = (await globalThis.navigator.credentials.get({ publicKey: { challenge: b64uToBytes(o.challenge) as BufferSource, rpId: o.rpId, userVerification: o.userVerification ?? "required", timeout: o.timeout } })) as PublicKeyCredential | null;
+    if (!cred) return false;
+    const res = cred.response as AuthenticatorAssertionResponse;
+    const data = await central<SignIn>("/v1/auth/passkey/verify", "POST", {
+      app_id: APP_ID,
+      credential_id: bytesToB64u(cred.rawId),
+      client_data_json: bytesToB64u(res.clientDataJSON),
+      authenticator_data: bytesToB64u(res.authenticatorData),
+      signature: bytesToB64u(res.signature),
+      device_label: deviceLabelWeb(),
+    });
+    if (data.user.status !== "active") return false;
+    await remember(data);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -45,6 +45,9 @@ const prodEntry = () => {
 const before = prodEntry();
 
 buildAll();
+// 更新絕不登出（杜杜龍 2026-12-15，串接指令三、28 (4)）：清除登入的地方只能有兩種＋「舊版登入資料 → 新版仍然已登入」實測，沒過就不部署。
+run("node ../mobile/scripts/check-login-clear.mjs");
+run("node scripts/login-persist-check.mjs");
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 
 // 目前正式版（流量最高的那個版本）。

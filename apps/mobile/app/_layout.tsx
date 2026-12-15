@@ -4,6 +4,8 @@ import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import { FeedbackButton } from "@/features/feedback/feedback-button";
 import { FeedbackFallback } from "@/features/feedback/feedback-fallback";
+import { PasskeyGate } from "@/features/login/passkey";
+import { InstallManifest } from "@/features/login/install-manifest";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
 import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（杜杜龍 2026-12-15），要早於導覽套件讀網址
@@ -256,6 +258,9 @@ export default function RootLayout() {
           <TopBarShadow />
           {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
           <FeedbackButton />
+          {/* 同一部裝置只登入一次（串接指令 2026-12-15.4）：登入後強制建立快速登入、加入主畫面的 App 帶著登入過去。 */}
+          <PasskeyGate />
+          <InstallManifest />
           </View>
           <UpdateNotice />
           <BottomBar />

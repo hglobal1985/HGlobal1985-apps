@@ -1,3 +1,4 @@
+import { PasskeySignInButton } from "@/features/login/passkey";
 import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -91,6 +92,8 @@ export default function MeScreen() {
       {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的最愛、報名紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}
       {!member && ready ? (
         <Section title="">
+          {/* 登入畫面最上面：用 Face ID／指紋登入（串接指令 2026-12-15.4，瀏覽器支援才顯示），下面才是 Google 登入。 */}
+          <PasskeySignInButton onDone={() => router.replace((back ?? "/") as Href)} />
           <GuestGate
             body="登入後即可報名課程、記錄學習進度。課程的獎銜資格會依你在會員中心的資料自動判斷。"
             loading={busy === "google"}
