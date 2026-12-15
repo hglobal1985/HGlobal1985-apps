@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, type AssistGroup, type AssistGroupsPage, type AssistGroupType, type AssistHelper, type AssistScope, type AssistScopeType } from "@/api/client";
+import { api, type AliasMergeResult, type AssistGroup, type AssistGroupsPage, type AssistGroupType, type AssistHelper, type AssistScope, type AssistScopeType } from "@/api/client";
+import { mergeDoneText } from "@/features/assist/name-merge-review";
 import { SCOPE_LABEL, scopeText } from "@/features/assist/assist-parts";
 import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
@@ -221,8 +222,8 @@ function MergeSheet({ type: gtype, groups, onClose, onDone }: { type: AssistGrou
     setBusy(true);
     setError(null);
     try {
-      await api("PUT", "/assist/groups/alias", { type: gtype, action: "merge", from, to: target });
-      flashText("已合併");
+      const r = await api<AliasMergeResult>("PUT", "/assist/groups/alias", { type: gtype, action: "merge", from, to: target });
+      flashText(mergeDoneText(r, target));
       onDone();
     } catch (e) {
       setError((e as Error).message);
