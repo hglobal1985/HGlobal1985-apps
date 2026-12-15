@@ -829,6 +829,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const lit = list.filter((x) => nearNorm(x).includes(nearNorm(q)));
         const typo = lit.length < TYPO_BELOW ? await centralTypoHints(s.token, [pool], q, centralSuggest).catch(() => [] as string[]) : [];
         list = [...new Set([...lit, ...typo])];
+        // 特殊關聯詞（設定 › 人名關聯規則，杜杜龍 2026-12-15）：同一組的其他名字，各自到會員中心查字面符合的寫法（例：王儷凱→「王儷凱&…」），查不到就列那個名字本身；排最前面。
+        const { aliasHints } = await import("../core/name-aliases.ts");
+        const al = (await aliasHints(ctx.db, q).catch(() => [] as string[])).slice(0, 6);
+        if (al.length) {
+          const hits = await Promise.all(al.map((t) => centralSuggest(s.token, pool, t).then((l) => l.filter((x) => nearNorm(x).includes(nearNorm(t))), () => [] as string[])));
+          list = [...new Set([...al.flatMap((t, i) => (hits[i]!.length ? hits[i]! : [t])), ...list])];
+        }
       }
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;

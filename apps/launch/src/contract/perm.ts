@@ -102,6 +102,7 @@ export const PERM_PAGES: PermPage[] = [
     shared: ["/admin/sharers/photo", "GET /admin/sharer-photo", "GET /admin/sharer-names", "GET /admin/recipe-authors", "/admin/cover-library*"],
   },
   // AI 與搜尋
+  { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },
   { route: "admin/ai-models", title: "AI 模型", kind: "open", base: [], api: ["/admin/ai-models*"] },
   { route: "admin/ai-text", title: "AI 文字辨識", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },

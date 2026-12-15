@@ -122,7 +122,10 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
       if (!out.includes(n.name) && n.alts.some((a) => nameRelated(q, a))) out.push(n.name);
     }
   }
-  return out;
+  // 特殊關聯詞（設定 › 人名關聯規則，杜杜龍 2026-12-15）：同一組的其他名字排最前面。
+  const { aliasHints } = await import("./name-aliases.ts");
+  const al = await aliasHints(db, q).catch(() => [] as string[]);
+  return al.length ? [...new Set([...al, ...out])].slice(0, 20) : out;
 }
 
 /** 所有上台者名字與讀音（含非會員的真實姓名：人名簿的本名，串接指令 2026-12-11.7），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */

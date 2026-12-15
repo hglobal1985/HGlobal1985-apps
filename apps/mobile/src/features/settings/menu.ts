@@ -73,6 +73,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "sparkles-outline",
     items: [
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+      item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
       item("admin/ai-models", "AI 模型", "AI 模型", "sparkles-outline", "切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費", sup, "逐字稿 花費 模型"),
       item("admin/ai-text", "AI 文字辨識", "文字辨識", "document-text-outline", "自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）", sup, "EDM 辨識 OCR"),
     ],

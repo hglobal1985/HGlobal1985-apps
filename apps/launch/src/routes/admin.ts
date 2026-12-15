@@ -420,4 +420,29 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       return { ok: true, groups: groups.length };
     },
   ],
+  // 設定 › 人名關聯規則的「特殊關聯詞」（杜杜龍 2026-12-15）：一行一組、名字用＝隔開（和搜尋關聯詞同一種寫法）。
+  [
+    "GET",
+    /^\/admin\/name-aliases$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { synonymsToText } = await import("../synonyms.ts");
+      const { loadNameAliases } = await import("../core/name-aliases.ts");
+      return { text: synonymsToText(await loadNameAliases(ctx.db)) };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/name-aliases$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ text?: unknown }>(ctx.req);
+      const { parseSynonymText } = await import("../synonyms.ts");
+      const { saveNameAliases } = await import("../core/name-aliases.ts");
+      const groups = parseSynonymText(typeof body.text === "string" ? body.text.slice(0, 20000) : "");
+      await saveNameAliases(ctx.db, groups);
+      await audit(ctx.db, s.sub, "name_aliases.save", "setting", "name_aliases", String(groups.length)).run();
+      return { ok: true, groups: groups.length };
+    },
+  ],
 ];
