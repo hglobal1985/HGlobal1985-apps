@@ -5,7 +5,7 @@ import { extractUrls, isLockerAudio, lockerKindOf } from "../src/contract.ts";
 import { setLockerFetch } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
-import { parseMemberNumber, setBindResolver } from "../src/core/chat-bind.ts";
+import { parseMemberNumber } from "../src/core/chat-bind.ts";
 import { sameElsewhere } from "../src/core/locker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -100,7 +100,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(await hook([{ type: "follow", replyToken: "rt-f", source: { type: "user", userId: "U1" } }]), 200);
   assert.match(replies.at(-1)!, /line-bind\?c=\w+&openExternalBrowser=1/, "加好友回覆綁定連結，用外部瀏覽器開");
   const code = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
-  assert.match(replies.at(-1)!, /2️⃣ 傳你的會員編號/, "歡迎文字是精簡的綁定教學");
+  assert.match(replies.at(-1)!, /2️⃣ 點下面的連結/, "歡迎文字是精簡的綁定教學（一律按連結，不傳會員編號）");
   // 後台改歡迎文字（杜杜龍 2026-12-12）：只有超級管理員能改，改了 LINE 就用新的；{綁定連結} 照樣代入
   assert.equal((await call("PUT", "/admin/locker/line-replies", { token: student, body: { custom: { welcome: "x" } } })).status, 403);
   const rv = (await call<{ custom: Record<string, string>; defs: { key: string }[] }>("PUT", "/admin/locker/line-replies", { token: admin, body: { custom: { welcome: "嗨！{儲存櫃}\n{綁定連結}", botOnly: "" } } })).data;
@@ -349,35 +349,34 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(stats.rows[0]!.lineBound, true);
   assert.ok(stats.totalBytes > 0);
 
-  // 綁定改成傳會員編號＋在行動大學按「是我」（杜杜龍 2026-12-12）：傳編號只送出申請，別人知道編號也綁不上去
-  setBindResolver(async (_e, code) => (code === "TW9475831" ? ["demo-president"] : code === "TW1234567" ? ["demo-silver", "demo-desk"] : []));
-  await hook([msg("U9", "m20", { type: "text", text: "TW0000000" })]);
-  assert.match(replies.at(-1)!, /找不到這個會員編號/);
-  await hook([msg("U9", "m21", { type: "text", text: "1234567" })]);
-  assert.match(replies.at(-1)!, /夫妻共用.*-1 或 -2/, "夫妻共用編號要加 -1／-2");
+  // 綁定一律按連結（杜杜龍 2026-12-15，取代「傳會員編號＋按是我」）：傳會員編號只會回綁定連結，不會送出申請。
   await hook([msg("U9", "m22", { type: "text", text: " 9475831 " })]);
-  assert.match(replies.at(-1)!, /已收到綁定申請/, "沒打國碼也認得");
-  let me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("GET", "/locker/mine", { token: president })).data;
-  assert.equal(me.lines.length, 0, "還沒按「是我」不會綁定");
-  assert.equal(me.bindRequests.length, 1);
-  assert.equal(me.bindRequests[0]!.chat, "line");
-  assert.equal((await call("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: student, body: { accept: true } })).status, 404, "別人不能幫我按是我");
-  const ok1 = await call<Mine & { bindRequests: { id: string; chat: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: true } });
-  assert.equal(ok1.status, 200, JSON.stringify(ok1.data));
-  me = ok1.data;
-  assert.equal(me.lines.length, 1, "按「是我」就綁定");
-  assert.equal(me.bindRequests.length, 0);
+  assert.match(replies.at(-1)!, /line-bind\?c=\w+/, "傳會員編號＝回綁定連結");
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM locker_bind_requests").first<{ n: number }>())?.n, 0, "不再產生綁定申請");
+  const c9 = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
+  const b1 = await call<Mine>("POST", "/line/bind", { token: president, body: { code: c9 } });
+  assert.equal(b1.status, 200, JSON.stringify(b1.data));
+  assert.equal(b1.data.lines.length, 1, "點連結就綁定");
   await hook([msg("U9", "m23", { type: "text", text: "TW9475831" })]);
   assert.match(replies.at(-1)!, /已經綁定好了/);
-  await hook([msg("U8", "m24", { type: "text", text: "tw9475831" })]);
-  me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("GET", "/locker/mine", { token: president })).data;
-  me = (await call<Mine & { bindRequests: { id: string; chat: string }[] }>("POST", `/locker/bind-requests/${me.bindRequests[0]!.id}`, { token: president, body: { accept: false } })).data;
-  assert.equal(me.lines.length, 1, "按「不是我」不綁定");
-  assert.equal(me.bindRequests.length, 0, "申請刪掉");
-  await hook([msg("U8", "m25", { type: "text", text: "TW1234567-2" })]);
-  assert.match(replies.at(-1)!, /已收到綁定申請/);
-  assert.equal((await env.DB.prepare("SELECT member_sub FROM locker_bind_requests WHERE chat_user_id = 'U8'").first<{ member_sub: string }>())?.member_sub, "demo-silver", "-2＝排序後第二位（和網址的 -1／-2 一致）");
-  setBindResolver(null);
+  // 這個 LINE 已經綁在別人身上：要先確認才改綁（王老師的 LINE 被另一個帳號無聲蓋掉的教訓）。
+  const info = (await call<{ boundOther: string | null; locked: boolean }>("GET", `/line/bind?c=${c9}`, { token: admin })).data;
+  assert.ok(info.boundOther, "綁定頁會說目前綁在誰身上");
+  assert.equal(info.locked, false);
+  assert.equal((await call("POST", "/line/bind", { token: admin, body: { code: c9 } })).status, 409, "沒確認不能改綁");
+  // 創辦人的 LINE 綁定任何人都不能改。
+  await env.DB.prepare("INSERT INTO ui_settings (key, value) VALUES ('founders', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(["demo-president"])).run();
+  (await import("../src/core/founder.ts")).clearFounderMemo();
+  assert.equal((await call<{ locked: boolean }>("GET", `/line/bind?c=${c9}`, { token: admin })).data.locked, true);
+  assert.equal((await call("POST", "/line/bind", { token: admin, body: { code: c9, confirm: true } })).status, 403, "創辦人的綁定鎖定");
+  await env.DB.prepare("DELETE FROM ui_settings WHERE key = 'founders'").run();
+  (await import("../src/core/founder.ts")).clearFounderMemo();
+  assert.equal((await call<Mine>("POST", "/line/bind", { token: admin, body: { code: c9, confirm: true } })).status, 200, "確認後才改綁");
+  assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.lines.length, 0, "原本那位的綁定被換走");
+  // 後台：LINE 綁定狀況
+  assert.equal((await call("GET", "/admin/line-binds", { token: student })).status, 403);
+  const lb = (await call<{ binds: { memberSub: string; lineName: string }[] }>("GET", "/admin/line-binds", { token: admin })).data;
+  assert.ok(lb.binds.length >= 1);
 
   // 解除綁定
   assert.equal((await call<Mine>("DELETE", "/line/bind", { token: student })).data.lines.length, 0);

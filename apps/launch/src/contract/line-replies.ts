@@ -3,7 +3,7 @@
  * 範本裡用 {名稱} 代入當下的值（例如 {儲存櫃}、{綁定連結}）；留空＝用預設文字。
  * 存在 ui_settings 的 line_replies 一筆 JSON（只存改過的）。存檔結果、錯誤代碼等依情況組出的回覆不在這裡改，設定頁只列出規則。
  */
-export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindReceived" | "bindAlready" | "bindNotFound" | "bindCouple" | "bindAmbiguous" | "error";
+export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindAlready" | "error";
 
 export type LineReplyDef = { key: LineReplyKey; title: string; when: string; vars: string[]; def: string };
 
@@ -13,7 +13,7 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     title: "加好友的歡迎文字（還沒綁定）",
     when: "第一次加官方帳號好友、還沒綁定會員時",
     vars: ["儲存櫃", "綁定連結"],
-    def: "👋 歡迎使用「{儲存櫃}」！\n\n🔗 綁定只要一次：\n1️⃣ 加好友 ✅ 完成\n2️⃣ 傳你的會員編號（只要數字）\n3️⃣ 到行動大學「我 › {儲存櫃}」按「是我」\n\n📸 之後照片、影片、檔案、網址直接傳來，自動存好！\n\n或點這裡登入綁定：\n{綁定連結}",
+    def: "👋 歡迎使用「{儲存櫃}」！\n\n🔗 綁定只要一次：\n1️⃣ 加好友 ✅ 完成\n2️⃣ 點下面的連結，登入行動大學就綁好了：\n{綁定連結}\n\n📸 之後照片、影片、檔案、網址直接傳來，自動存好！",
   },
   {
     key: "welcomeBack",
@@ -27,7 +27,7 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     title: "還沒綁定就傳東西",
     when: "還沒綁定的人傳照片、影片、檔案、網址或聊天時（同一人 10 秒內只回一次）",
     vars: ["儲存櫃", "綁定連結"],
-    def: "🔒 這個 LINE 還沒綁定行動大學會員。\n\n2️⃣ 傳你的會員編號（只要數字）\n3️⃣ 到行動大學「我 › {儲存櫃}」按「是我」\n\n或點這裡登入綁定：\n{綁定連結}",
+    def: "🔒 這個 LINE 還沒綁定行動大學會員。\n\n👉 點這個連結，登入行動大學就綁好了（不用傳會員編號）：\n{綁定連結}",
   },
   {
     key: "held",
@@ -58,39 +58,11 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     def: "這種訊息（{類型}）不會存進「{儲存櫃}」。可以存的有：照片、影片、音檔、檔案、網址、文字。\n代碼：{代碼}",
   },
   {
-    key: "bindReceived",
-    title: "收到會員編號（綁定申請）",
-    when: "傳會員編號，找到這位會員時（申請 30 分鐘內有效）",
-    vars: ["儲存櫃", "分鐘", "開啟連結"],
-    def: "📩 已收到綁定申請！\n3️⃣ 請到行動大學「我 › {儲存櫃}」按「是我」就完成（{分鐘} 分鐘內有效）：\n{開啟連結}",
-  },
-  {
     key: "bindAlready",
     title: "已經綁定過",
-    when: "已經綁定同一位會員，又傳一次會員編號時",
+    when: "已經綁定的人傳會員編號時（綁定已改用連結，不用傳編號）",
     vars: ["儲存櫃"],
     def: "✅ 這個 LINE 已經綁定好了，照片、影片、網址直接傳來就會存進「{儲存櫃}」。",
-  },
-  {
-    key: "bindNotFound",
-    title: "找不到會員編號",
-    when: "傳的會員編號在會員中心找不到時",
-    vars: ["編號", "儲存櫃"],
-    def: "❓ 找不到這個會員編號（{編號}）。\n請確認後再傳一次（只要數字，不用國碼）。\n會員編號要先在行動大學的會員資料填好；在「我 › {儲存櫃}」可以看到你的完整編號。",
-  },
-  {
-    key: "bindCouple",
-    title: "夫妻共用編號",
-    when: "夫妻共用的會員編號沒有加 -1／-2 時",
-    vars: ["編號", "儲存櫃"],
-    def: "👫 這個會員編號是夫妻共用，請在後面加上 -1 或 -2 再傳一次，例如：{編號}-1。\n在行動大學「我 › {儲存櫃}」可以看到你自己的完整編號。",
-  },
-  {
-    key: "bindAmbiguous",
-    title: "好幾國都有這個編號",
-    when: "只傳數字，但好幾個國家都有這個編號時",
-    vars: ["編號"],
-    def: "🌏 這個會員編號在好幾個國家都有，請在前面加上國碼再傳一次，例如：TW{編號}",
   },
   {
     key: "error",
@@ -116,5 +88,5 @@ export const LINE_REPLY_RULES: { title: string; text: string }[] = [
   { title: "大檔案", text: "超過 25MB 的檔案交給每 10 分鐘的排程處理，先回「已收到，大約 10 分鐘內完成」。" },
   { title: "錯誤代碼", text: "沒存成功時附上代碼（例：LK-E03-123456＋中文原因），會員可長按複製給管理員；後 6 碼可在收件匣找到那一則。" },
   { title: "聊天判斷", text: "沒有網址的文字：問句、打招呼、道謝等當成聊天，回「聊天、問問題」那段文字；想存短文字在最前面加「存：」。" },
-  { title: "綁定方式", text: "傳會員編號（只要數字）→ 本人在行動大學按「是我」才綁定，別人知道編號也綁不上；綁定連結是備用方式。" },
+  { title: "綁定方式", text: "一律按綁定連結（杜杜龍 2026-12-15）：官方帳號回覆的連結點下去、登入行動大學就綁好，不再收會員編號。這個 LINE 已經綁在別的會員身上時會先問要不要改綁；創辦人的 LINE 綁定不能被別人改掉。" },
 ];

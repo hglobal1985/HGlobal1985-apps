@@ -160,3 +160,6 @@ export function extractUrls(text: string): string[] {
   }
   return out;
 }
+
+/** 設定 › LINE 綁定狀況的一列（杜杜龍 2026-12-15）：numberOwn＝這位會員有沒有自己輸入過會員編號；founder＝創辦人（綁定不能被別人改掉）。 */
+export type LineBindRow = { memberSub: string; memberName: string; lineName: string; boundAt: string; numberOwn: boolean; founder: boolean; items: number; lastAt: string | null };
