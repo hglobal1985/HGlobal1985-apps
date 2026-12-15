@@ -4,55 +4,105 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
+import { confirmSheet } from "@/features/confirm";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Pill, Screen, Section, SettingsFooter } from "@/ui";
 
 type Kind = "speech" | "text" | "embedding" | "vision";
+type Mode = "claude" | "cloudflare";
 type Model = { id: string; name: string; vendor: string; kind: Kind; cost: string; costLevel: "低" | "中" | "高"; strengths: string; bestFor: string; needsKey: boolean };
 type Job = { key: string; label: string; desc: string; kind: Kind; default: string };
-type ClaudeUsage = { month: string; spentUsd: number; capUsd: number; stopped: boolean; resetsAt: string; capChoices: number[] };
-type Usage = { claude: ClaudeUsage; claudeMonthlyCapUsd: number; freeOnly: boolean; capEnabled: boolean; dailyCap: number; day: string; used: number; freeDaily: number; stopped: boolean; resumesAt: string; capChoices: number[] };
+type Usage = {
+  mode: Mode;
+  autoOffAt: string;
+  autoOffReason: string;
+  probeAt: string;
+  autoReturn: boolean;
+  claudeEffort: string;
+  claudeEfforts: { key: string; label: string }[];
+  claudeJobs: string[];
+  claude: { month: string; spentUsd: number; model: string };
+  capEnabled: boolean;
+  dailyCap: number;
+  day: string;
+  used: number;
+  freeDaily: number;
+  stopped: boolean;
+  capChoices: number[];
+};
 type KeyInfo = { key: string; label: string; ready: boolean; need: string; steps: string };
-type Data = { jobs: Job[]; models: Model[]; selection: Record<string, string>; usage: Usage; keys: KeyInfo[] };
+type Data = { jobs: Job[]; models: Model[]; selection: Record<string, string>; effective: Record<string, string>; usage: Usage; keys: KeyInfo[] };
 const KIND_LABEL: Record<Kind, string> = { speech: "語音轉文字", text: "文字整理", embedding: "語意搜尋", vision: "圖片辨識" };
+type SettingsDraft = Partial<Pick<Usage, "dailyCap" | "capEnabled" | "autoReturn" | "claudeEffort">>;
 
-/** AI 模型（超級管理員）：選擇各項 AI 工作要用哪個模型，並附各模型的花費與特性總表。 */
-export default function AiModelsScreen() {
+const twTime = (iso: string) => (iso ? new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+
+/**
+ * AI 中心（超級管理員，杜杜龍 2026-12-16）：全站 AI 的總控台。
+ * 最上面一鍵切換「Claude 模式／Cloudflare 免費模式」（立刻生效）；Claude 額度用完系統會自動切回 Cloudflare，每天試一次恢復就自動切回。
+ * 下面依序是用量、各項工作現在用的模型（Cloudflare 模式時可選模型）、金鑰與連線、模型總表；除了模式切換，其他修改按下方「儲存」才生效。
+ */
+export default function AiCenterScreen() {
   const { c } = useTheme();
   const { member } = useSession();
   const isSuper = canUseSuperPage(member, "admin/ai-models"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
   const { data, error, loading, reload } = useApi<Data>(isSuper ? "/admin/ai-models" : null);
+  const [view, setView] = useState<Data | null>(null);
   const [sel, setSel] = useState<Record<string, string> | null>(null);
-  const [usage, setUsage] = useState<Usage | null>(null);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  // 整頁只有一個「儲存」（杜杜龍 2026-11-26）：選模型、額度上限、只用免費模型、Claude 預算都先改草稿，統一按儲存才寫入。
-  type SettingsDraft = Partial<Pick<Usage, "freeOnly" | "dailyCap" | "capEnabled" | "claudeMonthlyCapUsd">>;
   const [sdraft, setSdraft] = useState<SettingsDraft>({});
   const [saving, setSaving] = useState(false);
-  const selDirty = !!sel && !!data && JSON.stringify(sel) !== JSON.stringify(data.selection);
-  const setDirty = !!data && (Object.keys(sdraft) as (keyof SettingsDraft)[]).some((k) => sdraft[k] !== data.usage[k]);
+  const d = view ?? data ?? null;
+  const selDirty = !!sel && !!d && JSON.stringify(sel) !== JSON.stringify(d.selection);
+  const setDirty = !!d && (Object.keys(sdraft) as (keyof SettingsDraft)[]).some((k) => sdraft[k] !== d.usage[k]);
   const dirty = selDirty || setDirty;
   const commitRef = useRef<() => Promise<boolean>>(async () => true);
   useUnsavedPrompt({ dirty, save: () => commitRef.current(), discard: () => (setSel(null), setSdraft({})) });
   if (!isSuper)
     return (
       <Screen header={false}>
-        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定 AI 模型" />
+        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以使用 AI 中心" />
       </Screen>
     );
-  const current = sel ?? data?.selection ?? {};
-  const uBase = usage ?? data?.usage;
-  const u = uBase ? { ...uBase, ...sdraft } : undefined;
+  const current = sel ?? d?.selection ?? {};
+  const u = d ? { ...d.usage, ...sdraft } : undefined;
+  const claudeKey = d?.keys.find((k) => k.key === "anthropic");
+  const modelName = (id: string) => d?.models.find((m) => m.id === id)?.name ?? id;
+  const apply = (r: Data) => {
+    setView(r);
+    reload();
+  };
+
+  const switchMode = async (to: Mode) => {
+    if (!u || u.mode === to || switching) return;
+    const ok = await confirmSheet(
+      to === "claude"
+        ? { title: "切換到 Claude 模式？", message: `能用 Claude 的 AI 工作（EDM 圖片辨識、照片文字與場景、EDM 文字整理）全部改用 ${modelName(u.claude.model)}，立刻生效。額度用完時系統會自動切回 Cloudflare 免費模型。`, confirmLabel: "切換到 Claude" }
+        : { title: "切換回 Cloudflare 免費模式？", message: "全部 AI 工作改回 Cloudflare 免費模型，立刻生效。你自己切回的，系統不會再自動切到 Claude。", confirmLabel: "切換回 Cloudflare" },
+    );
+    if (!ok) return;
+    setSwitching(true);
+    setMsg(null);
+    try {
+      apply(await api<Data>("PUT", "/admin/ai-models", { settings: { mode: to } }));
+      setMsg({ tone: "success", text: to === "claude" ? "已切換到 Claude 模式。" : "已切換回 Cloudflare 免費模式。" });
+    } catch (e) {
+      setMsg({ tone: "danger", text: (e as Error).message });
+    } finally {
+      setSwitching(false);
+    }
+  };
   const testKey = async (k: KeyInfo) => {
     setTesting(k.key);
     setMsg(null);
     try {
       const r = await api<{ message: string; view: Data }>("POST", "/admin/ai-models/test", { target: k.key });
-      setUsage(r.view.usage);
+      setView(r.view);
       setMsg({ tone: "success", text: r.message });
     } catch (e) {
       setMsg({ tone: "danger", text: (e as Error).message });
@@ -60,17 +110,13 @@ export default function AiModelsScreen() {
       setTesting(null);
     }
   };
-  /** 額度、免費模型、Claude 預算的修改（只改草稿；okText 保留給舊呼叫，不再使用）。 */
-  const saveSettings = (settings: SettingsDraft, _okText?: string) => setSdraft((d) => ({ ...d, ...settings }));
   const commit = async (): Promise<boolean> => {
     setSaving(true);
     setMsg(null);
     try {
-      const r = await api<Data>("PUT", "/admin/ai-models", { ...(setDirty ? { settings: sdraft } : {}), ...(selDirty && sel ? { selection: sel } : {}) });
-      setUsage(r.usage);
+      apply(await api<Data>("PUT", "/admin/ai-models", { ...(setDirty ? { settings: sdraft } : {}), ...(selDirty && sel ? { selection: sel } : {}) }));
       setSel(null);
       setSdraft({});
-      reload();
       setMsg({ tone: "success", text: "已儲存。" });
       return true;
     } catch (e) {
@@ -81,118 +127,180 @@ export default function AiModelsScreen() {
     }
   };
   commitRef.current = commit;
-  const resumeText = u ? `明天早上 8:00（台灣時間）自動恢復` : "";
-  const choose = (job: Job, id: string) => {
-    if (current[job.key] === id) return;
-    setSel({ ...current, [job.key]: id });
-  };
+  const draft = (s: SettingsDraft) => setSdraft((x) => ({ ...x, ...s }));
+  const chip = (on: boolean, label: string, onPress: () => void, flex = true) => (
+    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : onPress())} style={[styles.chip, flex ? { flex: 1 } : null, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
+      <AppText variant="callout" style={{ fontWeight: on ? "700" : "400" }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
 
   return (
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void commit()} onDiscard={() => (setSel(null), setSdraft({}))} />}>
-      <AppText variant="callout" tone="muted">
-        替每一項 AI 工作選擇要用的模型，選好後按下方「儲存」才生效。下方總表可以比較各模型的花費與特性。
-      </AppText>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-      {loading && !data ? <LoadingView /> : null}
-      {data ? (
+      {error && !d ? <ErrorView message={error} onRetry={reload} /> : null}
+      {loading && !d ? <LoadingView /> : null}
+      {d && u ? (
         <>
-          {u ? (
-            <Section fold title="今日 AI 用量">
-              <Card>
-                <AppText variant="headline">
-                  {u.used.toLocaleString()} ／ {u.dailyCap.toLocaleString()} 點{u.stopped ? "　已自動停止" : ""}
-                </AppText>
-                <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
-                  <View style={{ height: 10, width: `${Math.min(100, (u.used / u.dailyCap) * 100)}%`, backgroundColor: u.stopped ? c.dangerFill : c.accent }} />
-                </View>
-                <AppText variant="callout">限制在免費額度內（用完自動停止）</AppText>
-                <View style={styles.chips}>
-                  {([true, false] as const).map((v) => {
-                    const on = u.capEnabled === v;
-                    return (
-                      <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : saveSettings({ capEnabled: v }, v ? "已開啟：用到上限就自動停止，隔天恢復" : "已關閉：不再自動停止"))} style={[styles.chip, { flex: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
-                        <AppText variant="callout" style={{ fontWeight: on ? "700" : "400" }}>
-                          {v ? "開（建議）" : "關"}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <AppText variant="caption" tone={u.capEnabled ? "muted" : undefined} style={u.capEnabled ? undefined : { color: c.danger }}>
-                  {u.capEnabled
-                    ? `Cloudflare 每天免費 ${u.freeDaily.toLocaleString()} 點，用到下方上限就自動停止所有 AI 工作，${resumeText}。`
-                    : "已關閉：AI 不會自動停止。超過免費額度時，Cloudflare 免費方案會直接拒絕，付費方案會開始計費（每 1,000 點 US$0.011）。"}
-                </AppText>
-                <View style={{ opacity: u.capEnabled ? 1 : 0.45, gap: space.sm }} pointerEvents={u.capEnabled ? "auto" : "none"}>
-                <AppText variant="callout">每天最多用（留一點緩衝，避免超過免費額度）</AppText>
-                <View style={styles.chips}>
-                  {u.capChoices.map((n) => {
-                    const on = u.dailyCap === n;
-                    return (
-                      <Pressable key={n} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : saveSettings({ dailyCap: n }, `每天上限改為 ${n.toLocaleString()} 點`))} style={[styles.chip, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
-                        <AppText variant="callout" style={{ fontWeight: on ? "700" : "400" }}>
-                          {n.toLocaleString()}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                </View>
-                <AppText variant="callout">只用免費模型（不用 Claude）</AppText>
-                <View style={styles.chips}>
-                  {([true, false] as const).map((v) => {
-                    const on = u.freeOnly === v;
-                    return (
-                      <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : saveSettings({ freeOnly: v }, v ? "已改為只用免費模型" : "已允許使用付費模型"))} style={[styles.chip, { flex: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
-                        <AppText variant="callout" style={{ fontWeight: on ? "700" : "400" }}>
-                          {v ? "開（建議）" : "關"}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+          {/* ① AI 模式：一鍵切換（立刻生效，不用按儲存） */}
+          <Card style={{ gap: space.md, borderWidth: 2, borderColor: c.accent }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <Ionicons name={u.mode === "claude" ? "sparkles" : "cloud-outline"} size={28} color={c.accent} />
+              <View style={{ flex: 1 }}>
                 <AppText variant="caption" tone="muted">
-                  開啟時，Claude 這類沒有免費額度的模型不能選用。用量是程式自己依模型換算的估計值，正確數字請看 Cloudflare 後台的 Workers AI 頁面。
+                  目前的 AI 模式
                 </AppText>
-              </Card>
-            </Section>
-          ) : null}
-          {u ? (
-            <Section fold title="Claude 本月預算">
-              <Card>
-                <AppText variant="headline">
-                  US${u.claude.spentUsd.toFixed(2)} ／ US${u.claude.capUsd}
-                  {u.claude.stopped ? "　已自動停止" : ""}
+                <AppText variant="title" style={{ fontWeight: "800" }}>
+                  {u.mode === "claude" ? `Claude 模式（${modelName(u.claude.model)}）` : "Cloudflare 免費模式"}
                 </AppText>
-                <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
-                  <View style={{ height: 10, width: `${Math.min(100, (u.claude.spentUsd / u.claude.capUsd) * 100)}%`, backgroundColor: u.claude.stopped ? c.dangerFill : c.accent }} />
-                </View>
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              {(["claude", "cloudflare"] as const).map((m) => {
+                const on = u.mode === m;
+                const locked = m === "claude" && !claudeKey?.ready;
+                return (
+                  <Pressable key={m} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: locked }} disabled={locked || switching} onPress={() => void switchMode(m)} style={[styles.modeBtn, { opacity: locked ? 0.45 : 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accent : "transparent" }]}>
+                    <Ionicons name={m === "claude" ? "sparkles-outline" : "cloud-outline"} size={22} color={on ? c.textOnAccent : c.text} />
+                    <AppText variant="headline" style={{ color: on ? c.textOnAccent : c.text, fontWeight: "800" }}>
+                      {m === "claude" ? "Claude" : "Cloudflare"}
+                    </AppText>
+                    <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
+                      {m === "claude" ? (locked ? "還沒設定金鑰" : "品質最好，用預付額度") : "免費，每天有額度"}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {u.autoOffAt ? (
+              <View style={{ backgroundColor: c.warningSoft, borderRadius: radius.md, padding: space.md, gap: space.xs }}>
+                <AppText variant="callout" style={{ color: c.warning, fontWeight: "700" }}>
+                  Claude 額度用完，系統在 {twTime(u.autoOffAt)} 自動切回 Cloudflare
+                </AppText>
                 <AppText variant="caption" tone="muted">
-                  每個月最多花這個金額，用到就完全停止呼叫 Claude（不會超過），下個月 1 日早上 8:00（台灣時間）自動恢復。上限最高 US$100，沒有關閉開關。
+                  {u.autoReturn ? `每天會自動試一次，額度恢復就自動切回 Claude。${u.probeAt ? `上次試：${twTime(u.probeAt)}` : ""}` : "已關閉自動切回；要再用 Claude 請按上面的「Claude」。"}
                 </AppText>
-                <AppText variant="callout">每月上限</AppText>
-                <View style={styles.chips}>
-                  {u.claude.capChoices.map((n) => {
-                    const on = u.claude.capUsd === n;
-                    return (
-                      <Pressable key={n} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : saveSettings({ claudeMonthlyCapUsd: n }, `Claude 每月上限改為 US$${n}`))} style={[styles.chip, { flex: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
-                        <AppText variant="callout" style={{ fontWeight: on ? "700" : "400" }}>
-                          US${n}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <AppText variant="caption" tone="muted">
-                  金額是程式依 Anthropic 牌價與每次回應的實際用量換算的，每次呼叫前會先用最壞情況預留，確定不會超過才送出。要多一層保險，請同時到 Anthropic 後台把「支出上限」也設成 US$100。
-                </AppText>
-              </Card>
-            </Section>
-          ) : null}
-          <Section fold title="AI 金鑰與連線">
+              </View>
+            ) : null}
+            <AppText variant="caption" tone="muted">
+              Claude 模式：能用 Claude 的工作統一用 {modelName(u.claude.model)}，一直用到 Anthropic 額度用完為止，用完系統自動切回 Cloudflare 並通知你。逐字稿、語意搜尋 Claude 做不到，固定用 Cloudflare。
+            </AppText>
+            <AppText variant="callout">Claude 投入程度</AppText>
+            <View style={styles.chips}>{(u.claudeEfforts ?? []).map((e) => chip(u.claudeEffort === e.key, e.label, () => draft({ claudeEffort: e.key })))}</View>
+            <AppText variant="caption" tone="muted">
+              越高想得越仔細，但越慢、越花額度。抄寫海報文字、整理欄位這類工作用「低」就很準，建議維持低；發現辨識常出錯再調高。
+            </AppText>
+            <AppText variant="callout">額度恢復時自動切回 Claude</AppText>
+            <View style={styles.chips}>
+              {chip(u.autoReturn, "開（建議）", () => draft({ autoReturn: true }))}
+              {chip(!u.autoReturn, "關", () => draft({ autoReturn: false }))}
+            </View>
+          </Card>
+
+          {/* ② 用量 */}
+          <Section fold title="用量">
             <Card>
-              {data.keys.map((k) => (
+              <AppText variant="callout" tone="muted">
+                Claude 本月（{u.claude.month}）
+              </AppText>
+              <AppText variant="headline">約 US${u.claude.spentUsd.toFixed(2)}</AppText>
+              <AppText variant="caption" tone="muted">
+                程式依 Anthropic 牌價估算，實際以 Anthropic 後台為準。不設上限，用到預付額度用完為止。
+              </AppText>
+            </Card>
+            <Card>
+              <AppText variant="callout" tone="muted">
+                Cloudflare 今天
+              </AppText>
+              <AppText variant="headline">
+                {u.used.toLocaleString()} ／ {u.dailyCap.toLocaleString()} 點{u.stopped ? "　已自動停止" : ""}
+              </AppText>
+              <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
+                <View style={{ height: 10, width: `${Math.min(100, (u.used / u.dailyCap) * 100)}%`, backgroundColor: u.stopped ? c.dangerFill : c.accent }} />
+              </View>
+              <AppText variant="callout">限制在免費額度內（用完自動停止）</AppText>
+              <View style={styles.chips}>
+                {chip(u.capEnabled, "開（建議）", () => draft({ capEnabled: true }))}
+                {chip(!u.capEnabled, "關", () => draft({ capEnabled: false }))}
+              </View>
+              <AppText variant="caption" tone={u.capEnabled ? "muted" : undefined} style={u.capEnabled ? undefined : { color: c.danger }}>
+                {u.capEnabled ? `Cloudflare 每天免費 ${u.freeDaily.toLocaleString()} 點，用到下面的上限就停止，明天早上 8:00（台灣時間）自動恢復。` : "已關閉：不會自動停止，超過免費額度的部分 Cloudflare 會計費（每 1,000 點 US$0.011）。"}
+              </AppText>
+              <View style={{ opacity: u.capEnabled ? 1 : 0.45, gap: space.sm }} pointerEvents={u.capEnabled ? "auto" : "none"}>
+                <AppText variant="callout">每天最多用</AppText>
+                <View style={styles.chips}>{u.capChoices.map((n) => chip(u.dailyCap === n, n.toLocaleString(), () => draft({ dailyCap: n }), false))}</View>
+              </View>
+            </Card>
+          </Section>
+
+          {/* ③ 各項工作 */}
+          <Section fold title="各項 AI 工作">
+            <AppText variant="caption" tone="muted">
+              每一項工作現在實際用的模型。Claude 模式時能用 Claude 的工作統一用 Claude；下面選的是 Cloudflare 模式（以及 Claude 額度用完後）要用的免費模型。
+            </AppText>
+            {d.jobs.map((job) => {
+              const claudeOk = u.claudeJobs.includes(job.key);
+              const viaClaude = u.mode === "claude" && claudeOk;
+              const effective = d.effective[job.key] ?? current[job.key];
+              const isOpen = open === `job:${job.key}`;
+              return (
+                <Card key={job.key} style={{ gap: space.sm }}>
+                  <Pressable accessibilityRole="button" onPress={() => setOpen(isOpen ? null : `job:${job.key}`)} style={{ gap: space.xs, minHeight: minTouch }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                      <AppText variant="headline" style={{ flex: 1 }}>
+                        {job.label}
+                      </AppText>
+                      <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
+                      <Pill label={viaClaude ? "Claude" : "Cloudflare"} />
+                      <AppText variant="callout" style={{ flexShrink: 1 }}>
+                        {modelName(effective)}
+                      </AppText>
+                    </View>
+                    {!claudeOk ? (
+                      <AppText variant="caption" tone="muted">
+                        只能用 Cloudflare（Claude 沒有{KIND_LABEL[job.kind]}功能）
+                      </AppText>
+                    ) : null}
+                  </Pressable>
+                  {isOpen ? (
+                    <>
+                      <AppText variant="caption" tone="muted">
+                        {job.desc}
+                      </AppText>
+                      <AppText variant="callout">Cloudflare 模型</AppText>
+                      {d.models
+                        .filter((m) => m.kind === job.kind && !m.needsKey)
+                        .map((m) => {
+                          const on = current[job.key] === m.id;
+                          return (
+                            <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => (on ? undefined : setSel({ ...current, [job.key]: m.id }))} style={[styles.opt, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
+                              <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={24} color={on ? c.accent : c.textMuted} />
+                              <View style={{ flex: 1 }}>
+                                <AppText variant="headline">
+                                  {m.name}
+                                  {m.id === job.default ? "（預設）" : ""}
+                                </AppText>
+                                <AppText variant="caption" tone="muted">
+                                  花費：{m.costLevel}　{m.bestFor}
+                                </AppText>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                    </>
+                  ) : null}
+                </Card>
+              );
+            })}
+          </Section>
+
+          {/* ④ 金鑰與連線 */}
+          <Section fold title="金鑰與連線">
+            <Card>
+              {d.keys.map((k) => (
                 <View key={k.key} style={{ gap: space.sm }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                     <Ionicons name={k.ready ? "checkmark-circle" : "alert-circle-outline"} size={24} color={k.ready ? c.accent : c.danger} />
@@ -202,7 +310,7 @@ export default function AiModelsScreen() {
                         {k.ready ? "已設定" : "尚未設定"}　{k.need}
                       </AppText>
                     </View>
-                    <Pressable accessibilityRole="button" disabled={!k.ready || testing !== null} onPress={() => testKey(k)} style={[styles.chip, { borderColor: c.border, opacity: k.ready ? 1 : 0.45 }]}>
+                    <Pressable accessibilityRole="button" disabled={!k.ready || testing !== null} onPress={() => void testKey(k)} style={[styles.chip, { borderColor: c.border, opacity: k.ready ? 1 : 0.45 }]}>
                       <AppText variant="callout">{testing === k.key ? "測試中…" : "測試連線"}</AppText>
                     </Pressable>
                   </View>
@@ -219,46 +327,17 @@ export default function AiModelsScreen() {
                 </View>
               ))}
               <AppText variant="caption" tone="muted">
-                金鑰一律由你在 Cloudflare 後台設定，這個頁面只會顯示「有沒有設定」，不會顯示或儲存金鑰內容。測試連線會用掉極少量額度。
+                金鑰一律由你在 Cloudflare 後台設定，這裡只顯示「有沒有設定」。測試連線會用掉極少量額度。
               </AppText>
             </Card>
           </Section>
-          {data.jobs.map((job) => (
-            <Section fold key={job.key} title={job.label}>
-              <Card>
-                <AppText variant="callout" tone="muted">
-                  {job.desc}
-                </AppText>
-                {data.models
-                  .filter((m) => m.kind === job.kind)
-                  .map((m) => {
-                    const on = current[job.key] === m.id;
-                    const locked = !!u?.freeOnly && m.needsKey;
-                    return (
-                      <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: locked }} disabled={locked} onPress={() => choose(job, m.id)} style={[styles.opt, { opacity: locked ? 0.45 : 1 }, { borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent" }]}>
-                        <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={24} color={on ? c.accent : c.textMuted} />
-                        <View style={{ flex: 1 }}>
-                          <AppText variant="headline">
-                            {m.name}
-                            {m.id === job.default ? "（預設）" : ""}
-                            {on ? "　✓ 目前使用" : ""}
-                          </AppText>
-                          <AppText variant="caption" tone="muted">
-                            花費：{m.costLevel}　{m.needsKey ? (locked ? "沒有免費額度（已鎖定）" : "需另外申請金鑰") : "不需金鑰"}
-                          </AppText>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-              </Card>
-            </Section>
-          ))}
+
+          {/* ⑤ 模型總表 */}
           <Section fold title="AI 模型總表">
             <AppText variant="caption" tone="muted">
               花費為約略估計，實際以各家官方牌價為準。
             </AppText>
-            {/* 手機優先（杜杜龍 2026-12-10）：不用要左右滑的寬表格，一個模型一張卡片，花費、專長、適合用途分行列出。 */}
-            {data.models.map((m) => (
+            {d.models.map((m) => (
               <Card key={m.id} style={{ gap: space.xs }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
                   <AppText variant="headline" style={{ fontWeight: "800", flexShrink: 1 }}>
@@ -291,7 +370,8 @@ export default function AiModelsScreen() {
 }
 
 const styles = StyleSheet.create({
+  modeBtn: { flex: 1, minHeight: 88, alignItems: "center", justifyContent: "center", gap: 2, borderWidth: 2, borderRadius: radius.lg, padding: space.sm },
   opt: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch + 8, paddingHorizontal: space.md, paddingVertical: space.sm, borderWidth: 1, borderRadius: radius.md },
-  chips: { flexDirection: "row", gap: space.sm },
+  chips: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
   chip: { minHeight: minTouch, paddingHorizontal: space.lg, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: radius.md },
 });

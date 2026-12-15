@@ -421,7 +421,7 @@ export async function probeClaudeDaily(env: Env, db: D1Database, now = new Date(
 async function notifyAiMode(_env: Env, db: D1Database, title: string, body: string): Promise<void> {
   try {
     const { adminSubs, notifyEach } = await import("./core/base.ts");
-    const stmts = notifyEach(db, await adminSubs(db), "system", title, body, "/admin/ai-center");
+    const stmts = notifyEach(db, await adminSubs(db), "system", title, body, "/admin/ai-models");
     if (stmts.length) await db.batch(stmts);
   } catch {
     // 通知失敗不影響切換
