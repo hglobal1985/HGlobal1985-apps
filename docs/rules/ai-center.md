@@ -18,3 +18,6 @@
 ## 每天試一次自動切回（杜杜龍 2026-12-16 同意）
 - 排程 `probeClaudeDaily`（`worker.ts`）：只有「被系統自動切走」（`autoOffAt` 有值）且 `autoReturn` 開著才試；每 20 小時最多試一次（用最便宜的 Haiku 送 "hi"）；成功就切回 Claude 模式並通知。
 - **杜杜龍自己按切回 Cloudflare 的不會自動回來**（手動切換會清掉 `autoOffAt`）。
+
+## Claude 投入程度（杜杜龍 2026-12-16：「可否選擇模型的投入程度？低／中／高／超高」）
+- `ai_settings.claudeEffort`：`low` 低（預設）／`medium` 中／`high` 高／`xhigh` 超高，選項在 `CLAUDE_EFFORTS`。`callClaude` 每次讀設定送給 Anthropic（`output_config.effort`）。越高想得越仔細，但越慢、越花額度；抄字、整理欄位這類工作用低就夠。

@@ -72,8 +72,17 @@ export type AiSettings = {
   probeAt: string;
   /** 額度恢復時自動切回 Claude（杜杜龍 2026-12-16 同意，預設開）。 */
   autoReturn: boolean;
+  /** Claude 的投入程度（杜杜龍 2026-12-16 可選 低／中／高／超高）：越高想得越仔細、越慢、越花錢。 */
+  claudeEffort: ClaudeEffort;
 };
-export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", dailyCap: 9000, capEnabled: true, autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true };
+export type ClaudeEffort = "low" | "medium" | "high" | "xhigh";
+export const CLAUDE_EFFORTS: { key: ClaudeEffort; label: string }[] = [
+  { key: "low", label: "低" },
+  { key: "medium", label: "中" },
+  { key: "high", label: "高" },
+  { key: "xhigh", label: "超高" },
+];
+export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", dailyCap: 9000, capEnabled: true, autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true, claudeEffort: "low" };
 
 /** Claude 模式統一用的模型：Sonnet 最新版（杜杜龍 2026-12-16：「凡是能使用 Claude 的功能，一律用 Sonnet 最新版」）。 */
 export const CLAUDE_MODEL = "claude-sonnet-5-5";
@@ -138,6 +147,7 @@ export function normalizeSettings(raw: unknown, base: AiSettings = DEFAULT_AI_SE
     autoOffReason: str(r.autoOffReason, base.autoOffReason),
     probeAt: str(r.probeAt, base.probeAt),
     autoReturn: r.autoReturn === undefined ? base.autoReturn : r.autoReturn === true,
+    claudeEffort: CLAUDE_EFFORTS.some((e) => e.key === r.claudeEffort) ? (r.claudeEffort as ClaudeEffort) : base.claudeEffort,
   };
 }
 
@@ -225,7 +235,7 @@ export async function usageSummary(db: D1Database, now = new Date()) {
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   // capUsd／stopped／capChoices、freeOnly、claudeMonthlyCapUsd：舊版「AI 模型」頁還在正式站時用（AI 中心上線後可刪）
   const claude = { month, spentUsd: spent / 1e6, resetsAt: nextMonth.toISOString(), model: CLAUDE_MODEL, capUsd: 0, stopped: false, capChoices: [] as number[] };
-  return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
+  return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claudeEfforts: CLAUDE_EFFORTS, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
 }
 
 // ───────────── 金鑰／連線狀態與測試 ─────────────
@@ -320,7 +330,7 @@ export type ClaudeImage = { bytes: Uint8Array; type: string };
 const CLAUDE_IMAGE_TYPES = /^image\/(jpeg|png|gif|webp)$/;
 
 /** 真正送出請求（不檢查模式、不切換）。images 會放在文字前面（官方建議圖片在前）。 */
-export async function claudeRequest(env: Env, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[] }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
+export async function claudeRequest(env: Env, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[]; effort?: ClaudeEffort }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
   if (!env.ANTHROPIC_API_KEY) throw new Error("尚未設定 ANTHROPIC_API_KEY");
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
   const imgs = (opts.images ?? []).filter((i) => CLAUDE_IMAGE_TYPES.test(i.type) && i.bytes.length);
@@ -334,8 +344,8 @@ export async function claudeRequest(env: Env, modelId: string, opts: { prompt: s
     // 思考也算在 max_tokens 裡：多留空間，避免答案被截斷
     max_tokens: opts.maxTokens + 4000,
     ...(opts.system ? { system: opts.system } : {}),
-    // 抄字、整理欄位這類工作不需要深思：effort 用 low，省錢又快
-    output_config: { effort: "low" },
+    // 投入程度由「AI 中心」設定（預設低：抄字、整理欄位不需要深思，省錢又快）
+    output_config: { effort: opts.effort ?? "low" },
     // 安全審查誤擋時，伺服器自動換備用模型重做（官方建議 Sonnet 5.5 預設開啟）
     ...(sonnet55 ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     messages: [{ role: "user", content }],
@@ -356,9 +366,10 @@ function toB64(bytes: Uint8Array): string {
  */
 export async function callClaude(env: Env, db: D1Database, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[] }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
   await reserveAi(db, modelId, {}); // 不是 Claude 模式時在這裡被擋
+  const { claudeEffort } = await loadSettings(db);
   let out: Awaited<ReturnType<typeof claudeRequest>>;
   try {
-    out = await claudeRequest(env, modelId, opts);
+    out = await claudeRequest(env, modelId, { ...opts, effort: claudeEffort });
   } catch (e) {
     const status = e instanceof Anthropic.APIError ? e.status : undefined;
     const message = String((e as Error)?.message ?? e);
