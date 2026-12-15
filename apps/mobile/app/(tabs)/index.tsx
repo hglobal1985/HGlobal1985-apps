@@ -26,6 +26,21 @@ import { AppText, BrandTitle, ErrorView, InstallCard, LoginPrompt, LoadingView, 
 // 每次登入只彈一次（登出後再登入會再提示）。
 
 /** 首頁：至尊模式（杜杜龍 2026-11-24）改成大搜尋框＋大麥克風（features/elder/elder-search.tsx）；超派模式照舊。 */
+/** 首頁兩個區塊各顯示幾個（杜杜龍 2026-12-15）。 */
+const HOME_PICK = 6;
+/** 依 seed 固定地隨機挑 n 個（同一次進入畫面重畫不會換；重新進入首頁換新的 seed）。 */
+function pickRandom<T>(list: T[], n: number, seed: number): T[] {
+  if (list.length <= n) return list;
+  let s = Math.floor(seed * 2147483647) || 1;
+  const rand = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const k = Math.floor(rand() * (i + 1));
+    [a[i], a[k]] = [a[k]!, a[i]!];
+  }
+  return a.slice(0, n);
+}
+
 export default function HomeRoute() {
   return useModeProfile().home === "voice" ? <ElderSearch mode="home" /> : <HomeScreen />;
 }
@@ -43,6 +58,8 @@ function HomeScreen() {
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseSummary[]>("/courses");
   const [quote, setQuote] = useState<string | null>(null);
+  // 每次進入首頁換一組隨機（杜杜龍 2026-12-15：繼續學習、推薦課程各只顯示 6 個，每次進入都隨機選 6 個）。
+  const [seed, setSeed] = useState(() => Math.random());
   const [noticeClosed, setNoticeClosed] = useState(false);
   // 版面太擠（上面的安裝提醒、公告占掉空間）時，先隱藏左右海報下方的資訊；使用者關掉提醒騰出空間後自動恢復（杜杜龍 2026-11-19）。
   // 判斷用「顯示資訊時海報還剩多高」：已隱藏時要扣掉資訊區的高度；加 12px 緩衝避免在邊界來回閃動。
@@ -63,6 +80,7 @@ function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       setNoticeClosed(false); // 每次進入首頁，公告都會再顯示
+      setSeed(Math.random());
       api<{ text: string | null }>("GET", "/quotes/random")
         .then((r) => setQuote(r.text))
         .catch(() => undefined);
@@ -72,10 +90,11 @@ function HomeScreen() {
   const notices = useApi<Announcement[]>("/announcements", { early: true });
   const [noticeOpen, setNoticeOpen] = useState(false); // 點跑馬燈：開完整公告清單（超級管理員可在裡面修改、刪除）
   const courses = data ?? [];
-  const mine = courses
+  const mineAll = courses
     // 與「學習中」同一份判斷（lib/course-opens.ts：已開通或播放超過 1%；純教材播放過也算，杜杜龍 2026-12-10）；還沒學完的在前，同一組依最近一次開啟。
     .filter(inLearning)
     .sort((a, b) => Number(stillLearning(b)) - Number(stillLearning(a)) || byRecentOpen(a, b));
+  const mine = pickRandom(mineAll, HOME_PICK, seed);
   // 會員：符合獎銜、尚未報名的課程；訪客：完全公開的課程。
   // 推薦課程的規則由「設定 > APP 數值設定」控制：範圍（我的中心／全部）、是否納入總部主辦、獎銜資格、已結束、同系列只推最近一場、排序、上限。
   const rules = config.app.rec;
@@ -102,7 +121,7 @@ function HomeScreen() {
         ? [...recommendedAll].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
         : recommendedAll;
   const collapsed = rules.collapseSeries ? collapseSeries(ordered, ordered).map((e) => e.course) : ordered;
-  const recommended = rules.max > 0 ? collapsed.slice(0, rules.max) : collapsed;
+  const recommended = pickRandom(collapsed, HOME_PICK, seed + 0.5);
   return (
     <>
     {gate.element}
