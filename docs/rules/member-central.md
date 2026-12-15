@@ -649,3 +649,6 @@
   - `apps/launch/scripts/login-persist-check.mjs`：用剛打包的新版網頁開本機網站，瀏覽器先放好「上一版存下來的登入資料」（鍵名固定），假造會員中心：① 正常換發 ② 會員中心與本站都忙碌 → 都必須仍是已登入（「我」頁有「登出」、沒有「尚未登入」）；③ 會員中心回 401 `invalid_refresh` → 必須變成未登入。除了 `/api/v2/me`，其他網址一律回「忙碌」，只測登入狀態。除錯時加 `DEBUG_LOGIN_CHECK=1` 會印出畫面文字與頁面錯誤。
 - **實機測試**：AI 的雲端環境沒有 iPhone／Android，passkey 建立與登入、主畫面 App 帶登入要杜杜龍用真手機測。
 - **繳作業系統（`apps/homework-app/src/central/auth.ts`）還沒跟進**，下次要照同樣四件事做。
+
+## 是不是寰宇由中央直接回答（串接指令 2026-12-16.1，三、29、檢查清單 84；杜杜龍 2026-12-16；`INTEGRATED_VERSION`＝2026-12-16.1）
+- 中央 members/lookup 新欄位 `hglobal`（true／false／null）與 `identity`、`/v1/people` 每人的 `hglobal`；行動大學不再自己用身份／中心／系統判斷。存在 `member_hglobal`（migration 0257），更新方式與相簿用法見 `covers-media.md`「人物封面照只列寰宇的人」。中央已替 learn 勾好 hglobal、identity 欄位。

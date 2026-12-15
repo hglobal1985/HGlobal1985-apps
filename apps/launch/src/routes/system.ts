@@ -95,6 +95,12 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         const evx = ev as Record<string, unknown>;
         const raw = [evx.fields, evx.changed_fields, evx.keys, evx.changed].flat().filter((x): x is string => typeof x === "string");
         await audit(ctx.db, "central", "webhook.profile_changed", "member", ev.member_id, Object.keys(evx).join(",").slice(0, 200) + "|" + raw.join(",").slice(0, 200)).run().catch(() => undefined);
+        // 是不是寰宇（串接指令 2026-12-16.1）：hglobal 或 identity 變了就立刻重查這位（事件不帶值），相簿「非寰宇」名單下次開啟時重算。
+        if (raw.some((k) => /(^|\.)(hglobal|identity)$/.test(k))) {
+          const job = import("../core/member-hglobal.ts").then(async (m) => (await m.refreshHglobal(ctx.db, ctx.env, [ev.member_id as string]), await m.staleNonHglobalCache(ctx.env))).catch(() => undefined);
+          if (ctx.defer) ctx.defer(job);
+          else await job;
+        }
         const hit = raw.map((k) => k.replace(/^amway\./, "")).filter((k) => k in REVIEW_FIELD_LABEL);
         // 「申請有結果」通知 2 分鐘內只發一則（notifyReviewResult 內建）：配偶被連帶同步時，member.rank_synced 先到就不會再多一則。
         if (hit.length) await notifyReviewResult(ctx.db, ev.member_id, [...new Set(hit.map((k) => REVIEW_FIELD_LABEL[k]!))].join("、")).catch(() => undefined);

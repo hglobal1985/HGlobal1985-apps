@@ -1,5 +1,6 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, cachedEducationSystem, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { hglobalOf } from "./member-hglobal.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./course-fields.ts";
 import { ranks } from "./base.ts";
@@ -297,52 +298,30 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
 }
 
 /**
- * 相簿「人物封面照」的寰宇／非寰宇分類（杜杜龍 2026-12-15）：回傳「確定不是寰宇」的人（名字鍵）。
- * 規則（中心只有寰宇系統才能選，非寰宇的中心一律是「無」）：
- * - 已綁定會員：會員中心的教育中心是「無」＝非寰宇。
- * - 沒綁定的上台者：人名簿基本資料勾「非安麗會員」或中心是「無」＝非寰宇。
- * - 中心空白、「不知道」或讀不到＝還不能確定，照常列在人物封面照（不藏起來）。
+ * 相簿「人物封面照」的寰宇／非寰宇分類：回傳「確定不是寰宇」的人（名字鍵）。
+ * 串接指令 2026-12-16.1（杜杜龍 2026-12-16）起由中央直接回答，行動大學不再自己用身份／中心／系統判斷：
+ * - 綁定會員的上台者：讀 member_hglobal（中央 members/lookup 的 hglobal，長期存、事件與每天凌晨重查）；false＝非寰宇，true／null 照常列。
+ * - 人名簿裡的人：用 /v1/people 回的 hglobal；人名簿那筆已綁定成會員（hglobal 是 null）就改查那位會員。
+ * - 完全不在人名簿的名字（搬家前的本地舊資料）：維持舊的自行處理，只看「非安麗會員」或中心「無」。
  */
-const HG_SYSTEMS_KEY = "hglobal_systems";
-/** 記下中央標為寰宇的系統清單（會員打開自己的基本資料時順便更新；中央只在會員本人的資料裡給這份清單）。 */
-export async function rememberHglobalSystems(db: D1Database, list: string[]): Promise<void> {
-  const v = JSON.stringify([...new Set(list.map((x) => x.trim()).filter(Boolean))].sort());
-  await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE ui_settings.value <> excluded.value").bind(HG_SYSTEMS_KEY, v).run();
-}
-/** 會員自己選的身份是「非安麗會員」：記在 ui_settings 的 non_amway:<sub>（中央服務查詢讀不到這個身份，只有會員本人打開基本資料時知道；杜杜龍 2026-12-15）。 */
-const NON_AMWAY_PREFIX = "non_amway:";
-export async function rememberMemberAmway(db: D1Database, sub: string, enabled: boolean): Promise<void> {
-  if (enabled) await db.prepare("DELETE FROM ui_settings WHERE key = ?").bind(NON_AMWAY_PREFIX + sub).run();
-  else await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, '1', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO NOTHING").bind(NON_AMWAY_PREFIX + sub).run();
-}
 export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
   const out = new Set<string>();
   if (!people.size) return out;
-  const hgRaw = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(HG_SYSTEMS_KEY).first<{ value: string }>().catch(() => null);
-  let hgSystems: string[] = [];
-  try {
-    hgSystems = (JSON.parse(hgRaw?.value ?? "[]") as unknown[]).filter((x): x is string => typeof x === "string");
-  } catch {
-    hgSystems = [];
-  }
-  // 系統有填、而且不是中央標為寰宇的系統＝非寰宇（寰宇系統清單還沒記到時不用這條，只看中心）。
-  const otherSystem = (v: string) => !!hgSystems.length && !!v.trim() && !hgSystems.includes(v.trim());
   const isNone = (v: string) => v.trim() === "無" || v.trim().toLowerCase() === "none";
   const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>().catch(() => ({ results: [] as { name_key: string; member_sub: string }[] }))).results.filter((r) => people.has(r.name_key));
   const linked = new Map(links.map((r) => [r.name_key, r.member_sub] as const));
   const unlinked = [...people].filter(([k]) => !linked.has(k)).map(([, p]) => p.name);
-  const subs = [...new Set(linked.values())];
-  const [centers, defs] = await Promise.all([
-    subs.length ? lookupCenterLabels(env.CENTRAL_SERVICE_SECRET, subs).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
-    unlinked.length ? sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : Promise.resolve(new Map<string, SharerPerson>()),
-    subs.length && hgSystems.length ? prefetchMemberFields(env.CENTRAL_SERVICE_SECRET, subs, ["education_system"]).catch(() => undefined) : Promise.resolve(undefined),
-  ]);
-  const nonAmwaySubs = new Set(
-    (await db.prepare("SELECT key FROM ui_settings WHERE key LIKE 'non_amway:%'").all<{ key: string }>().catch(() => ({ results: [] as { key: string }[] }))).results.map((r) => r.key.slice(NON_AMWAY_PREFIX.length)),
-  );
-  // 會員：身份選「非安麗會員」、中心是「無」、或系統不是寰宇 → 非寰宇（杜杜龍 2026-12-15 加上身份這一條）。
-  for (const [k, sub] of linked) if (nonAmwaySubs.has(sub) || isNone(centers.get(sub) ?? "") || otherSystem(cachedEducationSystem(sub) ?? "")) out.add(k);
-  for (const [k, d] of defs) if (d.nonAmway || isNone(d.center) || otherSystem(d.system)) out.add(k);
+  const defs = unlinked.length ? await sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : new Map<string, SharerPerson>();
+  // 人名簿那筆已綁定成會員：改用那位會員的結果。
+  for (const [k, d] of defs) if (d.personId && d.mergedInto) linked.set(k, d.mergedInto);
+  const hg = await hglobalOf(db, env, [...new Set(linked.values())]).catch(() => new Map<string, boolean | null>());
+  for (const [k, sub] of linked) if (hg.get(sub) === false) out.add(k);
+  for (const [k, d] of defs) {
+    if (linked.has(k)) continue;
+    if (d.personId) {
+      if (d.hglobal === false) out.add(k);
+    } else if (d.nonAmway || isNone(d.center)) out.add(k);
+  }
   return out;
 }
 
@@ -426,10 +405,10 @@ export function parseSharerDefaults(raw: string | null | undefined): SharerDefau
   return out;
 }
 /** 非會員上台者的基本資料＋人名簿資訊（串接指令 2026-12-11.7）。personId＝人名簿編號（還沒在人名簿＝null，過渡期的本地舊資料）。 */
-export type SharerPerson = SharerDefaults & { personId: string | null; displayName: string; aliases: string[]; rankLabel: string };
+export type SharerPerson = SharerDefaults & { personId: string | null; displayName: string; aliases: string[]; rankLabel: string; /** 中央回答是不是寰宇（人名簿才有；串接指令 2026-12-16.1） */ hglobal?: boolean | null; /** 人名簿那筆已綁定成的會員 */ mergedInto?: string | null };
 
 export function sharerPersonOf(p: Person): SharerPerson {
-  return { legal: p.legal, title: p.title, rank: p.rank, system: p.system, center: p.center, plat: p.plat, diam: p.diam, amg: p.amg, join: p.join, nonAmway: p.nonAmway, personId: p.personId, displayName: p.displayName, aliases: p.aliases, rankLabel: p.rankLabel };
+  return { legal: p.legal, title: p.title, rank: p.rank, system: p.system, center: p.center, plat: p.plat, diam: p.diam, amg: p.amg, join: p.join, nonAmway: p.nonAmway, personId: p.personId, displayName: p.displayName, aliases: p.aliases, rankLabel: p.rankLabel, hglobal: p.hglobal, mergedInto: p.mergedInto };
 }
 
 /** 本地舊的預設基本資料（搬家前的副本；搬家確認後會清空，之後這裡永遠是空的）。 */
