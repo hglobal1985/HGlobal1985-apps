@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { SYNC_DAY_OPTIONS, api } from "@/api/client";
+import { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, api } from "@/api/client";
 import { useApi } from "@/state/session";
 import { AppText, Card, Check, Chips } from "@/ui";
 import { IconButton } from "@/ui/icon-button";
@@ -49,14 +49,21 @@ export function BlockPick({ courseId, value, onChange }: { courseId: string; val
  * 每份 YouTube 同步清單自己的「自動同步」開關與週期（杜杜龍 2026-12-11）。
  * 關掉時週期選項保持顯示、變灰色不能按（全站規則）。設定頁與課程頁的新增／修改規則面板共用。
  */
-export function SyncScheduleFields({ auto, setAuto, days, setDays }: { auto: boolean; setAuto: (v: boolean) => void; days: number; setDays: (v: number) => void }) {
+export function SyncScheduleFields({ auto, setAuto, days, setDays, weekday, setWeekday }: { auto: boolean; setAuto: (v: boolean) => void; days: number; setDays: (v: number) => void; /** 指定每週星期幾（杜杜龍 2026-12-15）：-1＝不指定；有給才顯示。 */ weekday?: number; setWeekday?: (v: number) => void }) {
+  const weekOn = auto && days === 7;
   return (
     <View style={{ gap: space.xs }}>
       <Check label="自動同步這份清單" value={auto} onChange={setAuto} />
       <View style={auto ? null : { opacity: 0.45 }} pointerEvents={auto ? "auto" : "none"}>
         <Chips title="多久自動同步一次" label="多久自動同步一次" options={SYNC_DAY_OPTIONS.map((o) => ({ key: String(o.days), label: o.label }))} value={String(days)} onChange={(k) => setDays(Number(k))} />
       </View>
-      <AppText variant="caption" tone="muted">{auto ? "距離上次同步超過這個時間，系統會自動同步一次（設定頁的自動同步總開關也要開著）。" : "已關閉：這份清單只在你按「同步」時才更新。"}</AppText>
+      {setWeekday ? (
+        // 每週星期幾（杜杜龍 2026-12-15）：只有選「每週」時能選，其他週期灰色不能按。
+        <View style={weekOn ? null : { opacity: 0.45 }} pointerEvents={weekOn ? "auto" : "none"}>
+          <Chips title="每週星期幾同步" label="每週星期幾同步" options={[{ key: "-1", label: "不指定" }, ...[1, 2, 3, 4, 5, 6, 0].map((d) => ({ key: String(d), label: `週${WEEKDAY_NAMES[d]}` }))]} value={String(weekday ?? -1)} onChange={(k) => setWeekday(Number(k))} />
+        </View>
+      ) : null}
+      <AppText variant="caption" tone="muted">{!auto ? "已關閉：這份清單只在你按「同步」時才更新。" : weekOn && (weekday ?? -1) >= 0 ? `每週${WEEKDAY_NAMES[weekday!]}（台灣時間）自動同步一次（設定頁的自動同步總開關也要開著）。` : "距離上次同步超過這個時間，系統會自動同步一次（設定頁的自動同步總開關也要開著）。"}</AppText>
     </View>
   );
 }

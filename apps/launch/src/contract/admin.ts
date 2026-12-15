@@ -73,7 +73,10 @@ export const SYNC_DAY_OPTIONS = [
 ] as const;
 /** 不在選項裡的一律當成每週。 */
 export const asSyncDays = (v: unknown): number => (SYNC_DAY_OPTIONS.some((o) => o.days === v) ? (v as number) : 7);
-export const syncDaysLabel = (days: number): string => SYNC_DAY_OPTIONS.find((o) => o.days === days)?.label ?? `每 ${days} 天`;
+/** 指定星期幾（杜杜龍 2026-12-15）：-1＝不指定；0＝日、1＝一…6＝六（台灣時間）。只在「每週」時有效。 */
+export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
+export const asSyncWeekday = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 6 ? v : -1);
+export const syncDaysLabel = (days: number, weekday = -1): string => (days === 7 && weekday >= 0 ? `每週${WEEKDAY_NAMES[weekday]}` : SYNC_DAY_OPTIONS.find((o) => o.days === days)?.label ?? `每 ${days} 天`);
 
 /** 報名人數統計（杜杜龍 2026-12-13，取代報名與營收報表；GET /admin/reg-stats）。只有人數、沒有金額。 */
 export type RegStats = {

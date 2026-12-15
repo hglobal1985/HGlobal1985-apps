@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launch/src/contract";
 export { classifyLink, parseHttpsUrl } from "../../../launch/src/links";
 export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDDEN_CENTER_TABS, HQ_TRAFFIC_TAB, centerTabsFor, normalizeCenterTabs } from "../../../launch/src/contract";
-export { SYNC_DAY_OPTIONS, syncDaysLabel } from "../../../launch/src/contract";
+export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/src/contract";
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
 export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
