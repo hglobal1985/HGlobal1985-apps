@@ -74,6 +74,14 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   };
 }
 
+const edgeCacheOf = (): Cache | null => {
+  try {
+    return (caches as unknown as { default: Cache }).default;
+  } catch {
+    return null;
+  }
+};
+
 export const lockerRoutes: [string, RegExp, Handler][] = [
   [
     "POST",
@@ -674,6 +682,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const m = /^bytes=(\d*)-(\d*)$/.exec(ctx.req.headers.get("range") ?? "");
       const ranged = !!m && !!(m[1] || m[2]);
       const want: R2Range | undefined = !ranged ? undefined : m![1] ? (m![2] ? { offset: Number(m![1]), length: Math.max(1, Number(m![2]) - Number(m![1]) + 1) } : { offset: Number(m![1]) }) : { suffix: Number(m![2]) };
+      // 縮圖放機房快取（杜杜龍 2026-12-15 進 Line儲存櫃比其他相簿慢）：網址本身含簽名，拿得到網址的人本來就看得到；只放小縮圖。
+      const thumbCache = !ranged && /\.t\.jpg$/.test(key) ? edgeCacheOf() : null;
+      const cacheKey = thumbCache ? new Request(`${ctx.url.origin}/__locker_thumb/${encodeURIComponent(key)}?e=${ctx.url.searchParams.get("e") ?? ""}`) : null;
+      if (thumbCache && cacheKey) {
+        const hit = await thumbCache.match(cacheKey).catch(() => undefined);
+        if (hit) return new Response(hit.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+      }
       let obj: R2ObjectBody | null;
       try {
         obj = await bucket.get(key, want ? { range: want } : undefined);
@@ -705,6 +720,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         const end = Math.min(size - 1, start + len - 1);
         if (!(start <= end) || start >= size) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
         return new Response(obj.body, { status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
+      }
+      if (thumbCache && cacheKey && size <= 2 * 1024 * 1024) {
+        const buf = await new Response(obj.body).arrayBuffer();
+        const put = thumbCache.put(cacheKey, new Response(buf, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=172800" } })).catch(() => undefined);
+        if (ctx.defer) ctx.defer(put);
+        else await put;
+        return new Response(buf, { headers: { ...base, "content-length": String(size) } });
       }
       return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
     },
