@@ -7,7 +7,7 @@ import { radius, space } from "@/theme/tokens";
 import { Icon } from "./icon";
 import { AppText } from "./text";
 
-const ROW = 58; // 每則公告一格的高度（最多兩行字；2026-12-15 字放大成 headline 後加高）
+const ROW_BASE = 58; // 每則公告一格的高度（最多兩行字；2026-12-15 字放大成 headline 後加高）
 const DEFAULT_EVERY = 4000; // 自動輪播間隔（預設；實際由「設定 > APP 數值設定」帶入）
 const DEFAULT_PAUSE = 8000; // 手指滑過之後暫停自動輪播的時間（預設）
 
@@ -18,7 +18,7 @@ const charEm = (ch: string) => (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-
  * 從 17 號字開始往下試，模擬換行算出要幾行，塞得進一格高度（ROW）就用那個字級，行高＝字級 × 1.2；最小 9 號。
  * 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」，所以寬高都先乘上 k 再比較。
  */
-function fitText(text: string, w: number, k: number): { fs: number; lh: number; lines: number } {
+function fitText(text: string, w: number, k: number, ROW: number): { fs: number; lh: number; lines: number } {
   for (let fs = 17; fs >= 9; fs -= 0.5) {
     const lh = Math.round(fs * 1.2);
     const maxLines = Math.max(1, Math.floor(ROW / (lh * k)));
@@ -57,6 +57,8 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
   const [, force] = useState(0);
   const [w, setW] = useState(0); // 文字區的寬度（量到才算自動縮字）
   const k = UI_SCALE * elderTextScale();
+  // 至尊模式（杜杜龍 2026-12-15）：一格的高度跟著至尊字體倍數加高（最多兩倍），公告字才不會為了塞進固定高度而縮得比其他字小。
+  const ROW = Math.round(ROW_BASE * Math.min(2, Math.max(1, elderTextScale())));
   const loop = items.length > 1;
   const rows = loop ? [...items, items[0]] : items;
 
@@ -88,13 +90,13 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
 
   if (!items.length) return null;
   return (
-    <View style={[styles.box, { backgroundColor: bg, borderColor: edge }]} accessibilityRole="text" accessibilityLabel={`公告：${items.join("；")}`}>
+    <View style={[styles.box, { height: ROW + 4, backgroundColor: bg, borderColor: edge }]} accessibilityRole="text" accessibilityLabel={`公告：${items.join("；")}`}>
       <View style={[styles.badge, { backgroundColor: edge }]}>
         <Icon name="megaphone" size={18} color="#FFFFFF" />
       </View>
       <ScrollView
         ref={ref}
-        style={styles.scroll}
+        style={[styles.scroll, { height: ROW }]}
         onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
         showsVerticalScrollIndicator={false}
         scrollEnabled={loop}
@@ -120,9 +122,9 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
         }}
       >
         {rows.map((text, i) => {
-          const f = w ? fitText(text, w, k) : { fs: 17, lh: 20, lines: 2 };
+          const f = w ? fitText(text, w, k, ROW) : { fs: 17, lh: 20, lines: 2 };
           return (
-            <Pressable key={`${i}-${text}`} accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={() => onPress?.(i % items.length)} style={styles.row}>
+            <Pressable key={`${i}-${text}`} accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={() => onPress?.(i % items.length)} style={[styles.row, { height: ROW }]}>
               <AppText variant="headline" numberOfLines={f.lines} style={{ color: fg, fontWeight: "800", textAlign: "center", fontSize: f.fs, lineHeight: f.lh }}>
                 {text}
               </AppText>
@@ -140,9 +142,9 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
 }
 
 const styles = StyleSheet.create({
-  box: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, height: ROW + 4, borderWidth: 2 },
+  box: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 2 },
   badge: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  scroll: { flex: 1, height: ROW },
+  scroll: { flex: 1 },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -space.sm, alignSelf: "flex-start", marginTop: -space.xs },
-  row: { height: ROW, justifyContent: "center" },
+  row: { justifyContent: "center" },
 });
