@@ -2,6 +2,7 @@ import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先�
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
+import { FeedbackButton } from "@/features/feedback/feedback-button";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
@@ -164,6 +165,7 @@ function AppStack() {
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />
             <Stack.Screen name="admin/comments" options={{ title: "留言檢舉" }} />
+            <Stack.Screen name="admin/feedback" options={{ title: "問題回報" }} />
             <Stack.Screen name="admin/mux-picker" options={{ title: "從 Mux 選擇影片" }} />
             <Stack.Screen name="auth/done" options={{ headerShown: false }} />
             <Stack.Screen name="auth/google" options={{ headerShown: false }} />
@@ -239,6 +241,8 @@ export default function RootLayout() {
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />
+          {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
+          <FeedbackButton />
           </View>
           <UpdateNotice />
           <BottomBar />

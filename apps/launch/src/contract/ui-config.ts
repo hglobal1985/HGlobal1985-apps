@@ -438,5 +438,8 @@ export type FeatureFlagDef = { key: string; label: string; desc: string };
  * 新功能先登記在這裡（key 用英文小寫與底線、上線後不可改），程式裡用前端 `useFeature("key")`／後端 `featureOn(ctx, "key")` 判斷；預設關閉。
  * 確定全面開放、不會再反悔後，把判斷拿掉、從這裡刪除（資料表裡的那一列可以留著）。
  */
-export const FEATURE_FLAGS: FeatureFlagDef[] = [];
+export const FEATURE_FLAGS: FeatureFlagDef[] = [
+  // 問題回報（杜杜龍 2026-12-15，docs/rules/feedback.md）：測試開發期間用；正式上線後把它關掉，左下角的「回報」鈕就整站消失。
+  { key: "feedback_report", label: "問題回報按鈕", desc: "每一頁左下角的「回報」小圓鈕：登入會員可以送出問題或建議（自動附上畫面截圖、可錄音）。正式上線後關閉即可整站拿掉。" },
+];
 export type FeatureFlagRow = FeatureFlagDef & { mode: FeatureFlagMode; updatedAt: string | null };
