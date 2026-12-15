@@ -2,7 +2,7 @@ import { SelfInfoCard } from "@/features/me/self-info-card";
 import { useFocusEffect } from "expo-router";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, HQ_UNIT, type Announcement, type CourseSummary } from "@/api/client";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
@@ -15,8 +15,10 @@ import { ElderSearch } from "@/features/elder/elder-search";
 import { useUiConfig } from "@/state/ui-config";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
-import { maxContentWidth, space } from "@/theme/tokens";
+import { maxContentWidth, radius, space } from "@/theme/tokens";
 import { usePullRefresh } from "@/ui/pull-refresh";
+import { isSuperAdmin } from "@/lib/roles";
+import { useFeature } from "@/lib/app-mode";
 import { AppText, BrandTitle, ErrorView, InstallCard, LoginPrompt, LoadingView, Ticker } from "@/ui";
 
 /**
@@ -41,6 +43,7 @@ function HomeScreen() {
   const shortLand = landscape && lay.height < 500; // 手機橫放：空間很矮，隱藏安裝提醒與備註
   const k = landscape ? Math.max(0.75, Math.min(1, lay.height / 600)) : lay.large ? 1.15 : 1; // 字體本身的放大由 lib/global-scale.ts 統一處理，這裡只調標題區比例
   const { member } = useSession();
+  const adminEdit = useFeature("adminEdit");
   const { data, error, reload } = useApi<CourseSummary[]>("/courses");
   const [quote, setQuote] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
@@ -70,7 +73,7 @@ function HomeScreen() {
   );
   const { config } = useUiConfig();
   const notices = useApi<Announcement[]>("/announcements", { early: true });
-  const [noticeOpen, setNoticeOpen] = useState<{ id?: string } | null>(null); // 點跑馬燈：超級管理員直接修改點到的那則；其他人看完整公告清單
+  const [noticeOpen, setNoticeOpen] = useState<{ id?: string; add?: boolean } | null>(null); // 點跑馬燈：超級管理員直接修改點到的那則；其他人看完整公告清單
   const courses = data ?? [];
   const mine = courses
     // 與「學習中」同一份判斷（lib/course-opens.ts：已開通或播放超過 1%；純教材播放過也算，杜杜龍 2026-12-10）；還沒學完的在前，同一組依最近一次開啟。
@@ -119,6 +122,12 @@ function HomeScreen() {
         <LoginPrompt />
         {shortLand ? null : <InstallCard dismissible />}
         {noticeClosed ? null : <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={(i) => setNoticeOpen({ id: notices.data?.[i]?.id })} onClose={() => setNoticeClosed(true)} />}
+        {/* 首頁沒有任何公告時，超級管理員看到一條虛線「＋ 新增首頁公告」（首頁公告只在這裡管理，杜杜龍 2026-12-15）。 */}
+        {notices.data && !notices.data.length && isSuperAdmin(member) && adminEdit ? (
+          <Pressable accessibilityRole="button" onPress={() => setNoticeOpen({ add: true })} style={{ minHeight: 48, borderWidth: 2, borderStyle: "dashed", borderColor: "#F08C00", borderRadius: radius.md, alignItems: "center", justifyContent: "center" }}>
+            <AppText variant="callout" style={{ color: "#B35C00", fontWeight: "800" }}>＋ 新增首頁公告</AppText>
+          </Pressable>
+        ) : null}
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {!data && !error ? <LoadingView /> : null}
         {data ? (
@@ -174,7 +183,7 @@ function HomeScreen() {
         ) : null}
       </View>
     </ScrollView>
-    {noticeOpen ? <HomeBroadcastSheet editId={noticeOpen.id} onClose={() => setNoticeOpen(null)} onChanged={notices.reload} /> : null}
+    {noticeOpen ? <HomeBroadcastSheet editId={noticeOpen.id} add={noticeOpen.add} onClose={() => setNoticeOpen(null)} onChanged={notices.reload} /> : null}
     </>
   );
 }

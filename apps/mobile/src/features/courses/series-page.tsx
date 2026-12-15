@@ -314,13 +314,13 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
       </Screen>
       {/* 系列封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格）。 */}
       {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕；2026-12-10 改：預設隱藏，按上方「編輯」才出現）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）；超級管理員另可新增公告（目前這個系列，或首頁公告）。 */}
-      {canAdd && editing ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover", "announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
+      {canAdd && editing ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover"] as const) : []), ...(admin && series !== UNCATEGORIZED ? (["announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
       {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet）。 */}
       {uploadOpen ? <UploadSheet title={`上傳${shownTitle}封面照片`} hint="放進封面輪播相簿（也會出現在相簿頁的系列資料夾）。" kind="series" ownerKey={series} onClose={() => setUploadOpen(false)} onDone={() => undefined} /> : null}
       {newOpen ? <NewCourseSheet onClose={() => setNewOpen(false)} defaultSeries={series !== UNCATEGORIZED ? series : undefined} /> : null}
       {composeOpen ? (
         <BroadcastComposer
-          targets={[...(series !== UNCATEGORIZED ? [{ scope: "series" as const, name: series, label: `${shownTitle}系列公告` }] : []), { scope: "home" as const, label: "首頁公告" }]}
+          targets={[...(series !== UNCATEGORIZED ? [{ scope: "series" as const, name: series, label: `${shownTitle}系列公告` }] : [])]}
           onClose={() => setComposeOpen(false)}
           onDone={() => setBcTick((n) => n + 1)}
         />

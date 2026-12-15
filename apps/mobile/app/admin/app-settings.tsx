@@ -15,7 +15,7 @@ type App = UiConfig["app"];
 
 /**
  * 設定 > APP 數值設定（只有超級管理員）：把整個 APP 會用到的數值與規則集中在這一頁調整——
- * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊與公告跑馬燈的自動輪播秒數 ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）。
+ * ① 首頁「推薦課程」的規則 ② 首頁兩個區塊的自動輪播秒數（公告跑馬燈秒數 2026-12-15 移除，固定用預設值；首頁公告只在首頁點跑馬燈管理） ③ 其他全站數值（「新」標籤天數、改播倒數、圖片背景模糊強度）④ 學習紀錄（開始學習、自動完成的播放比例、進度回報間隔）。
  * 存檔後所有人重新開啟 APP 就會套用；新增任何新的全站數值，也一律放在這一頁（contract.ts AppSettings）。
  */
 export default function AppSettingsScreen() {
@@ -112,8 +112,6 @@ export default function AppSettingsScreen() {
           {stepper("左邊「繼續學習」換下一張", "每隔幾秒自動換一張；0＝不自動輪播", app.homeLeftSec, 0, 60, (v) => set("homeLeftSec", v), " 秒", "關閉")}
           {stepper("右邊「推薦課程」換下一張", "每隔幾秒自動換一張；0＝不自動輪播", app.homeRightSec, 0, 60, (v) => set("homeRightSec", v), " 秒", "關閉")}
           {stepper("手指滑過後暫停", "使用者自己滑動或點圓點後，暫停自動輪播幾秒", app.homePauseSec, 0, 120, (v) => set("homePauseSec", v))}
-          {stepper("公告跑馬燈換下一則", "首頁上方公告每隔幾秒換一則", app.tickerSec, 2, 60, (v) => set("tickerSec", v))}
-          {stepper("公告手指滑過後暫停", "使用者滑動公告後，暫停自動換幾秒", app.tickerPauseSec, 0, 120, (v) => set("tickerPauseSec", v))}
         </Card>
       </Section>
 
