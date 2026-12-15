@@ -13,7 +13,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
-type Sync = { arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
+type Sync = { arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; /** 1＝依月份分課（銅章會議：每支影片放進當月那門課，沒有就照示範課程建一門）。 */ splitMonthly?: number };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "還沒同步過");
 
@@ -89,10 +89,10 @@ export default function YoutubeSyncsScreen() {
         list.data.syncs.map((s) => (
           <Card key={s.id} style={{ gap: space.sm }}>
             <AppText variant="headline">{s.label || s.courseTitle}</AppText>
-            <AppText variant="caption" tone="muted">{`放進：${s.courseTitle}`}</AppText>
+            <AppText variant="caption" tone="muted">{s.splitMonthly ? `依月份分課：每支新影片放進當月那門課（沒有就照「${s.courseTitle}」的設定新建一門）` : `放進：${s.courseTitle}`}</AppText>
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
-            <AppText variant="caption">{`命名規則：${s.titleFormat}`}</AppText>
-            <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>
+            <AppText variant="caption">{s.splitMonthly ? "命名規則：課程名稱＝系列名稱＋X年X月（依影片上傳月份）" : `命名規則：${s.titleFormat}`}</AppText>
+            {s.splitMonthly ? null : <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>}
             <AppText variant="caption">{`自動同步：${s.autoSync === 0 ? "關閉（只手動同步）" : syncDaysLabel(s.syncDays ?? 7)}`}</AppText>
             {s.sortLocked ? <AppText variant="caption" tone="muted">已鎖定手動排序：你手動調整過這張卡的順序，同步不會重排你排好的，只會把新影片依日期插入正確位置。要恢復自動整張依日期排序，請按「修改規則」解除鎖定。</AppText> : null}
             <AppText variant="caption" tone="muted">{`上次同步：${when(s.lastSyncedAt)}${s.lastSyncedAt ? `（新增 ${s.lastImported} 支）` : ""}`}</AppText>
@@ -102,7 +102,7 @@ export default function YoutubeSyncsScreen() {
                 <Button label="修改規則" variant="secondary" onPress={() => setEditing(s)} fullWidth />
               </View>
               <View style={{ flex: 1 }}>
-                <Button label="依規則重新命名" variant="secondary" loading={busyId === s.id} onPress={() => void renameAll(s)} fullWidth />
+                <Button label="依規則重新命名" variant="secondary" loading={busyId === s.id} disabled={!!s.splitMonthly} onPress={() => void renameAll(s)} fullWidth />
               </View>
             </View>
             <View style={styles.row}>
@@ -113,7 +113,8 @@ export default function YoutubeSyncsScreen() {
                 <Button label="同步" icon="sync" loading={busyId === s.id} onPress={() => void run(s)} fullWidth />
               </View>
             </View>
-            <Button variant="cancel" label="刪除清單與關聯教材" loading={busyId === s.id} onPress={() => void removeAll(s)} fullWidth />
+            <Button variant="cancel" label="刪除清單與關聯教材" loading={busyId === s.id} disabled={!!s.splitMonthly} onPress={() => void removeAll(s)} fullWidth />
+            {s.splitMonthly ? <AppText variant="caption" tone="muted">依月份分課的清單：影片分散在每個月的課程，所以不能「依規則重新命名」或「刪除清單與關聯教材」（灰色）。</AppText> : null}
           </Card>
         ))
       ) : (
