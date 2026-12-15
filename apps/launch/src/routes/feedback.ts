@@ -35,6 +35,9 @@ const toItem = (r: Row): FeedbackItem => {
   return { id: r.id, memberSub: r.member_sub, memberName: r.member_name, kind: isKind(r.kind) ? r.kind : "problem", body: r.body, page: r.page, info, hasShot: !!r.shot_key, hasAudio: !!r.audio_key, audioText: r.audio_text ?? "", status: isStatus(r.status) ? r.status : "new", reply: r.reply, handledAt: r.handled_at, createdAt: r.created_at };
 };
 
+/** 網頁打不開時的備用回報：每個來源的次數（只放記憶體）。 */
+const stuckHits = new Map<string, { at: number; n: number }>();
+
 /** 會員自己剛送出的那一筆（10 分鐘內才能補傳檔案）。 */
 async function ownRecent(ctx: Ctx, id: string): Promise<Row> {
   const s = requireMember(ctx);
@@ -78,6 +81,31 @@ export async function pruneFeedbackFiles(env: Env): Promise<void> {
 }
 
 export const feedbackRoutes: [string, RegExp, Handler][] = [
+  [
+    "POST",
+    /^\/feedback\/stuck$/,
+    async (ctx) => {
+      // 網頁整個打不開時的備用回報（og.ts 的 RESCUE_SCRIPT，杜杜龍 2026-12-15）：不用登入；同一個來源每小時最多 3 筆、全站每小時最多 30 筆，避免被灌爆。
+      if (!(await featureOn({ ...ctx, session: null }, FEEDBACK_FLAG))) return fail(403, "feedback_off", "問題回報目前沒有開放");
+      const ip = ctx.req.headers.get("cf-connecting-ip") ?? "";
+      const now = Date.now();
+      const hit = stuckHits.get(ip);
+      if (hit && now - hit.at < 3_600_000 && hit.n >= 3) return fail(429, "too_many", "回報太多次了，請稍後再試");
+      stuckHits.set(ip, hit && now - hit.at < 3_600_000 ? { at: hit.at, n: hit.n + 1 } : { at: now, n: 1 });
+      if (stuckHits.size > 500) stuckHits.delete(stuckHits.keys().next().value!);
+      const recent = await ctx.db.prepare("SELECT COUNT(*) AS n FROM feedback_reports WHERE member_sub = '' AND created_at > ?").bind(new Date(now - 3_600_000).toISOString()).first<{ n: number }>();
+      if ((recent?.n ?? 0) >= 30) return fail(429, "too_many", "回報太多次了，請稍後再試");
+      const b = await readJson<{ text?: unknown; page?: unknown; ua?: unknown; viewport?: unknown }>(ctx.req);
+      const id = crypto.randomUUID();
+      const page = feedbackPage(b.page);
+      const watchers = await ctx.db.prepare("SELECT sub FROM feedback_watchers WHERE notify = 1").all<{ sub: string }>();
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO feedback_reports (id, member_sub, member_name, kind, body, page, info) VALUES (?, '', ?, 'problem', ?, ?, ?)").bind(id, "（網頁打不開，不知道是誰）", `【網頁打不開】${text(b.text, 1000)}`, page, JSON.stringify(feedbackInfo({ ua: b.ua, viewport: b.viewport, platform: "web" }))),
+        ...watchers.results.map((w) => notify(ctx.db, { sub: w.sub }, "feedback", "有新的問題回報（網頁打不開）", `頁面：${page}`, "/admin/feedback")),
+      ]);
+      return { ok: true };
+    },
+  ],
   [
     "POST",
     /^\/feedback$/,

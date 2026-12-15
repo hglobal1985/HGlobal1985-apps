@@ -216,6 +216,8 @@ function warmTabChunks(): () => void {
 
 export default function RootLayout() {
   const { scheme, c } = useTheme();
+  // App 已經畫出來：告訴網頁外框的備用回報鈕不用出現（伺服器 og.ts 的 RESCUE_SCRIPT，杜杜龍 2026-12-15）。
+  useEffect(() => void (typeof window !== "undefined" && ((window as unknown as { __hgAppReady?: boolean }).__hgAppReady = true)), []);
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
   useEffect(() => installNoAutofill(), []); // 鍵盤上方不跳密碼／信用卡／地址自動填入（杜杜龍 2026-12-15）

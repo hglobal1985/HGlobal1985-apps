@@ -26,8 +26,16 @@ export function withShareMeta(html: string, m: { title: string; description: str
     `<meta name="twitter:card" content="summary"/>`,
   ].join("");
   const stripped = html.replace(/<meta (?:name="(?:description|twitter:card)"|property="og:[a-z_:]+")[^>]*>/g, "");
-  return stripped.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace("</head>", `${tags}</head>`);
+  return stripped.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace("</head>", `${tags}</head>`).replace("</body>", `${RESCUE_SCRIPT}</body>`);
 }
+
+/**
+ * 網頁打不開時的備用回報鈕（杜杜龍 2026-12-15「有些時候頁面完全出不來，也要讓使用者能回報」）：
+ * 純 HTML＋一小段程式，不靠 App 本體。開站 20 秒後 App 還沒畫出來（window.__hgAppReady 沒有被設成 true，
+ * 例如主程式下載失敗、卡死），左下角出現「⚠ 網頁打不開？按這裡回報」，送到 POST /api/v2/feedback/stuck（不用登入、有次數限制）。
+ * App 正常開起來時（app/_layout.tsx 設 __hgAppReady）就不會出現。
+ */
+const RESCUE_SCRIPT = `<script>setTimeout(function(){if(window.__hgAppReady)return;var b=document.createElement("button");b.textContent="\u26a0 \u7db2\u9801\u6253\u4e0d\u958b\uff1f\u6309\u9019\u88e1\u56de\u5831";b.style.cssText="position:fixed;left:16px;bottom:16px;z-index:99999;padding:14px 18px;font-size:17px;font-weight:700;border-radius:14px;border:2px solid #0E6B3F;background:#fff;color:#0E6B3F";b.onclick=function(){var t=prompt("\u767c\u751f\u4e86\u4ec0\u9ebc\u4e8b\uff1f\uff08\u9078\u586b\uff09")||"";fetch("/api/v2/feedback/stuck",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:t.slice(0,1000),page:location.pathname+location.search,ua:navigator.userAgent,viewport:innerWidth+"x"+innerHeight})}).then(function(){b.textContent="\u2705 \u5df2\u6536\u5230\uff0c\u8b1d\u8b1d\uff01";b.disabled=true}).catch(function(){b.textContent="\u9001\u4e0d\u51fa\u53bb\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66"})};document.body.appendChild(b)},20000)</script>`;
 
 /** 中心的分享標題名稱：去掉數字代碼，結尾補「中心」（已以「中心」或「教育中心」結尾的先去掉，避免重複；杜杜龍 2026-11-15 指定預設為 XX中心）。「南京 062」→「南京中心」、「美國洛杉磯」→「美國洛杉磯中心」、「台北中心」→「台北中心」。 */
 export function centerShareName(label: string): string {
