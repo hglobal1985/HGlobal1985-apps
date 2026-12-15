@@ -6,7 +6,7 @@ import { aiResponseText, prepareVisionImage } from "./ai-image.ts";
  * 額度走 reserveAi（和其他 AI 共用每日免費額度）。「設定 → 搜尋與 AI 設定」可開關（photoOcrEnabled）與調最大輸出長度（photoOcrMaxTokens）。
  */
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, isClaudeModel, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
 import { cleanOcrText } from "./edm-structure.ts";
 import { loadSearchSettings } from "./search-settings.ts";
 
@@ -39,7 +39,7 @@ export async function ocrPhoto(env: Env, db: D1Database, rowId: string): Promise
   if (!bytes.length || bytes.length > MAX_BYTES) return fail();
   let est = 0;
   try {
-    est = await reserveAi(db, model, { inputTokens: 2500, outputTokens: 400 });
+    est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 2500, outputTokens: 400 });
   } catch (e) {
     await release();
     throw e;
@@ -48,10 +48,19 @@ export async function ocrPhoto(env: Env, db: D1Database, rowId: string): Promise
   let out = "";
   try {
     const maxTokens = Number((await loadSearchSettings(db)).photoOcrMaxTokens ?? 600);
-    const dataUri = `data:${type};base64,${toBase64(bytes)}`;
-    const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
-    out = aiResponseText(res);
+    if (isClaudeModel(model)) {
+      // Claude 模式：同一段提示＋圖片交給 Claude（額度用完 callClaude 會自動切回 Cloudflare 並丟 AiStopped）
+      out = (await callClaude(env, db, model, { prompt, maxTokens, images: [{ bytes, type }] })).text;
+    } else {
+      const dataUri = `data:${type};base64,${toBase64(bytes)}`;
+      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+      out = aiResponseText(res);
+    }
   } catch (e) {
+    if (e instanceof AiStopped) {
+      await release();
+      throw e;
+    }
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
       await markExhausted(db);

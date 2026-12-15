@@ -2,7 +2,7 @@
 import { syncTreasureFromSeriesOrder } from "../treasure-box.ts";
 import { HQ_SLUG, RESERVED_SLUGS } from "../short-links.ts";
 import { drawZoneVideoBadges } from "../zone-video-badges.ts";
-import { AI_MODELS, AiStopped, loadSelection, testConnection, loadSettings, loadSettings as loadAiSettings, todayUsed as aiTodayUsed, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
+import { AI_JOBS, AiStopped, isClaudeModel, loadStoredSelection, testConnection, loadSettings, loadSettings as loadAiSettings, todayUsed as aiTodayUsed, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
 import { loadConfig, normalizeConfig, saveConfig } from "../ui-config.ts";
 import { collectCfStats } from "../cf-stats.ts";
 import { collectAppStats } from "../app-stats.ts";
@@ -338,11 +338,16 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       const s = requireSuperAdmin(ctx);
       const body = await readJson<Record<string, unknown>>(ctx.req);
       const cur = await loadSettings(ctx.db);
-      const st = normalizeSettings({ ...cur, ...(body.settings as object) }, cur);
-      const sel = normalizeSelection({ ...(await loadSelection(ctx.db)), ...(body.selection as object) });
-      // 只用免費額度時，不能選沒有免費額度的外部模型
-      const paid = AI_MODELS.find((m) => m.needsKey && Object.values(sel).includes(m.id));
-      if (st.freeOnly && paid) fail(409, "free_only", `目前設定為「只用免費模型」，「${paid.name}」沒有免費額度，請先關閉「只用免費模型」`);
+      const inSt = { ...((body.settings ?? {}) as Record<string, unknown>) };
+      // 舊版畫面送 freeOnly：換成模式
+      if (inSt.mode === undefined && typeof inSt.freeOnly === "boolean") inSt.mode = inSt.freeOnly ? "cloudflare" : "claude";
+      let st = normalizeSettings({ ...cur, ...inSt, autoOffAt: cur.autoOffAt, autoOffReason: cur.autoOffReason, probeAt: cur.probeAt }, cur);
+      // 杜杜龍手動切換模式：清掉「自動切走」的紀錄（手動切回 Cloudflare 就不會再自動切回 Claude）
+      if (st.mode !== cur.mode) st = { ...st, autoOffAt: "", autoOffReason: "" };
+      if (st.mode === "claude" && !ctx.env.ANTHROPIC_API_KEY) fail(409, "no_key", "還沒設定 Claude 金鑰（ANTHROPIC_API_KEY），不能切到 Claude 模式");
+      // Claude 模型由模式統一決定，各工作只存 Cloudflare 模型（loadStoredSelection 會濾掉 Claude）
+      const sel = normalizeSelection({ ...(await loadStoredSelection(ctx.db)), ...(body.selection as object) });
+      for (const j of AI_JOBS) if (isClaudeModel(sel[j.key] ?? "")) sel[j.key] = j.default;
       await saveSelection(ctx.db, sel);
       await saveSettings(ctx.db, st);
       await audit(ctx.db, s.sub, "ai_models.set", "ui_settings", "ai_models", JSON.stringify({ sel, st })).run();
