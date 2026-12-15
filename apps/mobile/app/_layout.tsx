@@ -3,6 +3,7 @@ import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要�
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import { FeedbackButton } from "@/features/feedback/feedback-button";
+import { FeedbackFallback } from "@/features/feedback/feedback-fallback";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
 import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（杜杜龍 2026-12-15），要早於導覽套件讀網址
@@ -63,6 +64,8 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <Pressable accessibilityRole="button" onPress={() => (Platform.OS === "web" && typeof location !== "undefined" ? location.reload() : void retry())} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 12, backgroundColor: "#0C603C", alignItems: "center", justifyContent: "center" }}>
         <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>重新載入</Text>
       </Pressable>
+      {/* 頁面整個出錯時也能回報（杜杜龍 2026-12-15）。 */}
+      <FeedbackFallback error={error} />
     </View>
   );
 }

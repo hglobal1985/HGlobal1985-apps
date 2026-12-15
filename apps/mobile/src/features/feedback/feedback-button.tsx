@@ -10,6 +10,15 @@ import { space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { captureScreen, collectInfo, currentPage } from "./capture";
 
+/** 這台裝置上次有登入（session.tsx 的 last-member 紀錄；網頁可以立刻讀到）。 */
+const hadMember = () => {
+  try {
+    return typeof localStorage !== "undefined" && !!localStorage.getItem("hglobal:learn:last-member");
+  } catch {
+    return false;
+  }
+};
+
 const FeedbackSheet = lazyPart(() => import("./feedback-sheet"), "FeedbackSheet");
 
 /**
@@ -20,7 +29,9 @@ const FeedbackSheet = lazyPart(() => import("./feedback-sheet"), "FeedbackSheet"
  */
 export function FeedbackButton() {
   const { c } = useTheme();
-  const { member } = useSession();
+  const { member, ready } = useSession();
+  // 還沒確認登入前（頁面還在讀、或卡住出不來），有上次登入的紀錄就先顯示，讓會員第一時間就能回報（杜杜龍 2026-12-15）。
+  const knownMember = !!member || (!ready && hadMember());
   const on = useFeature(FEEDBACK_FLAG);
   const profile = useModeProfile();
   const mode = profile.key;
@@ -29,7 +40,7 @@ export function FeedbackButton() {
   const size = big ? 68 : SIZE;
   const [open, setOpen] = useState<{ shot: Promise<Blob | null>; page: string; info: Promise<FeedbackInfo> } | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!on || !member || member.viewAs) return null;
+  if (!on || !knownMember || member?.viewAs) return null;
   const press = async () => {
     if (busy) return;
     setBusy(true);
