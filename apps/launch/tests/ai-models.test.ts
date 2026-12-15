@@ -110,6 +110,9 @@ test("AI 模式：舊設定 freeOnly 轉成模式；Claude 模式時能用 Claud
   assert.equal(normalizeSettings({ freeOnly: false }).mode, "claude");
   assert.equal(normalizeSettings({ freeOnly: true }).mode, "cloudflare");
   assert.equal(normalizeSettings({}).mode, "cloudflare");
+  assert.equal(normalizeSettings({}).claudeEffort, "low");
+  assert.equal(normalizeSettings({ claudeEffort: "xhigh" }).claudeEffort, "xhigh");
+  assert.equal(normalizeSettings({ claudeEffort: "max" }).claudeEffort, "low"); // 不在選項裡的不採用
   const db = createTestDb();
   await saveAiSettings(db, { ...AI_DEFAULTS, mode: "claude" });
   const sel = await loadSelection(db);
