@@ -541,7 +541,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
   // 有影音的教材（Mux、音檔、YouTube）：舊附件表裡不是同一支影片的項目不算教材本體（否則整列變成下載檔，杜杜龍 2026-12-11 回報；資料已由 0212 搬到新版附件）。
   const mediaLessons = new Set(lessonRows.filter((l) => l.kind !== "section" && l.media_ref && l.media_type !== "demo").map((l) => l.id));
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo" && r.att_type !== "odysee")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
   // 同一支影片（同一個網址）給同一個編號：「縮圖」分頁的區塊總時間，同一支影片重疊的時間段只算一次（杜杜龍 2026-12-10）。只給編號，不給影片網址。
   const mediaKeyOf = new Map<string, number>();
   {
@@ -606,7 +606,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       dateFollows: l.event_date === null,
       ...(l.kind !== "section" ? { isSpeaker: l.is_speaker === 1, isSummary: l.is_summary === 1 } : {}),
       // 短片（杜杜龍 2026-12-07）：只有影片教材有；shortManual＝管理員手動改過。
-      ...(l.kind !== "section" && l.is_full === 0 && (l.media_type === "youtube" || l.media_type === "mux") && l.media_ref ? { isShort: l.is_short === 1, shortManual: l.short_manual === 1 } : {}),
+      ...(l.kind !== "section" && l.is_full === 0 && (l.media_type === "youtube" || l.media_type === "mux" || l.media_type === "odysee") && l.media_ref ? { isShort: l.is_short === 1, shortManual: l.short_manual === 1 } : {}),
       // 安麗行動大學的連結（tw.click.amway.com）一律是短片、不能取消（杜杜龍 2026-12-11）。
       ...(l.kind !== "section" && linkOf.get(l.id)?.type === "amway_learn" ? { isShort: true, shortForced: "amway_learn" as const } : {}),
       sharer: l.sharer,
@@ -634,7 +634,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       // 清單項目的圖示類型（連結類型，或清單裡的 YouTube 影片）；規則在 link-rules.ts（杜杜龍 2026-11-18）。
       ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
-      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
+      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo", "odysee"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
       ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}),
       ...(l.kind !== "section" && linkOf.get(l.id)?.media ? { fileMedia: linkOf.get(l.id)!.media } : {}), // 附件裡的影片／音檔（杜杜龍 2026-12-12）：點了在上方封面處直接播放 // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
       ...(l.kind !== "section" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),

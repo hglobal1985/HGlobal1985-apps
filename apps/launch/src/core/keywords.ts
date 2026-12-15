@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { isOdyseeStream, resolveOdysee } from "../odysee.ts";
 import { currentRankCode } from "../rank-codes.ts";
 import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
@@ -383,12 +384,15 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   if (body.mediaType !== undefined) {
     const t = body.mediaType;
     const ref = typeof body.mediaRef === "string" ? body.mediaRef.trim() : "";
-    if (t !== "demo" && t !== "youtube" && t !== "mux") fail(400, "invalid_media", "影片來源不正確");
+    if (t !== "demo" && t !== "youtube" && t !== "mux" && t !== "odysee") fail(400, "invalid_media", "影片來源不正確");
     let mediaRef: string | null = null;
     if (t === "youtube") mediaRef = youtubeId(ref) ?? fail(400, "invalid_youtube", "請貼上 YouTube 影片網址或 11 碼影片 ID");
     else if (t === "mux") {
       if (!/^[A-Za-z0-9]{10,80}$/.test(ref)) fail(400, "invalid_mux", "請從 Mux 選擇影片");
       mediaRef = ref;
+    } else if (t === "odysee") {
+      // Odysee（杜杜龍 2026-12-15）：只存固定播放網址；貼的是 Odysee 頁面網址就先查出播放網址。
+      mediaRef = isOdyseeStream(ref) ? ref : ((await resolveOdysee(ref))?.streamUrl ?? fail(400, "invalid_odysee", "找不到這支 Odysee 影片，請確認網址（影片要設為公開或不公開，不能是私人）"));
     }
     type = t as MediaType;
     sets.push(["media_type", t], ["media_ref", mediaRef], ["yt_checked_at", null]);

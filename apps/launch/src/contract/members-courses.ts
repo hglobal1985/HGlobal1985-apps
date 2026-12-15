@@ -284,7 +284,7 @@ export type CourseSummary = {
   hasFiles?: boolean;
 };
 
-export type MediaType = "demo" | "youtube" | "mux" | "audio";
+export type MediaType = "demo" | "youtube" | "mux" | "audio" | "odysee";
 export type Lesson = {
   id: string;
   /** 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款合成同一行）：在上台者名單（第 1 位＋其他上台者）裡的位置 [i, j]。 */

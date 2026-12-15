@@ -69,7 +69,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
   // 「縮圖」分頁的非影片教材（網頁、PDF、Google 文件…連結或檔案）：一律只顯示教材類別的圖示，不用封面圖（杜杜龍 2026-12-10）；
   // 外框和縮圖同寬同高（96、16:9），標題才和其他列對齊；YouTube、Vimeo 連結算影片，照樣用縮圖。
-  const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo");
+  const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo" && link.linkType !== "odysee");
   const typeBox = (
     <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
       {filePlaying ? <FileNowPlaying size={LEAD_FACE} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeText(lesson.fileBytes) : ""} logoSize={36} />}

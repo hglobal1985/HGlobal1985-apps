@@ -9,7 +9,8 @@ import { Pressable, TextInput, View } from "react-native";
 import { api, classifyLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { fromHms, toHms, type Hms } from "@/features/uploads/hms";
-import { commitMediaDraft, MediaUploadModule, TimeRangeFields, mediaDraftBody, mediaDraftDirty, mediaDraftError, mediaDraftOf, type MediaDraft } from "@/features/uploads";
+import { commitMediaDraft, formatDuration, MediaUploadModule, TimeRangeFields, mediaDraftBody, mediaDraftDirty, mediaDraftError, mediaDraftOf, type MediaDraft } from "@/features/uploads";
+import { useOdysee } from "@/features/uploads/odysee";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -105,10 +106,10 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const [driveSync, setDriveSync] = useState(false); // 貼的是雲端資料夾：勾選＝一列列匯入並自動同步（杜杜龍 2026-11-26）
   const [driveFmt, setDriveFmt] = useState("{標題}");
   // 清單卡的影片教材存的是影片來源（不是外部連結）：編輯時把它還原成 YouTube 網址顯示。
-  const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : "");
+  const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : lesson?.media?.type === "odysee" && lesson.media.ref ? lesson.media.ref : "");
   const [url, setUrl] = useState(baseLink);
   // 使用行動大學播放器（杜杜龍 2026-11-24，預設勾選）：新增一律先勾；編輯時，存成影片來源的＝勾、存成外部連結的＝不勾。
-  const baseApp = lesson ? lesson.media?.type === "youtube" || !lesson.linkUrl : true;
+  const baseApp = lesson ? lesson.media?.type === "youtube" || lesson.media?.type === "odysee" || !lesson.linkUrl : true;
   const [appPlayer, setAppPlayer] = useState(baseApp);
   // 教材基本資料（主題／總結、分享者、標題、獎銜、職稱、活動日期＋同課程）：全站共用模組 lesson-info.tsx（杜杜龍 2026-12-04）。
   const [info, setInfoState] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
@@ -154,7 +155,11 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const driveMode = driveFolder && driveSync;
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
-  const showOpenNew = !(ytId && appPlayer); // 影片在 App 內播放的不需要這個勾選
+  // Odysee（杜杜龍 2026-12-15）：和 YouTube 一樣在 App 內播放、可以裁切；貼網址後向伺服器查出固定播放網址。
+  const ody = useOdysee(fileType === "odysee" && parsed ? parsed.toString() : null);
+  const vid: { kind: "youtube" | "odysee"; ref: string } | null = ytId ? { kind: "youtube", ref: ytId } : ody.info ? { kind: "odysee", ref: ody.info.streamUrl } : null;
+  const appVideo = fileType === "youtube" || fileType === "odysee"; // 可以在 App 內播放的影片連結
+  const showOpenNew = !(vid && appPlayer); // 影片在 App 內播放的不需要這個勾選
   const dirty = extrasDirty(extras, lesson) || (lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course));
 
   // 連結一變（貼上或手動輸入，停下來 0.6 秒後），請伺服器代為讀取網頁標題。
@@ -283,6 +288,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   };
   const submit = async () => {
     if (!parsed) return setError("請貼上 https 開頭的外部連結");
+    if (fileType === "odysee" && appPlayer && !ody.info) return setError(ody.loading ? "還在查詢 Odysee 影片，請稍等一下再按" : (ody.error ?? "找不到這支 Odysee 影片"));
     const badExtra = driveMode ? null : extrasError(extras);
     if (badExtra) return setError(badExtra);
     setBusy(true);
@@ -319,7 +325,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       const extra = lessonInfoBody(info, course, lesson, ["title", "eventDate"], showOpenNew);
       if (lessonId && Object.keys(extra).length) await api("PATCH", `/admin/lessons/${lessonId}`, extra);
       // 影片時間軸區間：連結換成別支影片時伺服器會清空區間，所以一律在儲存連結之後再寫入。
-      if (ytId && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
+      if (vid && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
       // 附件（杜杜龍 2026-12-10）：新增、改名、刪除都在這裡一起送出。
       if (lessonId) await commitExtras(lessonId, extras, lesson);
       invalidate();
@@ -416,16 +422,26 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </AppText>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch }}>
           {fileType ? <BrandIcon type={fileType} fallback={typeInfo!.icon as never} size={36} /> : <Icon name="link-outline" size={36} color={c.textMuted} />}
-          <AppText variant="body">{typeInfo ? `${typeInfo.label}${fileType === "youtube" ? "（在 App 內播放）" : ""}` : "貼上連結後自動判斷"}</AppText>
+          <AppText variant="body">{typeInfo ? `${typeInfo.label}${appVideo ? "（在 App 內播放）" : ""}` : "貼上連結後自動判斷"}</AppText>
         </View>
         <AppText variant="caption" tone="muted">
-          YouTube 影片會在 App 內播放；其他連結（簡報、PDF、雲端檔案…）點了開啟外部網頁。
+          YouTube、Odysee 影片會在 App 內播放，可以裁切開始／結束時間；其他連結（簡報、PDF、雲端檔案…）點了開啟外部網頁。
         </AppText>
       </View>
-      {fileType === "youtube" ? <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} /> : null}
-      {ytId && appPlayer ? (
+      {appVideo ? <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} /> : null}
+      {fileType === "odysee" && appPlayer ? (
+        ody.loading ? (
+          <AppText variant="caption" tone="muted">正在查詢 Odysee 影片…</AppText>
+        ) : ody.error ? (
+          <AppText variant="caption" tone="danger">{ody.error}</AppText>
+        ) : ody.info ? (
+          <AppText variant="caption" tone="accent">✓ {ody.info.title || "Odysee 影片"}{ody.info.durationSec ? `（全長 ${formatDuration(Math.round(ody.info.durationSec))}）` : ""}</AppText>
+        ) : null
+      ) : null}
+      {vid && appPlayer ? (
         <TimeRangeFields
-          draft={{ kind: "youtube", ref: ytId, start: trim.start, end: trim.end, audio: null, toEnd: toEnd }}
+          key={vid.ref}
+          draft={{ kind: vid.kind, ref: vid.ref, start: trim.start, end: trim.end, audio: null, toEnd: toEnd }}
           set={(patch) => {
             if (patch.start || patch.end) setTrim((x) => ({ start: patch.start ?? x.start, end: patch.end ?? x.end }));
             if ("toEnd" in patch) setToEnd(!!patch.toEnd);
@@ -438,7 +454,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       )}
       </FormBlock>
       {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube 由伺服器擷取，手機、電腦都可以）。新增時要先建立。 */}
-      {!driveMode && ytId && lesson?.media?.type === "youtube" ? (
+      {!driveMode && vid && (lesson?.media?.type === "youtube" || lesson?.media?.type === "odysee") ? (
         <FormBlock collapsible title="封面">
           <LessonArt lesson={lesson} onChanged={invalidate} />
         </FormBlock>
