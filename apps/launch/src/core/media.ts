@@ -24,31 +24,21 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 人物封面照裡「非寰宇」子資料夾的編號（不是真的自建相簿，裡面沒有照片，只放人物資料夾）。 */
 export const NON_HG_FOLDER_ID = "person-nonhg";
 /**
- * 「非寰宇」人物名單的快取（杜杜龍 2026-12-15 回報課程頁「全部」變很慢）：判斷要向會員中心查每個人的中心、系統、非會員人名簿，
- * 原本每次開相簿／課程頁都現查（3～5 秒）。改成存在共用 KV：10 分鐘內直接用；過期先用舊的、背景重新查（中央允許的快取上限就是 10 分鐘）。
- * 名單只影響「人物封面照」資料夾放在哪裡（非寰宇的只有超級管理員看得到）。
+ * 「非寰宇」人物名單（杜杜龍 2026-12-15 回報課程頁「全部」變慢；2026-12-16 改成全部交給排程）：
+ * 名單由伺服器每 10 分鐘的排程重算存進共用 KV（core/member-hglobal.ts 的 refreshNonHglobalCache），打開相簿只讀 KV、從不在請求裡重算；
+ * 只有 KV 完全沒有（剛上線、過期 7 天）時才當場算一次。名單只影響「人物封面照」資料夾放在哪裡（非寰宇的只有超級管理員看得到）。
  */
-const NON_HG_CACHE = "albums:non-hg";
 async function cachedNonHglobal(ctx: Ctx, people: Map<string, { name: string }>): Promise<Set<string>> {
-  const fresh = () => nonHglobalPeople(ctx.db, ctx.env, people).catch(() => new Set<string>());
-  const save = (set: Set<string>) => ctx.env.SHARED?.put(NON_HG_CACHE, JSON.stringify({ at: Date.now(), keys: [...set] }), { expirationTtl: 86400 }).catch(() => undefined);
+  const { NON_HG_CACHE } = await import("./member-hglobal.ts");
   const raw = await ctx.env.SHARED?.get(NON_HG_CACHE).catch(() => null);
-  let hit: { at: number; keys: string[] } | null = null;
   try {
-    hit = raw ? (JSON.parse(raw) as { at: number; keys: string[] }) : null;
+    const hit = raw ? (JSON.parse(raw) as { keys?: unknown }) : null;
+    if (hit && Array.isArray(hit.keys)) return new Set(hit.keys.filter((x): x is string => typeof x === "string"));
   } catch {
-    hit = null;
+    /* 格式不對就當場算 */
   }
-  if (hit && Array.isArray(hit.keys)) {
-    if (Date.now() - hit.at > 600_000) {
-      const job = fresh().then(save);
-      if (ctx.defer) ctx.defer(job);
-      else await job;
-    }
-    return new Set(hit.keys);
-  }
-  const set = await fresh();
-  await save(set);
+  const set = await nonHglobalPeople(ctx.db, ctx.env, people).catch(() => new Set<string>());
+  await ctx.env.SHARED?.put(NON_HG_CACHE, JSON.stringify({ at: Date.now(), keys: [...set] }), { expirationTtl: 7 * 86400 }).catch(() => undefined);
   return set;
 }
 

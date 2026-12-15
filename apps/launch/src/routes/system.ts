@@ -97,7 +97,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
         await audit(ctx.db, "central", "webhook.profile_changed", "member", ev.member_id, Object.keys(evx).join(",").slice(0, 200) + "|" + raw.join(",").slice(0, 200)).run().catch(() => undefined);
         // 是不是寰宇（串接指令 2026-12-16.1）：hglobal 或 identity 變了就立刻重查這位（事件不帶值），相簿「非寰宇」名單下次開啟時重算。
         if (raw.some((k) => /(^|\.)(hglobal|identity)$/.test(k))) {
-          const job = import("../core/member-hglobal.ts").then(async (m) => (await m.refreshHglobal(ctx.db, ctx.env, [ev.member_id as string]), await m.staleNonHglobalCache(ctx.env))).catch(() => undefined);
+          const job = import("../core/member-hglobal.ts").then(async (m) => (await m.refreshHglobal(ctx.db, ctx.env, [ev.member_id as string]), await m.refreshNonHglobalCache(ctx.env))).catch(() => undefined);
           if (ctx.defer) ctx.defer(job);
           else await job;
         }

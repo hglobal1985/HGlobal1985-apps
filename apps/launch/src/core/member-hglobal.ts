@@ -35,24 +35,26 @@ export async function refreshAllHglobal(db: D1Database, env: Env): Promise<{ tot
   const subs = await allMemberSubs(db);
   let saved = 0;
   for (let i = 0; i < subs.length; i += 100) saved += await refreshHglobal(db, env, subs.slice(i, i + 100));
-  await staleNonHglobalCache(env);
+  await refreshNonHglobalCache(env).catch(() => undefined);
   return { total: subs.length, saved };
 }
 
-/** 相簿「非寰宇」名單快取標成過期：下次開相簿先用舊名單、背景依新結果重算（core/media.ts cachedNonHglobal）。 */
-export async function staleNonHglobalCache(env: Env): Promise<void> {
-  const raw = await env.SHARED?.get("albums:non-hg").catch(() => null);
-  if (!raw) return;
-  try {
-    const hit = JSON.parse(raw) as { keys?: unknown };
-    await env.SHARED?.put("albums:non-hg", JSON.stringify({ at: 0, keys: Array.isArray(hit.keys) ? hit.keys : [] }), { expirationTtl: 86400 });
-  } catch {
-    /* 格式不對就等它自然過期 */
-  }
+/**
+ * 重算相簿「人物封面照」的非寰宇名單並存進共用 KV（杜杜龍 2026-12-16：重算一律由伺服器排程做，打開相簿只讀 KV，任何人都不必等）。
+ * 每 10 分鐘的排程、事件重查、整批重查之後都會呼叫。回傳非寰宇的名字鍵。
+ */
+export async function refreshNonHglobalCache(env: Env): Promise<string[]> {
+  const { personAlbum, nonHglobalPeople } = await import("./sharers.ts");
+  const people = await personAlbum(env.DB);
+  const keys = [...(await nonHglobalPeople(env.DB, env, people))];
+  await env.SHARED?.put(NON_HG_CACHE, JSON.stringify({ at: Date.now(), keys }), { expirationTtl: 7 * 86400 });
+  return keys;
 }
+export const NON_HG_CACHE = "albums:non-hg";
 
 /** 每天凌晨台北 03:00～03:09（UTC 19:00～19:09）那一次排程才做整批重查。 */
 export async function dailyHglobal(env: Env, now = new Date()): Promise<void> {
+  await refreshNonHglobalCache(env).catch((e) => console.error("non-hg cache", e instanceof Error ? e.message : "error"));
   // 上線後第一次排程：整批查一次全部會員（中央第一次算出來不會發通知），結果數記在 ui_settings.hglobal_initial。
   const done = await env.DB.prepare("SELECT value FROM ui_settings WHERE key = 'hglobal_initial'").first<{ value: string }>().catch(() => null);
   if (!done) {
