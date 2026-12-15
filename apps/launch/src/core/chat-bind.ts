@@ -13,7 +13,7 @@ import type { D1Database } from "../d1.ts";
 export const BIND_REQUEST_MINUTES = 30;
 /** 訊息是不是會員編號：TW9475831、tw 9475831、9475831、TW9475831-1（夫妻共用編號加 -1／-2）。 */
 export function parseMemberNumber(text: string): { country: string; digits: string; part: number } | null {
-  const m = /^\s*([A-Za-z]{2})?\s*(\d{5,15})\s*(?:[-－]\s*([12]))?\s*$/.exec(text.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)));
+  const m = /^\s*([A-Za-z]{2})?\s*(\d{5,20})\s*(?:[-－]\s*([12]))?\s*$/.exec(text.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)));
   return m ? { country: (m[1] ?? "").toUpperCase(), digits: m[2]!, part: m[3] ? Number(m[3]) : 0 } : null;
 }
 

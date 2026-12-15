@@ -624,3 +624,11 @@
   - 〔2026-12-15 補〕**設定 › 人名關聯規則**（`app/admin/name-rules.tsx`，超級管理員；權限總表 `admin/name-rules`）：上半部只能看（自動判斷的四種規則、不會列出的、用在哪些欄位，文字只寫在這一頁的 `RULES`／`NOT`／`WHERE`，改規則時要一起改）；下半部「特殊關聯詞」可以改：一行一組、名字用＝隔開（共用 `synonyms.ts` 的解析），存在 `ui_settings` 的 `name_aliases`（`core/name-aliases.ts`，記憶體快取 60 秒；`GET/PUT /admin/name-aliases`）。打的字和同一組任何一個名字 `nameRelated` 就把同一組的其他名字列在關聯詞最前面：朋友介紹（`friendHints`）、上台者（`sharerNameHints`）、上手白金／上手鑽石／會後會（`/me/vocab`：每個名字先到會員中心查字面符合的整筆寫法，查不到就列名字本身）。第一組由杜杜龍指定：王老師 = 王儷凱 = Tracy = 王淑貞 = Tracy Wang。
   - `nameVariant(甲, 乙)`：判斷兩個名字是不是「同一人的不同寫法」：只差空白全半形、同音字、3 字以上錯 1 字、3 字以上多打或少打 1 字。用在「你是指 X 嗎？」（`/me/vocab/near`）與合併人名（`core/name-merge.ts` 的 `findMergePairs`）。
   - `nameSoundMatch`：改成**整個名字每個音節都一樣**才算（不再接受讀音只差一個音節或只打一部分）；前端人物清單搜尋、設定 › 上台者管理搜尋用 `name-sound.ts` 的 `soundsHit`，同樣是整名同音，或 3 字以上錯 1 字。
+
+## 會員編號新規則（串接指令 2026-12-15.1／.2，三、26、檢查清單 80、81；`INTEGRATED_VERSION` 已升到 2026-12-15.2）
+- **三種身分**（中央 `member_number.identity`）：安麗事業經營者＝一定要本人輸入編號；安麗會員消費者＝可以輸入，也可以勾「我不知道我的會員編號」改用系統自動編號；非安麗會員＝系統自動編號，不可改、沒有輸入欄、任何畫面都不顯示。
+- **有沒有可用的編號**：`CentralProfileView.memberNumber` 有值（本人輸入的）或 `numberAuto` 為 true。兩個都沒有＝還沒輸入，那組系統隨機編號**不可以拿來用或顯示**（`memberNumberOf` 回 null、邀請碼 `needNumber`）。
+- **系統自動編號（auto）只能用在網址與內部代碼**，不可顯示成文字、不提供修改欄位：`numberShown()` 一律回空白；儲存櫃的編號確認關卡遇到 auto 直接放行（不顯示編號）。
+- **關卡**（沒有可用編號時先請他輸入並寫回中央）：我的最愛分享、邀請（`useMemberNumberGate`，`features/my-lists/member-number-gate.tsx`）、儲存櫃（`LockerNumberGate`）。消費者的面板多一個勾選 `NUMBER_UNKNOWN_LABEL`（`PUT /me/number-unknown` → 中央 `fields/number_unknown`）；事業經營者沒有。邀請連結：非安麗會員與勾了不知道編號的消費者也有專屬連結（用系統自動編號當網址代碼）。
+- **輸入檢查唯一一份 `memberNumberError()`**：只能數字、不可 0 開頭、**沒有位數限制**（上限 20 碼）；其餘原因直接顯示中央回的訊息。網址代碼的格式判斷也放寬到 20 碼。
+- LINE 綁定一律按連結（見 line-locker.md）。繳作業系統沒有用到會員編號，這一項不適用。

@@ -102,7 +102,11 @@ export async function rankEligibility(sub: string, token: string, minRanks: stri
 /** 會員在會員中心的第一組會員編號（安麗會員編號，用來當「我的最愛」網址前綴）；查不到回 null。 */
 export async function memberNumberOf(sub: string, token: string): Promise<string | null> {
   const doc = await profileDoc(sub, token);
-  const v = doc?.fields?.member_number?.value;
+  // 會員編號新規則（串接指令 2026-12-15.1）：本人輸入的、或系統自動編號（auto：非安麗會員、勾了不知道編號的消費者）才算可用；
+  // 兩個都不是＝還沒輸入，那組系統隨機編號不可以拿來用。
+  const f = doc?.fields?.member_number;
+  if (f?.customized === false && f?.auto !== true) return null;
+  const v = f?.value;
   const first = Array.isArray(v) ? (v[0] as { number?: unknown } | undefined) : undefined;
   return typeof first?.number === "string" ? first.number : null;
 }
@@ -229,7 +233,7 @@ export function forgetMember(sub: string): void {
 // ---------- 中央新標準（2026-11-12.10）：webhook 驗簽、服務金鑰查信箱、版本回報 ----------
 
 /** 這份程式採用的中央串接指令版本，以及已做到的平台標準（least_scope 由杜杜龍在中央後台勾選，不在程式內宣稱）。 */
-export const INTEGRATED_VERSION = "2026-12-14.1";
+export const INTEGRATED_VERSION = "2026-12-15.2";
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "snapshot_reconcile", "in_app_delete"];
 export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 

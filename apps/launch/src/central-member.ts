@@ -3,7 +3,7 @@ import { NO_LEGAL_NAME } from "./contract.ts";
 import { CENTRAL, cached, callCentral } from "./central-base.ts";
 
 /** 顯示名稱與頭像網址（頭像在會員中心本來就是公開的；只放記憶體快取，不寫入資料庫）。不是 Amway 資料。 */
-type ProfileDoc = { fields?: Record<string, { value?: unknown; customized?: boolean }>; avatar?: { url?: unknown }; info?: { google_email?: unknown } };
+type ProfileDoc = { fields?: Record<string, { value?: unknown; customized?: boolean; /** 會員編號新規則（2026-12-15.1）：auto＝系統自動編號、number_unknown＝消費者勾了不知道編號、identity＝三種身分。 */ auto?: boolean; number_unknown?: boolean; identity?: unknown }>; avatar?: { url?: unknown }; info?: { google_email?: unknown } };
 /** GET /v1/me/profile 只打一次（名稱、頭像、聯絡信箱、真實姓名共用；放記憶體 2 分鐘）。查不到回 undefined。 */
 export async function profileDoc(sub: string, token: string): Promise<ProfileDoc | undefined> {
   return cached(`pdoc:${sub}`, 120_000, async () => {

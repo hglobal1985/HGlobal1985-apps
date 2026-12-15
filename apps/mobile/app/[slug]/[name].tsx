@@ -40,8 +40,8 @@ function rememberCourseUrl(key: string) {
 /** 課程專屬網址：learn.hglobal1985.com/中心縮寫/編號（網址列維持不變，內容就是課程介紹頁）。 */
 export default function CourseUrl() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name: string }>();
-  if ((name ?? "").toLowerCase() === "line" && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerCodeScreen code={slug!} />;
-  if (/^\d{4}(-[0-9a-z]{3,8}|[a-z]{1,3}\d{3})$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,15}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
+  if ((name ?? "").toLowerCase() === "line" && /^[A-Za-z]{2}\d{3,20}(-\d)?$/.test(slug ?? "")) return <LockerCodeScreen code={slug!} />;
+  if (/^\d{4}(-[0-9a-z]{3,8}|[a-z]{1,3}\d{3})$/i.test(name ?? "") && /^[A-Za-z]{2}\d{3,20}(-\d)?$/.test(slug ?? "")) return <LockerNoScreen code={slug!} no={name!} />;
   return <CourseOrList />;
 }
 

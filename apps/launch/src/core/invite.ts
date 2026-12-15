@@ -11,7 +11,7 @@ import { notify } from "./base.ts";
 import type { D1Database, Env } from "../d1.ts";
 
 export const INVITE_COOKIE = "hg_ivd";
-const CODE_RE = /^[A-Za-z]{2}\d{3,15}(?:-\d)?$/;
+const CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
 export const validInviteCode = (v: unknown): v is string => typeof v === "string" && CODE_RE.test(v.trim());
 
 /** 請求裡的裝置代號（沒有回 null）。 */

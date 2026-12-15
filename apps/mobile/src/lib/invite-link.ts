@@ -9,7 +9,7 @@ import { api } from "@/api/client";
  * 本檔要在 app/_layout.tsx 早期載入（早於導覽套件讀網址）。
  */
 const KEY = "hg:invite:ref";
-const CODE_RE = /^[A-Za-z]{2}\d{3,15}(?:-\d)?$/;
+const CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
 export const INVITE_PARAM = "r";
 
 /** 這台裝置記住的邀請碼（第一個邀請的人）。 */

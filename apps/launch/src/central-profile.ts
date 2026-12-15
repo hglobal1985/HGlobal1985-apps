@@ -102,7 +102,7 @@ export type AmwayFieldView = { value: string; pending: string | null; status: st
 export type NewcomerView = { on: boolean; fields: string[]; unknown: string; unknownFields: string[] };
 /** 如何得知此 App？（app_referral，單選）＋補充說明（app_referral_detail）；選項、問句、建議詞庫都讀 field-definitions。 */
 export type AppReferralView = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[] };
-export type CentralProfileView = { /** 夫妻獎銜同步（2026-12-11.3）：配偶 id 或名字，沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 會員編號的國碼（ISO 二碼，中央依會員註冊國家帶入；杜杜龍 2026-12-12 儲存櫃網址要顯示）。 */ memberCountry?: string; /** 「非安麗會員」勾勾的文字（中央 non_amway_label，不寫死）。 */ nonAmwayLabel?: string; newcomer?: NewcomerView; appReferral?: AppReferralView; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
+export type CentralProfileView = { /** 夫妻獎銜同步（2026-12-11.3）：配偶 id 或名字，沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 會後會小組白金領導人的欄位名稱（一律用中央 field-definitions 回的 label，串接指令 2026-12-08.2）；讀不到就沒有。 */ amgLabel?: string; /** 中央提供的「自訂系統含這些詞」清單與提醒範本（{word} 換成命中的詞）；讀不到就沒有。 */ hglobalCenterWords?: string[]; hglobalCenterMessage?: string; legalName: string; nickname: string; email: string; /** 會員自己的 Google 登入信箱（中央 info.google_email）；聯絡信箱還空著時，面板用它預先帶入。只即時回給本人，不保存。 */ googleEmail: string; enabled: boolean; hglobal: boolean; hglobalSystems: string[]; fields: Record<"education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date", AmwayFieldView>; rankOptions: RankOption[]; /** 會員編號（中央 member_number 清單的第一組；只顯示編號，國家由伺服器背景判斷，杜杜龍 2026-12-03）。 */ memberNumber: string; /** 會員編號新規則（串接指令 2026-12-15.1，三、26）：numberAuto＝目前用的是系統自動編號（非安麗會員、或勾了「不知道編號」的消費者；不可顯示、不能改）；numberUnknown＝消費者勾了「不知道編號」；numberIdentity＝business 安麗事業經營者｜consumer 安麗會員消費者｜non_amway 非安麗會員。memberNumber 有值或 numberAuto 為 true 才算「有可用的編號」。 */ numberAuto?: boolean; numberUnknown?: boolean; numberIdentity?: "business" | "consumer" | "non_amway" | null; /** 會員編號的國碼（ISO 二碼，中央依會員註冊國家帶入；杜杜龍 2026-12-12 儲存櫃網址要顯示）。 */ memberCountry?: string; /** 「非安麗會員」勾勾的文字（中央 non_amway_label，不寫死）。 */ nonAmwayLabel?: string; newcomer?: NewcomerView; appReferral?: AppReferralView; /** 職稱（中央 job_title 標籤陣列，用「、」接成一個字串；杜杜龍 2026-12-10 加進會員資料面板）。 */ jobTitle: string };
 /** 加入日期（串接指令 2026-12-07.3，type "date"）：值是 "YYYY-MM-DD"；格式不對（或中央以後換成沒見過的格式）一律當空白，不讓畫面壞掉。 */
 const isoDate = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 function dateField(x: { value?: unknown; pending_value?: unknown; status?: string } | undefined): AmwayFieldView {
@@ -120,6 +120,12 @@ function memberNumberList(v: unknown): { country: string; number: string }[] {
   if (!Array.isArray(v)) return [];
   return v.filter((x): x is { country: string; number: string } => !!x && typeof (x as { country?: unknown }).country === "string" && typeof (x as { number?: unknown }).number === "string");
 }
+
+/** 可以顯示的會員編號（串接指令 2026-12-15.1）：只有本人輸入的才顯示；系統自動編號（auto）與還沒輸入（customized＝false）一律空白。 */
+function numberShown(f: { value?: unknown; customized?: boolean; auto?: boolean } | undefined): string {
+  return f?.customized === false || f?.auto === true ? "" : displayNumber(firstMemberNumber(f?.value));
+}
+const numberIdentity = (v: unknown): "business" | "consumer" | "non_amway" | null => (v === "business" || v === "consumer" || v === "non_amway" ? v : null);
 
 /** 畫面只顯示不含國碼的編號（系統產生的編號開頭帶國碼，例如 TW0569612 → 0569612；杜杜龍 2026-12-03）。 */
 function displayNumber(e: { country: string; number: string } | null): string {
@@ -195,7 +201,7 @@ export async function centralProfileView(sub: string, token: string): Promise<Ce
   const f = (k: string): AmwayFieldView => ({ value: textOf(a.fields?.[k]?.value), pending: a.fields?.[k]?.pending_value != null ? textOf(a.fields[k].pending_value) : null, status: a.fields?.[k]?.status ?? "not_required" });
   const em = p.fields?.contact_email?.value;
   const nn = p.fields?.display_name?.value;
-  return { awardSyncedWith: typeof a.award_synced_with === "string" && a.award_synced_with ? a.award_synced_with : null, ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), memberCountry: firstMemberNumber(p.fields?.member_number?.value)?.country ?? "", jobTitle: jobTitleText(p.fields?.job_title?.value), ...newcomerParts(defs, a.fields), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
+  return { awardSyncedWith: typeof a.award_synced_with === "string" && a.award_synced_with ? a.award_synced_with : null, ...(amgLabel ? { amgLabel } : {}), legalName: typeof p.fields?.legal_name?.value === "string" ? p.fields.legal_name.value : "", nickname: typeof nn === "string" ? nn : "", email: typeof em === "string" ? em.trim() : "", googleEmail: typeof p.info?.google_email === "string" ? p.info.google_email.trim() : "", enabled: a.enabled === true, hglobal: a.hglobal === true, hglobalSystems: Array.isArray(a.hglobal_systems) ? a.hglobal_systems.filter((x): x is string => typeof x === "string") : [], fields: { education_system: f("education_system"), education_center: f("education_center"), rank: f("rank"), upline_platinum: f("upline_platinum"), upline_diamond: f("upline_diamond"), after_meeting_group: f("after_meeting_group"), join_date: dateField(a.fields?.join_date) }, rankOptions: opts, memberNumber: numberShown(p.fields?.member_number), numberAuto: p.fields?.member_number?.auto === true, numberUnknown: p.fields?.member_number?.number_unknown === true, numberIdentity: numberIdentity(p.fields?.member_number?.identity), memberCountry: firstMemberNumber(p.fields?.member_number?.value)?.country ?? "", jobTitle: jobTitleText(p.fields?.job_title?.value), ...newcomerParts(defs, a.fields), ...(hw ? { hglobalCenterWords: hw.words, hglobalCenterMessage: hw.message } : {}) };
 }
 
 /**
@@ -210,7 +216,7 @@ export async function centralCardInfo(sub: string, token: string): Promise<{ mem
   if (a.enabled !== true) return { memberNo: "", joinDate: "" };
   const sv = a.fields?.education_system?.value;
   const system = (typeof sv === "string" ? sv : sv && typeof sv === "object" ? String((sv as Record<string, unknown>).label ?? (sv as Record<string, unknown>).value ?? "") : "").trim().slice(0, 60);
-  return { memberNo: p.fields?.member_number?.customized === false ? "" : displayNumber(firstMemberNumber(p.fields?.member_number?.value)), joinDate: isoDate(a.fields?.join_date?.value), system };
+  return { memberNo: numberShown(p.fields?.member_number), joinDate: isoDate(a.fields?.join_date?.value), system };
 }
 
 /**
@@ -330,4 +336,16 @@ export async function centralAddJobTitle(secret: string | undefined, value: stri
   } catch {
     return "retry";
   }
+}
+
+/**
+ * 安麗會員消費者勾／取消「不知道編號」（串接指令 2026-12-15.1，三、26）：勾了改用系統自動編號，照常使用需要編號的功能。
+ * 只有消費者可以勾，其他身分中央回 422；錯誤訊息原樣回給畫面。
+ */
+export async function centralSetNumberUnknown(token: string, value: boolean): Promise<{ ok: true } | { ok: false; message: string }> {
+  const res = await callCentral(token, "/v1/me/profile/fields/number_unknown", { method: "PUT", body: JSON.stringify({ value }) });
+  if (!res) return { ok: false, message: "會員中心暫時無法連線，請稍後再試" };
+  if (res.ok) return { ok: true };
+  const b = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return { ok: false, message: b?.error?.message ?? "會員中心拒絕了這次修改" };
 }

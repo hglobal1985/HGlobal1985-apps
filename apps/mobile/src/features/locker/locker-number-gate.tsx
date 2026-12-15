@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, clearApiCache, LOCKER_NAME } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { TextBox } from "@/features/profile/member-fields";
 import { useApi } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, LoadingLadybug } from "@/ui";
+import { AppText, Button, Card, Check, ErrorView, LoadingLadybug } from "@/ui";
+import { memberNumberError, NUMBER_UNKNOWN_LABEL } from "@/features/my-lists/member-number-gate";
 import { flashText } from "@/ui/flash-notice";
 
-type Profile = { memberNumber?: string; memberCountry?: string };
+type Profile = { memberNumber?: string; memberCountry?: string; numberAuto?: boolean; numberIdentity?: "business" | "consumer" | "non_amway" | null };
 type SaveResult = { ok: boolean; errors?: string[] };
 
 /**
@@ -23,8 +24,17 @@ export function LockerNumberGate({ onDone }: { onDone: () => void }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [unknown, setUnknown] = useState(false);
+  // 系統自動編號（非安麗會員、勾過「不知道編號」的消費者；串接指令 2026-12-15.1）：不顯示、不能改，也不用確認，直接放行。
+  const auto = data?.numberAuto === true;
+  useEffect(() => {
+    if (!auto) return;
+    void api("POST", "/locker/code-ok").then(onDone, () => undefined);
+  }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error && !data) return <ErrorView compact message={error} onRetry={reload} />;
   if (!data) return loading ? <LoadingLadybug /> : null;
+  if (auto) return <LoadingLadybug />;
+  const consumer = data.numberIdentity === "consumer";
   const country = (data.memberCountry ?? "").toUpperCase();
   const number = data.memberNumber ?? "";
   const confirm = async () => {
@@ -41,13 +51,16 @@ export function LockerNumberGate({ onDone }: { onDone: () => void }) {
   };
   const save = async () => {
     const v = value.trim();
-    if (!v) return setErr("請填寫會員編號");
-    if (!/^\d{3,15}$/.test(v)) return setErr("會員編號只能填數字（不含國碼）");
+    const bad = unknown ? null : memberNumberError(v);
+    if (bad) return setErr(bad);
     setBusy(true);
     setErr(null);
     try {
-      const r = await api<SaveResult>("PUT", "/me/central-profile", { changes: [{ key: "member_number", value: v }] });
-      if (!r.ok) return setErr(r.errors?.join("、") || "會員中心暫時無法儲存，請稍後再試");
+      if (unknown) await api("PUT", "/me/number-unknown", { value: true });
+      else {
+        const r = await api<SaveResult>("PUT", "/me/central-profile", { changes: [{ key: "member_number", value: v }] });
+        if (!r.ok) return setErr(r.errors?.join("、") || "會員中心暫時無法儲存，請稍後再試");
+      }
       await api("POST", "/locker/code-ok");
       clearApiCache();
       setEdit(false);
@@ -59,7 +72,7 @@ export function LockerNumberGate({ onDone }: { onDone: () => void }) {
       setBusy(false);
     }
   };
-  const openEdit = () => (setValue(number), setErr(null), setEdit(true));
+  const openEdit = () => (setValue(number), setUnknown(false), setErr(null), setEdit(true));
   return (
     <Card>
       <AppText variant="headline">{number ? "請確認你的會員編號" : "請先填寫會員編號"}</AppText>
@@ -85,9 +98,10 @@ export function LockerNumberGate({ onDone }: { onDone: () => void }) {
         <Button label="填寫會員編號" icon="create-outline" onPress={openEdit} fullWidth />
       )}
       {edit ? (
-        <EditSheet title="會員編號" onClose={() => setEdit(false)} onSave={() => void save()} dirty={value.trim() !== number} busy={busy} error={err}>
+        <EditSheet title="會員編號" onClose={() => setEdit(false)} onSave={() => void save()} dirty={value.trim() !== number || unknown} busy={busy} error={err}>
           <View style={{ gap: space.md }}>
-            <TextBox label={`會員編號（必填${country ? `，國碼 ${country} 會自動加上` : ""}）`} value={value} onChange={(t) => setValue(t.replace(/\D/g, ""))} placeholder="只填數字，不含國碼" numeric bad={!!err} />
+            <TextBox label={`會員編號（必填${country ? `，國碼 ${country} 會自動加上` : ""}）`} value={unknown ? "" : value} onChange={(t) => setValue(t.replace(/\D/g, ""))} placeholder={unknown ? "不用填" : "只填數字，不含國碼"} numeric bad={!!err && !unknown} disabled={unknown} />
+            {consumer ? <Check label={NUMBER_UNKNOWN_LABEL} value={unknown} onChange={(v) => (setUnknown(v), setErr(null))} /> : null}
             <AppText variant="caption" tone="muted">
               國碼依你在會員中心的國家自動帶入，不用自己打。儲存後會同步更新會員中心的基本資料，你的清單網址也會跟著用新的編號。
             </AppText>
