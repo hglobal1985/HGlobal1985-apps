@@ -1,6 +1,5 @@
-import { FOUNDER_TITLE } from "@/features/member-header";
 import { SelfInfoCard } from "@/features/me/self-info-card";
-import { ViewAsButton } from "@/features/view-as/view-as";
+import { ViewAsButton, useViewAsEdit } from "@/features/view-as/view-as";
 import { isSuperAdmin } from "@/lib/roles";
 import { TopBar, TopBarButton } from "@/ui/top-bar";
 import { router, useLocalSearchParams } from "expo-router";
@@ -13,13 +12,12 @@ import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Ord
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
 import { CardPanel } from "@/features/card/name-card";
-import { centerTitle } from "@/features/format";
 import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { EmptyState, GuestGate, Icon, LoadingView, Pill, Screen } from "@/ui";
+import { EmptyState, GuestGate, Icon, LoadingView, Screen } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
 import { flashText } from "@/ui/flash-notice";
 import { TEAM_LOCK_REASON } from "@/features/team/team-learning";
@@ -43,6 +41,7 @@ export function MePage() {
   const lay = useLayout();
   // 資料不全的提醒只在進「我」頁時出現（杜杜龍 2026-12-10，撤銷首頁提醒）：超派模式彈出上拉面板；至尊模式不用面板，改帶到模式頁填寫。
   const gate = useProfileGate(member, modeKey !== "elder");
+  const viewAsEdit = useViewAsEdit(); // 檢視身份時點名片＝幫他改基本資料（杜杜龍 2026-12-15）
   useProfileRedirect(member, modeKey === "elder");
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { c } = useTheme();
@@ -107,17 +106,11 @@ export function MePage() {
     <View style={{ flex: 1 }}>
     <Screen wide header={false} topBar={topBar}>
       {gate.element}
+    {viewAsEdit.element}
       {member ? (
       <View style={styles.head}>
-        {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用下面的中心膠囊顯示。 */}
-        <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar hideInfo={!!member.center} />
-        <View style={styles.pills}>
-          {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
-          {member.titles.some((t) => t !== FOUNDER_TITLE) ? member.titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : member.titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
-          {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
-          {/* 檢視身份不顯示「測試帳號」（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）。 */}
-          {member.demo && !member.viewAs ? <Pill label="測試帳號" tone="warning" /> : null}
-        </View>
+        {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用名片下方的中心膠囊顯示；膠囊列和首頁共用 SelfPills。 */}
+        <SelfInfoCard member={member} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
       </View>
       ) : null}
       {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝自訂快捷按鈕、下＝展開其他功能（杜杜龍 2026-12-12 上下對調）。 */}
@@ -179,7 +172,6 @@ const styles = StyleSheet.create({
   restBox: { borderWidth: 1, borderRadius: 14, padding: space.xs },
   divider: { height: 2, borderRadius: 1, marginVertical: space.xs },
   sideBtn: { flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10 },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: space.xs + 2, marginTop: space.xs, justifyContent: "center" },
 });
 
 /** 舊網址 ?tab=team：換成我的團隊整頁（/team）。 */
