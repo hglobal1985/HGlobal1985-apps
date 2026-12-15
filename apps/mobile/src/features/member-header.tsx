@@ -253,12 +253,16 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 名字、第二行照舊讓出獎章的寬度；職稱逐行排，某一行的高度還碰得到獎章「圖案本體」（透明背景不算）時讓出獎章寬度，
   // 低於圖案底部的行就用整個文字欄的寬度（到螢幕右邊）。
   const colW = rowW ? rowW - av - space.md : 0;
-  const reserve = member.rankBadge ? badgeColW + space.md : 0;
   const bb = member.rankBadge ? badgeBox(member.rankBadgeArt) : null;
+  // 文字盡量貼近獎章、只要不重疊（杜杜龍 2026-12-15）：只讓出獎章「圖案本體」實際佔的寬度（透明背景不算），
+  // 圖案在欄位裡左右置中、縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 2 點距離；不再讓出整個欄位寬＋間距。
+  const reserve = bb ? Math.ceil(badgeColW / 2 + (bb.w / 2) * scale * 1.1 + 2) : 0;
   const badgeColH = bb ? Math.max(AVATAR, bb.h) : 0;
-  // 圖案在欄位裡上下置中；transform 縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 4 點安全距離。
-  const artBottom = bb ? badgeColH / 2 + (bb.h / 2) * scale * 1.1 + 4 : 0;
+  // 圖案在欄位裡上下置中；transform 縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 1 點距離。
+  const artBottom = bb ? badgeColH / 2 + (bb.h / 2) * scale * 1.1 + 1 : 0;
   const titleLH = Math.round(titleFs * 1.35);
+  // 一行職稱「字」的上緣（行高上下的空白不算）：字的上緣已經低於圖案底部，這一行就可以寫到最右邊。
+  const glyphPad = ((titleLH - titleFs) / 2) * k;
   const titleRows = (() => {
     if (!titleList.length || !colW || !topH) return null;
     const rows: { text: string; w: number }[] = [];
@@ -266,13 +270,13 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     for (let i = 0; i < titleList.length; i++) {
       const piece = titleList[i] + (i < titleList.length - 1 ? "、" : "");
       const top = topH + 2 + rows.length * titleLH * k;
-      const avail = top < artBottom ? colW - reserve : colW;
+      const avail = top + glyphPad < artBottom ? colW - reserve : colW;
       if (cur && widthEm(cur + piece) * titleFs * k > avail - 2) {
         rows.push({ text: cur, w: avail });
         cur = piece;
       } else cur += piece;
     }
-    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k < artBottom ? colW - reserve : colW });
+    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k + glyphPad < artBottom ? colW - reserve : colW });
     return rows;
   })();
   const titleBlock = titleRows ? (
