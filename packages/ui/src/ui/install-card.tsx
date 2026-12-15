@@ -115,7 +115,7 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
         {/* 時間軸：1—2—3—✓，走過的實心深綠、目前這一步放大，點了直接跳到那一步 */}
         <View style={styles.line}>
           {pages.map((p, i) => (
-            <View key={p.mark} style={[styles.lineItem, i === pages.length - 1 && { flex: 0 }]}>
+            <View key={p.mark} style={[styles.lineItem, i === pages.length - 1 && { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={i === pages.length - 1 ? "完成" : `第 ${i + 1} 步`} onPress={() => go(i)} hitSlop={8}>
                 <View style={[styles.dot, { backgroundColor: i <= k ? (i === pages.length - 1 ? "#ffd54a" : c.accent) : c.border, transform: [{ scale: i === k ? 1.15 : 1 }] }]}>
                   <AppText style={{ color: i <= k ? (i === pages.length - 1 ? "#222" : "#fff") : c.textMuted, fontWeight: "900", fontSize: 17 }}>{p.mark}</AppText>

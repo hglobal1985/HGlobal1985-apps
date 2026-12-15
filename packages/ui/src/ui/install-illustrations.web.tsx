@@ -26,7 +26,7 @@ function art(kind: InstallIllKind, host: string, name: string, icon: string): [n
       return [120, `<rect width="${w}" height="120" fill="#fbf8ef"/><rect y="62" width="${w}" height="58" fill="#e9ece9"/><text x="16" y="96" font-size="13" fill="#9aa59f">${n}</text>
 <circle cx="24" cy="32" r="17" fill="#fff" stroke="#e5e5ea"/><rect x="16" y="25" width="16" height="13" rx="3" fill="none" stroke="#1c1c1e" stroke-width="1.8"/><path d="M21 25v13" stroke="#1c1c1e" stroke-width="1.8"/>
 <circle cx="62" cy="32" r="17" fill="#fff" stroke="#e5e5ea"/><path d="M65 25l-7 7 7 7" fill="none" stroke="#1c1c1e" stroke-width="2.2" stroke-linecap="round"/>
-<rect x="88" y="15" width="${w - 200}" height="34" rx="17" fill="#fff" stroke="#e5e5ea"/><text x="${88 + (w - 200) / 2}" y="37" font-size="12" text-anchor="middle" fill="#1c1c1e" font-weight="600">${h}</text>
+<rect x="88" y="15" width="${w - 200}" height="34" rx="17" fill="#fff" stroke="#e5e5ea"/><text x="${88 + (w - 200) / 2}" y="36" font-size="10.5" text-anchor="middle" fill="#1c1c1e" font-weight="600">${h}</text>
 <rect x="${w - 104}" y="15" width="96" height="34" rx="17" fill="#fff" stroke="#e5e5ea"/>${shareIco(w - 82, 33)}<path d="M${w - 56} 32h14M${w - 49} 25v14" stroke="#1c1c1e" stroke-width="2"/><rect x="${w - 31}" y="25" width="13" height="13" rx="3" fill="none" stroke="#1c1c1e" stroke-width="1.8"/>
 ${ring(w - 82, 31)}${finger(w - 86, 44)}`];
     case "iphone-bar":
@@ -78,7 +78,7 @@ export function InstallIllustration({ kind, name }: { kind: InstallIllKind; name
   const host = typeof location !== "undefined" ? location.host : "";
   const [h, body] = art(kind, host, name, "/apple-touch-icon.png");
   return (
-    <div style={{ borderRadius: 12, overflow: "hidden", lineHeight: 0, background: "#f2f2f7" }}>
+    <div style={{ borderRadius: 12, overflow: "hidden", lineHeight: 0, background: "#f2f2f7", width: "100%", maxWidth: 420, alignSelf: "center", margin: "0 auto" }}>
       <svg viewBox={`0 0 ${W} ${h}`} width="100%" role="img" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<g ${FONT}>${body}</g>` }} />
     </div>
   );
