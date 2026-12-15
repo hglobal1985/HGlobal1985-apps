@@ -309,6 +309,12 @@ export async function rememberHglobalSystems(db: D1Database, list: string[]): Pr
   const v = JSON.stringify([...new Set(list.map((x) => x.trim()).filter(Boolean))].sort());
   await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE ui_settings.value <> excluded.value").bind(HG_SYSTEMS_KEY, v).run();
 }
+/** 會員自己選的身份是「非安麗會員」：記在 ui_settings 的 non_amway:<sub>（中央服務查詢讀不到這個身份，只有會員本人打開基本資料時知道；杜杜龍 2026-12-15）。 */
+const NON_AMWAY_PREFIX = "non_amway:";
+export async function rememberMemberAmway(db: D1Database, sub: string, enabled: boolean): Promise<void> {
+  if (enabled) await db.prepare("DELETE FROM ui_settings WHERE key = ?").bind(NON_AMWAY_PREFIX + sub).run();
+  else await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, '1', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO NOTHING").bind(NON_AMWAY_PREFIX + sub).run();
+}
 export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
   const out = new Set<string>();
   if (!people.size) return out;
@@ -331,7 +337,11 @@ export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<str
     unlinked.length ? sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : Promise.resolve(new Map<string, SharerPerson>()),
     subs.length && hgSystems.length ? prefetchMemberFields(env.CENTRAL_SERVICE_SECRET, subs, ["education_system"]).catch(() => undefined) : Promise.resolve(undefined),
   ]);
-  for (const [k, sub] of linked) if (isNone(centers.get(sub) ?? "") || otherSystem(cachedEducationSystem(sub) ?? "")) out.add(k);
+  const nonAmwaySubs = new Set(
+    (await db.prepare("SELECT key FROM ui_settings WHERE key LIKE 'non_amway:%'").all<{ key: string }>().catch(() => ({ results: [] as { key: string }[] }))).results.map((r) => r.key.slice(NON_AMWAY_PREFIX.length)),
+  );
+  // 會員：身份選「非安麗會員」、中心是「無」、或系統不是寰宇 → 非寰宇（杜杜龍 2026-12-15 加上身份這一條）。
+  for (const [k, sub] of linked) if (nonAmwaySubs.has(sub) || isNone(centers.get(sub) ?? "") || otherSystem(cachedEducationSystem(sub) ?? "")) out.add(k);
   for (const [k, d] of defs) if (d.nonAmway || isNone(d.center) || otherSystem(d.system)) out.add(k);
   return out;
 }
