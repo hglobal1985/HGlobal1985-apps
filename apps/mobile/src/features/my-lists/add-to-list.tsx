@@ -38,10 +38,10 @@ function useRequireLogin() {
 }
 
 /**
- * 上方工具列的「加入我的清單」圖示（杜杜龍 2026-11-21 方案 2）：放在邀請、分享旁；已加入時變黃色並顯示加入了幾份清單。
+ * 上方工具列的「加入我的最愛」圖示（杜杜龍 2026-11-21 方案 2）：放在邀請、分享旁；已加入時變黃色並顯示加入了幾份清單。
  * 內頁（課程卡、教材卡、系列卡、中心卡）的上方工具列都放它（用 PageHeader 的 addToList 會自動有）。
  */
-/** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示「加入我的清單」。 */
+/** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示「加入我的最愛」。 */
 export function HeaderAddToList(props: { target: ListRef; title: string }) {
   return !useFeature("addToList") ? null : <HeaderAddToListInner {...props} />;
 }
@@ -56,7 +56,7 @@ function HeaderAddToListInner({ target, title }: { target: ListRef; title: strin
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={on ? `已加入 ${n} 份清單，點一下調整` : "加入我的清單"}
+        accessibilityLabel={on ? `已加入 ${n} 份清單，點一下調整` : "加入我的最愛"}
         onPress={() => login() && setOpen(true)}
         hitSlop={6}
         style={[styles.headBtn, on && { backgroundColor: "#FFD43B" }]}
@@ -77,7 +77,7 @@ function HeaderAddToListInner({ target, title }: { target: ListRef; title: strin
 }
 
 /** 教材列右側的圓形「加入清單」鈕（杜杜龍 2026-11-21 配方案 1：和分享鈕並排，已加入變黃色）。 */
-/** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示「加入我的清單」。 */
+/** 依使用模式設定檔（lib/app-mode.tsx）決定顯不顯示；至尊模式（杜杜龍 2026-11-24）不顯示「加入我的最愛」。 */
 export function RowAddToList(props: { target: ListRef; title: string }) {
   return !useFeature("addToList") ? null : <RowAddToListInner {...props} />;
 }
@@ -92,7 +92,7 @@ function RowAddToListInner({ target, title }: { target: ListRef; title: string }
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={on ? `已加入 ${n} 份清單：${title}` : `加入我的清單：${title}`}
+        accessibilityLabel={on ? `已加入 ${n} 份清單：${title}` : `加入我的最愛：${title}`}
         onPress={() => login() && setOpen(true)}
         hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
         style={({ pressed }) => [styles.rowBtn, on && { backgroundColor: "#FFD43B", borderRadius: 15 }, pressed && { opacity: 0.6 }]}
@@ -165,7 +165,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm, paddingBottom: space.sm }}>
         <View style={{ gap: 2 }}>
-          <AppText variant="headline">加入我的清單</AppText>
+          <AppText variant="headline">加入我的最愛</AppText>
           <AppText variant="callout" tone="muted" numberOfLines={2}>
             {title}
           </AppText>
@@ -228,7 +228,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
               <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="我的清單" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
+              <Button label="我的最愛" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
             </View>
           </View>
         )}

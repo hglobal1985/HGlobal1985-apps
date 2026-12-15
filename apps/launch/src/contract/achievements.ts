@@ -12,7 +12,7 @@ export const ACHIEVEMENT_CATEGORIES: { key: AchievementCategory; label: string; 
   { key: "social", label: "社群互動", icon: "💬", desc: "在課程留言板的互動" },
   { key: "subscribe", label: "訂閱關注", icon: "🔔", desc: "訂閱中心、系列的數量" },
   { key: "feature", label: "功能體驗", icon: "🧰", desc: "第一次使用某個網站功能（新手教學）" },
-  { key: "list", label: "我的清單", icon: "📋", desc: "建立自己的清單、分享給別人、清單被多少人點閱" },
+  { key: "list", label: "我的最愛", icon: "📋", desc: "建立自己的清單、分享給別人、清單被多少人點閱" },
   { key: "zone", label: "清單影片", icon: "🎬", desc: "安麗官方資源、安麗品牌館：每個區塊隨機挑 1～2 支影片，讀完（看完）就解鎖" },
 ];
 /** 條件類型：中文名稱、單位、分類、白話說明（後台挑選時顯示）。retired＝已停用的類型，後台不再提供。 */
@@ -33,7 +33,7 @@ export const ACHIEVEMENT_TYPES: Record<AchievementType, { label: string; unit: s
   series_subscribed: { label: "訂閱系列數", unit: "個", category: "subscribe", hint: "按過訂閱鈴鐺的系列數量" },
   subscriptions_total: { label: "訂閱總數（中心＋系列）", unit: "個", category: "subscribe", hint: "中心與系列加起來的訂閱數量" },
   feature_used: { label: "使用過某個網站功能", unit: "次", category: "feature", hint: "第一次用到指定功能就達成（需要選功能），達成數量通常填 1", needsFeature: true },
-  lists_created: { label: "累計建立清單數", unit: "份", category: "list", hint: "會員自己建立的「我的清單」份數（刪除後不算）" },
+  lists_created: { label: "累計建立清單數", unit: "份", category: "list", hint: "會員自己建立的「我的最愛」份數（刪除後不算）" },
   list_people: { label: "單一清單被點閱的人數", unit: "人", category: "list", hint: "自己的清單裡，人氣最高的那份被不同的人點開過幾人（自己看不算）" },
   files_downloaded: { label: "下載教材檔案數", unit: "個", category: "feature", hint: "下載過幾個不同的教材檔案（同一個檔案下載多次只算一次）" },
   material_video: { label: "讀完指定的清單影片", unit: "支", category: "zone", hint: "由系統從清單專區、品牌專區隨機抽選影片產生（在「清單影片」分類按「重新抽選」），不能手動新增", auto: true },
@@ -80,8 +80,8 @@ export const ACH_VERBS: { verb: string; icon: string; objects: AchObject[] }[] =
   { verb: "訂閱", icon: "🔔", objects: [{ name: "中心", unit: "個", type: "centers_subscribed" }, { name: "系列", unit: "個", type: "series_subscribed" }, { name: "中心＋系列", unit: "個", type: "subscriptions_total" }] },
   { verb: "使用", icon: "🧰", objects: [{ name: "指定功能", unit: "次", type: "feature_used", pickFeature: true }] },
   { verb: "建立", icon: "📋", objects: [{ name: "清單", unit: "份", type: "lists_created" }] },
-  { verb: "被點閱", icon: "👀", objects: [{ name: "我的清單", unit: "人", type: "list_people" }] },
-  { verb: "分享", icon: "📤", objects: [{ name: "給朋友", unit: "次", type: "feature_used", feature: "share" }, { name: "我的清單", unit: "次", type: "feature_used", feature: "list_share" }] },
+  { verb: "被點閱", icon: "👀", objects: [{ name: "我的最愛", unit: "人", type: "list_people" }] },
+  { verb: "分享", icon: "📤", objects: [{ name: "給朋友", unit: "次", type: "feature_used", feature: "share" }, { name: "我的最愛", unit: "次", type: "feature_used", feature: "list_share" }] },
   { verb: "指定學習", icon: "🎯", objects: [{ name: "教材", unit: "堂", type: "target_lesson", target: "lesson", fixedOne: true }, { name: "課程卡", unit: "門", type: "course_completed", target: "course", fixedOne: true }, { name: "系列卡", unit: "門", type: "series_completed", target: "series" }] },
   { verb: "下載", icon: "📥", objects: [{ name: "教材檔案", unit: "個", type: "files_downloaded" }] },
 ];
@@ -141,10 +141,10 @@ export const FEATURES = {
   subscribe: { label: "訂閱中心或系列", hint: "在中心頁或系列頁按訂閱鈴鐺" },
   broadcast_open: { label: "查看廣播公告", hint: "點中心頁的黃色公告橫條" },
   notices_filter: { label: "切換通知分類", hint: "通知頁切換全部、審核、訂閱、留言" },
-  list_create: { label: "建立我的清單", hint: "按「加入清單」鈕，新增一份自己的清單" },
-  list_add: { label: "加入我的清單", hint: "把課程、教材、系列或中心加入自己的清單" },
-  list_share: { label: "分享我的清單", hint: "在「我的清單」按分享，把清單網址傳給朋友" },
-  list_copy: { label: "複製別人的清單", hint: "打開朋友分享的清單，按「複製到我的清單」" },
+  list_create: { label: "建立我的最愛", hint: "按「加入清單」鈕，新增一份自己的清單" },
+  list_add: { label: "加入我的最愛", hint: "把課程、教材、系列或中心加入自己的清單" },
+  list_share: { label: "分享我的最愛", hint: "在「我的最愛」按分享，把清單網址傳給朋友" },
+  list_copy: { label: "複製別人的清單", hint: "打開朋友分享的清單，按「複製到我的最愛」" },
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 /** 會員看到的徽章：已取得或尚未取得（含目前進度）。 */

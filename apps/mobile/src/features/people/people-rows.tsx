@@ -18,7 +18,7 @@ import { UNCATEGORIZED, type CourseSummary } from "@/api/client";
 
 /**
  * 會員個人頁的列表模組（杜杜龍 2026-12-06）：分享者教材、學習中／已完成課程、播放清單三種列，
- * 一律走「教材列」同一套長相（CompactRow）：右側「加入我的清單」＋「分享」鈕；教材左邊是播放圖示、
+ * 一律走「教材列」同一套長相（CompactRow）：右側「加入我的最愛」＋「分享」鈕；教材左邊是播放圖示、
  * 課程是課程封面、播放清單是用戶自訂封面（沒有就預設圖）。要改個人頁列表的樣子只改這個檔案。
  */
 const ORIGIN = "https://learn.hglobal1985.com";
