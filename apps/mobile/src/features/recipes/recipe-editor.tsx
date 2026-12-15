@@ -18,6 +18,7 @@ import { useApi } from "@/state/session";
 import { AppText } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { useAlbumInk, type AlbumInk } from "@/features/courses/album-ink";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -252,7 +253,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
         <>
           <View style={{ gap: 6 }}>
             {label("食譜名稱", "必填")}
-            <TextInput value={title} onChangeText={(t) => setTitle(t.slice(0, TITLE_MAX))} placeholder="例如：瑪格麗特披薩" placeholderTextColor={ink.muted} accessibilityLabel="食譜名稱" style={field} />
+            <TextInput {...NO_AUTOFILL} value={title} onChangeText={(t) => setTitle(t.slice(0, TITLE_MAX))} placeholder="例如：瑪格麗特披薩" placeholderTextColor={ink.muted} accessibilityLabel="食譜名稱" style={field} />
           </View>
           <View style={{ gap: 6 }}>
             {label("分類")}
@@ -263,7 +264,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
             </ScrollView>
             {newCat !== null ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <TextInput value={newCat} onChangeText={(t) => setNewCat(t.slice(0, CAT_MAX))} placeholder={`新分類名稱（最多 ${CAT_MAX} 字）`} placeholderTextColor={ink.muted} autoFocus accessibilityLabel="新分類名稱" style={[field, { flex: 1 }]} />
+                <TextInput {...NO_AUTOFILL} value={newCat} onChangeText={(t) => setNewCat(t.slice(0, CAT_MAX))} placeholder={`新分類名稱（最多 ${CAT_MAX} 字）`} placeholderTextColor={ink.muted} autoFocus accessibilityLabel="新分類名稱" style={[field, { flex: 1 }]} />
                 <Pressable accessibilityRole="button" onPress={() => void addCategory()} style={{ minHeight: 50, paddingHorizontal: 18, borderRadius: 12, backgroundColor: "#2e7d32", justifyContent: "center" }}>
                   <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>新增</AppText>
                 </Pressable>
@@ -301,7 +302,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
             {yt !== null ? (
               <View style={{ gap: 8, borderRadius: 12, backgroundColor: ink.card, padding: 10 }}>
                 <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted2, fontSize: 14 }}>貼上 YouTube 網址，會插在文字游標的位置（獨立一行）。</AppText>
-                <TextInput value={yt} onChangeText={setYt} placeholder="https://youtu.be/…" placeholderTextColor={ink.muted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="YouTube 網址" style={field} />
+                <TextInput {...NO_AUTOFILL} value={yt} onChangeText={setYt} placeholder="https://youtu.be/…" placeholderTextColor={ink.muted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="YouTube 網址" style={field} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {tool("貼上網址", "clipboard-outline", () => void pasteYt())}
                   <Pressable accessibilityRole="button" onPress={() => addVideo(yt)} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: "#2e7d32", justifyContent: "center" }}>
@@ -310,7 +311,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
                 </View>
               </View>
             ) : null}
-            <TextInput
+            <TextInput {...NO_AUTOFILL}
               value={body}
               onChangeText={(t) => setBody(t.slice(0, BODY_MAX))}
               onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
@@ -390,7 +391,7 @@ function AuthorSheet({ recipeId, current, onClose, onChanged }: { recipeId: stri
   return (
     <RecipeSheet title="更換上傳者" onClose={onClose}>
       <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{`目前上傳者：${current || "（沒有）"}。用本名搜尋會員。`}</AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={ink.muted} accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: ink.field }} />
+      <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={ink.muted} accessibilityLabel="搜尋會員" style={{ borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: "#fff", backgroundColor: ink.field }} />
       {q.trim() && hits === null ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>搜尋中…</AppText> : null}
       {hits && !hits.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (

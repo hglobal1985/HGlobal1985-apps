@@ -12,6 +12,7 @@ import { flashText } from "@/ui/flash-notice";
 import { clearSemanticMemo } from "@/features/courses/use-semantic";
 import { clearPhoneticMemo } from "@/features/courses/use-phonetic";
 import { SynonymsEditor, useSynonymsDraft } from "@/features/search/synonyms-editor";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Def = { key: string; group: string; label: string; desc: string; advice: string; type: "bool" | "number" | "choice"; default: boolean | number | string; min?: number; max?: number; step?: number; unit?: string; choices?: { value: string; label: string }[] };
 type Data = { values: Record<string, boolean | number | string>; params: Def[]; groups: { key: string; title: string; intro: string }[] };
@@ -112,7 +113,7 @@ export default function SearchSettingsScreen() {
           {g.key === "semantic" ? (
             <Fold title="試搜尋（看相似度分數）">
               <AppText variant="callout">輸入一個詞（例如「水機」），列出 AI 認為最接近的前 20 筆。這裡的結果就是 App 實際搜尋的結果：只列已開啟的資料類別、分數含加分、依「顯示順序」排列，標「會顯示」的才會出現在搜尋結果。目前門檻 {fmt(Number(cur.semanticMin), 0.01)}。</AppText>
-              <TextInput value={q} onChangeText={setQ} placeholder="輸入要測試的搜尋詞" placeholderTextColor={c.textMuted} onSubmitEditing={runTest} returnKeyType="search" style={[styles.input, { borderColor: c.border, backgroundColor: c.surface, color: c.text }]} />
+              <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder="輸入要測試的搜尋詞" placeholderTextColor={c.textMuted} onSubmitEditing={runTest} returnKeyType="search" style={[styles.input, { borderColor: c.border, backgroundColor: c.surface, color: c.text }]} />
               <Button label={testing ? "搜尋中…" : "試搜尋"} onPress={runTest} disabled={testing || q.trim().length < 2} />
               {test?.note ? <AppText variant="callout" tone="muted">{test.note}</AppText> : null}
               {test?.rows.map((r, i) => {

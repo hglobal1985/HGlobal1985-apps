@@ -10,6 +10,7 @@ import { AppText, Button, Card, Icon } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { TextInput } from "react-native";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 通知頁「審核」分類：中央的「獎銜、教育中心」新申請（杜杜龍 2026-11-17）。
@@ -216,7 +217,7 @@ function EditApproveSheet({ review, onClose, onPick }: { review: CentralReview; 
       </AppText>
       {review.field_key === "education_system" ? (
         <>
-          <TextInput value={text} onChangeText={setText} placeholder="輸入系統名稱" placeholderTextColor={c.textMuted} style={{ minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, color: c.text, borderColor: c.border, backgroundColor: c.surface, fontSize: 16 }} />
+          <TextInput {...NO_AUTOFILL} value={text} onChangeText={setText} placeholder="輸入系統名稱" placeholderTextColor={c.textMuted} style={{ minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, color: c.text, borderColor: c.border, backgroundColor: c.surface, fontSize: 16 }} />
           <Button label="下一步" onPress={() => text.trim() && onPick(wrap(text.trim()), text.trim())} disabled={!text.trim()} fullWidth />
         </>
       ) : (

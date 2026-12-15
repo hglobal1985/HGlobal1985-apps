@@ -12,6 +12,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type as typo } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen, Section } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Diff = 1 | 2 | 3;
 const DIFF_LABEL: Record<Diff, string> = { 1: "簡單", 2: "普通", 3: "困難" };
@@ -301,7 +302,7 @@ export default function AdminAchievementsScreen() {
                     {[-10, -1].map((d) => (
                       <Step key={d} label={`${d}`} disabled={(Number(form.threshold) || 1) + d < 1} onPress={() => patch({ threshold: String(Math.max(1, (Number(form.threshold) || 1) + d)) })} />
                     ))}
-                    <TextInput value={form.threshold} onChangeText={(v) => patch({ threshold: v.replace(/\D/g, "").slice(0, 6) })} keyboardType="number-pad" accessibilityLabel="達成數量" style={[styles.numInput, typo.title, { color: c.text, borderColor: c.accent, backgroundColor: c.surface }]} />
+                    <TextInput {...NO_AUTOFILL} value={form.threshold} onChangeText={(v) => patch({ threshold: v.replace(/\D/g, "").slice(0, 6) })} keyboardType="number-pad" accessibilityLabel="達成數量" style={[styles.numInput, typo.title, { color: c.text, borderColor: c.accent, backgroundColor: c.surface }]} />
                     {[1, 10].map((d) => (
                       <Step key={d} label={`+${d}`} disabled={false} onPress={() => patch({ threshold: String(Math.min(100000, (Number(form.threshold) || 1) + d)) })} />
                     ))}
@@ -414,7 +415,7 @@ function TargetSearch({ kind, noun, value, onPick }: { kind: "lesson" | "course"
           </AppText>
         </View>
       ) : null}
-      <TextInput value={q} onChangeText={setQ} placeholder={`輸入${noun}的關鍵字`} placeholderTextColor={c.textMuted} accessibilityLabel={`搜尋${noun}`} style={[styles.search, typo.body, { color: c.text, borderColor: c.accent, backgroundColor: c.surface }]} />
+      <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder={`輸入${noun}的關鍵字`} placeholderTextColor={c.textMuted} accessibilityLabel={`搜尋${noun}`} style={[styles.search, typo.body, { color: c.text, borderColor: c.accent, backgroundColor: c.surface }]} />
       {loading && !rows ? <AppText variant="caption" tone="muted">搜尋中…</AppText> : null}
       {rows && !rows.length ? <AppText variant="caption" tone="muted">找不到符合的{noun}，換個關鍵字試試。</AppText> : null}
       {(rows ?? []).map((r) => (

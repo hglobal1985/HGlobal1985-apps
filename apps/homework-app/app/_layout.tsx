@@ -15,6 +15,7 @@ import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
 import { BottomBar } from "@/ui/bottom-bar";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
+import { installNoAutofill } from "@/lib/no-autofill";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
 import { installSound } from "@/lib/sound";
 import { UpdatePrompt } from "@/lib/update-prompt";
@@ -35,6 +36,7 @@ installErrorReporting(); // 共用：前台錯誤自動回報（lib/error-report
 export default function Root() {
   // 共用的全站行為（與行動大學相同）：禁止雙指縮放頁面、底部安全區、下拉重新整理、固定捲軸位置。
   useEffect(() => installNoPageZoom(), []);
+  useEffect(() => installNoAutofill(), []); // 鍵盤上方不跳密碼／信用卡／地址自動填入（杜杜龍 2026-12-15）
   useEffect(() => installBottomGap(), []);
   useEffect(() => installBrowserNavLock(), []);
   useEffect(() => installNoPullRefresh(), []); // 網頁禁止下拉重新整理（杜杜龍 2026-12-02）

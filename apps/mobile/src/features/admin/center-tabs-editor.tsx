@@ -7,6 +7,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Check, Icon } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 中心卡分類標籤（杜杜龍 2026-12-09，只有超級管理員）：全部中心卡共用的「課表／EDM／重播／附件／相簿」——
@@ -54,7 +55,7 @@ export function CenterTabsEditor() {
       {tabs.map((t, i) => (
         <View key={t.key} style={[styles.row, { borderColor: c.border, backgroundColor: t.hidden ? c.surfaceMuted : c.surface }]}>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-            <TextInput
+            <TextInput {...NO_AUTOFILL}
               value={t.label}
               onChangeText={(v) => set(i, { label: v.slice(0, 8) })}
               placeholder={CENTER_TAB_DEFAULT_LABEL[t.key]}

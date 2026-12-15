@@ -5,6 +5,7 @@ import { FieldBox, MemberEditSheet, type MemberKey, type MemberVals } from "@/fe
 import { useTheme } from "@/theme/theme";
 import { type } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** personId＝中央「非會員人名簿」上的編號（還沒進人名簿＝null）；aliases＝其他寫法。 */
 export type SharerDefaultsDetail = { name: string; vals: MemberVals & { nonAmway: boolean }; rankOptions: { value: string; label: string }[]; personId?: string | null; displayName?: string | null; aliases?: string[] };
@@ -75,7 +76,7 @@ function AliasesBox({ value, onChange, bad }: { value: string; onChange: (v: str
   const lines = Math.min(6, Math.max(2, value.split("\n").length + 1));
   return (
     <FieldBox label="其他寫法（一行一個：簡稱、英文名、常見錯字）" bad={bad} height={26 + lines * 22} column>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         multiline
         value={value}
         onChangeText={onChange}

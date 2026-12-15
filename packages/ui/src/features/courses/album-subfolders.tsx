@@ -13,6 +13,7 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { Sheet, SheetBrowserBack } from "./album-admin";
 import { useAlbumInk } from "./album-ink";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -141,7 +142,7 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
     };
     body = (
       <>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={name}
           onChangeText={(t) => (setName(t), setErr(""))}
           maxLength={FOLDER_NAME_MAX}

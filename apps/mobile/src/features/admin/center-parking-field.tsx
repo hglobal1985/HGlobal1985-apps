@@ -7,6 +7,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 停車資訊多筆（存成換行分隔；每筆「名稱｜網址」，網址可省略）。 */
 export const parkingLines = (s?: string | null) => (s ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
@@ -106,7 +107,7 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
       </AppText>
       {rows.map((v, i) => (
         <View key={i} style={[styles.item, { borderColor: c.border }]}>
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={v.name}
             onChangeText={(t) => setRows((r) => r.map((x, j) => (j === i ? { ...x, name: t.slice(0, 60) } : x)))}
             placeholder={fetching[i] ? "正在抓取網址的名稱…" : "名稱，例如：嘉豐公有停車場（步行 3 分）"}

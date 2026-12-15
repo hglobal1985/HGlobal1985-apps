@@ -11,6 +11,7 @@ import { AppText, Button, NoticeBox } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import type { BroadcastItem } from "./use-broadcasts";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Items = BroadcastItem[];
 
@@ -133,7 +134,7 @@ export function BroadcastList({ items, onChanged }: { items: Items; onChanged?: 
           </AppText>
           {editId === x.id ? (
             <>
-              <TextInput value={text} onChangeText={setText} multiline maxLength={300} accessibilityLabel="公告內容" placeholderTextColor={c.textMuted} style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+              <TextInput {...NO_AUTOFILL} value={text} onChangeText={setText} multiline maxLength={300} accessibilityLabel="公告內容" placeholderTextColor={c.textMuted} style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
               <View style={styles.btns}>
                 <Button variant="cancel" label="取消" disabled={busy} onPress={() => setEditId(null)} />
                 <Button label="儲存" loading={busy} disabled={busy || !text.trim()} onPress={() => void save(x.id)} />

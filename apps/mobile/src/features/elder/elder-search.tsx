@@ -32,6 +32,7 @@ import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { useVoice } from "./use-voice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 「繼續上課」：最近學過、還沒學完的課（都學完就拿最近學的那一門）。 */
 function lastCourse(courses: CourseSummary[]): CourseSummary | null {
@@ -117,7 +118,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
     <View style={{ gap: space.md }}>
       <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surface }]}>
         <Ionicons name="search" size={24} color={c.textMuted} />
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           ref={input as never}
           value={q}
           onChangeText={(t) => (setQ(t), setHeard(null))}

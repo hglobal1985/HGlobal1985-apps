@@ -14,6 +14,7 @@ import { flashText } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
 import { bumpMark, useMark, type ListRef } from "./store";
 import { afterSheetClose } from "@/lib/sheet-back";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 export type OwnList = { id: string; title: string; slug: string; clicks: number; people: number; count: number; url: string; coverItemId: string | null; coverUrl: string | null; coverMode: "item" | "text"; coverBgUrl: string | null; coverText?: string | null; coverColor?: string | null; has?: boolean };
 export type Quota = { base: number; total: number; used: number; unlocks: { achievementId: string; name: string; extra: number; earned: boolean; description: string; type: string; threshold: number; feature: string | null }[] };
@@ -195,7 +196,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
             ))}
             {creating && !full ? (
               <View style={[styles.newBox, { borderTopColor: c.border }]}>
-                <TextInput value={name} onChangeText={setName} placeholder="清單名稱，例如：新夥伴必看" placeholderTextColor={c.textMuted} maxLength={30} autoFocus returnKeyType="done" onSubmitEditing={() => void create()} style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
+                <TextInput {...NO_AUTOFILL} value={name} onChangeText={setName} placeholder="清單名稱，例如：新夥伴必看" placeholderTextColor={c.textMuted} maxLength={30} autoFocus returnKeyType="done" onSubmitEditing={() => void create()} style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
                 <View style={{ flexDirection: "row", gap: space.sm }}>
                   <View style={{ flex: 1 }}>
                     <Button variant="cancel" label="取消" onPress={() => setCreating(false)} fullWidth />

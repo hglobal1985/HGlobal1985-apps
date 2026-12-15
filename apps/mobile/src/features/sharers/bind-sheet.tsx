@@ -9,6 +9,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 export type MemberHit = { sub: string; name: string; legalName: string; avatar: string | null; center: string };
 
@@ -57,7 +58,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
       <AppText variant="callout" tone="muted">
         用本名搜尋會員。確認本名與中心再點選，避免同名同姓綁錯人。
       </AppText>
-      <TextInput value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
+      <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} autoFocus placeholder="輸入本名" placeholderTextColor={c.textMuted} accessibilityLabel="搜尋會員" style={[styles.input, { borderColor: c.accent, color: c.text, backgroundColor: c.surface }]} />
       {q.trim() && hits === null ? <AppText tone="muted">搜尋中…</AppText> : null}
       {hits && !hits.length ? <AppText tone="muted">找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (

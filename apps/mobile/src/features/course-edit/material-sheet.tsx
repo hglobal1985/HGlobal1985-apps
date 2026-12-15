@@ -23,6 +23,7 @@ import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
 import { commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 「其他教材」的新增與編輯面板（杜杜龍 2026-11-16 改版）：只有三個東西——
@@ -376,7 +377,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       <FormBlock collapsible defaultOpen={!lesson} title={lesson ? "外部連結" : "或貼上外部連結"}>
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={url}
             onChangeText={setUrl}
             placeholder="https://…"

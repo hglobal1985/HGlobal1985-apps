@@ -8,6 +8,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { Tool } from "./center-parking-field";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 教育中心地址（編輯中心頁，與 EDM 同一個面板）：顯示在課表卡與中心頁；留空儲存＝清除。
@@ -64,7 +65,7 @@ export function CenterAddressField({ center, current, currentUrl = "", onSaved }
   return (
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">中心地址</AppText>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={draft}
         onChangeText={(v) => setDraft(v.slice(0, 120))}
         placeholder={fetching ? "正在抓取網址的名稱…" : "例如：台北市中山區某某路 1 號 3 樓（可貼地圖網址自動帶入）"}

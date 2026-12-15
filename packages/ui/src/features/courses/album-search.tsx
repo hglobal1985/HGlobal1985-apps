@@ -9,6 +9,7 @@ import { radius, space, type } from "@/theme/tokens";
 import { AppText, ELDER_FIELD } from "@/ui";
 import { CoverAlbum } from "./album";
 import { useSearchSettings } from "@/features/courses/use-search-settings";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 相簿搜尋【共用模組】（杜杜龍 2026-11-25 永久指示：相簿與中心 EDM 的搜尋一律用這一份，不可另做）：
@@ -78,7 +79,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
         </View>
       )}
       <View style={[{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: dark ? 48 : elder ? ELDER_FIELD.height() : 44, borderWidth: dark ? 0 : elder ? ELDER_FIELD.borderWidth : 1, borderColor: elder ? c.accent : c.border, borderRadius: dark ? 24 : elder ? ELDER_FIELD.radius : radius.md, paddingLeft: space.md, paddingRight: dark ? 6 : space.md, backgroundColor: dark ? ink.card : c.surface }, dark && ink.themed ? { borderWidth: 1, borderColor: c.border } : null]}>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={q}
           onChangeText={setQ}
           placeholder={placeholder ?? "搜尋照片裡的場景、文字、物品"}

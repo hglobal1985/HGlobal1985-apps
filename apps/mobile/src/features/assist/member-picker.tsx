@@ -6,6 +6,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, EmptyState, Icon, LoadingLadybug, NoticeBox } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 export type PickedPerson = { memberId: string; name: string; legalName?: string; avatarUrl?: string | null; center?: string };
 
@@ -35,7 +36,7 @@ export function MemberPicker({ title, onClose, onPick }: { title: string; onClos
       <AppText variant="headline">{title}</AppText>
       <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
         <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
+        <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
       </View>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {loading ? <LoadingLadybug /> : null}
