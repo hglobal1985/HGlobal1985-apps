@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：圖片與相簿：封面、相簿、縮圖、短網址、圖片資訊（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { reserveThumb, thumbUsage } from "../thumb-quota.ts";
+import { readStoredThumb, saveStoredThumb, thumbStoreKey, transformableInput } from "../thumb-store.ts";
 import { renameForType, shrinkImage } from "../image-store.ts";
 import { HQ_SLUG, RESERVED_SLUGS, SLUG_RE, urlNameVariants } from "../short-links.ts";
 import { type ListUrlItem, THUMB_WIDE_WIDTHS, THUMB_AVATAR_WIDTH } from "../contract.ts";
@@ -17,6 +18,13 @@ import { listMuxAssets, MuxApiError } from "../mux.ts";
 import { MATERIAL_LIKE_SQL, assertCentralCenters, audit, backfillCourseUrls, fail, iso, keywordKind, keywordText, listShortLinks, pubUrl, randomId, readJson, requireMember, requireSuperAdmin, rightsOf, slugTarget, text, thumbFormat, thumbSig, thumbOutput, thumbTransform, avatarTransform } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { mediaAlbumRoutes } from "./media-albums.ts";
+
+/** 這個寬度有沒有開放縮圖；有的話回傳現成縮圖在雲端儲存的位置（杜杜龍 2026-12-15 縮圖優化）。 */
+async function storedThumbKey(ctx: Parameters<Handler>[0], key: string, v: string, w: number): Promise<string | null> {
+  const t = (await loadConfig(ctx.db)).app.thumb;
+  if (!t.widths.includes(w) && !THUMB_WIDE_WIDTHS.includes(w) && w !== THUMB_AVATAR_WIDTH) return null;
+  return thumbStoreKey(key, v, w, thumbSig(t), thumbFormat(t.format));
+}
 
 export const mediaRoutes: [string, RegExp, Handler][] = [
   [
@@ -398,7 +406,8 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (!ctx.env.IMAGES) return null;
         const t = (await loadConfig(ctx.db)).app.thumb;
         if (!t.widths.includes(wq) && !THUMB_WIDE_WIDTHS.includes(wq) && wq !== THUMB_AVATAR_WIDTH) return null;
-        return new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
+        // __thumb2：2026-12-15 前 AVIF 不能縮時，原圖被放進同一個快取位置；換新位置讓舊的原圖快取失效。
+        return new Request(`${ctx.url.origin}/__thumb2/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
       };
       if (edgeCache) {
         try {
@@ -407,6 +416,24 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
           if (hit) return new Response(hit.body, hit); // 複製成可修改的回應（快取取出的標頭是唯讀的）
         } catch (e) {
           console.log("pub_cache_failed", e instanceof Error ? e.message : String(e));
+        }
+      }
+      // 現成的縮圖（杜杜龍 2026-12-15 縮圖優化）：每張縮圖第一次做好就存進雲端儲存，之後任何機房、任何人都直接讀這個小檔，
+      // 不用再查資料庫、讀原圖、重新縮（存進去之前已確認過資料庫仍在使用）。
+      const stored = wq && !og && ctx.env.IMAGES ? await storedThumbKey(ctx, key, vq, wq) : null;
+      if (stored) {
+        const hit = await readStoredThumb(ctx.env, stored);
+        if (hit) {
+          const res = new Response(hit.body, { headers: { "content-type": hit.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "x-thumb": "stored" } });
+          if (edgeCache) {
+            const ck = await cacheReq().catch(() => null);
+            if (ck) {
+              const put = edgeCache.put(ck, res.clone()).catch(() => undefined);
+              if (ctx.defer) ctx.defer(put);
+              else await put;
+            }
+          }
+          return res;
         }
       }
       const used = (await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM series_art WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM center_art WHERE edm_key = ? OR cover_key = ? UNION SELECT 1 FROM lessons WHERE cover_key = ? OR poster_key = ? OR photo_key = ? OR frame_key = ? UNION SELECT 1 FROM brand_logos WHERE logo_key = ? OR bg_key = ?").bind(key, key, key, key, key, key, key, key, key, key, key, key).first()) ?? (key.startsWith("lesson/sharer/") ? await ctx.db.prepare("SELECT 1 AS ok FROM sharer_photos WHERE photo_key = ? OR cover_key = ?").bind(key, key).first() /* 分享者人物照（2026-12-07）；D1 一個查詢最多 5 段 UNION，不能再接在上面 */ : key.startsWith("schedule/") ? await ctx.db.prepare("SELECT 1 AS ok FROM center_schedules WHERE image_key = ?").bind(key).first() : key.startsWith("album/") ? await ctx.db.prepare("SELECT 1 AS ok FROM cover_media WHERE r2_key = ? OR poster_key = ?").bind(key, key).first() : key.startsWith("listbg/") ? await ctx.db.prepare("SELECT 1 AS ok FROM list_cover_bgs WHERE image_key = ?").bind(key).first() : key.startsWith("listcover/") ? await ctx.db.prepare("SELECT 1 AS ok FROM my_lists WHERE cover_key = ?").bind(key).first() : null) ?? (await ctx.db.prepare("SELECT 1 AS ok FROM cover_media WHERE r2_key = ? OR poster_key = ?").bind(key, key).first()); // D1 一個查詢最多串 5 個 UNION，課表另外查
@@ -420,7 +447,9 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       if (og) {
         if (!/^image\/(jpeg|png)$/.test(type) && ctx.env.IMAGES) {
           try {
-            const src = await ctx.env.IMAGES.input(obj.body).transform({ width: 1200, fit: "scale-down" }).output({ format: "image/jpeg", quality: 85 });
+            const input = await transformableInput(await new Response(obj.body).arrayBuffer(), 1200); // AVIF 也能轉（杜杜龍 2026-12-15）
+            if (!input) throw new Error("unsupported_image");
+            const src = await ctx.env.IMAGES.input(input.body).transform({ width: 1200, fit: "scale-down" }).output({ format: "image/jpeg", quality: 85 });
             const body = await src.response().arrayBuffer();
             const done = new Response(body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
             if (edgeCache) await edgeCache.put(new Request(`${ctx.url.origin}/__og/${encodeURIComponent(key)}?v=${vq}`), done.clone()).catch(() => undefined);
@@ -434,7 +463,8 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (edgeCache) await edgeCache.put(new Request(`${ctx.url.origin}/__og/${encodeURIComponent(key)}?v=${vq}`), plain.clone()).catch(() => undefined);
         return plain;
       }
-      if (ctx.env.IMAGES && w && /^image\/(jpeg|png|webp)$/.test(type)) {
+      // 看檔案內容判斷真正格式（有些 .avif 其實是 WebP）；真的 AVIF 先在伺服器解開（thumb-store.ts）。GIF 動畫不縮（會變成靜態圖）。
+      if (ctx.env.IMAGES && w && /^image\/(jpeg|png|webp|avif)$/.test(type) && obj.size <= 12 * 1024 * 1024) {
        try {
         const t = (await loadConfig(ctx.db)).app.thumb;
         if (t.widths.includes(w) || THUMB_WIDE_WIDTHS.includes(w) || w === THUMB_AVATAR_WIDTH) {
@@ -443,7 +473,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
           let cacheKey: Request | null = null;
           let cache: Cache | null = null;
           try {
-            cacheKey = new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${ctx.url.searchParams.get("v") ?? ""}&w=${w}&s=${thumbSig(t)}&f=${fmt}`);
+            cacheKey = new Request(`${ctx.url.origin}/__thumb2/${encodeURIComponent(key)}?v=${ctx.url.searchParams.get("v") ?? ""}&w=${w}&s=${thumbSig(t)}&f=${fmt}`);
             cache = (caches as unknown as { default: Cache }).default;
             const hit = await cache.match(cacheKey);
             // 快取取出的回應標頭是唯讀的，後面統一加標頭（cors、server-timing）會丟出例外＝1101、圖片空白；複製成可修改的回應再回傳。
@@ -457,10 +487,16 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
             return new Response(obj.body, { headers: { "content-type": type, "cache-control": "public, max-age=600", "x-content-type-options": "nosniff", "x-thumb": "quota" } });
           }
           try {
-            const src = await ctx.env.IMAGES.input(obj.body).transform(w === THUMB_AVATAR_WIDTH ? avatarTransform(t, w) : thumbTransform(t, w)).output({ format: `image/${fmt}`, ...thumbOutput(t) });
+            const input = await transformableInput(await new Response(obj.body).arrayBuffer(), w);
+            if (!input) throw new Error("unsupported_image");
+            const src = await ctx.env.IMAGES.input(input.body).transform(w === THUMB_AVATAR_WIDTH ? avatarTransform(t, w) : thumbTransform(t, w)).output({ format: `image/${fmt}`, ...thumbOutput(t) });
             const body = await src.response().arrayBuffer();
-            const done = new Response(body, { headers: { "content-type": `image/${fmt}`, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "x-thumb": `w=${w},f=${fmt},kb=${Math.round(body.byteLength / 1024)}` } });
+            const done = new Response(body, { headers: { "content-type": `image/${fmt}`, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "x-thumb": `w=${w},f=${fmt},kb=${Math.round(body.byteLength / 1024)},from=${input.real}` } });
             if (cache && cacheKey) await cache.put(cacheKey, done.clone()).catch(() => undefined);
+            // 存一份到雲端儲存，之後其他機房第一次來的人也直接拿現成的。
+            const saved = saveStoredThumb(ctx.env, thumbStoreKey(key, vq, w, thumbSig(t), fmt), body, `image/${fmt}`);
+            if (ctx.defer) ctx.defer(saved);
+            else await saved;
             return done;
           } catch (e) {
             const message = String((e as Error).message ?? e).slice(0, 300);

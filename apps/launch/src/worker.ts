@@ -93,6 +93,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/base.ts").then((m) => m.refreshProfileNames(env)).catch((e) => console.error("profile names", e instanceof Error ? e.message : "error")); // 本站記的會員名稱＝會員中心的本名，每天核對一次（杜杜龍 2026-12-12 全站只用本名）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.cleanLineInbox(env.DB))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）
+        await import("./core/locker.ts").then((m) => m.backfillLockerThumbs(env)).catch((e) => console.error("locker thumbs", e instanceof Error ? e.message : "error")); // Line儲存櫃舊照片補做小縮圖（杜杜龍 2026-12-15 儲存櫃讀取太慢；補完就沒有工作）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
         await processFirstSyncs(env).catch((e) => console.error("first syncs", e instanceof Error ? e.message : "error"));
         await import("./schedule-reminders.ts").then((m) => m.scheduleReminders(env)).catch((e) => console.error("schedule reminders", e instanceof Error ? e.message : "error")); // 課表上傳提醒（杜杜龍 2026-12-08）

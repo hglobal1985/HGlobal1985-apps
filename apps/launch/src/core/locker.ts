@@ -15,6 +15,7 @@ import { cleanSlug, customAlbumPath } from "./album-paths.ts";
 import { loadConfig } from "../ui-config.ts";
 import { quotaFor } from "./locker-quota.ts";
 import { teamRelated } from "../central-team.ts";
+import { realImageType, transformableInput } from "../thumb-store.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
@@ -318,6 +319,8 @@ async function processImage(env: Env, data: ArrayBuffer, mime: string, cfg: { fo
   const same = { data, mime, width: 0, height: 0, thumb: null as ArrayBuffer | null };
   const img = env.IMAGES;
   if (!img?.info) return same;
+  // 網頁上傳的照片在瀏覽器已經壓成 AVIF（轉檔服務非企業方案不吃 AVIF）：主檔照原樣存，縮圖改由伺服器自己解開再縮（杜杜龍 2026-12-15 儲存櫃讀取太慢）。
+  if (realImageType(new Uint8Array(data, 0, Math.min(32, data.byteLength))) === "avif") return { ...same, thumb: await lockerThumbOf(env, data).catch(() => null) };
   try {
     const info = await img.info(new Response(data).body!);
     const w = info.width ?? 0;
@@ -331,6 +334,43 @@ async function processImage(env: Env, data: ArrayBuffer, mime: string, cfg: { fo
     console.log("locker_image_failed", e instanceof Error ? e.message : String(e));
     return same;
   }
+}
+
+/** 儲存櫃照片的小縮圖（長邊 480、JPEG）；AVIF 也可以（先在伺服器解開）。做不出來回 null。 */
+export async function lockerThumbOf(env: Env, data: ArrayBuffer): Promise<ArrayBuffer | null> {
+  const img = env.IMAGES;
+  if (!img) return null;
+  const input = await transformableInput(data, 480);
+  if (!input) return null;
+  const out = await (await img.input(input.body).transform({ width: 480, height: 480, fit: "scale-down", background: "#ffffff" }).output({ format: "image/jpeg", quality: 72 })).response().arrayBuffer();
+  return out.byteLength ? out : null;
+}
+
+/**
+ * 補做舊照片的縮圖（排程每 10 分鐘一批；杜杜龍 2026-12-15 進 Line儲存櫃比其他相簿慢很多：
+ * 網頁上傳的 AVIF 照片原本做不出縮圖，相簿每位會員的封面都要下載 4 張原圖）。做不出來的記成「用原圖」，不會一直重試。
+ */
+export async function backfillLockerThumbs(env: Env, limit = 25): Promise<number> {
+  const bucket = env.MEDIA;
+  if (!bucket || !env.IMAGES) return 0;
+  const { results } = await env.DB.prepare("SELECT id, r2_key FROM locker_items WHERE kind = 'image' AND thumb_key IS NULL AND r2_key IS NOT NULL ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string; r2_key: string }>();
+  let done = 0;
+  for (const r of results) {
+    let thumbKey = r.r2_key;
+    try {
+      const obj = await bucket.get(r.r2_key);
+      const thumb = obj && obj.size <= 12 * 1024 * 1024 ? await lockerThumbOf(env, await new Response(obj.body).arrayBuffer()) : null;
+      if (thumb) {
+        thumbKey = `${r.r2_key.replace(/\.[^./]+$/, "")}.t.jpg`;
+        await bucket.put(thumbKey, thumb, { httpMetadata: { contentType: "image/jpeg" } });
+        done++;
+      }
+    } catch (e) {
+      console.log("locker_thumb_failed", r.id, e instanceof Error ? e.message : String(e));
+    }
+    await env.DB.prepare("UPDATE locker_items SET thumb_key = ? WHERE id = ? AND thumb_key IS NULL").bind(thumbKey, r.id).run();
+  }
+  return done;
 }
 
 export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
