@@ -13,13 +13,13 @@ import { useElderOn } from "@/lib/elder-mode";
 
 /** 可以依模式開關的功能。 */
 export type FeatureKey =
-  /** 加入我的清單（課程頁上方、清單列）。 */
+  /** 加入我的最愛（課程頁上方、清單列）。 */
   | "addToList"
   /** 課程頁留言板。 */
   | "comments"
   /** 學習成就（學習中頁上方的小樹苗徽章列）。 */
   | "achievements"
-  /** 設定頁的「我的清單」入口。 */
+  /** 設定頁的「我的最愛」入口。 */
   | "myLists"
   /** 設定頁的「管理」區。 */
   | "manageSection"

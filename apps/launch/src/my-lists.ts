@@ -1,5 +1,5 @@
 /**
- * 「加入我的清單」（杜杜龍 2026-11-21）：會員自己建立的清單；課程卡、單一教材、系列卡、中心卡都能加入，同一個內容可加進多份清單。
+ * 「加入我的最愛」（杜杜龍 2026-11-21）：會員自己建立的清單；課程卡、單一教材、系列卡、中心卡都能加入，同一個內容可加進多份清單。
  * 分享網址＝/會員編號/自訂名稱；點擊次數與人數用瀏覽器自己產生的匿名代碼計算（不記身分）。
  * 清單數量上限＝基本數量＋完成指定學習成就解鎖的數量（設定頁「清單解鎖設定」）。這裡只放資料庫與規則，路由在 api.ts。
  */
@@ -63,7 +63,7 @@ export type OwnList = { id: string; title: string; slug: string; clicks: number;
 const urlOf = (l: { number: string; slug: string }) => `/${l.number}/${l.slug}`;
 const pub = (key: string | null, v: number | null) => (key ? `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v ?? 0}` : null);
 
-/** 我的清單（可帶「這個內容有沒有在裡面」）。封面＝自選的項目，沒選就用第一個有封面的項目。 */
+/** 我的最愛（可帶「這個內容有沒有在裡面」）。封面＝自選的項目，沒選就用第一個有封面的項目。 */
 export async function ownLists(db: D1Database, sub: string, item?: { kind: ListItemKind; ref: string }): Promise<OwnList[]> {
   const [{ results }, bgs] = await Promise.all([db
     .prepare(

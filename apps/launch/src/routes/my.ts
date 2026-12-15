@@ -1,5 +1,5 @@
 import { rememberHglobalSystems, rememberMemberAmway } from "../core/sharers.ts";
-/** 行動大學 API 路由：我的：會員資料、我的清單、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+/** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
@@ -51,7 +51,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_quick) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_quick = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, JSON.stringify(keys)).run();
     return { keys };
   }],
-  // ----- 加入我的清單 -----
+  // ----- 加入我的最愛 -----
   ["GET", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);
     // 更新清單上的擁有者名字頭像、讀清單、讀可建數量：三件事同時做（杜杜龍 2026-12-13 優化讀取速度：原本一件接一件要 5 趟）。
@@ -69,7 +69,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     const it = b.kind && b.ref ? readItem(b) : undefined;
     return { id, lists: await ownLists(ctx.db, s.sub, it), quota: await listQuota(ctx, s.sub) };
   })],
-  // 每個內容在我的幾份清單裡（全站所有「加入我的清單」按鈕共用一次查詢）。
+  // 每個內容在我的幾份清單裡（全站所有「加入我的最愛」按鈕共用一次查詢）。
   ["GET", /^\/my-lists\/marks$/, async (ctx) => {
     const s = requireMember(ctx);
     const { results } = await ctx.db.prepare("SELECT i.kind, i.ref, COUNT(*) AS n FROM my_list_items i JOIN my_lists l ON l.id = i.list_id WHERE l.owner_sub = ? GROUP BY i.kind, i.ref").bind(s.sub).all<{ kind: string; ref: string; n: number }>();

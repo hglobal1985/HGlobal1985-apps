@@ -139,7 +139,7 @@ export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Pr
 }
 /**
  * 誰看得到單一檔案（杜杜龍 2026-12-12；檔案頁與檔案留言板共用）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
- * 這個檔案被放進任何一份「我的清單」（清單裡的資料一律公開給拿到連結的人，訪客也看得到）；
+ * 這個檔案被放進任何一份「我的最愛」（清單裡的資料一律公開給拿到連結的人，訪客也看得到）；
  * 完全公開（訪客也能看）：這個檔案或它所在的資料夾設成 2。看不到就擋下（403）。full＝能進整個儲存櫃。
  */
 export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "public">, linkToken = ""): Promise<{ access: Access; full: boolean }> {

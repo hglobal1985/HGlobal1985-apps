@@ -27,7 +27,7 @@ type Stats = { clicks: number; people: number; bySource: Record<string, number>;
 type Detail = { id: string; title: string; subtitle: string; showCard: boolean; slug: string; url: string; coverItemId: string | null; coverMode: ListCoverMode; coverUrl: string | null; coverBgUrl: string | null; coverBgId: string | null; coverColor: string | null; coverText: string | null; coverTextRaw: string; itemCoverUrl: string | null; coverBgChoiceUrl: string | null; clicks: number; items: ListItem[]; stats: Stats };
 
 /**
- * 我的清單內頁（杜杜龍 2026-12-09 改版：主人看到的＝分享出去訪客看到的）：
+ * 我的最愛內頁（杜杜龍 2026-12-09 改版：主人看到的＝分享出去訪客看到的）：
  * 頁面本體和公開清單頁共用 `ListPageBody`（個人資訊卡、封面、標題＋副標題、內容列）；分享／邀請／QR Code 用上方工具列的「邀請」（PageHeader）。
  * 上方工具列「編輯」進入編輯模式：最上面多一條編輯工具（勾選是否顯示個人資訊卡、更換封面、成效、網址與刪除），標題與副標題點一下原地修改，內容列右邊出現「⋯」。
  * 舊的「內容｜成效｜設定」三個分頁與頁面裡的「分享／複製網址」鈕已移除。
@@ -58,7 +58,7 @@ export default function MyListScreen() {
     try {
       const r = await api<Detail>("PATCH", `/my-lists/${d.id}`, body);
       setD((x) => (x ? { ...x, ...r } : x));
-      clearApiCache(); // 清單列表（我 › 我的清單）的縮圖、名稱要跟著同步
+      clearApiCache(); // 清單列表（我 › 我的最愛）的縮圖、名稱要跟著同步
       flashText(ok);
       return true;
     } catch (e) {

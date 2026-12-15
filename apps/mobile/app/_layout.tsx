@@ -108,7 +108,7 @@ function AppStack() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "寰宇行動大學" }} />
             <Stack.Screen name="course/[id]" options={{ title: "課程介紹" }} />
             <Stack.Screen name="review-invite/[token]" options={{ title: "審核人員邀請" }} />
-            <Stack.Screen name="my-lists" options={{ title: "我的清單" }} />
+            <Stack.Screen name="my-lists" options={{ title: "我的最愛" }} />
             <Stack.Screen name="my-list/[id]" options={{ title: "清單設定" }} />
             <Stack.Screen name="admin/list-unlocks" options={{ title: "清單解鎖設定" }} />
             <Stack.Screen name="[slug]" options={{ title: "課程" }} />

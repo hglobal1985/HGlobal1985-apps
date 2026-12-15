@@ -21,7 +21,7 @@ import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/membe
  */
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
-/** beforeOpen＝打開面板前先做的檢查（例如我的清單第一次分享要先填會員編號）；回 false 就不打開。 */
+/** beforeOpen＝打開面板前先做的檢查（例如我的最愛第一次分享要先填會員編號）；回 false 就不打開。 */
 export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen }: { title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
@@ -53,7 +53,7 @@ export function LinkInvite({ kind, value, title, fallback }: { kind: "center" | 
 }
 
 /**
- * QR Code 示意圖示（杜杜龍 2026-11-21：邀請鈕不再用「＋」，避免和「加入我的清單」混淆）：
+ * QR Code 示意圖示（杜杜龍 2026-11-21：邀請鈕不再用「＋」，避免和「加入我的最愛」混淆）：
  * 三個角落的定位方塊加幾顆小點，只是示意、不是真的 QR Code。
  */
 export function QrGlyph({ size = 22, color }: { size?: number; color: string }) {

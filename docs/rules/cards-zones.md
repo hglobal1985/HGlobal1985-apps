@@ -91,11 +91,11 @@
   ①**資料**：migration 0149 `recipe_categories`（預設西式、中式、湯品、點心、飲品）＋`recipes`（status：draft 編輯中／pending 待審核／published）；**照片沿用相簿 `cover_media`（owner_kind=`course`、owner_key=`rcp:食譜編號`）**，所以上傳、壓縮、排序、刪除、AI 辨識都是同一套，不另建圖片表。後端邏輯 `apps/launch/src/recipes.ts`，路由在 `api.ts`（`/recipes`、`/recipes/:id`、`/recipes/:id/approve`、`/recipes/categories`）；`requireCoverOwnerBase`／`requireCoverRowOwnerBase` 遇到 `rcp:` 開頭的鍵改查食譜權限。
   ②**權限**：所有登入會員都能投稿（進「待審核」，列表只有投稿者自己與管理者看得到，投稿者在草稿與待審核時可改、可刪）；**管理者**＝超級管理員、總部管理員、相簿齒輪 `group:recipe`（「食譜」）上傳獎銜達標者：直接發佈、核准投稿、修改任何食譜、**新增與改名分類**；刪除分類只有超級管理員（裡面食譜變未分類）。核准後只有管理者能改。
   ③**新增流程**：按「＋新增食譜」先建一筆草稿（照片要有地方放），按「儲存」才送出；取消、放棄會刪掉草稿，超過 2 天沒存的草稿由 `purgeStaleDrafts` 順手清掉。編輯面板有「一鍵貼上整篇」（名稱與文字都空時，第一行自動當名稱）、「插入影片連結」（插在游標處、獨立一行）；有改動就離開（取消、上一頁、返回手勢）會問「儲存／放棄修改／繼續編輯」。**照片上傳只有網頁版**（沿用 `AlbumUploadButton`），App 版可寫文字。
-  ④**畫面**：`features/recipes/`（`recipe-zone.tsx` 列表＋單道食譜＋分類管理、`recipe-editor.tsx`、`recipe-body.tsx`）；入口是 `LightboxLibrary` 相簿首頁永遠顯示的「食譜」類別卡與側邊欄「食譜」（不是照片資料夾，不在 `/albums` 的 groups 裡）。搜尋同時找名稱與整篇文字（`GET /recipes?q=`）。後續補上的（同日）：單道食譜有獨立網址 `/recipe/食譜編號`（`app/recipe/[id].tsx`，與相簿裡同一個 `RecipeDetailView`，分享文字會附這個連結）；「加入我的清單」可放食譜（`my_list_items.kind` 多 `recipe`，migration 0150 重建資料表；`ListKind`、`itemHref`、`resolveItems` 都有食譜，只有已發佈的才有加入鈕，下架／待審核顯示「已下架」）；會員投稿送出時通知所有管理員（`role=admin`，連到 `/recipe/編號`），核准時通知投稿者。**注意**：只有「管理員」角色會收到投稿通知，靠「食譜」上傳獎銜達標的會員管理者不會收到。尚未做：食譜照片納入相簿「全部」搜尋（場景標籤、照片文字）、App 版上傳照片（全站相簿上傳目前都只有網頁版）。
+  ④**畫面**：`features/recipes/`（`recipe-zone.tsx` 列表＋單道食譜＋分類管理、`recipe-editor.tsx`、`recipe-body.tsx`）；入口是 `LightboxLibrary` 相簿首頁永遠顯示的「食譜」類別卡與側邊欄「食譜」（不是照片資料夾，不在 `/albums` 的 groups 裡）。搜尋同時找名稱與整篇文字（`GET /recipes?q=`）。後續補上的（同日）：單道食譜有獨立網址 `/recipe/食譜編號`（`app/recipe/[id].tsx`，與相簿裡同一個 `RecipeDetailView`，分享文字會附這個連結）；「加入我的最愛」可放食譜（`my_list_items.kind` 多 `recipe`，migration 0150 重建資料表；`ListKind`、`itemHref`、`resolveItems` 都有食譜，只有已發佈的才有加入鈕，下架／待審核顯示「已下架」）；會員投稿送出時通知所有管理員（`role=admin`，連到 `/recipe/編號`），核准時通知投稿者。**注意**：只有「管理員」角色會收到投稿通知，靠「食譜」上傳獎銜達標的會員管理者不會收到。尚未做：食譜照片納入相簿「全部」搜尋（場景標籤、照片文字）、App 版上傳照片（全站相簿上傳目前都只有網頁版）。
   ⑤**返回鍵修正（共用機制）**：全螢幕視窗（`useBackToClose`）與上拉面板（`useSheetBack`）原本靠監聽器先後順序判斷「上一頁是誰的」，面板蓋在全螢幕視窗上時視窗會搶著關掉（食譜單道畫面按上一頁整個相簿消失）。現在兩邊共用開啟順序編號（`nextOrder`、`registerSheet`），**最上層（最晚開啟）的才處理上一頁**。以後任何蓋在全螢幕視窗上的面板或頁面都照 `useSheetBack` 做。
 - **食譜的分享與短網址 `/icook/001`（杜杜龍 2026-11-26，延續上面「相簿專區的食譜」）**：【**最終版（杜杜龍 2026-11-26）：分享一次只傳固定文字、不傳照片**——`shareRecipeText`（食譜名稱、整篇食譜含 YouTube 連結行、最後一段 `recipeText`），已移除「照片」那個動作與 `prepareRecipePhotos`、選單；LINE 預覽卡縮圖＝**食譜封面照片（第一張）**，由 `GET /recipes/:id/cover` 裁成 1200×630 JPEG（相簿照片可能存成 AVIF／WebP，LINE 預覽讀不到，所以一律轉 JPEG；沒有照片用網站圖示；網址帶 `?v=照片檔名`，換封面時 LINE 才會重抓）。下面這段「兩個動作」的敘述已作廢，只留作原因紀錄。】①**分享內容（2026-11-26 實測改版，取代「照片＋文字一起送」）**：杜杜龍實測 **LINE 收到「照片檔案＋文字」只收照片、文字（含「更多食譜按這裡 👉」）整段被丟掉**，這是 LINE 的限制、網頁無法改變，所以不可再用 `navigator.share({ files, text })`。現在按「分享」（有照片、瀏覽器能傳檔案時）跳出選單分兩個動作（`lib/share.ts`）：**①文字與連結**＝`shareRecipeText`（食譜名稱、整篇食譜含 YouTube 連結行、最後一段 `recipeText`「更多食譜按這裡 👉 短網址」）；**②所有照片**＝`shareRecipePhotos`（只傳照片檔，**同時把①的文字複製到剪貼簿**，傳完可在對話貼上）。沒有照片、App 版、不能傳檔案的瀏覽器：直接分享文字（電腦複製）。開啟食譜時用 `prepareRecipePhotos` 先把照片抓成檔案，免得點下去後超過瀏覽器允許的時間。②**短網址**：`recipes.number`（migration 0151，第一次送出時領號，不佔草稿號碼）→ 網址 `/前綴/流水號`（`recipeShortPath`，至少 3 位數、不夠再加位數）；前綴預設 `icook`，**「設定 › 分享預設值 › ⑤ 食譜的分享與短網址」可改**（`ShareSettings.recipePrefix`，只能小寫英文與連字號、不可含數字——含數字開頭的是會員編號的清單網址）；改前綴時伺服器（`PUT /admin/ui-config`）檢查不撞網站保留路徑與別人的短網址，舊前綴自動存進 `recipeAliases`，**舊網址永遠有效**；短網址設定頁也不能再佔用食譜前綴。分享文字最後的說明 `recipeText`（預設「更多食譜按這裡 👉 {網址}」）同一頁可改。③**解析與預覽**：`GET /short-links/:前綴/:流水號` 回 `{recipeId}`（`[slug]/[name].tsx` 顯示 `RecipePage`）；LINE 預覽卡 `og.ts` 的 `recipeMeta`（`/icook/001` 與 `/recipe/編號`）＝標題「食譜名稱 | 寰宇行動大學 🎓」、第二行隨機金句、圖＝第一張照片，只處理已發佈的食譜。`/recipe/編號` 仍保留給通知與清單用。
 
-- **單道食譜的功能按鈕放最上方（杜杜龍 2026-11-26）**：複製文字、分享、加入我的清單、核准、編輯、刪除一律在標題列正下方、照片上方（`RecipeDetailView`，不再放文末，手機不用捲到底才找得到）；獨立頁面（`RecipePage`，含 `/icook/編號`）用 `<Stack.Screen options={{ headerShown: false }} />` 隱藏導覽套件預設的白色標題列，只留食譜自己的返回鈕。
+- **單道食譜的功能按鈕放最上方（杜杜龍 2026-11-26）**：複製文字、分享、加入我的最愛、核准、編輯、刪除一律在標題列正下方、照片上方（`RecipeDetailView`，不再放文末，手機不用捲到底才找得到）；獨立頁面（`RecipePage`，含 `/icook/編號`）用 `<Stack.Screen options={{ headerShown: false }} />` 隱藏導覽套件預設的白色標題列，只留食譜自己的返回鈕。
 
 - **食譜功能按鈕只顯示圖示、強制一列、放標題上方（杜杜龍 2026-11-26，取代上一條的「標題列正下方、照片上方」位置與文字樣式）**：複製、分享、加入清單、核准、編輯、刪除只顯示圖示（文字只留給無障礙朗讀 `accessibilityLabel`），**全部同一列不換行**（每顆 `flex:1`、最寬 64、高 48，最多 6 顆在 390px 寬放得下），位置在返回鈕與食譜名稱那一列的**上方**（原本的空白區）；在相簿裡只留 10px 間距（相簿自己已有上方工具列），獨立頁面（`RecipeDetailView` 的 `standalone`）要加手機瀏海的安全區。
 
@@ -135,7 +135,7 @@
   - 存法：`src/lesson-frames.ts` 的 `refreshFrames()` 擷取（Mux＝簽名縮圖 API `muxThumbnail`，秒數簽進 JWT；YouTube＝伺服器端瀏覽器 `youtubeFrame`，一批共用一個瀏覽器）→ `shrinkImage` 壓縮 → R2 `lesson/frame/<教材>-<時間>.jpg` → `lessons.frame_key`；`frame_src` 記「類型:影片編號@秒數」（migration 0196）。換影片或時間自動重抓、舊圖刪掉；時間拿掉就清掉、回到預設縮圖。失敗記成 `!來源#時間`，同一個來源 1 小時內不重試（改了時間馬上重試）。
   - 什麼時候跑：存教材（換了影片、開始時間）與「使用當前封面」（縮圖秒數）後馬上在背景跑那一堂（`ctx.defer`）；每 10 分鐘的排程每次補最多 20 張、最多花 6 分鐘（排在排程最後，不拖到其他工作）、失敗馬上再試一次（正式站 YouTube 一張約 15 秒，用 Browser Rendering 額度；存檔後的背景工作只有 30 秒，不重試）。**還沒抓過的先抓、失敗待重試的排最後**（杜杜龍 2026-12-10 回報「縮圖仍是舊的」：原本每次只抓 6 張，44 支影片要排很久）。
   - **YouTube 擷取一律開「觀看頁」`youtube.com/watch?v=…&t=秒數s`、每張用獨立的瀏覽器環境（`createBrowserContext`）**（2026-12-10 實測）：嵌入播放器 `/embed/…?start=` 對直播回放這類長影片從中間開始或跳轉都會卡住讀不到畫面；同一個瀏覽器環境接著抓同一支影片的下一個時間點也會卡住。觀看頁約 3 秒一張、854×480，約 1/10 偶發失敗。手動「從影片選畫面」（`yt-frame`）也用同一支 `youtubeFrame()`。
-  - 顯示：課程頁輸出 `coverUrl` 的順序＝上傳的封面 → **固定縮圖** → YouTube 縮圖 → 課程封面（`coverAuto` 仍是 true，編輯畫面不當成已上傳）；另給 `frameUrl`（不管有沒有上傳封面）。共用到：「縮圖」／清單分頁、全站搜尋與「我」頁的學習清單（`/search-index` 的 `coverUrl`）、我的清單、播放器影片黑邊背景與載入前背景（`Track.frame` 優先）、手機通知欄封面（`lessonThumb()` 有 `t.frame` 就直接用）。Mux 已有固定縮圖的教材不再走 `mux-thumbs` 簽名網址。
+  - 顯示：課程頁輸出 `coverUrl` 的順序＝上傳的封面 → **固定縮圖** → YouTube 縮圖 → 課程封面（`coverAuto` 仍是 true，編輯畫面不當成已上傳）；另給 `frameUrl`（不管有沒有上傳封面）。共用到：「縮圖」／清單分頁、全站搜尋與「我」頁的學習清單（`/search-index` 的 `coverUrl`）、我的最愛、播放器影片黑邊背景與載入前背景（`Track.frame` 優先）、手機通知欄封面（`lessonThumb()` 有 `t.frame` 就直接用）。Mux 已有固定縮圖的教材不再走 `mux-thumbs` 簽名網址。
   - 新增會用到影片縮圖的畫面或 API：一律照「上傳封面 → frame_key → 預設」的順序，不要只寫 `cover_key ?? ytThumbOf(...)`。刪除教材／課程時 `frame_key` 一起刪檔；`usedImageKeys` 與 `media/pub` 的使用中檢查都已含 `frame_key`。
   - 預設秒數改成開始時間（原本 Mux 是開始時間＋20 秒）：`mux-thumbs`、`lessonThumb()`、剪輯面板的「預設」說明與「恢復預設」一起改了。
 - **影片封面三個順位（杜杜龍 2026-12-10，取代上一條「指定開始時間那一秒」與下面兩條縮圖秒數的「預設」說明）**：「第一優先：在編輯教材的畫面，使用我自定義指定時間的影格作為封面圖（本來有一個 設定封面圖 的按鈕，消失了？請補回去）第二順位：由行動大學系統設定，自動幫我自動抓圖，要抓的畫面是，依據開始的時間畫面秒數，往後＋20秒的畫面。第三順位：該連結預設的縮圖」
@@ -214,7 +214,7 @@
   - **後端唯一一份判斷**：`apps/launch/src/core/short-rules.ts` 的 `lessonMarkColsSql(l, c)`（放進 SELECT，產生 `mkSpeaker／mkSummary／mkShorts／mkFile／mkAudio／mkHost` 六欄）＋`lessonMarkFlags(row)`（轉成 `isSpeaker／isSummary／isShorts／isFile／isAudio／hostUnit`）。已套用：`/search-index`（`routes/system.ts`）、`/people` 的上台清單（`routes/sharers.ts`）。**任何新的 API 只要回傳「一堂一列＋縮圖」，一律加這兩個**，不可自己再寫一份判斷。
   - **前端唯一一份**：`lessonMarks(lesson, course)`＋`ThumbCornerMark`（`ui/thumb-corner-mark.tsx`）；一般縮圖用 `RowThumb marks=`，至尊模式的單元列（`elder-search.tsx` 的 `ElderChapterRow`）直接放 `ThumbCornerMark`（大小跟縮圖寬度等比）。
   - 目前有小圖示的地方：課程列表章節模式／搜尋結果、課程頁「縮圖」分頁、課程頁播放清單（左側小徽章）、「認識他」頁上台分頁、至尊模式搜尋單元列。
-  - 沒有加的地方（不是單元，或縮圖太小）：「認識他」頁的課程卡列（整張課程卡，不是單堂）、我的清單的 48×30 小縮圖、中心頁清單分頁（左側是官方圖示，不是縮圖）。之後若要加，照上面兩步做。
+  - 沒有加的地方（不是單元，或縮圖太小）：「認識他」頁的課程卡列（整張課程卡，不是單堂）、我的最愛的 48×30 小縮圖、中心頁清單分頁（左側是官方圖示，不是縮圖）。之後若要加，照上面兩步做。
 - **搜尋文字列：✕ 在左邊、錄音中「請說話…」紅字（杜杜龍 2026-12-08）**：`features/courses/search-box.tsx` 的 `SearchTextRow`，清除鈕放在輸入框最左邊；語音聽寫中提示文字用紅色（`c.danger`）粗體明顯提醒，平常仍是灰字「點這裡輸入或修改搜尋文字」。
 - **列表、人物的每一列相黏＋人物與列表按鈕交換位置（杜杜龍 2026-12-08）**：列表（`ChapterList`，含搜尋結果）與人物（`PeopleGrid`）不再是一張張分開的卡片，整份清單一個外框（`chapter-list.tsx` 的 `styles.box`），列與列之間只用細線分隔、最後一列沒有線；兩邊共用同一份樣式，改一處兩邊一起變。上方按鈕組順序改成「全部｜人物｜列表｜分類」（`view-toggle.tsx`，手機、平板、電腦三種版面一致）。
 - **列表篩選新增「公司」眼睛（杜杜龍 2026-12-08）**：順序＝主題、總結、公司、短片、檔案。「公司」是**顯示／隱藏開關、預設關閉**（列表預設＝主題、總結開，公司、短片、檔案關；儲存鍵 `unit-filter-v4`，舊選擇作廢）：關掉＝教材卡設定頁「主辦單位」選了「安麗公司」的教材全部隱藏（`isCompanyHost(course.hostUnit)`，`unit-filter.tsx`），不管它是不是主題、總結、短片、檔案；打開＝照其他眼睛的規則顯示。它和其他四顆互不影響。存的值裡公司關掉＝多一個 `nocompany`。
@@ -240,7 +240,7 @@
 - **上拉選單點項目進課程頁＝自動捲動定位＋金框高光（杜杜龍 2026-12-08，和「我的上台」同一套 `share-mark.tsx`）**：
   - 只有一張卡的系列卡／單張教材卡的上拉選單列出**教材**（`MaterialsSheet`）：點某一個教材＝`lessonMarkHref()`（帶 `mark`＋所在區塊 `block`），進課程頁展開區塊、捲到那一列、整列金框高光，不自動播放。
   - 列出**區塊**（`BlockSheet`）：點某一個區塊＝帶 `block`，課程頁展開並捲到那個區塊，區塊外框加同一個金色高光（`markBlockStyle`；有 `mark` 時只標那一列）。超派（`FullVersionList markBlock`，縮圖版與清單版）與至尊（`elder-course` 的區塊標題）都有。
-  - 「我的清單」裡存的區塊（`?block=`）也會自動有區塊高光。中心頁課程的章節選單（`CourseLessonsSheet`）點章節＝原地播放（`?lesson=`），維持原樣。
+  - 「我的最愛」裡存的區塊（`?block=`）也會自動有區塊高光。中心頁課程的章節選單（`CourseLessonsSheet`）點章節＝原地播放（`?lesson=`），維持原樣。
   - 新增任何「上拉選單點某一項進課程頁」都用 `lessonMarkHref`／`block` 參數，不可只帶課程編號。
 - **「已完成」改成縮圖左下角綠色勾勾（杜杜龍 2026-12-08）**：列表（單元）的每一列不再顯示「已完成」膠囊，改成縮圖左下角只有圖示的綠勾勾（`ui/thumb-done.tsx` 的 `ThumbDone`；`RowThumb completed`），描邊陰影和縮圖上的白字、右上角小圖示同一份 `THUMB_TEXT_FX`。至尊模式的單元列同樣改用它。**綠勾勾不可蓋到縮圖下方的字**（杜杜龍 2026-12-08 截圖「✓1小時11分鐘」疊在一起）：有綠勾勾時，影片長度／檔案大小／鎖頭下方的「免費解鎖」一律往右讓開（`ThumbDuration`／`ThumbLock` 的 `reserveLeft`，`RowThumb` 自動帶 18；至尊模式 `ElderThumbDuration` 的 `left`、`ThumbLock reserveLeft`）。**沒解鎖就不顯示看完（杜杜龍 2026-12-08「我沒有解鎖這個影片，為什麼打綠勾勾」）**：看完的紀錄還留著，但現在鎖住的單元（列表、搜尋、至尊模式、課程頁章節的小樹苗與「已完成」字、「我」頁已完成）一律不顯示勾勾、也不算進「已完成」；之後解鎖了才會再出現。 【位置已改（杜杜龍 2026-12-09）：小圖示一律靠右直排、勾勾與鎖頭排第二順位，見本檔「屬性小圖示的順序與排列」。】
 
@@ -307,14 +307,14 @@
 ## 多個職稱自動輪播（杜杜龍 2026-12-10）
 - 前台顯示職稱的地方，一個人有多個職稱時**一律自動輪播、1 秒換一個**：教材列上台者那一行（課程列表、清單、縮圖下方…全部走 `compact-row.tsx` 的 `SharerLine`）、課程「人物」清單第二行（`people-grid.tsx`）。（「認識他」人物頁的資訊卡已改成完整列出，見下方「會員資訊卡三行排版」。）
 - 唯一一份＝`lib/rotate.ts`：`splitTitles()`（用「、」「，」「,」拆開、去重複）＋`useRotating()`（全站共用同一個計時器，所有畫面同步切換；只有一個職稱不啟動計時器）。測試：`tests/rotate.test.ts`。
-- **例外：本人的個人資訊卡不輪播，完整列出所有職稱**（多個職稱獨立一行，字最小 11，放不下在「、」之間換行，每個職稱不拆開）。套件元件＝`features/me/self-info-card.tsx` 的 `SelfInfoCard`（`MemberHeader`）：「我」頁、首頁、至尊模式頁、我的清單（主人頁＋分享出去的公開頁，公開頁用清單主人的職稱，`/my-lists/view/…` 回 `jobTitle`）都用它。
+- **例外：本人的個人資訊卡不輪播，完整列出所有職稱**（多個職稱獨立一行，字最小 11，放不下在「、」之間換行，每個職稱不拆開）。套件元件＝`features/me/self-info-card.tsx` 的 `SelfInfoCard`（`MemberHeader`）：「我」頁、首頁、至尊模式頁、我的最愛（主人頁＋分享出去的公開頁，公開頁用清單主人的職稱，`/my-lists/view/…` 回 `jobTitle`）都用它。
 
 ## 自動帶入的職稱要帶全部（杜杜龍 2026-12-10：「我的職稱並沒有 1 秒輪播」）
 - 教材沒手動填職稱時，前台自動帶綁定會員在中央的職稱（`autoSharerInfo`）。原本只取第一個職稱，所以列表不會輪播；現在改成帶全部職稱（`lookupSharerTitles`，「、」隔開），前台 `SharerLine` 會每 1 秒輪播一個。
 - 教材有手動填職稱的照舊以手動為主（只有那一個就不輪播）。
 
 ## 會員資訊卡三行排版（杜杜龍 2026-12-10，全站統一）
-- `MemberHeader`（`features/member-header.tsx`）是全站唯一的會員資訊卡，「我」頁、首頁、至尊模式頁、我的清單（主人頁＋公開頁）、「認識他」人物頁都用它，排版一致：
+- `MemberHeader`（`features/member-header.tsx`）是全站唯一的會員資訊卡，「我」頁、首頁、至尊模式頁、我的最愛（主人頁＋公開頁）、「認識他」人物頁都用它，排版一致：
   - 第一行：名字＋獎銜（＋右邊獎章）。**頭像與獎章都靠上對齊名字**（杜杜龍 2026-12-11，`styles.who` 用 `flex-start`）。
   - 第二行（杜杜龍 2026-12-11 改版）：「**系統＋中心完整名稱**（兩者直接相連、不空格；中心名稱已含系統名就不重複）･**年資X年**」**強制一行**（放不下自動縮字）。**會員編號永不顯示**。系統來自中央 `education_system`（`lookupMemberCard`／`centralCardInfo` 回 `system`，`Member.system`；非會員用上台者預設資料的系統，「無」不顯示）。
   - 第三行：**所有職稱**，「、」隔開，寫不下就在職稱之間自動換行；不截斷、不輪播（舊的 `titleMode` 已移除）。

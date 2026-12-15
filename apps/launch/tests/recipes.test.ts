@@ -62,7 +62,7 @@ test("食譜：草稿 → 會員投稿待審核 → 管理者核准；權限與�
   assert.equal((await call("POST", `/recipes/${id}/approve`, { token: admin })).status, 200);
   assert.equal((await call<List>("GET", "/recipes", { token: b })).data.recipes[0]?.title, "瑪格麗特披薩", "核准後所有人看得到");
   assert.ok((await notices(a)).some((n) => n.title === "你投稿的食譜已通過審核"), "核准後通知投稿者");
-  // 加入我的清單：食譜也能加入，已發佈才算有效
+  // 加入我的最愛：食譜也能加入，已發佈才算有效
   type MyList = { id: string; items?: { kind: string; ref: string; title: string; missing: boolean }[] };
   const made = await call<{ id: string }>("POST", "/my-lists", { token: b, body: { title: "晚餐", kind: "recipe", ref: id } });
   assert.equal(made.status, 200, "清單可放食譜");

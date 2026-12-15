@@ -101,7 +101,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const k = UI_SCALE * elderTextScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
   // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
-  // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的清單、首頁、至尊模式、「認識他」頁都一樣）：
+  // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的最愛、首頁、至尊模式、「認識他」頁都一樣）：
   // 第一行 名字＋獎銜；第二行「年資･會員編號･中心」強制一行（放不下自動縮字）；第三行 所有職稱，寫不下就在職稱之間自動換行，不截斷、不輪播。
   const titleList = splitTitles(jobTitle);
   const titleLine = titleList.join("、");

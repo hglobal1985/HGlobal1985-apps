@@ -10,7 +10,7 @@ export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: stri
 export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
   { key: "team", label: "我的團隊" },
   { key: "locker", label: "Line儲存櫃" },
-  { key: "lists", label: "我的清單" },
+  { key: "lists", label: "我的最愛" },
   { key: "learning", label: "學習中" },
   { key: "comments", label: "留言" },
   { key: "orders", label: "報名紀錄" },

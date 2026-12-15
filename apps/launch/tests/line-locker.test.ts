@@ -194,7 +194,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(sMine.locker, null);
 
   // 瀏覽權限＝固定規則（杜杜龍 2026-12-12，取代主人自己選的 5 種）：主人、協作者、白金以上、超級管理員看得到全部；
-  // 其他登入會員只看得到「公開給所有會員」的；訪客看不到；放進「我的清單」的檔案，拿到連結的人（含訪客）都看得到。
+  // 其他登入會員只看得到「公開給所有會員」的；訪客看不到；放進「我的最愛」的檔案，拿到連結的人（含訪客）都看得到。
   assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客看不到儲存櫃");
   // 同中心的所有會員看得到整個儲存櫃（杜杜龍 2026-12-12）
   assert.equal((await call<View & { locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk })).data.locker.publicOnly, undefined, "同中心看得到全部");
@@ -249,7 +249,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(g.status, 200, "完全公開的檔案訪客也能留言");
   assert.equal((await noticesOf("demo-student", "locker_comment")).length, 2);
   await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } });
-  // 放進我的清單：拿到連結的人（含訪客）都看得到那個檔案
+  // 放進我的最愛：拿到連結的人（含訪客）都看得到那個檔案
   await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title, slug, number) VALUES ('L1', 'demo-student', '清單', 'l1', 'TW1')").run().catch(async () => void (await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title) VALUES ('L1', 'demo-student', '清單')").run()));
   await env.DB.prepare("INSERT INTO my_list_items (id, list_id, kind, ref) VALUES ('LI1', 'L1', 'locker', ?)").bind(video.id).run();
   assert.equal((await call("GET", `/locker/item/${video.id}`)).status, 200, "清單裡的檔案訪客也看得到");
@@ -291,7 +291,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call("DELETE", `/locker/folders/${f2}`, { token: student })).status, 200);
   assert.equal((await call<View>("GET", `/locker/view?owner=demo-student&folder=${f1}`, { token: student })).data.items.length, 1, "刪資料夾，檔案回上一層");
 
-  // 全部資料夾（搬檔案選目的地用）；儲存櫃的檔案可以加入「我的清單」，刪掉後顯示已下架
+  // 全部資料夾（搬檔案選目的地用）；儲存櫃的檔案可以加入「我的最愛」，刪掉後顯示已下架
   assert.deepEqual((await call<{ folders: { id: string; name: string }[] }>("GET", "/locker/folders?owner=demo-student", { token: student })).data.folders.map((f) => f.name), ["活動"]);
   const list = await call<{ id: string }>("POST", "/my-lists", { token: desk, body: { title: "收藏" } });
   assert.equal(list.status, 200, JSON.stringify(list.data));

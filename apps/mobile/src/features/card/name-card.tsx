@@ -168,7 +168,7 @@ function CardEditSheet({ mine, onClose, onSaved }: { mine: MemberCardMine; onClo
         ))}
         <Button variant="secondary" label="＋ 新增連結" disabled={v.links.length >= CARD_LINKS_MAX} onPress={() => setV((x) => ({ ...x, links: [...x.links, { label: "", url: "" }] }))} />
       </View>
-      {pickBox("主推清單", "從你的「我的清單」挑幾份放在名片上。", "lists", mine.options.lists, "你還沒有清單；到「我的清單」建立後就可以選。")}
+      {pickBox("主推清單", "從你的「我的最愛」挑幾份放在名片上。", "lists", mine.options.lists, "你還沒有清單；到「我的最愛」建立後就可以選。")}
       {pickBox("主推課程", "從你學過或報名過的課程挑幾門推薦給大家；看的人沒有權限看的課程不會顯示。", "courses", mine.options.courses, "還沒有可以選的課程；學過或報名過的課程會出現在這裡。")}
     </EditSheet>
   );

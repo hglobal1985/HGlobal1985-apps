@@ -557,7 +557,7 @@ export async function listComments(ctx: Ctx, courseId: string): Promise<CourseCo
 // ---------- router ----------
 
 
-// ---------- 加入我的清單（杜杜龍 2026-11-21；邏輯在 my-lists.ts） ----------
+// ---------- 加入我的最愛（杜杜龍 2026-11-21；邏輯在 my-lists.ts） ----------
 /** 清單網址編號：會員編號轉小寫，只留英數與短橫線；太短（少於 3 字）不能用（原本在已移除的「我的書櫃」library.ts，2026-12-15 搬來）。 */
 export const memberUrlNumber = (raw: unknown): string | null => {
   if (typeof raw !== "string") return null;
