@@ -107,7 +107,8 @@ export function MePage() {
       {gate.element}
       {member ? (
       <View style={styles.head}>
-        <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar />
+        {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用下面的中心膠囊顯示。 */}
+        <SelfInfoCard member={member} onPress={member.demo ? undefined : gate.open} editAvatar hideInfo={!!member.center} />
         <View style={styles.pills}>
           {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
           {member.titles.some((t) => t !== FOUNDER_TITLE) ? member.titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : member.titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
