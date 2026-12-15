@@ -15,10 +15,11 @@ import { CoverEditButton } from "./cover-edit-button";
 import { CoverCarousel } from "./cover-carousel";
 import { useCoverMedia } from "./cover-media";
 import { CommentChip, CoverBadges, type CoverComments, type CoverStats } from "./cover-stats";
+import { SubscribeButton } from "./subscribe";
 import { EdmInfoPanel, LightboxLibrary } from "@/features/courses/lightbox-parts";
 
 /**
- * 課程介紹頁與教材清單頁上方的封面（杜杜龍 2026-11-18：封面上不放任何提示文字，全部封面一致；左下角固定是封面統計模組的訂閱鈕＋點閱）。
+ * 課程介紹頁與教材清單頁上方的封面（杜杜龍 2026-11-18：封面上不放任何提示文字，全部封面一致；左上角是訂閱鈕、右下角是留言數＋點閱）。
  * EDM：圖片寬度自動符合畫面最大寬度、停在管理員設定的預設位置，只有「點一下放大」，不能拖曳，
  * 點一下彈出小視窗可放大縮小、下載、分享。
  * 沒有 EDM 時顯示色塊。外框用 StageFrame，高度與上課頁的影片區完全相同。
@@ -58,10 +59,15 @@ export function EdmStage({ course, stats, comments, onEditCover }: { course: Cou
         </Pressable>
       ) : course.edmUrl ? <EdmCoverImage uri={thumb(resolveUrl(course.edmUrl), winW)} viewY={course.edmViewY} onOpen={() => setOpen(true)} /> : <CourseCover theme={course.theme} label={course.category} title={displayName(course)} fill />}
       {ribbons.left ? <CornerRibbon label={ribbons.left.label} bg={ribbons.left.bg} fg={ribbons.left.fg} side="left" scale={2} /> : null}
-      {/* 左下角：訂閱鈕＋點閱次數（共用封面統計模組 cover-stats.tsx，與中心頁、系列頁封面同一組）。 */}
+      {/* 訂閱鈕放左上角（杜杜龍 2026-12-16，原本在左下角）；左上有角落彩帶時往右讓開。右下角照舊是留言數＋點閱（共用封面統計模組 cover-stats.tsx）。 */}
+      {stats?.subscribe ? (
+        <View style={{ position: "absolute", left: ribbons.left ? 84 : 12, top: 10 }} pointerEvents="box-none">
+          <SubscribeButton {...stats.subscribe} />
+        </View>
+      ) : null}
       {stats ? (
         <View style={{ position: "absolute", left: 12, right: 12, bottom: 10 }} pointerEvents="box-none">
-          <CoverBadges stats={stats} comments={comments} />
+          <CoverBadges stats={{ ...stats, subscribe: undefined }} comments={comments} />
         </View>
       ) : comments ? (
         <View style={{ position: "absolute", right: 12, bottom: 10 }} pointerEvents="box-none">
