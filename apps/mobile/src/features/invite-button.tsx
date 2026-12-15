@@ -11,6 +11,8 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { useQrBright } from "@/lib/qr-bright";
 import { flashText } from "@/ui/flash-notice";
 import { useApi } from "@/state/session";
+import { myInvite, refreshMyInvite } from "@/lib/invite-link";
+import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/member-number-gate";
 
 /**
  * 上方工具列「＋邀請」（杜杜龍 2026-11-20；在分享鈕的左邊，全站可分享的內容頁都放）：
@@ -19,18 +21,22 @@ import { useApi } from "@/state/session";
  */
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
-/** beforeOpen＝打開面板前先做的檢查（例如我的清單第一次分享要先填會員編號）；回 false 就不打開。 */
+/** beforeOpen＝打開面板前先做的檢查（例如我的最愛第一次分享要先填會員編號）；回 false 就不打開。 */
 export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen }: { title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  // 安麗會員還沒填會員編號：先請他填（網址要帶邀請碼，杜杜龍 2026-12-15）；按取消就不分享。非安麗會員照常分享一般網址。
+  const numberGate = useMemberNumberGate(refreshMyInvite, INVITE_GATE_TEXT);
   const press = async () => {
     if (beforeOpen && !(await beforeOpen())) return;
+    if (myInvite().needNumber && !(await numberGate.check())) return;
     setOpen(true);
   };
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
       {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} /> : null}
+      {numberGate.sheet}
     </>
   );
 }
@@ -47,7 +53,7 @@ export function LinkInvite({ kind, value, title, fallback }: { kind: "center" | 
 }
 
 /**
- * QR Code 示意圖示（杜杜龍 2026-11-21：邀請鈕不再用「＋」，避免和「加入我的清單」混淆）：
+ * QR Code 示意圖示（杜杜龍 2026-11-21：邀請鈕不再用「＋」，避免和「加入我的最愛」混淆）：
  * 三個角落的定位方塊加幾顆小點，只是示意、不是真的 QR Code。
  */
 export function QrGlyph({ size = 22, color }: { size?: number; color: string }) {
@@ -72,7 +78,9 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose }
   // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
   const path = perm && permPath ? permPath : mainPath;
-  const url = shareUrl(path);
+  const permanent = perm && !!permPath;
+  // 永久網址（印在海報、QR Code）不帶邀請碼（杜杜龍 2026-12-15）：一般網址才帶 ?r=。
+  const url = shareUrl(path, !permanent);
   const copy = async () => {
     try {
       await navigator.clipboard?.writeText(url);
@@ -82,7 +90,7 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose }
     }
   };
   const share = async () => {
-    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, parts); // 統一格式：系列 - 卡片（寰宇行動大學）
+    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : await shareLink(title, path, parts, !permanent); // 統一格式：系列 - 卡片（寰宇行動大學）
     if (r === "copied") flashText("已複製連結");
   };
   return (

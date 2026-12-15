@@ -1,30 +1,18 @@
-/** 行動大學 API 路由：我的：會員資料、我的清單、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+import { rememberHglobalSystems, rememberMemberAmway } from "../core/sharers.ts";
+/** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
-import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
+import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
-import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
-import type { D1Database } from "../d1.ts";
-
-/** 「我」頁各格子的點擊次數（最多記 20 種）。 */
-async function quickClicks(db: D1Database, sub: string): Promise<Record<string, number>> {
-  const row = await db.prepare("SELECT me_clicks FROM member_prefs WHERE member_sub = ?").bind(sub).first<{ me_clicks: string }>().catch(() => null);
-  try {
-    const o = row?.me_clicks ? (JSON.parse(row.me_clicks) as unknown) : null;
-    if (o && typeof o === "object") return Object.fromEntries(Object.entries(o as Record<string, unknown>).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "number").slice(0, 20)) as Record<string, number>;
-  } catch {
-    /* 壞掉的資料當成沒有 */
-  }
-  return {};
-}
 
 export const myRoutes: [string, RegExp, Handler][] = [
   // 個人名片（杜杜龍 2026-12-12）：「我 › 我的名片」讀目前內容與可選項目、存檔。
@@ -48,20 +36,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
     } catch {
       keys = [];
     }
-    // 後台設定的預設順序（杜杜龍 2026-12-12）：獎銜達到門檻的會員用 meQuickRank，其他人用 meQuickAll；會員自訂過（keys 有值）就照自己的。
+    // 預設順序依身份（杜杜龍 2026-12-15，取代獎銜門檻；不再依點擊次數排序）：非安麗會員／安麗會員消費者／安麗事業經營者各一組，
+    // 在「我」頁右上角「編輯」設定。會員自訂過（keys 有值）就照自己的。讀不到會員中心時用事業經營者那組。
     const app = (await loadConfig(ctx.db)).app;
-    const high = (await eligibilityFor(s, await ranks(ctx.db), [app.meQuickRankCode]).catch(() => new Map<string, boolean>())).get(app.meQuickRankCode) === true;
-    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], clicks: await quickClicks(ctx.db, s.sub), defaults: high ? app.meQuickRank : app.meQuickAll };
-  }],
-  // 點了哪個格子：次數加一（4 個快捷按鈕依次數把常用的排在最左邊；杜杜龍 2026-12-12）。
-  ["POST", /^\/me\/quick\/click$/, async (ctx) => {
-    const s = requireMember(ctx);
-    const key = (await readJson<{ key?: unknown }>(ctx.req)).key;
-    if (typeof key !== "string" || !/^[a-z]{2,20}$/.test(key)) return fail(400, "invalid_request", "格子代碼不正確");
-    const clicks = await quickClicks(ctx.db, s.sub);
-    clicks[key] = Math.min((clicks[key] ?? 0) + 1, 1_000_000);
-    await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_clicks) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_clicks = ?2").bind(s.sub, JSON.stringify(clicks)).run();
-    return { ok: true };
+    const view = s.kind === "central" ? await centralProfileView(s.sub, s.token).catch(() => null) : null;
+    const identity = !view ? "amway" : !view.enabled ? "non" : view.newcomer?.on ? "newcomer" : "amway";
+    const defaults = identity === "non" ? app.meQuickNon : identity === "newcomer" ? app.meQuickNewcomer : app.meQuickAmway;
+    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], defaults, identity };
   }],
   ["PUT", /^\/me\/quick$/, async (ctx) => {
     const s = requireMember(ctx);
@@ -70,7 +51,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_quick) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_quick = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, JSON.stringify(keys)).run();
     return { keys };
   }],
-  // ----- 加入我的清單 -----
+  // ----- 加入我的最愛 -----
   ["GET", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);
     // 更新清單上的擁有者名字頭像、讀清單、讀可建數量：三件事同時做（杜杜龍 2026-12-13 優化讀取速度：原本一件接一件要 5 趟）。
@@ -88,7 +69,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     const it = b.kind && b.ref ? readItem(b) : undefined;
     return { id, lists: await ownLists(ctx.db, s.sub, it), quota: await listQuota(ctx, s.sub) };
   })],
-  // 每個內容在我的幾份清單裡（全站所有「加入我的清單」按鈕共用一次查詢）。
+  // 每個內容在我的幾份清單裡（全站所有「加入我的最愛」按鈕共用一次查詢）。
   ["GET", /^\/my-lists\/marks$/, async (ctx) => {
     const s = requireMember(ctx);
     const { results } = await ctx.db.prepare("SELECT i.kind, i.ref, COUNT(*) AS n FROM my_list_items i JOIN my_lists l ON l.id = i.list_id WHERE l.owner_sub = ? GROUP BY i.kind, i.ref").bind(s.sub).all<{ kind: string; ref: string; n: number }>();
@@ -309,6 +290,33 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (missing && avatarSet !== null && !avatarSet?.idAt) member.profileMissing = [...member.profileMissing, "身份"];
         // 資料不完整時，把視窗要用的資料一起帶回去（來源都已在快取，不用再問會員中心，視窗才能立刻顯示）。
         if (member.profileMissing.length) member.profileForm = (await centralProfileView(central.sub, central.token).catch(() => null)) ?? undefined;
+      }
+      // 檢視身份（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）：示範身份沒有會員本人的 Token，
+      // 改用服務金鑰把個人資訊卡要的資料補齊——大頭照、獎銜與獎章圖（預設樣式；他自己選的樣式要本人 Token 才讀得到）、年資、系統、職稱、本名。只讀、不保存。
+      if (s.kind === "demo" && s.viewAs) {
+        const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+        const [found, card2, avatar, jobTitle, legal, prof] = await Promise.all([
+          lookupSharerRank(secret, s.sub).catch(() => null),
+          lookupMemberCard(secret, s.sub).catch(() => null),
+          lookupAvatar(secret, s.sub).catch(() => ""),
+          lookupSharerTitles(secret, s.sub).catch(() => ""),
+          lookupLegalNames(secret, [s.sub]).catch(() => new Map<string, string>()),
+          ctx.db.prepare("SELECT avatar, avatar_set_at AS at FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ avatar: string | null; at: string | null }>().catch(() => null),
+        ]);
+        if (found) {
+          member.rankLabel = found.rankLabel;
+          member.rankBadge = found.rankBadge;
+          member.rankBadgeArt = found.rankBadgeArt;
+        }
+        if (card2) {
+          member.joinDate = card2.joinDate;
+          member.memberNo = card2.memberNo;
+          member.system = card2.system ?? null;
+        }
+        member.avatarUrl = prof?.avatar || avatar || null;
+        member.avatarChanged = !!prof?.at;
+        member.jobTitle = jobTitle || null;
+        member.legalName = legal.get(s.sub) || null;
       }
       return { member };
     },
@@ -602,7 +610,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      return (await centralProfileView(s.sub, s.token)) ?? fail(502, "central_unavailable", UPGRADING_MSG);
+      const view = await centralProfileView(s.sub, s.token);
+      if (view?.hglobalSystems.length && ctx.defer) ctx.defer(rememberHglobalSystems(ctx.db, view.hglobalSystems).catch(() => undefined)); // 相簿人物封面照判斷寰宇用
+      if (view && ctx.defer) ctx.defer(rememberMemberAmway(ctx.db, s.sub, view.enabled).catch(() => undefined)); // 身份是「非安麗會員」的會員也歸到人物封面照「非寰宇」
+      return view ?? fail(502, "central_unavailable", UPGRADING_MSG);
     },
   ],
   // 會員本人看自己的夫妻（杜杜龍 2026-12-11：夫妻膠囊也要給會員本人看得到）。夫妻名單只存中央：
@@ -654,7 +665,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
-      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown; identityConfirmed?: unknown }>(ctx.req);
+      const body = await readJson<{ changes?: unknown; key?: unknown; value?: unknown; enableAmway?: unknown; setAmway?: unknown; setNewcomer?: unknown; identityConfirmed?: unknown; invite?: unknown }>(ctx.req);
       // 會員在面板上選過身份（杜杜龍 2026-12-14：所有會員都要重選一次）：儲存成功後記下時間，之後不再要求重選。
       const identityConfirmed = body.identityConfirmed === true;
       type Change = { key: "job_title" | "legal_name" | "display_name" | "contact_email" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "member_number" | "join_date" | "app_referral" | "app_referral_detail"; value: string | null };
@@ -708,6 +719,27 @@ export const myRoutes: [string, RegExp, Handler][] = [
           pendingKeys.push(c);
         }
       };
+      // 邀請連結註冊的新會員（杜杜龍 2026-12-15）：不論選哪一種身份，邀請人的「系統、中心、上手白金、上手鑽石」都寫進新會員的基本資料
+      // （畫面上看得到的欄位已預先填好、會員可以改；這裡補上畫面沒送的欄位，只補會員中心還空著的）。系統先寫、再寫中心。失敗不擋這次儲存。
+      const claim = body.invite === true ? await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null) : null;
+      const inviteExtras: { key: "education_system" | "education_center" | "upline_platinum" | "upline_diamond"; value: string }[] = [];
+      if (claim && !claim.done_at) {
+        const [f, cur] = await Promise.all([inviterFields(ctx.env, claim.inviter_sub), centralProfileView(s.sub, s.token).catch(() => null)]);
+        const empty = (k: "education_system" | "education_center" | "upline_platinum" | "upline_diamond") => !cur || (!cur.fields[k].value && !cur.fields[k].pending);
+        const pairs = [["education_system", f.system], ["education_center", f.center], ["upline_platinum", f.plat], ["upline_diamond", f.diam]] as const;
+        const willBeAmway = setAmway !== null ? true : cur?.enabled === true; // 這次要關 Amway 的，先寫再關
+        if (willBeAmway) for (const [k, v] of pairs) if (v && !changes.some((c) => c.key === k) && empty(k)) inviteExtras.push({ key: k, value: v });
+      }
+      const writeInviteExtras = async () => {
+        for (const c of inviteExtras) {
+          const r = await centralWriteField(s.token, c.key, c.value).catch(() => null);
+          if (r?.ok && r.status === "pending") {
+            pending = true;
+            pendingKeys.push(c);
+          }
+        }
+      };
+      if (setAmway === false) await writeInviteExtras();
       // 選「非安麗會員」時（杜杜龍 2026-12-14：「如何得知此 App？」三種身份都必填）：這兩個是 Amway 欄位，關掉 Amway 後中央會擋（403 amway_disabled），所以先存好再關。
       const refFirst = setAmway === false ? changes.filter((c) => c.key === "app_referral" || c.key === "app_referral_detail") : [];
       for (const c of refFirst) if (!errors.length) await write(c);
@@ -715,11 +747,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (setAmway !== null) {
         const msg = await centralSetAmway(s.token, setAmway);
         if (msg) errors.push(msg);
+        else await rememberMemberAmway(ctx.db, s.sub, setAmway).catch(() => undefined); // 人物封面照「非寰宇」判斷用
       }
       if (setNewcomer !== null && !errors.length) {
         const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);
         if (!r.ok) errors.push(r.message);
       }
+      if (setAmway !== false && !errors.length) await writeInviteExtras();
       const rest = changes.filter((c) => !refFirst.includes(c));
       if (!errors.length) {
         // 補充說明（app_referral_detail）要等「如何得知此 App？」存好才送（中央規則：先存 app_referral）。
@@ -738,6 +772,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (identityConfirmed && !errors.length && !systemNotice) {
         await ctx.db.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now')) ON CONFLICT(sub) DO UPDATE SET identity_at = datetime('now')").bind(s.sub).run().catch(() => undefined);
       }
+      if (claim && !claim.done_at && !errors.length) await ctx.db.prepare("UPDATE invite_claims SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE member_sub = ? AND done_at IS NULL").bind(s.sub).run().catch(() => undefined);
       forgetMember(s.sub);
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
       const form = await centralProfileView(s.sub, s.token).catch(() => null);
@@ -788,10 +823,14 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const chars = [...q];
       if (chars.length < 2) return [];
       const parts = [...new Set(chars.slice(0, -1).map((_, i) => chars[i] + chars[i + 1]))].slice(0, 3);
-      const lists = await Promise.all(parts.map((p) => centralSuggest(s.token, pool, p).catch(() => [] as string[])));
+      // 同音字／錯字（杜杜龍 2026-12-15 方案 A）：另外用每一個字去問，挑讀音全同或 3 字以上只錯 1 字的寫法（陳太榮→陳泰榮）。
+      const [lists, typo] = await Promise.all([Promise.all(parts.map((p) => centralSuggest(s.token, pool, p).catch(() => [] as string[]))), centralTypoHints(s.token, [pool], raw, centralSuggest).catch(() => [] as string[])]);
       const all = [...new Set(lists.flat())];
       if (all.some((x) => x === raw.trim())) return [];
-      return all.filter((x) => editWithin1(nearNorm(x), q) && x !== raw.trim()).slice(0, 3);
+      // 只差一個字：3 個字以上才算（杜杜龍 2026-12-15：兩個字的名字不容許差一字）；只差空白、全形半形一律算。
+      const { nameVariant } = await import("../phonetic-search.ts");
+      const near = all.filter((x) => x !== raw.trim() && nameVariant(raw, x));
+      return [...new Set([...near, ...typo.filter((x) => x !== raw.trim())])].slice(0, 3);
     },
   ],
   [
@@ -819,7 +858,20 @@ export const myRoutes: [string, RegExp, Handler][] = [
       }
       // 哪一位朋友介紹：本 App 所有人名（會員、上台者人名簿、上手白金／鑽石／會後會…），杜杜龍 2026-12-14。
       if (pool === "app_referral_friend") return friendHints(ctx.db, ctx.env, s.token, q, centralSuggest);
-      const list = await centralSuggest(s.token, pool, q);
+      let list = await centralSuggest(s.token, pool, q);
+      // 上手白金、上手鑽石、會後會小組（杜杜龍 2026-12-15 方案 A，不用 AI）：先列名字裡有打的字的，少於 5 個再補同音字／錯字的寫法（排在後面）。
+      if ((pool === "upline_platinum" || pool === "upline_diamond" || pool === "after_meeting_group") && q.trim()) {
+        const lit = list.filter((x) => nearNorm(x).includes(nearNorm(q)));
+        const typo = lit.length < TYPO_BELOW ? await centralTypoHints(s.token, [pool], q, centralSuggest).catch(() => [] as string[]) : [];
+        list = [...new Set([...lit, ...typo])];
+        // 特殊關聯詞（設定 › 人名關聯規則，杜杜龍 2026-12-15）：同一組的其他名字，各自到會員中心查字面符合的寫法（例：王儷凱→「王儷凱&…」），查不到就列那個名字本身；排最前面。
+        const { aliasHints } = await import("../core/name-aliases.ts");
+        const al = (await aliasHints(ctx.db, q).catch(() => [] as string[])).slice(0, 6);
+        if (al.length) {
+          const hits = await Promise.all(al.map((t) => centralSuggest(s.token, pool, t).then((l) => l.filter((x) => nearNorm(x).includes(nearNorm(t))), () => [] as string[])));
+          list = [...new Set([...al.flatMap((t, i) => (hits[i]!.length ? hits[i]! : [t])), ...list])];
+        }
+      }
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;
     },
@@ -893,4 +945,63 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return { devices, ok: devices };
     },
   ],
+  // 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，core/invite.ts）。
+  // 我的邀請碼：安麗會員填過自己的會員編號才有（TW9475831）；安麗會員還沒填 → needNumber（按邀請時先請他填）；非安麗會員分享一般網址。
+  ["GET", /^\/me\/invite-code$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return { code: null, amway: false, needNumber: false };
+    const view = await centralProfileView(s.sub, s.token).catch(() => null);
+    const amway = view?.enabled === true;
+    const has = !!view?.memberNumber;
+    return { code: amway && has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: amway && !has };
+  }],
+  // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
+  ["POST", /^\/invite\/visit$/, async (ctx) => {
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    if (ctx.session || !validInviteCode(body.code)) return { ok: false };
+    const had = deviceIdOf(ctx.req);
+    const id = had ?? crypto.randomUUID();
+    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim()).catch(() => false);
+    const res = json({ ok });
+    if (!had) res.headers.append("set-cookie", deviceCookie(id));
+    return res;
+  }],
+  // 新會員第一次打開基本資料時查「是誰邀請我的」：裝置 cookie 優先，沒有就用瀏覽器記住的邀請碼（code）。
+  // 找到＝記一筆註冊並通知邀請人（只一次），並回傳邀請人的系統、中心、上手白金、上手鑽石（畫面預先填好，會員可以改）。
+  ["POST", /^\/me\/invite-start$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const body = await readJson<{ code?: unknown }>(ctx.req);
+    const claim = await ctx.db.prepare("SELECT inviter_sub, done_at FROM invite_claims WHERE member_sub = ?").bind(s.sub).first<{ inviter_sub: string; done_at: string | null }>().catch(() => null);
+    if (claim?.done_at) return { referrer: null };
+    let inviter = claim?.inviter_sub ?? null;
+    let code = "";
+    if (!inviter) {
+      const r = await referrerFor(ctx.db, ctx.env, s.sub, deviceIdOf(ctx.req), validInviteCode(body.code) ? body.code.trim() : null);
+      if (!r) return { referrer: null };
+      inviter = r.sub;
+      code = r.code;
+      await claimInvite(ctx.db, ctx.env, s.sub, s.name ?? "", inviter).catch(() => false);
+    }
+    const [name, fields] = await Promise.all([inviteNameOf(ctx.db, ctx.env, inviter), inviterFields(ctx.env, inviter)]);
+    return { referrer: name ? { code, name, fields } : null };
+  }],
+  // 我的「邀請註冊」頁：專屬連結（固定不變）＋點擊次數、註冊人數、名單。
+  ["GET", /^\/me\/invites$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return { code: null, amway: false, needNumber: false, url: null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
+    const view = await centralProfileView(s.sub, s.token).catch(() => null);
+    const amway = view?.enabled === true;
+    const has = !!view?.memberNumber;
+    const code = amway && has ? await myInviteCode(ctx.env, s.sub) : null;
+    return { code, amway, needNumber: amway && !has, url: code ? `${ctx.url.origin}/join/${encodeURIComponent(code)}` : null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
+  }],
+  // 專屬註冊連結的歡迎頁（不用登入）：顯示是誰邀請的。
+  ["GET", /^\/invite\/info$/, async (ctx) => {
+    const code = (ctx.url.searchParams.get("code") ?? "").trim();
+    if (!validInviteCode(code)) return { name: null };
+    const sub = await inviterOf(ctx.env, code);
+    if (!sub) return { name: null };
+    const [name, prof] = await Promise.all([inviteNameOf(ctx.db, ctx.env, sub), ctx.db.prepare("SELECT avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ avatar: string }>().catch(() => null)]);
+    return { name: name || null, avatar: prof?.avatar || null };
+  }],
 ];

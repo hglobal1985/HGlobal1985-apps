@@ -13,6 +13,7 @@ import { radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, OutlinePill, PillRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
@@ -132,7 +133,7 @@ export function TextBox({ label, value, onChange, placeholder, bad, numeric, dis
   const filled = useFilledStyle();
   return (
     <FieldBox label={label} bad={bad}>
-      <TextInput value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "請輸入"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { ...(value ? filled : null), outlineStyle: "none" } as never]} />
+      <TextInput {...NO_AUTOFILL} value={value} onChangeText={onChange} editable={!disabled && !!onChange} placeholder={placeholder ?? "請輸入"} placeholderTextColor={c.textMuted} keyboardType={numeric ? "number-pad" : "default"} inputMode={numeric ? "numeric" : undefined} accessibilityLabel={label} style={[type.body, styles.input, { ...(value ? filled : null), outlineStyle: "none" } as never]} />
     </FieldBox>
   );
 }
@@ -220,7 +221,7 @@ function PickBox({ label, tag, value, options, onChange, none, shown, disabled, 
 type Pool = "upline_platinum" | "upline_diamond" | "after_meeting_group" | "education_system";
 /** 「如何得知此 App？」的選項圖示（代碼固定，名稱以中央 label 為準；沒見過的代碼用圓點）。 */
 const REF_ICON: Record<string, ComponentProps<typeof Icon>["name"]> = { friend: "people-outline", line_group: "chatbubbles-outline", hglobal_site: "globe-outline", app_store: "logo-apple", play_store: "logo-google-playstore" };
-export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string };
+export type ReferralProps = { value: string; detail: string; options: { value: string; label: string }[]; detailWhen: { option: string; label: string; suggest: string }[]; onChange: (p: { referral?: string; detail?: string }) => void; /** 不能改時的說明（灰色、不能按；例如已經是非安麗會員，會員中心還沒開放）。 */ locked?: string; /** 朋友名字是邀請連結自動帶入的（杜杜龍 2026-12-15）：欄位下方小字說明，名字被改掉就不顯示。 */ inviteNote?: string };
 
 /** 綠色分段標題（安麗新朋友 C 款：基本資料／帶我認識安麗的人／我怎麼找到這個 App？）。 */
 function SecTitle({ text, note, right }: { text: string; /** 標題右邊的橘色小字（例如「必填・單選」）。 */ note?: string; /** 靠右、強制同一列的東西（例如「準備中，敬請期待」膠囊）。 */ right?: ReactNode }) {
@@ -333,6 +334,7 @@ function ReferralPick({ r, bad, badDetail, onFocusChange, onSoon }: { r: Referra
           <NameBox label={`${dw.label}（選填）`} value={r.detail} onChange={(t) => r.onChange({ detail: t.slice(0, 50) })} onFocusChange={setFocus} focused={focus} bad={badDetail} placeholder="請輸入" />
         </InCol.Provider>
       ) : null}
+      {dw && r.inviteNote ? <Text style={[type.caption, { color: c.accentText }]}>{r.inviteNote}</Text> : null}
       {focus && dw && sug.length ? <SugChipRow title="建議（點一下填入）" items={sug} onPick={(x) => (r.onChange({ detail: x }), setFocus(false))} /> : null}
     </>
   );
@@ -507,7 +509,7 @@ export function JobTitleField({ value, onChange, onFocusChange, disabled, note, 
                 )}
               </View>
             ))}
-            <TextInput
+            <TextInput {...NO_AUTOFILL}
               value={jtDraft}
               editable={!disabled}
               onChangeText={typeJt}
@@ -535,15 +537,15 @@ export function JobTitleField({ value, onChange, onFocusChange, disabled, note, 
 /**
  * 名字建議（杜杜龍 2026-12-13 選第 1 款）：同職稱的 D 款膠囊列，排在「這一排兩格」正下方整列寬；點一下填入（換掉原本的字）。
  * 何時跳出（杜杜龍 2026-12-13 晚上，取代「上手鑽石／會後會一點就先列建議」）：上手白金、上手鑽石、會後會小組白金領導人一律要先打字才跳出，
- * 而且只列「名字裡有打的字」的建議（不列沒有關聯的名字）；會後會打字後同中心的仍排最前面。系統＝一點就跳。
+ * 而且只列「名字裡有打的字」的建議，再補同音字／錯字的寫法（2026-12-15 方案 A，伺服器篩）；會後會打字後同中心的仍排最前面。系統＝一點就跳。
  */
 const sugNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 function NameSug({ value, pool, label, onPick, center = "" }: { value: string; pool: Pool; label: string; onPick: (v: string) => void; plat?: string; center?: string }) {
   const typed = !!value.trim();
   const open = pool === "education_system";
   const extra = pool === "after_meeting_group" && typed && center.trim() ? `center=${encodeURIComponent(center.trim())}` : "";
-  const q = sugNorm(value);
-  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim() && (open || sugNorm(x).includes(q)));
+  // 伺服器已只回「名字裡有打的字」的，再補同音字／錯字的寫法（杜杜龍 2026-12-15 方案 A，例：陳太榮→陳泰榮），這裡不再用字面過濾。
+  const list = useSuggestions(value, pool, true, open, extra).filter((x) => !AMG_TERMS.includes(x.trim()) && x !== value.trim());
   // 「你是指 X 嗎？」（杜杜龍 2026-12-13）：停手 0.6 秒後問一次，只差一個字（或空白、全形半形）的既有寫法另起一列提醒。
   const [slow, setSlow] = useState("");
   useEffect(() => {
@@ -873,7 +875,7 @@ export function MemberFields({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* 真實姓名一開始就是可以直接打字的欄位（杜杜龍 2026-12-12：和上手白金一樣，不用先按修改圖示）。 */}
           <AppText variant="caption" tone="muted">{identity && cur === "non" ? "真實姓名（選填）" : "真實姓名"}</AppText>
-          <TextInput value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
+          <TextInput {...NO_AUTOFILL} value={v.legal} onChangeText={(x) => set("legal")(x.slice(0, 50))} placeholder="請填寫真實姓名" placeholderTextColor={c.textMuted} accessibilityLabel="真實姓名" style={[type.headline, styles.nameInput, v.legal ? filledStyle : null]} />
         </View>
         {/* 沒有身份列時（舊用法）：「非安麗會員」勾勾放在姓名同一列右邊；一欄直排（至尊模式頁）時改到姓名下面。 */}
         {identity || stack ? null : nonAmwayBox}

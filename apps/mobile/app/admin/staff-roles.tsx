@@ -15,6 +15,7 @@ import { Check } from "@/ui/check";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { flashText } from "@/ui/flash-notice";
 import { BottomSheet } from "@/ui/bottom-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Person = { memberId: string; name: string; center: string; legalName?: string; avatarUrl?: string | null };
 type Access = { available: boolean; assignable: StaffRole[] };
@@ -195,7 +196,7 @@ export default function StaffRolesScreen() {
           {center ? (
             <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
               <Icon name="search" size={20} color={c.textMuted} />
-              <TextInput value={cq} onChangeText={setCq} placeholder="在這個中心裡找姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="在這個中心裡搜尋姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
+              <TextInput {...NO_AUTOFILL} value={cq} onChangeText={setCq} placeholder="在這個中心裡找姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="在這個中心裡搜尋姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
             </View>
           ) : (
             <AppText variant="caption" tone="muted">
@@ -213,7 +214,7 @@ export default function StaffRolesScreen() {
         <>
           <View style={[styles.search, { borderColor: c.border, backgroundColor: c.surface }]}>
             <Icon name="search" size={20} color={c.textMuted} />
-            <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（不打字＝全部會員）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
+            <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} returnKeyType="search" placeholder="輸入姓名（不打字＝全部會員）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
           </View>
           <SegmentTabs value={order} onChange={(v) => setOrder(v as "newest" | "oldest")} options={[{ key: "newest", label: "最新加入在上" }, { key: "oldest", label: "最早加入在上" }]} />
           {found && !searching && !found.length ? <EmptyState icon="people-outline" title="找不到符合的會員" /> : null}
@@ -418,9 +419,9 @@ function ProfileEditSheet({ person, detail, onClose, onSaved }: { person: Person
     <EditSheet title={`修改${person.name || "會員"}的資料`} onClose={onClose} onSave={save} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
       <Select label="獎銜" value={rank} options={[{ key: "", label: "（無）" }, ...detail.rankOptions.map((o) => ({ key: o.value, label: o.label }))]} onChange={setRank} />
       <AppText variant="caption" tone="muted">職稱（多個用逗號或空白分開）</AppText>
-      <TextInput value={title} onChangeText={setTitle} placeholder="例如：講師、經理" placeholderTextColor={c.textMuted} maxLength={100} accessibilityLabel="職稱" style={input} />
+      <TextInput {...NO_AUTOFILL} value={title} onChangeText={setTitle} placeholder="例如：講師、經理" placeholderTextColor={c.textMuted} maxLength={100} accessibilityLabel="職稱" style={input} />
       <AppText variant="caption" tone="muted">教育系統</AppText>
-      <TextInput value={system} onChangeText={setSystem} placeholder="例如：寰宇" placeholderTextColor={c.textMuted} maxLength={60} accessibilityLabel="教育系統" style={input} />
+      <TextInput {...NO_AUTOFILL} value={system} onChangeText={setSystem} placeholder="例如：寰宇" placeholderTextColor={c.textMuted} maxLength={60} accessibilityLabel="教育系統" style={input} />
       <Select label="中心" value={center} options={[{ key: "", label: "（無）" }, ...(centers.data ?? []).map((x) => ({ key: x, label: centerTitle(x) }))]} onChange={setCenter} />
       <NoticeBox text="沒有權限的欄位，儲存時會被會員中心擋下並顯示原因（中心審核員只能改自己中心會員的獎銜、職稱）。" />
     </EditSheet>

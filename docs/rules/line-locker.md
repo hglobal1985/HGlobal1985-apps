@@ -52,7 +52,7 @@
 - **入口**：主選單「我」宮格最後一格「Line儲存櫃」（`me-page.tsx`，網址 `?tab=locker`；看哪個儲存櫃、哪個資料夾記在 `?lo=`、`?lf=`，瀏覽器上一頁可以退回上一層）。格子名稱比較長，`me-grid.tsx` 對超過 5 個字的名稱自動縮小字級；平板以上所有格子排成一列。
 - **`LockerPanel`**（`locker-panel.tsx`，「我」頁的內容）：還沒綁定＝兩步驟說明＋「加官方帳號好友」（電腦、平板另外顯示 QR Code）；已綁定＝LINE 名稱＋解除綁定；自己是別人的共同協作者時，可以切換看哪個儲存櫃、指定 LINE 傳進來放哪個；不符合資格也不是協作者＝說明。
 - **`LockerBody`**（`locker-body.tsx`，唯一一份儲存櫃內容畫面，「我」頁、檔案與相簿頁、`/locker/會員編號` 共用）：標題（誰的儲存櫃、誰可以看、主人的設定鈕）→ 目前位置 → 分類 `SegmentTabs`（全部／照片／影片／音檔／連結／檔案）→ 「全部」裡先列這一層的資料夾（直向清單列，見下方 2026-12-12 條）→ 內容。照片、影片是縮圖格（手機 3 欄；點了用 `EdmLightbox` 看大圖／`VideoViewer` 播放），連結、檔案是 `CompactRow` 清單列（點了開連結／下載）。
-- **每個檔案的分享與加入清單**：清單列右邊固定有「加入清單」「分享」兩顆（`RowAddToList`、`RowShare`）；每個檔案的「⋯」開 `ItemMenuSheet`（開啟、分享連結、加入我的清單、下載；有編輯權另有重新命名、搬到資料夾、壓縮影片、刪除）。分享網址一律 `/f/編號`（`itemHref`）。「我的清單」多一種項目 `locker`（migration 0218；`my-lists.ts` 的 `resolveItems` 顯示「某某的 Line儲存櫃・照片」，檔案刪了顯示已下架；點了開 `/f/編號`）。
+- **每個檔案的分享與加入清單**：清單列右邊固定有「加入清單」「分享」兩顆（`RowAddToList`、`RowShare`）；每個檔案的「⋯」開 `ItemMenuSheet`（開啟、分享連結、加入我的最愛、下載；有編輯權另有重新命名、搬到資料夾、壓縮影片、刪除）。分享網址一律 `/f/編號`（`itemHref`）。「我的最愛」多一種項目 `locker`（migration 0218；`my-lists.ts` 的 `resolveItems` 顯示「某某的 Line儲存櫃・照片」，檔案刪了顯示已下架；點了開 `/f/編號`）。
 - **上傳、新增連結、新增資料夾一律走右下角綠色＋**：`LockerAddFab`（`locker-fab.tsx`）放在頁面最外層（「我」頁、`app/album.tsx`、`app/locker/[owner].tsx`），由 `locker-current.ts` 知道目前開的是誰的儲存櫃、哪個資料夾、能不能編輯；按了選項由 `LockerBody` 開對應的面板。新增會顯示儲存櫃的頁面時，記得在頁面最外層放 `LockerAddFab`。
 - **面板**（`locker-sheets.tsx`，全部用共用的 `BottomSheet`／`EditSheet`）：`VisibilitySheet`（誰可以看；不適用的獎銜選單保持顯示、灰色）、`MembersSheet`（共同協作者、分享邀請連結、重設邀請連結要打 ok）、`LockerMenuSheet`、`NameSheet`（新增資料夾／改名／新增連結）、`MoveSheet`。刪除檔案＝`confirmDanger`（打 ok）；刪除資料夾只刪分類、檔案往上搬一層，所以用一般確認（已標 `danger-ok`）。
 - **網頁上傳**（`locker-upload.web.ts`）：照片交給伺服器壓；影片原檔上傳並擷取一格預覽圖；一次請求上限 95MB（更大的請用 LINE 傳）。**影片壓縮**：`compressLockerVideo` 把影片抓回瀏覽器、依專屬設定用共用的 `compressVideo` 重新錄製（時間約等於影片長度），壓完比原檔小才換掉，否則只把「待壓縮」標記拿掉。App 版（`locker-upload.ts`）還沒有上傳與壓縮。
@@ -82,7 +82,7 @@
 ## 儲存櫃網址統一用會員編號（杜杜龍 2026-12-12，取代「預設網址＝/finder/Line儲存櫃/姓名」）
 - **網址＝`/<國碼二碼><會員編號>/LINE`**（例 `learn.hglobal1985.com/TW9475831/LINE`，`LINE` 大小寫都認）；裡面的資料夾接在後面（`/TW9475831/LINE/資料夾`）。**夫妻共用同一個編號：加 `-1`、`-2`**（`/TW9475831-1/LINE`；不能用 `#`，瀏覽器不會把 # 後面送到伺服器、LINE 裡的連結也會斷）；沒寫 -1／-2 時畫面列出兩位讓人選。先後順序用會員代號排序、固定不變。
 - 程式：`core/locker-code.ts`（`lockerCodeOf`、`lockerCodePath`、`ownersByCode`；代碼一律即時問會員中心 `lookupPublicCodes`／`resolvePublicCode`，**不寫進資料庫**）；`GET /locker/by-code?code=&path=`；`/locker/view` 的 `lockerPath` 與各資料夾 `path` 改用會員編號網址並回 `byCode: true`（會員中心查不到編號才退回舊的 `/finder/…/姓名`）。畫面組網址一律用 `lockerPathUrl(path, byCode)`（`locker-util.ts`）。路由 `app/[slug]/[name].tsx`（認 `LINE`）與 `app/[slug]/[name]/[...rest].tsx`，頁面 `locker-code-page.tsx`。
-- 舊網址（`/finder/Line儲存櫃/姓名`、`/locker/會員代號`）照樣打得開，開了之後網址列自動換成會員編號網址。會員改過編號：舊的 `/舊代碼/LINE…` 由 `worker.ts` 永久轉到新代碼。`byCode` 時儲存櫃設定的「網址名稱」改成灰色只能看（固定用會員編號）；資料夾仍可自訂網址名稱。我的清單網址名稱不可取 `line`。
+- 舊網址（`/finder/Line儲存櫃/姓名`、`/locker/會員代號`）照樣打得開，開了之後網址列自動換成會員編號網址。會員改過編號：舊的 `/舊代碼/LINE…` 由 `worker.ts` 永久轉到新代碼。`byCode` 時儲存櫃設定的「網址名稱」改成灰色只能看（固定用會員編號）；資料夾仍可自訂網址名稱。我的最愛網址名稱不可取 `line`。
 - LINE 官方帳號回覆裡的連結也改成這個網址（查不到編號才用 `/learning?tab=locker`）。
 - **第一次使用要先確認會員編號**（`locker-number-gate.tsx`，「我 › Line儲存櫃」有自己的儲存櫃而且還沒確認時，整格只顯示這張卡）：先查會員中心（`GET /me/central-profile` 的 `memberNumber`＋`memberCountry`）——已填過就顯示「TW9475831」請會員按「正確」或「修改」；沒填過（仍是系統隨機編號）就要填寫，必填、只填數字，**國碼（ISO 二碼）由會員中心依會員國家自動帶入**（中央規定畫面不讓會員選國家）。儲存＝`PUT /me/central-profile` 的 `member_number`（和基本資料、清單分享同一條路）。確認後 `POST /locker/code-ok` 記在 `lockers.code_ok`（migration 0224，只記是否確認、不存編號），之後不再問。只是別人協作者、沒有自己儲存櫃的人不用確認。
 - **LINE 回覆裡的會員編號網址不加任何參數**（杜杜龍 2026-12-12：要乾淨，就是 `https://learn.hglobal1985.com/TW9475831/LINE`，不可加 `?openExternalBrowser=1`）。綁定連結（要登入）仍保留那個參數。
@@ -144,7 +144,7 @@
   - **「自己團隊的上線＋下線」還沒做**：要等會員中心提供判斷（指令在 `docs/central-request-locker-team-access.md`），做好後加在 `accessMany`。
 - **一鍵公開給所有會員**（migration 0230：`locker_items.public`、`locker_folders.public`）：`PUT /locker/items/:id {public}`、`PUT /locker/folders/:id {public}`（有編輯權的人）。資料夾公開＝底下每一層都公開（`publicFolderIds`）。「所有會員」＝要登入，訪客看不到（杜杜龍選的）。
   - `publicOnly` 的人：`/locker/view` 最上層列出最上面一層的公開資料夾＋所有單獨公開的檔案；進公開資料夾後照常瀏覽；搜尋、`/locker/folders`、相簿裡的儲存櫃格子（數量與縮圖只算公開的，一個都沒有就不列）都只算公開的。**新增任何會回傳儲存櫃內容的網址，都要處理 `publicOnly`。**
-- **加入「我的清單」＝對外公開**：`GET /locker/item/:id` 對「被放進任何一份我的清單」的檔案，不論身分（含訪客）都給看；從清單拿掉就恢復原本規則。
+- **加入「我的最愛」＝對外公開**：`GET /locker/item/:id` 對「被放進任何一份我的最愛」的檔案，不論身分（含訪客）都給看；從清單拿掉就恢復原本規則。
 - **容量依獎銜分級**（`core/locker-quota.ts` 的 `quotaFor`）：特殊指定（`locker_quota_overrides`，`PUT /admin/locker/quota`，在「會員空間統計」點「容量」）＞依獎銜分級（`app.lockerTiers`，取達到的最高一級；預設 15% 以上 2GB、白金 10GB、鑽石 20GB、皇冠大使 0＝不限；在「Line儲存櫃設定」調整）＞`app.lockerQuotaGb`（沒有對應獎銜時，預設 2GB）。門檻 `app.lockerMinRank` 預設改成 `Percent_15`（15%）。
 - **使用規則**：文字唯一一份在 `features/locker/locker-terms.ts`（自動帶入門檻與容量分級）；第一次使用先顯示、按「我已了解」（`POST /locker/terms`，`member_prefs.locker_terms` 記版本）；標題旁驚嘆號與設定裡「誰可以看」隨時可看。**規則有變：改文字＋把 `contract/locker.ts` 的 `LOCKER_TERMS_VERSION` 加 1**，並同步 `locker-rules.ts` 與這份文件。
 - **使用規則改成摺疊條列（杜杜龍 2026-12-12）**：只顯示五個標題（圖示＋標題），點一下展開條列內文、同時只展開一條；文字精簡成短句（`locker-terms.ts` 的 `LockerTerm { icon, title, points }`，畫面在 `LockerTermsText`）。內容沒改，所以不升 `LOCKER_TERMS_VERSION`。
@@ -219,3 +219,10 @@
   2. 會員編號大字＋「傳到 LINE」（按了自動進第 3 步）＋「複製編號」；「‹ 回上一步」「已經傳了，下一步 ›」。
   3. 沒有申請＝「等你在 LINE 按送出…」＋讀取動畫（每 4 秒自動檢查）；收到申請（不論在第幾步）自動跳到第 3 步，顯示「是你本人嗎？」＋「是我，完成綁定」／「不是我」。
 - 還沒綁定時，申請只出現在第 3 步，不再另外在上方跳確認卡；已綁定後又收到其他 LINE 帳號的申請，才在最上方跳 `BindRequestCard`。
+
+## 綁定一律按連結、不再傳會員編號（杜杜龍 2026-12-15，取代上面「綁定碼統一改成會員編號」「傳會員編號＋按是我」）
+- **會員、非會員做法一樣**：官方帳號回覆的綁定連結（`/line-bind?c=…`）點下去、登入行動大學就綁好。LINE 不再收會員編號：有人還是傳了編號，沒綁定就回綁定連結（`unbound`），已綁定回「已經綁定好了」（`bindAlready`）。`bindReceived`／`bindNotFound`／`bindCouple`／`bindAmbiguous` 四個回覆範本已刪除；舊的「是我」網址（`/locker/bind-requests`）只留著處理改版前還沒過期的申請。
+- 「我 › 儲存櫃」綁定精靈改成兩步：①加官方帳號好友 ②「打開 LINE 取得綁定連結」（打開聊天室並填好「綁定」兩個字，送出就收到連結）；畫面每 4 秒檢查，綁好自動換成儲存櫃。不再顯示會員編號。
+- **改綁要先確認（起因：王老師的 LINE 被另一個帳號無聲蓋掉）**：綁定連結對應的 LINE 已經綁在別的會員身上時，`GET /line/bind` 回 `boundOther`（那位會員的名字），綁定頁不自動綁、先問「確定要改綁到你嗎？」，`POST /line/bind` 要帶 `confirm: true`，否則回 409。
+- **創辦人的 LINE 綁定任何人都不能改（杜杜龍 2026-12-15 永久：王儷凱＝王老師＝王淑貞＝Shujen Wang 是寰宇系統創辦人，名稱與綁定有最高優先權，不可更動）**：目前綁定的會員是創辦人（`core/founder.ts`）時，別人點連結回 403（`locked`），舊的「是我」也擋。AI 也不可以用資料指令改掉創辦人的綁定。
+- **設定 › LINE 綁定狀況**（`app/admin/line-binds.tsx`，`GET /admin/line-binds`，只有超級管理員、只能看）：每位會員綁的 LINE 名稱、綁定時間、用 LINE 存了幾個檔案、最近一次；標示「創辦人・綁定鎖定」「還沒自己輸入會員編號」；下面列出有儲存櫃但還沒綁定的會員。

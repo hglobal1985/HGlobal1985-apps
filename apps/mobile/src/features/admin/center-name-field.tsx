@@ -8,6 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 教育中心名稱（編輯中心頁）：自訂這個中心在整個行動大學顯示的名稱；留空儲存＝還原預設「去掉數字代碼＋中心」。
@@ -41,7 +42,7 @@ export function CenterNameField({ center }: { center: string }) {
   return (
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">教育中心名稱</AppText>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={draft}
         onChangeText={(v) => setDraft(v.slice(0, 30))}
         placeholder={`預設：${fallback}`}

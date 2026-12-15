@@ -11,6 +11,7 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, Field, NoticeBox } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 系列「套用到全系列課程」（杜杜龍 2026-11-20）：系列只是「設定範本」，沒有報名鈕。
@@ -199,7 +200,7 @@ function TypedConfirm({ word, text, busy, onCancel, onOk }: { word: string; text
       <View style={{ gap: space.md, padding: space.md }}>
         <AppText variant="title">確定套用到全系列？</AppText>
         <AppText>{text}請輸入「{word}」確認。</AppText>
-        <TextInput accessibilityLabel={`輸入${word}`} value={v} onChangeText={setV} autoFocus placeholder={word} placeholderTextColor={c.textMuted} style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
+        <TextInput {...NO_AUTOFILL} accessibilityLabel={`輸入${word}`} value={v} onChangeText={setV} autoFocus placeholder={word} placeholderTextColor={c.textMuted} style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} />
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Button variant="cancel" label="取消" onPress={onCancel} fullWidth />

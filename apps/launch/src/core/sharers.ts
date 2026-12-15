@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCoupleKnown, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupCenterLabels, cachedEducationSystem, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./course-fields.ts";
 import { ranks } from "./base.ts";
@@ -113,29 +113,29 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
     .bind(q.replace(/\s+/g, "").toLowerCase()) // 英文不分大小寫、不管空白（杜杜龍 2026-12-13：打 renee 要找到「謝婉如Renee」）
     .all<{ name: string }>();
   const out = results.map((r) => r.name);
-  // 讀音比對（杜杜龍 2026-12-10）：同音字、錯一個字也找得到，排在文字符合的後面。
+  // 同音字／錯字（杜杜龍 2026-12-15 方案 A，取代 2026-12-10 的「讀音差一個音節」）：讀音全同、或 3 個字以上只錯 1 個字，排在文字符合的後面。
+  // 比對名字與人名簿本名；讀音相近但不相關的名字不列（2026-12-13：打「陳怡傑」不可跳出陳宜觀、曾采婕）。
   if (out.length < 20) {
-    const { soundQuery, nameSoundMatch } = await import("../phonetic-search.ts");
-    const qs = soundQuery(q);
-    if (qs.length) {
-      for (const n of await soundNames(db, env)) {
-        if (out.length >= 20) break;
-        if (!out.includes(n.name) && n.sounds.some((s) => nameSoundMatch(s, qs))) out.push(n.name);
-      }
+    const { nameRelated } = await import("../phonetic-search.ts");
+    for (const n of await soundNames(db, env)) {
+      if (out.length >= 20) break;
+      if (!out.includes(n.name) && n.alts.some((a) => nameRelated(q, a))) out.push(n.name);
     }
   }
-  return out;
+  // 特殊關聯詞（設定 › 人名關聯規則，杜杜龍 2026-12-15）：同一組的其他名字排最前面。
+  const { aliasHints } = await import("./name-aliases.ts");
+  const al = await aliasHints(db, q).catch(() => [] as string[]);
+  return al.length ? [...new Set([...al, ...out])].slice(0, 20) : out;
 }
 
 /** 所有上台者名字與讀音（含非會員的真實姓名：人名簿的本名，串接指令 2026-12-11.7），記憶體快取 5 分鐘；用得多、已綁定的排前面。 */
-let soundCache: { at: number; rows: { name: string; sounds: string[][] }[] } | null = null;
+let soundCache: { at: number; rows: { name: string; alts: string[] }[] } | null = null;
 /** 人名簿或上台者名字改了：下次讀音搜尋重新整理。 */
 export function soundCacheReset(): void {
   soundCache = null;
 }
-async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sounds: string[][] }[]> {
+async function soundNames(db: D1Database, env: Env): Promise<{ name: string; alts: string[] }[]> {
   if (soundCache && Date.now() - soundCache.at < 300_000) return soundCache.rows;
-  const { syllables } = await import("../phonetic-search.ts");
   const [{ results }, people, local] = await Promise.all([
     db
       .prepare(
@@ -153,7 +153,7 @@ async function soundNames(db: D1Database, env: Env): Promise<{ name: string; sou
   const legalOf = new Map<string, string>();
   for (const p of people ?? []) if (p.legal) for (const n of [p.displayName, ...p.aliases]) legalOf.set(personKey(n), p.legal);
   for (const [k, d] of local) if (d.legal.trim() && !legalOf.has(k)) legalOf.set(k, d.legal.trim());
-  const rows = results.map((r) => ({ name: r.name, sounds: [r.name, legalOf.get(personKey(r.name)) ?? legalOf.get(nameKey(r.name)) ?? ""].filter(Boolean).map((x) => syllables(x)) }));
+  const rows = results.map((r) => ({ name: r.name, alts: [r.name, legalOf.get(personKey(r.name)) ?? legalOf.get(nameKey(r.name)) ?? ""].filter(Boolean) }));
   // 人名簿讀不到時只快取 1 分鐘，很快再試。
   soundCache = { at: people ? Date.now() : Date.now() - 240_000, rows };
   return rows;
@@ -293,6 +293,56 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
   };
   for (const r of own!.results as { id: string; name_key: string; sharer_name: string; photo_key: string; art_version: number; updated_at: string }[]) add(r.name_key, r.sharer_name, { id: `person-${r.id}`, key: r.photo_key, v: r.art_version, at: r.updated_at });
   for (const r of audio!.results as { id: string; sharer: string; photo_key: string; art_version: number; at: string | null }[]) add(nameKey(r.sharer.trim()), r.sharer.trim(), { id: `lesson-${r.id}`, key: r.photo_key, v: r.art_version, at: r.at });
+  return out;
+}
+
+/**
+ * 相簿「人物封面照」的寰宇／非寰宇分類（杜杜龍 2026-12-15）：回傳「確定不是寰宇」的人（名字鍵）。
+ * 規則（中心只有寰宇系統才能選，非寰宇的中心一律是「無」）：
+ * - 已綁定會員：會員中心的教育中心是「無」＝非寰宇。
+ * - 沒綁定的上台者：人名簿基本資料勾「非安麗會員」或中心是「無」＝非寰宇。
+ * - 中心空白、「不知道」或讀不到＝還不能確定，照常列在人物封面照（不藏起來）。
+ */
+const HG_SYSTEMS_KEY = "hglobal_systems";
+/** 記下中央標為寰宇的系統清單（會員打開自己的基本資料時順便更新；中央只在會員本人的資料裡給這份清單）。 */
+export async function rememberHglobalSystems(db: D1Database, list: string[]): Promise<void> {
+  const v = JSON.stringify([...new Set(list.map((x) => x.trim()).filter(Boolean))].sort());
+  await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE ui_settings.value <> excluded.value").bind(HG_SYSTEMS_KEY, v).run();
+}
+/** 會員自己選的身份是「非安麗會員」：記在 ui_settings 的 non_amway:<sub>（中央服務查詢讀不到這個身份，只有會員本人打開基本資料時知道；杜杜龍 2026-12-15）。 */
+const NON_AMWAY_PREFIX = "non_amway:";
+export async function rememberMemberAmway(db: D1Database, sub: string, enabled: boolean): Promise<void> {
+  if (enabled) await db.prepare("DELETE FROM ui_settings WHERE key = ?").bind(NON_AMWAY_PREFIX + sub).run();
+  else await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, '1', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO NOTHING").bind(NON_AMWAY_PREFIX + sub).run();
+}
+export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!people.size) return out;
+  const hgRaw = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(HG_SYSTEMS_KEY).first<{ value: string }>().catch(() => null);
+  let hgSystems: string[] = [];
+  try {
+    hgSystems = (JSON.parse(hgRaw?.value ?? "[]") as unknown[]).filter((x): x is string => typeof x === "string");
+  } catch {
+    hgSystems = [];
+  }
+  // 系統有填、而且不是中央標為寰宇的系統＝非寰宇（寰宇系統清單還沒記到時不用這條，只看中心）。
+  const otherSystem = (v: string) => !!hgSystems.length && !!v.trim() && !hgSystems.includes(v.trim());
+  const isNone = (v: string) => v.trim() === "無" || v.trim().toLowerCase() === "none";
+  const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>().catch(() => ({ results: [] as { name_key: string; member_sub: string }[] }))).results.filter((r) => people.has(r.name_key));
+  const linked = new Map(links.map((r) => [r.name_key, r.member_sub] as const));
+  const unlinked = [...people].filter(([k]) => !linked.has(k)).map(([, p]) => p.name);
+  const subs = [...new Set(linked.values())];
+  const [centers, defs] = await Promise.all([
+    subs.length ? lookupCenterLabels(env.CENTRAL_SERVICE_SECRET, subs).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    unlinked.length ? sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : Promise.resolve(new Map<string, SharerPerson>()),
+    subs.length && hgSystems.length ? prefetchMemberFields(env.CENTRAL_SERVICE_SECRET, subs, ["education_system"]).catch(() => undefined) : Promise.resolve(undefined),
+  ]);
+  const nonAmwaySubs = new Set(
+    (await db.prepare("SELECT key FROM ui_settings WHERE key LIKE 'non_amway:%'").all<{ key: string }>().catch(() => ({ results: [] as { key: string }[] }))).results.map((r) => r.key.slice(NON_AMWAY_PREFIX.length)),
+  );
+  // 會員：身份選「非安麗會員」、中心是「無」、或系統不是寰宇 → 非寰宇（杜杜龍 2026-12-15 加上身份這一條）。
+  for (const [k, sub] of linked) if (nonAmwaySubs.has(sub) || isNone(centers.get(sub) ?? "") || otherSystem(cachedEducationSystem(sub) ?? "")) out.add(k);
+  for (const [k, d] of defs) if (d.nonAmway || isNone(d.center) || otherSystem(d.system)) out.add(k);
   return out;
 }
 

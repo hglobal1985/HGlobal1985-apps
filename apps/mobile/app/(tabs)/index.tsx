@@ -1,22 +1,25 @@
+import { useViewAsEdit } from "@/features/view-as/view-as";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { useFocusEffect } from "expo-router";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, HQ_UNIT, type Announcement, type CourseSummary } from "@/api/client";
+import { api, type Announcement, type CourseSummary, type HomeEdm } from "@/api/client";
+import { centerTitle } from "@/features/format";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
 import { useProfileGate } from "@/features/profile-gate";
-import { HOME_INFO_SPACE, HomeRail } from "@/features/courses/home-rail";
-import { collapseSeries } from "@/features/courses/sort";
+import { HOME_INFO_SPACE, HomeRail, type RailCourse } from "@/features/courses/home-rail";
 import { useApi, useSession } from "@/state/session";
 import { useModeProfile } from "@/lib/app-mode";
 import { ElderSearch } from "@/features/elder/elder-search";
 import { useUiConfig } from "@/state/ui-config";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
-import { maxContentWidth, space } from "@/theme/tokens";
+import { maxContentWidth, radius, space } from "@/theme/tokens";
 import { usePullRefresh } from "@/ui/pull-refresh";
+import { isSuperAdmin } from "@/lib/roles";
+import { useFeature } from "@/lib/app-mode";
 import { AppText, BrandTitle, ErrorView, InstallCard, LoginPrompt, LoadingView, Ticker } from "@/ui";
 
 /**
@@ -26,6 +29,21 @@ import { AppText, BrandTitle, ErrorView, InstallCard, LoginPrompt, LoadingView, 
 // 每次登入只彈一次（登出後再登入會再提示）。
 
 /** 首頁：至尊模式（杜杜龍 2026-11-24）改成大搜尋框＋大麥克風（features/elder/elder-search.tsx）；超派模式照舊。 */
+/** 首頁兩個區塊各顯示幾個（杜杜龍 2026-12-15）。 */
+const HOME_PICK = 6;
+/** 依 seed 固定地隨機挑 n 個（同一次進入畫面重畫不會換；重新進入首頁換新的 seed）。 */
+function pickRandom<T>(list: T[], n: number, seed: number): T[] {
+  if (list.length <= n) return list;
+  let s = Math.floor(seed * 2147483647) || 1;
+  const rand = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const k = Math.floor(rand() * (i + 1));
+    [a[i], a[k]] = [a[k]!, a[i]!];
+  }
+  return a.slice(0, n);
+}
+
 export default function HomeRoute() {
   return useModeProfile().home === "voice" ? <ElderSearch mode="home" /> : <HomeScreen />;
 }
@@ -41,9 +59,11 @@ function HomeScreen() {
   const shortLand = landscape && lay.height < 500; // 手機橫放：空間很矮，隱藏安裝提醒與備註
   const k = landscape ? Math.max(0.75, Math.min(1, lay.height / 600)) : lay.large ? 1.15 : 1; // 字體本身的放大由 lib/global-scale.ts 統一處理，這裡只調標題區比例
   const { member } = useSession();
+  const adminEdit = useFeature("adminEdit");
   const { data, error, reload } = useApi<CourseSummary[]>("/courses");
   const [quote, setQuote] = useState<string | null>(null);
-  const [noticeClosed, setNoticeClosed] = useState(false);
+  // 每次進入首頁換一組隨機（杜杜龍 2026-12-15：繼續學習、推薦課程各只顯示 6 個，每次進入都隨機選 6 個）。
+  const [seed, setSeed] = useState(() => Math.random());
   // 版面太擠（上面的安裝提醒、公告占掉空間）時，先隱藏左右海報下方的資訊；使用者關掉提醒騰出空間後自動恢復（杜杜龍 2026-11-19）。
   // 判斷用「顯示資訊時海報還剩多高」：已隱藏時要扣掉資訊區的高度；加 12px 緩衝避免在邊界來回閃動。
   // 首頁一頁顯示：外層高度固定為「畫面可用高度」，裡面的海報區才會依剩餘空間自動縮放（沒有固定高度時，海報會把版面撐高、擠掉下方資訊）。
@@ -58,11 +78,12 @@ function HomeScreen() {
     setTight((prev) => (prev ? stage - HOME_INFO_SPACE < HOME_MIN_POSTER + 12 : stage < HOME_MIN_POSTER));
   };
   const gate = useProfileGate(member);
+  const viewAsEdit = useViewAsEdit(); // 檢視身份時點名片＝幫他改基本資料（杜杜龍 2026-12-15）
   const refreshControl = usePullRefresh(); // 首頁也能下拉：立刻更新名字旁的獎銜標籤
   // 每次進入首頁換一則學習金句。
   useFocusEffect(
     useCallback(() => {
-      setNoticeClosed(false); // 每次進入首頁，公告都會再顯示
+      setSeed(Math.random());
       api<{ text: string | null }>("GET", "/quotes/random")
         .then((r) => setQuote(r.text))
         .catch(() => undefined);
@@ -70,55 +91,53 @@ function HomeScreen() {
   );
   const { config } = useUiConfig();
   const notices = useApi<Announcement[]>("/announcements", { early: true });
-  const [noticeOpen, setNoticeOpen] = useState(false); // 點跑馬燈：開完整公告清單（超級管理員可在裡面修改、刪除）
+  const [noticeOpen, setNoticeOpen] = useState<{ id?: string; add?: boolean } | null>(null); // 點跑馬燈：超級管理員直接修改點到的那則；其他人看完整公告清單
   const courses = data ?? [];
-  const mine = courses
+  const mineAll = courses
     // 與「學習中」同一份判斷（lib/course-opens.ts：已開通或播放超過 1%；純教材播放過也算，杜杜龍 2026-12-10）；還沒學完的在前，同一組依最近一次開啟。
     .filter(inLearning)
     .sort((a, b) => Number(stillLearning(b)) - Number(stillLearning(a)) || byRecentOpen(a, b));
-  // 會員：符合獎銜、尚未報名的課程；訪客：完全公開的課程。
-  // 推薦課程的規則由「設定 > APP 數值設定」控制：範圍（我的中心／全部）、是否納入總部主辦、獎銜資格、已結束、同系列只推最近一場、排序、上限。
-  const rules = config.app.rec;
-  const norm = (v: string) => v.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-  const myCenter = norm(member?.center ?? "");
-  const today = new Date().toISOString().slice(0, 10);
-  const inScope = (x: CourseSummary) => {
-    if (rules.scope === "all") return true;
-    const hosts = x.hostUnit.split(/[、,，]+/).map((h) => h.trim()).filter((h) => h && h !== HQ_UNIT);
-    return hosts.length ? !!myCenter && hosts.some((h) => norm(h) === myCenter) : rules.includeHq;
-  };
-  const recommendedAll = courses.filter(
-    (x) =>
-      x.status === "published" &&
-      x.enrollment !== "opened" &&
-      !x.started &&
-      x.viewScope !== "link_login" && x.viewScope !== "link_guest" && (member ? (!rules.onlyEligible || x.eligible) && !x.isPublic && inScope(x) : x.isPublic) &&
-      !(rules.hideEnded && (x.eventEnd ?? x.eventStart ?? "9999") < today),
-  );
-  const ordered =
-    rules.order === "soonest"
-      ? [...recommendedAll].sort((a, b) => (a.eventStart ?? "9999-12-31").localeCompare(b.eventStart ?? "9999-12-31"))
-      : rules.order === "newest"
-        ? [...recommendedAll].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-        : recommendedAll;
-  const collapsed = rules.collapseSeries ? collapseSeries(ordered, ordered).map((e) => e.course) : ordered;
-  const recommended = rules.max > 0 ? collapsed.slice(0, rules.max) : collapsed;
+  const mine = pickRandom(mineAll, HOME_PICK, seed);
+  // 推薦課程（杜杜龍 2026-12-15，取代原本「符合獎銜、尚未報名的課程」）：一律只顯示「和我相同中心」的中心 EDM；
+  // 沒有設定中心的會員與訪客＝各中心的 EDM 隨機挑。綁了課程的 EDM 點了進那門課；只有圖片的點了進那個中心的頁面。
+  // 已結束的活動 EDM 一律照樣顯示，不隱藏（杜杜龍 2026-12-15）；「設定 > APP 數值設定」的推薦規則對首頁已不適用。
+  const myCenter = (member?.center ?? "").trim();
+  const edms = useApi<HomeEdm[]>(`/home/edms${myCenter ? `?center=${encodeURIComponent(myCenter)}` : ""}`);
+  const byId = new Map(courses.map((x) => [x.id, x]));
+  const centerLabel = new Map(courses.filter((x) => x.hostCenter).map((x) => [x.hostCenter!.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), x.hostCenter!]));
+  const edmAll = edms.data ?? [];
+  const edmItems: RailCourse[] = edmAll.map((e) => {
+    const course = e.courseId ? byId.get(e.courseId) : undefined;
+    const center = (myCenter && centerLabel.size === 0 ? myCenter : centerLabel.get(e.centerKey)) ?? (myCenter || e.centerKey);
+    const href = e.courseId ? `/course/${e.courseId}` : { pathname: "/courses" as const, params: { center } };
+    // 綁的課程在我的課程清單裡：下方照常顯示課程資訊；不在（看不到）或沒有綁課程：只寫中心名稱與日期。
+    return { ...((course ?? { id: `edm:${e.id}` }) as CourseSummary), rail: { key: `edm:${e.id}`, edmUrl: e.url, href, caption: centerTitle(center), date: e.eventDate, bare: !course } };
+  });
+  const recommended = pickRandom(edmItems, HOME_PICK, seed + 0.5);
   return (
     <>
     {gate.element}
+    {viewAsEdit.element}
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))} contentContainerStyle={[styles.page, viewH > 0 ? { height: viewH } : null, { paddingTop: insets.top + space.md, paddingHorizontal: lay.large ? lay.gutter : space.md }]} refreshControl={refreshControl} alwaysBounceVertical keyboardShouldPersistTaps="handled">
       <View style={[styles.inner, lay.large ? { maxWidth: Math.min(lay.wideMax, 960), gap: space.lg } : null]}>
         <View style={[styles.head, landscape && { flexDirection: "row", justifyContent: "center", gap: space.xl }]}>
           <BrandTitle scale={k} />
           {member ? (
             <View style={landscape ? { flex: 1, maxWidth: 560 } : { width: "100%", alignItems: "center" }}>
-              <SelfInfoCard member={member} scale={k} onPress={member.demo ? undefined : gate.open} editAvatar />
+              <SelfInfoCard member={member} scale={k} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
             </View>
           ) : null}
         </View>
         <LoginPrompt />
         {shortLand ? null : <InstallCard dismissible />}
-        {noticeClosed ? null : <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={() => setNoticeOpen(true)} onClose={() => setNoticeClosed(true)} />}
+        {/* 公告不能關閉（杜杜龍 2026-12-15 移除右側 ✕）。 */}
+        <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={(i) => setNoticeOpen({ id: notices.data?.[i]?.id })} />
+        {/* 首頁沒有任何公告時，超級管理員看到一條虛線「＋ 新增首頁公告」（首頁公告只在這裡管理，杜杜龍 2026-12-15）。 */}
+        {notices.data && !notices.data.length && isSuperAdmin(member) && adminEdit ? (
+          <Pressable accessibilityRole="button" onPress={() => setNoticeOpen({ add: true })} style={{ minHeight: 48, borderWidth: 2, borderStyle: "dashed", borderColor: "#F08C00", borderRadius: radius.md, alignItems: "center", justifyContent: "center" }}>
+            <AppText variant="callout" style={{ color: "#B35C00", fontWeight: "800" }}>＋ 新增首頁公告</AppText>
+          </Pressable>
+        ) : null}
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {!data && !error ? <LoadingView /> : null}
         {data ? (
@@ -162,10 +181,10 @@ function HomeScreen() {
               onStageHeight={reportStage("b")}
               autoSec={config.app.homeRightSec}
               pauseSec={config.app.homePauseSec}
-              note={rules.scope === "all" ? "顯示您可報名的課程" : "顯示您中心、您可報名的課程"}
+              note={myCenter ? "顯示您中心的活動" : "隨機顯示各中心的活動"}
               empty={
                 <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
-                  {member ? "目前沒有符合你獎銜、尚未報名的課程。" : "目前沒有公開的課程，登入後顯示您可報名的課程。"}
+                  {myCenter ? "你的中心目前還沒有活動 EDM。" : "目前還沒有活動 EDM。"}
                 </AppText>
               }
             />
@@ -174,7 +193,7 @@ function HomeScreen() {
         ) : null}
       </View>
     </ScrollView>
-    {noticeOpen ? <HomeBroadcastSheet onClose={() => setNoticeOpen(false)} onChanged={notices.reload} /> : null}
+    {noticeOpen ? <HomeBroadcastSheet editId={noticeOpen.id} add={noticeOpen.add} onClose={() => setNoticeOpen(null)} onChanged={notices.reload} /> : null}
     </>
   );
 }

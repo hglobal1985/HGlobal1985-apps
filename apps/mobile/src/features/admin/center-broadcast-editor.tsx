@@ -8,6 +8,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, NoticeBox } from "@/ui";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FLASH_ICON, showFlash } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 中心頁「編輯」裡的廣播公告設定（杜杜龍 2026-11-17）：可以新增多則公告輪播、改內容、刪除，並設定每則停留幾秒（預設 2 秒）。
@@ -82,7 +83,7 @@ export function CenterBroadcastEditor({ center, onChanged }: { center: string; o
           還沒有公告。
         </AppText>
       ) : null}
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={text}
         onChangeText={setText}
         placeholder={editId ? "修改公告內容" : "輸入新的公告內容（最多 300 字）"}

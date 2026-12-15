@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { api, type NameMergePage, type NameMergeSuggestion } from "@/api/client";
+import { api, type AliasMergeResult, type NameMergePage, type NameMergeSuggestion } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, LoadingLadybug, NoticeBox } from "@/ui";
@@ -8,13 +8,24 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
 
+/** 合併完成的一句話：合併成哪個名字、改了幾位會員的資料、有沒有改不了的。 */
+export function mergeDoneText(r: AliasMergeResult | null | undefined, name: string): string {
+  const base = `已合併成「${name}」`;
+  if (!r) return base;
+  const fixed = r.rewritten ? `，已把 ${r.rewritten} 位會員的資料改成這個寫法` : "，沒有會員資料需要修改";
+  if (r.rewriteFailed < 0) return `${base}，但會員資料沒改成功：${r.rewriteFailedNames[0] ?? "請稍後再合併一次"}`;
+  const bad = r.rewriteFailed ? `；${r.rewriteFailed} 位改不了（${r.rewriteFailedNames.join("、")}），請到會員資料手動改` : "";
+  return base + fixed + bad;
+}
+
 export type MergeKind = "upline_platinum" | "upline_diamond" | "after_meeting_group";
 
 /**
  * 可能是同一個人（杜杜龍 2026-12-13 選 C：系統自動找＋杜杜龍逐一審核，比照夫妻配對建議）。
  * 系統從會員中心讀這個種類所有填過的名字，找出「只差一個字、或只差空白／全形半形」的兩個寫法，一次只看一對：
  * 「是同一人，合併」＝在會員中心把人數少的寫法併進人數多的（可先按「改保留另一個」對調）；之後審核人員規則也認得這個寫法。
- * 「不是同一人」＝記下來，之後不再建議；「略過」＝先看下一對。最下面「看已排除的」可以恢復。合併不會改會員自己填的內容。
+ * 「不是同一人」＝記下來，之後不再建議；「略過」＝先看下一對。最下面「看已排除的」可以恢復。
+ * 合併時會員資料欄位也直接改成保留的寫法（杜杜龍 2026-12-15：資料庫要乾淨）。
  */
 export function NameMergeReview({ type, label, onMerged }: { type: MergeKind; label: string; onMerged?: () => void }) {
   const { c } = useTheme();
@@ -44,11 +55,11 @@ export function NameMergeReview({ type, label, onMerged }: { type: MergeKind; la
   const cur = left[0] ?? null;
   const keep = cur ? (swapped ? cur.drop : cur.keep) : null;
   const drop = cur ? (swapped ? cur.keep : cur.drop) : null;
-  const act = async (fn: () => Promise<unknown>, done: string) => {
+  const act = async (fn: () => Promise<unknown>, done: string | ((r: unknown) => string)) => {
     setBusy(true);
     try {
-      await fn();
-      flashText(done);
+      const r = await fn();
+      flashText(typeof done === "string" ? done : done(r));
       setSwapped(false);
       await load();
     } catch (e) {
@@ -59,9 +70,10 @@ export function NameMergeReview({ type, label, onMerged }: { type: MergeKind; la
   };
   const merge = () =>
     act(async () => {
-      await api("PUT", "/assist/groups/alias", { type, action: "merge", from: [drop!.name, ...drop!.aliases], to: keep!.name });
+      const r = await api<AliasMergeResult>("PUT", "/assist/groups/alias", { type, action: "merge", from: [drop!.name, ...drop!.aliases], to: keep!.name });
       onMerged?.();
-    }, `已合併成「${keep!.name}」`);
+      return r;
+    }, (r) => mergeDoneText(r as AliasMergeResult, keep!.name));
   const reject = (x: NameMergeSuggestion) => act(() => api("POST", "/assist/name-suggestions/reject", { type, a: x.keep.name, b: x.drop.name }), "已記下不是同一人");
   const restore = (key: string) => act(() => api("DELETE", `/assist/name-suggestions/reject?key=${encodeURIComponent(key)}`), "已恢復");
   return (

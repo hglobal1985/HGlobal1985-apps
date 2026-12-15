@@ -7,6 +7,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, Pill, Screen } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const duration = (s: number | null) => {
   if (s == null) return "";
@@ -79,7 +80,7 @@ export default function MuxPickerScreen() {
       ) : null}
       {error && error.code !== "mux_api_not_configured" && error.code !== "mux_api_unauthorized" ? <NoticeBox tone="danger" text={error.message} /> : null}
       {assets.length ? (
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={query}
           onChangeText={setQuery}
           placeholder="搜尋影片名稱"

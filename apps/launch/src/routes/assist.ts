@@ -14,6 +14,7 @@ import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
 import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases } from "../core/name-merge.ts";
 import type { NameMergePage } from "../contract.ts";
+import { rewriteMemberValues, type RewriteResult } from "../core/name-rewrite.ts";
 
 /** 中央的非 200 回應 → 行動大學的錯誤（訊息用中文）。 */
 function deny(r: AssistResult, forbidden = "你沒有權限使用協助窗口功能"): never {
@@ -267,7 +268,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/assist\/groups\/alias$/,
     async (ctx) => {
-      // 超級管理員：把不同寫法併成一組（merge）或拆開（split）；不會改會員自己填的內容。
+      // 超級管理員：把不同寫法併成一組（merge）或拆開（split）。
+      // 合併時另外把會員資料欄位直接改成保留的寫法（杜杜龍 2026-12-15：資料庫要乾淨；core/name-rewrite.ts）。拆開不改。
       const s = central(ctx);
       const b = await readJson<{ type?: unknown; action?: unknown; from?: unknown; to?: unknown }>(ctx.req);
       if (typeof b.type !== "string" || !(ASSIST_GROUP_TYPES as readonly string[]).includes(b.type)) return fail(422, "invalid_type", "群組種類不正確");
@@ -279,7 +281,9 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       if (r.status !== 200) return deny(r, "只有超級管理員可以管理協助窗口");
       // 審核人員規則的寫法對照跟著更新（杜杜龍 2026-12-13 選 C）
       await noteAliasChange(ctx.db, body.type, body.action as "merge" | "split", body.from, "to" in body ? body.to : undefined).catch(() => undefined);
-      return { ok: true, changed: typeof r.body?.changed === "number" ? r.body.changed : 0 };
+      let rewrite: RewriteResult | null = null;
+      if (body.action === "merge" && "to" in body && body.to) rewrite = await rewriteMemberValues(s.token, s.sub, body.type, body.from, body.to).catch((e: Error) => ({ changed: 0, failed: -1, failedNames: [e.message] }));
+      return { ok: true, changed: typeof r.body?.changed === "number" ? r.body.changed : 0, rewritten: rewrite?.changed ?? 0, rewriteFailed: rewrite?.failed ?? 0, rewriteFailedNames: rewrite?.failedNames ?? [] };
     },
   ],
   [
@@ -351,7 +355,19 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         const o = v as { display?: unknown; partner?: unknown; partner_name?: unknown; name?: unknown };
         return str(o.display) || str(o.partner_name) || str(o.partner) || str(o.name) || "另一位";
       };
-      const items = (Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [])
+      let raw = Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [];
+      // 同音字／錯字（杜杜龍 2026-12-15 方案 A，不用 AI）：符合的少於 5 個時，用打的每一個字（最多 3 個）再問，挑讀音全同或 3 字以上只錯 1 字的人。
+      const chars = [...new Set(q.normalize("NFKC").match(/[\u3400-\u9fff]/g) ?? [])].slice(0, 3);
+      const { nameRelated } = await import("../phonetic-search.ts");
+      // 全站人名關聯規則（杜杜龍 2026-12-15）：只留名字裡有打的字、或同音字／錯字的人（會員中心回來的寬鬆結果不列）。
+      if (q) raw = raw.filter((o) => typeof o.name === "string" && nameRelated(q, o.name));
+      if (raw.length < 5 && chars.length >= 2) {
+        const more = await Promise.all(chars.map((c) => assistCall(s.token, `assist/couples/people?q=${encodeURIComponent(c)}`).then((x) => (x.status === 200 && Array.isArray(x.body?.items) ? (x.body.items as Record<string, unknown>[]) : []), () => [])));
+        const key = (o: Record<string, unknown>) => `${o.member_id ?? ""}|${o.person_id ?? ""}|${o.name ?? ""}`;
+        const have = new Set(raw.map(key));
+        for (const o of more.flat()) if (typeof o.name === "string" && nameRelated(q, o.name) && !have.has(key(o))) (have.add(key(o)), raw = [...raw, o]);
+      }
+      const items = raw
         .map((o): CouplePeopleItem => {
           const a = str(o.avatar_url);
           return {

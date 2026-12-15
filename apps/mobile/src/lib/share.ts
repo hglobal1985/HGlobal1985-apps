@@ -1,5 +1,6 @@
 import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
+import { withInvite } from "@/lib/invite-link";
 import { Platform, Share } from "react-native";
 import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type UiConfig } from "@/api/client";
 
@@ -57,8 +58,9 @@ export const MODE_PARAM = "m=XL";
 /** 顯示用：網址只在「/」之後換行（杜杜龍 2026-12-07）；複製、分享仍用原網址。 */
 export const breakAtSlash = (url: string): string => url.replace(/\//g, "/\u200B");
 export const URL_WRAP_STYLE = { wordBreak: "normal", overflowWrap: "break-word" } as object;
-export function shareUrl(path: string): string {
-  const u = absolute(path);
+export function shareUrl(path: string, invite = true): string {
+  // 已登入的安麗會員：網址帶自己的邀請碼 ?r=TW9475831（杜杜龍 2026-12-15，lib/invite-link.ts）；永久網址不帶（invite＝false，杜杜龍 2026-12-15）。
+  const u = invite ? withInvite(absolute(path)) : absolute(path);
   if (currentModeKey() !== "elder" || (typeof location !== "undefined" && !u.startsWith(location.origin))) return u; // 只加在自己網站的網址
   const [base = "", hash = ""] = u.split(/(?=#)/);
   return `${base}${base.includes("?") ? "&" : "?"}${MODE_PARAM}${hash}`;
@@ -76,8 +78,8 @@ export const setShareSettings = (s: UiConfig["share"]) => {
  * parts＝名稱段落（依序系列、卡片、區塊、教材；空白略過、重複只留一個）；沒傳就只用 title 一段，傳空陣列＝沒有名稱（首頁邀請）。
  * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含文字）。
  */
-export async function shareLink(title: string, url: string, parts?: ShareParts): Promise<"shared" | "copied" | "cancelled"> {
-  return shareText(title, shareMessage(shareSettings, shareUrl(url), parts ?? [title]));
+export async function shareLink(title: string, url: string, parts?: ShareParts, invite = true): Promise<"shared" | "copied" | "cancelled"> {
+  return shareText(title, shareMessage(shareSettings, shareUrl(url, invite), parts ?? [title]));
 }
 
 /** 課程卡分享的名稱段落：系列（未分類不列）- 課程名稱。 */

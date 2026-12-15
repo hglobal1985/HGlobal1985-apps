@@ -5,6 +5,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, EmptyState, ErrorView, LoadingView, NoticeBox } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 設定 › 搜尋關聯詞（杜杜龍 2026-11-25，超級管理員）：一行一組，詞之間用「＝」隔開，例如
@@ -53,7 +54,7 @@ export function SynonymsEditor({ draft }: { draft: SynonymsDraft }) {
   return (
     <View style={{ gap: space.md }}>
       <NoticeBox text="一行一組，詞之間用「＝」隔開，例如：王老師 = 王儷凱。同一組的詞搜尋時視為相同意思，每個詞也照樣支援打錯字與意思相近搜尋。改完請按下方「儲存」。" />
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={draft.text}
         onChangeText={draft.setText}
         multiline

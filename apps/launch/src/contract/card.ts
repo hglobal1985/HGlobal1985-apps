@@ -4,7 +4,7 @@ export const CARD_LINKS_MAX = 4;
 export const CARD_LINK_LABEL_MAX = 12;
 export const CARD_PICK_MAX = 6;
 export type MemberCardLink = { label: string; url: string };
-/** 會員自己存的內容：lists＝我的清單編號、courses＝課程編號。 */
+/** 會員自己存的內容：lists＝我的最愛編號、courses＝課程編號。 */
 export type MemberCard = { intro: string; links: MemberCardLink[]; lists: string[]; courses: string[] };
 /** 「我 › 我的名片」編輯用：目前內容＋可以選的清單與課程＋名片網址路徑（還沒有會員編號網址＝null）。 */
 export type MemberCardMine = { card: MemberCard; options: { lists: { id: string; title: string }[]; courses: { id: string; title: string }[] }; path: string | null };

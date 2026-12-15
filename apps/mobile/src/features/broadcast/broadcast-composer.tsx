@@ -7,6 +7,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import type { BroadcastScope } from "./use-broadcasts";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 新增公告時可以選的範圍：中心／系列要帶名稱（name），label 是畫面上的說明。 */
 export type BroadcastTarget = { scope: BroadcastScope; name?: string; label: string };
@@ -42,7 +43,7 @@ export function BroadcastComposer({ targets, onClose, onDone }: { targets: Broad
       <AppText variant="caption" tone="muted">
         {t.scope === "home" ? "顯示在首頁最上方的跑馬燈。" : t.scope === "series" ? "顯示在這個系列頁，以及系列內各課程頁的封面下方；訂閱這個系列的人會收到通知。" : "顯示在這個中心頁，以及這個中心各課程頁的封面下方；訂閱這個中心的人會收到通知。"}
       </AppText>
-      <TextInput value={text} onChangeText={setText} placeholder="輸入公告內容（最多 300 字）" placeholderTextColor={c.textMuted} multiline maxLength={300} accessibilityLabel="公告內容" style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+      <TextInput {...NO_AUTOFILL} value={text} onChangeText={setText} placeholder="輸入公告內容（最多 300 字）" placeholderTextColor={c.textMuted} multiline maxLength={300} accessibilityLabel="公告內容" style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
     </EditSheet>
   );
 }

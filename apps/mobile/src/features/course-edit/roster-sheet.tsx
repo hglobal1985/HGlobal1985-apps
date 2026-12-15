@@ -11,6 +11,7 @@ import { AppText, Button, Card, Chips, Pill } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { EditSheet } from "./edit-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 課程設定第七項「報名名單」（杜杜龍 2026-11-20）：誰報名了、用什麼方式（一般／邀請碼／待審核）、狀態、上手白金與上手鑽石；
@@ -74,7 +75,7 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
   return (
     <EditSheet title="報名名單" onClose={onClose} hideSave>
       <View style={styles.search}>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           accessibilityLabel="搜尋姓名或中心"
           value={q}
           onChangeText={setQ}

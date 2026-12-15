@@ -18,7 +18,7 @@ import { VideoViewer } from "@/ui/video-viewer";
 import { dateOnly, durationText, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
- * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的清單」裡的儲存櫃檔案也連到這裡。
+ * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的最愛」裡的儲存櫃檔案也連到這裡。
  * 照片＝大圖（點了全螢幕）；影片＝預覽圖＋播放；連結＝開啟；其他檔案＝下載。下面有分享、加入清單、到這位會員的儲存櫃看更多。
  */
 export function LockerItemScreen({ id, linkToken }: { id: string; linkToken?: string }) {

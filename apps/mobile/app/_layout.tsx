@@ -2,8 +2,10 @@ import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先�
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
+import { FeedbackButton } from "@/features/feedback/feedback-button";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
+import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（杜杜龍 2026-12-15），要早於導覽套件讀網址
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
 import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 import { Stack } from "expo-router/stack";
@@ -22,6 +24,7 @@ import { FlashHost } from "@/ui/flash-notice";
 import { KeyboardBarHost } from "@/ui/keyboard-bar";
 import { PlayerLayer } from "@/features/player/player-layer";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
+import { installNoAutofill } from "@/lib/no-autofill";
 import { installNarrowZoom } from "@/lib/narrow-zoom";
 installNarrowZoom(); // 要在第一次畫面之前（接管視窗大小），電腦版整頁等比例放大
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
@@ -35,6 +38,9 @@ import { useElderVersion } from "@/lib/elder-mode";
 import { restoreScroll, trackScroll } from "@/lib/keep-scroll";
 import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
+import { InviteCodeSync } from "@/features/invite-code-sync";
+import { InstallBanner } from "@/ui/install-banner";
+import { FirstOpenPush } from "@/features/notices/first-open-push";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
 import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
@@ -104,7 +110,7 @@ function AppStack() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "寰宇行動大學" }} />
             <Stack.Screen name="course/[id]" options={{ title: "課程介紹" }} />
             <Stack.Screen name="review-invite/[token]" options={{ title: "審核人員邀請" }} />
-            <Stack.Screen name="my-lists" options={{ title: "我的清單" }} />
+            <Stack.Screen name="my-lists" options={{ title: "我的最愛" }} />
             <Stack.Screen name="my-list/[id]" options={{ title: "清單設定" }} />
             <Stack.Screen name="admin/list-unlocks" options={{ title: "清單解鎖設定" }} />
             <Stack.Screen name="[slug]" options={{ title: "課程" }} />
@@ -136,6 +142,7 @@ function AppStack() {
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="admin/cover-rules" options={{ title: "影片封面規則" }} />
+            <Stack.Screen name="admin/name-rules" options={{ title: "人名關聯規則" }} />
             <Stack.Screen name="admin/series-cards" options={{ title: "系列卡" }} />
             <Stack.Screen name="admin/mini-bubble-rules" options={{ title: "小圓圖規則" }} />
             <Stack.Screen name="achievements" options={{ title: "學習成就" }} />
@@ -154,7 +161,7 @@ function AppStack() {
             <Stack.Screen name="admin/locker-stats" options={{ title: "會員空間統計" }} />
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
-            <Stack.Screen name="admin/me-buttons" options={{ title: "「我」頁按鈕順序" }} />
+            <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
@@ -164,6 +171,7 @@ function AppStack() {
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />
             <Stack.Screen name="admin/comments" options={{ title: "留言檢舉" }} />
+            <Stack.Screen name="admin/feedback" options={{ title: "問題回報" }} />
             <Stack.Screen name="admin/mux-picker" options={{ title: "從 Mux 選擇影片" }} />
             <Stack.Screen name="auth/done" options={{ headerShown: false }} />
             <Stack.Screen name="auth/google" options={{ headerShown: false }} />
@@ -206,6 +214,7 @@ export default function RootLayout() {
   const { scheme, c } = useTheme();
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
+  useEffect(() => installNoAutofill(), []); // 鍵盤上方不跳密碼／信用卡／地址自動填入（杜杜龍 2026-12-15）
   useEffect(() => installBottomGap(), []);
   useEffect(() => installWebPullRefresh(), []);
   useEffect(() => installStableScrollbar(), []);
@@ -239,6 +248,8 @@ export default function RootLayout() {
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />
+          {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
+          <FeedbackButton />
           </View>
           <UpdateNotice />
           <BottomBar />
@@ -250,6 +261,10 @@ export default function RootLayout() {
           <FlashHost />
           <KeyboardBarHost />
           <StatusBarCover />
+          <InviteCodeSync />
+          {/* 上方浮動「安裝」橫幅（每換一頁滑下來，直到安裝）＋安裝後第一次開啟請開手機通知（杜杜龍 2026-12-15）。 */}
+          <InstallBanner />
+          <FirstOpenPush />
           </View>
         </ThemeProvider>
         </CenterNamesProvider>

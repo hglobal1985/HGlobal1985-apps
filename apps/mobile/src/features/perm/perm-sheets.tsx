@@ -12,6 +12,7 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { PERM_KINDS, PERM_ROLES, permBaseOf, permLevelChoices, permMemberKey, permPageOf, type PermLevel, type PermPage } from "./contract";
 import { closeSheet, openSheet, savePatch, usePermState } from "./store";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 功能權限模組的面板（杜杜龍 2026-12-10；只有超級管理員在權限編輯模式會用到，由 perm-host.tsx 用到才下載）：
@@ -283,7 +284,7 @@ function MemberPicker({ title, onClose, onPick }: { title: string; onClose: () =
       </AppText>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, borderColor: c.border, backgroundColor: c.surface }}>
         <Icon name="search" size={20} color={c.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
+        <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder="輸入姓名（1 個字也可以）" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, color: c.text, minHeight: minTouch }]} />
       </View>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {loading ? <LoadingLadybug /> : null}

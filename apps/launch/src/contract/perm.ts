@@ -81,8 +81,8 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
   { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb", "app.lockerQuotaGb", "app.lockerTiers"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
+  { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
   { route: "admin/line-replies", title: "LINE 自動回覆", kind: "open", base: [], api: ["/admin/locker/line-replies"] },
-  { route: "admin/me-buttons", title: "「我」頁按鈕順序", kind: "open", base: [], api: [], config: ["app.meQuickAll", "app.meQuickRank", "app.meQuickRankCode"] },
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },
   // 人員與權限
   { route: "admin/assist", title: "協助窗口管理", kind: "locked", base: [], api: [], why: "這一頁在指定「誰可以代改哪些會員的資料」，牽涉會員個資，固定只有超級管理員可以使用。" },
@@ -102,6 +102,7 @@ export const PERM_PAGES: PermPage[] = [
     shared: ["/admin/sharers/photo", "GET /admin/sharer-photo", "GET /admin/sharer-names", "GET /admin/recipe-authors", "/admin/cover-library*"],
   },
   // AI 與搜尋
+  { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },
   { route: "admin/ai-models", title: "AI 模型", kind: "open", base: [], api: ["/admin/ai-models*"] },
   { route: "admin/ai-text", title: "AI 文字辨識", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },
@@ -131,6 +132,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/share-defaults", title: "分享預設值", kind: "open", base: [], api: [], config: ["share"] },
   { route: "admin/notice-delivery", title: "通知寄送設定", kind: "open", base: [], api: [], config: ["app.emailModes", "app.quietFrom", "app.quietTo", "app.digestHour", "app.taskDigest"] },
   // 其他
+  { route: "admin/feedback", title: "問題回報", kind: "open", base: [], api: ["/admin/feedback*"] },
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
   { route: "admin/assist-members", title: "我負責的會員", kind: "locked", base: [], api: [], why: "誰是協助窗口、負責哪些會員，是由會員中心的資料決定的，行動大學不另外分配。" },
   { route: "admin/backups", title: "備份還原", kind: "locked", base: [], api: [], why: "還原會覆蓋整個網站的正式資料，固定只有超級管理員可以使用。" },

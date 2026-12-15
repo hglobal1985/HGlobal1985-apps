@@ -13,3 +13,4 @@ export * from "./contract/perm.ts";
 export * from "./contract/locker.ts";
 export * from "./contract/card.ts";
 export * from "./contract/line-replies.ts";
+export * from "./contract/feedback.ts";

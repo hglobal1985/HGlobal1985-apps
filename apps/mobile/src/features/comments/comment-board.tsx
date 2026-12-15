@@ -22,6 +22,7 @@ import { StaticRankBadge } from "@/features/rank-badge";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 課程留言板（杜杜龍 2026-12-10 全面升級）：
@@ -224,7 +225,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     <View nativeID={full ? undefined : COMMENTS_ANCHOR}>
       <Section title={`留言板${list ? `（${count}）` : ""}`}>
         {member ? null : (
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={guestName}
             onChangeText={setGuestName}
             placeholder="你的稱呼（選填，不填＝訪客）"
@@ -576,7 +577,7 @@ function Composer({ value, onChange, onSend, onCancel, busy, placeholder, autoFo
               </Text>
             </View>
           ) : null}
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={value}
             onChangeText={onChange}
             placeholder={placeholder}

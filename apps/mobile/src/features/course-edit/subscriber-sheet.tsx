@@ -8,6 +8,7 @@ import { AppText, Button, Card } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { EditSheet } from "./edit-sheet";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 訂閱名單（杜杜龍 2026-12-08）：不需要報名的課程（清單卡、免費教材），課程設定的「報名名單」改成這裡：
@@ -39,7 +40,7 @@ export function SubscriberSheet({ course, onClose }: { course: CourseDetail; onC
   return (
     <EditSheet title="訂閱名單" onClose={onClose} hideSave>
       <View style={styles.search}>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           accessibilityLabel="搜尋姓名"
           value={q}
           onChangeText={setQ}

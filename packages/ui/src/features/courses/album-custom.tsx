@@ -7,6 +7,7 @@ import { AppText } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { Sheet } from "./album-admin";
 import { useAlbumInk } from "./album-ink";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -81,7 +82,7 @@ function Body({ first, setSheet, onChanged, onDeleted }: { first: NonNullable<Cu
     body = (
       <>
         {sheet.t === "new" ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 14 }}>{`新增在「${sheet.where}」`}</AppText> : null}
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={name}
           onChangeText={(t) => (setName(t), setErr(""))}
           maxLength={CUSTOM_ALBUM_NAME_MAX}

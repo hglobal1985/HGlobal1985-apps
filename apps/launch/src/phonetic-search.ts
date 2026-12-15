@@ -167,7 +167,81 @@ export const resetSynonymCache = () => { synCache = null; };
  * s、q＝近音正規化的音節陣列（syllables）。2 個字：讀音完全相同才算；3 個字以上：可以差 1 個字。前端 features/sharers/name-sound.ts 是同一份規則。
  */
 export function nameSoundMatch(s: string[], q: string[]): boolean {
-  return q.length >= 2 && approxSyl(s, q, q.length >= 3 ? 1 : 0);
+  // 〔2026-12-15 起改成整個名字比對〕同音字＝每個音節都一樣（字數相同）；錯一個字的判斷要看字，改用 nameTypoMatch／nameRelated。
+  return q.length >= 2 && s.length === q.length && s.every((x, i) => x === q[i]);
 }
 /** 查詢至少有兩個中文字才做讀音比對（英文、數字、一個字不做，免得結果太多）。 */
 export const soundQuery = (q: string) => ((q.match(/[\u3400-\u9fff]/g) ?? []).length >= 2 ? syllables(q.replace(/\s+/g, "").slice(0, 40)) : []);
+
+/**
+ * 人名「同音字／錯字」比對（杜杜龍 2026-12-15 選方案 A：不用 AI；兩個字的名字不容許差一字）。
+ * 全站有關聯詞的人名欄位共用（上手白金、上手鑽石、會後會小組、你是指 X 嗎、上台者、朋友介紹、夫妻、審核人員）。
+ * 打的字 q 與名字 name（去空白、全形半形統一）字數相同、都是中文，且符合其中一項才算：
+ * ① 每個字讀音都一樣（近音視為相同：ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄣㄥ，不分聲調）＝同音字，例：陳太榮＝陳泰榮；
+ * ② 3 個字以上、只有 1 個字寫錯（其他字一字不差）＝錯字，例：增采婕＝曾采婕。
+ * 刻意不用「讀音差一個音節」：杜杜龍 2026-12-13 指示打「陳怡傑」不可跳出陳宜觀、曾采婕這類讀音相近但不相關的名字。
+ * 完全一樣的不算（那是字面符合，不是錯字）。
+ */
+const zhOnly = (s: string) => {
+  const t = s.normalize("NFKC").replace(/\s+/g, "");
+  return /^[㐀-鿿]+$/.test(t) ? [...t] : null;
+};
+export function nameTypoMatch(q: string, name: string): boolean {
+  const a = zhOnly(q);
+  const b = zhOnly(name);
+  if (!a || !b || a.length !== b.length || a.length < 2) return false;
+  const diff = a.reduce((n, ch, i) => n + (ch === b[i] ? 0 : 1), 0);
+  if (diff === 0) return false;
+  if (diff === 1 && a.length >= 3) return true;
+  return a.every((ch, i) => ch === b[i] || syllables(ch)[0] === syllables(b[i]!)[0]);
+}
+
+const relNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+/**
+ * 全站人名「有沒有關聯」的唯一規則（杜杜龍 2026-12-15：照「陳太容」問題的邏輯統一全站）：
+ * 只有三種算有關聯——①名字裡有打的字（全形半形、空白、大小寫不分）；②同音字或錯字（nameTypoMatch）；③打到一半的同音字（nameSoundPart，例：陳太→陳泰榮）。其他一律不算、不列。
+ * 所有人名關聯詞、人名搜尋都要用它（或前端 features/sharers/name-sound.ts 的同一份規則），不可另寫寬鬆的讀音比對。
+ */
+export function nameRelated(q: string, name: string): boolean {
+  const a = relNorm(q);
+  return !!a && (relNorm(name).includes(a) || nameTypoMatch(q, name) || nameSoundPart(q, name));
+}
+/**
+ * 打到一半的同音字（杜杜龍 2026-12-15 回報：打兩個字「陳太」時關聯詞完全不見，要能列出陳泰榮）：
+ * 打的字（至少 2 個中文字）每個字依序和名字裡「連續的同樣字數」讀音都一樣，就算有關聯（陳太→陳泰榮、太容→陳泰榮）。
+ * 只用在關聯詞（nameRelated）；判斷是不是同一人的不同寫法（nameVariant）不用它。
+ */
+const sylMemo = new Map<string, string | undefined>();
+/** 單一字的讀音（記住算過的，掃幾千個名字也快）。 */
+const charSyl = (ch: string) => {
+  if (!sylMemo.has(ch)) {
+    if (sylMemo.size > 20000) sylMemo.clear();
+    sylMemo.set(ch, syllables(ch)[0]);
+  }
+  return sylMemo.get(ch);
+};
+export function nameSoundPart(q: string, name: string): boolean {
+  const a = zhOnly(q);
+  const b = [...relNorm(name)];
+  if (!a || a.length < 2 || b.length < a.length) return false;
+  const qs = a.map(charSyl);
+  const ns = b.map((ch) => (/[\u3400-\u9fff]/.test(ch) ? charSyl(ch) : undefined));
+  for (let i = 0; i + a.length <= b.length; i++) if (qs.every((x, j) => !!x && (b[i + j] === a[j] || ns[i + j] === x))) return true;
+  return false;
+}
+/**
+ * 兩種寫法是不是「同一個名字的不同寫法」（你是指 X 嗎、名字合併建議共用）：只差空白／全形半形、同音字或錯字（nameTypoMatch），
+ * 或 3 個字以上多一個字／少一個字。兩個字的名字不容許差一字（杜杜龍 2026-12-15）。完全一樣不算。
+ */
+export function nameVariant(a: string, b: string): boolean {
+  if (a === b) return false;
+  const x = [...relNorm(a)];
+  const y = [...relNorm(b)];
+  if (!x.length || !y.length) return false;
+  if (x.join("") === y.join("")) return true;
+  if (nameTypoMatch(a, b)) return true;
+  if (Math.min(x.length, y.length) < 3 || Math.abs(x.length - y.length) !== 1) return false;
+  const [l, s2] = x.length > y.length ? [x, y] : [y, x];
+  for (let i = 0; i < l.length; i++) if ([...l.slice(0, i), ...l.slice(i + 1)].join("") === s2.join("")) return true;
+  return false;
+}

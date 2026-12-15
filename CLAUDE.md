@@ -111,10 +111,10 @@
 - `docs/rules/cards-zones.md`：寰宇大學首頁、專區、系列、卡片與清單頁（27 條）
 - `docs/rules/registration-access.md`：報名、誰能瀏覽、費用與權限（6 條）
 - `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播（39 條）
-- `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的清單／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
+- `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的最愛／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
 - `docs/rules/notices.md`：**通知頁、待辦、推播與 Email**（2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
 - `docs/rules/comments.md`：**課程留言板**（@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
-- `docs/rules/my-lists-library.md`：我的清單（我的書櫃已於 2026-12-15 永久移除）
+- `docs/rules/my-lists-library.md`：我的最愛（我的書櫃已於 2026-12-15 永久移除）
 - `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入（13 條）
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運、**預覽版與功能開關**
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
@@ -122,6 +122,7 @@
 - `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條；2026-12-10 加「花園」：送花感謝、3D 範本、移除方法）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
 - `docs/rules/line-locker.md`：**Line儲存櫃**（官方 LINE 帳號收照片／影片／連結／檔案、綁定、瀏覽權限、共同協作者、只用免費的回覆訊息、金鑰放哪）
+- `docs/rules/feedback.md`：**問題回報**（左下角「回報」鈕、背景截圖與錄音、設定 › 問題回報、已解決感謝通知、功能開關 `feedback_report` 一鍵拿掉）
 - `docs/rules/permissions.md`：**功能權限模組**（設定功能頁右上角「編輯」分配誰可以用；新增設定功能頁、後端網址、子分頁／標籤時必讀）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。
 - 舊版完整 CLAUDE.md 在 git 歷史（2026-11-22 瘦身前最後一版），所有內容已原文搬進上面的分檔。

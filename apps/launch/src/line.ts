@@ -12,7 +12,7 @@ import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
-import { bindRequestReply } from "./core/chat-bind.ts";
+import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
 
@@ -194,13 +194,16 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       let text = kind === "text" ? (m.text ?? "").slice(0, 5000) : "";
-      // 綁定（杜杜龍 2026-12-12，取代 6 位數綁定碼）：傳會員編號＝送出綁定申請，會員在行動大學「我 › 儲存櫃」按「是我」才綁定。
-      if (kind === "text") {
-        const answer = await bindRequestReply(env, db, { chatUserId: userId, chatName: () => lineDisplayName(env, userId), text, app: "LINE", lockerName: LOCKER_NAME, replies: (replies ??= await loadReplies(db)), openUrl: `${origin}/learning?tab=locker&openExternalBrowser=1` });
-        if (answer) {
-          await reply(env, ev.replyToken, answer);
-          continue;
+      // 綁定一律按連結（杜杜龍 2026-12-15，取代「傳會員編號＋按是我」）：有人還是傳了會員編號，就告訴他改點連結（已綁定的回「已經綁定好了」）。
+      if (kind === "text" && parseMemberNumber(text)) {
+        const cur = await bindOf(db, userId);
+        if (cur) await reply(env, ev.replyToken, await T("bindAlready"));
+        else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+          await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
         }
+        continue;
       }
       const bind = await bindOf(db, userId);
       // 打字問問題、聊天（杜杜龍 2026-12-12）：沒有網址的文字先判斷是不是聊天（`chatOrSave`）；是聊天就回固定說明「這個LINE是機器人…」，

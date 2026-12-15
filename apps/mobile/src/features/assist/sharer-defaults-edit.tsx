@@ -5,6 +5,7 @@ import { FieldBox, MemberEditSheet, type MemberKey, type MemberVals } from "@/fe
 import { useTheme } from "@/theme/theme";
 import { type } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** personId＝中央「非會員人名簿」上的編號（還沒進人名簿＝null）；aliases＝其他寫法。 */
 export type SharerDefaultsDetail = { name: string; vals: MemberVals & { nonAmway: boolean }; rankOptions: { value: string; label: string }[]; personId?: string | null; displayName?: string | null; aliases?: string[] };
@@ -63,6 +64,8 @@ export function SharerDefaultsSheet({ detail, avatarUrl, onClose, onSaved, showS
       rankOptions={detail.rankOptions}
       showAmway={!nonAmway}
       amway={{ nonAmway, onToggle: () => setNonAmway((x) => !x) }}
+      // 上台者和會員一樣的基本資料版面（杜杜龍 2026-12-15）：最上面身份列＋重選身份；沒勾非安麗會員＝預設「安麗事業經營者」。
+      identity={{ ask: false, onPick: (id) => setNonAmway(id === "non") }}
       bad={bad && (MEMBER_KEYS as string[]).includes(bad) ? [bad as MemberKey] : []}
       after={<AliasesBox value={aliases} onChange={setAliases} bad={bad === "aliases"} />}
     />
@@ -75,7 +78,7 @@ function AliasesBox({ value, onChange, bad }: { value: string; onChange: (v: str
   const lines = Math.min(6, Math.max(2, value.split("\n").length + 1));
   return (
     <FieldBox label="其他寫法（一行一個：簡稱、英文名、常見錯字）" bad={bad} height={26 + lines * 22} column>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         multiline
         value={value}
         onChangeText={onChange}

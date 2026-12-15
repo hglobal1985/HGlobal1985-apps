@@ -16,6 +16,7 @@ import { EditSheet } from "./edit-sheet";
 import { EditMaterialSheet } from "./material-sheet";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, type LessonInfo } from "./lesson-info";
 import { commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** YouTube 影片沒有長度時（章節顯示 0 分鐘），自動偵測並寫回（只有網頁版的管理者畫面做）。 */
 /** 元件版（給「用到才下載」用，見 features/admin-parts.tsx）：放在畫面上就會執行 useYoutubeLengthFix，本身不顯示任何東西。 */
@@ -99,7 +100,7 @@ export function SectionTitleSheet({ course, lesson, onClose }: { course: CourseD
       <AppText variant="callout" tone="muted">
         區塊名稱
       </AppText>
-      <TextInput value={title} onChangeText={setTitle} placeholder="例如：紐崔萊、雅姿" placeholderTextColor={c.textMuted} accessibilityLabel="區塊名稱" maxLength={60} multiline blurOnSubmit={false} textAlignVertical="top" style={[styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.surface, minHeight: 72, paddingTop: space.sm }, type.body]} />
+      <TextInput {...NO_AUTOFILL} value={title} onChangeText={setTitle} placeholder="例如：紐崔萊、雅姿" placeholderTextColor={c.textMuted} accessibilityLabel="區塊名稱" maxLength={60} multiline blurOnSubmit={false} textAlignVertical="top" style={[styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.surface, minHeight: 72, paddingTop: space.sm }, type.body]} />
       <AppText variant="caption" tone="muted">
         區塊名稱可以留空白：留空白＝這個區塊不顯示標題列，教材直接接在上一個區塊後面顯示。{"\n"}想讓「封面文字」換行，直接按鍵盤的「換行」即可（例如「第一天」換行「下午」）；只有封面文字會照你換的行顯示，其他地方一律單行。
       </AppText>

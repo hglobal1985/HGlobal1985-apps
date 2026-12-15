@@ -13,6 +13,7 @@ import { AiProgressPanel, jobsValues, type JobRow, type Progress } from "@/featu
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { flashText } from "@/ui/flash-notice";
 import { AiSpecialRulesPanel } from "@/features/admin/ai-special-rules";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Field = { name: string; hint: string };
 type View_ = { fields: Field[]; defaults: Field[]; other: string; stats: { total: number; done: number; pending: number }; model: { id: string; name: string; cost: string } | null };
@@ -128,7 +129,7 @@ export default function AiTextScreen() {
         {rows.map((r, i) => (
           <Card key={i}>
             <View style={styles.rowTop}>
-              <TextInput value={r.name} onChangeText={(v) => set(i, { name: v })} placeholder="欄位名稱" maxLength={20} style={[...input, { flex: 1, minWidth: 0, fontWeight: "800" }]} placeholderTextColor={c.textMuted} />
+              <TextInput {...NO_AUTOFILL} value={r.name} onChangeText={(v) => set(i, { name: v })} placeholder="欄位名稱" maxLength={20} style={[...input, { flex: 1, minWidth: 0, fontWeight: "800" }]} placeholderTextColor={c.textMuted} />
               <Pressable accessibilityRole="button" accessibilityLabel="往上移" onPress={() => move(i, -1)} disabled={i === 0} style={[styles.ic, i === 0 && { opacity: 0.35 }]}>
                 <Ionicons name="chevron-up" size={22} color={c.text} />
               </Pressable>
@@ -139,7 +140,7 @@ export default function AiTextScreen() {
                 <Ionicons name="trash-outline" size={22} color={c.danger} />
               </Pressable>
             </View>
-            <TextInput value={r.hint} onChangeText={(v) => set(i, { hint: v })} placeholder="給 AI 的說明（例如：活動舉辦日期，含星期）" maxLength={120} style={input} placeholderTextColor={c.textMuted} multiline />
+            <TextInput {...NO_AUTOFILL} value={r.hint} onChangeText={(v) => set(i, { hint: v })} placeholder="給 AI 的說明（例如：活動舉辦日期，含星期）" maxLength={120} style={input} placeholderTextColor={c.textMuted} multiline />
           </Card>
         ))}
         <Card>

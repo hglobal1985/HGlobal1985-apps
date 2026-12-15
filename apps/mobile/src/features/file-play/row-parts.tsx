@@ -10,7 +10,7 @@ import { currentFileKey, playFile, toggleFile, useFilePlay, useFileState, type F
 /**
  * 附件影音的列零件（杜杜龍 2026-12-12，全站統一）：教材列 `MaterialRow`、附件列 `ExtraRow` 都用這一份。
  * - 左側圖示：影片＝播放三角形、音檔＝音符（`LessonLead` 收到 kind 後畫，不放分享者大頭照、不放檔案 Logo）。
- * - 點整列＝在上方封面處播放（`playFile`）；右側「加入我的清單」左邊多一顆下載鈕（`DownloadButton`）。
+ * - 點整列＝在上方封面處播放（`playFile`）；右側「加入我的最愛」左邊多一顆下載鈕（`DownloadButton`）。
  */
 
 /** 教材本身是上傳的影音檔，而且有權限（有 dl:// 網址）＝可以直接播放；回傳影片／音檔。 */

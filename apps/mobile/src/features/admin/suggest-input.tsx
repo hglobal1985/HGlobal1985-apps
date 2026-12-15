@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 把命中的字加粗。 */
 function Highlight({ text, q, color }: { text: string; q: string; color: string }) {
@@ -74,7 +75,7 @@ export function SuggestField({ value, onChange, onFocusChange, accessibilityLabe
   const { c } = useTheme();
   const bw = useBorderW(1);
   return (
-    <TextInput
+    <TextInput {...NO_AUTOFILL}
       value={value}
       editable={editable}
       onChangeText={(v) => onChange(v.slice(0, maxLength))}

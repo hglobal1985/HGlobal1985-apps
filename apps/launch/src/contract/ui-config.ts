@@ -280,7 +280,7 @@ export type AppSettings = {
   learnDonePct: number;
   /** 學習紀錄：播放進度每次回報的最短間隔（秒）。 */
   watchReportSec: number;
-  /** 「我的清單」（杜杜龍 2026-11-21）：每位會員一開始能建立幾份清單，以及完成指定學習成就後各多解鎖幾份（設定頁「清單解鎖設定」）。 */
+  /** 「我的最愛」（杜杜龍 2026-11-21）：每位會員一開始能建立幾份清單，以及完成指定學習成就後各多解鎖幾份（設定頁「清單解鎖設定」）。 */
   listBaseQuota: number;
   listUnlocks: { achievementId: string; extra: number }[];
   /** 上傳檔案設定（杜杜龍 2026-11-18，在「儲存空間管理」調整）：單檔大小上限（MB）、圖片壓縮長邊（像素）與畫質（%）。 */
@@ -314,12 +314,14 @@ export type AppSettings = {
    */
   lockerMinRank: string;
   /**
-   * 「我」頁 4 個快捷按鈕的預設順序（杜杜龍 2026-12-12，設定 ›「我」頁按鈕順序）：meQuickAll＝所有人含訪客；
-   * meQuickRank＝獎銜達到 meQuickRankCode 以上的會員。會員自己自訂過的照他自己的。格子代碼見 me-grid.tsx 的 ME_TILE_NAMES。
+   * 「我」頁 4 個快捷按鈕的預設順序（杜杜龍 2026-12-15 改成依身份，取代 2026-12-12 的獎銜門檻）：在「我」頁右上角「編輯」設定。
+   * meQuickAll＝訪客；meQuickAmway＝安麗事業經營者；meQuickNewcomer＝安麗會員消費者；meQuickNon＝非安麗會員。
+   * 會員自己自訂過的照他自己的。格子代碼見 me-grid.tsx 的 ME_TILE_NAMES。
    */
   meQuickAll: string[];
-  meQuickRank: string[];
-  meQuickRankCode: string;
+  meQuickAmway: string[];
+  meQuickNewcomer: string[];
+  meQuickNon: string[];
   lockerImgFormat: "jpeg" | "webp" | "avif";
   lockerImgQuality: number;
   lockerImgMaxSide: number;
@@ -383,8 +385,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   albumScope: "treasure",
   lockerMinRank: "Percent_15",
   meQuickAll: ["team", "comments", "lists", "learning"],
-  meQuickRank: ["team", "locker", "lists", "learning"],
-  meQuickRankCode: "Percent_15",
+  meQuickAmway: ["team", "locker", "lists", "learning"],
+  meQuickNewcomer: ["team", "comments", "lists", "learning"],
+  meQuickNon: ["team", "comments", "lists", "learning"],
   lockerImgFormat: "avif",
   lockerImgQuality: 60,
   lockerImgMaxSide: 4096,
@@ -438,5 +441,8 @@ export type FeatureFlagDef = { key: string; label: string; desc: string };
  * 新功能先登記在這裡（key 用英文小寫與底線、上線後不可改），程式裡用前端 `useFeature("key")`／後端 `featureOn(ctx, "key")` 判斷；預設關閉。
  * 確定全面開放、不會再反悔後，把判斷拿掉、從這裡刪除（資料表裡的那一列可以留著）。
  */
-export const FEATURE_FLAGS: FeatureFlagDef[] = [];
+export const FEATURE_FLAGS: FeatureFlagDef[] = [
+  // 問題回報（杜杜龍 2026-12-15，docs/rules/feedback.md）：測試開發期間用；正式上線後把它關掉，左下角的「回報」鈕就整站消失。
+  { key: "feedback_report", label: "問題回報按鈕", desc: "每一頁左下角的「回報」小圓鈕：登入會員可以送出問題或建議（自動附上畫面截圖、可錄音）。正式上線後關閉即可整站拿掉。" },
+];
 export type FeatureFlagRow = FeatureFlagDef & { mode: FeatureFlagMode; updatedAt: string | null };

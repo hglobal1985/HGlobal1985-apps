@@ -113,8 +113,8 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
 }
 
-/** 教材列最右側：「加入我的清單」圓鈕＋分享鈕（杜杜龍 2026-11-21 配方案 1）；鎖住或完整版影片不放加入鈕。 */
-export function RowActions({ course, lesson, children, lead }: { course: CourseDetail; lesson: Lesson; children: ReactNode; /** 放在「加入我的清單」左邊（附件影音的下載鈕，杜杜龍 2026-12-12）。 */ lead?: ReactNode }) {
+/** 教材列最右側：「加入我的最愛」圓鈕＋分享鈕（杜杜龍 2026-11-21 配方案 1）；鎖住或完整版影片不放加入鈕。 */
+export function RowActions({ course, lesson, children, lead }: { course: CourseDetail; lesson: Lesson; children: ReactNode; /** 放在「加入我的最愛」左邊（附件影音的下載鈕，杜杜龍 2026-12-12）。 */ lead?: ReactNode }) {
   const canAdd = !lesson.locked && (lesson.linkUrl || lesson.ready); // 完整版影片也能加入清單，和其他列一致（杜杜龍 2026-12-09）
   if (!canAdd && !children && !lead) return null;
   return (
@@ -155,7 +155,7 @@ function ListItemShare({ course, lesson }: { course: CourseDetail; lesson: Lesso
 }
 
 
-/** 區塊（或課程）標題列右側的兩顆鈕（杜杜龍 2026-11-21）：加入我的清單＋分享，和下方每列教材的鈕完全一樣；有 blockId＝整個區塊，沒有＝整門課。 */
+/** 區塊（或課程）標題列右側的兩顆鈕（杜杜龍 2026-11-21）：加入我的最愛＋分享，和下方每列教材的鈕完全一樣；有 blockId＝整個區塊，沒有＝整門課。 */
 export function SectionActions({ courseId, blockId, blockNo, title, path, parts }: { courseId: string; blockId?: string | null; /** 區塊永久編號：分享網址＝課程網址?b=數字（杜杜龍 2026-12-12）；還沒配號才用 ?block=區塊id。 */ blockNo?: number | null; title: string; path?: string | null; /** 分享文字的名稱段落（系列、課程、區塊；杜杜龍 2026-12-12）；沒給就只用 title。 */ parts?: ShareParts }) {
   const base = path ? `/${path}` : `/course/${courseId}`;
   return (

@@ -10,6 +10,7 @@ import { AppText, Button, ShareIcon } from "@/ui";
 import { Dropdown } from "@/ui/dropdown";
 import { namingLabel, type NamingMode } from "@/features/courses/naming-modes";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 export type ShortLinkItem = { kind: "category" | "series" | "center"; value: string; slug: string | null };
 const KIND = { category: "分類", series: "系列", center: "中心" } as const;
@@ -105,7 +106,7 @@ export function ShortLinkRow({ item, onChanged, readOnly = false }: { item: Shor
         <AppText variant="callout" tone="muted">
           {host()}/
         </AppText>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={draft}
           onChangeText={(v) => setDraft(v.replace(/[^A-Za-z0-9-]/g, ""))}
           placeholder={readOnly ? "英文縮寫" : "留空＝自動產生"}

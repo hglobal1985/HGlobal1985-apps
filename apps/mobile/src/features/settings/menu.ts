@@ -47,7 +47,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
-      item("admin/me-buttons", "「我」頁按鈕順序", "按鈕順序", "apps-outline", "「我」頁 4 個快捷按鈕的全站預設順序：所有人一組、指定獎銜以上一組", sup, "我 按鈕 快捷 順序 配置"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
@@ -73,6 +72,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "sparkles-outline",
     items: [
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+      item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
       item("admin/ai-models", "AI 模型", "AI 模型", "sparkles-outline", "切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費", sup, "逐字稿 花費 模型"),
       item("admin/ai-text", "AI 文字辨識", "文字辨識", "document-text-outline", "自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）", sup, "EDM 辨識 OCR"),
     ],
@@ -97,6 +97,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "誰可以擁有儲存櫃、照片與影片的畫質壓縮、單檔與每人空間上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 獎銜"),
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
       item("admin/locker-rules", "Line儲存櫃規則", "規則總覽", "document-text-outline", "彙整 Line儲存櫃所有規則：誰可以用、綁定、LINE 收什麼、重複檔案、回覆方式、網址、預覽卡片、瀏覽權限，只能看", sup, "Line LINE 儲存櫃 規則 回覆 綁定 重複 網址 會員編號"),
+      item("admin/line-binds", "LINE 綁定狀況", "LINE 綁定", "link-outline", "每位會員綁了哪個 LINE 帳號、什麼時候綁的、存了幾個檔案；還沒綁定的也列出來", sup, "LINE 綁定 帳號 儲存櫃"),
     ],
   },
   {
@@ -108,7 +109,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/attach-icons", "附件圖示", "附件圖示", "attach-outline", "總覽各種附件來源（iShare、微信、FB、IG、YouTube、PDF、簡報、Canva、其他）對應的圖示與判斷規則", sup, "附件 圖示 icon logo 來源 ishare 微信 facebook instagram pdf 簡報 canva"),
       item("admin/cover-rules", "影片封面規則", "封面規則", "film-outline", "YouTube、Mux 影片封面圖的三個順位（指定的那一格＞開始時間＋20 秒＞連結預設縮圖）與目前抓圖狀態，只能看", sup, "封面 縮圖 影格 截圖 抓圖 youtube mux 順位"),
       item("admin/mini-bubble-rules", "小圓圖規則", "小圓圖規則", "ellipse-outline", "迷你播放器縮成圓形小圓圖時顯示什麼的三個順位（分享者大頭照輪播＞教材封面圖＞影片播放中的畫面），只能看", sup, "迷你 播放器 小圓圖 圓形 大頭照 分享者 封面 輪播 順位"),
-      item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的清單」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
+      item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
     ],
   },
@@ -144,6 +145,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
     ],
   },
+  // 問題回報（杜杜龍 2026-12-15：放在人員與權限裡找不到，改成自己一組）。
+  { key: "feedback", title: "問題回報", icon: "alert-circle-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
   { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
   { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改")] },
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },

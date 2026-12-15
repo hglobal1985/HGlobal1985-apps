@@ -9,6 +9,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Share = UiConfig["share"];
 
@@ -59,7 +60,7 @@ export default function ShareDefaultsScreen() {
       <AppText variant="caption" tone="muted">
         {hint}
       </AppText>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         value={value}
         onChangeText={onChange}
         multiline={opts?.multiline}

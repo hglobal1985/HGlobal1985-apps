@@ -170,6 +170,15 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               <Ionicons name="albums-outline" size={Math.round(w / 4)} color={ink.muted} {...UI_ONLY} />
             </View>
           ) : null}
+          {f.superOnly ? (
+            // 只有超級管理員看得到的資料夾（人物封面照的「非寰宇」，杜杜龍 2026-12-15）：左上角明顯的鎖頭標籤。
+            <View pointerEvents="none" style={{ position: "absolute", top: 6, left: 6, right: 6, flexDirection: "row" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: "#B3261E", borderWidth: 1.5, borderColor: "#fff", flexShrink: 1 }}>
+                <Ionicons name="lock-closed" size={14} color="#fff" {...UI_ONLY} />
+                <AppText variant="caption" numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", flexShrink: 1 }}>超級管理員專屬</AppText>
+              </View>
+            </View>
+          ) : null}
           {f.locked ? (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.62)", alignItems: "center", justifyContent: "center", gap: 4, padding: 8 }]}>
               <Ionicons name="lock-closed" size={30} color="#fff" style={THUMB_TEXT_FX} {...UI_ONLY} />
@@ -180,7 +189,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           {own ? <Ionicons name="albums" size={16} color={ink.muted} {...UI_ONLY} /> : null}
           <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{folderName(f)}</AppText>
-          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{f.count}</AppText>
+          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{own && f.superOnly ? kidsOf(f.id).length : f.count}</AppText>
         </View>
         {f.subtitle ? <AppText variant="caption" numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.muted, paddingHorizontal: 6, paddingBottom: 6 }}>{f.subtitle}</AppText> : null}
       </Pressable>

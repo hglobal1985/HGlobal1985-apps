@@ -33,8 +33,15 @@ function TopFillImage({ uri, w, h }: { uri: string; w: number; h: number }) {
   );
 }
 
-function Slide({ course, w, h }: { course: CourseSummary; w: number; h: number }) {
+/**
+ * 輪播的一格（杜杜龍 2026-12-15）：一般是課程；帶 rail＝中心 EDM（首頁「推薦課程」只顯示同中心的 EDM）：
+ * 圖一律用 rail.edmUrl、點了去 rail.href（綁課程＝課程頁；只有圖片＝那個中心的頁面）；bare＝沒有綁課程，下方只寫中心名稱與活動日期。
+ */
+export type RailCourse = CourseSummary & { rail?: { key: string; edmUrl: string; href: Parameters<typeof router.push>[0]; caption: string; date?: string | null; bare?: boolean } };
+
+function Slide({ course, w, h }: { course: RailCourse; w: number; h: number }) {
   const thumb = useThumb();
+  if (course.rail) return <TopFillImage uri={thumb(resolveUrl(course.rail.edmUrl), w)} w={w} h={h} />;
   if (course.brand) return <BrandCover brand={course.brand} fill />;
   return course.edmUrl ? (
     <TopFillImage uri={thumb(resolveUrl(course.edmUrl), w)} w={w} h={h} />
@@ -49,7 +56,7 @@ function Slide({ course, w, h }: { course: CourseSummary; w: number; h: number }
  * 首頁的一個區塊（左或右）：標題與備註置中；海報（EDM）區塊填滿剩下的高度，手指在區塊內左右滑動切換；
  * 下方顯示目前這門課的名稱、主辦單位、日期、金額，點圖或名稱進入課程。
  */
-export function HomeRail({ title, icon, tone, note, courses, empty, progress, autoSec = 0, pauseSec = 8, scale = 1, compact = false, hideInfo = false, onStageHeight }: { title: string; icon: IconName; tone: "green" | "orange"; note?: string; courses: CourseSummary[]; empty: React.ReactNode; progress?: boolean; /** 自動輪播間隔（秒；0＝不自動輪播）。 */ autoSec?: number; /** 手指滑過後暫停自動輪播的秒數。 */ pauseSec?: number; /** 首頁大螢幕放大倍數（標題、備註、資訊文字）。 */ scale?: number; /** 手機橫放等矮視窗：隱藏備註、資訊壓縮，海報才有空間。 */ compact?: boolean; /** 版面太擠時由首頁通知：先隱藏海報下方的資訊（主辦、日期、地點、金額、進度），空間夠了再恢復（杜杜龍 2026-11-19）。 */ hideInfo?: boolean; /** 回報海報區目前的高度（首頁用來判斷擠不擠）。 */ onStageHeight?: (h: number) => void }) {
+export function HomeRail({ title, icon, tone, note, courses, empty, progress, autoSec = 0, pauseSec = 8, scale = 1, compact = false, hideInfo = false, onStageHeight }: { title: string; icon: IconName; tone: "green" | "orange"; note?: string; courses: RailCourse[]; empty: React.ReactNode; progress?: boolean; /** 自動輪播間隔（秒；0＝不自動輪播）。 */ autoSec?: number; /** 手指滑過後暫停自動輪播的秒數。 */ pauseSec?: number; /** 首頁大螢幕放大倍數（標題、備註、資訊文字）。 */ scale?: number; /** 手機橫放等矮視窗：隱藏備註、資訊壓縮，海報才有空間。 */ compact?: boolean; /** 版面太擠時由首頁通知：先隱藏海報下方的資訊（主辦、日期、地點、金額、進度），空間夠了再恢復（杜杜龍 2026-11-19）。 */ hideInfo?: boolean; /** 回報海報區目前的高度（首頁用來判斷擠不擠）。 */ onStageHeight?: (h: number) => void }) {
   useCenterNames();
   const { c } = useTheme();
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -149,7 +156,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
             <View style={{ width: box.w, height: box.h, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "pan-y", userSelect: "none" } as object) : {}) }} {...pan.panHandlers}>
               <Animated.View style={{ flexDirection: "row", width: box.w * courses.length, height: box.h, transform: [{ translateX: x }] }}>
                 {courses.map((course) => (
-                  <Pressable key={course.id} onPress={() => router.push(`/course/${course.id}`)} accessibilityRole="button" accessibilityLabel={displayName(course)} style={{ width: box.w, height: box.h }}>
+                  <Pressable key={course.rail?.key ?? course.id} onPress={() => router.push(course.rail ? course.rail.href : `/course/${course.id}`)} accessibilityRole="button" accessibilityLabel={course.rail?.bare ? course.rail.caption : displayName(course)} style={{ width: box.w, height: box.h }}>
                     <Slide course={course} w={box.w} h={box.h} />
                   </Pressable>
                 ))}
@@ -168,15 +175,27 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
         {/* 課程很多時，圓點只顯示放得下的數量（以目前這張為中心的一段），不會超出欄寬。 */}
         {courses.length > 1
           ? dotWindow(courses.length, page, Math.max(5, Math.floor((box.w || 160) / 16))).map((i) => [courses[i], i] as const).map(([course, i]) => (
-              <Pressable key={course.id} onPress={() => goTo(i)} accessibilityRole="button" accessibilityLabel={`第 ${i + 1} 張，共 ${courses.length} 張`} accessibilityState={{ selected: i === page }} hitSlop={4} style={styles.dotHit}>
+              <Pressable key={course.rail?.key ?? course.id} onPress={() => goTo(i)} accessibilityRole="button" accessibilityLabel={`第 ${i + 1} 張，共 ${courses.length} 張`} accessibilityState={{ selected: i === page }} hitSlop={4} style={styles.dotHit}>
                 <View style={[styles.dot, { backgroundColor: i === page ? c.accent : c.border }]} />
               </Pressable>
             ))
           : null}
       </View>
       {!cur && !hideInfo ? <View style={[styles.info, compact && { minHeight: 0 }]} /> : null}
-      {cur && !hideInfo ? (
-        <Pressable onPress={() => router.push(`/course/${cur.id}`)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
+      {cur?.rail?.bare && !hideInfo ? (
+        <Pressable onPress={() => router.push(cur.rail!.href)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
+          <AppText variant="caption" tone="muted" numberOfLines={2} style={info}>
+            {cur.rail.caption}
+          </AppText>
+          {cur.rail.date ? (
+            <AppText variant="caption" tone="muted" numberOfLines={1} style={info}>
+              {eventDays(cur.rail.date, null)}
+            </AppText>
+          ) : null}
+        </Pressable>
+      ) : null}
+      {cur && !cur.rail?.bare && !hideInfo ? (
+        <Pressable onPress={() => router.push(cur.rail ? cur.rail.href : `/course/${cur.id}`)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
           {hostLine(cur) ? (
             <AppText variant="caption" tone="muted" numberOfLines={2} style={info}>
               {hostLine(cur)}

@@ -11,6 +11,7 @@ import { AppText, Button, EmptyState, Icon, LoadingLadybug, LoadingView, NoticeB
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { SheetRow } from "@/ui/sheet-row";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 我負責的會員（會員資料協助窗口，杜杜龍 2026-12-08；2026-12-07 改成 D 款表格）：
@@ -121,7 +122,7 @@ export default function AssistMembersScreen() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         <View style={[styles.search, { flex: 1, borderColor: c.border, backgroundColor: c.surface }]}>
           <Icon name="search" size={20} color={c.textMuted} />
-          <TextInput value={q} onChangeText={setQ} returnKeyType="search" placeholder="搜尋姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
+          <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} returnKeyType="search" placeholder="搜尋姓名" placeholderTextColor={c.textMuted} autoCorrect={false} maxLength={30} accessibilityLabel="搜尋會員姓名" style={[type.body, { flex: 1, minWidth: 0, color: c.text, minHeight: minTouch }]} />
         </View>
         {data ? (
           <View style={{ alignItems: "flex-end" }}>

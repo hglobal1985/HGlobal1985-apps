@@ -20,7 +20,7 @@ type Pub = { /** 清單主人的職稱（資訊卡完整列出）。 */ jobTitle
  * 別人分享的清單（/會員編號/網址名稱，所有清單都公開，訪客也能看；杜杜龍 2026-11-21）。
  * 頁面本體和清單主人自己的頁面共用 `ListPageBody`（杜杜龍 2026-12-09：主人看到的＝訪客看到的）：
  * 最上面是分享者個人資訊卡（主人可關掉；和「我」頁同一個 MemberHeader）、清單封面、標題＋副標題、內容列。
- * 每次進入點擊 +1（自己看不算）；登入的人可以「複製到我的清單」（低調的小文字鈕）；不放「尚未登入」提示鈕（杜杜龍 2026-11-21）。
+ * 每次進入點擊 +1（自己看不算）；登入的人可以「複製到我的最愛」（低調的小文字鈕）；不放「尚未登入」提示鈕（杜杜龍 2026-11-21）。
  */
 export function PublicListScreen({ number, slug, notFound }: { number: string; slug: string; notFound?: ReactNode }) {
   const { c } = useTheme();
@@ -53,7 +53,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
     try {
       await api("POST", `/my-lists/view/${number}/${slug}/copy`);
       trackFeature("list_copy");
-      flashText("已複製到我的清單");
+      flashText("已複製到我的最愛");
       router.push({ pathname: "/learning", params: { tab: "lists" } } as never);
     } catch (e) {
       flashText(e instanceof Error ? e.message : "複製失敗");
@@ -84,10 +84,10 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
           }
         />
         {!mine ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="複製到我的清單" onPress={() => void copy()} disabled={busy} hitSlop={8} style={styles.copy}>
+          <Pressable accessibilityRole="button" accessibilityLabel="複製到我的最愛" onPress={() => void copy()} disabled={busy} hitSlop={8} style={styles.copy}>
             <Ionicons name="copy-outline" size={16} color={c.textMuted} />
             <AppText variant="callout" tone="muted" style={{ fontWeight: "600" }}>
-              {busy ? "複製中…" : "複製到我的清單"}
+              {busy ? "複製中…" : "複製到我的最愛"}
             </AppText>
           </Pressable>
         ) : null}

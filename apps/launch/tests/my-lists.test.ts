@@ -6,7 +6,7 @@ import { createTestDb } from "./sqlite-d1.ts";
 
 type Lists = { id?: string; lists: { id: string; title: string; slug: string; url: string; count: number; has?: boolean; people: number; clicks: number }[]; quota: { base: number; total: number; used: number; unlocks: { name: string; earned: boolean }[] } };
 
-test("加入我的清單：多份清單、額度與解鎖、自訂網址、備註、點擊統計、複製、已下架顯示", async () => {
+test("加入我的最愛：多份清單、額度與解鎖、自訂網址、備註、點擊統計、複製、已下架顯示", async () => {
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on" };
   const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
     const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);

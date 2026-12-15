@@ -5,6 +5,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { type HostInstance, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { api } from "@/api/client";
+import { storedInviteCode } from "@/lib/invite-link";
 import { flashText } from "@/ui/flash-notice";
 import { openAccountCenter } from "@/features/account-link";
 import { hasUnsaved, runGuarded, setUnsavedGuard } from "@/lib/unsaved-guard";
@@ -218,6 +219,32 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (first) apply(first);
     else load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 邀請連結自動帶入介紹人（杜杜龍 2026-12-15，lib/invite-link.ts、launch core/invite.ts）：
+  // 還沒填完基本資料的新會員，這台裝置是用某位會員的邀請連結打開的 → 伺服器記一筆註冊並通知邀請人；
+  // 「如何得知本App？」自動選「朋友介紹」、朋友名字＝邀請人的真實本名；系統、中心、上手白金、上手鑽石預先填邀請人的（都可以改）。
+  // 存檔時帶 invite:true：畫面沒送到的這四欄（例如身份不是安麗事業經營者時被隱藏的欄位）由伺服器補寫。
+  const [invite, setInvite] = useState<{ code: string; name: string } | null>(null);
+  const inviteAsked = useRef(false);
+  const friendOpt = data?.appReferral?.detailWhen.find((d) => d.suggest === "app_referral_friend")?.option ?? null;
+  useEffect(() => {
+    if (!data || inviteAsked.current) return;
+    inviteAsked.current = true;
+    if (formComplete(data)) return;
+    const code = storedInviteCode();
+    void api<{ referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string } } | null }>("POST", "/me/invite-start", { code })
+      .then((r) => {
+        const ref = r.referrer;
+        if (!ref) return;
+        setInvite({ code: ref.code, name: ref.name });
+        setVals((st) => {
+          const fill = (cur: string, v: string) => (cur ? cur : v);
+          const next = { ...st, education_system: fill(st.education_system, ref.fields.system), education_center: fill(st.education_center, ref.fields.center), upline_platinum: fill(st.upline_platinum, ref.fields.plat), upline_diamond: fill(st.upline_diamond, ref.fields.diam) };
+          return friendOpt && !st.app_referral && !st.app_referral_detail ? { ...next, app_referral: friendOpt, app_referral_detail: ref.name } : next;
+        });
+      })
+      .catch(() => undefined);
+  }, [data, friendOpt]);
+  const inviteKept = !!invite && vals.app_referral === friendOpt && vals.app_referral_detail.trim() === invite.name;
   const amway = tick;
   const newcomerOn = amway && ncTick && !!data?.newcomer;
   // Email 還空著時自動帶入 Google 登入信箱（杜杜龍 2026-11-23）：「原本的值」仍是空的，所以按儲存會一併寫回會員中心。
@@ -359,7 +386,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     setMsg(null);
     try {
       // 所有改過的欄位一次送出（伺服器同時寫給會員中心），並把最新狀態一起帶回來。
-      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}) });
+      const r = await api<{ ok: boolean; errors: string[]; pending: boolean; form: View_ | null; systemNotice?: string | null }>("PUT", "/me/central-profile", { changes: changed.map((key) => ({ key, value: vals[key] })), ...(amwayChanged ? { setAmway: tick } : {}), ...(ncChanged ? { setNewcomer: ncTick } : {}), ...(needIdentity ? { identityConfirmed: true } : {}), ...(invite ? { invite: true } : {}) });
       setSysNotice(r.systemNotice ?? null);
       if (r.form) apply(r.form);
       else load();
@@ -428,6 +455,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
                 detailWhen: data.appReferral.detailWhen,
                 onChange: (p) => setVals((st) => ({ ...st, ...(p.referral !== undefined ? { app_referral: p.referral } : {}), ...(p.detail !== undefined ? { app_referral_detail: p.detail } : {}) })),
                 locked: refOpen(data, amway) ? undefined : "已經是非安麗會員：會員中心開放後才能填這一題",
+                inviteNote: inviteKept && invite ? `由 ${invite.name} 的邀請連結自動帶入` : undefined,
               }
             : undefined,
         }

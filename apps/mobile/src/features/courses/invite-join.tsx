@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 指定邀請制課程的報名鈕（杜杜龍 2026-11-20）：先是「報名課程」；按下後按鈕原地變成「輸入邀請碼」，
@@ -21,7 +22,7 @@ export function InviteJoin({ hasCode, busy, error, onSubmit, label = "報名課�
     );
   return (
     <View style={{ gap: space.sm }}>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         accessibilityLabel="邀請碼"
         value={code}
         onChangeText={(v) => setCode(v.slice(0, 40))}

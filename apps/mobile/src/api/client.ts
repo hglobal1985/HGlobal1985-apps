@@ -9,12 +9,14 @@ export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFl
 export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
 export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
+export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";
+export type { LineBindRow } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
 export type { ShareParts } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";
 export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from "../../../launch/src/contract";
 export type { LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow } from "../../../launch/src/contract";
-export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMergeSuggestion } from "../../../launch/src/contract";
+export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMergeSuggestion, AliasMergeResult } from "../../../launch/src/contract";
 export type { CenterTabKey, CenterTabSetting } from "../../../launch/src/contract";
 export { NOTICE_GROUPS, NOTICE_TYPES, EMAIL_MODES, CONFIRM_METHODS, REPORT_TO_CONFIRM } from "../../../launch/src/contract";
 export { AUTO_FRAME_OFFSET, autoFrameSecond, FRAME_CRON, FRAME_RETRY_HOURS, type CoverRulesStatus, type CoverRuleFailed } from "../../../launch/src/contract";
@@ -100,6 +102,7 @@ export type {
   CentralReviews,
   StaffMember,
   CoverMediaItem,
+  HomeEdm,
   AlbumFolder,
   AlbumGroup,
   AlbumsResponse,

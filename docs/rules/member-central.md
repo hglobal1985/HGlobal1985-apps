@@ -189,7 +189,7 @@
 - 個人頁（杜杜龍 2026-12-06 定版）：標籤四類「分享者、學員、播放清單、成就」（學員＝學習中／已完成課程＋留言），只有一類時隱藏標籤列；網址列用 showUrlAlias 換成會員編號或 speaker 網址，不留 /people?name=…；分享者教材含章節與有影片的教材。
 - 個人頁：上方用共用 `MemberHeader`（和首頁同一組元件，獎銜／獎章／動畫全站統一）、`PageHeader`（邀請）；「播放清單」標籤一律顯示（沒有就顯示「還沒有播放清單」）；點成就圖示用 `BottomSheet` 顯示完成條件（`conditionText`）。個人頁沒有「加入清單」（清單種類沒有「人」）。
 - 個人頁「分享者」標籤點教材：一律走 `share-mark.tsx` 的 `successHref`（和「我的上台」同一組模組：展開所在區塊、捲到那一列、金色高光）；之後改高光外觀只改 share-mark.tsx，兩邊一起變。`GET /people` 的每堂教材附 `block`（所在區塊編號）。
-- 個人頁列表一律走 `features/people/people-rows.tsx`（PersonLessonRow／PersonCourseRow／PersonListRow：教材列長相、右側加入清單＋分享；教材左側播放圖示、課程用封面、播放清單用用戶自訂封面）；學習中不顯示幾分之幾。個人頁可「加入我的清單」：清單項目種類新增 `person`（migration 0170；ref＝網址代碼、ref2＝加入當下的名字，點開走 `/<代碼>`）。
+- 個人頁列表一律走 `features/people/people-rows.tsx`（PersonLessonRow／PersonCourseRow／PersonListRow：教材列長相、右側加入清單＋分享；教材左側播放圖示、課程用封面、播放清單用用戶自訂封面）；學習中不顯示幾分之幾。個人頁可「加入我的最愛」：清單項目種類新增 `person`（migration 0170；ref＝網址代碼、ref2＝加入當下的名字，點開走 `/<代碼>`）。
 - 個人頁再調整（杜杜龍 2026-12-06）：標籤強制同一列「分享者、學習、清單、留言、成就」；不顯示網址與教材／門課統計；分享者教材與學習課程一律顯示縮圖（`RowThumb`：封面或預設圖），不用播放圖示；網址代碼→人的對照存記憶體（`people-codes.ts`），上一頁回到 /<代碼> 時不再重查中央。
 - 個人頁不顯示職稱（杜杜龍 2026-12-06）。
 - 非會員（沒有綁定會員）的分享者頁：不顯示標籤列與「清單」，只列他的所有教材（杜杜龍 2026-12-06）。
@@ -590,4 +590,37 @@
 ### 補充說明三種身份都選填、鎖住時整個表單不能動（杜杜龍 2026-12-14 晚）
 - 「如何得知本App？」選了朋友介紹／Line群組後的填寫欄（哪一位朋友介紹？、哪一個line群組看到？）**三種身份都改成選填**，欄位標題後面加「（選填）」；前端 `memberMissing` 不再回 `refDetail`、伺服器 `profileGaps` 只檢查有沒有選選項。**原則：所有選填的欄位標題都要寫出「（選填）」**。
 - 會員資料審核通過後預設的淡色鎖住狀態（要按「編輯」才能改）：以前只用 `pointerEvents="none"`，網頁上裡面設了 `auto` 的元件（職稱膠囊的✕、方塊列）仍點得到。現在 `MemberFields` 在 `readOnly` 時蓋一層透明擋板（`StyleSheet.absoluteFill`、`zIndex: 100`），整個表單點、刪、拖都不會穿過去；「如何得知本App？」方塊外框改 `box-none`。
+
+## 邀請連結自動綁定介紹人（杜杜龍 2026-12-15）
+- **邀請碼＝發送者的安麗會員編號，前兩碼是國碼**（例 `TW9475831`，夫妻 `TW9475831-1`／`-2`，和 LINE 儲存櫃同一套 `lockerCodeOf`）。已登入會員按任何分享（`shareUrl`）產生的本站網址，自動加上 `?r=邀請碼`（`lib/invite-link.ts` 的 `withInvite`；外站網址不動）。
+- 安麗會員**還沒有會員編號**：按「＋邀請」時先跳「先填會員編號」面板（`useMemberNumberGate` 的 `INVITE_GATE_TEXT`，寫回中央），填好才分享。非安麗會員沒有邀請碼，分享一般網址。
+- 對方打開帶 `?r=` 的網址（還沒登入）：前端存 `hg:invite:ref`（只記第一個），並呼叫 `POST /invite/visit`，伺服器發一個 400 天的 HttpOnly 裝置 cookie `hg_ivd`，在 `invite_devices` 記「這台裝置→第一位邀請人」。**第一個邀請人為準**，之後別人的連結不覆蓋。網址上的 `r` 會立刻拿掉。
+- 對方之後註冊、第一次填會員資料：若「如何得知本App？」還是空的，`GET /me/invite-referrer` 依裝置 cookie（或本機存的邀請碼）找出邀請人，自動選「朋友介紹」並在名字欄填上**邀請人的真實本名**（`lookupLegalNames`，查不到用行動大學的名字），欄位下方小字「由 X 的邀請連結自動帶入」。**名字可以改**。
+- 存檔成功且仍是朋友介紹、名字沒改 → `POST /me/invite-claim`，寫 `invite_claims`（每位會員只認領一次，自己邀自己不算），並通知邀請人（通知類型 `invite`「邀請成功」：「你邀請的朋友加入了」）。
+- 程式：後端 `core/invite.ts`、`routes/my.ts` 最後四個網址、migration 0249；前端 `lib/invite-link.ts`、`features/invite-code-sync.tsx`、`profile-prompt.tsx`；測試 `tests/invite-referrer.test.ts`。
+
+### 「我」頁「邀請註冊」（杜杜龍 2026-12-15，取代上面認領的做法）
+- 「我」頁宮格新增「邀請註冊」（`me-grid.tsx` 的 `invite`）→ 整頁 `/invite`（`features/invite/invite-page.tsx`）：大大的「分享我的專屬註冊連結」按鈕（系統分享選單）、QR Code、複製網址；四個數字：點擊次數（含最近 30 天）、打開的裝置、註冊人數、填好基本資料；下面是透過連結註冊的名單（頭像、名字、日期、「已填好資料／資料未填完」）。後端 `GET /me/invites`。
+- **專屬註冊連結固定不變**：`/join/邀請碼`（`app/join/[code].tsx` 歡迎頁：「X 邀請你加入寰宇行動大學」＋免費註冊／登入＋先逛逛；`GET /invite/info?code=` 只回名字與頭像）。每次打開都記一筆點擊（`invite_clicks`，migration 0250）。
+- **永久網址不帶邀請碼**（杜杜龍 2026-12-15「永久網址不需要邀請碼」）：「＋邀請」面板裡的永久網址不加 `?r=`；一般分享網址照舊加。
+- 新會員第一次填基本資料：`POST /me/invite-start` 找邀請人並記一筆註冊（立刻通知邀請人「你邀請的朋友註冊了」，點了到 `/invite`），回傳邀請人的系統、中心、上手白金、上手鑽石；畫面把空的欄位預先填上（**都可以改**），「如何得知本App？」自動選朋友介紹＋邀請人本名。三種身份照舊讓會員自己選。
+- 存檔帶 `invite: true`：畫面沒送到的這四欄（例如選了非安麗會員、欄位被藏起來）由伺服器補寫進中央（中央是空的才寫）。存好後 `invite_claims.done_at` 記完成，之後不再預填。
+- **中心「和邀請人相同就免審核」還做不到**：中心審核在中央，App 不能自己核准；已寫好給中央的指令 `docs/central-request-invite-center-auto-approve.md`，中央做好後再照串接指令接上。目前中心一律照原流程審核。
+- 程式：後端 `core/invite.ts`（`inviteStats`、`inviterFields`）、`routes/my.ts`；前端 `features/invite/invite-page.tsx`、`app/invite.tsx`、`app/join/[code].tsx`、`lib/invite-link.ts`（`rememberInvite`）、`profile-prompt.tsx`。
+## 上方浮動「安裝」橫幅＋安裝後第一次開啟請開通知（杜杜龍 2026-12-15）
+- 照 Chrome 安裝網頁 App 的橫幅做（`packages/ui/src/ui/install-banner.tsx` 的 `InstallBanner`，只掛在 `apps/mobile/app/_layout.tsx` 一處）：App 圖示（`/icon-192.png`）＋「安裝 寰宇行動大學」＋網址＋右邊「安裝」，整條都可以按。
+- 手機、平板網頁還沒安裝時，**每換一個頁面就從上方滑下來**，停 10 秒自動收起（`SHOW_MS`），也可以手動往上、往左或往右滑掉（杜杜龍 2026-12-15；只收起這一頁），換頁再出現，直到安裝為止；已安裝、App 內建瀏覽器（另有紅色警示條）、電腦都不顯示。浮在畫面上、不推擠內容。
+- 按「安裝」：Android 一鍵跳出系統安裝視窗；iPhone／iPad 或等不到系統視窗時，顯示「加入主畫面」教學（與首頁安裝邀請卡共用 `install-card.tsx` 的 `InstallSteps`、`tryInstall`）。
+- 安裝後第一次從主畫面圖示開啟（`isStandalone()`）、已登入、這台還沒開通知：自動彈出「開啟手機通知」面板（`features/notices/first-open-push.tsx`），按「開啟通知」才向手機要權限（手機規定要使用者按一下才能問）。每台裝置只自動問一次（`first-open-push:asked`）；訪客要等登入後第一次才問（推播要綁會員）。
 - **一次性：全部設成系統「寰宇」（杜杜龍 2026-12-15「只有這一次才這麼做，之後註冊的會員就照規則判斷」）**：上台者管理頁最上面 `HgSystemOnceCard`（只有超級管理員本人），按「開始」打字輸入 ok → `POST /admin/sharers/hg-system-once`（`core/hg-system-once.ts`）：用超級管理員本人的 Token，全部已註冊會員（`assist/members` 全部頁＋本人）用代改把 `education_system` 改成 `ui_settings.hglobal_systems` 的第一個（寰宇），全部人名簿上台者用 `PUT /v1/people/{id}` 改；原本就是的跳過。改之前每個人原值存在 `ui_settings.hg_system_once_backup`；結果存在 `hg_system_once`，做過就不能再做（卡片只顯示結果）。會員「身份」（安麗／非安麗）不在這次範圍，仍只有本人能改。
+
+### 人名欄位的同音字／錯字建議（杜杜龍 2026-12-15 選方案 A：不用 AI；兩個字的名字不容許差一字）
+- **規則唯一一份**：`apps/launch/src/phonetic-search.ts` 的 `nameTypoMatch(打的字, 名字)`（測試 `tests/name-typo.test.ts`）。字數相同、都是中文，且 ①每個字讀音都一樣（近音視為相同：ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄣㄥ，不分聲調）＝同音字（陳太榮→陳泰榮），或 ②3 個字以上只有 1 個字寫錯、其他字一字不差（增采婕→曾采婕）。**兩個字的名字只認同音字，不認差一字**。刻意不用「讀音差一個音節」：2026-12-13 杜杜龍指示打「陳怡傑」不可跳出陳宜觀、曾采婕。
+- **怎麼找候選名字**：會員中心詞庫只能用字面查，所以用打的每一個中文字（最多 4 個）各問一次，再用 `nameTypoMatch` 篩（`core/upline-hints.ts` 的 `centralTypoHints`；夫妻「甲、乙」任一位符合就列整筆，朋友介紹只列那一位）。字面符合的少於 5 個（`TYPO_BELOW`）才另外找，避免每打一個字都多問好幾次。同音字／錯字的排在字面符合的後面。
+- **套用的欄位**：上手白金、上手鑽石、會後會小組白金領導人（`GET /me/vocab`；會員資料面板、至尊模式頁、超級管理員代改資料、設定 › 審核人員都走這支）；「你是指 X 嗎？」（`GET /me/vocab/near`：只差空白全半形、3 字以上差一字、同音字）；哪一位朋友介紹（`friendHints`，另比對本站會員暱稱）；教材上台者（`sharerNameHints`，比對名字與人名簿本名，取代 2026-12-10 的「讀音差一個音節」）；夫妻管理名字欄（`GET /assist/couples/people`）。前端不再用字面過濾這些欄位的建議（伺服器已篩好）。
+- **全站統一：關聯詞只列「有關聯」的名字（杜杜龍 2026-12-15）**：曾發生打「陳太容」朋友介紹跳出小太陽咖咖爸、陳宜觀、陳信德（會員中心字面查單一個字＋舊的「讀音相近」判斷都會帶出不相關的名字）。現在全站共用三個判斷，都在 `phonetic-search.ts`，不可另寫：
+  - `nameRelated(打的字, 名字)`：**名字裡有打的字**（去空白、全半形統一）**或** `nameTypoMatch`（同音字／錯字）。所有關聯詞清單最後都用它篩一次（朋友介紹、上手、夫妻、上台者），字面符合的排前面。
+  - 〔2026-12-15 補〕**打到一半的同音字也算**（杜杜龍回報打兩個字「陳太」關聯詞完全不見）：`nameSoundPart`——打的 2 個字以上，每個字依序和名字裡連續同樣字數的讀音都一樣（陳太→陳泰榮、太容→陳泰榮）；已併進 `nameRelated`，向會員中心逐字查回來的候選、本站會員名字、上台者、夫妻也都用 `nameRelated` 篩。只有一個字讀音一樣（陳太→小太陽）仍不算；判斷同一人不同寫法（`nameVariant`）不放寬。前端 `soundsHit` 同步。
+  - 〔2026-12-15 補〕**設定 › 人名關聯規則**（`app/admin/name-rules.tsx`，超級管理員；權限總表 `admin/name-rules`）：上半部只能看（自動判斷的四種規則、不會列出的、用在哪些欄位，文字只寫在這一頁的 `RULES`／`NOT`／`WHERE`，改規則時要一起改）；下半部「特殊關聯詞」可以改：一行一組、名字用＝隔開（共用 `synonyms.ts` 的解析），存在 `ui_settings` 的 `name_aliases`（`core/name-aliases.ts`，記憶體快取 60 秒；`GET/PUT /admin/name-aliases`）。打的字和同一組任何一個名字 `nameRelated` 就把同一組的其他名字列在關聯詞最前面：朋友介紹（`friendHints`）、上台者（`sharerNameHints`）、上手白金／上手鑽石／會後會（`/me/vocab`：每個名字先到會員中心查字面符合的整筆寫法，查不到就列名字本身）。第一組由杜杜龍指定：王老師 = 王儷凱 = Tracy = 王淑貞 = Tracy Wang。
+  - `nameVariant(甲, 乙)`：判斷兩個名字是不是「同一人的不同寫法」：只差空白全半形、同音字、3 字以上錯 1 字、3 字以上多打或少打 1 字。用在「你是指 X 嗎？」（`/me/vocab/near`）與合併人名（`core/name-merge.ts` 的 `findMergePairs`）。
+  - `nameSoundMatch`：改成**整個名字每個音節都一樣**才算（不再接受讀音只差一個音節或只打一部分）；前端人物清單搜尋、設定 › 上台者管理搜尋用 `name-sound.ts` 的 `soundsHit`，同樣是整名同音，或 3 字以上錯 1 字。

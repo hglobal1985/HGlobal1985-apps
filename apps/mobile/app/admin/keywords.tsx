@@ -10,6 +10,7 @@ import { AppText, Button, Card, Chips, EmptyState, ErrorView, LoadingView, Notic
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { SeriesEdm } from "@/features/admin-parts";
 import { useApi, useSession } from "@/state/session";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const KINDS: KeywordKind[] = ["category", "series", "location"];
 
@@ -116,7 +117,7 @@ export default function KeywordsScreen() {
                   </AppText>
                 )}
                 <View style={styles.addRow}>
-                  <TextInput
+                  <TextInput {...NO_AUTOFILL}
                     value={drafts[kind]}
                     onChangeText={(v) => setDrafts((d) => ({ ...d, [kind]: v }))}
                     placeholder={`新增${KEYWORD_INFO[kind].title}`}
@@ -152,7 +153,7 @@ export default function KeywordsScreen() {
           <AppText variant="headline">
             {KEYWORD_INFO[rename.kind].title}改名：{rename.from}
           </AppText>
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             value={rename.to}
             onChangeText={(v) => setRename({ ...rename, to: v })}
             autoFocus

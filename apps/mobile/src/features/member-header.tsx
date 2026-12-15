@@ -77,7 +77,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
  * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
  */
-export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle }: { /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
+export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle, hideInfo = false }: { /** 不顯示名字下方的「系統＋中心」那一行（「我」頁下方已有中心膠囊，杜杜龍 2026-12-15）。 */ hideInfo?: boolean; /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
   const { c, scheme } = useTheme();
   // 換了新大頭照（網址變了）要重新嘗試載入，所以「載入失敗」記的是哪一個網址。
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -86,7 +86,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const [sheet, setSheet] = useState(false);
   const av = Math.round(AVATAR * scale * (stacked ? 1.5 : 1)); // 至尊模式頁的頭像與獎章放大 1.5 倍（杜杜龍 2026-11-24）
   const fs = (n: number) => Math.round(n * scale);
-  const canEdit = editAvatar && !member.demo;
+  // 檢視身份（member.viewAs）雖然是示範身份，畫面要和會員本人看到的一模一樣（相機小圖示、人物照輪播都照樣顯示；寫入由伺服器擋下，杜杜龍 2026-12-15）。
+  const real = !member.demo || !!member.viewAs;
+  const canEdit = editAvatar && real;
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
   const [rowW, setRowW] = useState(0);
@@ -101,16 +103,16 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const k = UI_SCALE * elderTextScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
   // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
-  // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的清單、首頁、至尊模式、「認識他」頁都一樣）：
+  // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的最愛、首頁、至尊模式、「認識他」頁都一樣）：
   // 第一行 名字＋獎銜；第二行「年資･會員編號･中心」強制一行（放不下自動縮字）；第三行 所有職稱，寫不下就在職稱之間自動換行，不截斷、不輪播。
   const titleList = splitTitles(jobTitle);
   const titleLine = titleList.join("、");
-  const info = memberInfoLine(member);
+  const info = hideInfo ? "" : memberInfoLine(member);
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就輪播（杜杜龍 2026-12-10；2026-12-13 起一秒一張、隨機順序）。
   // 輪播不放 Google 帳號預設的大頭照（可能不是本人照片）；自己在行動大學換過的大頭照才一起輪播。
-  const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && !member.demo && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
+  const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && real && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
   const selfList = mine.length ? [...new Set([...(member.avatarChanged && member.avatarUrl ? [member.avatarUrl] : []), ...mine])] : [];
   const rotate = photos?.length ? photos : selfList;
   const shownAt = useRef(0); // 輪播目前顯示第幾張（點頭像打開那張的原始大圖，杜杜龍 2026-12-13）
@@ -253,12 +255,16 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 名字、第二行照舊讓出獎章的寬度；職稱逐行排，某一行的高度還碰得到獎章「圖案本體」（透明背景不算）時讓出獎章寬度，
   // 低於圖案底部的行就用整個文字欄的寬度（到螢幕右邊）。
   const colW = rowW ? rowW - av - space.md : 0;
-  const reserve = member.rankBadge ? badgeColW + space.md : 0;
   const bb = member.rankBadge ? badgeBox(member.rankBadgeArt) : null;
+  // 文字盡量貼近獎章、只要不重疊（杜杜龍 2026-12-15）：只讓出獎章「圖案本體」實際佔的寬度（透明背景不算），
+  // 圖案在欄位裡左右置中、縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 2 點距離；不再讓出整個欄位寬＋間距。
+  const reserve = bb ? Math.ceil(badgeColW / 2 + (bb.w / 2) * scale * 1.1 + 2) : 0;
   const badgeColH = bb ? Math.max(AVATAR, bb.h) : 0;
-  // 圖案在欄位裡上下置中；transform 縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 4 點安全距離。
-  const artBottom = bb ? badgeColH / 2 + (bb.h / 2) * scale * 1.1 + 4 : 0;
+  // 圖案在欄位裡上下置中；transform 縮放以中心為準，再多算呼吸動畫最大 1.1 倍與 1 點距離。
+  const artBottom = bb ? badgeColH / 2 + (bb.h / 2) * scale * 1.1 + 1 : 0;
   const titleLH = Math.round(titleFs * 1.35);
+  // 一行職稱「字」的上緣（行高上下的空白不算）：字的上緣已經低於圖案底部，這一行就可以寫到最右邊。
+  const glyphPad = ((titleLH - titleFs) / 2) * k;
   const titleRows = (() => {
     if (!titleList.length || !colW || !topH) return null;
     const rows: { text: string; w: number }[] = [];
@@ -266,13 +272,13 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     for (let i = 0; i < titleList.length; i++) {
       const piece = titleList[i] + (i < titleList.length - 1 ? "、" : "");
       const top = topH + 2 + rows.length * titleLH * k;
-      const avail = top < artBottom ? colW - reserve : colW;
+      const avail = top + glyphPad < artBottom ? colW - reserve : colW;
       if (cur && widthEm(cur + piece) * titleFs * k > avail - 2) {
         rows.push({ text: cur, w: avail });
         cur = piece;
       } else cur += piece;
     }
-    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k < artBottom ? colW - reserve : colW });
+    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k + glyphPad < artBottom ? colW - reserve : colW });
     return rows;
   })();
   const titleBlock = titleRows ? (

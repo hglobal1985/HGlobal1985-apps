@@ -8,6 +8,7 @@ import { AppText } from "@/ui/text";
 import { useVoice } from "@/features/elder/use-voice";
 import { flashText } from "@/ui/flash-notice";
 import { minTouch, radius, space, type } from "@/theme/tokens";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /** 收起來時只有一顆放大鏡（寬 minTouch）。 */
 export const SEARCH_ICON_W = minTouch;
@@ -33,7 +34,7 @@ export function SearchBox({ open, onOpen, onClose, value, onChange, rowWidth }: 
       </Pressable>
       {open ? (
         <>
-          <TextInput
+          <TextInput {...NO_AUTOFILL}
             ref={input}
             value={value}
             onChangeText={onChange}
@@ -80,7 +81,7 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
       <Pressable accessibilityRole="button" accessibilityLabel="搜尋" onPress={() => input.current?.focus()} style={styles.icon}>
         <Ionicons name="search" size={22} color={open ? c.accentText : c.text} />
       </Pressable>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         ref={input}
         value={value}
         onFocus={onOpen}
@@ -243,7 +244,7 @@ export function SearchTextRow({ sv, value, onChange, onClear }: { sv: SearchVoic
       <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋文字" onPress={() => (sv.voice.stop(), onClear())} hitSlop={6} style={styles.icon}>
         <Ionicons name="close-circle" size={22} color={c.textMuted} />
       </Pressable>
-      <TextInput
+      <TextInput {...NO_AUTOFILL}
         ref={input}
         value={value}
         editable={!on}

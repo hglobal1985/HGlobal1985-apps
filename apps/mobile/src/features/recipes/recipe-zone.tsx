@@ -22,6 +22,7 @@ import { RecipeEditor, RecipeSheet } from "./recipe-editor";
 import { onNewRecipe, takeNewRecipe } from "@/lib/album-memory";
 import { useFeature } from "@/lib/app-mode";
 import { useAlbumInk } from "@/features/courses/album-ink";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 const UI_ONLY = { uiOnly: true } as object;
 const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
@@ -277,7 +278,7 @@ function CategorySheet({ cats, admin, onClose, onChanged }: { cats: { id: string
   const field = { flex: 1, borderWidth: 2, borderColor: "#2e7d32", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, color: ink.text, backgroundColor: ink.field } as const;
   const inputRow = (onSave: () => void) => (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      <TextInput value={name} onChangeText={(t) => setName(t.slice(0, 10))} autoFocus placeholder="分類名稱（最多 10 字）" placeholderTextColor={ink.muted} accessibilityLabel="分類名稱" style={field} />
+      <TextInput {...NO_AUTOFILL} value={name} onChangeText={(t) => setName(t.slice(0, 10))} autoFocus placeholder="分類名稱（最多 10 字）" placeholderTextColor={ink.muted} accessibilityLabel="分類名稱" style={field} />
       <Pressable accessibilityRole="button" onPress={onSave} style={{ minHeight: 48, paddingHorizontal: 18, borderRadius: 12, backgroundColor: "#2e7d32", justifyContent: "center" }}><AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>儲存</AppText></Pressable>
     </View>
   );

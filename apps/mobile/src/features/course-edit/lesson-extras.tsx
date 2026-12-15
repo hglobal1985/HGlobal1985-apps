@@ -12,6 +12,7 @@ import { AppText, Button, Icon } from "@/ui";
 import { BrandIcon } from "@/ui/brand-icon";
 import { IconButton } from "@/ui/icon-button";
 import { classifyFile } from "../../../../launch/src/files";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 【教材附件模組】（杜杜龍 2026-12-10）：編輯教材面板的「附件」欄，操作比照「新增上台者」——每個附件一張卡片（右上角刪除），
@@ -199,7 +200,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
               網址
             </AppText>
             <View style={styles.urlRow}>
-              <TextInput value={value.url} onChangeText={(v) => onChange({ url: v })} placeholder="https://…" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel={`附件 ${n} 網址`} style={[...input, { flex: 1, minWidth: 0 }]} />
+              <TextInput {...NO_AUTOFILL} value={value.url} onChangeText={(v) => onChange({ url: v })} placeholder="https://…" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel={`附件 ${n} 網址`} style={[...input, { flex: 1, minWidth: 0 }]} />
               <Pressable accessibilityRole="button" accessibilityLabel={`貼上附件 ${n} 網址`} onPress={() => void paste()} style={({ pressed }) => [styles.pasteBtn, { backgroundColor: c.accent }, pressed && { opacity: 0.8 }]}>
                 <Icon name="clipboard-outline" size={20} color={c.textOnAccent} />
                 <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "700" }}>
@@ -237,7 +238,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
         <AppText variant="callout" tone="muted">
           {value.id ? "名稱" : "名稱（選填）"}
         </AppText>
-        <TextInput
+        <TextInput {...NO_AUTOFILL}
           value={value.name}
           onChangeText={(v) => onChange({ name: v })}
           placeholder={value.id ? "附件名稱" : value.file ? "空白＝用檔名" : "貼上網址後自動填入網頁標題"}
