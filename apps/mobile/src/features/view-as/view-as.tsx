@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, resolveUrl, setViewAs, viewAsSub } from "@/api/client";
+import { api, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail } from "@/api/client";
+import { AssistEditSheet } from "@/features/assist/assist-parts";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -61,24 +62,30 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
   const [rank, setRank] = useState<string>("*");
   const [busy, setBusy] = useState(false);
 
-  const load = async (cursor: string | null) => {
+  const gen = useRef(0); // 切換分頁或搜尋字後，舊的連續載入結果丟掉
+  const load = async (cursor: string | null, g = gen.current) => {
     setError(null);
     const qs = new URLSearchParams({ scope });
     if (q.trim()) qs.set("q", q.trim());
     if (cursor) qs.set("cursor", cursor);
     try {
       const r = await api<Page>("GET", `/view-as/members?${qs}`);
+      if (g !== gen.current) return;
       setRows((old) => (cursor ? [...(old ?? []), ...r.members] : r.members));
       setRoleOpts(r.roleOptions);
       setNext(r.next);
+      // 全部會員一次載完（杜杜龍 2026-12-15 回報「全部的名單並沒有真的全部」：以前一頁 30 位要按「載入更多」，獎銜／職務篩選也只篩到已載入的）。
+      if (r.next && !q.trim()) void load(r.next, g);
     } catch (e) {
+      if (g !== gen.current) return;
       setError((e as Error).message);
       if (!cursor) setRows([]);
     }
   };
   useEffect(() => {
     setRows(null);
-    const t = setTimeout(() => void load(null), q ? 400 : 0);
+    const g = ++gen.current;
+    const t = setTimeout(() => void load(null, g), q ? 400 : 0);
     return () => clearTimeout(t);
   }, [scope, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -160,3 +167,20 @@ const styles = StyleSheet.create({
   banner: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: 2 },
   endBtn: { minHeight: 40, paddingHorizontal: space.md, borderRadius: 20, justifyContent: "center" },
 });
+
+/**
+ * 檢視身份時點名片「幫他改基本資料」（杜杜龍 2026-12-15：要和其他會員一樣可以點名字修改）。
+ * 和「認識他」頁超級管理員代改用同一個面板（AssistEditSheet）；後端對 /assist/member/被檢視者 這個網址改用超級管理員本人身份（api.ts）。
+ */
+export function useViewAsEdit(): { open: () => void; element: ReactNode } {
+  const { member, reloadMember } = useSession();
+  const [editing, setEditing] = useState<AssistMemberDetail | null>(null);
+  const open = () => {
+    if (!member?.viewAs) return;
+    void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(member.sub)}`)
+      .then(setEditing)
+      .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位會員的資料"));
+  };
+  const element = editing ? <AssistEditSheet member={editing} status="member" rankOptions={editing.rankOptions} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), void reloadMember())} /> : null;
+  return { open, element };
+}

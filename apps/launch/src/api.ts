@@ -111,7 +111,9 @@ async function context(req: Request, env: Env, url: URL): Promise<Ctx> {
   const session = NO_SESSION.test(url.pathname) ? null : await loadSession(env, req, req.method === "GET" && url.pathname === "/api/v2/me", light);
   // 檢視身份（core/view-as.ts）：超級管理員帶 x-view-as 時，換成那位會員的身份；只能讀。挑會員的名單網址（/view-as/…）用本人身份。
   const target = req.headers.get(VIEW_AS_HEADER);
-  if (target && session && !url.pathname.startsWith("/api/v2/view-as/")) {
+  // 例外（杜杜龍 2026-12-15）：檢視身份時點名字「幫他改基本資料」（/assist/member/被檢視者）用超級管理員本人身份讀寫，權限仍由會員中心判斷。
+  const selfEdit = !!target && url.pathname === `/api/v2/assist/member/${encodeURIComponent(target)}`;
+  if (target && session && !url.pathname.startsWith("/api/v2/view-as/") && !selfEdit) {
     if (req.method !== "GET") fail(403, "view_as_readonly", VIEW_AS_READONLY);
     return { env, db: env.DB, req, url, platform: platformOf(req), session: await viewAsSession(env, session, target) };
   }

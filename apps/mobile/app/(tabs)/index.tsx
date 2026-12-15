@@ -1,3 +1,4 @@
+import { useViewAsEdit } from "@/features/view-as/view-as";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { useFocusEffect } from "expo-router";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
@@ -58,6 +59,7 @@ function HomeScreen() {
     setTight((prev) => (prev ? stage - HOME_INFO_SPACE < HOME_MIN_POSTER + 12 : stage < HOME_MIN_POSTER));
   };
   const gate = useProfileGate(member);
+  const viewAsEdit = useViewAsEdit(); // 檢視身份時點名片＝幫他改基本資料（杜杜龍 2026-12-15）
   const refreshControl = usePullRefresh(); // 首頁也能下拉：立刻更新名字旁的獎銜標籤
   // 每次進入首頁換一則學習金句。
   useFocusEffect(
@@ -106,13 +108,14 @@ function HomeScreen() {
   return (
     <>
     {gate.element}
+    {viewAsEdit.element}
     <ScrollView style={{ flex: 1, backgroundColor: c.background }} onLayout={(e) => setViewH(Math.floor(e.nativeEvent.layout.height))} contentContainerStyle={[styles.page, viewH > 0 ? { height: viewH } : null, { paddingTop: insets.top + space.md, paddingHorizontal: lay.large ? lay.gutter : space.md }]} refreshControl={refreshControl} alwaysBounceVertical keyboardShouldPersistTaps="handled">
       <View style={[styles.inner, lay.large ? { maxWidth: Math.min(lay.wideMax, 960), gap: space.lg } : null]}>
         <View style={[styles.head, landscape && { flexDirection: "row", justifyContent: "center", gap: space.xl }]}>
           <BrandTitle scale={k} />
           {member ? (
             <View style={landscape ? { flex: 1, maxWidth: 560 } : { width: "100%", alignItems: "center" }}>
-              <SelfInfoCard member={member} scale={k} onPress={member.demo ? undefined : gate.open} editAvatar />
+              <SelfInfoCard member={member} scale={k} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
             </View>
           ) : null}
         </View>

@@ -17,7 +17,7 @@ export const viewAsRoutes: [string, RegExp, Handler][] = [
       if (s.kind !== "central" || !s.roles.includes("super_admin")) return fail(403, "forbidden", "只有超級管理員可以使用「檢視身份」");
       const sp = ctx.url.searchParams;
       const q = (sp.get("q") ?? "").trim().slice(0, 30);
-      const r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order: "newest", cursor: (sp.get("cursor") ?? "").slice(0, 300) || null, limit: 30 });
+      const r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order: "newest", cursor: (sp.get("cursor") ?? "").slice(0, 300) || null, limit: 50 });
       if (!r.available) return fail(403, "forbidden", "會員中心不允許查詢會員名單");
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       const ids = r.members.map((m) => m.memberId);
