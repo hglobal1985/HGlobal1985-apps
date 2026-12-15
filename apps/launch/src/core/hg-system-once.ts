@@ -26,20 +26,20 @@ export async function hgOnceStatus(ctx: Ctx): Promise<HgOnceResult | null> {
   }
 }
 
-async function hgSystemName(ctx: Ctx): Promise<string> {
-  const r = await ctx.db.prepare("SELECT value FROM ui_settings WHERE key = 'hglobal_systems'").first<{ value: string }>().catch(() => null);
-  try {
-    const v = JSON.parse(r?.value ?? "[]") as unknown[];
-    const first = v.find((x): x is string => typeof x === "string" && !!x.trim());
-    if (first) return first.trim();
-  } catch {
-    /* 用預設 */
-  }
-  return "寰宇";
+/**
+ * 寰宇系統的正式名稱：用超級管理員本人的會員資料讀中央的 hglobal_systems（第一個）。
+ * 2026-12-16 起本地不再記這份清單（改由中央回答是不是寰宇），讀不到就停下、不改任何資料，不可以猜名字。
+ */
+async function hgSystemName(s: { token: string; sub: string }): Promise<string> {
+  const { centralProfileView } = await import("../central-profile.ts");
+  const v = await centralProfileView(s.sub, s.token).catch(() => null);
+  const first = v?.hglobalSystems.find((x) => !!x.trim());
+  if (!first) throw new Error("讀不到會員中心的寰宇系統名稱，沒有修改任何資料，請稍後再試");
+  return first.trim();
 }
 
 export async function runHgSystemOnce(ctx: Ctx, s: { token: string; sub: string }): Promise<HgOnceResult> {
-  const system = await hgSystemName(ctx);
+  const system = await hgSystemName(s);
   const same = (v: unknown) => typeof v === "string" && v.trim() === system;
   const res: HgOnceResult = { at: new Date().toISOString(), system, members: { total: 0, changed: 0, already: 0, failed: [] }, people: { total: 0, changed: 0, already: 0, failed: [] } };
   const backup: { kind: "member" | "person"; id: string; name: string; old: string }[] = [];
