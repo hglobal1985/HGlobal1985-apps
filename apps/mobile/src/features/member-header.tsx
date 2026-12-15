@@ -86,7 +86,9 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const [sheet, setSheet] = useState(false);
   const av = Math.round(AVATAR * scale * (stacked ? 1.5 : 1)); // 至尊模式頁的頭像與獎章放大 1.5 倍（杜杜龍 2026-11-24）
   const fs = (n: number) => Math.round(n * scale);
-  const canEdit = editAvatar && !member.demo;
+  // 檢視身份（member.viewAs）雖然是示範身份，畫面要和會員本人看到的一模一樣（相機小圖示、人物照輪播都照樣顯示；寫入由伺服器擋下，杜杜龍 2026-12-15）。
+  const real = !member.demo || !!member.viewAs;
+  const canEdit = editAvatar && real;
   // 第二行強制一行（杜杜龍 2026-12-07）：先用原本字級；放不下就縮小字（最小到 0.8 倍）；還放不下就把中心縮成前四個字＋「…」，字再依寬度縮小。
   const [lineW, setLineW] = useState(0);
   const [rowW, setRowW] = useState(0);
@@ -110,7 +112,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就輪播（杜杜龍 2026-12-10；2026-12-13 起一秒一張、隨機順序）。
   // 輪播不放 Google 帳號預設的大頭照（可能不是本人照片）；自己在行動大學換過的大頭照才一起輪播。
-  const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && !member.demo && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
+  const mine = useApi<{ names: string[]; photos?: string[] }>(editAvatar && real && !photos ? "/my/sharer-names" : null).data?.photos ?? [];
   const selfList = mine.length ? [...new Set([...(member.avatarChanged && member.avatarUrl ? [member.avatarUrl] : []), ...mine])] : [];
   const rotate = photos?.length ? photos : selfList;
   const shownAt = useRef(0); // 輪播目前顯示第幾張（點頭像打開那張的原始大圖，杜杜龍 2026-12-13）

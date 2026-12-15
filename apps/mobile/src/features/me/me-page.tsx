@@ -113,7 +113,8 @@ export function MePage() {
           {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
           {member.titles.some((t) => t !== FOUNDER_TITLE) ? member.titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : member.titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
           {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
-          {member.demo ? <Pill label="測試帳號" tone="warning" /> : null}
+          {/* 檢視身份不顯示「測試帳號」（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）。 */}
+          {member.demo && !member.viewAs ? <Pill label="測試帳號" tone="warning" /> : null}
         </View>
       </View>
       ) : null}

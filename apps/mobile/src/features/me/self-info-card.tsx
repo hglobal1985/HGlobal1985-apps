@@ -11,5 +11,7 @@ export function SelfInfoCard({ jobTitle, ...props }: Omit<ComponentProps<typeof 
   const me = useSession().member;
   const own = jobTitle === undefined && !props.member.demo && !!me && me.sub === props.member.sub;
   const prof = useApi<{ jobTitle?: string }>(own ? "/me/central-profile" : null);
-  return <MemberHeader {...props} jobTitle={jobTitle !== undefined ? jobTitle : (prof.data?.jobTitle ?? null)} />;
+  // 檢視身份（杜杜龍 2026-12-15）：被檢視者的職稱由 /me 一起帶回（member.jobTitle），不能讀 /me/central-profile（要本人 Token）。
+  const viewAsTitle = jobTitle === undefined && props.member.viewAs ? (props.member.jobTitle ?? null) : undefined;
+  return <MemberHeader {...props} jobTitle={jobTitle !== undefined ? jobTitle : viewAsTitle !== undefined ? viewAsTitle : (prof.data?.jobTitle ?? null)} />;
 }
