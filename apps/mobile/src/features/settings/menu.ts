@@ -147,7 +147,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   // 問題回報（杜杜龍 2026-12-15：放在人員與權限裡找不到，改成自己一組）。
-  { key: "feedback", title: "問題回報", icon: "alert-circle-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
+  { key: "feedback", title: "問題回報", icon: "warning-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
   { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
   { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改")] },
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },

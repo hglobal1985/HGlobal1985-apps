@@ -44,7 +44,7 @@ export function FeedbackButton() {
       {open ? null : (
         <View pointerEvents="box-none" style={styles.wrap} {...(Platform.OS === "web" ? { dataSet: { feedbackIgnore: "1" } } : null)}>
           <Pressable accessibilityRole="button" accessibilityLabel="回報問題或建議" onPress={() => void press()} disabled={busy} style={({ pressed }) => [styles.btn, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface, borderColor: c.accent, opacity: pressed ? 0.7 : 0.92 }]}>
-            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="alert-circle-outline" size={big ? 30 : 22} color={c.accent} {...({ uiOnly: true } as object)} />}
+            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="warning-outline" size={big ? 30 : 22} color={c.accent} {...({ uiOnly: true } as object)} />}
             <AppText {...({ dataSet: { uiOnly: "" } } as object)} style={[styles.label, big ? { fontSize: 15, lineHeight: 18 } : null, { color: c.accent }]}>回報</AppText>
           </Pressable>
         </View>
